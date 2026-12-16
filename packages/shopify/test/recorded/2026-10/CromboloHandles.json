@@ -10,18 +10,23 @@
         "products": {
           "nodes": [
             {
-              "id": "gid://shopify/Product/1",
-              "handle": "linen-shirt"
+              "id": "gid://shopify/Product/15988523958383",
+              "handle": "low-water"
             },
             {
-              "id": "gid://shopify/Product/2",
-              "handle": "oxford-shirt"
+              "id": "gid://shopify/Product/15988523991151",
+              "handle": "haar"
             }
           ],
           "pageInfo": {
             "hasNextPage": true,
-            "endCursor": "Y3Vyc29yOjE="
+            "endCursor": "eyJsYXN0X2lkIjoxNTk4ODUyMzk5MTE1MSwibGFzdF92YWx1ZSI6IjIwMjYtMTItMTYgMDY6MjY6NDMuMDAwMDAwIiwib2Zmc2V0IjoxLCJpZF9zb3J0ZWRfYnkiOiJjcmVhdGVkX2F0In0="
           }
+        }
+      },
+      "extensions": {
+        "cost": {
+          "requestedQueryCost": 3
         }
       }
     }
@@ -30,7 +35,7 @@
     "api": "storefront",
     "variables": {
       "first": 2,
-      "after": "Y3Vyc29yOjE="
+      "after": "eyJsYXN0X2lkIjoxNTk4ODUyMzk5MTE1MSwibGFzdF92YWx1ZSI6IjIwMjYtMTItMTYgMDY6MjY6NDMuMDAwMDAwIiwib2Zmc2V0IjoxLCJpZF9zb3J0ZWRfYnkiOiJjcmVhdGVkX2F0In0="
     },
     "version": "2026-10",
     "answer": {
@@ -38,14 +43,188 @@
         "products": {
           "nodes": [
             {
-              "id": "gid://shopify/Product/3",
-              "handle": "canvas-tote"
+              "id": "gid://shopify/Product/15988524023919",
+              "handle": "the-cove"
+            },
+            {
+              "id": "gid://shopify/Product/15988524122223",
+              "handle": "fino-shore"
+            }
+          ],
+          "pageInfo": {
+            "hasNextPage": true,
+            "endCursor": "eyJsYXN0X2lkIjoxNTk4ODUyNDEyMjIyMywibGFzdF92YWx1ZSI6IjIwMjYtMTItMTYgMDY6MjY6NDguMDAwMDAwIiwib2Zmc2V0IjozLCJpZF9zb3J0ZWRfYnkiOiJjcmVhdGVkX2F0In0="
+          }
+        }
+      },
+      "extensions": {
+        "cost": {
+          "requestedQueryCost": 3
+        }
+      }
+    }
+  },
+  {
+    "api": "storefront",
+    "variables": {
+      "first": 2,
+      "after": "eyJsYXN0X2lkIjoxNTk4ODUyNDEyMjIyMywibGFzdF92YWx1ZSI6IjIwMjYtMTItMTYgMDY6MjY6NDguMDAwMDAwIiwib2Zmc2V0IjozLCJpZF9zb3J0ZWRfYnkiOiJjcmVhdGVkX2F0In0="
+    },
+    "version": "2026-10",
+    "answer": {
+      "data": {
+        "products": {
+          "nodes": [
+            {
+              "id": "gid://shopify/Product/15988524187759",
+              "handle": "brine-and-kiln"
+            },
+            {
+              "id": "gid://shopify/Product/15988524253295",
+              "handle": "skerry"
+            }
+          ],
+          "pageInfo": {
+            "hasNextPage": true,
+            "endCursor": "eyJsYXN0X2lkIjoxNTk4ODUyNDI1MzI5NSwibGFzdF92YWx1ZSI6IjIwMjYtMTItMTYgMDY6MjY6NTMuMDAwMDAwIiwib2Zmc2V0Ijo1LCJpZF9zb3J0ZWRfYnkiOiJjcmVhdGVkX2F0In0="
+          }
+        }
+      },
+      "extensions": {
+        "cost": {
+          "requestedQueryCost": 3
+        }
+      }
+    }
+  },
+  {
+    "api": "storefront",
+    "variables": {
+      "first": 2,
+      "after": "eyJsYXN0X2lkIjoxNTk4ODUyNDI1MzI5NSwibGFzdF92YWx1ZSI6IjIwMjYtMTItMTYgMDY6MjY6NTMuMDAwMDAwIiwib2Zmc2V0Ijo1LCJpZF9zb3J0ZWRfYnkiOiJjcmVhdGVkX2F0In0="
+    },
+    "version": "2026-10",
+    "answer": {
+      "data": {
+        "products": {
+          "nodes": [
+            {
+              "id": "gid://shopify/Product/15988524384367",
+              "handle": "oloroso-pier"
+            },
+            {
+              "id": "gid://shopify/Product/15988524449903",
+              "handle": "ember-strand"
+            }
+          ],
+          "pageInfo": {
+            "hasNextPage": true,
+            "endCursor": "eyJsYXN0X2lkIjoxNTk4ODUyNDQ0OTkwMywibGFzdF92YWx1ZSI6IjIwMjYtMTItMTYgMDY6MjY6NTguMDAwMDAwIiwib2Zmc2V0Ijo3LCJpZF9zb3J0ZWRfYnkiOiJjcmVhdGVkX2F0In0="
+          }
+        }
+      },
+      "extensions": {
+        "cost": {
+          "requestedQueryCost": 3
+        }
+      }
+    }
+  },
+  {
+    "api": "storefront",
+    "variables": {
+      "first": 2,
+      "after": "eyJsYXN0X2lkIjoxNTk4ODUyNDQ0OTkwMywibGFzdF92YWx1ZSI6IjIwMjYtMTItMTYgMDY6MjY6NTguMDAwMDAwIiwib2Zmc2V0Ijo3LCJpZF9zb3J0ZWRfYnkiOiJjcmVhdGVkX2F0In0="
+    },
+    "version": "2026-10",
+    "answer": {
+      "data": {
+        "products": {
+          "nodes": [
+            {
+              "id": "gid://shopify/Product/15988524482671",
+              "handle": "amontillado-wharf"
+            },
+            {
+              "id": "gid://shopify/Product/15988524580975",
+              "handle": "neap-tide"
+            }
+          ],
+          "pageInfo": {
+            "hasNextPage": true,
+            "endCursor": "eyJsYXN0X2lkIjoxNTk4ODUyNDU4MDk3NSwibGFzdF92YWx1ZSI6IjIwMjYtMTItMTYgMDY6Mjc6MDIuMDAwMDAwIiwib2Zmc2V0Ijo5LCJpZF9zb3J0ZWRfYnkiOiJjcmVhdGVkX2F0In0="
+          }
+        }
+      },
+      "extensions": {
+        "cost": {
+          "requestedQueryCost": 3
+        }
+      }
+    }
+  },
+  {
+    "api": "storefront",
+    "variables": {
+      "first": 2,
+      "after": "eyJsYXN0X2lkIjoxNTk4ODUyNDU4MDk3NSwibGFzdF92YWx1ZSI6IjIwMjYtMTItMTYgMDY6Mjc6MDIuMDAwMDAwIiwib2Zmc2V0Ijo5LCJpZF9zb3J0ZWRfYnkiOiJjcmVhdGVkX2F0In0="
+    },
+    "version": "2026-10",
+    "answer": {
+      "data": {
+        "products": {
+          "nodes": [
+            {
+              "id": "gid://shopify/Product/15988524712047",
+              "handle": "spring-tide"
+            },
+            {
+              "id": "gid://shopify/Product/15988524843119",
+              "handle": "storm-surge"
+            }
+          ],
+          "pageInfo": {
+            "hasNextPage": true,
+            "endCursor": "eyJsYXN0X2lkIjoxNTk4ODUyNDg0MzExOSwibGFzdF92YWx1ZSI6IjIwMjYtMTItMTYgMDY6Mjc6MDYuMDAwMDAwIiwib2Zmc2V0IjoxMSwiaWRfc29ydGVkX2J5IjoiY3JlYXRlZF9hdCJ9"
+          }
+        }
+      },
+      "extensions": {
+        "cost": {
+          "requestedQueryCost": 3
+        }
+      }
+    }
+  },
+  {
+    "api": "storefront",
+    "variables": {
+      "first": 2,
+      "after": "eyJsYXN0X2lkIjoxNTk4ODUyNDg0MzExOSwibGFzdF92YWx1ZSI6IjIwMjYtMTItMTYgMDY6Mjc6MDYuMDAwMDAwIiwib2Zmc2V0IjoxMSwiaWRfc29ydGVkX2J5IjoiY3JlYXRlZF9hdCJ9"
+    },
+    "version": "2026-10",
+    "answer": {
+      "data": {
+        "products": {
+          "nodes": [
+            {
+              "id": "gid://shopify/Product/15988524941423",
+              "handle": "tide-tasting-set"
+            },
+            {
+              "id": "gid://shopify/Product/15988525039727",
+              "handle": "harbourstone-glass"
             }
           ],
           "pageInfo": {
             "hasNextPage": false,
-            "endCursor": "Y3Vyc29yOjI="
+            "endCursor": "eyJsYXN0X2lkIjoxNTk4ODUyNTAzOTcyNywibGFzdF92YWx1ZSI6IjIwMjYtMTItMTYgMDY6Mjc6MTAuMDAwMDAwIiwib2Zmc2V0IjoxMywiaWRfc29ydGVkX2J5IjoiY3JlYXRlZF9hdCJ9"
           }
+        }
+      },
+      "extensions": {
+        "cost": {
+          "requestedQueryCost": 3
         }
       }
     }

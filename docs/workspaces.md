@@ -351,8 +351,8 @@ not at all where the code is locked.
   and importing a dictionary file are done in Shared.
 - **Blueprints** are held as pages are: one made there is a node of its own
   (`WorkspaceDocumentBlueprint`), and a change to Shared's is a version of the
-  workspace's, its delete waiting for the merge. Their folders, moves and history are
-  Shared's.
+  workspace's, its delete waiting for the merge. One can be made in a folder (story `616`).
+  Their folders, moves and history are Shared's.
 - **Forms and workflows** are set up through Crombolo's own routes, which read and write
   `components/forms/` and `components/workflows/` as files. With the header (the back office sends it on these calls too), a
   request runs against a folder holding the workspace's copy (`inSchemaPlace`), and

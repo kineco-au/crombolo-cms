@@ -4,7 +4,7 @@
     "variables": {
       "country": "AU",
       "language": "EN",
-      "query": "\"shirt\"",
+      "query": "\"haar\"",
       "sortKey": "RELEVANCE",
       "reverse": false,
       "first": 50
@@ -15,170 +15,144 @@
         "search": {
           "nodes": [
             {
-              "id": "gid://shopify/Product/1",
-              "handle": "linen-shirt",
-              "title": "Linen shirt",
-              "description": "Linen shirt, made to last.",
-              "descriptionHtml": "<p>Linen shirt, made to last.</p>",
+              "id": "gid://shopify/Product/15988523991151",
+              "handle": "haar",
+              "title": "Haar",
+              "description": "Ten years, peated at 12 ppm.",
+              "descriptionHtml": "<p>Ten years, peated at 12 ppm.</p>",
               "tags": [
-                "summer",
-                "linen"
+                "peated"
               ],
-              "createdAt": "2026-01-10T00:00:00Z",
+              "createdAt": "2026-12-16T06:26:43Z",
               "availableForSale": true,
               "images": {
-                "nodes": [
-                  {
-                    "url": "https://cdn.shopify.com/s/files/1/0000/0001/files/linen-shirt.jpg",
-                    "altText": null,
-                    "width": 1200,
-                    "height": 1500
-                  }
-                ]
+                "nodes": []
               },
               "options": [
                 {
                   "name": "Size",
                   "optionValues": [
                     {
-                      "name": "S"
+                      "name": "700 ml"
                     },
                     {
-                      "name": "M"
+                      "name": "200 ml"
                     }
                   ]
                 }
               ],
               "priceRange": {
                 "minVariantPrice": {
-                  "amount": "89.00",
+                  "amount": "34.0",
                   "currencyCode": "AUD"
                 },
                 "maxVariantPrice": {
-                  "amount": "95.00",
+                  "amount": "89.0",
                   "currencyCode": "AUD"
                 }
               },
               "variants": {
                 "nodes": [
                   {
-                    "id": "gid://shopify/ProductVariant/101",
-                    "sku": "LS-S",
-                    "title": "S",
+                    "id": "gid://shopify/ProductVariant/69102994522223",
+                    "sku": "HAAR-700",
+                    "title": "700 ml",
                     "availableForSale": true,
                     "selectedOptions": [
                       {
                         "name": "Size",
-                        "value": "S"
+                        "value": "700 ml"
                       }
                     ],
                     "price": {
-                      "amount": "89.00",
+                      "amount": "89.0",
                       "currencyCode": "AUD"
                     },
                     "compareAtPrice": null,
                     "image": null
                   },
                   {
-                    "id": "gid://shopify/ProductVariant/102",
-                    "sku": "LS-M",
-                    "title": "M",
-                    "availableForSale": false,
+                    "id": "gid://shopify/ProductVariant/69102994554991",
+                    "sku": "HAAR-200",
+                    "title": "200 ml",
+                    "availableForSale": true,
                     "selectedOptions": [
                       {
                         "name": "Size",
-                        "value": "M"
+                        "value": "200 ml"
                       }
                     ],
                     "price": {
-                      "amount": "95.00",
+                      "amount": "34.0",
                       "currencyCode": "AUD"
                     },
                     "compareAtPrice": null,
                     "image": null
                   }
                 ]
-              },
-              "metafields": [
-                {
-                  "namespace": "custom",
-                  "key": "material",
-                  "value": "Linen",
-                  "type": "single_line_text_field"
-                }
-              ]
+              }
             },
             {
-              "id": "gid://shopify/Product/2",
-              "handle": "oxford-shirt",
-              "title": "Oxford shirt",
-              "description": "Oxford shirt, made to last.",
-              "descriptionHtml": "<p>Oxford shirt, made to last.</p>",
+              "id": "gid://shopify/Product/15988524941423",
+              "handle": "tide-tasting-set",
+              "title": "Tide tasting set",
+              "description": "Low Water, Haar and Neap Tide in 50 ml bottles, boxed.",
+              "descriptionHtml": "<p>Low Water, Haar and Neap Tide in 50 ml bottles, boxed.</p>",
               "tags": [
-                "cotton"
+                "gift"
               ],
-              "createdAt": "2026-02-10T00:00:00Z",
+              "createdAt": "2026-12-16T06:27:08Z",
               "availableForSale": true,
               "images": {
-                "nodes": [
-                  {
-                    "url": "https://cdn.shopify.com/s/files/1/0000/0001/files/oxford-shirt.jpg",
-                    "altText": null,
-                    "width": 1200,
-                    "height": 1500
-                  }
-                ]
+                "nodes": []
               },
               "options": [
                 {
-                  "name": "Size",
+                  "name": "Title",
                   "optionValues": [
                     {
-                      "name": "M"
+                      "name": "Default Title"
                     }
                   ]
                 }
               ],
               "priceRange": {
                 "minVariantPrice": {
-                  "amount": "120.00",
+                  "amount": "59.0",
                   "currencyCode": "AUD"
                 },
                 "maxVariantPrice": {
-                  "amount": "120.00",
+                  "amount": "59.0",
                   "currencyCode": "AUD"
                 }
               },
               "variants": {
                 "nodes": [
                   {
-                    "id": "gid://shopify/ProductVariant/201",
-                    "sku": "OS-M",
-                    "title": "M",
+                    "id": "gid://shopify/ProductVariant/69102996750447",
+                    "sku": "TIDE-SET",
+                    "title": "Default Title",
                     "availableForSale": true,
                     "selectedOptions": [
                       {
-                        "name": "Size",
-                        "value": "M"
+                        "name": "Title",
+                        "value": "Default Title"
                       }
                     ],
                     "price": {
-                      "amount": "120.00",
+                      "amount": "59.0",
                       "currencyCode": "AUD"
                     },
                     "compareAtPrice": null,
                     "image": null
                   }
                 ]
-              },
-              "metafields": [
-                null
-              ]
+              }
             }
           ],
           "pageInfo": {
             "hasNextPage": false,
-            "endCursor": "Y3Vyc29yOjE="
+            "endCursor": "eyJwYWdlIjoyLCJsYXN0X2lkIjoxNTk4ODUyNDk0MTQyMywicmV2ZXJzZSI6dHJ1ZSwib2Zmc2V0IjoxfQ=="
           },
           "productFilters": [
             {
@@ -187,54 +161,16 @@
               "type": "LIST",
               "values": [
                 {
-                  "id": "filter.v.availability.0",
+                  "id": "filter.v.availability.1",
                   "label": "In stock",
                   "count": 2,
                   "input": "{\"available\":true}"
-                }
-              ]
-            },
-            {
-              "id": "filter.v.option.size",
-              "label": "Size",
-              "type": "LIST",
-              "values": [
-                {
-                  "id": "filter.v.option.size.0",
-                  "label": "S",
-                  "count": 1,
-                  "input": "{\"variantOption\":{\"name\":\"Size\",\"value\":\"S\"}}"
                 },
                 {
-                  "id": "filter.v.option.size.1",
-                  "label": "M",
-                  "count": 2,
-                  "input": "{\"variantOption\":{\"name\":\"Size\",\"value\":\"M\"}}"
-                }
-              ]
-            },
-            {
-              "id": "filter.p.tag",
-              "label": "Tag",
-              "type": "LIST",
-              "values": [
-                {
-                  "id": "filter.p.tag.0",
-                  "label": "cotton",
-                  "count": 1,
-                  "input": "{\"tag\":\"cotton\"}"
-                },
-                {
-                  "id": "filter.p.tag.1",
-                  "label": "linen",
-                  "count": 1,
-                  "input": "{\"tag\":\"linen\"}"
-                },
-                {
-                  "id": "filter.p.tag.2",
-                  "label": "summer",
-                  "count": 1,
-                  "input": "{\"tag\":\"summer\"}"
+                  "id": "filter.v.availability.0",
+                  "label": "Out of stock",
+                  "count": 0,
+                  "input": "{\"available\":false}"
                 }
               ]
             },
@@ -247,11 +183,20 @@
                   "id": "filter.v.price",
                   "label": "Price",
                   "count": 0,
-                  "input": "{\"price\":{\"min\":89,\"max\":120}}"
+                  "input": "{\"price\":{\"min\":0,\"max\":89.0}}"
                 }
               ]
             }
           ]
+        }
+      },
+      "extensions": {
+        "context": {
+          "country": "AU",
+          "language": "EN"
+        },
+        "cost": {
+          "requestedQueryCost": 428
         }
       }
     }
@@ -261,7 +206,7 @@
     "variables": {
       "country": "AU",
       "language": "EN",
-      "query": "\"shirt\"",
+      "query": "\"haar\"",
       "sortKey": "RELEVANCE",
       "reverse": false,
       "first": 1
@@ -272,103 +217,87 @@
         "search": {
           "nodes": [
             {
-              "id": "gid://shopify/Product/1",
-              "handle": "linen-shirt",
-              "title": "Linen shirt",
-              "description": "Linen shirt, made to last.",
-              "descriptionHtml": "<p>Linen shirt, made to last.</p>",
+              "id": "gid://shopify/Product/15988523991151",
+              "handle": "haar",
+              "title": "Haar",
+              "description": "Ten years, peated at 12 ppm.",
+              "descriptionHtml": "<p>Ten years, peated at 12 ppm.</p>",
               "tags": [
-                "summer",
-                "linen"
+                "peated"
               ],
-              "createdAt": "2026-01-10T00:00:00Z",
+              "createdAt": "2026-12-16T06:26:43Z",
               "availableForSale": true,
               "images": {
-                "nodes": [
-                  {
-                    "url": "https://cdn.shopify.com/s/files/1/0000/0001/files/linen-shirt.jpg",
-                    "altText": null,
-                    "width": 1200,
-                    "height": 1500
-                  }
-                ]
+                "nodes": []
               },
               "options": [
                 {
                   "name": "Size",
                   "optionValues": [
                     {
-                      "name": "S"
+                      "name": "700 ml"
                     },
                     {
-                      "name": "M"
+                      "name": "200 ml"
                     }
                   ]
                 }
               ],
               "priceRange": {
                 "minVariantPrice": {
-                  "amount": "89.00",
+                  "amount": "34.0",
                   "currencyCode": "AUD"
                 },
                 "maxVariantPrice": {
-                  "amount": "95.00",
+                  "amount": "89.0",
                   "currencyCode": "AUD"
                 }
               },
               "variants": {
                 "nodes": [
                   {
-                    "id": "gid://shopify/ProductVariant/101",
-                    "sku": "LS-S",
-                    "title": "S",
+                    "id": "gid://shopify/ProductVariant/69102994522223",
+                    "sku": "HAAR-700",
+                    "title": "700 ml",
                     "availableForSale": true,
                     "selectedOptions": [
                       {
                         "name": "Size",
-                        "value": "S"
+                        "value": "700 ml"
                       }
                     ],
                     "price": {
-                      "amount": "89.00",
+                      "amount": "89.0",
                       "currencyCode": "AUD"
                     },
                     "compareAtPrice": null,
                     "image": null
                   },
                   {
-                    "id": "gid://shopify/ProductVariant/102",
-                    "sku": "LS-M",
-                    "title": "M",
-                    "availableForSale": false,
+                    "id": "gid://shopify/ProductVariant/69102994554991",
+                    "sku": "HAAR-200",
+                    "title": "200 ml",
+                    "availableForSale": true,
                     "selectedOptions": [
                       {
                         "name": "Size",
-                        "value": "M"
+                        "value": "200 ml"
                       }
                     ],
                     "price": {
-                      "amount": "95.00",
+                      "amount": "34.0",
                       "currencyCode": "AUD"
                     },
                     "compareAtPrice": null,
                     "image": null
                   }
                 ]
-              },
-              "metafields": [
-                {
-                  "namespace": "custom",
-                  "key": "material",
-                  "value": "Linen",
-                  "type": "single_line_text_field"
-                }
-              ]
+              }
             }
           ],
           "pageInfo": {
             "hasNextPage": true,
-            "endCursor": "Y3Vyc29yOjA="
+            "endCursor": "eyJwYWdlIjoyLCJsYXN0X2lkIjoxNTk4ODUyMzk5MTE1MSwicmV2ZXJzZSI6dHJ1ZSwib2Zmc2V0IjowfQ=="
           },
           "productFilters": [
             {
@@ -377,54 +306,16 @@
               "type": "LIST",
               "values": [
                 {
-                  "id": "filter.v.availability.0",
+                  "id": "filter.v.availability.1",
                   "label": "In stock",
                   "count": 2,
                   "input": "{\"available\":true}"
-                }
-              ]
-            },
-            {
-              "id": "filter.v.option.size",
-              "label": "Size",
-              "type": "LIST",
-              "values": [
-                {
-                  "id": "filter.v.option.size.0",
-                  "label": "S",
-                  "count": 1,
-                  "input": "{\"variantOption\":{\"name\":\"Size\",\"value\":\"S\"}}"
                 },
                 {
-                  "id": "filter.v.option.size.1",
-                  "label": "M",
-                  "count": 2,
-                  "input": "{\"variantOption\":{\"name\":\"Size\",\"value\":\"M\"}}"
-                }
-              ]
-            },
-            {
-              "id": "filter.p.tag",
-              "label": "Tag",
-              "type": "LIST",
-              "values": [
-                {
-                  "id": "filter.p.tag.0",
-                  "label": "cotton",
-                  "count": 1,
-                  "input": "{\"tag\":\"cotton\"}"
-                },
-                {
-                  "id": "filter.p.tag.1",
-                  "label": "linen",
-                  "count": 1,
-                  "input": "{\"tag\":\"linen\"}"
-                },
-                {
-                  "id": "filter.p.tag.2",
-                  "label": "summer",
-                  "count": 1,
-                  "input": "{\"tag\":\"summer\"}"
+                  "id": "filter.v.availability.0",
+                  "label": "Out of stock",
+                  "count": 0,
+                  "input": "{\"available\":false}"
                 }
               ]
             },
@@ -437,11 +328,20 @@
                   "id": "filter.v.price",
                   "label": "Price",
                   "count": 0,
-                  "input": "{\"price\":{\"min\":89,\"max\":120}}"
+                  "input": "{\"price\":{\"min\":0,\"max\":89.0}}"
                 }
               ]
             }
           ]
+        }
+      },
+      "extensions": {
+        "context": {
+          "country": "AU",
+          "language": "EN"
+        },
+        "cost": {
+          "requestedQueryCost": 62
         }
       }
     }
@@ -451,11 +351,11 @@
     "variables": {
       "country": "AU",
       "language": "EN",
-      "query": "\"shirt\"",
+      "query": "\"haar\"",
       "sortKey": "RELEVANCE",
       "reverse": false,
       "first": 1,
-      "after": "Y3Vyc29yOjA="
+      "after": "eyJwYWdlIjoyLCJsYXN0X2lkIjoxNTk4ODUyMzk5MTE1MSwicmV2ZXJzZSI6dHJ1ZSwib2Zmc2V0IjowfQ=="
     },
     "version": "2026-10",
     "answer": {
@@ -463,76 +363,66 @@
         "search": {
           "nodes": [
             {
-              "id": "gid://shopify/Product/2",
-              "handle": "oxford-shirt",
-              "title": "Oxford shirt",
-              "description": "Oxford shirt, made to last.",
-              "descriptionHtml": "<p>Oxford shirt, made to last.</p>",
+              "id": "gid://shopify/Product/15988524941423",
+              "handle": "tide-tasting-set",
+              "title": "Tide tasting set",
+              "description": "Low Water, Haar and Neap Tide in 50 ml bottles, boxed.",
+              "descriptionHtml": "<p>Low Water, Haar and Neap Tide in 50 ml bottles, boxed.</p>",
               "tags": [
-                "cotton"
+                "gift"
               ],
-              "createdAt": "2026-02-10T00:00:00Z",
+              "createdAt": "2026-12-16T06:27:08Z",
               "availableForSale": true,
               "images": {
-                "nodes": [
-                  {
-                    "url": "https://cdn.shopify.com/s/files/1/0000/0001/files/oxford-shirt.jpg",
-                    "altText": null,
-                    "width": 1200,
-                    "height": 1500
-                  }
-                ]
+                "nodes": []
               },
               "options": [
                 {
-                  "name": "Size",
+                  "name": "Title",
                   "optionValues": [
                     {
-                      "name": "M"
+                      "name": "Default Title"
                     }
                   ]
                 }
               ],
               "priceRange": {
                 "minVariantPrice": {
-                  "amount": "120.00",
+                  "amount": "59.0",
                   "currencyCode": "AUD"
                 },
                 "maxVariantPrice": {
-                  "amount": "120.00",
+                  "amount": "59.0",
                   "currencyCode": "AUD"
                 }
               },
               "variants": {
                 "nodes": [
                   {
-                    "id": "gid://shopify/ProductVariant/201",
-                    "sku": "OS-M",
-                    "title": "M",
+                    "id": "gid://shopify/ProductVariant/69102996750447",
+                    "sku": "TIDE-SET",
+                    "title": "Default Title",
                     "availableForSale": true,
                     "selectedOptions": [
                       {
-                        "name": "Size",
-                        "value": "M"
+                        "name": "Title",
+                        "value": "Default Title"
                       }
                     ],
                     "price": {
-                      "amount": "120.00",
+                      "amount": "59.0",
                       "currencyCode": "AUD"
                     },
                     "compareAtPrice": null,
                     "image": null
                   }
                 ]
-              },
-              "metafields": [
-                null
-              ]
+              }
             }
           ],
           "pageInfo": {
             "hasNextPage": false,
-            "endCursor": "Y3Vyc29yOjE="
+            "endCursor": "eyJwYWdlIjozLCJsYXN0X2lkIjoxNTk4ODUyNDk0MTQyMywicmV2ZXJzZSI6dHJ1ZSwib2Zmc2V0IjoxfQ=="
           },
           "productFilters": [
             {
@@ -541,54 +431,16 @@
               "type": "LIST",
               "values": [
                 {
-                  "id": "filter.v.availability.0",
+                  "id": "filter.v.availability.1",
                   "label": "In stock",
                   "count": 2,
                   "input": "{\"available\":true}"
-                }
-              ]
-            },
-            {
-              "id": "filter.v.option.size",
-              "label": "Size",
-              "type": "LIST",
-              "values": [
-                {
-                  "id": "filter.v.option.size.0",
-                  "label": "S",
-                  "count": 1,
-                  "input": "{\"variantOption\":{\"name\":\"Size\",\"value\":\"S\"}}"
                 },
                 {
-                  "id": "filter.v.option.size.1",
-                  "label": "M",
-                  "count": 2,
-                  "input": "{\"variantOption\":{\"name\":\"Size\",\"value\":\"M\"}}"
-                }
-              ]
-            },
-            {
-              "id": "filter.p.tag",
-              "label": "Tag",
-              "type": "LIST",
-              "values": [
-                {
-                  "id": "filter.p.tag.0",
-                  "label": "cotton",
-                  "count": 1,
-                  "input": "{\"tag\":\"cotton\"}"
-                },
-                {
-                  "id": "filter.p.tag.1",
-                  "label": "linen",
-                  "count": 1,
-                  "input": "{\"tag\":\"linen\"}"
-                },
-                {
-                  "id": "filter.p.tag.2",
-                  "label": "summer",
-                  "count": 1,
-                  "input": "{\"tag\":\"summer\"}"
+                  "id": "filter.v.availability.0",
+                  "label": "Out of stock",
+                  "count": 0,
+                  "input": "{\"available\":false}"
                 }
               ]
             },
@@ -601,11 +453,20 @@
                   "id": "filter.v.price",
                   "label": "Price",
                   "count": 0,
-                  "input": "{\"price\":{\"min\":89,\"max\":120}}"
+                  "input": "{\"price\":{\"min\":0,\"max\":89.0}}"
                 }
               ]
             }
           ]
+        }
+      },
+      "extensions": {
+        "context": {
+          "country": "AU",
+          "language": "EN"
+        },
+        "cost": {
+          "requestedQueryCost": 62
         }
       }
     }

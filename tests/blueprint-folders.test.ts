@@ -2,11 +2,16 @@
  * Story 616: a blueprint in a folder moves as any other does. A bundle and a change carry the
  * folders above it, and what is missing is made: by an import, or by a change's merge.
  */
-import { afterEach, describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, spyOn, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { ObjectTypes } from '@crombolo/core'
-import { ContentTypeRepository, NodeRepository, type NodeRow } from '@crombolo/data'
+import {
+  ContentTypeRepository,
+  DocumentRepository,
+  NodeRepository,
+  type NodeRow,
+} from '@crombolo/data'
 import { exportSite, REMOTE_API_PATH } from '@crombolo/server'
 import {
   type ChangeBundle,
@@ -15,6 +20,7 @@ import {
   loadBundle,
   readChangeBundle,
   revertRun,
+  writeChangeBundle,
 } from '@crombolo/transfer'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
@@ -152,7 +158,7 @@ async function site() {
     expect(response.status).toBe(200)
     return new Uint8Array(await response.arrayBuffer())
   }
-  const put = async (path: string, bytes: Uint8Array) => {
+  const put = async (path: string, bytes: Uint8Array, status = 200) => {
     const response = await remote(path, {
       method: 'PUT',
       body: bytes as BodyInit,
@@ -162,7 +168,7 @@ async function site() {
       },
     })
     const text = await response.text()
-    expect(response.status, text).toBe(200)
+    expect(response.status, text).toBe(status)
     return JSON.parse(text) as { workspace: string; conflicts: unknown[]; leftOut?: string[] }
   }
   const packed = async () => {
@@ -200,6 +206,17 @@ async function unpacked(bytes: Uint8Array) {
   dirs.push(dir)
   await new Bun.Archive(bytes).extract(dir)
   return join(dir, 'package')
+}
+
+/** A packed change as a site before 0.102.0 wrote it. */
+async function withoutFolders(bytes: Uint8Array) {
+  const { change, media } = readChangeBundle(await unpacked(bytes))
+  expect(change.folders).toHaveLength(2)
+  const files = writeChangeBundle({ ...change, folders: undefined }, media)
+  const packed = Object.fromEntries(
+    files.map((f) => [`package/${f.path}`, f.bytes ?? f.text ?? '']),
+  )
+  return new Uint8Array(await new Bun.Archive(packed, { compress: 'gzip' }).bytes())
 }
 
 /** A blueprint two folders deep, beside one at the top. */
@@ -358,6 +375,43 @@ for (const kind of ['document-blueprint', 'element'] as const) {
       expect(await here.parentOf(sale)).toBe(inner)
       expect((await here.row(inner))?.text).toBe('Kept here')
       expect(await here.row(outer)).toBeUndefined()
+    }, 60_000)
+
+    test('a merge that fails makes no folder, and goes through once it can', async () => {
+      const { outer, inner, sale, bytes } = await change()
+      const here = await site()
+      const { workspace } = await here.put('changes?stage=true', bytes)
+      const move = spyOn(DocumentRepository.prototype, 'move').mockImplementation(async () => {
+        throw new Error('stopped part-way')
+      })
+      try {
+        await expect(here.merge(workspace)).rejects.toThrow('stopped part-way')
+        expect(move).toHaveBeenCalled()
+      } finally {
+        move.mockRestore()
+      }
+      expect(await here.row(outer)).toBeUndefined()
+      expect(await here.row(inner)).toBeUndefined()
+      await here.merged(workspace)
+      expect(await here.parentOf(sale)).toBe(inner)
+    }, 60_000)
+
+    test('a change that names no folders, as before 0.102.0, is staged as it was then', async () => {
+      const { inner, sale, bytes } = await change()
+      const older = await withoutFolders(bytes)
+      const here = await site()
+      const refused = await here.put('changes?stage=true', older, 409)
+      expect(refused.conflicts).toMatchObject([{ item: '"Sale"' }])
+      expect(await here.row(sale)).toBeUndefined()
+
+      const mine = await here.folder('Spring', null, kind)
+      await here.db.q
+        .updateTable('node')
+        .set({ unique_id: inner })
+        .where('unique_id', '=', mine)
+        .execute()
+      await here.merged((await here.put('changes?stage=true', older)).workspace)
+      expect(await here.parentOf(sale)).toBe(inner)
     }, 60_000)
 
     test('a site bundle staged as a change brings them', async () => {

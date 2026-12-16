@@ -5100,7 +5100,7 @@ crombolo site export [--out <out>] [--subtree <subtree>] [--only] [--with-bluepr
 | `--out` | string | The file to write; with --subtree, the directory. |
 | `--subtree` | string[] | A subtree to export instead of the whole site; repeatable. |
 | `--only` | boolean | With --subtree: the roots alone, not what is below them. |
-| `--with-blueprints` | boolean | With --subtree: the blueprints of its types. |
+| `--with-blueprints` | boolean | With --subtree: the blueprints of its types, and their folders. |
 | `--with-media` | boolean | The media files too; left out unless asked. |
 | `--drafts` | boolean | Drafts too. |
 | `--with-site-data` | boolean | The site's and its extensions' own data, encrypted. |

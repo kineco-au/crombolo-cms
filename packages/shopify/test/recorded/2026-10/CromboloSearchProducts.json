@@ -3,7 +3,7 @@
     "api": "admin",
     "variables": {
       "first": 50,
-      "query": "\"shirt\""
+      "query": "\"haar\""
     },
     "version": "2026-10",
     "answer": {
@@ -11,70 +11,27 @@
         "products": {
           "nodes": [
             {
-              "id": "gid://shopify/Product/1",
-              "handle": "linen-shirt",
-              "title": "Linen shirt",
+              "id": "gid://shopify/Product/15988523991151",
+              "handle": "haar",
+              "title": "Haar",
               "status": "ACTIVE",
-              "published": true,
-              "featuredMedia": {
-                "preview": {
-                  "image": {
-                    "url": "https://cdn.shopify.com/s/files/1/0000/0001/files/linen-shirt.jpg",
-                    "altText": null,
-                    "width": 1200,
-                    "height": 1500
-                  }
-                }
-              },
+              "featuredMedia": null,
               "priceRangeV2": {
                 "minVariantPrice": {
-                  "amount": "89.00",
+                  "amount": "34.0",
                   "currencyCode": "AUD"
                 }
               }
             },
             {
-              "id": "gid://shopify/Product/2",
-              "handle": "oxford-shirt",
-              "title": "Oxford shirt",
+              "id": "gid://shopify/Product/15988524941423",
+              "handle": "tide-tasting-set",
+              "title": "Tide tasting set",
               "status": "ACTIVE",
-              "published": true,
-              "featuredMedia": {
-                "preview": {
-                  "image": {
-                    "url": "https://cdn.shopify.com/s/files/1/0000/0001/files/oxford-shirt.jpg",
-                    "altText": null,
-                    "width": 1200,
-                    "height": 1500
-                  }
-                }
-              },
+              "featuredMedia": null,
               "priceRangeV2": {
                 "minVariantPrice": {
-                  "amount": "120.00",
-                  "currencyCode": "AUD"
-                }
-              }
-            },
-            {
-              "id": "gid://shopify/Product/4",
-              "handle": "wool-shirt",
-              "title": "Wool shirt",
-              "status": "DRAFT",
-              "published": false,
-              "featuredMedia": {
-                "preview": {
-                  "image": {
-                    "url": "https://cdn.shopify.com/s/files/1/0000/0001/files/wool-shirt.jpg",
-                    "altText": null,
-                    "width": 1200,
-                    "height": 1500
-                  }
-                }
-              },
-              "priceRangeV2": {
-                "minVariantPrice": {
-                  "amount": "150.00",
+                  "amount": "59.0",
                   "currencyCode": "AUD"
                 }
               }
@@ -82,7 +39,18 @@
           ],
           "pageInfo": {
             "hasNextPage": false,
-            "endCursor": "Y3Vyc29yOjI="
+            "endCursor": "eyJsYXN0X2lkIjoxNTk4ODUyNDk0MTQyMywibGFzdF92YWx1ZSI6InRpZGUgdGFzdGluZyBzZXQifQ=="
+          }
+        }
+      },
+      "extensions": {
+        "cost": {
+          "requestedQueryCost": 37,
+          "actualQueryCost": 3,
+          "throttleStatus": {
+            "maximumAvailable": 2000,
+            "currentlyAvailable": 1997,
+            "restoreRate": 100
           }
         }
       }
@@ -92,7 +60,7 @@
     "api": "admin",
     "variables": {
       "first": 1,
-      "query": "\"shirt\""
+      "query": "\"haar\""
     },
     "version": "2026-10",
     "answer": {
@@ -100,24 +68,14 @@
         "products": {
           "nodes": [
             {
-              "id": "gid://shopify/Product/1",
-              "handle": "linen-shirt",
-              "title": "Linen shirt",
+              "id": "gid://shopify/Product/15988523991151",
+              "handle": "haar",
+              "title": "Haar",
               "status": "ACTIVE",
-              "published": true,
-              "featuredMedia": {
-                "preview": {
-                  "image": {
-                    "url": "https://cdn.shopify.com/s/files/1/0000/0001/files/linen-shirt.jpg",
-                    "altText": null,
-                    "width": 1200,
-                    "height": 1500
-                  }
-                }
-              },
+              "featuredMedia": null,
               "priceRangeV2": {
                 "minVariantPrice": {
-                  "amount": "89.00",
+                  "amount": "34.0",
                   "currencyCode": "AUD"
                 }
               }
@@ -125,7 +83,18 @@
           ],
           "pageInfo": {
             "hasNextPage": true,
-            "endCursor": "Y3Vyc29yOjA="
+            "endCursor": "eyJsYXN0X2lkIjoxNTk4ODUyMzk5MTE1MSwibGFzdF92YWx1ZSI6ImhhYXIifQ=="
+          }
+        }
+      },
+      "extensions": {
+        "cost": {
+          "requestedQueryCost": 7,
+          "actualQueryCost": 5,
+          "throttleStatus": {
+            "maximumAvailable": 2000,
+            "currentlyAvailable": 1995,
+            "restoreRate": 100
           }
         }
       }
@@ -135,8 +104,8 @@
     "api": "admin",
     "variables": {
       "first": 1,
-      "after": "Y3Vyc29yOjA=",
-      "query": "\"shirt\""
+      "after": "eyJsYXN0X2lkIjoxNTk4ODUyMzk5MTE1MSwibGFzdF92YWx1ZSI6ImhhYXIifQ==",
+      "query": "\"haar\""
     },
     "version": "2026-10",
     "answer": {
@@ -144,32 +113,33 @@
         "products": {
           "nodes": [
             {
-              "id": "gid://shopify/Product/2",
-              "handle": "oxford-shirt",
-              "title": "Oxford shirt",
+              "id": "gid://shopify/Product/15988524941423",
+              "handle": "tide-tasting-set",
+              "title": "Tide tasting set",
               "status": "ACTIVE",
-              "published": true,
-              "featuredMedia": {
-                "preview": {
-                  "image": {
-                    "url": "https://cdn.shopify.com/s/files/1/0000/0001/files/oxford-shirt.jpg",
-                    "altText": null,
-                    "width": 1200,
-                    "height": 1500
-                  }
-                }
-              },
+              "featuredMedia": null,
               "priceRangeV2": {
                 "minVariantPrice": {
-                  "amount": "120.00",
+                  "amount": "59.0",
                   "currencyCode": "AUD"
                 }
               }
             }
           ],
           "pageInfo": {
-            "hasNextPage": true,
-            "endCursor": "Y3Vyc29yOjE="
+            "hasNextPage": false,
+            "endCursor": "eyJsYXN0X2lkIjoxNTk4ODUyNDk0MTQyMywibGFzdF92YWx1ZSI6InRpZGUgdGFzdGluZyBzZXQifQ=="
+          }
+        }
+      },
+      "extensions": {
+        "cost": {
+          "requestedQueryCost": 7,
+          "actualQueryCost": 5,
+          "throttleStatus": {
+            "maximumAvailable": 2000,
+            "currentlyAvailable": 1995,
+            "restoreRate": 100
           }
         }
       }
@@ -191,6 +161,17 @@
             "endCursor": null
           }
         }
+      },
+      "extensions": {
+        "cost": {
+          "requestedQueryCost": 22,
+          "actualQueryCost": 6,
+          "throttleStatus": {
+            "maximumAvailable": 2000,
+            "currentlyAvailable": 1994,
+            "restoreRate": 100
+          }
+        }
       }
     }
   },
@@ -198,7 +179,7 @@
     "api": "admin",
     "variables": {
       "first": 2,
-      "query": "\"shirt\""
+      "query": "\"haar\""
     },
     "version": "2026-10",
     "answer": {
@@ -206,55 +187,46 @@
         "products": {
           "nodes": [
             {
-              "id": "gid://shopify/Product/1",
-              "handle": "linen-shirt",
-              "title": "Linen shirt",
+              "id": "gid://shopify/Product/15988523991151",
+              "handle": "haar",
+              "title": "Haar",
               "status": "ACTIVE",
-              "published": true,
-              "featuredMedia": {
-                "preview": {
-                  "image": {
-                    "url": "https://cdn.shopify.com/s/files/1/0000/0001/files/linen-shirt.jpg",
-                    "altText": null,
-                    "width": 1200,
-                    "height": 1500
-                  }
-                }
-              },
+              "featuredMedia": null,
               "priceRangeV2": {
                 "minVariantPrice": {
-                  "amount": "89.00",
+                  "amount": "34.0",
                   "currencyCode": "AUD"
                 }
               }
             },
             {
-              "id": "gid://shopify/Product/2",
-              "handle": "oxford-shirt",
-              "title": "Oxford shirt",
+              "id": "gid://shopify/Product/15988524941423",
+              "handle": "tide-tasting-set",
+              "title": "Tide tasting set",
               "status": "ACTIVE",
-              "published": true,
-              "featuredMedia": {
-                "preview": {
-                  "image": {
-                    "url": "https://cdn.shopify.com/s/files/1/0000/0001/files/oxford-shirt.jpg",
-                    "altText": null,
-                    "width": 1200,
-                    "height": 1500
-                  }
-                }
-              },
+              "featuredMedia": null,
               "priceRangeV2": {
                 "minVariantPrice": {
-                  "amount": "120.00",
+                  "amount": "59.0",
                   "currencyCode": "AUD"
                 }
               }
             }
           ],
           "pageInfo": {
-            "hasNextPage": true,
-            "endCursor": "Y3Vyc29yOjE="
+            "hasNextPage": false,
+            "endCursor": "eyJsYXN0X2lkIjoxNTk4ODUyNDk0MTQyMywibGFzdF92YWx1ZSI6InRpZGUgdGFzdGluZyBzZXQifQ=="
+          }
+        }
+      },
+      "extensions": {
+        "cost": {
+          "requestedQueryCost": 7,
+          "actualQueryCost": 5,
+          "throttleStatus": {
+            "maximumAvailable": 2000,
+            "currentlyAvailable": 1995,
+            "restoreRate": 100
           }
         }
       }

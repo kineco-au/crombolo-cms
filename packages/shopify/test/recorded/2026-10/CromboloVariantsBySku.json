@@ -3,7 +3,7 @@
     "api": "admin",
     "variables": {
       "first": 250,
-      "query": "sku:\"LS-S\" OR sku:\"crombolo-conformance-none-by-this-name\""
+      "query": "sku:\"HAAR-700\" OR sku:\"crombolo-conformance-none-by-this-name\""
     },
     "version": "2026-10",
     "answer": {
@@ -11,32 +11,33 @@
         "productVariants": {
           "nodes": [
             {
-              "sku": "LS-S",
+              "sku": "HAAR-700",
               "product": {
-                "id": "gid://shopify/Product/1",
-                "handle": "linen-shirt",
-                "title": "Linen shirt",
+                "id": "gid://shopify/Product/15988523991151",
+                "handle": "haar",
+                "title": "Haar",
                 "status": "ACTIVE",
-                "published": true,
-                "featuredMedia": {
-                  "preview": {
-                    "image": {
-                      "url": "https://cdn.shopify.com/s/files/1/0000/0001/files/linen-shirt.jpg",
-                      "altText": null,
-                      "width": 1200,
-                      "height": 1500
-                    }
-                  }
-                },
+                "featuredMedia": null,
                 "priceRangeV2": {
                   "minVariantPrice": {
-                    "amount": "89.00",
+                    "amount": "34.0",
                     "currencyCode": "AUD"
                   }
                 }
               }
             }
           ]
+        }
+      },
+      "extensions": {
+        "cost": {
+          "requestedQueryCost": 68,
+          "actualQueryCost": 3,
+          "throttleStatus": {
+            "maximumAvailable": 2000,
+            "currentlyAvailable": 1997,
+            "restoreRate": 100
+          }
         }
       }
     }

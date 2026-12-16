@@ -2,7 +2,7 @@
   {
     "api": "admin",
     "variables": {
-      "id": "gid://shopify/InventoryItem/101"
+      "id": "gid://shopify/InventoryItem/71090132811887"
     },
     "version": "2026-10",
     "answer": {
@@ -10,9 +10,20 @@
         "inventoryItem": {
           "variant": {
             "product": {
-              "id": "gid://shopify/Product/1",
-              "handle": "linen-shirt"
+              "id": "gid://shopify/Product/15988523991151",
+              "handle": "haar"
             }
+          }
+        }
+      },
+      "extensions": {
+        "cost": {
+          "requestedQueryCost": 3,
+          "actualQueryCost": 3,
+          "throttleStatus": {
+            "maximumAvailable": 2000,
+            "currentlyAvailable": 1997,
+            "restoreRate": 100
           }
         }
       }

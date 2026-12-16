@@ -38,9 +38,7 @@ December 2026, release 0.99. Some 460 stories are done, across epics A to V
 The board ([`stories/README.md`](stories/README.md)) is the one place that ranks it.
 Grouped here by what it is for:
 
-- **In progress:** `578`, Harbourstone selling from a real Shopify store. Stocking a shop
-  from a catalogue file is released; the store itself, the demos run against it,
-  customer sign-in and recordings from it are still to come.
+- **Commerce:** a front end built apart showing a customer's account (`610`).
 - **The back office:** Umbraco 19's client (`277`), then shared Library elements in
   block editors (`272`); Crombolo's own screens made accessible (`275`); who else is
   editing a page (`274`).
@@ -130,8 +128,8 @@ out at random. The token store keeps Umbraco's rotation semantics.
 **A platform's API moving under the shop.** Shopify serves each API version for a year.
 *Mitigation:* the connector pins a version, says at start when Shopify no longer serves
 it, and each release moves it on at least once a year ([`commerce.md`](commerce.md)).
-Its writer, `crombolo commerce stock`, has been run against a store; the recordings its
-reader is tested with still come from Shopify's documented answers, until `578`.
+Its writer, `crombolo commerce stock`, has been run against a store, and the recordings its
+reader is tested with come from one.
 
 **Third-party code in a site.** An extension runs with the editor's session.
 *Mitigation:* every extension names its publisher (story `060`) and asks for the

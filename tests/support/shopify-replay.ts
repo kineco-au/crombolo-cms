@@ -72,6 +72,76 @@ const parse = (input: string | URL | Request, init?: RequestInit) => {
 const asksForToken = (input: string | URL | Request) =>
   String(input instanceof Request ? input.url : input).includes('/admin/oauth/')
 
+export const CUSTOMER_TOKEN = 'recorded-customer-token'
+
+/** A person made up, in place of whoever signed in. */
+const PERSONAL: Record<string, string> = {
+  firstName: 'Ada',
+  lastName: 'Lovelace',
+  emailAddress: 'ada@example.com',
+  address1: '12 Analytical Lane',
+  address2: 'Unit 1',
+  city: 'Hobart',
+  province: 'Tasmania',
+  zip: '7000',
+  statusPageUrl: 'https://example-shop.com/account/orders/1001',
+}
+
+/** A customer's answer with nothing of theirs in it: ids are counted, each text made up. */
+function anonymous(value: unknown, ids = new Map<string, string>()): unknown {
+  if (Array.isArray(value)) return value.map((v) => anonymous(v, ids))
+  if (!value || typeof value !== 'object') return value
+  return Object.fromEntries(
+    Object.entries(value).map(([key, v]) => {
+      if (typeof v !== 'string') return [key, anonymous(v, ids)]
+      if (key === 'endCursor') return [key, 'cursor']
+      if (key === 'id') {
+        if (!ids.has(v)) ids.set(v, `${v.slice(0, v.lastIndexOf('/') + 1)}${ids.size + 1}`)
+        return [key, ids.get(v)]
+      }
+      return [key, PERSONAL[key] ?? v]
+    }),
+  )
+}
+
+/**
+ * What is kept of a recording: no customer, no token, no cart's key, and not which store
+ * it was. Each is replaced alike wherever it stands, so the session still replays.
+ */
+export function scrubbed(
+  kept: Map<string, Recorded[]>,
+  names: SessionNames,
+  store: string,
+): { files: Map<string, unknown>; session: SessionNames } {
+  const keys = new Map<string, string>()
+  const clean = <T>(value: T): T => {
+    let text = JSON.stringify(value)
+    if (names.customerToken) text = text.replaceAll(names.customerToken, CUSTOMER_TOKEN)
+    if (store) text = text.replaceAll(store.replace(/\.myshopify\.com$/, ''), 'recorded-shop')
+    text = text.replace(/([?&]key=)([\w-]+)/g, (_, before: string, key: string) => {
+      if (!keys.has(key)) keys.set(key, `recorded-${keys.size + 1}`)
+      return `${before}${keys.get(key)}`
+    })
+    text = text.replace(/([?&]_[sy]=)[^&"]+/g, '$1recorded')
+    return JSON.parse(text) as T
+  }
+  const files = new Map<string, unknown>()
+  for (const [operation, list] of kept)
+    files.set(
+      operation,
+      clean(
+        operation === 'CromboloCustomer'
+          ? list.map((r) => ({ ...r, answer: anonymous(r.answer) }))
+          : list,
+      ),
+    )
+  const { customerClientId: _, ...session } = names
+  return {
+    files,
+    session: clean({ ...session, ...(names.shopId ? { shopId: '1000000' } : {}) }),
+  }
+}
+
 /** A `fetch` keeping each answer, by operation; `save()` writes one file an operation. */
 export function recording(inner: typeof fetch) {
   const kept = new Map<string, Recorded[]>()
@@ -95,11 +165,12 @@ export function recording(inner: typeof fetch) {
   return {
     fetch: fetcher as typeof fetch,
     operations: () => [...kept.keys()],
-    save(dir: string, names: SessionNames) {
+    save(dir: string, names: SessionNames, store = '') {
+      const { files, session } = scrubbed(kept, names, store)
       rmSync(dir, { recursive: true, force: true })
       mkdirSync(dir, { recursive: true })
-      writeFileSync(join(dir, 'session.json'), `${JSON.stringify(names, null, 2)}\n`)
-      for (const [operation, list] of [...kept].sort(([a], [b]) => a.localeCompare(b)))
+      writeFileSync(join(dir, 'session.json'), `${JSON.stringify(session, null, 2)}\n`)
+      for (const [operation, list] of [...files].sort(([a], [b]) => a.localeCompare(b)))
         writeFileSync(join(dir, `${operation}.json`), `${JSON.stringify(list, null, 2)}\n`)
     },
   }

@@ -20,7 +20,7 @@ the cart; [`569`](stories/05_completed/569-shopify-as-the-first-platform.md) Sho
 [`573`](stories/05_completed/573-a-customer-signs-in-with-their-shop-account.md) customer accounts;
 and [`576`](stories/05_completed/576-the-shop-is-documented-and-in-the-demo.md) the cart for a
 front end built apart, and the shop in the Harbourstone demos, the worked example
-([Harbourstone's shop](#harbourstones-shop)). [`578`](stories/04_in_progress/578-harbourstone-sells-from-a-real-shopify-store.md),
+([Harbourstone's shop](#harbourstones-shop)). [`578`](stories/05_completed/578-harbourstone-sells-from-a-real-shopify-store.md),
 in progress, stocks a shop from a catalogue file ([Stocking the shop](#stocking-the-shop))
 and runs the demos against a real Shopify store.
 
@@ -381,7 +381,7 @@ export default defineConfig({
   `<Orders>` and `<Addresses>`.
 - **Signing out** of the site ends the shop's session too where the shop offers it
   (Shopify does). It takes the sign-in's ID token, kept with the others; a sign-in from before
-  0.101.2 has none, and ends on the site alone.
+  0.102.0 has none, and ends on the site alone.
 - **Connectors:** `customerSignIn` is optional: `provider()` (issuer, client, scopes),
   `customer(token)` and `identifyCart(cartId, token)`. The conformance suite checks it given
   a customer's token. Shopify's is the Customer Account API, with `customerAccount` set; the
@@ -629,14 +629,19 @@ app's own configuration file are not among them, so they show as not sent.
 ### Its tests
 
 `tests/shopify.test.ts` runs the conformance suite against answers recorded under
-`packages/shopify/test/recorded/<version>/`, with no store called. They were first written
-from Shopify's documented shapes (`tests/support/shopify-documented.ts`);
-`bun run shopify:record` records them again from a development store, running the
-conformance suite against it live, given `SHOPIFY_STORE`, `SHOPIFY_STOREFRONT_TOKEN`,
+`packages/shopify/test/recorded/<version>/`, with no store called. They come from
+a real development store (story 578). `bun run shopify:record` records them again, running the
+conformance suite against the store live, given `SHOPIFY_STORE`, `SHOPIFY_STOREFRONT_TOKEN`,
 `SHOPIFY_CLIENT_ID`, `SHOPIFY_CLIENT_SECRET` and the store's own `SHOPIFY_PRODUCT`, `SHOPIFY_COLLECTION`,
 `SHOPIFY_WORD`, `SHOPIFY_VARIANT` and `SHOPIFY_INVENTORY_ITEM` (and optionally
-`SHOPIFY_DISCOUNT_CODE` and `SHOPIFY_METAFIELD`). `--documented` records from the
-documented shapes again.
+`SHOPIFY_DISCOUNT_CODE` and `SHOPIFY_METAFIELD`). Checking a customer also takes `SHOPIFY_SHOP_ID`,
+`SHOPIFY_CUSTOMER_CLIENT_ID` and `SHOPIFY_CUSTOMER_TOKEN`, a signed-in customer's token.
+`SHOPIFY_RECORD_TO` writes somewhere else, to be read before it is kept. `--documented` records
+from Shopify's documented shapes instead (`tests/support/shopify-documented.ts`).
+
+**Nothing of a person's is kept:** `scrubbed()` in `tests/support/shopify-replay.ts` replaces the
+customer's name, e-mail, addresses and ids, every token, the store's name and each cart's key
+before a file is written.
 
 `tests/commerce-stock.test.ts` writes a catalogue into the documented store, which keeps
 what it is sent and answers the Storefront API from it, so what was written is read back;
@@ -697,6 +702,17 @@ public demo sells the sample.
    only `POST /crombolo/commerce/webhooks` through, so that the back office is not on the
    internet, and delete the subscriptions when the tunnel closes: each new one has another
    address.
+8. **Customers signing in** (`demo/harbourstone`) need a public `https` address too, with the site's
+   pages, its cart and its sign-in let through and the back office kept shut. In Headless, your
+   storefront, Customer Account API:
+   - add the callback address, `https://<address>/umbraco/members/external/shop/callback`;
+   - add the sign-out address, `https://<address>/account`;
+   - copy the client ID to `SHOPIFY_CUSTOMER_CLIENT_ID`, and the client secret, if it shows one, to
+     `SHOPIFY_CUSTOMER_CLIENT_SECRET`.
+
+   Set `SHOPIFY_SHOP_ID` to the store's number (the end of `shop { id }` in the Storefront API) and
+   `CROMBOLO_SECRET_KEY` to 32 or more characters of your own. Sign in at `/account`: Shopify
+   e-mails a code. An order shows for the customer whose e-mail address it was placed with.
 
 ## Coming from Umbraco Commerce
 

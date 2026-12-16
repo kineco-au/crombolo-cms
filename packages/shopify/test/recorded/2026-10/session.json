@@ -1,12 +1,11 @@
 {
-  "product": "linen-shirt",
-  "collection": "summer",
-  "word": "shirt",
-  "variant": "gid://shopify/ProductVariant/101",
-  "discountCode": "WELCOME10",
-  "inventoryItem": "101",
-  "metafield": "custom.material",
-  "sku": "LS-S",
+  "product": "haar",
+  "collection": "single-malts",
+  "word": "haar",
+  "variant": "gid://shopify/ProductVariant/69102994522223",
+  "inventoryItem": "71090132811887",
+  "discountCode": "TEST10",
+  "sku": "HAAR-700",
   "shopId": "1000000",
-  "customerToken": "documented-customer-token"
+  "customerToken": "recorded-customer-token"
 }

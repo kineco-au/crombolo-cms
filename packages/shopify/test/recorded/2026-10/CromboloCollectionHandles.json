@@ -10,18 +10,27 @@
         "collections": {
           "nodes": [
             {
-              "id": "gid://shopify/Collection/10",
-              "handle": "summer"
+              "id": "gid://shopify/Collection/652446400623",
+              "handle": "frontpage"
             },
             {
-              "id": "gid://shopify/Collection/11",
-              "handle": "shirts"
+              "id": "gid://shopify/Collection/652454821999",
+              "handle": "single-malts"
+            },
+            {
+              "id": "gid://shopify/Collection/652454854767",
+              "handle": "gifts"
             }
           ],
           "pageInfo": {
             "hasNextPage": false,
-            "endCursor": "Y3Vyc29yOjE="
+            "endCursor": "eyJsYXN0X2lkIjo2NTI0NTQ4NTQ3NjcsImxhc3RfdmFsdWUiOiIyMDI2LTEyLTE2IDA2OjI2OjQwLjc1MjM4NSIsIm9mZnNldCI6MiwiaWRfc29ydGVkX2J5IjoiY3JlYXRlZF9hdCJ9"
           }
+        }
+      },
+      "extensions": {
+        "cost": {
+          "requestedQueryCost": 23
         }
       }
     }

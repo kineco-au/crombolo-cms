@@ -302,6 +302,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `492` | An applied bundle's change carries the files it wrote | should | M | done | 381, 383, 399, 493 |
 | `493` | The site's files are listed by hash, as a workspace's are | should | L | done | 376, 381 |
 | `494` | A check knows a page's member group where another site holds the members | could | S | done | 444, 460, 461 |
+| `616` | Blueprints in folders move with the rest | must | M | done | 283, 392 |
 
 ### Epic L — Routing
 
@@ -595,3 +596,4 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `575` | A site from Umbraco Commerce points at its products | could | M | done | 566 |
 | `576` | The shop is documented, and in the demo | should | L | done | 570, 571, 572 |
 | `580` | A site open only to its users still takes its shop's notices | should | S | done | 446, 568 |
+| `578` | Harbourstone sells from a real Shopify store | should | L | done | 576 |

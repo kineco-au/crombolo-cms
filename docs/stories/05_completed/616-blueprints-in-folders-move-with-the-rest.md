@@ -37,18 +37,38 @@ those already here as they are, renamed or moved or not.
 
 ## Acceptance criteria
 
-- [ ] A whole-site export carries every blueprint, with the folders above it, and applying it makes
+- [x] A whole-site export carries every blueprint, with the folders above it, and applying it makes
       the folders first, keeping their keys. A second import makes none.
-- [ ] `--with-blueprints` carries the blueprints of the types its pages use, with their folders, and
+- [x] `--with-blueprints` carries the blueprints of the types its pages use, with their folders, and
       the command's docs say so.
-- [ ] Reverting an import removes the folders it made, but not one something else is now in.
-- [ ] A blueprint can be made in a folder from a workspace, and is in it after the merge.
-- [ ] A change names the folders above its blueprints. Staged on a site that lacks them, the
+- [x] Reverting an import removes the folders it made, but not one something else is now in.
+- [x] A blueprint can be made in a folder from a workspace, and is in it after the merge.
+- [x] A change names the folders above its blueprints. Staged on a site that lacks them, the
       blueprint is at the top level of the workspace, and the merge makes the folders and puts it
       there. A merge that fails makes none, and discarding the workspace leaves none.
-- [ ] A site bundle staged as a change brings its blueprint folders the same way.
-- [ ] A change from before this is staged as it was.
-- [ ] Library items in folders are checked for 3 and 4, and dealt with the same way if they fail.
-- [ ] Tests run on SQLite and Postgres.
+- [x] A site bundle staged as a change brings its blueprint folders the same way.
+- [x] A change from before this is staged as it was.
+- [x] Library items in folders are checked for 3 and 4, and dealt with the same way if they fail.
+- [x] Tests run on SQLite and Postgres.
 
 **No new command:** exporting, staging and merging have theirs, and `--with-blueprints` is there.
+
+## Built (2026-12-16)
+
+- **Bundles:** the kind `blueprint-folder` beside `element-folder`, both described by `BUNDLE_FOLDERS`
+  (`packages/transfer/src/model.ts`). `exportBundle` finds the blueprints of the pages' types itself,
+  and carries the folders above each. A blueprint never raises `name-collision`.
+- **Revert:** blueprints have no recycle bin, so the ones an import made are deleted, and then its
+  folders that are empty.
+- **Workspaces:** a blueprint or Library item can be made in, or moved to, a folder of Shared's.
+- **Changes:** `ChangeBundle.folders` names the folders above each item. Where the site lacks one, the
+  item is staged at the top level with what it needs noted in `workspace.staged_changes` (`filed`),
+  and `fileInFolders` (`workspace-merge-run.ts`) makes the folders in the merge's transaction. One
+  moved since it was staged stays where it was put. No migration.
+- **Library items** failed 3 and 4 in the same way, and have the same fix.
+- **A change from before 0.102.0** names no folders: on a site without them its item is a conflict,
+  as it was.
+- **Found, not fixed:** a whole-site replace calls the recycle bin for a blueprint the file does not
+  carry, which does nothing, and reports it as recycled. Read in the code (`site-replace.ts`), not
+  tried.
+- **Tests:** `tests/blueprint-folders.test.ts`.

@@ -31,7 +31,9 @@ export default class SiteExport extends BaseCommand {
     }),
     subtree: many('a subtree to export instead of the whole site; repeatable', '<path|uuid>'),
     only: Flags.boolean({ summary: 'with --subtree: the roots alone, not what is below them' }),
-    'with-blueprints': Flags.boolean({ summary: 'with --subtree: the blueprints of its types' }),
+    'with-blueprints': Flags.boolean({
+      summary: 'with --subtree: the blueprints of its types, and their folders',
+    }),
     'with-media': Flags.boolean({ summary: 'the media files too; left out unless asked' }),
     drafts: Flags.boolean({ summary: 'drafts too' }),
     'with-site-data': Flags.boolean({

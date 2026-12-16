@@ -4,9 +4,9 @@
     "variables": {
       "country": "AU",
       "language": "EN",
-      "cartId": "gid://shopify/Cart/c1?key=documented",
+      "cartId": "gid://shopify/Cart/hWNKLYPWkDNXDk9o2S5CcBal?key=recorded-1",
       "lineIds": [
-        "gid://shopify/CartLine/1"
+        "gid://shopify/CartLine/d5c358f8-8007-4945-9b90-f8a10fd3240a?cart=hWNKLYPWkDNXDk9o2S5CcBal"
       ]
     },
     "version": "2026-10",
@@ -14,16 +14,16 @@
       "data": {
         "cartLinesRemove": {
           "cart": {
-            "id": "gid://shopify/Cart/c1?key=documented",
-            "checkoutUrl": "https://checkout.example-shop.com/cart/c/gid%3A%2F%2Fshopify%2FCart%2Fc1%3Fkey%3Ddocumented",
+            "id": "gid://shopify/Cart/hWNKLYPWkDNXDk9o2S5CcBal?key=recorded-1",
+            "checkoutUrl": "https://recorded-shop.myshopify.com/cart/c/hWNKLYPWkDNXDk9o2S5CcBal?key=recorded-10&_s=recorded&_y=recorded",
             "totalQuantity": 0,
             "cost": {
               "subtotalAmount": {
-                "amount": "0.00",
+                "amount": "0.0",
                 "currencyCode": "AUD"
               },
               "totalAmount": {
-                "amount": "0.00",
+                "amount": "0.0",
                 "currencyCode": "AUD"
               }
             },
@@ -33,6 +33,15 @@
             }
           },
           "userErrors": []
+        }
+      },
+      "extensions": {
+        "context": {
+          "country": "AU",
+          "language": "EN"
+        },
+        "cost": {
+          "requestedQueryCost": 89
         }
       }
     }

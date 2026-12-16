@@ -135,11 +135,11 @@ not only its recordings, and a site can fill its shop without re-entering its ca
 - [x] Each Harbourstone demo shows prices, filters, search and a cart from the store, and its
       checkout opens on Shopify.
 - [x] A price changed in Shopify reaches the page through the webhook.
-- [ ] A customer signs in through the store and sees their orders, in `demo/harbourstone`. The
+- [x] A customer signs in through the store and sees their orders, in `demo/harbourstone`. The
       `-next` and `-spa` demos are `610`.
-- [ ] The suite's Shopify recordings come from the real store, and the connector is fixed
+- [x] The suite's Shopify recordings come from the real store, and the connector is fixed
       where they differed from the stand-in.
-- [ ] `docs/commerce.md` says how to stock a shop and how to set the development store up.
+- [x] `docs/commerce.md` says how to stock a shop and how to set the development store up.
 
 ## Built (part one, v0.99.1)
 
@@ -241,9 +241,8 @@ store stays open, and the story with them.
   was checked at sign-in and not kept. It is now, sealed with the other tokens (migration 128,
   `AddCommerceIdTokens`). The stand-in refuses a sign-out without it, as Shopify does.
 
-### Still open, with the store
-
-- Re-recording.
-- **Customer sign-in and the Account page** in `demo/harbourstone`: sign-in needs the store's
-  Customer Account API and the tunnel.
-- The development store's setup guide in `docs/commerce.md`, written as it is done.
+- **Recorded (2026-12-16)** from the store with a signed-in customer and a discount code, and the
+  conformance suite passes replaying it. `scrubbed()` takes out the customer, the tokens, the
+  store's name, the carts' keys and the visitor ids, and has a test.
+- **The guide** in `docs/commerce.md`, "A development store for Harbourstone", covers the apps, the
+  Headless channel, stocking, the checkout, the webhooks and customer sign-in.

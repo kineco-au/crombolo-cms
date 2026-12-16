@@ -135,7 +135,7 @@ requests, only server-side and build-time front ends can call it.
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
 | `605` | A change names its media without carrying it | should | M | ready | 381, 604 |
-| `615` | A large change is saved in sets of pages | should | L | ready | 607 |
+| `615` | A large change is saved in sets of pages | should | L | in progress | 607 |
 | `082` | Version cleanup at scale | could | S | ready | — |
 | `084` | Problem-details parity | should | M | ready | — |
 | `303` | A bundle's code lands only in code folders | could | S | abandoned | superseded by 306, 312 |
@@ -153,7 +153,6 @@ requests, only server-side and build-time front ends can call it.
 
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
-| `616` | Blueprints in folders move with the rest | must | M | in progress | 283, 392 |
 | `100` | Clone an environment, anonymised | should | L | ready | 108 |
 | `495` | A template made through the API is a workspace's, where workspaces are required | should | S | abandoned | superseded by 498 |
 
@@ -336,5 +335,4 @@ settle before each starts.
 
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
-| `578` | Harbourstone sells from a real Shopify store | should | L | in progress | 576 |
-| `610` | A front end built apart shows a customer's account | should | M | backlog | 573, 576, 578 |
+| `610` | A front end built apart shows a customer's account | should | M | ready | 573, 576, 578 |

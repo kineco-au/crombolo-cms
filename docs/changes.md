@@ -319,6 +319,11 @@ Management API's (above, "Moving a change without the remote").
   deleted is kept among its items as it stood, since a delete takes its history.
   Languages, forms, workflows and the dictionary travel as files, blueprints as pages
   (story 392); on the target the dictionary merges by item, against its rows.
+- **The folders above a blueprint or Library item** travel with it (`folders`, story `616`).
+  On a site without them it is staged at the top level, and the merge makes the folders, with
+  their keys, and puts it there. Discarding the workspace leaves none. Folders already there
+  keep their names and places. A change made before 0.102.0 names none, so such an item is a
+  conflict on a site without its folder.
 - **Its dependencies are named per item:** each item says which change last touched it
   where the change was made, and the change lists those and the changes that made what
   its values refer to. A target missing one refuses only an item that is not as the
@@ -534,8 +539,9 @@ the site. The site works out the change itself, measured from a base.
   changes*, and *Install code* when it changes templates or the site's own code.
 - **What travels:** its definitions, components, stylesheets and scripts, its dictionary
   (as the workspace keeps one, `content/dictionary.jsonl`, merged by item), and its
-  pages, media items (with their files), Library items and blueprints. Its code,
-  `public/` and Library folders are left out and listed (`leftOut`).
+  pages, media items (with their files), Library items and blueprints, with the folders
+  the last two are in (story `616`). Its code, `public/` and folders nothing in the change
+  needs are left out and listed (`leftOut`).
 - **The dictionary is measured item by item** (story `402`): an item whose key the site
   has not got is matched to the site's item of the same name; a translation for a
   language the site lacks is dropped and listed (`dictionary: Greeting (fr-FR)`); and an

@@ -3,10 +3,10 @@
     "api": "admin",
     "variables": {
       "ids": [
-        "gid://shopify/Product/2"
+        "gid://shopify/Product/15988524941423"
       ],
       "h0": "crombolo-conformance-none-by-this-name",
-      "h1": "linen-shirt"
+      "h1": "haar"
     },
     "version": "2026-10",
     "answer": {
@@ -14,24 +14,14 @@
         "nodes": [
           {
             "__typename": "Product",
-            "id": "gid://shopify/Product/2",
-            "handle": "oxford-shirt",
-            "title": "Oxford shirt",
+            "id": "gid://shopify/Product/15988524941423",
+            "handle": "tide-tasting-set",
+            "title": "Tide tasting set",
             "status": "ACTIVE",
-            "published": true,
-            "featuredMedia": {
-              "preview": {
-                "image": {
-                  "url": "https://cdn.shopify.com/s/files/1/0000/0001/files/oxford-shirt.jpg",
-                  "altText": null,
-                  "width": 1200,
-                  "height": 1500
-                }
-              }
-            },
+            "featuredMedia": null,
             "priceRangeV2": {
               "minVariantPrice": {
-                "amount": "120.00",
+                "amount": "59.0",
                 "currencyCode": "AUD"
               }
             }
@@ -40,26 +30,27 @@
         "h0": null,
         "h1": {
           "__typename": "Product",
-          "id": "gid://shopify/Product/1",
-          "handle": "linen-shirt",
-          "title": "Linen shirt",
+          "id": "gid://shopify/Product/15988523991151",
+          "handle": "haar",
+          "title": "Haar",
           "status": "ACTIVE",
-          "published": true,
-          "featuredMedia": {
-            "preview": {
-              "image": {
-                "url": "https://cdn.shopify.com/s/files/1/0000/0001/files/linen-shirt.jpg",
-                "altText": null,
-                "width": 1200,
-                "height": 1500
-              }
-            }
-          },
+          "featuredMedia": null,
           "priceRangeV2": {
             "minVariantPrice": {
-              "amount": "89.00",
+              "amount": "34.0",
               "currencyCode": "AUD"
             }
+          }
+        }
+      },
+      "extensions": {
+        "cost": {
+          "requestedQueryCost": 15,
+          "actualQueryCost": 9,
+          "throttleStatus": {
+            "maximumAvailable": 2000,
+            "currentlyAvailable": 1991,
+            "restoreRate": 100
           }
         }
       }
@@ -69,7 +60,7 @@
     "api": "admin",
     "variables": {
       "ids": [
-        "gid://shopify/Product/1"
+        "gid://shopify/Product/15988523991151"
       ],
       "h0": "crombolo-conformance-none-by-this-name"
     },
@@ -79,30 +70,31 @@
         "nodes": [
           {
             "__typename": "Product",
-            "id": "gid://shopify/Product/1",
-            "handle": "linen-shirt",
-            "title": "Linen shirt",
+            "id": "gid://shopify/Product/15988523991151",
+            "handle": "haar",
+            "title": "Haar",
             "status": "ACTIVE",
-            "published": true,
-            "featuredMedia": {
-              "preview": {
-                "image": {
-                  "url": "https://cdn.shopify.com/s/files/1/0000/0001/files/linen-shirt.jpg",
-                  "altText": null,
-                  "width": 1200,
-                  "height": 1500
-                }
-              }
-            },
+            "featuredMedia": null,
             "priceRangeV2": {
               "minVariantPrice": {
-                "amount": "89.00",
+                "amount": "34.0",
                 "currencyCode": "AUD"
               }
             }
           }
         ],
         "h0": null
+      },
+      "extensions": {
+        "cost": {
+          "requestedQueryCost": 10,
+          "actualQueryCost": 5,
+          "throttleStatus": {
+            "maximumAvailable": 2000,
+            "currentlyAvailable": 1995,
+            "restoreRate": 100
+          }
+        }
       }
     }
   }

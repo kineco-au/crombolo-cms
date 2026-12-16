@@ -627,6 +627,11 @@ matching the body's headings, and checks that each starts from one that sets up 
 site and says what every command will show. `tests/walkthrough.test.tsx` renders
 the island that shows those steps one at a time.
 
+### Shopify
+
+`tests/shopify.test.ts` replays answers recorded from a real development store, with nothing of a
+person's in them. How to record them again is in [`commerce.md`](commerce.md#its-tests).
+
 ### The walkthroughs
 
 `tests/integration/cli-site.integration.ts` follows every walkthrough as a reader

@@ -4,7 +4,7 @@
     "variables": {
       "country": "AU",
       "language": "EN",
-      "handle": "summer",
+      "handle": "single-malts",
       "first": 50
     },
     "version": "2026-10",
@@ -14,24 +14,138 @@
           "products": {
             "nodes": [
               {
-                "id": "gid://shopify/Product/1",
-                "handle": "linen-shirt",
-                "title": "Linen shirt",
-                "description": "Linen shirt, made to last.",
-                "descriptionHtml": "<p>Linen shirt, made to last.</p>",
+                "id": "gid://shopify/Product/15988524843119",
+                "handle": "storm-surge",
+                "title": "Storm Surge",
+                "description": "Peated spirit at cask strength.",
+                "descriptionHtml": "<p>Peated spirit at cask strength.</p>",
                 "tags": [
-                  "summer",
-                  "linen"
+                  "cask-strength",
+                  "peated"
                 ],
-                "createdAt": "2026-01-10T00:00:00Z",
+                "createdAt": "2026-12-16T06:27:06Z",
+                "availableForSale": true,
+                "images": {
+                  "nodes": []
+                },
+                "options": [
+                  {
+                    "name": "Size",
+                    "optionValues": [
+                      {
+                        "name": "700 ml"
+                      }
+                    ]
+                  }
+                ],
+                "priceRange": {
+                  "minVariantPrice": {
+                    "amount": "129.0",
+                    "currencyCode": "AUD"
+                  },
+                  "maxVariantPrice": {
+                    "amount": "129.0",
+                    "currencyCode": "AUD"
+                  }
+                },
+                "variants": {
+                  "nodes": [
+                    {
+                      "id": "gid://shopify/ProductVariant/69102995865711",
+                      "sku": "STORM-700",
+                      "title": "700 ml",
+                      "availableForSale": true,
+                      "selectedOptions": [
+                        {
+                          "name": "Size",
+                          "value": "700 ml"
+                        }
+                      ],
+                      "price": {
+                        "amount": "129.0",
+                        "currencyCode": "AUD"
+                      },
+                      "compareAtPrice": null,
+                      "image": null
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "gid://shopify/Product/15988524712047",
+                "handle": "spring-tide",
+                "title": "Spring Tide",
+                "description": "First-fill sherry at full strength.",
+                "descriptionHtml": "<p>First-fill sherry at full strength.</p>",
+                "tags": [
+                  "cask-strength"
+                ],
+                "createdAt": "2026-12-16T06:27:04Z",
+                "availableForSale": true,
+                "images": {
+                  "nodes": []
+                },
+                "options": [
+                  {
+                    "name": "Size",
+                    "optionValues": [
+                      {
+                        "name": "700 ml"
+                      }
+                    ]
+                  }
+                ],
+                "priceRange": {
+                  "minVariantPrice": {
+                    "amount": "139.0",
+                    "currencyCode": "AUD"
+                  },
+                  "maxVariantPrice": {
+                    "amount": "139.0",
+                    "currencyCode": "AUD"
+                  }
+                },
+                "variants": {
+                  "nodes": [
+                    {
+                      "id": "gid://shopify/ProductVariant/69102995406959",
+                      "sku": "SPRING-700",
+                      "title": "700 ml",
+                      "availableForSale": true,
+                      "selectedOptions": [
+                        {
+                          "name": "Size",
+                          "value": "700 ml"
+                        }
+                      ],
+                      "price": {
+                        "amount": "139.0",
+                        "currencyCode": "AUD"
+                      },
+                      "compareAtPrice": null,
+                      "image": null
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "gid://shopify/Product/15988524580975",
+                "handle": "neap-tide",
+                "title": "Neap Tide",
+                "description": "First-fill bourbon at cask strength.",
+                "descriptionHtml": "<p>First-fill bourbon at cask strength.</p>",
+                "tags": [
+                  "cask-strength"
+                ],
+                "createdAt": "2026-12-16T06:27:02Z",
                 "availableForSale": true,
                 "images": {
                   "nodes": [
                     {
-                      "url": "https://cdn.shopify.com/s/files/1/0000/0001/files/linen-shirt.jpg",
-                      "altText": null,
-                      "width": 1200,
-                      "height": 1500
+                      "url": "https://cdn.shopify.com/s/files/1/0834/2473/9439/files/bottle-neap-tide.jpg?v=1797402424",
+                      "altText": "Neap Tide",
+                      "width": 760,
+                      "height": 1140
                     }
                   ]
                 },
@@ -40,144 +154,696 @@
                     "name": "Size",
                     "optionValues": [
                       {
-                        "name": "S"
+                        "name": "700 ml"
                       },
                       {
-                        "name": "M"
+                        "name": "200 ml"
                       }
                     ]
                   }
                 ],
                 "priceRange": {
                   "minVariantPrice": {
-                    "amount": "89.00",
+                    "amount": "48.0",
                     "currencyCode": "AUD"
                   },
                   "maxVariantPrice": {
-                    "amount": "95.00",
+                    "amount": "125.0",
                     "currencyCode": "AUD"
                   }
                 },
                 "variants": {
                   "nodes": [
                     {
-                      "id": "gid://shopify/ProductVariant/101",
-                      "sku": "LS-S",
-                      "title": "S",
+                      "id": "gid://shopify/ProductVariant/69102995243119",
+                      "sku": "NEAP-700",
+                      "title": "700 ml",
                       "availableForSale": true,
                       "selectedOptions": [
                         {
                           "name": "Size",
-                          "value": "S"
+                          "value": "700 ml"
                         }
                       ],
                       "price": {
-                        "amount": "89.00",
+                        "amount": "125.0",
+                        "currencyCode": "AUD"
+                      },
+                      "compareAtPrice": null,
+                      "image": {
+                        "url": "https://cdn.shopify.com/s/files/1/0834/2473/9439/files/bottle-neap-tide.jpg?v=1797402424",
+                        "altText": "Neap Tide",
+                        "width": 760,
+                        "height": 1140
+                      }
+                    },
+                    {
+                      "id": "gid://shopify/ProductVariant/69102995275887",
+                      "sku": "NEAP-200",
+                      "title": "200 ml",
+                      "availableForSale": true,
+                      "selectedOptions": [
+                        {
+                          "name": "Size",
+                          "value": "200 ml"
+                        }
+                      ],
+                      "price": {
+                        "amount": "48.0",
+                        "currencyCode": "AUD"
+                      },
+                      "compareAtPrice": null,
+                      "image": {
+                        "url": "https://cdn.shopify.com/s/files/1/0834/2473/9439/files/bottle-neap-tide.jpg?v=1797402424",
+                        "altText": "Neap Tide",
+                        "width": 760,
+                        "height": 1140
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "gid://shopify/Product/15988524482671",
+                "handle": "amontillado-wharf",
+                "title": "Amontillado Wharf",
+                "description": "Twenty-five years: our oldest.",
+                "descriptionHtml": "<p>Twenty-five years: our oldest.</p>",
+                "tags": [
+                  "sherry"
+                ],
+                "createdAt": "2026-12-16T06:27:00Z",
+                "availableForSale": true,
+                "images": {
+                  "nodes": []
+                },
+                "options": [
+                  {
+                    "name": "Size",
+                    "optionValues": [
+                      {
+                        "name": "700 ml"
+                      }
+                    ]
+                  }
+                ],
+                "priceRange": {
+                  "minVariantPrice": {
+                    "amount": "420.0",
+                    "currencyCode": "AUD"
+                  },
+                  "maxVariantPrice": {
+                    "amount": "420.0",
+                    "currencyCode": "AUD"
+                  }
+                },
+                "variants": {
+                  "nodes": [
+                    {
+                      "id": "gid://shopify/ProductVariant/69102995144815",
+                      "sku": "AMONT-700",
+                      "title": "700 ml",
+                      "availableForSale": true,
+                      "selectedOptions": [
+                        {
+                          "name": "Size",
+                          "value": "700 ml"
+                        }
+                      ],
+                      "price": {
+                        "amount": "420.0",
+                        "currencyCode": "AUD"
+                      },
+                      "compareAtPrice": null,
+                      "image": null
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "gid://shopify/Product/15988524449903",
+                "handle": "ember-strand",
+                "title": "Ember Strand",
+                "description": "The peat gone to embers.",
+                "descriptionHtml": "<p>The peat gone to embers.</p>",
+                "tags": [
+                  "peated"
+                ],
+                "createdAt": "2026-12-16T06:26:58Z",
+                "availableForSale": true,
+                "images": {
+                  "nodes": []
+                },
+                "options": [
+                  {
+                    "name": "Size",
+                    "optionValues": [
+                      {
+                        "name": "700 ml"
+                      }
+                    ]
+                  }
+                ],
+                "priceRange": {
+                  "minVariantPrice": {
+                    "amount": "240.0",
+                    "currencyCode": "AUD"
+                  },
+                  "maxVariantPrice": {
+                    "amount": "240.0",
+                    "currencyCode": "AUD"
+                  }
+                },
+                "variants": {
+                  "nodes": [
+                    {
+                      "id": "gid://shopify/ProductVariant/69102995079279",
+                      "sku": "EMBER-700",
+                      "title": "700 ml",
+                      "availableForSale": true,
+                      "selectedOptions": [
+                        {
+                          "name": "Size",
+                          "value": "700 ml"
+                        }
+                      ],
+                      "price": {
+                        "amount": "240.0",
+                        "currencyCode": "AUD"
+                      },
+                      "compareAtPrice": null,
+                      "image": null
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "gid://shopify/Product/15988524384367",
+                "handle": "oloroso-pier",
+                "title": "Oloroso Pier",
+                "description": "First-fill oloroso butts.",
+                "descriptionHtml": "<p>First-fill oloroso butts.</p>",
+                "tags": [
+                  "sherry"
+                ],
+                "createdAt": "2026-12-16T06:26:56Z",
+                "availableForSale": true,
+                "images": {
+                  "nodes": [
+                    {
+                      "url": "https://cdn.shopify.com/s/files/1/0834/2473/9439/files/bottle-oloroso-pier.jpg?v=1797402417",
+                      "altText": "Oloroso Pier",
+                      "width": 760,
+                      "height": 1140
+                    }
+                  ]
+                },
+                "options": [
+                  {
+                    "name": "Size",
+                    "optionValues": [
+                      {
+                        "name": "700 ml"
+                      }
+                    ]
+                  }
+                ],
+                "priceRange": {
+                  "minVariantPrice": {
+                    "amount": "165.0",
+                    "currencyCode": "AUD"
+                  },
+                  "maxVariantPrice": {
+                    "amount": "165.0",
+                    "currencyCode": "AUD"
+                  }
+                },
+                "variants": {
+                  "nodes": [
+                    {
+                      "id": "gid://shopify/ProductVariant/69102995046511",
+                      "sku": "OLOROSO-700",
+                      "title": "700 ml",
+                      "availableForSale": true,
+                      "selectedOptions": [
+                        {
+                          "name": "Size",
+                          "value": "700 ml"
+                        }
+                      ],
+                      "price": {
+                        "amount": "165.0",
+                        "currencyCode": "AUD"
+                      },
+                      "compareAtPrice": null,
+                      "image": {
+                        "url": "https://cdn.shopify.com/s/files/1/0834/2473/9439/files/bottle-oloroso-pier.jpg?v=1797402417",
+                        "altText": "Oloroso Pier",
+                        "width": 760,
+                        "height": 1140
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "gid://shopify/Product/15988524253295",
+                "handle": "skerry",
+                "title": "Skerry",
+                "description": "Sixteen years by the water.",
+                "descriptionHtml": "<p>Sixteen years by the water.</p>",
+                "tags": [
+                  "house-malt"
+                ],
+                "createdAt": "2026-12-16T06:26:53Z",
+                "availableForSale": true,
+                "images": {
+                  "nodes": []
+                },
+                "options": [
+                  {
+                    "name": "Size",
+                    "optionValues": [
+                      {
+                        "name": "700 ml"
+                      }
+                    ]
+                  }
+                ],
+                "priceRange": {
+                  "minVariantPrice": {
+                    "amount": "135.0",
+                    "currencyCode": "AUD"
+                  },
+                  "maxVariantPrice": {
+                    "amount": "135.0",
+                    "currencyCode": "AUD"
+                  }
+                },
+                "variants": {
+                  "nodes": [
+                    {
+                      "id": "gid://shopify/ProductVariant/69102994849903",
+                      "sku": "SKERRY-700",
+                      "title": "700 ml",
+                      "availableForSale": true,
+                      "selectedOptions": [
+                        {
+                          "name": "Size",
+                          "value": "700 ml"
+                        }
+                      ],
+                      "price": {
+                        "amount": "135.0",
+                        "currencyCode": "AUD"
+                      },
+                      "compareAtPrice": null,
+                      "image": null
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "gid://shopify/Product/15988524187759",
+                "handle": "brine-and-kiln",
+                "title": "Brine and Kiln",
+                "description": "Coastal peat at 18 ppm.",
+                "descriptionHtml": "<p>Coastal peat at 18 ppm.</p>",
+                "tags": [
+                  "peated"
+                ],
+                "createdAt": "2026-12-16T06:26:51Z",
+                "availableForSale": true,
+                "images": {
+                  "nodes": [
+                    {
+                      "url": "https://cdn.shopify.com/s/files/1/0834/2473/9439/files/bottle-brine-and-kiln.jpg?v=1797402412",
+                      "altText": "Brine and Kiln",
+                      "width": 760,
+                      "height": 1140
+                    }
+                  ]
+                },
+                "options": [
+                  {
+                    "name": "Size",
+                    "optionValues": [
+                      {
+                        "name": "700 ml"
+                      }
+                    ]
+                  }
+                ],
+                "priceRange": {
+                  "minVariantPrice": {
+                    "amount": "115.0",
+                    "currencyCode": "AUD"
+                  },
+                  "maxVariantPrice": {
+                    "amount": "115.0",
+                    "currencyCode": "AUD"
+                  }
+                },
+                "variants": {
+                  "nodes": [
+                    {
+                      "id": "gid://shopify/ProductVariant/69102994784367",
+                      "sku": "BRINE-700",
+                      "title": "700 ml",
+                      "availableForSale": true,
+                      "selectedOptions": [
+                        {
+                          "name": "Size",
+                          "value": "700 ml"
+                        }
+                      ],
+                      "price": {
+                        "amount": "115.0",
+                        "currencyCode": "AUD"
+                      },
+                      "compareAtPrice": null,
+                      "image": {
+                        "url": "https://cdn.shopify.com/s/files/1/0834/2473/9439/files/bottle-brine-and-kiln.jpg?v=1797402412",
+                        "altText": "Brine and Kiln",
+                        "width": 760,
+                        "height": 1140
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "gid://shopify/Product/15988524122223",
+                "handle": "fino-shore",
+                "title": "Fino Shore",
+                "description": "Dry, nutty and saline.",
+                "descriptionHtml": "<p>Dry, nutty and saline.</p>",
+                "tags": [
+                  "sherry"
+                ],
+                "createdAt": "2026-12-16T06:26:48Z",
+                "availableForSale": true,
+                "images": {
+                  "nodes": []
+                },
+                "options": [
+                  {
+                    "name": "Size",
+                    "optionValues": [
+                      {
+                        "name": "700 ml"
+                      }
+                    ]
+                  }
+                ],
+                "priceRange": {
+                  "minVariantPrice": {
+                    "amount": "109.0",
+                    "currencyCode": "AUD"
+                  },
+                  "maxVariantPrice": {
+                    "amount": "109.0",
+                    "currencyCode": "AUD"
+                  }
+                },
+                "variants": {
+                  "nodes": [
+                    {
+                      "id": "gid://shopify/ProductVariant/69102994718831",
+                      "sku": "FINO-700",
+                      "title": "700 ml",
+                      "availableForSale": true,
+                      "selectedOptions": [
+                        {
+                          "name": "Size",
+                          "value": "700 ml"
+                        }
+                      ],
+                      "price": {
+                        "amount": "109.0",
+                        "currencyCode": "AUD"
+                      },
+                      "compareAtPrice": null,
+                      "image": null
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "gid://shopify/Product/15988524023919",
+                "handle": "the-cove",
+                "title": "The Cove",
+                "description": "The everyday dram from the shore.",
+                "descriptionHtml": "<p>The everyday dram from the shore.</p>",
+                "tags": [
+                  "house-malt"
+                ],
+                "createdAt": "2026-12-16T06:26:46Z",
+                "availableForSale": true,
+                "images": {
+                  "nodes": [
+                    {
+                      "url": "https://cdn.shopify.com/s/files/1/0834/2473/9439/files/bottle-the-cove.jpg?v=1797402407",
+                      "altText": "The Cove",
+                      "width": 760,
+                      "height": 1140
+                    }
+                  ]
+                },
+                "options": [
+                  {
+                    "name": "Size",
+                    "optionValues": [
+                      {
+                        "name": "700 ml"
+                      },
+                      {
+                        "name": "200 ml"
+                      }
+                    ]
+                  }
+                ],
+                "priceRange": {
+                  "minVariantPrice": {
+                    "amount": "38.0",
+                    "currencyCode": "AUD"
+                  },
+                  "maxVariantPrice": {
+                    "amount": "99.0",
+                    "currencyCode": "AUD"
+                  }
+                },
+                "variants": {
+                  "nodes": [
+                    {
+                      "id": "gid://shopify/ProductVariant/69102994587759",
+                      "sku": "COVE-700",
+                      "title": "700 ml",
+                      "availableForSale": true,
+                      "selectedOptions": [
+                        {
+                          "name": "Size",
+                          "value": "700 ml"
+                        }
+                      ],
+                      "price": {
+                        "amount": "99.0",
+                        "currencyCode": "AUD"
+                      },
+                      "compareAtPrice": null,
+                      "image": {
+                        "url": "https://cdn.shopify.com/s/files/1/0834/2473/9439/files/bottle-the-cove.jpg?v=1797402407",
+                        "altText": "The Cove",
+                        "width": 760,
+                        "height": 1140
+                      }
+                    },
+                    {
+                      "id": "gid://shopify/ProductVariant/69102994620527",
+                      "sku": "COVE-200",
+                      "title": "200 ml",
+                      "availableForSale": true,
+                      "selectedOptions": [
+                        {
+                          "name": "Size",
+                          "value": "200 ml"
+                        }
+                      ],
+                      "price": {
+                        "amount": "38.0",
+                        "currencyCode": "AUD"
+                      },
+                      "compareAtPrice": null,
+                      "image": {
+                        "url": "https://cdn.shopify.com/s/files/1/0834/2473/9439/files/bottle-the-cove.jpg?v=1797402407",
+                        "altText": "The Cove",
+                        "width": 760,
+                        "height": 1140
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "gid://shopify/Product/15988523991151",
+                "handle": "haar",
+                "title": "Haar",
+                "description": "Ten years, peated at 12 ppm.",
+                "descriptionHtml": "<p>Ten years, peated at 12 ppm.</p>",
+                "tags": [
+                  "peated"
+                ],
+                "createdAt": "2026-12-16T06:26:43Z",
+                "availableForSale": true,
+                "images": {
+                  "nodes": []
+                },
+                "options": [
+                  {
+                    "name": "Size",
+                    "optionValues": [
+                      {
+                        "name": "700 ml"
+                      },
+                      {
+                        "name": "200 ml"
+                      }
+                    ]
+                  }
+                ],
+                "priceRange": {
+                  "minVariantPrice": {
+                    "amount": "34.0",
+                    "currencyCode": "AUD"
+                  },
+                  "maxVariantPrice": {
+                    "amount": "89.0",
+                    "currencyCode": "AUD"
+                  }
+                },
+                "variants": {
+                  "nodes": [
+                    {
+                      "id": "gid://shopify/ProductVariant/69102994522223",
+                      "sku": "HAAR-700",
+                      "title": "700 ml",
+                      "availableForSale": true,
+                      "selectedOptions": [
+                        {
+                          "name": "Size",
+                          "value": "700 ml"
+                        }
+                      ],
+                      "price": {
+                        "amount": "89.0",
                         "currencyCode": "AUD"
                       },
                       "compareAtPrice": null,
                       "image": null
                     },
                     {
-                      "id": "gid://shopify/ProductVariant/102",
-                      "sku": "LS-M",
-                      "title": "M",
-                      "availableForSale": false,
+                      "id": "gid://shopify/ProductVariant/69102994554991",
+                      "sku": "HAAR-200",
+                      "title": "200 ml",
+                      "availableForSale": true,
                       "selectedOptions": [
                         {
                           "name": "Size",
-                          "value": "M"
+                          "value": "200 ml"
                         }
                       ],
                       "price": {
-                        "amount": "95.00",
+                        "amount": "34.0",
                         "currencyCode": "AUD"
                       },
                       "compareAtPrice": null,
                       "image": null
                     }
                   ]
-                },
-                "metafields": [
-                  {
-                    "namespace": "custom",
-                    "key": "material",
-                    "value": "Linen",
-                    "type": "single_line_text_field"
-                  }
-                ]
+                }
               },
               {
-                "id": "gid://shopify/Product/3",
-                "handle": "canvas-tote",
-                "title": "Canvas tote",
-                "description": "Canvas tote, made to last.",
-                "descriptionHtml": "<p>Canvas tote, made to last.</p>",
+                "id": "gid://shopify/Product/15988523958383",
+                "handle": "low-water",
+                "title": "Low Water",
+                "description": "Young, bright and coastal.",
+                "descriptionHtml": "<p>Young, bright and coastal.</p>",
                 "tags": [
-                  "summer"
+                  "house-malt"
                 ],
-                "createdAt": "2026-03-10T00:00:00Z",
+                "createdAt": "2026-12-16T06:26:41Z",
                 "availableForSale": true,
                 "images": {
-                  "nodes": [
-                    {
-                      "url": "https://cdn.shopify.com/s/files/1/0000/0001/files/canvas-tote.jpg",
-                      "altText": null,
-                      "width": 1200,
-                      "height": 1500
-                    }
-                  ]
+                  "nodes": []
                 },
                 "options": [
                   {
                     "name": "Size",
                     "optionValues": [
                       {
-                        "name": "One size"
+                        "name": "700 ml"
+                      },
+                      {
+                        "name": "200 ml"
                       }
                     ]
                   }
                 ],
                 "priceRange": {
                   "minVariantPrice": {
-                    "amount": "45.00",
+                    "amount": "29.0",
                     "currencyCode": "AUD"
                   },
                   "maxVariantPrice": {
-                    "amount": "45.00",
+                    "amount": "75.0",
                     "currencyCode": "AUD"
                   }
                 },
                 "variants": {
                   "nodes": [
                     {
-                      "id": "gid://shopify/ProductVariant/301",
-                      "sku": "CT-One size",
-                      "title": "One size",
+                      "id": "gid://shopify/ProductVariant/69102994456687",
+                      "sku": "LOW-700",
+                      "title": "700 ml",
                       "availableForSale": true,
                       "selectedOptions": [
                         {
                           "name": "Size",
-                          "value": "One size"
+                          "value": "700 ml"
                         }
                       ],
                       "price": {
-                        "amount": "45.00",
+                        "amount": "75.0",
+                        "currencyCode": "AUD"
+                      },
+                      "compareAtPrice": null,
+                      "image": null
+                    },
+                    {
+                      "id": "gid://shopify/ProductVariant/69102994489455",
+                      "sku": "LOW-200",
+                      "title": "200 ml",
+                      "availableForSale": true,
+                      "selectedOptions": [
+                        {
+                          "name": "Size",
+                          "value": "200 ml"
+                        }
+                      ],
+                      "price": {
+                        "amount": "29.0",
                         "currencyCode": "AUD"
                       },
                       "compareAtPrice": null,
                       "image": null
                     }
                   ]
-                },
-                "metafields": [
-                  null
-                ]
+                }
               }
             ],
             "pageInfo": {
               "hasNextPage": false,
-              "endCursor": "Y3Vyc29yOjE="
+              "endCursor": "eyJsYXN0X2lkIjoxNTk4ODUyMzk1ODM4Mywib2Zmc2V0IjoxMX0="
             },
             "filters": [
               {
@@ -186,54 +852,16 @@
                 "type": "LIST",
                 "values": [
                   {
-                    "id": "filter.v.availability.0",
+                    "id": "filter.v.availability.1",
                     "label": "In stock",
-                    "count": 2,
+                    "count": 12,
                     "input": "{\"available\":true}"
-                  }
-                ]
-              },
-              {
-                "id": "filter.v.option.size",
-                "label": "Size",
-                "type": "LIST",
-                "values": [
-                  {
-                    "id": "filter.v.option.size.0",
-                    "label": "S",
-                    "count": 1,
-                    "input": "{\"variantOption\":{\"name\":\"Size\",\"value\":\"S\"}}"
                   },
                   {
-                    "id": "filter.v.option.size.1",
-                    "label": "M",
-                    "count": 1,
-                    "input": "{\"variantOption\":{\"name\":\"Size\",\"value\":\"M\"}}"
-                  },
-                  {
-                    "id": "filter.v.option.size.2",
-                    "label": "One size",
-                    "count": 1,
-                    "input": "{\"variantOption\":{\"name\":\"Size\",\"value\":\"One size\"}}"
-                  }
-                ]
-              },
-              {
-                "id": "filter.p.tag",
-                "label": "Tag",
-                "type": "LIST",
-                "values": [
-                  {
-                    "id": "filter.p.tag.0",
-                    "label": "linen",
-                    "count": 1,
-                    "input": "{\"tag\":\"linen\"}"
-                  },
-                  {
-                    "id": "filter.p.tag.1",
-                    "label": "summer",
-                    "count": 2,
-                    "input": "{\"tag\":\"summer\"}"
+                    "id": "filter.v.availability.0",
+                    "label": "Out of stock",
+                    "count": 0,
+                    "input": "{\"available\":false}"
                   }
                 ]
               },
@@ -246,12 +874,21 @@
                     "id": "filter.v.price",
                     "label": "Price",
                     "count": 0,
-                    "input": "{\"price\":{\"min\":45,\"max\":89}}"
+                    "input": "{\"price\":{\"min\":0,\"max\":420.0}}"
                   }
                 ]
               }
             ]
           }
+        }
+      },
+      "extensions": {
+        "context": {
+          "country": "AU",
+          "language": "EN"
+        },
+        "cost": {
+          "requestedQueryCost": 429
         }
       }
     }

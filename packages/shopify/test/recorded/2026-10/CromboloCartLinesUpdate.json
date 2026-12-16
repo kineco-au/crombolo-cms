@@ -4,10 +4,10 @@
     "variables": {
       "country": "AU",
       "language": "EN",
-      "cartId": "gid://shopify/Cart/c1?key=documented",
+      "cartId": "gid://shopify/Cart/hWNKLYPWkDNXDk9o2S5CcBal?key=recorded-1",
       "lines": [
         {
-          "id": "gid://shopify/CartLine/1",
+          "id": "gid://shopify/CartLine/d5c358f8-8007-4945-9b90-f8a10fd3240a?cart=hWNKLYPWkDNXDk9o2S5CcBal",
           "quantity": 1
         }
       ]
@@ -17,16 +17,16 @@
       "data": {
         "cartLinesUpdate": {
           "cart": {
-            "id": "gid://shopify/Cart/c1?key=documented",
-            "checkoutUrl": "https://checkout.example-shop.com/cart/c/gid%3A%2F%2Fshopify%2FCart%2Fc1%3Fkey%3Ddocumented",
+            "id": "gid://shopify/Cart/hWNKLYPWkDNXDk9o2S5CcBal?key=recorded-1",
+            "checkoutUrl": "https://recorded-shop.myshopify.com/cart/c/hWNKLYPWkDNXDk9o2S5CcBal?key=recorded-9&_s=recorded&_y=recorded",
             "totalQuantity": 1,
             "cost": {
               "subtotalAmount": {
-                "amount": "89.00",
+                "amount": "89.0",
                 "currencyCode": "AUD"
               },
               "totalAmount": {
-                "amount": "89.00",
+                "amount": "89.0",
                 "currencyCode": "AUD"
               }
             },
@@ -34,33 +34,33 @@
             "lines": {
               "nodes": [
                 {
-                  "id": "gid://shopify/CartLine/1",
+                  "id": "gid://shopify/CartLine/d5c358f8-8007-4945-9b90-f8a10fd3240a?cart=hWNKLYPWkDNXDk9o2S5CcBal",
                   "quantity": 1,
                   "cost": {
                     "totalAmount": {
-                      "amount": "89.00",
+                      "amount": "89.0",
                       "currencyCode": "AUD"
                     }
                   },
                   "merchandise": {
-                    "id": "gid://shopify/ProductVariant/101",
-                    "title": "S",
+                    "id": "gid://shopify/ProductVariant/69102994522223",
+                    "title": "700 ml",
                     "availableForSale": true,
                     "selectedOptions": [
                       {
                         "name": "Size",
-                        "value": "S"
+                        "value": "700 ml"
                       }
                     ],
                     "price": {
-                      "amount": "89.00",
+                      "amount": "89.0",
                       "currencyCode": "AUD"
                     },
                     "image": null,
                     "product": {
-                      "id": "gid://shopify/Product/1",
-                      "handle": "linen-shirt",
-                      "title": "Linen shirt"
+                      "id": "gid://shopify/Product/15988523991151",
+                      "handle": "haar",
+                      "title": "Haar"
                     }
                   }
                 }
@@ -68,6 +68,15 @@
             }
           },
           "userErrors": []
+        }
+      },
+      "extensions": {
+        "context": {
+          "country": "AU",
+          "language": "EN"
+        },
+        "cost": {
+          "requestedQueryCost": 89
         }
       }
     }

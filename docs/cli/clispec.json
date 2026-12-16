@@ -14639,7 +14639,7 @@
         {
           "name": "--with-blueprints",
           "type": "boolean",
-          "description": "with --subtree: the blueprints of its types"
+          "description": "with --subtree: the blueprints of its types, and their folders"
         },
         {
           "name": "--with-media",

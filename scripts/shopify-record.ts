@@ -102,6 +102,6 @@ if (!conformance.passed) {
   console.error('The store did not pass the conformance suite; nothing was recorded.')
   process.exit(1)
 }
-const dir = join(RECORDED, version)
-recorder.save(dir, chosen)
+const dir = join(env.SHOPIFY_RECORD_TO || RECORDED, version)
+recorder.save(dir, chosen, env.SHOPIFY_STORE)
 console.log(`Recorded under ${dir}`)

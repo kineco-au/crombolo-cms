@@ -6,6 +6,9 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+Harbourstone can sell from a real Shopify store, with customers signing in to see their orders. The
+Crombolo demo has the guides and walkthroughs. Blueprints kept in folders move between sites.
+
 ### Added
 
 - **Shopify apps made since 2026 work (story 578).** Shopify no longer gives a new app a
@@ -38,6 +41,14 @@ point at `docs/stories/`.
 
 ### Fixes
 
+- **Blueprints in folders move with the rest (story 616).** A whole-site export left them out
+  without a word. Exports, imports and changes now carry them with the folders above them, and the
+  folders a site lacks are made by the import, or by the change's merge.
+- **`crombolo site export --subtree … --with-blueprints` carries the blueprints (story 616).** It
+  added none.
+- **A blueprint or Library item can be made in a folder from a workspace (story 616).** It was
+  refused: "The parent could not be found."
+- **Undoing an import takes away the blueprints it made (story 616).** They were left behind.
 - **`crombolo commerce stock` fills a Shopify store (story 578).** It stopped at the first product,
   as Shopify's 2026-10 API had changed how stock is set.
 - **Product photos show in the product picker (story 578).** The back office refused images from
@@ -67,6 +78,8 @@ point at `docs/stories/`.
 
 ### Upgrade notes
 
+- If you keep blueprints in folders, a site file exported before this release does not have them:
+  export it again. A site on an earlier release refuses a bundle that has a blueprint folder.
 - A change whose undo failed before this release is still marked as reverted. Its page is in the
   recycle bin, and its type and template are still there: remove them by hand if they are not
   wanted.

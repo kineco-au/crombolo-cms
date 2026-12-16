@@ -381,6 +381,18 @@ parent and sort order, and no values (story 283). `ELEMENT_FOLDER_TYPE`, from
   else now sits in them, and then they stay with their parents. An import brings
   back a folder from the recycle bin.
 
+### Blueprint folders
+
+A folder of blueprints travels the same way (story 616), as a node of kind `blueprint-folder`
+naming `BLUEPRINT_FOLDER_TYPE`. A blueprint brings the folders above it, in a whole-site export and
+with `site export --subtree … --with-blueprints`, and an import makes those missing.
+
+- **Blueprints have no recycle bin,** so a revert deletes the blueprints an import made, and the
+  folders it made that are empty by then.
+- **The format is still 10:** a site before 0.102.0 refuses a bundle with a blueprint folder in it,
+  and takes any other.
+- **Blueprints may share a name,** with each other and with a page, so a name never refuses one.
+
 A created package downloads **without its media files** unless asked
 (story 195). The Created view's Download offers "Include media files",
 unticked, and the plugin route takes `?withMedia=true`. Umbraco's own Download

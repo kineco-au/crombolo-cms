@@ -2,32 +2,28 @@
   {
     "api": "admin",
     "variables": {
-      "first": 47,
-      "query": "\"shirt\""
+      "first": 48,
+      "query": "\"haar\""
     },
     "version": "2026-10",
     "answer": {
       "data": {
         "collections": {
-          "nodes": [
-            {
-              "id": "gid://shopify/Collection/10",
-              "handle": "summer",
-              "title": "Summer shirts and more",
-              "published": true,
-              "image": null
-            },
-            {
-              "id": "gid://shopify/Collection/11",
-              "handle": "shirts",
-              "title": "Every shirt",
-              "published": true,
-              "image": null
-            }
-          ],
+          "nodes": [],
           "pageInfo": {
             "hasNextPage": false,
-            "endCursor": "Y3Vyc29yOjE="
+            "endCursor": null
+          }
+        }
+      },
+      "extensions": {
+        "cost": {
+          "requestedQueryCost": 16,
+          "actualQueryCost": 9,
+          "throttleStatus": {
+            "maximumAvailable": 2000,
+            "currentlyAvailable": 1991,
+            "restoreRate": 100
           }
         }
       }
@@ -37,31 +33,27 @@
     "api": "admin",
     "variables": {
       "first": 50,
-      "query": "\"shirt\""
+      "query": "\"haar\""
     },
     "version": "2026-10",
     "answer": {
       "data": {
         "collections": {
-          "nodes": [
-            {
-              "id": "gid://shopify/Collection/10",
-              "handle": "summer",
-              "title": "Summer shirts and more",
-              "published": true,
-              "image": null
-            },
-            {
-              "id": "gid://shopify/Collection/11",
-              "handle": "shirts",
-              "title": "Every shirt",
-              "published": true,
-              "image": null
-            }
-          ],
+          "nodes": [],
           "pageInfo": {
             "hasNextPage": false,
-            "endCursor": "Y3Vyc29yOjE="
+            "endCursor": null
+          }
+        }
+      },
+      "extensions": {
+        "cost": {
+          "requestedQueryCost": 16,
+          "actualQueryCost": 9,
+          "throttleStatus": {
+            "maximumAvailable": 2000,
+            "currentlyAvailable": 1991,
+            "restoreRate": 100
           }
         }
       }
@@ -81,6 +73,17 @@
           "pageInfo": {
             "hasNextPage": false,
             "endCursor": null
+          }
+        }
+      },
+      "extensions": {
+        "cost": {
+          "requestedQueryCost": 10,
+          "actualQueryCost": 6,
+          "throttleStatus": {
+            "maximumAvailable": 2000,
+            "currentlyAvailable": 1994,
+            "restoreRate": 100
           }
         }
       }

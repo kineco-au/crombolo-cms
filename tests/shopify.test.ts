@@ -24,10 +24,12 @@ import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 import { DOCUMENTED_CATALOGUE, documentedStore } from './support/shopify-documented.ts'
 import {
   ADMIN_TOKEN,
+  CUSTOMER_TOKEN,
   RECORDED,
   recordedVersions,
   replaying,
   STOREFRONT_TOKEN,
+  scrubbed,
   sessionNames,
   shopifySession,
   signedNotice,
@@ -614,5 +616,71 @@ describe(`Shopify on a site (${dialectUnderTest})`, () => {
       expect(text).not.toContain(ADMIN_TOKEN)
       expect(text).not.toContain(WEBHOOK_SECRET)
     }
+  })
+})
+
+describe('what is kept of a recording', () => {
+  const token = 'shcat_a-real-customer-token'
+  const customer = (token: string) => ({
+    api: 'storefront' as const,
+    variables: { token, checkout: 'https://real-shop-1a2b.myshopify.com/cart/c/1?key=abc-123' },
+    version: SHOPIFY_API_VERSION,
+    answer: {
+      customer: {
+        id: 'gid://shopify/Customer/998877',
+        firstName: 'Real',
+        lastName: 'Person',
+        emailAddress: { emailAddress: 'real.person@example.org' },
+        addresses: [{ id: 'gid://shopify/CustomerAddress/55', address1: '1 Real Street' }],
+        orders: [{ statusPageUrl: 'https://real-shop-1a2b.myshopify.com/orders/secret' }],
+      },
+    },
+  })
+  const cart = {
+    api: 'storefront' as const,
+    variables: { id: 'gid://shopify/Cart/1?key=abc-123' },
+    version: SHOPIFY_API_VERSION,
+    answer: {
+      checkoutUrl:
+        'https://real-shop-1a2b.myshopify.com/cart/c/1?key=abc-123&_s=session-one&_y=visitor-one',
+    },
+  }
+
+  test('names no customer, store, token, cart key or visitor, and is alike wherever it stood', () => {
+    const { files, session } = scrubbed(
+      new Map([
+        ['CromboloCustomer', [customer(token)]],
+        ['CromboloCart', [cart]],
+      ]),
+      {
+        product: 'haar',
+        collection: 'single-malts',
+        word: 'haar',
+        variant: 'gid://shopify/ProductVariant/1',
+        inventoryItem: '1',
+        shopId: '83420000',
+        customerToken: token,
+        customerClientId: 'a-real-client',
+      },
+      'real-shop-1a2b.myshopify.com',
+    )
+    const all = JSON.stringify([...files, session])
+    for (const real of [
+      token,
+      'real-shop',
+      'Real',
+      'Person',
+      'real.person',
+      '998877',
+      'abc-123',
+      'session-one',
+      'visitor-one',
+      '83420000',
+      'a-real-client',
+    ])
+      expect(all, real).not.toContain(real)
+    expect(session.customerToken).toBe(CUSTOMER_TOKEN)
+    expect(all.match(/key=recorded-1/g)).toHaveLength(3)
+    expect(all.match(/key=recorded-\d+/g)).toHaveLength(3)
   })
 })

@@ -6,7 +6,12 @@
     "answer": {
       "data": {
         "shop": {
-          "name": "Example shop"
+          "name": "Harbourstone"
+        }
+      },
+      "extensions": {
+        "cost": {
+          "requestedQueryCost": 1
         }
       }
     }
@@ -18,7 +23,12 @@
     "answer": {
       "data": {
         "shop": {
-          "name": "Example shop"
+          "name": "Harbourstone"
+        }
+      },
+      "extensions": {
+        "cost": {
+          "requestedQueryCost": 1
         }
       }
     }
