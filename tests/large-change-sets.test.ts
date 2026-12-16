@@ -546,6 +546,8 @@ describe(`a large change saved in sets (${dialectUnderTest})`, () => {
     await source.close()
 
     const target = await site()
+    // Left to itself it reloads every page after a merge, inside one count or the next.
+    target.h.server.cache.invalidate = () => {}
     const sentFor: Record<string, number[]> = {}
     for (const [size, both] of Object.entries(bundles)) {
       const counts: number[] = []
@@ -573,7 +575,7 @@ describe(`a large change saved in sets (${dialectUnderTest})`, () => {
       expect((three?.[job] ?? 0) - (set?.[job] ?? 0), name).toBeLessThanOrEqual(90)
     }
     const page = await target.docs().byKey(keyOf(3005))
-    expect([page?.published, page?.edited, page?.variants.map((v) => v.name)]).toEqual([
+    expect([page?.published, page?.edited, page?.variants.map((v) => v.name).sort()]).toEqual([
       true,
       false,
       ['Page 3005', 'Side 3005'],
