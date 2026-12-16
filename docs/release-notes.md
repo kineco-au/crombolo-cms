@@ -7,7 +7,8 @@ point at `docs/stories/`.
 ## Unreleased
 
 Harbourstone can sell from a real Shopify store, with customers signing in to see their orders. The
-Crombolo demo has the guides and walkthroughs. Blueprints kept in folders move between sites.
+Crombolo demo has the guides and walkthroughs. Blueprints kept in folders move between sites, and a
+change of hundreds of pages is staged and merged in seconds.
 
 ### Added
 
@@ -38,6 +39,13 @@ Crombolo demo has the guides and walkthroughs. Blueprints kept in folders move b
 - **Harbourstone has an Account page (story 578).** In `demo/harbourstone`, customers sign in with
   their store accounts and see their orders and addresses, once the store's customer accounts are
   set. The sample shop has none, so the page is not linked there.
+
+### Changed
+
+- **A large change is staged and merged in seconds (story 615).** Its pages are saved together, not one
+  at a time. With the database 2 ms away, 437 pages of 10 values took about 42 seconds to stage, past
+  the 30 a request may take, and now take under 2. Merging them took 36 to 50 seconds and takes
+  about 2. Saving a single page sends fewer queries too.
 
 ### Fixes
 

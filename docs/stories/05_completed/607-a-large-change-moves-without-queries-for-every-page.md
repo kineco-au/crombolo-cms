@@ -142,8 +142,8 @@ what the export above took):
 | Merge, pages edited | not run | 15.9 s | failed at 65.8 s | 2.6 s |
 
 Both failures were Postgres ending a transaction left idle too long. Staging is the slowest of the
-four now: at this delay about 550 pages would reach the 30 seconds, and what is left is saving
-each page.
+four now, and what is left is saving each page. These pages have one value each: 437 pages of 10
+values took 41.9 s to stage, over the 30 seconds. Story 615 saves them in sets, in 1.7 s.
 
 **Where it differs from the plan:**
 

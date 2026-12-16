@@ -517,6 +517,20 @@ export class ChangeExportRefused extends Error {
   }
 }
 
+/** How many pages are staged in one transaction, which keeps other editors' saves waiting. */
+const PAGES_TOGETHER = 100
+
+/** What staging says of the pages of one change. */
+interface StagingSays {
+  conflict(item: string, says: string): void
+  moved(item: string): boolean
+  differs(pageKey: string, field: string, base: unknown): void
+  excused(page: ChangeBundlePage): Promise<boolean>
+  accept(finding: string): void
+  /** Whether the change needs another this site has not, which is what `moved` answers. */
+  waits: boolean
+}
+
 export function createChangeTransfer(options: ChangeTransferOptions) {
   const { db } = options
   const installed = () => options.installed?.() ?? new Map<string, InstalledExtension>()
@@ -1306,7 +1320,18 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
               ...[...deleted.values()].sort((a, b) => depth(a) - depth(b)),
             ]
           : parentsFirst(change.pages)
-      for (const page of ordered) {
+      const says: StagingSays = {
+        conflict,
+        moved,
+        differs: held,
+        excused: (page) => excused({ page: page.key }),
+        accept: (id) => accept.push(id),
+        waits: missing.length > 0,
+      }
+      for (let at = 0; at < ordered.length; at++) {
+        at += await stageTogether(workspace, await job.together(ordered, at, filing), job, says)
+        const page = ordered[at]
+        if (!page) break
         const step: { at: StagingStep } = { at: 'read' }
         let failed = false
         try {
@@ -1631,20 +1656,76 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     )
     const orders = new Map<string, string[]>()
     const slot = (parentKey: string | null) => (parentKey ? normaliseUuid(parentKey) : '')
+    /** The pages it made whose children it has all placed, so none needs reading. */
+    const childless = new Set<string>()
+    /** Whether the workspace waits to bin a page, or Shared has. */
+    const inBin = async (page: ChangeBundlePage) => {
+      for (const here of [false, true]) {
+        const node = await repo(page.kind, here ? workspace.id : undefined, reads).nodes.byKey(
+          page.key,
+        )
+        if (node && (node.trashed || (await job.waitsForBin(node.id)))) return true
+      }
+      return false
+    }
     let binned: Promise<Set<number>> | undefined
-    return {
+    const job = {
       settled,
+      /**
+       * The pages from `at` that can be staged in one transaction (story 615): of one kind,
+       * made or edited where they are, and nothing else asked of them.
+       */
+      async together(
+        ordered: readonly ChangeBundlePage[],
+        at: number,
+        filing: Filing,
+      ): Promise<ChangeBundlePage[]> {
+        const run: ChangeBundlePage[] = []
+        for (const page of ordered.slice(at, at + PAGES_TOGETHER)) {
+          if (
+            page.kind !== ordered[at]?.kind ||
+            page.action === 'delete' ||
+            page.restored ||
+            page.beforeParentKey !== undefined ||
+            page.before?.access !== undefined ||
+            page.after?.access !== undefined ||
+            (page.before?.published && !page.after?.published) ||
+            (await filing.lacks(page)) ||
+            (await inBin(page))
+          )
+            break
+          run.push(page)
+        }
+        return run.length > 1 ? run : []
+      },
+      /** What it knows of the pages' order now, and the way back to it if a set is undone. */
+      mark(): () => void {
+        const then = [...orders].map(([parent, keys]) => [parent, [...keys]] as [string, string[]])
+        const without = [...childless]
+        return () => {
+          orders.clear()
+          for (const [parent, keys] of then) orders.set(parent, keys)
+          childless.clear()
+          for (const key of without) childless.add(key)
+        }
+      },
+      /** A page was made, with no children yet. */
+      made: (page: ChangeBundlePage) => childless.add(normaliseUuid(page.key)),
       /** A page as it stood before the job wrote it. */
       read: (kind: PageKind, here = false) => repo(kind, here ? workspace.id : undefined, reads),
       pages: reads.pages,
       /** A page was dealt with: what was read of it, and of those beneath it, is let go. */
       async staged(page: ChangeBundlePage, failed: boolean) {
         // Made and not placed, or not placed at all: its parent's order is read again.
-        if (failed || !page.siblings) orders.delete(slot(page.parentKey))
+        if (failed || !page.siblings) {
+          orders.delete(slot(page.parentKey))
+          childless.delete(slot(page.parentKey))
+        }
         const places =
           page.action === 'delete' || page.restored || page.beforeParentKey !== undefined
         if (places) {
           orders.clear()
+          childless.clear()
           binned = undefined
           const node = await repo(page.kind, workspace.id).nodes.byKey(page.key)
           if (node)
@@ -1663,6 +1744,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       },
       /** A parent's children in order, with the page just made beneath it. */
       async among(here: DocumentRepository, page: ChangeBundlePage): Promise<string[]> {
+        if (childless.delete(slot(page.parentKey))) orders.set(slot(page.parentKey), [])
         const held = orders.get(slot(page.parentKey))
         if (held && !page.restored && page.beforeParentKey === undefined) {
           const key = normaliseUuid(page.key)
@@ -1686,6 +1768,70 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         return (await binned).has(nodeId)
       },
     }
+    return job
+  }
+
+  /**
+   * Stages the first of `run` in one transaction, as many as can be, and answers how many. One
+   * that cannot be undoes the rest with it, so those before it are staged again without it, and
+   * it is left for `stagePage` to say what is wrong.
+   */
+  async function stageTogether(
+    workspace: Workspace,
+    run: readonly ChangeBundlePage[],
+    job: ReturnType<typeof stagingJob>,
+    says: StagingSays,
+  ): Promise<number> {
+    let count = run.length
+    while (count > 1) {
+      const set = run.slice(0, count)
+      const said: Array<() => void> = []
+      const sorted = new Map<string | null, string[]>()
+      let done = 0
+      const undo = job.mark()
+      try {
+        await repo((set[0] as ChangeBundlePage).kind, workspace.id, {
+          settled: job.settled,
+        }).onPages(
+          set.flatMap((p) => [p.key, ...(p.parentKey ? [p.parentKey] : [])]).map(normaliseUuid),
+          async (pages) => {
+            for (const page of set) {
+              await stagePage(
+                workspace,
+                page,
+                job,
+                (item, text) => said.push(() => says.conflict(item, text)),
+                (item) => {
+                  said.push(() => says.moved(item))
+                  return says.waits
+                },
+                undefined,
+                (key, field, base) => said.push(() => says.differs(key, field, base)),
+                () => says.excused(page),
+                (finding) => said.push(() => says.accept(finding)),
+                undefined,
+                { pages, sorted },
+              )
+              done++
+            }
+            for (const [parentKey, keys] of sorted)
+              await pages.sort(
+                parentKey,
+                keys.map((key, sortOrder) => ({ key, sortOrder })),
+              )
+          },
+        )
+      } catch {
+        undo()
+        // Refused once all were written, any of them may be the one.
+        count = done < count ? done : count >> 1
+        continue
+      }
+      for (const say of said) say()
+      for (const page of set) await job.staged(page, false)
+      return count
+    }
+    return 0
   }
 
   /** Story 616: what a change puts in folders Shared lacks, kept for the merge to make them. */
@@ -1737,13 +1883,17 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     accept: (finding: string) => void = () => {},
     /** Story 616: where its folder is not here, so the merge makes it and files the item. */
     filing?: Filing,
+    /** Story 615: the set it is staged in, and the order its parents' children are to have. */
+    together?: { pages: DocumentRepository; sorted: Map<string | null, string[]> },
   ) {
     const doing = <T>(at: StagingStep, run: () => Promise<T>): Promise<T> => {
       step.at = at
       return run()
     }
     const shared = job.read(page.kind)
-    const here = repo(page.kind, workspace.id, { settled: job.settled })
+    const here = together?.pages ?? repo(page.kind, workspace.id, { settled: job.settled })
+    const onPage = (write: (page: DocumentRepository) => Promise<void>) =>
+      together ? write(here) : here.onPage(write)
     // Story 421: the workspace first, which holds what changes staged before this one made.
     const held = job.read(page.kind, true)
     const target = (await held.byKey(page.key)) ?? (await shared.byKey(page.key))
@@ -1796,7 +1946,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         return
       }
       step.at = 'make'
-      await here.onPage(async (made) => {
+      await onPage(async (made) => {
         await made.make({
           key: page.key,
           contentTypeKey,
@@ -1807,8 +1957,9 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         if (after.published && !page.draft)
           await doing('publish', () => made.publish(page.key, null, { answer: false }))
       })
+      job.made(page)
       if (waits) filing?.file(page, null)
-      await doing('place', () => placeAmong(here, page, job))
+      await doing('place', () => placeAmong(here, page, job, together?.sorted))
       // Story 460: who may see it, as the change made it.
       if (after.access)
         await doing('change', () =>
@@ -1903,7 +2054,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     const published = (to: DocumentRepository) =>
       doing('publish', () => to.publish(page.key, null, { answer: false }))
     if (publish && !placed)
-      await here.onPage(async (to) => {
+      await onPage(async (to) => {
         await save(to)
         await published(to)
       })
@@ -1956,6 +2107,8 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     here: DocumentRepository,
     page: ChangeBundlePage,
     job: ReturnType<typeof stagingJob>,
+    /** Where the order is kept, to be set once for them all. */
+    sorted?: Map<string | null, string[]>,
   ) {
     if (!page.siblings || page.kind !== 'document') return
     const key = normaliseUuid(page.key)
@@ -1973,10 +2126,12 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     const index = before ? rest.indexOf(before) + 1 : rest.indexOf(after as string)
     const next = [...rest.slice(0, index), key, ...rest.slice(index)]
     if (next.join() === now.join()) return
-    await here.sort(
-      page.parentKey,
-      next.map((k, sortOrder) => ({ key: k, sortOrder })),
-    )
+    if (sorted) sorted.set(page.parentKey, next)
+    else
+      await here.sort(
+        page.parentKey,
+        next.map((k, sortOrder) => ({ key: k, sortOrder })),
+      )
     job.sorted(page.parentKey, next)
   }
 

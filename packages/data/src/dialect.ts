@@ -70,6 +70,8 @@ export interface Dialect {
    * undefined where the engine does that itself.
    */
   syncIdentity(table: string): string | undefined
+  /** Reads `count` ids of `table`, as rows of `id`, that no row has and the engine will not give. */
+  reserveIds(table: string, count: number): { sql: string; params: unknown[] }
   /** The names of a table's columns, as rows of `name`; its one parameter is the table. */
   readonly columnsOf: string
   /** The names of the tables in the database, as rows of `name`. */
@@ -117,6 +119,14 @@ export const sqliteDialect: Dialect = {
       -bm25(site_search_document_fts, 10.0, 5.0, 2.0, 1.0) AS score
     FROM site_search_document_fts WHERE site_search_document_fts MATCH ${query} LIMIT -1)`,
   syncIdentity: () => undefined,
+  // Its own until it commits, as it alone may write; the next are given after the highest inserted.
+  reserveIds: (table, count) => ({
+    sql: `WITH RECURSIVE ids (id, n) AS (
+      SELECT COALESCE((SELECT seq FROM sqlite_sequence WHERE name = ?), 0) + 1, 1
+      UNION ALL SELECT id + 1, n + 1 FROM ids WHERE n < ?)
+      SELECT id FROM ids`,
+    params: [table, count],
+  }),
   columnsOf: 'SELECT name FROM pragma_table_info(?)',
   tableNames: "SELECT name FROM sqlite_master WHERE type = 'table'",
 }
@@ -164,6 +174,10 @@ export const postgresDialect: Dialect = {
     'SELECT column_name AS name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = ?',
   tableNames:
     "SELECT table_name AS name FROM information_schema.tables WHERE table_schema = current_schema() AND table_type = 'BASE TABLE'",
+  reserveIds: (table, count) => ({
+    sql: 'SELECT nextval(pg_get_serial_sequence(?, ?))::int AS id FROM generate_series(1, ?::int)',
+    params: [table, 'id', count],
+  }),
   syncIdentity: (table) =>
     `SELECT setval(pg_get_serial_sequence('${table}', 'id'), (SELECT COALESCE(MAX(id), 1) FROM ${table}))`,
 }

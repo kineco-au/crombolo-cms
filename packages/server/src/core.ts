@@ -643,6 +643,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
         )
     },
   })
+  const toldSoon = new Set<JobWake>()
   /**
    * Work a write left for the jobs: run now where the jobs run, or announced
    * to the worker that runs them when they do not run here (story 223).
@@ -654,9 +655,15 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
       else jobRunner.wake()
       return
     }
-    void notifyJobs(db, work).catch((error: unknown) =>
-      log.error('Could not wake the worker: {error}', { error: String(error) }),
-    )
+    // Told once of what is left together, as a merge's many pages are (story 615).
+    if (toldSoon.has(work)) return
+    toldSoon.add(work)
+    queueMicrotask(() => {
+      toldSoon.delete(work)
+      void notifyJobs(db, work).catch((error: unknown) =>
+        log.error('Could not wake the worker: {error}', { error: String(error) }),
+      )
+    })
   }
   // Document writes record and announce themselves through this, from every entry point.
   const contentEvents = createContentEventSink({

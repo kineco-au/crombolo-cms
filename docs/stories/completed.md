@@ -302,6 +302,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `492` | An applied bundle's change carries the files it wrote | should | M | done | 381, 383, 399, 493 |
 | `493` | The site's files are listed by hash, as a workspace's are | should | L | done | 376, 381 |
 | `494` | A check knows a page's member group where another site holds the members | could | S | done | 444, 460, 461 |
+| `615` | A large change is saved in sets of pages | should | L | done | 607 |
 | `616` | Blueprints in folders move with the rest | must | M | done | 283, 392 |
 
 ### Epic L — Routing

@@ -262,8 +262,15 @@ preview and the merge, ask about the pages in sets of up to 400 (story 607):
 - **What a read ahead holds is as it stood when first read.** It is for reading only: a write never
   reads through it, and staging drops a page it has dealt with. What no page changes, types,
   languages and property types, is held apart (`settled`) and kept inside the writes too.
-- **Staging** saves and publishes each page in one transaction of its own (`onPage`), so a page
-  that fails is a conflict naming it and the others stand.
+- **Writes are held and sent together** (story 615). Inside `onPages` and `writingTogether` each page
+  is saved by the code that saves one, but its rows wait in `HeldWrites`
+  (`packages/data/src/held-writes.ts`), their ids reserved, and go as a statement or two for all of
+  them. Any other statement sends what is held first, so nothing reads a row that is out of date.
+- **Staging** saves and publishes up to 100 pages in one transaction (`stageTogether`). If one
+  fails, the set is undone: the pages before it are staged again together, and it is staged alone
+  (`onPage`), so it is a conflict naming it and the others stand. Moves, deletes and restores are
+  done one at a time, after the set before them. A set holds the tree's lock while it is written,
+  which is why it is no larger.
 - **The merge** is one transaction. What every page leaves for it is gathered (`PagesInHand`) and
   written once for all of them: the audit log, the event outbox, the search queue, whether each
   page is edited, its files, and the word to the other nodes. This happens after the pages are
@@ -273,8 +280,9 @@ preview and the merge, ask about the pages in sets of up to 400 (story 607):
   open workspace about those pages alone. It was once after every save, over everything the
   workspace held.
 
-`tests/large-change.test.ts` holds how many statements each job sends for each further page: none
-for export and the preview. `countingQueries` (`tests/support/query-count.ts`) counts them.
+`tests/large-change.test.ts` holds that a further page costs none of these jobs a statement, within a
+set. `tests/large-change-sets.test.ts` holds that pages saved in sets are what each saved alone is:
+anything new that a save writes must be held too, or it is sent for each page. `countingQueries` (`tests/support/query-count.ts`) counts them.
 
 ## Reverting
 

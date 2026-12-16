@@ -7,6 +7,7 @@
 import { normaliseUuid, ObjectTypes, type Page, SystemNodes } from '@crombolo/core'
 import type { Db } from '../database.ts'
 import { DbDate, fromDbBool } from '../dialect.ts'
+import { heldWritesOf } from '../held-writes.ts'
 import { sql } from '../query.ts'
 import type { ReadAhead } from '../read-ahead.ts'
 import { fullTextHits, kindOf } from '../search-providers.ts'
@@ -182,30 +183,44 @@ export class NodeRepository {
     const key = normaliseUuid(init.key ?? crypto.randomUUID())
     const parent = init.parentId === SystemNodes.Root ? undefined : await this.byId(init.parentId)
     const level = parent ? parent.level + 1 : 1
-    const sortOrder = init.sortOrder ?? (await this.#nextSortOrder(init.parentId, init.objectType))
+    const held = heldWritesOf(this.#db)
+    const next = () => this.#nextSortOrder(init.parentId, init.objectType)
+    const sortOrder =
+      init.sortOrder ??
+      (await (held ? held.nextPlace(init.parentId, init.objectType, next) : next()))
     const now = DbDate.toDb(new Date())
+    const pathOf = (id: number) => `${parent ? parent.path : SystemNodes.Root},${id}`
+    const row = {
+      unique_id: key,
+      parent_id: init.parentId,
+      level,
+      path: '',
+      sort_order: sortOrder,
+      trashed: this.#db.dialect.boolValue(false) as boolean,
+      node_user: init.userId ?? null,
+      text: init.text,
+      node_object_type: init.objectType,
+      create_date: now,
+      tree_group: init.treeGroup ?? 1,
+      workspace_id: init.workspaceId ?? null,
+    }
+    if (held) {
+      const id = await held.nextId('node')
+      const whole = { ...row, id, path: pathOf(id) }
+      held.insert('node', whole)
+      const node = mapNode(whole)
+      this.#pages?.hold('id', 'node', id, node)
+      return node
+    }
 
     const made = await this.#db.q
       .insertInto('node')
-      .values({
-        unique_id: key,
-        parent_id: init.parentId,
-        level,
-        path: '',
-        sort_order: sortOrder,
-        trashed: this.#db.dialect.boolValue(false),
-        node_user: init.userId ?? null,
-        text: init.text,
-        node_object_type: init.objectType,
-        create_date: now,
-        tree_group: init.treeGroup ?? 1,
-        workspace_id: init.workspaceId ?? null,
-      })
+      .values(row)
       .returning(NODE_COLUMNS)
       .executeTakeFirstOrThrow()
     const created = mapNode(made)
 
-    const path = parent ? `${parent.path},${created.id}` : `${SystemNodes.Root},${created.id}`
+    const path = pathOf(created.id)
     await this.#db.q.updateTable('node').set({ path }).where('id', '=', created.id).execute()
     return { ...created, path }
   }

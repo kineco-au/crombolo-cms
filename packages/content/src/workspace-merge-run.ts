@@ -1011,59 +1011,64 @@ async function apply(
       : options.publishRefusal?.(key, action)
   const takenDown: string[] = []
   // Nothing moves until every page is written, so where each is and its type are read once.
-  const writer = sharedAll.writingFrom(keys)
-  for (const pagePlan of plan.pages) {
-    const { page } = pagePlan
-    // Each kind through its own repository: pages, media, Library items (story 390).
-    const shared = writer.ofKind(page.kind)
-    const before = page.made ? undefined : await start.ofKind(page.kind).eventMarkers(page.key)
-    if (page.made || pagePlan.take.some((f) => f.field !== '@access')) {
-      const save = saveOf(pagePlan, options.userId)
-      // Story 456: blocks the merged definitions no longer offer where the workspace put them.
-      const taken = new Set(pagePlan.take.flatMap((f) => (f.value ? [f.value.alias] : [])))
-      for (const error of await shared.validate(save, null, 'blocks'))
-        if (page.made || taken.has(error.alias))
-          out.refuse(`"${pagePlan.name}": ${error.alias}: ${error.messages.join(' ')}`)
-      await shared.update(save, { answer: false })
-      await out.later({ type: page.made ? 'created' : 'saved', key: page.key })
-    }
-    const why = placement.get(page.key)
-    if (why) refuseAt(pagePlan.name, why)
-    let published = false
-    let unpublished = false
-    if (pagePlan.publish) {
-      const cultures = pagePlan.publish.cultures
-      if (await refusal(page.key, 'publish'))
-        out.forApproval.push({ key: page.key, name: pagePlan.name, action: 'publish', cultures })
-      else {
-        await shared.publish(page.key, cultures, { answer: false })
-        await out.later({ type: 'published', key: page.key, cultures })
-        published = true
+  await sharedAll.writingTogether(keys, async (writer) => {
+    for (const pagePlan of plan.pages) {
+      const { page } = pagePlan
+      // Each kind through its own repository: pages, media, Library items (story 390).
+      const shared = writer.ofKind(page.kind)
+      const before = page.made ? undefined : await start.ofKind(page.kind).eventMarkers(page.key)
+      if (page.made || pagePlan.take.some((f) => f.field !== '@access')) {
+        const save = saveOf(pagePlan, options.userId)
+        // Story 456: blocks the merged definitions no longer offer where the workspace put them.
+        const taken = new Set(pagePlan.take.flatMap((f) => (f.value ? [f.value.alias] : [])))
+        for (const error of await shared.validate(save, null, 'blocks'))
+          if (page.made || taken.has(error.alias))
+            out.refuse(`"${pagePlan.name}": ${error.alias}: ${error.messages.join(' ')}`)
+        await shared.update(save, { answer: false })
+        await out.later({ type: page.made ? 'created' : 'saved', key: page.key })
       }
-    }
-    if (pagePlan.unpublish) {
-      const cultures = pagePlan.unpublish.cultures
-      if (await refusal(page.key, 'unpublish'))
-        out.forApproval.push({ key: page.key, name: pagePlan.name, action: 'unpublish', cultures })
-      else {
-        await shared.unpublish(page.key, cultures)
-        await out.later({ type: 'unpublished', key: page.key, cultures })
-        unpublished = true
-        takenDown.push(page.key)
+      const why = placement.get(page.key)
+      if (why) refuseAt(pagePlan.name, why)
+      let published = false
+      let unpublished = false
+      if (pagePlan.publish) {
+        const cultures = pagePlan.publish.cultures
+        if (await refusal(page.key, 'publish'))
+          out.forApproval.push({ key: page.key, name: pagePlan.name, action: 'publish', cultures })
+        else {
+          await shared.publish(page.key, cultures, { answer: false })
+          await out.later({ type: 'published', key: page.key, cultures })
+          published = true
+        }
       }
+      if (pagePlan.unpublish) {
+        const cultures = pagePlan.unpublish.cultures
+        if (await refusal(page.key, 'unpublish'))
+          out.forApproval.push({
+            key: page.key,
+            name: pagePlan.name,
+            action: 'unpublish',
+            cultures,
+          })
+        else {
+          await shared.unpublish(page.key, cultures)
+          await out.later({ type: 'unpublished', key: page.key, cultures })
+          unpublished = true
+          takenDown.push(page.key)
+        }
+      }
+      out.merged.push({ key: page.key, name: pagePlan.name, published, unpublished })
+      out.pages.push({
+        key: page.key,
+        kind: page.kind,
+        action: page.made ? 'create' : 'update',
+        beforeEventId: before?.head ?? null,
+        beforePublishedEventId: before?.published ?? null,
+        servedBefore: before?.served,
+        eventId: null,
+      })
     }
-    out.merged.push({ key: page.key, name: pagePlan.name, published, unpublished })
-    out.pages.push({
-      key: page.key,
-      kind: page.kind,
-      action: page.made ? 'create' : 'update',
-      beforeEventId: before?.head ?? null,
-      beforePublishedEventId: before?.published ?? null,
-      servedBefore: before?.served,
-      eventId: null,
-    })
-  }
-  sharedAll.writingFrom(undefined)
+  })
   await out.written()
   const end = standing()
   const headOf = new Map<string, number | null>()
@@ -1129,7 +1134,66 @@ async function apply(
   let madeAndBinned = false
   const childKeys = async (parentKey: string | null) =>
     (await sharedAll.children(parentKey, 0, 10_000)).items.map((n) => normaliseUuid(n.key))
-  for (const { pending } of plan.pending) {
+  /** Puts pages in their new places, a parent's together, and records each. */
+  const reorder = async (sorts: ReadonlyArray<MergePlan['pending'][number]['pending']>) => {
+    const ahead = new ReadAhead()
+    ahead.expect(
+      'id',
+      sorts.map((p) => p.nodeId),
+    )
+    ahead.expect(
+      'key',
+      sorts.map((p) => p.key && normaliseUuid(p.key)),
+    )
+    const reader = sharedAll.reading({ pages: ahead })
+    const beneath = new Map<string | null, Array<{ key: string; sortOrder: number }>>()
+    const parentOf = new Map<string, string | null>()
+    for (const { key, nodeId, sortOrder } of sorts) {
+      const node = await reader.nodes.byId(nodeId)
+      const parent =
+        node && node.parentId !== SystemNodes.Root
+          ? await reader.nodes.byId(node.parentId)
+          : undefined
+      const parentKey = parent?.key ?? null
+      parentOf.set(key as string, parentKey)
+      const places = beneath.get(parentKey) ?? []
+      beneath.set(parentKey, places)
+      places.push({ key: key as string, sortOrder: sortOrder as number })
+    }
+    for (const [parentKey, places] of beneath) {
+      const slot = parentKey ?? ''
+      if (!orders.has(slot)) orders.set(slot, { parentKey, before: await childKeys(parentKey) })
+      // One that is not there any more keeps none of the others from its place.
+      if ((await sharedAll.sort(parentKey, places)) === 'notFound')
+        for (const place of places) await sharedAll.sort(parentKey, [place])
+    }
+    for (const pending of sorts) {
+      const key = pending.key as string
+      await out.later({ type: 'sorted', parentKey: parentOf.get(key) ?? null })
+      out.done.push({ key, name: pending.name, kind: pending.kind })
+      if (out.pages.some((p) => p.key === key)) continue
+      const at = await reader.ofKind(pending.objectKind ?? 'document').eventMarkers(key)
+      out.pages.push({
+        key,
+        kind: pending.objectKind ?? 'document',
+        action: 'update',
+        beforeEventId: at?.head ?? null,
+        beforePublishedEventId: at?.published ?? null,
+        servedBefore: at?.served,
+        eventId: at?.head ?? null,
+      })
+    }
+    await out.written()
+  }
+  for (let n = 0; n < plan.pending.length; n++) {
+    const sorts = []
+    for (; plan.pending[n]?.pending.kind === 'sort'; n++) {
+      const { pending } = plan.pending[n] as MergePlan['pending'][number]
+      if (pending.key !== null && pending.sortOrder !== null) sorts.push(pending)
+    }
+    if (sorts.length > 0) await reorder(sorts)
+    const pending = plan.pending[n]?.pending
+    if (!pending) break
     const key = pending.key
     if (pending.kind === 'gone' || key === null) continue
     const shared = sharedAll.ofKind(pending.objectKind ?? 'document')
@@ -1172,13 +1236,6 @@ async function apply(
           { parentKey: to, published },
         ),
       )
-    } else if (pending.kind === 'sort' && pending.sortOrder !== null) {
-      const node = await shared.nodes.byId(pending.nodeId)
-      const parentKey = await keyOf(node?.parentId ?? null)
-      const slot = parentKey ?? ''
-      if (!orders.has(slot)) orders.set(slot, { parentKey, before: await childKeys(parentKey) })
-      await shared.sort(parentKey, [{ key, sortOrder: pending.sortOrder }])
-      await record({ type: 'sorted', parentKey })
     } else if (pending.kind === 'trash') {
       // One that went with its branch stays in it.
       // By key: a page made in the workspace may have gone into Shared's copy of it.

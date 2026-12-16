@@ -47,10 +47,11 @@ import { blocksVaryByLanguage, restoreBlockLanguage } from '../block-languages.t
 import { appendCacheInstruction, appendCacheInstructions } from '../cluster.ts'
 import type { Db } from '../database.ts'
 import { DbDate, fromDbBool } from '../dialect.ts'
+import { HeldWrites, heldWritesOf, holdingWrites } from '../held-writes.ts'
 import { holdsValue, rowsAsTypesAre, sameStored, writtenRows } from '../language-carry.ts'
 import { type LockId, Locks } from '../locks.ts'
 import { isPending } from '../pending.ts'
-import { type Insertable, sql } from '../query.ts'
+import { type Insertable, type Selectable, sql } from '../query.ts'
 import { grouped, inChunks, PagesInHand, ReadAhead, type SharedReads } from '../read-ahead.ts'
 import { TREE_GROUP_FOLDER, TREE_GROUP_ITEM } from '../schema/media-tree-order.ts'
 import {
@@ -577,8 +578,39 @@ const slices = <T>(items: readonly T[], size = 500): T[][] =>
     items.slice(n * size, (n + 1) * size),
   )
 
-/** What of a page a job's writes leave as it was, until it writes its values (`#insertValue`). */
-const UNWRITTEN_READS: ReadonlySet<string> = new Set(['type', 'current-values', 'workspace-row'])
+/** A value to write for a page, over the one it supersedes. */
+interface ValueWrite {
+  propertyType: PropertyTypeRow
+  languageId: number | null
+  segment: string | null
+  environment: string | null
+  value: unknown
+  supersedes: number | undefined
+}
+
+type PageLanguageRow = Pick<
+  Selectable<CoreTables['document_culture_variation']>,
+  | 'node_id'
+  | 'language_id'
+  | 'name'
+  | 'available'
+  | 'published'
+  | 'edited'
+  | 'published_event_id'
+  | 'published_name'
+>
+
+/** What of a page a job's writes leave as it was, until it writes its values (`#insertValues`). */
+const UNWRITTEN_READS: ReadonlySet<string> = new Set([
+  'type',
+  'current-values',
+  'workspace-row',
+  'workspace-values',
+  'head-event',
+  'published-event',
+  'document',
+  'page-languages',
+])
 
 export class DocumentRepository {
   #db: Db
@@ -717,8 +749,59 @@ export class DocumentRepository {
     return this.reading({})
   }
 
-  #written(nodeId: number, read: string): void {
-    this.#hand?.start?.forgetOf('id', `${read}:${this.#workspace ?? ''}`, nodeId)
+  /**
+   * Writes the pages of `keys` in the open transaction, what they were read ahead and what is
+   * written of them held until the end, to be sent together (story 615). Moves nothing.
+   */
+  async writingTogether<T>(
+    keys: readonly string[],
+    write: (pages: DocumentRepository) => Promise<T>,
+  ): Promise<T> {
+    this.writingFrom(keys)
+    const { db, writes } = holdingWrites(this.#db)
+    const pages = new DocumentRepository(db, {
+      nodeState: this.#nodeState,
+      nodeId: this.#nodeId,
+      kind: this.kind,
+      valueIntake: this.#intake,
+      inTreeLock: this.#inTreeLock,
+      workspace: this.#workspace,
+      reads: this.#reads,
+    })
+    const done = await write(pages)
+    await writes.flush()
+    this.writingFrom(undefined)
+    return done
+  }
+
+  /**
+   * Writes many pages in one transaction. A page refused undoes them all, for the caller to
+   * write each on its own.
+   */
+  async onPages(
+    keys: readonly string[],
+    write: (pages: DocumentRepository) => Promise<void>,
+  ): Promise<void> {
+    await this.atomically(async (repo) => {
+      const job = repo.reading({ transaction: new PagesInHand() })
+      await job.writingTogether(keys, write)
+      await job.finishPages()
+    })
+  }
+
+  /** What holds this repository's writes, inside `writingTogether`. */
+  get #held(): HeldWrites | undefined {
+    return heldWritesOf(this.#db)
+  }
+
+  #written(nodeId: number, ...reads: string[]): void {
+    for (const read of reads)
+      this.#hand?.start?.forgetOf('id', `${read}:${this.#workspace ?? ''}`, nodeId)
+  }
+
+  /** What a read of a page would now answer, where its writes are held. */
+  #holds(nodeId: number, read: string, value: unknown): void {
+    this.#hand?.start?.hold('id', `${read}:${this.#workspace ?? ''}`, nodeId, value)
   }
 
   async #draftValues(nodeId: number): Promise<DocumentValue[]> {
@@ -857,13 +940,7 @@ export class DocumentRepository {
     const existing = await this.#workspaceDocument(node.id)
     if (existing) return existing
     const head = await this.#headEvent(node.id)
-    const document = (
-      await this.#db.q
-        .selectFrom('document')
-        .select(['published', 'edited'])
-        .where('node_id', '=', node.id)
-        .execute()
-    )[0]
+    const document = await this.#documentRow(node.id)
     const row: WorkspaceDocumentRow = {
       baseEventId: head?.id ?? null,
       created: false,
@@ -871,19 +948,35 @@ export class DocumentRepository {
       publishedEventId: (await this.#publishedEventId(node.id)) ?? null,
       edited: fromDbBool(document?.edited),
     }
+    const begun = {
+      workspace_id: workspace,
+      node_id: node.id,
+      base_event_id: row.baseEventId,
+      created: this.#db.dialect.boolValue(false) as boolean,
+      published: this.#db.dialect.boolValue(row.published) as boolean,
+      published_event_id: row.publishedEventId,
+      edited: this.#db.dialect.boolValue(row.edited) as boolean,
+      // What Shared had published when the workspace began, for the merge (story 380).
+      base_published: this.#db.dialect.boolValue(row.published) as boolean,
+    }
+    const held = this.#held
+    if (held) {
+      const languages = await this.inWorkspace(undefined).#pageLanguages(node.id)
+      held.insert('workspace_document', begun)
+      for (const each of languages)
+        held.insert('workspace_document_culture', {
+          workspace_id: workspace,
+          ...each,
+          base_published: each.published,
+          base_published_event_id: each.published_event_id,
+        })
+      this.#holds(node.id, 'workspace-row', { ...begun, access: null, base_access: null })
+      this.#holds(node.id, 'page-languages', languages)
+      return row
+    }
     const made = await this.#db.q
       .insertInto('workspace_document')
-      .values({
-        workspace_id: workspace,
-        node_id: node.id,
-        base_event_id: row.baseEventId,
-        created: this.#db.dialect.boolValue(false) as boolean,
-        published: this.#db.dialect.boolValue(row.published) as boolean,
-        published_event_id: row.publishedEventId,
-        edited: this.#db.dialect.boolValue(row.edited) as boolean,
-        // What Shared had published when the workspace began, for the merge (story 380).
-        base_published: this.#db.dialect.boolValue(row.published) as boolean,
-      })
+      .values(begun)
       .returningAll()
       .executeTakeFirstOrThrow()
     this.#hand?.start?.hold('id', `workspace-row:${workspace}`, node.id, made)
@@ -929,15 +1022,24 @@ export class DocumentRepository {
     change: Partial<Pick<WorkspaceDocumentRow, 'published' | 'publishedEventId' | 'edited'>>,
   ): Promise<void> {
     const b = (value: boolean) => this.#db.dialect.boolValue(value) as boolean
+    const set = {
+      ...(change.published === undefined ? {} : { published: b(change.published) }),
+      ...(change.publishedEventId === undefined
+        ? {}
+        : { published_event_id: change.publishedEventId }),
+      ...(change.edited === undefined ? {} : { edited: b(change.edited) }),
+    }
+    const held = this.#held
+    if (held) {
+      const before = await this.#workspaceRow(nodeId)
+      const key = { workspace_id: this.#workspace as number, node_id: nodeId }
+      held.change('workspace_document', key, set)
+      this.#holds(nodeId, 'workspace-row', { ...before, ...set })
+      return
+    }
     const row = await this.#db.q
       .updateTable('workspace_document')
-      .set({
-        ...(change.published === undefined ? {} : { published: b(change.published) }),
-        ...(change.publishedEventId === undefined
-          ? {}
-          : { published_event_id: change.publishedEventId }),
-        ...(change.edited === undefined ? {} : { edited: b(change.edited) }),
-      })
+      .set(set)
       .where('workspace_id', '=', this.#workspace as number)
       .where('node_id', '=', nodeId)
       .returningAll()
@@ -952,10 +1054,8 @@ export class DocumentRepository {
     name: string,
     userId: number | undefined,
   ): Promise<number> {
-    const workspace = this.#workspace as number
-    const row = await this.#db.q
-      .insertInto('content_version')
-      .values({
+    const eventId = await this.#insertVersion(
+      {
         node_id: nodeId,
         kind,
         version_date: DbDate.toDb(new Date()),
@@ -963,20 +1063,34 @@ export class DocumentRepository {
         current: this.#db.dialect.boolValue(false) as boolean,
         text: name,
         prevent_cleanup: this.#db.dialect.boolValue(false) as boolean,
-        workspace_id: workspace,
-      })
-      .returning('id')
-      .executeTakeFirstOrThrow()
-    const eventId = Number(row.id)
-    await this.#db.q
-      .insertInto('document_version')
-      .values({
-        id: eventId,
-        published: this.#db.dialect.boolValue(false) as boolean,
-      })
-      .execute()
+        workspace_id: this.#workspace as number,
+      },
+      false,
+    )
     this.#hand?.heads.set(nodeId, { id: eventId, name, userId })
     return eventId
+  }
+
+  async #insertVersion(
+    version: Insertable<CoreTables['content_version']>,
+    published: boolean,
+  ): Promise<number> {
+    const flag = this.#db.dialect.boolValue(published) as boolean
+    const held = this.#held
+    if (held) {
+      const id = await held.nextId('content_version')
+      held.insert('content_version', { id, ...version })
+      held.insert('document_version', { id, published: flag })
+      return id
+    }
+    const row = await this.#db.q
+      .insertInto('content_version')
+      .values(version)
+      .returning('id')
+      .executeTakeFirstOrThrow()
+    const id = Number(row.id)
+    await this.#db.q.insertInto('document_version').values({ id, published: flag }).execute()
+    return id
   }
 
   /** A version as a page's head reads it (story 411): for a workspace page with none of its own. */
@@ -1044,7 +1158,7 @@ export class DocumentRepository {
         grouped(
           await this.#db.q
             .selectFrom('property_value as pv')
-            .innerJoin('workspace_document as wd', (join) =>
+            .leftJoin('workspace_document as wd', (join) =>
               join
                 .onRef('wd.node_id', '=', 'pv.node_id')
                 .on('wd.workspace_id', '=', this.#workspace as number),
@@ -1069,7 +1183,11 @@ export class DocumentRepository {
               eb.or([
                 eb.and([
                   eb('pv.workspace_id', 'is', null),
-                  eb('pv.event_id', '<=', eb.ref('wd.base_event_id')),
+                  // One it has yet to write, read ahead with the others, will start from them all.
+                  eb.or([
+                    eb('wd.node_id', 'is', null),
+                    eb('pv.event_id', '<=', eb.ref('wd.base_event_id')),
+                  ]),
                 ]),
                 eb('pv.workspace_id', '=', this.#workspace as number),
               ]),
@@ -1203,58 +1321,160 @@ export class DocumentRepository {
   ): Promise<void> {
     const workspace = this.#workspace as number
     const cultured = variants.filter((variant) => variant.culture !== null)
-    if (cultured.length === 0) return
-    const languages = await this.#languages()
-    const idByIso = new Map(languages.map((l) => [l.isoCode.toLowerCase(), l.id]))
-    const t = this.#db.dialect.boolValue(true) as boolean
-    const f = this.#db.dialect.boolValue(false) as boolean
-    for (const variant of cultured) {
-      const languageId = idByIso.get(String(variant.culture).toLowerCase())
-      if (!languageId) continue
-      await this.#db.q
-        .insertInto('content_version_culture_variation')
-        .values({
-          version_id: eventId,
-          language_id: languageId,
-          name: variant.name,
-          date: DbDate.toDb(new Date()),
-        })
-        .execute()
-      const held = await this.#db.q
-        .selectFrom('workspace_document_culture')
-        .select('language_id')
-        .where('workspace_id', '=', workspace)
-        .where('node_id', '=', nodeId)
-        .where('language_id', '=', languageId)
-        .execute()
-      if (held.length > 0)
-        await this.#db.q
-          .updateTable('workspace_document_culture')
-          .set({ name: variant.name, available: t, edited: t })
-          .where('workspace_id', '=', workspace)
-          .where('node_id', '=', nodeId)
-          .where('language_id', '=', languageId)
-          .execute()
-      else
-        await this.#db.q
-          .insertInto('workspace_document_culture')
-          .values({
-            workspace_id: workspace,
-            node_id: nodeId,
-            language_id: languageId,
-            name: variant.name,
-            available: t,
-            published: f,
-            edited: t,
-            published_event_id: null,
-            published_name: null,
-          })
-          .execute()
+    if (cultured.length === 0) {
+      this.#held?.names.set(eventId, [])
+      return
     }
+    const names = await this.#namesByLanguage(cultured)
+    await this.#writeVersionNames(eventId, names)
+    if (this.#held) {
+      await this.#holdLanguageNames(nodeId, names)
+      return
+    }
+    if (names.size === 0) return
+    const t = this.#db.dialect.boolValue(true) as boolean
+    await this.#db.q
+      .insertInto('workspace_document_culture')
+      .values(
+        [...names].map(([language_id, name]) => ({
+          workspace_id: workspace,
+          node_id: nodeId,
+          language_id,
+          name,
+          available: t,
+          published: this.#db.dialect.boolValue(false) as boolean,
+          edited: t,
+          published_event_id: null,
+          published_name: null,
+        })),
+      )
+      .onConflict((conflict) =>
+        conflict.columns(['workspace_id', 'node_id', 'language_id']).doUpdateSet((eb) => ({
+          name: eb.ref('excluded.name'),
+          available: eb.ref('excluded.available'),
+          edited: eb.ref('excluded.edited'),
+        })),
+      )
+      .execute()
+    this.#written(nodeId, 'page-languages')
+  }
+
+  /** The names a save gives a page, by the language of each; the first for a language named twice. */
+  async #namesByLanguage(
+    variants: ReadonlyArray<{ culture: string | null; name: string }>,
+  ): Promise<Map<number, string>> {
+    const idByIso = new Map((await this.#languages()).map((l) => [l.isoCode.toLowerCase(), l.id]))
+    const names = new Map<number, string>()
+    for (const variant of variants) {
+      const id = idByIso.get(String(variant.culture).toLowerCase())
+      if (id && !names.has(id)) names.set(id, variant.name)
+    }
+    return names
+  }
+
+  async #writeVersionNames(eventId: number, names: ReadonlyMap<number, string>): Promise<void> {
+    const date = DbDate.toDb(new Date())
+    const rows = [...names].map(([language_id, name]) => ({
+      version_id: eventId,
+      language_id,
+      name,
+      date,
+    }))
+    const held = this.#held
+    if (held) {
+      for (const row of rows) held.insert('content_version_culture_variation', row)
+      held.names.set(eventId, rows)
+    } else if (rows.length > 0)
+      await this.#db.q.insertInto('content_version_culture_variation').values(rows).execute()
+  }
+
+  /** A page's row for each of its languages: the workspace's of it, or Shared's. */
+  async #pageLanguages(nodeId: number): Promise<PageLanguageRow[]> {
+    const columns = [
+      'node_id',
+      'language_id',
+      'name',
+      'available',
+      'published',
+      'edited',
+      'published_event_id',
+      'published_name',
+    ] as const
+    const workspace = this.#workspace
+    return (
+      (await this.#read('id', 'page-languages', nodeId, async (ids) =>
+        grouped(
+          workspace === undefined
+            ? await this.#db.q
+                .selectFrom('document_culture_variation')
+                .select(columns)
+                .where('node_id', 'in', ids)
+                .execute()
+            : await this.#db.q
+                .selectFrom('workspace_document_culture')
+                .select(columns)
+                .where('workspace_id', '=', workspace)
+                .where('node_id', 'in', ids)
+                .execute(),
+          (row) => Number(row.node_id),
+        ),
+      )) ?? []
+    ).map((row) => ({ ...row, node_id: nodeId, language_id: Number(row.language_id) }))
+  }
+
+  /** Holds a change to a page's row for a language, or the row where it has none. */
+  async #holdLanguage(
+    nodeId: number,
+    languageId: number,
+    change: (row: PageLanguageRow | undefined) => Partial<PageLanguageRow>,
+  ): Promise<void> {
+    const held = this.#held as HeldWrites
+    const workspace = this.#workspace
+    const rows = await this.#pageLanguages(nodeId)
+    const at = rows.findIndex((row) => row.language_id === languageId)
+    const set = change(rows[at])
+    if (at < 0) {
+      const row = { ...set, node_id: nodeId, language_id: languageId } as PageLanguageRow
+      rows.push(row)
+      if (workspace === undefined) held.insert('document_culture_variation', row)
+      else held.insert('workspace_document_culture', { ...row, workspace_id: workspace })
+    } else {
+      rows[at] = { ...(rows[at] as PageLanguageRow), ...set }
+      const key = { node_id: nodeId, language_id: languageId }
+      if (workspace === undefined) held.change('document_culture_variation', key, set)
+      else held.change('workspace_document_culture', { ...key, workspace_id: workspace }, set)
+    }
+    this.#holds(nodeId, 'page-languages', rows)
+  }
+
+  async #holdLanguageNames(nodeId: number, names: ReadonlyMap<number, string>): Promise<void> {
+    const t = this.#db.dialect.boolValue(true) as boolean
+    for (const [languageId, name] of names)
+      await this.#holdLanguage(nodeId, languageId, (row) => ({
+        name,
+        available: t,
+        edited: t,
+        ...(row
+          ? {}
+          : {
+              published: this.#db.dialect.boolValue(false) as boolean,
+              published_event_id: null,
+              published_name: null,
+            }),
+      }))
+  }
+
+  /** Which of a page's languages are `which`, where its writes are held. */
+  async #heldLanguages(nodeId: number, which: 'available' | 'published'): Promise<string[]> {
+    const isoById = new Map((await this.#languages()).map((l) => [l.id, l.isoCode]))
+    return (await this.#pageLanguages(nodeId)).flatMap((row) =>
+      fromDbBool(row[which]) ? (isoById.get(row.language_id) ?? []) : [],
+    )
   }
 
   /** The languages of a page in the workspace: those it has, or those published there. */
   async #workspaceCultures(nodeId: number, which: 'available' | 'published'): Promise<string[]> {
+    if (this.#held) return this.#heldLanguages(nodeId, which)
     const rows = await this.#db.q
       .selectFrom('workspace_document_culture as wdc')
       .innerJoin('language as l', 'l.id', 'wdc.language_id')
@@ -1278,12 +1498,7 @@ export class DocumentRepository {
         if (!mine.published) return false
         continue
       }
-      const shared = await this.#db.q
-        .selectFrom('document')
-        .select('published')
-        .where('node_id', '=', id)
-        .execute()
-      if (!fromDbBool(shared[0]?.published)) return false
+      if (!fromDbBool((await this.#documentRow(id))?.published)) return false
     }
     return true
   }
@@ -1357,10 +1572,9 @@ export class DocumentRepository {
       publishedEventId: eventId,
       edited: false,
     })
-    const languages = await this.#languages()
-    for (const iso of targets ?? []) {
-      const languageId = languages.find((l) => l.isoCode.toLowerCase() === iso.toLowerCase())?.id
-      if (!languageId) continue
+    const languageIds = await this.#languageIds(targets ?? [])
+    if (this.#held) await this.#holdPublished(node.id, languageIds, eventId)
+    else if (languageIds.length > 0) {
       await this.#db.q
         .updateTable('workspace_document_culture')
         .set((eb) => ({
@@ -1371,10 +1585,28 @@ export class DocumentRepository {
         }))
         .where('workspace_id', '=', this.#workspace as number)
         .where('node_id', '=', node.id)
-        .where('language_id', '=', languageId)
+        .where('language_id', 'in', languageIds)
         .execute()
+      this.#written(node.id, 'page-languages')
     }
     return answer ? this.#load(node) : undefined
+  }
+
+  async #languageIds(cultures: readonly string[]): Promise<number[]> {
+    const idByIso = new Map((await this.#languages()).map((l) => [l.isoCode.toLowerCase(), l.id]))
+    return [...new Set(cultures.flatMap((iso) => idByIso.get(iso.toLowerCase()) ?? []))]
+  }
+
+  async #holdPublished(nodeId: number, languageIds: readonly number[], eventId: number) {
+    const there = new Set((await this.#pageLanguages(nodeId)).map((row) => row.language_id))
+    for (const languageId of languageIds)
+      if (there.has(languageId))
+        await this.#holdLanguage(nodeId, languageId, (row) => ({
+          published: this.#db.dialect.boolValue(true) as boolean,
+          edited: this.#db.dialect.boolValue(false) as boolean,
+          published_event_id: eventId,
+          published_name: row?.name ?? null,
+        }))
   }
 
   /** Unpublishes a page in the workspace only, or the languages named. */
@@ -2008,6 +2240,45 @@ export class DocumentRepository {
         name: node.text,
       })
       .execute()
+  }
+
+  /** The same for many pages put in another order. */
+  async #recordSorts(sorts: ReadonlyArray<{ node: NodeRow; sortOrder: number }>): Promise<void> {
+    const workspace = this.#workspace as number
+    const pages = new ReadAhead()
+    pages.expect(
+      'id',
+      sorts.map(({ node }) => node.id),
+    )
+    const reader = this.reading({ pages })
+    for (const some of inChunks(sorts)) {
+      await this.#db.q
+        .deleteFrom('workspace_pending')
+        .where('workspace_id', '=', workspace)
+        .where(
+          'node_id',
+          'in',
+          some.map(({ node }) => node.id),
+        )
+        .where('kind', '=', 'sort')
+        .execute()
+      const rows = []
+      for (const { node, sortOrder } of some)
+        rows.push({
+          workspace_id: workspace,
+          node_id: node.id,
+          kind: 'sort',
+          target_parent_id: null,
+          sort_order: sortOrder,
+          user_id: null,
+          recorded_at: DbDate.toDb(new Date()),
+          base_parent_id: node.parentId,
+          base_sort_order: node.sortOrder,
+          base_event_id: (await reader.#headEvent(node.id))?.id ?? null,
+          name: node.text,
+        })
+      await this.#db.q.insertInto('workspace_pending').values(rows).execute()
+    }
   }
 
   // ---------------------------------------------------------------- reads
@@ -2776,39 +3047,47 @@ export class DocumentRepository {
               : TREE_GROUP_ITEM,
         })
 
-        await tx.q
-          .insertInto('content')
-          .values({ node_id: node.id, content_type_id: contentTypeNode.id })
-          .execute()
-        await tx.q
-          .insertInto('document')
-          .values({
-            node_id: node.id,
-            published: tx.dialect.boolValue(false) as boolean,
-            edited: tx.dialect.boolValue(true) as boolean,
-          })
-          .execute()
+        const held = repo.#held
+        const content = { node_id: node.id, content_type_id: contentTypeNode.id }
+        const document = {
+          node_id: node.id,
+          published: tx.dialect.boolValue(false) as boolean,
+          edited: tx.dialect.boolValue(true) as boolean,
+        }
+        if (held) {
+          held.insert('content', content)
+          held.insert('document', document)
+          repo.#holds(node.id, 'document', document)
+        } else {
+          await tx.q.insertInto('content').values(content).execute()
+          await tx.q.insertInto('document').values(document).execute()
+        }
 
         if (workspace !== undefined) {
           const f = tx.dialect.boolValue(false) as boolean
-          const row = await tx.q
-            .insertInto('workspace_document')
-            .values({
-              workspace_id: workspace,
-              node_id: node.id,
-              base_event_id: null,
-              created: tx.dialect.boolValue(true) as boolean,
-              published: f,
-              published_event_id: null,
-              edited: tx.dialect.boolValue(true) as boolean,
-            })
-            .returningAll()
-            .executeTakeFirstOrThrow()
+          const begun = {
+            workspace_id: workspace,
+            node_id: node.id,
+            base_event_id: null,
+            created: tx.dialect.boolValue(true) as boolean,
+            published: f,
+            published_event_id: null,
+            edited: tx.dialect.boolValue(true) as boolean,
+          }
+          held?.insert('workspace_document', begun)
+          const row = held
+            ? { ...begun, access: null, base_access: null, base_published: null }
+            : await tx.q
+                .insertInto('workspace_document')
+                .values(begun)
+                .returningAll()
+                .executeTakeFirstOrThrow()
           // What was just written is not read back by a publish that follows (`onPage`).
           const start = repo.#hand?.start
           start?.hold('key', `node:${workspace}`, node.key, node)
           start?.hold('id', `type:${workspace}`, node.id, contentTypeNode.id)
           start?.hold('id', `workspace-row:${workspace}`, node.id, row)
+          if (held) repo.#holds(node.id, 'page-languages', [])
           const eventId = await repo.#insertWorkspaceEvent(node.id, 'save', name, input.userId)
           await repo.#appendValues(
             node.id,
@@ -3151,17 +3430,18 @@ export class DocumentRepository {
           keyOf(propertyType.id, languageId, value.segment ?? null, value.environment ?? null),
         )
         const eventId = value.eventId ?? existing?.eventId ?? fallbackEvent
-        await repo.#insertValue(
-          node.id,
-          eventId,
-          options.schemaStateId,
-          value.storage ? { ...propertyType, storage: value.storage } : propertyType,
-          languageId,
-          value.segment ?? null,
-          value.environment ?? null,
-          value.value,
-          existing?.id,
-        )
+        await repo.#insertValues(node.id, eventId, options.schemaStateId, [
+          {
+            propertyType: value.storage
+              ? { ...propertyType, storage: value.storage }
+              : propertyType,
+            languageId,
+            segment: value.segment ?? null,
+            environment: value.environment ?? null,
+            value: value.value,
+            supersedes: existing?.id,
+          },
+        ])
         written = true
       }
       if (written) {
@@ -3200,7 +3480,8 @@ export class DocumentRepository {
         await repo.#setWorkspaceDocument(node.id, { edited: true })
         return answer ? repo.#load(node) : undefined
       }
-      await repo.nodes.rename(node.id, name)
+      if (!repo.#held) await repo.nodes.rename(node.id, name)
+      else if (node.text !== name) repo.#held.change('node', { id: node.id }, { text: name })
       const eventId = await repo.#insertEvent(node.id, 'save', name, input.userId, false)
 
       await repo.#appendValues(node.id, eventId, state, contentTypeNodeId, input.values, node.key, {
@@ -3287,17 +3568,22 @@ export class DocumentRepository {
         const head = await repo.#headEvent(node.id)
         const t = tx.dialect.boolValue(true) as boolean
         const f = tx.dialect.boolValue(false) as boolean
-        await tx.q
-          .updateTable('document_version')
-          .set({ published: f })
-          .where('id', 'in', (eb) =>
-            eb
-              .selectFrom('content_version')
-              .select('id')
-              .where('node_id', '=', node.id)
-              .where('workspace_id', 'is', null),
-          )
-          .execute()
+        const held = repo.#held
+        const noneServed = async (nodeIds: readonly number[], db = tx) => {
+          await db.q
+            .updateTable('document_version')
+            .set({ published: f })
+            .where('id', 'in', (eb) =>
+              eb
+                .selectFrom('content_version')
+                .select('id')
+                .where('node_id', 'in', nodeIds)
+                .where('workspace_id', 'is', null),
+            )
+            .execute()
+        }
+        if (held) await held.first('served', node.id, noneServed)
+        else await noneServed([node.id])
         const eventId = await repo.#insertEvent(
           node.id,
           'publish',
@@ -3307,21 +3593,38 @@ export class DocumentRepository {
         )
         // Story 470: its names in each language, as the version it publishes has them.
         if (head) await repo.#copyCultureVariations(head.id, eventId)
-        await tx.q
-          .updateTable('document')
-          .set({ published: t })
-          .where('node_id', '=', node.id)
-          .execute()
-        for (const iso of targets ?? []) await repo.#setCulturePublished(node.id, iso, eventId)
+        const languageIds = await repo.#languageIds(targets ?? [])
         // Story 592: the languages it published, which it writes no values to say.
-        const languages = await repo.#languages()
-        for (const iso of targets ?? []) {
-          const language = languages.find((l) => l.isoCode.toLowerCase() === iso.toLowerCase())
-          if (language)
+        const said = languageIds.map((language_id) => ({ version_id: eventId, language_id }))
+        repo.#written(node.id, 'published-event')
+        if (held) {
+          const document = await repo.#documentRow(node.id)
+          held.change('document', { node_id: node.id }, { published: t })
+          repo.#holds(node.id, 'document', { ...document, published: t })
+          await repo.#holdPublished(node.id, languageIds, eventId)
+          for (const row of said) held.insert('content_version_language', row)
+        } else {
+          await tx.q
+            .updateTable('document')
+            .set({ published: t })
+            .where('node_id', '=', node.id)
+            .execute()
+          repo.#written(node.id, 'document')
+          if (languageIds.length > 0) {
             await tx.q
-              .insertInto('content_version_language')
-              .values({ version_id: eventId, language_id: language.id })
+              .updateTable('document_culture_variation')
+              .set((eb) => ({
+                published: t,
+                edited: f,
+                published_event_id: eventId,
+                published_name: eb.ref('name'),
+              }))
+              .where('node_id', '=', node.id)
+              .where('language_id', 'in', languageIds)
               .execute()
+            repo.#written(node.id, 'page-languages')
+            await tx.q.insertInto('content_version_language').values(said).execute()
+          }
         }
         await repo.#changedDraft(node.id)
         await repo.#instructContent(node.key)
@@ -3402,6 +3705,7 @@ export class DocumentRepository {
       const node = await repo.nodes.byKey(key)
       if (!node || !repo.sees(node)) return undefined
       if (repo.#workspace !== undefined) return repo.#unpublishInWorkspace(node, cultures)
+      repo.#written(node.id, 'document', 'published-event', 'page-languages')
       // `edited` is against what is published until now.
       if (repo.#hand?.edited.delete(node.id)) await repo.#recomputeEdited([node.id])
 
@@ -4321,20 +4625,20 @@ export class DocumentRepository {
           const node = byKey.get(normaliseUuid(item.key))
           if (!node || node.parentId !== parentId || !this.sees(node)) return 'notFound'
         }
+        const placed = new HeldWrites(tx)
+        const waiting: Array<{ node: NodeRow; sortOrder: number }> = []
         for (const item of sorting) {
           const node = byKey.get(normaliseUuid(item.key)) as NodeRow
           if (this.#workspace !== undefined && node.workspaceId !== this.#workspace) {
             // Shared's order is kept until the merge.
-            await this.#child(tx).#recordPending(node, 'sort', { sortOrder: item.sortOrder })
+            waiting.push({ node, sortOrder: item.sortOrder })
             continue
           }
-          await tx.q
-            .updateTable('node')
-            .set({ sort_order: item.sortOrder })
-            .where('id', '=', node.id)
-            .execute()
+          placed.change('node', { id: node.id }, { sort_order: item.sortOrder })
           if (this.#workspace === undefined) await this.#child(tx).#instructContent(node.key)
         }
+        await placed.flush()
+        await this.#child(tx).#recordSorts(waiting)
         return 'sorted'
       }),
     )
@@ -5635,6 +5939,7 @@ export class DocumentRepository {
       ]),
     )
 
+    const writes: ValueWrite[] = []
     const seen = new Set<string>()
     for (const value of values) {
       const propertyType = byAlias.get(value.alias)
@@ -5664,17 +5969,14 @@ export class DocumentRepository {
       )
         continue
       if (!existing && (value.value === null || value.value === undefined)) continue
-      await this.#insertValue(
-        nodeId,
-        eventId,
-        state.id,
+      writes.push({
         propertyType,
         languageId,
-        value.segment ?? null,
-        value.environment ?? null,
-        value.value,
-        trueCurrent.get(key)?.id ?? existing?.id,
-      )
+        segment: value.segment ?? null,
+        environment: value.environment ?? null,
+        value: value.value,
+        supersedes: trueCurrent.get(key)?.id ?? existing?.id,
+      })
     }
     // A value that was current but is no longer sent is cleared, as a version. A
     // property's environment values stay unless the save sends some for it: the
@@ -5687,18 +5989,16 @@ export class DocumentRepository {
       if (row.environment && !sendsEnvironment.has(propertyType.alias)) continue
       const raw = (row.raw as Record<string, unknown>)[STORAGE_COLUMN[propertyType.storage]]
       if (raw === null || raw === undefined) continue
-      await this.#insertValue(
-        nodeId,
-        eventId,
-        state.id,
+      writes.push({
         propertyType,
-        row.languageId,
-        row.segment,
-        row.environment,
-        null,
-        trueCurrent.get(key)?.id ?? row.id,
-      )
+        languageId: row.languageId,
+        segment: row.segment,
+        environment: row.environment,
+        value: null,
+        supersedes: trueCurrent.get(key)?.id ?? row.id,
+      })
     }
+    await this.#insertValues(nodeId, eventId, state.id, writes)
   }
 
   /** Makes `target` the current set: used by rollback. */
@@ -5710,17 +6010,16 @@ export class DocumentRepository {
     current: readonly ValueRow[],
   ): Promise<void> {
     const types = new Map<number, PropertyTypeRow>()
-    for (const row of [...target, ...current]) {
-      if (types.has(row.propertyTypeId)) continue
+    const named = new Set([...target, ...current].map((row) => row.propertyTypeId))
+    for (const ids of inChunks(named)) {
       const found = await this.#db.q
         .selectFrom('property_type as p')
         .innerJoin('data_type as d', 'd.node_id', 'p.data_type_id')
         .select(['p.id', 'p.alias', 'p.variations', 'd.db_type', 'd.editor_alias'])
-        .where('p.id', '=', row.propertyTypeId)
+        .where('p.id', 'in', ids)
         .execute()
-      const r = found[0]
-      if (r)
-        types.set(row.propertyTypeId, {
+      for (const r of found)
+        types.set(Number(r.id), {
           id: Number(r.id),
           alias: String(r.alias),
           name: String(r.alias),
@@ -5742,6 +6041,7 @@ export class DocumentRepository {
         row,
       ]),
     )
+    const writes: ValueWrite[] = []
     const seen = new Set<string>()
     for (const row of target) {
       const propertyType = types.get(row.propertyTypeId)
@@ -5763,74 +6063,90 @@ export class DocumentRepository {
         )
       )
         continue
-      await this.#insertValue(
-        nodeId,
-        eventId,
-        state.id,
+      writes.push({
         propertyType,
-        row.languageId,
-        row.segment,
-        row.environment,
-        wanted,
-        existing?.id,
-      )
+        languageId: row.languageId,
+        segment: row.segment,
+        environment: row.environment,
+        value: wanted,
+        supersedes: existing?.id,
+      })
     }
     for (const [key, row] of currentByKey) {
       if (seen.has(key)) continue
       const propertyType = types.get(row.propertyTypeId)
       if (!propertyType) continue
-      await this.#insertValue(
-        nodeId,
-        eventId,
-        state.id,
+      writes.push({
         propertyType,
-        row.languageId,
-        row.segment,
-        row.environment,
-        null,
-        row.id,
-      )
+        languageId: row.languageId,
+        segment: row.segment,
+        environment: row.environment,
+        value: null,
+        supersedes: row.id,
+      })
     }
+    await this.#insertValues(nodeId, eventId, state.id, writes)
   }
 
-  async #insertValue(
+  /** Writes a version of each value, those it supersedes no longer current: two statements in all. */
+  async #insertValues(
     nodeId: number,
     eventId: number,
     schemaStateId: number,
-    propertyType: PropertyTypeRow,
-    languageId: number | null,
-    segment: string | null,
-    environment: string | null,
-    value: unknown,
-    supersedes: number | undefined,
+    writes: readonly ValueWrite[],
   ): Promise<void> {
-    const column = STORAGE_COLUMN[propertyType.storage]
-    this.#written(nodeId, 'current-values')
+    if (writes.length === 0) return
     // A workspace's value is never current: Shared's stays what everyone reads.
     const inWorkspace = this.#workspace !== undefined
-    if (supersedes !== undefined && !inWorkspace) {
+    const superseded = inWorkspace ? [] : writes.flatMap((w) => w.supersedes ?? [])
+    const rows = writes.map(({ propertyType, languageId, segment, environment, value }) => ({
+      node_id: nodeId,
+      property_type_id: propertyType.id,
+      language_id: languageId,
+      segment,
+      environment,
+      event_id: eventId,
+      schema_state_id: schemaStateId,
+      is_current: this.#db.dialect.boolValue(!inWorkspace) as boolean,
+      workspace_id: this.#workspace ?? null,
+      int_value: null,
+      decimal_value: null,
+      date_value: null,
+      varchar_value: null,
+      text_value: null,
+      [STORAGE_COLUMN[propertyType.storage]]: this.#toStorage(value, propertyType.storage),
+      sortable_value: typeof value === 'string' ? value.slice(0, 512) : null,
+    }))
+    const f = this.#db.dialect.boolValue(false) as boolean
+    const held = this.#held
+    if (held) {
+      const read = inWorkspace ? 'workspace-values' : 'current-values'
+      const before =
+        (await this.#hand?.start?.peek<Record<string, unknown>[]>(
+          'id',
+          `${read}:${this.#workspace ?? ''}`,
+          nodeId,
+        )) ?? []
+      const gone = new Set(superseded)
+      const made: Record<string, unknown>[] = []
+      for (const row of rows) made.push({ id: await held.nextId('property_value'), ...row })
+      for (const id of superseded) held.change('property_value', { id }, { is_current: f })
+      for (const row of made) held.insert('property_value', row)
+      this.#holds(nodeId, read, [...before.filter((row) => !gone.has(Number(row.id))), ...made])
+      return
+    }
+    this.#written(nodeId, 'current-values', 'workspace-values')
+    for (const ids of inChunks(superseded))
       await this.#db.q
         .updateTable('property_value')
-        .set({ is_current: this.#db.dialect.boolValue(false) as boolean })
-        .where('id', '=', supersedes)
+        .set({ is_current: f })
+        .where('id', 'in', ids)
         .execute()
-    }
-    await this.#db.q
-      .insertInto('property_value')
-      .values({
-        node_id: nodeId,
-        property_type_id: propertyType.id,
-        language_id: languageId,
-        segment,
-        environment,
-        event_id: eventId,
-        schema_state_id: schemaStateId,
-        is_current: this.#db.dialect.boolValue(!inWorkspace) as boolean,
-        workspace_id: this.#workspace ?? null,
-        [column]: this.#toStorage(value, propertyType.storage),
-        sortable_value: typeof value === 'string' ? value.slice(0, 512) : null,
-      } as Insertable<CoreTables['property_value']>)
-      .execute()
+    for (const some of inChunks(rows))
+      await this.#db.q
+        .insertInto('property_value')
+        .values(some as Insertable<CoreTables['property_value']>[])
+        .execute()
   }
 
   /**
@@ -6294,15 +6610,21 @@ export class DocumentRepository {
   ): Promise<number> {
     const t = this.#db.dialect.boolValue(true) as boolean
     const f = this.#db.dialect.boolValue(false) as boolean
-    await this.#db.q
-      .updateTable('content_version')
-      .set({ current: f })
-      .where('node_id', '=', nodeId)
-      .where('workspace_id', 'is', null)
-      .execute()
-    const row = await this.#db.q
-      .insertInto('content_version')
-      .values({
+    const noneCurrent = async (nodeIds: readonly number[], db = this.#db) => {
+      await db.q
+        .updateTable('content_version')
+        .set({ current: f })
+        .where('node_id', 'in', nodeIds)
+        .where('workspace_id', 'is', null)
+        .execute()
+    }
+    const held = this.#held
+    const last = this.#hand?.heads.get(nodeId)
+    if (held && last) held.change('content_version', { id: last.id }, { current: f })
+    else if (held) await held.first('current', nodeId, noneCurrent)
+    else await noneCurrent([nodeId])
+    const eventId = await this.#insertVersion(
+      {
         node_id: nodeId,
         kind,
         version_date: DbDate.toDb(new Date()),
@@ -6310,17 +6632,9 @@ export class DocumentRepository {
         current: t,
         text: name,
         prevent_cleanup: f,
-      })
-      .returning('id')
-      .executeTakeFirstOrThrow()
-    const eventId = Number(row.id)
-    await this.#db.q
-      .insertInto('document_version')
-      .values({
-        id: eventId,
-        published: this.#db.dialect.boolValue(published) as boolean,
-      })
-      .execute()
+      },
+      published,
+    )
     // Every change to what an item says is an event, so this is where the search index hears of it.
     await this.#queueForSearch([nodeId])
     this.#hand?.heads.set(nodeId, { id: eventId, name, userId })
@@ -6332,36 +6646,37 @@ export class DocumentRepository {
   ): Promise<{ id: number; name: string; userId: number | undefined } | undefined> {
     const written = this.#reads?.pages ? undefined : this.#hand?.heads.get(nodeId)
     if (written) return written
-    const row = this.#reads?.pages
-      ? await this.#read('id', 'head-event', nodeId, async (ids) => {
-          const rows = await this.#db.q
-            .selectFrom('content_version as cv')
-            .select(['cv.id', 'cv.text', 'cv.user_id', 'cv.node_id'])
-            .where('cv.id', 'in', (eb) =>
-              eb
-                .selectFrom('content_version as v')
-                .innerJoin('document_version as dv', 'dv.id', 'v.id')
-                .select((e) => e.fn.max('v.id').as('id'))
-                .where('v.node_id', 'in', ids)
-                .where('v.workspace_id', 'is', null)
-                .groupBy('v.node_id'),
+    const row =
+      (this.#reads?.pages ?? this.#hand?.start)
+        ? await this.#read('id', 'head-event', nodeId, async (ids) => {
+            const rows = await this.#db.q
+              .selectFrom('content_version as cv')
+              .select(['cv.id', 'cv.text', 'cv.user_id', 'cv.node_id'])
+              .where('cv.id', 'in', (eb) =>
+                eb
+                  .selectFrom('content_version as v')
+                  .innerJoin('document_version as dv', 'dv.id', 'v.id')
+                  .select((e) => e.fn.max('v.id').as('id'))
+                  .where('v.node_id', 'in', ids)
+                  .where('v.workspace_id', 'is', null)
+                  .groupBy('v.node_id'),
+              )
+              .execute()
+            this.#reads?.pages?.expect(
+              'event',
+              rows.map((each) => Number(each.id)),
             )
-            .execute()
-          this.#reads?.pages?.expect(
-            'event',
-            rows.map((each) => Number(each.id)),
-          )
-          return new Map(rows.map((each) => [Number(each.node_id), each]))
-        })
-      : await this.#db.q
-          .selectFrom('content_version as cv')
-          .innerJoin('document_version as dv', 'dv.id', 'cv.id')
-          .select(['cv.id', 'cv.text', 'cv.user_id'])
-          .where('cv.node_id', '=', nodeId)
-          .where('cv.workspace_id', 'is', null)
-          .orderBy('cv.id', 'desc')
-          .limit(1)
-          .executeTakeFirst()
+            return new Map(rows.map((each) => [Number(each.node_id), each]))
+          })
+        : await this.#db.q
+            .selectFrom('content_version as cv')
+            .innerJoin('document_version as dv', 'dv.id', 'cv.id')
+            .select(['cv.id', 'cv.text', 'cv.user_id'])
+            .where('cv.node_id', '=', nodeId)
+            .where('cv.workspace_id', 'is', null)
+            .orderBy('cv.id', 'desc')
+            .limit(1)
+            .executeTakeFirst()
     if (!row) return undefined
     return {
       id: Number(row.id),
@@ -6587,45 +6902,39 @@ export class DocumentRepository {
     variants: ReadonlyArray<{ culture: string | null; name: string }>,
   ): Promise<void> {
     const cultured = variants.filter((variant) => variant.culture !== null)
-    if (cultured.length === 0) return
-    const languages = await this.#languages()
-    const idByIso = new Map(languages.map((l) => [l.isoCode.toLowerCase(), l.id]))
-    const now = DbDate.toDb(new Date())
-    const t = this.#db.dialect.boolValue(true) as boolean
-    const f = this.#db.dialect.boolValue(false) as boolean
-    for (const variant of cultured) {
-      const languageId = idByIso.get(String(variant.culture).toLowerCase())
-      if (!languageId) continue
-      await this.#db.q
-        .insertInto('content_version_culture_variation')
-        .values({ version_id: eventId, language_id: languageId, name: variant.name, date: now })
-        .execute()
-      const existing = await this.#db.q
-        .selectFrom('document_culture_variation')
-        .select('id')
-        .where('node_id', '=', nodeId)
-        .where('language_id', '=', languageId)
-        .execute()
-      if (existing[0]) {
-        await this.#db.q
-          .updateTable('document_culture_variation')
-          .set({ name: variant.name, available: t, edited: t })
-          .where('id', '=', Number(existing[0].id))
-          .execute()
-      } else {
-        await this.#db.q
-          .insertInto('document_culture_variation')
-          .values({
-            node_id: nodeId,
-            language_id: languageId,
-            edited: t,
-            available: t,
-            published: f,
-            name: variant.name,
-          })
-          .execute()
-      }
+    if (cultured.length === 0) {
+      this.#held?.names.set(eventId, [])
+      return
     }
+    const names = await this.#namesByLanguage(cultured)
+    await this.#writeVersionNames(eventId, names)
+    if (this.#held) {
+      await this.#holdLanguageNames(nodeId, names)
+      return
+    }
+    if (names.size === 0) return
+    const t = this.#db.dialect.boolValue(true) as boolean
+    await this.#db.q
+      .insertInto('document_culture_variation')
+      .values(
+        [...names].map(([language_id, name]) => ({
+          node_id: nodeId,
+          language_id,
+          edited: t,
+          available: t,
+          published: this.#db.dialect.boolValue(false) as boolean,
+          name,
+        })),
+      )
+      .onConflict((conflict) =>
+        conflict.columns(['node_id', 'language_id']).doUpdateSet((eb) => ({
+          name: eb.ref('excluded.name'),
+          available: eb.ref('excluded.available'),
+          edited: eb.ref('excluded.edited'),
+        })),
+      )
+      .execute()
+    this.#written(nodeId, 'page-languages')
   }
 
   /** Story 470: each language's name as a version had it, back on the page. */
@@ -6646,6 +6955,14 @@ export class DocumentRepository {
   }
 
   async #copyCultureVariations(fromEventId: number, toEventId: number): Promise<void> {
+    const held = this.#held
+    const names = held?.names.get(fromEventId)
+    if (held && names) {
+      const rows = names.map((row) => ({ ...row, version_id: toEventId }))
+      for (const row of rows) held.insert('content_version_culture_variation', row)
+      held.names.set(toEventId, rows)
+      return
+    }
     await this.#db.q
       .insertInto('content_version_culture_variation')
       .columns(['version_id', 'language_id', 'name', 'date', 'available_user_id'])
@@ -6665,6 +6982,7 @@ export class DocumentRepository {
   }
 
   async #availableCultures(nodeId: number): Promise<string[]> {
+    if (this.#held) return this.#heldLanguages(nodeId, 'available')
     const rows = await this.#db.q
       .selectFrom('document_culture_variation as dcv')
       .innerJoin('language as l', 'l.id', 'dcv.language_id')
@@ -6676,6 +6994,7 @@ export class DocumentRepository {
   }
 
   async #publishedCultures(nodeId: number): Promise<string[]> {
+    if (this.#held) return this.#heldLanguages(nodeId, 'published')
     const rows = await this.#db.q
       .selectFrom('document_culture_variation as dcv')
       .innerJoin('language as l', 'l.id', 'dcv.language_id')
@@ -6918,6 +7237,13 @@ export class DocumentRepository {
       .map(Number)
       .filter((id) => id > 0 && id !== node.id && !alsoPublishing.has(id))
     if (ids.length === 0) return true
+    if (this.#held) {
+      for (const id of ids) {
+        const document = await this.#documentRow(id)
+        if (document && !fromDbBool(document.published)) return false
+      }
+      return true
+    }
     const rows = await this.#db.q
       .selectFrom('document')
       .select((eb) => eb.fn.countAll().as('n'))

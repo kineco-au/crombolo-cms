@@ -94,20 +94,56 @@ background job.
 
 ## Acceptance criteria
 
-- [ ] The queries to save a page do not grow with how many values it has, in Shared or in a
+- [x] The queries to save a page do not grow with how many values it has, in Shared or in a
       workspace. A test counts pages of one value and of 10.
-- [ ] The queries to stage new pages, to stage edited ones and to merge either grow by the set, not
+- [x] The queries to stage new pages, to stage edited ones and to merge either grow by the set, not
       by the page. A test counts each at two sizes.
-- [ ] Staging leaves the same pages, order, versions, values, publishes and conflicts as before, in
+- [x] Staging leaves the same pages, order, versions, values, publishes and conflicts as before, in
       one language and in several, checked against the code before it.
-- [ ] A page that cannot be made, changed or published is a conflict naming it and the step, as now,
+- [x] A page that cannot be made, changed or published is a conflict naming it and the step, as now,
       and the other pages of its set are staged.
-- [ ] What a publish needs (mandatory properties and languages, a published parent) is asked of
+- [x] What a publish needs (mandatory properties and languages, a published parent) is asked of
       each page of a set as it is of one alone.
-- [ ] The merge leaves the same pages, refusals, events, audit and search entries as before, the
+- [x] The merge leaves the same pages, refusals, events, audit and search entries as before, the
       entries in the same order, and a failure part-way still leaves Shared as it was.
-- [ ] Writes paused, or a node behind its database, still refuse each set.
-- [ ] 400 or more pages of 10 values each are staged as new, staged as edits, and merged in under 10
+- [x] Writes paused, or a node behind its database, still refuse each set.
+- [x] 400 or more pages of 10 values each are staged as new, staged as edits, and merged in under 10
       seconds each, on Postgres with 2 ms added to each query. The figures before and after are
       recorded here, with how long a set holds the tree's lock.
-- [ ] Tests run on SQLite and Postgres.
+- [x] Tests run on SQLite and Postgres.
+
+## Built (2026-12-16)
+
+437 pages of 10 values each, nested two levels deep, one in five in two languages, on Postgres with
+2 ms added to each query:
+
+| Job | Before | After | Longest transaction before | After |
+|---|---|---|---|---|
+| Staging, pages made | 41.9 s | 1.7 s | 0.15 s | 0.29 s |
+| Merge, pages made | 35.6 s | 2.2 s | 34.7 s | 1.28 s |
+| Staging, pages edited | 43.3 s | 1.4 s | 0.14 s | 0.25 s |
+| Merge, pages edited | 49.7 s | 2.1 s | 48.9 s | 1.35 s |
+
+A set of 100 holds the tree's lock for under 0.3 s, so sets stayed at 100. Staging sends 330 to 460
+statements for these pages where it sent over 13,000, and a merge about 500.
+
+**How:** each page is still saved by the code that saves one. Inside a set its writes are held, with
+their ids reserved, and sent together (`HeldWrites`, `packages/data/src/held-writes.ts`). Any other
+statement sends what is held first, so nothing reads a row that is out of date.
+
+**Where it differs from the plan:**
+
+- The stages were built and tested together, not committed one by one: holding the writes serves all
+  four.
+- A set may hold a page and its parent, as the parent's row is sent first. A deep tree takes no more
+  sets than a flat one.
+- When a page fails, those before it in its set are staged again as a set, it is staged alone, and a
+  new set starts after it.
+- The merge's reorders are grouped too, a parent's together. They were four or more queries a page.
+- A server that leaves its jobs to a worker told it of every event, 1,748 times for this merge. It
+  now tells it once of what is left together.
+
+**Tests:** `tests/large-change-sets.test.ts` stages and merges the same changes in sets and a page at
+a time, and compares every row. The rows were also compared once with those the code before this
+story left: only the random id of a change differed. `tests/large-change.test.ts` holds that a
+further page in a set costs no statement.
