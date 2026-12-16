@@ -29,8 +29,10 @@ Taken 2026-12-15, each asked on its own:
 2. **What looks like an e-mail address or holds a long number is never kept.** Everything else is
    listed, even searched for once, so a name somebody typed can show. The docs say so.
 3. **On to begin with, and kept for 12 months.** Both can be changed.
-4. **In the Content section, beside story `602`'s top pages,** for anyone with that section, and
-   there with no analytics tool set up. Its settings and clearing are in Settings with site search.
+4. **In Insights, beside story `602`'s top pages,** for anyone with that section, and there with no
+   analytics tool set up. Its settings and clearing are in Settings with site search. Changed
+   2026-12-16 from the Content section: Insights is in the top menu with a permission of its own
+   (story `602`, decisions 7 and 8; [design board](https://claude.ai/artifact/Fx2sJw7fTZuzNActr8Zr7K)).
 
 ## Plan
 
@@ -56,7 +58,7 @@ Read from the code 2026-12-15.
 6. **Removing old days** is a daily job beside the audit log's retention (`jobs.ts`).
 7. **Settings:** `siteSearch.countSearches` and `keepSearchesMonths` in the config, changed in
    Settings as Search & sharing's are, and shown as set there when the environment says.
-8. **The screen:** Content, Site searches. A period, a language and two lists, all searches and
+8. **The screen:** Insights, Site searches. A period, a language and two lists, all searches and
    found nothing; a filter for words. Searches that found nothing only because of a filter are
    marked. No tool or package is needed.
 9. **Commands:** `crombolo site-searches list`, with `--nothing-found`, `--from`, `--to`,
@@ -98,7 +100,8 @@ to follow a visitor.
 - [ ] Nothing kept says who searched. An e-mail address, or seven digits or more, is never
       written to the database or a log.
 - [ ] Letters typed one at a time into a search box that answers as you type count as one search.
-- [ ] Anyone with the Content section sees the list, with no analytics tool set up.
+- [ ] Anyone with Insights sees the list, with no analytics tool set up. Someone without it is
+      refused by the server too. Turned off, with no tool set up, there is no Insights.
 - [ ] What is kept is removed after 12 months, or the time set, and can be cleared by hand, which is audited.
 - [ ] Turned off, nothing is counted.
 - [ ] It works with the built-in search and with a provider of a site's own.

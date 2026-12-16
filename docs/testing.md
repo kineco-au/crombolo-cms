@@ -1145,6 +1145,7 @@ files, where the database plays no part.
 | `tests/held-locks.test.ts` | with the pool exhausted, the token route answers busy, and answers again once it is free | postgres | the same pool, through the server |
 | `tests/held-locks.test.ts` | a merge holds two connections, not one for each lock it takes | postgres | it counts Postgres's pooled connections; SQLite has one |
 | `tests/harness-isolation.test.ts` | leaves a database a cold rebuild would not tell apart | postgres | it proves the Postgres harness's truncate fast path; SQLite's database is new for every test |
+| `tests/large-change-sets.test.ts` | a merge wakes the worker once for its pages, not for each | postgres | the worker is woken through Postgres's `pg_notify`, which is what is counted; SQLite has no worker to wake |
 | `tests/maintenance.test.ts` | nodes while the database moves (sqlite) | sqlite | the database is a file the operator moves or replaces under running nodes; a Postgres database does not move under them |
 | `tests/schema-boot.test.ts` | two nodes on one database: newer files win, the older node reads, refuses writes, and sees publishes | postgres | two nodes need one shared database, and the suite's SQLite is in memory |
 | `tests/server-roles.test.ts` | a web node refuses a database nothing has migrated | sqlite | a SQLite file that is not there yet; on Postgres the same refusal is `tests/integration/server-roles.integration.ts`'s first test |

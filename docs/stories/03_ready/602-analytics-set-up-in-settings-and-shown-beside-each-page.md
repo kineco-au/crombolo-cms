@@ -46,8 +46,15 @@ Taken 2026-12-15, each asked on its own:
    Nothing is fetched or sent before. The config can say to load it always, for a site that needs
    no consent.
 4. **The server adds the script** to the head of every published page. No template changes.
-5. **An Analytics tab on each page, and a list of top pages** in the Content section.
+5. **An Analytics tab on each page, and a list of top pages** in Insights (decision 7).
 6. **Anyone who may open a page sees its figures;** the list leaves out pages they may not open.
+
+Taken 2026-12-16, with the [design board](https://claude.ai/artifact/Fx2sJw7fTZuzNActr8Zr7K):
+
+7. **Insights, a section of its own in the top menu,** between Inbox and Members. Top pages and
+   story `603`'s Site searches are its list on the left, as Inbox has.
+8. **Its own permission,** given to each user group as the other sections are. A group with Content
+   when the site is upgraded is given it. The Analytics tab on a page does not need it (decision 6).
 
 ## Plan
 
@@ -84,6 +91,9 @@ Read from the code 2026-12-15.
 8. **Top pages:** the tool's list is matched to pages by address. Those outside the person's
    start nodes are dropped, so more are asked for than shown. Addresses that match no page, such
    as a product's, are listed by address to whoever starts at the root.
+   Whichever of `602` and `603` is built first makes the section, and the migration that gives it
+   to groups with Content. It shows only what there is: Top pages where a tool is set up, Site
+   searches where they are counted, and no section where neither is.
 9. **A separate front end:** the Delivery API answers the tool, its public ID and whether to wait
    for consent. `@crombolo/next-integration` gets a component that places the same script.
 10. **Commands** through the same operations and a new `analytics` capability in the remote
@@ -133,13 +143,17 @@ top pages; Google; Matomo; the front ends; the commands; docs.
       browser; with `consent: 'always'` in the config it loads at once, and Settings says so.
 - [ ] A published page's Analytics tab shows its views and visitors for a chosen period against
       the period before, a chart by day, where visitors came from and their devices. One never published says so, and a tool that does not answer says that.
-- [ ] The Content section lists the top pages for a period, each linking to its page, leaving out
-      pages the person may not open.
+- [ ] Insights lists the top pages for a period, each linking to its page's Analytics tab, leaving
+      out pages the person may not open.
+- [ ] Insights is in the top menu between Inbox and Members, for groups given it. Groups with
+      Content have it after an upgrade. Someone without it is refused its lists by the server too,
+      and still sees the Analytics tab of a page they may open.
 - [ ] Figures for each language of a page are shown apart and together.
 - [ ] The Delivery API gives a separate front end the tool and ID, and the Next.js integration
       places the script.
 - [ ] The key is never in a page, a log, a change, an export or the audit log.
-- [ ] With no tool set up, the back office shows nothing of this but its settings.
+- [ ] With no tool set up, the back office shows nothing of this but its settings: no Analytics tab
+      and no Top pages.
 - [ ] Every operation is a `crombolo` command too, here and with `--profile`, with `-o json`:
       `analytics show`, `set`, `clear` and `check` for the setup, the key read from a prompt or
       standard input and never printed; `analytics page <page>` and `analytics top` for figures.
