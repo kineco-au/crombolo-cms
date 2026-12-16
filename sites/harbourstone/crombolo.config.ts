@@ -1,5 +1,4 @@
-import { defineConfig } from '@crombolo/crombolo'
-import { shopCustomers } from '@crombolo/crombolo/server'
+import { defineConfig, shopCustomers } from '@crombolo/crombolo'
 import * as bottlings from '#actions/bottlings.ts'
 import * as cart from '#actions/cart.ts'
 import { shop } from './shop.ts'

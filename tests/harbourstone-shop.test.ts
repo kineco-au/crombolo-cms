@@ -148,6 +148,12 @@ describe('Harbourstone sells its bottlings', () => {
     }
   })
 
+  test('story 578: its config loads, with no sign-in on the sample shop', async () => {
+    const { default: config } = await import('../sites/harbourstone/crombolo.config.ts')
+    expect(config.commerce?.name).toBeDefined()
+    expect(config.memberIdentityProviders).toEqual([])
+  })
+
   test('story 578: its shop has customer sign-in once the store’s settings name one', () => {
     const settings = {
       SHOPIFY_STORE: 'a-store',
