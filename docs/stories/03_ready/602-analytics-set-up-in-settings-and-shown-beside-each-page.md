@@ -1,4 +1,4 @@
-# 602 — Analytics set up in Settings, and shown beside each page
+# 602 — Analytics set up in Settings, and shown beside each page, Plausible first
 
 **Epic:** E — Cross-cutting · **Priority:** should · **Size:** L
 **Depends on:** —
@@ -23,10 +23,9 @@ shows how a page is read.
   community package shows Google Analytics.
 - WordPress has Google's Site Kit as a plugin. HubSpot has analytics built in.
 
-**What the tools answer.** Plausible's Stats API filters by page path. Its version 2 is marked
-beta, and one source gives 600 requests an hour. Matomo has `Actions.getPageUrl` for one page.
-Google's Data API has daily and hourly quotas. Which Plausible plans include the API was not
-found.
+**What Plausible answers.** Its Stats API filters by page path. It is part of Plausible's
+[Business plan](https://plausible.io/docs/subscription-plans), with 600 requests in each clock hour
+shared by everything the customer's team runs (read 2026-12-16). Google and Matomo are in `625`.
 
 **A line already drawn.** `docs/seo.md` leaves out a script manager on purpose: a template slot
 does the job without letting editors inject script. This keeps to that. A person chooses a tool
@@ -39,7 +38,7 @@ storage that grows with traffic, and pages served by a CDN that never reach the 
 
 Taken 2026-12-15, each asked on its own:
 
-1. **Plausible, Google Analytics and Matomo,** all three in this story.
+1. **Plausible, Google Analytics and Matomo.** Plausible here, the other two in `625` (decision 9).
 2. **A package for each,** as Shopify is, named in `crombolo.config.ts`. So a developer adds a
    tool once; after that its ID and key are given, changed and cleared in Settings.
 3. **The script waits for the site's own banner,** which calls a function Crombolo provides.
@@ -55,6 +54,11 @@ Taken 2026-12-16, with the [design board](https://claude.ai/artifact/Fx2sJw7fTZu
    story `603`'s Site searches are its list on the left, as Inbox has.
 8. **Its own permission,** given to each user group as the other sections are. A group with Content
    when the site is upgraded is given it. The Analytics tab on a page does not need it (decision 6).
+9. **Three stories.** This one is Plausible from end to end. `625` adds Google Analytics and Matomo,
+   and `626` a front end built apart. 1.0 waits for all three.
+10. **One setup, with exceptions.** The setup covers every website this Crombolo serves, and any of
+    them, a top-level page with a domain of its own, can be given its own instead. With one website
+    only the one setup shows.
 
 ## Plan
 
@@ -69,12 +73,16 @@ Read from the code 2026-12-15.
 
    `analyticsProviderProblems` refuses at boot what is not one, and a conformance check is
    exported for a site's own. Calls are bounded and recorded as `boundedCommerce` does.
-2. **The packages:** `@crombolo/plausible`, `@crombolo/google-analytics` and `@crombolo/matomo`,
-   with no dependency but the contracts. Google's signs its own token from the service account's
-   key with `jose`, which the repository has, rather than bringing in Google's client.
+2. **The package:** `@crombolo/plausible`, with no dependency but the contracts. Its fields are the
+   site's name in Plausible, the address of a Plausible somebody hosts themselves, and the key. The
+   key is optional: without one the script counts and the back office shows no figures. The server
+   asks the address given, so one on a private network is refused unless
+   `CROMBOLO_ALLOW_PRIVATE_ADDRESSES` is set.
 3. **Config:** `analytics: { tools: [plausible()], consent: 'always' }`. `consent` left out waits
    for the banner. With no tool named, only Settings, Analytics shows, saying how to add one.
-4. **Setup** is per environment, in `key_value`, its key sealed (`secrets.ts`), so it needs
+4. **Setup** is per environment, in `key_value`: one for everything, and one under a top-level
+   page's key for each exception. A page takes its website's, else the one for everything. A website
+   can also be set to count nothing. Its key is sealed (`secrets.ts`), so it needs
    `CROMBOLO_SECRET_KEY` and says so without it. A value from an environment variable wins and
    is shown as set there. It is left out of changes, workspaces and exports.
 5. **The script:** one small file from the site's own address, its name changing with its
@@ -88,33 +96,31 @@ Read from the code 2026-12-15.
    plainly, with the last figures kept and their time. The tab loads them after the page opens.
 7. **Addresses:** a page's published address in each language with its domain, and its earlier
    ones from the redirects Crombolo keeps. The tab says when earlier addresses are included.
-8. **Top pages:** the tool's list is matched to pages by address. Those outside the person's
+8. **Top pages:** each setup in use is asked once, and the answers are put in one order; with more
+   than one website the list can keep to one. The tool's list is matched to pages by address. Those outside the person's
    start nodes are dropped, so more are asked for than shown. Addresses that match no page, such
    as a product's, are listed by address to whoever starts at the root.
    Whichever of `602` and `603` is built first makes the section, and the migration that gives it
-   to groups with Content. It shows only what there is: Top pages where a tool is set up, Site
+   to groups with Content, as migration 098 gave Workspaces' places. The section is also listed
+   where a group's access is edited (`group-editor-words.js`, `permission-names.ts`). It shows only what there is: Top pages where a tool is set up, Site
    searches where they are counted, and no section where neither is.
-9. **A separate front end:** the Delivery API answers the tool, its public ID and whether to wait
-   for consent. `@crombolo/next-integration` gets a component that places the same script.
-10. **Commands** through the same operations and a new `analytics` capability in the remote
-    protocol.
+9. **Commands** through the same operations and a new `analytics` capability in the remote
+    protocol. One that reads or changes a setup takes the website it is for, left out for the one
+   that covers everything.
 
-**Order.** The provider and Plausible, with Settings and the script; consent; figures and the tab;
-top pages; Google; Matomo; the front ends; the commands; docs.
+**Order.** The provider and Plausible, with Settings and the script; consent; a website's own setup;
+figures and the tab; Insights and top pages; the commands; docs.
 
-**To check first, with a real account of each:**
-- Which Plausible plans include its Stats API. One unofficial source says Business; not confirmed
-  on Plausible's own pages. Its limit is 600 requests an hour for a key.
-- Google's names for page address, host, views and visitors, its access scope, and what each
-  report costs. A standard property has 40,000 tokens an hour, and 14,000 for one project.
-- Whether Matomo takes its token in the body of a request and not only in the address, where logs
-  would keep it. It has `requireConsent` of its own; waiting to load makes it unnecessary.
+**To check first:** a real Plausible Business account, or its trial, for what one page's tab costs in
+requests.
+
+**The provider has to fit Google and Matomo too,** which 1.0 promises alongside it. Before it
+settles, write down what each gives for every answer it asks for (`625`).
 
 **Risks.**
-- **New packages** have to be published for the first time, which a release does not do alone.
-  Check how `@crombolo/shopify` was before the release that carries these.
-- **A single-page front end** changes page without loading one, so it has to say so to each tool.
-- **Ad blockers** stop these tools' scripts, so figures run low. The docs say so.
+- **A new package** has to be published for the first time, which a release does not do alone.
+  Check how `@crombolo/shopify` was before the release that carries it.
+- **Ad blockers** stop such a tool's script, so figures run low. The docs say so.
 
 ## What it has to get right
 
@@ -129,8 +135,8 @@ top pages; Google; Matomo; the front ends; the commands; docs.
   renamed. Say which the figures cover.
 - **The tool being slow or down** never slows opening a page in the back office. Answers are
   kept for a while, within the tool's limits.
-- **A separate front end** (Next.js, a single-page app) is given the tool and ID by the Delivery
-  API, and places the script itself.
+- **The right website's setup,** for the script and the figures both: one website's visits never
+  count in another's tool.
 
 ## Acceptance criteria
 
@@ -149,8 +155,9 @@ top pages; Google; Matomo; the front ends; the commands; docs.
       Content have it after an upgrade. Someone without it is refused its lists by the server too,
       and still sees the Analytics tab of a page they may open.
 - [ ] Figures for each language of a page are shown apart and together.
-- [ ] The Delivery API gives a separate front end the tool and ID, and the Next.js integration
-      places the script.
+- [ ] A website given its own setup has that one's script and figures, and the rest keep the one for
+      everything. With one website, nothing about websites shows.
+- [ ] With an ID and no key the script counts, and Settings says figures need a key.
 - [ ] The key is never in a page, a log, a change, an export or the audit log.
 - [ ] With no tool set up, the back office shows nothing of this but its settings: no Analytics tab
       and no Top pages.
@@ -159,7 +166,7 @@ top pages; Google; Matomo; the front ends; the commands; docs.
       standard input and never printed; `analytics page <page>` and `analytics top` for figures.
 - [ ] Each command is in the CLI reference (`bun run cli:spec`), and a test runs each one
       against a running site, its refusals and exit codes included.
-- [ ] Unit tests against a stand-in of each tool, and a conformance check for a provider of a
-      site's own. Each tool is tried once against a real account.
-- [ ] `docs/analytics.md` says how to set up each tool and what is sent to it; `docs/seo.md`
+- [ ] Unit tests against a stand-in of Plausible, and a conformance check for a provider of a
+      site's own. It is tried once against a real account.
+- [ ] `docs/analytics.md` says how to set up Plausible, which plan figures need, and what is sent to it; `docs/seo.md`
       points at it beside the script manager it leaves out.

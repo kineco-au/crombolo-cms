@@ -100,7 +100,8 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `333` | How far Windows is from running the suite | could | S | ready | — |
 | `587` | A/B tests and segments for visitors | could | L | ready | 263 |
 | `596` | Site search through Typesense: typos, word forms, synonyms and counts | could | L | ready | 588 |
-| `602` | Analytics set up in Settings, and shown beside each page | should | L | ready | — |
+| `602` | Analytics set up in Settings, and shown beside each page, Plausible first | should | L | ready | — |
+| `625` | Google Analytics and Matomo | should | M | backlog | 602 |
 | `363` | Crombolo development tried on a Windows machine | could | S | on hold (needs a Windows 11 machine) | 334 |
 | `373` | TypeScript 7.1 | could | S | backlog (waits for TypeScript 7.1's stable release) | — |
 
@@ -114,6 +115,7 @@ requests, only server-side and build-time front ends can call it.
 |---|---|---|---|---|---|
 | `217` | Pages only an app renders | could | S | ready | 208 |
 | `584` | A GraphQL API for reading content | could | L | ready | — |
+| `626` | Analytics on a front end built apart | should | S | backlog | 602 |
 
 ### Epic G — Trusting and extending bundles
 
