@@ -68,8 +68,9 @@ not only its recordings, and a site can fill its shop without re-entering its ca
   it, webhooks, sign-in, re-recording) stay open until one is set up, and the story with
   them.
 - **Customer sign-in is in this story:** `customerAccount` as optional settings in
-  Harbourstone's `shop.ts`, an Account page in the demos, and 573's customer answers
-  recorded from the real store.
+  Harbourstone's `shop.ts`, an Account page in `demo/harbourstone`, and 573's customer answers
+  recorded from the real store. The Account pages of `-next` and `-spa` need a customer in the
+  Delivery API, and moved to `610` (2026-12-16).
 - **A tunnel gives the public address:** the demo runs locally behind Cloudflare's
   `cloudflared` quick tunnel, named by `CROMBOLO_PUBLIC_URL`; the webhooks are subscribed
   again and the sign-in redirect updated for each new address.
@@ -104,14 +105,13 @@ not only its recordings, and a site can fill its shop without re-entering its ca
   bottle photographs from its media as images. `shop.ts` reads it for the sample;
   `crombolo commerce stock catalogue.ts` fills the store. `customerAccount` is read from
   `SHOPIFY_SHOP_ID`, `SHOPIFY_CUSTOMER_CLIENT_ID` and `SHOPIFY_CUSTOMER_CLIENT_SECRET` when
-  set, and each demo gains an Account page (`<Account>`, `<Orders>`, `<Addresses>` in the
-  template demo; the same through the Delivery API in `-next` and `-spa`).
+  set, and `demo/harbourstone` gains an Account page (`<Account>`, `<Orders>`, `<Addresses>`).
 - **The demo against the store,** run by hand, each of the three demos:
   - a bottling's price and Add to cart, the Shop's filters and paging, and search;
   - the cart with a discount code, and the checkout opening on Shopify's page;
   - a price changed in Shopify's admin reaching the page through the webhook;
-  - a customer signing in, seeing an order placed with Shopify's test gateway, and signing
-    out.
+  - in `demo/harbourstone`, a customer signing in, seeing an order placed with Shopify's test
+    gateway, and signing out.
 - **Recordings:** `bun run shopify:record` against the stocked store, the session's names
   taken from Harbourstone's catalogue; the stand-in reduced to the edge cases; any
   difference from the stand-in fixed in the connector, with its test.
@@ -135,7 +135,8 @@ not only its recordings, and a site can fill its shop without re-entering its ca
 - [ ] Each Harbourstone demo shows prices, filters, search and a cart from the store, and its
       checkout opens on Shopify.
 - [ ] A price changed in Shopify reaches the page through the webhook.
-- [ ] A customer signs in through the store and sees their orders, in each demo.
+- [ ] A customer signs in through the store and sees their orders, in `demo/harbourstone`. The
+      `-next` and `-spa` demos are `610`.
 - [ ] The suite's Shopify recordings come from the real store, and the connector is fixed
       where they differed from the stand-in.
 - [ ] `docs/commerce.md` says how to stock a shop and how to set the development store up.
@@ -215,7 +216,6 @@ store stays open, and the story with them.
 
 - The checkout past the password and a discount code, `-next` and `-spa`, the webhook, and
   re-recording.
-- **Customer sign-in and the Account pages.** Waiting for the store: sign-in needs its
-  Customer Account API and the tunnel. The Delivery API has no customer route for `-next`
-  and `-spa` to read an account through, and adding one is a decision for then.
+- **Customer sign-in and the Account page** in `demo/harbourstone`: sign-in needs the store's
+  Customer Account API and the tunnel.
 - The development store's setup guide in `docs/commerce.md`, written as it is done.

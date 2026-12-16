@@ -322,6 +322,8 @@ first platform, through `@crombolo/shopify`, on a connector a second can impleme
   and demo.
 - `578` stocks a shop from the CLI and runs the demo against a real Shopify store. Exporting
   an Umbraco Commerce catalogue belongs with the Umbraco importer, outside this repository (279).
+- `610` gives a front end built apart the customer's orders and addresses, through the Delivery
+  API.
 
 Commerce is an optional extra: with no connector named, nothing of it shows, no menu
 item, data type, page type or screen, except the item that sets it up (`574`).
@@ -332,3 +334,4 @@ settle before each starts.
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
 | `578` | Harbourstone sells from a real Shopify store | should | L | in progress | 576 |
+| `610` | A front end built apart shows a customer's account | should | M | backlog | 573, 576, 578 |
