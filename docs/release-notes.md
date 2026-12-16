@@ -14,6 +14,10 @@ point at `docs/stories/`.
   write as `SHOPIFY_WRITE_CLIENT_ID` and `SHOPIFY_WRITE_CLIENT_SECRET`. A site with an
   `adminToken` needs no change.
 
+- **Harbourstone has an Account page (story 578).** In `demo/harbourstone`, customers sign in with
+  their store accounts and see their orders and addresses, once the store's customer accounts are
+  set. The sample shop has none, so the page is not linked there.
+
 ### Fixes
 
 - **`crombolo commerce stock` fills a Shopify store (story 578).** It stopped at the first product,

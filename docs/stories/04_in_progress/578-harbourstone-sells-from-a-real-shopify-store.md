@@ -233,9 +233,14 @@ store stays open, and the story with them.
 - **A discount code works:** `TEST10`, made with `shopify store execute`, takes 10% off the total in
   the demo's cart, and a made-up code is said not to apply.
 
+- **An order went through the checkout** from the demo's cart, with `TEST10` and the test gateway,
+  once the store's password was entered and the gateway turned on.
+- **The Account page and `customerAccount` are built** in `demo/harbourstone`, and not yet tried
+  with the store.
+
 ### Still open, with the store
 
-- An order through the checkout, and re-recording.
+- Re-recording.
 - **Customer sign-in and the Account page** in `demo/harbourstone`: sign-in needs the store's
   Customer Account API and the tunnel.
 - The development store's setup guide in `docs/commerce.md`, written as it is done.

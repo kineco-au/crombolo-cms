@@ -13,6 +13,7 @@ import { catalogueProblems, commerceConnectorConformance } from '@crombolo/core'
 import { compileSeed, installBundleContent } from '@crombolo/server'
 import { writeSeedPackage } from '../packages/cli/src/support/seed.ts'
 import catalogue from '../sites/harbourstone/catalogue.ts'
+import { shop } from '../sites/harbourstone/shop.ts'
 import { type Harness, ORIGIN, signedInServer } from './support/harness.ts'
 
 const SITE = join(import.meta.dir, '..', 'sites', 'harbourstone')
@@ -124,6 +125,48 @@ describe('Harbourstone sells its bottlings', () => {
     expect(cart.html).toContain('A$96.00')
     expect(cart.html).toContain('class="cart-link"')
     expect((await page('/')).html).toContain('href="/cart"')
+  })
+
+  test('story 578: the Account page is linked, and offers sign-in, only with customer accounts', async () => {
+    const link = 'href="/account"'
+    expect((await page('/')).html).not.toContain(link)
+    const without = await page('/account')
+    expect(without.status).toBe(200)
+    expect(without.html).not.toContain('account-sign-in')
+    process.env.SHOPIFY_SHOP_ID = '123'
+    process.env.SHOPIFY_CUSTOMER_CLIENT_ID = 'shp_client'
+    try {
+      h.server.cache.invalidate()
+      expect((await page('/')).html).toContain(link)
+      const { html } = await page('/account')
+      expect(html).toContain('href="/umbraco/members/external/shop?returnUrl=%2Faccount"')
+      expect(html).not.toContain('Sign out')
+    } finally {
+      delete process.env.SHOPIFY_SHOP_ID
+      delete process.env.SHOPIFY_CUSTOMER_CLIENT_ID
+      h.server.cache.invalidate()
+    }
+  })
+
+  test('story 578: its shop has customer sign-in once the store’s settings name one', () => {
+    const settings = {
+      SHOPIFY_STORE: 'a-store',
+      SHOPIFY_STOREFRONT_TOKEN: 'token',
+      SHOPIFY_CLIENT_ID: 'id',
+      SHOPIFY_CLIENT_SECRET: 'secret',
+    }
+    const given = { SHOPIFY_SHOP_ID: '123', SHOPIFY_CUSTOMER_CLIENT_ID: 'shp_client' }
+    const before = { ...process.env }
+    try {
+      Object.assign(process.env, settings)
+      expect(shop().customerSignIn).toBeUndefined()
+      Object.assign(process.env, given)
+      expect(shop().customerSignIn?.provider().clientId).toBe('shp_client')
+    } finally {
+      for (const name of Object.keys({ ...settings, ...given }))
+        if (before[name] === undefined) delete process.env[name]
+        else process.env[name] = before[name]
+    }
   })
 
   test('its catalogue passes the conformance suite', async () => {

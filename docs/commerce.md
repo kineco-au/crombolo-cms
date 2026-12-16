@@ -465,6 +465,10 @@ and the starter have no commerce.
   each linking to its bottling's page, then the gifts, which have pages beneath it.
 - **Search** lists the shop's products apart from the site's pages. **The Cart** is the
   header's link, with its count.
+- **Customer accounts** (`demo/harbourstone`, story 578) come with `SHOPIFY_SHOP_ID` and
+  `SHOPIFY_CUSTOMER_CLIENT_ID`, with `SHOPIFY_CUSTOMER_CLIENT_SECRET` for a confidential client.
+  The site then needs `CROMBOLO_SECRET_KEY`, and its menu links the Account page. Without them the
+  page is not linked, and offers no sign-in.
 - **`catalogue.ts`** is what it sells, the same file in each demo: the sample sells it,
   and `crombolo commerce stock catalogue.ts` writes it into a store, with the photographs
   of the four bottlings that have one.
@@ -684,8 +688,9 @@ public demo sells the sample.
 4. **Stock it:** `crombolo commerce stock catalogue.ts --dry-run`, then without `--dry-run`.
 5. **Run the demo:** `bun run site demo/harbourstone`, which runs a copy of the site.
 6. **The checkout** opens the store's password page first. The password is under Online Store,
-   Preferences. Turn on Shopify's test gateway under Settings, Payments, and pay with card number
-   1.
+   Preferences. Entering it leads to the store's own home page: go back to the demo's cart and check
+   out again. Before that, turn on "(for testing) Bogus Gateway" under Settings, Payments, or the
+   checkout says the store can't accept payments. Pay with card number 1.
 7. **Changes from the shop** need an address Shopify can reach. A tunnel (`cloudflared tunnel
    --url …`) gives one, and `crombolo commerce connect --url <address>` subscribes it. Let
    only `POST /crombolo/commerce/webhooks` through, so that the back office is not on the
