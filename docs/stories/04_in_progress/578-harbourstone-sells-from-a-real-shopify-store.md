@@ -134,7 +134,7 @@ not only its recordings, and a site can fill its shop without re-entering its ca
       tokens before they run out and once when one is refused; a permanent token still works.
 - [x] Each Harbourstone demo shows prices, filters, search and a cart from the store, and its
       checkout opens on Shopify.
-- [ ] A price changed in Shopify reaches the page through the webhook.
+- [x] A price changed in Shopify reaches the page through the webhook.
 - [ ] A customer signs in through the store and sees their orders, in `demo/harbourstone`. The
       `-next` and `-spa` demos are `610`.
 - [ ] The suite's Shopify recordings come from the real store, and the connector is fixed
@@ -226,10 +226,21 @@ store stays open, and the story with them.
   read it causes can bring the old price back, kept as fresh for a minute, and for as long as they
   like by a CDN or a Next.js front end told to look again just once.
 
+- **So each notice is acted on twice,** at once and 30 seconds later (`COMMERCE_LOOK_AGAIN_MS`),
+  through the event queue. Six price changes on a page asked for constantly all ended right: three
+  within 2 seconds, three at the second look, 33 to 43 seconds after the change. Tried on
+  `demo/harbourstone`; not on `-next`, which keeps pages of its own.
+- **A discount code works:** `TEST10`, made with `shopify store execute`, takes 10% off the total in
+  the demo's cart, and a made-up code is said not to apply.
+
+- **An order went through the checkout** from the demo's cart, with `TEST10` and the test gateway,
+  once the store's password was entered and the gateway turned on.
+- **The Account page and `customerAccount` are built** in `demo/harbourstone`, and not yet tried
+  with the store.
+
 ### Still open, with the store
 
-- The old price read after a notice, above.
-- An order through the checkout, a discount code, and re-recording.
+- Re-recording.
 - **Customer sign-in and the Account page** in `demo/harbourstone`: sign-in needs the store's
   Customer Account API and the tunnel.
 - The development store's setup guide in `docs/commerce.md`, written as it is done.

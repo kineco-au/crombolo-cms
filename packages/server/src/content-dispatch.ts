@@ -5,7 +5,9 @@
  * absorb the repeat. An event that keeps failing is kept as failed, for
  * `crombolo events retry`.
  */
-import { ContentEventRepository, type Db } from '@crombolo/data'
+import type { CommerceRef } from '@crombolo/core'
+import { appendCacheInstruction, ContentEventRepository, type Db } from '@crombolo/data'
+import { commerceItemsOf } from './commerce-cache.ts'
 import type { ContentNotifier, NotificationFacts } from './content-notifications.ts'
 import { type RunReport, retryAfter } from './form-handlers.ts'
 import { logger } from './logging.ts'
@@ -20,6 +22,8 @@ export interface ContentDispatcherOptions {
   db: Db
   webhooks?: Pick<WebhookService, 'enqueueFor'>
   notifier?: Pick<ContentNotifier, 'enqueueFor'>
+  /** This node's part of a second look at what a shop changed (story 578); the others are told. */
+  lookAgain?: (items: CommerceRef[]) => void
 }
 
 export interface ContentDispatcher {
@@ -42,8 +46,12 @@ export function createContentDispatcher(options: ContentDispatcherOptions): Cont
       const event = await events.claim(id)
       if (!event) continue
       report.claimed++
+      const items = commerceItemsOf({ items: [event.facts.lookAgain] })
       try {
         await options.db.transaction(async (tx) => {
+          // By no node, so that every one drops it, whichever runs the jobs.
+          if (items.length > 0)
+            await appendCacheInstruction(tx, { kind: 'commerce', payload: { items } })
           const webhook = event.facts.webhook as WebhookFacts | undefined
           const notification = event.facts.notification as NotificationFacts | undefined
           if (webhook) await options.webhooks?.enqueueFor(tx, event.id, webhook)
@@ -51,6 +59,7 @@ export function createContentDispatcher(options: ContentDispatcherOptions): Cont
           await new ContentEventRepository(tx).dispatched(event.id)
         })
         report.done++
+        if (items.length > 0) options.lookAgain?.(items)
       } catch (error) {
         const again = retryAfter(event.attempts, at)
         await events.fail(event.id, error instanceof Error ? error.message : String(error), again)

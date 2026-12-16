@@ -6,6 +6,7 @@ import {
   textstring,
 } from '@crombolo/crombolo/schema'
 import { highlightBlocks } from '../data-types/highlightBlocks.type.ts'
+import { accountPage } from './accountPage.type.ts'
 import { comparisonPage } from './comparisonPage.type.ts'
 import { contactPage } from './contactPage.type.ts'
 import { contentPage } from './contentPage.type.ts'
@@ -19,7 +20,15 @@ export const homePage = pageType({
   icon: 'icon-home',
   allowAtRoot: true,
   get allowChildren() {
-    return [contentPage, whiskyList, comparisonPage, contactPage, searchPage, siteSettings]
+    return [
+      contentPage,
+      whiskyList,
+      comparisonPage,
+      contactPage,
+      searchPage,
+      accountPage,
+      siteSettings,
+    ]
   },
   tabs: [
     {

@@ -307,6 +307,10 @@ export default async function ShopPage({ model }) {
   So does a site open only to its users (`siteAccess: 'users'`, story 580): the notice
   carries its own signature, so a `POST` there needs no session. A `GET`, a site with no
   shop, and a workspace's address stay closed.
+- **And again half a minute later** (story 578): for up to 20 seconds after a change Shopify answers
+  some calls with the old product, so what is read on the notice may be old. Each notice waits in
+  the event queue for a second look, 30 seconds on (`COMMERCE_LOOK_AGAIN_MS`) and run at the
+  jobs' next tick, within 15 more. Every node drops the item again, and the event is raised again.
 - **A stale answer beats none:** when the shop fails or is slow, an answer up to a day old
   is used, and the page is `no-store`. With nothing kept, the product is left out, and the
   page is `no-store` too. A node restarted during an outage keeps nothing.
@@ -315,7 +319,7 @@ export default async function ShopPage({ model }) {
   `commerce-collection:<id>` among its purge tags, and its ETag is over its body whatever
   `validator` says, since it changes without a publish.
 - **Events:** `Crombolo.CommerceProductChanged` and `Crombolo.CommerceCollectionChanged`,
-  to webhooks and bundles, once per notice, with `{ Id, Commerce: { Kind, Id, Handle, Tags
+  to webhooks and bundles, twice per notice (at once, and at the second look), with `{ Id, Commerce: { Kind, Id, Handle, Tags
   } }`: `Tags` are the purge tags to purge ([`webhooks.md`](webhooks.md)). A notice naming
   only a handle carries the tag when this node has read the item. They are offered only on
   a site that names a shop.
@@ -461,6 +465,10 @@ and the starter have no commerce.
   each linking to its bottling's page, then the gifts, which have pages beneath it.
 - **Search** lists the shop's products apart from the site's pages. **The Cart** is the
   header's link, with its count.
+- **Customer accounts** (`demo/harbourstone`, story 578) come with `SHOPIFY_SHOP_ID` and
+  `SHOPIFY_CUSTOMER_CLIENT_ID`, with `SHOPIFY_CUSTOMER_CLIENT_SECRET` for a confidential client.
+  The site then needs `CROMBOLO_SECRET_KEY`, and its menu links the Account page. Without them the
+  page is not linked, and offers no sign-in.
 - **`catalogue.ts`** is what it sells, the same file in each demo: the sample sells it,
   and `crombolo commerce stock catalogue.ts` writes it into a store, with the photographs
   of the four bottlings that have one.
@@ -680,8 +688,9 @@ public demo sells the sample.
 4. **Stock it:** `crombolo commerce stock catalogue.ts --dry-run`, then without `--dry-run`.
 5. **Run the demo:** `bun run site demo/harbourstone`, which runs a copy of the site.
 6. **The checkout** opens the store's password page first. The password is under Online Store,
-   Preferences. Turn on Shopify's test gateway under Settings, Payments, and pay with card number
-   1.
+   Preferences. Entering it leads to the store's own home page: go back to the demo's cart and check
+   out again. Before that, turn on "(for testing) Bogus Gateway" under Settings, Payments, or the
+   checkout says the store can't accept payments. Pay with card number 1.
 7. **Changes from the shop** need an address Shopify can reach. A tunnel (`cloudflared tunnel
    --url …`) gives one, and `crombolo commerce connect --url <address>` subscribes it. Let
    only `POST /crombolo/commerce/webhooks` through, so that the back office is not on the

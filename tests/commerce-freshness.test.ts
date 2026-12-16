@@ -11,6 +11,7 @@ import { SAMPLE_TOPICS, sampleCommerce, signSampleWebhook } from '@crombolo/comm
 import type { CommerceConnector, Product } from '@crombolo/core'
 import { ContentTypeRepository, cacheInstructionsAfter } from '@crombolo/data'
 import {
+  COMMERCE_LOOK_AGAIN_MS,
   COMMERCE_WEBHOOK_PATH,
   CommerceCache,
   commerceItemsOf,
@@ -180,6 +181,27 @@ describe(`a page that reads the shop (${dialectUnderTest})`, () => {
     expect(b.shop.state.calls).toBe(2)
   })
 
+  test('story 578: an old answer read just after a notice is dropped by a second look, on every node', async () => {
+    const a = await shopSite({ config: { nodeId: 'node-a' } })
+    await a.publishShop([ref('ceramic-mug')])
+    const b = await shopSite({ root: a.root, keepDatabase: true, config: { nodeId: 'node-b' } })
+    const shown = async (s: typeof a) => products(await (await s.page()).text())
+    await a.webhook(JSON.stringify({ kind: 'product', handle: 'ceramic-mug' }))
+    await b.h.server.poll()
+    // The shop's answer is still the old one, and is kept.
+    expect(await shown(a)).toEqual(['ceramic-mug 32.00'])
+    expect(await shown(b)).toEqual(['ceramic-mug 32.00'])
+    a.shop.state.price = '21.00'
+    b.shop.state.price = '21.00'
+    await a.h.server.jobs.runEvents()
+    expect(await shown(a)).toEqual(['ceramic-mug 32.00'])
+
+    await a.h.server.jobs.runEvents(new Date(Date.now() + COMMERCE_LOOK_AGAIN_MS + 1000))
+    await b.h.server.poll()
+    expect(await shown(a)).toEqual(['ceramic-mug 21.00'])
+    expect(await shown(b)).toEqual(['ceramic-mug 21.00'])
+  })
+
   test('carries its products’ purge tags, and an ETag over its body whatever the validator', async () => {
     const s = await shopSite({
       config: { cache: { tagHeader: 'Surrogate-Key', validator: 'published' } },
@@ -263,7 +285,11 @@ describe(`the webhook route (${dialectUnderTest})`, () => {
       .select(['kind', 'facts'])
       .where('kind', 'like', 'commerce-%')
       .execute()
-    expect(events.map((e) => e.kind)).toEqual(['commerce-product-changed'])
+    // Now, and the second look.
+    expect(events.map((e) => e.kind)).toEqual([
+      'commerce-product-changed',
+      'commerce-product-changed',
+    ])
   })
 
   test('is taken by a locked site, and is not there on a site with no shop', async () => {
@@ -294,7 +320,7 @@ describe(`the webhook route (${dialectUnderTest})`, () => {
       .select('kind')
       .where('kind', 'like', 'commerce-%')
       .execute()
-    expect(events.map((e) => e.kind)).toEqual(['commerce-product-changed'])
+    expect(new Set(events.map((e) => e.kind))).toEqual(new Set(['commerce-product-changed']))
 
     const refused = (h: Harness, path: string, method = 'GET') =>
       h.server.fetch(new Request(`${ORIGIN}${path}`, { method })).then((r) => r.status)
@@ -320,7 +346,7 @@ describe(`the webhook route (${dialectUnderTest})`, () => {
 })
 
 describe(`the shop's events (${dialectUnderTest})`, () => {
-  test('a product change is raised once, to webhooks and bundles, with its purge tag', async () => {
+  test('a product change is raised at once and at the second look, to webhooks and bundles, with its purge tag', async () => {
     const received: Array<{ event: string; body: Record<string, unknown> }> = []
     const listener = Bun.serve({
       port: 0,
@@ -406,6 +432,14 @@ describe(`the shop's events (${dialectUnderTest})`, () => {
     }
     expect(received).toEqual([{ event: 'Crombolo.CommerceProductChanged', body: payload }])
     expect(handled).toEqual([payload])
+
+    const later = new Date(Date.now() + COMMERCE_LOOK_AGAIN_MS + 1000)
+    await s.h.server.jobs.runWebhooks(later)
+    expect(received).toHaveLength(2)
+    expect(received[1]).toEqual(received[0] as (typeof received)[number])
+    expect(handled).toEqual([payload, payload])
+    await s.h.server.jobs.runWebhooks(new Date(later.getTime() + COMMERCE_LOOK_AGAIN_MS * 4))
+    expect(received).toHaveLength(2)
   })
 
   test('are offered only on a site that names a shop', async () => {

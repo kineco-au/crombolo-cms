@@ -128,12 +128,15 @@ export class ContentEventRepository {
     this.#db = db
   }
 
-  /** Records an event; called inside the change's transaction, so it commits with it. */
-  async record(event: NewContentEvent, now = new Date()): Promise<string> {
+  /**
+   * Records an event; called inside the change's transaction, so it commits with it.
+   * `runAfter` keeps it in the queue until then.
+   */
+  async record(event: NewContentEvent, now = new Date(), runAfter = now): Promise<string> {
     const id = crypto.randomUUID()
     await this.#db.q
       .insertInto('content_event')
-      .values(rowOf(event, id, now))
+      .values({ ...rowOf(event, id, now), run_after: DbDate.toDb(runAfter) })
       .execute()
     return id
   }

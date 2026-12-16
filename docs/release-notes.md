@@ -20,6 +20,9 @@ point at `docs/stories/`.
   Spanish, and every feature has a screenshot. The features list is filtered by who a feature is
   for, so an old `?category=` link shows them all. A site already made from this template is not
   changed.
+- **Harbourstone has an Account page (story 578).** In `demo/harbourstone`, customers sign in with
+  their store accounts and see their orders and addresses, once the store's customer accounts are
+  set. The sample shop has none, so the page is not linked there.
 
 ### Fixes
 
@@ -27,6 +30,9 @@ point at `docs/stories/`.
   as Shopify's 2026-10 API had changed how stock is set.
 - **Product photos show in the product picker (story 578).** The back office refused images from
   Shopify's address, so each was shown as broken.
+- **A price changed in the shop does not go back to the old one (story 578).** For some seconds after
+  a change Shopify may still answer with the old price, which a page then kept. Crombolo now looks
+  again about 30 seconds later.
 - **`crombolo commerce connect` waits for the shop (story 578).** It gave up after three seconds
   and said it had failed, though the shop went on to subscribe the site.
 - **A damaged cart cookie is an empty cart (story 578).** With Shopify it was shown as the shop not

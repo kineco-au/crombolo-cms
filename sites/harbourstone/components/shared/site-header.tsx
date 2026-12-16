@@ -1,5 +1,6 @@
 import type { Navigation, PublishedContent } from '@crombolo/crombolo'
 import CartLink from './CartLink.tsx'
+import { customerAccounts } from './customer-accounts.ts'
 
 /**
  * The masthead and the primary nav.
@@ -14,7 +15,8 @@ import CartLink from './CartLink.tsx'
  *
  * A Search Page among the children is the search box at the end instead of a
  * link: a plain GET form, which needs no script either. The Cart page is the
- * cart link (story 576), which counts what is in the cart once the page loads.
+ * cart link (story 576), which counts what is in the cart once the page loads. The
+ * Account page is linked only where the shop has customer accounts (story 578).
  */
 export function SiteHeader({ model, nav }: { model: PublishedContent; nav: Navigation }) {
   const home = nav.root()[0]
@@ -25,7 +27,10 @@ export function SiteHeader({ model, nav }: { model: PublishedContent; nav: Navig
   const links = [
     home,
     ...children.filter(
-      (child) => child !== searchPage && child.contentType.alias !== 'commerceCart',
+      (child) =>
+        child !== searchPage &&
+        child.contentType.alias !== 'commerceCart' &&
+        (child.contentType.alias !== 'accountPage' || customerAccounts()),
     ),
   ]
   return (
