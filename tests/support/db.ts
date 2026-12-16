@@ -170,8 +170,15 @@ export const PAGE_TEMPLATES_DROPPED_UNDO = [
 ]
 
 /** Undoes 120 (story 570): the shop's handles, a table of its own. */
+/** Undoes 128 (story 578): the shop's ID token. */
+export async function undoCommerceIdTokens(db: Db): Promise<void> {
+  await db.exec('ALTER TABLE commerce_customer_sign_in DROP COLUMN id_sealed')
+  await db.exec("DELETE FROM migration_history WHERE name = 'AddCommerceIdTokens'")
+}
+
 /** Undoes 127 (story 599): which version a property came after. */
 export async function undoPropertyAfterVersion(db: Db): Promise<void> {
+  await undoCommerceIdTokens(db)
   await db.exec('ALTER TABLE property_type DROP COLUMN after_version_id')
   await db.exec("DELETE FROM migration_history WHERE name = 'AddPropertyAfterVersion'")
 }

@@ -36,6 +36,7 @@ import { cliTokensMigration } from './cli-tokens.ts'
 import { clientIdPrefixMigration } from './client-id-prefix.ts'
 import { commerceCustomerSignInsMigration } from './commerce-customer-sign-ins.ts'
 import { commerceHandlesMigration } from './commerce-handles.ts'
+import { commerceIdTokensMigration } from './commerce-id-tokens.ts'
 import { contentMigration } from './content.ts'
 import { contentAppliedMigration } from './content-applied.ts'
 import { contentCheckpointMigration } from './content-checkpoint.ts'
@@ -269,4 +270,5 @@ export const cromboloPlan = new MigrationPlan([
   siteSearchFiltersMigration,
   translationJobsMigration,
   propertyAfterVersionMigration,
+  commerceIdTokensMigration,
 ])

@@ -52,10 +52,12 @@ export interface OidcIdentity {
   tokens?: OidcTokens
 }
 
-/** An access token, with the refresh token and its expiry when the provider sends them. */
+/** An access token, with the refresh token, the ID token and its expiry when the provider sends them. */
 export interface OidcTokens {
   access: string
   refresh?: string
+  /** As sent: what `signOutUrl` gives back to the provider. */
+  id?: string
   /** Seconds since the epoch. */
   expiresAt?: number
 }
@@ -63,12 +65,14 @@ export interface OidcTokens {
 const tokensOf = (answer: {
   access_token?: unknown
   refresh_token?: unknown
+  id_token?: unknown
   expires_in?: unknown
 }): OidcTokens | undefined =>
   typeof answer.access_token === 'string' && answer.access_token
     ? {
         access: answer.access_token,
         ...(typeof answer.refresh_token === 'string' ? { refresh: answer.refresh_token } : {}),
+        ...(typeof answer.id_token === 'string' ? { id: answer.id_token } : {}),
         ...(typeof answer.expires_in === 'number'
           ? { expiresAt: Math.floor(Date.now() / 1000) + answer.expires_in }
           : {}),
@@ -182,13 +186,17 @@ export class OidcClient {
     return { url: url.href, flow }
   }
 
-  /** Where to send the browser to end the provider's own session, if it says. */
-  async signOutUrl(returnTo: string): Promise<string | undefined> {
+  /**
+   * Where to send the browser to end the provider's own session, if it says. Some ask for
+   * the sign-in's ID token back.
+   */
+  async signOutUrl(returnTo: string, idToken?: string): Promise<string | undefined> {
     const { end_session_endpoint } = await this.discovery()
     if (typeof end_session_endpoint !== 'string') return undefined
     const url = new URL(end_session_endpoint)
     url.searchParams.set('client_id', this.options.clientId)
     url.searchParams.set('post_logout_redirect_uri', returnTo)
+    if (idToken) url.searchParams.set('id_token_hint', idToken)
     return url.href
   }
 

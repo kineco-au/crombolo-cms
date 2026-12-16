@@ -33,6 +33,9 @@ point at `docs/stories/`.
 - **A price changed in the shop does not go back to the old one (story 578).** For some seconds after
   a change Shopify may still answer with the old price, which a page then kept. Crombolo now looks
   again about 30 seconds later.
+- **Signing out works with Shopify (story 578).** A customer who signed out of the site was left on
+  a Shopify page saying "Invalid id_token". A customer already signed in when the site is upgraded
+  is signed out of the site alone.
 - **`crombolo commerce connect` waits for the shop (story 578).** It gave up after three seconds
   and said it had failed, though the shop went on to subscribe the site.
 - **A damaged cart cookie is an empty cart (story 578).** With Shopify it was shown as the shop not
@@ -47,7 +50,8 @@ point at `docs/stories/`.
 
 ### Migrations
 
-None.
+- 128 `AddCommerceIdTokens`: a column for the shop's ID token of a customer's sign-in, sealed as its
+  other tokens are.
 
 ### Upgrade notes
 

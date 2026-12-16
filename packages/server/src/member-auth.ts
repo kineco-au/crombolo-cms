@@ -620,9 +620,9 @@ export function createMemberAuth(
     const input = await readInput(request)
     const returnUrl = safeReturnUrl(input.returnUrl) ?? '/'
     const ticket = await readMemberTicket(await secret(), readCookie(request, cookie))
-    if (ticket?.shop) await options.shop?.sessions.end(ticket.shop)
+    const idToken = ticket?.shop ? await options.shop?.sessions.end(ticket.shop) : undefined
     const signOutUrl = ticket?.via
-      ? await external?.signOutUrl(request, ticket.via, returnUrl)
+      ? await external?.signOutUrl(request, ticket.via, returnUrl, idToken)
       : undefined
     return answer(
       request,

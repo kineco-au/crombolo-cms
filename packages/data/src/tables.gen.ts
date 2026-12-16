@@ -210,6 +210,7 @@ export interface CoreTables {
     access_sealed: string
     created_at: Timestamp
     expires_at: Timestamp | null
+    id_sealed: string | null
     key: string
     member_key: string
     refresh_sealed: string | null

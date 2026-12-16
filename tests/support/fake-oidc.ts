@@ -68,6 +68,7 @@ export async function startFakeOidc(
   const codes = new Map<string, { nonce: string; person: FakeSignIn; policy: string }>()
   // Story 573: access tokens are JWTs naming the person, as the sample shop reads them.
   let accessSeconds = 600
+  const issued = new Set<string>()
   let refuseRefresh = false
   let refreshed = 0
   const refreshTokens = new Map<string, FakeSignIn>()
@@ -134,6 +135,12 @@ export async function startFakeOidc(
         back.searchParams.set('state', url.searchParams.get('state') ?? '')
         return Response.redirect(back.href, 302)
       }
+      // Shopify's answer without the ID token it issued (story 578).
+      if (url.pathname === '/logout') {
+        if (!issued.has(url.searchParams.get('id_token_hint') ?? ''))
+          return new Response('Invalid id_token.', { status: 400 })
+        return Response.redirect(url.searchParams.get('post_logout_redirect_uri') as string, 302)
+      }
       if (url.pathname === '/token' && request.method === 'POST') {
         const form = new URLSearchParams(await request.text())
         if (form.get('grant_type') === 'refresh_token') {
@@ -165,6 +172,7 @@ export async function startFakeOidc(
           .setExpirationTime(tamper.expired ? now - 3600 : now + 600)
           .sign(tamper.foreignKey ? foreign.privateKey : (await keyFor(policy)).privateKey)
         tamper = {}
+        issued.add(token)
         return Response.json({
           id_token: token,
           ...(await accessFor(grant.person)),

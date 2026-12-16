@@ -10,6 +10,8 @@ export interface CustomerSignInRow {
   memberKey: string
   accessSealed: string
   refreshSealed: string | undefined
+  /** The ID token, for signing out of the shop; undefined for a sign-in made before it was kept. */
+  idSealed: string | undefined
   expiresAt: Date | undefined
   createdAt: Date
 }
@@ -29,6 +31,7 @@ export class CustomerSignInRepository {
       memberKey: row.member_key,
       accessSealed: row.access_sealed,
       refreshSealed: row.refresh_sealed ?? undefined,
+      idSealed: row.id_sealed ?? undefined,
       expiresAt: DbDate.fromDb(row.expires_at),
       createdAt: DbDate.fromDb(row.created_at) ?? new Date(0),
     }
@@ -43,6 +46,7 @@ export class CustomerSignInRepository {
         member_key: row.memberKey,
         access_sealed: row.accessSealed,
         refresh_sealed: row.refreshSealed ?? null,
+        id_sealed: row.idSealed ?? null,
         expires_at: row.expiresAt ? DbDate.toDb(row.expiresAt) : null,
         created_at: DbDate.toDb(new Date()),
       })
@@ -50,16 +54,17 @@ export class CustomerSignInRepository {
     return key
   }
 
-  /** New tokens after a refresh. */
+  /** New tokens after a refresh; the ID token is kept where there is no new one. */
   async update(
     key: string,
-    tokens: Pick<CustomerSignInRow, 'accessSealed' | 'refreshSealed' | 'expiresAt'>,
+    tokens: Pick<CustomerSignInRow, 'accessSealed' | 'refreshSealed' | 'idSealed' | 'expiresAt'>,
   ): Promise<void> {
     await this.db.q
       .updateTable('commerce_customer_sign_in')
       .set({
         access_sealed: tokens.accessSealed,
         refresh_sealed: tokens.refreshSealed ?? null,
+        ...(tokens.idSealed ? { id_sealed: tokens.idSealed } : {}),
         expires_at: tokens.expiresAt ? DbDate.toDb(tokens.expiresAt) : null,
       })
       .where('key', '=', key)
