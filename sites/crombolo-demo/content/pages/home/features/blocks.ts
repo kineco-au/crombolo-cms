@@ -3,9 +3,11 @@ import { feature } from '../../../../components/content-types/feature.type.ts'
 
 export default page(feature, {
   name: { 'en-US': 'Blocks', 'es-ES': 'Bloques' },
-  order: 3,
+  order: 0,
   values: {
     category: ['editing'],
+    role: ['editors'],
+    stage: ['write'],
     image: '/block-editor.jpg',
     'en-US': {
       title: 'Blocks',

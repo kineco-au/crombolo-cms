@@ -3,9 +3,11 @@ import { feature } from '../../../../components/content-types/feature.type.ts'
 
 export default page(feature, {
   name: { 'en-US': 'Next.js front ends', 'es-ES': 'Sitios con Next.js' },
-  order: 18,
+  order: 14,
   values: {
     category: ['delivery'],
+    role: ['developers'],
+    stage: ['build'],
     'en-US': {
       title: 'Next.js front ends',
       summary: 'Build the site in Next.js, and edit it in Crombolo.',

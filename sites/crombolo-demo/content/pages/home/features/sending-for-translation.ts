@@ -3,9 +3,11 @@ import { feature } from '../../../../components/content-types/feature.type.ts'
 
 export default page(feature, {
   name: { 'en-US': 'Sending for translation', 'es-ES': 'Envío a traducción' },
-  order: 12,
+  order: 11,
   values: {
     category: ['structure'],
+    role: ['editors'],
+    stage: ['reach'],
     'en-US': {
       title: 'Sending for translation',
       summary: 'Send a page to a translator and review what comes back.',

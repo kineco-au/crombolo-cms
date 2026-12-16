@@ -3,9 +3,11 @@ import { feature } from '../../../../components/content-types/feature.type.ts'
 
 export default page(feature, {
   name: { 'en-US': 'Content for apps', 'es-ES': 'Contenido para aplicaciones' },
-  order: 17,
+  order: 15,
   values: {
     category: ['delivery'],
+    role: ['developers'],
+    stage: ['build'],
     'en-US': {
       title: 'Content for apps',
       summary: 'Use the same pages in an app or another website.',

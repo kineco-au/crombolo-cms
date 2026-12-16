@@ -3,9 +3,11 @@ import { feature } from '../../../../components/content-types/feature.type.ts'
 
 export default page(feature, {
   name: { 'en-US': 'Selling with Shopify', 'es-ES': 'Vender con Shopify' },
-  order: 20,
+  order: 3,
   values: {
     category: ['delivery'],
+    role: ['editors'],
+    stage: ['write'],
     image: '/shop-product-page.jpg',
     'en-US': {
       title: 'Selling with Shopify',

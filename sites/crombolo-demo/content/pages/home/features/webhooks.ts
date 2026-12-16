@@ -3,9 +3,11 @@ import { feature } from '../../../../components/content-types/feature.type.ts'
 
 export default page(feature, {
   name: { 'en-US': 'Webhooks', 'es-ES': 'Webhooks' },
-  order: 19,
+  order: 20,
   values: {
     category: ['delivery'],
+    role: ['developers'],
+    stage: ['run'],
     'en-US': {
       title: 'Webhooks',
       summary: 'Tell other systems when something is published.',

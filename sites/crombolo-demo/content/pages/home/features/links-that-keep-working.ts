@@ -3,9 +3,11 @@ import { feature } from '../../../../components/content-types/feature.type.ts'
 
 export default page(feature, {
   name: { 'en-US': 'Links that keep working', 'es-ES': 'Enlaces que siguen funcionando' },
-  order: 15,
+  order: 13,
   values: {
     category: ['delivery'],
+    role: ['editors'],
+    stage: ['reach'],
     'en-US': {
       title: 'Links that keep working',
       summary: 'Rename or move a page, and its old address still works.',

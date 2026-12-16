@@ -3,9 +3,11 @@ import { feature } from '../../../../components/content-types/feature.type.ts'
 
 export default page(feature, {
   name: { 'en-US': 'From staging to live', 'es-ES': 'De pruebas a producción' },
-  order: 9,
+  order: 19,
   values: {
     category: ['delivery'],
+    role: ['developers'],
+    stage: ['run'],
     image: '/cli-changes.jpg',
     'en-US': {
       title: 'From staging to live',

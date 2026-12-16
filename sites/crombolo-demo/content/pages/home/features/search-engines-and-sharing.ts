@@ -3,9 +3,11 @@ import { feature } from '../../../../components/content-types/feature.type.ts'
 
 export default page(feature, {
   name: { 'en-US': 'Search engines and sharing', 'es-ES': 'Buscadores y redes sociales' },
-  order: 16,
+  order: 12,
   values: {
     category: ['delivery'],
+    role: ['editors'],
+    stage: ['reach'],
     'en-US': {
       title: 'Search engines and sharing',
       summary: 'Pages look right in search results and when shared.',

@@ -3,9 +3,11 @@ import { feature } from '../../../../components/content-types/feature.type.ts'
 
 export default page(feature, {
   name: { 'en-US': 'Media with crops', 'es-ES': 'Medios con recortes' },
-  order: 5,
+  order: 2,
   values: {
     category: ['editing'],
+    role: ['editors'],
+    stage: ['write'],
     image: '/media-library.jpg',
     'en-US': {
       title: 'Media with crops',

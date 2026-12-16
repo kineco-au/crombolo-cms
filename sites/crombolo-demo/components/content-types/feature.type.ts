@@ -7,6 +7,8 @@ import {
   textstring,
 } from '@crombolo/crombolo/schema'
 import { featureCategory } from '../data-types/featureCategory.type.ts'
+import { featureRole } from '../data-types/featureRole.type.ts'
+import { featureStage } from '../data-types/featureStage.type.ts'
 
 export const feature = pageType({
   name: 'Feature',
@@ -34,6 +36,19 @@ export const feature = pageType({
           variesByCulture: true,
         },
         category: { type: featureCategory, name: 'Category', mandatory: true },
+        role: {
+          type: featureRole,
+          name: 'Role',
+          description: 'Who the feature is for',
+          mandatory: true,
+        },
+        stage: {
+          type: featureStage,
+          name: 'Stage',
+          description:
+            "Where it comes in that role's path: editors write, together, publish, reach; developers build, run",
+          mandatory: true,
+        },
         image: { type: imageMediaPicker, name: 'Image' },
         body: { type: richtext, name: 'Body', variesByCulture: true },
       },

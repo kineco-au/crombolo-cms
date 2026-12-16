@@ -3,9 +3,11 @@ import { feature } from '../../../../components/content-types/feature.type.ts'
 
 export default page(feature, {
   name: { 'en-US': 'Comments', 'es-ES': 'Comentarios' },
-  order: 10,
+  order: 5,
   values: {
     category: ['editing'],
+    role: ['editors'],
+    stage: ['together'],
     'en-US': {
       title: 'Comments',
       summary: 'Talk about a page beside the page itself.',

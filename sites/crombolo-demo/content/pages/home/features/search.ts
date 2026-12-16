@@ -3,9 +3,11 @@ import { feature } from '../../../../components/content-types/feature.type.ts'
 
 export default page(feature, {
   name: { 'en-US': 'Search', 'es-ES': 'Búsqueda' },
-  order: 8,
+  order: 18,
   values: {
     category: ['delivery'],
+    role: ['developers'],
+    stage: ['build'],
     image: '/site-search.jpg',
     'en-US': {
       title: 'Search',

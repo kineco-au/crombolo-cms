@@ -3,9 +3,11 @@ import { feature } from '../../../../components/content-types/feature.type.ts'
 
 export default page(feature, {
   name: { 'en-US': 'Workspaces', 'es-ES': 'Espacios de trabajo' },
-  order: 0,
+  order: 4,
   values: {
     category: ['editing'],
+    role: ['editors'],
+    stage: ['together'],
     image: '/workspace-menu.jpg',
     'en-US': {
       title: 'Workspaces',

@@ -3,9 +3,11 @@ import { feature } from '../../../../components/content-types/feature.type.ts'
 
 export default page(feature, {
   name: { 'en-US': 'Private pages', 'es-ES': 'Páginas privadas' },
-  order: 13,
+  order: 17,
   values: {
     category: ['structure'],
+    role: ['developers'],
+    stage: ['build'],
     'en-US': {
       title: 'Private pages',
       summary: 'Keep some pages for members only.',

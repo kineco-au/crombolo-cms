@@ -3,9 +3,11 @@ import { feature } from '../../../../components/content-types/feature.type.ts'
 
 export default page(feature, {
   name: { 'en-US': 'History', 'es-ES': 'Historial' },
-  order: 2,
+  order: 8,
   values: {
     category: ['editing'],
+    role: ['editors'],
+    stage: ['publish'],
     image: '/page-history.jpg',
     'en-US': {
       title: 'History',

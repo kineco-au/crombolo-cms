@@ -3,9 +3,11 @@ import { feature } from '../../../../components/content-types/feature.type.ts'
 
 export default page(feature, {
   name: { 'en-US': 'Extensions', 'es-ES': 'Extensiones' },
-  order: 14,
+  order: 16,
   values: {
     category: ['structure'],
+    role: ['developers'],
+    stage: ['build'],
     'en-US': {
       title: 'Extensions',
       summary: 'Add what your site needs, from the Marketplace.',

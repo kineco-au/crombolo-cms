@@ -3,9 +3,11 @@ import { feature } from '../../../../components/content-types/feature.type.ts'
 
 export default page(feature, {
   name: { 'en-US': 'The Inbox', 'es-ES': 'La bandeja de entrada' },
-  order: 11,
+  order: 6,
   values: {
     category: ['editing'],
+    role: ['editors'],
+    stage: ['together'],
     'en-US': {
       title: 'The Inbox',
       summary: 'Everything waiting on you, in one place.',
