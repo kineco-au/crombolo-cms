@@ -32,7 +32,8 @@ has the menus, both journeys, ten pages and the copy.
   list.
 - **The home page names two licences:** Apache 2.0 at the top and MIT further down, and MIT in both
   places in Spanish. `LICENSE` is Apache 2.0.
-- **It waits for 578,** whose branch adds the `/shopify` page and its menu link.
+- **It is built on 578's branch,** which adds the `/shopify` page and its menu link, and merges back
+  into it.
 
 ## Decisions
 
@@ -48,6 +49,11 @@ Taken 2026-12-16, the first five from the board:
 6. **A path is kept on the feature pages.** Each Feature has a role and a stage, and its place in
    the stage is its place in the page tree. Chosen over keeping the paths in the main menu, as items
    nested below each role.
+
+7. **Started before 578 is done,** from its branch, and merged into that branch when complete.
+8. **The copy is approved in one go,** English beside Spanish, before any content file is edited.
+9. **The menus are checked once in a browser,** on a throwaway copy: by keyboard, with scripts off
+   and at phone width. Nothing is added to the browser suite.
 
 ### The paths
 
