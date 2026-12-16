@@ -36,7 +36,13 @@ import {
   SYSTEM_CONTENT_TYPES,
   systemContentTypeAggregate,
 } from '@crombolo/data'
-import type { BundleNode, ContentSet } from './model.ts'
+import {
+  BUNDLE_FOLDERS,
+  type BundleFolderKind,
+  type BundleNode,
+  type ContentSet,
+  isBundleFolder,
+} from './model.ts'
 import { referenceCandidates } from './references.ts'
 
 /** What a person can decide about a node the destination already has. */
@@ -196,7 +202,11 @@ export function choicesFor(finding: {
 export const underOf = (
   options: Pick<CheckOptions, 'under' | 'pagesUnder'>,
   kind: string,
-): NodeRow | undefined => options.under ?? (kind === 'document' ? options.pagesUnder : undefined)
+): NodeRow | undefined =>
+  // A blueprint is in a tree of its own, which neither of these is in (story 616).
+  kind.startsWith('blueprint')
+    ? undefined
+    : (options.under ?? (kind === 'document' ? options.pagesUnder : undefined))
 
 export interface CheckOptions {
   /**
@@ -343,7 +353,7 @@ export async function checkBundle(
     if (found) return found
     const repo = new DocumentRepository(db, {
       nodeState,
-      kind: kind === 'element-folder' ? 'element' : kind,
+      kind: isBundleFolder(kind) ? BUNDLE_FOLDERS[kind].holds : kind,
     })
     byKind.set(kind, repo)
     return repo
@@ -574,10 +584,12 @@ export async function checkBundle(
   }
   const checkFolder = async (
     node: BundleNode,
+    kind: BundleFolderKind,
     name: string,
     existing: NodeRow | undefined,
     resolution: Resolution | undefined,
   ): Promise<NodePlan> => {
+    const { objectType, name: called } = BUNDLE_FOLDERS[kind]
     const planned = (action: NodePlan['action']): NodePlan => ({
       key: node.key,
       name,
@@ -599,22 +611,23 @@ export async function checkBundle(
         link: null,
       })
     if (resolution === 'skip') return planned('skip')
-    if (existing && existing.objectType !== ObjectTypes.ElementContainer) {
+    if (existing && existing.objectType !== objectType) {
       finding('blocking', 'folder-key-taken', `the key of the folder "${name}" is in use here`)
       return planned('skip')
     }
     const parent = node.parent ? carriedNodes.get(node.parent) : undefined
-    if (parent && parent.kind !== 'element-folder') {
+    if (parent && parent.kind !== kind) {
       finding('blocking', 'folder-parent-invalid', `"${name}" sits under something not a folder`)
       return planned('skip')
     }
     if (existing && !existing.trashed) return planned('unchanged')
     const atTop = !parent
-    if (atTop && options.under && options.under.objectType !== ObjectTypes.ElementContainer) {
+    const under = underOf(options, kind)
+    if (atTop && under && under.objectType !== objectType) {
       finding(
         'blocking',
         'folder-under-invalid',
-        `the folder "${name}" can only be placed under another Library folder`,
+        `the folder "${name}" can only be placed under another ${called}`,
       )
       return planned('skip')
     }
@@ -623,12 +636,12 @@ export async function checkBundle(
       return planned('create')
     }
     const parentHere = atTop
-      ? (options.under ?? (node.parent ? await nodes.byKey(node.parent) : undefined))
+      ? (under ?? (node.parent ? await nodes.byKey(node.parent) : undefined))
       : await nodes.byKey(parent.key)
     const namesakes =
       atTop && !parentHere && node.parent
         ? []
-        : await nodes.childrenNamed(parentHere?.id ?? -1, [ObjectTypes.ElementContainer], name)
+        : await nodes.childrenNamed(parentHere?.id ?? -1, [objectType], name)
     if (namesakes.length > 0)
       finding(
         'auto',
@@ -648,8 +661,8 @@ export async function checkBundle(
     const answers = resolutions[node.key]
     const resolution = answers?.[WHOLE_NODE] ?? options.resolveAll
     const existing = await nodes.byKey(node.key)
-    if (node.kind === 'element-folder') {
-      plan.push(await checkFolder(node, name, existing, resolution))
+    if (isBundleFolder(node.kind)) {
+      plan.push(await checkFolder(node, node.kind, name, existing, resolution))
       continue
     }
     const editors = await editorsFor(node.contentType.alias)
@@ -768,7 +781,7 @@ export async function checkBundle(
     }
 
     if (!existing) {
-      // A sibling of the same name is a URL clash, which is a person's call.
+      // A sibling of the same name is a URL clash, which is a person's call. A blueprint has no URL.
       const parentKey = underOf(options, node.kind)?.key ?? node.parent
       const siblings =
         siblingNames.get(parentKey ?? '') ??
@@ -782,7 +795,7 @@ export async function checkBundle(
           ).map((r) => r.text ?? ''),
         )
       siblingNames.set(parentKey ?? '', siblings)
-      if (siblings.has(name))
+      if (node.kind !== 'blueprint' && siblings.has(name))
         findings.push({
           kind: 'person',
           code: 'name-collision',
@@ -1052,7 +1065,7 @@ export async function checkBundle(
   for (const entry of plan) {
     if (entry.action !== 'create' && entry.action !== 'update') continue
     const node = set.nodes.find((n) => n.key === entry.key)
-    if (!node || node.kind === 'element-folder') continue
+    if (!node || isBundleFolder(node.kind)) continue
     const type = await typeFor(node.contentType)
     if (!type) continue
     const keep = new Set(entry.keepLocal ?? [])

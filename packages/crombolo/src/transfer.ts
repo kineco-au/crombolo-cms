@@ -43,6 +43,7 @@ export {
 } from '@crombolo/schema'
 export { componentAliasesIn, writeUdtAll } from '@crombolo/server'
 export {
+  BLUEPRINT_FOLDER_TYPE,
   BUNDLE_FORMAT_VERSION,
   type BundleBlob,
   type BundleGranular,

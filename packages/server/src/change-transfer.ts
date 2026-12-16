@@ -41,6 +41,7 @@ import {
   type SharedReads,
   SIBLINGS_PREFIX,
   SiteFileRepository,
+  type StagedChange,
   TransferRunRepository,
   type Workspace,
   WorkspaceFileRepository,
@@ -49,16 +50,19 @@ import {
 } from '@crombolo/data'
 import { parseDefinition, typeKeyFor } from '@crombolo/schema'
 import {
+  BUNDLE_FOLDERS,
   type BundleNode,
   type ChangeBundle,
   type ChangeBundleFile,
   type ChangeBundlePage,
   type ChangeExtension,
+  type ChangeFolder,
   type ChangeOrder,
   type ChangePageState,
   type ChangeValue,
   type CoveredPages,
   earlierAddressesOf,
+  isBundleFolder,
   loadBundle,
   type PageSchedule,
 } from '@crombolo/transfer'
@@ -112,6 +116,10 @@ const PAGE_OBJECT_TYPES: Record<PageKind, string> = {
   element: ObjectTypes.Element,
   blueprint: ObjectTypes.DocumentBlueprint,
 }
+const FOLDER_TYPES = {
+  element: ObjectTypes.ElementContainer,
+  blueprint: ObjectTypes.DocumentBlueprintContainer,
+} as const
 /** What a change keeps of its pages among its items, beside the files it wrote. */
 const OF_PAGES = [
   LEFT_OUT_PREFIX,
@@ -123,6 +131,12 @@ const OF_PAGES = [
   ORDER_PREFIX,
 ]
 const isPageKind = (kind: string): kind is PageKind => (PAGE_KINDS as string[]).includes(kind)
+
+type Filed = NonNullable<StagedChange['filed']>[number]
+interface Filing {
+  lacks(page: ChangeBundlePage): Promise<boolean>
+  file(page: ChangeBundlePage, from: string | null): void
+}
 
 /** A page, media item, Library item or blueprint as a site bundle carries it (story 399). */
 export interface SitePage {
@@ -597,6 +611,37 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     return out
   }
 
+  /** Story 616: the folders above what a change makes or changes, outermost first. */
+  async function foldersAbove(pages: readonly ChangeBundlePage[]): Promise<ChangeFolder[]> {
+    const out = new Map<string, ChangeFolder>()
+    const { nodes } = repo('document')
+    for (const kind of ['element', 'blueprint'] as const) {
+      const parents = new Set(
+        pages.flatMap((p) =>
+          p.kind === kind && p.action !== 'delete' && p.parentKey
+            ? [normaliseUuid(p.parentKey)]
+            : [],
+        ),
+      )
+      for (const key of parents) {
+        if (out.has(key)) continue
+        const parent = await nodes.byKey(key)
+        if (!parent) continue
+        const chain = [...(await nodes.ancestors(key)), parent]
+        for (const [n, node] of chain.entries()) {
+          if (node.objectType !== FOLDER_TYPES[kind]) continue
+          out.set(normaliseUuid(node.key), {
+            key: normaliseUuid(node.key),
+            kind,
+            name: node.text ?? '',
+            parentKey: n > 0 ? normaliseUuid((chain[n - 1] as NodeRow).key) : null,
+          })
+        }
+      }
+    }
+    return [...out.values()]
+  }
+
   function bundleOf(input: {
     key: string
     name: string | null
@@ -613,6 +658,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     extensions?: ChangeExtension[]
     leftOut?: readonly string[]
     openPages?: ReadonlyArray<{ key: string; name: string }>
+    folders?: ChangeFolder[]
   }): ChangeBundle {
     const added = new Set<string>()
     for (const page of input.pages) {
@@ -634,6 +680,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       ...(input.extensions ? { extensions: input.extensions } : {}),
       ...(input.leftOut && input.leftOut.length > 0 ? { leftOut: [...input.leftOut] } : {}),
       ...(input.openPages && input.openPages.length > 0 ? { openPages: [...input.openPages] } : {}),
+      ...(input.folders && input.folders.length > 0 ? { folders: input.folders } : {}),
       files: input.files,
       pages: input.pages,
       media: [...added].sort(),
@@ -842,6 +889,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       extensions: await namedFor({ pages, files }, change.startedAt),
       leftOut,
       openPages: await openPagesOf(db, change),
+      folders: await foldersAbove(pages),
     })
     return { change: bundle, media: await mediaBytes(bundle.media) }
   }
@@ -924,6 +972,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       pages,
       extensions: await namedFor({ pages, files }),
       openPages: (workspace.stagedChanges ?? []).flatMap((c) => c.openPages ?? []),
+      folders: await foldersAbove(pages),
     })
     return { change: bundle, media: await mediaBytes(bundle.media) }
   }
@@ -980,6 +1029,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       files: [],
       pages,
       extensions: await namedFor({ pages, files: [] }),
+      folders: await foldersAbove(pages),
     })
     return { change: bundle, media: await mediaBytes(bundle.media) }
   }
@@ -1149,9 +1199,12 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     const sharedText = async (path: string) => (await options.schema()?.textNow?.(path)) ?? null
     /** Story 439: each change's bases, for the fields it brought that this site changed since. */
     const basesOf = new Map<string, Record<string, Record<string, unknown>>>()
+    const filedOf = new Map<string, Filed[]>()
     for (const { change, media } of todo) {
       const bases: Record<string, Record<string, unknown>> = {}
       basesOf.set(change.key, bases)
+      const filing = filingOf(change)
+      filedOf.set(change.key, filing.filed)
       const held = (pageKey: string, field: string, base: unknown) => {
         const key = normaliseUuid(pageKey)
         bases[key] = { ...bases[key], [field]: base ?? null }
@@ -1267,6 +1320,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
             held,
             () => excused({ page: page.key }),
             (id) => accept.push(id),
+            filing,
           )
         } catch (error) {
           failed = true
@@ -1316,6 +1370,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
           ...(change.covered ? { covered: change.covered } : {}),
           ...(schedules.length > 0 ? { schedules } : {}),
           ...(Object.keys(bases).length > 0 ? { bases } : {}),
+          ...(filedOf.get(change.key)?.length ? { filed: filedOf.get(change.key) } : {}),
           ...(change.openPages && change.openPages.length > 0
             ? { openPages: change.openPages }
             : {}),
@@ -1633,6 +1688,40 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     }
   }
 
+  /** Story 616: what a change puts in folders Shared lacks, kept for the merge to make them. */
+  function filingOf(change: ChangeBundle) {
+    const carried = new Map((change.folders ?? []).map((f) => [normaliseUuid(f.key), f]))
+    const here = new Map<string, Promise<boolean>>()
+    const filed: Filed[] = []
+    const isHere = (key: string) => {
+      const asked = here.get(key) ?? repo('document').nodes.byKey(key).then(Boolean)
+      here.set(key, asked)
+      return asked
+    }
+    return {
+      filed,
+      async lacks(page: ChangeBundlePage): Promise<boolean> {
+        const key = page.parentKey ? normaliseUuid(page.parentKey) : undefined
+        return key !== undefined && carried.has(key) && !(await isHere(key))
+      },
+      /** `from` is where staging leaves it until the merge. */
+      file(page: ChangeBundlePage, from: string | null) {
+        const folders: Filed['folders'] = []
+        let at = page.parentKey ? carried.get(normaliseUuid(page.parentKey)) : undefined
+        while (at && !folders.some((f) => f.key === at?.key)) {
+          folders.unshift({ key: at.key, name: at.name })
+          at = at.parentKey ? carried.get(normaliseUuid(at.parentKey)) : undefined
+        }
+        filed.push({
+          key: normaliseUuid(page.key),
+          kind: page.kind as Filed['kind'],
+          from,
+          folders,
+        })
+      },
+    }
+  }
+
   async function stagePage(
     workspace: Workspace,
     page: ChangeBundlePage,
@@ -1646,6 +1735,8 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     excused: () => Promise<boolean> = async () => false,
     /** Story 593: a finding of the merge the change answers, accepted for it. */
     accept: (finding: string) => void = () => {},
+    /** Story 616: where its folder is not here, so the merge makes it and files the item. */
+    filing?: Filing,
   ) {
     const doing = <T>(at: StagingStep, run: () => Promise<T>): Promise<T> => {
       step.at = at
@@ -1687,7 +1778,8 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       // Changed by the change, and never made here: the change that made it is missing.
       // Story 411: one restored from the bin, deleted here for good, is made again.
       if (page.action === 'update' && page.before && !page.restored && moved(label)) return
-      const clash = await sameAddress(page, after.name, job)
+      const waits = await filing?.lacks(page)
+      const clash = waits ? undefined : await sameAddress(page, after.name, job)
       if (clash) {
         conflict(label, `${label} was made here too, as "${clash}", at the same address.`)
         return
@@ -1708,13 +1800,14 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         await made.make({
           key: page.key,
           contentTypeKey,
-          parentKey: page.parentKey,
+          parentKey: waits ? null : page.parentKey,
           values: after.values,
           variants: variantsOf(after),
         })
         if (after.published && !page.draft)
           await doing('publish', () => made.publish(page.key, null, { answer: false }))
       })
+      if (waits) filing?.file(page, null)
       await doing('place', () => placeAmong(here, page, job))
       // Story 460: who may see it, as the change made it.
       if (after.access)
@@ -1737,7 +1830,9 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         conflict(label, `${label} is in the recycle bin here, and so is the page it belongs under.`)
         return
       }
-      await doing('move', () => here.move(page.key, page.parentKey))
+      const waits = await filing?.lacks(page)
+      await doing('move', () => here.move(page.key, waits ? null : page.parentKey))
+      if (waits) filing?.file(page, null)
       await doing('place', () => placeAmong(here, page, job))
       if (page.restored) return
     }
@@ -1817,8 +1912,11 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       // Story 606: taken out of the bin there, a page made here still stands where it was made.
       const outOfBin = page.restored === true && own?.workspaceId === workspace.id
       if (now.parentKey === page.beforeParentKey || outOfBin || (await excused())) {
-        await doing('move', () => here.move(page.key, page.parentKey))
-        await doing('place', () => placeAmong(here, page, job))
+        if (await filing?.lacks(page)) filing?.file(page, now.parentKey)
+        else {
+          await doing('move', () => here.move(page.key, page.parentKey))
+          await doing('place', () => placeAmong(here, page, job))
+        }
       } else {
         moved(label)
         conflict(label, `${label} was moved here since.`)
@@ -2009,7 +2107,8 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         ),
       )) ?? []
     // Story 436: Shared's, as the siblings it is compared with are.
-    const parentId = parent && shared.sees(parent) ? parent.id : -1
+    const folder = parent?.objectType === (FOLDER_TYPES as Record<string, string>)[page.kind]
+    const parentId = parent && (folder || shared.sees(parent)) ? parent.id : -1
     const clash = siblings.find(
       (s) =>
         Number(s.parent_id) === Number(parentId) && normaliseUuid(String(s.unique_id)) !== page.key,
@@ -2457,9 +2556,15 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         else leftOut.push(path)
       } else leftOut.push(path)
     }
+    const folders = new Map<string, ChangeFolder>()
     for (const node of loaded.set.nodes) {
-      if (node.kind === 'element-folder') {
-        leftOut.push(`nodes/${node.key}.json`)
+      if (isBundleFolder(node.kind)) {
+        folders.set(normaliseUuid(node.key), {
+          key: normaliseUuid(node.key),
+          kind: BUNDLE_FOLDERS[node.kind].holds,
+          name: node.variants[0]?.name ?? '',
+          parentKey: node.parent ? normaliseUuid(node.parent) : null,
+        })
         continue
       }
       // Story 604: what a page's or a media item's file says that no change carries.
@@ -2600,7 +2705,24 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         lastChange: null,
       })
     }
+    // Story 616: the folders above what it brings. One nothing brought is in stays behind.
+    const needed = new Set<string>()
+    for (const page of pages) {
+      if (page.action === 'delete') continue
+      for (
+        let at = page.parentKey ? folders.get(page.parentKey) : undefined;
+        at && !needed.has(at.key);
+        at = at.parentKey ? folders.get(at.parentKey) : undefined
+      )
+        needed.add(at.key)
+    }
+    const hereNow = new Set(
+      (await repo('document').nodes.byKeys([...folders.keys()])).map((n) => normaliseUuid(n.key)),
+    )
+    for (const key of folders.keys())
+      if (!needed.has(key) && !hereNow.has(key)) leftOut.push(`nodes/${key}.json`)
     const change = bundleOf({
+      folders: [...folders.values()].filter((f) => needed.has(f.key)),
       key: crypto.randomUUID(),
       name: input.into,
       kind: 'site',

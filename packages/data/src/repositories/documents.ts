@@ -797,6 +797,11 @@ export class DocumentRepository {
 
   // ---------------------------------------------------------------- workspaces (story 375)
 
+  /** Whether an item may be beneath it: one seen here, or a folder, which is always Shared's. */
+  #mayHold(node: NodeRow): boolean {
+    return this.sees(node) || node.objectType === KINDS[this.kind].container
+  }
+
   /** Whether a node is one this repository may see: Shared's, or its workspace's own. */
   sees(node: NodeRow): boolean {
     if (node.objectType === this.objectType) return true
@@ -2748,7 +2753,7 @@ export class DocumentRepository {
         const workspace = this.#workspace
         if (workspace !== undefined && !KINDS[this.kind].workspaceObjectType)
           throw new WorkspaceRefusedError('This is made in Shared only.')
-        if (parent && workspace !== undefined && !repo.sees(parent))
+        if (parent && workspace !== undefined && !repo.#mayHold(parent))
           throw new InvalidParentError('The parent could not be found.')
         const parentId = parent?.id ?? SystemNodes.Root
         const name = input.variants[0]?.name ?? ''
@@ -4179,7 +4184,7 @@ export class DocumentRepository {
         if (!node || !repo.sees(node)) return 'notFound'
         if (this.#workspace !== undefined) {
           const target = targetKey ? await repo.nodes.byKey(targetKey) : undefined
-          if (targetKey && (!target || !repo.sees(target))) return 'notFound'
+          if (targetKey && (!target || !repo.#mayHold(target))) return 'notFound'
           if (target && (target.id === node.id || target.path.startsWith(`${node.path},`)))
             return 'invalid'
           // A page made here moves; a Shared page's move waits for the merge.

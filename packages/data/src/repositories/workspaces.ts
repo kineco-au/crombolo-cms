@@ -50,6 +50,16 @@ export interface StagedChange {
   bases?: Record<string, Record<string, unknown>>
   /** Story 604: pages only members see where it was made, whose rule it does not carry. */
   openPages?: Array<{ key: string; name: string }>
+  /**
+   * Story 616: what goes in a folder Shared lacked when it was staged, with the folders above
+   * it, outermost first. The merge makes them, and files what is still where staging left it.
+   */
+  filed?: Array<{
+    key: string
+    kind: 'element' | 'blueprint'
+    from: string | null
+    folders: Array<{ key: string; name: string }>
+  }>
   schedules?: Array<{
     key: string
     kind: string

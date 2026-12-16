@@ -86,6 +86,14 @@ export interface ChangeBundlePage {
   draft?: true
 }
 
+/** A folder of the Library or of blueprints (story 616): a name and a place. */
+export interface ChangeFolder {
+  key: string
+  kind: 'element' | 'blueprint'
+  name: string
+  parentKey: string | null
+}
+
 export interface ChangeBundleFile {
   path: string
   kind: string
@@ -139,6 +147,11 @@ export interface ChangeBundle {
    * import before 0.101.0 recorded none. Absent when there are none.
    */
   openPages?: Array<{ key: string; name: string }>
+  /**
+   * Story 616: the folders above what it makes or changes, outermost first, for a site that
+   * lacks them. Absent when there are none, and before 0.102.0.
+   */
+  folders?: ChangeFolder[]
   files: ChangeBundleFile[]
   pages: ChangeBundlePage[]
   /** Media files it carries, by their address. */

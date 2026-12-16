@@ -8,6 +8,7 @@
  * across environments — with the alias as the readable fallback.
  */
 
+import { ObjectTypes } from '@crombolo/core'
 import type { BundlePeople, PeopleBlock } from './people.ts'
 import type { PublicFile } from './public.ts'
 import type { SealParameters } from './seal.ts'
@@ -93,10 +94,42 @@ export type BundleSection = keyof typeof BUNDLE_SECTIONS
  * The kinds that travel. `member` is deliberately absent: members are personal
  * data, and a bundle is a file that gets copied around and committed.
  */
-export type BundleKind = 'document' | 'media' | 'element' | 'blueprint' | 'element-folder'
+export type BundleKind =
+  | 'document'
+  | 'media'
+  | 'element'
+  | 'blueprint'
+  | 'element-folder'
+  | 'blueprint-folder'
+
+export type BundleFolderKind = 'element-folder' | 'blueprint-folder'
 
 /** What a Library folder names as its type: it has none, only a name and a place. */
 export const ELEMENT_FOLDER_TYPE = { key: '', alias: 'elementFolder' } as const
+
+/** The same for a folder of blueprints (story 616). */
+export const BLUEPRINT_FOLDER_TYPE = { key: '', alias: 'blueprintFolder' } as const
+
+/** Each kind of folder that travels: what it is here, and what it holds. */
+export const BUNDLE_FOLDERS = {
+  'element-folder': {
+    holds: 'element',
+    objectType: ObjectTypes.ElementContainer,
+    itemType: ObjectTypes.Element,
+    contentType: ELEMENT_FOLDER_TYPE,
+    name: 'Library folder',
+  },
+  'blueprint-folder': {
+    holds: 'blueprint',
+    objectType: ObjectTypes.DocumentBlueprintContainer,
+    itemType: ObjectTypes.DocumentBlueprint,
+    contentType: BLUEPRINT_FOLDER_TYPE,
+    name: 'blueprint folder',
+  },
+} as const
+
+export const isBundleFolder = (kind: string | undefined): kind is BundleFolderKind =>
+  kind !== undefined && Object.hasOwn(BUNDLE_FOLDERS, kind)
 
 /** Which snapshot of a node's values the bundle carries. */
 export type BundleSnapshot = 'published' | 'drafts'

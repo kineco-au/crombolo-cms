@@ -499,6 +499,7 @@
   "@crombolo/crombolo/transfer": {
     "names": [
       "aliasFromName",
+      "BLUEPRINT_FOLDER_TYPE",
       "BUILT_IN_MEDIA_TYPES",
       "BUILTIN_DATA_TYPES",
       "builtInMediaTypeSchema",

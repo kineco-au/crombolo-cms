@@ -34,7 +34,7 @@
  * follow the bundle under the same rule.
  */
 import type { DocumentValue } from '@crombolo/core'
-import { normaliseUuid, ObjectTypes, SystemNodes } from '@crombolo/core'
+import { normaliseUuid, SystemNodes } from '@crombolo/core'
 import {
   ACCESS_PREFIX,
   type AppliedState,
@@ -73,7 +73,14 @@ import {
   type TransferCheck,
   underOf,
 } from './check.ts'
-import type { BundleKind, BundleNode, ContentSet } from './model.ts'
+import {
+  BUNDLE_FOLDERS,
+  type BundleFolderKind,
+  type BundleKind,
+  type BundleNode,
+  type ContentSet,
+  isBundleFolder,
+} from './model.ts'
 
 /** A page's earlier addresses, as what a change leaves out is named. */
 export const earlierAddressesOf = (node: BundleNode): string =>
@@ -112,6 +119,7 @@ const CONTENT_KIND: Record<BundleKind, ContentKind> = {
   element: 'element',
   blueprint: 'blueprint',
   'element-folder': 'element',
+  'blueprint-folder': 'blueprint',
 }
 
 export interface ImportOptions extends CheckOptions {
@@ -285,30 +293,32 @@ async function applyBundle(tx: Db, set: ContentSet, options: ImportOptions): Pro
     })
 
     const planByKey = new Map(check.plan.map((p) => [p.key, p]))
-    const ordered = inTreeOrder(set.nodes.filter((node) => node.kind !== 'element-folder')).filter(
+    const ordered = inTreeOrder(set.nodes.filter((node) => !isBundleFolder(node.kind))).filter(
       (node) => planByKey.get(node.key)?.action !== 'skip',
     )
 
-    // Library folders first, in the source's order within a parent, so an element
-    // lands in its folder. One that is here stays as it is (story 283).
-    const folders = new FolderRepository(tx, ObjectTypes.ElementContainer, ObjectTypes.Element)
+    // Folders first, in the source's order within a parent, so what a folder holds
+    // lands in it. One that is here stays as it is (stories 283, 616).
     const foldersHere = new Set<string>()
-    const madeFolders: string[] = []
+    const madeFolders: Array<{ key: string; kind: BundleFolderKind }> = []
     const folderPlans: NodePlan[] = []
     const carriedFolders = set.nodes
-      .filter((node) => node.kind === 'element-folder')
+      .filter((node) => isBundleFolder(node.kind))
       .sort((a, b) => a.sortOrder - b.sortOrder)
     for (const node of inTreeOrder(carriedFolders)) {
       const plan = planByKey.get(node.key)
       if (!plan || plan.action === 'skip') continue
+      if (!isBundleFolder(node.kind)) continue
+      const { objectType, itemType } = BUNDLE_FOLDERS[node.kind]
+      const folders = new FolderRepository(tx, objectType, itemType)
       foldersHere.add(node.key)
       folderPlans.push(plan)
       if (plan.action !== 'create') continue
       const parentKey =
         node.parent && foldersHere.has(node.parent)
           ? node.parent
-          : (options.under?.key ??
-            (node.parent && (await repoFor('element').nodes.byKey(node.parent))
+          : (underOf(options, node.kind)?.key ??
+            (node.parent && (await repoFor(node.kind).nodes.byKey(node.parent))
               ? node.parent
               : null))
       if (await folders.byKey(node.key)) await folders.restore(node.key, parentKey)
@@ -318,7 +328,7 @@ async function applyBundle(tx: Db, set: ContentSet, options: ImportOptions): Pro
           name: node.variants[0]?.name ?? '',
           parentKey,
         })
-      madeFolders.push(node.key)
+      madeFolders.push({ key: node.key, kind: node.kind })
     }
 
     // What each node was before this run, read before anything is written:
@@ -638,11 +648,11 @@ async function applyBundle(tx: Db, set: ContentSet, options: ImportOptions): Pro
         eventId: markers?.head ?? null,
       })
     }
-    for (const key of madeFolders)
+    for (const { key, kind } of madeFolders)
       await runs.record({
         runId,
         nodeKey: key,
-        kind: 'element-folder',
+        kind,
         action: 'create',
         beforeEventId: null,
         beforePublishedEventId: null,

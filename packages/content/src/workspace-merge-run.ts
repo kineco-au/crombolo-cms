@@ -16,6 +16,7 @@ import {
   type Db,
   DocumentRepository,
   type DocumentRepositoryOptions,
+  FolderRepository,
   Locks,
   type PageAccess,
   PagesInHand,
@@ -23,6 +24,7 @@ import {
   ReadAhead,
   type ScheduleEntryAt,
   type ServedLanguage,
+  type StagedChange,
   SystemNodes,
   siblingsPath,
   TransferRunRepository,
@@ -735,6 +737,8 @@ export async function runWorkspaceMerge(
               Boolean(workspace.stagedChanges?.length) &&
               (options.accepted ?? []).includes(MISPLACED_PAGES),
           })
+          for (const change of workspace.stagedChanges ?? [])
+            if (applying.has(change.key)) await fileInFolders(shared, tx, change.filed ?? [])
           // Story 544: settings name media the workspace made, so they follow its pages.
           await afterPages?.()
           // Story 425: each page it made or moved, with its parent's children in order now.
@@ -877,6 +881,39 @@ export async function runWorkspaceMerge(
   for (const w of written) await w.after()
   if (outcome?.ok) for (const event of events) options.events.afterCommit?.(event, options.actor)
   return outcome as WorkspaceMergeOutcome
+}
+
+const FOLDERS = {
+  element: [ObjectTypes.ElementContainer, ObjectTypes.Element],
+  blueprint: [ObjectTypes.DocumentBlueprintContainer, ObjectTypes.DocumentBlueprint],
+} as const
+
+/**
+ * Story 616: makes the folders Shared lacks for what a staged change put in them, and files
+ * each item there, unless somebody has placed it elsewhere since.
+ */
+async function fileInFolders(
+  shared: DocumentRepository,
+  tx: Db,
+  filed: NonNullable<StagedChange['filed']>,
+): Promise<void> {
+  for (const item of filed) {
+    const repo = shared.ofKind(item.kind)
+    const node = await repo.nodes.byKey(item.key)
+    if (!node || node.trashed || node.workspaceId !== null) continue
+    const parent = node.parentId > 0 ? await repo.nodes.byId(node.parentId) : undefined
+    if ((parent?.key ?? null) !== item.from) continue
+    const [container, holds] = FOLDERS[item.kind]
+    const folders = new FolderRepository(tx, container, holds)
+    let into: string | null = null
+    for (const folder of item.folders) {
+      const here = await repo.nodes.byKey(folder.key)
+      if (here && (here.objectType !== container || here.trashed)) break
+      if (!here) await folders.create({ key: folder.key, name: folder.name, parentKey: into })
+      into = folder.key
+    }
+    if (into !== null) await repo.move(item.key, into)
+  }
 }
 
 /** Story 460: the rule a page's plan takes, when it takes one: `null` removes Shared's. */

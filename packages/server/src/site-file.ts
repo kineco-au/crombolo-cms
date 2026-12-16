@@ -99,6 +99,7 @@ const SITE_TREES = [
   ObjectTypes.Element,
   ObjectTypes.ElementContainer,
   ObjectTypes.DocumentBlueprint,
+  ObjectTypes.DocumentBlueprintContainer,
 ]
 
 async function topLevelNodes(db: Db): Promise<NodeRow[]> {

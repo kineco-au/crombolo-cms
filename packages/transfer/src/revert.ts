@@ -14,7 +14,7 @@
  * edited a page after the import, and discarding that without asking would be
  * the worst thing this command could do.
  */
-import { normaliseUuid, ObjectTypes, SystemNodes } from '@crombolo/core'
+import { normaliseUuid, SystemNodes } from '@crombolo/core'
 import {
   ACCESS_PREFIX,
   appendCacheInstruction,
@@ -36,6 +36,7 @@ import {
   type TransferRun,
   TransferRunRepository,
 } from '@crombolo/data'
+import { BUNDLE_FOLDERS, type BundleFolderKind, isBundleFolder } from './model.ts'
 import { isPersonKind, removePerson } from './people-apply.ts'
 
 /** What to do about a node whose state has moved on since the import. */
@@ -104,8 +105,6 @@ export interface RevertResult {
   /** Members, users and groups the run had created, now removed. */
   removed: string[]
 }
-
-const FOLDER_KIND = 'element-folder'
 
 const link = (backOfficePath: string | undefined, key: string): string | null =>
   backOfficePath ? `${backOfficePath}/section/content/workspace/document/edit/${key}` : null
@@ -217,9 +216,10 @@ export async function checkRevert(
       continue
     }
 
-    // A Library folder has no versions and nothing of its own to lose. It goes
+    // A folder has no versions and nothing of its own to lose. It goes
     // when it is empty and stays when anything else has come to sit in it.
-    if (change.kind === FOLDER_KIND) {
+    if (isBundleFolder(change.kind)) {
+      const { objectType, itemType } = BUNDLE_FOLDERS[change.kind]
       if (change.action === 'recycle') {
         plan.push({ key: change.nodeKey, name, action: 'unrecycle', resolution })
         continue
@@ -228,9 +228,9 @@ export async function checkRevert(
         plan.push({ key: change.nodeKey, name, action: 'gone', resolution })
         continue
       }
-      const others = (
-        await docs.nodes.descendants(node, [ObjectTypes.Element, ObjectTypes.ElementContainer])
-      ).filter((d) => !ownKeys.has(d.key))
+      const others = (await docs.nodes.descendants(node, [itemType, objectType])).filter(
+        (d) => !ownKeys.has(d.key),
+      )
       if (others.length > 0)
         findings.push({
           kind: 'auto',
@@ -322,12 +322,11 @@ function repoFor(
   inTreeLock = false,
 ): DocumentRepository {
   return new DocumentRepository(db, {
-    kind:
-      kind === FOLDER_KIND
-        ? 'element'
-        : kind === 'media' || kind === 'element' || kind === 'blueprint'
-          ? kind
-          : 'document',
+    kind: isBundleFolder(kind)
+      ? BUNDLE_FOLDERS[kind].holds
+      : kind === 'media' || kind === 'element' || kind === 'blueprint'
+        ? kind
+        : 'document',
     nodeState,
     inTreeLock,
   })
@@ -438,9 +437,12 @@ export async function revertRun(
       const affected = changes.filter(
         (c) => c.action !== 'skip' && !skipped.has(c.nodeKey) && !isPersonKind(c.kind),
       )
-      const todo = affected.filter((c) => c.kind !== FOLDER_KIND)
-      const folderChanges = affected.filter((c) => c.kind === FOLDER_KIND)
-      const folders = new FolderRepository(tx, ObjectTypes.ElementContainer, ObjectTypes.Element)
+      const todo = affected.filter((c) => !isBundleFolder(c.kind))
+      const folderChanges = affected.flatMap((c) =>
+        isBundleFolder(c.kind) ? [{ ...c, kind: c.kind }] : [],
+      )
+      const foldersOf = (kind: BundleFolderKind) =>
+        new FolderRepository(tx, BUNDLE_FOLDERS[kind].objectType, BUNDLE_FOLDERS[kind].itemType)
       const applied = new ContentAppliedRepository(tx)
       // Members before the groups they belong to.
       const removed: string[] = []
@@ -458,7 +460,7 @@ export async function revertRun(
         if (node) byKey.set(change.nodeKey, node)
       }
       /** Shallowest first: publishing needs parents live before children. */
-      const inTreeOrder = (list: readonly TransferChange[]) =>
+      const inTreeOrder = <C extends TransferChange>(list: readonly C[]) =>
         [...list].sort(
           (a, b) => (byKey.get(a.nodeKey)?.level ?? 0) - (byKey.get(b.nodeKey)?.level ?? 0),
         )
@@ -478,16 +480,16 @@ export async function revertRun(
       // has somewhere to return to. It recorded them deepest first, so this is
       // parents first, and it kept where each one was.
       const folderPlaces = await applied.byKeys(folderChanges.map((c) => c.nodeKey))
-      const backFolders: string[] = []
+      const backFolders: Array<{ key: string; kind: BundleFolderKind }> = []
       for (const change of [...folderChanges].reverse()) {
         if (change.action !== 'recycle') continue
         const parent = folderPlaces.get(change.nodeKey)?.parent ?? null
-        await folders.restore(
+        await foldersOf(change.kind).restore(
           change.nodeKey,
-          parent && (await repo(FOLDER_KIND).nodes.byKey(parent)) ? parent : null,
+          parent && (await repo(change.kind).nodes.byKey(parent)) ? parent : null,
         )
         restored.push(change.nodeKey)
-        backFolders.push(change.nodeKey)
+        backFolders.push({ key: change.nodeKey, kind: change.kind })
       }
 
       // What the previous run recycled comes back out of the bin first, so the
@@ -564,19 +566,23 @@ export async function revertRun(
         if (change.action !== 'create' && change.action !== 'unrecycle') continue
         const node = await repo(change.kind).nodes.byKey(change.nodeKey)
         if (!node || node.trashed) continue
-        await repo(change.kind).moveToRecycleBin(change.nodeKey)
+        // A blueprint has no bin: it goes for good (story 616).
+        if (change.kind === 'blueprint') await repo(change.kind).delete(change.nodeKey)
+        else await repo(change.kind).moveToRecycleBin(change.nodeKey)
         recycled.push(change.nodeKey)
       }
 
       // Folders last and deepest first, once what the run put in them has gone, and
       // only if nothing else is left in them.
-      const goneFolders: Array<{ key: string; parent: string | null }> = []
+      const goneFolders: Array<{ key: string; kind: BundleFolderKind; parent: string | null }> = []
       for (const change of inTreeOrder(folderChanges).reverse()) {
+        const folders = foldersOf(change.kind)
         if (change.action === 'recycle' || (await folders.holdsAnything(change.nodeKey))) continue
         const parent = (await folders.byKey(change.nodeKey))?.parentKey ?? null
-        await folders.toRecycleBin(change.nodeKey, SystemNodes.ElementRecycleBin)
+        if (change.kind === 'blueprint-folder') await folders.delete(change.nodeKey)
+        else await folders.toRecycleBin(change.nodeKey, SystemNodes.ElementRecycleBin)
         recycled.push(change.nodeKey)
-        goneFolders.push({ key: change.nodeKey, parent })
+        goneFolders.push({ key: change.nodeKey, kind: change.kind, parent })
       }
 
       for (const change of todo) {
@@ -595,14 +601,14 @@ export async function revertRun(
           eventId: markers?.head ?? null,
         })
       }
-      for (const [nodeKey, action] of [
-        ...goneFolders.map(({ key }) => [key, 'recycle'] as const),
-        ...backFolders.map((key) => [key, 'update'] as const),
+      for (const [nodeKey, kind, action] of [
+        ...goneFolders.map(({ key, kind }) => [key, kind, 'recycle'] as const),
+        ...backFolders.map(({ key, kind }) => [key, kind, 'update'] as const),
       ])
         await runs.record({
           runId: newRunId,
           nodeKey,
-          kind: FOLDER_KIND,
+          kind,
           action,
           beforeEventId: null,
           beforePublishedEventId: null,

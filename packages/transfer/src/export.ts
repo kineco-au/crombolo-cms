@@ -18,6 +18,7 @@ import {
   currentSchemaState,
   type Db,
   DocumentRepository,
+  inChunks,
   type MediaAccessEntry,
   MediaAccessRepository,
   type NodeRow,
@@ -26,16 +27,18 @@ import {
 } from '@crombolo/data'
 import { blobKeysNamed } from './blob-keys.ts'
 import {
+  BUNDLE_FOLDERS,
   BUNDLE_FORMAT_VERSION,
   type BundleBlob,
   type BundleDependency,
+  type BundleFolderKind,
   type BundleKind,
   type BundleMediaAccess,
   type BundleNode,
   type BundleSnapshot,
   type BundleValue,
   type ContentSet,
-  ELEMENT_FOLDER_TYPE,
+  isBundleFolder,
 } from './model.ts'
 import { referenceCandidates } from './references.ts'
 
@@ -46,6 +49,10 @@ const KINDS: Record<BundleKind, { objectType: string; contentKind: ContentKind }
   element: { objectType: ObjectTypes.Element, contentKind: 'element' },
   blueprint: { objectType: ObjectTypes.DocumentBlueprint, contentKind: 'blueprint' },
   'element-folder': { objectType: ObjectTypes.ElementContainer, contentKind: 'element' },
+  'blueprint-folder': {
+    objectType: ObjectTypes.DocumentBlueprintContainer,
+    contentKind: 'blueprint',
+  },
 }
 
 /** Editors that hold a file rather than a reference to one. */
@@ -142,17 +149,44 @@ function toBundleNode(
   }
 }
 
-/** A Library folder: a name and a place, with no type, values or versions. */
-function toFolderNode(node: NodeRow, parent: string | null): BundleNode {
+/** A folder: a name and a place, with no type, values or versions. */
+function toFolderNode(node: NodeRow, kind: BundleFolderKind, parent: string | null): BundleNode {
   return {
     key: node.key,
-    kind: 'element-folder',
-    contentType: { ...ELEMENT_FOLDER_TYPE },
+    kind,
+    contentType: { ...BUNDLE_FOLDERS[kind].contentType },
     parent,
     sortOrder: node.sortOrder,
     variants: [{ culture: null, segment: null, name: node.text ?? '', published: false }],
     values: [],
   }
+}
+
+/** The blueprints that start a page of a type among these pages. */
+async function blueprintsOf(
+  db: Db,
+  chosen: ReadonlyArray<{ node: NodeRow; kind: BundleKind }>,
+): Promise<NodeRow[]> {
+  const pages = chosen.filter((c) => c.kind === 'document').map((c) => c.node.id)
+  const types = new Set<number>()
+  for (const ids of inChunks(pages))
+    for (const row of await db.q
+      .selectFrom('content')
+      .select('content_type_id')
+      .distinct()
+      .where('node_id', 'in', ids)
+      .execute())
+      types.add(Number(row.content_type_id))
+  if (types.size === 0) return []
+  const rows = await db.q
+    .selectFrom('content as c')
+    .innerJoin('node as n', 'n.id', 'c.node_id')
+    .select('n.unique_id')
+    .where('c.content_type_id', 'in', [...types])
+    .where('n.node_object_type', '=', ObjectTypes.DocumentBlueprint)
+    .where('n.trashed', '=', db.dialect.boolValue(false) as boolean)
+    .execute()
+  return new DocumentRepository(db).nodes.byKeys(rows.map((row) => String(row.unique_id)))
 }
 
 /** Every node of the selection, roots first and parents before children. */
@@ -169,7 +203,8 @@ async function selected(
     ObjectTypes.Element,
     ObjectTypes.ElementContainer,
   ]
-  if (options.blueprints) wanted.push(ObjectTypes.DocumentBlueprint)
+  if (options.blueprints)
+    wanted.push(ObjectTypes.DocumentBlueprint, ObjectTypes.DocumentBlueprintContainer)
 
   const found = new Map<number, { node: NodeRow; kind: BundleKind }>()
   const nodes = new DocumentRepository(db).nodes
@@ -182,12 +217,17 @@ async function selected(
       if (k) found.set(descendant.id, { node: descendant, kind: k })
     }
   }
-  // The folders above a Library item come with it, so it has somewhere to land.
+  // Blueprints are in a tree of their own, so those of the pages' types are asked for by type.
+  if (options.blueprints)
+    for (const node of await blueprintsOf(db, [...found.values()]))
+      found.set(node.id, { node, kind: 'blueprint' })
+  // The folders above a Library item or a blueprint come with it, so it has somewhere to land.
   for (const { node, kind } of [...found.values()]) {
-    if (kind !== 'element' && kind !== 'element-folder') continue
-    for (const ancestor of await nodes.ancestors(node.key))
-      if (ancestor.objectType === ObjectTypes.ElementContainer)
-        found.set(ancestor.id, { node: ancestor, kind: 'element-folder' })
+    if (!/^(element|blueprint)/.test(kind)) continue
+    for (const ancestor of await nodes.ancestors(node.key)) {
+      const above = byKind.get(ancestor.objectType ?? '')
+      if (isBundleFolder(above)) found.set(ancestor.id, { node: ancestor, kind: above })
+    }
   }
   return [...found.values()].sort((a, b) => a.node.level - b.node.level || a.node.id - b.node.id)
 }
@@ -240,8 +280,8 @@ export async function exportBundle(db: Db, options: ExportOptions): Promise<Expo
       node.parentId <= 0
         ? null
         : (keyOfNodeId.get(node.parentId) ?? (await nodes.byId(node.parentId))?.key ?? null)
-    if (kind === 'element-folder') {
-      bundleNodes.push(toFolderNode(node, parentKey))
+    if (isBundleFolder(kind)) {
+      bundleNodes.push(toFolderNode(node, kind, parentKey))
       counts[kind] = (counts[kind] ?? 0) + 1
       continue
     }
