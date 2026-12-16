@@ -96,8 +96,8 @@ limits carts by buyer. Customer sign-in is added by `573`.
 
 Crombolo never calls a connector directly: `boundedCommerce` wraps it, and each call runs
 with a signal that fires when the caller's does or when the connector's time runs out,
-three seconds unless the connector names its own `timeoutMs`; `stock`, which writes a
-whole catalogue, has no time limit but the caller's signal. The call settles by then
+three seconds unless the connector names its own `timeoutMs`. `subscribeWebhooks`, which no
+page waits for, has thirty seconds; `stock`, which writes a whole catalogue, has no time limit but the caller's signal. The call settles by then
 whether or not the connector honours the signal. One that throws, rejects or runs over is
 a `CommerceError` naming the platform and the call ("Shopify: products took longer than
 3000 ms"), never a hung request; a page leaves out what it could not read, and is not
@@ -662,6 +662,31 @@ All of it is kept in `key_value` (`crombolo:commerce-failures:`, `-webhook:`, `-
 every server answers alike; there is no migration. The routes are
 `<backoffice>/crombolo/api/commerce/status`, `references` (`?fresh=true`),
 `webhooks/subscribe` (Settings section), and `used-on` (whoever edits pages).
+
+## A development store for Harbourstone
+
+For trying the connector against Shopify itself. Shopify gives development stores for testing
+only: one stays behind a password, takes test orders only and never becomes a live store, so a
+public demo sells the sample.
+
+1. **The store and the apps,** in one organisation of Shopify's Dev Dashboard: a development
+   store whose currency is the catalogue's (AUD), an app that reads and an app that writes
+   ([Setting a store up](#setting-a-store-up)). Install both on the store.
+2. **The Headless channel,** from Shopify's App Store, before stocking: products are published to
+   it as they are added. Create a storefront, and keep its private token.
+3. **The settings** are in the environment: `SHOPIFY_STORE`, `SHOPIFY_STOREFRONT_TOKEN`,
+   `SHOPIFY_CLIENT_ID` and `SHOPIFY_CLIENT_SECRET`, and for stocking `SHOPIFY_WRITE_CLIENT_ID`
+   and `SHOPIFY_WRITE_CLIENT_SECRET`. Keep them in a secrets manager, not the repository.
+4. **Stock it:** `crombolo commerce stock catalogue.ts --dry-run`, then without `--dry-run`.
+5. **Run the demo:** `bun run site demo/harbourstone`, which runs a copy of the site.
+6. **The checkout** opens the store's password page first. The password is under Online Store,
+   Preferences. Turn on Shopify's test gateway under Settings, Payments, and pay with card number
+   1.
+7. **Changes from the shop** need an address Shopify can reach. A tunnel (`cloudflared tunnel
+   --url …`) gives one, and `crombolo commerce connect --url <address>` subscribes it. Let
+   only `POST /crombolo/commerce/webhooks` through, so that the back office is not on the
+   internet, and delete the subscriptions when the tunnel closes: each new one has another
+   address.
 
 ## Coming from Umbraco Commerce
 

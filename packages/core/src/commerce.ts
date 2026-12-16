@@ -478,8 +478,11 @@ export const COMMERCE_TIMEOUT_MS = 3000
 /** The calls a connector may leave out. */
 const OPTIONAL_CALLS = ['subscribeWebhooks', 'about', 'webhooks', 'bySkus', 'stock'] as const
 
-/** Calls given no time limit: the caller's signal alone ends them. */
-const UNTIMED_CALLS = new Set<string>(['stock'])
+/** Calls no page waits for, given longer than one: `stock` has only the caller's signal to end it. */
+const CALL_LIMITS: Record<string, number> = {
+  stock: Number.POSITIVE_INFINITY,
+  subscribeWebhooks: 30_000,
+}
 
 const CALLS = [
   'search',
@@ -531,9 +534,10 @@ export function boundedCommerce(
   const bound =
     (name: string, target: object = connector) =>
     (...args: unknown[]): Promise<unknown> => {
+      const limit = Math.max(ms, CALL_LIMITS[name] ?? 0)
       const call = args.at(-1) as Partial<CommerceCall> | undefined
       const signals = [
-        ...(UNTIMED_CALLS.has(name) ? [] : [AbortSignal.timeout(ms)]),
+        ...(Number.isFinite(limit) ? [AbortSignal.timeout(limit)] : []),
         ...(call?.signal ? [call.signal] : []),
       ]
       const signal = AbortSignal.any(signals)
@@ -551,7 +555,7 @@ export function boundedCommerce(
       const stopped = () =>
         call?.signal?.aborted
           ? fail('was cancelled', call.signal.reason)
-          : fail(`took longer than ${ms} ms`)
+          : fail(`took longer than ${limit} ms`)
       if (signal.aborted) return Promise.reject(stopped())
       return new Promise((resolve, reject) => {
         const onAbort = () => reject(stopped())

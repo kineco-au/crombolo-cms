@@ -132,7 +132,7 @@ not only its recordings, and a site can fill its shop without re-entering its ca
       the scope; the sample connector passes the capability's conformance checks.
 - [x] The connector and `commerce stock` work with an app's client ID and secret, renewing
       tokens before they run out and once when one is refused; a permanent token still works.
-- [ ] Each Harbourstone demo shows prices, filters, search and a cart from the store, and its
+- [x] Each Harbourstone demo shows prices, filters, search and a cart from the store, and its
       checkout opens on Shopify.
 - [ ] A price changed in Shopify reaches the page through the webhook.
 - [ ] A customer signs in through the store and sees their orders, in `demo/harbourstone`. The
@@ -212,10 +212,24 @@ store stays open, and the story with them.
 - **A development store's password covers its checkout, not its APIs:** pages read the store
   freely, and Check out opens the store's password page first.
 
+- **`-next` and `-spa` sell from it too:** prices, the price filter, sort, search, the cart, and
+  Check out leading to the store. `-next` builds for production.
+- **`commerce connect` said it failed** when Shopify took over three seconds, though it had
+  subscribed. `subscribeWebhooks` has thirty now (`CALL_LIMITS`).
+- **A cart id of another shape** is an error to Shopify, not a missing cart. The connector answers
+  null for one without asking.
+- **The conformance suite passes** against the store. It was not recorded yet: a recording without
+  a customer and a discount code would drop their tests. Scrub the carts' keys from it.
+- **A price changed in Shopify reached the page in 1.7 seconds,** but not every time. For 10 to 20
+  seconds after a change, Shopify's Storefront API answers some calls with the old product and some
+  with the new (`updatedAt` says which). The notice comes about a second after the change, so the
+  read it causes can bring the old price back, kept as fresh for a minute, and for as long as they
+  like by a CDN or a Next.js front end told to look again just once.
+
 ### Still open, with the store
 
-- The checkout past the password and a discount code, `-next` and `-spa`, the webhook, and
-  re-recording.
+- The old price read after a notice, above.
+- An order through the checkout, a discount code, and re-recording.
 - **Customer sign-in and the Account page** in `demo/harbourstone`: sign-in needs the store's
   Customer Account API and the tunnel.
 - The development store's setup guide in `docs/commerce.md`, written as it is done.

@@ -540,6 +540,9 @@ export function documentedStore(apiVersion: string) {
           ),
         }
       case 'CromboloCart':
+        // As Shopify answered on 2026-12-16 to an id of another shape.
+        if (!String(v.id).startsWith('gid://shopify/'))
+          throw new Error('Variable $id of type ID! was provided invalid value')
         return { cart: cartAnswer(String(v.id)) }
       case 'CromboloCartCreate': {
         const id = `gid://shopify/Cart/c${++made}?key=documented`

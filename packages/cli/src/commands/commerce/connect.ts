@@ -52,7 +52,7 @@ export default class CommerceConnect extends BaseCommand {
       )
     let topics: string[]
     try {
-      topics = await shop.subscribeWebhooks(address, { signal: AbortSignal.timeout(30_000) })
+      topics = await shop.subscribeWebhooks(address, { signal: new AbortController().signal })
     } catch (error) {
       this.fail('unavailable', error instanceof Error ? error.message : String(error))
     }

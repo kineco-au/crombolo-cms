@@ -20,6 +20,10 @@ point at `docs/stories/`.
   as Shopify's 2026-10 API had changed how stock is set.
 - **Product photos show in the product picker (story 578).** The back office refused images from
   Shopify's address, so each was shown as broken.
+- **`crombolo commerce connect` waits for the shop (story 578).** It gave up after three seconds
+  and said it had failed, though the shop went on to subscribe the site.
+- **A damaged cart cookie is an empty cart (story 578).** With Shopify it was shown as the shop not
+  answering.
 - **A merge's pages are served with its templates from the first visit (story 609).** The first
   visitors to pages of a type the merge brought were told they did not exist, and those to a page
   whose template it changed saw the old one.

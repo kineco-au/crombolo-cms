@@ -221,6 +221,9 @@ const numericId = (gid: string) => gid.split('/').pop() ?? gid
 const base64 = (s: string) => Buffer.from(s).toString('base64url')
 const unbase64 = (s: string) => Buffer.from(s, 'base64url').toString()
 
+/** Shopify fails a call given an id of another shape, where there is simply no such cart. */
+const isCart = (id: string) => /^gid:\/\/shopify\/Cart\/./.test(id)
+
 /** Search can sort only by relevance and price. */
 const SEARCH_SORTS: Partial<Record<CommerceSort, { key: string; reverse?: boolean }>> = {
   relevance: { key: 'RELEVANCE' },
@@ -411,6 +414,7 @@ export function shopify(options: ShopifyOptions): CommerceConnector {
       return data?.customer ? customerOf(data.customer) : null
     },
     async identifyCart(cartId, token, call) {
+      if (!isCart(cartId)) return null
       const data = await storefront<{ cartBuyerIdentityUpdate: { cart: ShopifyCart | null } }>(
         'identifyCart',
         CART_BUYER_IDENTITY,
@@ -672,11 +676,13 @@ export function shopify(options: ShopifyOptions): CommerceConnector {
     },
 
     async cart(id, call) {
+      if (!isCart(id)) return null
       const data = await storefront<{ cart: ShopifyCart | null }>('cart', CART_QUERY, { id }, call)
       return data.cart ? cartOf(data.cart) : null
     },
 
     async addLines(id, lines, call) {
+      if (!isCart(id)) return null
       const data = await storefront<{ cartLinesAdd: { cart: ShopifyCart | null } }>(
         'addLines',
         CART_LINES_ADD,
@@ -687,6 +693,7 @@ export function shopify(options: ShopifyOptions): CommerceConnector {
     },
 
     async updateLines(id, lines: CartLineUpdate[], call) {
+      if (!isCart(id)) return null
       const data = await storefront<{ cartLinesUpdate: { cart: ShopifyCart | null } }>(
         'updateLines',
         CART_LINES_UPDATE,
@@ -697,6 +704,7 @@ export function shopify(options: ShopifyOptions): CommerceConnector {
     },
 
     async removeLines(id, lineIds, call) {
+      if (!isCart(id)) return null
       const data = await storefront<{ cartLinesRemove: { cart: ShopifyCart | null } }>(
         'removeLines',
         CART_LINES_REMOVE,
@@ -707,6 +715,7 @@ export function shopify(options: ShopifyOptions): CommerceConnector {
     },
 
     async applyDiscountCodes(id, codes, call) {
+      if (!isCart(id)) return null
       const data = await storefront<{ cartDiscountCodesUpdate: { cart: ShopifyCart | null } }>(
         'applyDiscountCodes',
         CART_DISCOUNT_CODES,

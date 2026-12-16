@@ -114,6 +114,20 @@ describe('the bound on every call', () => {
     expect(performance.now() - started).toBeLessThan(1000)
   })
 
+  test('subscribing to changes, which no page waits for, may take longer than a page’s call', async () => {
+    const slow = boundedCommerce({
+      ...sampleCommerce(),
+      timeoutMs: 20,
+      subscribeWebhooks: async () => {
+        await Bun.sleep(60)
+        return ['products/update']
+      },
+    })
+    expect(
+      await slow.subscribeWebhooks?.('https://a.example', { signal: new AbortController().signal }),
+    ).toEqual(['products/update'])
+  })
+
   test('three seconds when the connector names no time', () => {
     expect(boundedCommerce(sampleCommerce()).timeoutMs).toBe(3000)
   })

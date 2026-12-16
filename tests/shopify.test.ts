@@ -209,6 +209,15 @@ describe('Shopify, its answers mapped', () => {
     expect(storeDomain('https://my-shop.myshopify.com/admin')).toBe('my-shop.myshopify.com')
   })
 
+  test('a cart id of another shape is no cart, and Shopify is not asked', async () => {
+    const { connector, requests } = documented()
+    expect(await connector.cart('nonsense', call())).toBeNull()
+    expect(
+      await connector.addLines('nonsense', [{ variantId: 'v', quantity: 1 }], call()),
+    ).toBeNull()
+    expect(requests).toHaveLength(0)
+  })
+
   test('a missing setting is refused at start, by its name', () => {
     expect(() =>
       shopify({ store: 'a', storefrontToken: '', adminToken: 'b', webhookSecret: 'c' }),
