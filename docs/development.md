@@ -200,6 +200,17 @@ its handler runs. The Management API's write operations are classified by operat
 `tests/locked-writes.test.ts`. What each class covers is in
 [`docs/configuration.md`](configuration.md), "What a locked site takes".
 
+### The guides in the Crombolo demo
+
+The guides are Markdown in `sites/crombolo-demo/docs/`. `bun run build:template` writes them, and a
+page for each template, as content below the demo's Documentation page, and into the product site's
+docs section. Edit the Markdown, never the generated pages; a new guide is added to `GUIDE_STAGES`
+in `scripts/docs-site.ts`, which says where it is listed.
+
+They are for the live site. `leaveOut` in the demo's `site.json` names what `demo/crombolo` ships
+without, and the Documentation page lists only the sections that are there. Nothing written by hand
+may link to a page left out: `tests/sites.test.ts` checks it.
+
 ### Publishing the product site
 
 The product site is `sites/crombolo`, run on the hosted platform as an ordinary
@@ -261,7 +272,7 @@ Design documents, in reading order; planned work is in the stories:
 | [search](search.md) | backoffice and site search: the indexes on both dialects, the queue that keeps them current, who sees a result |
 | [seo](seo.md) | search & sharing in core: the `seoFields` type, `<SeoHead>`, sitemap, robots, the not-found page |
 | [adding-a-page](adding-a-page.md) | a walkthrough: the content type, its component (with an async example), the content, shipping it |
-| [building-a-site-from-the-cli](building-a-site-from-the-cli.md) | the record of the walk that shaped stories 250 to 256, and the gaps still open; the guide to follow is the product site's [A site from the command line](../sites/crombolo/docs/getting-started/from-the-command-line.md) |
+| [building-a-site-from-the-cli](building-a-site-from-the-cli.md) | the record of the walk that shaped stories 250 to 256, and the gaps still open; the guide to follow is the product site's [A site from the command line](../sites/crombolo-demo/docs/getting-started/from-the-command-line.md) |
 | [writing-components](writing-components.md) | the component cookbook: props, lists, styles and SVG, forms and ids, async, context, layouts, interactive parts |
 | [brand](brand.md) | the mark, the logo files and the palette taken from them |
 

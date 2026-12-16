@@ -127,7 +127,7 @@ declare module '@crombolo/crombolo/server' {
 - **On SQLite**, the tables are in a file beside the site's database: `crombolo.site.sqlite` next to `crombolo.sqlite`.
 - **On Postgres**, they are in a schema called `site`, owned by a database role crombolo makes for this site. Queries run as that role, so they can't reach crombolo's own tables. The database user needs permission to create roles. If it hasn't got it, the first start prints the statements to run once.
 
-The backup taken before an upgrade includes the tables. `crombolo export --with-site-data` carries them in a whole-site file, sealed under a passphrase, and importing the file writes them back. With `--anonymise`, only the tables you list under `database.anonymise` keep their rows, and you choose which columns are rewritten: `member` keeps a member's key only if that member travels too, `email` replaces an address the same way everywhere in the file, and `scrub` empties the column:
+The backup taken before an upgrade includes the tables. `crombolo site export --with-site-data` carries them in a whole-site file, sealed under a passphrase, and importing the file writes them back. With `--anonymise`, only the tables you list under `database.anonymise` keep their rows, and you choose which columns are rewritten: `member` keeps a member's key only if that member travels too, `email` replaces an address the same way everywhere in the file, and `scrub` empties the column:
 
 ```ts
 database: {

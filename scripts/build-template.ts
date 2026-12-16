@@ -5,7 +5,7 @@
  *   bun run build:template
  *
  * 1. The docs section's pages, as content files under
- *    `sites/crombolo/content/pages/home/docs/`, from `sites/crombolo/docs/*.md`,
+ *    `sites/crombolo/content/pages/home/docs/`, from `sites/crombolo-demo/docs/*.md`,
  *    the CLI manifest and the settings (`writeDocsSeed`).
  * 2. The product site's bundle, from its directory with `crombolo bundle build`'s
  *    own code: its schema, components, styles and content. The platform installs

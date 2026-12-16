@@ -9,7 +9,7 @@ export default page(docsPage, {
   values: {
     title: 'Crombolo',
     standfirst: 'crombolo init --template demo/crombolo',
-    body: html`<p>Crombolo: a full site about Crombolo, in English and Spanish: a home page for editors and a page for developers built from blocks, features filtered by category, people from the Library, a blog with tags and paging, search, and a contact form.</p>
+    body: html`<p>Crombolo: a full site about Crombolo, in English and Spanish: a home page for editors and a page for developers built from blocks, features filtered by role, people from the Library, a blog with tags and paging, search, and a contact form.</p>
 <h2 id="create-it">Create it</h2>
 <pre><code class="language-sh">mkdir crombolo &amp;&amp; cd crombolo
 bunx @crombolo/cli@latest init --template demo/crombolo
@@ -22,7 +22,7 @@ bun install
 <p>The first start applies the template&#39;s content and publishes it. The back office is at <a href="http://localhost:8080/crombolo">http://localhost:8080/crombolo</a>, and the start prints how to sign in (<a href="/docs/getting-started/#sign-in">Getting started</a>).</p>
 <h2 id="what-is-in-it">What is in it</h2>
 <ul>
-<li>a site about Crombolo in English and Spanish: a home page for editors and a page for developers, both built from blocks, features filtered by category, a blog with tags and paging, a getting started page, a documentation page with every command, search and a contact form;</li>
+<li>a site about Crombolo in English and Spanish: a home page for editors and a page for developers, both built from blocks, features filtered by role, a blog with tags and paging, a getting started page, a documentation page with every command, search and a contact form;</li>
 <li>people kept in the Library, a menu in the header, a dictionary for the words the views print, and site settings in the banner and the footer;</li>
 <li>search and sharing details, a sitemap, and a language switch on every page.</li>
 </ul>

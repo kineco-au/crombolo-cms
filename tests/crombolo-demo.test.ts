@@ -27,7 +27,7 @@ import { buildManifest } from '../packages/cli/src/manifest.ts'
 import { cliReferencePages, commandAnchor } from '../packages/cli/src/reference.ts'
 import { writeSeedPackage } from '../packages/cli/src/support/seed.ts'
 import { SITE_FOLDERS, scaffoldFiles } from '../packages/cli/src/templates.ts'
-import { COMMON_SETTINGS } from '../scripts/docs-site.ts'
+import { COMMON_SETTINGS, templateInfos } from '../scripts/docs-site.ts'
 import { type Harness, ORIGIN, signedInServer } from './support/harness.ts'
 
 const SITE = join(import.meta.dir, '..', 'sites', 'crombolo-demo')
@@ -134,6 +134,14 @@ describe('the Crombolo demo, in English', () => {
     for (const link of ['/getting-started', '/documentation', '/features/webhooks'])
       expect(links).toContain(link)
     expect(links).not.toContain('/contact')
+  })
+
+  test('its page for developers shows a view’s code, in both languages', async () => {
+    for (const path of ['/for-developers', '/es/para-desarrolladores']) {
+      const { status, html } = await page(path)
+      expect([path, status]).toEqual([path, 200])
+      expect(mainOf(html)).toContain('PageProps&lt;typeof article&gt;')
+    }
   })
 
   test('its blocks have aliases, so a view can pick one out', async () => {
@@ -395,6 +403,61 @@ describe('the Crombolo demo, in English', () => {
       'href="/es/documentacion/linea-de-comandos/content#content-publish"',
     )
     expect((await page('/es/documentacion/linea-de-comandos/content')).status).toBe(200)
+  })
+
+  test('its documentation lists the guides and the templates, and every link in them arrives', async () => {
+    for (const [base, guides, templates] of [
+      ['/documentation', 'guides', 'templates'],
+      ['/es/documentacion', 'guias', 'plantillas'],
+    ] as const) {
+      const index = mainOf((await page(base)).html)
+      const heads = [...index.matchAll(/<h2[^>]*><a href="([^"]*)"/g)].map((m) => m[1])
+      expect(heads.slice(1, 3)).toEqual([`${base}/${guides}`, `${base}/${templates}`])
+      expect(heads).toHaveLength(5)
+      for (const [section, pages] of [
+        [guides, 11],
+        [templates, templateInfos().length],
+      ] as const) {
+        const below = linksIn(index).filter((href) => href.startsWith(`${base}/${section}/`))
+        expect([section, below.length]).toEqual([section, pages])
+        for (const path of [`${base}/${section}`, ...below]) {
+          const { status, html } = await page(path)
+          expect([path, status]).toEqual([path, 200])
+          for (const href of linksIn(mainOf(html)).filter((h) => h.startsWith('/'))) {
+            const [target, id] = href.split('#')
+            const found = await page(target as string)
+            expect([path, href, found.status]).toEqual([path, href, 200])
+            if (id)
+              expect([path, href, found.html.includes(`id="${id}"`)]).toEqual([path, href, true])
+          }
+        }
+      }
+    }
+  }, 60_000)
+
+  test('a guide lists its headings, where to suggest a change, and the guides either side', async () => {
+    const { html } = await page('/documentation/guides/forms')
+    expect(html).toContain('aria-label="On this page"')
+    expect(linksIn(html)).toContain('#conditions')
+    expect(html).toContain('/edit/main/sites/crombolo-demo/docs/guides/forms.md')
+    expect(rel(html, 'prev')).toBe('/documentation/guides/content-files')
+    expect(rel(html, 'next')).toBe('/documentation/guides/users-and-groups')
+    const spanish = (await page('/es/documentacion/guias/forms')).html
+    for (const words of ['Formularios', 'En esta página', 'Sugerir un cambio en esta página'])
+      expect(spanish).toContain(words)
+    expect((await page('/documentation/configuration')).html).not.toContain('On this page')
+  })
+
+  test('its search can keep to the documentation', async () => {
+    const found = async (path: string) =>
+      [...mainOf((await page(path)).html).matchAll(/<h2[^>]*>\s*<a [^>]*href="([^"]*)"/g)].map(
+        (m) => m[1] as string,
+      )
+    const all = await found('/search?q=workspace')
+    const docs = await found('/search?q=workspace&in=docs')
+    expect(all.some((href) => href.startsWith('/features/'))).toBe(true)
+    expect(docs.length).toBeGreaterThan(0)
+    expect(docs.filter((h) => !/^\/(documentation|getting-started)/.test(h))).toEqual([])
   })
 
   test('its configuration page lists every setting once, the common ones first', async () => {
@@ -726,6 +789,8 @@ describe('the Crombolo demo, as a template', () => {
       .filter((file) => !file.includes('media-types'))
       // Generated: the command line's words, which name the file formats it reads.
       .filter((file) => !file.includes(join('home', 'documentation')))
+      // The guides' sources, which the template does not carry.
+      .filter((file) => !file.startsWith(join(SITE, 'docs')))
       .filter((file) => banned.test(readFileSync(file, 'utf8')))
       .filter((file) => !file.includes(join('components', 'data-types')))
     expect(found).toEqual([])

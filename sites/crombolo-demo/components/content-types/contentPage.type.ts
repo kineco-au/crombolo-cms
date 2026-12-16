@@ -55,6 +55,11 @@ export const contentPage = pageType({
           description:
             'Take readers through the pages below this one with previous and next buttons',
         },
+        editUrl: {
+          type: textstring,
+          name: 'Suggest a change',
+          description: 'Where readers can suggest a change to this page',
+        },
         wayIn: {
           type: trueFalse,
           name: 'One of several ways in',

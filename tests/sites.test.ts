@@ -252,6 +252,29 @@ describe('staging a site as a template', () => {
     for (const path of Object.keys(siteMediaTypeFiles())) expect(paths).toContain(path)
   })
 
+  test('leaves out the live site’s own documentation, and any link to it (story 612)', () => {
+    const into = tempDir()
+    const site = findSite('demo/crombolo')
+    if (!site) throw new Error('no demo/crombolo')
+    stageTemplates(into, [site])
+    const files = join(into, 'demo', 'crombolo', 'files')
+    expect(site.leaveOut.length).toBeGreaterThan(0)
+    for (const path of site.leaveOut)
+      expect([path, existsSync(join(files, path))]).toEqual([path, false])
+    expect(existsSync(join(files, 'content/pages/home/documentation/configuration.ts'))).toBe(true)
+    const linked = (readdirSync(join(files, 'content'), { recursive: true }) as string[])
+      .filter((name) => name.endsWith('.ts'))
+      .filter((name) =>
+        /\/(documentation|documentacion)\/(guides|guias|templates|plantillas)\b/.test(
+          readFileSync(join(files, 'content', name), 'utf8'),
+        ),
+      )
+    expect(linked).toEqual([])
+    expect(() =>
+      stageTemplates(tempDir(), [{ ...site, leaveOut: ['content/pages/gone.ts'] }]),
+    ).toThrow(/which is not there/)
+  })
+
   test('refuses to overwrite a template that is already there', () => {
     const into = tempDir()
     mkdirSync(join(into, 'demo', 'harbourstone'), { recursive: true })

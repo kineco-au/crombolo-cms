@@ -77,6 +77,21 @@ describe('the guides', () => {
     )
   })
 
+  test('names only settings there are (story 612)', () => {
+    const known = new Set<string>(SETTINGS.map((s) => s.env))
+    // Given to the backup command, not read; and an old setting the remotes guide says what replaced.
+    for (const env of ['BACKUP_STAMP', 'BACKUP_REASON', 'REMOTE_ENABLED'])
+      known.add(`CROMBOLO_${env}`)
+    const missing: string[] = []
+    for (const name of readdirSync(DOCS_DIR, { recursive: true }) as string[]) {
+      if (!name.endsWith('.md')) continue
+      const text = readFileSync(join(DOCS_DIR, name), 'utf8')
+      for (const [env] of text.matchAll(/\bCROMBOLO_[A-Z0-9_]*[A-Z0-9]\b/g))
+        if (!known.has(env)) missing.push(`${name}: ${env}`)
+    }
+    expect(missing).toEqual([])
+  })
+
   test('every guide in the repository is well formed', () => {
     const pages = everyPage(docsTree({ version: '0', commands: {} }))
     const written = pages.filter((page) => page.editUrl)
@@ -199,7 +214,7 @@ describe('the docs seed', () => {
   test('says it is generated, and what to edit instead', () => {
     const guide = readFileSync(join(DOCS_SEED_DIR, 'guides', 'remotes.ts'), 'utf8')
     expect(guide.split('\n')[0]).toBe(
-      `${GENERATED_HEADER} from sites/crombolo/docs/guides/remotes.md: edit that, not this file.`,
+      `${GENERATED_HEADER} from sites/crombolo-demo/docs/guides/remotes.md: edit that, not this file.`,
     )
   })
 })

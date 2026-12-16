@@ -3009,7 +3009,7 @@ over an edit made there. The templates' bundles stay content-only, since
 `crombolo init` writes the files beside them.
 
 Its docs section (`/docs/`) is built into it: the guides are Markdown in
-`sites/crombolo/docs/`, and the command line, configuration and exit code
+`sites/crombolo-demo/docs/`, and the command line, configuration and exit code
 references are generated from the CLI's manifest and
 `packages/server/src/settings.ts` (`scripts/docs-site.ts`).
 `bun run build:template` rewrites the lot: the docs pages as content files

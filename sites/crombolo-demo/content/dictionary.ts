@@ -33,6 +33,15 @@ export default dictionary({
   'search.button': { 'en-US': 'Search', 'es-ES': 'Buscar' },
   'search.none': { 'en-US': 'Nothing matches', 'es-ES': 'Nada coincide con' },
   'search.found': { 'en-US': 'results for', 'es-ES': 'resultados para' },
+  'search.docs': {
+    'en-US': 'Guides and documentation only',
+    'es-ES': 'Solo guías y documentación',
+  },
+  'docs.onThisPage': { 'en-US': 'On this page', 'es-ES': 'En esta página' },
+  'docs.suggest': {
+    'en-US': 'Suggest a change to this page',
+    'es-ES': 'Sugerir un cambio en esta página',
+  },
   'steps.label': { 'en-US': 'Steps', 'es-ES': 'Pasos' },
   'steps.previous': { 'en-US': 'Previous step', 'es-ES': 'Paso anterior' },
   'steps.next': { 'en-US': 'Next step', 'es-ES': 'Paso siguiente' },

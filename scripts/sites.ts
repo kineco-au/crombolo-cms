@@ -77,6 +77,8 @@ export interface RepoSite {
   dir: string
   /** Staged into the published CLI when true. */
   distribute: boolean
+  /** What its template does not carry, relative to the site: the live site's own documentation (story 612). */
+  leaveOut: string[]
   /** The server bundles a scaffold of it wires, verbatim from `site.json`. */
   bundles: unknown[]
   /** It has a Next.js front end in `web/` (story 208). */
@@ -120,6 +122,7 @@ function read(dir: string): RepoSite | undefined {
     description: typeof raw.description === 'string' ? raw.description : '',
     dir,
     distribute: raw.distribute === true,
+    leaveOut: Array.isArray(raw.leaveOut) ? raw.leaveOut.map(String) : [],
     bundles: Array.isArray(raw.bundles) ? raw.bundles : [],
     next: raw.next === true,
     spa: raw.spa === true,
@@ -155,12 +158,16 @@ export function copyTemplateFiles(site: RepoSite, dir: string): void {
   const generated = new Set(Object.keys(siteMediaTypeFiles()).map((path) => join(site.dir, path)))
   // A directory holding only generated files is left out too: an empty
   // `schema/media-types/` is not the same schema as none at all.
+  const left = new Set(site.leaveOut.map((path) => join(site.dir, path)))
+  for (const path of left)
+    if (!existsSync(path)) throw new Error(`${site.id} leaves out ${path}, which is not there`)
   const shipped = (path: string): boolean =>
-    statSync(path).isDirectory()
+    !left.has(path) &&
+    (statSync(path).isDirectory()
       ? readdirSync(path, { recursive: true, withFileTypes: true }).some(
           (entry) => entry.isFile() && !generated.has(join(entry.parentPath, entry.name)),
         )
-      : !generated.has(path)
+      : !generated.has(path))
   mkdirSync(dir, { recursive: true })
   for (const entry of TEMPLATE_FILES) {
     const source = join(site.dir, entry)

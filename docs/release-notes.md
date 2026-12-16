@@ -20,6 +20,10 @@ point at `docs/stories/`.
   Spanish, and every feature has a screenshot. The features list is filtered by who a feature is
   for, so an old `?category=` link shows them all. A site already made from this template is not
   changed.
+- **The guides are in the Crombolo demo (story 612).** Documentation has the eleven guides and a
+  page for each template, in English with Spanish titles, and search can keep to the documentation.
+  They are on the live site only: a site made with `init --template demo/crombolo` does not carry
+  them.
 - **Harbourstone has an Account page (story 578).** In `demo/harbourstone`, customers sign in with
   their store accounts and see their orders and addresses, once the store's customer accounts are
   set. The sample shop has none, so the page is not linked there.

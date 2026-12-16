@@ -1,6 +1,6 @@
 /**
  * The product site's docs section, as data for `build:template` to write: the
- * guides in `sites/crombolo/docs/`, rendered from Markdown, and the reference
+ * guides in `sites/crombolo-demo/docs/`, rendered from Markdown, and the reference
  * pages generated from the command line and the server's settings list.
  * `docs/stories/05_completed/157-a-docs-section-on-the-product-site.md`.
  */
@@ -24,10 +24,10 @@ import type {
 import { ROOT } from './packages.ts'
 import { listSites } from './sites.ts'
 
-export const DOCS_DIR = join(ROOT, 'sites/crombolo/docs')
+export const DOCS_DIR = join(ROOT, 'sites/crombolo-demo/docs')
 type Manifest = Parameters<typeof cliReferencePages>[0]
 
-const EDIT_BASE = 'https://github.com/kineco-au/crombolo-cms/edit/main/sites/crombolo/docs'
+const EDIT_BASE = 'https://github.com/kineco-au/crombolo-cms/edit/main/sites/crombolo-demo/docs'
 export const CLI_BASE = '/docs/reference/command-line/'
 
 /** A docs page as the build writes it: one node, keyed by where it sits. */
@@ -502,7 +502,8 @@ export function writeDocsSeed(manifest: Manifest, dir = DOCS_SEED_DIR): string[]
   }
   const written: string[] = []
   const write = (item: DocsPage, order: number) => {
-    const source = item.generatedFrom ?? item.editUrl?.split('/main/')[1] ?? 'sites/crombolo/docs/'
+    const source =
+      item.generatedFrom ?? item.editUrl?.split('/main/')[1] ?? 'sites/crombolo-demo/docs/'
     const values = Object.fromEntries(
       (
         [
@@ -609,6 +610,90 @@ export function demoConfigurationHtml(
   return parts.join('\n')
 }
 
+/** Where the demo has what the docs sources link to, by language. */
+const DEMO_PLACES = {
+  'en-US': {
+    documentation: '/documentation',
+    commands: '/documentation/command-line',
+    settings: '/documentation/configuration',
+    guides: '/documentation/guides',
+    templates: '/documentation/templates',
+    start: '/getting-started',
+    first: '/getting-started/a-fresh-site',
+  },
+  'es-ES': {
+    documentation: '/es/documentacion',
+    commands: '/es/documentacion/linea-de-comandos',
+    settings: '/es/documentacion/configuracion',
+    guides: '/es/documentacion/guias',
+    templates: '/es/documentacion/plantillas',
+    start: '/es/primeros-pasos',
+    first: '/es/primeros-pasos/un-sitio-nuevo',
+  },
+} as const
+
+type DemoCulture = keyof typeof DEMO_PLACES
+
+/** A docs page's markup with its `/docs/` links going where the demo has those pages. */
+export function demoLinks(html: string, culture: DemoCulture): string {
+  const places = DEMO_PLACES[culture]
+  return html.replaceAll(/href="\/docs\/([^"#]*)(#[^"]*)?"/g, (whole, path: string, hash = '') => {
+    const [area, name, page] = path.split('/').filter(Boolean)
+    const to = (place: string, slug?: string) => `href="${place}${slug ? `/${slug}` : ''}${hash}"`
+    if (!area) return to(places.documentation)
+    if (area === 'guides') return to(places.guides, name)
+    if (area === 'getting-started' && !name) return `href="${places.start}"`
+    if (area === 'getting-started' && name === 'templates') return to(places.templates, page)
+    if (area === 'getting-started') return `href="${places.first}"`
+    if (name === 'command-line') return to(places.commands, page)
+    if (name === 'configuration') return to(places.settings)
+    if (name === 'exit-codes') return `href="${places.commands}#exit-codes"`
+    throw new Error(`The demo has no page for ${whole}`)
+  })
+}
+
+/** The docs pages' Spanish titles, and introductions where they have one; the guides are in English. */
+const DOCS_IN_SPANISH: Record<string, { title: string; intro?: string }> = {
+  guides: {
+    title: 'Guías',
+    intro: 'Cómo encajan las piezas, desde el modelo de contenido hasta la puesta en producción.',
+  },
+  'getting-started/templates': {
+    title: 'Plantillas',
+    intro: 'Una página por plantilla: qué incluye, y cómo crearla e iniciarla.',
+  },
+  'guides/schema-as-code': { title: 'Tipos de contenido' },
+  'guides/content-files': { title: 'Archivos de contenido' },
+  'guides/forms': { title: 'Formularios' },
+  'guides/users-and-groups': { title: 'Usuarios y grupos' },
+  'guides/site-tables': { title: 'Tablas propias' },
+  'guides/deploying': { title: 'Despliegue' },
+  'guides/operations': { title: 'Operaciones' },
+  'guides/content-transfer': { title: 'Transferencia de contenido' },
+  'guides/remotes': { title: 'Sitios remotos: traer y enviar' },
+  'guides/signing-bundles': { title: 'Firmar paquetes' },
+  'guides/configuration': { title: 'Configuración' },
+}
+
+/** The stages the guides are listed in, in reading order. */
+export const GUIDE_STAGES: ReadonlyArray<{
+  heading: string
+  es: string
+  guides: readonly string[]
+}> = [
+  {
+    heading: 'Build',
+    es: 'Construir',
+    guides: ['schema-as-code', 'content-files', 'forms', 'users-and-groups', 'site-tables'],
+  },
+  {
+    heading: 'Run',
+    es: 'Mantener en marcha',
+    guides: ['deploying', 'operations', 'content-transfer', 'remotes', 'signing-bundles'],
+  },
+  { heading: 'Look it up', es: 'Consultar', guides: ['configuration'] },
+]
+
 /** The demo's Documentation page, and the command line and configuration pages below it, as content files. */
 export function writeDemoDocs(manifest: Manifest, dir = DEMO_PAGES_DIR): string[] {
   const below = join(dir, 'documentation')
@@ -631,6 +716,7 @@ export function writeDemoDocs(manifest: Manifest, dir = DEMO_PAGES_DIR): string[
     slug: string | undefined,
     en: Record<string, unknown>,
     es: Record<string, unknown>,
+    shared: Record<string, unknown> = {},
   ) => {
     const file = join(dir, path)
     writeContent(
@@ -641,7 +727,7 @@ export function writeDemoDocs(manifest: Manifest, dir = DEMO_PAGES_DIR): string[
         type: 'contentPage',
         name: { 'en-US': en.title, 'es-ES': es.title },
         order,
-        values: { ...(slug ? { umbracoUrlName: slug } : {}), 'en-US': en, 'es-ES': es },
+        values: { ...(slug ? { umbracoUrlName: slug } : {}), ...shared, 'en-US': en, 'es-ES': es },
       },
     )
     written.push(file)
@@ -663,6 +749,10 @@ export function writeDemoDocs(manifest: Manifest, dir = DEMO_PAGES_DIR): string[
     [`${path}#others`, others] as const,
   ]
   const code = (text: string) => `<code>${text}</code>`
+  // Above the guides, which the page lists from the pages below it; the body is below them.
+  const start = (html: string) => [
+    { type: 'textBlock', alias: 'start', values: { body: { html } } },
+  ]
   write(
     'documentation.ts',
     'scripts/docs-site.ts',
@@ -671,15 +761,17 @@ export function writeDemoDocs(manifest: Manifest, dir = DEMO_PAGES_DIR): string[
     {
       title: 'Documentation',
       intro: 'Crombolo technical documentation',
+      sections: start(
+        section('Getting started', '/getting-started', 'From an empty folder to a live site.', [
+          ['/getting-started/use-a-template', 'Use a template'],
+          ['/getting-started/a-fresh-site', 'A fresh site'],
+          ['/getting-started/start-from-source', 'Start from source'],
+          ['/getting-started/building-your-changes', 'Building your changes'],
+          ['/getting-started/deploying-your-changes', 'Deploying your changes'],
+        ]),
+      ),
       body: {
         html: [
-          section('Guide', '/getting-started', 'From an empty folder to a live site.', [
-            ['/getting-started/use-a-template', 'Use a template'],
-            ['/getting-started/a-fresh-site', 'A fresh site'],
-            ['/getting-started/start-from-source', 'Start from source'],
-            ['/getting-started/building-your-changes', 'Building your changes'],
-            ['/getting-started/deploying-your-changes', 'Deploying your changes'],
-          ]),
           section(
             'Command line',
             '/documentation/command-line',
@@ -698,15 +790,22 @@ export function writeDemoDocs(manifest: Manifest, dir = DEMO_PAGES_DIR): string[
     {
       title: 'Documentación',
       intro: 'Documentación técnica de Crombolo',
-      body: {
-        html: [
-          section('Guía', '/es/primeros-pasos', 'De una carpeta vacía a un sitio publicado.', [
+      sections: start(
+        section(
+          'Primeros pasos',
+          '/es/primeros-pasos',
+          'De una carpeta vacía a un sitio publicado.',
+          [
             ['/es/primeros-pasos/usar-una-plantilla', 'Usar una plantilla'],
             ['/es/primeros-pasos/un-sitio-nuevo', 'Un sitio nuevo'],
             ['/es/primeros-pasos/empezar-desde-el-codigo-fuente', 'Empezar desde el código fuente'],
             ['/es/primeros-pasos/crear-tus-cambios', 'Crear tus cambios'],
             ['/es/primeros-pasos/desplegar-tus-cambios', 'Desplegar tus cambios'],
-          ]),
+          ],
+        ),
+      ),
+      body: {
+        html: [
           section(
             'Línea de comandos',
             '/es/documentacion/linea-de-comandos',
@@ -770,6 +869,80 @@ export function writeDemoDocs(manifest: Manifest, dir = DEMO_PAGES_DIR): string[
         }),
       },
     },
+  )
+  const tree = docsTree(manifest)
+  const childrenOf = (path: string) => {
+    const find = (items: DocsPage[]): DocsPage | undefined =>
+      items.find((item) => item.path === path) ?? items.map((i) => find(i.children)).find(Boolean)
+    const parent = find(tree)
+    if (!parent) throw new Error(`There is no docs page ${path}`)
+    return parent
+  }
+  const titleOf = (item: DocsPage, culture: DemoCulture) =>
+    (culture === 'es-ES' && DOCS_IN_SPANISH[item.path]?.title) || item.name
+  const values = (item: DocsPage, culture: DemoCulture) => ({
+    title: titleOf(item, culture),
+    intro: (culture === 'es-ES' && DOCS_IN_SPANISH[item.path]?.intro) || item.standfirst,
+    ...(item.body ? { body: { html: demoLinks(item.body, culture) } } : {}),
+  })
+  const writeSection = (
+    parent: DocsPage,
+    order: number,
+    source: string,
+    children: readonly DocsPage[],
+    body: (culture: DemoCulture) => string,
+  ) => {
+    const page = (culture: DemoCulture) => ({
+      ...values(parent, culture),
+      body: { html: body(culture) },
+    })
+    write(
+      `documentation/${parent.slug}.ts`,
+      source,
+      order,
+      undefined,
+      page('en-US'),
+      page('es-ES'),
+      {
+        steps: true,
+      },
+    )
+    for (const [at, item] of children.entries())
+      write(
+        `documentation/${parent.slug}/${item.slug}.ts`,
+        item.generatedFrom ?? (item.editUrl?.split('/main/')[1] as string),
+        at,
+        item.slug,
+        values(item, 'en-US'),
+        values(item, 'es-ES'),
+        item.editUrl ? { editUrl: item.editUrl } : {},
+      )
+  }
+  const guides = childrenOf('guides')
+  const listed = GUIDE_STAGES.flatMap((stage) => stage.guides)
+  const unlisted = guides.children.filter((guide) => !listed.includes(guide.slug))
+  if (unlisted.length > 0)
+    throw new Error(`No stage lists the guide ${unlisted.map((g) => g.slug).join(', ')}`)
+  const guide = (slug: string) => {
+    const found = guides.children.find((item) => item.slug === slug)
+    if (!found) throw new Error(`There is no guide ${slug}`)
+    return found
+  }
+  writeSection(guides, 2, 'scripts/docs-site.ts', listed.map(guide), (culture) =>
+    GUIDE_STAGES.map(
+      (stage) =>
+        `<h2 id="${slugify(stage.heading)}">${culture === 'es-ES' ? stage.es : stage.heading}</h2><ul>${stage.guides
+          .map(guide)
+          .map(
+            (item) =>
+              `<li><a href="${DEMO_PLACES[culture].guides}/${item.slug}">${escapeHtml(titleOf(item, culture))}</a>: ${escapeHtml(item.standfirst ?? '')}</li>`,
+          )
+          .join('')}</ul>`,
+    ).join(''),
+  )
+  const templates = childrenOf('getting-started/templates')
+  writeSection(templates, 3, 'scripts/docs-site.ts', templates.children, (culture) =>
+    demoLinks(templates.body ?? '', culture),
   )
   return written
 }
