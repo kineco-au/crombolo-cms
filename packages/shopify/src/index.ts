@@ -28,6 +28,7 @@ import type {
   ProductQuery,
 } from '@crombolo/core'
 import { CommerceError } from '@crombolo/core'
+import type { ShopifyApp } from './admin-token.ts'
 import {
   type AdminCollection,
   type AdminProduct,
@@ -70,10 +71,12 @@ import {
   webhookSubscribe,
 } from './queries.ts'
 import { stockShopify } from './stock.ts'
-import { type GraphqlCall, PLATFORM, Transport } from './transport.ts'
+import { PLATFORM } from './store.ts'
+import { type GraphqlCall, Transport } from './transport.ts'
 
 export { STOCK_SCOPES } from './stock.ts'
-export { storeDomain } from './transport.ts'
+export { storeDomain } from './store.ts'
+export type { ShopifyApp }
 
 /** The Admin and Storefront API version this release is built and tested against. */
 export const SHOPIFY_API_VERSION = '2026-10'
@@ -92,10 +95,15 @@ export interface ShopifyOptions {
   store: string
   /** The Headless channel's private Storefront API token: server-side only. */
   storefrontToken: string
-  /** The custom app's Admin API access token. */
-  adminToken: string
-  /** The custom app's secret, which signs its webhooks. */
-  webhookSecret: string
+  /**
+   * The app the site reads the Admin API with, made in Shopify's Dev Dashboard (story 578).
+   * Its tokens last a day, and are renewed as they run out.
+   */
+  app?: ShopifyApp
+  /** In place of `app`: the permanent token of an app made in the store's own admin. */
+  adminToken?: string
+  /** What signs the app's webhooks: its client secret, so needed only with `adminToken`. */
+  webhookSecret?: string
   /** `YYYY-MM`; the version this release was tested against when unset. */
   apiVersion?: string
   /**
@@ -248,9 +256,19 @@ export const supportedUntil = (version: string): string | undefined => {
 
 export function shopify(options: ShopifyOptions): CommerceConnector {
   const apiVersion = options.apiVersion ?? SHOPIFY_API_VERSION
-  for (const key of ['store', 'storefrontToken', 'adminToken', 'webhookSecret'] as const)
-    if (!options[key]?.trim()) throw new Error(`shopify(): ${key} is not set`)
-  const transport = new Transport({ ...options, apiVersion })
+  const { app, adminToken } = options
+  const webhookSecret = options.webhookSecret?.trim() || app?.clientSecret
+  const needed = {
+    store: options.store,
+    storefrontToken: options.storefrontToken,
+    ...(app
+      ? { 'app.clientId': app.clientId, 'app.clientSecret': app.clientSecret }
+      : { 'app (or adminToken)': adminToken, webhookSecret }),
+  }
+  for (const [key, value] of Object.entries(needed))
+    if (!value?.trim()) throw new Error(`shopify(): ${key} is not set`)
+  if (app && adminToken) throw new Error('shopify(): give app or adminToken, not both')
+  const transport = new Transport({ ...options, admin: app ?? (adminToken as string), apiVersion })
   const fields = productFields(
     options.metafields?.length
       ? `metafields(identifiers: ${JSON.stringify(
@@ -699,7 +717,7 @@ export function shopify(options: ShopifyOptions): CommerceConnector {
 
     async verifyWebhook(request: CommerceWebhookRequest, call): Promise<CommerceWebhook | null> {
       const given = request.headers.get('x-shopify-hmac-sha256') ?? ''
-      const expected = createHmac('sha256', options.webhookSecret)
+      const expected = createHmac('sha256', webhookSecret as string)
         .update(request.body, 'utf8')
         .digest()
       const sent = Buffer.from(given, 'base64')

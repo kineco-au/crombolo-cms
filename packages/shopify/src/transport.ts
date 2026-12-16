@@ -5,14 +5,15 @@
  * answered with is kept, so one it no longer serves can be reported.
  */
 import { CommerceError, commerceBusy } from '@crombolo/core'
-
-export const PLATFORM = 'Shopify'
+import { AdminToken, type ShopifyApp } from './admin-token.ts'
+import { PLATFORM, storeDomain } from './store.ts'
 
 export interface TransportOptions {
   /** `my-shop`, or `my-shop.myshopify.com`. */
   store: string
   storefrontToken: string
-  adminToken: string
+  /** The Admin API's: a permanent token, or the app one is asked for with. */
+  admin: string | ShopifyApp
   apiVersion: string
   fetch?: typeof fetch
 }
@@ -34,24 +35,22 @@ interface GraphqlAnswer<T> {
   }
 }
 
-/** The store's domain, from its name or its domain. */
-export const storeDomain = (store: string): string => {
-  const name = store
-    .trim()
-    .replace(/^https?:\/\//, '')
-    .replace(/\/.*$/, '')
-  return name.includes('.') ? name : `${name}.myshopify.com`
-}
-
 export class Transport {
   readonly #options: TransportOptions
   readonly #fetch: typeof fetch
+  readonly #admin: AdminToken
   /** The version Shopify last answered with, from `X-Shopify-API-Version`. */
   served: string | undefined
 
   constructor(options: TransportOptions) {
     this.#options = options
     this.#fetch = options.fetch ?? fetch
+    this.#admin = this.adminToken(options.admin)
+  }
+
+  /** A token of this store's Admin API, for calls made with other than the site's. */
+  adminToken(from: string | ShopifyApp): AdminToken {
+    return new AdminToken(this.#options.store, from, { fetch: this.#fetch })
   }
 
   storefront<T>(name: string, query: string, variables: object, call: GraphqlCall): Promise<T> {
@@ -92,23 +91,34 @@ export class Transport {
     )
   }
 
-  /** The Admin API, with the site's token, or the one given for writing (story 578). */
-  admin<T>(
+  /**
+   * The Admin API, with the site's token, or the one given for writing (story 578). One the
+   * store no longer takes is asked for again once, where it can be.
+   */
+  async admin<T>(
     name: string,
     query: string,
     variables: object,
     call: GraphqlCall,
-    token?: string,
+    from: AdminToken = this.#admin,
   ): Promise<T> {
-    const { store, apiVersion, adminToken } = this.#options
-    return this.#post<T>(
-      name,
-      `https://${storeDomain(store)}/admin/api/${apiVersion}/graphql.json`,
-      { 'x-shopify-access-token': token ?? adminToken },
-      query,
-      variables,
-      call.signal,
-    )
+    const { store, apiVersion } = this.#options
+    const post = (token: string, refusable?: true) =>
+      this.#post<T | undefined>(
+        name,
+        `https://${storeDomain(store)}/admin/api/${apiVersion}/graphql.json`,
+        { 'x-shopify-access-token': token },
+        query,
+        variables,
+        call.signal,
+        refusable,
+      )
+    const token = await from.get(call.signal)
+    const answer = await post(token, true)
+    if (answer !== undefined) return answer
+    if (!from.refused(token))
+      throw new CommerceError(PLATFORM, name, 'was refused: the Admin API token is not valid')
+    return (await post(await from.get(call.signal))) as T
   }
 
   /** A file sent to the address a staged upload names (story 578). */

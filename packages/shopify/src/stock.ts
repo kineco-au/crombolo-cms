@@ -17,7 +17,8 @@ import {
   type StockOptions,
   type StockReport,
 } from '@crombolo/core'
-import { PLATFORM, type Transport } from './transport.ts'
+import { PLATFORM } from './store.ts'
+import type { Transport } from './transport.ts'
 
 /** What writing a catalogue needs of the token. */
 export const STOCK_SCOPES = ['write_products', 'write_inventory', 'write_publications'] as const
@@ -222,13 +223,14 @@ export async function stockShopify(
   const problems = catalogueProblems(catalogue)
   if (problems.length > 0)
     throw new CommerceError(PLATFORM, 'stock', `was refused: ${problems.join('; ')}`)
-  const token = options.token?.trim()
-  if (!token)
+  const from = options.app ?? options.token?.trim()
+  if (!from)
     throw new CommerceError(
       PLATFORM,
       'stock',
-      'needs an Admin API token that may write: set SHOPIFY_ADMIN_WRITE_TOKEN, or give --token',
+      'needs an app that may write: set SHOPIFY_WRITE_CLIENT_ID and SHOPIFY_WRITE_CLIENT_SECRET, or SHOPIFY_ADMIN_WRITE_TOKEN for one with a permanent token',
     )
+  const token = transport.adminToken(from)
   const write = !options.dryRun
 
   /** An Admin call with the write token, waiting out a throttled answer a few times. */
@@ -260,7 +262,7 @@ export async function stockShopify(
     throw new CommerceError(
       PLATFORM,
       'stock',
-      `was refused: the token is missing the scope${missing.length > 1 ? 's' : ''} ${missing.join(', ')}`,
+      `was refused: the ${options.app ? 'app' : 'token'} is missing the scope${missing.length > 1 ? 's' : ''} ${missing.join(', ')}`,
     )
   const setup = await admin<{
     locations: { nodes: Array<{ id: string }> }

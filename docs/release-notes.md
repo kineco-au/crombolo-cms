@@ -6,6 +6,14 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+### Added
+
+- **Shopify apps made since 2026 work (story 578).** Shopify no longer gives a new app a
+  permanent token. `shopify({ app: { clientId, clientSecret } })` takes the app's client ID and
+  secret instead, and renews its tokens itself. `crombolo commerce stock` takes the app that may
+  write as `SHOPIFY_WRITE_CLIENT_ID` and `SHOPIFY_WRITE_CLIENT_SECRET`. A site with an
+  `adminToken` needs no change.
+
 ### Fixes
 
 - **A merge's pages are served with its templates from the first visit (story 609).** The first

@@ -1439,6 +1439,16 @@
           "name": "--token",
           "type": "string",
           "description": "the token to write with"
+        },
+        {
+          "name": "--client-id",
+          "type": "string",
+          "description": "the app to write with, in place of a token"
+        },
+        {
+          "name": "--client-secret",
+          "type": "string",
+          "description": "that app's secret; better in the environment than on the command line"
         }
       ],
       "errors": ["usage", "internal", "refused", "not_found", "unavailable"]

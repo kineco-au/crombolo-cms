@@ -8,7 +8,7 @@ import { siteConfig } from '../../support/site.ts'
 export default class CommerceStock extends BaseCommand {
   static override summary = "write a catalogue file's products into the shop"
   static override description =
-    "Reads a catalogue file (a module exporting defineCatalogue(...)) and writes its collections and products into the shop the site sells from, matched by handle: a new one is added, one that differs is updated, and nothing the file does not name is changed or removed. A new variant's stock is set from the file; an existing one's is kept unless --reset-stock is given. Writing needs the platform's own token that may write: for Shopify, SHOPIFY_ADMIN_WRITE_TOKEN or --token."
+    "Reads a catalogue file (a module exporting defineCatalogue(...)) and writes its collections and products into the shop the site sells from, matched by handle: a new one is added, one that differs is updated, and nothing the file does not name is changed or removed. A new variant's stock is set from the file; an existing one's is kept unless --reset-stock is given. Writing needs the platform's own app that may write, never the site's: for Shopify, SHOPIFY_WRITE_CLIENT_ID and SHOPIFY_WRITE_CLIENT_SECRET, or SHOPIFY_ADMIN_WRITE_TOKEN for an app with a permanent token."
   static override examples = [
     '<%= config.bin %> commerce stock catalogue.ts --dry-run',
     '<%= config.bin %> commerce stock catalogue.ts',
@@ -27,6 +27,16 @@ export default class CommerceStock extends BaseCommand {
       helpValue: '<token>',
       env: 'SHOPIFY_ADMIN_WRITE_TOKEN',
     }),
+    'client-id': Flags.string({
+      summary: 'the app to write with, in place of a token',
+      helpValue: '<id>',
+      env: 'SHOPIFY_WRITE_CLIENT_ID',
+    }),
+    'client-secret': Flags.string({
+      summary: "that app's secret; better in the environment than on the command line",
+      helpValue: '<secret>',
+      env: 'SHOPIFY_WRITE_CLIENT_SECRET',
+    }),
   }
   static override access = 'site' as const
   static override section = 'content' as const
@@ -43,6 +53,16 @@ export default class CommerceStock extends BaseCommand {
 
   async run() {
     const { args, flags } = await this.parse(CommerceStock)
+    const clientId = flags['client-id']
+    const clientSecret = flags['client-secret']
+    if (Boolean(clientId) !== Boolean(clientSecret))
+      this.fail(
+        'usage',
+        `The app to write with needs its ${clientId ? 'secret' : 'id'} too.`,
+        'Set SHOPIFY_WRITE_CLIENT_ID and SHOPIFY_WRITE_CLIENT_SECRET.',
+      )
+    if (clientId && flags.token)
+      this.fail('usage', 'Give a token or an app to write with, not both.')
     const config = await siteConfig()
     if (!config.commerce)
       this.fail(
@@ -79,6 +99,7 @@ export default class CommerceStock extends BaseCommand {
           dryRun: flags['dry-run'] === true,
           resetStock: flags['reset-stock'] === true,
           ...(flags.token ? { token: flags.token } : {}),
+          ...(clientId && clientSecret ? { app: { clientId, clientSecret } } : {}),
           baseDir: dirname(path),
         },
         { signal: new AbortController().signal },

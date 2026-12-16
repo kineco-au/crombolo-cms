@@ -49,6 +49,14 @@ not only its recordings, and a site can fill its shop without re-entering its ca
   `SHOPIFY_ADMIN_WRITE_TOKEN` or `--token`, never the site's read-only `adminToken`, so the
   running server holds no token that can change the catalogue. It checks the token's scopes
   first and names any missing.
+- **An app's client ID and secret, not only a token** (2026-12-16): Shopify gives apps made
+  since 2026 no permanent Admin token, only ones that last 24 hours. The connector takes
+  `app: { clientId, clientSecret }` and renews its own; `adminToken` stays for older apps. The
+  command takes the writing app as `SHOPIFY_WRITE_CLIENT_ID` and `SHOPIFY_WRITE_CLIENT_SECRET`.
+- **The store is for testing only** (2026-12-16): Shopify's terms give development stores for
+  that. A public demo stays on the sample shop.
+- **Credentials stay out of the repository** (2026-12-16): they are kept in a secrets manager
+  and passed in the environment. Crombolo itself knows nothing of where they come from.
 - **Images from files or URLs:** a product's `image` is a path beside the file or a public
   URL; files go through Shopify's staged uploads, and an image the product already has (by
   file name) is not uploaded again.
@@ -122,6 +130,8 @@ not only its recordings, and a site can fill its shop without re-entering its ca
       the file doesn't name without touching them; `--dry-run` writes nothing.
 - [x] It is refused for a connector without `stock`, and for a token missing a scope, naming
       the scope; the sample connector passes the capability's conformance checks.
+- [x] The connector and `commerce stock` work with an app's client ID and secret, renewing
+      tokens before they run out and once when one is refused; a permanent token still works.
 - [ ] Each Harbourstone demo shows prices, filters, search and a cart from the store, and its
       checkout opens on Shopify.
 - [ ] A price changed in Shopify reaches the page through the webhook.
@@ -165,6 +175,23 @@ store stays open, and the story with them.
   variant. It is in each template's files.
 - **Tests:** `tests/commerce-stock.test.ts`; `tests/harbourstone-shop.test.ts` checks the
   catalogue file and its images.
+
+## Built (part two: tokens that run out)
+
+- **`AdminToken`** (`packages/shopify/src/admin-token.ts`): a permanent token, or one asked for
+  with the client credentials grant, kept in memory until ten minutes before it ends. Calls
+  waiting share one request, which none of them can cancel. `Transport.admin` asks again once
+  when the store answers 401. `storeDomain` and `PLATFORM` moved to `store.ts`.
+- **`shopify({ app })`** in place of `adminToken`, not beside it; `webhookSecret` is the app's
+  client secret unless given. `StockOptions.app` is the app that may write.
+- **`commerce stock --client-id --client-secret`**, refused with one and not the other, or beside
+  a token. `commerce connect` uses the site's `app` and needed nothing.
+- **The demos' `shop.ts`** reads `SHOPIFY_CLIENT_ID` and `SHOPIFY_CLIENT_SECRET`, in place of
+  `SHOPIFY_ADMIN_TOKEN` and `SHOPIFY_WEBHOOK_SECRET`.
+- **The recorder** never keeps a request for a token.
+- **Tests:** `tests/shopify-tokens.test.ts`, and the command's in `tests/commerce-stock.test.ts`.
+  Shopify's refusals for an app not installed, a wrong secret and an unknown app are as it
+  answered them on 2026-12-16.
 
 ### Still open, with the store
 

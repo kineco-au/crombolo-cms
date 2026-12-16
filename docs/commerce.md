@@ -446,7 +446,7 @@ The three Harbourstone demos (`demo/harbourstone`, `-next` and `-spa`) sell thei
 and the starter have no commerce.
 
 - **The shop:** `shop.ts` names a Shopify store when `SHOPIFY_STORE`,
-  `SHOPIFY_STOREFRONT_TOKEN`, `SHOPIFY_ADMIN_TOKEN` and `SHOPIFY_WEBHOOK_SECRET` are set,
+  `SHOPIFY_STOREFRONT_TOKEN`, `SHOPIFY_CLIENT_ID` and `SHOPIFY_CLIENT_SECRET` are set,
   and otherwise the sample, given Harbourstone's catalogue: twelve bottlings, a tasting set
   and a glass, in Single malts and Gifts. A store selling the same handles works unchanged.
 - **Each bottling's page** holds its product in a picker, so it shows its price and Add to
@@ -530,8 +530,10 @@ export default defineConfig({
   commerce: shopify({
     store: 'my-shop', // or my-shop.myshopify.com
     storefrontToken: process.env.SHOPIFY_STOREFRONT_TOKEN ?? '',
-    adminToken: process.env.SHOPIFY_ADMIN_TOKEN ?? '',
-    webhookSecret: process.env.SHOPIFY_WEBHOOK_SECRET ?? '',
+    app: {
+      clientId: process.env.SHOPIFY_CLIENT_ID ?? '',
+      clientSecret: process.env.SHOPIFY_CLIENT_SECRET ?? '',
+    },
     publication: 'gid://shopify/Publication/123456789', // optional
     metafields: ['custom.material'], // optional
   }),
@@ -543,23 +545,42 @@ export default defineConfig({
 1. **The Headless channel** (Shopify's app of that name) gives the **private Storefront
    token**. Publish the products the site sells to it. The token stays on the server: it is
    sent from Crombolo's calls only, never to a browser.
-2. **A custom app** (Settings, Apps and sales channels, Develop apps) gives the **Admin API
-   token**, with the scopes `read_products`, `read_inventory` and `read_publications`. Its
-   **API secret** is the `webhookSecret`: Shopify signs the app's webhooks with it.
+2. **An app** made in Shopify's Dev Dashboard, in the same organisation as the store, with
+   the scopes `read_products`, `read_inventory` and `read_publications`, and installed on the
+   store. Its **client ID** and **client secret** are `app`
+   ([The app's tokens](#the-apps-tokens)). Shopify signs the app's webhooks with the secret.
 3. **`publication`,** optional: the Headless channel's publication id. With it, the picker
    marks a product not published there as not on the storefront.
 4. **`crombolo commerce connect`** subscribes the site to `products/update`,
    `products/delete`, `collections/update`, `collections/delete` and
    `inventory_levels/update`.
-5. **Stocking it** from a catalogue file (story 578) takes a second custom app, whose
-   Admin API token has `write_products`, `write_inventory` and `write_publications`. It is
-   given to `crombolo commerce stock` as `SHOPIFY_ADMIN_WRITE_TOKEN` or `--token`, never to
-   the site: the site's own token only reads. The command checks the scopes before writing,
+5. **Stocking it** from a catalogue file (story 578) takes a second app, with the scopes
+   `write_products`, `write_inventory` and `write_publications`. It is given to
+   `crombolo commerce stock` as `SHOPIFY_WRITE_CLIENT_ID` and `SHOPIFY_WRITE_CLIENT_SECRET`
+   (or `--client-id` and `--client-secret`), never to the site: the site's own app only
+   reads. An older app's permanent token is `SHOPIFY_ADMIN_WRITE_TOKEN` or `--token`
+   instead. The command checks the scopes before writing,
    writes each product with `productSet`, publishes what it adds to the Headless channel
    (`publication`, or the channel named Headless), stocks a new variant at the store's
    first location, uploads images through staged uploads, and waits out throttling.
    It has been tested against Shopify's documented shapes only, not yet against a store
    (story 578).
+
+### The app's tokens
+
+Since 2026 an app made for a store has no permanent Admin API token. The connector asks
+Shopify for one with the app's client ID and secret (the client credentials grant), and:
+
+- keeps it in memory only, and asks again ten minutes before it runs out, after 24 hours;
+- asks once for all the calls waiting, however many there are;
+- asks again, once, if the store refuses a token before then, as it does when the app is
+  installed again.
+
+An app not installed on the store, or in another organisation, is refused by Shopify, and the
+error says which.
+
+**An app made in the store's own admin before then** keeps its permanent token, given as
+`adminToken` in place of `app`, with the app's API secret as `webhookSecret`.
 
 ### What it reads where
 
@@ -599,7 +620,7 @@ app's own configuration file are not among them, so they show as not sent.
 from Shopify's documented shapes (`tests/support/shopify-documented.ts`);
 `bun run shopify:record` records them again from a development store, running the
 conformance suite against it live, given `SHOPIFY_STORE`, `SHOPIFY_STOREFRONT_TOKEN`,
-`SHOPIFY_ADMIN_TOKEN` and the store's own `SHOPIFY_PRODUCT`, `SHOPIFY_COLLECTION`,
+`SHOPIFY_CLIENT_ID`, `SHOPIFY_CLIENT_SECRET` and the store's own `SHOPIFY_PRODUCT`, `SHOPIFY_COLLECTION`,
 `SHOPIFY_WORD`, `SHOPIFY_VARIANT` and `SHOPIFY_INVENTORY_ITEM` (and optionally
 `SHOPIFY_DISCOUNT_CODE` and `SHOPIFY_METAFIELD`). `--documented` records from the
 documented shapes again.

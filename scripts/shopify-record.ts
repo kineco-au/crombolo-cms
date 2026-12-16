@@ -2,7 +2,8 @@
  * `bun run shopify:record` (story 569): runs the Shopify session against a development
  * store, the conformance suite included, and keeps its answers under
  * packages/shopify/test/recorded/<version>/ for the tests to replay. Needs SHOPIFY_STORE,
- * SHOPIFY_STOREFRONT_TOKEN and SHOPIFY_ADMIN_TOKEN, and the store's own names:
+ * SHOPIFY_STOREFRONT_TOKEN, SHOPIFY_CLIENT_ID and SHOPIFY_CLIENT_SECRET (or an older app's
+ * SHOPIFY_ADMIN_TOKEN), and the store's own names:
  * SHOPIFY_PRODUCT, SHOPIFY_COLLECTION, SHOPIFY_WORD, SHOPIFY_VARIANT,
  * SHOPIFY_INVENTORY_ITEM, and optionally SHOPIFY_DISCOUNT_CODE, SHOPIFY_METAFIELD and
  * SHOPIFY_SKU, and for the customer checks (story 573) SHOPIFY_SHOP_ID,
@@ -40,7 +41,7 @@ function names(): SessionNames {
   const missing = [
     'SHOPIFY_STORE',
     'SHOPIFY_STOREFRONT_TOKEN',
-    'SHOPIFY_ADMIN_TOKEN',
+    ...(env.SHOPIFY_ADMIN_TOKEN ? [] : ['SHOPIFY_CLIENT_ID', 'SHOPIFY_CLIENT_SECRET']),
     'SHOPIFY_PRODUCT',
     'SHOPIFY_COLLECTION',
     'SHOPIFY_WORD',
@@ -81,7 +82,17 @@ const { conformance } = await shopifySession(
     apiVersion: version,
     ...(documented
       ? {}
-      : { storefrontToken: env.SHOPIFY_STOREFRONT_TOKEN, adminToken: env.SHOPIFY_ADMIN_TOKEN }),
+      : {
+          storefrontToken: env.SHOPIFY_STOREFRONT_TOKEN,
+          ...(env.SHOPIFY_ADMIN_TOKEN
+            ? { adminToken: env.SHOPIFY_ADMIN_TOKEN }
+            : {
+                app: {
+                  clientId: env.SHOPIFY_CLIENT_ID ?? '',
+                  clientSecret: env.SHOPIFY_CLIENT_SECRET ?? '',
+                },
+              }),
+        }),
   },
   chosen,
 )

@@ -8586,7 +8586,7 @@ crombolo commerce match --by <by> --property <property> --into <into> [--type <t
 Write a catalogue file's products into the shop. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo commerce stock <file> [--dry-run] [--reset-stock] [--token <token>]
+crombolo commerce stock <file> [--dry-run] [--reset-stock] [--token <token>] [--client-id <client-id>] [--client-secret <client-secret>]
 ```
 
 | Argument | Type | What it is |
@@ -8595,6 +8595,8 @@ crombolo commerce stock <file> [--dry-run] [--reset-stock] [--token <token>]
 | `--dry-run` | boolean | Say what would change, and change nothing. |
 | `--reset-stock` | boolean | Set every variant's stock to the file's, not only a new one's. |
 | `--token` | string | The token to write with. |
+| `--client-id` | string | The app to write with, in place of a token. |
+| `--client-secret` | string | That app's secret; better in the environment than on the command line. |
 
 **Output** (bounded, with `-o json`):
 

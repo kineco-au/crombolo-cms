@@ -272,6 +272,27 @@ describe('Shopify, stocked (documented store)', () => {
     expect(store.uploads).toHaveLength(1)
   })
 
+  test('writes with a token asked for with the writing app, not the site’s', async () => {
+    const store = documentedStore(SHOPIFY_API_VERSION)
+    const asked: Array<string | null> = []
+    const connector = shopify({
+      store: 'documented-shop',
+      storefrontToken: STOREFRONT_TOKEN,
+      app: { clientId: 'site', clientSecret: 'site-secret' },
+      fetch: (async (input: string | URL | Request, init?: RequestInit) => {
+        if (!String(input).includes('/admin/oauth/')) return store.fetch(input, init)
+        const id = new URLSearchParams(String(init?.body)).get('client_id')
+        asked.push(id)
+        return Response.json({ access_token: `token-of-${id}`, expires_in: 86399 })
+      }) as typeof fetch,
+    })
+    const app = { clientId: 'stocking', clientSecret: 'stocking-secret' }
+    await connector.stock?.(CATALOGUE, { app, baseDir: imageDir() }, { signal: signal() })
+    expect(asked).toEqual(['stocking'])
+    expect(store.writes.length).toBeGreaterThan(0)
+    expect(store.writes.every((w) => w.token === 'token-of-stocking')).toBe(true)
+  })
+
   test('a changed price updates; stock the shop holds is kept unless reset', async () => {
     const { store, connector } = documentedShop()
     const options = { token: WRITE_TOKEN, baseDir: imageDir() }
@@ -385,6 +406,17 @@ describe('crombolo commerce stock', () => {
         (p) => p.outcome,
       ),
     ).toEqual(['created', 'created'])
+  })
+
+  test('refuses half an app to write with, and an app beside a token', () => {
+    const s = site(SAMPLE)
+    const stock = ['commerce', 'stock', 'catalogue.ts']
+    const half = cli(s, [...stock, '--client-id', 'i'])
+    expect(half.code).not.toBe(0)
+    expect(half.err).toContain('The app to write with needs its secret too.')
+    const both = cli(s, [...stock, '--client-id', 'i', '--client-secret', 's', '--token', 't'])
+    expect(both.code).not.toBe(0)
+    expect(both.err).toContain('not both')
   })
 
   test('refuses a file that is not a catalogue, one that is not there, and a site with no shop', () => {

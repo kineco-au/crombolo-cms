@@ -115,6 +115,8 @@ export interface StockOptions {
   resetStock?: boolean
   /** The platform's own credential for writing, where it is not the site's. */
   token?: string
+  /** In place of `token`: the platform's app that may write, by its id and secret. */
+  app?: { clientId: string; clientSecret: string }
   /** Where an image path in the catalogue is read from. */
   baseDir?: string
 }

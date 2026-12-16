@@ -13,7 +13,7 @@ import {
   type CommerceConnector,
   commerceConnectorConformance,
 } from '@crombolo/core'
-import { SHOPIFY_API_VERSION, shopify } from '@crombolo/shopify'
+import { SHOPIFY_API_VERSION, type ShopifyApp, shopify } from '@crombolo/shopify'
 
 export const RECORDED = join(import.meta.dir, '../../packages/shopify/test/recorded')
 
@@ -69,11 +69,16 @@ const parse = (input: string | URL | Request, init?: RequestInit) => {
   }
 }
 
+const asksForToken = (input: string | URL | Request) =>
+  String(input instanceof Request ? input.url : input).includes('/admin/oauth/')
+
 /** A `fetch` keeping each answer, by operation; `save()` writes one file an operation. */
 export function recording(inner: typeof fetch) {
   const kept = new Map<string, Recorded[]>()
   const fetcher = async (input: string | URL | Request, init?: RequestInit) => {
     const response = await inner(input, init)
+    // A token asked for, and the secret it was asked for with, are never kept.
+    if (asksForToken(input)) return response
     const { api, operation, variables } = parse(input, init)
     const answer = await response.clone().json()
     const list = kept.get(operation) ?? []
@@ -89,6 +94,7 @@ export function recording(inner: typeof fetch) {
   }
   return {
     fetch: fetcher as typeof fetch,
+    operations: () => [...kept.keys()],
     save(dir: string, names: SessionNames) {
       rmSync(dir, { recursive: true, force: true })
       mkdirSync(dir, { recursive: true })
@@ -166,13 +172,15 @@ export async function shopifySession(
     apiVersion?: string
     storefrontToken?: string
     adminToken?: string
+    /** In place of `adminToken`, the app a token is asked for with. */
+    app?: ShopifyApp
   },
   names: SessionNames,
 ): Promise<SessionResult> {
   const connector = shopify({
     store: options.store,
     storefrontToken: options.storefrontToken ?? STOREFRONT_TOKEN,
-    adminToken: options.adminToken ?? ADMIN_TOKEN,
+    ...(options.app ? { app: options.app } : { adminToken: options.adminToken ?? ADMIN_TOKEN }),
     webhookSecret: WEBHOOK_SECRET,
     apiVersion: options.apiVersion ?? SHOPIFY_API_VERSION,
     ...(names.metafield ? { metafields: [names.metafield] } : {}),
