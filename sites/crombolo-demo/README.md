@@ -9,7 +9,7 @@ A demonstration of the everyday features of Crombolo working together on one sit
 ## What is in it
 
 - a home page, a page for editors and a page for developers, built from blocks
-- features filtered by category, a blog with tags and paging, and search
+- features filtered by role, a blog with tags and paging, and search
 - getting started pages, and documentation of every command and setting
 - people and the menu in the Library, a dictionary, and site settings for the banner and footer
 - a contact form, and a language switch on every page

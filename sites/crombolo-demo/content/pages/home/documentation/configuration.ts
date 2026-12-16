@@ -6,6 +6,7 @@ export default page(contentPage, {
   name: { 'en-US': 'Configuration', 'es-ES': 'Configuración' },
   order: 1,
   values: {
+    umbracoUrlAlias: 'docs/reference/configuration',
     'en-US': {
       title: 'Configuration',
       intro: 'Every setting Crombolo reads, with its default and what it does.',

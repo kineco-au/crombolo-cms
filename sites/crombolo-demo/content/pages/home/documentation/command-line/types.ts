@@ -7,6 +7,7 @@ export default page(contentPage, {
   order: 1,
   values: {
     umbracoUrlName: 'types',
+    umbracoUrlAlias: 'docs/reference/command-line/types',
     'en-US': {
       title: 'Content types',
       intro: `Check, apply and change the content model kept in schema/: types, languages, forms, workflows and webhooks.`,

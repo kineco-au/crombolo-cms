@@ -8,6 +8,7 @@ import {
   trueFalse,
 } from '@crombolo/crombolo/schema'
 import { pageSections } from '../data-types/pageSections.type.ts'
+import { walkthroughPage } from './walkthroughPage.type.ts'
 
 export const contentPage = pageType({
   name: 'Content Page',
@@ -15,7 +16,7 @@ export const contentPage = pageType({
   variesByCulture: true,
   compositions: [seoFields],
   get allowChildren() {
-    return [contentPage]
+    return [contentPage, walkthroughPage]
   },
   tabs: [
     {
@@ -54,6 +55,16 @@ export const contentPage = pageType({
           name: 'Steps',
           description:
             'Take readers through the pages below this one with previous and next buttons',
+        },
+        umbracoUrlAlias: {
+          type: textstring,
+          name: 'Other addresses',
+          description: 'Old addresses that also open this page, separated by commas',
+        },
+        editUrl: {
+          type: textstring,
+          name: 'Suggest a change',
+          description: 'Where readers can suggest a change to this page',
         },
         wayIn: {
           type: trueFalse,

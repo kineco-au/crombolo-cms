@@ -7,6 +7,7 @@ export default page(contentPage, {
   order: 2,
   values: {
     umbracoUrlName: 'components',
+    umbracoUrlAlias: 'docs/reference/command-line/components',
     'en-US': {
       title: 'Components and assets',
       intro: `Create and check the templates under components/, and the styles and scripts beside them.`,

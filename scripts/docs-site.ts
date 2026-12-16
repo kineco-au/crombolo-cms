@@ -1,38 +1,31 @@
 /**
- * The product site's docs section, as data for `build:template` to write: the
- * guides in `sites/crombolo/docs/`, rendered from Markdown, and the reference
- * pages generated from the command line and the server's settings list.
- * `docs/stories/05_completed/157-a-docs-section-on-the-product-site.md`.
+ * The Crombolo demo's generated pages, for `build:template` to write: the guides
+ * and walkthroughs in `sites/crombolo-demo/docs/`, rendered from Markdown, a page
+ * for each template, and the command line and settings references.
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, sep } from 'node:path'
 import { definitionPlaces, loadSchemaDirectory, printContentFile } from '@crombolo/schema'
 import { SETTING_SECTIONS, SETTINGS, type Setting } from '@crombolo/server'
 import { Marked, type Token, type Tokens } from 'marked'
-import {
-  type CliReferencePage,
-  cliIndexHtml,
-  cliReferencePages,
-  exitCodesHtml,
-} from '../packages/cli/src/reference.ts'
+import { cliIndexHtml, cliReferencePages, exitCodesHtml } from '../packages/cli/src/reference.ts'
 import { listTemplates } from '../packages/cli/src/templates.ts'
 import type {
   Walkthrough,
   WalkthroughStage,
   WalkthroughStep,
-} from '../sites/crombolo/components/shared/walkthrough.tsx'
+} from '../sites/crombolo-demo/components/shared/walkthrough.tsx'
 import { ROOT } from './packages.ts'
 import { listSites } from './sites.ts'
 
-export const DOCS_DIR = join(ROOT, 'sites/crombolo/docs')
+export const DOCS_DIR = join(ROOT, 'sites/crombolo-demo/docs')
 type Manifest = Parameters<typeof cliReferencePages>[0]
 
-const EDIT_BASE = 'https://github.com/kineco-au/crombolo-cms/edit/main/sites/crombolo/docs'
-export const CLI_BASE = '/docs/reference/command-line/'
+const EDIT_BASE = 'https://github.com/kineco-au/crombolo-cms/edit/main/sites/crombolo-demo/docs'
 
-/** A docs page as the build writes it: one node, keyed by where it sits. */
+/** A docs page as the build writes it. */
 export interface DocsPage {
-  /** Its address under `/docs/`, without slashes: `guides/remotes`. */
+  /** Where its source sits: `guides/remotes`. */
   path: string
   name: string
   slug: string
@@ -40,6 +33,8 @@ export interface DocsPage {
   body?: string
   /** A walkthrough page's steps, shown one at a time. */
   walkthrough?: Walkthrough
+  /** The walkthrough that sets up the site this one builds on. */
+  start?: string
   generatedFrom?: string
   editUrl?: string
   children: DocsPage[]
@@ -95,7 +90,7 @@ const textOf = (html: string): string =>
     .replaceAll('&amp;', '&')
 
 /**
- * A walkthrough page's steps (`walkthrough: true`): each `##` is a stage and
+ * A walkthrough page's steps (`docs/walkthroughs/*.md`): each `##` is a stage and
  * each `###` a step, holding a sentence, its code, and quotes for what to
  * expect. A quote opening in bold is a note to act on. Ids match the body's.
  * `choice` ("Database: SQLite, Postgres") lets the reader pick one option, and
@@ -180,7 +175,8 @@ export interface Guide {
   title: string
   summary: string
   order: number
-  walkthrough: boolean
+  /** The walkthrough that sets up the site this one builds on. */
+  start?: string
   /** A walkthrough's one choice, as "Name: one, another". */
   choice?: string
   body: string
@@ -209,7 +205,7 @@ export function parseGuide(file: string, text: string): Guide {
     title: need('title'),
     summary: need('summary'),
     order,
-    walkthrough: fields.get('walkthrough') === 'true',
+    ...(fields.has('start') ? { start: fields.get('start') } : {}),
     ...(fields.has('choice') ? { choice: fields.get('choice') } : {}),
     body,
   }
@@ -232,7 +228,8 @@ const guidePage = (folder: string, guide: Guide): DocsPage => {
     slug,
     standfirst: guide.summary,
     body: renderMarkdown(guide.body),
-    ...(guide.walkthrough
+    ...(guide.start ? { start: guide.start } : {}),
+    ...(folder === 'walkthroughs'
       ? { walkthrough: walkthroughOf(relative, guide.body, guide.choice) }
       : {}),
     editUrl: `${EDIT_BASE}/${relative}`,
@@ -262,36 +259,6 @@ function settingRow(setting: Setting): string {
   const value = setting.default === undefined ? '—' : `<code>${escapeHtml(setting.default)}</code>`
   return `<tr><td><code>${escapeHtml(setting.env)}</code></td><td>${value}</td><td>${notes}</td></tr>`
 }
-
-/** Every setting, a table per section in the list's order. */
-export function configurationHtml(settings: readonly Setting[] = SETTINGS): string {
-  const parts = [
-    '<p>Every setting the server and the command line read from the environment. A value in ' +
-      '<code>crombolo.config.ts</code> wins over the environment, and the environment over the default. ' +
-      'See the <a href="/docs/guides/configuration/">configuration guide</a> for where to start.</p>',
-  ]
-  for (const section of SETTING_SECTIONS) {
-    const rows = settings.filter((setting) => setting.section === section)
-    if (rows.length === 0) continue
-    parts.push(`<h2 id="${slugify(section)}">${escapeHtml(section)}</h2>`)
-    parts.push(
-      `<table><thead><tr><th>Setting</th><th>Default</th><th>What it does</th></tr></thead><tbody>${rows
-        .map(settingRow)
-        .join('')}</tbody></table>`,
-    )
-  }
-  return parts.join('\n')
-}
-
-const commandLinePage = (page: CliReferencePage): DocsPage => ({
-  path: `reference/command-line/${page.slug}`,
-  name: page.title,
-  slug: page.slug,
-  standfirst: page.summary,
-  body: page.html,
-  generatedFrom: 'the command line’s own description of its commands',
-  children: [],
-})
 
 /** A template `crombolo init --template` offers, as its Getting started page tells it (story 256). */
 export interface TemplateInfo {
@@ -410,130 +377,36 @@ export function templatePages(templates = templateInfos()): DocsPage {
   }
 }
 
-/** The whole docs tree under the section, in reading order. */
-export function docsTree(manifest: Manifest, dir = DOCS_DIR): DocsPage[] {
-  // A top page's folder holds its pages: getting-started.md, then getting-started/*.md
-  const top = readGuides(dir).map((guide) => {
-    const page = guidePage('', guide)
-    const children = readGuides(join(dir, page.slug)).map((g) => guidePage(page.slug, g))
-    if (page.slug === 'getting-started') children.push(templatePages())
-    return { ...page, children }
-  })
-  const guides = readGuides(join(dir, 'guides')).map((guide) => guidePage('guides', guide))
-  const commands = cliReferencePages(manifest)
-  return [
-    ...top,
-    {
+/** The first line of a docs content file: what to edit instead. */
+export const GENERATED_HEADER = '// Generated by `bun run build:template`'
+
+/** What the demo takes from the docs sources: the guides, the templates and the walkthroughs. */
+export function docsSections(
+  dir = DOCS_DIR,
+): Record<'guides' | 'templates' | 'walkthroughs', DocsPage> {
+  const read = (folder: string) =>
+    readGuides(join(dir, folder)).map((guide) => guidePage(folder, guide))
+  const walkthroughs = read('walkthroughs')
+  for (const { slug, start } of walkthroughs)
+    if (start && !walkthroughs.some((other) => other.slug === start && !other.start))
+      throw new Error(`walkthroughs/${slug}.md starts from "${start}", which sets up no site`)
+  return {
+    guides: {
       path: 'guides',
       name: 'Guides',
       slug: 'guides',
       standfirst: 'How the pieces fit together, from the content model to running in production.',
-      children: guides,
+      children: read('guides'),
     },
-    {
-      path: 'reference',
-      name: 'Reference',
-      slug: 'reference',
-      standfirst: 'Every command, setting and exit code, generated from the product itself.',
-      children: [
-        {
-          path: 'reference/command-line',
-          name: 'Command line',
-          slug: 'command-line',
-          standfirst: 'Every crombolo command: what it takes, what it changes and how it fails.',
-          body: cliIndexHtml(commands, CLI_BASE),
-          generatedFrom: 'the command line’s own description of its commands',
-          children: commands.map(commandLinePage),
-        },
-        {
-          path: 'reference/configuration',
-          name: 'Configuration',
-          slug: 'configuration',
-          standfirst: 'Every setting, its default and what it does.',
-          body: configurationHtml(),
-          generatedFrom: 'the list of settings the server reads',
-          children: [],
-        },
-        {
-          path: 'reference/exit-codes',
-          name: 'Exit codes',
-          slug: 'exit-codes',
-          standfirst: 'What each exit code means, and the error a script can read.',
-          body: exitCodesHtml(manifest),
-          generatedFrom: 'the command line’s list of errors',
-          children: [],
-        },
-      ],
+    templates: templatePages(),
+    walkthroughs: {
+      path: 'walkthroughs',
+      name: 'Walkthroughs',
+      slug: 'walkthroughs',
+      standfirst: 'Pick something to set up, and follow it a command at a time.',
+      children: walkthroughs,
     },
-  ]
-}
-
-/** A uuid-shaped digest of a seed: the same page gets the same key on every build. */
-export function stableKey(seed: string): string {
-  const hex = new Bun.CryptoHasher('sha256').update(seed).digest('hex')
-  return [
-    hex.slice(0, 8),
-    hex.slice(8, 12),
-    `4${hex.slice(13, 16)}`,
-    `8${hex.slice(17, 20)}`,
-    hex.slice(20, 32),
-  ].join('-')
-}
-
-export const docsKey = (path: string): string => stableKey(`docs:${path}`)
-
-/** The first line of a docs content file: what to edit instead. */
-export const GENERATED_HEADER = '// Generated by `bun run build:template`'
-
-/** Where the docs section's generated content files live in the product site. */
-export const DOCS_SEED_DIR = join(ROOT, 'sites/crombolo/content/pages/home/docs')
-
-/**
- * The docs section's generated pages as seed files (story 164): one per guide
- * and reference page, at its own path, with the key it has always had. Each
- * says it is generated and what to edit instead; the docs page and its search
- * page beside them are written by hand and left alone.
- */
-export function writeDocsSeed(manifest: Manifest, dir = DOCS_SEED_DIR): string[] {
-  for (const file of readdirSync(dir, { recursive: true }) as string[]) {
-    const path = join(dir, file)
-    if (file.endsWith('.ts') && readFileSync(path, 'utf8').startsWith(GENERATED_HEADER))
-      rmSync(path)
   }
-  const written: string[] = []
-  const write = (item: DocsPage, order: number) => {
-    const source = item.generatedFrom ?? item.editUrl?.split('/main/')[1] ?? 'sites/crombolo/docs/'
-    const values = Object.fromEntries(
-      (
-        [
-          ['title', item.name],
-          ['standfirst', item.standfirst],
-          ['body', item.body === undefined ? undefined : { html: item.body }],
-          ['walkthrough', item.walkthrough && JSON.stringify(item.walkthrough)],
-          ['generatedFrom', item.generatedFrom],
-          ['editUrl', item.editUrl],
-          ['umbracoUrlName', item.slug],
-        ] as Array<[string, unknown]>
-      ).filter(([, value]) => value !== undefined),
-    )
-    const file = join(dir, `${item.path}.ts`)
-    writeContent(
-      file,
-      join(DOCS_SEED_DIR, `${item.path}.ts`),
-      `${GENERATED_HEADER} from ${source}: edit that, not this file.`,
-      {
-        type: 'docsPage',
-        key: docsKey(item.path),
-        name: item.name,
-        order,
-        values,
-      },
-    )
-    written.push(file)
-    for (const [index, child] of item.children.entries()) write(child, index)
-  }
-  for (const [index, item] of docsTree(manifest).entries()) write(item, index)
-  return written
 }
 
 /**
@@ -551,7 +424,12 @@ function writeContent(
   const loaded = loadSchemaDirectory(join(site, 'schema'), {
     componentsDir: join(site, 'components'),
   })
-  const text = printContentFile(place, 'page', data, definitionPlaces(loaded, loaded.dirs))
+  // A long string goes on a line of its own, as Biome puts it.
+  const text = printContentFile(place, 'page', data, definitionPlaces(loaded, loaded.dirs)).replace(
+    /^( *)(\w+:) ('[^\n]*',)$/gm,
+    (line, indent: string, key: string, value: string) =>
+      line.length > 100 ? `${indent}${key}\n${indent}  ${value}` : line,
+  )
   mkdirSync(dirname(file), { recursive: true })
   writeFileSync(file, `${header}\n${text}`)
 }
@@ -609,10 +487,131 @@ export function demoConfigurationHtml(
   return parts.join('\n')
 }
 
+/** Where the demo has what the docs sources link to, by language. */
+const DEMO_PLACES = {
+  'en-US': {
+    documentation: '/documentation',
+    commands: '/documentation/command-line',
+    settings: '/documentation/configuration',
+    guides: '/documentation/guides',
+    templates: '/documentation/templates',
+    start: '/getting-started',
+    walkthroughs: '/walkthroughs',
+  },
+  'es-ES': {
+    documentation: '/es/documentacion',
+    commands: '/es/documentacion/linea-de-comandos',
+    settings: '/es/documentacion/configuracion',
+    guides: '/es/documentacion/guias',
+    templates: '/es/documentacion/plantillas',
+    start: '/es/primeros-pasos',
+    walkthroughs: '/es/tutoriales',
+  },
+} as const
+
+type DemoCulture = keyof typeof DEMO_PLACES
+
+/** A docs page's markup with its `/docs/` links going where the demo has those pages. */
+export function demoLinks(html: string, culture: DemoCulture): string {
+  const places = DEMO_PLACES[culture]
+  return html.replaceAll(/href="\/docs\/([^"#]*)(#[^"]*)?"/g, (whole, path: string, hash = '') => {
+    const [area, name, page] = path.split('/').filter(Boolean)
+    const to = (place: string, slug?: string) => `href="${place}${slug ? `/${slug}` : ''}${hash}"`
+    if (!area) return to(places.documentation)
+    if (area === 'guides') return to(places.guides, name)
+    if (area === 'getting-started' && !name) return `href="${places.start}"`
+    if (area === 'getting-started' && name === 'templates') return to(places.templates, page)
+    if (area === 'walkthroughs') return to(places.walkthroughs, name)
+    if (name === 'command-line') return to(places.commands, page)
+    if (name === 'configuration') return to(places.settings)
+    if (name === 'exit-codes') return `href="${places.commands}#exit-codes"`
+    throw new Error(`The demo has no page for ${whole}`)
+  })
+}
+
+/** The docs pages' Spanish titles, and introductions where they have one; the guides are in English. */
+const DOCS_IN_SPANISH: Record<string, { title: string; intro?: string }> = {
+  walkthroughs: {
+    title: 'Tutoriales',
+    intro: 'Elige algo que preparar y síguelo comando a comando.',
+  },
+  'walkthroughs/your-first-site': { title: 'Tu primer sitio' },
+  'walkthroughs/pages-and-blocks': { title: 'Páginas y bloques' },
+  'walkthroughs/a-contact-form': { title: 'Un formulario de contacto' },
+  'walkthroughs/work-in-a-workspace': { title: 'Trabajar en un espacio de trabajo' },
+  'walkthroughs/editors-and-approvals': { title: 'Editores y aprobaciones' },
+  'walkthroughs/webhooks': { title: 'Webhooks' },
+  'walkthroughs/ship-the-site': { title: 'Llevar el sitio a otro servidor' },
+  guides: {
+    title: 'Guías',
+    intro: 'Cómo encajan las piezas, desde el modelo de contenido hasta la puesta en producción.',
+  },
+  'getting-started/templates': {
+    title: 'Plantillas',
+    intro: 'Una página por plantilla: qué incluye, y cómo crearla e iniciarla.',
+  },
+  'guides/schema-as-code': { title: 'Tipos de contenido' },
+  'guides/content-files': { title: 'Archivos de contenido' },
+  'guides/forms': { title: 'Formularios' },
+  'guides/users-and-groups': { title: 'Usuarios y grupos' },
+  'guides/site-tables': { title: 'Tablas propias' },
+  'guides/deploying': { title: 'Despliegue' },
+  'guides/operations': { title: 'Operaciones' },
+  'guides/content-transfer': { title: 'Transferencia de contenido' },
+  'guides/remotes': { title: 'Sitios remotos: traer y enviar' },
+  'guides/signing-bundles': { title: 'Firmar paquetes' },
+  'guides/configuration': { title: 'Configuración' },
+}
+
+/** The addresses a page had on the product site, which still open it (story 614). */
+function oldAddresses(path: string): { umbracoUrlAlias?: string } {
+  const named: Record<string, string[]> = {
+    documentation: ['docs', 'docs/reference', 'docs/search'],
+    'documentation/guides': ['docs/guides'],
+    'documentation/templates': ['docs/getting-started/templates'],
+    'documentation/configuration': ['docs/reference/configuration'],
+    'documentation/command-line': [
+      'docs/reference/command-line',
+      'docs/reference/exit-codes',
+      'developers/command-line',
+    ],
+    'walkthroughs/your-first-site': ['docs/getting-started/from-the-command-line'],
+  }
+  const page = path.replace(/\.ts$/, '')
+  const [, area, slug] = /^documentation\/([^/]+)\/([^/]+)$/.exec(page) ?? []
+  const below = {
+    guides: 'docs/guides',
+    templates: 'docs/getting-started/templates',
+    'command-line': 'docs/reference/command-line',
+  }[area ?? '']
+  const old = named[page] ?? (below ? [`${below}/${slug}`] : [])
+  return old.length > 0 ? { umbracoUrlAlias: old.join(',') } : {}
+}
+
+/** The stages the guides are listed in, in reading order. */
+export const GUIDE_STAGES: ReadonlyArray<{
+  heading: string
+  es: string
+  guides: readonly string[]
+}> = [
+  {
+    heading: 'Build',
+    es: 'Construir',
+    guides: ['schema-as-code', 'content-files', 'forms', 'users-and-groups', 'site-tables'],
+  },
+  {
+    heading: 'Run',
+    es: 'Mantener en marcha',
+    guides: ['deploying', 'operations', 'content-transfer', 'remotes', 'signing-bundles'],
+  },
+  { heading: 'Look it up', es: 'Consultar', guides: ['configuration'] },
+]
+
 /** The demo's Documentation page, and the command line and configuration pages below it, as content files. */
 export function writeDemoDocs(manifest: Manifest, dir = DEMO_PAGES_DIR): string[] {
   const below = join(dir, 'documentation')
   rmSync(below, { recursive: true, force: true })
+  rmSync(join(dir, 'walkthroughs'), { recursive: true, force: true })
   mkdirSync(join(below, 'command-line'), { recursive: true })
   const pages = cliReferencePages(manifest)
   const index = (base: string) =>
@@ -631,6 +630,8 @@ export function writeDemoDocs(manifest: Manifest, dir = DEMO_PAGES_DIR): string[
     slug: string | undefined,
     en: Record<string, unknown>,
     es: Record<string, unknown>,
+    shared: Record<string, unknown> = {},
+    type = 'contentPage',
   ) => {
     const file = join(dir, path)
     writeContent(
@@ -638,10 +639,16 @@ export function writeDemoDocs(manifest: Manifest, dir = DEMO_PAGES_DIR): string[
       join(DEMO_PAGES_DIR, path),
       `${GENERATED_HEADER} from ${source}: edit that, not this file.`,
       {
-        type: 'contentPage',
+        type,
         name: { 'en-US': en.title, 'es-ES': es.title },
         order,
-        values: { ...(slug ? { umbracoUrlName: slug } : {}), 'en-US': en, 'es-ES': es },
+        values: {
+          ...(slug ? { umbracoUrlName: slug } : {}),
+          ...oldAddresses(path),
+          ...shared,
+          'en-US': en,
+          'es-ES': es,
+        },
       },
     )
     written.push(file)
@@ -663,6 +670,10 @@ export function writeDemoDocs(manifest: Manifest, dir = DEMO_PAGES_DIR): string[
     [`${path}#others`, others] as const,
   ]
   const code = (text: string) => `<code>${text}</code>`
+  // Above the guides, which the page lists from the pages below it; the body is below them.
+  const start = (html: string) => [
+    { type: 'textBlock', alias: 'start', values: { body: { html } } },
+  ]
   write(
     'documentation.ts',
     'scripts/docs-site.ts',
@@ -671,15 +682,17 @@ export function writeDemoDocs(manifest: Manifest, dir = DEMO_PAGES_DIR): string[
     {
       title: 'Documentation',
       intro: 'Crombolo technical documentation',
+      sections: start(
+        section('Getting started', '/getting-started', 'From an empty folder to a live site.', [
+          ['/getting-started/use-a-template', 'Use a template'],
+          ['/getting-started/a-fresh-site', 'A fresh site'],
+          ['/getting-started/start-from-source', 'Start from source'],
+          ['/getting-started/building-your-changes', 'Building your changes'],
+          ['/getting-started/deploying-your-changes', 'Deploying your changes'],
+        ]),
+      ),
       body: {
         html: [
-          section('Guide', '/getting-started', 'From an empty folder to a live site.', [
-            ['/getting-started/use-a-template', 'Use a template'],
-            ['/getting-started/a-fresh-site', 'A fresh site'],
-            ['/getting-started/start-from-source', 'Start from source'],
-            ['/getting-started/building-your-changes', 'Building your changes'],
-            ['/getting-started/deploying-your-changes', 'Deploying your changes'],
-          ]),
           section(
             'Command line',
             '/documentation/command-line',
@@ -698,15 +711,22 @@ export function writeDemoDocs(manifest: Manifest, dir = DEMO_PAGES_DIR): string[
     {
       title: 'Documentación',
       intro: 'Documentación técnica de Crombolo',
-      body: {
-        html: [
-          section('Guía', '/es/primeros-pasos', 'De una carpeta vacía a un sitio publicado.', [
+      sections: start(
+        section(
+          'Primeros pasos',
+          '/es/primeros-pasos',
+          'De una carpeta vacía a un sitio publicado.',
+          [
             ['/es/primeros-pasos/usar-una-plantilla', 'Usar una plantilla'],
             ['/es/primeros-pasos/un-sitio-nuevo', 'Un sitio nuevo'],
             ['/es/primeros-pasos/empezar-desde-el-codigo-fuente', 'Empezar desde el código fuente'],
             ['/es/primeros-pasos/crear-tus-cambios', 'Crear tus cambios'],
             ['/es/primeros-pasos/desplegar-tus-cambios', 'Desplegar tus cambios'],
-          ]),
+          ],
+        ),
+      ),
+      body: {
+        html: [
           section(
             'Línea de comandos',
             '/es/documentacion/linea-de-comandos',
@@ -771,6 +791,110 @@ export function writeDemoDocs(manifest: Manifest, dir = DEMO_PAGES_DIR): string[
       },
     },
   )
+  const { guides, templates, walkthroughs } = docsSections()
+  const titleOf = (item: DocsPage, culture: DemoCulture) =>
+    (culture === 'es-ES' && DOCS_IN_SPANISH[item.path]?.title) || item.name
+  const values = (item: DocsPage, culture: DemoCulture) => ({
+    title: titleOf(item, culture),
+    intro: (culture === 'es-ES' && DOCS_IN_SPANISH[item.path]?.intro) || item.standfirst,
+    ...(item.body ? { body: { html: demoLinks(item.body, culture) } } : {}),
+  })
+  const writeSection = (
+    parent: DocsPage,
+    order: number,
+    source: string,
+    children: readonly DocsPage[],
+    body: (culture: DemoCulture) => string,
+  ) => {
+    const page = (culture: DemoCulture) => ({
+      ...values(parent, culture),
+      body: { html: body(culture) },
+    })
+    write(
+      `documentation/${parent.slug}.ts`,
+      source,
+      order,
+      undefined,
+      page('en-US'),
+      page('es-ES'),
+      {
+        steps: true,
+      },
+    )
+    for (const [at, item] of children.entries())
+      write(
+        `documentation/${parent.slug}/${item.slug}.ts`,
+        item.generatedFrom ?? (item.editUrl?.split('/main/')[1] as string),
+        at,
+        item.slug,
+        values(item, 'en-US'),
+        values(item, 'es-ES'),
+        item.editUrl ? { editUrl: item.editUrl } : {},
+      )
+  }
+  const listed = GUIDE_STAGES.flatMap((stage) => stage.guides)
+  const unlisted = guides.children.filter((guide) => !listed.includes(guide.slug))
+  if (unlisted.length > 0)
+    throw new Error(`No stage lists the guide ${unlisted.map((g) => g.slug).join(', ')}`)
+  const guide = (slug: string) => {
+    const found = guides.children.find((item) => item.slug === slug)
+    if (!found) throw new Error(`There is no guide ${slug}`)
+    return found
+  }
+  writeSection(guides, 2, 'scripts/docs-site.ts', listed.map(guide), (culture) =>
+    GUIDE_STAGES.map(
+      (stage) =>
+        `<h2 id="${slugify(stage.heading)}">${culture === 'es-ES' ? stage.es : stage.heading}</h2><ul>${stage.guides
+          .map(guide)
+          .map(
+            (item) =>
+              `<li><a href="${DEMO_PLACES[culture].guides}/${item.slug}">${escapeHtml(titleOf(item, culture))}</a>: ${escapeHtml(item.standfirst ?? '')}</li>`,
+          )
+          .join('')}</ul>`,
+    ).join(''),
+  )
+  writeSection(templates, 3, 'scripts/docs-site.ts', templates.children, (culture) =>
+    demoLinks(templates.body ?? '', culture),
+  )
+  const walkthroughsIn = (culture: DemoCulture) => ({
+    ...values(walkthroughs, culture),
+    body: {
+      html: `<ul>${walkthroughs.children
+        .map(
+          (item) =>
+            `<li><a href="${DEMO_PLACES[culture].walkthroughs}/${item.slug}">${escapeHtml(titleOf(item, culture))}</a>: ${escapeHtml(item.standfirst ?? '')}</li>`,
+        )
+        .join('')}</ul>`,
+    },
+  })
+  const steps = (item: DocsPage, culture: DemoCulture) => ({
+    ...values(item, culture),
+    walkthrough: JSON.stringify(item.walkthrough, (_, value) =>
+      typeof value === 'string' ? demoLinks(value, culture) : value,
+    ),
+  })
+  write(
+    'walkthroughs.ts',
+    'scripts/docs-site.ts',
+    8,
+    undefined,
+    walkthroughsIn('en-US'),
+    walkthroughsIn('es-ES'),
+  )
+  for (const [at, item] of walkthroughs.children.entries())
+    write(
+      `walkthroughs/${item.slug}.ts`,
+      item.editUrl?.split('/main/')[1] as string,
+      at,
+      item.slug,
+      steps(item, 'en-US'),
+      steps(item, 'es-ES'),
+      {
+        editUrl: item.editUrl,
+        ...(item.start ? { start: `/home/walkthroughs/${item.start}` } : {}),
+      },
+      'walkthroughPage',
+    )
   return written
 }
 

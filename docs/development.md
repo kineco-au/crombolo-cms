@@ -157,8 +157,8 @@ once; it prints the credentials, as `crombolo start` does in a site. Only one of
 ### The sites in this repository
 
 `sites/` holds the sites this repository builds: `starter`, `demo/crombolo`,
-`demo/harbourstone`, `demo/harbourstone-next`, `demo/harbourstone-spa`,
-`demo/plain-signal` and the product site `product/crombolo`. Each is a real
+`demo/harbourstone`, `demo/harbourstone-next`, `demo/harbourstone-spa`
+and `demo/plain-signal`. Each is a real
 site, and the templates `init` offers are made from them. `demo/harbourstone-spa`
 builds its app and serves it on `:3001` beside the CMS.
 
@@ -200,9 +200,25 @@ its handler runs. The Management API's write operations are classified by operat
 `tests/locked-writes.test.ts`. What each class covers is in
 [`docs/configuration.md`](configuration.md), "What a locked site takes".
 
-### Publishing the product site
+### The guides in the Crombolo demo
 
-The product site is `sites/crombolo`, run on the hosted platform as an ordinary
+The guides and walkthroughs are Markdown in `sites/crombolo-demo/docs/`. `bun run build:template`
+writes them, and a page for each template, as content below the demo's Documentation and
+Walkthroughs pages. Edit the Markdown, never the generated pages; a new guide is added to
+`GUIDE_STAGES` in `scripts/docs-site.ts`, which says where it is listed.
+
+A walkthrough is one file in `docs/walkthroughs`: each `##` is a stage, each `###` a step, and the
+quoted line beginning "You'll see" is what to expect. `start` names the walkthrough that sets up the
+site it needs, and the build refuses one that sets up none. Each is followed by a test
+([`docs/testing.md`](testing.md#the-walkthroughs)).
+
+They are for the live site. `leaveOut` in the demo's `site.json` names what `demo/crombolo` ships
+without, and the Documentation page lists only the sections that are there. Nothing written by hand
+may link to a page left out: `tests/sites.test.ts` checks it.
+
+### Publishing the site about Crombolo
+
+The site about Crombolo is `sites/crombolo-demo`, run on the hosted platform as an ordinary
 tenant, so a release republishes its content the way a customer's CI would:
 
 ```bash
@@ -210,8 +226,9 @@ bun run brochureware:publish --dry-run    # what it would send, and where
 bun run brochureware:publish              # upload, publish, wait
 ```
 
-What is sent is the committed bundle under `sites/crombolo/bundles/demo-crombolo`,
-never the site's local database ([`docs/bundles.md`](bundles.md#the-product-sites-bundle)).
+What is sent is a bundle built from the site's files as it runs, never its local database
+([`docs/bundles.md`](bundles.md#the-site-about-crombolo)). Addresses the earlier product site had,
+under `/docs` and `/developers`, open the same pages here (story 614).
 The `brochureware` job in `.github/workflows/release.yml` runs it after the
 registry publish, to preview, when the repository variable `BROCHUREWARE_PUBLISH`
 is `enabled`; production is promoted by hand.
@@ -261,7 +278,7 @@ Design documents, in reading order; planned work is in the stories:
 | [search](search.md) | backoffice and site search: the indexes on both dialects, the queue that keeps them current, who sees a result |
 | [seo](seo.md) | search & sharing in core: the `seoFields` type, `<SeoHead>`, sitemap, robots, the not-found page |
 | [adding-a-page](adding-a-page.md) | a walkthrough: the content type, its component (with an async example), the content, shipping it |
-| [building-a-site-from-the-cli](building-a-site-from-the-cli.md) | the record of the walk that shaped stories 250 to 256, and the gaps still open; the guide to follow is the product site's [A site from the command line](../sites/crombolo/docs/getting-started/from-the-command-line.md) |
+| [building-a-site-from-the-cli](building-a-site-from-the-cli.md) | the record of the walk that shaped stories 250 to 256, and the gaps still open; the guide to follow is [Your first site](../sites/crombolo-demo/docs/walkthroughs/your-first-site.md), and the walkthroughs after it |
 | [writing-components](writing-components.md) | the component cookbook: props, lists, styles and SVG, forms and ids, async, context, layouts, interactive parts |
 | [brand](brand.md) | the mark, the logo files and the palette taken from them |
 

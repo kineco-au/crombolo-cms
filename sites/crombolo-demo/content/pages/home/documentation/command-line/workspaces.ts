@@ -7,6 +7,7 @@ export default page(contentPage, {
   order: 5,
   values: {
     umbracoUrlName: 'workspaces',
+    umbracoUrlAlias: 'docs/reference/command-line/workspaces',
     'en-US': {
       title: 'Workspaces and changes',
       intro: `Open a workspace, change it, check it, and push and merge it as one change; list the changes a site holds, and revert one.`,

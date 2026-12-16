@@ -619,17 +619,33 @@ ordering, paging, the 100 MB cap (a sparse file) and saved searches.
 **The command line's docs** — `tests/cli-spec.test.ts`: `docs/cli/clispec.json`
 and `docs/cli/commands.md` are what the commands say now, and a deliberate
 change runs `bun run cli:spec` and commits the result.
-`tests/docs-commands.test.ts`: every `crombolo` command line in the product
-site's docs names a command the CLI has and only flags that command takes,
+`tests/docs-commands.test.ts`: every `crombolo` command line in the Crombolo
+demo's docs names a command the CLI has and only flags that command takes,
 with continued lines, quotes and comments read as a shell reads them.
-`tests/docs-site.test.ts` reads a walkthrough page (`walkthrough: true` in its
-front matter) as stages of steps with ids matching the body's headings, and
-checks that "A site from the command line" gets a site running before workflows
-and webhooks, gives each step one sentence and what to expect, and has the
-reader note the password where it is printed. `tests/walkthrough.test.tsx`
-renders the island that shows those steps one at a time.
-`tests/integration/cli-site.integration.ts` runs that page's own commands, and
-writes its views, in order, then checks what each `start` serves.
+`tests/docs-site.test.ts` reads the walkthroughs as stages of steps with ids
+matching the body's headings, and checks that each starts from one that sets up a
+site and says what every command will show. `tests/walkthrough.test.tsx` renders
+the island that shows those steps one at a time.
+
+### The walkthroughs
+
+`tests/integration/cli-site.integration.ts` follows every walkthrough as a reader
+does, on every push to `main`, so on every release commit too. A tag is refused
+until that run has passed.
+
+- "Your first site" runs from an empty folder. Each of the others runs on a fresh
+  copy of the site it made, so none can come to need another.
+- Sites start as a reader starts them: no settings of the test run's, and the
+  password read from what the site prints.
+- Everything in `code` in a "You'll see" line must be printed by that step, or be a
+  file or setting it made. A `bunx crombolo` command there is run.
+- A change the step asks for in the back office is made there, over HTTP.
+- `test:integration:postgres` follows them again, taking the Postgres choice. The
+  step that starts a database in Docker gets one on the run's own server.
+- A walkthrough with no test here fails the suite.
+
+Not run: `uname`, `bun --version`, `docker info` and `bun install`, which concern the
+reader's own machine.
 
 ## The browser suite
 
@@ -1108,7 +1124,7 @@ outright, since it passes without running.
 The browser suite runs on SQLite alone: it proves the back office's screens, which reach
 the database only through the API both unit suites prove. Of the integration suite,
 `bun run test:integration:postgres` runs `first-boot`, `upgrade`, `server-roles`, `restart`,
-`workspaces` and `change-transfer` on Postgres, each site with a database of its own
+`workspaces`, `change-transfer` and `cli-site` on Postgres, each site with a database of its own
 (`tests/integration/support/database.ts`); the rest drive the command line, its output and
 files, where the database plays no part.
 

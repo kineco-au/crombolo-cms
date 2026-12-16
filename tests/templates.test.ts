@@ -7,7 +7,7 @@
  * so a template that would fail in somebody's terminal fails here first.
  *
  * The sites in `sites/` are checked as templates, staged exactly as packing the
- * CLI stages the distributed ones — every site, so the product site is held to
+ * CLI stages the distributed ones — every site is held to
  * the same rules as the ones that ship.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
@@ -74,7 +74,6 @@ describe('the starter templates', () => {
       'demo/harbourstone-next',
       'demo/harbourstone-spa',
       'demo/plain-signal',
-      'product/crombolo',
       'starter',
     ])
     for (const template of templates) {
@@ -645,53 +644,6 @@ describe('the demo’s typography', () => {
   })
 })
 
-describe('the Crombolo product site', () => {
-  const template = byId('product/crombolo')
-  const components = join(template.dir, 'files', 'components')
-  let nodes: BundleNode[] = []
-  beforeAll(async () => {
-    nodes = (await templateBundle(template)).seed?.set?.nodes ?? []
-  }, 60_000)
-  // Across every node of the type: the developer guide and the command line
-  // reference are both developer pages.
-  const storedValue = (type: string, alias: string) =>
-    nodes
-      .filter((node) => node.contentType.alias === type)
-      .flatMap((node) => node.values)
-      .find((value) => value.property === alias)?.value
-
-  test('points its GitHub links at the project’s repository', () => {
-    const repository = 'https://github.com/kineco-au/crombolo-cms'
-    expect(storedValue('homePage', 'repositoryUrl')).toBe(repository)
-    // The fallback for a home page that leaves the setting empty.
-    expect(readFileSync(join(components, 'shared', 'site.tsx'), 'utf8')).toContain(
-      `'${repository}'`,
-    )
-  })
-
-  test('ships a TSX sample that is complete, and renders it as text', () => {
-    const sample = String(storedValue('developerPage', 'codeSample'))
-    expect(sample).toContain("import type { PageProps } from '@crombolo/crombolo'")
-    expect(sample).toContain("import { Layout } from '../shared/layout.tsx'")
-    // Every tag it opens, it closes.
-    expect(sample.match(/<Layout\b/g)?.length).toBe(sample.match(/<\/Layout>/g)?.length)
-    const view = readFileSync(join(components, 'content-types', 'developerPage.tsx'), 'utf8')
-    expect(view).toContain("<code>{model.text('codeSample')}</code>")
-  })
-
-  test('keeps the developer detail off the home page', () => {
-    const types = loadSchemaDirectory(join(template.dir, 'files', 'schema')).set.contentTypes
-    const home = types.find((type) => type.alias === 'homePage')
-    const developer = types.find((type) => type.alias === 'developerPage')
-    expect(home?.allowChildren).toEqual(['developerPage', 'docsSection'])
-    const homeAliases = home ? allProperties(home).map((p) => p.alias) : []
-    for (const alias of ['codeSample', 'steps', 'toolkit'])
-      expect([alias, homeAliases.includes(alias)]).toEqual([alias, false])
-    const developerAliases = developer ? allProperties(developer).map((p) => p.alias) : []
-    expect(developerAliases).toContain('steps')
-  })
-})
-
 describe('the starter', () => {
   const template = byId('starter')
   const components = join(template.dir, 'files', 'components')
@@ -738,10 +690,7 @@ describe('the starter', () => {
 })
 
 describe('a template’s README', () => {
-  // The product site is not offered by `init`.
-  const offered = templates.filter((t) => t.id !== 'product/crombolo')
-
-  test.each(offered.map((t) => [t.id] as const))(
+  test.each(templates.map((t) => [t.id] as const))(
     '%s says what it is for, and its folders as made',
     (id) => {
       const files = scaffoldFiles({ template: byId(id) })

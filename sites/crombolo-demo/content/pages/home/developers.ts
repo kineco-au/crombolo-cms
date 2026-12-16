@@ -8,6 +8,7 @@ export default page(landingPage, {
   name: { 'en-US': 'For developers', 'es-ES': 'Para desarrolladores' },
   order: 3,
   values: {
+    umbracoUrlAlias: 'developers',
     'en-US': {
       title: 'For developers',
       blocks: [
@@ -51,7 +52,14 @@ export default page(landingPage, {
           alias: 'build',
           values: {
             heading: 'Build',
-            text: html`<p>Write views in TSX, or put a front end of your own in front of the same content.</p>`,
+            text: html`<p>Write views in TSX, or put a front end of your own in front of the same content. Views become plain HTML on the server, so pages load quickly.</p><pre><code class="language-tsx">export default function Article({ model }: PageProps&lt;typeof article&gt;) {
+  return (
+    &lt;main&gt;
+      &lt;h1&gt;{model.text('title')}&lt;/h1&gt;
+      {model.html('body')}
+    &lt;/main&gt;
+  )
+}</code></pre><p>Page types, forms and approval workflows are files too, so every change to them can be reviewed in Git.</p>`,
             image: '/site-search.jpg',
             stage: ['build'],
           },
@@ -61,7 +69,7 @@ export default page(landingPage, {
           alias: 'run',
           values: {
             heading: 'Run',
-            text: html`<p>Check a release before it's applied, deploy in one command, and tell your other systems when something is published.</p>`,
+            text: html`<p>Check a release before it's applied, deploy in one command, and tell your other systems when something is published.</p><p>Run more than one server, and visitors keep seeing the site while a new version rolls out.</p>`,
             image: '/cli-deploy.jpg',
             stage: ['run'],
           },
@@ -121,7 +129,14 @@ export default page(landingPage, {
           alias: 'build',
           values: {
             heading: 'Construir',
-            text: html`<p>Escribe las vistas en TSX, o pon tu propio front end delante del mismo contenido.</p>`,
+            text: html`<p>Escribe las vistas en TSX, o pon tu propio front end delante del mismo contenido. Las vistas se convierten en HTML sencillo en el servidor, así que las páginas cargan rápido.</p><pre><code class="language-tsx">export default function Article({ model }: PageProps&lt;typeof article&gt;) {
+  return (
+    &lt;main&gt;
+      &lt;h1&gt;{model.text('title')}&lt;/h1&gt;
+      {model.html('body')}
+    &lt;/main&gt;
+  )
+}</code></pre><p>Los tipos de página, los formularios y los flujos de aprobación también son archivos, así que cada cambio se puede revisar en Git.</p>`,
             image: '/site-search.jpg',
             stage: ['build'],
           },
@@ -131,7 +146,7 @@ export default page(landingPage, {
           alias: 'run',
           values: {
             heading: 'Mantener en marcha',
-            text: html`<p>Comprueba una versión antes de aplicarla, despliega con un solo comando y avisa a tus otros sistemas cuando se publica algo.</p>`,
+            text: html`<p>Comprueba una versión antes de aplicarla, despliega con un solo comando y avisa a tus otros sistemas cuando se publica algo.</p><p>Con más de un servidor, los visitantes siguen viendo el sitio mientras se instala una versión nueva.</p>`,
             image: '/cli-deploy.jpg',
             stage: ['run'],
           },

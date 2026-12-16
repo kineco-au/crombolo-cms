@@ -357,7 +357,6 @@ rather than the running server. Secret ones are never printed or logged.
 | `sites/harbourstone-next` | `demo/harbourstone-next` | yes |
 | `sites/harbourstone-spa` | `demo/harbourstone-spa` | yes |
 | `sites/plain-signal` | `demo/plain-signal` | yes |
-| `sites/crombolo` | `product/crombolo` | no — the product site |
 
 Each is a real site — `package.json`, `crombolo.config.ts`, `server.ts`, `schema/`,
 `components/`, `css/` — plus a `site.json` naming it, and its content bundle under
@@ -376,8 +375,7 @@ beside them; the media types `init` writes for itself are left out. Only
 
 A site's content is its content files (`content/`,
 [`bundles.md`](bundles.md#content-files)), edited as files and applied by
-`crombolo start --bundle .`. Only the product site keeps a built bundle,
-which `bun run build:template` regenerates (story 164).
+`crombolo start --bundle .`. No built bundle is committed (story 164).
 
 ## The demo command and the database it may touch
 
@@ -1062,7 +1060,7 @@ export default defineConfig({
 | `bun run site <id>`                                   | **a site, running**: a copy of a site in `sites/`, or a CLI template scaffolded, in `.scaffolds/`. `--docker` in the compose stack, `--fresh` to copy or scaffold again, `--in-place` to run a site in `sites/` itself, `--reuse` to accept a scaffold whose database holds content, `--dry-run` to say what it would do. Runs the working tree, not the published packages |
 | `bunx crombolo <cmd>`                                 | the CLI: `start [--bundle <dir>] [--from <file>]`, `site export`, `import <file> [--replace\|--replace-all]`, `init [--name\|--postgres\|--template]`, `status`, `admin reset-password`, `types check\|sync\|export\|rewrite\|purge\|new\|list\|show\|update\|remove`, `types property add\|update\|move\|remove`, `types tab add\|rename\|move\|remove`, `generate`, `components check\|list\|new`, `assets list\|new`, `content publish\|unpublish\|move\|copy\|sort\|delete`, `audit list\|stream`, `domains [set\|clear\|apply\|undo]`, `dictionary export\|import`, `upgrade [check [--fix]\|--plan\|ledger]`, `profile add\|list\|remove\|import`, `remote trust\|job`, `login\|logout\|whoami`, `pull`, `push`, `media fetch\|import\|export\|move\|delete`, `maintenance pause\|resume\|status`, `site apply\|runs\|revert\|export\|build\|check-code\|install\|uninstall\|list\|deploy\|sign\|verify\|purge`, `users list\|unlock\|enable\|disable\|reset-password\|reset-2fa\|invite`, `api-client rotate`, `index list\|rebuild`, `cache rebuild`, `health`, `recycle-bin empty`, `schema` (this CLI described for machines); every command takes `-o json` |
 | `bun add -g @crombolo/cli`                            | the same CLI without a site: `init` somewhere new, or run commands against a site this machine does not serve                                                  |
-| `bun run build:template`                              | regenerate the product site's generated docs pages and its bundle (`scripts/build-template.ts`); the other sites and templates are their content files |
+| `bun run build:template`                              | regenerate the Crombolo demo's guides, walkthroughs and references (`scripts/build-template.ts`); every other page is its content file |
 | `bun run generate:types`                              | regenerate contract types from `contracts/OpenApi.json`                                                                                                       |
 | `bun run docs:config`                                 | regenerate the environment variable tables in this page from the settings list (`packages/server/src/settings.ts`) |
 | `bun run coverage:api`                                | implemented vs. total API operations → `docs/api-coverage.md`                                                                                                 |

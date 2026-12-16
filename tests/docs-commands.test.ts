@@ -1,5 +1,5 @@
 /**
- * Stories 256 and 257: every `crombolo` command line in the product site's
+ * Stories 256 and 257: every `crombolo` command line in the Crombolo demo's
  * docs names a command the CLI has, and only flags that command takes, so a
  * guide cannot drift from the command line it teaches.
  */

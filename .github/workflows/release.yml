@@ -117,7 +117,7 @@ jobs:
                   GH_TOKEN: ${{ github.token }}
               run: bun run release:verify-signatures
 
-    # Our own product site runs on the platform as an ordinary tenant, so a
+    # The site about Crombolo, the demo in sites/crombolo-demo, runs on the platform as an ordinary tenant, so a
     # release republishes its content the way a customer's CI would (`115` in
     # crombolo-enterprise). It publishes to **preview**; production is promoted
     # by hand once somebody has looked at it.
@@ -132,7 +132,7 @@ jobs:
         runs-on: ubuntu-latest
         permissions:
             contents: read
-            # Signs a copy of the product site's bundle before it is sent (story 060).
+            # Signs the bundle built from the demo before it is sent (story 060).
             id-token: write
         steps:
             - uses: actions/checkout@v5
@@ -141,7 +141,7 @@ jobs:
                   bun-version: ${{ env.BUN_VERSION }}
             - run: bun install --frozen-lockfile
 
-            - name: Publish the product site to preview
+            - name: Publish the site about Crombolo to preview
               run: bun run brochureware:publish
               env:
                   CROMBOLO_PLATFORM_URL: ${{ vars.CROMBOLO_PLATFORM_URL }}
@@ -153,7 +153,7 @@ jobs:
             - name: Say that production is still waiting
               run: |
                   {
-                    echo "### Product site"
+                    echo "### The site about Crombolo"
                     echo
                     echo "Published to **preview**. Promote it to production once it looks right."
                   } >> "$GITHUB_STEP_SUMMARY"

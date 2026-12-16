@@ -1,0 +1,42 @@
+import type { PageProps, PublishedContent } from '@crombolo/crombolo'
+import { Layout } from '../shared/layout.tsx'
+import { PageHeader } from '../shared/page-header.tsx'
+import WalkthroughView, { type Walkthrough } from '../shared/walkthrough.tsx'
+import type { walkthroughPage } from './walkthroughPage.type.ts'
+
+export default async function WalkthroughPage(props: PageProps<typeof walkthroughPage>) {
+  const { model, nav, dictionary } = props
+  const start = (await model.value('start')) as PublishedContent | undefined
+  const list = nav.parent(model)
+  const steps = model.text('walkthrough')
+  const body = <div class="prose-site">{model.html('body')}</div>
+  return (
+    <Layout {...props}>
+      <PageHeader model={model} narrow />
+      <div class="text-column">
+        {start ? (
+          <p class="mb-8 rounded border border-line bg-cream px-5 py-4">
+            {dictionary('walkthrough.start')}{' '}
+            <a class="font-semibold text-green hover:text-terracotta" href={start.url}>
+              {start.text('title') || start.name}
+            </a>
+          </p>
+        ) : null}
+        {/* The steps show one at a time once the view mounts, and the whole page until then. */}
+        {steps ? (
+          <WalkthroughView walk={JSON.parse(steps) as Walkthrough} load="load">
+            {body}
+          </WalkthroughView>
+        ) : (
+          body
+        )}
+        <p class="mt-12 flex flex-wrap justify-between gap-4 border-t border-line pt-4 text-sm">
+          {list ? <a href={list.url}>{dictionary('walkthrough.all')}</a> : null}
+          {model.hasValue('editUrl') ? (
+            <a href={model.text('editUrl')}>{dictionary('docs.suggest')}</a>
+          ) : null}
+        </p>
+      </div>
+    </Layout>
+  )
+}

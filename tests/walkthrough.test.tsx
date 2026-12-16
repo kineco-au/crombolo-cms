@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 /**
- * The product site's walkthrough island: a docs page's steps shown one at a
+ * The demo's walkthrough island: a page's steps shown one at a
  * time, with Back and Next, and the step an address's fragment names.
  */
 import { describe, expect, test } from 'bun:test'
@@ -11,7 +11,7 @@ import WalkthroughView, {
   placed,
   stepFor,
   type Walkthrough,
-} from '../sites/crombolo/components/shared/walkthrough.tsx'
+} from '../sites/crombolo-demo/components/shared/walkthrough.tsx'
 
 const WALK: Walkthrough = {
   intro: '<p>Why we are here.</p>',

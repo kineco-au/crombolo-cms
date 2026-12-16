@@ -7,6 +7,7 @@ export default page(contentPage, {
   order: 3,
   values: {
     umbracoUrlName: 'content',
+    umbracoUrlAlias: 'docs/reference/command-line/content',
     'en-US': {
       title: 'Content and media',
       intro: `Pages and their approvals, what waits on you, media, the dictionary, translation, domains, search and sharing settings, and the recycle bin.`,

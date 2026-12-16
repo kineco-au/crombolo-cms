@@ -7,6 +7,7 @@ export default page(contentPage, {
   order: 6,
   values: {
     umbracoUrlName: 'users',
+    umbracoUrlAlias: 'docs/reference/command-line/users',
     'en-US': {
       title: 'Users and access',
       intro: `Back office users, members and their groups, the administrator’s password, API clients, command-line tokens and the audit log.`,

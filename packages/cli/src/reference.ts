@@ -1,5 +1,5 @@
 /**
- * The command line reference as HTML, for the product site's docs: built from
+ * The command line reference as HTML, for the Crombolo demo: built from
  * the CLI manifest's data, through the same clispec description
  * `crombolo schema` prints, so the pages cannot say anything the CLI does not.
  */

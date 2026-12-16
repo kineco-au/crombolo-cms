@@ -7,6 +7,7 @@ export default page(contentPage, {
   order: 7,
   values: {
     umbracoUrlName: 'operations',
+    umbracoUrlAlias: 'docs/reference/command-line/operations',
     'en-US': {
       title: 'Operations',
       intro: `Caches, the search index, background jobs, maintenance pauses, outgoing changes, the shop, upgrades and restarts.`,

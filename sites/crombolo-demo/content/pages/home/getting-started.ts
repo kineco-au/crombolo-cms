@@ -7,6 +7,7 @@ export default page(contentPage, {
   name: { 'en-US': 'Getting started', 'es-ES': 'Primeros pasos' },
   order: 6,
   values: {
+    umbracoUrlAlias: 'docs/getting-started',
     steps: true,
     'en-US': {
       title: 'Getting started',

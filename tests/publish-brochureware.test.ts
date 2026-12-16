@@ -1,16 +1,17 @@
 /**
- * Publishing the product site to the platform.
+ * Publishing the site about Crombolo to the platform.
  *
  * Nothing here reaches the network: the requests are built as data and the
  * fetcher is a fake, so what is asserted is the sequence a release performs —
  * ticket, upload, publish, wait — and that it stops at the first failure rather
  * than reporting a release as green over a refused bundle.
  */
-import { describe, expect, test } from 'bun:test'
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   archiveOf,
-  BUNDLE_DIR,
+  builtBundle,
   bundleFiles,
   type Fetcher,
   jobCall,
@@ -21,12 +22,10 @@ import {
   publishCall,
   settled,
   type Target,
-  TEMPLATE,
   ticketCall,
   uploadCall,
   VARIABLES,
 } from '../scripts/publish-brochureware.ts'
-import { findSite, SITES_DIR } from '../scripts/sites.ts'
 
 const TARGET: Target = {
   url: 'https://console.crombolo.com',
@@ -112,15 +111,22 @@ describe('the configuration', () => {
 })
 
 describe('the archive', () => {
-  test('is the product site’s committed bundle, not its database', () => {
-    // What a laptop's copy of the site holds is whatever was last done to it, so
-    // publishing anything but the committed bundle would put that on the live site.
-    expect(BUNDLE_DIR).toBe(join(SITES_DIR, 'crombolo', 'bundles', 'demo-crombolo'))
-    expect(findSite(TEMPLATE)?.dir).toBe(join(SITES_DIR, 'crombolo'))
+  let BUNDLE_DIR = ''
+  beforeAll(async () => {
+    BUNDLE_DIR = await builtBundle()
+  }, 60_000)
+  afterAll(() => rmSync(BUNDLE_DIR, { recursive: true, force: true }))
+
+  test('is the demo built from its files, its guides and walkthroughs included', () => {
     const files = bundleFiles(BUNDLE_DIR)
     expect(files).toContain('package.json')
     expect(files).toContain('bundle.json')
-    expect(files.some((path) => path.startsWith('nodes/'))).toBe(true)
+    expect(files).toContain('components/content-types/walkthroughPage.tsx')
+    const nodes = files
+      .filter((path) => path.startsWith('nodes/'))
+      .map((path) => readFileSync(join(BUNDLE_DIR, path), 'utf8'))
+    for (const name of ['Walkthroughs', 'Your first site', 'Signing bundles'])
+      expect([name, nodes.some((text) => text.includes(`"${name}"`))]).toEqual([name, true])
   })
 
   test('lists files sorted, with forward slashes whatever the platform', () => {
@@ -132,8 +138,8 @@ describe('the archive', () => {
   test('zips to the same bytes twice, so an unchanged bundle has one identity', () => {
     // `writeZip` fixes every timestamp and the entries are sorted, which is what
     // makes the hash below a hash of the content rather than of the moment.
-    const first = archiveOf()
-    const second = archiveOf()
+    const first = archiveOf(BUNDLE_DIR)
+    const second = archiveOf(BUNDLE_DIR)
     expect(first.sha256).toBe(second.sha256)
     expect(first.bytes.byteLength).toBe(second.bytes.byteLength)
     expect(first.sha256).toMatch(/^[0-9a-f]{64}$/)

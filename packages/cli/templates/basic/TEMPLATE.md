@@ -10,4 +10,4 @@ What a plain `crombolo init` gives you:
 
 ## Where to look first
 
-Open `components/content-types/contentPage.tsx` and change what the page shows, then add types and pages from the command line: [A site from the command line](/docs/getting-started/from-the-command-line/) goes from here. `crombolo init --empty` starts with none of this.
+Open `components/content-types/contentPage.tsx` and change what the page shows, then add types and pages from the command line: [Your first site](/docs/walkthroughs/your-first-site/) goes from here. `crombolo init --empty` starts with none of this.

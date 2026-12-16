@@ -259,7 +259,7 @@ bunx crombolo push --to live --dry-run
   once it trusts that key: `crombolo keys trust <name> --bundle … --site`
   (story 316).
 - **`push`** replaces a remote environment with this site
-  ([`remotes`](../sites/crombolo/docs/guides/remotes.md)).
+  ([`remotes`](../sites/crombolo-demo/docs/guides/remotes.md)).
 
 The walk built the bundle. It did not push, since there was no remote to push
 to.

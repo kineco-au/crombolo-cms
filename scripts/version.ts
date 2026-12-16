@@ -43,26 +43,17 @@ export function backOfficeManifests(): string[] {
   return found
 }
 /**
- * Every bundle package this repository commits: the published ones under
- * `packages/`, and the private content packages of the sites.
- * Each declares the core it is written for, and that range has to move with
- * the release or the next boot refuses every one of them.
+ * Every bundle package this repository publishes from `packages/`. Each declares
+ * the core it is written for, and that range has to move with the release or the
+ * next boot refuses every one of them.
  */
 export function bundleManifests(): string[] {
-  const found: string[] = []
-  const add = (file: string) => {
-    if (!existsSync(file)) return
-    const json = JSON.parse(readFileSync(file, 'utf8')) as { crombolo?: { id?: string } }
-    if (json.crombolo?.id) found.push(file)
-  }
-  for (const pkg of workspacePackages()) add(join(pkg.dir, 'package.json'))
-  const sites = join(ROOT, 'sites')
-  for (const site of existsSync(sites) ? readdirSync(sites) : []) {
-    const bundles = join(sites, site, 'bundles')
-    for (const entry of existsSync(bundles) ? readdirSync(bundles) : [])
-      add(join(bundles, entry, 'package.json'))
-  }
-  return found
+  return workspacePackages()
+    .map((pkg) => join(pkg.dir, 'package.json'))
+    .filter((file) => {
+      const json = JSON.parse(readFileSync(file, 'utf8')) as { crombolo?: { id?: string } }
+      return Boolean(json.crombolo?.id)
+    })
 }
 const PEER_RANGE = /("peerDependencies":\s*\{[^}]*"@crombolo\/crombolo":\s*)"[^"]*"/
 const CONFIG = join(ROOT, 'packages/server/src/config.ts')
