@@ -204,9 +204,15 @@ store stays open, and the story with them.
 - **A new variant's stock is written with it,** in `productSet`. Set by a call of its own, a run
   that stopped between the two left a product with none, which the next run took for the shop's.
 
+- **`demo/harbourstone` sells from it:** the bottling's price, the Shop's price filter and sort,
+  search, images from Shopify, and a cart with its totals.
+- **A development store's password covers its checkout, not its APIs:** pages read the store
+  freely, and Check out opens the store's password page first.
+
 ### Still open, with the store
 
-- The demos against it, the webhook, and re-recording.
+- The checkout past the password and a discount code, `-next` and `-spa`, the webhook, and
+  re-recording.
 - **Customer sign-in and the Account pages.** Waiting for the store: sign-in needs its
   Customer Account API and the tunnel. The Delivery API has no customer route for `-next`
   and `-spa` to read an account through, and adding one is a decision for then.
