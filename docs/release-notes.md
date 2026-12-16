@@ -6,6 +6,10 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+## v0.102.0 — 2026-12-16
+
+Tried beside 0.101.1.
+
 Harbourstone can sell from a real Shopify store, with customers signing in to see their orders. The
 Crombolo demo has the guides and walkthroughs. Blueprints kept in folders move between sites, and a
 change of hundreds of pages is staged and merged in seconds.

@@ -199,7 +199,7 @@ describe('upgrading from the previous release', () => {
     ])
     expect(await readState(db)).toBe(STATE_COMMERCE_ID_TOKENS)
     const summary = summariseUpgrades(await readLedger(db), VERSION)
-    expect(summary.lastUpgrade).toMatchObject({ release: '0.101.2', steps: 79 })
+    expect(summary.lastUpgrade).toMatchObject({ release: '0.102.0', steps: 79 })
   })
 
   test('the Changes dashboard reports the version, the install and the last upgrade', async () => {

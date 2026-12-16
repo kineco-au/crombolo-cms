@@ -15,7 +15,7 @@ export const commerceIdTokensMigration: Migration = {
   to: STATE_COMMERCE_ID_TOKENS,
   name: 'AddCommerceIdTokens',
   kind: 'expand',
-  release: '0.101.2',
+  release: '0.102.0',
   async up(db: Db) {
     await schemaOps(db).addColumn('commerce_customer_sign_in', 'id_sealed', db.dialect.types.text)
   },
