@@ -10,7 +10,6 @@ import {
   IMAGE_CROPPER_EDITOR_ALIAS,
   mediaFileOf,
   normaliseUuid,
-  ObjectTypes,
 } from '@crombolo/core'
 import {
   ContentTypeRepository,
@@ -106,7 +105,7 @@ export function createMediaPort(
       return { total: page.total, items: await tree(page.items) }
     },
     treeAncestors: async (key) =>
-      tree((await repo.nodes.ancestors(key)).filter((row) => row.objectType === ObjectTypes.Media)),
+      tree((await repo.nodes.ancestors(key)).filter((row) => repo.sees(row))),
     async treeSiblings(target, before, after) {
       const window = await repo.siblings(target, before, after)
       if (!window) return undefined
@@ -118,7 +117,7 @@ export function createMediaPort(
     },
     async items(keys) {
       const rows = await Promise.all(keys.map((key) => repo.nodes.byKey(key)))
-      return tree(rows.filter((row): row is NodeRow => row?.objectType === ObjectTypes.Media))
+      return tree(rows.filter((row): row is NodeRow => row !== undefined && repo.sees(row)))
     },
     async search(query, options) {
       const page = await repo.search(query, options)

@@ -6,6 +6,18 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+### Fixes
+
+- **Changes staged one after another find what the earlier ones brought (story 606).** A block
+  whose type was only staged was refused as missing. A section made, deleted and restored by three
+  changes left its child pages at the top of the tree, and the merge could never go ahead.
+- **A page made in a workspace can be deleted from the back office (story 606).** It was refused as
+  not found. The pages beneath it go too, and the confirmation says how many; they used to be left
+  at the top of the tree, stopping the merge.
+- **A page whose parent was deleted no longer stops the merge once you move it (story 606).**
+- **A change that brings page types of its own is refused if one of its blocks is of a type nobody
+  has (story 606).** It was staged without a word.
+
 ## v0.101.0 — 2026-12-15
 
 Tried beside 0.100.1. The server of 0.100.1 cannot restart on the upgraded database.

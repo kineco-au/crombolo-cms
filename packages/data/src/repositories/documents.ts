@@ -1761,7 +1761,9 @@ export class DocumentRepository {
         recorded_at: DbDate.toDb(new Date()),
         base_parent_id: node.parentId,
         base_sort_order: node.sortOrder,
-        base_event_id: (await this.#headEvent(node.id))?.id ?? null,
+        // Shared has no version of a page made here to have moved on from.
+        base_event_id:
+          node.workspaceId === workspace ? null : ((await this.#headEvent(node.id))?.id ?? null),
         name: node.text,
       })
       .execute()
@@ -3784,11 +3786,68 @@ export class DocumentRepository {
         const repo = this.#child(tx)
         const node = await repo.nodes.byKey(key)
         if (!node || !repo.sees(node)) return false
-        if (node.workspaceId === this.#workspace) await deleteNodeRows(tx, { branch: node })
-        else await repo.#recordPending(node, kind)
+        if (node.workspaceId === this.#workspace) {
+          // A Shared page waiting to move in beneath it stays where Shared has it (story 606).
+          await tx.q
+            .deleteFrom('workspace_pending')
+            .where('workspace_id', '=', node.workspaceId as number)
+            .where('kind', '=', 'move')
+            .where('target_parent_id', 'in', (eb) =>
+              eb
+                .selectFrom('node')
+                .select('id')
+                .where((w) => w.or([w('id', '=', node.id), w('path', 'like', `${node.path},%`)])),
+            )
+            .execute()
+          await deleteNodeRows(tx, { branch: node })
+        } else await repo.#recordPending(node, kind)
         return true
       }),
     )
+  }
+
+  /**
+   * Story 606: a page moved to the recycle bin by the merge, kept until then with its branch.
+   * One made in the workspace goes unpublished with all beneath it, as the bin leaves a branch.
+   */
+  async binAtMerge(key: string): Promise<boolean> {
+    if (this.#recycleBin === undefined) return this.delete(key)
+    return this.#withTree(() =>
+      this.#db.transaction(async (tx) => {
+        const repo = this.#child(tx)
+        const node = await repo.nodes.byKey(key)
+        if (!node || !repo.sees(node)) return false
+        await repo.#recordPending(node, 'trash')
+        if (node.workspaceId !== this.#workspace) return true
+        const branch = () =>
+          tx.q
+            .selectFrom('node')
+            .select('id')
+            .where('workspace_id', '=', this.#workspace as number)
+            .where((eb) => eb.or([eb('id', '=', node.id), eb('path', 'like', `${node.path},%`)]))
+        const f = tx.dialect.boolValue(false) as boolean
+        for (const table of ['workspace_document', 'workspace_document_culture'] as const)
+          await tx.q
+            .updateTable(table)
+            .set({ published: f })
+            .where('workspace_id', '=', this.#workspace as number)
+            .where('node_id', 'in', branch())
+            .execute()
+        return true
+      }),
+    )
+  }
+
+  /** Story 606: how many pages a delete in the workspace takes with one made there; null for any other. */
+  async madeBeneath(key: string): Promise<number | null> {
+    const node = await this.#nodes.byKey(key)
+    if (!node || this.#workspace === undefined || node.workspaceId !== this.#workspace) return null
+    const row = await this.#db.q
+      .selectFrom('node')
+      .select((eb) => eb.fn.countAll().as('n'))
+      .where('path', 'like', `${node.path},%`)
+      .executeTakeFirst()
+    return Number(row?.n ?? 0)
   }
 
   #refuseInWorkspace(reason: string): void {
@@ -3834,9 +3893,16 @@ export class DocumentRepository {
           if (target && (target.id === node.id || target.path.startsWith(`${node.path},`)))
             return 'invalid'
           // A page made here moves; a Shared page's move waits for the merge.
-          if (node.workspaceId === this.#workspace)
+          if (node.workspaceId === this.#workspace) {
             await repo.nodes.move(node.id, target?.id ?? SystemNodes.Root)
-          else
+            // Story 606: placed again, it no longer waits for a parent Shared deleted.
+            await tx.q
+              .deleteFrom('workspace_pending')
+              .where('workspace_id', '=', node.workspaceId as number)
+              .where('node_id', '=', node.id)
+              .where('kind', '=', 'orphaned')
+              .execute()
+          } else
             await repo.#recordPending(node, 'move', {
               targetParentId: target?.id ?? SystemNodes.Root,
             })
@@ -6431,7 +6497,7 @@ async function keepWorkspacePages(tx: Db, branch: Pick<NodeRow, 'id' | 'path'>):
  */
 export async function deleteNodeRows(
   tx: Db,
-  among: { branch: Pick<NodeRow, 'id' | 'path'> } | { ids: readonly number[] },
+  among: { branch: Pick<NodeRow, 'id' | 'path' | 'workspaceId'> } | { ids: readonly number[] },
 ): Promise<void> {
   const nodes = () =>
     tx.q
@@ -6443,8 +6509,10 @@ export async function deleteNodeRows(
           : eb.or([eb('id', '=', among.branch.id), eb('path', 'like', `${among.branch.path},%`)]),
       )
   // A page made in a workspace beneath a Shared page that goes is that workspace's
-  // work: it moves to the top, marked for the merge to resolve (story 375).
-  if (!('ids' in among)) await keepWorkspacePages(tx, among.branch)
+  // work: it moves to the top, marked for the merge to resolve (story 375). Beneath a page
+  // the workspace made, it goes with the branch (story 606).
+  if (!('ids' in among) && among.branch.workspaceId === null)
+    await keepWorkspacePages(tx, among.branch)
   const versions = () =>
     tx.q.selectFrom('content_version').select('id').where('node_id', 'in', nodes())
   // A Shared page a workspace changed leaves a marker its merge must answer (story 380).

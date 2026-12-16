@@ -261,3 +261,73 @@ test('a fresh load straight into an editor reads and saves the page in the works
   expect(saves[0]).toMatch(/^"\d+\.\d+"$/)
   expect(await sharedName(page, key)).toBe(NAME)
 })
+
+test('deleting a page made in the workspace says how many pages go with it', async ({
+  page,
+  diagnostics,
+}) => {
+  diagnostics.allowed.push('Tree context is not set', 'repository is missing')
+  const NAME = `Parent ${Math.random().toString(36).slice(2, 7)}`
+  await signIn(page)
+  const key = await sharedPage(page, NAME)
+  await goToSection(page, 'Content')
+  await settle(page)
+  await controlButton(page, 'New workspace').click()
+  const dialog = page.locator('dialog.crombolo-workspace-dialog')
+  await dialog.locator('input[name="name"]').fill('Pruning')
+  await dialog.getByRole('button', { name: 'Create' }).click()
+  await expect(switchButton(page)).toContainText('Pruning')
+  const workspace = (
+    (await (await page.request.get('/crombolo/crombolo/api/workspaces')).json()) as {
+      items: Array<{ key: string; name: string }>
+    }
+  ).items.find((w) => w.name === 'Pruning')?.key as string
+  const headers = { 'crombolo-workspace': workspace }
+  const type = (
+    (await (await page.request.get(`${API}/document/${key}`)).json()) as {
+      documentType: { id: string }
+    }
+  ).documentType.id
+  const make = async (name: string, parent: string) => {
+    const made = await page.request.post(`${API}/document`, {
+      headers,
+      data: {
+        documentType: { id: type },
+        template: null,
+        parent: { id: parent },
+        values: [],
+        variants: [{ culture: null, segment: null, name }],
+      },
+    })
+    expect(made.status(), await made.text()).toBe(201)
+    return made.headers()['umb-generated-resource'] as string
+  }
+  const section = await make(`${NAME} section`, key)
+  await make(`${NAME} one`, section)
+  await make(`${NAME} two`, section)
+
+  await page.goto('/crombolo/section/content')
+  await settle(page)
+  const tree = page.locator('umb-section-sidebar')
+  await tree.locator(`uui-menu-item[label="${NAME}"] #caret-button`).first().click()
+  await expect(async () => {
+    await tree.getByRole('link', { name: `${NAME} section`, exact: true }).hover()
+    await page
+      .getByRole('button', { name: `View actions for '${NAME} section'` })
+      .filter({ visible: true })
+      .last()
+      .click({ force: true, timeout: 2_000 })
+    await page
+      .getByTestId('entity-action:Umb.EntityAction.Document.RecycleBin.Trash')
+      .filter({ visible: true })
+      .click({ timeout: 2_000 })
+  }).toPass({ timeout: 15_000 })
+  const confirm = page.locator('umb-trash-with-relation-confirm-modal')
+  await expect(confirm).toContainText(
+    "The 2 pages beneath it are deleted too. This can't be undone.",
+  )
+  await confirm.locator('#confirm').click()
+  await expect
+    .poll(async () => (await page.request.get(`${API}/document/${section}`, { headers })).status())
+    .toBe(404)
+})

@@ -257,6 +257,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `491` | The command line checks an address a remote gives it | should | S | done | — |
 | `601` | A release is tried against the one before it | should | M | done | — |
 | `604` | An imported site's change can be staged on another site | must | M | done | 460, 476, 492 |
+| `606` | A change finds the types and pages staged before it | must | M | done | 403, 421, 430 |
 
 ### Epic J — Forms
 

@@ -200,8 +200,7 @@ export function createElementPort(
     treeChildren: (parentKey, paging) => treePage(parentKey, paging),
     async ancestors(descendantKey) {
       const rows = (await nodes.ancestors(descendantKey)).filter(
-        (row) =>
-          row.objectType === ObjectTypes.Element || row.objectType === ObjectTypes.ElementContainer,
+        (row) => repo.sees(row) || row.objectType === ObjectTypes.ElementContainer,
       )
       return shape(rows)
     },
@@ -210,7 +209,7 @@ export function createElementPort(
       return shape(
         rows.filter(
           (row): row is NodeRow =>
-            row?.objectType === ObjectTypes.Element ||
+            (row !== undefined && repo.sees(row)) ||
             row?.objectType === ObjectTypes.ElementContainer,
         ),
       )

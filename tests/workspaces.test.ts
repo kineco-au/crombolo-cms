@@ -329,6 +329,44 @@ describe(`a workspace (${dialectUnderTest})`, () => {
     )
   })
 
+  test('a page made there goes with its branch when deleted, and is counted first (story 606)', async () => {
+    const { db, shared, input, page, workspace, workspaces } = await site()
+    const home = await page('Home', { title: 'Welcome' })
+    const sale = await workspace()
+    const section = await sale.docs.create(input(crypto.randomUUID(), 'Section', {}, home))
+    const child = await sale.docs.create(input(crypto.randomUUID(), 'Child', {}, section.key))
+    await sale.docs.create(input(crypto.randomUUID(), 'Grandchild', {}, child.key))
+    const about = await page('About', {})
+    expect(await sale.docs.move(about, section.key)).toBe('moved')
+    expect(await sale.docs.madeBeneath(section.key)).toBe(2)
+    expect(await sale.docs.madeBeneath(home)).toBeNull()
+    expect(await sale.docs.moveToRecycleBin(section.key)).toBe(true)
+    expect(await workspaces.changes(sale.id)).toEqual([])
+    expect(await shared.byKey(about)).toBeDefined()
+    const left = await db.q
+      .selectFrom('node')
+      .select('text')
+      .where('workspace_id', '=', sale.id)
+      .execute()
+    expect(left).toEqual([])
+  })
+
+  test('a page whose parent Shared deleted is no longer marked once it is moved (story 606)', async () => {
+    const { shared, input, page, workspace, workspaces } = await site()
+    const home = await page('Home', {})
+    const about = await page('About', {})
+    for (const target of [about, null]) {
+      const parent = target === null ? home : await page('Parent', {})
+      const sale = await workspace()
+      const made = await sale.docs.create(input(crypto.randomUUID(), 'Offers', {}, parent))
+      await shared.delete(parent)
+      const kinds = async () => (await workspaces.changes(sale.id)).map((c) => c.kind)
+      expect(await kinds()).toContain('orphaned')
+      expect(await sale.docs.move(made.key, target)).toBe('moved')
+      expect(await kinds()).toEqual(['made'])
+    }
+  })
+
   test('members are added and removed, and a person sees what they own or belong to', async () => {
     const { workspaces } = await site()
     const sale = await workspaces.open({ name: 'Sale', ownerKey: OWNER })

@@ -63,7 +63,7 @@ async function toTreeItems(
       key: row.key,
       name: row.text ?? '',
       hasChildren: (counts.get(row.id) ?? 0) > 0,
-      parentKey: parent && parent.objectType === ObjectTypes.Document ? parent.key : null,
+      parentKey: parent && repo.sees(parent) ? parent.key : null,
       icon:
         aggregate && isFileType(aggregate.contentTypeKey)
           ? fileIconFor(row.text ?? '')
@@ -123,17 +123,13 @@ export function createDocumentPort(
       return { total: page.total, items: await repo.treeItems(page.items) }
     },
     treeAncestors: async (descendantKey: string) =>
-      repo.treeItems(
-        (await repo.nodes.ancestors(descendantKey)).filter(
-          (row) => row.objectType === ObjectTypes.Document,
-        ),
-      ),
+      repo.treeItems((await repo.nodes.ancestors(descendantKey)).filter((row) => repo.sees(row))),
     async documentItems(keys: readonly string[]) {
       // One read for all of them, answered in the order asked.
       const found = new Map((await repo.nodes.byKeys(keys)).map((row) => [row.key, row]))
       const rows = keys.map((key) => found.get(normaliseUuid(key)))
       return repo.treeItems(
-        rows.filter((row): row is NodeRow => row?.objectType === ObjectTypes.Document),
+        rows.filter((row): row is NodeRow => row !== undefined && repo.sees(row)),
       )
     },
     async treeSiblings(target: string, before: number, after: number) {

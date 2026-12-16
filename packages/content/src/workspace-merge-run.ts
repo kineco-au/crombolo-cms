@@ -712,7 +712,7 @@ export async function runWorkspaceMerge(
             for (const page of change.schedules ?? []) {
               const repo = shared.ofKind(page.kind as ContentKind)
               const here = await repo.byKey(page.key)
-              if (!here) continue
+              if (!here || here.isTrashed) continue
               const name =
                 (here.variants.find((v) => v.culture === null) ?? here.variants[0])?.name ??
                 page.key
@@ -962,6 +962,7 @@ async function apply(
 
   // Story 411: each parent's children's order before its first reorder, for the change.
   const orders = new Map<string, { parentKey: string | null; before: string[] }>()
+  let madeAndBinned = false
   const childKeys = async (parentKey: string | null) =>
     (await sharedAll.children(parentKey, 0, 10_000)).items.map((n) => normaliseUuid(n.key))
   for (const { pending } of plan.pending) {
@@ -1016,7 +1017,8 @@ async function apply(
       await record({ type: 'sorted', parentKey })
     } else if (pending.kind === 'trash') {
       // One that went with its branch stays in it.
-      if (!(await shared.nodes.byId(pending.nodeId))?.trashed) await shared.moveToRecycleBin(key)
+      // By key: a page made in the workspace may have gone into Shared's copy of it.
+      if (!(await shared.nodes.byKey(key))?.trashed) await shared.moveToRecycleBin(key)
       await record({ type: 'trashed', key })
     } else if (pending.kind === 'delete') {
       await shared.delete(key)
@@ -1027,7 +1029,10 @@ async function apply(
     const gone = pending.kind === 'trash' || pending.kind === 'delete'
     const after = gone ? undefined : await shared.eventMarkers(key)
     const recorded = out.pages.find((p) => p.key === key)
-    if (recorded) {
+    if (recorded?.action === 'create' && gone) {
+      // Left in the bin by the merge that made it: taken out of its change below (story 606).
+      madeAndBinned = true
+    } else if (recorded) {
       if (gone) Object.assign(recorded, { action: 'recycle', eventId: null })
       else recorded.eventId = after?.head ?? recorded.eventId
     } else
@@ -1040,6 +1045,21 @@ async function apply(
         servedBefore: before?.served,
         eventId: after?.head ?? null,
       })
+  }
+  if (madeAndBinned) {
+    const left = new Set<string>()
+    for (const page of out.pages)
+      if (
+        page.action === 'create' &&
+        (await sharedAll.ofKind(page.kind as ContentKind).nodes.byKey(page.key))?.trashed
+      )
+        left.add(normaliseUuid(page.key))
+    const keep = <T>(list: T[], key: (item: T) => string) => {
+      const kept = list.filter((item) => !left.has(normaliseUuid(key(item))))
+      list.splice(0, list.length, ...kept)
+    }
+    keep(out.pages, (p) => p.key)
+    keep(out.removed, (i) => i.path.slice(i.path.lastIndexOf('/') + 1))
   }
   for (const { parentKey, before } of orders.values()) {
     const after = await childKeys(parentKey)

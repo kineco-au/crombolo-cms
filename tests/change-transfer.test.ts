@@ -26,7 +26,8 @@ import {
   installBundleContent,
   REMOTE_API_PATH,
 } from '@crombolo/server'
-import { revertRun } from '@crombolo/transfer'
+import { type ChangeBundle, revertRun } from '@crombolo/transfer'
+import { packChange } from '../packages/server/src/remote-changes.ts'
 import { dialectUnderTest } from './support/db.ts'
 import {
   BACKOFFICE,
@@ -1250,7 +1251,7 @@ describe(`changes staged one by one into one workspace (${dialectUnderTest}, sto
     expect(await staged.text()).toContain('which this site does not have')
   }, 60_000)
 
-  test('a change deleting a page an earlier staged change made leaves the workspace without it', async () => {
+  test('a change deleting a page an earlier staged change made leaves it to the bin at the merge', async () => {
     const { made, changed, renamed, deleted } = await promotion()
     const target = await site()
     const { workspace } = (await (await target.put(made.bundle, '?stage=true')).json()) as {
@@ -1263,10 +1264,9 @@ describe(`changes staged one by one into one workspace (${dialectUnderTest}, sto
       )
       expect(staged.status, await staged.clone().text()).toBe(200)
     }
-    const read = await target.send('GET', `${V1}/document/${OFFERS}`, undefined, {
-      'crombolo-workspace': workspace,
-    })
-    expect(read.status).toBe(404)
+    // Story 606: kept until then, as a change staged later may bring it back.
+    await target.merge(workspace, ['page-deleted'])
+    expect((await target.read(OFFERS)).isTrashed).toBe(true)
   }, 60_000)
 })
 
@@ -2725,4 +2725,259 @@ export const note = pageType({ key: '${NOTE}', name: 'Note', allowAtRoot: true }
     const bundle = await source.take(`changes/since?at=${encodeURIComponent(at)}`)
     expect(accessCarried(bundle, HOME)).toEqual({ before: null, after: GOLD })
   }, 60_000)
+})
+
+describe(`a change finds what the ones staged before it brought (${dialectUnderTest}, story 606)`, () => {
+  const SECTION = '6b2f1f0e-3c1d-4a8e-9f00-000000000601'
+  const CHILD = '6b2f1f0e-3c1d-4a8e-9f00-000000000602'
+
+  /** A site where each step is a change, taken as a bundle. */
+  async function changing() {
+    const source = await site()
+    const bundles: Bytes[] = []
+    const step = async (work: () => Promise<unknown>) => {
+      await work()
+      bundles.push((await newest(source)).bundle)
+    }
+    const merged = (name: string, work: (w: string) => Promise<unknown>) =>
+      step(async () => {
+        const w = (await source.opened(name)).key
+        await work(w)
+        await source.merge(w, ['page-deleted'])
+      })
+    const ok = async (method: string, path: string, body?: unknown, workspace?: string) => {
+      const answer = await source.send(
+        method,
+        `${V1}/${path}`,
+        body,
+        workspace ? { 'crombolo-workspace': workspace } : {},
+      )
+      expect(answer.status, await answer.clone().text()).toBeLessThan(300)
+    }
+    const made = () =>
+      merged('Made', async (w) => {
+        await source.page('Section', { title: 'S' }, { key: SECTION, workspace: w })
+        await source.page('Child', { title: 'C' }, { key: CHILD, parent: SECTION, workspace: w })
+      })
+    const bin = () => step(() => ok('PUT', `document/${SECTION}/move-to-recycle-bin`, {}))
+    return { source, bundles, step, merged, ok, made, bin }
+  }
+  const stateOf = async (s: Site) => {
+    const rows = await s.h.server.db.q
+      .selectFrom('node as n')
+      .innerJoin('document as d', 'd.node_id', 'n.id')
+      .leftJoin('node as p', 'p.id', 'n.parent_id')
+      .select(['n.text', 'n.trashed', 'n.workspace_id', 'd.published', 'p.unique_id as parent'])
+      .where('n.unique_id', 'in', [SECTION, CHILD])
+      .orderBy('n.text')
+      .execute()
+    return rows.map((r) => ({
+      name: r.text,
+      binned: Boolean(Number(r.trashed)),
+      published: Boolean(Number(r.published)),
+      workspace: r.workspace_id === null ? null : Number(r.workspace_id),
+      under: r.parent === SECTION ? 'Section' : null,
+    }))
+  }
+  /** A change rewritten by `edit`, packed again as a site takes it. */
+  function repacked(bundle: Bytes, edit: (change: ChangeBundle) => void): Bytes {
+    const json = untar(bundle.bytes as Uint8Array<ArrayBuffer>).get('change.json')
+    const change = JSON.parse(new TextDecoder().decode(json)) as ChangeBundle
+    edit(change)
+    const bytes = packChange(change, new Map())
+    return { bytes, sha: new Bun.CryptoHasher('sha256').update(bytes).digest('hex') }
+  }
+  async function staged(target: Site, bundles: readonly Bytes[]) {
+    let workspace = ''
+    for (const bundle of bundles) {
+      const answer = await target.put(bundle, `?stage=true${workspace ? `&into=${workspace}` : ''}`)
+      const body = (await answer.json()) as { workspace: string; conflicts: unknown[] }
+      expect(answer.status, JSON.stringify(body)).toBe(200)
+      expect(body.conflicts).toEqual([])
+      workspace = body.workspace
+    }
+    return workspace
+  }
+
+  test('a branch made, binned and restored merges as it stands where it came from', async () => {
+    const { source, bundles, step, ok, made, bin } = await changing()
+    await made()
+    await bin()
+    await step(() => ok('PUT', `recycle-bin/document/${SECTION}/restore`, { target: null }))
+    const there = await stateOf(source)
+    expect(there.map((p) => [p.name, p.under, p.binned])).toEqual([
+      ['Child', 'Section', false],
+      ['Section', null, false],
+    ])
+    await source.close()
+    const target = await site()
+    await target.merge(await staged(target, bundles))
+    expect(await stateOf(target)).toEqual(there)
+  }, 60_000)
+
+  test('not restored, the merge leaves the branch in the recycle bin, never published', async () => {
+    const { source, bundles, made, bin } = await changing()
+    await made()
+    await bin()
+    const there = await stateOf(source)
+    await source.close()
+    const target = await site()
+    const workspace = await staged(target, bundles)
+    const marks = (await (await target.send('GET', `${WORKSPACES}/${workspace}/marks`)).json()) as {
+      items: Record<string, string>
+    }
+    expect(marks.items[SECTION]).toBe('deleted')
+    // Taken on as it stands, the workspace's change leaves the branch out.
+    const onward = await target.remote(`workspaces/${workspace}/change`)
+    expect(onward.status).toBe(200)
+    const refused = await target.send('POST', `${WORKSPACES}/${workspace}/merge`, { accept: [] })
+    expect(refused.status).toBe(409)
+    expect(await refused.text()).toContain('moved to the recycle bin')
+    await target.merge(workspace, ['page-deleted'])
+    expect(await stateOf(target)).toEqual(there)
+    const events = await target.h.server.db.q
+      .selectFrom('content_event')
+      .select('kind')
+      .where('entity_key', 'in', [SECTION, CHILD])
+      .execute()
+    expect(events.filter((e) => /publish/i.test(String(e.kind)))).toEqual([])
+    const change = (await target.changes())[0] as { id: string }
+    const detail = (await (await target.remote(`changes/${change.id}`)).json()) as {
+      pageChanges: unknown[]
+    }
+    expect(detail.pageChanges).toEqual([])
+  }, 60_000)
+
+  for (const childFirst of [false, true])
+    test(`brought back by a change naming the child ${childFirst ? 'first' : 'last'}, it merges the same`, async () => {
+      const { source, bundles, step, ok, made, bin } = await changing()
+      await made()
+      await bin()
+      // One change that restores the section and publishes both again.
+      await step(() => ok('PUT', `recycle-bin/document/${SECTION}/restore`, { target: null }))
+      await step(async () => {
+        const w = (await source.opened('Again')).key
+        await source.edit(SECTION, { title: 'S2' }, w)
+        await source.edit(CHILD, { title: 'C2' }, w)
+        await source.merge(w)
+      })
+      const there = await stateOf(source)
+      await source.close()
+      const last = bundles.pop() as Bytes
+      const target = await site()
+      const workspace = await staged(target, bundles)
+      const rewritten = repacked(last, (change) => {
+        expect(change.pages).toHaveLength(2)
+        change.pages.sort((a) => ((a.key === CHILD) === childFirst ? -1 : 1))
+      })
+      const answer = await target.put(rewritten, `?stage=true&into=${workspace}`)
+      expect(answer.status, await answer.clone().text()).toBe(200)
+      expect(((await answer.json()) as { conflicts: unknown[] }).conflicts).toEqual([])
+      await target.merge(workspace)
+      expect(await stateOf(target)).toEqual(there)
+      expect(there.every((p) => p.published)).toBe(true)
+    }, 60_000)
+
+  test('a child moved out from under a page waiting for the bin survives the merge', async () => {
+    const { source, bundles, step, ok, made, bin } = await changing()
+    await made()
+    await bin()
+    await step(() => ok('PUT', `recycle-bin/document/${CHILD}/restore`, { target: { id: HOME } }))
+    await source.close()
+    const target = await site()
+    await target.merge(await staged(target, bundles), ['page-deleted'])
+    const after = await stateOf(target)
+    expect(after.map((p) => [p.name, p.binned, p.under])).toEqual([
+      ['Child', false, null],
+      ['Section', true, null],
+    ])
+  }, 60_000)
+
+  test('a page made in a workspace is found there by its key, and nowhere else', async () => {
+    const s = await site()
+    const w = (await s.opened('W')).key
+    await s.page('Section', {}, { key: SECTION, workspace: w })
+    await s.page('Child', {}, { key: CHILD, parent: SECTION, workspace: w })
+    const ids = async (path: string, workspace?: string) =>
+      (
+        (await (
+          await s.send(
+            'GET',
+            `${V1}/${path}`,
+            undefined,
+            workspace ? { 'crombolo-workspace': workspace } : {},
+          )
+        ).json()) as Array<{ id: string }>
+      ).map((i) => i.id)
+    expect(await ids(`item/document?id=${CHILD}`, w)).toEqual([CHILD])
+    expect(await ids(`tree/document/ancestors?descendantId=${CHILD}`, w)).toContain(SECTION)
+    expect(await ids(`item/document?id=${CHILD}`)).toEqual([])
+    const beneath = await s.send('GET', `${WORKSPACES}/${w}/beneath/${SECTION}`)
+    expect(await beneath.json()).toEqual({ pages: 1 })
+  }, 60_000)
+
+  /** A change making the proof type, and one making a page whose block is of `block`. */
+  async function typeAndBlock(block: string, together: boolean) {
+    const source = await site()
+    const own = (await (
+      await source.send('GET', `${V1}/document-type/${source.typeKey}`)
+    ).json()) as Record<string, unknown>
+    const key = block === 'proof' ? crypto.randomUUID() : block
+    const bundles: Bytes[] = []
+    const types = (await source.opened('Proof type')).key
+    const made = await source.send(
+      'POST',
+      `${V1}/document-type`,
+      {
+        ...own,
+        id: block === 'proof' ? key : crypto.randomUUID(),
+        alias: 'proofPage',
+        name: 'Proof page',
+        properties: [],
+        containers: [],
+      },
+      { 'crombolo-workspace': types },
+    )
+    expect(made.status, await made.clone().text()).toBe(201)
+    const page = (workspace: string) =>
+      source.page(
+        'Blocks',
+        { title: JSON.stringify({ contentData: [{ contentTypeKey: key }] }) },
+        { key: CHILD, workspace },
+      )
+    if (together) await page(types)
+    await source.merge(types)
+    bundles.push((await newest(source)).bundle)
+    if (!together) {
+      const w = (await source.opened('Blocks')).key
+      await page(w)
+      await source.merge(w)
+      bundles.push((await newest(source)).bundle)
+    }
+    await source.close()
+    return { bundles, key }
+  }
+
+  for (const together of [false, true])
+    test(`a block of a type ${together ? 'the same change brings' : 'only staged'} is staged, and keeps its key`, async () => {
+      const { bundles, key } = await typeAndBlock('proof', together)
+      const target = await site()
+      await giveAdminsInstallCode(target.h)
+      await target.merge(await staged(target, bundles))
+      const type = await new ContentTypeRepository(target.h.server.db).byAlias('proofPage')
+      expect(type?.key).toBe(key)
+    }, 60_000)
+
+  for (const together of [false, true])
+    test(`a block of a type nobody has is refused${together ? ', though the change brings types' : ''}`, async () => {
+      const unknown = crypto.randomUUID()
+      const { bundles } = await typeAndBlock(unknown, together)
+      const target = await site()
+      await giveAdminsInstallCode(target.h)
+      const last = bundles.pop() as Bytes
+      const into = await staged(target, bundles)
+      const answer = await target.put(last, `?stage=true${into ? `&into=${into}` : ''}`)
+      expect(answer.status).toBe(409)
+      expect(await answer.text()).toContain(`a block's element type (${unknown})`)
+    }, 60_000)
 })

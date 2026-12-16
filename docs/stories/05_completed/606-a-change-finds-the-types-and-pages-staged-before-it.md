@@ -78,21 +78,40 @@ on a move (steps 1 and 5). It predates the decisions; its tests are worth taking
 
 ## Acceptance criteria
 
-- [ ] A change with a page whose block is of a type only staged in the workspace is staged, and
+- [x] A change with a page whose block is of a type only staged in the workspace is staged, and
       after the merge the type has the key the block names.
-- [ ] A block of a type neither the site, the workspace nor the change has is still refused,
+- [x] A block of a type neither the site, the workspace nor the change has is still refused,
       whether or not the change carries types of its own.
-- [ ] A section with a child, made, binned and restored by three changes staged into one workspace,
+- [x] A section with a child, made, binned and restored by three changes staged into one workspace,
       merges as it stands on the site they came from, though only the first names the child.
-- [ ] Without the third change, the merge leaves both in the recycle bin, the child beneath the
+- [x] Without the third change, the merge leaves both in the recycle bin, the child beneath the
       section, and neither is ever published.
-- [ ] An editor deleting a section made in the workspace removes the pages beneath it, is told how
+- [x] An editor deleting a section made in the workspace removes the pages beneath it, is told how
       many first, and the merge has nothing to ask.
-- [ ] A page of another workspace beneath a page Shared deletes is still kept and marked.
-- [ ] A page marked `orphaned` that is moved in the workspace, by an editor or by a change, no
+- [x] A page of another workspace beneath a page Shared deletes is still kept and marked.
+- [x] A page marked `orphaned` that is moved in the workspace, by an editor or by a change, no
       longer stands in the way of the merge.
-- [ ] A page made by the first change, deleted by the second and brought back by a third that does
+- [x] A page made by the first change, deleted by the second and brought back by a third that does
       name its children merges the same whichever of them the third stages first.
-- [ ] A child that a later change moves out from under a page waiting to be deleted survives the
+- [x] A child that a later change moves out from under a page waiting to be deleted survives the
       merge where it was moved to, and does not go to the recycle bin with the branch.
-- [ ] Tests cover each on SQLite and Postgres.
+- [x] Tests cover each on SQLite and Postgres.
+
+## As built (2026-12-16)
+
+- **`binAtMerge`** (`documents.ts`) records the pending `trash` and unpublishes the branch in the
+  workspace, as the bin leaves a branch. So the merge never publishes it, and a section brought
+  back is a draft until a change publishes it, as where it came from.
+- **A change's pages are staged parents first** (`parentsFirst`), as a page is published only
+  beneath a published one.
+- **A branch made and binned by one merge is left out of its change,** and out of an open
+  workspace's: undoing the merge has nothing to bring back, and no other site needs it.
+- **A page taken out of the bin to another parent** is moved here without a conflict where the
+  workspace made it: it never stood in this site's bin.
+- **The confirmation** is the fork's, which asks the new hook `trashNote`; `trash-note.js` answers
+  from `GET workspaces/{key}/beneath/{page}`.
+- **The back office could not delete such a page at all:** looking an item up by its key answered
+  only Shared's pages, so the confirmation never opened. Pages, media and Library items made in a
+  workspace are now found there, and so are the pages above them.
+- **Tests:** `tests/change-transfer.test.ts` ("story 606"), `tests/workspaces.test.ts`,
+  `tests/trash-note.test.ts`, `tests/browser/workspaces.browser.ts`.

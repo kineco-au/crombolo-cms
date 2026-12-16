@@ -102,7 +102,13 @@ wrote it.
   page stood when each was recorded (`base_parent_id`, `base_sort_order`,
   `base_event_id`), so a merge can tell whether Shared moved or changed it since; the
   latest of a kind stands for the page. A Shared page deleted with a workspace's page
-  beneath it leaves that page at the top of the tree, marked `orphaned` for the merge.
+  beneath it leaves that page at the top of the tree, marked `orphaned` for the merge
+  until it is moved, the top level included.
+- **A page made in the workspace and deleted there goes at once, with every page beneath
+  it** (story 606): none was ever live, so nothing goes to the recycle bin. The
+  confirmation counts them first. One a *staged change* deletes is kept instead, marked as
+  deleted and unpublished with its branch, so a change staged later can bring it back;
+  otherwise the merge puts the branch in the recycle bin, and leaves it out of its change.
 - **The published state a page began from** is kept apart from the workspace's own
   (`workspace_document.base_published`, `workspace_document_culture.base_published`), so
   a merge tells what the workspace published from what Shared did.
@@ -448,6 +454,7 @@ The routes are crombolo's own, at `<backoffice>/crombolo/api/workspaces`
 | `POST /{key}/editable` | opens a staged workspace to work in, for good, for someone who may merge: it is then settled and edited like any other, and nothing more is staged into it (story 457) |
 | `POST /{key}/send-back` | rejects a staged workspace not opened to work in and answers this site's changes behind its conflicts as one change bundle (`application/gzip`, `Crombolo-Sha256`), naming them in `includes`, for its owner or an administrator who may merge; 409 when there is nothing to send back, the workspace kept (story 458, [changes](changes.md#a-conflict-sent-back-story-458)) |
 | `DELETE /{key}/pending/{id}` | drops a pending move, reorder or delete, or a `gone` marker, so it does not go |
+| `GET /{key}/beneath/{page}` | `{ pages }`: how many pages go with one made in the workspace when it is deleted, null for any other page (story 606) |
 | `GET /mine` | whether the site requires a workspace, and the caller's own |
 | `GET /{key}/files` | each definition file it changed, with its class, and what conflicts with Shared |
 | `POST /{key}/update` | brings Shared's later changes to the definitions in (story 376) |

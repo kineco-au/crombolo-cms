@@ -135,8 +135,7 @@ requests, only server-side and build-time front ends can call it.
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
 | `605` | A change names its media without carrying it | should | M | ready | 381, 604 |
-| `606` | A change finds the types and pages staged before it | must | M | ready | 403, 421, 430 |
-| `607` | A large change moves without queries for every page | must | L | ready | 381, 492 |
+| `607` | A large change moves without queries for every page | must | L | in progress | 381, 492 |
 | `082` | Version cleanup at scale | could | S | ready | — |
 | `084` | Problem-details parity | should | M | ready | — |
 | `303` | A bundle's code lands only in code folders | could | S | abandoned | superseded by 306, 312 |

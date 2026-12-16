@@ -1284,6 +1284,12 @@
       "js": "/crombolo-plugin/notifications-dialog.js"
     },
     {
+      "type": "backofficeEntryPoint",
+      "alias": "Crombolo.EntryPoint.TrashNote",
+      "name": "Crombolo Pages Deleted With One",
+      "js": "/crombolo-plugin/trash-note.js"
+    },
+    {
       "type": "globalContext",
       "alias": "Crombolo.GlobalContext.Icons",
       "name": "Crombolo Icons Context",

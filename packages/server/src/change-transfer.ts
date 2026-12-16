@@ -42,6 +42,7 @@ import {
   WorkspaceRepository,
   type WorkspaceScope,
 } from '@crombolo/data'
+import { parseDefinition, typeKeyFor } from '@crombolo/schema'
 import {
   type BundleNode,
   type ChangeBundle,
@@ -83,6 +84,20 @@ import { readUdt, type UdtItem } from './udt.ts'
 const log = logger('Changes')
 
 const TYPE_FILE = /^components\/(?:content|media)-types\/(?:.+\/)?([^/]+)\.type\.ts$/
+
+/** Story 606: the key the type a file defines has: the one it names, else the one its alias gives. */
+function typeKeyIn(path: string, text: string): string | undefined {
+  const alias = TYPE_FILE.exec(path)?.[1]
+  if (!alias) return undefined
+  const kind = path.startsWith('components/media-types/') ? 'media' : 'document'
+  try {
+    const key = parseDefinition(text).argument.entries.find((e) => e.key === 'key')?.value
+    if (key?.kind === 'string') return normaliseUuid(key.value)
+  } catch {
+    // Not in the form: the build refuses it, naming why.
+  }
+  return normaliseUuid(typeKeyFor(kind, alias))
+}
 
 type PageKind = ChangeBundlePage['kind']
 const PAGE_KINDS: readonly PageKind[] = ['document', 'media', 'element', 'blueprint']
@@ -283,6 +298,27 @@ const timesOf = (state: ChangePageState) =>
 export const SENT_BACK = 'send-back'
 
 /** One thing a change could not do on this site, in the words it is shown in. */
+/**
+ * Story 606: a change's pages with each after its parent, as a page is published only beneath
+ * a published one. Deletes keep their places, and pages at one depth their order.
+ */
+export function parentsFirst(pages: readonly ChangeBundlePage[]): ChangeBundlePage[] {
+  const staying = pages.filter((p) => p.action !== 'delete')
+  const byKey = new Map(staying.map((p) => [normaliseUuid(p.key), p]))
+  const depthOf = (page: ChangeBundlePage): number => {
+    let n = 0
+    for (let at: ChangeBundlePage | undefined = page; at?.parentKey && n <= byKey.size; n++) {
+      at = byKey.get(normaliseUuid(at.parentKey))
+      if (!at) break
+    }
+    return n
+  }
+  const depths = new Map(staying.map((p) => [p, depthOf(p)]))
+  const sorted = [...staying].sort((a, b) => (depths.get(a) ?? 0) - (depths.get(b) ?? 0))
+  let next = 0
+  return pages.map((p) => (p.action === 'delete' ? p : (sorted[next++] as ChangeBundlePage)))
+}
+
 export interface ChangeConflict {
   change: string
   item: string
@@ -788,8 +824,20 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     const made = (
       await Promise.all(PAGE_KINDS.map((kind) => repo(kind, workspace.id).workspaceMergePages()))
     ).flat()
+    const pendings = await new WorkspaceRepository(db).pending(workspace.id)
+    // Story 606: a branch made here and waiting for the bin goes nowhere else.
+    const binned: string[] = []
+    for (const p of pendings)
+      if (p.kind === 'trash') {
+        const node = await repo('document').nodes.byId(p.nodeId)
+        if (node?.workspaceId === workspace.id) binned.push(node.path)
+      }
     for (const page of made) {
       if (!isPageKind(page.kind)) continue
+      if (binned.length > 0) {
+        const path = (await repo(page.kind).nodes.byId(page.nodeId))?.path
+        if (path && binned.some((top) => `${path},`.startsWith(`${top},`))) continue
+      }
       const after = await repo(page.kind, workspace.id).byKey(page.key)
       const before = page.made ? null : await stateAt(page.kind, page.baseEvent)
       const shape = after ?? before
@@ -811,7 +859,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       }
       pages.push(out)
     }
-    for (const pending of await new WorkspaceRepository(db).pending(workspace.id)) {
+    for (const pending of pendings) {
       if (pending.kind !== 'delete' && pending.kind !== 'trash') continue
       if (!pending.key) continue
       const kind = (pending.objectKind ?? 'document') as PageKind
@@ -1155,7 +1203,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
               ...change.pages.filter((p) => p.action !== 'delete'),
               ...[...deleted.values()].sort((a, b) => depth(a) - depth(b)),
             ]
-          : change.pages
+          : parentsFirst(change.pages)
       for (const page of ordered) {
         const step: { at: StagingStep } = { at: 'read' }
         try {
@@ -1281,12 +1329,13 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       .selectFrom('content_type as t')
       .innerJoin('node as n', 'n.id', 't.node_id')
       // A workspace's type is marked on its type row; its node row is Shared's (story 434).
-      .select(['n.unique_id', 't.alias', 't.workspace_id'])
+      .select(['n.unique_id', 't.origin_key', 't.alias', 't.workspace_id'])
       .execute()
     const here = typeRows.filter(
       (r) => r.workspace_id === null || (into !== undefined && Number(r.workspace_id) === into.id),
     )
-    const typeKeys = new Set(here.map((r) => normaliseUuid(String(r.unique_id))))
+    // Story 606: a type staged in the workspace is known by the key its copy stands for.
+    const typeKeys = new Set(here.map((r) => normaliseUuid(String(r.origin_key ?? r.unique_id))))
     const typeAliases = new Set(here.map((r) => String(r.alias).toLowerCase()))
     for (const { change } of todo) {
       const named = change.name ?? change.key
@@ -1297,7 +1346,9 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
           return alias ? [alias.toLowerCase()] : []
         }),
       )
-      const carriesTypes = carried.size > 0
+      const carriedKeys = new Set(
+        change.files.flatMap((f) => (f.after ? (typeKeyIn(f.path, f.after) ?? []) : [])),
+      )
       const needs = (page: ChangeBundlePage, what: string) =>
         out.push({
           change: change.key,
@@ -1328,7 +1379,6 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
             page,
             `the ${page.kind === 'media' ? 'media' : 'document'} type "${page.contentTypeAlias}"`,
           )
-        if (carriesTypes) continue
         const blocks = new Set(
           [
             ...JSON.stringify(page.after.values).matchAll(
@@ -1337,7 +1387,8 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
           ].map((m) => normaliseUuid(m[1] as string)),
         )
         for (const key of blocks)
-          if (!typeKeys.has(key)) needs(page, `a block's element type (${key})`)
+          if (!typeKeys.has(key) && !carriedKeys.has(key))
+            needs(page, `a block's element type (${key})`)
       }
     }
     return out
@@ -1494,8 +1545,9 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       }
       // Story 430: a change destroys nothing; a blueprint has no bin.
       step.at = 'delete'
+      // Story 606: kept until the merge, as a change staged later may bring it back.
       if (page.kind === 'blueprint') await here.delete(page.key)
-      else await here.moveToRecycleBin(page.key)
+      else await here.binAtMerge(page.key)
       return
     }
 
@@ -1536,7 +1588,9 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     }
 
     // Story 430: an earlier change staged here that bins it is undone by one that brings it back.
-    if (node) await new WorkspaceRepository(db).dropPending(workspace.id, node.id, ['trash'])
+    const own = await here.nodes.byKey(page.key)
+    for (const held of [node, own])
+      if (held) await new WorkspaceRepository(db).dropPending(workspace.id, held.id, ['trash'])
     // Story 411: restored from the bin there, and in this site's bin, it comes out here too.
     const binned = node?.trashed === true && !(await comingOut(workspace, node))
     if (node && binned) {
@@ -1605,7 +1659,9 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       })
     }
     if (!binned && page.beforeParentKey !== undefined && now.parentKey !== page.parentKey) {
-      if (now.parentKey === page.beforeParentKey || (await excused())) {
+      // Story 606: taken out of the bin there, a page made here still stands where it was made.
+      const outOfBin = page.restored === true && own?.workspaceId === workspace.id
+      if (now.parentKey === page.beforeParentKey || outOfBin || (await excused())) {
         await doing('move', () => here.move(page.key, page.parentKey))
         await doing('place', () => placeAmong(here, page))
       } else {
@@ -1613,7 +1669,9 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         conflict(label, `${label} was moved here since.`)
       }
     }
-    if ((taken.size > 0 || binned) && after.published && !page.draft)
+    // Story 606: made here and binned by a change staged before, it was left a draft.
+    const draftHere = own?.workspaceId === workspace.id && !now.published
+    if ((taken.size > 0 || binned || draftHere) && after.published && !page.draft)
       await doing('publish', () => here.publish(page.key, null))
     else if (
       page.before &&

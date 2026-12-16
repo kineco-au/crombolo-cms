@@ -323,7 +323,7 @@ Management API's (above, "Moving a change without the remote").
   both sites still conflicts.
 - **Refused when it needs what the site lacks** (story `403`): a new page whose content
   type is neither here (by key or alias), in the workspace it goes into, nor carried by
-  the change, or whose blocks name an element type this site has not got, is refused
+  the change, or whose blocks name an element type found in none of those, is refused
   before anything is staged (409), each named ("needs the document type "event", which
   this site does not have"). Staging, applying and `check` alike. A page whose type is
   here under its alias but another key is staged with this site's.
@@ -612,6 +612,9 @@ way, with `Change.Kind` saying which (story `411`):
   recycle bin (or made again, if deleted there for good), moved to the recycle bin once
   `page-deleted` is accepted; the parent's children it has are put in the change's order, the rest after.
   A parent reordered there since the change began is a conflict, as a moved page is.
+- **A delete of a page only the workspace has waits for the merge** (story `606`), its branch
+  with it, as the change that deletes or restores a branch names only its top page. See
+  [workspaces](workspaces.md).
 - **A delete arrives in the recycle bin** (story `430`), with the page's history and the
   branch below it, whether it was moved to the bin or deleted for good where it was made. A
   change destroys nothing: removing a page for good is done on each site, by emptying its

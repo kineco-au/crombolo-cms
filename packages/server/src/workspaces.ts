@@ -895,7 +895,8 @@ const planView = (plan: MergePlan) => ({
  * Merging (story 380): `GET /{key}/merge` says what it would do; `POST /{key}/merge
  * { accept, rehearse }` does it; `POST /{key}/conflicts { page, answers }` answers
  * a page's conflicts in the workspace; `DELETE /{key}/pending/{id}` drops a move,
- * reorder or delete, or a marker, so it does not go; `POST /merge { workspaces }`
+ * reorder or delete, or a marker, so it does not go; `GET /{key}/beneath/{page}` says how
+ * many pages a delete takes with one made there; `POST /merge { workspaces }`
  * merges several as one; `GET /mine` says whether a workspace is required, and
  * the caller's own.
  */
@@ -2021,6 +2022,16 @@ export function createWorkspacesApi(
         }
         await workspaces.settled(found.id, { key: page })
         return json(planView(await merging.preview(found)))
+      }),
+    ),
+    // Story 606: how many pages go with one made here when it is deleted; null for any other.
+    any(
+      ':key/beneath/*member',
+      'content',
+      inOne(async ({ request }, { found }, _sub, member) => {
+        if (!member || !UUID.test(member) || request.method !== 'GET') return undefined
+        const docs = new DocumentRepository(db, { nodeState: options.nodeState })
+        return json({ pages: await docs.inWorkspace(found.id).madeBeneath(member) })
       }),
     ),
     any(

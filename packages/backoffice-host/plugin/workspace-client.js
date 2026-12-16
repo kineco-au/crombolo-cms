@@ -497,6 +497,7 @@ export const workspacesApi = {
   discard: (key) => call(`/${key}`, { method: 'DELETE' }),
   changes: (key) => call(`/${key}/changes`),
   marks: (key) => call(`/${key}/marks`),
+  beneath: (key, page) => call(`/${key}/beneath/${page}`),
   diff: (key) => call(`/${key}/diff?against=shared`),
   drop: (key, page) => call(`/${key}/changes/${page}`, { method: 'DELETE' }),
   dropPending: (key, id) => call(`/${key}/pending/${id}`, { method: 'DELETE' }),
