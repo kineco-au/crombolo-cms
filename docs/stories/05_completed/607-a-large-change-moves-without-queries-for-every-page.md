@@ -111,18 +111,18 @@ lock throughout.
 
 ## As built
 
-**What the jobs cost now.** Queries for each further page, without the search
-indexing and webhooks a merge leaves to run after it.
+**What the jobs cost now.** Queries for each further page, the job's own alone:
+not the search indexing and webhooks a merge leaves to run after it, or a node's polling.
 `tests/large-change.test.ts` holds each job to a limit, 0 for the export and the preview:
 
 | Job | Before | Now |
 |---|---|---|
 | Export, of a change or an open workspace | 29 to 53 | 0 |
 | Merge preview | 85 | 0 |
-| Staging, pages made | 86 | about 15 |
-| Staging, pages edited | 101 | 26 at most |
-| Merge, pages made | 229 | about 12 |
-| Merge, pages edited | 2,029 at 30 pages | about 14 |
+| Staging, pages made | 86 | 15 |
+| Staging, pages edited | 101 | 19 |
+| Merge, pages made | 229 | 16 |
+| Merge, pages edited | 2,029 at 30 pages | 17 |
 
 **The table above understated the merge.** Merging edits grew with the square of the pages: each
 page saved in Shared planned the whole merge of every open workspace holding it, the one being

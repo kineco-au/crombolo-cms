@@ -1,7 +1,9 @@
 /**
  * Counts the statements a job sends to the database (story 607), reads and writes apart, so a
- * test can hold how they grow with a change's pages. It counts every database open meanwhile.
+ * test can hold how they grow with a change's pages. Only what the job itself asks is counted,
+ * not what an earlier one left running behind it.
  */
+import { AsyncLocalStorage } from 'node:async_hooks'
 import type { Db } from '@crombolo/data'
 
 export interface QueryCount {
@@ -16,7 +18,9 @@ export interface QueryCount {
 type Compiled = { sql: string }
 type Connection = { executeQuery(query: Compiled): Promise<unknown> }
 
-/** Runs `work`, counting what any handle sends while it runs. `db` finds the connection's class. */
+const counting = new AsyncLocalStorage<QueryCount>()
+
+/** Runs `work`, counting what it sends through any handle. `db` finds the connection's class. */
 export async function countingQueries<T>(
   db: Db,
   work: () => Promise<T>,
@@ -36,6 +40,7 @@ export async function countingQueries<T>(
   const sent = proto.executeQuery
   const count: QueryCount = { reads: 0, writes: 0, statements: new Map(), callers: new Map() }
   proto.executeQuery = async function (this: Connection, query) {
+    if (counting.getStore() !== count) return sent.call(this, query)
     options.sending?.(query.sql)
     if (/^\s*(select|with|pragma)/i.test(query.sql)) count.reads++
     else count.writes++
@@ -57,7 +62,7 @@ export async function countingQueries<T>(
     return sent.call(this, query)
   }
   try {
-    return { result: await work(), count }
+    return { result: await counting.run(count, work), count }
   } finally {
     proto.executeQuery = sent
   }

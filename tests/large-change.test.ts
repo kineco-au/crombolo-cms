@@ -161,6 +161,7 @@ async function counted(n: number): Promise<Counts> {
   const count = async <T>(job: keyof Counts, s: Site, work: () => Promise<T>): Promise<T> => {
     const { result, count } = await countingQueries(s.db, work)
     counts[job] = count.reads + count.writes
+    expect(counts[job], job).toBeGreaterThan(0)
     // Each staged page is a transaction of its own, so each asks whether this node may write.
     if (job.startsWith('stage'))
       expect(
@@ -209,7 +210,7 @@ describe(`a change of many pages (${dialectUnderTest})`, () => {
     for (const kind of ['made', 'edited']) {
       for (const job of ['export', 'open', 'preview'])
         expect(each[`${job} ${kind}`], `${job} ${kind}`).toBe(0)
-      expect(each[`stage ${kind}`], `stage ${kind}`).toBeLessThanOrEqual(26)
+      expect(each[`stage ${kind}`], `stage ${kind}`).toBeLessThanOrEqual(20)
       expect(each[`merge ${kind}`], `merge ${kind}`).toBeLessThanOrEqual(18)
     }
   }, 120_000)
