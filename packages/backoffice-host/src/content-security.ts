@@ -14,6 +14,8 @@ export interface BackOfficePolicyInput {
   connect?: readonly string[]
   /** Where the site's media is served from when not here: a CDN or a bucket. */
   media?: readonly string[]
+  /** Where the shop's product images are served from. */
+  images?: readonly string[]
   /** Pages the back office frames: the front end, for the member preview. */
   frames?: readonly string[]
   /** Where the browser reports what it blocked. */
@@ -55,7 +57,10 @@ export function backOfficePolicy(input: BackOfficePolicyInput): string {
     // The client's components set `style` attributes.
     ['style-src', ["'self'", "'unsafe-inline'"]],
     ['connect-src', ["'self'", ...sources(input.connect ?? [])]],
-    ['img-src', ["'self'", 'data:', 'blob:', ...media, ...EMBED_IMAGES]],
+    [
+      'img-src',
+      ["'self'", 'data:', 'blob:', ...media, ...sources(input.images ?? []), ...EMBED_IMAGES],
+    ],
     ['media-src', ["'self'", 'blob:', ...media]],
     ['font-src', ["'self'", 'data:']],
     // The code editor's workers.

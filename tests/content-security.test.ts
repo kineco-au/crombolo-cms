@@ -8,8 +8,11 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { join } from 'node:path'
 import { backOfficePolicy } from '@crombolo/backoffice-host'
+import type { CommerceConnector } from '@crombolo/core'
+import { SHOPIFY_API_VERSION, shopify } from '@crombolo/shopify'
 import { siteDeclaring } from './support/bundles.ts'
 import { BACKOFFICE, type Harness, signedInServer } from './support/harness.ts'
+import { documentedStore } from './support/shopify-documented.ts'
 
 const open: Harness[] = []
 afterEach(async () => {
@@ -148,6 +151,23 @@ describe('the back office', () => {
         (await h.call(`${BACKOFFICE}/${path}`)).headers.get('content-security-policy') ?? ''
       expect(directive(policy, 'connect-src')).toEqual(["'self'", 'https://console.example.com'])
     }
+  })
+
+  test('the shop’s images show, and only where the site has a shop', async () => {
+    const images = async (commerce?: CommerceConnector) => {
+      const h = await signedInServer(commerce ? { config: { commerce } } : {})
+      open.push(h)
+      const page = await h.call(`${BACKOFFICE}/section/content`)
+      return directive(page.headers.get('content-security-policy') ?? '', 'img-src')
+    }
+    const shop = shopify({
+      store: 'documented-shop',
+      storefrontToken: 'storefront',
+      app: { clientId: 'id', clientSecret: 'secret' },
+      fetch: documentedStore(SHOPIFY_API_VERSION).fetch,
+    })
+    expect(await images(shop)).toContain('https://cdn.shopify.com')
+    expect(await images()).not.toContain('https://cdn.shopify.com')
   })
 
   test('what the browser blocked is taken, without signing in, and refused when it is not a report', async () => {

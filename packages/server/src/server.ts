@@ -2062,6 +2062,7 @@ export async function createServer(
           nonce,
           connect,
           media: publicMedia ? [publicMedia] : [],
+          images: config.commerce?.imageOrigins ?? [],
           frames: [config.seo.publicUrl, config.applicationUrl].filter(
             (url): url is string => typeof url === 'string',
           ),

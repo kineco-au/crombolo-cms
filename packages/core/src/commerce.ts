@@ -338,6 +338,8 @@ export interface CommerceConnector {
   readonly name: string
   /** How long a call may take before it is given up; three seconds when unset. */
   readonly timeoutMs?: number
+  /** Where its images are served from, so the back office may show them. */
+  readonly imageOrigins?: readonly string[]
   /** Products and collections whose title matches, for a picker. */
   search(
     query: string,
@@ -580,7 +582,11 @@ export function boundedCommerce(
           .finally(() => signal.removeEventListener('abort', onAbort))
       })
     }
-  const wrapped: Record<string, unknown> = { name: connector.name, timeoutMs: ms }
+  const wrapped: Record<string, unknown> = {
+    name: connector.name,
+    timeoutMs: ms,
+    ...(connector.imageOrigins ? { imageOrigins: connector.imageOrigins } : {}),
+  }
   for (const name of CALLS) wrapped[name] = bound(name)
   for (const name of OPTIONAL_CALLS)
     if (typeof connector[name] === 'function') wrapped[name] = bound(name)

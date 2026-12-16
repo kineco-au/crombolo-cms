@@ -18,6 +18,8 @@ point at `docs/stories/`.
 
 - **`crombolo commerce stock` fills a Shopify store (story 578).** It stopped at the first product,
   as Shopify's 2026-10 API had changed how stock is set.
+- **Product photos show in the product picker (story 578).** The back office refused images from
+  Shopify's address, so each was shown as broken.
 - **A merge's pages are served with its templates from the first visit (story 609).** The first
   visitors to pages of a type the merge brought were told they did not exist, and those to a page
   whose template it changed saw the old one.

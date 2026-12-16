@@ -66,6 +66,10 @@ page type, menu item or screen, except Settings, Commerce, which says how to nam
 | `bySkus(skus)`, optional | `crombolo commerce match` | for each SKU, the products holding it, drafts included |
 | `stock(catalogue, options)`, optional | `crombolo commerce stock` | each collection and product added, updated or unchanged, and each variant's stock ([Stocking the shop](#stocking-the-shop)) |
 
+A connector may also name `imageOrigins`, the addresses its images are served from: the back
+office shows images from nowhere it was not told of
+([Content security policy](backoffice-hosting.md#content-security-policy)).
+
 Every call but the webhook's takes a `context`: the page's `culture` and the visitor's
 `country`, as prices and availability vary by market. Every call takes a `signal`.
 

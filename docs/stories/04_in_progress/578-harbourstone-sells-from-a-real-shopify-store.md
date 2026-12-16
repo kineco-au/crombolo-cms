@@ -206,6 +206,8 @@ store stays open, and the story with them.
 
 - **`demo/harbourstone` sells from it:** the bottling's price, the Shop's price filter and sort,
   search, images from Shopify, and a cart with its totals.
+- **The picker's photos were refused** by the back office's content security policy, which did not
+  know Shopify's image address. A connector now names its `imageOrigins`.
 - **A development store's password covers its checkout, not its APIs:** pages read the store
   freely, and Check out opens the store's password page first.
 
