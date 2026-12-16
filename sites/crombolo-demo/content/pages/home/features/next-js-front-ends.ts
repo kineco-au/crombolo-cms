@@ -7,6 +7,7 @@ export default page(feature, {
   values: {
     role: ['developers'],
     stage: ['build'],
+    image: '/next-preview.jpg',
     'en-US': {
       title: 'Next.js front ends',
       summary: 'Build the site in Next.js, and edit it in Crombolo.',

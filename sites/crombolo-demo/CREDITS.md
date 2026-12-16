@@ -13,6 +13,10 @@ against it, each framed at 1,600 by 1,000 pixels. The names, answers and
 workspace in them are invented for the demo, and the paths in the terminals are
 shortened to `~/sites/`.
 
+The ten below the `shop-` ones, and the page editor, publish options, dictionary, home page,
+editors' page, search results and preview, were taken on 16 December 2026 in the same way. Three
+of the ten show the Harbourstone demo or another service made up for the picture.
+
 Those named `shop-` were taken on 16 December 2026 from the Harbourstone demo, selling
 from a Shopify development store. Its bottle photographs are credited in that demo's own
 `CREDITS.md`.
@@ -51,4 +55,14 @@ from a Shopify development store. Its bottle photographs are credited in that de
 | `content/media/shop-product-search.jpg` | Finding a product in the shop from the page being edited | Apache 2.0, as the rest of this repository | Kineco |
 | `content/media/shop-collection.jpg` | Harbourstone's shop, filtered by price | Apache 2.0, as the rest of this repository | Kineco |
 | `content/media/shop-cart.jpg` | Harbourstone's cart, with two products in it | Apache 2.0, as the rest of this repository | Kineco |
+| `content/media/comments.jpg` | A page with its comments open, one of them mentioning a colleague | Apache 2.0, as the rest of this repository | Kineco |
+| `content/media/inbox.jpg` | The Inbox: an approval, a form entry and a mention, waiting | Apache 2.0, as the rest of this repository | Kineco |
+| `content/media/sending-for-translation.jpg` | Choosing the pages and the languages to send for translation | Apache 2.0, as the rest of this repository | Kineco |
+| `content/media/private-pages.jpg` | Choosing the member groups who may see a page | Apache 2.0, as the rest of this repository | Kineco |
+| `content/media/extension-access.jpg` | What an extension may do, shown before it is installed | Apache 2.0, as the rest of this repository | Kineco |
+| `content/media/page-redirects.jpg` | A renamed page's old address, and where it goes now | Apache 2.0, as the rest of this repository | Kineco |
+| `content/media/search-and-sharing.jpg` | A page's title, description and sharing picture | Apache 2.0, as the rest of this repository | Kineco |
+| `content/media/content-for-apps.jpg` | A published page's data, in a terminal | Apache 2.0, as the rest of this repository | Kineco |
+| `content/media/next-preview.jpg` | A draft in the back office, previewed on a Next.js site | Apache 2.0, as the rest of this repository | Kineco |
+| `content/media/webhook-deliveries.jpg` | A webhook with its deliveries, one of them tried again | Apache 2.0, as the rest of this repository | Kineco |
 | `content/media/crombolo-logo.png` | The Crombolo logo (`packages/backoffice-host/plugin/branding/logo-surface-dark.svg`) on the hero's green | Apache 2.0, as the rest of this repository | Kineco |

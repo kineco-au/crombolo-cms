@@ -186,7 +186,6 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `265` | Deferred parts put together by the CDN | could | S | on hold | 263 |
 | `371` | Pages served as Markdown | could | M | abandoned | superseded by 450 |
 | `449` | A site's public files edited in the back office | could | M | abandoned | superseded by 450 |
-| `611` | The Crombolo demo leads each reader through the site | should | L | in progress | 578 |
 
 ### Epic P — The command line
 

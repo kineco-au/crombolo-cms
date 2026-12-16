@@ -7,6 +7,7 @@ export default page(feature, {
   values: {
     role: ['editors'],
     stage: ['reach'],
+    image: '/sending-for-translation.jpg',
     'en-US': {
       title: 'Sending for translation',
       summary: 'Send a page to a translator and review what comes back.',

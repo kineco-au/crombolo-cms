@@ -7,6 +7,7 @@ export default page(feature, {
   values: {
     role: ['developers'],
     stage: ['build'],
+    image: '/content-for-apps.jpg',
     'en-US': {
       title: 'Content for apps',
       summary: 'Use the same pages in an app or another website.',

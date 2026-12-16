@@ -14,6 +14,13 @@ point at `docs/stories/`.
   write as `SHOPIFY_WRITE_CLIENT_ID` and `SHOPIFY_WRITE_CLIENT_SECRET`. A site with an
   `adminToken` needs no change.
 
+- **The Crombolo demo leads editors and developers through it (story 611).** Its header has a menu
+  for each, and every feature page shows the rest of its path, with Back and Next. The home page,
+  the two role pages, Getting started and Documentation lead on from one to another, in English and
+  Spanish, and every feature has a screenshot. The features list is filtered by who a feature is
+  for, so an old `?category=` link shows them all. A site already made from this template is not
+  changed.
+
 ### Fixes
 
 - **`crombolo commerce stock` fills a Shopify store (story 578).** It stopped at the first product,

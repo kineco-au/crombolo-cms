@@ -7,6 +7,7 @@ export default page(feature, {
   values: {
     role: ['editors'],
     stage: ['together'],
+    image: '/inbox.jpg',
     'en-US': {
       title: 'The Inbox',
       summary: 'Everything waiting on you, in one place.',

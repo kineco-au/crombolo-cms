@@ -7,6 +7,7 @@ export default page(feature, {
   values: {
     role: ['editors'],
     stage: ['reach'],
+    image: '/page-redirects.jpg',
     'en-US': {
       title: 'Links that keep working',
       summary: 'Rename or move a page, and its old address still works.',

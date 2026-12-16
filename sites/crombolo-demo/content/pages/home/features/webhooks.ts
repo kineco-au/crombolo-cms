@@ -7,6 +7,7 @@ export default page(feature, {
   values: {
     role: ['developers'],
     stage: ['run'],
+    image: '/webhook-deliveries.jpg',
     'en-US': {
       title: 'Webhooks',
       summary: 'Tell other systems when something is published.',

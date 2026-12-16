@@ -7,6 +7,7 @@ export default page(feature, {
   values: {
     role: ['developers'],
     stage: ['build'],
+    image: '/extension-access.jpg',
     'en-US': {
       title: 'Extensions',
       summary: 'Add what your site needs, from the Marketplace.',

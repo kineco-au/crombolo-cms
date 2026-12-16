@@ -367,6 +367,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `452` | Tailwind on every site | should | L | done | 260, 337 |
 | `455` | Code that reads as it does in a developer's editor | could | M | done | 452 |
 | `549` | A site's own tables seen on each side | should | XL | done | 062, 189, 545 |
+| `611` | The Crombolo demo leads each reader through the site | should | L | done | 578 |
 
 ### Epic P — The command line
 

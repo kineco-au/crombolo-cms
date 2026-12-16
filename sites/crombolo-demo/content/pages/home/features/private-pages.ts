@@ -7,6 +7,7 @@ export default page(feature, {
   values: {
     role: ['developers'],
     stage: ['build'],
+    image: '/private-pages.jpg',
     'en-US': {
       title: 'Private pages',
       summary: 'Keep some pages for members only.',

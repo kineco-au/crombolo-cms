@@ -7,6 +7,7 @@ export default page(feature, {
   values: {
     role: ['editors'],
     stage: ['together'],
+    image: '/comments.jpg',
     'en-US': {
       title: 'Comments',
       summary: 'Talk about a page beside the page itself.',

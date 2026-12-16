@@ -7,6 +7,7 @@ export default page(feature, {
   values: {
     role: ['editors'],
     stage: ['reach'],
+    image: '/search-and-sharing.jpg',
     'en-US': {
       title: 'Search engines and sharing',
       summary: 'Pages look right in search results and when shared.',
