@@ -75,6 +75,8 @@ export interface UmbCromboloHooks {
 	sides?: UmbCromboloSides;
 	/** How much waits in a section on a side, shown on its tab above 0. Announced by `crombolo:section-counts`. */
 	sectionCount?(alias: string, side: UmbCromboloSide): number | undefined;
+	/** What else to say when an item is about to be trashed, or undefined for nothing. */
+	trashNote?(entityType: string, unique: string): Promise<string | undefined>;
 	/** An element beside a field's name in an item's editor, in the language it is edited in, or undefined. */
 	propertyMark?(field: { alias: string; name: string; culture: string | null }): HTMLElement | undefined;
 	/** Additions to the code editor's themes, by name (`umb-light`, `umb-dark`), merged in when each is defined. */
