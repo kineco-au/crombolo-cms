@@ -153,6 +153,7 @@ requests, only server-side and build-time front ends can call it.
 
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
+| `616` | Blueprints in folders move with the rest | must | M | in progress | 283, 392 |
 | `100` | Clone an environment, anonymised | should | L | ready | 108 |
 | `495` | A template made through the API is a workspace's, where workspaces are required | should | S | abandoned | superseded by 498 |
 
