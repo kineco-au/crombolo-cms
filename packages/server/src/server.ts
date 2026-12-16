@@ -2385,7 +2385,11 @@ export async function createServer(
   ]
   const environmentValuesPath = `${paths.pluginPath}/api/environment-values`
   // Story 376: a workspace's copy of the schema files.
-  const workspaceSchema = createWorkspaceSchema(db, config, core.schema)
+  const workspaceSchema = createWorkspaceSchema(db, config, {
+    nodeId: core.schema.nodeId,
+    nodeState: core.schema.nodeState,
+    takeViews: () => snapshots.refresh(),
+  })
   // Story 493: the list of the site's files, brought to the disk as it is. A server on
   // older files than the database, or one that leaves the sync to a deploy step, records nothing.
   if (!core.schema.compatibilityMode && (config.syncSchemaAtBoot || !existsSync(config.schemaDir)))

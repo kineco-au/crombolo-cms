@@ -188,11 +188,8 @@ export default function Home({ model }) {
     // On Postgres the write's notification may already have delivered it, so
     // this poll can find nothing new; either way the reader has it after.
     await reader.server.poll()
-    // A render never waits on a snapshot, so the first one after the
-    // announcement starts the check and still serves the generation in use.
-    expect(await render(reader)).toContain('data-layout="first"')
+    // Hearing of it starts the look, so the first page asked for has it (story 609).
     await reader.server.snapshots.settle()
-
     expect(await render(reader)).toContain('second: Hello')
     expect(reader.server.health().components.hash).not.toBe(generation as string)
   }, 10_000)
@@ -219,5 +216,21 @@ export default function Home({ model }) {
     await render(reader)
     await reader.server.snapshots.settle()
     expect(await render(reader)).toContain('data-layout="second"')
+  }, 10_000)
+
+  test('is waited for by a page that has none yet, which is not found without one (story 609)', async () => {
+    const where = await site()
+    const template = join(where.componentsDir, 'content-types', 'homePage.tsx')
+    rmSync(template)
+    const node = await boot(where, 'writer-node', true)
+    await publishHome(node)
+    const visit = () => node.server.fetch(new Request(`${ORIGIN}/`))
+    expect((await visit()).status).toBe(404)
+
+    writeFileSync(template, TEMPLATE)
+    await Bun.sleep(100)
+    const first = await visit()
+    expect(first.status).toBe(200)
+    expect(await first.text()).toContain('data-layout="first"')
   }, 10_000)
 })

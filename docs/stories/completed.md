@@ -259,6 +259,8 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `604` | An imported site's change can be staged on another site | must | M | done | 460, 476, 492 |
 | `606` | A change finds the types and pages staged before it | must | M | done | 403, 421, 430 |
 | `607` | A large change moves without queries for every page | must | L | done | 381, 492 |
+| `608` | Undoing a merge finishes, or changes nothing | must | S | done | 381, 604 |
+| `609` | A merge serves its templates at once | must | S | done | 377, 528 |
 
 ### Epic J — Forms
 

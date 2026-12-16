@@ -6,6 +6,26 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+### Fixes
+
+- **A merge's pages are served with its templates from the first visit (story 609).** The first
+  visitors to pages of a type the merge brought were told they did not exist, and those to a page
+  whose template it changed saw the old one.
+- **Undoing a merge finishes, or changes nothing (story 608).** Where the merge brought a page type
+  and a page of it, the undo put the page in the recycle bin, failed, and could not be tried again.
+  It now takes the type and template away too. If another page has the type, it is refused, naming
+  that page.
+
+### Migrations
+
+None.
+
+### Upgrade notes
+
+- A change whose undo failed before this release is still marked as reverted. Its page is in the
+  recycle bin, and its type and template are still there: remove them by hand if they are not
+  wanted.
+
 ## v0.101.1 — 2026-12-16
 
 Tried beside 0.101.0 and 0.100.1. The server of 0.100.1 cannot restart on the upgraded database.

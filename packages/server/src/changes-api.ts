@@ -16,9 +16,11 @@ import {
   DocumentRepository,
   LEFT_OUT_PREFIX,
   LEVELLED,
+  Locks,
   NodeRepository,
   type NodeSchemaState,
   PublicAccessRepository,
+  type TransferChange,
   TransferRunRepository,
   WorkspaceFileRepository,
   WorkspaceRepository,
@@ -28,7 +30,7 @@ import { recordAudit } from './adapters/audit.ts'
 import { openPageSaid } from './members-remote.ts'
 import { type Gate, read, routeTable, write } from './route-table.ts'
 import type { SharedCheck } from './shared-check.ts'
-import type { WorkspaceSchema } from './workspace-schema.ts'
+import { FileMergeRefused, type WorkspaceSchema } from './workspace-schema.ts'
 
 const json = (body: unknown, status = 200) => Response.json(body, { status })
 const refused = (message: string, status: number, extra: Record<string, unknown> = {}) =>
@@ -53,6 +55,13 @@ export async function openPagesOf(
   return (await new NodeRepository(db).byKeys(touched))
     .filter((row) => closed.has(row.id))
     .map((row) => ({ key: normaliseUuid(row.key), name: row.text ?? row.key }))
+}
+
+/** A page the change wrote was edited since, so nothing of it is undone. */
+class RevertRefused extends Error {
+  constructor(readonly findings: string[]) {
+    super('A page it changed was edited since.')
+  }
 }
 
 type Client = { ipAddress: string | null; forwardedFor: string | null }
@@ -109,6 +118,22 @@ export function createChangesApi(
     }
   }
 
+  /** One transaction under the locks a merge takes, in its order: the schema's first, with files. */
+  function asOne<T>(files: boolean, fn: (tx: Db) => Promise<T>): Promise<T> {
+    const content = () =>
+      db.locks.withLock(Locks.MediaTree, () =>
+        db.locks.withLock(Locks.ContentTree, () => db.transaction(fn)),
+      )
+    return files ? db.locks.withLock(Locks.Schema, content) : content()
+  }
+
+  /** Story 608: what the change made that is in the bin now, which keeps no type it brought. */
+  async function goneWith(tx: Db, pages: readonly TransferChange[]): Promise<string[]> {
+    const made = pages.filter((p) => p.action === 'create').map((p) => p.nodeKey)
+    const nodes = await new NodeRepository(tx).byKeys(made)
+    return nodes.filter((node) => node.trashed).map((node) => node.key)
+  }
+
   /**
    * Puts a change back, as a change of its own: its pages through a run's revert,
    * its files as they were before it, all or nothing; then, when asked, its work
@@ -132,80 +157,79 @@ export function createChangesApi(
     const schema = options.schema()
     const pages = await new TransferRunRepository(db).changes(id)
 
-    // Its pages first, through the revert a run has; it refuses where one was edited since.
-    let revertId: string | undefined
-    if (pages.length > 0) {
-      const result = await revertRun(db, id)
-      if (!result.runId)
-        return refused('A page it changed was edited since.', 409, {
-          findings: result.check.outstanding.map((f) => f.message),
-        })
-      revertId = result.runId
-      await db.q
-        .updateTable('content_transfer_run')
-        .set({
-          change_kind: 'revert',
-          name: `Revert of ${change.name ?? 'a change'}`,
-          made_by: principal.id,
-          change_key: revertId,
-        })
-        .where('id', '=', revertId)
-        .execute()
-    } else {
-      revertId = await changes.begin({
-        kind: 'revert',
-        name: `Revert of ${change.name ?? 'a change'}`,
-        madeBy: principal.id,
-        revertsId: id,
-      })
-      await changes.setStatus(id, 'reverted')
-    }
+    const undo = new MergeUndo()
+    let applied: { after(): Promise<void> } | undefined
+    let revertId: string
+    try {
+      revertId = await asOne(items.length > 0 && schema !== undefined, async (tx) => {
+        const written = new ChangeRepository(tx)
+        // Its pages first, through the revert a run has; it refuses where one was edited since.
+        let reverting: string
+        if (pages.length > 0) {
+          const result = await revertRun(tx, id)
+          if (!result.runId) throw new RevertRefused(result.check.outstanding.map((f) => f.message))
+          reverting = result.runId
+          await tx.q
+            .updateTable('content_transfer_run')
+            .set({
+              change_kind: 'revert',
+              name: `Revert of ${change.name ?? 'a change'}`,
+              made_by: principal.id,
+              change_key: reverting,
+            })
+            .where('id', '=', reverting)
+            .execute()
+        } else {
+          reverting = await written.begin({
+            kind: 'revert',
+            name: `Revert of ${change.name ?? 'a change'}`,
+            madeBy: principal.id,
+            revertsId: id,
+          })
+          await written.setStatus(id, 'reverted')
+        }
 
-    // Then its files, each as it was before the change.
-    if (items.length > 0 && schema) {
-      const writes: Record<string, string | null> = {}
-      const befores: Record<string, string | null> = {}
-      for (const item of items) {
-        writes[item.path] = item.before
-        befores[item.path] = item.after
-      }
-      const undo = new MergeUndo()
-      const applied = await db
-        .transaction(async (tx) => {
+        // Then its files, each as it was before the change.
+        if (items.length > 0 && schema) {
           const done = await schema.apply(
             tx,
             {
-              writes,
-              befores,
+              writes: Object.fromEntries(items.map((item) => [item.path, item.before])),
+              befores: Object.fromEntries(items.map((item) => [item.path, item.after])),
               conflicts: [],
               problems: [],
               refusals: [],
               change: 'breaking',
               items: [],
+              leaving: await goneWith(tx, pages),
             },
             undo,
           )
           await done.afterPages()
-          return done
-        })
-        .catch((error: unknown) => {
-          undo.undo()
-          throw error
-        })
-      await applied.after()
-      const recorded = new ChangeRepository(db)
-      for (const item of items)
-        await recorded.item(revertId, {
-          path: item.path,
-          kind: item.kind,
-          class: item.class,
-          before: item.after,
-          after: item.before,
-        })
-    }
+          applied = done
+          for (const item of items)
+            await written.item(reverting, {
+              path: item.path,
+              kind: item.kind,
+              class: item.class,
+              before: item.after,
+              after: item.before,
+            })
+        }
 
-    // A revert put back: the change it reverted stands again (story 472).
-    if (change.revertsId) await changes.setStatus(change.revertsId, 'applied')
+        // A revert put back: the change it reverted stands again (story 472).
+        if (change.revertsId) await written.setStatus(change.revertsId, 'applied')
+        return reverting
+      })
+    } catch (error) {
+      // The database is as it was: so are the files.
+      undo.undo()
+      if (error instanceof RevertRefused)
+        return refused(error.message, 409, { findings: error.findings })
+      if (error instanceof FileMergeRefused) return refused(error.message, 409)
+      throw error
+    }
+    await applied?.after()
 
     let reopened: string | undefined
     if (toWorkspace) reopened = await reopen(change.name ?? 'A change', items, pages, principal)

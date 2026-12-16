@@ -2982,3 +2982,130 @@ describe(`a change finds what the ones staged before it brought (${dialectUnderT
       expect(await answer.text()).toContain(`a block's element type (${unknown})`)
     }, 60_000)
 })
+
+describe(`a merge that brings a type, its template and a page (${dialectUnderTest})`, () => {
+  const LANDING = '6b2f1f0e-3c1d-4a8e-9f00-000000006080'
+  const FIRST = '6b2f1f0e-3c1d-4a8e-9f00-000000006081'
+  const LATER = '6b2f1f0e-3c1d-4a8e-9f00-000000006082'
+  const TEMPLATE = 'content-types/landing.tsx'
+  const WITH_LANDING = {
+    files: {
+      'components/content-types/landing.type.ts': `import { pageType } from '@crombolo/crombolo/schema'
+
+export const landing = pageType({ key: '${LANDING}', name: 'Landing', allowAtRoot: true })
+`,
+      [`components/${TEMPLATE}`]: 'export default () => <article>Landed</article>\n',
+    },
+  }
+
+  const landingPage = async (s: Site, key: string, name: string) => {
+    const made = await s.send('POST', `${V1}/document`, {
+      id: key,
+      documentType: { id: LANDING },
+      parent: null,
+      values: [],
+      variants: [{ culture: null, segment: null, name }],
+    })
+    expect(made.status, await made.clone().text()).toBe(201)
+    const published = await s.send('PUT', `${V1}/document/${key}/publish`, {
+      publishSchedules: [{ culture: null }],
+    })
+    expect(published.status).toBe(200)
+  }
+
+  /** A site that merged the landing page, its type and its template from another. */
+  const merged = async () => {
+    const source = await site(WITH_LANDING)
+    await landingPage(source, FIRST, 'Landing')
+    const out = mkdtempSync(join(process.cwd(), 'output', 'change-transfer-'))
+    const dir = mkdtempSync(join(process.cwd(), 'output', 'change-transfer-'))
+    dirs.push(out, dir)
+    const { out: file } = await exportSite(source.h.server.db, source.h.server.config, {
+      out: join(out, 'site.tgz'),
+    })
+    await extractTarball(file, dir)
+    await source.close()
+    const middle = await site()
+    const { runId } = await installBundleContent(middle.h.server.db, middle.h.server.config, {
+      bundle: dir,
+      publish: true,
+      installTemplates: true,
+      replaceFiles: true,
+      backupTaken: true,
+    })
+    const bundle = await middle.take(`changes/${runId}/bundle`)
+    await middle.close()
+
+    const target = await site()
+    await giveAdminsInstallCode(target.h)
+    const staged = await target.put(bundle, '?stage=true')
+    expect(staged.status, await staged.clone().text()).toBe(200)
+    await target.merge(((await staged.json()) as { workspace: string }).workspace)
+    const components = target.h.server.config.componentsDir
+    return {
+      ...target,
+      id: ((await target.changes())[0] as { id: string }).id,
+      revert: (id: string) =>
+        target.send('POST', `${BACKOFFICE}/crombolo/api/changes/${id}/revert`, {}),
+      visit: async () => {
+        await target.h.server.poll()
+        const page = await target.h.server.fetch(new Request(`${ORIGIN}/landing`))
+        return [page.status, (await page.text()).includes('Landed')]
+      },
+      state: async () => ({
+        trashed: (await new NodeRepository(target.h.server.db).byKey(FIRST))?.trashed,
+        type: (await new ContentTypeRepository(target.h.server.db).all()).some(
+          (t) => t.alias === 'landing',
+        ),
+        template: existsSync(join(components, TEMPLATE)),
+        statuses: (await target.changes()).map((c) => `${c.kind} ${c.status}`),
+      }),
+    }
+  }
+
+  test('is served with its templates from the first visit, with no poll (story 609)', async () => {
+    const s = await merged()
+    const page = await s.h.server.fetch(new Request(`${ORIGIN}/landing`))
+    expect([page.status, (await page.text()).includes('Landed')]).toEqual([200, true])
+  }, 60_000)
+
+  test('is undone whole, and that undone again (story 608)', async () => {
+    const s = await merged()
+    const before = await s.state()
+    expect(before).toMatchObject({ trashed: false, type: true, template: true })
+    expect(await s.visit()).toEqual([200, true])
+    const undone = await s.revert(s.id)
+    expect(undone.status, await undone.clone().text()).toBe(200)
+    expect(await s.state()).toEqual({
+      trashed: true,
+      type: false,
+      template: false,
+      statuses: ['revert applied', 'merge reverted', ...before.statuses.slice(1)],
+    })
+
+    const { revertId } = (await undone.json()) as { revertId: string }
+    const back = await s.revert(revertId)
+    expect(back.status, await back.clone().text()).toBe(200)
+    expect(await s.state()).toMatchObject({ trashed: false, type: true, template: true })
+    expect(await s.visit()).toEqual([200, true])
+    expect(
+      (await (await s.h.call(`${V1}/document/${FIRST}`)).json()) as { variants: unknown[] },
+    ).toMatchObject({ variants: [{ state: 'Published' }] })
+  }, 60_000)
+
+  test('is not undone at all while a page made since has the type (story 608)', async () => {
+    const s = await merged()
+    await landingPage(s, LATER, 'Made since')
+    const before = await s.state()
+    const refused = await s.revert(s.id)
+    expect(refused.status).toBe(409)
+    expect(await refused.text()).toContain('Made since')
+    expect(await s.state()).toEqual(before)
+
+    expect((await s.send('PUT', `${V1}/document/${LATER}/move-to-recycle-bin`)).status).toBe(200)
+    expect((await s.send('DELETE', `${V1}/recycle-bin/document/${LATER}`)).status).toBe(200)
+    const undone = await s.revert(s.id)
+    expect(undone.status, await undone.clone().text()).toBe(200)
+    expect(await s.state()).toMatchObject({ trashed: true, type: false, template: false })
+  }, 60_000)
+})

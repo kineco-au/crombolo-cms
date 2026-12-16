@@ -404,7 +404,7 @@ export class Renderer {
     const permitted = await this.#permitted(resolved.content, culture, request)
     if (!permitted) return { status: 'notFound' }
     const content = permitted
-    const template = this.templateOf(content.contentType.alias)
+    const template = await this.#templateFor(content.contentType.alias)
     if (!template) return { status: 'noTemplate', content }
 
     return this.#renderPage(content, template, culture, request)
@@ -430,11 +430,11 @@ export class Renderer {
     if (!permitted) return { status: 'notFound' }
     // A substitute, such as the sign-in page, renders as itself.
     if (permitted !== parent.content) {
-      const own = this.templateOf(permitted.contentType.alias)
+      const own = await this.#templateFor(permitted.contentType.alias)
       if (!own) return { status: 'noTemplate', content: permitted }
       return this.#renderPage(permitted, own, parent.culture, request)
     }
-    const template = this.templateOf(PRODUCT_TEMPLATE_ALIAS)
+    const template = await this.#templateFor(PRODUCT_TEMPLATE_ALIAS)
     if (!template) return { status: 'noTemplate', content: permitted }
     return this.#renderPage(permitted, template, parent.culture, { ...request, product })
   }
@@ -471,7 +471,7 @@ export class Renderer {
     culture: string | null,
     request: RenderRequest = {},
   ): Promise<RenderResult> {
-    const template = this.templateOf(content.contentType.alias)
+    const template = await this.#templateFor(content.contentType.alias)
     if (!template) return { status: 'noTemplate', content }
     return this.#renderPage(content, template, culture, request)
   }
@@ -759,6 +759,14 @@ export class Renderer {
    */
   templateOf(type: string): string | undefined {
     return this.#templates('type').get(type) ?? this.#extensionComponents?.templateAlias?.(type)
+  }
+
+  /** As `templateOf`; with none, asked again once a look at the views under way is done (story 609). */
+  async #templateFor(type: string): Promise<string | undefined> {
+    const found = this.templateOf(type)
+    if (found || !this.#snapshots) return found
+    await this.#snapshots.settle()
+    return this.templateOf(type)
   }
 
   #templates(kind: TemplateKind): Map<string, string> {

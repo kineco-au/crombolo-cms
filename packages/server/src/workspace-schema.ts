@@ -254,7 +254,12 @@ function filesOfArea(area: FileArea): Map<string, string> {
 export function createWorkspaceSchema(
   db: Db,
   config: CromboloConfig,
-  boot: { nodeId: string; nodeState: NodeSchemaState },
+  boot: {
+    nodeId: string
+    nodeState: NodeSchemaState
+    /** Takes this server's views as they are on disk now, and answers their hash (story 609). */
+    takeViews?: () => Promise<string | undefined>
+  },
 ) {
   const formTypes = formTypesFor(config)
   const areas = fileAreasOf(config)
@@ -903,10 +908,7 @@ export function createWorkspaceSchema(
       for (const found of costed)
         if (found.kind === 'type-retired' && found.type) {
           const names = await itemsOfType(handle, found.type, leaving)
-          if (names.length > 0)
-            refusals.push(
-              `The type "${found.type}" is removed, but ${names.length} item(s) are made of it: ${shownNames(names)}. Change or delete them first, or keep the type.`,
-            )
+          if (names.length > 0) refusals.push(typeKept(found.type, names))
         }
       if (definitions.length > 0 && conflicts.length === 0)
         refusals.push(
@@ -969,6 +971,12 @@ export function createWorkspaceSchema(
           after: text,
         }
       })
+      const leaving = new Set(plan.leaving ?? [])
+      for (const { kind, type } of [...described.values()].flat()) {
+        if (kind !== 'type-retired' || !type) continue
+        const names = await itemsOfType(tx, type, leaving)
+        if (names.length > 0) throw new FileMergeRefused(typeKept(type, names))
+      }
       const definitions = definitionWrites(plan.writes)
       let publish = false
       if (definitions.length > 0) {
@@ -984,7 +992,7 @@ export function createWorkspaceSchema(
             {
               ...syncOptionsFor(config),
               componentAliases: aliasesWith(Object.entries(plan.writes)),
-              leaving: new Set(plan.leaving ?? []),
+              leaving,
             },
           )
         })
@@ -1056,13 +1064,16 @@ export function createWorkspaceSchema(
             markRestartPending(config.siteDir, `Settings of ${extensions.join(', ')} changed`)
           if (publish && config.schemaStore)
             await publishSchema(config.schemaStore as SchemaStore, config.schemaDir)
-          // Every node, this one included, takes a new generation of the views.
-          if (views)
+          // This node's views before it answers, then every other's. It hears of it too,
+          // for what else it keeps of the site's files.
+          if (views) {
+            const hash = await boot.takeViews?.().catch(() => undefined)
             await appendCacheInstruction(db, {
               kind: 'components',
-              payload: { from: 'workspace-merge' },
+              payload: { from: 'workspace-merge', ...(hash ? { hash } : {}) },
               by: `${boot.nodeId}:merge`,
             })
+          }
         },
       }
     },
@@ -1150,6 +1161,9 @@ export type WorkspaceSchema = ReturnType<typeof createWorkspaceSchema>
 
 /** Shared's definitions refused the workspace's: the merge is undone. */
 export class FileMergeRefused extends Error {}
+
+const typeKept = (type: string, names: readonly string[]) =>
+  `The type "${type}" is removed, but ${names.length} item(s) are made of it: ${shownNames(names)}. Change or delete them first, or keep the type.`
 
 /** The definitions among a merge's writes: `schema/`, and the types' files in `components/`. */
 const definitionWrites = (writes: Record<string, string | null>) =>

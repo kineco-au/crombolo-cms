@@ -143,6 +143,8 @@ export interface NodeOperationsOptions {
   backOfficeUrl?: string
   /** Where a large media branch's write is queued (story 246); made in the request when absent. */
   background?: (queuedBy: string) => { enqueue(name: string, payload: unknown): Promise<string> }
+  /** Takes this server's views as they are on disk now, and answers their hash (story 609). */
+  takeViews?: () => Promise<string | undefined>
 }
 
 /** What accepts every page with open comments in a merge (story 583). */
@@ -342,6 +344,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
     ? createWorkspaceSchema(db, options.config, {
         nodeId: options.nodeId ?? 'node',
         nodeState: options.nodeState,
+        takeViews: options.takeViews,
       })
     : undefined
   const files: WorkspaceFileMerging | undefined = workspaceSchema && {

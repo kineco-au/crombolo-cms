@@ -212,6 +212,33 @@ describe('the gate in front of a snapshot', () => {
     )
   })
 
+  test('is taken when announced with no page asked for, and again until what was announced arrives (story 609)', async () => {
+    const where = site()
+    const page = join(where.sourceDir, 'homePage.tsx')
+    const { taken } = await snapshots(where, { gateTtlMs: 60_000, eagerGateMs: 0 })
+    const first = taken.status().hash as string
+    const hashOnceTaken = async (not: string) => {
+      for (let tries = 0; taken.status().hash === not && tries < 100; tries++) await Bun.sleep(20)
+      return taken.status().hash as string
+    }
+
+    writeFileSync(page, view('second'))
+    taken.announce()
+    taken.look()
+    const second = await hashOnceTaken(first)
+    expect(second).not.toBe(first)
+
+    // Named before its file reaches this disk.
+    writeFileSync(page, view('first'))
+    expect(await taken.refresh()).toBe(first)
+    taken.announce(second)
+    taken.look()
+    await Bun.sleep(50)
+    expect(taken.status().hash).toBe(first)
+    writeFileSync(page, view('second'))
+    expect(await hashOnceTaken(first)).toBe(second)
+  })
+
   /**
    * A superseded hash must not keep a node eager for ever: it announces one
    * version, another writer lands a different one, and the announced hash is

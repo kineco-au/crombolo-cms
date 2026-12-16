@@ -671,6 +671,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     nudgeEvents: () => wake('events'),
     backOfficeUrl: backOfficeUrl(config),
     background: (queuedBy) => jobRunner.jobsFor(CORE_JOB_OWNER, queuedBy),
+    takeViews: () => snapshots.refresh(),
   })
 
   /**
@@ -1144,10 +1145,12 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
       // The hash only says when to stop looking eagerly; the snapshot is always
       // of the bytes this node reads, so a superseded one is harmless.
       snapshots.announce(typeof payload.hash === 'string' ? payload.hash : undefined)
+      snapshots.look()
       hooks.onSiteFiles?.('assets')
     },
     onMissed: () => {
       snapshots.announce()
+      snapshots.look()
       hooks.onSiteFiles?.('assets')
       hooks.onSiteFiles?.('public')
     },

@@ -48,6 +48,9 @@ export interface SnapshotLimits {
   maxBytes: number
 }
 
+/** The least time between two looks nothing asked for, where `eagerGateMs` is less. */
+const MIN_LOOK_MS = 100
+
 export const SNAPSHOT_LIMITS: SnapshotLimits = {
   gateTtlMs: 5_000,
   eagerWindowMs: 20_000,
@@ -201,6 +204,7 @@ export class ViewSnapshots {
   #eagerUntil = 0
   #announced: string | undefined
   #checking: Promise<void> | undefined
+  #looking: Promise<void> | undefined
   #forceNext = false
   #frozen = false
   #refused: string | undefined
@@ -302,6 +306,32 @@ export class ViewSnapshots {
     // here would make an editor's save take the floor's length to reach the
     // renderers even though somebody asked for it.
     this.#forceNext = true
+  }
+
+  /**
+   * Looks now rather than when a page is next asked for, so the first visitor
+   * after an announcement finds what it was about; and again until the hash
+   * announced is reached or the window closes.
+   */
+  look(): void {
+    this.#looking ??= this.#lookUntilReached().finally(() => {
+      this.#looking = undefined
+    })
+  }
+
+  async #lookUntilReached(): Promise<void> {
+    for (;;) {
+      await this.settle()
+      this.directory()
+      await this.settle()
+      // Zero when something was announced since that look.
+      if (this.#gateAt === 0) continue
+      const reached = this.#announced === undefined || this.#announced === this.#current?.hash
+      if (reached || this.#now() >= this.#eagerUntil) return
+      await new Promise<void>((resolve) => {
+        setTimeout(resolve, Math.max(this.#limits.eagerGateMs, MIN_LOOK_MS)).unref()
+      })
+    }
   }
 
   /**
