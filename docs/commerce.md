@@ -380,7 +380,8 @@ export default defineConfig({
   it makes the page the visitor's own. `crombolo commerce add` writes `<Account>`,
   `<Orders>` and `<Addresses>`.
 - **Signing out** of the site ends the shop's session too where the shop offers it
-  (Shopify does).
+  (Shopify does). It takes the sign-in's ID token, kept with the others; a sign-in from before
+  0.101.2 has none, and ends on the site alone.
 - **Connectors:** `customerSignIn` is optional: `provider()` (issuer, client, scopes),
   `customer(token)` and `identifyCart(cartId, token)`. The conformance suite checks it given
   a customer's token. Shopify's is the Customer Account API, with `customerAccount` set; the

@@ -131,8 +131,16 @@ export interface ExternalSignIn {
   /** The provider URL to start a sign-in, for a link or button. */
   startUrl(providerId: string, returnUrl?: string): string
   handle(request: Request, pathname: string): Promise<Response | undefined>
-  /** Where to send the browser to end a provider's own session, coming back to a path here. */
-  signOutUrl(request: Request, providerId: string, returnUrl: string): Promise<string | undefined>
+  /**
+   * Where to send the browser to end a provider's own session, coming back to a path here.
+   * A shop's is ended only with the sign-in's ID token.
+   */
+  signOutUrl(
+    request: Request,
+    providerId: string,
+    returnUrl: string,
+    idToken?: string,
+  ): Promise<string | undefined>
 }
 
 const FLOW_KEY = 'crombolo/externalLoginKey'
@@ -335,14 +343,17 @@ export function createExternalSignIn(
       if (step === 'callback') return finish(request, provider)
       return undefined
     },
-    async signOutUrl(request, providerId, returnUrl) {
+    async signOutUrl(request, providerId, returnUrl, idToken) {
       const declared = byId.get(providerId)
       if (!declared?.signOut) return undefined
+      // Shopify shows the visitor an error without it.
+      if (declared.kind === 'shop' && !idToken) return undefined
       const provider = options.resolve ? await options.resolve(declared) : declared
       if (provider.unavailable) return undefined
       try {
         return await clientFor(provider.oidc).signOutUrl(
           new URL(returnUrl, callbackOrigin(request)).href,
+          idToken,
         )
       } catch (error) {
         options.log?.(`${provider.oidc.name} sign-out: ${(error as Error).message}`)

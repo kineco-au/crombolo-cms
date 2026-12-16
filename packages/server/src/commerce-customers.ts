@@ -51,6 +51,7 @@ export class ShopCustomerSessions {
       memberKey,
       accessSealed: this.#seal(tokens.access),
       refreshSealed: tokens.refresh ? this.#seal(tokens.refresh) : undefined,
+      idSealed: tokens.id ? this.#seal(tokens.id) : undefined,
       expiresAt: tokens.expiresAt ? new Date(tokens.expiresAt * 1000) : undefined,
     })
     if (cartId)
@@ -68,8 +69,15 @@ export class ShopCustomerSessions {
     })
   }
 
-  async end(key: string): Promise<void> {
+  /** Forgets the sign-in; its ID token, with which the shop's own session is ended. */
+  async end(key: string): Promise<string | undefined> {
+    const sealed = (await this.#rows.byKey(key))?.idSealed
     await this.#rows.remove(key)
+    try {
+      return sealed ? openSecret(sealed, this.#o.secretKey) : undefined
+    } catch {
+      return undefined
+    }
   }
 
   /** The sign-in's access token, refreshed when it is about to run out; undefined once it has ended. */
@@ -85,6 +93,7 @@ export class ShopCustomerSessions {
       await this.#rows.update(key, {
         accessSealed: this.#seal(tokens.access),
         refreshSealed: tokens.refresh ? this.#seal(tokens.refresh) : undefined,
+        idSealed: tokens.id ? this.#seal(tokens.id) : undefined,
         expiresAt: tokens.expiresAt ? new Date(tokens.expiresAt * 1000) : undefined,
       })
       return tokens.access

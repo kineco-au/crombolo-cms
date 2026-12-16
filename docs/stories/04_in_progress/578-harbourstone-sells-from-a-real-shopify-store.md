@@ -235,8 +235,11 @@ store stays open, and the story with them.
 
 - **An order went through the checkout** from the demo's cart, with `TEST10` and the test gateway,
   once the store's password was entered and the gateway turned on.
-- **The Account page and `customerAccount` are built** in `demo/harbourstone`, and not yet tried
-  with the store.
+- **A customer signs in** on `demo/harbourstone`'s Account page with their store account, and sees
+  their orders.
+- **Signing out was refused by Shopify,** "Invalid id_token": it wants the ID token it issued, which
+  was checked at sign-in and not kept. It is now, sealed with the other tokens (migration 128,
+  `AddCommerceIdTokens`). The stand-in refuses a sign-out without it, as Shopify does.
 
 ### Still open, with the store
 

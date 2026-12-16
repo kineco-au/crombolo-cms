@@ -52,8 +52,8 @@ export default async function AccountPage() {
 }
 `
 
-async function customerSite() {
-  const fake = await startFakeOidc(CLIENT_ID)
+async function customerSite(provider: { endSession?: boolean } = {}) {
+  const fake = await startFakeOidc(CLIENT_ID, provider)
   fakes.push(fake)
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
   const root = mkdtempSync(join(process.cwd(), 'output', 'commerce-customers-'))
@@ -79,7 +79,7 @@ export const accountPage = pageType({ name: 'Account', allowAtRoot: true })
       componentsDir: join(root, 'components'),
       commerce: shop,
       secretKey: SECRET_KEY,
-      memberIdentityProviders: [shopCustomers()],
+      memberIdentityProviders: [shopCustomers({ signOut: provider.endSession })],
       ...(dialectUnderTest === 'sqlite' ? { sqliteFile: join(root, 'site.sqlite') } : {}),
     },
   })
@@ -230,6 +230,37 @@ describe(`a customer signed in through the shop (${dialectUnderTest})`, () => {
       .set({ created_at: DbDate.toDb(new Date(Date.now() - 30 * 24 * 3600_000)) })
       .execute()
     expect(await s.h.server.customerSessions?.sweep()).toBe(1)
+  }, 60_000)
+
+  test('story 578: signing out ends the shop’s session with its ID token, and here alone without one', async () => {
+    const s = await customerSite({ endSession: true })
+    s.fake.as({ sub: 'ada-1', email: 'ada@example.test', email_verified: true })
+    const signOut = (cookie: string) =>
+      s.visit('/umbraco/members/logout', {
+        method: 'POST',
+        headers: {
+          cookie,
+          origin: ORIGIN,
+          'content-type': 'application/x-www-form-urlencoded',
+        },
+        body: 'returnUrl=%2F',
+      })
+    const member = await s.signIn()
+    expect((await s.rows())[0]?.id_sealed).toStartWith('v1:')
+    const out = await signOut(member)
+    const there = await fetch(out.headers.get('location') as string, { redirect: 'manual' })
+    expect(there.status).toBe(302)
+    expect(there.headers.get('location')).toBe(`${ORIGIN}/`)
+    expect(await s.rows()).toHaveLength(0)
+
+    // A sign-in from before the ID token was kept.
+    const old = await s.signIn()
+    await s.h.server.db.q
+      .updateTable('commerce_customer_sign_in')
+      .set({ id_sealed: null })
+      .execute()
+    expect((await signOut(old)).headers.get('location')).toBe('/')
+    expect(await s.rows()).toHaveLength(0)
   }, 60_000)
 
   test('a cart made while signed in is the customer’s', async () => {

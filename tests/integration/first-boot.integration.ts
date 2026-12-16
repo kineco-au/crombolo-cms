@@ -157,6 +157,7 @@ describe('the first boot of a self-hosted site', () => {
       // 125 (story 588): a table of its own and a column.
       sqlite.exec('DROP TABLE IF EXISTS site_search_tag')
       sqlite.exec('ALTER TABLE site_search_document DROP COLUMN published_at')
+      sqlite.exec("DELETE FROM migration_history WHERE name = 'AddCommerceIdTokens'")
       sqlite.exec('ALTER TABLE property_type DROP COLUMN after_version_id')
       sqlite.exec("DELETE FROM migration_history WHERE name = 'AddPropertyAfterVersion'")
       for (const table of ['translation_job_item', 'translation_job', 'translation_source'])
