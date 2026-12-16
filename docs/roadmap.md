@@ -130,8 +130,8 @@ out at random. The token store keeps Umbraco's rotation semantics.
 **A platform's API moving under the shop.** Shopify serves each API version for a year.
 *Mitigation:* the connector pins a version, says at start when Shopify no longer serves
 it, and each release moves it on at least once a year ([`commerce.md`](commerce.md)).
-Its writer, `crombolo commerce stock`, has so far been tested against Shopify's
-documented answers only, until `578` runs it against a store.
+Its writer, `crombolo commerce stock`, has been run against a store; the recordings its
+reader is tested with still come from Shopify's documented answers, until `578`.
 
 **Third-party code in a site.** An extension runs with the editor's session.
 *Mitigation:* every extension names its publisher (story `060`) and asks for the

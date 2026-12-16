@@ -563,8 +563,8 @@ export default defineConfig({
    writes each product with `productSet`, publishes what it adds to the Headless channel
    (`publication`, or the channel named Headless), stocks a new variant at the store's
    first location, uploads images through staged uploads, and waits out throttling.
-   It has been tested against Shopify's documented shapes only, not yet against a store
-   (story 578).
+   A new variant's stock is written with the variant, so a run that stops partway can be run
+   again.
 
 ### The app's tokens
 

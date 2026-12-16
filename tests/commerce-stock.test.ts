@@ -251,7 +251,7 @@ describe('Shopify, stocked (documented store)', () => {
     expect(store.writes.length).toBeGreaterThan(0)
     expect(store.writes.every((w) => w.token === WRITE_TOKEN)).toBe(true)
     expect(store.uploads).toEqual(['tmp/harbour-malt.jpg'])
-    expect(store.writes.filter((w) => w.operation === 'CromboloStockInventory')).toHaveLength(1)
+    expect(store.writes.filter((w) => w.operation === 'CromboloStockInventory')).toHaveLength(0)
 
     const [malt] = await connector.products([{ kind: 'product', handle: 'harbour-malt' }], call())
     expect(malt?.title).toBe('Harbour Malt')
@@ -293,6 +293,29 @@ describe('Shopify, stocked (documented store)', () => {
     expect(store.writes.every((w) => w.token === 'token-of-stocking')).toBe(true)
   })
 
+  test('a run stopped partway leaves no product without its stock', async () => {
+    const store = documentedStore(SHOPIFY_API_VERSION)
+    let stopped = false
+    const connector = shopify({
+      store: 'documented-shop',
+      storefrontToken: STOREFRONT_TOKEN,
+      adminToken: ADMIN_TOKEN,
+      webhookSecret: WEBHOOK_SECRET,
+      fetch: (async (input: string | URL | Request, init?: RequestInit) => {
+        const answer = await store.fetch(input, init)
+        if (stopped || !String(init?.body).includes('CromboloStockProductSet')) return answer
+        stopped = true
+        throw new Error('the line dropped')
+      }) as typeof fetch,
+    })
+    const options = { token: WRITE_TOKEN, baseDir: imageDir() }
+    await expect(connector.stock?.(CATALOGUE, options, { signal: signal() })).rejects.toThrow(
+      'the line dropped',
+    )
+    const again = await connector.stock?.(CATALOGUE, options, { signal: signal() })
+    expect(again?.products[0]?.variants[0]).toEqual({ sku: 'HM-700', stock: 'kept', shop: 12 })
+  })
+
   test('a changed price updates; stock the shop holds is kept unless reset', async () => {
     const { store, connector } = documentedShop()
     const options = { token: WRITE_TOKEN, baseDir: imageDir() }
@@ -311,7 +334,7 @@ describe('Shopify, stocked (documented store)', () => {
     })
     const inventory = () =>
       store.writes.filter((w) => w.operation === 'CromboloStockInventory').length
-    expect(inventory()).toBe(1)
+    expect(inventory()).toBe(0)
     await connector.stock?.(
       stocked(CATALOGUE, 'HM-700', 4),
       { ...options, resetStock: true },
@@ -319,7 +342,7 @@ describe('Shopify, stocked (documented store)', () => {
         signal: signal(),
       },
     )
-    expect(inventory()).toBe(2)
+    expect(inventory()).toBe(1)
   })
 
   test('a token missing a scope is refused, naming it, before anything is written', async () => {

@@ -815,6 +815,7 @@ export function documentedStore(apiVersion: string) {
             price: string
             compareAtPrice: string | null
             inventoryItem: { sku: string }
+            inventoryQuantities?: Array<{ quantity: number }>
           }>
           files?: Array<{ originalSource: string }>
         }
@@ -842,6 +843,7 @@ export function documentedStore(apiVersion: string) {
             const kept = was?.variants.find((y) => y.id === x.id)
             const n = nextId()
             const title = x.optionValues[0]?.name ?? ''
+            const quantity = x.inventoryQuantities?.[0]?.quantity ?? kept?.quantity
             return {
               id: kept?.id ?? `gid://shopify/ProductVariant/${n}`,
               sku: x.inventoryItem.sku,
@@ -849,9 +851,9 @@ export function documentedStore(apiVersion: string) {
               options: { [option]: title },
               price: x.price,
               compareAt: x.compareAtPrice,
-              available: kept?.available ?? true,
+              available: quantity === undefined ? (kept?.available ?? true) : quantity > 0,
               inventoryItem: kept?.inventoryItem ?? `gid://shopify/InventoryItem/${n}`,
-              ...(kept?.quantity === undefined ? {} : { quantity: kept.quantity }),
+              ...(quantity === undefined ? {} : { quantity }),
             }
           }),
         }
@@ -859,15 +861,7 @@ export function documentedStore(apiVersion: string) {
         else products.push(p)
         return {
           productSet: {
-            product: {
-              id: p.id,
-              variants: {
-                nodes: p.variants.map((x) => ({
-                  sku: x.sku,
-                  inventoryItem: { id: x.inventoryItem },
-                })),
-              },
-            },
+            product: { id: p.id },
             userErrors: [],
           },
         }
@@ -878,6 +872,12 @@ export function documentedStore(apiVersion: string) {
         const input = v.input as {
           quantities: Array<{ inventoryItemId: string; quantity: number }>
         }
+        // As Shopify answered on 2026-12-16: the input takes these fields and no others.
+        for (const field of Object.keys(input))
+          if (!['name', 'reason', 'referenceDocumentUri', 'quantities'].includes(field))
+            throw new Error(`Field \`${field}\` is not defined by InventorySetQuantitiesInput`)
+        if (!v.key || input.quantities.some((q) => !('changeFromQuantity' in q)))
+          throw new Error('inventorySetQuantities needs a key and changeFromQuantity')
         for (const q of input.quantities)
           for (const p of products)
             for (const x of p.variants)

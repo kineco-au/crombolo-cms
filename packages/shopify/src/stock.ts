@@ -5,6 +5,7 @@
  * variant's stock set at the store's first location; images uploaded once.
  * docs/commerce.md, "Stocking the shop".
  */
+import { randomUUID } from 'node:crypto'
 import { readFile, stat } from 'node:fs/promises'
 import { basename, extname, isAbsolute, resolve } from 'node:path'
 import {
@@ -70,7 +71,7 @@ mutation CromboloStockCollectionAdd($id: ID!, $productIds: [ID!]!) {
 export const STOCK_PRODUCT_SET = `
 mutation CromboloStockProductSet($input: ProductSetInput!, $identifier: ProductSetIdentifiers) {
   productSet(input: $input, identifier: $identifier, synchronous: true) {
-    product { id variants(first: 100) { nodes { sku inventoryItem { id } } } }
+    product { id }
     ${USER_ERRORS}
   }
 }`
@@ -81,8 +82,8 @@ mutation CromboloStockPublish($id: ID!, $publication: ID!) {
 }`
 
 export const STOCK_INVENTORY = `
-mutation CromboloStockInventory($input: InventorySetQuantitiesInput!) {
-  inventorySetQuantities(input: $input) { ${USER_ERRORS} }
+mutation CromboloStockInventory($input: InventorySetQuantitiesInput!, $key: String!) {
+  inventorySetQuantities(input: $input) @idempotent(key: $key) { ${USER_ERRORS} }
 }`
 
 export const STOCK_UPLOAD = `
@@ -386,12 +387,12 @@ export async function stockShopify(
         ...(quantity === undefined ? {} : { shop: quantity }),
       }
     })
+    const stocks = (sku: string) => variants.some((v) => v.sku === sku && v.stock === 'set')
+    if (write && !location && wanted.variants.some((v) => stocks(v.sku)))
+      throw new CommerceError(PLATFORM, 'stock', 'was refused: the store has no location to stock')
     const imageNew = Boolean(wanted.image) && (!shop || changed.includes('image'))
 
     let productId = shop?.id
-    let inventoryItems = new Map(
-      (shop?.variants.nodes ?? []).map((v) => [v.sku ?? '', v.inventoryItem.id]),
-    )
     if (write && (outcome !== 'unchanged' || imageNew)) {
       const option = wanted.option ?? 'Title'
       const optionValue = (title: string) => (wanted.option ? title : 'Default Title')
@@ -412,6 +413,14 @@ export async function stockShopify(
             price: money(v.price),
             compareAtPrice: v.compareAt === undefined ? null : money(v.compareAt),
             inventoryItem: { sku: v.sku, tracked: v.stock !== undefined },
+            // With the variant itself, so a run stopped here leaves none added without its stock.
+            ...(!was && v.stock !== undefined
+              ? {
+                  inventoryQuantities: [
+                    { locationId: location, name: 'available', quantity: v.stock },
+                  ],
+                }
+              : {}),
           }
         }),
         ...(imageNew && wanted.image
@@ -420,10 +429,7 @@ export async function stockShopify(
       }
       const set = await admin<{
         productSet: {
-          product: {
-            id: string
-            variants: { nodes: Array<{ sku: string | null; inventoryItem: { id: string } }> }
-          } | null
+          product: { id: string } | null
           userErrors: UserErrors
         }
       }>('stock', STOCK_PRODUCT_SET, {
@@ -432,12 +438,6 @@ export async function stockShopify(
       })
       refused('stock', set.productSet.userErrors)
       productId = set.productSet.product?.id
-      inventoryItems = new Map(
-        (set.productSet.product?.variants.nodes ?? []).map((v) => [
-          v.sku ?? '',
-          v.inventoryItem.id,
-        ]),
-      )
       if (!shop && productId && (wanted.status ?? 'active') === 'active') {
         const published = await admin<{ publishablePublish: { userErrors: UserErrors } }>(
           'stock',
@@ -458,29 +458,26 @@ export async function stockShopify(
         refused('stock', joined.collectionAddProducts.userErrors)
       }
     }
-    const quantities = wanted.variants.flatMap((v, i) => {
-      const item = inventoryItems.get(v.sku)
-      return variants[i]?.stock === 'set' && item && v.stock !== undefined
-        ? [{ inventoryItemId: item, locationId: location, quantity: v.stock }]
+    const quantities = wanted.variants.flatMap((v) => {
+      const was = shop?.variants.nodes.find((x) => x.sku === v.sku)
+      return was && stocks(v.sku) && v.stock !== undefined
+        ? [
+            {
+              inventoryItemId: was.inventoryItem.id,
+              locationId: location,
+              quantity: v.stock,
+              changeFromQuantity: null,
+            },
+          ]
         : []
     })
     if (write && quantities.length > 0) {
-      if (!location)
-        throw new CommerceError(
-          PLATFORM,
-          'stock',
-          'was refused: the store has no location to stock',
-        )
       const stocked = await admin<{ inventorySetQuantities: { userErrors: UserErrors } }>(
         'stock',
         STOCK_INVENTORY,
         {
-          input: {
-            name: 'available',
-            reason: 'correction',
-            ignoreCompareQuantity: true,
-            quantities,
-          },
+          input: { name: 'available', reason: 'correction', quantities },
+          key: randomUUID(),
         },
       )
       refused('stock', stocked.inventorySetQuantities.userErrors)

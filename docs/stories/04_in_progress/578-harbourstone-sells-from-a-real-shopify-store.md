@@ -123,10 +123,10 @@ not only its recordings, and a site can fill its shop without re-entering its ca
 
 ## Acceptance criteria
 
-- [ ] `crombolo commerce stock` fills an empty development store with Harbourstone's
+- [x] `crombolo commerce stock` fills an empty development store with Harbourstone's
       catalogue (products, variants, prices, stock, collections, images), and a second run
       changes nothing.
-- [ ] A rerun after a price change updates it, leaves sold stock alone, and lists products
+- [x] A rerun after a price change updates it, leaves sold stock alone, and lists products
       the file doesn't name without touching them; `--dry-run` writes nothing.
 - [x] It is refused for a connector without `stock`, and for a token missing a scope, naming
       the scope; the sample connector passes the capability's conformance checks.
@@ -193,10 +193,20 @@ store stays open, and the story with them.
   Shopify's refusals for an app not installed, a wrong secret and an unknown app are as it
   answered them on 2026-12-16.
 
+## Against the store (2026-12-16)
+
+- **Stocked:** 14 products, their stock, two collections and four images; the second run changed
+  nothing. A changed price was written, stock that differed kept and named, a product left out of
+  the file untouched, a dry run wrote nothing, and `--reset-stock` set every variant's.
+- **Where Shopify differed from the stand-in:** `inventorySetQuantities` no longer takes
+  `ignoreCompareQuantity`: each quantity names `changeFromQuantity`, and the call has an
+  idempotency key. The stand-in now refuses the old shape.
+- **A new variant's stock is written with it,** in `productSet`. Set by a call of its own, a run
+  that stopped between the two left a product with none, which the next run took for the shop's.
+
 ### Still open, with the store
 
-- Stocking a real development store, and everything run against it: the demos, the
-  webhook, re-recording.
+- The demos against it, the webhook, and re-recording.
 - **Customer sign-in and the Account pages.** Waiting for the store: sign-in needs its
   Customer Account API and the tunnel. The Delivery API has no customer route for `-next`
   and `-spa` to read an account through, and adding one is a decision for then.
