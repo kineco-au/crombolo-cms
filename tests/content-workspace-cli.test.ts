@@ -1,0 +1,271 @@
+/**
+ * Story 627: pages changed in a named workspace by the `content` commands. Each writes
+ * into the workspace and leaves Shared as it was, finds the workspace's own pages by path,
+ * and says where it acted; a workspace that cannot be used is refused with its reason.
+ */
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { connect, type Db, WorkspaceRepository } from '@crombolo/data'
+import { type CromboloConfig, STAGED_WHOLE } from '@crombolo/server'
+import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
+import { actAs } from '../packages/cli/src/support/acting.ts'
+import { workspaceHere } from '../packages/cli/src/support/in-workspace.ts'
+import { ROOT } from '../scripts/packages.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
+
+const BIN = join(ROOT, 'packages/cli/bin/crombolo.ts')
+let site: string
+
+const cli = (args: string[], extra: Record<string, string> = {}) => {
+  const proc = Bun.spawnSync(['bun', BIN, ...args], {
+    cwd: site,
+    stdin: 'ignore',
+    env: {
+      ...process.env,
+      CROMBOLO_DB: 'sqlite',
+      CROMBOLO_SQLITE_FILE: 'site.sqlite',
+      CROMBOLO_MEDIA_DIR: 'media',
+      CROMBOLO_COMPONENTS_DIR: 'components',
+      CROMBOLO_SCHEMA_DIR: 'schema',
+      CROMBOLO_ADMIN_LOGIN: 'admin@crombolo.local',
+      CROMBOLO_SECRET_KEY: 'a-test-secret-key-that-is-long-enough-to-use',
+      CROMBOLO_LOG_TO_CONSOLE: 'false',
+      CROMBOLO_PROFILES_FILE: join(site, 'profiles'),
+      ...extra,
+    },
+  })
+  return { code: proc.exitCode, out: proc.stdout.toString(), err: proc.stderr.toString() }
+}
+const ok = (...args: string[]) => {
+  const run = cli(args)
+  expect(run.code, `${args.join(' ')}\n${run.out}${run.err}`).toBe(0)
+  return run.out
+}
+const json = <T>(...args: string[]) => JSON.parse(ok(...args, '-o', 'json')) as T
+const IN = ['--workspace', 'Spring']
+type Shown = {
+  key: string
+  path: string
+  workspace: string | null
+  variants: Array<{ name: string; state: string }>
+  values: Array<{ property: string; value: unknown }>
+}
+const show = (page: string, ...more: string[]) => json<Shown>('content', 'show', page, ...more)
+const title = (page: Shown) => page.values.find((v) => v.property === 'title')?.value
+const refused = (args: string[], kind: keyof typeof ERROR_KINDS, says: string) => {
+  const run = cli(args)
+  expect(run.code, run.out + run.err).toBe(ERROR_KINDS[kind].exitCode)
+  expect(run.out + run.err).toContain(says)
+}
+const database = async <T>(work: (db: Db) => Promise<T>) => {
+  const db = await connect({ dialect: 'sqlite', file: join(site, 'site.sqlite') })
+  try {
+    return await work(db)
+  } finally {
+    await db.close()
+  }
+}
+
+beforeAll(() => {
+  mkdirSync(join(process.cwd(), 'output'), { recursive: true })
+  site = mkdtempSync(join(process.cwd(), 'output', 'content-workspace-'))
+  writeFiles(site, {
+    'schema/schema.ts': SCHEMA_TS,
+    'components/content-types/contentPage.type.ts': `import { pageType, textstring } from '@crombolo/crombolo/schema'
+
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  get allowChildren() {
+    return [contentPage]
+  },
+  properties: { title: { type: textstring, name: 'Title' } },
+})
+`,
+    'components/content-types/contentPage.tsx':
+      "export default ({ model }) => <main><h1>{model.text('title')}</h1></main>\n",
+  })
+  writeFileSync(join(site, 'crombolo.config.ts'), 'export default {}\n')
+  ok('types', 'sync')
+  for (const page of ['/Home', '/Home/One', '/Home/Two'])
+    ok('content', 'new', page, '--type', 'contentPage', '--set', 'title=Welcome', '--publish')
+  ok('workspace', 'open', 'Spring')
+}, 180_000)
+afterAll(() => {
+  actAs(undefined)
+  rmSync(site, { recursive: true, force: true })
+})
+
+describe('content commands in a named workspace', () => {
+  test('a page is changed and published there, and the site keeps its own', () => {
+    const dry = ok('content', 'update', '/Home', '--set', 'title=Sale', ...IN, '--dry-run')
+    expect(dry).toContain('Nothing was changed')
+    expect(title(show('/Home', ...IN))).toBe('Welcome')
+
+    const draft = ok('content', 'update', '/Home', '--set', 'title=Sale', ...IN)
+    expect(draft).toContain('In the workspace "Spring"')
+    const saved = json<{ workspace: string; published: boolean }>(
+      ...['content', 'update', '/Home', '--set', 'title=Spring sale', '--publish', ...IN],
+    )
+    expect(saved).toMatchObject({ workspace: 'Spring', published: true })
+    const there = show('/Home', '--workspace', 'spring')
+    expect(title(there)).toBe('Spring sale')
+    expect(there.workspace).toBe('Spring')
+    expect(title(show('/Home'))).toBe('Welcome')
+    expect(show('/Home', '--workspace', 'shared').workspace).toBeNull()
+  }, 120_000)
+
+  test('a page made there is found by its path there, takes pages under it, and is nowhere else', () => {
+    const made = json<{ key: string; workspace: string }>(
+      ...['content', 'new', '/Home/Offers', '--type', 'contentPage', '--publish', ...IN],
+    )
+    expect(made.workspace).toBe('Spring')
+    ok('content', 'new', '/Home/Offers/Bread', '--type', 'contentPage', ...IN)
+    const bread = show('/Home/Offers/Bread', ...IN)
+    expect(bread.path).toBe('/Home/Offers/Bread')
+    refused(['content', 'show', '/Home/Offers'], 'not_found', 'nothing named "Offers"')
+    refused(['content', 'show', made.key], 'not_found', 'is not a page')
+    refused(
+      ['content', 'new', '/Home/Offers', '--type', 'contentPage', ...IN],
+      'refused',
+      'already a page "Offers"',
+    )
+    const branch = json<{ pages: Array<{ name: string }>; workspace: string }>(
+      ...['content', 'publish', '/Home/Offers', '--descendants', ...IN],
+    )
+    expect(branch.pages.map((p) => p.name)).toEqual(['Offers', 'Bread'])
+    expect(branch.workspace).toBe('Spring')
+    expect(show('/Home/Offers/Bread', ...IN).variants[0]?.state).toBe('Published')
+  }, 120_000)
+
+  test('unpublish, schedule, move, sort and delete act there and leave the site alone', () => {
+    ok('content', 'unpublish', '/Home/One', ...IN)
+    expect(show('/Home/One', ...IN).variants[0]?.state).toBe('Draft')
+    expect(show('/Home/One').variants[0]?.state).toBe('Published')
+
+    ok('content', 'publish', '/Home/One', '--at', '2090-01-01T09:00', ...IN)
+    const cleared = json<{ changed: boolean; workspace: string }>(
+      ...['content', 'unschedule', '/Home/One', ...IN],
+    )
+    expect(cleared).toMatchObject({ changed: true, workspace: 'Spring' })
+
+    const { key } = json<{ key: string }>(
+      ...['content', 'new', '/Home/Rolls', '--type', 'contentPage', ...IN],
+    )
+    ok('content', 'move', '/Home/Rolls', '--to', '/Home/Offers/Bread', ...IN)
+    expect(show('/Home/Offers/Bread/Rolls', ...IN).key).toBe(key)
+    ok('content', 'delete', '/Home/Offers/Bread/Rolls', ...IN)
+    refused(['content', 'show', '/Home/Offers/Bread/Rolls', ...IN], 'not_found', 'named "Rolls"')
+    const moved = json<{ workspace: string }>(
+      ...['content', 'move', '/Home/Two', '--to', '/Home/One', ...IN],
+    )
+    expect(moved.workspace).toBe('Spring')
+    expect(show('/Home/Two').path).toBe('/Home/Two')
+    // Moved back, it is where Shared has it, and the merge moves nothing.
+    const back = json<{ changed: boolean }>(
+      ...['content', 'move', '/Home/Two', '--to', '/Home', ...IN],
+    )
+    expect(back.changed).toBe(true)
+    const again = json<{ changed: boolean }>(
+      ...['content', 'move', '/Home/Two', '--to', '/Home', ...IN],
+    )
+    expect(again.changed).toBe(false)
+
+    expect(ok('content', 'sort', '/Home', 'Two', 'One', ...IN)).toContain('workspace "Spring"')
+    const order = json<{ order: Array<{ name: string }>; changed: boolean }>(
+      ...['content', 'sort', '/Home', 'One', 'Two', '--dry-run'],
+    )
+    expect(order.order.map((o) => o.name)).toEqual(['One', 'Two'])
+  }, 180_000)
+
+  test('a page is copied there with what is below it, as the workspace has them', () => {
+    const copied = json<{ key: string; workspace: string }>(
+      ...['content', 'copy', '/Home', '--to', '/Home', '--descendants', ...IN],
+    )
+    expect(copied.workspace).toBe('Spring')
+    const copy = show('/Home/Home', ...IN)
+    expect(copy.key).toBe(copied.key)
+    expect(title(copy)).toBe('Spring sale')
+    expect(copy.variants[0]?.state).toBe('Draft')
+    expect(show('/Home/Home/Offers/Bread', ...IN).path).toBe('/Home/Home/Offers/Bread')
+    // Copied below itself, it does not copy its copy.
+    refused(['content', 'show', '/Home/Home/Home', ...IN], 'not_found', 'nothing named "Home"')
+    refused(['content', 'show', '/Home/Home'], 'not_found', 'nothing named "Home"')
+
+    ok('content', 'copy', '/Home/Offers', '--to', '/Home/Two', '--dry-run', ...IN)
+    refused(['content', 'show', '/Home/Two/Offers', ...IN], 'not_found', 'nothing named "Offers"')
+  }, 120_000)
+
+  test('what cannot be done there is refused, with its reason', () => {
+    const update = ['content', 'update', '/Home', '--set', 'title=No']
+    refused([...update, '--workspace', 'Autumn'], 'not_found', 'no open workspace "Autumn"')
+    expect(cli([...update, '--workspace', 'Autumn']).err).toContain('Open ones: Spring')
+    const off = cli([...update, ...IN], { CROMBOLO_WORKSPACES: 'false' })
+    expect(off.code).toBe(ERROR_KINDS.refused.exitCode)
+    expect(off.out + off.err).toContain('workspaces turned off')
+    refused(['content', 'show', 'library:/Footer', ...IN], 'usage', 'is for pages')
+    refused(['content', 'delete', 'library:/Footer', ...IN], 'usage', 'is for pages')
+    refused(['content', 'show', '/Home', '--references', ...IN], 'usage', 'what the site holds')
+    expect(cli(['content', 'publish', '/Home', '--for-approval', ...IN]).code).not.toBe(0)
+  }, 120_000)
+
+  test('someone not in the workspace cannot name it, nor anyone change one staged or merged', async () => {
+    await database(async (db) => {
+      const config = { workspaces: true, workspacesRequired: false } as CromboloConfig
+      const workspaces = new WorkspaceRepository(db)
+      const spring = (await workspaces.all()).find((w) => w.name === 'Spring')
+      if (!spring) throw new Error('no workspace')
+      const as = (id: string) => actAs({ id, name: 'Ada', groupKeys: [] } as never)
+      as(crypto.randomUUID())
+      await expect(workspaceHere(db, config, 'Spring')).rejects.toThrow('no open workspace')
+      as(spring.ownerKey)
+      expect((await workspaceHere(db, config, spring.key))?.id).toBe(spring.id)
+      actAs(undefined)
+      await expect(
+        workspaceHere(db, { ...config, workspacesRequired: true }, 'shared'),
+      ).rejects.toThrow('changed in a workspace')
+
+      await workspaces.setStaged(spring.id, [], true)
+      await expect(workspaceHere(db, config, 'Spring')).rejects.toThrow(STAGED_WHOLE)
+      expect(await workspaceHere(db, config, 'Spring', { reading: true })).toBeDefined()
+      await workspaces.setStaged(spring.id, null, false)
+    })
+  })
+
+  test('its merge takes live what was published there', () => {
+    ok('workspace', 'merge', 'Spring', '--yes')
+    const home = show('/Home')
+    expect(title(home)).toBe('Spring sale')
+    expect(home.variants[0]?.state).toBe('Published')
+    expect(show('/Home/Offers/Bread').variants[0]?.state).toBe('Published')
+    expect(show('/Home/Two').path).toBe('/Home/Two')
+    refused(['content', 'show', '/Home', ...IN], 'not_found', 'no open workspace "Spring"')
+  }, 120_000)
+
+  test("where the site requires a workspace, a page made in one's own is found by its path", () => {
+    const required = { CROMBOLO_WORKSPACES_REQUIRED: 'true' }
+    const run = (...args: string[]) => {
+      const done = cli([...args, '-o', 'json'], required)
+      expect(done.code, done.out + done.err).toBe(0)
+      return JSON.parse(done.out)
+    }
+    const made = run('content', 'new', '/Home/Mine', '--type', 'contentPage')
+    expect(made.workspace).toMatch(/^Changes by /)
+    run('content', 'update', '/Home/Mine', '--set', 'title=Found')
+    expect(title(run('content', 'show', '/Home/Mine'))).toBe('Found')
+    refused(['content', 'show', '/Home/Mine'], 'not_found', 'named "Mine"')
+
+    // Publishing, moving, sorting and deleting follow it there too, the site keeping its own.
+    expect(run('content', 'publish', '/Home/Mine').workspace).toBe(made.workspace)
+    expect(run('content', 'show', '/Home/Mine').variants[0].state).toBe('Published')
+    run('content', 'unpublish', '/Home/One')
+    run('content', 'publish', '/Home/One', '--at', '2090-01-01T09:00')
+    expect(run('content', 'unschedule', '/Home/One').workspace).toBe(made.workspace)
+    run('content', 'sort', '/Home', 'Two', 'One')
+    expect(run('content', 'copy', '/Home/Mine', '--to', '/Home/Two').workspace).toBe(made.workspace)
+    expect(run('content', 'move', '/Home/Mine', '--to', '/Home/Two').workspace).toBe(made.workspace)
+    expect(run('content', 'delete', '/Home/One').workspace).toBe(made.workspace)
+    expect(show('/Home/One').path).toBe('/Home/One')
+  }, 120_000)
+})

@@ -5,12 +5,14 @@
  * is the same query with a different object type, so it lives here once.
  */
 import { normaliseUuid, ObjectTypes, type Page, SystemNodes } from '@crombolo/core'
+import type { ExpressionBuilder } from 'kysely'
 import type { Db } from '../database.ts'
 import { DbDate, fromDbBool } from '../dialect.ts'
 import { heldWritesOf } from '../held-writes.ts'
 import { sql } from '../query.ts'
 import type { ReadAhead } from '../read-ahead.ts'
 import { fullTextHits, kindOf } from '../search-providers.ts'
+import type { CoreTables } from '../tables.gen.ts'
 
 export interface NodeRow {
   id: number
@@ -103,6 +105,38 @@ const rank = (row: { workspace_id: unknown }, workspace: number | undefined): nu
     : Number(row.workspace_id) === workspace
       ? 0
       : 2
+
+/** Whether a node is of a type: Shared's, or the given workspace's own of it. */
+export const isOfType = (node: NodeRow, objectType: string, workspace?: number): boolean =>
+  node.objectType === objectType ||
+  (workspace !== undefined &&
+    node.workspaceId === workspace &&
+    node.objectType === WORKSPACE_OBJECT_TYPES[objectType])
+
+/** Of these types: Shared's, or with a workspace its own and Shared's it has no copy of (story 436). */
+const ofTypes =
+  (objectTypes: readonly string[], workspaceId: number | undefined) =>
+  (eb: ExpressionBuilder<CoreTables, 'node'>) => {
+    const shared = eb('node_object_type', 'in', objectTypes)
+    if (workspaceId === undefined) return shared
+    const own = objectTypes.flatMap((type) => WORKSPACE_OBJECT_TYPES[type] ?? [])
+    if (own.length === 0) return shared
+    return eb.or([
+      eb.and([
+        shared,
+        eb.not(
+          eb.exists(
+            eb
+              .selectFrom('node as own')
+              .select('own.id')
+              .whereRef('own.unique_id', '=', 'node.unique_id')
+              .where('own.workspace_id', '=', workspaceId),
+          ),
+        ),
+      ]),
+      eb.and([eb('node_object_type', 'in', own), eb('workspace_id', '=', workspaceId)]),
+    ])
+  }
 
 export class NodeRepository {
   #db: Db
@@ -303,33 +337,10 @@ export class NodeRepository {
     workspace?: { id: number; hidden: readonly string[] },
   ): Promise<Page<NodeRow>> {
     if (objectTypes.length === 0) return { total: 0, items: [] }
-    const own = objectTypes.flatMap((t) => {
-      const mapped = WORKSPACE_OBJECT_TYPES[t]
-      return mapped ? [mapped] : []
-    })
     const matching = this.#db.q
       .selectFrom('node')
       .where('parent_id', '=', parentId)
-      .where((eb) =>
-        workspace && own.length > 0
-          ? eb.or([
-              // Story 436: Shared's, unless the workspace has its own under the key.
-              eb.and([
-                eb('node_object_type', 'in', objectTypes),
-                eb.not(
-                  eb.exists(
-                    eb
-                      .selectFrom('node as own')
-                      .select('own.id')
-                      .whereRef('own.unique_id', '=', 'node.unique_id')
-                      .where('own.workspace_id', '=', workspace.id),
-                  ),
-                ),
-              ]),
-              eb.and([eb('node_object_type', 'in', own), eb('workspace_id', '=', workspace.id)]),
-            ])
-          : eb('node_object_type', 'in', objectTypes),
-      )
+      .where(ofTypes(objectTypes, workspace?.id))
       .where('trashed', '=', this.#db.dialect.boolValue(false))
       .$if((workspace?.hidden.length ?? 0) > 0, (q) =>
         q.where('unique_id', 'not in', (workspace?.hidden ?? []).map(normaliseUuid)),
@@ -588,13 +599,18 @@ export class NodeRepository {
    * Trashed nodes are excluded: a bundle of a subtree should not carry what
    * somebody deleted out of it.
    */
-  async descendants(node: NodeRow, objectTypes: readonly string[]): Promise<NodeRow[]> {
+  async descendants(
+    node: NodeRow,
+    objectTypes: readonly string[],
+    /** With a workspace, its own are found too (story 627). */
+    workspaceId?: number,
+  ): Promise<NodeRow[]> {
     if (objectTypes.length === 0) return []
     const rows = await this.#db.q
       .selectFrom('node')
       .select(NODE_COLUMNS)
       .where('path', 'like', `${node.path},%`)
-      .where('node_object_type', 'in', objectTypes)
+      .where(ofTypes(objectTypes, workspaceId))
       .where('trashed', '=', this.#db.dialect.boolValue(false))
       .orderBy('level')
       .orderBy('sort_order')
@@ -608,13 +624,15 @@ export class NodeRepository {
     parentId: number,
     objectTypes: readonly string[],
     name: string,
+    /** With a workspace, its own are found too (story 627). */
+    workspaceId?: number,
   ): Promise<NodeRow[]> {
     if (objectTypes.length === 0) return []
     const rows = await this.#db.q
       .selectFrom('node')
       .select(NODE_COLUMNS)
       .where('parent_id', '=', parentId)
-      .where('node_object_type', 'in', objectTypes)
+      .where(ofTypes(objectTypes, workspaceId))
       .where('trashed', '=', this.#db.dialect.boolValue(false))
       .where((eb) => eb(eb.fn('lower', ['text']), '=', eb.fn('lower', [eb.val(name)])))
       .orderBy('sort_order')
@@ -624,13 +642,17 @@ export class NodeRepository {
   }
 
   /** The names under a node, so a failed path resolution can say what was there. */
-  async childNames(parentId: number, objectTypes: readonly string[]): Promise<string[]> {
+  async childNames(
+    parentId: number,
+    objectTypes: readonly string[],
+    workspaceId?: number,
+  ): Promise<string[]> {
     if (objectTypes.length === 0) return []
     const rows = await this.#db.q
       .selectFrom('node')
       .select('text')
       .where('parent_id', '=', parentId)
-      .where('node_object_type', 'in', objectTypes)
+      .where(ofTypes(objectTypes, workspaceId))
       .where('trashed', '=', this.#db.dialect.boolValue(false))
       .orderBy('sort_order')
       .orderBy('id')

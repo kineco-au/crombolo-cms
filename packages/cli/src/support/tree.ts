@@ -10,15 +10,18 @@ import { ObjectTypes, SystemNodes } from '@crombolo/core'
 import {
   type Db,
   describeRefFailure,
+  isOfType,
   looksLikeKey,
   NodeRepository,
   type NodeRow,
   resolveNodeRef,
+  type Workspace,
 } from '@crombolo/data'
 import { bootstrapDatabase, siteDocumentOperations, siteMediaOperations } from '@crombolo/server'
 import { Args } from '@oclif/core'
 import { CliError } from '../errors.ts'
 import { commandActor } from './acting.ts'
+import { heldIn, workspaceForPages } from './in-workspace.ts'
 import { libraryHint, notALibraryPath } from './library.ts'
 import { type Io, siteConfig } from './site.ts'
 
@@ -72,24 +75,38 @@ export async function withSite<T>(work: (db: Db) => Promise<T>): Promise<T> {
   }
 }
 
-/** The node a path or uuid names, of this kind. */
-export async function resolveItem(db: Db, kind: TreeKind, ref: string): Promise<NodeRow> {
+/** The workspace pages are changed in; media is always the site's. */
+const chosenWorkspace = async (db: Db, kind: TreeKind, named: string | undefined) =>
+  kind === 'content' ? workspaceForPages(db, await siteConfig(), named) : undefined
+
+/** The node a path or uuid names, of this kind, a workspace's own among them. */
+export async function resolveItem(
+  db: Db,
+  kind: TreeKind,
+  ref: string,
+  workspace?: number,
+): Promise<NodeRow> {
   if (kind === 'content') notALibraryPath(ref)
-  const resolved = await resolveNodeRef(db, [OBJECT_TYPE[kind]], ref)
+  const resolved = await resolveNodeRef(db, [OBJECT_TYPE[kind]], ref, workspace)
   if (!resolved.ok)
     throw new CliError(
       'not_found',
       describeRefFailure(ref, resolved),
       kind === 'content' ? await libraryHint(db, ref) : undefined,
     )
-  if (resolved.node.objectType !== OBJECT_TYPE[kind])
+  if (!isOfType(resolved.node, OBJECT_TYPE[kind], workspace))
     throw new CliError('not_found', `"${ref}" is not a ${NOUN[kind]}.`)
   return resolved.node
 }
 
 /** The node `--to` or a parent names, or null for the top level (`/`). */
-export async function resolvePlace(db: Db, kind: TreeKind, ref: string): Promise<NodeRow | null> {
-  return ref.trim() === TOP ? null : resolveItem(db, kind, ref)
+export async function resolvePlace(
+  db: Db,
+  kind: TreeKind,
+  ref: string,
+  workspace?: number,
+): Promise<NodeRow | null> {
+  return ref.trim() === TOP ? null : resolveItem(db, kind, ref, workspace)
 }
 
 /** Each item named, once, in the order given. */
@@ -97,10 +114,11 @@ export async function resolveItems(
   db: Db,
   kind: TreeKind,
   refs: readonly string[],
+  workspace?: number,
 ): Promise<NodeRow[]> {
   const out: NodeRow[] = []
   for (const ref of refs) {
-    const node = await resolveItem(db, kind, ref)
+    const node = await resolveItem(db, kind, ref, workspace)
     if (!out.some((seen) => seen.id === node.id)) out.push(node)
   }
   return out
@@ -132,10 +150,10 @@ export function refusedError(
 }
 
 /** The operations for a kind, acting as the person at this command line. */
-async function operationsFor(db: Db, kind: TreeKind) {
+async function operationsFor(db: Db, kind: TreeKind, workspace?: Workspace) {
   const config = await siteConfig()
   return kind === 'content'
-    ? (await siteDocumentOperations(db, config)).operations
+    ? (await siteDocumentOperations(db, config, { workspace })).operations
     : await siteMediaOperations(db, config)
 }
 
@@ -147,6 +165,7 @@ function reportSelection(
   result: Extract<SelectionResult, { ok: true }>,
   words: { did: string; would: string; already: string },
   dryRun: boolean,
+  workspace?: Workspace,
 ) {
   const changed = new Set(result.changed)
   const out = items.map((node) => ({
@@ -156,7 +175,11 @@ function reportSelection(
   }))
   for (const item of out)
     io.say(`  ${item.changed ? (dryRun ? words.would : words.did) : words.already}  ${item.name}`)
-  return { items: out, changed: !dryRun && out.some((item) => item.changed) }
+  return {
+    items: out,
+    changed: !dryRun && out.some((item) => item.changed),
+    workspace: workspace?.name ?? null,
+  }
 }
 
 /** `content move` and `media move`. */
@@ -166,11 +189,13 @@ export async function moveItems(
   refs: readonly string[],
   to: string,
   dryRun: boolean,
+  named?: string,
 ) {
   return withSite(async (db) => {
-    const items = await resolveItems(db, kind, refs)
-    const target = await resolvePlace(db, kind, to)
-    const operations = await operationsFor(db, kind)
+    const workspace = await chosenWorkspace(db, kind, named)
+    const items = await resolveItems(db, kind, refs, workspace?.id)
+    const target = await resolvePlace(db, kind, to, workspace?.id)
+    const operations = await operationsFor(db, kind, workspace)
     const result = await operations.moveMany(
       actor(),
       items.map((node) => node.key),
@@ -185,10 +210,12 @@ export async function moveItems(
       result,
       { did: 'moved', would: 'would move', already: `already ${where}:` },
       dryRun,
+      workspace,
     )
     io.say(
       `\n${result.changed.length} ${NOUN[kind]}(s) ${dryRun ? 'would be moved' : 'moved'} ${where}.`,
     )
+    if (workspace && report.changed) io.say(heldIn(workspace))
     return {
       ...report,
       target: target ? { key: target.key, name: nameOf(target) } : null,
@@ -197,10 +224,17 @@ export async function moveItems(
 }
 
 /** `content delete` and `media delete`: to the recycle bin. */
-export async function trashItems(io: Io, kind: TreeKind, refs: readonly string[], dryRun: boolean) {
+export async function trashItems(
+  io: Io,
+  kind: TreeKind,
+  refs: readonly string[],
+  dryRun: boolean,
+  named?: string,
+) {
   return withSite(async (db) => {
-    const items = await resolveItems(db, kind, refs)
-    const operations = await operationsFor(db, kind)
+    const workspace = await chosenWorkspace(db, kind, named)
+    const items = await resolveItems(db, kind, refs, workspace?.id)
+    const operations = await operationsFor(db, kind, workspace)
     const result = await operations.trashMany(
       actor(),
       items.map((node) => node.key),
@@ -217,7 +251,9 @@ export async function trashItems(io: Io, kind: TreeKind, refs: readonly string[]
         already: 'already in the recycle bin:',
       },
       dryRun,
+      workspace,
     )
+    if (workspace && report.changed) io.say(heldIn(workspace))
     return report
   })
 }
@@ -227,12 +263,13 @@ export async function copyPage(
   io: Io,
   ref: string,
   to: string,
-  flags: { descendants: boolean; dryRun: boolean },
+  flags: { descendants: boolean; dryRun: boolean; workspace?: string },
 ) {
   return withSite(async (db) => {
-    const page = await resolveItem(db, 'content', ref)
-    const target = await resolvePlace(db, 'content', to)
-    const { operations } = await siteDocumentOperations(db, await siteConfig())
+    const workspace = await chosenWorkspace(db, 'content', flags.workspace)
+    const page = await resolveItem(db, 'content', ref, workspace?.id)
+    const target = await resolvePlace(db, 'content', to, workspace?.id)
+    const { operations } = await siteDocumentOperations(db, await siteConfig(), { workspace })
     const result = await operations.copy(actor(), page.key, target?.key ?? null, {
       includeDescendants: flags.descendants,
       dryRun: flags.dryRun,
@@ -241,11 +278,13 @@ export async function copyPage(
     const where = target ? `under ${nameOf(target)}` : 'at the top level'
     const branch = flags.descendants ? ' and the pages below it' : ''
     io.say(`  ${flags.dryRun ? 'would copy' : 'copied'}  ${nameOf(page)}${branch} ${where}`)
+    if (workspace && !flags.dryRun) io.say(heldIn(workspace))
     return {
       key: result.key,
       name: nameOf(page),
       target: target ? { key: target.key, name: nameOf(target) } : null,
       changed: !flags.dryRun,
+      workspace: workspace?.name ?? null,
     }
   })
 }
@@ -256,6 +295,7 @@ async function childOf(
   parent: NodeRow | null,
   ref: string,
   children: readonly NodeRow[],
+  workspace?: number,
 ): Promise<NodeRow> {
   const trimmed = ref.trim()
   if (!looksLikeKey(trimmed) && !trimmed.includes('/')) {
@@ -270,7 +310,7 @@ async function childOf(
         { hint: `Name it by key: ${named.map((node) => node.key).join(', ')}` },
       )
   }
-  const node = await resolveItem(db, 'content', trimmed)
+  const node = await resolveItem(db, 'content', trimmed, workspace)
   if (!children.some((child) => child.id === node.id))
     throw new CliError(
       'usage',
@@ -289,37 +329,43 @@ export async function sortChildren(
   parentRef: string,
   childRefs: readonly string[],
   dryRun: boolean,
+  named?: string,
 ) {
   return withSite(async (db) => {
-    const parent = await resolvePlace(db, 'content', parentRef)
+    const workspace = await chosenWorkspace(db, 'content', named)
+    const parent = await resolvePlace(db, 'content', parentRef, workspace?.id)
     const page = await new NodeRepository(db).children(
       parent?.id ?? SystemNodes.Root,
       ObjectTypes.Document,
       0,
       Number.MAX_SAFE_INTEGER,
+      false,
+      [],
+      workspace?.id,
     )
     const current = page.items
-    const named: NodeRow[] = []
+    const chosen: NodeRow[] = []
     for (const ref of childRefs) {
-      const child = await childOf(db, parent, ref, current)
-      if (named.some((seen) => seen.id === child.id))
+      const child = await childOf(db, parent, ref, current, workspace?.id)
+      if (chosen.some((seen) => seen.id === child.id))
         throw new CliError('usage', `"${nameOf(child)}" is named twice.`)
-      named.push(child)
+      chosen.push(child)
     }
-    const order = [...named, ...current.filter((node) => !named.some((n) => n.id === node.id))]
+    const order = [...chosen, ...current.filter((node) => !chosen.some((n) => n.id === node.id))]
     const changed = order.some((node, index) => current[index]?.id !== node.id)
     const items = order.map((node) => ({ key: node.key, name: nameOf(node) }))
     const result = {
       parent: parent ? { key: parent.key, name: nameOf(parent) } : null,
       order: items,
       changed: changed && !dryRun,
+      workspace: workspace?.name ?? null,
     }
     for (const [index, item] of items.entries()) io.say(`  ${index + 1}. ${item.name}`)
     if (!changed) {
       io.say('\nThey were already in that order.')
       return result
     }
-    const { operations } = await siteDocumentOperations(db, await siteConfig())
+    const { operations } = await siteDocumentOperations(db, await siteConfig(), { workspace })
     const sorted = await operations.sort(
       actor(),
       parent?.key ?? null,
@@ -328,6 +374,7 @@ export async function sortChildren(
     )
     if (!sorted.ok) throw refusedError(sorted, order)
     io.say(dryRun ? '\nWould be sorted in this order.' : '\nSorted.')
+    if (workspace && !dryRun) io.say(heldIn(workspace))
     return result
   })
 }

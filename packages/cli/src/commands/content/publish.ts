@@ -1,4 +1,5 @@
 import { BaseCommand } from '../../base.ts'
+import { refuseLibraryInWorkspace } from '../../support/in-workspace.ts'
 import { needSection, refersToLibrary } from '../../support/library.ts'
 import { publishElement } from '../../support/library-content.ts'
 import {
@@ -14,6 +15,7 @@ export default class ContentPublish extends BaseCommand {
   static override summary = 'take a page live; --descendants for the branch below it'
   static override description = [
     '--culture per culture; --at and --until schedule it instead. --for-approval sends it through its workflow, here or on a hosted site with --profile.',
+    '--workspace does it in an open workspace, whose merge brings it to the site and asks any approval.',
     'A Library element, named `library:/…`, is published now. A menu reaches templates and the Delivery API only once it is published.',
   ].join('\n\n')
   static override args = publishArgs
@@ -32,7 +34,10 @@ export default class ContentPublish extends BaseCommand {
       return sendForApproval(this, true, args.page, flags)
     }
     refuseHostedPublish(flags)
-    if (await refersToLibrary(args.page)) return publishElement(this, true, args.page, flags)
+    if (await refersToLibrary(args.page)) {
+      refuseLibraryInWorkspace(flags.workspace)
+      return publishElement(this, true, args.page, flags)
+    }
     needSection(false)
     return publishPages(this, true, args.page, flags)
   }

@@ -5,7 +5,14 @@
  * and media operations, as the back office's do.
  */
 import { type DocumentAggregate, normaliseUuid, ObjectTypes } from '@crombolo/core'
-import { currentSchemaState, type Db, DocumentRepository, NodeRepository } from '@crombolo/data'
+import {
+  currentSchemaState,
+  type Db,
+  DocumentRepository,
+  isOfType,
+  NodeRepository,
+  type WorkspaceScope,
+} from '@crombolo/data'
 import { type PathKind, schemaLookup, shorthandReader } from './seed/index.ts'
 
 const OBJECT_TYPES: Record<PathKind, string> = {
@@ -15,10 +22,15 @@ const OBJECT_TYPES: Record<PathKind, string> = {
 }
 
 /** A node's place by its names, `Home/Visit us`, as a path argument names it. */
-export async function namedPath(db: Db, key: string, kind: PathKind): Promise<string | undefined> {
-  const nodes = new NodeRepository(db)
+export async function namedPath(
+  db: Db,
+  key: string,
+  kind: PathKind,
+  workspace?: number,
+): Promise<string | undefined> {
+  const nodes = new NodeRepository(db, { workspace })
   const node = await nodes.byKey(normaliseUuid(key))
-  if (!node || node.objectType !== OBJECT_TYPES[kind]) return undefined
+  if (!node || !isOfType(node, OBJECT_TYPES[kind], workspace)) return undefined
   const names: string[] = []
   for (const id of node.path
     .split(',')
@@ -32,7 +44,7 @@ export async function namedPath(db: Db, key: string, kind: PathKind): Promise<st
 }
 
 /** Values as `content show` gives them: in the shorthand content files use, segments left out. */
-export function pageReader(db: Db, lookup = schemaLookup(db)) {
+export function pageReader(db: Db, lookup = schemaLookup(db), workspace?: number) {
   const typeAliases = new Map<string, string>()
   const aliasOf = async (typeKey: string) => {
     const key = normaliseUuid(typeKey)
@@ -40,7 +52,7 @@ export function pageReader(db: Db, lookup = schemaLookup(db)) {
       typeAliases.set(key, (await lookup.typeByKey('document', key))?.alias ?? key)
     return typeAliases.get(key) as string
   }
-  return shorthandReader(lookup, aliasOf, (key, kind) => namedPath(db, key, kind))
+  return shorthandReader(lookup, aliasOf, (key, kind) => namedPath(db, key, kind, workspace))
 }
 
 export interface ShownValue {
@@ -49,9 +61,13 @@ export interface ShownValue {
   value: unknown
 }
 
-async function shownValues(db: Db, doc: DocumentAggregate): Promise<ShownValue[]> {
-  const lookup = schemaLookup(db)
-  const reader = pageReader(db, lookup)
+async function shownValues(
+  db: Db,
+  doc: DocumentAggregate,
+  workspace?: WorkspaceScope,
+): Promise<ShownValue[]> {
+  const lookup = schemaLookup(db, workspace)
+  const reader = pageReader(db, lookup, workspace?.id)
   const type = await lookup.typeByKey('document', doc.contentTypeKey)
   const editors = type ? await lookup.editorsOf('document', type) : new Map()
   const out: ShownValue[] = []
@@ -97,17 +113,22 @@ export async function userNames(db: Db, keys: readonly string[]): Promise<Map<st
 }
 
 /** Pages read as of the schema the site is at now, as the site's own reads are. */
-async function documents(db: Db, kind: 'document' | 'media' | 'element' = 'document') {
+async function documents(
+  db: Db,
+  kind: 'document' | 'media' | 'element' = 'document',
+  workspace?: number,
+) {
   const state = await currentSchemaState(db)
   return new DocumentRepository(db, {
     kind,
     nodeState: { version: state.version, revision: state.revision },
+    workspace,
   })
 }
 
-const pageNode = async (db: Db, key: string) => {
-  const node = await new NodeRepository(db).byKey(normaliseUuid(key))
-  return node?.objectType === ObjectTypes.Document ? node : undefined
+const pageNode = async (db: Db, key: string, workspace?: number) => {
+  const node = await new NodeRepository(db, { workspace }).byKey(normaliseUuid(key))
+  return node && isOfType(node, ObjectTypes.Document, workspace) ? node : undefined
 }
 
 /** A page's versions, newest first; undefined when there is no such page. */
@@ -230,19 +251,24 @@ export interface ShownPage {
 }
 
 /** A page's draft as `content show` gives it; undefined when there is no such page (story 355). */
-export async function pageShown(db: Db, key: string): Promise<ShownPage | undefined> {
-  if (!(await pageNode(db, key))) return undefined
-  const repo = await documents(db)
+export async function pageShown(
+  db: Db,
+  key: string,
+  /** As this workspace has it (story 627). */
+  workspace?: WorkspaceScope,
+): Promise<ShownPage | undefined> {
+  if (!(await pageNode(db, key, workspace?.id))) return undefined
+  const repo = await documents(db, 'document', workspace?.id)
   const doc = await repo.byKey(normaliseUuid(key))
   if (!doc) return undefined
-  const type = await schemaLookup(db).typeByKey('document', doc.contentTypeKey)
+  const type = await schemaLookup(db, workspace).typeByKey('document', doc.contentTypeKey)
   return {
     key: doc.key,
-    path: `/${(await namedPath(db, doc.key, 'content')) ?? ''}`,
+    path: `/${(await namedPath(db, doc.key, 'content', workspace?.id)) ?? ''}`,
     type: type?.alias ?? doc.contentTypeAlias,
     typeName: type?.name ?? doc.contentTypeAlias,
     variants: doc.variants.map((v) => ({ culture: v.culture, name: v.name, state: v.state })),
-    values: await shownValues(db, doc),
+    values: await shownValues(db, doc, workspace),
     schedule: (await repo.scheduleEntries(doc.key)).map((entry) => ({
       culture: entry.culture,
       publishAt: entry.publishTime,

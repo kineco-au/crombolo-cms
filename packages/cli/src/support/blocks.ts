@@ -9,6 +9,7 @@ import { BLOCK_VALUE_EDITORS, normaliseUuid, SINGLE_BLOCK_EDITOR_ALIAS } from '@
 import { BLOCK_ALIAS } from '@crombolo/server'
 import { Args, Flags } from '@oclif/core'
 import { CliError } from '../errors.ts'
+import { workspaceField } from './in-workspace.ts'
 import {
   type FoundPage,
   findPage,
@@ -183,12 +184,13 @@ export async function saveBlockList(
   flags: { publish?: boolean; 'skip-approval'?: boolean; 'dry-run'?: boolean },
   said: string,
 ) {
+  const workspace = site.workspace?.name ?? null
   io.say(
     `  ${flags['dry-run'] ? 'would change' : 'changed'}  ${list.page.path}  ${list.property}: ${said}`,
   )
   if (flags['dry-run']) {
     io.say('\nNothing was changed (--dry-run).')
-    return { key: list.page.doc.key, path: list.page.path, changed: false }
+    return { key: list.page.doc.key, path: list.page.path, changed: false, workspace }
   }
   const { doc } = list.page
   const value = {
@@ -212,7 +214,7 @@ export async function saveBlockList(
     },
     flags,
   )
-  return { key: doc.key, path: list.page.path, changed: true }
+  return { key: doc.key, path: list.page.path, changed: true, workspace }
 }
 
 /** Where a block goes in its list: before or after another, first or last. */
@@ -251,6 +253,7 @@ export const blockFlags = {
   publish: pageFlags.publish,
   'skip-approval': pageFlags['skip-approval'],
   'dry-run': pageFlags['dry-run'],
+  workspace: pageFlags.workspace,
 }
 
 export const blockArgs = {
@@ -265,6 +268,7 @@ export const blockSpec = {
     { name: 'key', type: 'string' },
     { name: 'path', type: 'string' },
     { name: 'changed', type: 'boolean' },
+    workspaceField,
   ],
   errors: ['not_found', 'usage', 'refused'],
 } as const

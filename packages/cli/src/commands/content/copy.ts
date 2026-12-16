@@ -1,6 +1,11 @@
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { dryRun } from '../../support/flags.ts'
+import {
+  refuseLibraryInWorkspace,
+  workspaceField,
+  workspaceFlag,
+} from '../../support/in-workspace.ts'
 import { needSection, refersToLibrary } from '../../support/library.ts'
 import { copyElement } from '../../support/library-content.ts'
 import { copyPage, placeField } from '../../support/tree.ts'
@@ -29,6 +34,7 @@ export default class ContentCopy extends BaseCommand {
     }),
     descendants: Flags.boolean({ summary: 'the pages below it too' }),
     'dry-run': dryRun,
+    workspace: workspaceFlag,
   }
   static override access = 'site' as const
   static override section = ['content', 'library'] as const
@@ -40,18 +46,22 @@ export default class ContentCopy extends BaseCommand {
       { name: 'name', type: 'string' },
       placeField,
       { name: 'changed', type: 'boolean' },
+      workspaceField,
     ],
     errors: ['not_found', 'refused'],
   } as const
 
   async run() {
     const { args, flags } = await this.parse(ContentCopy)
-    if (await refersToLibrary(args.page))
+    if (await refersToLibrary(args.page)) {
+      refuseLibraryInWorkspace(flags.workspace)
       return copyElement(this, args.page, flags.to, flags['dry-run'])
+    }
     needSection(false)
     return copyPage(this, args.page, flags.to, {
       descendants: flags.descendants,
       dryRun: flags['dry-run'],
+      workspace: flags.workspace,
     })
   }
 }

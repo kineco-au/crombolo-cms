@@ -405,7 +405,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `479` | Users move in a file of their own | should | M | done | 393, 404, 405, 477 |
 | `577` | Users listed and shown on another site | should | M | done | 352, 356 |
 | `591` | Schedules and dictionary items from the command line | should | S | done | — |
-
+| `627` | A page changed in a named workspace from the command line | should | M | done | — |
 
 ### Epic Q — A site from the command line
 

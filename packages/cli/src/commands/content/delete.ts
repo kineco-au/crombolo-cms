@@ -1,5 +1,10 @@
 import { BaseCommand } from '../../base.ts'
 import { dryRun } from '../../support/flags.ts'
+import {
+  refuseLibraryInWorkspace,
+  workspaceField,
+  workspaceFlag,
+} from '../../support/in-workspace.ts'
 import { needSection, oneKind, refersToLibrary } from '../../support/library.ts'
 import { trashLibrary } from '../../support/library-content.ts'
 import { itemsArg, positionals, selectionFields, trashItems } from '../../support/tree.ts'
@@ -19,13 +24,13 @@ export default class ContentDelete extends BaseCommand {
   static override strict = false
   static override usage = 'content delete PAGE...'
   static override args = { page: itemsArg('content') }
-  static override flags = { 'dry-run': dryRun }
+  static override flags = { 'dry-run': dryRun, workspace: workspaceFlag }
   static override access = 'site' as const
   static override section = ['content', 'library'] as const
   static override spec = {
     effects: 'idempotent',
     cardinality: 'bounded',
-    outputFields: selectionFields,
+    outputFields: [...selectionFields, workspaceField],
     errors: ['not_found', 'refused'],
   } as const
 
@@ -35,8 +40,11 @@ export default class ContentDelete extends BaseCommand {
     const kinds = await Promise.all(
       refs.map(async (ref) => ({ ref, library: await refersToLibrary(ref) })),
     )
-    if (oneKind(kinds)) return trashLibrary(this, refs, flags['dry-run'])
+    if (oneKind(kinds)) {
+      refuseLibraryInWorkspace(flags.workspace)
+      return trashLibrary(this, refs, flags['dry-run'])
+    }
     needSection(false)
-    return trashItems(this, 'content', refs, flags['dry-run'])
+    return trashItems(this, 'content', refs, flags['dry-run'], flags.workspace)
   }
 }

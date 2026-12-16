@@ -826,7 +826,9 @@ export function createMediaOperations(options: MediaOperationsOptions) {
           blocked,
         }
       const parentId = target?.id ?? SystemNodes.Root
-      const stays = (node: NodeRow) => !node.trashed && node.parentId === parentId
+      const waiting = await repo.waitingToMove(found.map((node) => node.id))
+      const stays = (node: NodeRow) =>
+        !node.trashed && node.parentId === parentId && !waiting.has(node.id)
       const writes = found.filter((node) => !stays(node))
       const unchanged = found.filter(stays).map((node) => node.key)
       if (many.dryRun || writes.length === 0)

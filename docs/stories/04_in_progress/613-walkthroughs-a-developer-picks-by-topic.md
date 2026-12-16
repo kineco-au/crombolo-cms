@@ -103,6 +103,5 @@ The tests corrected three things the text had wrong:
 - The list grouped by starting site, once there is more than one.
 - Each feature linking to its walkthrough.
 
-**Found on the way:** `crombolo content` has no option to change a page in a named workspace, so Work
-in a workspace makes its change in the back office. With `CROMBOLO_WORKSPACES_REQUIRED=true` a change
-goes into a workspace of the person's own instead. To become a story.
+**Found on the way:** `crombolo content` had no option to change a page in a named workspace, so Work
+in a workspace made its change in the back office. Story `627` added it, and the walkthrough uses it.

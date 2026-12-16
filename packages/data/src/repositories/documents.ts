@@ -612,6 +612,12 @@ const UNWRITTEN_READS: ReadonlySet<string> = new Set([
   'page-languages',
 ])
 
+/** A page to copy, and the keys of those directly below it, in order. */
+interface BranchToCopy {
+  page: DocumentAggregate
+  below: string[]
+}
+
 export class DocumentRepository {
   #db: Db
   #nodes: NodeRepository
@@ -4479,6 +4485,19 @@ export class DocumentRepository {
    * Re-parents a node and its branch under `targetKey` (null: the root), last
    * among its new siblings. Refused when the target is the node or below it.
    */
+  /** Which of these Shared pages have a move waiting for the workspace's merge. */
+  async waitingToMove(nodeIds: readonly number[]): Promise<Set<number>> {
+    if (this.#workspace === undefined || nodeIds.length === 0) return new Set()
+    const rows = await this.#db.q
+      .selectFrom('workspace_pending')
+      .select('node_id')
+      .where('workspace_id', '=', this.#workspace)
+      .where('node_id', 'in', [...nodeIds])
+      .where('kind', '=', 'move')
+      .execute()
+    return new Set(rows.map((row) => Number(row.node_id)))
+  }
+
   async move(key: string, targetKey: string | null): Promise<'moved' | 'notFound' | 'invalid'> {
     return this.#withTree(async () =>
       this.#db.transaction(async (tx) => {
@@ -4501,7 +4520,15 @@ export class DocumentRepository {
               .where('node_id', '=', node.id)
               .where('kind', '=', 'orphaned')
               .execute()
-          } else
+          } else if (!node.trashed && node.parentId === (target?.id ?? SystemNodes.Root))
+            // Back where Shared has it: the move that was waiting is taken away (story 627).
+            await tx.q
+              .deleteFrom('workspace_pending')
+              .where('workspace_id', '=', this.#workspace)
+              .where('node_id', '=', node.id)
+              .where('kind', '=', 'move')
+              .execute()
+          else
             await repo.#recordPending(node, 'move', {
               targetParentId: target?.id ?? SystemNodes.Root,
             })
@@ -4568,14 +4595,13 @@ export class DocumentRepository {
     targetKey: string | null,
     options: { includeDescendants: boolean; userId?: number },
   ): Promise<string | undefined> {
-    this.#refuseInWorkspace('Copying a page is done in Shared only, for now.')
+    if (this.kind !== 'document')
+      this.#refuseInWorkspace('Copying this is done in Shared only, for now.')
     const source = await this.byKey(key)
     if (!source) return undefined
     if (targetKey) {
       const target = await this.#nodes.byKey(targetKey)
-      const container = KINDS[this.kind].container
-      if (!target || (target.objectType !== this.objectType && target.objectType !== container))
-        return undefined
+      if (!target || !this.#mayHold(target)) return undefined
     }
     const copyOne = async (from: DocumentAggregate, parentKey: string | null): Promise<string> => {
       const siblings = await this.#siblingNames(parentKey)
@@ -4594,17 +4620,49 @@ export class DocumentRepository {
       })
       return created.key
     }
-    const copyBranch = async (from: DocumentAggregate, parentKey: string | null) => {
-      const newKey = await copyOne(from, parentKey)
-      if (!options.includeDescendants) return newKey
-      const children = await this.children(from.key, 0, Number.MAX_SAFE_INTEGER)
-      for (const child of children.items) {
-        const loaded = await this.#load(child)
-        if (loaded) await copyBranch(loaded, newKey)
+    // Read whole before any is written, so a page copied below itself does not copy its copy.
+    const copied = await this.#branchToCopy(source, options.includeDescendants)
+    const copyBranch = async (branch: BranchToCopy, parentKey: string | null): Promise<string> => {
+      const newKey = await copyOne(branch.page, parentKey)
+      for (const key of branch.below) {
+        const below = copied.get(key)
+        if (below) await copyBranch(below, newKey)
       }
       return newKey
     }
-    return copyBranch(source, targetKey)
+    return copyBranch(copied.get(source.key) as BranchToCopy, targetKey)
+  }
+
+  /** A page and the pages below it, by key, those the workspace deletes left out. */
+  async #branchToCopy(
+    source: DocumentAggregate,
+    includeDescendants: boolean,
+  ): Promise<Map<string, BranchToCopy>> {
+    const branch = new Map<string, BranchToCopy>()
+    const gone = new Set<number>()
+    if (this.#workspace !== undefined && includeDescendants)
+      for (const row of await this.#db.q
+        .selectFrom('workspace_pending')
+        .select('node_id')
+        .where('workspace_id', '=', this.#workspace)
+        .where('kind', 'in', ['trash', 'delete'])
+        .execute())
+        gone.add(Number(row.node_id))
+    const read = async (page: DocumentAggregate) => {
+      const below: string[] = []
+      branch.set(page.key, { page, below })
+      if (!includeDescendants) return
+      const children = await this.children(page.key, 0, Number.MAX_SAFE_INTEGER)
+      for (const child of children.items) {
+        if (gone.has(child.id)) continue
+        const loaded = await this.#load(child)
+        if (!loaded) continue
+        below.push(loaded.key)
+        await read(loaded)
+      }
+    }
+    await read(source)
+    return branch
   }
 
   /** Sets the sort order of the given children of `parentKey` (null: the root). */

@@ -533,7 +533,9 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
         blocked,
       }
     const parentId = target?.id ?? SystemNodes.Root
-    const stays = (node: NodeRow) => !node.trashed && node.parentId === parentId
+    const waiting = await repo.waitingToMove(found.map((node) => node.id))
+    const stays = (node: NodeRow) =>
+      !node.trashed && node.parentId === parentId && !waiting.has(node.id)
     const writes = found.filter((node) => !stays(node))
     const unchanged = found.filter(stays).map((node) => node.key)
     if (many.dryRun || writes.length === 0)
@@ -990,7 +992,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       const targets: NodeRow[] = []
       for (const key of keys) {
         const node = await nodes.byKey(key)
-        if (!node || node.objectType !== repo.objectType) return refuse('notFound', 404, NOT_FOUND)
+        if (!node || !repo.sees(node)) return refuse('notFound', 404, NOT_FOUND)
         targets.push(node)
       }
       targets.sort((a, b) => a.level - b.level)
@@ -1257,7 +1259,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       if (misplaced) return refuse('invalid', 400, misplaced)
       if (copyOptions.dryRun) {
         const target = targetKey ? await nodes.byKey(targetKey) : undefined
-        if (targetKey && (!target || target.objectType !== repo.objectType))
+        if (targetKey && (!target || !repo.sees(target)))
           return refuse('notFound', 404, 'The document or target could not be found.')
         if (target?.trashed) return refuse('invalid', 400, 'The parent is in the recycle bin.')
         return { ok: true, key: null }

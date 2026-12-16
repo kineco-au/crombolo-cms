@@ -94,6 +94,6 @@ export default class ContentBlockUpdate extends BaseCommand {
       }
       list.layout[index] = item
       return saveBlockList(this, site, list, flags, `block "${args.block}"`)
-    })
+    }, flags)
   }
 }

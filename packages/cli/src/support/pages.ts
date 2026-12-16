@@ -18,9 +18,11 @@ import {
 import {
   type Db,
   describeRefFailure,
+  isOfType,
   LanguageRepository,
   looksLikeKey,
   resolveNodeRef,
+  type Workspace,
 } from '@crombolo/data'
 import {
   bootstrapDatabase,
@@ -38,8 +40,9 @@ import {
 } from '@crombolo/server'
 import { Flags } from '@oclif/core'
 import { CliError } from '../errors.ts'
-import { commandActor, signedInPerson } from './acting.ts'
+import { commandActor } from './acting.ts'
 import { shownValue } from './describe.ts'
+import { heldIn, workspaceFlag, workspaceForPages } from './in-workspace.ts'
 import { libraryHint, notALibraryPath } from './library.ts'
 import { type Io, siteConfig } from './site.ts'
 
@@ -54,30 +57,21 @@ export interface PageSite {
   reader: ReturnType<typeof shorthandReader>
   /** The site's languages: the default first. */
   languages: string[]
+  /** The workspace it reads and writes in; none for Shared. */
+  workspace?: Workspace
 }
 
-/** The site's database and the page operations, for one command. */
-/** Whose own workspace a change made here goes into: the person signed in, or the site's administrator. */
-export async function ownerHere(db: Db): Promise<{ key: string; name: string } | undefined> {
-  const person = signedInPerson()
-  if (person) return { key: person.id, name: person.name }
-  const admin = await db.q
-    .selectFrom('user_account as u')
-    .innerJoin('user_group_member as m', 'm.user_id', 'u.id')
-    .innerJoin('user_group as g', 'g.id', 'm.user_group_id')
-    .select(['u.key', 'u.user_name'])
-    .where('g.alias', '=', 'admin')
-    .orderBy('u.id')
-    .limit(1)
-    .executeTakeFirst()
-  return admin ? { key: String(admin.key), name: String(admin.user_name) } : undefined
-}
-
-export async function withPages<T>(work: (site: PageSite) => Promise<T>): Promise<T> {
+/** The site's database and the page operations, in the workspace named, for one command. */
+export async function withPages<T>(
+  work: (site: PageSite) => Promise<T>,
+  options: { workspace?: string; reading?: boolean } = {},
+): Promise<T> {
   const config = await siteConfig()
   const { db } = await bootstrapDatabase(config)
   try {
-    const lookup = schemaLookup(db)
+    const workspace = await workspaceForPages(db, config, options.workspace, options)
+    const { operations } = await siteDocumentOperations(db, config, { workspace })
+    const lookup = schemaLookup(db, workspace)
     const languages = (await new LanguageRepository(db).all())
       .sort((a, b) => Number(b.isDefault) - Number(a.isDefault))
       .map((l) => l.isoCode)
@@ -85,19 +79,11 @@ export async function withPages<T>(work: (site: PageSite) => Promise<T>): Promis
       db,
       config,
       lookup,
-      // Story 386: a change here goes into the person's own workspace where the site requires
-      // one, as the back office's does; otherwise into Shared (story 420, now that workspaces
-      // are on unless turned off).
-      operations: (
-        await siteDocumentOperations(db, config, {
-          ...(config.workspaces && config.workspacesRequired
-            ? { ownWorkspaceOf: await ownerHere(db) }
-            : {}),
-        })
-      ).operations,
-      writer: valueWriter(lookup, siteValueRefs(db)),
-      reader: pageReader(db, lookup),
+      operations,
+      writer: valueWriter(lookup, siteValueRefs(db, workspace?.id)),
+      reader: pageReader(db, lookup, workspace?.id),
       languages,
+      workspace,
     })
   } finally {
     await db.close()
@@ -118,14 +104,14 @@ export interface FoundPage {
 /** The page a path or key names, with its type and its properties' editors. */
 export async function findPage(site: PageSite, ref: string): Promise<FoundPage> {
   notALibraryPath(ref)
-  const resolved = await resolveNodeRef(site.db, [ObjectTypes.Document], ref)
+  const resolved = await resolveNodeRef(site.db, [ObjectTypes.Document], ref, site.workspace?.id)
   if (!resolved.ok)
     throw new CliError(
       'not_found',
       describeRefFailure(ref, resolved),
       await libraryHint(site.db, ref),
     )
-  if (resolved.node.objectType !== ObjectTypes.Document)
+  if (!isOfType(resolved.node, ObjectTypes.Document, site.workspace?.id))
     throw new CliError('not_found', `"${ref}" is not a page.`)
   const doc = await site.operations.repository.byKey(resolved.node.key)
   if (!doc) throw new CliError('not_found', `"${ref}" is not a page.`)
@@ -135,7 +121,7 @@ export async function findPage(site: PageSite, ref: string): Promise<FoundPage> 
     doc,
     type,
     editors: await site.lookup.editorsOf('document', type),
-    path: `/${(await namedPath(site.db, doc.key, 'content')) ?? ''}`,
+    path: `/${(await namedPath(site.db, doc.key, 'content', site.workspace?.id)) ?? ''}`,
   }
 }
 
@@ -289,7 +275,16 @@ export async function savePage(
     ? await site.operations.saveAndPublish(actor, key, input, null, { overwrite: true })
     : await site.operations.save(actor, key, input, { overwrite: true })
   if (!saved.ok) throw refusedPage(saved)
-  io.say(flags.publish ? '  published' : '\nA draft: `crombolo content publish` takes it live.')
+  saySaved(io, site.workspace, flags.publish === true)
+}
+
+/** What a page saved is now: live, a draft, or in a workspace waiting for its merge. */
+export function saySaved(io: Io, workspace: Workspace | undefined, published: boolean): void {
+  if (published) io.say('  published')
+  if (workspace) {
+    if (!published) io.say('\nA draft: `crombolo content publish --workspace` publishes it there.')
+    io.say(heldIn(workspace))
+  } else if (!published) io.say('\nA draft: `crombolo content publish` takes it live.')
 }
 
 /** The flags every command that writes a page takes. */
@@ -313,6 +308,7 @@ export const pageFlags = {
     summary: 'with --publish: publish without the approval its workflow asks for; audited',
   }),
   'dry-run': Flags.boolean({ summary: 'say what would change, and change nothing' }),
+  workspace: workspaceFlag,
 }
 
 interface ShownBlock {

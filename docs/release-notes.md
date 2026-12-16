@@ -13,9 +13,21 @@ point at `docs/stories/`.
   Nothing is kept of who searched, and what looks like an e-mail address or a long number is never
   kept. Settings → Search → Site searches turns it off, sets how long it is kept and clears it, and
   `crombolo site-searches list`, `settings` and `clear` do the same, here and with `--profile`.
+- **Pages changed in a workspace from the command line (story 627).** `crombolo content` takes
+  `--workspace "Spring"` to show, make, change, publish, unpublish, move, copy, sort and delete pages,
+  and to change their blocks, in an open workspace. The site stays as it is until that is merged.
 
 ### Fixed
 
+- **A page made in your own workspace is found by its path (story 627),** where the site requires a
+  workspace. `crombolo content show` and `update` said there was no such page.
+- **A page can be copied in a workspace (story 627),** with the pages below it, from the back office and
+  the command line. It was refused there. Copying a page below itself, with its pages, no longer
+  copies its own copy.
+- **A page or media item moved and then moved back in a workspace stays where it was (story 627).** The merge used
+  to move it all the same, from the back office too.
+- **`crombolo commerce match --workspace` refuses a workspace it should not write into (story 627):**
+  one already merged, one staged from another site, or one you are not in.
 - **Settings → Search underlines the tab that is open.** It was always the first.
 
 ### Migrations
@@ -25,6 +37,10 @@ point at `docs/stories/`.
 
 ### Upgrade notes
 
+- **Where a site requires workspaces, `crombolo content publish`, `unpublish`, `unschedule`, `move`,
+  `copy`, `sort` and `delete` now act in your own workspace (story 627),** as `new` and `update` already did.
+  A script that changed the live site this way has to merge the workspace as well: `crombolo
+  workspace merge`. Sites with `CROMBOLO_WORKSPACES_REQUIRED` unset are not affected.
 - **Counting is on after the upgrade,** kept for 12 months. To leave it off, set
   `CROMBOLO_COUNT_SEARCHES=false` before upgrading. A name somebody typed into your search can show
   in the list, so check what your privacy notice says.

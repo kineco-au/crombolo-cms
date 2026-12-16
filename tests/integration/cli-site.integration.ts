@@ -21,7 +21,6 @@ import {
 import { join, relative, resolve } from 'node:path'
 import { docsSections } from '../../scripts/docs-site.ts'
 import { words } from '../support/doc-commands.ts'
-import { BackOffice, WORKSPACES } from './support/back-office.ts'
 import {
   copySiteDatabase,
   dropSiteDatabases,
@@ -282,22 +281,7 @@ describe('a site built from the command line, and shipped as a bundle', () => {
 
   test('Work in a workspace: visitors see the change once it is merged, and not before', async () => {
     const site = await bakery('workspace')
-    await follow('work-in-a-workspace', site, [], {
-      'Change something in it': async () => {
-        const server = await serve(site)
-        // Signed in to with the password the site printed, as a reader does
-        const password = /password\s+(\S+)/.exec(server.banner)?.[1] as string
-        const office = new BackOffice(new URL(server.url).origin)
-        await office.signIn(password)
-        const { items } = (await (await office.send(WORKSPACES)).json()) as {
-          items: Array<{ key: string; name: string }>
-        }
-        const opened = items.find((w) => w.name === 'Visit us')
-        await office.title('Fresh every morning', opened?.key as string)
-        expect(await office.live()).toContain('<h1>Home</h1>')
-        await server.stop()
-      },
-    })
+    await follow('work-in-a-workspace', site, [])
     const merged = await serve(site)
     expect(await page(merged, '/')).toContain('<h1>Fresh every morning</h1>')
     await merged.stop()

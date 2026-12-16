@@ -21,7 +21,13 @@ bunx crombolo workspace open "Visit us"
 
 ### Change something in it
 
-Start the site with `bun start` if it isn't running, sign in to the back office, and choose **Visit us** at the right of the strip under **Content**. Change the home page's title, and save and publish it. The site at <http://localhost:8080/> stays as it was.
+Change the home page's title in the workspace, and publish it there.
+
+```sh
+bunx crombolo content update /Home --workspace "Visit us" --set title="Fresh every morning" --publish
+```
+
+> You'll see `saved /Home`, then `published`. The site at <http://localhost:8080/> stays as it was.
 
 ## Bring it in
 

@@ -1,10 +1,11 @@
 import { normaliseUuid, ObjectTypes } from '@crombolo/core'
-import { ContentTypeRepository, NodeRepository } from '@crombolo/data'
+import { NodeRepository } from '@crombolo/data'
 import { seedKey, segmentOf } from '@crombolo/server'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { CliError } from '../../errors.ts'
 import { findBlueprint, withBlueprints } from '../../support/blueprints.ts'
+import { refuseLibraryInWorkspace, workspaceField } from '../../support/in-workspace.ts'
 import { libraryPath, needSection } from '../../support/library.ts'
 import { newElement } from '../../support/library-content.ts'
 import {
@@ -12,6 +13,7 @@ import {
   pageActor,
   pageFlags,
   refusedPage,
+  saySaved,
   setsOf,
   withValuesSet,
 } from '../../support/pages.ts'
@@ -31,6 +33,7 @@ export default class ContentNew extends BaseCommand {
     '<%= config.bin %> content new "/Home/Visit us" --type contentPage --set title="Visit us" --set body="Open every day from **7am**."',
     '<%= config.bin %> content new /About --type contentPage --set-file body=about.md --publish',
     '<%= config.bin %> content new "/Home/Spring sale" --blueprint "Landing page" --set title="Spring sale"',
+    '<%= config.bin %> content new "/Home/Spring sale" --type contentPage --workspace "Spring" --publish',
     '<%= config.bin %> content new library:/Menus/Footer --type menu --set alias=footer',
   ]
   static override args = {
@@ -61,13 +64,17 @@ export default class ContentNew extends BaseCommand {
       { name: 'path', type: 'string' },
       { name: 'changed', type: 'boolean' },
       { name: 'published', type: 'boolean' },
+      workspaceField,
     ],
     errors: ['not_found', 'usage', 'refused'],
   } as const
 
   async run() {
     const { args, flags } = await this.parse(ContentNew)
-    if (libraryPath(args.path) !== undefined) return newElement(this, args.path, flags)
+    if (libraryPath(args.path) !== undefined) {
+      refuseLibraryInWorkspace(flags.workspace)
+      return newElement(this, args.path, flags)
+    }
     needSection(false)
     const parts = args.path
       .split('/')
@@ -79,6 +86,7 @@ export default class ContentNew extends BaseCommand {
     if (flags.type === undefined && flags.blueprint === undefined)
       throw new CliError('usage', 'Say what kind of page it is: --type, or --blueprint.')
     return withBlueprints(async ({ site, port }) => {
+      const workspace = site.workspace?.name ?? null
       const named =
         flags.type === undefined ? undefined : await site.lookup.typeOf('document', flags.type)
       if (flags.type !== undefined && (!named || named.isElement))
@@ -109,7 +117,7 @@ export default class ContentNew extends BaseCommand {
       const start = blueprint ? await port.byKey(blueprint.key) : undefined
       const parent = parts.length > 0 ? await findPage(site, `/${parts.join('/')}`) : null
       // The rule every page made or moved meets, wherever from.
-      const misplaced = await new ContentTypeRepository(site.db).placementRefusal(
+      const misplaced = await site.lookup.repos.document.placementRefusal(
         type.key,
         parent ? parent.doc.key : null,
       )
@@ -117,12 +125,12 @@ export default class ContentNew extends BaseCommand {
         throw new CliError('refused', `Nothing was made: ${misplaced}`, {
           hint: `\`crombolo types update ${parent ? parent.type.alias : type.alias} ${parent ? `--allow-child ${type.alias}` : '--at-root'}\` allows it.`,
         })
-      const nodes = new NodeRepository(site.db)
+      const nodes = new NodeRepository(site.db, { workspace: site.workspace?.id })
       const parentId = parent ? (await nodes.byKey(parent.doc.key))?.id : -1
       const taken =
         parentId === undefined
           ? []
-          : await nodes.childrenNamed(parentId, [ObjectTypes.Document], name)
+          : await nodes.childrenNamed(parentId, [ObjectTypes.Document], name, site.workspace?.id)
       if (taken.length > 0)
         throw new CliError(
           'refused',
@@ -151,7 +159,7 @@ export default class ContentNew extends BaseCommand {
       for (const v of values) this.say(`    ${v.alias}${v.culture ? ` (${v.culture})` : ''}`)
       if (flags['dry-run']) {
         this.say('\nNothing was changed (--dry-run).')
-        return { key, name, path, changed: false, published: false }
+        return { key, name, path, changed: false, published: false, workspace }
       }
       const input = {
         key,
@@ -166,11 +174,9 @@ export default class ContentNew extends BaseCommand {
         ? await site.operations.createAndPublish(actor, input, null)
         : await site.operations.create(actor, input)
       if (!created.ok) throw refusedPage(created)
-      this.say(
-        flags.publish ? '  published' : '\nA draft: `crombolo content publish` takes it live.',
-      )
-      return { key, name, path, changed: true, published: flags.publish === true }
-    })
+      saySaved(this, site.workspace, flags.publish === true)
+      return { key, name, path, changed: true, published: flags.publish === true, workspace }
+    }, flags)
   }
 }
 

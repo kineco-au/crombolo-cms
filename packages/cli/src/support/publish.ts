@@ -18,6 +18,7 @@ import { chooseSite } from '../profiles/choose.ts'
 import { commandActor } from './acting.ts'
 import { onApprovals, pageRoute, requestLine, type ShownRequest } from './approvals.ts'
 import { many } from './flags.ts'
+import { heldIn, workspaceField, workspaceFlag, workspaceForPages } from './in-workspace.ts'
 import { libraryHint } from './library.ts'
 import { profileFlags } from './remote.ts'
 import { type Io, siteConfig } from './site.ts'
@@ -37,13 +38,14 @@ export const publishFlags = {
   // Story 240: through the page's workflow instead, here or on a hosted site.
   'for-approval': Flags.boolean({
     summary: 'send it for approval through its workflow instead',
-    exclusive: ['skip-approval', 'descendants'],
+    exclusive: ['skip-approval', 'descendants', 'workspace'],
   }),
   comment: Flags.string({
     summary: 'what its approvers read, with --for-approval',
     helpValue: '<text>',
     dependsOn: ['for-approval'],
   }),
+  workspace: workspaceFlag,
   ...profileFlags,
 }
 
@@ -66,6 +68,7 @@ export const publishSpec = {
     { name: 'scheduled', type: 'boolean' },
     { name: 'cultures', type: 'array', items: { type: 'string' } },
     { name: 'request', type: 'object', nullable: true },
+    workspaceField,
   ],
   errors: ['not_found', 'refused', 'usage'],
 } as const
@@ -154,6 +157,7 @@ export async function publishPages(
     at?: string
     until?: string
     'skip-approval'?: boolean
+    workspace?: string
   },
 ) {
   const cultures = flags.culture
@@ -164,15 +168,20 @@ export async function publishPages(
   const config = await siteConfig()
   const { db } = await bootstrapDatabase(config)
   try {
-    const resolved = await resolveNodeRef(db, [ObjectTypes.Document], ref)
+    const workspace = await workspaceForPages(db, config, flags.workspace)
+    const resolved = await resolveNodeRef(db, [ObjectTypes.Document], ref, workspace?.id)
     if (!resolved.ok)
       throw new CliError('not_found', describeRefFailure(ref, resolved), await libraryHint(db, ref))
-    const { operations } = await siteDocumentOperations(db, config)
+    const { operations } = await siteDocumentOperations(db, config, { workspace })
     // Parents before children, which is the order publishing has to happen in.
     const targets = [
       resolved.node,
       ...(flags.descendants
-        ? await operations.repository.nodes.descendants(resolved.node, [ObjectTypes.Document])
+        ? await operations.repository.nodes.descendants(
+            resolved.node,
+            [ObjectTypes.Document],
+            workspace?.id,
+          )
         : []),
     ]
     const nameOf = (key: string) => targets.find((node) => node.key === key)?.text ?? key
@@ -209,7 +218,8 @@ export async function publishPages(
           `  scheduled ${node.text ?? node.key}${publishTime ? `  publish ${publishTime.toISOString()}` : ''}${unpublishTime ? `  unpublish ${unpublishTime.toISOString()}` : ''}`,
         )
       }
-      return { pages: items, scheduled: true, cultures }
+      if (workspace) io.say(heldIn(workspace))
+      return { pages: items, scheduled: true, cultures, workspace: workspace?.name ?? null }
     }
 
     // Every page is checked first and all are written in one transaction: half a
@@ -230,7 +240,8 @@ export async function publishPages(
     io.say(
       `\n${targets.length} page(s) ${publishing ? 'published' : 'unpublished'}${cultures.length > 0 ? ` in ${cultures.join(', ')}` : ''}.`,
     )
-    return { pages: items, scheduled: false, cultures }
+    if (workspace) io.say(heldIn(workspace))
+    return { pages: items, scheduled: false, cultures, workspace: workspace?.name ?? null }
   } finally {
     await db.close()
   }
@@ -243,6 +254,7 @@ export interface Unscheduled {
     cleared: Array<{ culture: string | null; publishAt: string | null; unpublishAt: string | null }>
   }>
   changed: boolean
+  workspace: string | null
 }
 
 /**
@@ -258,20 +270,26 @@ export async function unschedulePages(
     only?: string
     'dry-run': boolean
     'skip-approval': boolean
+    workspace?: string
   },
 ): Promise<Unscheduled> {
   const actor = commandActor({ skipApproval: flags['skip-approval'] })
   const config = await siteConfig()
   const { db } = await bootstrapDatabase(config)
   try {
-    const resolved = await resolveNodeRef(db, [ObjectTypes.Document], ref)
+    const workspace = await workspaceForPages(db, config, flags.workspace)
+    const resolved = await resolveNodeRef(db, [ObjectTypes.Document], ref, workspace?.id)
     if (!resolved.ok)
       throw new CliError('not_found', describeRefFailure(ref, resolved), await libraryHint(db, ref))
-    const { operations } = await siteDocumentOperations(db, config)
+    const { operations } = await siteDocumentOperations(db, config, { workspace })
     const targets = [
       resolved.node,
       ...(flags.descendants
-        ? await operations.repository.nodes.descendants(resolved.node, [ObjectTypes.Document])
+        ? await operations.repository.nodes.descendants(
+            resolved.node,
+            [ObjectTypes.Document],
+            workspace?.id,
+          )
         : []),
     ]
     const named = new Set(flags.culture.map((c) => c.toLowerCase()))
@@ -314,7 +332,9 @@ export async function unschedulePages(
         )
     }
     if (pages.length === 0) io.say('Nothing was scheduled.')
-    return { pages, changed: !flags['dry-run'] && pages.length > 0 }
+    const changed = !flags['dry-run'] && pages.length > 0
+    if (changed && workspace) io.say(heldIn(workspace))
+    return { pages, changed, workspace: workspace?.name ?? null }
   } finally {
     await db.close()
   }

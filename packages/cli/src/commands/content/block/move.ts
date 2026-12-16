@@ -47,6 +47,6 @@ export default class ContentBlockMove extends BaseCommand {
       const [item] = list.layout.splice(from, 1)
       list.layout.splice(to, 0, item as Record<string, unknown>)
       return saveBlockList(this, site, list, flags, `block "${args.block}" moved`)
-    })
+    }, flags)
   }
 }

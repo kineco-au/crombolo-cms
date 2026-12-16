@@ -14,7 +14,8 @@ import {
   shopSkus,
   withProducts,
 } from '../../support/commerce-match.ts'
-import { ownerHere, pageActor, refusedPage } from '../../support/pages.ts'
+import { ownerHere, workspaceFlag, workspaceHere } from '../../support/in-workspace.ts'
+import { pageActor, refusedPage } from '../../support/pages.ts'
 import { siteConfig } from '../../support/site.ts'
 
 const LABELS: Record<PageMatch['outcome'], string> = {
@@ -53,10 +54,7 @@ export default class CommerceMatch extends BaseCommand {
     }),
     type: Flags.string({ summary: 'only pages of this type', helpValue: '<alias>' }),
     replace: Flags.boolean({ summary: 'set a picker already holding other products too' }),
-    workspace: Flags.string({
-      summary: 'write into this workspace, by its name',
-      helpValue: '<name>',
-    }),
+    workspace: workspaceFlag,
     'dry-run': Flags.boolean({ summary: 'say what would change, and change nothing' }),
   }
   static override access = 'site' as const
@@ -139,11 +137,7 @@ export default class CommerceMatch extends BaseCommand {
         const workspaces = new WorkspaceRepository(db)
         let workspace: Awaited<ReturnType<typeof workspaces.byKey>>
         if (flags.workspace) {
-          if (!config.workspaces) this.fail('refused', 'This site has workspaces turned off.')
-          workspace = (await workspaces.all()).find(
-            (w) => w.name.toLowerCase() === flags.workspace?.toLowerCase(),
-          )
-          if (!workspace) this.fail('not_found', `There is no workspace "${flags.workspace}".`)
+          workspace = await workspaceHere(db, config, flags.workspace)
         } else if (config.workspaces && config.workspacesRequired) {
           const owner = await ownerHere(db)
           if (!owner)

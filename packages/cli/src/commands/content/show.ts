@@ -9,6 +9,7 @@ import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { CliError } from '../../errors.ts'
 import { hostedOrHere } from '../../profiles/choose.ts'
+import { refuseLibraryInWorkspace, workspaceFlag } from '../../support/in-workspace.ts'
 import { libraryPath, needSection, refersToLibrary } from '../../support/library.ts'
 import { showLibraryItem } from '../../support/library-content.ts'
 import { referenceLines, showingWords } from '../../support/media-library.ts'
@@ -26,6 +27,7 @@ const STATES: Record<string, string> = {
 type Shown = Omit<ShownPage, 'schedule'> & {
   schedule?: ShownPage['schedule']
   references?: ReferencePage
+  workspace?: string | null
 }
 
 /** One page, its values in the shorthand content files use and its blocks (story 253). */
@@ -56,6 +58,7 @@ export default class ContentShow extends BaseCommand {
       max: 100,
       default: 25,
     }),
+    workspace: workspaceFlag,
     ...profileFlags,
   }
   static override access = 'site' as const
@@ -70,6 +73,12 @@ export default class ContentShow extends BaseCommand {
   async run() {
     const { args, flags } = await this.parse(ContentShow)
     const hosted = hostedOrHere(flags)
+    if (flags.workspace !== undefined) {
+      if (hosted)
+        throw new CliError('usage', '--workspace reads this folder’s site: leave out --profile.')
+      if (flags.references)
+        throw new CliError('usage', '--references lists what the site holds, not a workspace.')
+    }
     const paging = { skip: flags.skip, take: flags.take }
     let page: Shown
     if (hosted) {
@@ -94,20 +103,29 @@ export default class ContentShow extends BaseCommand {
       if (await refersToLibrary(args.page)) {
         if (flags.references)
           throw new CliError('usage', '--references lists what uses a page, not a Library item.')
+        refuseLibraryInWorkspace(flags.workspace)
         return showLibraryItem(this, args.page)
       }
       needSection(false)
-      page = await withPages(async (site) => {
-        const found = await findPage(site, args.page)
-        const shown = await pageShown(site.db, found.doc.key)
-        if (!shown) throw new CliError('not_found', `"${args.page}" is not a page.`)
-        return flags.references
-          ? { ...shown, references: await referencesTo(site.db, found.doc.key, paging) }
-          : shown
-      })
+      page = await withPages(
+        async (site) => {
+          const found = await findPage(site, args.page)
+          const shown = await pageShown(site.db, found.doc.key, site.workspace)
+          if (!shown) throw new CliError('not_found', `"${args.page}" is not a page.`)
+          return {
+            ...shown,
+            workspace: site.workspace?.name ?? null,
+            ...(flags.references
+              ? { references: await referencesTo(site.db, found.doc.key, paging) }
+              : {}),
+          }
+        },
+        { workspace: flags.workspace, reading: true },
+      )
     }
     this.say(`${page.path}  (${page.typeName}, ${page.type})`)
     this.say(`  key      ${page.key}`)
+    if (page.workspace) this.say(`  in       the workspace "${page.workspace}"`)
     for (const variant of page.variants)
       this.say(
         `  ${variant.culture ? `${variant.culture.padEnd(8)} ` : ''}"${variant.name}", ${STATES[variant.state] ?? variant.state}`,
@@ -131,6 +149,7 @@ export default class ContentShow extends BaseCommand {
       variants: page.variants,
       values: page.values,
       schedule,
+      workspace: page.workspace ?? null,
       ...(page.references ? { references: page.references } : {}),
     }
   }

@@ -46,14 +46,15 @@ export function pathSegments(ref: string): string[] {
 /**
  * Resolves a reference against the tree of `objectTypes`. Pass every object type
  * a segment could name — a media path runs through media folders, and a document
- * path through documents only.
+ * path through documents only. With a workspace, its own are found too.
  */
 export async function resolveNodeRef(
   db: Db,
   objectTypes: readonly string[],
   ref: string,
+  workspace?: number,
 ): Promise<NodeRefResolution> {
-  const nodes = new NodeRepository(db)
+  const nodes = new NodeRepository(db, { workspace })
   const trimmed = ref.trim()
   if (looksLikeKey(trimmed)) {
     const node = await nodes.byKey(trimmed)
@@ -68,13 +69,13 @@ export async function resolveNodeRef(
   let parentId: number = SystemNodes.Root
   let resolved: NodeRow | undefined
   for (const segment of segments) {
-    const matches = await nodes.childrenNamed(parentId, objectTypes, segment)
+    const matches = await nodes.childrenNamed(parentId, objectTypes, segment, workspace)
     if (matches.length === 0)
       return {
         ok: false,
         reason: 'not-found',
         at: segment,
-        candidates: await nodes.childNames(parentId, objectTypes),
+        candidates: await nodes.childNames(parentId, objectTypes, workspace),
       }
     if (matches.length > 1)
       return {

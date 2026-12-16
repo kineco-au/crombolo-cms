@@ -298,6 +298,29 @@ describe(`a workspace's media (${dialectUnderTest})`, () => {
     expect(existsSync(file(kept.src))).toBe(true)
   })
 
+  test('a media item moved and moved back stays where it was when merged (story 627)', async () => {
+    const { send, opened, image } = await site()
+    const logo = await image('Logo')
+    const made = await send('POST', `${V1}/media`, {
+      mediaType: { id: SYSTEM_MEDIA_TYPE_KEYS.Folder },
+      parent: null,
+      values: [],
+      variants: [{ culture: null, segment: null, name: 'Logos' }],
+    })
+    expect(made.status).toBe(201)
+    const folder = made.headers.get('umb-generated-resource') as string
+    const sale = await opened('Spring sale')
+    const move = async (target: { id: string } | null) =>
+      (await send('PUT', `${V1}/media/${logo.key}/move`, { target }, sale.key)).status
+    expect(await move({ id: folder })).toBe(200)
+    expect(await move(null)).toBe(200)
+    await send('POST', `${WORKSPACES}/${sale.key}/merge`, {})
+    const inside = (await (
+      await send('GET', `${V1}/tree/media/children?parentId=${folder}&skip=0&take=10`)
+    ).json()) as { total: number }
+    expect(inside.total).toBe(0)
+  })
+
   test('a Library item is made in a workspace as media is', async () => {
     const { send, opened } = await site()
     const sale = await opened('Spring sale')

@@ -2561,7 +2561,7 @@ crombolo content access show <page> [--profile <profile>] [--env <env>]
 Add a block to a page's block list. Each run acts again.
 
 ```
-crombolo content block add <page> <property> --type <type> [--alias <alias>] [--set <set>] [--settings-set <settings-set>] [--before <before>] [--after <after>] [--first] [--last] [--culture <culture>] [--publish] [--skip-approval] [--dry-run]
+crombolo content block add <page> <property> --type <type> [--alias <alias>] [--set <set>] [--settings-set <settings-set>] [--before <before>] [--after <after>] [--first] [--last] [--culture <culture>] [--publish] [--skip-approval] [--dry-run] [--workspace <workspace>]
 ```
 
 | Argument | Type | What it is |
@@ -2580,12 +2580,14 @@ crombolo content block add <page> <property> --type <type> [--alias <alias>] [--
 | `--publish` | boolean | Publish it too, as `content publish` would. |
 | `--skip-approval` | boolean | With --publish: publish without the approval its workflow asks for; audited. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
+| `--workspace` | string | In this workspace, by its name or key; shared for what the site holds. |
 
 **Output** (single, with `-o json`):
 
 - `key` (string)
 - `path` (string)
 - `changed` (boolean)
+- `workspace` (string)
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`.
 
@@ -2594,7 +2596,7 @@ crombolo content block add <page> <property> --type <type> [--alias <alias>] [--
 Move a block within its list. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo content block move <page> <property> <block> [--before <before>] [--after <after>] [--first] [--last] [--culture <culture>] [--publish] [--skip-approval] [--dry-run]
+crombolo content block move <page> <property> <block> [--before <before>] [--after <after>] [--first] [--last] [--culture <culture>] [--publish] [--skip-approval] [--dry-run] [--workspace <workspace>]
 ```
 
 | Argument | Type | What it is |
@@ -2610,12 +2612,14 @@ crombolo content block move <page> <property> <block> [--before <before>] [--aft
 | `--publish` | boolean | Publish it too, as `content publish` would. |
 | `--skip-approval` | boolean | With --publish: publish without the approval its workflow asks for; audited. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
+| `--workspace` | string | In this workspace, by its name or key; shared for what the site holds. |
 
 **Output** (single, with `-o json`):
 
 - `key` (string)
 - `path` (string)
 - `changed` (boolean)
+- `workspace` (string)
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`.
 
@@ -2624,7 +2628,7 @@ crombolo content block move <page> <property> <block> [--before <before>] [--aft
 Take a block off a page's block list. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo content block remove <page> <property> <block> [--culture <culture>] [--publish] [--skip-approval] [--dry-run]
+crombolo content block remove <page> <property> <block> [--culture <culture>] [--publish] [--skip-approval] [--dry-run] [--workspace <workspace>]
 ```
 
 | Argument | Type | What it is |
@@ -2636,12 +2640,14 @@ crombolo content block remove <page> <property> <block> [--culture <culture>] [-
 | `--publish` | boolean | Publish it too, as `content publish` would. |
 | `--skip-approval` | boolean | With --publish: publish without the approval its workflow asks for; audited. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
+| `--workspace` | string | In this workspace, by its name or key; shared for what the site holds. |
 
 **Output** (single, with `-o json`):
 
 - `key` (string)
 - `path` (string)
 - `changed` (boolean)
+- `workspace` (string)
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`.
 
@@ -2650,7 +2656,7 @@ crombolo content block remove <page> <property> <block> [--culture <culture>] [-
 Change a block's values, its settings or its alias. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo content block update <page> <property> <block> [--set <set>] [--unset <unset>] [--settings-set <settings-set>] [--alias <alias>] [--culture <culture>] [--publish] [--skip-approval] [--dry-run]
+crombolo content block update <page> <property> <block> [--set <set>] [--unset <unset>] [--settings-set <settings-set>] [--alias <alias>] [--culture <culture>] [--publish] [--skip-approval] [--dry-run] [--workspace <workspace>]
 ```
 
 | Argument | Type | What it is |
@@ -2666,12 +2672,14 @@ crombolo content block update <page> <property> <block> [--set <set>] [--unset <
 | `--publish` | boolean | Publish it too, as `content publish` would. |
 | `--skip-approval` | boolean | With --publish: publish without the approval its workflow asks for; audited. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
+| `--workspace` | string | In this workspace, by its name or key; shared for what the site holds. |
 
 **Output** (single, with `-o json`):
 
 - `key` (string)
 - `path` (string)
 - `changed` (boolean)
+- `workspace` (string)
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`.
 
@@ -3017,7 +3025,7 @@ crombolo content comments <page> [--profile <profile>] [--env <env>] [--workspac
 Copy a page under another page; --descendants for the branch below it. Each run acts again.
 
 ```
-crombolo content copy <page> --to <to> [--descendants] [--dry-run]
+crombolo content copy <page> --to <to> [--descendants] [--dry-run] [--workspace <workspace>]
 ```
 
 | Argument | Type | What it is |
@@ -3026,6 +3034,7 @@ crombolo content copy <page> --to <to> [--descendants] [--dry-run]
 | `--to` | string | The page to copy it under; / for the top level. Required. |
 | `--descendants` | boolean | The pages below it too. |
 | `--dry-run` | boolean | Say what it would do, and change nothing. |
+| `--workspace` | string | In this workspace, by its name or key; shared for what the site holds. |
 
 **Output** (single, with `-o json`):
 
@@ -3035,6 +3044,7 @@ crombolo content copy <page> --to <to> [--descendants] [--dry-run]
   - `key` (string)
   - `name` (string)
 - `changed` (boolean)
+- `workspace` (string)
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`.
 
@@ -3043,13 +3053,14 @@ crombolo content copy <page> --to <to> [--descendants] [--dry-run]
 Move pages, and the pages below them, to the recycle bin. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo content delete <page> [--dry-run]
+crombolo content delete <page> [--dry-run] [--workspace <workspace>]
 ```
 
 | Argument | Type | What it is |
 | --- | --- | --- |
 | `page` | string | The page: a path or a uuid; name more after it. Required. |
 | `--dry-run` | boolean | Say what it would do, and change nothing. |
+| `--workspace` | string | In this workspace, by its name or key; shared for what the site holds. |
 
 **Output** (bounded, with `-o json`):
 
@@ -3058,6 +3069,7 @@ crombolo content delete <page> [--dry-run]
   - `name` (string)
   - `changed` (boolean)
 - `changed` (boolean)
+- `workspace` (string)
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`.
 
@@ -3378,7 +3390,7 @@ crombolo content menu show <alias>
 Move pages, and the pages below them, under another page; or Library items into a Library folder. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo content move <page> --to <to> [--dry-run]
+crombolo content move <page> --to <to> [--dry-run] [--workspace <workspace>]
 ```
 
 | Argument | Type | What it is |
@@ -3386,6 +3398,7 @@ crombolo content move <page> --to <to> [--dry-run]
 | `page` | string | The page: a path or a uuid; name more after it. Required. |
 | `--to` | string | The page to move them under; / for the top level; a Library folder for Library items. Required. |
 | `--dry-run` | boolean | Say what it would do, and change nothing. |
+| `--workspace` | string | In this workspace, by its name or key; shared for what the site holds. |
 
 **Output** (bounded, with `-o json`):
 
@@ -3397,6 +3410,7 @@ crombolo content move <page> --to <to> [--dry-run]
 - `target` (object)
   - `key` (string)
   - `name` (string)
+- `workspace` (string)
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`.
 
@@ -3405,7 +3419,7 @@ crombolo content move <page> --to <to> [--dry-run]
 Make a page, with its values, under the page its path names; or a Library element. Each run acts again.
 
 ```
-crombolo content new <path> [--type <type>] [--blueprint <blueprint>] [--set <set>] [--set-file <set-file>] [--culture <culture>] [--publish] [--skip-approval] [--dry-run]
+crombolo content new <path> [--type <type>] [--blueprint <blueprint>] [--set <set>] [--set-file <set-file>] [--culture <culture>] [--publish] [--skip-approval] [--dry-run] [--workspace <workspace>]
 ```
 
 | Argument | Type | What it is |
@@ -3419,6 +3433,7 @@ crombolo content new <path> [--type <type>] [--blueprint <blueprint>] [--set <se
 | `--publish` | boolean | Publish it too, as `content publish` would. |
 | `--skip-approval` | boolean | With --publish: publish without the approval its workflow asks for; audited. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
+| `--workspace` | string | In this workspace, by its name or key; shared for what the site holds. |
 
 **Output** (single, with `-o json`):
 
@@ -3427,6 +3442,7 @@ crombolo content new <path> [--type <type>] [--blueprint <blueprint>] [--set <se
 - `path` (string)
 - `changed` (boolean)
 - `published` (boolean)
+- `workspace` (string)
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`.
 
@@ -3435,7 +3451,7 @@ crombolo content new <path> [--type <type>] [--blueprint <blueprint>] [--set <se
 Take a page live; --descendants for the branch below it. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo content publish <page> [--descendants] [--culture <culture>] [--at <at>] [--until <until>] [--skip-approval] [--for-approval] [--comment <comment>] [--profile <profile>] [--env <env>]
+crombolo content publish <page> [--descendants] [--culture <culture>] [--at <at>] [--until <until>] [--skip-approval] [--for-approval] [--comment <comment>] [--workspace <workspace>] [--profile <profile>] [--env <env>]
 ```
 
 | Argument | Type | What it is |
@@ -3448,6 +3464,7 @@ crombolo content publish <page> [--descendants] [--culture <culture>] [--at <at>
 | `--skip-approval` | boolean | Go ahead without the approval a page needs; the audit log records it. |
 | `--for-approval` | boolean | Send it for approval through its workflow instead. |
 | `--comment` | string | What its approvers read, with --for-approval. |
+| `--workspace` | string | In this workspace, by its name or key; shared for what the site holds. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
@@ -3460,6 +3477,7 @@ crombolo content publish <page> [--descendants] [--culture <culture>] [--at <at>
 - `scheduled` (boolean)
 - `cultures` (array of string)
 - `request` (object)
+- `workspace` (string)
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`.
 
@@ -3506,7 +3524,7 @@ crombolo content rollback <page> <version> [--culture <culture>] [--property <pr
 One page or Library item: its type, state, values and blocks. Changes nothing.
 
 ```
-crombolo content show <page> [--references] [--skip <skip>] [--take <take>] [--profile <profile>] [--env <env>]
+crombolo content show <page> [--references] [--skip <skip>] [--take <take>] [--workspace <workspace>] [--profile <profile>] [--env <env>]
 ```
 
 | Argument | Type | What it is |
@@ -3515,6 +3533,7 @@ crombolo content show <page> [--references] [--skip <skip>] [--take <take>] [--p
 | `--references` | boolean | List what uses the page. |
 | `--skip` | integer | With --references: how many to skip. Default `0`. |
 | `--take` | integer | With --references: how many to show. Default `25`. |
+| `--workspace` | string | In this workspace, by its name or key; shared for what the site holds. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
@@ -3527,7 +3546,7 @@ crombolo content show <page> [--references] [--skip <skip>] [--take <take>] [--p
 Put the pages under a page in order. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo content sort <parent> <child> [--dry-run]
+crombolo content sort <parent> <child> [--dry-run] [--workspace <workspace>]
 ```
 
 | Argument | Type | What it is |
@@ -3535,6 +3554,7 @@ crombolo content sort <parent> <child> [--dry-run]
 | `parent` | string | The page whose children to sort; / for the top level. Required. |
 | `child` | string | A page under it, by name, path or uuid; name more after it. Required. |
 | `--dry-run` | boolean | Say what it would do, and change nothing. |
+| `--workspace` | string | In this workspace, by its name or key; shared for what the site holds. |
 
 **Output** (single, with `-o json`):
 
@@ -3545,6 +3565,7 @@ crombolo content sort <parent> <child> [--dry-run]
   - `key` (string)
   - `name` (string)
 - `changed` (boolean)
+- `workspace` (string)
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`.
 
@@ -3553,7 +3574,7 @@ crombolo content sort <parent> <child> [--dry-run]
 Take a page down; --descendants for the branch below it. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo content unpublish <page> [--descendants] [--culture <culture>] [--at <at>] [--until <until>] [--skip-approval] [--for-approval] [--comment <comment>] [--profile <profile>] [--env <env>]
+crombolo content unpublish <page> [--descendants] [--culture <culture>] [--at <at>] [--until <until>] [--skip-approval] [--for-approval] [--comment <comment>] [--workspace <workspace>] [--profile <profile>] [--env <env>]
 ```
 
 | Argument | Type | What it is |
@@ -3566,6 +3587,7 @@ crombolo content unpublish <page> [--descendants] [--culture <culture>] [--at <a
 | `--skip-approval` | boolean | Go ahead without the approval a page needs; the audit log records it. |
 | `--for-approval` | boolean | Send it for approval through its workflow instead. |
 | `--comment` | string | What its approvers read, with --for-approval. |
+| `--workspace` | string | In this workspace, by its name or key; shared for what the site holds. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
@@ -3578,6 +3600,7 @@ crombolo content unpublish <page> [--descendants] [--culture <culture>] [--at <a
 - `scheduled` (boolean)
 - `cultures` (array of string)
 - `request` (object)
+- `workspace` (string)
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`.
 
@@ -3586,7 +3609,7 @@ crombolo content unpublish <page> [--descendants] [--culture <culture>] [--at <a
 Clear a page's scheduled publish and unpublish. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo content unschedule <page> [--descendants] [--culture <culture>] [--only <only>] [--skip-approval] [--dry-run] [--profile <profile>] [--env <env>]
+crombolo content unschedule <page> [--descendants] [--culture <culture>] [--only <only>] [--skip-approval] [--dry-run] [--workspace <workspace>] [--profile <profile>] [--env <env>]
 ```
 
 | Argument | Type | What it is |
@@ -3597,6 +3620,7 @@ crombolo content unschedule <page> [--descendants] [--culture <culture>] [--only
 | `--only` | string | Clear only this one of the two times. One of `publish`, `unpublish`. |
 | `--skip-approval` | boolean | Go ahead without the approval a page needs; the audit log records it. |
 | `--dry-run` | boolean | Say what would be cleared, and change nothing. |
+| `--workspace` | string | In this workspace, by its name or key; shared for what the site holds. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
@@ -3610,6 +3634,7 @@ crombolo content unschedule <page> [--descendants] [--culture <culture>] [--only
     - `publishAt` (string)
     - `unpublishAt` (string)
 - `changed` (boolean)
+- `workspace` (string)
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`.
 
@@ -3618,7 +3643,7 @@ crombolo content unschedule <page> [--descendants] [--culture <culture>] [--only
 Change a page's or a Library element's values or its name. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo content update <page> [--set <set>] [--set-file <set-file>] [--culture <culture>] [--publish] [--skip-approval] [--dry-run] [--unset <unset>] [--name <name>]
+crombolo content update <page> [--set <set>] [--set-file <set-file>] [--culture <culture>] [--publish] [--skip-approval] [--dry-run] [--workspace <workspace>] [--unset <unset>] [--name <name>]
 ```
 
 | Argument | Type | What it is |
@@ -3630,6 +3655,7 @@ crombolo content update <page> [--set <set>] [--set-file <set-file>] [--culture 
 | `--publish` | boolean | Publish it too, as `content publish` would. |
 | `--skip-approval` | boolean | With --publish: publish without the approval its workflow asks for; audited. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
+| `--workspace` | string | In this workspace, by its name or key; shared for what the site holds. |
 | `--unset` | string[] | Take a value away. |
 | `--name` | string | The page's name. |
 
@@ -3639,6 +3665,7 @@ crombolo content update <page> [--set <set>] [--set-file <set-file>] [--culture 
 - `path` (string)
 - `changed` (boolean)
 - `published` (boolean)
+- `workspace` (string)
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`.
 
@@ -8651,7 +8678,7 @@ crombolo commerce match --by <by> --property <property> --into <into> [--type <t
 | `--into` | string | The product picker to set. Required. |
 | `--type` | string | Only pages of this type. |
 | `--replace` | boolean | Set a picker already holding other products too. |
-| `--workspace` | string | Write into this workspace, by its name. |
+| `--workspace` | string | In this workspace, by its name or key; shared for what the site holds. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
 
 **Output** (bounded, with `-o json`):

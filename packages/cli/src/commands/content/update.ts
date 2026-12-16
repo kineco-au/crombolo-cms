@@ -1,6 +1,7 @@
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { CliError } from '../../errors.ts'
+import { refuseLibraryInWorkspace, workspaceField } from '../../support/in-workspace.ts'
 import { needSection, refersToLibrary } from '../../support/library.ts'
 import { updateElement } from '../../support/library-content.ts'
 import {
@@ -18,12 +19,14 @@ export default class ContentUpdate extends BaseCommand {
   static override description = [
     'Saved as a draft, as the back office’s Save is: what is published stays until the page is published again, which --publish does.',
     'Values are given in the shorthand content files use. A value its property cannot take is refused with the reason, and nothing is saved.',
+    '--workspace changes it in an open workspace, and the site stays as it is until that is merged.',
     'A Library element is named `library:/<folder>/<name>`, or by its key; a Library folder takes --name alone.',
   ].join('\n\n')
   static override examples = [
     '<%= config.bin %> content update "/Home/Visit us" --set title="Find us" --publish',
     '<%= config.bin %> content update /Home --set-file body=home.md --unset intro',
     '<%= config.bin %> content update /Home --culture fr-FR --name Accueil --set title=Bienvenue',
+    '<%= config.bin %> content update /Home --set title="Spring sale" --workspace "Spring" --publish',
     '<%= config.bin %> content update library:/Menus/Footer --set alias=footer --publish',
   ]
   static override args = {
@@ -47,6 +50,7 @@ export default class ContentUpdate extends BaseCommand {
       { name: 'path', type: 'string' },
       { name: 'changed', type: 'boolean' },
       { name: 'published', type: 'boolean' },
+      workspaceField,
     ],
     errors: ['not_found', 'usage', 'refused'],
   } as const
@@ -56,9 +60,13 @@ export default class ContentUpdate extends BaseCommand {
     const sets = setsOf(flags.set, flags['set-file'])
     if (sets.length === 0 && !flags.unset?.length && flags.name === undefined && !flags.publish)
       throw new CliError('usage', 'Say what to change: --set, --unset, --name or --publish.')
-    if (await refersToLibrary(args.page)) return updateElement(this, args.page, flags)
+    if (await refersToLibrary(args.page)) {
+      refuseLibraryInWorkspace(flags.workspace)
+      return updateElement(this, args.page, flags)
+    }
     needSection(false)
     return withPages(async (site) => {
+      const workspace = site.workspace?.name ?? null
       const page = await findPage(site, args.page)
       const { doc, type } = page
       const values = await withValuesSet(
@@ -91,7 +99,7 @@ export default class ContentUpdate extends BaseCommand {
       if (flags.name !== undefined) this.say(`    named "${flags.name}"`)
       if (flags['dry-run']) {
         this.say('\nNothing was changed (--dry-run).')
-        return { key: doc.key, path: page.path, changed: false, published: false }
+        return { key: doc.key, path: page.path, changed: false, published: false, workspace }
       }
       await savePage(
         this,
@@ -106,7 +114,13 @@ export default class ContentUpdate extends BaseCommand {
         },
         flags,
       )
-      return { key: doc.key, path: page.path, changed: true, published: flags.publish === true }
-    })
+      return {
+        key: doc.key,
+        path: page.path,
+        changed: true,
+        published: flags.publish === true,
+        workspace,
+      }
+    }, flags)
   }
 }

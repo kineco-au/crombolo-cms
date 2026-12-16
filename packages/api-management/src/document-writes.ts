@@ -129,6 +129,7 @@ export const WORKSPACE_OPERATIONS: ReadonlySet<string> = new Set([
   'PutDocumentByIdUnpublish',
   'PutDocumentByIdMoveToRecycleBin',
   'DeleteDocumentById',
+  'PostDocumentByIdCopy',
   'PutDocumentByIdMove',
   'PutDocumentSort',
   'PutDocumentByIdSortChildren',
@@ -350,7 +351,6 @@ export const WORKSPACE_REFUSALS: ReadonlyMap<string, string> = new Map([
     'PutDocumentByIdPublishWithDescendants',
     'Publish each page in a workspace; a whole branch is published in Shared.',
   ],
-  ['PostDocumentByIdCopy', 'Copying a page is done in Shared only, for now.'],
   [
     'PostDocumentVersionByIdRollback',
     'An earlier version can be brought back in Shared only, for now.',

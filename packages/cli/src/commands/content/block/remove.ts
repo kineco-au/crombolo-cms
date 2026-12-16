@@ -30,6 +30,6 @@ export default class ContentBlockRemove extends BaseCommand {
       const list = await blockListOf(site, args.page, args.property, flags.culture ?? null)
       takeOut(list, indexOfBlock(list, args.block))
       return saveBlockList(this, site, list, flags, `block "${args.block}" taken off`)
-    })
+    }, flags)
   }
 }

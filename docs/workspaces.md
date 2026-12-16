@@ -43,7 +43,9 @@ which.
   (`GET …/document/{id}/public-access` with the header) and served on its address, while
   Shared's stays as it is until the merge. A page whose rule the workspace never touched
   shows Shared's.
-- **Not yet:** copying a page, bringing back an earlier
+- **Copying a page** (story `627`), with the pages below it when asked: the copy is a draft made in the
+  workspace, as the workspace has the page, without any page it deletes.
+- **Not yet:** bringing back an earlier
   version, the recycle bin, publishing a whole branch, hostnames and
   notifications. Each is refused in a workspace with a reason, and done in Shared.
 - **Never:** users, groups, members and settings. They are the site's.
@@ -724,8 +726,16 @@ merged is checked together by `changes check --since <change>` (story `406`,
   accepted, beside the CLI's usual ones.
 - **A profile names a site;** `--env` names the environment, required where it has more than
   one. A profile that still names an environment is refused, saying to add it again.
-- **Locally, with workspaces on,** a page changed outside a named workspace goes into the
-  person's own (`Changes by …`), named when it is pushed or merged.
+- **`crombolo content` works in a named workspace** with `--workspace <name>` (story `627`):
+  `show`, `new`, `update`, `publish`, `unpublish`, `unschedule`, `move`, `copy`, `sort`,
+  `delete` and `block`. A page the workspace made is found by its path there, with its types as the workspace
+  has them; a page renamed or moved there keeps its Shared path until the merge. Whoever is signed
+  in has to be in the workspace, and nobody signed in may use any. Only an open one is found, and
+  one staged from another site is read only. Library items, `--for-approval`, `show --references`
+  and another site by `--profile` are refused with it. `commerce match --workspace` finds its workspace by the same rules.
+- **Locally, where the site requires a workspace,** each of those commands works in the person's
+  own (`Changes by …`) when none is named, publishing, moving, sorting and deleting included (story
+  `627`). It is named when it is pushed or merged.
 - **`push` never merges:** it stages the workspace's change on the other site, where it is
   looked at and merged. `pull` brings the changes merged there that this site lacks, in
   order, or with a name one of its workspaces, to work on here.

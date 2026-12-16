@@ -31,15 +31,26 @@ export interface SiteOperations {
   events: EventSink
 }
 
+/** A person's own workspace, opened for them when they have none. */
+export async function ownWorkspace(
+  db: Db,
+  owner: { key: string; name: string },
+): Promise<Workspace> {
+  const workspaces = new WorkspaceRepository(db)
+  return (
+    (await workspaces.ownOf(owner.key)) ??
+    (await workspaces.open({
+      name: `Changes by ${owner.name}`,
+      ownerKey: owner.key,
+      personal: true,
+    }))
+  )
+}
+
 export async function siteDocumentOperations(
   db: Db,
   config: CromboloConfig,
   options: {
-    /**
-     * Story 386: where workspaces are on, a command's change goes into this person's
-     * own workspace, opened for them and named when it is pushed or merged.
-     */
-    ownWorkspaceOf?: { key: string; name: string }
     /** Story 575: the change goes into this workspace, whoever's it is. */
     workspace?: Workspace
   } = {},
@@ -77,18 +88,6 @@ export async function siteDocumentOperations(
   })
   if (options.workspace && config.workspaces)
     return { operations: nodeOperations.documentsIn(options.workspace), events }
-  const owner = options.ownWorkspaceOf
-  if (owner && config.workspaces) {
-    const workspaces = new WorkspaceRepository(db)
-    const own =
-      (await workspaces.ownOf(owner.key)) ??
-      (await workspaces.open({
-        name: `Changes by ${owner.name}`,
-        ownerKey: owner.key,
-        personal: true,
-      }))
-    return { operations: nodeOperations.documentsIn(own), events }
-  }
   return { operations: nodeOperations.documents, events }
 }
 

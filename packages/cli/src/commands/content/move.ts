@@ -1,6 +1,11 @@
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { dryRun } from '../../support/flags.ts'
+import {
+  refuseLibraryInWorkspace,
+  workspaceField,
+  workspaceFlag,
+} from '../../support/in-workspace.ts'
 import { needSection, oneKind, refersToLibrary } from '../../support/library.ts'
 import { moveLibrary } from '../../support/library-content.ts'
 import {
@@ -35,13 +40,14 @@ export default class ContentMove extends BaseCommand {
       helpValue: '<path|uuid|/>',
     }),
     'dry-run': dryRun,
+    workspace: workspaceFlag,
   }
   static override access = 'site' as const
   static override section = ['content', 'library'] as const
   static override spec = {
     effects: 'idempotent',
     cardinality: 'bounded',
-    outputFields: [...selectionFields, placeField],
+    outputFields: [...selectionFields, placeField, workspaceField],
     errors: ['not_found', 'refused'],
   } as const
 
@@ -51,8 +57,11 @@ export default class ContentMove extends BaseCommand {
     const kinds = await Promise.all(
       refs.map(async (ref) => ({ ref, library: await refersToLibrary(ref) })),
     )
-    if (oneKind(kinds)) return moveLibrary(this, refs, flags.to, flags['dry-run'])
+    if (oneKind(kinds)) {
+      refuseLibraryInWorkspace(flags.workspace)
+      return moveLibrary(this, refs, flags.to, flags['dry-run'])
+    }
     needSection(false)
-    return moveItems(this, 'content', refs, flags.to, flags['dry-run'])
+    return moveItems(this, 'content', refs, flags.to, flags['dry-run'], flags.workspace)
   }
 }

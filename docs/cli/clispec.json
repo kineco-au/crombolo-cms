@@ -1380,7 +1380,7 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "write into this workspace, by its name"
+          "description": "in this workspace, by its name or key; shared for what the site holds"
         },
         {
           "name": "--dry-run",
@@ -1992,6 +1992,12 @@
         {
           "name": "changed",
           "type": "boolean"
+        },
+        {
+          "name": "workspace",
+          "type": "string",
+          "nullable": true,
+          "description": "the workspace it is in; null for what the site holds"
         }
       ],
       "args": [
@@ -2067,6 +2073,11 @@
           "name": "--dry-run",
           "type": "boolean",
           "description": "say what would change, and change nothing"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key; shared for what the site holds"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -2088,6 +2099,12 @@
         {
           "name": "changed",
           "type": "boolean"
+        },
+        {
+          "name": "workspace",
+          "type": "string",
+          "nullable": true,
+          "description": "the workspace it is in; null for what the site holds"
         }
       ],
       "args": [
@@ -2148,6 +2165,11 @@
           "name": "--dry-run",
           "type": "boolean",
           "description": "say what would change, and change nothing"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key; shared for what the site holds"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -2169,6 +2191,12 @@
         {
           "name": "changed",
           "type": "boolean"
+        },
+        {
+          "name": "workspace",
+          "type": "string",
+          "nullable": true,
+          "description": "the workspace it is in; null for what the site holds"
         }
       ],
       "args": [
@@ -2209,6 +2237,11 @@
           "name": "--dry-run",
           "type": "boolean",
           "description": "say what would change, and change nothing"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key; shared for what the site holds"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -2230,6 +2263,12 @@
         {
           "name": "changed",
           "type": "boolean"
+        },
+        {
+          "name": "workspace",
+          "type": "string",
+          "nullable": true,
+          "description": "the workspace it is in; null for what the site holds"
         }
       ],
       "args": [
@@ -2290,6 +2329,11 @@
           "name": "--dry-run",
           "type": "boolean",
           "description": "say what would change, and change nothing"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key; shared for what the site holds"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -3358,6 +3402,12 @@
         {
           "name": "changed",
           "type": "boolean"
+        },
+        {
+          "name": "workspace",
+          "type": "string",
+          "nullable": true,
+          "description": "the workspace it is in; null for what the site holds"
         }
       ],
       "args": [
@@ -3382,6 +3432,11 @@
           "name": "--dry-run",
           "type": "boolean",
           "description": "say what it would do, and change nothing"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key; shared for what the site holds"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -3416,6 +3471,12 @@
         {
           "name": "changed",
           "type": "boolean"
+        },
+        {
+          "name": "workspace",
+          "type": "string",
+          "nullable": true,
+          "description": "the workspace it is in; null for what the site holds"
         }
       ],
       "args": [
@@ -3429,6 +3490,11 @@
           "name": "--dry-run",
           "type": "boolean",
           "description": "say what it would do, and change nothing"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key; shared for what the site holds"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -4386,6 +4452,12 @@
               "type": "string"
             }
           ]
+        },
+        {
+          "name": "workspace",
+          "type": "string",
+          "nullable": true,
+          "description": "the workspace it is in; null for what the site holds"
         }
       ],
       "args": [
@@ -4405,6 +4477,11 @@
           "name": "--dry-run",
           "type": "boolean",
           "description": "say what it would do, and change nothing"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key; shared for what the site holds"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -4434,6 +4511,12 @@
         {
           "name": "published",
           "type": "boolean"
+        },
+        {
+          "name": "workspace",
+          "type": "string",
+          "nullable": true,
+          "description": "the workspace it is in; null for what the site holds"
         }
       ],
       "args": [
@@ -4482,6 +4565,11 @@
           "name": "--dry-run",
           "type": "boolean",
           "description": "say what would change, and change nothing"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key; shared for what the site holds"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -4528,6 +4616,12 @@
           "name": "request",
           "type": "object",
           "nullable": true
+        },
+        {
+          "name": "workspace",
+          "type": "string",
+          "nullable": true,
+          "description": "the workspace it is in; null for what the site holds"
         }
       ],
       "args": [
@@ -4571,6 +4665,11 @@
           "name": "--comment",
           "type": "string",
           "description": "what its approvers read, with --for-approval"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key; shared for what the site holds"
         },
         {
           "name": "--profile",
@@ -4761,6 +4860,11 @@
           "description": "with --references: how many to show"
         },
         {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key; shared for what the site holds"
+        },
+        {
           "name": "--profile",
           "type": "string",
           "description": "act on the site this profile names, rather than this one"
@@ -4814,6 +4918,12 @@
         {
           "name": "changed",
           "type": "boolean"
+        },
+        {
+          "name": "workspace",
+          "type": "string",
+          "nullable": true,
+          "description": "the workspace it is in; null for what the site holds"
         }
       ],
       "args": [
@@ -4833,6 +4943,11 @@
           "name": "--dry-run",
           "type": "boolean",
           "description": "say what it would do, and change nothing"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key; shared for what the site holds"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -4879,6 +4994,12 @@
           "name": "request",
           "type": "object",
           "nullable": true
+        },
+        {
+          "name": "workspace",
+          "type": "string",
+          "nullable": true,
+          "description": "the workspace it is in; null for what the site holds"
         }
       ],
       "args": [
@@ -4922,6 +5043,11 @@
           "name": "--comment",
           "type": "string",
           "description": "what its approvers read, with --for-approval"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key; shared for what the site holds"
         },
         {
           "name": "--profile",
@@ -4987,6 +5113,12 @@
         {
           "name": "changed",
           "type": "boolean"
+        },
+        {
+          "name": "workspace",
+          "type": "string",
+          "nullable": true,
+          "description": "the workspace it is in; null for what the site holds"
         }
       ],
       "args": [
@@ -5023,6 +5155,11 @@
           "description": "say what would be cleared, and change nothing"
         },
         {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key; shared for what the site holds"
+        },
+        {
           "name": "--profile",
           "type": "string",
           "description": "act on the site this profile names, rather than this one"
@@ -5056,6 +5193,12 @@
         {
           "name": "published",
           "type": "boolean"
+        },
+        {
+          "name": "workspace",
+          "type": "string",
+          "nullable": true,
+          "description": "the workspace it is in; null for what the site holds"
         }
       ],
       "args": [
@@ -5094,6 +5237,11 @@
           "name": "--dry-run",
           "type": "boolean",
           "description": "say what would change, and change nothing"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key; shared for what the site holds"
         },
         {
           "name": "--unset",

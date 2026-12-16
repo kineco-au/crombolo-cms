@@ -25,14 +25,18 @@ export interface FoundBlueprint {
 }
 
 /** The site's database, its page operations and the blueprint port, for one command. */
-export function withBlueprints<T>(work: (blueprints: BlueprintSite) => Promise<T>): Promise<T> {
+export function withBlueprints<T>(
+  work: (blueprints: BlueprintSite) => Promise<T>,
+  options: { workspace?: string } = {},
+): Promise<T> {
   return withPages(async (site) => {
     const state = await currentSchemaState(site.db)
     const port = createBlueprintPort(site.db, {
       nodeState: { version: state.version, revision: state.revision },
+      workspace: site.workspace?.id,
     })
     return work({ site, port })
-  })
+  }, options)
 }
 
 const ALL = { skip: 0, take: 100_000 }

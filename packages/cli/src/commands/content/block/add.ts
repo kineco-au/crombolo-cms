@@ -112,6 +112,6 @@ export default class ContentBlockAdd extends BaseCommand {
       )
       this.say(`  key      ${key}`)
       return { ...result, block: { key, alias: alias ?? null } }
-    })
+    }, flags)
   }
 }

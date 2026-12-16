@@ -386,7 +386,13 @@ describe(`workspaces over HTTP (${dialectUnderTest})`, () => {
       { target: null, relateToOriginal: false, includeDescendants: false },
       inside(sale.key),
     )
-    expect(copy.status).toBe(409)
+    // A copy is a page of the workspace's own, and Shared has none (story 627).
+    expect(copy.status).toBe(201)
+    const copied = copy.headers.get('umb-generated-resource') as string
+    expect((await h.call(`${V1}/document/${copied}`, { headers: inside(sale.key) })).status).toBe(
+      200,
+    )
+    expect((await h.call(`${V1}/document/${copied}`)).status).toBe(404)
     // A save without the header is Shared's, as ever.
     expect((await save(h, home, 'Hello')).status).toBe(200)
   })

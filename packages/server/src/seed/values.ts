@@ -23,8 +23,10 @@ import {
   ContentTypeRepository,
   DataTypeRepository,
   type Db,
+  isOfType,
   looksLikeKey,
   resolveNodeRef,
+  type WorkspaceScope,
 } from '@crombolo/data'
 import { blockKey, pickKey } from './keys.ts'
 
@@ -48,14 +50,14 @@ export interface PropertyEditor {
 
 type TypeKind = 'document' | 'media' | 'member'
 
-/** The site's types and their properties' editors, looked up once each. */
-export function schemaLookup(db: Db) {
+/** The site's types and their properties' editors, as a workspace has them, looked up once each. */
+export function schemaLookup(db: Db, workspace?: WorkspaceScope) {
   const repos = {
-    document: new ContentTypeRepository(db),
-    media: new ContentTypeRepository(db, { kind: 'media' }),
-    member: new ContentTypeRepository(db, { kind: 'member' }),
+    document: new ContentTypeRepository(db, { workspace }),
+    media: new ContentTypeRepository(db, { kind: 'media', workspace }),
+    member: new ContentTypeRepository(db, { kind: 'member', workspace }),
   }
-  const dataTypes = new DataTypeRepository(db)
+  const dataTypes = new DataTypeRepository(db, { workspace })
   const types = new Map<string, ContentTypeAggregate | undefined>()
   const editors = new Map<string, Map<string, PropertyEditor>>()
   return {
@@ -114,11 +116,11 @@ const OBJECT_TYPES = {
   media: ObjectTypes.Media,
 } as const
 
-/** What a value's paths name, in this site's database. */
-export function siteValueRefs(db: Db): ValueRefs {
+/** What a value's paths name, in this site's database, a workspace's own among them. */
+export function siteValueRefs(db: Db, workspace?: number): ValueRefs {
   const keyOf = async (ref: string, kind: keyof typeof OBJECT_TYPES) => {
-    const resolved = await resolveNodeRef(db, [OBJECT_TYPES[kind]], ref)
-    return resolved.ok && resolved.node.objectType === OBJECT_TYPES[kind]
+    const resolved = await resolveNodeRef(db, [OBJECT_TYPES[kind]], ref, workspace)
+    return resolved.ok && isOfType(resolved.node, OBJECT_TYPES[kind], workspace)
       ? resolved.node.key
       : undefined
   }

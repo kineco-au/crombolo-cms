@@ -268,9 +268,24 @@ describe(`a workspace (${dialectUnderTest})`, () => {
       ['Contact', 'trash'],
     ])
     await expect(sale.docs.rollback('1')).rejects.toBeInstanceOf(WorkspaceRefusedError)
-    await expect(sale.docs.copy(home, null, { includeDescendants: false })).rejects.toBeInstanceOf(
-      WorkspaceRefusedError,
-    )
+  })
+
+  test('a copy made there is its own, with what it changed and without what it deletes (story 627)', async () => {
+    const { shared, input, page, workspace } = await site()
+    const home = await page('Home', { title: 'Welcome' })
+    const about = await page('About', { title: 'About' }, home)
+    const contact = await page('Contact', { title: 'Contact' }, home)
+    const sale = await workspace()
+    await sale.docs.update(input(about, 'About', { title: 'About the sale' }, home))
+    await sale.docs.moveToRecycleBin(contact)
+    const copy = (await sale.docs.copy(home, home, { includeDescendants: true })) as string
+    const below = (await sale.docs.children(copy, 0, 10)).items
+    expect(below.map((n) => n.text)).toEqual(['About'])
+    const copied = await sale.docs.byKey(below[0]?.key as string)
+    expect(copied?.values.find((v) => v.alias === 'title')?.value).toBe('About the sale')
+    expect(copied?.published).toBe(false)
+    expect(await shared.byKey(copy)).toBeUndefined()
+    expect((await shared.children(home, 0, 10)).items.map((n) => n.key)).toEqual([about, contact])
   })
 
   test('clean-up keeps what a workspace reads; discarding it leaves no row behind', async () => {

@@ -345,6 +345,27 @@ export const pageBlocks = dataType({
     )
   }, 30_000)
 
+  test('blocks added, changed, moved and taken off in a workspace, the site keeping its own (story 627)', () => {
+    ok('workspace', 'open', 'Rolls')
+    const block = (...args: string[]) =>
+      JSON.parse(
+        ok('content', 'block', ...args, '--workspace', 'Rolls', '-o', 'json').out,
+      ) as Record<string, unknown>
+    const added = block('add', '/Home', 'blocks', '--type', 'highlight', '--alias', 'roll')
+    expect(added.workspace).toBe('Rolls')
+    block('update', '/Home', 'blocks', 'roll', '--set', 'heading=Rolls')
+    block('move', '/Home', 'blocks', 'roll', '--first')
+    block('remove', '/Home', 'blocks', 'sourdough')
+    const there = JSON.parse(
+      ok('content', 'show', '/Home', '--workspace', 'Rolls', '-o', 'json').out,
+    ) as Shown
+    expect(there.values.find((v) => v.property === 'blocks')?.value).toEqual([
+      expect.objectContaining({ alias: 'roll', values: { heading: 'Rolls' } }),
+    ])
+    expect(blocksOf('/Home').map((b) => b.alias)).toEqual(['sourdough'])
+    ok('workspace', 'discard', 'Rolls', '--yes')
+  }, 60_000)
+
   test('exported as a content file, aliases and all, and read back the same', () => {
     ok('content', 'export', '--root', '/Home')
     const file = readFileSync(join(site, 'content/pages/home.ts'), 'utf8')
@@ -396,6 +417,7 @@ export const pageBlocks = dataType({
       JSON.parse(ok('content', 'unschedule', ...args, '-o', 'json').out) as {
         pages: Array<{ name: string; cleared: Schedule }>
         changed: boolean
+        workspace: string | null
       }
     ok('content', 'new', '/Home/Offers', '--type', 'contentPage')
     expect(scheduleOf('/Home/Offers')).toEqual([])
@@ -417,13 +439,18 @@ export const pageBlocks = dataType({
         } as never,
       ],
       changed: false,
+      workspace: null,
     })
     expect(scheduleOf('/Home/Offers')).toHaveLength(1)
     expect(unschedule('/Home/Offers', '--only', 'publish').changed).toBe(true)
     expect(scheduleOf('/Home/Offers')).toEqual([
       { culture: null, publishAt: null, unpublishAt: UNTIL },
     ])
-    expect(unschedule('/Home/Offers', '--only', 'publish')).toEqual({ pages: [], changed: false })
+    expect(unschedule('/Home/Offers', '--only', 'publish')).toEqual({
+      pages: [],
+      changed: false,
+      workspace: null,
+    })
     expect(ok('content', 'unschedule', '/Home/Offers', '--only', 'publish').out).toContain(
       'Nothing was scheduled.',
     )
