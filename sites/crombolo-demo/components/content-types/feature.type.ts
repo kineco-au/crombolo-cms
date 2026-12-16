@@ -6,9 +6,9 @@ import {
   textarea,
   textstring,
 } from '@crombolo/crombolo/schema'
-import { featureCategory } from '../data-types/featureCategory.type.ts'
 import { featureRole } from '../data-types/featureRole.type.ts'
 import { featureStage } from '../data-types/featureStage.type.ts'
+import { linksPicker } from '../data-types/linksPicker.type.ts'
 
 export const feature = pageType({
   name: 'Feature',
@@ -35,7 +35,6 @@ export const feature = pageType({
           mandatory: true,
           variesByCulture: true,
         },
-        category: { type: featureCategory, name: 'Category', mandatory: true },
         role: {
           type: featureRole,
           name: 'Role',
@@ -51,6 +50,12 @@ export const feature = pageType({
         },
         image: { type: imageMediaPicker, name: 'Image' },
         body: { type: richtext, name: 'Body', variesByCulture: true },
+        related: {
+          type: linksPicker,
+          name: 'Read more',
+          description: 'Pages that go further, listed below the body',
+          variesByCulture: true,
+        },
       },
     },
   ],

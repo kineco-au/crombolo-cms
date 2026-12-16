@@ -330,7 +330,7 @@ describe('a site built into a bundle', () => {
     const built = await buildBundleFromDirectory(site?.dir as string, { media: false })
     expect(built.problems).toEqual([])
     const paths = built.files?.map((file) => file.path) ?? []
-    expect(paths).toContain('components/shared/categories.ts')
+    expect(paths).toContain('components/shared/paths.ts')
     expect(paths).toContain('components/shared/dates.ts')
   }, 60_000)
 })

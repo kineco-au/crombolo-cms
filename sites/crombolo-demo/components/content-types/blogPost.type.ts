@@ -8,6 +8,7 @@ import {
   textarea,
   textstring,
 } from '@crombolo/crombolo/schema'
+import { linksPicker } from '../data-types/linksPicker.type.ts'
 import { personPicker } from '../data-types/personPicker.type.ts'
 
 export const blogPost = pageType({
@@ -45,6 +46,12 @@ export const blogPost = pageType({
         author: { type: personPicker, name: 'Author' },
         image: { type: imageMediaPicker, name: 'Image' },
         tags: { type: tags, name: 'Tags', variesByCulture: true },
+        related: {
+          type: linksPicker,
+          name: 'Read more',
+          description: 'What the post is about, linked below it',
+          variesByCulture: true,
+        },
       },
     },
   ],

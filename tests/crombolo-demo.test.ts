@@ -77,28 +77,42 @@ const page = async (path: string) => {
   return { status: response.status, html: await response.text() }
 }
 
+const mainOf = (html: string) => html.slice(html.indexOf('<main'), html.indexOf('</main>'))
+const headerOf = (html: string) =>
+  html.slice(html.indexOf('<header class="relative'), html.indexOf('<main'))
+const linksIn = (html: string) =>
+  [...html.matchAll(/<a [^>]*href="([^"]*)"/g)].map((m) => m[1] as string)
+const rel = (html: string, which: string) =>
+  html.match(new RegExp(`rel="${which}" href="([^"]*)"`))?.[1]
+
 describe('the Crombolo demo, in English', () => {
-  test('its home page is blocks: a hero, feature rows, a quote and a call to action', async () => {
+  test('its home page is blocks: a hero, a panel for each role, three points and a call to action', async () => {
     const { status, html } = await page('/')
     expect(status).toBe(200)
     expect(html).toContain('<html lang="en-US"')
     for (const part of [
       'Crombolo: the open source CMS for the agentic era',
       'Editors keep the tools they know</h2>',
-      'At last... this is the CMS I always wanted.</blockquote>',
+      'Yours to run</h2>',
       'Start a site in a minute</h2>',
     ])
       expect(html).toContain(part)
     expect(html).toContain('href="/for-editors"')
     expect(html).toContain('href="/for-developers"')
+    expect(linksIn(mainOf(html))).toContain('/getting-started')
+    for (const path of ['/', '/es']) {
+      const home = (await page(path)).html
+      expect(home).toContain('Apache 2.0')
+      expect(home).not.toMatch(/\bMIT\b/)
+    }
   })
 
   test('its page for editors is blocks too, about the back office, with no dialog in its pictures', async () => {
     const { status, html } = await page('/for-editors')
     expect(status).toBe(200)
-    expect(html).toContain('A back office that feels familiar')
-    expect(html).toContain('Edit content and preview your changes')
-    expect(html).toContain('Make changes safely in your own personal workspace')
+    expect(html).toContain('>Work together</h2>')
+    expect(linksIn(mainOf(html))).toContain('/features/comments')
+    expect(linksIn(mainOf(html))).toContain('/contact')
     for (const dialog of [
       'workspace-share',
       'workspace-merge',
@@ -116,8 +130,10 @@ describe('the Crombolo demo, in English', () => {
     const logo = html.match(/<img class="([^"]*)" src="[^"]*crombolo-logo/)?.[1]
     expect(logo).toContain('row-start-2')
     expect(logo).not.toContain('opacity')
-    expect(html).toContain('Everything the back office does, from the command line</h2>')
-    expect(html).toContain('<code>crombolo site deploy --profile production</code>')
+    const links = linksIn(mainOf(html))
+    for (const link of ['/getting-started', '/documentation', '/features/webhooks'])
+      expect(links).toContain(link)
+    expect(links).not.toContain('/contact')
   })
 
   test('its blocks have aliases, so a view can pick one out', async () => {
@@ -132,26 +148,31 @@ describe('the Crombolo demo, in English', () => {
     for (const row of rows)
       for (const alias of ['hero', 'call-to-action'])
         expect(row.text_value).toContain(`"alias":"${alias}"`)
-    expect(rows.filter((row) => row.text_value?.includes('"alias":"quote"')).length).toBe(6)
-    expect(rows.filter((row) => row.text_value?.includes('"alias":"workspace"')).length).toBe(2)
-    expect(rows.filter((row) => row.text_value?.includes('"alias":"deploy"')).length).toBe(2)
+    const having = (alias: string) =>
+      rows.filter((row) => row.text_value?.includes(`"alias":"${alias}"`)).length
+    for (const alias of ['roles', 'points', 'reach', 'run']) expect(having(alias), alias).toBe(2)
   })
 
-  test('its header comes from the menu, and leaves out what the menu does', async () => {
-    const { html } = await page('/')
+  test('its header has a menu for each role, then the main menu, and leaves out what the menu does', async () => {
+    const header = headerOf((await page('/')).html)
+    for (const role of ['For editors', 'For developers'])
+      expect(header.split(`${role}</summary>`)).toHaveLength(3)
+    for (const link of ['Features', 'Blog', 'Documentation', 'Get started'])
+      expect(header).toContain(`>${link}</a>`)
+    const links = linksIn(header)
     for (const link of [
-      'Features',
-      'For editors',
-      'For developers',
-      'Shopify',
-      'Blog',
-      'Getting started',
-      'Documentation',
-      'Contact',
+      '/for-editors',
+      '/for-developers',
+      '/getting-started/use-a-template',
+      '/documentation/command-line',
+      'https://github.com/kineco-au/crombolo-cms',
     ])
-      expect(html).toContain(`>${link}</a>`)
-    expect(html).not.toContain('>Site Settings<')
-    expect(html).not.toContain('>People</a>')
+      expect(links).toContain(link)
+    expect(header).not.toContain('>Contact</a>')
+    expect(header).not.toContain('>Shopify</a>')
+    expect(header).not.toContain('<script')
+    expect(header).not.toContain('>Site Settings<')
+    expect(header).not.toContain('>People</a>')
   })
 
   test('its Shopify page, with a screenshot of each step, is linked from the feature', async () => {
@@ -170,6 +191,7 @@ describe('the Crombolo demo, in English', () => {
   test('its footer comes from the site settings', async () => {
     const { html } = await page('/documentation')
     expect(html).toContain('Come say Hi')
+    expect(linksIn(html.slice(html.indexOf('</main>')))).toContain('/contact')
     expect(html).toContain('href="https://github.com/kineco-au/crombolo-cms" aria-label="GitHub"')
     // No address yet, so no link.
     for (const label of ['Instagram', 'X'])
@@ -222,31 +244,44 @@ describe('the Crombolo demo, in English', () => {
     }
   })
 
-  test('its getting started pages lead from each to the next and back, and no other page does', async () => {
-    const guide = [
-      '/getting-started',
-      '/getting-started/a-fresh-site',
-      '/getting-started/use-a-template',
-      '/getting-started/start-from-source',
-      '/getting-started/building-your-changes',
-      '/getting-started/deploying-your-changes',
+  test('its getting started pages lead to one way in, then on, and no other page does', async () => {
+    const start = '/getting-started'
+    const [template, fresh, source, building, deploying] = [
+      'use-a-template',
+      'a-fresh-site',
+      'start-from-source',
+      'building-your-changes',
+      'deploying-your-changes',
+    ].map((name) => `${start}/${name}`) as [string, string, string, string, string]
+    const guide: Array<[string, string | undefined, string | undefined]> = [
+      [start, undefined, undefined],
+      [template, start, building],
+      [fresh, start, building],
+      [source, start, building],
+      [building, start, deploying],
+      [deploying, building, undefined],
     ]
-    const link = (html: string, rel: string) =>
-      html.match(new RegExp(`rel="${rel}" href="([^"]*)"`))?.[1]
-    for (const [n, path] of guide.entries()) {
+    for (const [path, previous, next] of guide) {
       const { html } = await page(path)
-      expect(link(html, 'prev'), path).toBe(guide[n - 1])
-      expect(link(html, 'next'), path).toBe(guide[n + 1])
+      expect(rel(html, 'prev'), path).toBe(previous)
+      expect(rel(html, 'next'), path).toBe(next)
       const menu = html.match(/<nav aria-label="Steps">.*?<\/nav>/s)?.[0] ?? ''
-      expect([...menu.matchAll(/href="([^"]*)"/g)].map((m) => m[1])).toEqual(guide)
+      expect(linksIn(menu)).toEqual(guide.map(([step]) => step))
       expect(menu.match(/href="([^"]*)" aria-current="page"/)?.[1]).toBe(path)
       expect(menu.match(/aria-current/g)).toHaveLength(1)
-      expect(html).not.toContain('Where next')
+      expect(menu.split('Choose a way in')).toHaveLength(2)
     }
+    const last = linksIn(mainOf((await page(deploying)).html))
+    for (const path of [
+      '/features/next-js-front-ends',
+      '/features/from-staging-to-live',
+      '/documentation',
+    ])
+      expect(last).toContain(path)
     const other = (await page('/documentation/configuration')).html
     expect(other).not.toContain('aria-label="Steps"')
     expect(other).not.toMatch(/rel="(prev|next)"/)
-    expect((await page('/es/primeros-pasos')).html).toContain('Paso siguiente')
+    expect((await page('/es/primeros-pasos/un-sitio-nuevo')).html).toContain('Paso siguiente')
   })
 
   test('its page about the source links to it, and to every command the repository has', async () => {
@@ -314,8 +349,7 @@ describe('the Crombolo demo, in English', () => {
     expect(html).toContain('<code>demo/harbourstone</code>')
     const spanish = await page('/es/primeros-pasos/usar-una-plantilla')
     expect(spanish.html).toContain('>Plantillas disponibles</summary>')
-    // The language switch is the one `<details>` on a page with no expandable section.
-    expect((await page('/getting-started/a-fresh-site')).html.match(/<details/g)).toHaveLength(1)
+    expect(mainOf((await page('/getting-started/a-fresh-site')).html)).not.toContain('<details')
   })
 
   test('its banner, from the site settings, is on every page in its language', async () => {
@@ -329,6 +363,16 @@ describe('the Crombolo demo, in English', () => {
     const root = await page('/documentation')
     expect(root.html).toContain('href="/documentation/command-line"')
     expect(root.html).toContain('href="/documentation/configuration"')
+    for (const [path, html] of [
+      ['/documentation', root.html],
+      ['/es/documentacion', (await page('/es/documentacion')).html],
+    ] as const)
+      for (const link of linksIn(mainOf(html)).filter((href) => href.startsWith('/'))) {
+        const [target, anchor] = link.split('#') as [string, string?]
+        const there = await page(target)
+        expect(there.status, `${path}: ${link}`).toBe(200)
+        if (anchor) expect(there.html, link).toContain(`id="${anchor}"`)
+      }
     const { status, html } = await page('/documentation/command-line')
     expect(status).toBe(200)
     for (const { slug, commands } of pages) {
@@ -367,22 +411,99 @@ describe('the Crombolo demo, in English', () => {
     }
   })
 
-  test('its features filter by category, with a page for each', async () => {
-    const all = await page('/features')
-    expect(all.html).toContain('Workspaces')
-    expect(all.html).toContain('From staging to live')
-    const structure = await page('/features?category=structure')
-    expect(structure.html).toContain('Forms and workflows')
-    expect(structure.html).not.toContain('href="/features/from-staging-to-live"')
-    expect(structure.html).toContain('href="/features/private-pages"')
-    const delivery = await page('/features?category=delivery')
-    for (const title of ['Next.js front ends', 'Selling with Shopify'])
-      expect(delivery.html).toContain(title)
-    const unknown = await page('/features?category=nonsense')
-    expect(unknown.html).toContain('href="/features/from-staging-to-live"')
+  test('its features filter by role and are grouped by stage, with a page for each', async () => {
+    const editing = '/features/workspaces'
+    const running = '/features/from-staging-to-live'
+    const listed = async (query: string) => mainOf((await page(`/features${query}`)).html)
+    const all = await listed('')
+    for (const part of [editing, running, 'Work together</h3>', 'Run</h3>'])
+      expect(all).toContain(part)
+    const editors = await listed('?role=editors')
+    expect(linksIn(editors)).toContain(editing)
+    expect(linksIn(editors)).not.toContain(running)
+    const developers = await listed('?role=developers')
+    expect(linksIn(developers)).toContain(running)
+    expect(linksIn(developers)).not.toContain(editing)
+    expect(linksIn(await listed('?role=nonsense'))).toEqual(
+      expect.arrayContaining([editing, running]),
+    )
     const one = await page('/features/search')
     expect(one.status).toBe(200)
     expect(one.html).toContain('Site search works over published pages')
+  })
+
+  test('Next leads from the first feature of each path to its end, in both languages', async () => {
+    for (const [first, length, end, start, language] of [
+      ['/features/blocks', 14, '/contact', '/for-editors', 'en'],
+      ['/features/next-js-front-ends', 7, '/documentation', '/for-developers', 'en'],
+      ['/es/funciones/bloques', 14, '/es/contacto', '/es/para-editores', 'es'],
+      [
+        '/es/funciones/sitios-con-next-js',
+        7,
+        '/es/documentacion',
+        '/es/para-desarrolladores',
+        'es',
+      ],
+    ] as const) {
+      const path: string[] = []
+      let before: string = start
+      let at: string | undefined = first
+      while (at && at !== end && path.length < 30) {
+        path.push(at)
+        const { status, html } = await page(at)
+        const main = mainOf(html)
+        expect(status, at).toBe(200)
+        expect(rel(main, 'prev'), at).toBe(before)
+        expect(main.match(/aria-current="page"/g), at).toHaveLength(1)
+        expect(main, at).toContain(`href="${at}" aria-current="page"`)
+        if (language === 'es')
+          for (const link of [...linksIn(main), ...linksIn(html.slice(html.indexOf('</main>')))])
+            expect(link, at).toMatch(/^(\/es(\/|$|#)|https:)/)
+        before = at
+        at = rel(main, 'next')
+      }
+      expect(at).toBe(end)
+      expect(new Set(path).size).toBe(length)
+    }
+  })
+
+  test('no page it leads readers through is a dead end', async () => {
+    const below = async (list: string) =>
+      linksIn(mainOf((await page(list)).html)).filter((href) => href.startsWith(`${list}/`))
+    const lists = {
+      '/features': await below('/features'),
+      '/blog': await below('/blog'),
+      '/getting-started': await below('/getting-started'),
+    }
+    lists['/blog'].push(
+      ...linksIn(mainOf((await page('/blog?page=2')).html)).filter((href) =>
+        href.startsWith('/blog/'),
+      ),
+    )
+    expect(new Set(lists['/blog']).size).toBe(8)
+    for (const [list, paths] of [
+      ...Object.entries(lists),
+      ['', ['/', '/for-editors', '/for-developers']],
+    ] as Array<[string, string[]]>)
+      for (const path of new Set(paths)) {
+        const onward = linksIn(mainOf((await page(path)).html)).filter(
+          (href) => href.startsWith('/') && href !== path && href.split('?')[0] !== list,
+        )
+        expect(onward.length, path).toBeGreaterThan(0)
+      }
+  })
+
+  test('every picture on its pages is described, and none by its file name', async () => {
+    const features = linksIn(mainOf((await page('/features')).html)).filter((href) =>
+      href.startsWith('/features/'),
+    )
+    expect(new Set(features).size).toBe(21)
+    for (const path of ['/', '/for-editors', '/for-developers', '/shopify', ...new Set(features)]) {
+      const main = mainOf((await page(path)).html)
+      const alts = [...main.matchAll(/<img [^>]*alt="([^"]*)"/g)].map((m) => m[1] as string)
+      expect(alts.length, path).toBeGreaterThan(0)
+      for (const alt of alts) expect(alt, path).not.toMatch(/\.(jpg|png|svg)$|^[a-z]+(-[a-z]+)+$/)
+    }
   })
 
   test('its blog pages four at a time, newest first', async () => {
@@ -441,11 +562,12 @@ describe('the Crombolo demo, in Spanish at /es', () => {
     expect(html).toContain('Ven a saludarnos')
   })
 
-  test('its categories, people and dates are translated', async () => {
-    const features = await page('/es/funciones?category=delivery')
-    expect(features.html).toContain('>Entrega</a>')
-    expect(features.html).toContain('Búsqueda')
-    expect(features.html).not.toContain('Bloques')
+  test('its roles, stages, people and dates are translated', async () => {
+    const features = mainOf((await page('/es/funciones?role=developers')).html)
+    expect(features).toContain('>Para desarrolladores</a>')
+    expect(features).toContain('Mantener en marcha</h3>')
+    expect(features).toContain('Búsqueda')
+    expect(features).not.toContain('Bloques')
     const post = await page('/es/blog/ensaya-tus-actualizaciones')
     expect(post.status).toBe(200)
     expect(post.html).toContain('5 de agosto de 2026')

@@ -5,7 +5,6 @@ export default page(feature, {
   name: { 'en-US': 'History', 'es-ES': 'Historial' },
   order: 8,
   values: {
-    category: ['editing'],
     role: ['editors'],
     stage: ['publish'],
     image: '/page-history.jpg',

@@ -5,7 +5,6 @@ export default page(feature, {
   name: { 'en-US': 'Publishing and approvals', 'es-ES': 'Publicación y aprobaciones' },
   order: 7,
   values: {
-    category: ['editing'],
     role: ['editors'],
     stage: ['publish'],
     image: '/workspace-merge.jpg',

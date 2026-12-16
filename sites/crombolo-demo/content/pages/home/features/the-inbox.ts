@@ -5,7 +5,6 @@ export default page(feature, {
   name: { 'en-US': 'The Inbox', 'es-ES': 'La bandeja de entrada' },
   order: 6,
   values: {
-    category: ['editing'],
     role: ['editors'],
     stage: ['together'],
     'en-US': {

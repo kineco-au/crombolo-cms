@@ -2,11 +2,12 @@ import { html, page } from '@crombolo/crombolo/content'
 import { contentPage } from '../../../../components/content-types/contentPage.type.ts'
 
 export default page(contentPage, {
-  name: { 'en-US': 'A Fresh Site', 'es-ES': 'Un sitio nuevo' },
-  order: 0,
+  name: { 'en-US': 'A fresh site', 'es-ES': 'Un sitio nuevo' },
+  order: 1,
   values: {
+    wayIn: true,
     'en-US': {
-      title: 'A Fresh Site',
+      title: 'A fresh site',
       intro: 'From an empty folder to a running site with a home page.',
       body: html`<h2>Make the site</h2><pre><code>mkdir my-site &amp;&amp; cd my-site
 bunx @crombolo/cli@latest init --name "My site" --empty

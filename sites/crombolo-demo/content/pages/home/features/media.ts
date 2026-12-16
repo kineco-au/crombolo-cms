@@ -5,7 +5,6 @@ export default page(feature, {
   name: { 'en-US': 'Media with crops', 'es-ES': 'Medios con recortes' },
   order: 2,
   values: {
-    category: ['editing'],
     role: ['editors'],
     stage: ['write'],
     image: '/media-library.jpg',

@@ -5,7 +5,6 @@ export default page(feature, {
   name: { 'en-US': 'Search engines and sharing', 'es-ES': 'Buscadores y redes sociales' },
   order: 12,
   values: {
-    category: ['delivery'],
     role: ['editors'],
     stage: ['reach'],
     'en-US': {

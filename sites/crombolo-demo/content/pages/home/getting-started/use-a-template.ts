@@ -3,11 +3,12 @@ import { contentPage } from '../../../../components/content-types/contentPage.ty
 import { expandableBlock } from '../../../../components/content-types/expandableBlock.type.ts'
 
 export default page(contentPage, {
-  name: { 'en-US': 'Use A Template', 'es-ES': 'Usar una plantilla' },
-  order: 1,
+  name: { 'en-US': 'Use a template', 'es-ES': 'Usar una plantilla' },
+  order: 0,
   values: {
+    wayIn: true,
     'en-US': {
-      title: 'Use A Template',
+      title: 'Use a template',
       intro: 'Start from a complete site and change it.',
       sections: [
         {

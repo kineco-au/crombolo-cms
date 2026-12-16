@@ -1,6 +1,7 @@
-import type { PageProps, PublishedElement } from '@crombolo/crombolo'
+import type { Link, PageProps, PublishedElement } from '@crombolo/crombolo'
 import { formatDate } from '../shared/dates.ts'
 import { Layout } from '../shared/layout.tsx'
+import { Related } from '../shared/related.tsx'
 import type { blogPost } from './blogPost.type.ts'
 
 export default async function BlogPost(props: PageProps<typeof blogPost>) {
@@ -26,6 +27,10 @@ export default async function BlogPost(props: PageProps<typeof blogPost>) {
           />
         ) : null}
         <div class="prose-site">{model.html('body')}</div>
+        <Related
+          label={dictionary('feature.more')}
+          links={((await model.value('related')) ?? []) as Link[]}
+        />
         {list && tags.length > 0 ? (
           <nav class={`filter-bar mt-10`} aria-label={dictionary('blog.tags')}>
             {tags.map((tag) => (

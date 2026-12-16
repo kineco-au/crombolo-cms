@@ -9,7 +9,7 @@ export default page(contentPage, {
   values: {
     steps: true,
     'en-US': {
-      title: 'Getting Started',
+      title: 'Getting started',
       intro: 'Getting started with Crombolo in 5 minutes',
       sections: [
         {
@@ -31,7 +31,7 @@ export default page(contentPage, {
           type: textBlock,
           alias: 'ways',
           values: {
-            body: html`<h2>Developer system support</h2><ul><li>Mac</li><li>Linux</li><li>Windows on WSL</li></ul><h2>Choose a way in</h2><ul><li><strong><a href="/getting-started/a-fresh-site">A Fresh Site</a>:</strong> an empty site you add your own types and pages to. Start here to learn how a site is put together.</li><li><strong><a href="/getting-started/use-a-template">Use A Template</a>:</strong> types, views, styles and starting content, so there is something on the page at once.</li><li><strong><a href="/getting-started/start-from-source">Start From Source</a>:</strong> run Crombolo itself from its source code, to change it or try what isn't released yet.</li></ul>`,
+            body: html`<h2>Developer system support</h2><ul><li>Mac</li><li>Linux</li><li>Windows on WSL</li></ul><h2>Choose a way in</h2><ul><li><strong><a href="/getting-started/use-a-template">Use a template</a>:</strong> Types, views, styles and starting content, so there is something on the page at once.</li><li><strong><a href="/getting-started/a-fresh-site">A fresh site</a>:</strong> An empty site you add your own types and pages to, to learn how one is put together.</li><li><strong><a href="/getting-started/start-from-source">Start from source</a>:</strong> Run Crombolo itself from its source code, to change it or try what isn't released yet.</li></ul><p>Not the one setting it up? <a href="/contact">Ask for a tour</a></p>`,
           },
         },
         {
@@ -91,7 +91,7 @@ export default page(contentPage, {
           type: textBlock,
           alias: 'ways',
           values: {
-            body: html`<h2>Sistemas compatibles para desarrollar</h2><ul><li>Mac</li><li>Linux</li><li>Windows con WSL</li></ul><h2>Elige un camino</h2><ul><li><strong><a href="/es/primeros-pasos/un-sitio-nuevo">Un sitio nuevo</a>:</strong> un sitio vacío al que añades tus propios tipos y páginas. Empieza aquí para aprender cómo se compone un sitio.</li><li><strong><a href="/es/primeros-pasos/usar-una-plantilla">Usar una plantilla</a>:</strong> tipos, vistas, estilos y contenido inicial, para que haya algo en la página desde el principio.</li><li><strong><a href="/es/primeros-pasos/empezar-desde-el-codigo-fuente">Empezar desde el código fuente</a>:</strong> ejecuta el propio Crombolo desde su código fuente, para cambiarlo o probar lo que aún no se ha publicado.</li></ul>`,
+            body: html`<h2>Sistemas compatibles para desarrollar</h2><ul><li>Mac</li><li>Linux</li><li>Windows con WSL</li></ul><h2>Elige un camino</h2><ul><li><strong><a href="/es/primeros-pasos/usar-una-plantilla">Usar una plantilla</a>:</strong> Tipos, vistas, estilos y contenido inicial, para que haya algo en la página desde el principio.</li><li><strong><a href="/es/primeros-pasos/un-sitio-nuevo">Un sitio nuevo</a>:</strong> Un sitio vacío al que añades tus propios tipos y páginas, para aprender cómo se compone.</li><li><strong><a href="/es/primeros-pasos/empezar-desde-el-codigo-fuente">Empezar desde el código fuente</a>:</strong> Ejecuta el propio Crombolo desde su código fuente, para cambiarlo o probar lo que aún no se ha publicado.</li></ul><p>¿No eres quien lo instala? <a href="/es/contacto">Pide una visita guiada</a></p>`,
           },
         },
         {

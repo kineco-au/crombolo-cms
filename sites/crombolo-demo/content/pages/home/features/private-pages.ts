@@ -5,7 +5,6 @@ export default page(feature, {
   name: { 'en-US': 'Private pages', 'es-ES': 'Páginas privadas' },
   order: 17,
   values: {
-    category: ['structure'],
     role: ['developers'],
     stage: ['build'],
     'en-US': {

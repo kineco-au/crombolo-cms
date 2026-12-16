@@ -5,7 +5,6 @@ export default page(feature, {
   name: { 'en-US': 'Extensions', 'es-ES': 'Extensiones' },
   order: 16,
   values: {
-    category: ['structure'],
     role: ['developers'],
     stage: ['build'],
     'en-US': {

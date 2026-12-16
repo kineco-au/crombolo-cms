@@ -5,7 +5,6 @@ export default page(feature, {
   name: { 'en-US': 'Links that keep working', 'es-ES': 'Enlaces que siguen funcionando' },
   order: 13,
   values: {
-    category: ['delivery'],
     role: ['editors'],
     stage: ['reach'],
     'en-US': {

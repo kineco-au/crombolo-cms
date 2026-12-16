@@ -646,13 +646,22 @@ export function writeDemoDocs(manifest: Manifest, dir = DEMO_PAGES_DIR): string[
     )
     written.push(file)
   }
-  const list = (base: string, items: ReadonlyArray<[string, string, string]>) =>
-    `<ul>${items
-      .map(
-        ([slug, title, text]) =>
-          `<li><strong><a href="${base}${slug}">${title}</a>:</strong> ${text}</li>`,
-      )
+  const section = (
+    heading: string,
+    path: string,
+    text: string,
+    links: ReadonlyArray<readonly [string, string]>,
+  ) =>
+    `<h2><a href="${path}">${heading}</a></h2><p>${text}</p><ul>${links
+      .map(([href, name]) => `<li><a href="${href}">${escapeHtml(name)}</a></li>`)
       .join('')}</ul>`
+  const areas = (base: string) => pages.map((page) => [`${base}/${page.slug}`, page.title] as const)
+  const groups = (path: string, others: string) => [
+    ...COMMON_SETTINGS.map(
+      ({ heading }) => [`${path}#common-${slugify(heading)}`, heading] as const,
+    ),
+    [`${path}#others`, others] as const,
+  ]
   const code = (text: string) => `<code>${text}</code>`
   write(
     'documentation.ts',
@@ -663,24 +672,54 @@ export function writeDemoDocs(manifest: Manifest, dir = DEMO_PAGES_DIR): string[
       title: 'Documentation',
       intro: 'Crombolo technical documentation',
       body: {
-        html: list('/documentation/', [
-          ['command-line', 'Command line', 'every command, by area, and the exit codes.'],
-          ['configuration', 'Configuration', 'every setting, the common ones first.'],
-        ]),
+        html: [
+          section('Guide', '/getting-started', 'From an empty folder to a live site.', [
+            ['/getting-started/use-a-template', 'Use a template'],
+            ['/getting-started/a-fresh-site', 'A fresh site'],
+            ['/getting-started/start-from-source', 'Start from source'],
+            ['/getting-started/building-your-changes', 'Building your changes'],
+            ['/getting-started/deploying-your-changes', 'Deploying your changes'],
+          ]),
+          section(
+            'Command line',
+            '/documentation/command-line',
+            'Every command, by area, and the exit codes.',
+            areas('/documentation/command-line'),
+          ),
+          section(
+            'Configuration',
+            '/documentation/configuration',
+            'Every setting, the common ones first.',
+            groups('/documentation/configuration', 'All other settings'),
+          ),
+        ].join(''),
       },
     },
     {
       title: 'Documentación',
       intro: 'Documentación técnica de Crombolo',
       body: {
-        html: list('/es/documentacion/', [
-          [
-            'linea-de-comandos',
+        html: [
+          section('Guía', '/es/primeros-pasos', 'De una carpeta vacía a un sitio publicado.', [
+            ['/es/primeros-pasos/usar-una-plantilla', 'Usar una plantilla'],
+            ['/es/primeros-pasos/un-sitio-nuevo', 'Un sitio nuevo'],
+            ['/es/primeros-pasos/empezar-desde-el-codigo-fuente', 'Empezar desde el código fuente'],
+            ['/es/primeros-pasos/crear-tus-cambios', 'Crear tus cambios'],
+            ['/es/primeros-pasos/desplegar-tus-cambios', 'Desplegar tus cambios'],
+          ]),
+          section(
             'Línea de comandos',
-            'todos los comandos, por área, y los códigos de salida.',
-          ],
-          ['configuracion', 'Configuración', 'todos los ajustes, los más comunes primero.'],
-        ]),
+            '/es/documentacion/linea-de-comandos',
+            'Todos los comandos, por área, y los códigos de salida.',
+            areas('/es/documentacion/linea-de-comandos'),
+          ),
+          section(
+            'Configuración',
+            '/es/documentacion/configuracion',
+            'Todos los ajustes, los más comunes primero.',
+            groups('/es/documentacion/configuracion', 'Todos los demás ajustes'),
+          ),
+        ].join(''),
       },
     },
   )

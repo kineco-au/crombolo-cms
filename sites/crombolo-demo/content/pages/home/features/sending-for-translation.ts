@@ -5,7 +5,6 @@ export default page(feature, {
   name: { 'en-US': 'Sending for translation', 'es-ES': 'Envío a traducción' },
   order: 11,
   values: {
-    category: ['structure'],
     role: ['editors'],
     stage: ['reach'],
     'en-US': {

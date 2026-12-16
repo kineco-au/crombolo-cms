@@ -55,6 +55,11 @@ export const contentPage = pageType({
           description:
             'Take readers through the pages below this one with previous and next buttons',
         },
+        wayIn: {
+          type: trueFalse,
+          name: 'One of several ways in',
+          description: 'A step readers choose one of: each goes on to the step after them all',
+        },
       },
     },
   ],

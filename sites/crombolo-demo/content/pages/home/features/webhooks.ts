@@ -5,7 +5,6 @@ export default page(feature, {
   name: { 'en-US': 'Webhooks', 'es-ES': 'Webhooks' },
   order: 20,
   values: {
-    category: ['delivery'],
     role: ['developers'],
     stage: ['run'],
     'en-US': {

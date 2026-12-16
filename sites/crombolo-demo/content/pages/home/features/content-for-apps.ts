@@ -5,7 +5,6 @@ export default page(feature, {
   name: { 'en-US': 'Content for apps', 'es-ES': 'Contenido para aplicaciones' },
   order: 15,
   values: {
-    category: ['delivery'],
     role: ['developers'],
     stage: ['build'],
     'en-US': {

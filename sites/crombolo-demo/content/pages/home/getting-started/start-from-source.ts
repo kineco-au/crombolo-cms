@@ -2,11 +2,12 @@ import { html, page } from '@crombolo/crombolo/content'
 import { contentPage } from '../../../../components/content-types/contentPage.type.ts'
 
 export default page(contentPage, {
-  name: { 'en-US': 'Start From Source', 'es-ES': 'Empezar desde el código fuente' },
+  name: { 'en-US': 'Start from source', 'es-ES': 'Empezar desde el código fuente' },
   order: 2,
   values: {
+    wayIn: true,
     'en-US': {
-      title: 'Start From Source',
+      title: 'Start from source',
       intro: 'Build and run Crombolo from its source code.',
       body: html`<p>Follow this guide to build Crombolo from source.</p><p><a href="https://github.com/kineco-au/crombolo-cms">https://github.com/kineco-au/crombolo-cms</a></p><h2>What you need</h2><p>Docker with Compose v2. Everything else runs inside it.</p><p>On Windows, work inside WSL 2, with the code in its own file system.</p><h2>Build it</h2><p>From the root of your copy of the code, build the back office, then make the API's types:</p><pre><code>docker compose run --rm --no-deps cms-test-browser bun run vendor:backoffice
 docker compose run --rm --no-deps -w /app cms bun run generate:types</code></pre><h2>Run it</h2><pre><code>docker compose up -d --wait cms</code></pre><p>The site is at <a href="http://localhost:8080/">http://localhost:8080/</a> and the back office at <a href="http://localhost:8080/crombolo">http://localhost:8080/crombolo</a>. Sign in with <code>admin@crombolo.local</code> and the password <code>crombolo-dev-password</code>. It restarts itself when the code changes. Set <code>CROMBOLO_PORT</code> to use another port, and <code>CROMBOLO_ADMIN_PASSWORD</code> another password.</p><h2>Connect to Postgres</h2><h3>Get up and running with an open source production-ready database</h3><p><code>docker compose up</code> starts <a href="https://www.postgresql.org/download/">Postgres</a> and connects to it, so there is nothing to set. From your own machine it is on port 5433:</p><pre><code>postgres://crombolo:crombolo@localhost:5433/crombolo</code></pre><h3>Your own</h3><p>Create an empty database, then start Crombolo with its address. The first start creates everything in it:</p><pre><code>docker compose stop cms

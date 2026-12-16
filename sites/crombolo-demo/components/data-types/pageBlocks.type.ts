@@ -1,5 +1,6 @@
 import { dataType } from '@crombolo/crombolo/schema'
 import { callToActionBlock } from '../content-types/callToActionBlock.type.ts'
+import { columnsBlock } from '../content-types/columnsBlock.type.ts'
 import { featureRowBlock } from '../content-types/featureRowBlock.type.ts'
 import { heroBlock } from '../content-types/heroBlock.type.ts'
 import { quoteBlock } from '../content-types/quoteBlock.type.ts'
@@ -13,6 +14,7 @@ export const pageBlocks = dataType({
   blocks: [
     { element: heroBlock, label: 'Hero: {=heading}' },
     { element: featureRowBlock, label: 'Feature row: {=heading}' },
+    { element: columnsBlock, label: 'Columns' },
     { element: quoteBlock, label: 'Quote: {=attribution}' },
     { element: callToActionBlock, label: 'Call to action: {=heading}' },
   ],

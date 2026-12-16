@@ -5,7 +5,6 @@ export default page(feature, {
   name: { 'en-US': 'The Library', 'es-ES': 'La Biblioteca' },
   order: 1,
   values: {
-    category: ['editing'],
     role: ['editors'],
     stage: ['write'],
     image: '/library-person.jpg',

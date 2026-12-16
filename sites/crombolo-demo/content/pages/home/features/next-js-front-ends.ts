@@ -5,7 +5,6 @@ export default page(feature, {
   name: { 'en-US': 'Next.js front ends', 'es-ES': 'Sitios con Next.js' },
   order: 14,
   values: {
-    category: ['delivery'],
     role: ['developers'],
     stage: ['build'],
     'en-US': {

@@ -1,4 +1,4 @@
-import { pageType, textarea, textstring } from '@crombolo/crombolo/schema'
+import { contentPicker, pageType, textarea, textstring } from '@crombolo/crombolo/schema'
 
 // A page below the home page that visitors never see, read by every page.
 export const siteSettings = pageType({
@@ -35,6 +35,20 @@ export const siteSettings = pageType({
           name: 'X address',
           description: 'Its icon is faded until it has one',
         },
+      },
+    },
+    {
+      name: 'Pages',
+      properties: {
+        editorsPage: { type: contentPicker, name: 'For editors' },
+        developersPage: { type: contentPicker, name: 'For developers' },
+        guidePage: {
+          type: contentPicker,
+          name: 'Getting started',
+          description: 'Where the Get started button goes',
+        },
+        documentationPage: { type: contentPicker, name: 'Documentation' },
+        contactPage: { type: contentPicker, name: 'Contact' },
       },
     },
   ],

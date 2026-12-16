@@ -5,7 +5,6 @@ export default page(feature, {
   name: { 'en-US': 'Selling with Shopify', 'es-ES': 'Vender con Shopify' },
   order: 3,
   values: {
-    category: ['delivery'],
     role: ['editors'],
     stage: ['write'],
     image: '/shop-product-page.jpg',

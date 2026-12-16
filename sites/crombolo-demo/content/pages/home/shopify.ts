@@ -20,7 +20,9 @@ export default page(landingPage, {
             text: 'Keep products, prices and stock in Shopify. Build the site around them in Crombolo.',
             image: '/shop-hero.jpg',
             imageAsItIs: true,
-            primaryLink: [{ path: '/home/contact', name: 'Get in touch' }],
+            primaryLink: [
+              { path: '/home/features/selling-with-shopify', name: 'See how editors use it' },
+            ],
           },
         },
         {
@@ -64,7 +66,7 @@ export default page(landingPage, {
           values: {
             heading: 'Try it with Harbourstone',
             text: 'Our demo distillery comes with a shop, and runs with or without a Shopify store.',
-            link: [{ path: '/home/contact', name: 'Get in touch' }],
+            link: [{ path: '/home/getting-started/use-a-template', name: 'Use a template' }],
           },
         },
       ],
@@ -83,7 +85,12 @@ export default page(landingPage, {
             text: 'Mantén los productos, los precios y las existencias en Shopify. Crea el sitio a su alrededor en Crombolo.',
             image: '/shop-hero.jpg',
             imageAsItIs: true,
-            primaryLink: [{ path: '/home/contact', name: 'Escríbenos' }],
+            primaryLink: [
+              {
+                path: '/home/features/selling-with-shopify',
+                name: 'Mira cómo lo usan los editores',
+              },
+            ],
           },
         },
         {
@@ -127,7 +134,7 @@ export default page(landingPage, {
           values: {
             heading: 'Pruébalo con Harbourstone',
             text: 'Nuestra destilería de demostración incluye una tienda y funciona con o sin una tienda Shopify.',
-            link: [{ path: '/home/contact', name: 'Escríbenos' }],
+            link: [{ path: '/home/getting-started/use-a-template', name: 'Usar una plantilla' }],
           },
         },
       ],
