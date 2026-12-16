@@ -11,7 +11,7 @@ import { UmbTextStyles } from '@umbraco-cms/backoffice/style';
 import { UmbModalBaseElement } from '@umbraco-cms/backoffice/modal';
 import { umbFocus } from '@umbraco-cms/backoffice/lit-element';
 import type { UmbItemRepository } from '@umbraco-cms/backoffice/repository';
-import { createExtensionApiByAlias } from '@umbraco-cms/backoffice/extension-registry';
+import { createExtensionApiByAlias, umbCromboloHooks } from '@umbraco-cms/backoffice/extension-registry';
 import type { UmbChangeEvent } from '@umbraco-cms/backoffice/event';
 
 @customElement('umb-trash-with-relation-confirm-modal')
@@ -31,6 +31,9 @@ export class UmbTrashWithRelationConfirmModalElement extends UmbModalBaseElement
 	//   true      = allowed (button enabled, normal confirmation message)
 	@state()
 	private _canTrash: boolean | undefined = undefined;
+
+	@state()
+	private _note?: string;
 
 	#itemRepository?: UmbItemRepository<any>;
 
@@ -58,6 +61,9 @@ export class UmbTrashWithRelationConfirmModalElement extends UmbModalBaseElement
 		} else {
 			this._name = item.name;
 		}
+
+		// Crombolo: known before the item may be trashed.
+		this._note = await umbCromboloHooks.trashNote?.(this.data.entityType, this.data.unique).catch(() => undefined);
 
 		// If disableDeleteWhenReferenced is not set, allow trashing immediately.
 		// Otherwise stay in loading state until the references component reports totals.
@@ -87,6 +93,7 @@ export class UmbTrashWithRelationConfirmModalElement extends UmbModalBaseElement
 		return html`
 			<uui-dialog-layout class="uui-text" headline=${headline}>
 				${this._canTrash !== undefined ? html`<p>${this.localize.htmlString(messageKey, this._name)}</p>` : nothing}
+				${this._canTrash && this._note ? html`<p>${this._note}</p>` : nothing}
 				${this._referencesConfig
 					? html`<umb-entity-references-summary
 							.config=${this._referencesConfig}
