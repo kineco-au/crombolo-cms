@@ -170,8 +170,16 @@ export const PAGE_TEMPLATES_DROPPED_UNDO = [
 ]
 
 /** Undoes 120 (story 570): the shop's handles, a table of its own. */
+/** Undoes 129 (story 603): what visitors search for, and the section it is in. */
+export async function undoSiteSearchPhrases(db: Db): Promise<void> {
+  await db.exec('DROP TABLE IF EXISTS site_search_phrase')
+  await db.exec("DELETE FROM user_group_section WHERE app_alias = 'insights'")
+  await db.exec("DELETE FROM migration_history WHERE name = 'AddSiteSearchPhrases'")
+}
+
 /** Undoes 128 (story 578): the shop's ID token. */
 export async function undoCommerceIdTokens(db: Db): Promise<void> {
+  await undoSiteSearchPhrases(db)
   await db.exec('ALTER TABLE commerce_customer_sign_in DROP COLUMN id_sealed')
   await db.exec("DELETE FROM migration_history WHERE name = 'AddCommerceIdTokens'")
 }

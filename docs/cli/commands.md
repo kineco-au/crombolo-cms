@@ -4810,6 +4810,91 @@ crombolo seo unset <field>
 
 **Fails with:** `usage`, `internal`, `refused`, `unavailable`.
 
+### `crombolo site-searches clear`
+
+Delete the counts of what visitors searched for. Safe to run again: a second run changes nothing more.
+
+```
+crombolo site-searches clear [--yes] [--profile <profile>] [--env <env>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `--yes` | boolean | Don't ask. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+
+**Output** (single, with `-o json`):
+
+- `where` (string)
+- `searches` (integer)
+
+**Fails with:** `usage`, `internal`, `auth`, `confirmation_required`, `refused`, `unavailable`.
+
+### `crombolo site-searches list`
+
+What visitors search the site for, most first. Changes nothing.
+
+```
+crombolo site-searches list [--nothing-found] [--from <from>] [--to <to>] [--culture <culture>] [--text <text>] [--skip <skip>] [--take <take>] [--profile <profile>] [--env <env>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `--nothing-found` | boolean | Only those that last found nothing. |
+| `--from` | string | The first day; 30 days up to the last when not given. |
+| `--to` | string | The last day; today when not given. |
+| `--culture` | string | Only searches in this language. |
+| `--text` | string | Only those with these words in them. |
+| `--skip` | integer | Phrases to pass over. Default `0`. |
+| `--take` | integer | Phrases to list. Default `50`. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+
+**Output** (bounded, with `-o json`):
+
+- `where` (string)
+- `from` (string)
+- `to` (string)
+- `counting` (boolean)
+- `total` (integer)
+- `searches` (integer)
+- `others` (integer)
+- `items` (array of object)
+  - `phrase` (string)
+  - `culture` (string)
+  - `times` (integer)
+  - `results` (integer)
+  - `filtered` (boolean)
+
+**Fails with:** `usage`, `internal`, `auth`, `refused`, `unavailable`.
+
+### `crombolo site-searches settings`
+
+Whether visitors’ searches are counted, and how long they are kept. Safe to run again: a second run changes nothing more.
+
+```
+crombolo site-searches settings [--count <count>] [--keep-months <keep-months>] [--profile <profile>] [--env <env>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `--count` | string | Count them. One of `on`, `off`, `default`. |
+| `--keep-months` | string | Months to keep them, 0 for always, or default. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+
+**Output** (single, with `-o json`):
+
+- `where` (string)
+- `countSearches` (boolean)
+- `keepSearchesMonths` (integer)
+- `sources` (object)
+  - `countSearches` (string)
+  - `keepSearchesMonths` (string)
+
+**Fails with:** `usage`, `internal`, `auth`, `refused`, `unavailable`.
+
 ### `crombolo recycle-bin empty`
 
 Delete what is in the recycle bin, for good. Safe to run again: a second run changes nothing more.

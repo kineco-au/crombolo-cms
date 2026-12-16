@@ -217,6 +217,22 @@ const DECLARED = [
     description: 'How many days the audit log keeps an entry. `0` keeps them all.',
   },
   {
+    env: 'CROMBOLO_COUNT_SEARCHES',
+    kind: 'boolean',
+    default: 'true',
+    section: 'Public site',
+    description:
+      'Counts what visitors search the site for, listed in the back office under Insights. Nothing is kept of who searched. Settings, under Search, can change it.',
+  },
+  {
+    env: 'CROMBOLO_KEEP_SEARCHES_MONTHS',
+    kind: 'number',
+    default: '12',
+    section: 'Public site',
+    description:
+      'How many months the counts of what visitors search for are kept. `0` keeps them all. Settings, under Search, can change it.',
+  },
+  {
     env: 'CROMBOLO_EXTENSION_ACTIVITY_DAYS',
     kind: 'number',
     default: '14',

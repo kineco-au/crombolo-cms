@@ -74,6 +74,8 @@ export interface JobsOptions {
   searchIndexingMs?: number
   /** Days the audit log keeps an entry; 0 or absent keeps them forever. */
   auditRetentionDays?: number
+  /** Removes what visitors searched for past the months it is kept (story 603). */
+  removeOldSearches?: (now: Date) => Promise<number>
   /** How many days extension activity is kept (story 327); 0 keeps none. */
   extensionActivityDays?: number
   /** Content notifications (story 045): queued by changes, sent here. Absent without e-mail. */
@@ -115,6 +117,8 @@ export interface BackgroundJobs {
   kickSearchIndexing(): void
   /** Deletes audit entries older than the retention period, and returns how many. */
   runAuditRetention(now?: Date): Promise<number>
+  /** Deletes what visitors searched for past the months it is kept, and returns how many. */
+  runSearchesRetention(now?: Date): Promise<number>
   /** Deletes extension activity older than the window, and past each extension's cap (story 327). */
   runActivityRetention(now?: Date): Promise<number>
   /** Runs whether or not the hourly job is enabled; the policy decides what goes. */
@@ -253,6 +257,10 @@ export function createBackgroundJobs(options: JobsOptions): BackgroundJobs {
     return before ? new AuditLog(options.db).prune(before) : 0
   }
 
+  async function runSearchesRetentionUntraced(now = new Date()): Promise<number> {
+    return (await options.removeOldSearches?.(now)) ?? 0
+  }
+
   async function runActivityRetentionUntraced(now = new Date()): Promise<number> {
     const store = new ExtensionActivityLog(options.db)
     const days = options.extensionActivityDays ?? 14
@@ -343,6 +351,7 @@ export function createBackgroundJobs(options: JobsOptions): BackgroundJobs {
     runContentNotificationsUntraced,
   )
   const runAuditRetention = tracedJob('audit retention', runAuditRetentionUntraced)
+  const runSearchesRetention = tracedJob('site searches retention', runSearchesRetentionUntraced)
   const runActivityRetention = tracedJob(
     'extension activity retention',
     runActivityRetentionUntraced,
@@ -355,6 +364,7 @@ export function createBackgroundJobs(options: JobsOptions): BackgroundJobs {
     runScheduledPublishing,
     runVersionCleanup,
     runAuditRetention,
+    runSearchesRetention,
     runActivityRetention,
     runFormHandlers,
     runWebhooks,
@@ -393,6 +403,7 @@ export function createBackgroundJobs(options: JobsOptions): BackgroundJobs {
       }
       if (options.versionCleanup.enabled) every(60 * 60_000, runVersionCleanup)
       if (options.auditRetentionDays) every(60 * 60_000, runAuditRetention)
+      if (options.removeOldSearches) every(60 * 60_000, runSearchesRetention)
       every(60 * 60_000, runActivityRetention)
       const files = options.mediaFiles
       if (files) every(60 * 60_000, () => files.cleanupExpired())

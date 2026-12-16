@@ -333,6 +333,13 @@ export function listeningBodyLimit(config: CromboloConfig): number {
 /** Makes a search provider for a database; called once, when the database is opened. */
 export type SearchProviderFactory<P> = (context: { db: Db }) => P
 
+export interface SiteSearchesConfig {
+  /** Count what visitors search for. Default true; CROMBOLO_COUNT_SEARCHES. */
+  countSearches?: boolean
+  /** Months the counts are kept; 0 keeps them all. Default 12; CROMBOLO_KEEP_SEARCHES_MONTHS. */
+  keepSearchesMonths?: number
+}
+
 export interface SearchConfig {
   backoffice?: SearchProviderFactory<BackofficeSearchProvider>
   site?: SearchProviderFactory<SiteSearchProvider>
@@ -696,6 +703,11 @@ export interface CromboloConfig {
    * filters with them in SQL. docs/search.md, "Providers".
    */
   search: SearchConfig
+  /**
+   * Whether what visitors search for is counted, and for how many months it is kept (story
+   * 603). Either may also be set in the back office, which wins. docs/search.md.
+   */
+  siteSearch?: SiteSearchesConfig
   /** Where log files are written, and read by the backoffice's log viewer. */
   logsDir: string
   /** The least severe level logged: trace, debug, info, warning, error or fatal. */
@@ -1371,6 +1383,7 @@ export function loadConfig(
     ),
     mediaStore: undefined,
     search: {},
+    siteSearch: siteSearchesFromEnv(),
     logsDir: setting('CROMBOLO_LOGS_DIR') ?? DEFAULTS.logsDir,
     logLevel: parseLogLevel(setting('CROMBOLO_LOG_LEVEL')),
     logToConsole: setting('CROMBOLO_LOG_TO_CONSOLE') !== 'false',
@@ -1625,6 +1638,12 @@ export function loadConfig(
     throw new Error(clash)
   // Field by field, so a site setting its title suffix keeps the environment's switches.
   merged.seo = { ...fromEnv.seo, ...stripUndefined(overrides.seo ?? {}) }
+  merged.siteSearch = { ...fromEnv.siteSearch, ...stripUndefined(overrides.siteSearch ?? {}) }
+  const months = merged.siteSearch.keepSearchesMonths
+  if (months !== undefined && !(Number.isInteger(months) && months >= 0))
+    throw new Error(
+      `siteSearch.keepSearchesMonths is ${months}: it is a whole number of months (CROMBOLO_KEEP_SEARCHES_MONTHS).`,
+    )
   merged.remote = { ...fromEnv.remote, ...stripUndefined(overrides.remote ?? {}) }
   // An override that says only `enabled` means everything, as before story 167.
   if (overrides.remote?.enabled !== undefined && overrides.remote.access === undefined)
@@ -1721,6 +1740,14 @@ export function loadConfig(
 
 /** `true`/`false` from the environment; undefined when unset, so a default applies. */
 /** A whole number of at least 0; anything else falls back, rather than ageing the log out by accident. */
+function siteSearchesFromEnv(): SiteSearchesConfig {
+  const months = setting('CROMBOLO_KEEP_SEARCHES_MONTHS')
+  return stripUndefined({
+    countSearches: envFlag(setting('CROMBOLO_COUNT_SEARCHES')),
+    keepSearchesMonths: months === undefined ? undefined : nonNegative(months, 12),
+  })
+}
+
 function nonNegative(value: string | undefined, fallback: number): number {
   const parsed = value === undefined ? Number.NaN : Number(value)
   return Number.isInteger(parsed) && parsed >= 0 ? parsed : fallback
@@ -1769,7 +1796,7 @@ export function describeDatabase(
   }
 }
 
-export const VERSION = '0.102.0'
+export const VERSION = '0.103.0'
 
 /** A whole number of seconds from the environment; undefined when unset or not one. */
 /** A positive number from a setting, else the default. */

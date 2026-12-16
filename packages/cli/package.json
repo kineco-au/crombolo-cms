@@ -1,6 +1,6 @@
 {
   "name": "@crombolo/cli",
-  "version": "0.102.0",
+  "version": "0.103.0",
   "description": "The crombolo command line: scaffolding a site, schema, views, domains, content transfer and upgrades.",
   "license": "Apache-2.0",
   "author": "Crombolo",
@@ -172,6 +172,9 @@
       },
       "seo": {
         "description": "search and sharing: what every page falls back to, the robots file and the not-found page"
+      },
+      "site-searches": {
+        "description": "what visitors search the site for, and how it is counted"
       },
       "site": {
         "description": "the site as a whole: what it is, and how page addresses are built"

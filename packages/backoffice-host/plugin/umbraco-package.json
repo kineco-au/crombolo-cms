@@ -2,7 +2,7 @@
   "$schema": "../../backoffice-dist/dist/umbraco-package-schema.json",
   "name": "Crombolo",
   "id": "Crombolo.Core",
-  "version": "0.102.0",
+  "version": "0.103.0",
   "allowPublicAccess": false,
   "extensions": [
     {
@@ -1397,6 +1397,49 @@
         {
           "alias": "Crombolo.Condition.Side",
           "match": "live"
+        }
+      ]
+    },
+    {
+      "type": "section",
+      "alias": "Crombolo.Section.Insights",
+      "name": "Crombolo Insights Section",
+      "weight": 940,
+      "meta": {
+        "label": "Insights",
+        "pathname": "insights"
+      }
+    },
+    {
+      "type": "sectionSidebarApp",
+      "alias": "Crombolo.SectionSidebarApp.Insights",
+      "name": "Crombolo Insights List",
+      "element": "/crombolo-plugin/insights-tree.js",
+      "weight": 100,
+      "conditions": [
+        {
+          "alias": "Umb.Condition.SectionAlias",
+          "match": "Crombolo.Section.Insights"
+        }
+      ]
+    },
+    {
+      "type": "sectionView",
+      "alias": "Crombolo.SectionView.Insights.Searches",
+      "name": "Crombolo Site Searches",
+      "element": "/crombolo-plugin/site-searches-view.js",
+      "elementName": "crombolo-site-searches",
+      "weight": 300,
+      "meta": {
+        "label": "Site searches",
+        "pathname": "searches",
+        "noTab": true,
+        "icon": "icon-search"
+      },
+      "conditions": [
+        {
+          "alias": "Umb.Condition.SectionAlias",
+          "match": "Crombolo.Section.Insights"
         }
       ]
     },

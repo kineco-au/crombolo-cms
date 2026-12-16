@@ -91,6 +91,7 @@ down notices (story 365).
   - `audit` means the audit log can be read (see below).
   - `content-query` means pages can be found by their facts (see below).
   - `site-search` means the published site can be searched as a visitor (see below).
+  - `site-searches` means what visitors search for can be listed and cleared (see below).
   - `content-history` and `recycle-bin` mean a page's history can be read and
     rolled back, and the recycle bin listed and restored from (see below).
   - `members` and `public-access` mean members and their groups can be looked
@@ -571,6 +572,22 @@ signed in would find, whoever asks: `{ total, items, counts? }`, each item with 
 - **Errors:** 400 `bad-query` for no term, a tag property not in site search, a date that
   cannot be read, or a filter or counts the site's search provider does not give; 403
   `forbidden` without the Content section.
+
+## Site searches (`site-searches`, optional)
+
+What visitors search for (story `603`).
+
+- `GET <api>/environments/{id}/site-searches?from=&to=&culture=&nothingFound=true&text=&skip=&take=` →
+  `{ from, to, counting, total, searches, others, cultures, items }`, most searched for first. An
+  item is `{ phrase, culture, times, results, filtered }`: `results` is how many pages it last
+  found, and `filtered` that it found nothing only with a filter on. Days are UTC dates, the last
+  30 when not given; `take` is 1 to 500, 50 by default. Needs the Insights section.
+- `DELETE <api>/environments/{id}/site-searches` → `{ searches }`, how many the deleted counts came to.
+- `GET` and `PUT <api>/environments/{id}/site-searches/settings` →
+  `{ effective: { countSearches, keepSearchesMonths }, sources }`. A `PUT` gives those to change;
+  `null` goes back to the site's configuration.
+- Clearing and the settings need the Settings section, and are in the audit log.
+- **Errors:** 400 `bad-query`, 403 `forbidden`.
 
 ## Page approvals (`approval-requests`, optional)
 

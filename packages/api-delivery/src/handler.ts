@@ -178,6 +178,8 @@ export interface DeliveryApiPorts {
       skip: number
       take: number
       access: { denied: readonly number[]; allowed: readonly number[] }
+      /** Asked by a preview, which is no visitor. */
+      preview: boolean
     },
   ): Promise<{
     total: number
@@ -945,7 +947,7 @@ export function createDeliveryApi(ports: DeliveryApiPorts): DeliveryApi {
    * A members-only page is left out, and not counted, for a caller who cannot
    * open it.
    */
-  async function contentSearch(r: ContentRequest, url: URL) {
+  async function contentSearch(r: ContentRequest, url: URL, preview: boolean) {
     if (!ports.search) return bare(404)
     const skip = intParam(url, 'skip', 0)
     if (skip instanceof Response) return skip
@@ -978,6 +980,7 @@ export function createDeliveryApi(ports: DeliveryApiPorts): DeliveryApi {
         skip,
         take: Math.min(take, 100),
         access: branchAccess(r.rules, member),
+        preview,
       })
     } catch (error) {
       if (error instanceof SiteSearchRefused) return searchProblem(error.message)
@@ -1034,7 +1037,7 @@ export function createDeliveryApi(ports: DeliveryApiPorts): DeliveryApi {
     if (/^v2\/search\/?$/.test(rest)) {
       if (request.method !== 'GET' && request.method !== 'HEAD') return bare(405)
       if (!contentAccess(settings, request)) return bare(401)
-      const response = await contentSearch(await contentRequest(request), url)
+      const response = await contentSearch(await contentRequest(request), url, isPreview(request))
       return finish(
         request,
         response,

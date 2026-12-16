@@ -38,10 +38,13 @@ Taken 2026-12-15, each asked on its own:
 
 Read from the code 2026-12-15.
 
-1. **Where it counts.** Not in `siteSearch`, which `crombolo search` calls too, but in the two
-   places that call it for a visitor: `siteSearchFor` (`packages/server/src/site-search.ts`) and
-   the Delivery API's `search` port (`server.ts:1902`). Not counted: a workspace's site
-   (`servingWorkspace()`), a preview, a `skip` above zero, or a search refused.
+1. **Where it counts.** Not in `siteSearch`, which `crombolo search` calls too, nor always in
+   `siteSearchFor`, which previews, error pages and Crombolo's own reads of a page call as well
+   (read again 2026-12-16). Its caller says whether a visitor is asking. Two in `server.ts` do, a
+   page's render and the part of a page loaded after it, and so does the Delivery API's `search`
+   port. Not counted: a workspace's site (`servingWorkspace()`), a `skip` above zero, or a search
+   refused. Several searches in one render each count, as each has words of its own; the same
+   words twice in one render count once.
 2. **The phrase** is trimmed, its spaces made one, and cut at 100 characters. Case and accents are
    folded to group by; the last way it was typed is what is shown. Dropped whole: anything with an
    `@` between words, or seven digits or more once spaces, dots and dashes are taken out.
@@ -91,25 +94,45 @@ to follow a visitor.
 
 ## Acceptance criteria
 
-- [ ] A list shows the phrases searched for in a chosen period, most first, with how many times
+- [x] A list shows the phrases searched for in a chosen period, most first, with how many times
       and how many results they last found, for one language or all.
-- [ ] Another shows those that found nothing.
-- [ ] Phrases differing only in case, accents or spacing are one.
-- [ ] Searches from templates and from the Delivery API are counted. Those from a preview, a
+- [x] Another shows those that found nothing.
+- [x] Phrases differing only in case, accents or spacing are one.
+- [x] Searches from templates and from the Delivery API are counted. Those from a preview, a
       workspace's site, `crombolo search` and later pages of results are not.
-- [ ] Nothing kept says who searched. An e-mail address, or seven digits or more, is never
+- [x] Nothing kept says who searched. An e-mail address, or seven digits or more, is never
       written to the database or a log.
-- [ ] Letters typed one at a time into a search box that answers as you type count as one search.
-- [ ] Anyone with Insights sees the list, with no analytics tool set up. Someone without it is
+- [x] Letters typed one at a time into a search box that answers as you type count as one search.
+- [x] Anyone with Insights sees the list, with no analytics tool set up. Someone without it is
       refused by the server too. Turned off, with no tool set up, there is no Insights.
-- [ ] What is kept is removed after 12 months, or the time set, and can be cleared by hand, which is audited.
-- [ ] Turned off, nothing is counted.
-- [ ] It works with the built-in search and with a provider of a site's own.
-- [ ] Every operation is a `crombolo` command too, here and with `--profile`, with `-o json`:
+- [x] What is kept is removed after 12 months, or the time set, and can be cleared by hand, which is audited.
+- [x] Turned off, nothing is counted.
+- [x] It works with the built-in search and with a provider of a site's own.
+- [x] Every operation is a `crombolo` command too, here and with `--profile`, with `-o json`:
       the phrases, those that found nothing with `--nothing-found`, by period and language, and
       clearing. Named so as not to read as a search for a word (`crombolo search <query>`).
-- [ ] Each command is in the CLI reference (`bun run cli:spec`), and a test runs each one
+- [x] Each command is in the CLI reference (`bun run cli:spec`), and a test runs each one
       against a running site, its refusals and exit codes included.
-- [ ] Unit tests on SQLite and Postgres, the migration named for the release it ships in, and
+- [x] Unit tests on SQLite and Postgres, the migration named for the release it ships in, and
       two servers counting at once.
-- [ ] `docs/search.md` says what is kept, for how long, and how to turn it off.
+- [x] `docs/search.md` says what is kept, for how long, and how to turn it off.
+
+## As built
+
+Built 2026-12-16, in the release after 0.102.0. How it works and what is kept is in
+[`docs/search.md`](../../search.md#what-visitors-search-for).
+
+- **Data:** `packages/data/src/search-phrases.ts` holds the phrase rules and the table's reads and
+  writes; migration 129 `AddSiteSearchPhrases` makes the table and gives `insights` to every group
+  with Content.
+- **Server:** `packages/server/src/site-searches.ts` has the counter, the settings, the hourly
+  removal and the answers, the same for the back office and the remote protocol.
+- **Screens:** `insights-tree.js`, `site-searches-view.js` and `site-searches-settings.js`, a third
+  tab in Settings → Search. That screen always underlined its first tab; it follows the open one now.
+- **Commands:** `crombolo site-searches list`, `settings` and `clear`.
+- **Settings** follow Search & sharing's: what is saved in the back office wins over the
+  configuration and the environment.
+- **Where a live site is named,** Insights is this site's own. The live site's searches are read there,
+  or with `--profile`.
+- **Story `602`** adds Top pages to the section, and shows Insights when a tool is set up even with
+  searches not counted (`shownSections` in `ports.ts`).

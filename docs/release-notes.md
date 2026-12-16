@@ -6,6 +6,31 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+### Added
+
+- **What visitors search for (story 603).** A new Insights section lists the phrases visitors search
+  the site for, how often and how many pages they last found, and those that found nothing.
+  Nothing is kept of who searched, and what looks like an e-mail address or a long number is never
+  kept. Settings → Search → Site searches turns it off, sets how long it is kept and clears it, and
+  `crombolo site-searches list`, `settings` and `clear` do the same, here and with `--profile`.
+
+### Fixed
+
+- **Settings → Search underlines the tab that is open.** It was always the first.
+
+### Migrations
+
+- 129 `AddSiteSearchPhrases`: a table for what visitors search for, and the `insights` section given
+  to every group that has Content.
+
+### Upgrade notes
+
+- **Counting is on after the upgrade,** kept for 12 months. To leave it off, set
+  `CROMBOLO_COUNT_SEARCHES=false` before upgrading. A name somebody typed into your search can show
+  in the list, so check what your privacy notice says.
+- **Every group with Content is given Insights.** Take it from a group in Users if it should not see
+  the list. A group declared in a file has only what the file names: add `insights` to it.
+
 ## v0.102.0 — 2026-12-16
 
 Tried beside 0.101.1.

@@ -81,6 +81,7 @@ export const CLI_PAGES: readonly CliPageSpec[] = [
       'translation',
       'domains',
       'seo',
+      'site-searches',
       'recycle-bin',
     ],
   },

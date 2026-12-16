@@ -329,6 +329,18 @@ export default page(contentPage, {
 <p>Remove a value saved on this site, so the configuration or the default applies. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo seo unset &lt;field&gt;</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>field</code></td><td>One of indexable, sitemap, siteName, titleSuffix, defaultImage, notFoundPage, robotsTxt; any case, or kebab-case. Required.</td></tr></tbody></table>
+<h2 id="site-searches-clear"><code>crombolo site-searches clear</code></h2>
+<p>Delete the counts of what visitors searched for. Safe to run again: a second run changes nothing more.</p>
+<pre><code>crombolo site-searches clear [--yes] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--yes</code></td><td>Don't ask.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<h2 id="site-searches-list"><code>crombolo site-searches list</code></h2>
+<p>What visitors search the site for, most first. Changes nothing.</p>
+<pre><code>crombolo site-searches list [--nothing-found] [--from &lt;from&gt;] [--to &lt;to&gt;] [--culture &lt;culture&gt;] [--text &lt;text&gt;] [--skip &lt;skip&gt;] [--take &lt;take&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--nothing-found</code></td><td>Only those that last found nothing.</td></tr><tr><td><code>--from</code></td><td>The first day; 30 days up to the last when not given.</td></tr><tr><td><code>--to</code></td><td>The last day; today when not given.</td></tr><tr><td><code>--culture</code></td><td>Only searches in this language.</td></tr><tr><td><code>--text</code></td><td>Only those with these words in them.</td></tr><tr><td><code>--skip</code></td><td>Phrases to pass over. Default <code>0</code>.</td></tr><tr><td><code>--take</code></td><td>Phrases to list. Default <code>50</code>.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<h2 id="site-searches-settings"><code>crombolo site-searches settings</code></h2>
+<p>Whether visitors’ searches are counted, and how long they are kept. Safe to run again: a second run changes nothing more.</p>
+<pre><code>crombolo site-searches settings [--count &lt;count&gt;] [--keep-months &lt;keep-months&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--count</code></td><td>Count them. One of <code>on</code>, <code>off</code>, <code>default</code>.</td></tr><tr><td><code>--keep-months</code></td><td>Months to keep them, 0 for always, or default.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
 <h2 id="recycle-bin-empty"><code>crombolo recycle-bin empty</code></h2>
 <p>Delete what is in the recycle bin, for good. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo recycle-bin empty [--content] [--media] [--older-than &lt;older-than&gt;] [--yes] [--dry-run]</code></pre>
@@ -663,6 +675,18 @@ export default page(contentPage, {
 <p>Remove a value saved on this site, so the configuration or the default applies. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo seo unset &lt;field&gt;</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>field</code></td><td>One of indexable, sitemap, siteName, titleSuffix, defaultImage, notFoundPage, robotsTxt; any case, or kebab-case. Required.</td></tr></tbody></table>
+<h2 id="site-searches-clear"><code>crombolo site-searches clear</code></h2>
+<p>Delete the counts of what visitors searched for. Safe to run again: a second run changes nothing more.</p>
+<pre><code>crombolo site-searches clear [--yes] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--yes</code></td><td>Don't ask.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<h2 id="site-searches-list"><code>crombolo site-searches list</code></h2>
+<p>What visitors search the site for, most first. Changes nothing.</p>
+<pre><code>crombolo site-searches list [--nothing-found] [--from &lt;from&gt;] [--to &lt;to&gt;] [--culture &lt;culture&gt;] [--text &lt;text&gt;] [--skip &lt;skip&gt;] [--take &lt;take&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--nothing-found</code></td><td>Only those that last found nothing.</td></tr><tr><td><code>--from</code></td><td>The first day; 30 days up to the last when not given.</td></tr><tr><td><code>--to</code></td><td>The last day; today when not given.</td></tr><tr><td><code>--culture</code></td><td>Only searches in this language.</td></tr><tr><td><code>--text</code></td><td>Only those with these words in them.</td></tr><tr><td><code>--skip</code></td><td>Phrases to pass over. Default <code>0</code>.</td></tr><tr><td><code>--take</code></td><td>Phrases to list. Default <code>50</code>.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<h2 id="site-searches-settings"><code>crombolo site-searches settings</code></h2>
+<p>Whether visitors’ searches are counted, and how long they are kept. Safe to run again: a second run changes nothing more.</p>
+<pre><code>crombolo site-searches settings [--count &lt;count&gt;] [--keep-months &lt;keep-months&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--count</code></td><td>Count them. One of <code>on</code>, <code>off</code>, <code>default</code>.</td></tr><tr><td><code>--keep-months</code></td><td>Months to keep them, 0 for always, or default.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
 <h2 id="recycle-bin-empty"><code>crombolo recycle-bin empty</code></h2>
 <p>Delete what is in the recycle bin, for good. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo recycle-bin empty [--content] [--media] [--older-than &lt;older-than&gt;] [--yes] [--dry-run]</code></pre>

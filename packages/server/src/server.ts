@@ -484,7 +484,8 @@ import {
 } from './site-backoffice.ts'
 import { createSiteBackOfficeBuild } from './site-backoffice-build.ts'
 import { userPrincipalByKey } from './site-content.ts'
-import { siteSearchFor } from './site-search.ts'
+import { isFiltered, siteSearchFor } from './site-search.ts'
+import { createSiteSearches, SearchCounter, SITE_SEARCHES } from './site-searches.ts'
 import {
   genericStatusPage,
   previewRedirectNotice,
@@ -906,10 +907,12 @@ export async function createServer(
     if (seen !== request && peer) peers.set(seen, peer)
     return seen
   }
+  const searchCounter = new SearchCounter(db, config)
   const clientAddress = (request: Request): ClientAddress => ({
     ipAddress: peers.get(request) ?? null,
     forwardedFor: request.headers.get('x-forwarded-for'),
   })
+  const siteSearches = createSiteSearches({ db, config, counter: searchCounter, clientAddress })
   // The global cap behind the per-caller one is what holds when a forwarded
   // address is spoofed to dodge it.
   const setup = createSetupRoutes({
@@ -1436,6 +1439,7 @@ export async function createServer(
     },
     // Story 588: what a visitor who is not signed in finds.
     siteSearch: (query, options) => siteSearchFor(db, cache, undefined)(query, options),
+    siteSearches,
     restart: serverOptions.restart,
     jobsWaitingSince: () => core.workerWatch.status().waitingSince,
     activity: { flush: () => core.activity.flush(), days: config.extensionActivityDays },
@@ -1900,7 +1904,19 @@ export async function createServer(
           mediaRules: () => new MediaAccessRepository(db).allRules(),
           media: createDeliveryMediaPort(db, mediaCache),
           security: (request, action) => deliveryMembers.handle(request, action),
-          search: (term, options) => siteSearch(db, term, options),
+          search: async (term, options) => {
+            const at = Date.now()
+            const found = await siteSearch(db, term, options)
+            if (options.skip === 0 && !options.preview && !servingWorkspace())
+              searchCounter.saw({
+                query: term,
+                culture: options.culture,
+                at,
+                results: found.total,
+                filtered: isFiltered(options),
+              })
+            return found
+          },
         })
   for (const problem of deliveryApi?.problems ?? [])
     log.warning('Delivery API: {problem}', { problem })
@@ -2364,6 +2380,7 @@ export async function createServer(
   // Story 409: editing paused and resumed by a request, for the back office's banner too.
   const maintenancePath = `${paths.pluginPath}/api/maintenance`
   const siteSearchPath = `${paths.pluginPath}/api/site-search`
+  const siteSearchesPath = `${paths.pluginPath}/api/${SITE_SEARCHES}`
   const maintenanceApi = createMaintenanceApi({
     db,
     mayReadAll: (principal) => hasSection(principal, 'settings'),
@@ -4940,6 +4957,16 @@ export async function createServer(
     })
     return Response.json(await siteSearchState(db))
   }
+  const apiSiteSearches: PluginApiHandler = async ({ request, pathname }) => {
+    // Story 603: what visitors search for, and how it is counted.
+    const principal = await authenticate(request)
+    if (!principal) return new Response('Unauthorized', { status: 401 })
+    return siteSearches.handle(
+      request,
+      pathname.slice(siteSearchesPath.length).replace(/^\/+/, ''),
+      principal,
+    )
+  }
   const apiMaintenance: PluginApiHandler = async ({ request, pathname }) => {
     // Story 409: whether editing is paused, and pausing or resuming it.
     if (pathname === maintenancePath) {
@@ -6103,6 +6130,8 @@ export async function createServer(
     // classified inside maintenance-api
     any('maintenance', 'allowed', apiMaintenance),
     any('site-search', 'allowed', apiSiteSearch),
+    any(SITE_SEARCHES, 'allowed', apiSiteSearches),
+    any(`${SITE_SEARCHES}/*rest`, 'allowed', apiSiteSearches),
     // classified inside user-logins
     any('users/*rest', 'allowed', apiUserLogins),
     // classified inside service-accounts
@@ -6855,7 +6884,7 @@ export async function createServer(
       antiforgery: session?.antiforgery,
       part,
       signDeferred,
-      search: siteSearchFor(db, cache, member),
+      search: siteSearchFor(db, cache, member, searchCounter),
       site: siteServicesFor(member),
       ...(await pageRequest(request)),
     })
@@ -7029,7 +7058,7 @@ export async function createServer(
             if ((await members.decide(content, undefined)).status !== 'allowed') personal = true
             return members.decide(content, member)
           },
-          search: siteSearchFor(db, cache, member),
+          search: siteSearchFor(db, cache, member, searchCounter),
           site: siteServicesFor(member),
           signDeferred,
           ...(await pageRequest(request)),
@@ -7427,6 +7456,7 @@ export async function createServer(
       await core.stopJobs()
       // A dispatch a commit started finishes before the connection goes.
       await dispatcher.settled().catch(() => {})
+      await searchCounter.close()
       events.stop()
       previewHub.stop()
       watcher?.close()

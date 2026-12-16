@@ -12,15 +12,22 @@ import {
   type SearchResult,
   type SiteSearchPort,
 } from '@crombolo/render'
+import type { OneRender, SearchCounter } from './site-searches.ts'
 import { servingWorkspace } from './workspace-site-scope.ts'
 
-/** The search `search()` calls during one render, for `member` or for nobody signed in. */
+/**
+ * The search `search()` calls during one render, for `member` or for nobody signed in.
+ * `counter` is given where a visitor is asking (story 603).
+ */
 export function siteSearchFor(
   db: Db,
   cache: PublishedCache,
   member: RequestMember | undefined,
+  counter?: SearchCounter,
 ): SiteSearchPort {
+  const render: OneRender = new Map()
   return async (query, options) => {
+    const at = Date.now()
     // Story 460: on a workspace's site, its rules over Shared's.
     const rules = await new PublicAccessRepository(db).allRules(servingWorkspace()?.id)
     const access = branchAccess(
@@ -38,6 +45,11 @@ export function siteSearchFor(
       take: options.take,
       access,
     })
+    if (counter && options.skip === 0 && !servingWorkspace())
+      counter.saw(
+        { query, culture, at, results: hits.total, filtered: isFiltered(options) },
+        render,
+      )
     const nav = await cache.navigation(culture)
     const items: SearchResult[] = []
     for (const hit of hits.items) {
@@ -54,3 +66,13 @@ export function siteSearchFor(
     return { total: hits.total, items, ...(hits.counts ? { counts: hits.counts } : {}) }
   }
 }
+
+/** Whether a search is narrowed by type, tag or date. Pure. */
+export const isFiltered = (options: {
+  types?: readonly string[]
+  tags?: Readonly<Record<string, readonly string[]>>
+  published?: object
+}): boolean =>
+  (options.types?.length ?? 0) > 0 ||
+  Object.keys(options.tags ?? {}).length > 0 ||
+  options.published !== undefined

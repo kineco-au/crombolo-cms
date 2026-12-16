@@ -959,6 +959,16 @@ export interface CoreTables {
     terms: unknown | null
     text: string
   }
+  site_search_phrase: {
+    culture: string
+    day: string
+    nothing: number
+    nothing_filtered: number
+    phrase: string
+    results: number
+    searched: number
+    typed: string
+  }
   site_search_tag: {
     document_id: Generated<number>
     property: string

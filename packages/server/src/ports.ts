@@ -41,6 +41,7 @@ import {
   isUploadAllowed,
   permissionsForPath,
   SECTION_ALIASES,
+  sectionKey,
 } from '@crombolo/core'
 import {
   ContentEventRepository,
@@ -121,6 +122,7 @@ import { createNodeOperations, type NodeOperations } from './node-operations.ts'
 import { createOEmbedService } from './oembed.ts'
 import type { SchemaBoot } from './schema.ts'
 import { serviceAccountUses } from './service-accounts.ts'
+import { readSiteSearchesSettings } from './site-searches.ts'
 import { TwoFactorService, USER_TWO_FACTOR_PROVIDER } from './two-factor.ts'
 import { createWebhookService, type WebhookService } from './webhooks.ts'
 import { createWorkspaceSchema } from './workspace-schema.ts'
@@ -330,7 +332,10 @@ function createCurrentUserPort(
         hasAccessToSensitiveData: hasAccessToSensitiveData(principal.groups),
         fallbackPermissions: principal.permissions,
         permissions,
-        allowedSections: shownSections(principal),
+        allowedSections: shownSections(
+          principal,
+          db ? (await readSiteSearchesSettings(db, config)).effective.countSearches : true,
+        ),
         userGroupIds: principal.groupKeys.map((id) => ({ id })),
       }
     },
@@ -1004,10 +1009,13 @@ function declaredGroups(
 /**
  * The sections the back office shows: those held, and the Inbox for whoever may read form
  * entries (story 542) or has Content, whose mentions land there (story 583). Shown only: page
- * approvals stay the section's grant.
+ * approvals stay the section's grant. Insights is left out where it has nothing to list
+ * (story 603).
  */
-export function shownSections(principal: Principal): string[] {
-  const sections = [...principal.allowedSections]
+export function shownSections(principal: Principal, insights = true): string[] {
+  const sections = principal.allowedSections.filter(
+    (section) => insights || sectionKey(section) !== 'insights',
+  )
   const inbox = SECTION_ALIASES.workflow
   const uses =
     principal.isAdmin ||

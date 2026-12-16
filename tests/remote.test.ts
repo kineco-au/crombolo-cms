@@ -219,6 +219,7 @@ describe(`discovery (${dialectUnderTest})`, () => {
         'content-query',
         // Story 588: the published site, searched as a visitor.
         'site-search',
+        'site-searches',
         'content-history',
         'recycle-bin',
         // Story 240: page approvals, listed and decided.

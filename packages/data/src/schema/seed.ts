@@ -155,6 +155,7 @@ export const BUILT_IN_GROUPS = [
       'translation',
       'library',
       'workflow',
+      'insights',
     ],
   },
   {
@@ -164,7 +165,7 @@ export const BUILT_IN_GROUPS = [
     name: 'Writers',
     icon: 'icon-edit',
     hasAccessToAllLanguages: true,
-    sections: ['content', 'pages', 'library', 'workflow'],
+    sections: ['content', 'pages', 'library', 'workflow', 'insights'],
   },
   {
     id: 3,
@@ -173,7 +174,7 @@ export const BUILT_IN_GROUPS = [
     name: 'Editors',
     icon: 'icon-tools',
     hasAccessToAllLanguages: true,
-    sections: ['content', 'pages', 'media', 'library', 'workflow'],
+    sections: ['content', 'pages', 'media', 'library', 'workflow', 'insights'],
   },
   {
     id: 4,
@@ -183,7 +184,7 @@ export const BUILT_IN_GROUPS = [
     icon: 'icon-globe',
     hasAccessToAllLanguages: true,
     // Story 419: Translation is a place under Content, which it needs too.
-    sections: ['content', 'translation'],
+    sections: ['content', 'translation', 'insights'],
   },
   {
     id: 5,

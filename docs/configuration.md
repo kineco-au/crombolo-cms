@@ -251,6 +251,8 @@ rather than the running server. Secret ones are never printed or logged.
 
 | Setting | Takes | Default | Description |
 | --- | --- | --- | --- |
+| `CROMBOLO_COUNT_SEARCHES` | `true` / `false` | `true` | Counts what visitors search the site for, listed in the back office under Insights. Nothing is kept of who searched. Settings, under Search, can change it. |
+| `CROMBOLO_KEEP_SEARCHES_MONTHS` | number | `12` | How many months the counts of what visitors search for are kept. `0` keeps them all. Settings, under Search, can change it. |
 | `CROMBOLO_INDEXABLE` | `true` / `false` | `true` | Off keeps search engines out entirely, for a staging site: robots are refused, there is no sitemap and every page asks not to be indexed. |
 | `CROMBOLO_PUBLIC_URL` | string | — | Where visitors see the site, when that is an app on another address, such as https://www.example.com. Used for preferred addresses, the sitemap and robots.txt. |
 | `CROMBOLO_SHOW_ERROR_DETAILS` | `true` / `false` | — | Shows a server error's message, the template file and line, and the stack on the error page. On in development, off otherwise; with it off a visitor sees only the error's reference, which the log carries too. |

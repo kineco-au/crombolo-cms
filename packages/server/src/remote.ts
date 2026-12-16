@@ -124,6 +124,7 @@ import type { SettingsScope } from './settings-edits.ts'
 import { exportSite } from './site-file.ts'
 import { REMOTE_DISCOVERY_PATH } from './site-public.ts'
 import { replaceSummary } from './site-replace.ts'
+import { SITE_SEARCHES, type SiteSearchesHost } from './site-searches.ts'
 import { createSiteTablesRoutes, type TablesSource } from './site-tables.ts'
 import { extractTarball } from './tar.ts'
 import type { Translations } from './translation.ts'
@@ -160,6 +161,8 @@ export interface RemoteOptions {
   /** A new server from the supervising `crombolo start`, once it is healthy (story 241). */
   /** A visitor's search of the published pages (story 588). */
   siteSearch?: SiteSearchPort
+  /** What visitors search for (story 603). */
+  siteSearches?: SiteSearchesHost
   restart?: () => Promise<RestartOutcome>
   /** Installed bundles (story 241); absent where this node does not manage them. */
   bundles?: BundleAdmin
@@ -347,6 +350,7 @@ export function createRemote(options: RemoteOptions): Remote {
       'audit',
       'content-query',
       ...(options.siteSearch ? [SITE_SEARCH] : []),
+      ...(options.siteSearches ? [SITE_SEARCHES] : []),
       ...(options.operations ? ['content-history', 'recycle-bin'] : []),
       ...(approvalRoutes?.capabilities ?? []),
       ...(formEntryRoutes?.capabilities ?? []),
@@ -1901,6 +1905,15 @@ export function createRemote(options: RemoteOptions): Remote {
         problem(400, { code: 'bad-query', title }),
       )
     }),
+    // Story 603: what visitors search for; nothing here is content, so a locked site allows it.
+    any(SITE_SEARCHES, 'allowed', ({ request, principal }) =>
+      options.siteSearches ? options.siteSearches.handle(request, '', principal) : nothingHere(),
+    ),
+    any(`${SITE_SEARCHES}/*rest`, 'allowed', ({ request, principal }, { rest }) =>
+      options.siteSearches
+        ? options.siteSearches.handle(request, rest ?? '', principal)
+        : nothingHere(),
+    ),
     // Finding pages by their facts (story 183), as the signed-in user, as in the back office.
     write('POST', 'content/query', 'allowed', async ({ request, principal }) => {
       if (!hasSection(principal, 'content'))

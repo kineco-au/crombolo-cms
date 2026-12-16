@@ -59,6 +59,7 @@ const SECTIONS: Record<AppAlias, string> = {
   translation: 'Translation',
   library: 'Library',
   workflow: 'Approvals',
+  insights: 'Insights',
   data: 'Data',
 }
 

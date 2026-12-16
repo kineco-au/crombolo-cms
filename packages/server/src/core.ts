@@ -152,6 +152,7 @@ import { recordTableRows } from './site-files.ts'
 import { createSiteMembers, unknownMemberGroups } from './site-members.ts'
 import { createRemoteSiteMembers } from './site-members-remote.ts'
 import { createSiteQueries, queryProblems } from './site-queries.ts'
+import { removeOldSearches } from './site-searches.ts'
 import { createSiteServices } from './site-services.ts'
 import { useTableOwners } from './table-rows-files.ts'
 import { recordCacheLookup, startTelemetry, tracedDb, tracedEmail } from './telemetry.ts'
@@ -1340,6 +1341,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     nodeId: schema.nodeId,
     versionCleanup: config.versionCleanup,
     auditRetentionDays: config.auditRetentionDays,
+    removeOldSearches: (now) => removeOldSearches(db, config, now),
     extensionActivityDays: config.extensionActivityDays,
     mediaFiles,
     // The workflow queue drains here rather than in the request: a submission is

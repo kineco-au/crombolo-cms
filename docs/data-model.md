@@ -109,6 +109,8 @@ What follows from it:
 - **Comments on a page** (story 583): `page_comment_thread`, with its page, workspace,
   property and language, `page_comment`, `page_comment_told` and `page_comment_email`
   ([`comments.md`](comments.md)).
+- **What visitors search for** (story 603): `site_search_phrase`, a count for each phrase,
+  language and day ([`search.md`](search.md#what-visitors-search-for)).
 - **Translation** (story 585): `translation_source` holds, for an item and a language, the hash
   of each text's source when it was translated. `translation_job` and `translation_job_item` hold
   what was sent and what came back ([`translation.md`](translation.md)).

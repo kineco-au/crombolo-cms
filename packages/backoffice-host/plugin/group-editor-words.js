@@ -72,6 +72,11 @@ export const AREAS = [
     heading: 'Inbox',
   },
   {
+    section: 'Crombolo.Section.Insights',
+    label: 'Insights',
+    line: 'What visitors search the site for.',
+  },
+  {
     section: 'Umb.Section.Members',
     label: 'Members',
     line: 'People who sign in to the site itself.',

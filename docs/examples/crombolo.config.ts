@@ -138,6 +138,10 @@ export default defineConfig({
     publicUrl: 'https://www.riverside-bakery.example',
   },
   search: { matchLimit: 500 }, // backoffice and site providers default to the database's own
+  siteSearch: {
+    countSearches: true, // CROMBOLO_COUNT_SEARCHES
+    keepSearchesMonths: 12, // CROMBOLO_KEEP_SEARCHES_MONTHS
+  },
 
   // ── Caching ─────────────────────────────────────────────────────────────────
   cache: {

@@ -101,7 +101,6 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `587` | A/B tests and segments for visitors | could | L | ready | 263 |
 | `596` | Site search through Typesense: typos, word forms, synonyms and counts | could | L | ready | 588 |
 | `602` | Analytics set up in Settings, and shown beside each page | should | L | ready | — |
-| `603` | What visitors search for | should | M | ready | — |
 | `363` | Crombolo development tried on a Windows machine | could | S | on hold (needs a Windows 11 machine) | 334 |
 | `373` | TypeScript 7.1 | could | S | backlog (waits for TypeScript 7.1's stable release) | — |
 

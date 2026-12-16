@@ -13,8 +13,8 @@ import {
   migrate,
   readLedger,
   readState,
-  STATE_COMMERCE_ID_TOKENS,
   STATE_CONTENT_APPLIED,
+  STATE_SITE_SEARCH_PHRASES,
   seedIdentity,
 } from '@crombolo/data'
 import { summariseUpgrades, VERSION } from '@crombolo/server'
@@ -196,10 +196,11 @@ describe('upgrading from the previous release', () => {
       'AddTranslationJobs',
       'AddPropertyAfterVersion',
       'AddCommerceIdTokens',
+      'AddSiteSearchPhrases',
     ])
-    expect(await readState(db)).toBe(STATE_COMMERCE_ID_TOKENS)
+    expect(await readState(db)).toBe(STATE_SITE_SEARCH_PHRASES)
     const summary = summariseUpgrades(await readLedger(db), VERSION)
-    expect(summary.lastUpgrade).toMatchObject({ release: '0.102.0', steps: 79 })
+    expect(summary.lastUpgrade).toMatchObject({ release: '0.103.0', steps: 80 })
   })
 
   test('the Changes dashboard reports the version, the install and the last upgrade', async () => {

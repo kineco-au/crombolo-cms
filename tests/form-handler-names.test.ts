@@ -128,6 +128,7 @@ describe(`migration 117 (${dialectUnderTest})`, () => {
       'AddTranslationJobs',
       'AddPropertyAfterVersion',
       'AddCommerceIdTokens',
+      'AddSiteSearchPhrases',
     ])
 
     const [due] = await new FormHandlerRepository(db).due(new Date())

@@ -15071,6 +15071,222 @@
       ]
     },
     {
+      "name": "site-searches clear",
+      "description": "delete the counts of what visitors searched for",
+      "effects": "idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "searches",
+          "type": "integer",
+          "description": "searches the deleted counts came to"
+        }
+      ],
+      "confirmation_bypass_arg": "--yes",
+      "args": [
+        {
+          "name": "--yes",
+          "type": "boolean",
+          "description": "don't ask"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "confirmation_required", "refused", "unavailable"]
+    },
+    {
+      "name": "site-searches list",
+      "description": "what visitors search the site for, most first",
+      "effects": "read_only",
+      "cardinality": "bounded",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "from",
+          "type": "string"
+        },
+        {
+          "name": "to",
+          "type": "string"
+        },
+        {
+          "name": "counting",
+          "type": "boolean",
+          "description": "whether searches are being counted"
+        },
+        {
+          "name": "total",
+          "type": "integer",
+          "description": "phrases, on every page of the list"
+        },
+        {
+          "name": "searches",
+          "type": "integer"
+        },
+        {
+          "name": "others",
+          "type": "integer",
+          "description": "searches whose words were not kept"
+        },
+        {
+          "name": "items",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "phrase",
+                "type": "string"
+              },
+              {
+                "name": "culture",
+                "type": "string"
+              },
+              {
+                "name": "times",
+                "type": "integer"
+              },
+              {
+                "name": "results",
+                "type": "integer",
+                "description": "pages it last found"
+              },
+              {
+                "name": "filtered",
+                "type": "boolean",
+                "description": "it found nothing only with a filter on"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "--nothing-found",
+          "type": "boolean",
+          "description": "only those that last found nothing"
+        },
+        {
+          "name": "--from",
+          "type": "string",
+          "description": "the first day; 30 days up to the last when not given"
+        },
+        {
+          "name": "--to",
+          "type": "string",
+          "description": "the last day; today when not given"
+        },
+        {
+          "name": "--culture",
+          "type": "string",
+          "description": "only searches in this language"
+        },
+        {
+          "name": "--text",
+          "type": "string",
+          "description": "only those with these words in them"
+        },
+        {
+          "name": "--skip",
+          "type": "integer",
+          "default": 0,
+          "description": "phrases to pass over"
+        },
+        {
+          "name": "--take",
+          "type": "integer",
+          "default": 50,
+          "description": "phrases to list"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "refused", "unavailable"]
+    },
+    {
+      "name": "site-searches settings",
+      "description": "whether visitors’ searches are counted, and how long they are kept",
+      "effects": "idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "countSearches",
+          "type": "boolean"
+        },
+        {
+          "name": "keepSearchesMonths",
+          "type": "integer"
+        },
+        {
+          "name": "sources",
+          "type": "object",
+          "fields": [
+            {
+              "name": "countSearches",
+              "type": "string",
+              "enum": ["backoffice", "config", "default"]
+            },
+            {
+              "name": "keepSearchesMonths",
+              "type": "string",
+              "enum": ["backoffice", "config", "default"]
+            }
+          ]
+        }
+      ],
+      "args": [
+        {
+          "name": "--count",
+          "type": "string",
+          "enum": ["on", "off", "default"],
+          "description": "count them"
+        },
+        {
+          "name": "--keep-months",
+          "type": "string",
+          "description": "months to keep them, 0 for always, or default"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "refused", "unavailable"]
+    },
+    {
       "name": "start",
       "description": "boot the site in the current directory",
       "effects": "non_idempotent",

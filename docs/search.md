@@ -338,6 +338,45 @@ page is indexed again; `crombolo index rebuild` keeps the old entries meanwhile.
 Not built: stemming, synonyms, typo tolerance and counts (story `596`), and searching media
 files or members.
 
+## What visitors search for
+
+The Insights section lists what visitors searched the site for (story `603`): each phrase, how
+often, and how many pages it last found, for a period and a language. **Found nothing** shows
+those that last found none, and marks the ones that only ever did with a filter on.
+`crombolo site-searches list` is the same list. The section needs its own permission, `insights`.
+
+**What is kept** is a count for each phrase, language and day, in UTC, in `site_search_phrase`
+(migration 129). Nothing says who searched: no address, member, cookie or browser.
+
+- A phrase is cut at 100 characters. Case, accents and spacing are ignored to group it, and it is
+  shown as it was last typed.
+- A search holding what looks like an e-mail address, or seven digits or more however they are
+  spaced, is never kept or counted. Everything else is, even searched for once, **so a name
+  somebody typed can show**.
+- The words of at most 5,000 phrases a day are kept. Searches past that are counted as a total,
+  which the list gives.
+
+**What is counted.** A search made by a template's `search()` as a visitor's page renders, or by the
+Delivery API, whichever provider answers. Not counted: previews, a workspace's site,
+`crombolo search`, error pages, a search that is refused, and later pages of results (a `skip`
+above zero).
+
+- **As you type.** A phrase waits three seconds, and gives way to a longer one that starts with it
+  in the same language. Nothing ties the two to one person, so two visitors' searches are now and
+  then taken for one.
+- **Pages from a cache.** A results page a CDN or a browser keeps, or a Delivery API answer of 304,
+  runs no search and is not counted.
+- **Several servers** add to one count. Each gathers in memory and writes every 10 seconds and as
+  it stops, so no search waits for it. A server that crashes loses up to 10 seconds.
+
+**Turning it off, and how long it is kept.** It is on, and kept for 12 months. Settings → Search →
+Site searches changes both and clears the counts, which is in the audit log; so do
+`crombolo site-searches settings` and `site-searches clear`. In the configuration they are
+`siteSearch: { countSearches, keepSearchesMonths }`, or `CROMBOLO_COUNT_SEARCHES` and
+`CROMBOLO_KEEP_SEARCHES_MONTHS`; what is saved in Settings wins. `0` months keeps every day. Days
+past their time are removed hourly. Turned off, Insights is not shown, and what was counted stays
+until it is cleared or its time is up.
+
 ## Providers
 
 Each search goes through a provider (story `273`): `BackofficeSearchProvider` for
