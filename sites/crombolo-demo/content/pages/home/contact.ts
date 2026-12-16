@@ -3,7 +3,7 @@ import { contactPage } from '../../../components/content-types/contactPage.type.
 
 export default page(contactPage, {
   name: { 'en-US': 'Contact', 'es-ES': 'Contacto' },
-  order: 7,
+  order: 8,
   values: {
     enquiryForm: '5e2c7a10-3f4b-4c6d-9a18-6b7d0e1f2a31',
     'en-US': {

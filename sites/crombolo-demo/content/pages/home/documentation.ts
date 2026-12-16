@@ -4,7 +4,7 @@ import { contentPage } from '../../../components/content-types/contentPage.type.
 
 export default page(contentPage, {
   name: { 'en-US': 'Documentation', 'es-ES': 'Documentación' },
-  order: 6,
+  order: 7,
   values: {
     'en-US': {
       title: 'Documentation',

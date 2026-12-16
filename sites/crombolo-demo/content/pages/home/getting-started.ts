@@ -5,7 +5,7 @@ import { textBlock } from '../../../components/content-types/textBlock.type.ts'
 
 export default page(contentPage, {
   name: { 'en-US': 'Getting started', 'es-ES': 'Primeros pasos' },
-  order: 5,
+  order: 6,
   values: {
     steps: true,
     'en-US': {

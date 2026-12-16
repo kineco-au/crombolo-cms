@@ -127,11 +127,12 @@ describe('the Crombolo demo, in English', () => {
       .where('text_value', 'like', '%call-to-action%')
       .where('is_current', '=', h.server.db.dialect.boolValue(true))
       .execute()
-    // The home page and the pages for editors and developers, each in two languages.
-    expect(rows.length).toBe(6)
+    // The home page and the pages for editors, developers and Shopify, each in two languages.
+    expect(rows.length).toBe(8)
     for (const row of rows)
-      for (const alias of ['hero', 'quote', 'call-to-action'])
+      for (const alias of ['hero', 'call-to-action'])
         expect(row.text_value).toContain(`"alias":"${alias}"`)
+    expect(rows.filter((row) => row.text_value?.includes('"alias":"quote"')).length).toBe(6)
     expect(rows.filter((row) => row.text_value?.includes('"alias":"workspace"')).length).toBe(2)
     expect(rows.filter((row) => row.text_value?.includes('"alias":"deploy"')).length).toBe(2)
   })
@@ -142,6 +143,7 @@ describe('the Crombolo demo, in English', () => {
       'Features',
       'For editors',
       'For developers',
+      'Shopify',
       'Blog',
       'Getting started',
       'Documentation',
@@ -150,6 +152,19 @@ describe('the Crombolo demo, in English', () => {
       expect(html).toContain(`>${link}</a>`)
     expect(html).not.toContain('>Site Settings<')
     expect(html).not.toContain('>People</a>')
+  })
+
+  test('its Shopify page, with a screenshot of each step, is linked from the feature', async () => {
+    for (const [path, feature] of [
+      ['/shopify', '/features/selling-with-shopify'],
+      ['/es/shopify', '/es/funciones/vender-con-shopify'],
+    ] as const) {
+      const { status, html } = await page(path)
+      expect(status, path).toBe(200)
+      for (const shot of ['hero', 'product-search', 'collection', 'cart'])
+        expect(html).toContain(`shop-${shot}.jpg`)
+      expect((await page(feature)).html, feature).toContain(`href="${path}"`)
+    }
   })
 
   test('its footer comes from the site settings', async () => {

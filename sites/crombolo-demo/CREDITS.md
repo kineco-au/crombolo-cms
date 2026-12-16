@@ -13,6 +13,10 @@ against it, each framed at 1,600 by 1,000 pixels. The names, answers and
 workspace in them are invented for the demo, and the paths in the terminals are
 shortened to `~/sites/`.
 
+Those named `shop-` were taken on 16 December 2026 from the Harbourstone demo, selling
+from a Shopify development store. Its bottle photographs are credited in that demo's own
+`CREDITS.md`.
+
 | File | What it shows | Licence | Made by |
 | --- | --- | --- | --- |
 | `content/media/workspace-editor.jpg` | A page open in the Spring launch workspace, the menu in its colour | Apache 2.0, as the rest of this repository | Kineco |
@@ -42,4 +46,9 @@ shortened to `~/sites/`.
 | `content/media/cli-deploy.jpg` | crombolo site deploy --help in a terminal | Apache 2.0, as the rest of this repository | Kineco |
 | `content/media/cli-upgrade.jpg` | crombolo upgrade check in a terminal | Apache 2.0, as the rest of this repository | Kineco |
 | `content/media/cli-changes.jpg` | crombolo changes and workspaces in a terminal | Apache 2.0, as the rest of this repository | Kineco |
+| `content/media/shop-hero.jpg` | That page again, set to the right on the hero's green | Apache 2.0, as the rest of this repository | Kineco |
+| `content/media/shop-product-page.jpg` | A Harbourstone bottling's page, with its price and Add to cart | Apache 2.0, as the rest of this repository | Kineco |
+| `content/media/shop-product-search.jpg` | Finding a product in the shop from the page being edited | Apache 2.0, as the rest of this repository | Kineco |
+| `content/media/shop-collection.jpg` | Harbourstone's shop, filtered by price | Apache 2.0, as the rest of this repository | Kineco |
+| `content/media/shop-cart.jpg` | Harbourstone's cart, with two products in it | Apache 2.0, as the rest of this repository | Kineco |
 | `content/media/crombolo-logo.png` | The Crombolo logo (`packages/backoffice-host/plugin/branding/logo-surface-dark.svg`) on the hero's green | Apache 2.0, as the rest of this repository | Kineco |

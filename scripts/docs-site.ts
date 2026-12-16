@@ -657,7 +657,7 @@ export function writeDemoDocs(manifest: Manifest, dir = DEMO_PAGES_DIR): string[
   write(
     'documentation.ts',
     'scripts/docs-site.ts',
-    6,
+    7,
     undefined,
     {
       title: 'Documentation',

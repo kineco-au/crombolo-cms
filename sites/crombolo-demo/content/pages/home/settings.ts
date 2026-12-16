@@ -3,7 +3,7 @@ import { siteSettings } from '../../../components/content-types/siteSettings.typ
 
 export default page(siteSettings, {
   name: { 'en-US': 'Site Settings', 'es-ES': 'Ajustes del sitio' },
-  order: 9,
+  order: 10,
   values: {
     repositoryUrl: 'https://github.com/kineco-au/crombolo-cms',
     'en-US': {
