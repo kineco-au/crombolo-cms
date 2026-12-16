@@ -6,6 +6,13 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+## v0.101.1 — 2026-12-16
+
+Tried beside 0.101.0 and 0.100.1. The server of 0.100.1 cannot restart on the upgraded database.
+
+Changes of many pages move between sites in seconds, and changes staged one after another merge
+as one.
+
 ### Changed
 
 - **A change of hundreds of pages moves in seconds (story 607).** Exporting, staging, previewing
