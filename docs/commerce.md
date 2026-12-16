@@ -307,6 +307,10 @@ export default async function ShopPage({ model }) {
   So does a site open only to its users (`siteAccess: 'users'`, story 580): the notice
   carries its own signature, so a `POST` there needs no session. A `GET`, a site with no
   shop, and a workspace's address stay closed.
+- **And again half a minute later** (story 578): for up to 20 seconds after a change Shopify answers
+  some calls with the old product, so what is read on the notice may be old. Each notice waits in
+  the event queue for a second look, 30 seconds on (`COMMERCE_LOOK_AGAIN_MS`) and run at the
+  jobs' next tick, within 15 more. Every node drops the item again, and the event is raised again.
 - **A stale answer beats none:** when the shop fails or is slow, an answer up to a day old
   is used, and the page is `no-store`. With nothing kept, the product is left out, and the
   page is `no-store` too. A node restarted during an outage keeps nothing.
@@ -315,7 +319,7 @@ export default async function ShopPage({ model }) {
   `commerce-collection:<id>` among its purge tags, and its ETag is over its body whatever
   `validator` says, since it changes without a publish.
 - **Events:** `Crombolo.CommerceProductChanged` and `Crombolo.CommerceCollectionChanged`,
-  to webhooks and bundles, once per notice, with `{ Id, Commerce: { Kind, Id, Handle, Tags
+  to webhooks and bundles, twice per notice (at once, and at the second look), with `{ Id, Commerce: { Kind, Id, Handle, Tags
   } }`: `Tags` are the purge tags to purge ([`webhooks.md`](webhooks.md)). A notice naming
   only a handle carries the tag when this node has read the item. They are offered only on
   a site that names a shop.

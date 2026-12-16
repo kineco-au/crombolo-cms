@@ -20,6 +20,9 @@ point at `docs/stories/`.
   as Shopify's 2026-10 API had changed how stock is set.
 - **Product photos show in the product picker (story 578).** The back office refused images from
   Shopify's address, so each was shown as broken.
+- **A price changed in the shop does not go back to the old one (story 578).** For some seconds after
+  a change Shopify may still answer with the old price, which a page then kept. Crombolo now looks
+  again about 30 seconds later.
 - **`crombolo commerce connect` waits for the shop (story 578).** It gave up after three seconds
   and said it had failed, though the shop went on to subscribe the site.
 - **A damaged cart cookie is an empty cart (story 578).** With Shopify it was shown as the shop not

@@ -3,7 +3,8 @@
  * changed. The connector checks the signature over the raw body; a delivery seen
  * within the day is answered and nothing more. Otherwise each node is told to ask
  * again (the `commerce` cache instruction), and `Crombolo.Commerce*Changed` is
- * raised for webhooks and bundles, carrying the item's purge tag. A locked site
+ * raised for webhooks and bundles, carrying the item's purge tag. Both happen again
+ * after `COMMERCE_LOOK_AGAIN_MS` (story 578). A locked site
  * takes it too: it changes caches, not content.
  */
 import type { CommerceConnector, CommerceRef } from '@crombolo/core'
@@ -23,6 +24,11 @@ const log = logger('Commerce')
 export const COMMERCE_WEBHOOK_PATH = '/crombolo/commerce/webhooks'
 export const COMMERCE_PRODUCT_CHANGED = 'Crombolo.CommerceProductChanged'
 export const COMMERCE_COLLECTION_CHANGED = 'Crombolo.CommerceCollectionChanged'
+/**
+ * A shop may answer with the old product for a while after its notice: Shopify did for up
+ * to 20 seconds. What was read in that time is dropped by a second look.
+ */
+export const COMMERCE_LOOK_AGAIN_MS = 30_000
 const DELIVERY_PREFIX = 'crombolo:commerce-delivery:'
 const DELIVERY_KEPT_MS = 24 * 60 * 60_000
 const BODY_LIMIT = 1024 * 1024
@@ -113,6 +119,7 @@ export async function handleCommerceWebhook(
       by: deps.nodeId,
     })
     const events = new ContentEventRepository(tx)
+    const now = new Date()
     for (const item of items) {
       const facts: CommerceEventFacts = {
         kind: item.kind,
@@ -122,7 +129,7 @@ export async function handleCommerceWebhook(
       }
       const alias =
         item.kind === 'collection' ? COMMERCE_COLLECTION_CHANGED : COMMERCE_PRODUCT_CHANGED
-      await events.record({
+      const event = {
         kind:
           item.kind === 'collection' ? 'commerce-collection-changed' : 'commerce-product-changed',
         entityType: item.kind === 'collection' ? 'CommerceCollection' : 'CommerceProduct',
@@ -132,7 +139,13 @@ export async function handleCommerceWebhook(
           webhook: { alias, key: item.id ?? item.handle ?? '', commerce: facts },
         },
         actor: { kind: 'system', name: deps.commerce?.name ?? '', userKey: null },
-      })
+      }
+      await events.record(event, now)
+      await events.record(
+        { ...event, facts: { ...event.facts, lookAgain: item } },
+        now,
+        new Date(now.getTime() + COMMERCE_LOOK_AGAIN_MS),
+      )
     }
     return false
   })

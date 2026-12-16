@@ -49,7 +49,7 @@ through the Management API's webhook operations.
 | `Crombolo.WorkspaceMerged` | a merge that closed a workspace, with `Change: { Key, Name }`, the change it made. A person's own workspace's one-page merges do not close it, and raise `ChangePublished` only |
 | `Crombolo.WorkspaceDiscarded` | a workspace discarded, by its owner, an administrator, or the discard of idle ones |
 | `Crombolo.WorkspaceConflicted` | a write to Shared that brought an item an open workspace holds into conflict with it, with `Items: [{ Kind, Key?, Path?, Name }]`: a page, media or Library item by key, a file by path. Each item is raised once until it is settled in the workspace |
-| `Crombolo.CommerceProductChanged` | the shop said a product changed, with `Commerce: { Kind, Id, Handle, Tags }`, `Tags` the purge tags of the pages that read it. Only on a site that names a shop (story 568, [`commerce.md`](commerce.md)) |
+| `Crombolo.CommerceProductChanged` | the shop said a product changed, with `Commerce: { Kind, Id, Handle, Tags }`, `Tags` the purge tags of the pages that read it. Sent at once, and again about 30 seconds later, when the shop has settled: purge both times. Only on a site that names a shop (story 568, [`commerce.md`](commerce.md)) |
 | `Crombolo.CommerceCollectionChanged` | the same for a collection |
 
 A workspace event's payload is `{ Id, Workspace: { Key, Name, Personal, Owner, State }, By, Tool? }`

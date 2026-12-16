@@ -630,7 +630,19 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
       : undefined,
   })
   // Recorded content events become deliveries and notifications here (story 171).
-  const dispatcher = createContentDispatcher({ db, webhooks, notifier })
+  const dispatcher = createContentDispatcher({
+    db,
+    webhooks,
+    notifier,
+    lookAgain: (items) => {
+      commerceCache?.expire(items)
+      void commerceHandles
+        ?.noticed(items)
+        .catch((error: unknown) =>
+          log.warning("The shop's handles could not be read again: {error}", { error }),
+        )
+    },
+  })
   /**
    * Work a write left for the jobs: run now where the jobs run, or announced
    * to the worker that runs them when they do not run here (story 223).
