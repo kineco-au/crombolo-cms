@@ -7,6 +7,7 @@ export default page(contentPage, {
   order: 2,
   values: {
     umbracoUrlName: 'demo-crombolo',
+    umbracoUrlAlias: 'docs/getting-started/templates/demo-crombolo',
     'en-US': {
       title: 'Crombolo',
       intro: 'crombolo init --template demo/crombolo',

@@ -7,6 +7,7 @@ export default page(contentPage, {
   order: 6,
   values: {
     umbracoUrlName: 'demo-plain-signal',
+    umbracoUrlAlias: 'docs/getting-started/templates/demo-plain-signal',
     'en-US': {
       title: 'Plain Signal',
       intro: 'crombolo init --template demo/plain-signal',

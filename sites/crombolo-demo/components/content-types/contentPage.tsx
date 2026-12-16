@@ -2,13 +2,19 @@ import { type BlockItem, Blocks, type PageProps } from '@crombolo/crombolo'
 import { Layout } from '../shared/layout.tsx'
 import { OnThisPage } from '../shared/on-this-page.tsx'
 import { PageHeader } from '../shared/page-header.tsx'
+import { settingsPage, walkthroughList } from '../shared/role-links.ts'
 import { StepLinks, StepMenu, stepsOf } from '../shared/step-links.tsx'
 import type { contentPage } from './contentPage.type.ts'
 
 export default async function ContentPage(props: PageProps<typeof contentPage>) {
   const { model, nav, dictionary } = props
   const editUrl = model.text('editUrl')
-  const guides = nav.children(model).filter((child) => child.value('steps'))
+  const sections = nav.children(model).filter((child) => child.value('steps'))
+  const walkthroughs = walkthroughList(nav)
+  const leadsThere = ['guidePage', 'documentationPage'].some(
+    (alias) => settingsPage(props, alias)?.key === model.key,
+  )
+  const guides = walkthroughs && leadsThere ? [walkthroughs, ...sections] : sections
   const image = (await model.media('image'))[0]
   const guide = stepsOf(props).length > 0
   return (

@@ -1,15 +1,14 @@
 #!/usr/bin/env bun
 /**
- * Publishes the product site's content bundle to the platform.
+ * Publishes the Crombolo demo, the site about Crombolo, to the platform.
  *
  *   bun run brochureware:publish              publish it
  *   bun run brochureware:publish --dry-run    say what it would do, send nothing
  *   bun run brochureware:publish --no-wait    return once accepted
  *
- * What is published is the committed bundle under
- * `sites/crombolo/bundles/demo-crombolo`, written by `bun run build:template`, so
- * the platform gets what the repository holds rather than whatever a laptop's
- * copy of the site happens to have in its database.
+ * What is published is a bundle built from `sites/crombolo-demo` as it runs, its
+ * guides and walkthroughs included, so the platform gets what the repository holds
+ * rather than whatever a laptop's copy of the site happens to have in its database.
  *
  * It goes through the ordinary customer path: an upload ticket, a PUT straight
  * to the store, then a publish, authenticated with a scoped `deploy` token.
@@ -19,26 +18,41 @@
  * A release publishes to **preview**, never straight to production. The live
  * marketing site is promoted by hand once somebody has looked at it.
  *
- * In GitHub Actions a copy of the bundle is signed from the release tag before
- * it is sent (story 060), so the platform's site checks where it was built
- * like any other; the committed bundle is left without `provenance.json`.
+ * In GitHub Actions the bundle is signed from the release tag before it is sent
+ * (story 060), so the platform's site checks where it was built like any other.
  *
  * See `docs/stories/.../115-we-are-our-own-first-customer.md` in
  * crombolo-enterprise for why this is a release step rather than a chore.
  */
-import { cpSync, mkdtempSync, readdirSync, readFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, relative, sep } from 'node:path'
+import { dirname, join, relative, sep } from 'node:path'
 import { readBundlePackage } from '@crombolo/backoffice-host'
-import { describeProvenance, signPackage } from '@crombolo/server'
+import { buildBundleFromDirectory, describeProvenance, signPackage } from '@crombolo/server'
 import { writeZip, type ZipEntry } from '../packages/server/src/zip.ts'
-import { SITES_DIR } from './sites.ts'
+import { findSite } from './sites.ts'
 
-/** The site whose bundle is the product site. */
-export const TEMPLATE = 'product/crombolo'
+/** The site about Crombolo. */
+export const SITE = 'demo/crombolo'
 
 /** It keeps the name the platform already has it under. */
-export const BUNDLE_DIR = join(SITES_DIR, 'crombolo', 'bundles', 'demo-crombolo')
+export const BUNDLE = 'demo-crombolo'
+
+/** The site as a bundle package in a new folder, built from its files. */
+export async function builtBundle(): Promise<string> {
+  const site = findSite(SITE)
+  if (!site) throw new Error(`no ${SITE} in sites/`)
+  const built = await buildBundleFromDirectory(site.dir, { name: BUNDLE })
+  if (built.problems.length > 0 || !built.files)
+    throw new Error(`${SITE} cannot be built:\n  ${built.problems.join('\n  ')}`)
+  const dir = mkdtempSync(join(tmpdir(), 'crombolo-brochureware-'))
+  for (const file of built.files) {
+    const target = join(dir, file.path)
+    mkdirSync(dirname(target), { recursive: true })
+    writeFileSync(target, file.bytes ?? (file.text as string))
+  }
+  return dir
+}
 
 /** Where the bundle is sent. Every one is required: a default would guess. */
 export const VARIABLES = {
@@ -123,7 +137,7 @@ export interface Archive {
  * so unchanged content produces identical bytes and the hash below is a real
  * identity for the content rather than for the moment it was packed.
  */
-export function archiveOf(dir = BUNDLE_DIR): Archive {
+export function archiveOf(dir: string): Archive {
   const files = bundleFiles(dir)
   const { bundle, problems } = readBundlePackage(dir)
   if (!bundle?.carries.content)
@@ -142,13 +156,10 @@ export function archiveOf(dir = BUNDLE_DIR): Archive {
   }
 }
 
-/** A copy of the bundle, signed in GitHub Actions; the committed one stays unsigned. */
-export async function signedCopy(dir = BUNDLE_DIR): Promise<string> {
-  const copy = mkdtempSync(join(tmpdir(), 'crombolo-brochureware-'))
-  cpSync(dir, copy, { recursive: true })
-  const signed = await signPackage(copy)
+/** Signs the built bundle, in GitHub Actions. */
+export async function signBundle(dir: string): Promise<void> {
+  const signed = await signPackage(dir)
   console.log(describeProvenance({ state: 'signed', source: signed.source }))
-  return copy
 }
 
 const environmentPath = (target: Target) =>
@@ -319,7 +330,7 @@ export async function publish(
 
 export const USAGE = `bun run brochureware:publish [--dry-run] [--no-wait] [--timeout <seconds>]
 
-Publishes ${TEMPLATE}'s bundle to the platform. Requires:
+Publishes ${SITE}'s bundle to the platform. Requires:
 ${Object.values(VARIABLES)
   .map((name) => `  ${name}`)
   .join('\n')}`
@@ -354,7 +365,10 @@ if (import.meta.main) {
   }
 
   const signing = Bun.env.GITHUB_ACTIONS === 'true' && !flags.dryRun
-  const archive = archiveOf(signing ? await signedCopy() : BUNDLE_DIR)
+  const bundle = await builtBundle()
+  if (signing) await signBundle(bundle)
+  const archive = archiveOf(bundle)
+  rmSync(bundle, { recursive: true, force: true })
   const target = parseTarget(Bun.env)
 
   if (flags.dryRun) {

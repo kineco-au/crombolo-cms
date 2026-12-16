@@ -1140,7 +1140,8 @@ one only from a signer it trusts. Extensions keep the rules above.
 - each distributed demo site, built as a bundle and attached to the GitHub
   release as `<id>-<version>.tgz`, such as `demo-harbourstone-0.45.0.tgz`
   (`scripts/release-demo-bundles.ts`);
-- the product site's bundle, signed in a copy before it is sent to the platform.
+- the site about Crombolo, built from `sites/crombolo-demo` and signed before it is sent to the
+  platform.
 
 The release then fetches each one back and checks it
 (`scripts/release-verify-signatures.ts`), so a bundle that shipped unsigned
@@ -2999,20 +3000,14 @@ another using `context.bundle.database`, the dashboard's report,
   starts runs in its own process ([`extensions.md`](extensions.md)); what each
   could reach is in [`extension-threat-model.md`](extension-threat-model.md).
 
-## The product site's bundle
+## The site about Crombolo
 
-`sites/crombolo/bundles/demo-crombolo` is the one committed bundle that carries
-its site's schema, components and styles as well as its content, so a new page
-type reaches the platform in the same install as the pages that use it. The
-platform installs it with permission to replace files, so the repository wins
-over an edit made there. The templates' bundles stay content-only, since
-`crombolo init` writes the files beside them.
+The site about Crombolo is the demo, `sites/crombolo-demo`. A release builds its bundle as it
+publishes (`scripts/publish-brochureware.ts`), and none is committed. It carries the site's schema,
+components and styles as well as its content, so a new page type reaches the platform in the same
+install as the pages that use it. The platform installs it with permission to replace files, so the
+repository wins over an edit made there. It does not carry `domains.ts`: which addresses answer, and
+in which language, is set on the platform.
 
-Its docs section (`/docs/`) is built into it: the guides are Markdown in
-`sites/crombolo-demo/docs/`, and the command line, configuration and exit code
-references are generated from the CLI's manifest and
-`packages/server/src/settings.ts` (`scripts/docs-site.ts`).
-`bun run build:template` rewrites the lot: the docs pages as content files
-under `sites/crombolo/content/pages/home/docs/`, then the site's bundle, and
-`tests/docs-site.test.ts` fails when a guide, a command or a setting has changed
-without a rebuild.
+Its guides and walkthroughs are in it, though `demo/crombolo` ships without them
+([`development.md`](development.md#the-guides-in-the-crombolo-demo)).

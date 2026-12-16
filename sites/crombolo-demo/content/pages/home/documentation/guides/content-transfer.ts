@@ -7,6 +7,7 @@ export default page(contentPage, {
   order: 7,
   values: {
     umbracoUrlName: 'content-transfer',
+    umbracoUrlAlias: 'docs/guides/content-transfer',
     editUrl: `https://github.com/kineco-au/crombolo-cms/edit/main/sites/crombolo-demo/docs/guides/content-transfer.md`,
     'en-US': {
       title: 'Content transfer',

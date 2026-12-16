@@ -7,6 +7,7 @@ export default page(contentPage, {
   name: { 'en-US': 'Documentation', 'es-ES': 'Documentación' },
   order: 7,
   values: {
+    umbracoUrlAlias: 'docs,docs/reference,docs/search',
     'en-US': {
       title: 'Documentation',
       intro: 'Crombolo technical documentation',

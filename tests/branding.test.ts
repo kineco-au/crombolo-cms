@@ -178,7 +178,7 @@ describe('the logos', () => {
       // The registry icon, served in place of Umbraco's roundel.
       'icon-mark.js',
     ].map((file) => `${BRANDING_DIR}/${file}`)
-    files.push('sites/crombolo/components/shared/logo.tsx')
+    files.push('sites/crombolo-demo/components/shared/logo.tsx')
     const marks = await Promise.all(
       files.map(async (file) => {
         const svg = await Bun.file(file).text()

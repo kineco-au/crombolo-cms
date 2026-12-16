@@ -187,7 +187,6 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `371` | Pages served as Markdown | could | M | abandoned | superseded by 450 |
 | `449` | A site's public files edited in the back office | could | M | abandoned | superseded by 450 |
 | `613` | Walkthroughs a developer picks by topic | should | XL | in progress | 612 |
-| `614` | One site about Crombolo | should | M | backlog | 612, 613 |
 
 ### Epic P — The command line
 

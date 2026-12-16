@@ -369,6 +369,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `549` | A site's own tables seen on each side | should | XL | done | 062, 189, 545 |
 | `611` | The Crombolo demo leads each reader through the site | should | L | done | 578 |
 | `612` | The guides are in the Crombolo demo | should | L | done | 611 |
+| `614` | One site about Crombolo | should | M | done | 612 |
 
 ### Epic P — The command line
 

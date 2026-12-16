@@ -6,6 +6,8 @@ export default page(contentPage, {
   name: { 'en-US': 'Command line', 'es-ES': 'Línea de comandos' },
   order: 0,
   values: {
+    umbracoUrlAlias:
+      'docs/reference/command-line,docs/reference/exit-codes,developers/command-line',
     'en-US': {
       title: 'Command line',
       intro: 'Every Crombolo command, generated from the command line itself.',

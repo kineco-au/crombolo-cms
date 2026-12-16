@@ -7,6 +7,7 @@ export default page(contentPage, {
   order: 1,
   values: {
     umbracoUrlName: 'content-files',
+    umbracoUrlAlias: 'docs/guides/content-files',
     editUrl: `https://github.com/kineco-au/crombolo-cms/edit/main/sites/crombolo-demo/docs/guides/content-files.md`,
     'en-US': {
       title: 'Content files',

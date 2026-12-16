@@ -7,6 +7,7 @@ export default page(contentPage, {
   order: 2,
   values: {
     umbracoUrlName: 'forms',
+    umbracoUrlAlias: 'docs/guides/forms',
     editUrl: `https://github.com/kineco-au/crombolo-cms/edit/main/sites/crombolo-demo/docs/guides/forms.md`,
     'en-US': {
       title: 'Forms',

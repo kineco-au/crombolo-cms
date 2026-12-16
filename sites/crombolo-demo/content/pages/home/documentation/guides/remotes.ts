@@ -7,6 +7,7 @@ export default page(contentPage, {
   order: 8,
   values: {
     umbracoUrlName: 'remotes',
+    umbracoUrlAlias: 'docs/guides/remotes',
     editUrl: `https://github.com/kineco-au/crombolo-cms/edit/main/sites/crombolo-demo/docs/guides/remotes.md`,
     'en-US': {
       title: 'Remotes, pull and push',

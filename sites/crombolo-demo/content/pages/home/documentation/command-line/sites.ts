@@ -7,6 +7,7 @@ export default page(contentPage, {
   order: 0,
   values: {
     umbracoUrlName: 'sites',
+    umbracoUrlAlias: 'docs/reference/command-line/sites',
     'en-US': {
       title: 'Sites',
       intro: `Create a site, start it, check on it, keep its guide for coding agents, and describe the command line to a script.`,

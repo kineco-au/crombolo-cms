@@ -7,6 +7,7 @@ export default page(contentPage, {
   order: 6,
   values: {
     umbracoUrlName: 'operations',
+    umbracoUrlAlias: 'docs/guides/operations',
     editUrl: `https://github.com/kineco-au/crombolo-cms/edit/main/sites/crombolo-demo/docs/guides/operations.md`,
     'en-US': {
       title: 'Operations',

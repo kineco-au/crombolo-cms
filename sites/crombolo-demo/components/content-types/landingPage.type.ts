@@ -32,6 +32,11 @@ export const landingPage = pageType({
             'Hero, feature rows, quotes and calls to action, in the order they should appear',
           variesByCulture: true,
         },
+        umbracoUrlAlias: {
+          type: textstring,
+          name: 'Other addresses',
+          description: 'Old addresses that also open this page, separated by commas',
+        },
       },
     },
   ],

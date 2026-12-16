@@ -5,4 +5,4 @@
 
 ## Where to look first
 
-Add a type and a page from the command line ([A site from the command line](/docs/getting-started/from-the-command-line/)), then render it in `web/app/`. The app reads the site through the Delivery API with `@crombolo/delivery-client`.
+Add a type and a page from the command line ([Your first site](/docs/walkthroughs/your-first-site/)), then render it in `web/app/`. The app reads the site through the Delivery API with `@crombolo/delivery-client`.

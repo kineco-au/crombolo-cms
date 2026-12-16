@@ -406,14 +406,14 @@ describe('the Crombolo demo, in English', () => {
   })
 
   test('its documentation lists the guides and the templates, and every link in them arrives', async () => {
-    for (const [base, guides, templates] of [
-      ['/documentation', 'guides', 'templates'],
-      ['/es/documentacion', 'guias', 'plantillas'],
+    for (const [base, guides, templates, walkthroughs] of [
+      ['/documentation', 'guides', 'templates', '/walkthroughs'],
+      ['/es/documentacion', 'guias', 'plantillas', '/es/tutoriales'],
     ] as const) {
       const index = mainOf((await page(base)).html)
       const heads = [...index.matchAll(/<h2[^>]*><a href="([^"]*)"/g)].map((m) => m[1])
-      expect(heads.slice(1, 3)).toEqual([`${base}/${guides}`, `${base}/${templates}`])
-      expect(heads).toHaveLength(5)
+      expect(heads.slice(1, 4)).toEqual([walkthroughs, `${base}/${guides}`, `${base}/${templates}`])
+      expect(heads).toHaveLength(6)
       for (const [section, pages] of [
         [guides, 11],
         [templates, templateInfos().length],
@@ -448,6 +448,63 @@ describe('the Crombolo demo, in English', () => {
     expect((await page('/documentation/configuration')).html).not.toContain('On this page')
   })
 
+  test('its walkthroughs are listed for developers, and each opens with the site it needs', async () => {
+    for (const [list, first, words] of [
+      ['/walkthroughs', 'Your first site', 'Set this site up first:'],
+      ['/es/tutoriales', 'Tu primer sitio', 'Antes, prepara este sitio:'],
+    ] as const) {
+      const { status, html } = await page(list)
+      expect([list, status]).toEqual([list, 200])
+      const topics = linksIn(mainOf(html)).filter((href) => href.startsWith(`${list}/`))
+      expect(topics).toHaveLength(7)
+      for (const path of topics) {
+        const topic = await page(path)
+        expect([path, topic.status]).toEqual([path, 200])
+        expect([path, topic.html.includes(words)]).toEqual([path, path !== topics[0]])
+        // Without scripts, every step is on the page.
+        expect([path, /<h3 id="/.test(topic.html)]).toEqual([path, true])
+        for (const href of linksIn(mainOf(topic.html)).filter((h) => h.startsWith('/')))
+          expect([path, href, (await page(href.split('#')[0] as string)).status]).toEqual([
+            path,
+            href,
+            200,
+          ])
+      }
+      expect(mainOf((await page(topics[1] as string)).html)).toContain(first)
+    }
+    for (const path of ['/', '/documentation', '/getting-started'])
+      expect(linksIn((await page(path)).html)).toContain('/walkthroughs')
+  }, 60_000)
+
+  test('every address the product site had still opens a page (story 614)', async () => {
+    const guides = readdirSync(join(SITE, 'docs', 'guides')).map((f) => f.replace('.md', ''))
+    const manifest = await buildManifest()
+    const old = [
+      '/developers/',
+      '/developers/command-line/',
+      '/docs/',
+      '/docs/search/',
+      '/docs/getting-started/',
+      '/docs/getting-started/from-the-command-line/',
+      '/docs/getting-started/templates/',
+      ...templateInfos().map(
+        (t) => `/docs/getting-started/templates/${t.id.replaceAll('/', '-')}/`,
+      ),
+      '/docs/guides/',
+      ...guides.map((guide) => `/docs/guides/${guide}/`),
+      '/docs/reference/',
+      '/docs/reference/configuration/',
+      '/docs/reference/exit-codes/',
+      '/docs/reference/command-line/',
+      ...cliReferencePages(manifest).map((p) => `/docs/reference/command-line/${p.slug}/`),
+    ]
+    expect(old).toHaveLength(39)
+    for (const path of old) {
+      const response = await h.server.fetch(new Request(`${ORIGIN}${path}`))
+      expect([path, response.status]).toEqual([path, 200])
+    }
+  }, 60_000)
+
   test('its search can keep to the documentation', async () => {
     const found = async (path: string) =>
       [...mainOf((await page(path)).html).matchAll(/<h2[^>]*>\s*<a [^>]*href="([^"]*)"/g)].map(
@@ -457,7 +514,9 @@ describe('the Crombolo demo, in English', () => {
     const docs = await found('/search?q=workspace&in=docs')
     expect(all.some((href) => href.startsWith('/features/'))).toBe(true)
     expect(docs.length).toBeGreaterThan(0)
-    expect(docs.filter((h) => !/^\/(documentation|getting-started)/.test(h))).toEqual([])
+    expect(docs.filter((h) => !/^\/(documentation|getting-started|walkthroughs)/.test(h))).toEqual(
+      [],
+    )
   })
 
   test('its configuration page lists every setting once, the common ones first', async () => {
@@ -783,7 +842,8 @@ describe('the Crombolo demo, as a template', () => {
 
   test('names nothing of Umbraco’s events or community', () => {
     // Saying where Crombolo comes from is the one mention the home page makes.
-    const banned = /codegarden|(?<!inspirado en )umbraco(?!-inspired|UrlName\b)|our\.umbraco|hq\b/i
+    const banned =
+      /codegarden|(?<!inspirado en )umbraco(?!-inspired|UrlName\b|UrlAlias\b)|our\.umbraco|hq\b/i
     // Media types are generated, and their aliases, as umbracoUrlName, are the CMS's own.
     const found = textFiles(SITE)
       .filter((file) => !file.includes('media-types'))

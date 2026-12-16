@@ -7,6 +7,7 @@ export default page(contentPage, {
   order: 10,
   values: {
     umbracoUrlName: 'configuration',
+    umbracoUrlAlias: 'docs/guides/configuration',
     editUrl: `https://github.com/kineco-au/crombolo-cms/edit/main/sites/crombolo-demo/docs/guides/configuration.md`,
     'en-US': {
       title: 'Configuration',

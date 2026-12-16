@@ -7,6 +7,7 @@ export default page(contentPage, {
   order: 3,
   values: {
     umbracoUrlName: 'users-and-groups',
+    umbracoUrlAlias: 'docs/guides/users-and-groups',
     editUrl: `https://github.com/kineco-au/crombolo-cms/edit/main/sites/crombolo-demo/docs/guides/users-and-groups.md`,
     'en-US': {
       title: 'Users and groups',

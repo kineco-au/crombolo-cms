@@ -6,6 +6,7 @@ export default page(contentPage, {
   name: { 'en-US': 'Guides', 'es-ES': 'Guías' },
   order: 2,
   values: {
+    umbracoUrlAlias: 'docs/guides',
     steps: true,
     'en-US': {
       title: 'Guides',

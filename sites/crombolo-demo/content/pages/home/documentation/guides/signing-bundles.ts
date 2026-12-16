@@ -7,6 +7,7 @@ export default page(contentPage, {
   order: 9,
   values: {
     umbracoUrlName: 'signing-bundles',
+    umbracoUrlAlias: 'docs/guides/signing-bundles',
     editUrl: `https://github.com/kineco-au/crombolo-cms/edit/main/sites/crombolo-demo/docs/guides/signing-bundles.md`,
     'en-US': {
       title: 'Signing bundles',

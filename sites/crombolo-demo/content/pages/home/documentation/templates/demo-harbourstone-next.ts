@@ -10,6 +10,7 @@ export default page(contentPage, {
   order: 4,
   values: {
     umbracoUrlName: 'demo-harbourstone-next',
+    umbracoUrlAlias: 'docs/getting-started/templates/demo-harbourstone-next',
     'en-US': {
       title: 'Harbourstone Distillery (Next.js)',
       intro: 'crombolo init --template demo/harbourstone-next',

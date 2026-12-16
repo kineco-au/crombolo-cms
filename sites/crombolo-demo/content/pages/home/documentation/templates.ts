@@ -6,6 +6,7 @@ export default page(contentPage, {
   name: { 'en-US': 'Templates', 'es-ES': 'Plantillas' },
   order: 3,
   values: {
+    umbracoUrlAlias: 'docs/getting-started/templates',
     steps: true,
     'en-US': {
       title: 'Templates',

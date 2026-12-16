@@ -315,7 +315,7 @@ describe('the release workflow', () => {
   })
 })
 
-describe('republishing the product site', () => {
+describe('republishing the site about Crombolo', () => {
   const workflow = readFileSync(join(ROOT, '.github/workflows/release.yml'), 'utf8')
   const job = workflow.slice(workflow.indexOf('brochureware:'))
 

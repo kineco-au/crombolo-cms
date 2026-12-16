@@ -56,10 +56,15 @@ line is reported, and becomes a story, instead of sending the reader to the back
 
 - The build refuses an unknown starting site, and a topic with no steps.
 - Every command in a walkthrough is in the CLI manifest, with the flags it uses.
-- Each bakery topic's commands are run in order on a fresh bakery, in the container, extending
-  `tests/integration/cli-site.integration.ts`.
-- Steps needing an outside service (a Shopify store, a CI account) are checked against the manifest
-  and walked once by hand; the story records which.
+- Every walkthrough is followed by `tests/integration/cli-site.integration.ts`, so a release
+  guarantees they work: on every push to `main`, and a tag is refused until that run passes.
+  - Each topic runs on a fresh copy of its starting site, started as a reader starts it.
+  - Everything quoted in a "You'll see" line is compared with what the step really prints.
+  - The SQLite and Postgres choices are both followed.
+  - A change a step asks for in the back office is really made there.
+  - A walkthrough with no test fails the suite, so each topic still to come arrives with its own.
+- Steps needing an outside service (a Shopify store, a CI account) are run up to that service,
+  checked against the manifest after it, and walked once by hand; the story records which.
 
 ## Acceptance criteria
 
@@ -68,8 +73,36 @@ line is reported, and becomes a story, instead of sending the reader to the back
 - [ ] Any topic can be followed straight after its starting site, with no other topic done.
 - [ ] Connect Shopify goes from Harbourstone's sample shop to products from a store.
 - [ ] Every command runs as written, or is listed here as checked by hand.
+- [ ] Every walkthrough is followed by a test on SQLite and Postgres before each release, what it
+      says to expect included.
 - [ ] The steps work by keyboard, at phone width, and read in full without scripts.
 - [ ] A feature with a walkthrough links to it.
 - [ ] A site made from the template has no walkthrough, and no link to one that is missing.
 - [ ] The maintainer has read the new copy before it goes in.
 - [ ] `bun run build:template` leaves nothing changed, and the release notes have it.
+
+## Where it is
+
+**Built, with 614 (2026-12-16):** the section, its list and pages in both languages, the link to the
+starting site, and the seven topics made from the old walkthrough: Your first site, Pages and blocks,
+A contact form, Work in a workspace, Editors and approvals, Webhooks and Ship the site. All seven are
+followed by tests on both databases. None needs an outside service, so none was checked by hand.
+
+The tests corrected three things the text had wrong:
+
+- Work in a workspace said to save the change. A saved draft does not show once merged, so it says
+  to save and publish it.
+- Editors and approvals quoted the workflow as "Sign off". The command prints "Sign Off".
+- Ship the site said the version is raised to `1.1.0`, which is not so straight after the first site.
+
+**Still to do:**
+
+- Nine topics, whose text the maintainer reads first: Harbourstone, Harbourstone with Next.js, A
+  second language, Members-only pages, Run on Postgres, Deploy from CI, Back up and restore, Send
+  pages for translation, and Connect Shopify.
+- The list grouped by starting site, once there is more than one.
+- Each feature linking to its walkthrough.
+
+**Found on the way:** `crombolo content` has no option to change a page in a named workspace, so Work
+in a workspace makes its change in the back office. With `CROMBOLO_WORKSPACES_REQUIRED=true` a change
+goes into a workspace of the person's own instead. To become a story.

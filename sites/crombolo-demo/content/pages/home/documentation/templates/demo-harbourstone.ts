@@ -7,6 +7,7 @@ export default page(contentPage, {
   order: 3,
   values: {
     umbracoUrlName: 'demo-harbourstone',
+    umbracoUrlAlias: 'docs/getting-started/templates/demo-harbourstone',
     'en-US': {
       title: 'Harbourstone Distillery',
       intro: 'crombolo init --template demo/harbourstone',

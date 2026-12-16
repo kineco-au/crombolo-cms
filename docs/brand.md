@@ -18,7 +18,7 @@ chosen so text on them clears WCAG AA (`tests/brand-exports.test.ts`).
 | `logo-surface.svg` | The same logo where Umbraco shows its alternative logo |
 | `icon-mark.js` | The mark in one colour, served in place of the Umbraco icon in the icon registry |
 | `backdrop.svg` | The sign-in backdrop, with the mark as a watermark |
-| `sites/crombolo/components/shared/logo.tsx` | The product site's mark and favicon |
+| `sites/crombolo-demo/components/shared/logo.tsx` | The Crombolo demo's mark |
 
 The marks were traced from the master artwork, so the arcs and the wordmark are
 paths: no font is needed to draw them. `tests/branding.test.ts` holds every file
@@ -48,9 +48,8 @@ brown band in cocoa, `--crombolo-card-header-background` and
 `--crombolo-card-header-text`: the Settings cards (`crombolo-settings-card`),
 and every `uui-box`, Umbraco's and Crombolo's, through `--uui-box-header-background`
 and `--uui-box-header-color`, which a dependency patch adds to UUI's box
-(docs/backoffice-hosting.md, "Dependency patches"). The product site's stylesheet
-(`sites/crombolo/css/site.css`) uses the same family, with its own
-`--terracotta-*` tokens.
+(docs/backoffice-hosting.md, "Dependency patches"). The Crombolo demo's stylesheet
+(`sites/crombolo-demo/css/`) uses the same family.
 
 The fork reads three of these where Umbraco hard-codes its own:
 `--crombolo-header-line`, `--crombolo-header-current-text` and
@@ -107,5 +106,3 @@ Some things still carry the name, because changing them would break things:
 - Identifiers that come from Umbraco's data model: property editor aliases such
   as `Umbraco.RichText`, and media property aliases such as `umbracoFile`.
   Admins can see these in Settings, but the vendored editor depends on them.
-- The product site's copy about migrating from Umbraco
-  (`sites/crombolo`).

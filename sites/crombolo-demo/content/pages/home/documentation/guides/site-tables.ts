@@ -7,6 +7,7 @@ export default page(contentPage, {
   order: 4,
   values: {
     umbracoUrlName: 'site-tables',
+    umbracoUrlAlias: 'docs/guides/site-tables',
     editUrl: `https://github.com/kineco-au/crombolo-cms/edit/main/sites/crombolo-demo/docs/guides/site-tables.md`,
     'en-US': {
       title: 'Tables of your own',

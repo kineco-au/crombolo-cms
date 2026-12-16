@@ -7,6 +7,7 @@ export default page(contentPage, {
   order: 4,
   values: {
     umbracoUrlName: 'remotes',
+    umbracoUrlAlias: 'docs/reference/command-line/remotes',
     'en-US': {
       title: 'Sites, extensions and remotes',
       intro: `Move a site as a site package, install extensions, name the sites you reach with profiles, and sign in to pull from and push to them.`,

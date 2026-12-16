@@ -22,6 +22,19 @@ export function allFeatures({ nav }: Pick<Page, 'nav'>): PublishedContent[] {
   return list ? nav.children(list) : []
 }
 
+/** The page listing the walkthroughs, on a site that has them. */
+export function walkthroughList(nav: PageProps['nav']): PublishedContent | undefined {
+  const home = nav.root()[0]
+  return (
+    home &&
+    nav
+      .children(home)
+      .find((page) =>
+        nav.children(page).some((child) => child.contentType.alias === 'walkthroughPage'),
+      )
+  )
+}
+
 const linkTo = (page: PublishedContent): LabelledLink => ({
   label: page.text('title') || page.name,
   url: page.url,
@@ -45,8 +58,12 @@ export function roleColumns(role: Role, page: Page): RoleColumn[] {
     return parent ? nav.children(parent).map(linkTo) : []
   }
   const source = settings?.text('repositoryUrl')
+  const walkthroughs = walkthroughList(nav)
   return [
-    { label: dictionary('stage.start'), links: below('guidePage') },
+    {
+      label: dictionary('stage.start'),
+      links: [...below('guidePage'), ...(walkthroughs ? [linkTo(walkthroughs)] : [])],
+    },
     ...stages,
     {
       label: dictionary('stage.lookup'),

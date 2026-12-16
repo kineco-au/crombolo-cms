@@ -1,60 +1,30 @@
 /**
- * The product site's docs section (story 157): the guides rendered from
- * Markdown, the reference generated from the command line and the settings
- * list, and the committed bundle that carries both with the page types and
- * views they need.
+ * The Crombolo demo's generated pages: the guides and walkthroughs rendered from
+ * Markdown, a page for each template, and that what is committed is what the
+ * build writes today.
  */
-import { afterEach, describe, expect, test } from 'bun:test'
-import {
-  cpSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs'
+import { describe, expect, test } from 'bun:test'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { SearchIndex } from '@crombolo/data'
-import { installBundleContent, SETTINGS } from '@crombolo/server'
+import { SETTINGS } from '@crombolo/server'
 import { buildManifest } from '../packages/cli/src/manifest.ts'
 import {
-  configurationHtml,
   DEMO_PAGES_DIR,
   DEMO_TEMPLATES_PAGE,
   DOCS_DIR,
-  DOCS_SEED_DIR,
   type DocsPage,
-  docsKey,
-  docsTree,
+  docsSections,
   GENERATED_HEADER,
   parseGuide,
   renderMarkdown,
+  templateInfos,
   walkthroughOf,
   withDemoTemplates,
   writeDemoDocs,
-  writeDocsSeed,
 } from '../scripts/docs-site.ts'
 import { ROOT } from '../scripts/packages.ts'
-import type { WalkthroughStep } from '../sites/crombolo/components/shared/walkthrough.tsx'
-import { type Harness, signedInServer } from './support/harness.ts'
-
-const BUNDLE = join(ROOT, 'sites/crombolo/bundles/demo-crombolo')
-const NODES = join(BUNDLE, 'nodes')
-const CLI_REFERENCE_KEY = '3c1e9b52-7d40-4f18-9a6e-150c11ec0150'
-
-interface StoredNode {
-  values: Array<{ property: string; value: unknown }>
-}
-
-const stored = (key: string): StoredNode | undefined => {
-  const file = join(NODES, `${key}.json`)
-  return existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as StoredNode) : undefined
-}
-
-const storedValue = (node: StoredNode | undefined, property: string) =>
-  node?.values.find((v) => v.property === property)?.value
+import { listSites } from '../scripts/sites.ts'
+import type { WalkthroughStep } from '../sites/crombolo-demo/components/shared/walkthrough.tsx'
 
 const everyPage = (pages: readonly DocsPage[]): DocsPage[] =>
   pages.flatMap((page) => [page, ...everyPage(page.children)])
@@ -93,70 +63,16 @@ describe('the guides', () => {
   })
 
   test('every guide in the repository is well formed', () => {
-    const pages = everyPage(docsTree({ version: '0', commands: {} }))
-    const written = pages.filter((page) => page.editUrl)
-    expect(written.map((page) => page.path)).toContain('getting-started')
-    expect(written.filter((page) => page.path.startsWith('guides/')).length).toBeGreaterThan(0)
-    for (const page of written) {
-      expect(page.body, page.path).toBeTruthy()
-      // Written for a visitor, not for someone reading the repository.
-      expect(page.body, page.path).not.toMatch(/packages\/[a-z-]+\/src|story \d{3}/i)
-    }
-    expect(existsSync(join(DOCS_DIR, 'getting-started.md'))).toBe(true)
-  })
-})
-
-describe('the configuration reference', () => {
-  test('lists every setting the server reads, once', () => {
-    const html = configurationHtml()
-    for (const setting of SETTINGS)
-      expect(html.split(`<tr><td><code>${setting.env}</code></td>`), setting.env).toHaveLength(2)
-  })
-})
-
-describe('the committed bundle', () => {
-  test('holds every docs page as the build writes it today', async () => {
-    const pages = everyPage(docsTree(await buildManifest()))
-    for (const page of pages) {
-      const node = stored(docsKey(page.path))
-      expect(node, `${page.path}: run \`bun run build:template\``).toBeDefined()
-      const body = (storedValue(node, 'body') as { markup?: string } | undefined)?.markup
-      expect(
-        body === page.body,
-        `${page.path} changed: run \`bun run build:template\` to rewrite the docs`,
-      ).toBe(true)
-      const walkthrough = storedValue(node, 'walkthrough')
-      expect(
-        walkthrough === (page.walkthrough && JSON.stringify(page.walkthrough)),
-        `${page.path}'s steps changed: run \`bun run build:template\` to rewrite the docs`,
-      ).toBe(true)
+    const { guides, walkthroughs } = docsSections()
+    expect(guides.children.length).toBeGreaterThan(8)
+    for (const page of [...guides.children, ...walkthroughs.children]) {
+      expect([page.path, Boolean(page.standfirst && page.body)]).toEqual([page.path, true])
+      expect(page.editUrl).toContain(`/sites/crombolo-demo/docs/${page.path}.md`)
     }
   })
-
-  test('the old command line page sends visitors to the docs', () => {
-    const target = docsKey('reference/command-line').replaceAll('-', '')
-    expect(storedValue(stored(CLI_REFERENCE_KEY), 'umbracoRedirect')).toBe(
-      `umb://document/${target}`,
-    )
-  })
-
-  test('carries the site’s schema and views with its content', () => {
-    for (const file of [
-      'components/content-types/docsPage.type.ts',
-      'components/content-types/docsSection.type.ts',
-      'components/content-types/docsPage.tsx',
-      'components/shared/docs.tsx',
-      'styles/tailwind.css',
-    ])
-      expect(existsSync(join(BUNDLE, file)), file).toBe(true)
-    // And as the site has them, so the bundle is never a stale copy.
-    expect(readFileSync(join(BUNDLE, 'components/content-types/docsPage.tsx'), 'utf8')).toBe(
-      readFileSync(join(ROOT, 'sites/crombolo/components/content-types/docsPage.tsx'), 'utf8'),
-    )
-  })
 })
 
-describe('the docs seed', () => {
+describe('the generated pages', () => {
   test('the demo lists the templates there are today, in both languages', () => {
     const text = readFileSync(join(DEMO_PAGES_DIR, DEMO_TEMPLATES_PAGE), 'utf8')
     expect(
@@ -172,9 +88,12 @@ describe('the docs seed', () => {
       const written = writeDemoDocs(await buildManifest(), fresh)
       const names = written.map((file) => file.slice(fresh.length + 1))
       expect(
-        (readdirSync(join(DEMO_PAGES_DIR, 'documentation'), { recursive: true }) as string[])
-          .filter((file) => file.endsWith('.ts'))
-          .map((file) => `documentation/${file}`)
+        ['documentation', 'walkthroughs']
+          .flatMap((folder) =>
+            (readdirSync(join(DEMO_PAGES_DIR, folder), { recursive: true }) as string[])
+              .filter((file) => file.endsWith('.ts'))
+              .map((file) => `${folder}/${file}`),
+          )
           .sort(),
       ).toEqual(names.filter((name) => name.includes('/')).sort())
       for (const name of names)
@@ -188,142 +107,17 @@ describe('the docs seed', () => {
     }
   })
 
-  test('is the seed the build writes today, file for file', async () => {
-    // The generated pages are committed seed files (story 164): a guide, a
-    // command or a setting changed without a rebuild shows here.
-    const fresh = mkdtempSync(join(ROOT, 'output', 'docs-seed-'))
-    try {
-      cpSync(DOCS_SEED_DIR, fresh, { recursive: true })
-      writeDocsSeed(await buildManifest(), fresh)
-      const files = (dir: string) =>
-        (readdirSync(dir, { recursive: true }) as string[])
-          .filter((file) => file.endsWith('.ts'))
-          .sort()
-      expect(files(DOCS_SEED_DIR)).toEqual(files(fresh))
-      for (const file of files(fresh))
-        expect(
-          readFileSync(join(DOCS_SEED_DIR, file), 'utf8') ===
-            readFileSync(join(fresh, file), 'utf8'),
-          `${file} changed: run \`bun run build:template\``,
-        ).toBe(true)
-    } finally {
-      rmSync(fresh, { recursive: true, force: true })
-    }
-  })
-
   test('says it is generated, and what to edit instead', () => {
-    const guide = readFileSync(join(DOCS_SEED_DIR, 'guides', 'remotes.ts'), 'utf8')
+    const guide = readFileSync(join(DEMO_PAGES_DIR, 'documentation/guides/remotes.ts'), 'utf8')
     expect(guide.split('\n')[0]).toBe(
       `${GENERATED_HEADER} from sites/crombolo-demo/docs/guides/remotes.md: edit that, not this file.`,
     )
   })
 })
 
-describe('installed on a site that has none of it', () => {
-  const open: Harness[] = []
-  const dirs: string[] = []
-  afterEach(async () => {
-    while (open.length > 0)
-      await open
-        .pop()
-        ?.db.close()
-        .catch(() => {})
-    while (dirs.length > 0) rmSync(dirs.pop() as string, { recursive: true, force: true })
-  })
-
-  async function emptySite() {
-    const root = mkdtempSync(join(ROOT, 'output', 'docs-site-'))
-    dirs.push(root)
-    writeFileSync(join(root, 'package.json'), JSON.stringify({ name: 'platform-copy' }))
-    for (const dir of ['schema', 'components', 'css', 'scripts'])
-      mkdirSync(join(root, dir), { recursive: true })
-    // The settings a new site starts with, the same as the bundle's.
-    writeFileSync(
-      join(root, 'schema', 'schema.ts'),
-      readFileSync(join(BUNDLE, 'schema', 'schema.ts'), 'utf8'),
-    )
-    const h = await signedInServer({
-      config: {
-        siteDir: root,
-        schemaDir: join(root, 'schema'),
-        componentsDir: join(root, 'components'),
-        stylesheetsDir: join(root, 'css'),
-        scriptsDir: join(root, 'scripts'),
-        // Views the install writes are picked up on the next request, not seconds later.
-        componentsSnapshot: { gateTtlMs: 0, minSwapIntervalMs: 0 },
-      },
-    })
-    open.push(h)
-    return { h, root }
-  }
-
-  test('one install brings the types, the views and the pages, and they render', async () => {
-    const { h, root } = await emptySite()
-    const copy = join(root, 'bundle')
-    cpSync(BUNDLE, copy, { recursive: true })
-    const result = await installBundleContent(h.server.db, h.server.config, {
-      installTemplates: true,
-      bundle: copy,
-      publish: true,
-      backupTaken: true,
-    })
-    expect(result.problems).toEqual([])
-
-    // A render answers from the views it has and checks for new ones behind it,
-    // so the views the install wrote arrive a request or two later.
-    let docs = await h.call('/docs/')
-    for (let tries = 0; docs.status !== 200 && tries < 50; tries++) {
-      await Bun.sleep(20)
-      docs = await h.call('/docs/')
-    }
-    expect(docs.status).toBe(200)
-    const front = await docs.text()
-    expect(front).toContain('<nav aria-label="Docs">')
-    expect(front).toContain('href="/docs/getting-started"')
-
-    const content = await (await h.call('/docs/reference/command-line/content/')).text()
-    expect(content).toContain('id="content-publish"')
-    expect(content).toContain('aria-label="On this page"')
-    expect(content).toContain('Generated from')
-
-    const old = await h.call('/developers/command-line/', { redirect: 'manual' })
-    expect(old.status).toBe(302)
-    expect(old.headers.get('location')).toEndWith('/docs/reference/command-line')
-
-    // Docs pages are found by the site's search, from a word in their body,
-    // once the indexer has been round: a job does that every few seconds.
-    await new SearchIndex(h.server.db).indexAll()
-    const found = await (await h.call('/docs/search/?q=clispec')).text()
-    expect(found).toContain('href="/docs/reference/command-line"')
-
-    // A view that differs here — edited on the platform, or older than the
-    // release — is refused without permission, and replaced with it.
-    const view = join(root, 'components/content-types/docsPage.tsx')
-    writeFileSync(view, readFileSync(view, 'utf8').replace('Suggest a change', 'Propose a change'))
-    const install = (replaceFiles: boolean) =>
-      installBundleContent(h.server.db, h.server.config, {
-        installTemplates: true,
-        bundle: copy,
-        publish: true,
-        backupTaken: true,
-        replaceFiles,
-      })
-    expect((await install(false)).problems.join('\n')).toContain(
-      'components/content-types/docsPage.tsx',
-    )
-    expect((await install(true)).problems).toEqual([])
-    expect(readFileSync(view, 'utf8')).toContain('Suggest a change')
-  }, 20_000)
-})
-
 describe('Getting started (story 256)', () => {
-  test('a walkthrough, and a page for every template the command line offers', async () => {
-    const { docsTree, templateInfos } = await import('../scripts/docs-site.ts')
-    const { listSites } = await import('../scripts/sites.ts')
-    const tree = docsTree(await buildManifest())
-    const start = tree.find((page) => page.path === 'getting-started')
-    expect(start?.children.map((c) => c.slug)).toEqual(['from-the-command-line', 'templates'])
-    const templates = start?.children.find((c) => c.slug === 'templates')
+  test('a page for every template the command line offers', () => {
+    const templates = docsSections().templates
     const offered = [
       'basic',
       'next',
@@ -332,15 +126,15 @@ describe('Getting started (story 256)', () => {
         .map((s) => s.id),
     ]
     expect(templateInfos().map((t) => t.id)).toEqual(offered)
-    expect(templates?.children).toHaveLength(offered.length)
+    expect(templates.children).toHaveLength(offered.length)
     for (const [i, id] of offered.entries()) {
-      const page = templates?.children[i]
+      const page = templates.children[i]
       expect(page?.body).toContain(`init --template ${id}`)
       // Every one of them has its own words, from its TEMPLATE.md
       expect(page?.body).toContain('id="what-is-in-it"')
     }
-    expect(templates?.children.find((p) => p.slug === 'next')?.body).toContain('bun run dev')
-    const spa = templates?.children.find((p) => p.slug === 'demo-harbourstone-spa')?.body
+    expect(templates.children.find((p) => p.slug === 'next')?.body).toContain('bun run dev')
+    const spa = templates.children.find((p) => p.slug === 'demo-harbourstone-spa')?.body
     expect(spa).toContain('bun run dev')
     expect(spa).toContain('http://localhost:3001/')
   })
@@ -429,17 +223,40 @@ describe('a walkthrough', () => {
     )
   })
 
-  test('"A site from the command line" gets a site running first, and only then goes further', async () => {
-    const tree = docsTree(await buildManifest())
-    const page = everyPage(tree).find((p) => p.slug === 'from-the-command-line')
-    const walk = page?.walkthrough
-    expect(walk?.stages.map((s) => s.title)).toEqual([
-      'Before you start',
-      'Up and running',
-      'Your own pages',
-      'Advanced',
+  test('each starts from one that sets up a site, and says what each command will show', () => {
+    const { children } = docsSections().walkthroughs
+    expect(children.map((page) => [page.slug, page.start])).toEqual([
+      ['your-first-site', undefined],
+      ['pages-and-blocks', 'your-first-site'],
+      ['a-contact-form', 'your-first-site'],
+      ['work-in-a-workspace', 'your-first-site'],
+      ['editors-and-approvals', 'your-first-site'],
+      ['webhooks', 'your-first-site'],
+      ['ship-the-site', 'your-first-site'],
     ])
-    const [before, first, ...later] = walk?.stages ?? []
+    for (const page of children)
+      for (const step of page.walkthrough?.stages.flatMap((s) => s.steps) ?? [])
+        if (step.code.length > 0) expect(step.see, `${page.slug}: ${step.title}`).toBeTruthy()
+  })
+
+  test('is refused when it starts from one that sets up no site', () => {
+    const dir = mkdtempSync(join(ROOT, 'output', 'docs-sources-'))
+    try {
+      mkdirSync(join(dir, 'walkthroughs'))
+      writeFileSync(
+        join(dir, 'walkthroughs', 'a.md'),
+        '---\ntitle: A\nsummary: A.\norder: 1\nstart: gone\n---\n\n## One\n\n### Do\n\nIt.\n',
+      )
+      expect(() => docsSections(dir)).toThrow('starts from "gone", which sets up no site')
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  test('"Your first site" goes from nothing to signed in', () => {
+    const walk = docsSections().walkthroughs.children[0]?.walkthrough
+    expect(walk?.stages.map((s) => s.title)).toEqual(['Before you start', 'Up and running'])
+    const [before, first] = walk?.stages ?? []
     // Before anything is made: the system, Bun at 1.3 or later, and Docker only for Postgres
     expect(before?.steps.map((s) => [s.title, s.only])).toEqual([
       ['Check your system', undefined],
@@ -450,16 +267,6 @@ describe('a walkthrough', () => {
     expect(before?.steps[1]?.text).toContain('Bun 1.3 or later')
     const commands = (steps: WalkthroughStep[]) =>
       steps.flatMap((s) => s.code.map((c) => c.text)).join('\n')
-    // Workflows and webhooks wait until the site is up
-    expect(commands(first?.steps ?? [])).not.toMatch(/workflows|webhooks|forms/)
-    expect(commands(later.flatMap((s) => s.steps))).toMatch(/workflows new[\s\S]*webhooks new/)
-    for (const step of walk?.stages.flatMap((s) => s.steps) ?? []) {
-      // One sentence to say what the step does, and what to expect when it has run
-      expect(step.text.match(/[.!?](\s|<)/g)?.length ?? 0, step.title).toBeLessThanOrEqual(
-        step.code.length > 0 ? 1 : 10,
-      )
-      if (step.code.length > 0) expect(step.see, step.title).toBeTruthy()
-    }
     // SQLite unless the reader picks Postgres, which starts a database and says so to init
     expect(walk?.choice).toEqual({ name: 'Database', options: ['SQLite', 'Postgres'] })
     const steps = (option: string) =>

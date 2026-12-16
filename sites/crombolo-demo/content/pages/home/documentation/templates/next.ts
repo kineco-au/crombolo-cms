@@ -7,6 +7,7 @@ export default page(contentPage, {
   order: 1,
   values: {
     umbracoUrlName: 'next',
+    umbracoUrlAlias: 'docs/getting-started/templates/next',
     'en-US': {
       title: 'Next.js',
       intro: 'crombolo init --template next',
@@ -27,7 +28,7 @@ bun install
 <li>a Next.js app in <code>web/</code>, wired to the CMS for preview, cache revalidation when a page is published, and member sign-in.</li>
 </ul>
 <h2 id="where-to-look-first">Where to look first</h2>
-<p>Add a type and a page from the command line (<a href="/getting-started/a-fresh-site">A site from the command line</a>), then render it in <code>web/app/</code>. The app reads the site through the Delivery API with <code>@crombolo/delivery-client</code>.</p>`,
+<p>Add a type and a page from the command line (<a href="/walkthroughs/your-first-site">Your first site</a>), then render it in <code>web/app/</code>. The app reads the site through the Delivery API with <code>@crombolo/delivery-client</code>.</p>`,
     },
     'es-ES': {
       title: 'Next.js',
@@ -49,7 +50,7 @@ bun install
 <li>a Next.js app in <code>web/</code>, wired to the CMS for preview, cache revalidation when a page is published, and member sign-in.</li>
 </ul>
 <h2 id="where-to-look-first">Where to look first</h2>
-<p>Add a type and a page from the command line (<a href="/es/primeros-pasos/un-sitio-nuevo">A site from the command line</a>), then render it in <code>web/app/</code>. The app reads the site through the Delivery API with <code>@crombolo/delivery-client</code>.</p>`,
+<p>Add a type and a page from the command line (<a href="/es/tutoriales/your-first-site">Your first site</a>), then render it in <code>web/app/</code>. The app reads the site through the Delivery API with <code>@crombolo/delivery-client</code>.</p>`,
     },
   },
 })

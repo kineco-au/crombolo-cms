@@ -7,6 +7,7 @@ export default page(contentPage, {
   order: 5,
   values: {
     umbracoUrlName: 'deploying',
+    umbracoUrlAlias: 'docs/guides/deploying',
     editUrl: `https://github.com/kineco-au/crombolo-cms/edit/main/sites/crombolo-demo/docs/guides/deploying.md`,
     'en-US': {
       title: 'Deploying',

@@ -8,6 +8,7 @@ export default page(landingPage, {
   name: { 'en-US': 'For developers', 'es-ES': 'Para desarrolladores' },
   order: 3,
   values: {
+    umbracoUrlAlias: 'developers',
     'en-US': {
       title: 'For developers',
       blocks: [

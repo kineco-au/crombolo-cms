@@ -361,21 +361,13 @@
         "@crombolo/data": "workspace:*",
       },
     },
-    "sites/crombolo": {
-      "name": "@crombolo/site-crombolo",
-      "version": "0.0.0",
-      "dependencies": {
-        "@crombolo/crombolo": "workspace:*",
-        "@tailwindcss/typography": "0.5.20",
-        "react": "19.3.1",
-        "react-dom": "19.3.1",
-      },
-    },
     "sites/crombolo-demo": {
       "name": "@crombolo/site-crombolo-demo",
       "version": "0.0.0",
       "dependencies": {
         "@crombolo/crombolo": "workspace:*",
+        "react": "19.3.1",
+        "react-dom": "19.3.1",
       },
     },
     "sites/harbourstone": {
@@ -531,8 +523,6 @@
     "@crombolo/simple-redirects": ["@crombolo/simple-redirects@workspace:packages/simple-redirects"],
 
     "@crombolo/site": ["@crombolo/site@workspace:apps/site"],
-
-    "@crombolo/site-crombolo": ["@crombolo/site-crombolo@workspace:sites/crombolo"],
 
     "@crombolo/site-crombolo-demo": ["@crombolo/site-crombolo-demo@workspace:sites/crombolo-demo"],
 

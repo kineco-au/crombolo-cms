@@ -42,7 +42,6 @@ describe('the sites', () => {
       'demo/harbourstone-next',
       'demo/harbourstone-spa',
       'demo/plain-signal',
-      'product/crombolo',
       'starter',
     ])
     expect(findSite('demo/harbourstone')?.dir).toBe(join(SITES_DIR, 'harbourstone'))
@@ -265,7 +264,7 @@ describe('staging a site as a template', () => {
     const linked = (readdirSync(join(files, 'content'), { recursive: true }) as string[])
       .filter((name) => name.endsWith('.ts'))
       .filter((name) =>
-        /\/(documentation|documentacion)\/(guides|guias|templates|plantillas)\b/.test(
+        /\/(documentation|documentacion)\/(guides|guias|templates|plantillas)\b|\/(walkthroughs|tutoriales)\b/.test(
           readFileSync(join(files, 'content', name), 'utf8'),
         ),
       )
@@ -285,7 +284,7 @@ describe('staging a site as a template', () => {
     const into = tempDir()
     mkdirSync(join(into, 'basic'))
     const staged = stageTemplates(into, listSites())
-    expect(staged).toHaveLength(7)
+    expect(staged).toHaveLength(6)
     unstage(staged, into)
     expect(readdirSync(into)).toEqual(['basic'])
   }, 20_000)

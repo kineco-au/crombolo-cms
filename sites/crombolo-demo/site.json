@@ -7,6 +7,12 @@
     "content/pages/home/documentation/guides.ts",
     "content/pages/home/documentation/guides",
     "content/pages/home/documentation/templates.ts",
-    "content/pages/home/documentation/templates"
-  ]
+    "content/pages/home/documentation/templates",
+    "content/pages/home/walkthroughs.ts",
+    "content/pages/home/walkthroughs"
+  ],
+  "dependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  }
 }

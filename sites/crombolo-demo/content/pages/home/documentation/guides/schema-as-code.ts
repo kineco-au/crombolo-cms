@@ -7,6 +7,7 @@ export default page(contentPage, {
   order: 0,
   values: {
     umbracoUrlName: 'schema-as-code',
+    umbracoUrlAlias: 'docs/guides/schema-as-code',
     editUrl: `https://github.com/kineco-au/crombolo-cms/edit/main/sites/crombolo-demo/docs/guides/schema-as-code.md`,
     'en-US': {
       title: 'Content types',

@@ -17,7 +17,7 @@ export default async function SearchPage(props: PageProps<typeof searchPage>) {
         skip: (page - 1) * PER_PAGE,
         take: PER_PAGE,
         // Getting started, Documentation and the pages below them are the Content Pages.
-        ...(docsOnly ? { types: ['contentPage'] } : {}),
+        ...(docsOnly ? { types: ['contentPage', 'walkthroughPage'] } : {}),
       })
     : { total: 0, items: [] }
   const pages = Math.ceil(results.total / PER_PAGE)

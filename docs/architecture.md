@@ -23,7 +23,7 @@ crombolo/
 │   ├── cli/                      # the crombolo command
 │   └── …                         # 24 in all: each one's line is in development.md, "Structure"
 ├── apps/site/                    # the reference site: config, server.ts, components/, schema/
-├── sites/                        # the demo and product sites, and the templates made from them
+├── sites/                        # the demo sites, and the templates made from them
 ├── scripts/
 └── tests/
 ```

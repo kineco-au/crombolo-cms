@@ -10,6 +10,7 @@ export default page(contentPage, {
   order: 5,
   values: {
     umbracoUrlName: 'demo-harbourstone-spa',
+    umbracoUrlAlias: 'docs/getting-started/templates/demo-harbourstone-spa',
     'en-US': {
       title: 'Harbourstone Distillery (single-page app)',
       intro: 'crombolo init --template demo/harbourstone-spa',

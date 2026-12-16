@@ -7,6 +7,7 @@ export default page(contentPage, {
   order: 0,
   values: {
     umbracoUrlName: 'basic',
+    umbracoUrlAlias: 'docs/getting-started/templates/basic',
     'en-US': {
       title: 'Basic',
       intro: 'crombolo init --template basic',
@@ -31,7 +32,7 @@ bun install
 <li>the Crombolo logo, the home page&#39;s image, in <code>content/media/</code>.</li>
 </ul>
 <h2 id="where-to-look-first">Where to look first</h2>
-<p>Open <code>components/content-types/contentPage.tsx</code> and change what the page shows, then add types and pages from the command line: <a href="/getting-started/a-fresh-site">A site from the command line</a> goes from here. <code>crombolo init --empty</code> starts with none of this.</p>`,
+<p>Open <code>components/content-types/contentPage.tsx</code> and change what the page shows, then add types and pages from the command line: <a href="/walkthroughs/your-first-site">Your first site</a> goes from here. <code>crombolo init --empty</code> starts with none of this.</p>`,
     },
     'es-ES': {
       title: 'Basic',
@@ -57,7 +58,7 @@ bun install
 <li>the Crombolo logo, the home page&#39;s image, in <code>content/media/</code>.</li>
 </ul>
 <h2 id="where-to-look-first">Where to look first</h2>
-<p>Open <code>components/content-types/contentPage.tsx</code> and change what the page shows, then add types and pages from the command line: <a href="/es/primeros-pasos/un-sitio-nuevo">A site from the command line</a> goes from here. <code>crombolo init --empty</code> starts with none of this.</p>`,
+<p>Open <code>components/content-types/contentPage.tsx</code> and change what the page shows, then add types and pages from the command line: <a href="/es/tutoriales/your-first-site">Your first site</a> goes from here. <code>crombolo init --empty</code> starts with none of this.</p>`,
     },
   },
 })

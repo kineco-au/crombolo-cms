@@ -1,5 +1,5 @@
 /**
- * The command line reference in the product site's docs is written from the
+ * The command line reference in the Crombolo demo is written from the
  * CLI's manifest, so it says what the CLI does: every command, its arguments
  * and the exit codes, and nothing that has since changed.
  */

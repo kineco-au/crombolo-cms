@@ -37,6 +37,11 @@ export default dictionary({
     'en-US': 'Guides and documentation only',
     'es-ES': 'Solo guías y documentación',
   },
+  'walkthrough.start': {
+    'en-US': 'Set this site up first:',
+    'es-ES': 'Antes, prepara este sitio:',
+  },
+  'walkthrough.all': { 'en-US': 'All walkthroughs', 'es-ES': 'Todos los tutoriales' },
   'docs.onThisPage': { 'en-US': 'On this page', 'es-ES': 'En esta página' },
   'docs.suggest': {
     'en-US': 'Suggest a change to this page',
