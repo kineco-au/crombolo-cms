@@ -1439,7 +1439,8 @@ afterAll(async () => {
       .catch(() => {})
       .finally(() => admin.close().catch(() => {}))
   }
-})
+  // Postgres is slow to drop a database under a full run's load.
+}, 120_000)
 
 /**
  * Story 458: a second site running beside the first. On Postgres each test's site resets the

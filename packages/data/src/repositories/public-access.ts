@@ -8,9 +8,11 @@
  * Rules are names, not keys: a member group's name or a member's username, as
  * Umbraco stores them, because that is what a signed-in member carries.
  */
+
 import { normaliseUuid } from '@crombolo/core'
 import type { Db } from '../database.ts'
 import { DbDate } from '../dialect.ts'
+import { inChunks } from '../read-ahead.ts'
 import { NodeRepository } from './nodes.ts'
 
 export const MEMBER_GROUP_RULE = 'MemberRole'
@@ -222,8 +224,35 @@ export class PublicAccessRepository {
 
   /** Story 460: the rule on Shared's page by its node, `null` for none. */
   async ruleOfNode(nodeId: number): Promise<PageAccess | null> {
-    const row = await entries(this.#db).where('a.node_id', '=', nodeId).executeTakeFirst()
-    return row ? accessOfEntry(await this.#hydrate(row)) : null
+    return (await this.rulesOfNodes([nodeId])).get(nodeId) ?? null
+  }
+
+  /** Who may see each of several pages as Shared has them, by key; one with no rule is absent. */
+  async rulesOf(nodeKeys: readonly string[]): Promise<Map<string, PageAccess>> {
+    const out = new Map<string, PageAccess>()
+    for (const keys of inChunks(new Set(nodeKeys.map(normaliseUuid)))) {
+      const rows = await entries(this.#db)
+        .where('n.unique_id', 'in', keys)
+        // Story 436: Shared's item under the key first.
+        .orderBy((eb) => eb.case().when('n.workspace_id', 'is', null).then(0).else(1).end())
+        .execute()
+      for (const row of rows) {
+        const key = normaliseUuid(String(row.node_key))
+        if (!out.has(key)) out.set(key, accessOfEntry(await this.#hydrate(row)))
+      }
+    }
+    return out
+  }
+
+  /** The rules on several of Shared's pages by their nodes; one with none is absent. */
+  async rulesOfNodes(nodeIds: readonly number[]): Promise<Map<number, PageAccess>> {
+    if (nodeIds.length === 0) return new Map()
+    const rows = await entries(this.#db)
+      .where('a.node_id', 'in', [...nodeIds])
+      .execute()
+    const out = new Map<number, PageAccess>()
+    for (const row of rows) out.set(Number(row.node_id), accessOfEntry(await this.#hydrate(row)))
+    return out
   }
 
   /** Story 444: each Shared page's own entry whose rule names this member group. */

@@ -56,7 +56,7 @@ const REVIEWED: Record<string, { count: number; why: string }> = {
     why: "a published page's type: Shared's only, workspace_id IS NULL",
   },
   'packages/data/src/repositories/content-types.ts': {
-    count: 17,
+    count: 14,
     why: 'types; whether a parent is a File or a Product catalogue, which its own type key says alike in every copy',
   },
   'packages/data/src/repositories/data-types.ts': { count: 3, why: 'data types' },
@@ -76,10 +76,10 @@ const REVIEWED: Record<string, { count: number; why: string }> = {
     why: 'members are never workspace-made',
   },
   'packages/data/src/repositories/nodes.ts': {
-    count: 7,
-    why: 'byKey and byKeys rank by scope; create reads back its own row; children hide Shared copies',
+    count: 6,
+    why: 'byKey and byKeys rank by scope; children hide Shared copies',
   },
-  'packages/data/src/repositories/public-access.ts': { count: 1, why: "Shared's first" },
+  'packages/data/src/repositories/public-access.ts': { count: 2, why: "Shared's first" },
   'packages/data/src/repositories/references.ts': { count: 3, why: "Shared's first" },
   'packages/data/src/repositories/templates.ts': { count: 1, why: 'templates' },
   'packages/data/src/repositories/users.ts': {
@@ -108,8 +108,8 @@ const REVIEWED: Record<string, { count: number; why: string }> = {
   'packages/server/src/adapters/elements.ts': { count: 1, why: "Shared's element type" },
   'packages/server/src/approvals.ts': { count: 1, why: 'a content type' },
   'packages/server/src/change-transfer.ts': {
-    count: 2,
-    why: "types read by their type row; a parent compared with Shared's siblings is Shared's",
+    count: 1,
+    why: 'types read by their type row',
   },
   'packages/server/src/file-items.ts': {
     count: 1,

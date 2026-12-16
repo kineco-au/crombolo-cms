@@ -57,6 +57,16 @@ type DocumentWrite =
  */
 export interface EventSink {
   record(tx: Db, event: DocumentEvent, actor: Actor): Promise<void>
+  /**
+   * A merge's, several at once and in order, each as `record` would have it (story 607).
+   * `merging`: the workspaces being merged, which hear nothing of their own pages.
+   */
+  recordAll?(
+    tx: Db,
+    events: ReadonlyArray<{ event: DocumentEvent; at: Date }>,
+    actor: Actor,
+    merging: readonly number[],
+  ): Promise<void>
   afterCommit?(event: DocumentEvent, actor: Actor): void
   /** Story 397: a publish in a person's own workspace merged its page, recorded as `changeId`. */
   ownPublished?(

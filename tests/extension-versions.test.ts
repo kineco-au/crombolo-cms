@@ -105,7 +105,8 @@ afterAll(async () => {
       .catch(() => {})
       .finally(() => admin.close().catch(() => {}))
   }
-})
+  // Postgres is slow to drop a database under a full run's load.
+}, 120_000)
 
 const temp = (prefix: string) => {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })

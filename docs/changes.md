@@ -249,6 +249,33 @@ Content section, only the remote's rights:
 - **The record** names the person, as the remote's import does, and a staged workspace
   is theirs.
 
+## Many pages at once
+
+A change can hold hundreds of pages, and a database on another machine takes a millisecond or
+more to answer each query. So the four jobs that go through them, export, staging, the merge
+preview and the merge, ask about the pages in sets of up to 400 (story 607):
+
+- **Read ahead.** `ReadAhead` (`packages/data/src/read-ahead.ts`) is told which pages a job is
+  about to go through. The first time one of them is asked for something, the same is read for the
+  rest. `DocumentRepository.reading({ pages })` reads through it, with the statements and the
+  mapping a single read uses, so a page reads the same either way.
+- **What a read ahead holds is as it stood when first read.** It is for reading only: a write never
+  reads through it, and staging drops a page it has dealt with. What no page changes, types,
+  languages and property types, is held apart (`settled`) and kept inside the writes too.
+- **Staging** saves and publishes each page in one transaction of its own (`onPage`), so a page
+  that fails is a conflict naming it and the others stand.
+- **The merge** is one transaction. What every page leaves for it is gathered (`PagesInHand`) and
+  written once for all of them: the audit log, the event outbox, the search queue, whether each
+  page is edited, its files, and the word to the other nodes. This happens after the pages are
+  written and before anything moves or is deleted, so each event says what it did before. Each
+  event keeps the time it was made at.
+- **Workspaces in conflict** are looked for once, after the pages are written, asking each other
+  open workspace about those pages alone. It was once after every save, over everything the
+  workspace held.
+
+`tests/large-change.test.ts` holds how many statements each job sends for each further page: none
+for export and the preview. `countingQueries` (`tests/support/query-count.ts`) counts them.
+
 ## Reverting
 
 A revert is a change of its own, and can itself be reverted. Its pages go back through

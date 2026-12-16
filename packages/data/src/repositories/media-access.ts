@@ -7,6 +7,7 @@
  * An item's settings are columns on its `content` row, so a library of
  * millions of files holds no rule rows for them.
  */
+
 import {
   type DocumentAggregate,
   type DocumentValue,
@@ -26,6 +27,7 @@ import {
 } from '@crombolo/core'
 import type { Db } from '../database.ts'
 import { DbDate, fromDbBool } from '../dialect.ts'
+import { inChunks } from '../read-ahead.ts'
 import { NodeRepository, type NodeRow } from './nodes.ts'
 
 export interface MediaAccessGroup {
@@ -148,9 +150,27 @@ export async function recordFiles(
       .execute()
     return
   }
-  await db.q.deleteFrom('node_file').where('node_id', '=', nodeId).execute()
-  for (const url of filesOf(aggregate.values))
-    await db.q.insertInto('node_file').values({ node_id: nodeId, url }).execute()
+  await recordNodeFiles(db, [{ nodeId, values: aggregate.values }])
+}
+
+/** The same of several items, none of them media. */
+export async function recordNodeFiles(
+  db: Db,
+  items: ReadonlyArray<{ nodeId: number; values: readonly DocumentValue[] }>,
+): Promise<void> {
+  for (const some of inChunks(items))
+    await db.q
+      .deleteFrom('node_file')
+      .where(
+        'node_id',
+        'in',
+        some.map((item) => item.nodeId),
+      )
+      .execute()
+  const rows = items.flatMap(({ nodeId, values }) =>
+    filesOf(values).map((url) => ({ node_id: nodeId, url })),
+  )
+  for (const some of inChunks(rows)) await db.q.insertInto('node_file').values(some).execute()
 }
 
 interface EntryRow {

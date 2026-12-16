@@ -3,10 +3,12 @@
  * its owner's and shared with the people they choose. Opening one is a single
  * row; discarding one removes every row that carries it.
  */
+
 import { normaliseUuid } from '@crombolo/core'
 import type { Db } from '../database.ts'
 import { DbDate, fromDbBool } from '../dialect.ts'
 import { Locks } from '../locks.ts'
+import { inChunks } from '../read-ahead.ts'
 import { ChangeSourceRepository } from './change-sources.ts'
 import { type ContentKind, deleteNodeRows } from './documents.ts'
 import { dropWorkspaceComments } from './page-comments.ts'
@@ -592,15 +594,20 @@ export class WorkspaceRepository {
 
   /** Story 439: a page's staged bases, every change's together; none once answered. */
   async stagedBases(id: number, pageKey: string): Promise<Record<string, unknown>> {
+    return (await this.allStagedBases(id)).get(normaliseUuid(pageKey)) ?? {}
+  }
+
+  /** Every page's staged bases, by its key. */
+  async allStagedBases(id: number): Promise<Map<string, Record<string, unknown>>> {
     const row = await this.#db.q
       .selectFrom('workspace')
       .select('staged_changes')
       .where('id', '=', id)
       .executeTakeFirst()
-    const key = normaliseUuid(pageKey)
-    const out: Record<string, unknown> = {}
+    const out = new Map<string, Record<string, unknown>>()
     for (const change of stagedOf(row?.staged_changes as string | null).stagedChanges ?? [])
-      Object.assign(out, change.bases?.[key] ?? {})
+      for (const [key, bases] of Object.entries(change.bases ?? {}))
+        out.set(key, { ...out.get(key), ...bases })
     return out
   }
 
@@ -891,13 +898,14 @@ export class WorkspaceRepository {
     }
   }
 
-  /** Story 400: an item no longer in conflict, so a conflict there later is raised again. */
-  async settle(id: number, item: ConflictedItem): Promise<void> {
-    await this.#db.q
-      .deleteFrom('workspace_conflict_raised')
-      .where('workspace_id', '=', id)
-      .where('item', '=', conflictId(item))
-      .execute()
+  /** Story 400: items no longer in conflict, so a conflict there later is raised again. */
+  async settle(id: number, items: readonly ConflictedItem[]): Promise<void> {
+    for (const some of inChunks(items))
+      await this.#db.q
+        .deleteFrom('workspace_conflict_raised')
+        .where('workspace_id', '=', id)
+        .where('item', 'in', some.map(conflictId))
+        .execute()
   }
 
   async #withMembers(

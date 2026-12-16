@@ -1295,6 +1295,10 @@ and a file removed, are no change to a group. A whole-site push is as it was: it
 | `PUT <api>/environments/{id}/changes/from-site` `?source=&into=&base=&prune=&check=` | stages a site bundle as a change, measured from the source's last merge (story 399, [changes](changes.md#a-site-bundle-staged-as-a-change-story-399)): `{ workspace, skipped, conflicts, pages, files, leftOut }` |
 
 - **A body that does not match its hash,** or is not a whole change bundle, is 400.
+- **A slow answer** (story 607): a change's bundle, a workspace's change, staging, and the merge
+  and its preview (`workspaces/{key}/merge`) may go 30 seconds without sending anything. A caller
+  whose connection closes first cannot tell whether a staging or a merge finished: it goes on at
+  the site, so look at `workspaces` or `changes` before sending it again.
 - **An extension's version** (story 462, [changes](changes.md#an-extensions-version-story-462)):
   a change naming an extension at a version newer than this site's is staged and waits,
   listed in `waiting` (`{ change, item, says }`, "Made with Shop 2.1.0; this site has

@@ -2,12 +2,15 @@
  * The audit log: who did what, when and from where. Entries are only ever
  * added, read and aged out; nothing edits one. docs/audit-log.md.
  */
+
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { normaliseUuid } from '@crombolo/core'
 import type { Expression, ExpressionBuilder, SqlBool } from 'kysely'
 import type { Db } from './database.ts'
 import { DbDate } from './dialect.ts'
 import { sql } from './query.ts'
+import { inChunks, type ReadAhead } from './read-ahead.ts'
+import { NodeRepository } from './repositories/nodes.ts'
 import { STATE_AUDIT_LOG } from './schema/audit-log.ts'
 import { escapeLike } from './search-text.ts'
 import type { CoreTables } from './tables.gen.ts'
@@ -271,6 +274,28 @@ function actorInContext(
   return context?.exchange?.userKey === who ? actor : null
 }
 
+/** An entry as its row holds it. */
+function rowOf(entry: AuditEntryInput) {
+  const userKey = entry.userKey && UUID.test(entry.userKey) ? normaliseUuid(entry.userKey) : null
+  const entityKey =
+    entry.entityKey && UUID.test(entry.entityKey) ? normaliseUuid(entry.entityKey) : entry.entityKey
+  return {
+    occurred_at: DbDate.toDb(entry.occurredAt ?? new Date()),
+    category: entry.category,
+    action: clip(entry.action, LIMITS.action) as string,
+    user_key: userKey,
+    user_name: clip(entry.userName, LIMITS.userName),
+    entity_type: clip(entry.entityType, LIMITS.entityType),
+    entity_key: clip(entityKey, LIMITS.entityKey),
+    entity_name: clip(entry.entityName, LIMITS.entityName),
+    source: entry.source,
+    ip_address: clip(entry.ipAddress, LIMITS.ipAddress),
+    forwarded_for: clip(entry.forwardedFor, LIMITS.forwardedFor),
+    detail: clip(detailInContext(entry), LIMITS.detail),
+    ...actorColumns(actorInContext(entry)),
+  }
+}
+
 export class AuditLog {
   #db: Db
 
@@ -280,32 +305,8 @@ export class AuditLog {
 
   async record(entries: AuditEntryInput | readonly AuditEntryInput[]): Promise<void> {
     const list = Array.isArray(entries) ? entries : [entries as AuditEntryInput]
-    for (const entry of list) {
-      const userKey =
-        entry.userKey && UUID.test(entry.userKey) ? normaliseUuid(entry.userKey) : null
-      const entityKey =
-        entry.entityKey && UUID.test(entry.entityKey)
-          ? normaliseUuid(entry.entityKey)
-          : entry.entityKey
-      await this.#db.q
-        .insertInto('audit_entry')
-        .values({
-          occurred_at: DbDate.toDb(entry.occurredAt ?? new Date()),
-          category: entry.category,
-          action: clip(entry.action, LIMITS.action) as string,
-          user_key: userKey,
-          user_name: clip(entry.userName, LIMITS.userName),
-          entity_type: clip(entry.entityType, LIMITS.entityType),
-          entity_key: clip(entityKey, LIMITS.entityKey),
-          entity_name: clip(entry.entityName, LIMITS.entityName),
-          source: entry.source,
-          ip_address: clip(entry.ipAddress, LIMITS.ipAddress),
-          forwarded_for: clip(entry.forwardedFor, LIMITS.forwardedFor),
-          detail: clip(detailInContext(entry), LIMITS.detail),
-          ...actorColumns(actorInContext(entry)),
-        })
-        .execute()
-    }
+    for (const some of inChunks(list))
+      await this.#db.q.insertInto('audit_entry').values(some.map(rowOf)).execute()
   }
 
   /** The conditions a filter comes to, or undefined when it can match nothing. */
@@ -500,7 +501,12 @@ export class AuditLog {
    * What a key names. A version answers for the item it belongs to, so a
    * rollback is filed under the page it rolled back.
    */
-  async describe(entityType: string, key: string): Promise<AuditSubject> {
+  async describe(entityType: string, key: string, pages?: ReadAhead): Promise<AuditSubject> {
+    if (pages && entityType === 'Document' && UUID.test(key)) {
+      const uuid = normaliseUuid(key)
+      const node = await new NodeRepository(this.#db, { pages }).byKey(uuid)
+      return { entityType, entityKey: uuid, entityName: node?.text ?? null }
+    }
     const named = (entityName: unknown, type = entityType, entityKey = key): AuditSubject => ({
       entityType: type,
       entityKey,

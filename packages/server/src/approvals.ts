@@ -42,6 +42,7 @@ import {
   ContentEventRepository,
   type Db,
   DocumentRepository,
+  inChunks,
   NodeRepository,
   type NodeSchemaState,
   readWorkflows,
@@ -201,6 +202,12 @@ export interface Approvals {
     key: string,
     action: ApprovalAction,
   ): Promise<string | undefined>
+  /** The same of several pages, by key; one that may go ahead is absent. */
+  publishRefusals(
+    principal: Principal | undefined,
+    keys: readonly string[],
+    action: ApprovalAction,
+  ): Promise<ReadonlyMap<string, string>>
   /** A branch publish: the root and every page below it. */
   branchRefusal(principal: Principal | undefined, key: string): Promise<string | undefined>
   /** For a page being created and published at once: by its parent and type. */
@@ -462,33 +469,54 @@ export function createApprovals(options: ApprovalsOptions): Approvals {
   const audit = new AuditLog(db)
   const documents = () => new DocumentRepository(db, { nodeState: options.nodeState })
 
-  const page = async (key: string): Promise<PageFacts | undefined> => {
-    const node = await nodes.byKey(key)
-    if (!node) return undefined
-    const ids = node.path
-      .split(',')
-      .map(Number)
-      .filter((id) => id > 0)
-    const rows = await nodes.byIds(ids)
-    const keyOf = new Map(rows.map((r) => [r.id, r.key]))
-    const type = await db.q
-      .selectFrom('content as c')
-      .innerJoin('content_type as ct', 'ct.node_id', 'c.content_type_id')
-      .innerJoin('node as tn', 'tn.id', 'c.content_type_id')
-      .select(['ct.alias', 'ct.variations', 'tn.unique_id as type_key'])
-      .where('c.node_id', '=', node.id)
-      .execute()
-    return {
-      key: node.key,
-      contentTypeKey: type[0]?.type_key ? normaliseUuid(String(type[0].type_key)) : undefined,
-      name: node.text ?? node.key,
-      chain: ids.flatMap((id) => keyOf.get(id) ?? []),
-      trashed: node.trashed,
-      contentTypeAlias: type[0]?.alias,
-      // Umbraco's flags: 1 is culture, 2 is segment.
-      variesByCulture: (Number(type[0]?.variations ?? 0) & 1) === 1,
+  /** What a workflow asks of each page, by key, read for all of them at once. */
+  const pagesOf = async (keys: readonly string[]): Promise<Map<string, PageFacts>> => {
+    const out = new Map<string, PageFacts>()
+    for (const some of inChunks(new Set(keys.map(normaliseUuid)))) {
+      const found = await nodes.byKeys(some)
+      if (found.length === 0) continue
+      const idsOf = (path: string) =>
+        path
+          .split(',')
+          .map(Number)
+          .filter((id) => id > 0)
+      const keyOf = new Map<number, string>()
+      for (const ids of inChunks(new Set(found.flatMap((node) => idsOf(node.path)))))
+        for (const row of await nodes.byIds(ids)) keyOf.set(row.id, row.key)
+      const types = new Map(
+        (
+          await db.q
+            .selectFrom('content as c')
+            .innerJoin('content_type as ct', 'ct.node_id', 'c.content_type_id')
+            .innerJoin('node as tn', 'tn.id', 'c.content_type_id')
+            .select(['c.node_id', 'ct.alias', 'ct.variations', 'tn.unique_id as type_key'])
+            .where(
+              'c.node_id',
+              'in',
+              found.map((node) => node.id),
+            )
+            .execute()
+        ).map((row) => [Number(row.node_id), row]),
+      )
+      for (const node of found) {
+        const type = types.get(node.id)
+        out.set(node.key, {
+          key: node.key,
+          contentTypeKey: type?.type_key ? normaliseUuid(String(type.type_key)) : undefined,
+          name: node.text ?? node.key,
+          chain: idsOf(node.path).flatMap((id) => keyOf.get(id) ?? []),
+          trashed: node.trashed,
+          contentTypeAlias: type?.alias,
+          // Umbraco's flags: 1 is culture, 2 is segment.
+          variesByCulture: (Number(type?.variations ?? 0) & 1) === 1,
+        })
+      }
     }
+    return out
   }
+
+  const page = async (key: string): Promise<PageFacts | undefined> =>
+    (await pagesOf([key])).get(normaliseUuid(key))
 
   const covering = async (facts: PageFacts): Promise<SchemaWorkflow | undefined> =>
     workflowFor(
@@ -1087,6 +1115,18 @@ export function createApprovals(options: ApprovalsOptions): Approvals {
       return refusalFor(principal, facts, await covering(facts), action)
     },
 
+    async publishRefusals(principal, keys, action) {
+      const out = new Map<string, string>()
+      const workflows = (await readWorkflows(db)).map((s) => s.workflow)
+      if (workflows.length === 0) return out
+      for (const [key, facts] of await pagesOf(keys)) {
+        const workflow = workflowFor(workflows, facts.chain, facts.contentTypeAlias)
+        const refusal = refusalFor(principal, facts, workflow, action)
+        if (refusal) out.set(key, refusal)
+      }
+      return out
+    },
+
     async branchRefusal(principal, key) {
       const root = await nodes.byKey(key)
       if (!root) return undefined
@@ -1566,6 +1606,7 @@ export function approvalsGate(approvals: Approvals): ApprovalsGate {
   const as = (who: ContentPrincipal | undefined) => who as Principal | undefined
   return {
     publishRefusal: (who, key, action) => approvals.publishRefusal(as(who), key, action),
+    publishRefusals: (who, keys, action) => approvals.publishRefusals(as(who), keys, action),
     branchRefusal: (who, key) => approvals.branchRefusal(as(who), key),
     newPageRefusal: (who, parentKey, typeKey) =>
       approvals.newPageRefusal(as(who), parentKey, typeKey),

@@ -32,6 +32,7 @@ import {
   appliedWith,
   type Db,
   DocumentRepository,
+  inChunks,
   isWorkspaceMember,
   NodeRepository,
   type NodeSchemaState,
@@ -696,7 +697,9 @@ function readsOf(db: Db, principal: Principal) {
       node &&
       (node.objectType === ObjectTypes.Document ||
         node.objectType === ObjectTypes.WorkspaceDocument)
-    const allowed = document ? mayDocumentAt(principal, await chainOf(db, node.id), [D.Read]) : true
+    const allowed = document
+      ? mayDocumentAt(principal, (await chainsOf(db, [node.id])).get(node.id) ?? [], [D.Read])
+      : true
     known.set(k, allowed)
     return allowed
   }
@@ -738,20 +741,30 @@ function readsOf(db: Db, principal: Principal) {
   }
 }
 
-/** A page's place as permissions read it: its ancestors' keys, then its own. */
-async function chainOf(db: Db, nodeId: number): Promise<string[]> {
-  const node = await db.q.selectFrom('node').select('path').where('id', '=', nodeId).execute()
-  const ids = String(node[0]?.path ?? '')
-    .split(',')
-    .map(Number)
-    .filter((id) => id > 0)
-  if (ids.length === 0) return []
-  const keys = new Map(
-    (
-      await db.q.selectFrom('node').select(['id', 'unique_id']).where('id', 'in', ids).execute()
-    ).map((row) => [Number(row.id), normaliseUuid(String(row.unique_id))]),
-  )
-  return ids.flatMap((id) => (keys.has(id) ? [keys.get(id) as string] : []))
+/** Pages' places as permissions read them, by node: each one's ancestors' keys, then its own. */
+async function chainsOf(db: Db, nodeIds: Iterable<number>): Promise<Map<number, string[]>> {
+  const idsOf = (path: unknown) =>
+    String(path ?? '')
+      .split(',')
+      .map(Number)
+      .filter((id) => id > 0)
+  const paths = new Map<number, number[]>()
+  for (const some of inChunks(new Set(nodeIds)))
+    for (const row of await db.q
+      .selectFrom('node')
+      .select(['id', 'path'])
+      .where('id', 'in', some)
+      .execute())
+      paths.set(Number(row.id), idsOf(row.path))
+  const keys = new Map<number, string>()
+  for (const some of inChunks(new Set([...paths.values()].flat())))
+    for (const row of await db.q
+      .selectFrom('node')
+      .select(['id', 'unique_id'])
+      .where('id', 'in', some)
+      .execute())
+      keys.set(Number(row.id), normaliseUuid(String(row.unique_id)))
+  return new Map([...paths].map(([id, ids]) => [id, ids.flatMap((each) => keys.get(each) ?? [])]))
 }
 
 /**
@@ -764,12 +777,17 @@ export async function mergeRefusals(
   plan: MergePlan,
 ): Promise<string[]> {
   const out: string[] = []
+  const chains = await chainsOf(db, [
+    ...plan.pages.map(({ page }) => page.nodeId),
+    ...plan.pending.flatMap(({ pending }) => [pending.nodeId, pending.targetParentId ?? 0]),
+  ])
+  const chainOf = (nodeId: number) => chains.get(nodeId) ?? []
   for (const { page, name, take, publish, unpublish } of plan.pages) {
     const verbs: string[] = []
     if (page.made || take.length > 0) verbs.push(page.made ? D.Create : D.Update)
     if (publish) verbs.push(D.Publish)
     if (unpublish) verbs.push(D.Unpublish)
-    if (verbs.length > 0 && !mayDocumentAt(principal, await chainOf(db, page.nodeId), verbs))
+    if (verbs.length > 0 && !mayDocumentAt(principal, chainOf(page.nodeId), verbs))
       out.push(`You may not make these changes to "${name}".`)
     const cultures = new Set<string>([
       ...take.flatMap((f) => (f.value?.culture ? [f.value.culture] : [])),
@@ -784,10 +802,10 @@ export async function mergeRefusals(
   for (const { pending } of plan.pending) {
     if (pending.kind === 'gone' || pending.kind === 'orphaned' || pending.key === null) continue
     const verbs = [VERB[pending.kind]]
-    const chain = await chainOf(db, pending.nodeId)
+    const chain = chainOf(pending.nodeId)
     let allowed = mayDocumentAt(principal, chain, verbs)
     if (allowed && pending.kind === 'move' && pending.targetParentId !== null)
-      allowed = mayDocumentAt(principal, await chainOf(db, pending.targetParentId), [D.Create])
+      allowed = mayDocumentAt(principal, chainOf(pending.targetParentId), [D.Create])
     if (!allowed)
       out.push(
         `You may not ${pending.kind === 'sort' ? 'reorder' : pending.kind} "${pending.name}".`,

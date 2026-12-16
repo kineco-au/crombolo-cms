@@ -6,6 +6,17 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+### Changed
+
+- **A change of hundreds of pages moves in seconds (story 607).** Exporting, staging, previewing
+  and merging one asked the database about each page in turn, so with a database on another machine
+  the connection could close before the answer came. They now read pages in sets. These four
+  requests may also wait 30 seconds for an answer, where the limit was 10.
+- **A merge no longer slows down with the square of its pages (story 607).** Each page it edited was
+  checked against everything else the workspace held.
+- **A command cut off while a site stages or merges says it may still be running (story 607),** and
+  how to see whether it finished.
+
 ### Fixes
 
 - **Changes staged one after another find what the earlier ones brought (story 606).** A block
@@ -17,6 +28,15 @@ point at `docs/stories/`.
 - **A page whose parent was deleted no longer stops the merge once you move it (story 606).**
 - **A change that brings page types of its own is refused if one of its blocks is of a type nobody
   has (story 606).** It was staged without a word.
+
+### Migrations
+
+None.
+
+### Upgrade notes
+
+- If a proxy stands in front of your site and you move large changes, let it wait at least 30
+  seconds for an answer.
 
 ## v0.101.0 — 2026-12-15
 

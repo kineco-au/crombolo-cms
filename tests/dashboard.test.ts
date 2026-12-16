@@ -206,6 +206,7 @@ describe(`changes dashboard (${dialectUnderTest})`, () => {
       'backofficeEntryPoint:Crombolo.EntryPoint.TypeKind',
       'backofficeEntryPoint:Crombolo.EntryPoint.DictionaryWords',
       'backofficeEntryPoint:Crombolo.EntryPoint.NotificationsDialog',
+      'backofficeEntryPoint:Crombolo.EntryPoint.TrashNote',
       // Keeps the Umbraco mark out of the icon picker.
       'globalContext:Crombolo.GlobalContext.Icons',
       // Approval workflows: Umbraco Workflow's section, in core here (story 028).

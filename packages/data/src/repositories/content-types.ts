@@ -10,6 +10,7 @@
  * written. A property absent from the aggregate is **retired** — kept, hidden,
  * values intact — and one that reappears is **revived**.
  */
+
 import {
   COMMERCE_CART_TYPE_KEY,
   type ContentTypeAggregate,
@@ -35,6 +36,7 @@ import {
 import type { Db } from '../database.ts'
 import { DbDate, fromDbBool } from '../dialect.ts'
 import { pendingUntil } from '../pending.ts'
+import { grouped, inChunks, ReadAhead } from '../read-ahead.ts'
 import { currentSchemaState, type NodeSchemaState } from '../schema-state.ts'
 import { queueContentTypesForSearch, queueEverythingForSearch } from '../search.ts'
 import { type WorkspaceScope, workspaceRowKey } from '../workspace-keys.ts'
@@ -142,6 +144,14 @@ export interface ContentTypeRepositoryOptions {
   workspace?: WorkspaceScope
   /** Internal: rows written as this workspace's copies, under their stored keys. */
   copiesOf?: number
+}
+
+/** An item another may go under: its name, and its type as stored and as a workspace reads it. */
+interface PlacementParent {
+  name: string
+  typeId: number
+  typeKey: string
+  readAs: string
 }
 
 /** A type's row as a workspace's listing merges it over Shared's. */
@@ -694,100 +704,125 @@ export class ContentTypeRepository {
     return { total: items.length, items: items.slice(skip, skip + take) }
   }
 
-  /** The key of a document's type, lowercase; undefined for none. */
-  async #typeKeyOf(documentKey: string): Promise<string | undefined> {
-    const row = await this.#db.q
-      .selectFrom('node as n')
-      .innerJoin('content as c', 'c.node_id', 'n.id')
-      .innerJoin('node as tn', 'tn.id', 'c.content_type_id')
-      .select('tn.unique_id')
-      .where('n.unique_id', '=', normaliseUuid(documentKey))
-      .executeTakeFirst()
-    return row ? String(row.unique_id).toLowerCase() : undefined
-  }
-
   /**
    * Why an item of type `typeKey` may not sit under `parentKey` (null: the top
    * level), as its parent's type allows children; nothing when it may.
    */
   async placementRefusal(typeKey: string, parentKey: string | null): Promise<string | undefined> {
-    // Story 450: a File or a Folder may go anywhere, and only those go inside one.
-    if (isFileTreeType(typeKey)) return undefined
-    const holder = parentKey === null ? undefined : await this.#fileTreeItem(parentKey)
-    if (holder) return `Only a File or a Folder can go inside a ${holder}.`
-    // Stories 572 and 570: the Cart and a Product catalogue go where a page may, and any
-    // page beneath a catalogue.
-    if (SHOP_PAGE_TYPES.has(normaliseUuid(typeKey))) return undefined
-    if (parentKey !== null && (await this.#typeKeyOf(parentKey)) === PRODUCT_CATALOGUE_TYPE_KEY)
-      return undefined
-    if (this.#workspace) {
-      const type = await this.byKey(typeKey)
-      if (!type) return undefined
-      if (parentKey === null)
-        return type.allowedAsRoot ? undefined : `"${type.name}" isn't allowed at the top level.`
-      const parents = await this.#db.q
+    return (await this.placementRefusals([{ typeKey, parentKey }]))[0]
+  }
+
+  /** The same of several items, in the order given; each parent and type is read once. */
+  async placementRefusals(
+    places: ReadonlyArray<{ typeKey: string; parentKey: string | null }>,
+  ): Promise<Array<string | undefined>> {
+    const parents = new Map<string, PlacementParent[]>()
+    for (const keys of inChunks(
+      new Set(
+        places.flatMap((p) =>
+          p.parentKey === null || isFileTreeType(p.typeKey) ? [] : normaliseUuid(p.parentKey),
+        ),
+      ),
+    )) {
+      const rows = await this.#db.q
         .selectFrom('node as n')
         .innerJoin('content as c', 'c.node_id', 'n.id')
         .innerJoin('node as tn', 'tn.id', 'c.content_type_id')
         .leftJoin('content_type as tct', 'tct.node_id', 'tn.id')
-        .select(['n.text', 'tn.unique_id', 'tct.origin_key'])
-        .where('n.unique_id', '=', normaliseUuid(parentKey))
+        .select([
+          'n.unique_id as key',
+          'n.text',
+          'c.content_type_id',
+          'tn.unique_id as type_key',
+          'tct.origin_key',
+        ])
+        .where('n.unique_id', 'in', keys)
         .execute()
-      const parent = parents[0]
-      if (!parent) return undefined
-      const parentType = await this.byKey(String(parent.origin_key ?? parent.unique_id))
-      return parentType?.allowedContentTypes.some(
-        (c) => normaliseUuid(c.contentTypeKey) === normaliseUuid(typeKey),
-      )
-        ? undefined
-        : `"${type.name}" isn't allowed under "${parent.text ?? parentKey}".`
+      for (const [key, found] of grouped(rows, (row) => normaliseUuid(String(row.key))))
+        parents.set(
+          key,
+          found.map((row) => ({
+            name: String(row.text ?? key),
+            typeId: Number(row.content_type_id),
+            typeKey: normaliseUuid(String(row.type_key)),
+            readAs: normaliseUuid(String(row.origin_key ?? row.type_key)),
+          })),
+        )
     }
-    const types = await this.#db.q
+    const held = new ReadAhead()
+    const out: Array<string | undefined> = []
+    for (const { typeKey, parentKey } of places)
+      out.push(
+        await this.#placementRefusal(
+          typeKey,
+          parentKey === null ? null : (parents.get(normaliseUuid(parentKey)) ?? []),
+          held,
+        ),
+      )
+    return out
+  }
+
+  async #placementRefusal(
+    typeKey: string,
+    parents: PlacementParent[] | null,
+    held: ReadAhead,
+  ): Promise<string | undefined> {
+    // Story 450: a File or a Folder may go anywhere, and only those go inside one.
+    if (isFileTreeType(typeKey)) return undefined
+    if (parents?.some((p) => isFileType(p.readAs)))
+      return 'Only a File or a Folder can go inside a File.'
+    if (parents?.some((p) => isFileFolderType(p.readAs)))
+      return 'Only a File or a Folder can go inside a Folder.'
+    // Stories 572 and 570: the Cart and a Product catalogue go where a page may, and any
+    // page beneath a catalogue.
+    if (SHOP_PAGE_TYPES.has(normaliseUuid(typeKey))) return undefined
+    const parent = parents?.[0]
+    if (parent?.typeKey === PRODUCT_CATALOGUE_TYPE_KEY) return undefined
+    const type = await held.once(`type:${typeKey}`, () => this.#placedType(typeKey))
+    if (!type) return undefined
+    if (parents === null)
+      return type.atRoot ? undefined : `"${type.name}" isn't allowed at the top level.`
+    if (!parent) return undefined
+    const allowed = await held.once(`children:${parent.typeId}`, () => this.#childTypes(parent))
+    return allowed.has(this.#workspace ? normaliseUuid(typeKey) : type.id)
+      ? undefined
+      : `"${type.name}" isn't allowed under "${parent.name}".`
+  }
+
+  async #placedType(typeKey: string) {
+    if (this.#workspace) {
+      const type = await this.byKey(typeKey)
+      return type && { id: 0, name: type.name, atRoot: type.allowedAsRoot }
+    }
+    const row = await this.#db.q
       .selectFrom('node as n')
       .innerJoin('content_type as ct', 'ct.node_id', 'n.id')
       .select(['n.id', 'n.text', 'ct.allow_at_root'])
       .where('n.unique_id', '=', normaliseUuid(typeKey))
-      .execute()
-    const type = types[0]
-    if (!type) return undefined
-    const typeName = String(type.text ?? typeKey)
-    if (parentKey === null)
-      return fromDbBool(type.allow_at_root)
-        ? undefined
-        : `"${typeName}" isn't allowed at the top level.`
-    const parents = await this.#db.q
-      .selectFrom('node as n')
-      .innerJoin('content as c', 'c.node_id', 'n.id')
-      .select(['n.text', 'c.content_type_id'])
-      .where('n.unique_id', '=', normaliseUuid(parentKey))
-      .execute()
-    const parent = parents[0]
-    if (!parent) return undefined
-    const allowed = await this.#db.q
-      .selectFrom('content_type_allowed_child')
-      .select((eb) => eb.fn.countAll().as('n'))
-      .where('content_type_id', '=', parent.content_type_id)
-      .where('allowed_content_type_id', '=', type.id)
-      .execute()
-    return Number(allowed[0]?.n ?? 0) > 0
-      ? undefined
-      : `"${typeName}" isn't allowed under "${parent.text ?? parentKey}".`
+      .executeTakeFirst()
+    return (
+      row && {
+        id: Number(row.id),
+        name: String(row.text ?? typeKey),
+        atRoot: fromDbBool(row.allow_at_root),
+      }
+    )
   }
 
-  /** Which of File or Folder the item with this key is, if either. */
-  async #fileTreeItem(key: string): Promise<'File' | 'Folder' | undefined> {
+  /** The types a parent's allows beneath it: by key in a workspace's view, by node in Shared's. */
+  async #childTypes(parent: PlacementParent): Promise<Set<string | number>> {
+    if (this.#workspace)
+      return new Set(
+        (await this.byKey(parent.readAs))?.allowedContentTypes.map((c) =>
+          normaliseUuid(c.contentTypeKey),
+        ),
+      )
     const rows = await this.#db.q
-      .selectFrom('node as n')
-      .innerJoin('content as c', 'c.node_id', 'n.id')
-      .innerJoin('node as tn', 'tn.id', 'c.content_type_id')
-      .leftJoin('content_type as tct', 'tct.node_id', 'tn.id')
-      .select(['tn.unique_id', 'tct.origin_key'])
-      .where('n.unique_id', '=', normaliseUuid(key))
+      .selectFrom('content_type_allowed_child')
+      .select('allowed_content_type_id')
+      .where('content_type_id', '=', parent.typeId)
       .execute()
-    const types = rows.map((row) => String(row.origin_key ?? row.unique_id))
-    if (types.some(isFileType)) return 'File'
-    if (types.some(isFileFolderType)) return 'Folder'
-    return undefined
+    return new Set(rows.map((row) => Number(row.allowed_content_type_id)))
   }
 
   async allowedChildren(

@@ -214,6 +214,7 @@ import { CommandError, installBundleContent } from './bundle-install.ts'
 import { BUNDLES_CHANGED_EVENT, type BundleReload, createBundleReloader } from './bundle-reload.ts'
 import { BUNDLE_API_SEGMENT, bundleRouteGroups } from './bundles.ts'
 import { busyResponse } from './busy.ts'
+import { CHANGE_REQUEST_IDLE_SECONDS, movesChange } from './change-requests.ts'
 import { handleCommerceApi } from './commerce-api.ts'
 import type { CommerceCache } from './commerce-cache.ts'
 import type { ShopCustomerSessions } from './commerce-customers.ts'
@@ -342,7 +343,7 @@ import {
 } from './preview-visitor.ts'
 import { principalOf } from './principal.ts'
 import { provenanceProblem } from './provenance.ts'
-import { createRemote, may, type Remote, type RestartOutcome } from './remote.ts'
+import { createRemote, may, REMOTE_API_PATH, type Remote, type RestartOutcome } from './remote.ts'
 import { createChangeRoutes, mayApplyChanges, streamBody } from './remote-changes.ts'
 import { createPeopleExchange } from './remote-people.ts'
 import { createUndoRoutes } from './remote-undo.ts'
@@ -2378,6 +2379,10 @@ export async function createServer(
   })
   const workspacesPath = `${paths.pluginPath}/api/workspaces`
   const changesPath = `${paths.pluginPath}/api/changes`
+  const changeRoots = [
+    `${paths.pluginPath}/api`,
+    `${REMOTE_API_PATH}/environments/${config.remote.environment}`,
+  ]
   const environmentValuesPath = `${paths.pluginPath}/api/environment-values`
   // Story 376: a workspace's copy of the schema files.
   const workspaceSchema = createWorkspaceSchema(db, config, core.schema)
@@ -2516,8 +2521,8 @@ export async function createServer(
     memberGroups: async () => (await memberGroupsNamed()).map((g) => g.name),
     membersHeldAt: () => membersSource?.source,
     installed: () => installedExtensions(config.siteDir),
-    covers: async (key, action) =>
-      (await core.operations.approvals.publishRefusal(undefined, key, action)) !== undefined,
+    covers: async (keys, action) =>
+      new Set((await core.operations.approvals.publishRefusals(undefined, keys, action)).keys()),
   })
   // Story 394: the remote's change routes, on the Management API for a bearer token.
   const managementChanges = createChangeRoutes({
@@ -7393,6 +7398,8 @@ export async function createServer(
           if (!request.headers.has('content-length') && request.headers.has('transfer-encoding'))
             return new Response('Length Required', { status: 411 })
         }
+        if (movesChange(request.method, pathname, changeRoots))
+          bunServer.timeout(request, CHANGE_REQUEST_IDLE_SECONDS)
         // An open event stream outlives Bun's idle timeout.
         if (live && pathname === LIVE_EVENTS_PATH) bunServer.timeout(request, 0)
         const hubAt = contractPathFor(paths.backOfficePath, pathname) ?? pathname

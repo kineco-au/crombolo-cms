@@ -6,10 +6,12 @@
  * person's direct edits gather in one change until ten minutes pass with none;
  * their page edits are counted on it from the pages' own history, not listed.
  */
+
 import { normaliseUuid } from '@crombolo/core'
 import type { Db } from '../database.ts'
 import { DbDate } from '../dialect.ts'
 import { readKeyValue } from '../migrations.ts'
+import { grouped, inChunks } from '../read-ahead.ts'
 import { currentSchemaState } from '../schema-state.ts'
 import { keepServed, type PageMarkers } from './served-before.ts'
 import { isListedSiteFile, isSettingsFile, SiteFileRepository } from './site-files.ts'
@@ -574,6 +576,48 @@ export class ChangeRepository {
     await this.#listed(changeId, input)
   }
 
+  /** The same of several, in order: each text is looked for and kept with the rest. */
+  async items(changeId: string, inputs: readonly ChangeItemInput[]): Promise<void> {
+    for (const some of inChunks(inputs)) {
+      const texts = new Map<string, string>()
+      const hashed = (text: string | null) => {
+        if (text === null) return null
+        const hash = fileHash(text)
+        texts.set(hash, text)
+        return hash
+      }
+      const rows = some.map((input) => ({
+        run_id: changeId,
+        path: input.path,
+        kind: input.kind,
+        class: input.class,
+        before_hash: hashed(input.before),
+        after_hash: hashed(input.after),
+      }))
+      for (const hashes of inChunks(texts.keys())) {
+        const found = await this.#db.q
+          .selectFrom('file_blob')
+          .select('hash')
+          .where('hash', 'in', hashes)
+          .execute()
+        const held = new Set(found.map((row) => String(row.hash)))
+        const fresh = hashes.filter((hash) => !held.has(hash))
+        if (fresh.length > 0)
+          await this.#db.q
+            .insertInto('file_blob')
+            .values(
+              fresh.map((hash) => {
+                const text = texts.get(hash) as string
+                return { hash, text, size: Buffer.byteLength(text) }
+              }),
+            )
+            .execute()
+      }
+      await this.#db.q.insertInto('change_item').values(rows).execute()
+      for (const input of some) await this.#listed(changeId, input)
+    }
+  }
+
   /** Story 493: a file a change wrote is what the site's list holds, and the change names that list. */
   async #listed(changeId: string, input: ChangeItemInput): Promise<void> {
     if (!isListedSiteFile(input.path, input.after)) return
@@ -1002,7 +1046,10 @@ export class ChangeRepository {
       })
       .returning('id')
       .executeTakeFirstOrThrow()
-    await keepServed(this.#db, Number(row.id), stood.served)
+    await keepServed(
+      this.#db,
+      stood.served.map((served) => ({ changeId: Number(row.id), served })),
+    )
     return true
   }
 
@@ -1219,6 +1266,45 @@ export class ChangeRepository {
   /** A file's versions: each change that touched it, oldest first. Nobody numbers anything. */
   versions(path: string): Promise<ChangeItem[]> {
     return this.#items({ path })
+  }
+
+  /** Each file's change before the one named, by its key, read for all the files at once. */
+  async changeBefore(paths: readonly string[], changeId: string): Promise<Map<string, string>> {
+    const earlier = new Map<string, string>()
+    for (const some of inChunks(new Set(paths))) {
+      const rows = await this.#db.q
+        .selectFrom('change_item as i')
+        .innerJoin('content_transfer_run as r', 'r.id', 'i.run_id')
+        .select(['i.run_id', 'i.path'])
+        .where('i.path', 'in', some)
+        .orderBy('r.started_at')
+        .orderBy('i.id')
+        .execute()
+      for (const [path, versions] of grouped(rows, (row) => String(row.path))) {
+        const at = versions.findIndex((v) => String(v.run_id) === changeId)
+        if (at > 0) earlier.set(path, String(versions[at - 1]?.run_id))
+      }
+    }
+    const keys = new Map<string, string>()
+    for (const some of inChunks(new Set(earlier.values())))
+      for (const row of await this.#db.q
+        .selectFrom('content_transfer_run')
+        .select(['id', 'change_key', 'bundle_id'])
+        .where('id', 'in', some)
+        .where((eb) =>
+          eb.or([
+            eb('change_kind', 'is', null),
+            eb('change_kind', 'not in', [...PEOPLE_RUN_KINDS]),
+          ]),
+        )
+        .execute())
+        keys.set(String(row.id), String(row.change_key ?? row.bundle_id))
+    return new Map(
+      [...earlier].flatMap(([path, run]) => {
+        const key = keys.get(run)
+        return key ? [[path, key] as const] : []
+      }),
+    )
   }
 
   /**

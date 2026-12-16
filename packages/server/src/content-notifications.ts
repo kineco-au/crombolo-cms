@@ -19,6 +19,7 @@ import {
   NOTIFIABLE_ACTIONS,
   NodeRepository,
   NotificationRepository,
+  type ReadAhead,
   UserRepository,
 } from '@crombolo/data'
 import { createNodeLookup, loadAccess } from './access.ts'
@@ -69,6 +70,8 @@ export interface ContentNotifier {
     change: RaisedContentChange,
     actor: Actor | null,
     detail?: string,
+    /** The pages several changes are to, read together. */
+    pages?: ReadAhead,
   ): Promise<NotificationFacts | undefined>
   /** Queues one row per subscriber, once per event however often it is repeated. */
   enqueueFor(db: Db, eventId: string | undefined, facts: NotificationFacts): Promise<void>
@@ -87,8 +90,8 @@ export function createContentNotifier(db: Db, options: ContentNotifierOptions): 
   // Asked each time: e-mail set up in Settings starts and stops without a restart (story 340).
   const canSend = () =>
     typeof options.canSend === 'function' ? options.canSend() : options.canSend
-  const factsFor: ContentNotifier['factsFor'] = async (on, change, actor, detail) => {
-    const nodes = new NodeRepository(on)
+  const factsFor: ContentNotifier['factsFor'] = async (on, change, actor, detail, pages) => {
+    const nodes = new NodeRepository(on, { pages })
     const documents = new DocumentRepository(on)
     const node =
       change.keyKind === 'version'

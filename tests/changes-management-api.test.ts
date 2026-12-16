@@ -511,7 +511,7 @@ describe('the setting and the audience for applying', () => {
 // Story 422: wherever workspaces are on, a change is taken past the usual body limit, at
 // its two routes alone, and no one without Apply changes gets a byte of it read.
 describe(`a large change, remote access off (${dialectUnderTest})`, () => {
-  const ON_THE_WIRE = { requestIP: () => null }
+  const ON_THE_WIRE = { requestIP: () => null, timeout: () => {} }
   const SMALL = 1024
   const serve = (h: Harness) =>
     h.server.serveOptions.fetch as unknown as (

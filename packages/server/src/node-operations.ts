@@ -38,6 +38,7 @@ import {
   DocumentRepository,
   type NodeSchemaState,
   PageCommentRepository,
+  ReadAhead,
   RedirectRepository,
   type Workspace,
 } from '@crombolo/data'
@@ -215,9 +216,20 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
       sweeping = false
     })()
   }
-  const watchedEvents = watched(options.contentEvents ?? SILENT)
+  const told = options.contentEvents ?? SILENT
+  const watchedEvents = watched(told)
   const contentEvents: EventSink = {
     ...watchedEvents,
+    async recordAll(tx, events, actor, merging) {
+      if (told.recordAll) await told.recordAll(tx, events, actor, merging)
+      else for (const { event } of events) await told.record(tx, event, actor)
+      await conflicts.itemsWritten(
+        tx,
+        events.flatMap(({ event }) => ('key' in event && event.key ? [event.key] : [])),
+        actorUserKey(actor) ?? null,
+        merging,
+      )
+    },
     afterCommit(event, actor) {
       watchedEvents.afterCommit?.(event, actor)
       if (event.type === 'binEmptied' || event.type === 'deleted') sweepTypes()
@@ -413,14 +425,20 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
           : [],
       ),
     ]
-    const refused: string[] = []
+    const reads = new ReadAhead()
+    reads.expect(
+      'key',
+      placed.map(({ key }) => normaliseUuid(key)),
+    )
+    const reader = pages.reading({ pages: reads })
+    const standing: Array<{ name: string; typeKey: string; parentKey: string | null }> = []
     for (const { key, name } of placed) {
-      const page = await pages.byKey(key)
-      const why = page
-        ? await types.placementRefusal(page.contentTypeKey, page.parentKey)
-        : undefined
-      if (why) refused.push(`"${name}": ${why}`)
+      const page = await reader.byKey(key)
+      if (page) standing.push({ name, typeKey: page.contentTypeKey, parentKey: page.parentKey })
     }
+    const refused = (await types.placementRefusals(standing)).flatMap((why, n) =>
+      why ? [`"${standing[n]?.name}": ${why}`] : [],
+    )
     if (refused.length === 0) return []
     const more = refused.length > 5 ? ` And ${refused.length - 5} more.` : ''
     return [
@@ -501,6 +519,14 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
           contentLocked(options.config) && decidedElsewhere(list, key, action)
             ? undefined
             : gate.publishRefusal(principal, key, action),
+        publishRefusals: async (keys, action) => {
+          const locked = contentLocked(options.config)
+          return gate.publishRefusals(
+            principal,
+            keys.filter((key) => !(locked && decidedElsewhere(list, key, action))),
+            action,
+          )
+        },
       })
       if (!outcome.ok || outcome.rehearsed) return outcome
       cache?.invalidate()

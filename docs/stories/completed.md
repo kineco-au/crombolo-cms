@@ -258,6 +258,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `601` | A release is tried against the one before it | should | M | done | — |
 | `604` | An imported site's change can be staged on another site | must | M | done | 460, 476, 492 |
 | `606` | A change finds the types and pages staged before it | must | M | done | 403, 421, 430 |
+| `607` | A large change moves without queries for every page | must | L | done | 381, 492 |
 
 ### Epic J — Forms
 

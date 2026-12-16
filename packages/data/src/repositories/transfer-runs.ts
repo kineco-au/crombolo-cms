@@ -9,6 +9,7 @@
 import type { Db } from '../database.ts'
 import { DbDate } from '../dialect.ts'
 import { sql } from '../query.ts'
+import { inChunks } from '../read-ahead.ts'
 import { keepServed, keptServed, type ServedLanguage } from './served-before.ts'
 
 export type TransferDirection = 'import' | 'revert'
@@ -129,7 +130,43 @@ export class TransferRunRepository {
       })
       .returning('id')
       .executeTakeFirstOrThrow()
-    if (change.servedBefore) await keepServed(this.#db, Number(row.id), change.servedBefore)
+    if (change.servedBefore)
+      await keepServed(
+        this.#db,
+        change.servedBefore.map((served) => ({ changeId: Number(row.id), served })),
+      )
+  }
+
+  /** Records what a run did to each of several pages, in order. */
+  async recordAll(changes: ReadonlyArray<Omit<TransferChange, 'id'>>): Promise<void> {
+    for (const some of inChunks(changes)) {
+      // One with what each language served needs its own id back.
+      const rows = await this.#db.q
+        .insertInto('content_transfer_change')
+        .values(
+          some.map((change) => ({
+            run_id: change.runId,
+            node_key: change.nodeKey,
+            kind: change.kind,
+            action: change.action,
+            before_event_id: change.beforeEventId,
+            before_published_event_id: change.beforePublishedEventId,
+            event_id: change.eventId,
+          })),
+        )
+        .returning(['id', 'node_key'])
+        .execute()
+      const idOf = new Map(rows.map((row) => [String(row.node_key), Number(row.id)]))
+      await keepServed(
+        this.#db,
+        some.flatMap((change) =>
+          (change.servedBefore ?? []).map((served) => ({
+            changeId: idOf.get(change.nodeKey) as number,
+            served,
+          })),
+        ),
+      )
+    }
   }
 
   async byId(id: string): Promise<TransferRun | undefined> {

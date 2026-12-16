@@ -116,6 +116,12 @@ export interface ApprovalsGate {
     key: string,
     action: 'publish' | 'unpublish',
   ): Promise<string | undefined>
+  /** The same of several pages, by key; one that may go ahead is absent. */
+  publishRefusals(
+    who: ContentPrincipal | undefined,
+    keys: readonly string[],
+    action: 'publish' | 'unpublish',
+  ): Promise<ReadonlyMap<string, string>>
   branchRefusal(who: ContentPrincipal | undefined, key: string): Promise<string | undefined>
   newPageRefusal(
     who: ContentPrincipal | undefined,

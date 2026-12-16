@@ -94,6 +94,47 @@ async function localPerson(server: ServerHandle): Promise<Principal> {
   return principalOf(db, identity)
 }
 
+/** The flags that name the same site again, for a command suggested. */
+const sameSite = (flags: ProfileFlagValues) =>
+  (flags.profile ? ` --profile ${flags.profile}` : '') + (flags.env ? ` --env ${flags.env}` : '')
+
+/** What a proxy answers when the site behind it has not yet. */
+const GATEWAY_TIMEOUTS = new Set([504, 524])
+
+/**
+ * Story 607: staging and merging go on at the site after the connection closes, so one cut
+ * off says it may still be running, and how to see, rather than that it failed.
+ */
+export async function orCutOff(
+  method: string,
+  path: string,
+  where: string,
+  flag: string,
+  send: () => Promise<Response>,
+): Promise<Response> {
+  const merging = method === 'POST' && /^workspaces\/(.+\/)?merge$/.test(path)
+  const staging = method === 'PUT' && /^changes(\/from-site)?(\?|$)/.test(path)
+  if (!merging && !staging) return send()
+  const cutOff = () =>
+    new CliError(
+      'timeout',
+      `The connection to ${where} closed before it answered. The ${merging ? 'merge' : 'change'} may still be ${merging ? 'running' : 'going in'} there.`,
+      {
+        hint: `See whether it finished before trying again: crombolo ${merging ? 'changes' : 'workspace list'}${flag}`,
+      },
+    )
+  let answered: Response
+  try {
+    answered = await send()
+  } catch (error) {
+    if (['ECONNRESET', 'ConnectionClosed'].includes(String((error as { code?: string }).code)))
+      throw cutOff()
+    throw error
+  }
+  if (GATEWAY_TIMEOUTS.has(answered.status)) throw cutOff()
+  return answered
+}
+
 /** The site a workspace or change command acts on. */
 export async function workSite(
   flags: ProfileFlagValues,
@@ -109,21 +150,23 @@ export async function workSite(
       body?: unknown,
       headers: Record<string, string> = {},
     ) =>
-      client.call(`${discovery.api}/environments/${env}/${path}`, {
-        method,
-        headers: {
-          ...(body instanceof Uint8Array ? {} : { 'content-type': 'application/json' }),
-          ...headers,
-        },
-        ...(body === undefined
-          ? {}
-          : {
-              body:
-                body instanceof Uint8Array
-                  ? (body as Uint8Array<ArrayBuffer>)
-                  : JSON.stringify(body),
-            }),
-      })
+      orCutOff(method, path, whereOf(site.name, env)(), sameSite(flags), () =>
+        client.call(`${discovery.api}/environments/${env}/${path}`, {
+          method,
+          headers: {
+            ...(body instanceof Uint8Array ? {} : { 'content-type': 'application/json' }),
+            ...headers,
+          },
+          ...(body === undefined
+            ? {}
+            : {
+                body:
+                  body instanceof Uint8Array
+                    ? (body as Uint8Array<ArrayBuffer>)
+                    : JSON.stringify(body),
+              }),
+        }),
+      )
     return {
       kind: 'hosted',
       site: site.name,

@@ -4,9 +4,11 @@
  * never dispatch the same one at once; a claim left behind by a node that died
  * is released after a while.
  */
+
 import type { Db } from '../database.ts'
 import { DbDate } from '../dialect.ts'
 import { sql } from '../query.ts'
+import { inChunks } from '../read-ahead.ts'
 
 export type ContentEventState = 'pending' | 'running' | 'dispatched' | 'failed'
 
@@ -99,6 +101,26 @@ export async function queueCounts(
   }
 }
 
+/** An event as its row first holds it. */
+function rowOf(event: NewContentEvent, id: string, when: Date) {
+  const at = DbDate.toDb(when)
+  return {
+    id,
+    kind: event.kind,
+    entity_type: event.entityType,
+    entity_key: event.entityKey,
+    facts: JSON.stringify(event.facts),
+    actor: JSON.stringify(event.actor),
+    occurred_at: at,
+    state: 'pending',
+    attempts: 0,
+    last_error: null,
+    run_after: at,
+    create_date: at,
+    update_date: at,
+  } as const
+}
+
 export class ContentEventRepository {
   #db: Db
 
@@ -109,26 +131,20 @@ export class ContentEventRepository {
   /** Records an event; called inside the change's transaction, so it commits with it. */
   async record(event: NewContentEvent, now = new Date()): Promise<string> {
     const id = crypto.randomUUID()
-    const at = DbDate.toDb(now)
     await this.#db.q
       .insertInto('content_event')
-      .values({
-        id,
-        kind: event.kind,
-        entity_type: event.entityType,
-        entity_key: event.entityKey,
-        facts: JSON.stringify(event.facts),
-        actor: JSON.stringify(event.actor),
-        occurred_at: at,
-        state: 'pending',
-        attempts: 0,
-        last_error: null,
-        run_after: at,
-        create_date: at,
-        update_date: at,
-      })
+      .values(rowOf(event, id, now))
       .execute()
     return id
+  }
+
+  /** Records several, each with when it happened, in order. */
+  async recordAll(events: ReadonlyArray<NewContentEvent & { at: Date }>): Promise<void> {
+    for (const some of inChunks(events))
+      await this.#db.q
+        .insertInto('content_event')
+        .values(some.map((event) => rowOf(event, crypto.randomUUID(), event.at)))
+        .execute()
   }
 
   async due(now = new Date(), limit = 50): Promise<string[]> {

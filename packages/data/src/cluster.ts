@@ -3,9 +3,11 @@
  * `cache_instruction` table that tells other nodes what changed.
  * docs/schema-as-code.md, "Cache coherence".
  */
+
 import type { Db } from './database.ts'
 import { DbDate } from './dialect.ts'
 import { sql } from './query.ts'
+import { inChunks } from './read-ahead.ts'
 
 /**
  * `views` is a code change, not a data one: a template was written, so every
@@ -142,24 +144,35 @@ export async function appendCacheInstruction(
   db: Db,
   instruction: { kind: CacheInstructionKind; payload?: Record<string, unknown>; by?: string },
 ): Promise<number | null> {
+  return appendCacheInstructions(db, instruction.kind, [instruction.payload ?? {}], instruction.by)
+}
+
+/** The same of several changes of a kind, each with a checkpoint of its own; answers the last. */
+export async function appendCacheInstructions(
+  db: Db,
+  kind: CacheInstructionKind,
+  payloads: ReadonlyArray<Record<string, unknown>>,
+  by?: string,
+): Promise<number | null> {
+  if (payloads.length === 0) return null
   return db.transaction(async (tx) => {
-    const checkpoint = isFileChange(instruction.kind) ? null : await advanceCheckpoint(tx)
-    await tx.q
-      .insertInto('cache_instruction')
-      .values({
-        kind: instruction.kind,
-        payload: JSON.stringify(instruction.payload ?? {}),
-        created_at: DbDate.toDb(new Date()),
-        created_by: instruction.by ?? null,
-        checkpoint,
-      })
-      .execute()
+    const last = isFileChange(kind) ? null : await advanceCheckpoint(tx, payloads.length)
+    const at = DbDate.toDb(new Date())
+    const rows = payloads.map((payload, n) => ({
+      kind,
+      payload: JSON.stringify(payload),
+      created_at: at,
+      created_by: by ?? null,
+      checkpoint: last === null ? null : last - payloads.length + 1 + n,
+    }))
+    for (const some of inChunks(rows))
+      await tx.q.insertInto('cache_instruction').values(some).execute()
     // Delivered at commit, so a write that rolls back wakes nobody.
     if (tx.dialect.name === 'postgres')
       await tx.q
-        .selectNoFrom(sql`pg_notify(${CACHE_INSTRUCTION_CHANNEL}, ${instruction.kind})`.as('n'))
+        .selectNoFrom(sql`pg_notify(${CACHE_INSTRUCTION_CHANNEL}, ${kind})`.as('n'))
         .execute()
-    return checkpoint
+    return last
   })
 }
 
@@ -172,15 +185,15 @@ export async function inboxChanged(db: Db): Promise<void> {
 }
 
 /**
- * Moves the checkpoint on by one, holding its row until `tx` commits. An upsert,
+ * Moves the checkpoint on by `by`, holding its row until `tx` commits. An upsert,
  * so a row lost to a truncate is started again rather than silently not counted.
  */
-async function advanceCheckpoint(tx: Db): Promise<number> {
+async function advanceCheckpoint(tx: Db, by: number): Promise<number> {
   const row = await tx.q
     .insertInto('content_checkpoint')
-    .values({ id: 1, n: 1 })
+    .values({ id: 1, n: by })
     .onConflict((oc) =>
-      oc.column('id').doUpdateSet((eb) => ({ n: eb('content_checkpoint.n', '+', 1) })),
+      oc.column('id').doUpdateSet((eb) => ({ n: eb('content_checkpoint.n', '+', by) })),
     )
     .returning('n')
     .executeTakeFirst()

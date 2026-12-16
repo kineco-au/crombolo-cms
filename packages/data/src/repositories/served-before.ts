@@ -2,7 +2,9 @@
  * Where a page stood before a write (story 594): its latest event, and what each language
  * served. A change keeps it, and reverting the change puts it back.
  */
+
 import type { Db } from '../database.ts'
+import { inChunks } from '../read-ahead.ts'
 
 /** What one language served, `culture` null for a page that does not vary; no event, not live. */
 export interface ServedLanguage {
@@ -27,20 +29,19 @@ export const NOTHING_BEFORE: PageMarkers = {
 
 export async function keepServed(
   db: Db,
-  changeId: number,
-  served: readonly ServedLanguage[],
+  kept: ReadonlyArray<{ changeId: number; served: ServedLanguage }>,
 ): Promise<void> {
-  if (served.length === 0) return
-  await db.q
-    .insertInto('change_published_before')
-    .values(
-      served.map((s) => ({
-        change_id: changeId,
-        language_id: s.languageId,
-        event_id: s.eventId,
-      })),
-    )
-    .execute()
+  for (const some of inChunks(kept))
+    await db.q
+      .insertInto('change_published_before')
+      .values(
+        some.map(({ changeId, served }) => ({
+          change_id: changeId,
+          language_id: served.languageId,
+          event_id: served.eventId,
+        })),
+      )
+      .execute()
 }
 
 /** What each change kept, by change; one made before migration 123 is not in it. */

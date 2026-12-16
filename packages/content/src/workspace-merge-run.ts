@@ -18,7 +18,9 @@ import {
   type DocumentRepositoryOptions,
   Locks,
   type PageAccess,
+  PagesInHand,
   PublicAccessRepository,
+  ReadAhead,
   type ScheduleEntryAt,
   type ServedLanguage,
   SystemNodes,
@@ -31,6 +33,7 @@ import type { Actor } from './actor.ts'
 import type { DocumentEvent, EventSink } from './events.ts'
 import {
   fieldWords,
+  type MergeConflict,
   type MergeFinding,
   type MergePlan,
   mergeBlockers,
@@ -53,6 +56,11 @@ export interface WorkspaceMergeOptions {
    * page is saved in Shared and sent for approval once the merge commits.
    */
   publishRefusal?(key: string, action: 'publish' | 'unpublish'): Promise<string | undefined>
+  /** The same of several pages, by key; one the merge may publish is absent. */
+  publishRefusals?(
+    keys: readonly string[],
+    action: 'publish' | 'unpublish',
+  ): Promise<ReadonlyMap<string, string>>
   /** Run it all and undo it: what a merge would do, with every refusal it would meet. */
   rehearse?: boolean
   /**
@@ -218,10 +226,10 @@ async function recordChange(
   })
   for (const applied of options.appliedChanges ?? [])
     if (!isHeld(applied.key)) await changes.applied(applied, id)
-  for (const item of items) await changes.item(id, item)
+  await changes.items(id, items)
   const runs = new TransferRunRepository(tx)
-  for (const page of pages)
-    await runs.record({
+  await runs.recordAll(
+    pages.map((page) => ({
       runId: id,
       nodeKey: page.key,
       kind: page.kind,
@@ -230,7 +238,8 @@ async function recordChange(
       beforePublishedEventId: page.beforePublishedEventId,
       servedBefore: page.servedBefore,
       eventId: page.eventId,
-    })
+    })),
+  )
   await runs.finish(id, pages.length)
   return id
 }
@@ -258,6 +267,22 @@ export async function previewWorkspaceMerge(
   workspace: Workspace,
 ): Promise<MergePlan> {
   return planFor(new DocumentRepository(db, repository), new WorkspaceRepository(db), workspace, db)
+}
+
+/** What a workspace's merge would ask about these of Shared's pages, as they stand now. */
+export async function workspaceConflicts(
+  db: Db,
+  repository: DocumentRepositoryOptions | undefined,
+  workspace: Workspace,
+  nodeIds: readonly number[],
+): Promise<MergeConflict[]> {
+  const shared = new DocumentRepository(db, repository)
+  const pages = []
+  for (const kind of KINDS)
+    pages.push(
+      ...(await shared.ofKind(kind).inWorkspace(workspace.id).workspaceMergePages(nodeIds)),
+    )
+  return planWorkspaceMerge(pages, [], new Map()).conflicts
 }
 
 /** The kinds a workspace holds, in the order a merge writes them: what pages use, first (story 390). */
@@ -292,9 +317,19 @@ async function planFor(
     pages.push(...(await shared.ofKind(kind).inWorkspace(workspace.id).workspaceMergePages()))
   const pending = await workspaces.pending(workspace.id)
   const where = new Map<number, { parentId: number; head: number | null }>()
+  const reads = new ReadAhead()
+  reads.expect(
+    'id',
+    pending.map((p) => p.nodeId),
+  )
+  reads.expect(
+    'key',
+    pages.flatMap((page) => (page.made ? (page.parentKey ?? []) : [])),
+  )
+  const reader = shared.reading({ pages: reads })
   for (const p of pending) {
     if (p.key === null) continue
-    const node = await shared.nodes.byId(p.nodeId)
+    const node = await reader.nodes.byId(p.nodeId)
     if (!node) continue
     const kind = KIND_OF[node.objectType ?? ''] ?? 'document'
     p.objectKind = kind
@@ -303,11 +338,11 @@ async function planFor(
     if (!node.trashed || leaves)
       where.set(p.nodeId, {
         parentId: node.parentId,
-        head: await shared.ofKind(kind).sharedHeadEvent(node.id),
+        head: await reader.ofKind(kind).sharedHeadEvent(node.id),
       })
   }
   const plan = planWorkspaceMerge(pages, pending, where)
-  plan.findings.push(...(await sharedNoLongerFits(shared, db, plan)))
+  plan.findings.push(...(await sharedNoLongerFits(reader, db, plan)))
   return plan
 }
 
@@ -571,9 +606,23 @@ export async function runWorkspaceMerge(
           outcome = { ok: false, blockers, plan: first[0]?.plan as MergePlan }
           return
         }
-        const record = async (event: DocumentEvent) => {
+        const merging = list.map((w) => w.id)
+        const waiting: Array<{ event: DocumentEvent; at: Date }> = []
+        /** Writes what was recorded, as the pages stand now: before anything moves or goes. */
+        const flush = async () => {
+          const some = waiting.splice(0)
+          if (some.length === 0) return
+          if (options.events.recordAll)
+            await options.events.recordAll(tx, some, options.actor, merging)
+          else for (const { event } of some) await options.events.record(tx, event, options.actor)
+        }
+        const later = async (event: DocumentEvent) => {
           events.push(event)
-          await options.events.record(tx, event, options.actor)
+          waiting.push({ event, at: new Date() })
+        }
+        const record = async (event: DocumentEvent) => {
+          await later(event)
+          await flush()
         }
         const merged: Done['merged'] = []
         const refusals: string[] = []
@@ -665,7 +714,16 @@ export async function runWorkspaceMerge(
             n === 0
               ? (first[0] as { plan: MergePlan }).plan
               : narrowed(await planFor(shared, workspaces, workspace, tx))
-          await apply(shared, tx, plan, record, options, {
+          const writer = shared.reading({
+            settled: new ReadAhead(),
+            transaction: new PagesInHand(),
+          })
+          await apply(writer, tx, plan, record, options, {
+            later,
+            async written() {
+              await flush()
+              await writer.finishPages()
+            },
             merged,
             forApproval,
             done,
@@ -688,10 +746,21 @@ export async function runWorkspaceMerge(
               pending.kind === 'move' && pending.key !== null ? [pending.key] : [],
             ),
           ]
+          // A parent's children are listed once, where its last page stood among them.
+          const parentOf = new ReadAhead()
+          parentOf.expect('key', placed.map(normaliseUuid))
+          const reader = shared.reading({ pages: parentOf })
+          const parents = new Map<string, string | null>()
           for (const key of placed) {
-            const page = await shared.byKey(key)
-            if (!page) continue
-            const path = siblingsPath(page.parentKey)
+            const node = await reader.nodes.byKey(key)
+            if (!node || !reader.sees(node)) continue
+            const parent = node.parentId > 0 ? await reader.nodes.byId(node.parentId) : undefined
+            const parentKey = parent?.key ?? null
+            const path = siblingsPath(parentKey)
+            parents.delete(path)
+            parents.set(path, parentKey)
+          }
+          for (const [path, parentKey] of parents) {
             const held = items.findIndex((i) => i.path === path)
             if (held >= 0) items.splice(held, 1)
             items.push({
@@ -700,7 +769,7 @@ export async function runWorkspaceMerge(
               class: 'none',
               before: null,
               after: JSON.stringify(
-                (await shared.children(page.parentKey, 0, 10_000)).items.map((n) =>
+                (await shared.children(parentKey, 0, 10_000)).items.map((n) =>
                   normaliseUuid(n.key),
                 ),
               ),
@@ -826,6 +895,10 @@ async function apply(
   out: Pick<Done, 'merged' | 'forApproval' | 'done'> & {
     pages: PageChange[]
     removed: ChangeItemInput[]
+    /** Records an event with those of the other pages written. */
+    later(event: DocumentEvent): Promise<void>
+    /** The pages are written: what was recorded of them, and what is to be indexed, goes in. */
+    written(): Promise<void>
     /** What Shared's definitions refuse of a page as it is written: the merge is undone. */
     refuse(says: string): void
     /** Story 492: whether a page standing where its type is not allowed was accepted there. */
@@ -835,12 +908,15 @@ async function apply(
   const keyOf = async (id: number | null) =>
     id === null || id === SystemNodes.Root ? null : ((await sharedAll.nodes.byId(id))?.key ?? null)
   const types = new ContentTypeRepository(tx)
+  const refuseAt = (name: string, why: string) => {
+    // Story 492: a staged change's page arrives where the change has it, once that is accepted.
+    if (!out.misplacedAccepted?.()) out.refuse(`"${name}": ${why}`)
+  }
   /** Why a page may not stand where it now is, as its parent's type allows children. */
   const misplaced = async (key: string, name: string) => {
     const page = await sharedAll.byKey(key)
     const why = page ? await types.placementRefusal(page.contentTypeKey, page.parentKey) : undefined
-    // Story 492: a staged change's page arrives where the change has it, once that is accepted.
-    if (why && !out.misplacedAccepted?.()) out.refuse(`"${name}": ${why}`)
+    if (why) refuseAt(name, why)
   }
   // Story 430: out of the recycle bin first, as a page in it cannot be published.
   const outOfBin = new Map<
@@ -861,12 +937,49 @@ async function apply(
     await record({ type: 'moved', key: pending.key, from })
     outOfBin.set(pending.nodeId, { from, before })
   }
+  const keys = plan.pages.map(({ page }) => normaliseUuid(page.key))
+  /** The pages as they stand, for reading only: taken again once they are written. */
+  const standing = () => {
+    const pages = new ReadAhead()
+    pages.expect('key', keys)
+    return sharedAll.reading({ pages })
+  }
+  const start = standing()
+  for (const kind of KINDS)
+    await sharedAll
+      .ofKind(kind)
+      .adoptWorkspacePages(
+        plan.pages.flatMap(({ page }) => (page.made && page.kind === kind ? [page.nodeId] : [])),
+      )
+  const placed = plan.pages.filter(({ page }) => page.made && page.kind === 'document')
+  const placement = new Map(
+    (
+      await types.placementRefusals(
+        placed.map(({ page }) => ({ typeKey: page.contentTypeKey, parentKey: page.parentKey })),
+      )
+    ).map((why, n) => [placed[n]?.page.key, why]),
+  )
+  // A page taken out of the bin above stands elsewhere now: it is asked about on its own.
+  const refusals = async (action: 'publish' | 'unpublish') =>
+    outOfBin.size === 0
+      ? options.publishRefusals?.(
+          plan.pages.flatMap((p) => (p[action] ? [normaliseUuid(p.page.key)] : [])),
+          action,
+        )
+      : undefined
+  const refused = { publish: await refusals('publish'), unpublish: await refusals('unpublish') }
+  const refusal = async (key: string, action: 'publish' | 'unpublish') =>
+    refused[action]
+      ? refused[action].get(normaliseUuid(key))
+      : options.publishRefusal?.(key, action)
+  const takenDown: string[] = []
+  // Nothing moves until every page is written, so where each is and its type are read once.
+  const writer = sharedAll.writingFrom(keys)
   for (const pagePlan of plan.pages) {
     const { page } = pagePlan
     // Each kind through its own repository: pages, media, Library items (story 390).
-    const shared = sharedAll.ofKind(page.kind)
-    const before = page.made ? undefined : await shared.eventMarkers(page.key)
-    if (page.made) await shared.adoptWorkspacePage(page.nodeId)
+    const shared = writer.ofKind(page.kind)
+    const before = page.made ? undefined : await start.ofKind(page.kind).eventMarkers(page.key)
     if (page.made || pagePlan.take.some((f) => f.field !== '@access')) {
       const save = saveOf(pagePlan, options.userId)
       // Story 456: blocks the merged definitions no longer offer where the workspace put them.
@@ -874,44 +987,35 @@ async function apply(
       for (const error of await shared.validate(save, null, 'blocks'))
         if (page.made || taken.has(error.alias))
           out.refuse(`"${pagePlan.name}": ${error.alias}: ${error.messages.join(' ')}`)
-      await shared.update(save)
-      await record({ type: page.made ? 'created' : 'saved', key: page.key })
+      await shared.update(save, { answer: false })
+      await out.later({ type: page.made ? 'created' : 'saved', key: page.key })
     }
-    if (page.made && page.kind === 'document') await misplaced(page.key, pagePlan.name)
+    const why = placement.get(page.key)
+    if (why) refuseAt(pagePlan.name, why)
     let published = false
     let unpublished = false
     if (pagePlan.publish) {
       const cultures = pagePlan.publish.cultures
-      if (await options.publishRefusal?.(page.key, 'publish'))
+      if (await refusal(page.key, 'publish'))
         out.forApproval.push({ key: page.key, name: pagePlan.name, action: 'publish', cultures })
       else {
-        await shared.publish(page.key, cultures)
-        await record({ type: 'published', key: page.key, cultures })
+        await shared.publish(page.key, cultures, { answer: false })
+        await out.later({ type: 'published', key: page.key, cultures })
         published = true
       }
     }
     if (pagePlan.unpublish) {
       const cultures = pagePlan.unpublish.cultures
-      if (await options.publishRefusal?.(page.key, 'unpublish'))
+      if (await refusal(page.key, 'unpublish'))
         out.forApproval.push({ key: page.key, name: pagePlan.name, action: 'unpublish', cultures })
       else {
         await shared.unpublish(page.key, cultures)
-        await record({ type: 'unpublished', key: page.key, cultures })
+        await out.later({ type: 'unpublished', key: page.key, cultures })
         unpublished = true
-        // Story 411: its change says it was taken down, as the page read back cannot.
-        const now = await shared.byKey(page.key)
-        if (now)
-          out.removed.push(
-            placeItem(
-              page.key,
-              { parentKey: now.parentKey, published: true },
-              { parentKey: now.parentKey, published: now.published },
-            ),
-          )
+        takenDown.push(page.key)
       }
     }
     out.merged.push({ key: page.key, name: pagePlan.name, published, unpublished })
-    const after = await shared.eventMarkers(page.key)
     out.pages.push({
       key: page.key,
       kind: page.kind,
@@ -919,8 +1023,31 @@ async function apply(
       beforeEventId: before?.head ?? null,
       beforePublishedEventId: before?.published ?? null,
       servedBefore: before?.served,
-      eventId: after?.head ?? null,
+      eventId: null,
     })
+  }
+  sharedAll.writingFrom(undefined)
+  await out.written()
+  const end = standing()
+  const headOf = new Map<string, number | null>()
+  for (const { page } of plan.pages)
+    headOf.set(page.key, (await end.ofKind(page.kind).eventMarkers(page.key))?.head ?? null)
+  for (const page of out.pages) {
+    const head = headOf.get(page.key)
+    if (head !== undefined) page.eventId = head
+  }
+  for (const { page } of plan.pages) {
+    if (!takenDown.includes(page.key)) continue
+    // Story 411: its change says it was taken down, as the page read back cannot.
+    const now = await end.ofKind(page.kind).byKey(page.key)
+    if (now)
+      out.removed.push(
+        placeItem(
+          page.key,
+          { parentKey: now.parentKey, published: true },
+          { parentKey: now.parentKey, published: now.published },
+        ),
+      )
   }
 
   // Story 460: who may see each page, once every page it may name is in Shared.
@@ -1046,6 +1173,7 @@ async function apply(
         eventId: after?.head ?? null,
       })
   }
+  await out.written()
   if (madeAndBinned) {
     const left = new Set<string>()
     for (const page of out.pages)

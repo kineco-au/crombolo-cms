@@ -721,6 +721,13 @@ starting and names the new setting. A developer's `crombolo` can then:
   permission, and with `CROMBOLO_REMOTE_APPROVALS` it waits for someone else
   to approve it.
 
+**A change may take up to 30 seconds to answer.** Exporting, staging, previewing and merging one
+send nothing until they are done, so the server lets those requests wait 30 seconds, where others
+keep its usual 10 (story 607). It is a limit, not the time to expect. A proxy or load balancer in
+front of the site has a limit of its own: give it 30 seconds or more. When a connection closes
+first, the staging or merge goes on at the site, and the command says so: look at
+`crombolo workspace list` or `crombolo changes` before trying again.
+
 The permissions are under "Moving whole sites" in a user group. A bundle of
 content needs Push, and Push protected as well on a protected environment. A
 whole-site push, or a bundle that changes content types, views, styles or code,

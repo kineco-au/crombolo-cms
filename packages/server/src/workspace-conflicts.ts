@@ -6,19 +6,32 @@
  * write's transaction. docs/workspaces.md.
  */
 import { AsyncLocalStorage } from 'node:async_hooks'
-import { previewWorkspaceMerge } from '@crombolo/content'
+import { workspaceConflicts } from '@crombolo/content'
 import { normaliseUuid, ObjectTypes } from '@crombolo/core'
-import { type ConflictedItem, type Db, WorkspaceRepository } from '@crombolo/data'
+import {
+  type ConflictedItem,
+  type Db,
+  grouped,
+  inChunks,
+  WorkspaceRepository,
+} from '@crombolo/data'
 import { WORKSPACE_SCHEMA_PREFIX } from './adapters/schema-files.ts'
 import { logger } from './logging.ts'
 
 const log = logger('Workspaces')
 
-type Repository = Parameters<typeof previewWorkspaceMerge>[1]
+type Repository = Parameters<typeof workspaceConflicts>[1]
 
 export interface ConflictWatch {
   /** A page, media item, Library item or blueprint written in Shared, by its key. */
   itemWritten(db: Db, key: string, by?: string | null): Promise<void>
+  /** The same of several at once; `merging` are workspaces being merged, whose pages are settled by it. */
+  itemsWritten(
+    db: Db,
+    keys: readonly string[],
+    by?: string | null,
+    merging?: readonly number[],
+  ): Promise<void>
   /** A definition or another of the site's files written in Shared, by its path. */
   fileWritten(db: Db, path: string, by?: string | null): Promise<void>
 }
@@ -42,54 +55,64 @@ export function createConflictWatch(options: {
   repository?: Repository
   files?: () => FileConflicts | undefined
 }): ConflictWatch {
-  /** The open workspaces holding a Shared node: a version of their own, or a move waiting. */
-  async function holding(db: Db, nodeId: number): Promise<number[]> {
-    const rows = await db.q
-      .selectFrom('workspace as w')
-      .select('w.id')
-      .where('w.state', '=', 'open')
-      .where((eb) =>
-        eb.or([
-          eb(
-            'w.id',
-            'in',
-            eb
-              .selectFrom('workspace_document')
-              .select('workspace_id')
-              .where('node_id', '=', nodeId),
-          ),
-          eb(
-            'w.id',
-            'in',
-            eb.selectFrom('workspace_pending').select('workspace_id').where('node_id', '=', nodeId),
-          ),
-        ]),
-      )
-      .execute()
-    return rows.map((r) => Number(r.id))
+  /** The Shared nodes of these that each open workspace holds: a version of its own, or a move waiting. */
+  async function holding(db: Db, nodeIds: readonly number[]): Promise<Map<number, number[]>> {
+    const open = db.q.selectFrom('workspace as w').where('w.state', '=', 'open')
+    const rows = [
+      ...(await open
+        .innerJoin('workspace_document as d', 'd.workspace_id', 'w.id')
+        .select(['w.id', 'd.node_id'])
+        .where('d.node_id', 'in', [...nodeIds])
+        .execute()),
+      ...(await open
+        .innerJoin('workspace_pending as p', 'p.workspace_id', 'w.id')
+        .select(['w.id', 'p.node_id'])
+        .where('p.node_id', 'in', [...nodeIds])
+        .execute()),
+    ]
+    const out = new Map<number, number[]>()
+    for (const [id, own] of grouped(rows, (row) => Number(row.id)))
+      out.set(id, [...new Set(own.map((row) => Number(row.node_id)))])
+    return out
   }
 
   return {
-    async itemWritten(db, key, by = null) {
-      const node = await db.q
-        .selectFrom('node')
-        .select(['id', 'node_object_type'])
-        .where('unique_id', '=', normaliseUuid(key))
-        .where('workspace_id', 'is', null)
-        .executeTakeFirst()
-      if (!node) return
-      const ids = await holding(db, Number(node.id))
-      if (ids.length === 0) return
-      const kind = KIND_OF[String(node.node_object_type ?? '')] ?? 'document'
+    itemWritten(db, key, by = null) {
+      return this.itemsWritten(db, [key], by)
+    },
+
+    async itemsWritten(db, keys, by = null, merging = []) {
       const workspaces = new WorkspaceRepository(db)
-      for (const id of ids) {
-        const workspace = await workspaces.byId(id)
-        if (!workspace) continue
-        const plan = await previewWorkspaceMerge(db, options.repository, workspace)
-        const found = plan.conflicts.find((c) => normaliseUuid(c.key) === normaliseUuid(key))
-        const item: ConflictedItem = { kind, key: normaliseUuid(key), name: found?.name ?? key }
-        if (found) await workspaces.conflicted(id, [item], by)
-        else await workspaces.settle(id, item)
+      for (const some of inChunks(new Set(keys.map(normaliseUuid)))) {
+        const nodes = new Map(
+          (
+            await db.q
+              .selectFrom('node')
+              .select(['id', 'unique_id', 'node_object_type'])
+              .where('unique_id', 'in', some)
+              .where('workspace_id', 'is', null)
+              .execute()
+          ).map((row) => [Number(row.id), row]),
+        )
+        if (nodes.size === 0) continue
+        for (const [id, nodeIds] of await holding(db, [...nodes.keys()])) {
+          const workspace = await workspaces.byId(id)
+          if (!workspace) continue
+          const conflicts = merging.includes(id)
+            ? []
+            : await workspaceConflicts(db, options.repository, workspace, nodeIds)
+          const settled: ConflictedItem[] = []
+          for (const nodeId of nodeIds) {
+            const node = nodes.get(nodeId)
+            const key = normaliseUuid(String(node?.unique_id))
+            const kind = KIND_OF[String(node?.node_object_type ?? '')] ?? 'document'
+            const found = conflicts.find((c) => normaliseUuid(c.key) === key)
+            const item: ConflictedItem = { kind, key, name: found?.name ?? key }
+            if (found) await workspaces.conflicted(id, [item], by)
+            else settled.push(item)
+          }
+          await workspaces.settle(id, settled)
+        }
       }
     },
 
@@ -112,7 +135,7 @@ export function createConflictWatch(options: {
         const plan = await files.plan(id, db)
         if (plan.conflicts.some((c) => c.path === item.path))
           await workspaces.conflicted(id, [item], by)
-        else await workspaces.settle(id, item)
+        else await workspaces.settle(id, [item])
       }
     },
   }

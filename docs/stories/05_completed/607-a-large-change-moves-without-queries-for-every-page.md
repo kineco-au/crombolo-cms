@@ -91,20 +91,71 @@ lock throughout.
 
 ## Acceptance criteria
 
-- [ ] The queries an export or a preview makes do not grow with its pages, except by batches of
+- [x] The queries an export or a preview makes do not grow with its pages, except by batches of
       them. A test counts each at two sizes.
-- [ ] Staging and the merge read in batches too: what still grows with each page is saving its
+- [x] Staging and the merge read in batches too: what still grows with each page is saving its
       content. A test holds the count for each extra page to a limit set from the first build.
-- [ ] The merge's clearing of workspace copies, and its audit, event and search entries, are
+- [x] The merge's clearing of workspace copies, and its audit, event and search entries, are
       written in batches, and the entries are the same as before, in the same order.
-- [ ] The bundle is the same, byte for byte in `change.json`, as before for a merge, an edit, a
+- [x] The bundle is the same, byte for byte in `change.json`, as before for a merge, an edit, a
       bundle and a replace.
-- [ ] Staging and merging leave the same pages, versions, conflicts and findings as before, a type
+- [x] Staging and merging leave the same pages, versions, conflicts and findings as before, a type
       made by the same job included.
-- [ ] A failure part-way through a merge still leaves Shared as it was.
-- [ ] `GET changes/{id}/bundle`, `GET workspaces/{key}/change`, staging a change, the merge preview
+- [x] A failure part-way through a merge still leaves Shared as it was.
+- [x] `GET changes/{id}/bundle`, `GET workspaces/{key}/change`, staging a change, the merge preview
       and the merge may go 30 seconds without sending anything. Every other request keeps the
       limit it had.
-- [ ] The four are timed on a site of 400 or more pages, on Postgres with a delay added to each
+- [x] The four are timed on a site of 400 or more pages, on Postgres with a delay added to each
       query, and the figures before and after are recorded here.
-- [ ] Tests run on SQLite and Postgres.
+- [x] Tests run on SQLite and Postgres.
+
+## As built
+
+**What the jobs cost now.** Queries for each further page, without the search
+indexing and webhooks a merge leaves to run after it.
+`tests/large-change.test.ts` holds each job to a limit, 0 for the export and the preview:
+
+| Job | Before | Now |
+|---|---|---|
+| Export, of a change or an open workspace | 29 to 53 | 0 |
+| Merge preview | 85 | 0 |
+| Staging, pages made | 86 | about 15 |
+| Staging, pages edited | 101 | 26 at most |
+| Merge, pages made | 229 | about 12 |
+| Merge, pages edited | 2,029 at 30 pages | about 14 |
+
+**The table above understated the merge.** Merging edits grew with the square of the pages: each
+page saved in Shared planned the whole merge of every open workspace holding it, the one being
+merged included, to look for conflicts. Those workspaces are now asked once, after the pages are
+written, about those pages alone, and the one being merged is not asked.
+
+**Timed** on Postgres with 2 ms added to every query (about 3.2 ms each in all, at the slow end of
+what the export above took):
+
+| Job | 437 pages, before | 437 pages, now | 40 pages, before | 40 pages, now |
+|---|---|---|---|---|
+| Export | 38.4 s | 0.3 s | 3.1 s | 0.2 s |
+| Staging, pages made | 122.5 s | 22.5 s | 11.7 s | 2.4 s |
+| Staging, pages edited | not run | 23.7 s | 13.2 s | 2.7 s |
+| Preview | 100.2 s | 0.5 s | 11.4 s | 0.5 s |
+| Merge, pages made | failed at 157.7 s | 17.4 s | 29.9 s | 2.6 s |
+| Merge, pages edited | not run | 15.9 s | failed at 65.8 s | 2.6 s |
+
+Both failures were Postgres ending a transaction left idle too long. Staging is the slowest of the
+four now: at this delay about 550 pages would reach the 30 seconds, and what is left is saving
+each page.
+
+**Where it differs from the plan:**
+
+- Staging saves and publishes each page in one transaction, where it was two. A publish refused
+  still leaves the page a draft, with a conflict naming it.
+- The merge also works out once, at its end, whether each page is edited, the files it names, and
+  the word to the other nodes.
+- A workspace's conflict notice (`WorkspaceConflicted`) comes after all the merge's page events,
+  where it came after the page it was about. The rest are in the order they were.
+- A save or a publish whose answer nobody uses no longer reads the page back.
+
+**Checked against the code before it:** the same two sites, with changes making, editing, moving,
+binning and restoring pages, gave the same bundles, plans and rows in every table, apart from row
+numbers in the search index and the order of the conflict notices. The exports
+of a direct edit, edits since a date, an applied bundle and a replace were the same too.

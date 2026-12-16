@@ -25,15 +25,20 @@ import {
   DocumentRepository,
   type DocumentRepositoryOptions,
   fromDbBool,
+  grouped,
+  inChunks,
   isDatabaseFile,
   LEFT_OUT_PREFIX,
+  type NodeRow,
   ORDER_PREFIX,
   type PageAccess,
   type PagePlace,
   PLACE_PREFIX,
   PublicAccessRepository,
   pageAccess,
+  ReadAhead,
   SCHEDULE_PREFIX,
+  type SharedReads,
   SIBLINGS_PREFIX,
   SiteFileRepository,
   TransferRunRepository,
@@ -107,6 +112,16 @@ const PAGE_OBJECT_TYPES: Record<PageKind, string> = {
   element: ObjectTypes.Element,
   blueprint: ObjectTypes.DocumentBlueprint,
 }
+/** What a change keeps of its pages among its items, beside the files it wrote. */
+const OF_PAGES = [
+  LEFT_OUT_PREFIX,
+  REMOVED_PAGE_PREFIX,
+  SCHEDULE_PREFIX,
+  ACCESS_PREFIX,
+  PLACE_PREFIX,
+  SIBLINGS_PREFIX,
+  ORDER_PREFIX,
+]
 const isPageKind = (kind: string): kind is PageKind => (PAGE_KINDS as string[]).includes(kind)
 
 /** A page, media item, Library item or blueprint as a site bundle carries it (story 399). */
@@ -392,8 +407,11 @@ export interface ChangeTransferOptions {
   memberGroups?: () => Promise<readonly string[]>
   /** Story 494: the site that holds the members, where another does. */
   membersHeldAt?: () => string | undefined
-  /** Story 598: whether a workflow here decides a page's publishing, or its unpublishing. */
-  covers?: (key: string, action: 'publish' | 'unpublish') => Promise<boolean>
+  /** Story 598: which of these pages a workflow here decides the publishing, or unpublishing, of. */
+  covers?: (
+    keys: readonly string[],
+    action: 'publish' | 'unpublish',
+  ) => Promise<ReadonlySet<string>>
   /** Story 462: the extensions installed here, by id; none when not given. */
   installed?: () => ReadonlyMap<string, InstalledExtension>
 }
@@ -497,15 +515,27 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       at,
       extensionsWithSettings(change),
     )
-  const repo = (kind: PageKind, workspace?: number) =>
+  const repo = (kind: PageKind, workspace?: number, reads?: SharedReads) =>
     new DocumentRepository(db, {
       ...options.repository,
       ...(workspace === undefined ? {} : { workspace }),
+      ...(reads ? { reads } : {}),
     }).ofKind(kind as ContentKind)
 
-  async function stateAt(kind: PageKind, eventId: number | null) {
+  /** What a job is about to read of many pages, so each is read with the rest (story 607). */
+  const expecting = (
+    keys: Iterable<string>,
+    events: Iterable<number | null> = [],
+  ): SharedReads & { pages: ReadAhead } => {
+    const pages = new ReadAhead()
+    pages.expect('key', [...keys].map(normaliseUuid))
+    pages.expect('event', events)
+    return { pages }
+  }
+
+  async function stateAt(kind: PageKind, eventId: number | null, reads?: SharedReads) {
     if (eventId === null) return null
-    const found = await repo(kind).atVersion(String(eventId))
+    const found = await repo(kind, undefined, reads).atVersion(String(eventId))
     if (!found) return null
     return found.document
   }
@@ -515,18 +545,24 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     nodeKey: string,
     from: number | null,
     self: string,
+    pages: ReadAhead,
   ): Promise<string | null> {
     if (from === null) return null
-    const rows = await db.q
-      .selectFrom('content_transfer_change as c')
-      .innerJoin('content_transfer_run as r', 'r.id', 'c.run_id')
-      .select(['r.change_key', 'c.event_id'])
-      .where('c.node_key', '=', nodeKey)
-      .where('r.status', '=', 'applied')
-      .where('c.event_id', '<=', from)
-      .orderBy('c.event_id', 'desc')
-      .execute()
-    const earlier = rows.find((r) => String(r.change_key) !== self)
+    const rows = await pages.one('key', 'changes', normaliseUuid(nodeKey), async (keys) =>
+      grouped(
+        await db.q
+          .selectFrom('content_transfer_change as c')
+          .innerJoin('content_transfer_run as r', 'r.id', 'c.run_id')
+          .select(['r.change_key', 'c.event_id', 'c.node_key'])
+          .where('c.node_key', 'in', keys)
+          .where('r.status', '=', 'applied')
+          .where('c.event_id', 'is not', null)
+          .orderBy('c.event_id', 'desc')
+          .execute(),
+        (row) => normaliseUuid(String(row.node_key)),
+      ),
+    )
+    const earlier = rows?.find((r) => Number(r.event_id) <= from && String(r.change_key) !== self)
     return earlier?.change_key ? String(earlier.change_key) : null
   }
 
@@ -536,16 +572,19 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     for (const state of states)
       for (const m of JSON.stringify(state?.values ?? []).match(UUID) ?? [])
         keys.add(normaliseUuid(m))
-    if (keys.size === 0) return []
-    const rows = await db.q
-      .selectFrom('content_transfer_change as c')
-      .innerJoin('content_transfer_run as r', 'r.id', 'c.run_id')
-      .select('r.change_key')
-      .where('c.node_key', 'in', [...keys])
-      .where('c.action', '=', 'create')
-      .where('r.status', '=', 'applied')
-      .execute()
-    return rows.map((r) => String(r.change_key ?? '')).filter((k) => k && k !== self)
+    const out = new Set<string>()
+    for (const some of inChunks(keys))
+      for (const row of await db.q
+        .selectFrom('content_transfer_change as c')
+        .innerJoin('content_transfer_run as r', 'r.id', 'c.run_id')
+        .select('r.change_key')
+        .distinct()
+        .where('c.node_key', 'in', some)
+        .where('c.action', '=', 'create')
+        .where('r.status', '=', 'applied')
+        .execute())
+        out.add(String(row.change_key ?? ''))
+    return [...out].filter((k) => k && k !== self)
   }
 
   async function mediaBytes(urls: Iterable<string>): Promise<Map<string, Uint8Array>> {
@@ -629,13 +668,12 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
 
   /** Story 598: which of a change's pages a workflow covers here, by what it covers. */
   async function coveredIn(pages: readonly ChangeBundlePage[]): Promise<CoveredPages> {
-    const out: CoveredPages = { publish: [], unpublish: [] }
-    for (const { key, kind } of pages) {
-      if (kind !== 'document') continue
-      for (const action of ['publish', 'unpublish'] as const)
-        if (await options.covers?.(key, action)) out[action].push(normaliseUuid(key))
+    const keys = pages.filter((p) => p.kind === 'document').map((p) => normaliseUuid(p.key))
+    const of = async (action: 'publish' | 'unpublish') => {
+      const covered = await options.covers?.(keys, action)
+      return covered ? keys.filter((key) => covered.has(key)) : []
     }
-    return out
+    return { publish: await of('publish'), unpublish: await of('unpublish') }
   }
 
   /** A change made here, as a bundle with the media it carries. */
@@ -720,39 +758,34 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       .filter((i) => i.path.startsWith(LEFT_OUT_PREFIX))
       .map((i) => i.path.slice(LEFT_OUT_PREFIX.length))
       .sort()
-    for (const item of items) {
-      if (
-        item.path.startsWith(LEFT_OUT_PREFIX) ||
-        item.path.startsWith(REMOVED_PAGE_PREFIX) ||
-        item.path.startsWith(SCHEDULE_PREFIX) ||
-        item.path.startsWith(ACCESS_PREFIX) ||
-        item.path.startsWith(PLACE_PREFIX) ||
-        item.path.startsWith(SIBLINGS_PREFIX) ||
-        item.path.startsWith(ORDER_PREFIX)
-      )
-        continue
-      const versions = await changes.versions(item.path)
-      const at = versions.findIndex((v) => v.changeId === change.id)
-      const earlier = at > 0 ? versions[at - 1] : undefined
-      const earlierChange = earlier ? await changes.byId(earlier.changeId) : undefined
+    const ofFiles = items.filter((i) => !OF_PAGES.some((prefix) => i.path.startsWith(prefix)))
+    const earlier = await changes.changeBefore(
+      ofFiles.map((i) => i.path),
+      change.id,
+    )
+    for (const item of ofFiles)
       files.push({
         path: item.path,
         kind: item.kind,
         class: item.class,
         before: item.before,
         after: item.after,
-        lastChange: earlierChange?.key ?? null,
+        lastChange: earlier.get(item.path) ?? null,
       })
-    }
     const pages: ChangeBundlePage[] = []
     const depends: string[] = []
-    for (const row of await new TransferRunRepository(db).changes(change.id)) {
+    const rows = await new TransferRunRepository(db).changes(change.id)
+    const reads = expecting(
+      rows.map((row) => row.nodeKey),
+      rows.flatMap((row) => [row.beforeEventId, row.eventId]),
+    )
+    for (const row of rows) {
       if (!isPageKind(row.kind)) continue
       const before =
-        (await stateAt(row.kind, row.beforeEventId)) ??
+        (await stateAt(row.kind, row.beforeEventId, reads)) ??
         removed.get(normaliseUuid(row.nodeKey)) ??
         null
-      const after = row.action === 'recycle' ? null : await stateAt(row.kind, row.eventId)
+      const after = row.action === 'recycle' ? null : await stateAt(row.kind, row.eventId, reads)
       const shape = after ?? before
       if (!shape) continue
       const action =
@@ -765,11 +798,11 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         shape,
         before,
         after,
-        await lastChangeOfNode(row.nodeKey, row.beforeEventId, change.key),
+        await lastChangeOfNode(row.nodeKey, row.beforeEventId, change.key, reads.pages),
       )
       if (page.after && schedule) page.after.schedule = schedule
       if (page.after?.published && row.eventId !== null) {
-        const live = (await repo(row.kind).eventMarkers(row.nodeKey))?.published
+        const live = (await repo(row.kind, undefined, reads).eventMarkers(row.nodeKey))?.published
         if (live !== undefined && live < Number(row.eventId)) page.draft = true
       }
       const rule = rules.get(normaliseUuid(row.nodeKey))
@@ -784,9 +817,14 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         if (among) page.siblings = among
       }
       pages.push(page)
-      depends.push(...(await madeBy([page.after], change.key)))
       if (page.lastChange && page.action !== 'create') depends.push(page.lastChange)
     }
+    depends.push(
+      ...(await madeBy(
+        pages.map((page) => page.after),
+        change.key,
+      )),
+    )
     for (const f of files) if (f.lastChange) depends.push(f.lastChange)
     const bundle = bundleOf({
       key: change.key,
@@ -827,19 +865,27 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     const pendings = await new WorkspaceRepository(db).pending(workspace.id)
     // Story 606: a branch made here and waiting for the bin goes nowhere else.
     const binned: string[] = []
+    const reads = expecting(
+      [...made.map((page) => page.key), ...pendings.flatMap((p) => p.key ?? [])],
+      made.map((page) => page.baseEvent),
+    )
+    reads.pages.expect(
+      'id',
+      [...made, ...pendings].map((each) => each.nodeId),
+    )
     for (const p of pendings)
       if (p.kind === 'trash') {
-        const node = await repo('document').nodes.byId(p.nodeId)
+        const node = await repo('document', undefined, reads).nodes.byId(p.nodeId)
         if (node?.workspaceId === workspace.id) binned.push(node.path)
       }
     for (const page of made) {
       if (!isPageKind(page.kind)) continue
       if (binned.length > 0) {
-        const path = (await repo(page.kind).nodes.byId(page.nodeId))?.path
+        const path = (await repo(page.kind, undefined, reads).nodes.byId(page.nodeId))?.path
         if (path && binned.some((top) => `${path},`.startsWith(`${top},`))) continue
       }
-      const after = await repo(page.kind, workspace.id).byKey(page.key)
-      const before = page.made ? null : await stateAt(page.kind, page.baseEvent)
+      const after = await repo(page.kind, workspace.id, reads).byKey(page.key)
+      const before = page.made ? null : await stateAt(page.kind, page.baseEvent, reads)
       const shape = after ?? before
       if (!shape) continue
       const out = pageOf(
@@ -864,7 +910,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       if (!pending.key) continue
       const kind = (pending.objectKind ?? 'document') as PageKind
       if (!isPageKind(kind)) continue
-      const before = (await repo(kind).byKey(pending.key)) ?? null
+      const before = (await repo(kind, undefined, reads).byKey(pending.key)) ?? null
       if (before) pages.push(pageOf(pending.key, kind, 'delete', before, before, null, null))
     }
     const bundle = bundleOf({
@@ -897,23 +943,25 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     const pages: ChangeBundlePage[] = []
     // Story 604: a rule set since is the page's change too, though it makes no version of it.
     const recorded = await new ChangeRepository(db).rulesRecorded({ at })
-    const access = new PublicAccessRepository(db)
-    for (const key of new Set([
+    const touched = new Set([
       ...rows.map((row) => normaliseUuid(String(row.key))),
       ...recorded.keys(),
-    ])) {
+    ])
+    const rules = await new PublicAccessRepository(db).rulesOf([...touched])
+    const reads = expecting(touched)
+    for (const key of touched) {
       for (const kind of PAGE_KINDS) {
-        const r = repo(kind)
+        const r = repo(kind, undefined, reads)
         const now = await r.byKey(key)
         if (!now) continue
         const versions = await r.versions(key)
         const then = versions
           .filter((v) => new Date(v.versionDate) <= at)
           .sort((a, b) => new Date(b.versionDate).getTime() - new Date(a.versionDate).getTime())[0]
-        const before = then ? await stateAt(kind, Number(then.id)) : null
+        const before = then ? await stateAt(kind, Number(then.id), reads) : null
         const page = pageOf(key, kind, before ? 'update' : 'create', now, before, now, null)
         if (page.after && kind === 'document' && (!before || recorded.has(key))) {
-          const rule = await access.ruleOf(key)
+          const rule = rules.get(normaliseUuid(key)) ?? null
           if (before || rule) page.after.access = rule
           if (page.before)
             page.before.access = JSON.parse(recorded.get(key) ?? 'null') as PageAccess | null
@@ -1197,6 +1245,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         }
         return n
       }
+      const job = stagingJob(workspace, change)
       const ordered =
         change.kind === 'site'
           ? [
@@ -1206,10 +1255,12 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
           : parentsFirst(change.pages)
       for (const page of ordered) {
         const step: { at: StagingStep } = { at: 'read' }
+        let failed = false
         try {
           await stagePage(
             workspace,
             page,
+            job,
             conflict,
             moved,
             step,
@@ -1218,6 +1269,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
             (id) => accept.push(id),
           )
         } catch (error) {
+          failed = true
           // Story 421: a page that cannot be staged is a conflict naming it, never a 500.
           // Story 434: saying which step failed, "here already" only for making it.
           const label = `"${page.after?.name ?? page.before?.name ?? page.key}"`
@@ -1228,12 +1280,14 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
               : `${label} could not be ${STEP_WORDS[step.at]} here.`,
           )
         }
+        await job.staged(page, failed)
       }
       for (const order of change.orders ?? []) await stageOrder(workspace, order, conflict)
       // Story 456: a page the change leaves holding blocks a save would refuse is a conflict.
+      const left = { ...expecting(change.pages.map((p) => p.key)), settled: job.settled }
       for (const page of ordered) {
         if (page.action === 'delete') continue
-        const here = repo(page.kind, workspace.id)
+        const here = repo(page.kind, workspace.id, left)
         const staged = await here.byKey(page.key)
         if (!staged) continue
         const label = `"${page.after?.name ?? page.key}"`
@@ -1337,6 +1391,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     // Story 606: a type staged in the workspace is known by the key its copy stands for.
     const typeKeys = new Set(here.map((r) => normaliseUuid(String(r.origin_key ?? r.unique_id))))
     const typeAliases = new Set(here.map((r) => String(r.alias).toLowerCase()))
+    const reads = expecting(todo.flatMap((b) => b.change.pages.map((p) => p.key)))
     for (const { change } of todo) {
       const named = change.name ?? change.key
       // A type's file is named by its alias (story 509).
@@ -1368,7 +1423,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       }
       for (const page of change.pages) {
         if (page.action === 'delete' || !page.after) continue
-        if (await repo(page.kind).byKey(page.key)) continue
+        if (await repo(page.kind, undefined, reads).byKey(page.key)) continue
         const alias = page.contentTypeAlias.toLowerCase()
         if (
           !typeKeys.has(normaliseUuid(page.contentTypeKey)) &&
@@ -1504,14 +1559,89 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     return own !== undefined ? own : new PublicAccessRepository(db).ruleOf(key)
   }
 
+  /**
+   * What staging a change's pages reads of them all, once (story 607). A page is read ahead as
+   * it was before the change reached it; one the job has written is read again.
+   */
+  function stagingJob(workspace: Workspace, change: ChangeBundle) {
+    const settled = new ReadAhead()
+    const reads = { ...expecting(change.pages.map((p) => p.key)), settled }
+    reads.pages.expect(
+      'key',
+      change.pages.map((p) => p.parentKey),
+    )
+    reads.pages.expect(
+      'value',
+      change.pages.flatMap((p) => (p.action === 'delete' ? [] : (p.after?.name ?? []))),
+    )
+    const orders = new Map<string, string[]>()
+    const slot = (parentKey: string | null) => (parentKey ? normaliseUuid(parentKey) : '')
+    let binned: Promise<Set<number>> | undefined
+    return {
+      settled,
+      /** A page as it stood before the job wrote it. */
+      read: (kind: PageKind, here = false) => repo(kind, here ? workspace.id : undefined, reads),
+      pages: reads.pages,
+      /** A page was dealt with: what was read of it, and of those beneath it, is let go. */
+      async staged(page: ChangeBundlePage, failed: boolean) {
+        // Made and not placed, or not placed at all: its parent's order is read again.
+        if (failed || !page.siblings) orders.delete(slot(page.parentKey))
+        const places =
+          page.action === 'delete' || page.restored || page.beforeParentKey !== undefined
+        if (places) {
+          orders.clear()
+          binned = undefined
+          const node = await repo(page.kind, workspace.id).nodes.byKey(page.key)
+          if (node)
+            for (const row of await db.q
+              .selectFrom('node')
+              .select(['id', 'unique_id'])
+              .where('path', 'like', `${node.path},%`)
+              .execute()) {
+              reads.pages.forget('id', Number(row.id))
+              reads.pages.forget('key', normaliseUuid(String(row.unique_id)))
+            }
+        }
+        const held = await reads.pages.peek<NodeRow>('key', `node:${workspace.id}`, page.key)
+        if (held) reads.pages.forget('id', held.id)
+        reads.pages.forget('key', normaliseUuid(page.key))
+      },
+      /** A parent's children in order, with the page just made beneath it. */
+      async among(here: DocumentRepository, page: ChangeBundlePage): Promise<string[]> {
+        const held = orders.get(slot(page.parentKey))
+        if (held && !page.restored && page.beforeParentKey === undefined) {
+          const key = normaliseUuid(page.key)
+          if (!held.includes(key)) held.push(key)
+          return held
+        }
+        const found = (await here.children(page.parentKey, 0, 10_000)).items.map((n) =>
+          normaliseUuid(n.key),
+        )
+        orders.set(slot(page.parentKey), found)
+        return found
+      },
+      sorted: (parentKey: string | null, order: string[]) => orders.set(slot(parentKey), order),
+      /** Whether a page waits for the recycle bin in the workspace. */
+      async waitsForBin(nodeId: number): Promise<boolean> {
+        binned ??= new WorkspaceRepository(db)
+          .pending(workspace.id)
+          .then(
+            (pending) => new Set(pending.filter((p) => p.kind === 'trash').map((p) => p.nodeId)),
+          )
+        return (await binned).has(nodeId)
+      },
+    }
+  }
+
   async function stagePage(
     workspace: Workspace,
     page: ChangeBundlePage,
+    job: ReturnType<typeof stagingJob>,
     conflict: (item: string, says: string) => void,
     moved: (item: string) => boolean,
     step: { at: StagingStep } = { at: 'read' },
     /** Story 439: a field this site changed since, brought anyway, with what the change found. */
-    held: (pageKey: string, field: string, base: unknown) => void = () => {},
+    differs: (pageKey: string, field: string, base: unknown) => void = () => {},
     /** Story 458: whether this site last changed the page by a change one staged here includes. */
     excused: () => Promise<boolean> = async () => false,
     /** Story 593: a finding of the merge the change answers, accepted for it. */
@@ -1521,10 +1651,11 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       step.at = at
       return run()
     }
-    const shared = repo(page.kind)
-    const here = repo(page.kind, workspace.id)
+    const shared = job.read(page.kind)
+    const here = repo(page.kind, workspace.id, { settled: job.settled })
     // Story 421: the workspace first, which holds what changes staged before this one made.
-    const target = (await here.byKey(page.key)) ?? (await shared.byKey(page.key))
+    const held = job.read(page.kind, true)
+    const target = (await held.byKey(page.key)) ?? (await shared.byKey(page.key))
     const label = `"${page.after?.name ?? page.before?.name ?? page.key}"`
 
     const node = await shared.nodes.byKey(page.key)
@@ -1556,12 +1687,15 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       // Changed by the change, and never made here: the change that made it is missing.
       // Story 411: one restored from the bin, deleted here for good, is made again.
       if (page.action === 'update' && page.before && !page.restored && moved(label)) return
-      const clash = await sameAddress(page, after.name)
+      const clash = await sameAddress(page, after.name, job)
       if (clash) {
         conflict(label, `${label} was made here too, as "${clash}", at the same address.`)
         return
       }
-      const contentTypeKey = await typeKeyHere(page, workspace)
+      const contentTypeKey = await job.settled.once(
+        `type-here:${page.contentTypeKey}:${page.contentTypeAlias}`,
+        () => typeKeyHere(page, workspace),
+      )
       if (!contentTypeKey) {
         conflict(
           label,
@@ -1570,15 +1704,18 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         return
       }
       step.at = 'make'
-      await here.create({
-        key: page.key,
-        contentTypeKey,
-        parentKey: page.parentKey,
-        values: after.values,
-        variants: variantsOf(after),
+      await here.onPage(async (made) => {
+        await made.make({
+          key: page.key,
+          contentTypeKey,
+          parentKey: page.parentKey,
+          values: after.values,
+          variants: variantsOf(after),
+        })
+        if (after.published && !page.draft)
+          await doing('publish', () => made.publish(page.key, null, { answer: false }))
       })
-      if (after.published && !page.draft) await doing('publish', () => here.publish(page.key, null))
-      await doing('place', () => placeAmong(here, page))
+      await doing('place', () => placeAmong(here, page, job))
       // Story 460: who may see it, as the change made it.
       if (after.access)
         await doing('change', () =>
@@ -1588,9 +1725,10 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     }
 
     // Story 430: an earlier change staged here that bins it is undone by one that brings it back.
-    const own = await here.nodes.byKey(page.key)
-    for (const held of [node, own])
-      if (held) await new WorkspaceRepository(db).dropPending(workspace.id, held.id, ['trash'])
+    const own = await held.nodes.byKey(page.key)
+    for (const id of new Set([node, own].flatMap((each) => each?.id ?? [])))
+      if (await job.waitsForBin(id))
+        await new WorkspaceRepository(db).dropPending(workspace.id, id, ['trash'])
     // Story 411: restored from the bin there, and in this site's bin, it comes out here too.
     const binned = node?.trashed === true && !(await comingOut(workspace, node))
     if (node && binned) {
@@ -1600,10 +1738,10 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         return
       }
       await doing('move', () => here.move(page.key, page.parentKey))
-      await doing('place', () => placeAmong(here, page))
+      await doing('place', () => placeAmong(here, page, job))
       if (page.restored) return
     }
-    const now = (await here.byKey(page.key)) ?? target
+    const now = binned ? ((await here.byKey(page.key)) ?? target) : target
     const nowFields = fieldsOf(stateOf(now))
     // Story 460: who may see it here: as staged before this, else as this site has it.
     if (after.access !== undefined || page.before?.access !== undefined)
@@ -1623,7 +1761,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         // A change this site lacks is named too, as the likely reason it differs.
         moved(label)
         taken.set(field, a)
-        held(page.key, mergeFieldOf(field), b)
+        differs(page.key, mergeFieldOf(field), b)
         conflict(
           label,
           `${label}: ${fieldSaid(field)} was changed here since. Choose which to keep in the workspace's conflicts.`,
@@ -1633,8 +1771,9 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     // Story 460: the rule goes on the staged copy as it is, beside the page's content.
     const rule = taken.get(ACCESS_FIELD) as PageAccess | null | undefined
     const ruleTaken = taken.delete(ACCESS_FIELD)
-    if (ruleTaken) await doing('change', () => here.setWorkspaceAccess(page.key, rule ?? null))
-    if (taken.size > 0) {
+    const save = async (to: DocumentRepository) => {
+      if (ruleTaken) await doing('change', () => to.setWorkspaceAccess(page.key, rule ?? null))
+      if (taken.size === 0) return
       const values: ChangeValue[] = now.values.map((v) =>
         taken.has(fieldOf(v)) ? { ...v, value: taken.get(fieldOf(v)) } : v,
       )
@@ -1650,30 +1789,44 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         ),
       }))
       step.at = 'change'
-      await here.update({
-        key: page.key,
-        contentTypeKey: now.contentTypeKey,
-        parentKey: now.parentKey,
-        values: values as never,
-        variants,
-      })
+      await to.update(
+        {
+          key: page.key,
+          contentTypeKey: now.contentTypeKey,
+          parentKey: now.parentKey,
+          values: values as never,
+          variants,
+        },
+        { answer: false },
+      )
     }
-    if (!binned && page.beforeParentKey !== undefined && now.parentKey !== page.parentKey) {
+    const placed = !binned && page.beforeParentKey !== undefined && now.parentKey !== page.parentKey
+    // Story 606: made here and binned by a change staged before, it was left a draft.
+    const draftHere = own?.workspaceId === workspace.id && !now.published
+    const publish =
+      (taken.size > 0 || binned || draftHere) && after.published === true && !page.draft
+    const published = (to: DocumentRepository) =>
+      doing('publish', () => to.publish(page.key, null, { answer: false }))
+    if (publish && !placed)
+      await here.onPage(async (to) => {
+        await save(to)
+        await published(to)
+      })
+    else await save(here)
+    if (placed) {
       // Story 606: taken out of the bin there, a page made here still stands where it was made.
       const outOfBin = page.restored === true && own?.workspaceId === workspace.id
       if (now.parentKey === page.beforeParentKey || outOfBin || (await excused())) {
         await doing('move', () => here.move(page.key, page.parentKey))
-        await doing('place', () => placeAmong(here, page))
+        await doing('place', () => placeAmong(here, page, job))
       } else {
         moved(label)
         conflict(label, `${label} was moved here since.`)
       }
     }
-    // Story 606: made here and binned by a change staged before, it was left a draft.
-    const draftHere = own?.workspaceId === workspace.id && !now.published
-    if ((taken.size > 0 || binned || draftHere) && after.published && !page.draft)
-      await doing('publish', () => here.publish(page.key, null))
-    else if (
+    if (publish) {
+      if (placed) await published(here)
+    } else if (
       page.before &&
       !page.before.published &&
       after.published &&
@@ -1684,7 +1837,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       const content = (fields: Map<string, unknown>) =>
         JSON.stringify([...fields].filter(([f]) => f !== ACCESS_FIELD).sort())
       if (content(fieldsOf(stateOf(now))) === content(afterFields)) {
-        await doing('publish', () => here.publish(page.key, null))
+        await published(here)
         accept(`publishes-shared-draft:${page.key}`)
       } else {
         moved(label)
@@ -1701,12 +1854,14 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
    * children there: after the nearest one before it that this site has, else before the
    * nearest after it. The others keep their order, and it is never a conflict.
    */
-  async function placeAmong(here: DocumentRepository, page: ChangeBundlePage) {
+  async function placeAmong(
+    here: DocumentRepository,
+    page: ChangeBundlePage,
+    job: ReturnType<typeof stagingJob>,
+  ) {
     if (!page.siblings || page.kind !== 'document') return
     const key = normaliseUuid(page.key)
-    const now = (await here.children(page.parentKey, 0, 10_000)).items.map((n) =>
-      normaliseUuid(n.key),
-    )
+    const now = await job.among(here, page)
     const wanted = page.siblings.map(normaliseUuid)
     const at = wanted.indexOf(key)
     if (at < 0 || !now.includes(key)) return
@@ -1724,6 +1879,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       page.parentKey,
       next.map((k, sortOrder) => ({ key: k, sortOrder })),
     )
+    job.sorted(page.parentKey, next)
   }
 
   /**
@@ -1831,27 +1987,29 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
   }
 
   /** The name of another page already at the address a new one would take. */
-  async function sameAddress(page: ChangeBundlePage, name: string): Promise<string | undefined> {
-    const parent = page.parentKey ? await repo(page.kind).byKey(page.parentKey) : undefined
-    const siblings = await db.q
-      .selectFrom('node')
-      .select(['unique_id', 'text', 'parent_id'])
-      .where('workspace_id', 'is', null)
-      .where('text', '=', name)
-      // Story 593: a page beside pages, not beside the type it shares a name with.
-      .where('node_object_type', '=', PAGE_OBJECT_TYPES[page.kind])
-      .execute()
-    const parentId = parent
-      ? (
+  async function sameAddress(
+    page: ChangeBundlePage,
+    name: string,
+    job: ReturnType<typeof stagingJob>,
+  ): Promise<string | undefined> {
+    const shared = job.read(page.kind)
+    const parent = page.parentKey ? await shared.nodes.byKey(page.parentKey) : undefined
+    const siblings =
+      (await job.pages.one('value', `named:${page.kind}`, name, async (names) =>
+        grouped(
           await db.q
             .selectFrom('node')
-            .select('id')
-            .where('unique_id', '=', page.parentKey as string)
-            // Story 436: Shared's, as the siblings it is compared with are.
+            .select(['unique_id', 'text', 'parent_id'])
             .where('workspace_id', 'is', null)
-            .executeTakeFirst()
-        )?.id
-      : -1
+            .where('text', 'in', names)
+            // Story 593: a page beside pages, not beside the type it shares a name with.
+            .where('node_object_type', '=', PAGE_OBJECT_TYPES[page.kind])
+            .execute(),
+          (row) => String(row.text),
+        ),
+      )) ?? []
+    // Story 436: Shared's, as the siblings it is compared with are.
+    const parentId = parent && shared.sees(parent) ? parent.id : -1
     const clash = siblings.find(
       (s) =>
         Number(s.parent_id) === Number(parentId) && normaliseUuid(String(s.unique_id)) !== page.key,

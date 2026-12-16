@@ -29,14 +29,17 @@ import {
 } from '@crombolo/content'
 import { normaliseUuid, ObjectTypes } from '@crombolo/core'
 import {
+  type AuditEntryInput,
   AuditLog,
   ChangeRepository,
   ContentEventRepository,
   currentAuditContext,
   type Db,
   DocumentRepository,
+  type NewContentEvent,
   NOTHING_BEFORE,
   type PageMarkers,
+  ReadAhead,
   ReferenceRepository,
 } from '@crombolo/data'
 import type { ContentNotifier } from './content-notifications.ts'
@@ -401,6 +404,64 @@ export function createContentEventSink(options: ContentEventSinkOptions): EventS
     )
   }
 
+  /** What an event is in the audit log, and in the outbox when anybody is told of it. */
+  async function saidOf(
+    tx: Db,
+    event: DocumentEvent,
+    actor: Actor,
+    at?: Date,
+    pages?: ReadAhead,
+  ): Promise<{ entry: AuditEntryInput; outbox?: NewContentEvent }> {
+    const entry = auditEntryFor(event, actor)
+    // A deleted page cannot be named after it went: the operation read its name first.
+    const subject =
+      event.type === 'deleted'
+        ? { entityType: entry.entityType, entityKey: event.key, entityName: event.name }
+        : entry.entityKey
+          ? await new AuditLog(tx).describe(entry.entityType, entry.entityKey, pages)
+          : undefined
+    const named = {
+      ...entry,
+      ...(at ? { occurredAt: at } : {}),
+      entityType: subject?.entityType ?? entry.entityType,
+      entityKey: subject?.entityKey ?? entry.entityKey,
+      entityName: subject?.entityName ?? null,
+    }
+    const hook = webhookFor(event)
+    const change = notificationFor(event)
+    const webhook =
+      hook && options.webhooks
+        ? {
+            ...(await options.webhooks.factsFor(tx, hook, pages)),
+            // For the site's own handlers (story 298): what it was about, and who did it.
+            cultures: culturesOf(event),
+            actor: { kind: actor.kind, name: actorName(actor), ...viaOf(actor) },
+            ...viaOf(actor),
+          }
+        : undefined
+    const notification =
+      change && options.notifier
+        ? await options.notifier.factsFor(
+            tx,
+            change,
+            { key: actorUserKey(actor), name: actorName(actor) },
+            actorNote(actor),
+            pages,
+          )
+        : undefined
+    if (!webhook && !notification) return { entry: named }
+    return {
+      entry: named,
+      outbox: {
+        kind: event.type,
+        entityType: 'Document',
+        entityKey: subjectOf(event),
+        facts: { v: 1, ...(webhook ? { webhook } : {}), ...(notification ? { notification } : {}) },
+        actor: outboxActor(actor),
+      },
+    }
+  }
+
   return {
     async ownPublished(tx, published, actor) {
       if (!options.changes) return
@@ -438,50 +499,27 @@ export function createContentEventSink(options: ContentEventSinkOptions): EventS
           },
           actor as Actor,
         )
-      const entry = auditEntryFor(event, actor)
-      const audit = new AuditLog(tx)
-      // A deleted page cannot be named after it went: the operation read its name first.
-      const subject =
-        event.type === 'deleted'
-          ? { entityType: entry.entityType, entityKey: event.key, entityName: event.name }
-          : entry.entityKey
-            ? await audit.describe(entry.entityType, entry.entityKey)
-            : undefined
-      await audit.record({
-        ...entry,
-        entityType: subject?.entityType ?? entry.entityType,
-        entityKey: subject?.entityKey ?? entry.entityKey,
-        entityName: subject?.entityName ?? null,
-      })
-      const hook = webhookFor(event)
-      const change = notificationFor(event)
-      const webhook =
-        hook && options.webhooks
-          ? {
-              ...(await options.webhooks.factsFor(tx, hook)),
-              // For the site's own handlers (story 298): what it was about, and who did it.
-              cultures: culturesOf(event),
-              actor: { kind: actor.kind, name: actorName(actor), ...viaOf(actor) },
-              ...viaOf(actor),
-            }
-          : undefined
-      const notification =
-        change && options.notifier
-          ? await options.notifier.factsFor(
-              tx,
-              change,
-              { key: actorUserKey(actor), name: actorName(actor) },
-              actorNote(actor),
-            )
-          : undefined
-      if (!webhook && !notification) return
-      await new ContentEventRepository(tx).record({
-        kind: event.type,
-        entityType: 'Document',
-        entityKey: subjectOf(event),
-        facts: { v: 1, ...(webhook ? { webhook } : {}), ...(notification ? { notification } : {}) },
-        actor: outboxActor(actor),
-      })
+      const { entry, outbox } = await saidOf(tx, event, actor as Actor)
+      await new AuditLog(tx).record(entry)
+      if (outbox) await new ContentEventRepository(tx).record(outbox)
+    },
+    async recordAll(tx, list, actor) {
+      // Not a person's own edit nor an approval's: those change what the next one finds.
+      const pages = new ReadAhead()
+      pages.expect(
+        'key',
+        list.flatMap(({ event }) => {
+          const key = subjectOf(event)
+          return key ? [normaliseUuid(key)] : []
+        }),
+      )
+      const said = []
+      for (const { event, at } of list)
+        said.push({ at, ...(await saidOf(tx, event, actor, at, pages)) })
+      await new AuditLog(tx).record(said.map(({ entry }) => entry))
+      await new ContentEventRepository(tx).recordAll(
+        said.flatMap(({ outbox, at }) => (outbox ? [{ ...outbox, at }] : [])),
+      )
     },
     afterCommit(event) {
       for (const live of liveEventsFor(event)) options.live?.(live)

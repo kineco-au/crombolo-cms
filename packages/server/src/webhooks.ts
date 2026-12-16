@@ -10,6 +10,8 @@ import { eventNameProblem, type RaisedWebhookEvent } from '@crombolo/api-managem
 import {
   ContentTypeRepository,
   type Db,
+  NodeRepository,
+  ReadAhead,
   type WebhookDelivery,
   WebhookDeliveryRepository,
   type WebhookLogEntry,
@@ -457,7 +459,8 @@ export interface WebhookService {
   remove(key: string): Promise<WebhookWriteResult>
   move(key: string, store: WebhookStore): Promise<WebhookWriteResult>
   /** What a delivery needs to know about the item, read on `db` — the change's transaction. */
-  factsFor(db: Db, event: RaisedWebhookEvent): Promise<WebhookFacts>
+  /** `pages`: those several events are about, read together. */
+  factsFor(db: Db, event: RaisedWebhookEvent, pages?: ReadAhead): Promise<WebhookFacts>
   /** Queues a delivery per subscriber, once per event however often it is repeated. */
   enqueueFor(db: Db, eventId: string | undefined, facts: WebhookFacts): Promise<number>
   /** Facts and queue at once, outside any outbox. Never throws into the caller. */
@@ -932,10 +935,10 @@ export function createWebhookService(options: WebhookServiceOptions): WebhookSer
       else await rows.remove(existing.key)
       return written
     },
-    async factsFor(db, event) {
+    async factsFor(db, event, pages) {
       // Story 440: a bin emptied is about no one item.
       if (!event.key) return { ...event }
-      const item = await itemFacts(db, event.key)
+      const item = await itemFacts(db, event.key, pages)
       return item ? { ...event, ...item } : { ...event }
     },
     async enqueueFor(db, eventId, facts) {
@@ -1010,46 +1013,53 @@ export function createWebhookService(options: WebhookServiceOptions): WebhookSer
   }
 }
 
-/** An item's type, while it still exists. */
 /** The item's type and ancestors, read in the change's transaction so a delete still knows them. */
 async function itemFacts(
   db: Db,
   key: string,
+  pages: ReadAhead = new ReadAhead(),
 ): Promise<Pick<WebhookFacts, 'contentTypeKey' | 'contentTypeAlias' | 'ancestors'> | undefined> {
-  const rows = await db.q
-    .selectFrom('node as n')
-    .innerJoin('content as c', 'c.node_id', 'n.id')
-    .innerJoin('node as tn', 'tn.id', 'c.content_type_id')
-    .leftJoin('content_type as ct', 'ct.node_id', 'tn.id')
-    .leftJoin('document as d', (join) =>
-      join
-        .onRef('d.node_id', '=', 'n.id')
-        .on('n.trashed', '=', db.dialect.boolValue(true) as boolean),
-    )
-    .leftJoin('node as op', 'op.id', 'd.original_parent_id')
-    .select([
-      'tn.unique_id as type_key',
-      'ct.alias as type_alias',
-      'n.path as path',
-      'op.path as original_path',
-      'd.original_parent_id as original_parent_id',
-    ])
-    .where('n.unique_id', '=', key)
-    // Story 436: Shared's item under the key first.
-    .orderBy((eb) => eb.case().when('n.workspace_id', 'is', null).then(0).else(1).end())
-    .execute()
-  const row = rows[0]
+  const row = await pages.one('key', 'webhook-facts', key, async (keys) => {
+    const found = await db.q
+      .selectFrom('node as n')
+      .innerJoin('content as c', 'c.node_id', 'n.id')
+      .innerJoin('node as tn', 'tn.id', 'c.content_type_id')
+      .leftJoin('content_type as ct', 'ct.node_id', 'tn.id')
+      .leftJoin('document as d', (join) =>
+        join
+          .onRef('d.node_id', '=', 'n.id')
+          .on('n.trashed', '=', db.dialect.boolValue(true) as boolean),
+      )
+      .leftJoin('node as op', 'op.id', 'd.original_parent_id')
+      .select([
+        'n.unique_id as key',
+        'tn.unique_id as type_key',
+        'ct.alias as type_alias',
+        'n.path as path',
+        'op.path as original_path',
+        'd.original_parent_id as original_parent_id',
+      ])
+      .where('n.unique_id', 'in', keys)
+      // Story 436: Shared's item under the key first.
+      .orderBy((eb) => eb.case().when('n.workspace_id', 'is', null).then(0).else(1).end())
+      .execute()
+    const first = new Map<string, (typeof found)[number]>()
+    for (const each of found) if (!first.has(String(each.key))) first.set(String(each.key), each)
+    return first
+  })
   if (!row) return undefined
   // In the recycle bin its path is the bin's, so its ancestors are where it was.
   const chain = row.original_path
     ? String(row.original_path).split(',')
     : String(row.path).split(',').slice(0, -1)
   const ids = chain.map(Number).filter((id) => id > 0)
-  const found =
-    ids.length === 0
-      ? []
-      : await db.q.selectFrom('node').select(['id', 'unique_id']).where('id', 'in', ids).execute()
-  const keyOf = new Map(found.map((r) => [Number(r.id), String(r.unique_id).toLowerCase()]))
+  pages.expect('id', ids)
+  const nodes = new NodeRepository(db, { pages })
+  const keyOf = new Map<number, string>()
+  for (const id of ids) {
+    const node = await nodes.byId(id)
+    if (node) keyOf.set(id, node.key)
+  }
   return {
     contentTypeKey: String(row.type_key).toLowerCase(),
     ...(row.type_alias ? { contentTypeAlias: String(row.type_alias) } : {}),

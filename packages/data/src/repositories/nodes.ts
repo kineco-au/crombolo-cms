@@ -8,6 +8,7 @@ import { normaliseUuid, ObjectTypes, type Page, SystemNodes } from '@crombolo/co
 import type { Db } from '../database.ts'
 import { DbDate, fromDbBool } from '../dialect.ts'
 import { sql } from '../query.ts'
+import type { ReadAhead } from '../read-ahead.ts'
 import { fullTextHits, kindOf } from '../search-providers.ts'
 
 export interface NodeRow {
@@ -88,6 +89,8 @@ const WORKSPACE_OBJECT_TYPES: Record<string, string> = {
  */
 export interface NodeScope {
   workspace?: number
+  /** The pages a job is going through, read together (story 607). */
+  pages?: ReadAhead
 }
 
 /** Story 436: how near a row is to a scope: lower is the one a key answers. */
@@ -103,13 +106,32 @@ const rank = (row: { workspace_id: unknown }, workspace: number | undefined): nu
 export class NodeRepository {
   #db: Db
   #workspace: number | undefined
+  #pages: ReadAhead | undefined
 
   constructor(db: Db, scope: NodeScope = {}) {
     this.#db = db
     this.#workspace = scope.workspace
+    this.#pages = scope.pages
+  }
+
+  /** The rows a chunk is read as, its nodes and their parents expected next. */
+  #expecting(rows: readonly NodeRow[]): readonly NodeRow[] {
+    this.#pages?.expect(
+      'id',
+      rows.flatMap((row) => (row.parentId > 0 ? [row.id, row.parentId] : [row.id])),
+    )
+    return rows
   }
 
   async byKey(key: string): Promise<NodeRow | undefined> {
+    if (this.#pages)
+      return this.#pages.one(
+        'key',
+        `node:${this.#workspace ?? ''}`,
+        normaliseUuid(key),
+        async (keys) =>
+          new Map(this.#expecting(await this.byKeys(keys)).map((row) => [row.key, row])),
+      )
     const rows = await this.#db.q
       .selectFrom('node')
       .select(NODE_COLUMNS)
@@ -120,6 +142,13 @@ export class NodeRepository {
   }
 
   async byId(id: number): Promise<NodeRow | undefined> {
+    if (this.#pages)
+      return this.#pages.one(
+        'id',
+        'node',
+        id,
+        async (ids) => new Map(this.#expecting(await this.byIds(ids)).map((row) => [row.id, row])),
+      )
     const rows = await this.#db.q
       .selectFrom('node')
       .select(NODE_COLUMNS)
@@ -156,7 +185,7 @@ export class NodeRepository {
     const sortOrder = init.sortOrder ?? (await this.#nextSortOrder(init.parentId, init.objectType))
     const now = DbDate.toDb(new Date())
 
-    await this.#db.q
+    const made = await this.#db.q
       .insertInto('node')
       .values({
         unique_id: key,
@@ -172,20 +201,9 @@ export class NodeRepository {
         tree_group: init.treeGroup ?? 1,
         workspace_id: init.workspaceId ?? null,
       })
-      .execute()
-    // Story 436: the row just made, Shared's or its workspace's, never another under the key.
-    const made = await this.#db.q
-      .selectFrom('node')
-      .select(NODE_COLUMNS)
-      .where('unique_id', '=', key)
-      .where((eb) =>
-        init.workspaceId === undefined
-          ? eb('workspace_id', 'is', null)
-          : eb('workspace_id', '=', init.workspaceId),
-      )
-      .executeTakeFirst()
-    const created = made ? mapNode(made) : undefined
-    if (!created) throw new Error('Node insert did not produce a row.')
+      .returning(NODE_COLUMNS)
+      .executeTakeFirstOrThrow()
+    const created = mapNode(made)
 
     const path = parent ? `${parent.path},${created.id}` : `${SystemNodes.Root},${created.id}`
     await this.#db.q.updateTable('node').set({ path }).where('id', '=', created.id).execute()
