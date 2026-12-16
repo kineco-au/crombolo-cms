@@ -13,6 +13,8 @@ point at `docs/stories/`.
   Nothing is kept of who searched, and what looks like an e-mail address or a long number is never
   kept. Settings → Search → Site searches turns it off, sets how long it is kept and clears it, and
   `crombolo site-searches list`, `settings` and `clear` do the same, here and with `--profile`.
+- **A private way to report a security flaw (story 621).** `SECURITY.md` says where, what to send and
+  when to expect an answer, and `docs/operations.md` how to hear of a security release.
 - **Pages changed in a workspace from the command line (story 627).** `crombolo content` takes
   `--workspace "Spring"` to show, make, change, publish, unpublish, move, copy, sort and delete pages,
   and to change their blocks, in an open workspace. The site stays as it is until that is merged.

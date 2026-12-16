@@ -1476,6 +1476,12 @@ permissions. A subscription covers the pages under it too, as in Umbraco, so
 
 ## Security
 
+**Hearing of a security release.** On [the repository](https://github.com/kineco-au/crombolo-cms),
+choose **Watch → Custom**, then **Releases** and **Security alerts**: GitHub tells you of each. A
+release that fixes a flaw opens its [notes](release-notes.md) with a **Security** section, saying what
+the flaw let someone do and who has to act. Until 1.0 only the latest release gets fixes, so the
+answer is to upgrade to it. [`SECURITY.md`](../SECURITY.md) says how to report a flaw.
+
 The posture is Umbraco's where the contract sets it, and stricter where the
 contract says nothing. What is worth knowing as an operator:
 

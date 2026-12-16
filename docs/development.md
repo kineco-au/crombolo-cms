@@ -233,6 +233,25 @@ The `brochureware` job in `.github/workflows/release.yml` runs it after the
 registry publish, to preview, when the repository variable `BROCHUREWARE_PUBLISH`
 is `enabled`; production is promoted by hand.
 
+### When a security flaw is reported
+
+[`SECURITY.md`](../SECURITY.md) sends reports to GitHub's private reporting: **Security → Advisories**
+on the repository. Until the advisory is published, nothing said there is public.
+
+1. **Answer within 7 days,** then at least every 14 until it is settled. Before time away, ask
+   somebody else with access to look.
+2. **Confirm it** on a new site, on SQLite and on Postgres. If it is not a flaw, say why and close it.
+   If it is in what the back office takes from Umbraco, report it to Umbraco privately too.
+3. **Accept it as a draft advisory:** which packages and versions, how severe, and what it lets
+   someone do. Ask GitHub for a CVE number there.
+4. **Fix it in the advisory's temporary private fork,** with a test that fails without the fix. CI
+   does not run in that fork, so run the full suites locally.
+5. **Release at once.** Merging the fix makes it public, so have the release notes ready first, opening
+   with a **Security** section. It ships as a new release: until 1.0 no earlier one is fixed. The
+   commit and the notes stay off the repository until you are ready to merge.
+6. **Publish the advisory** once the packages are on npm, naming the fixed version, and the finder if
+   they said they would like it.
+
 ---
 
 ## Documentation

@@ -79,6 +79,10 @@ To change Crombolo itself, read how it works, or build sites of your own, see
 [docs/development.md](docs/development.md): setting up, running from source, the tests,
 the structure of the repository and every design document.
 
+## Security
+
+Found a security flaw? Report it privately: [SECURITY.md](SECURITY.md) says how.
+
 ## Licence
 
 Crombolo is under the Apache License 2.0; see `LICENSE` and `NOTICE`. It is an
