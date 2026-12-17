@@ -374,7 +374,7 @@ skipped — and findings in three kinds:
 | `language-missing` | blocking | the bundle has content in a culture this environment has no language for |
 | `missing-parent` | blocking | the parent it names is absent; `--under` answers it |
 | `missing-dependency` | blocking | a node a value refers to is absent and not carried |
-| `editor-mismatch` | blocking | the property's editor changed, so the value would be stored in the wrong shape |
+| `editor-mismatch` | blocking | the property's editor changed, so the value would be stored in the wrong shape. An editor Umbraco 19 split off counts as the one it came from, as both store the same values (story 634) |
 | `local-trashed` | blocking | the target is in the recycle bin here, and importing would revive it silently. Not raised by a replace for a node of the same type, which it takes back out of the bin (story `476`) |
 | `invalid-blocks` | blocking | the page would hold blocks a save refuses (story 456): one finding per problem, naming the page, the property and the path into its value, in Umbraco's words. Checked on what the page would hold once written — its values here with the bundle's laid over them — before anything is written ([`api-contract.md`](api-contract.md), "Blocks are validated as Umbraco's are") |
 | `local-edit` | person | it is already here and one property differs; one finding per property (and culture) |

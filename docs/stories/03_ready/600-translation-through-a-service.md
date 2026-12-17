@@ -1,6 +1,6 @@
 # 600 — Translation through a service, DeepL first
 
-**Epic:** C — The backoffice, end to end · **Priority:** should · **Size:** M
+**Epic:** C — The backoffice, end to end · **Priority:** should · **Size:** M · **Release:** 1.0
 **Depends on:** 585
 
 ## Story

@@ -60,22 +60,32 @@ Taken 2026-12-17:
 
 ## Acceptance criteria
 
-- [ ] The Inbox has no tree: one list, its pills and the chosen item beside it, on both sides.
-- [ ] Every pill's count is the number of items choosing it lists, and changes without a reload as one
+- [x] The Inbox has no tree: one list, its pills and the chosen item beside it, on both sides.
+- [x] Every pill's count is the number of items choosing it lists, and changes without a reload as one
       arrives or is decided.
-- [ ] *For you*, *Everything* and *Done* each list approvals, form entries and comments as far as the reader
+- [x] *For you*, *Everything* and *Done* each list approvals, form entries and comments as far as the reader
       may read them; someone with one of them sees no pill for the others.
-- [ ] A form's entries can be searched, narrowed by state and language, and exported as before.
-- [ ] An entry and an approval are each decided beside the list, with the same rules and audit as today,
+- [x] A form's entries can be searched, narrowed by state and language, and exported as before.
+- [x] An entry and an approval are each decided beside the list, with the same rules and audit as today,
       and the next one opens.
-- [ ] An approval shows each field its request changes, before and after, blocks included; a new page and one
+- [x] An approval shows each field its request changes, before and after, blocks included; a new page and one
       being taken down say so; a page changed while it waits shows what would be published now.
-- [ ] Someone who may read an approval but not decide it sees no Approve or Send back.
-- [ ] Old addresses, under `section/inbox` and `section/approvals`, open the same thing, chosen.
-- [ ] The list, its pills and the chosen item work from the keyboard, and a screen reader is told what is
+- [x] Someone who may read an approval but not decide it sees no Approve or Send back.
+- [x] Old addresses, under `section/inbox` and `section/approvals`, open the same thing, chosen.
+- [x] The list, its pills and the chosen item work from the keyboard, and a screen reader is told what is
       chosen and what was decided.
-- [ ] `crombolo inbox` has the same filters, here and with `--profile`, with `-o json`; its refusals and
+- [x] `crombolo inbox` has the same filters, here and with `--profile`, with `-o json`; its refusals and
       exit codes are tested, and it is in the CLI reference.
-- [ ] Unit tests on SQLite and Postgres, and browser tests for choosing, deciding and old addresses.
-- [ ] `docs/workflows.md`, `docs/forms.md` and `docs/comments.md` describe the screen, and the release
+- [x] Unit tests on SQLite and Postgres, and browser tests for choosing, deciding and old addresses.
+- [x] `docs/workflows.md`, `docs/forms.md` and `docs/comments.md` describe the screen, and the release
       notes say what moved.
+
+## Built
+
+- **The list** is read by `inbox-query.ts` behind `inbox.ts`, one query over approvals, form entries and
+  comments, with the pills' counts. The screen is `inbox-view.js` with the chosen item in `inbox-item.js`
+  and what a page changes in `comparison.js`; the address holds what is chosen (`inbox-model.js`).
+- **`crombolo inbox`** takes `--show`, `--kind` and `--form`. A site without `inbox-filters` says it needs
+  upgrading.
+- **After trying it:** the pills are All, Comments, Form entries and Approvals; with no workflow set up,
+  Approvals says so in a box above the list; an empty list says "No items to review".

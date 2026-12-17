@@ -1,6 +1,6 @@
 # 277 — The back office on Umbraco 19
 
-**Epic:** C — The backoffice, end to end · **Priority:** should · **Size:** XL
+**Epic:** C — The backoffice, end to end · **Priority:** should · **Size:** XL · **Release:** 1.0
 **Depends on:** 235, 596, 630
 
 ## Story

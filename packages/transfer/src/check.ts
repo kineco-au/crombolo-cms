@@ -16,6 +16,7 @@
  */
 import {
   type DocumentValue,
+  editorAlias18,
   ObjectTypes,
   shopPlacementAllowed,
   threeWay as threeWayOf,
@@ -724,7 +725,8 @@ export async function checkBundle(
           })
           continue
         }
-        if (value.editor && editor !== value.editor)
+        // Editors Umbraco 19 split from one store the same values (story 630).
+        if (value.editor && editorAlias18(editor) !== editorAlias18(value.editor))
           findings.push({
             kind: 'blocking',
             code: 'editor-mismatch',

@@ -1,6 +1,6 @@
 # 613 — Walkthroughs a developer picks by topic
 
-**Epic:** O — Building a site · **Priority:** should · **Size:** XL
+**Epic:** O — Building a site · **Priority:** should · **Size:** XL · **Release:** 1.0
 **Depends on:** 612
 
 ## Story

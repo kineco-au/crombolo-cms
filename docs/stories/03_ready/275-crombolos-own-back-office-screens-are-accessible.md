@@ -1,6 +1,6 @@
 # 275 — Crombolo's own back-office screens are accessible
 
-**Epic:** C — The backoffice, end to end · **Priority:** should · **Size:** M
+**Epic:** C — The backoffice, end to end · **Priority:** should · **Size:** M · **Release:** 1.0
 **Depends on:** 235
 
 ## Story

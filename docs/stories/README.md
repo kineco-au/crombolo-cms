@@ -28,7 +28,8 @@ a story's row moves to [`completed.md`](completed.md), under the same epic, when
 story moves to `05_completed/`.
 
 Each story has the same shape: a header line with its epic, priority
-(`must`, `should`, `could`) and size (`S`, `M`, `L`); its dependencies; the
+(`must`, `should`, `could`), size (`S`, `M`, `L`) and the release it is planned
+for, if any; its dependencies; the
 story itself; context; acceptance criteria as a checklist; and, once built,
 what was built. A story is done when it works in the actual Umbraco backoffice,
 never when an endpoint merely returns 200, and it is green against SQLite and
@@ -45,22 +46,30 @@ WP-6.11 is `027`; WP-6.8 is `030` (built) and `031`; WP-6.9 is `040`–`048`;
 WP-6.12 is `070`–`072`; WP-6.13 is `060`–`061`; WP-6.14 is
 `062`; Phase 7 is `080`–`086`; `087` was added to it later.
 
-## Delivery order
+## Release 1.0
 
-What a running site notices first, measured against the contract with
-`bun run coverage:api` and against Umbraco's source for what the contract does
-not cover.
+Planned on 2026-12-16. 1.0 holds the last three features, analytics, search through Typesense and
+translation through a service, and whatever would break a site if it came later or would make the
+promise untrue. A story in it says `**Release:** 1.0` in its header. Anything else waits,
+as it should be possible to add without breaking a site.
 
 | Order | Story | Why here |
 |---|---|---|
-| 1 | `045` — E-mail delivery | done |
-| 2 | `031` — External identity providers | done |
-| 3 | `032` — Two-factor sign-in | done |
-| 4 | `044` — Webhooks | done |
-| 5 | `050` — The Delivery API | The largest absence for anyone wanting headless |
-| 6 | `060` — Provenance | A runtime install runs third-party code with the user's session, and nothing names its publisher |
-| 7 | `085` — A full Postgres parity run | The conformance suite green on both dialects is the hardening exit |
-| — | the rest | Ranked within their epics below; diagnostics and tooling (`047`, `048`) are last because no visitor sees them |
+| 1 | `277` — The back office on Umbraco 19 | It moves the contract and how block values are saved, which the rest build on |
+| 2 | `084` — Problem-details parity | Error shapes settle before anyone is promised them |
+| 3 | `600` — Translation through a service | A feature of 1.0, and the smallest |
+| 4 | `596` — Site search through Typesense | A feature of 1.0 |
+| 5 | `602` — Analytics, Plausible first, then `625` and `626` | A feature of 1.0 |
+| 6 | `275` — Crombolo's own screens are accessible | After the new screens, so it covers them |
+| 7 | `618` — What 1.0 promises | What the rest is held to |
+| 8 | `619` — What is left from before 1.0 is removed | The last chance before 2.0 for the database |
+| 9 | `620` — Later releases read what 1.0 wrote | Once what 1.0 writes has settled |
+| 10 | `622` — Security tested before 1.0 | Tests what will ship; book the tester early |
+| 11 | `624` — Release 1.0 | The candidate stands, then ships |
+
+At any time beside those: `617` (the site about Crombolo goes live), `621` (a way to report a security
+flaw), `613` (walkthroughs), `092` (form entries deleted on a schedule), `227` (a site's bundle carries
+its server actions), `082` (version cleanup at scale) and `623` (a second `api` node is noticed).
 
 ## Stories
 
@@ -74,6 +83,10 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 |---|---|---|---|---|---|
 | `227` | A site's bundle carries its server actions | should | S | ready | 192, 219 |
 | `589` | A site started on a host in one click | could | M | ready | 087 |
+| `618` | What 1.0 promises | must | M | ready | — |
+| `619` | What is left from before 1.0 is removed | must | M | ready | — |
+| `620` | Later releases read what 1.0 wrote | must | M | backlog | 277, 618, 619 |
+| `624` | Release 1.0 | must | M | backlog | 082, 084, 092, 227, 275, 277, 596, 600, 602, 613, 617, 618, 619, 620, 621, 622, 623, 625, 626 |
 
 ### Epic C — The backoffice, end to end
 
@@ -142,6 +155,7 @@ requests, only server-side and build-time front ends can call it.
 | `315` | A typed SDK for extensions | could | L | ready | 308 |
 | `331` | An extension intercepts the paths it names | could | L | ready | 311, 327 |
 | `621` | A way to report a security flaw | must | S | in progress | — |
+| `622` | Security tested before 1.0 | must | L | backlog | 084, 277, 596, 600, 602, 621, 625, 626 |
 
 ### Epic J — Forms
 
@@ -166,6 +180,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 |---|---|---|---|---|---|
 | `121` | Reads from a Postgres replica | could | M | ready | 174 |
 | `185` | Several API nodes behind one load balancer | should | L | ready | 187 |
+| `623` | A second `api` node is noticed | should | S | ready | — |
 
 ### Epic N — The assistant (closed with 179)
 
@@ -188,6 +203,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `371` | Pages served as Markdown | could | M | abandoned | superseded by 450 |
 | `449` | A site's public files edited in the back office | could | M | abandoned | superseded by 450 |
 | `613` | Walkthroughs a developer picks by topic | should | XL | in progress | 612 |
+| `617` | The site about Crombolo goes live | must | M | ready | 614 |
 
 ### Epic P — The command line
 

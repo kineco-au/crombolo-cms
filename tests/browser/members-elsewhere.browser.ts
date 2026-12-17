@@ -228,3 +228,23 @@ test('with the live site down, its Members section gives way to a page that says
     timeout: 30_000,
   })
 })
+
+test('member types stay in Settings, as the members are another site’s (633)', async ({ page }) => {
+  await signInToContentSite(page)
+  await page.goto(`${CONTENT_SITE_URL}/crombolo/section/settings`)
+  await page.locator('crombolo-settings-landing').getByText('Member types').first().click()
+  await expect(page).toHaveURL(/\/section\/settings\/dashboard\/member-types/)
+  const row = page.locator('crombolo-definition-type-tree uui-menu-item[label="Member types"]')
+  await row.getByText('Built in', { exact: true }).click()
+  await row.locator('uui-menu-item[label="Member"]').getByText('Member', { exact: true }).click()
+  const editor = /\/crombolo\/section\/settings\/workspace\/member-type\/edit\/([0-9a-f-]+)/
+  await expect(page).toHaveURL(editor)
+  await expect(page.locator('umb-member-type-workspace-editor')).toBeVisible()
+  const key = editor.exec(page.url())?.[1]
+  // A link to it in Members opens it here, not on the live side.
+  await page.goto(
+    `${CONTENT_SITE_URL}/crombolo/section/member-management/workspace/member-type/edit/${key}`,
+  )
+  await expect(page).toHaveURL(editor, { timeout: 30_000 })
+  await expect(page.locator('umb-member-type-workspace-editor')).toBeVisible()
+})

@@ -28,7 +28,7 @@ import { canConnect, dialectUnderTest } from './support/db.ts'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
-const PAGE_TYPE = `import { contentPicker, pageType, textstring } from '@crombolo/crombolo/schema'
+const PAGE_TYPE = `import { contentPicker, dropdown, pageType, textstring } from '@crombolo/crombolo/schema'
 
 export const contentPage = pageType({
   name: 'Page',
@@ -39,6 +39,7 @@ export const contentPage = pageType({
   properties: {
     title: { type: textstring, name: 'Title' },
     related: { type: contentPicker, name: 'Related' },
+    colour: { type: dropdown, name: 'Colour' },
   },
 })
 `
@@ -322,6 +323,23 @@ describe(`checking a bundle (${dialectUnderTest})`, () => {
     const retired = check.findings.find((f) => f.code === 'missing-property')
     expect(retired?.kind).toBe('auto')
     expect(retired?.message).toContain('not imported')
+  })
+
+  test('an editor Umbraco 19 split off is the one it came from, and no other (story 634)', async () => {
+    const written = (editor: string) =>
+      checkBundle(
+        h.server.db,
+        withNode((node) => ({
+          ...node,
+          values: [
+            ...node.values,
+            { property: 'colour', culture: null, segment: null, editor, value: ['Red'] },
+          ],
+        })),
+      )
+    for (const editor of ['Umbraco.DropDown.Flexible', 'Umbraco.DropDown.Single'])
+      expect(codes((await written(editor)).findings), editor).not.toContain('editor-mismatch')
+    expect(codes((await written('Umbraco.MediaPicker3')).findings)).toContain('editor-mismatch')
   })
 
   test('a value for a property the type does not have is left out, and the rest imported (story 563)', async () => {

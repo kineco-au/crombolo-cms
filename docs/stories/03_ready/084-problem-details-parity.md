@@ -1,6 +1,6 @@
 # 084 — Problem-details parity
 
-**Epic:** I — Hardening · **Priority:** should · **Size:** M
+**Epic:** I — Hardening · **Priority:** should · **Size:** M · **Release:** 1.0
 **Depends on:** —
 
 ## Story

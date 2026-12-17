@@ -27,10 +27,18 @@ Taken 2026-12-17:
 
 ## Acceptance criteria
 
-- [ ] Members' tree has a Member types row, opened, changed and foldered as it was in Settings.
-- [ ] Without Structure the row is not there.
-- [ ] Settings has no Member types card, and its old addresses and Components' open the same type in
+- [x] Members' tree has a Member types row, opened, changed and foldered as it was in Settings.
+- [x] Without Structure the row is not there.
+- [x] Settings has no Member types card, and its old addresses and Components' open the same type in
       Members.
-- [ ] Where a live site is named, the card is in Settings, and a link to a member type opens there.
-- [ ] Search finds member types for whoever sees the row.
-- [ ] Unit and browser tests, docs and release notes.
+- [x] Where a live site is named, the card is in Settings, and a link to a member type opens there.
+- [x] Search finds member types for whoever sees the row.
+- [x] Unit and browser tests, docs and release notes.
+
+## Built
+
+- **The row** is `Crombolo.MenuItem.MemberTypes`, drawn by `definition-type-tree.js` as Components' type rows
+  are, with the Structure permission and this side as its conditions.
+- **Addresses:** the fork builds a member type's from Members, and `settings-section.js` sends the old ones
+  under Settings and Components there.
+- **With a live site named,** `live-site.js` registers the Settings screen and sends a link in Members to it.

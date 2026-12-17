@@ -1,6 +1,6 @@
 # 092 — Form entries are deleted on a schedule
 
-**Epic:** J — Forms · **Priority:** should · **Size:** S
+**Epic:** J — Forms · **Priority:** should · **Size:** S · **Release:** 1.0
 **Depends on:** —
 
 ## Story

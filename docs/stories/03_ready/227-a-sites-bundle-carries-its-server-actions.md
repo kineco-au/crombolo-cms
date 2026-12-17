@@ -1,6 +1,6 @@
 # 227 — A site's bundle carries its server actions
 
-**Epic:** B — Packaging and upgrades · **Priority:** should · **Size:** S
+**Epic:** B — Packaging and upgrades · **Priority:** should · **Size:** S · **Release:** 1.0
 **Depends on:** 192, 219
 
 ## Story

@@ -35,8 +35,13 @@ December 2026, release 0.99. Some 460 stories are done, across epics A to V
 
 ## What comes next
 
-The board ([`stories/README.md`](stories/README.md)) is the one place that ranks it.
-Grouped here by what it is for:
+**1.0** is next: analytics (`602`, `625`, `626`), search through Typesense (`596`) and translation through a
+service (`600`), the move to Umbraco 19 (`277`), a written promise of what 1.x keeps (`618`) and
+a security test by somebody outside (`622`). Its stories and their order are in
+[`stories/README.md`](stories/README.md#release-10), and `624` is the release itself.
+
+The board ([`stories/README.md`](stories/README.md)) is the one place that ranks the work.
+All of it, 1.0 included, is grouped here by what it is for:
 
 - **Commerce:** a front end built apart showing a customer's account (`610`).
 - **The back office:** Umbraco 19's client (`277`), then shared Library elements in

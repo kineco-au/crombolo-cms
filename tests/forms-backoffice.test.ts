@@ -135,7 +135,7 @@ describe('no Forms section (story 542)', () => {
     expect(toSectionAliases(['content', 'forms'])).toEqual([SECTION_ALIASES.content])
   })
 
-  test('the manifests hold no Forms section, and the entries view is in Approvals', async () => {
+  test('the manifests hold no Forms section, and the entries view is in the Inbox', async () => {
     const { h } = await site()
     const manifests = await h.json<
       Array<{
@@ -152,9 +152,7 @@ describe('no Forms section (story 542)', () => {
     const aliases = ours?.extensions.map((e) => `${e.type}:${e.alias}`) ?? []
     expect(aliases).not.toContain('section:Crombolo.Section.Forms')
     expect(aliases.filter((alias) => alias.includes('SectionView.Forms'))).toEqual([])
-    const entries = ours?.extensions.find(
-      (e) => e.alias === 'Crombolo.SectionView.Workflow.Entries',
-    )
+    const entries = ours?.extensions.find((e) => e.alias === 'Crombolo.SectionView.Inbox.Entries')
     expect(entries?.type).toBe('sectionView')
     expect(entries?.meta?.pathname).toBe('entries')
     expect(entries?.conditions).toContainEqual({

@@ -93,6 +93,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `629` | Site search has its own settings, and shows how a reload is going | should | M | done | 588, 603 |
 | `630` | Data type settings as Umbraco 19 has them | should | L | done | 235 |
 | `277` | The back office on Umbraco 19 | should | XL | done | 235, 596, 630 |
+| `632` | The Inbox is one list, with filters and the chosen item beside it | should | L | done | 542, 583, 592, 595 |
 
 ### Epic D — Members and identity
 
@@ -121,6 +122,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `448` | The command line manages members held by another site | must | M | done | 444 |
 | `461` | Members held by another site say when that site can't be reached | should | S | done | 444 |
 | `540` | Member types are the site's settings, not a workspace's | should | L | done | — |
+| `633` | Member types are in Members | should | S | done | 540 |
 
 ### Epic E — Cross-cutting
 
@@ -310,6 +312,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `494` | A check knows a page's member group where another site holds the members | could | S | done | 444, 460, 461 |
 | `615` | A large change is saved in sets of pages | should | L | done | 607 |
 | `616` | Blueprints in folders move with the rest | must | M | done | 283, 392 |
+| `634` | Content exported before data types took Umbraco 19's settings can still be imported | must | S | done | 630 |
 
 ### Epic L — Routing
 

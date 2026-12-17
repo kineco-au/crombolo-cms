@@ -18,6 +18,7 @@ import {
   DbDate,
   NodeRepository,
   PublicAccessRepository,
+  queueForSearch,
   siteSearchTagProperties,
 } from '@crombolo/data'
 import { createDeliveryClient, DeliveryError } from '@crombolo/delivery-client'
@@ -98,12 +99,16 @@ function pages(h: Harness) {
     expect(created.status, await created.clone().text()).toBe(201)
     const key = created.headers.get('umb-generated-resource') as string
     await h.put(`${V1}/document/${key}/publish`, { publishSchedules: [] })
-    if (publishedOn)
+    if (publishedOn) {
+      const id = (await nodes.byKey(key))?.id as number
       await db.q
         .updateTable('content_version')
         .set({ version_date: DbDate.toDb(new Date(publishedOn)) })
-        .where('node_id', '=', (await nodes.byKey(key))?.id as number)
+        .where('node_id', '=', id)
         .execute()
+      // It may have been indexed already, under the day it was published.
+      await queueForSearch(db, [id])
+    }
     return key
   }
   return page

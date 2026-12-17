@@ -234,6 +234,8 @@ describe(`discovery (${dialectUnderTest})`, () => {
         'form-entries-held',
         // Stories 595, 583: what waits on a person, and comments on pages.
         'inbox',
+        // Story 632: its kinds, what it shows, and one form's entries.
+        'inbox-filters',
         'comments',
         // Story 585: pages sent for translation.
         'translation',

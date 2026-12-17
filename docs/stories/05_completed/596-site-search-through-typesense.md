@@ -1,6 +1,6 @@
 # 596 — Site search through Typesense: typos, word forms, synonyms and counts
 
-**Epic:** E — Cross-cutting · **Priority:** could · **Size:** L
+**Epic:** E — Cross-cutting · **Priority:** could · **Size:** L · **Release:** 1.0
 **Depends on:** 588, 603, 629
 
 ## Story
