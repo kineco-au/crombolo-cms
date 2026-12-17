@@ -6,6 +6,13 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+## v0.103.0 — 2026-12-17
+
+Not tried beside 0.102.0: 0.103.0 declares breaking migrations.
+
+The back office is on Umbraco 19. Insights shows what visitors search for, and site search can run
+through Typesense, with synonyms. Pages can be changed in a workspace from the command line.
+
 ### Added
 
 - **What visitors search for (story 603).** A new Insights section lists the phrases visitors search
@@ -65,7 +72,6 @@ point at `docs/stories/`.
 - **SEO & sharing is an item of its own in Settings (story 629),** beside Search. Its values are as they
   were. The page for addresses that do not exist is in Settings → Content settings → URLs.
 - **`crombolo index list -o json` has `siteSearch` beside `items` (story 629).**
-
 - **A search service that is down no longer breaks the page that searches (story 596).** `search()` answers
   no results and `unavailable: true`, and the Delivery API 503. Such a search is not counted in Insights.
 
