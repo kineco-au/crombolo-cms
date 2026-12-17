@@ -34,13 +34,18 @@ const WORKFLOW = {
 
 test('the Inbox says when no workflow is set up, and where to make one', async ({ page }) => {
   await signIn(page)
-  await page.goto('/crombolo/section/inbox')
+  await page.goto('/crombolo/section/inbox/view/items?kind=approval')
   const tabs = page.locator('umb-backoffice-header-sections uui-tab')
   const waiting = page.locator('crombolo-inbox')
   // With no workflow, it says there is none (and, to an administrator, where to make one).
   await expect(waiting).toContainText('You have no approval workflows', {
     timeout: 30_000,
   })
+  // Said of approvals alone.
+  await waiting.getByRole('button', { name: /^All/ }).click()
+  await expect(waiting).toContainText('Nothing is waiting for you.')
+  await expect(waiting).not.toContainText('You have no approval workflows')
+  await page.goBack()
   await expect(tabs.filter({ hasText: 'Inbox' })).toHaveCount(1)
   const approvalsLink = page
     .locator('crombolo-content-strip')
@@ -71,7 +76,7 @@ test('the Inbox says when no workflow is set up, and where to make one', async (
   await designer.getByRole('button', { name: 'Delete' }).click()
   await page.locator('umb-confirm-modal').getByRole('button', { name: 'Delete' }).click()
   await expect(designer.getByText('Browser check')).toHaveCount(0)
-  await page.goto('/crombolo/section/inbox')
+  await page.goto('/crombolo/section/inbox/view/items?kind=approval')
   // With no workflow, it says there is none (and, to an administrator, where to make one).
   await expect(waiting).toContainText('You have no approval workflows', {
     timeout: 30_000,

@@ -244,7 +244,7 @@ A site that is edited itself still sends what a merge brings for approval.
   may open what it lists. Where a live site is named (story 547), the Inbox is on both sides: this
   side has its own requests, entries and comments, the live side that site's form entries and
   received files (docs/forms.md, "The live site's entries, on the live side"). With no workflow set
-  up and nothing listed, it says so.
+  up, *Approvals* says so above the list, with a link to make one.
 - **Addresses from before** — `view/approvals`, `view/entries`, `view/entries?review=1`,
   `view/entries?form=<key>` and everything under `section/approvals` open the same things.
 - **A page's *Workflow* tab** shows only while there is a workflow

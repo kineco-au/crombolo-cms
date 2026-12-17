@@ -178,7 +178,7 @@ export default class CromboloInboxElement extends UmbLitElement {
       ${
         kind === 'received'
           ? html`<crombolo-received-files></crombolo-received-files>`
-          : html`${kind === 'entry' ? this.#filters() : nothing}${this.#items()}`
+          : html`${kind === 'entry' ? this.#filters() : nothing}${kind === 'approval' ? this.#noWorkflows() : nothing}${this.#items()}`
       }
     </div>`
   }
@@ -317,21 +317,18 @@ export default class CromboloInboxElement extends UmbLitElement {
   }
 
   #empty() {
-    const none = this._workflows?.workflows === 0 && ['', 'approval'].includes(this._chosen.kind)
-    return html`<div class="empty">
-      <p>${emptySays(this._chosen)}</p>
-      ${
-        none && !this._message
-          ? html`<p>
-              ${NO_WORKFLOWS}${
-                this._workflows.mayDesign
-                  ? html`. <a href=${designerHref()} @click=${follow}>${CREATE_WORKFLOW}</a>`
-                  : nothing
-              }
-            </p>`
+    return html`<div class="empty"><p>${emptySays(this._chosen)}</p></div>`
+  }
+
+  #noWorkflows() {
+    if (this._workflows?.workflows !== 0) return nothing
+    return html`<p class="none">
+      ${NO_WORKFLOWS}${
+        this._workflows.mayDesign
+          ? html`. <a href=${designerHref()} @click=${follow}>${CREATE_WORKFLOW}</a>`
           : nothing
       }
-    </div>`
+    </p>`
   }
 
   #row(item, open) {
@@ -510,11 +507,9 @@ export default class CromboloInboxElement extends UmbLitElement {
       border: 1px solid var(--uui-color-border);
       border-radius: var(--uui-border-radius);
     }
-    .empty p {
+    .empty p,
+    .none {
       margin: 0;
-    }
-    .empty p + p {
-      margin-top: var(--uui-size-space-3);
     }
     uui-pagination {
       display: block;
