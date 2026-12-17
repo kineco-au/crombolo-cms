@@ -98,7 +98,7 @@ export class UmbSectionSidebarMenuElement<
 			h3 {
 				display: flex;
 				align-items: center;
-				height: var(--umb-header-layout-height);
+				height: var(--umb-footer-layout-height);
 				margin: 0;
 				padding: var(--uui-size-4) var(--uui-size-8);
 				box-sizing: border-box;

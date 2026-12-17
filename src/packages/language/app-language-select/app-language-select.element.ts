@@ -175,7 +175,7 @@ export class UmbAppLanguageSelectElement extends UmbLitElement {
 			@beforetoggle=${this.#onBeforePopoverToggle}
 			@toggle=${this.#onPopoverToggle}>
 			<umb-popover-layout>
-				<uui-scroll-container style="max-height:calc(100vh - (var(--umb-header-layout-height) + 60px));">
+				<uui-scroll-container style="max-height:calc(100vh - (var(--umb-footer-layout-height) + 60px));">
 					${this.#renderOptions()}
 				</uui-scroll-container>
 			</umb-popover-layout>
@@ -226,7 +226,7 @@ export class UmbAppLanguageSelectElement extends UmbLitElement {
 				text-align: left;
 				background: none;
 				border: none;
-				height: var(--umb-header-layout-height);
+				height: var(--umb-footer-layout-height);
 				padding: 0 var(--uui-size-8);
 				border-bottom: 1px solid var(--uui-color-border);
 				font-size: 14px;
