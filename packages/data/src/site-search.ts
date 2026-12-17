@@ -31,6 +31,7 @@ import {
   setDefaultSiteSearch,
 } from './search-providers.ts'
 import { searchTerms, searchWords, valueText } from './search-text.ts'
+import { markSiteSearchReload } from './site-search-reload.ts'
 
 export type { SiteSearchEntry, SiteSearchHit, SiteSearchText } from '@crombolo/core'
 
@@ -398,22 +399,12 @@ export async function siteSearchTagProperties(db: Db): Promise<string[]> {
   return rows.map((row) => String(row.alias))
 }
 
-/** Site search's provider, the pages it holds and how many wait to be indexed. */
-export async function siteSearchState(
-  db: Db,
-): Promise<{ provider: string; pages: number; pending: number }> {
-  const provider = searchProvidersOf(db).site
-  const waiting = await db.q
-    .selectFrom('search_index_queue as q')
-    .innerJoin('node as n', 'n.id', 'q.node_id')
-    .select((eb) => eb.fn.countAll().as('n'))
-    .where('n.node_object_type', '=', ObjectTypes.Document)
-    .executeTakeFirst()
-  return {
-    provider: provider.name,
-    pages: (await provider.stats()).documentCount,
-    pending: Number(waiting?.n ?? 0),
-  }
+/** Queues every page, keeping what visitors find now until each is indexed again (story 629). */
+export async function reloadSiteSearch(db: Db): Promise<void> {
+  await db.transaction(async (tx) => {
+    await queuePagesForSearch(tx)
+    await markSiteSearchReload(tx)
+  })
 }
 
 /** Empties site search and queues every page, so it fills again from what is published. */
@@ -423,6 +414,7 @@ export async function clearSiteSearch(db: Db): Promise<void> {
   await db.transaction(async (tx) => {
     if (isInDatabase(provider)) await tx.q.deleteFrom('site_search_document').execute()
     await queuePagesForSearch(tx)
+    await markSiteSearchReload(tx)
   })
 }
 

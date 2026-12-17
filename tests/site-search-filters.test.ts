@@ -1,8 +1,7 @@
 /**
  * Story 588: site search narrowed by type, tag and publish date, in a template, the
  * Delivery API and its client; types and properties left out from the type editor;
- * the index emptied from Settings → Caching; and `crombolo search` and
- * `crombolo index clear`, here and on a hosted site.
+ * and `crombolo search` and `crombolo index clear`, here and on a hosted site.
  */
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -18,7 +17,7 @@ import {
 import { createDeliveryClient, DeliveryError } from '@crombolo/delivery-client'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { ROOT } from '../scripts/packages.ts'
-import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
+import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
 import { cli, localSite, serveSite } from './support/local-site.ts'
 import { memorySearch } from './support/memory-search.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
@@ -336,30 +335,6 @@ describe(`filters on a site (${process.env.CROMBOLO_DB ?? 'sqlite'})`, () => {
     await index()
     expect((await api('')).found).toEqual([1, 'Quay'])
     expect(await siteSearchTagProperties(h.server.db)).toEqual(['audience', 'topics'])
-  })
-
-  test('Settings → Caching empties site search and fills it again, for who has Settings', async () => {
-    const { h, three, index, api } = await site()
-    await three()
-    const path = `${BACKOFFICE}/crombolo/api/site-search`
-    expect(await h.json<unknown>(path)).toEqual({ provider: 'the database', pages: 3, pending: 0 })
-    const cleared = await h.call(path, { method: 'DELETE' })
-    expect(await cleared.json()).toEqual({ provider: 'the database', pages: 0, pending: 3 })
-    expect((await api('')).found[0]).toBe(0)
-    const tags = await h.server.db.q.selectFrom('site_search_tag').selectAll().execute()
-    expect(tags).toEqual([])
-    const audited = await h.server.db.q
-      .selectFrom('audit_entry')
-      .select('action')
-      .where('entity_type', '=', 'SiteSearch')
-      .execute()
-    expect(audited.map((row) => row.action)).toEqual(['Clear'])
-    await index()
-    expect((await api('&tag=topics%3DFerries')).found).toEqual([2, 'Ferry,Quay'])
-
-    const writer = await signInAsGroup(h, 'writer', 'kit@example.com')
-    expect((await writer.call(path, { method: 'DELETE' })).status).toBe(403)
-    expect((await h.server.fetch(new Request(`http://localhost${path}`))).status).toBe(401)
   })
 })
 

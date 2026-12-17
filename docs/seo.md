@@ -13,8 +13,8 @@ What is included:
 | Per-page fields: title, description, sharing image, preferred address, hide from search engines, hide from sitemap | the `seoFields` composition, shipped as a system content type |
 | `<SeoHead>`: `<title>`, description, canonical, Open Graph, Twitter card, `hreflang` alternates, `noindex` | `@crombolo/render`, exported by `@crombolo/crombolo` |
 | `/sitemap.xml` and `/robots.txt` | the server, before the renderer; with a published Product catalogue, `/sitemap.xml` is an index of `/sitemap-pages.xml` and `/sitemap-products-<n>.xml` ([commerce.md](commerce.md#a-page-for-every-product), story 570) |
-| Site-wide defaults: site name, title suffix, sharing image, robots rules, indexable, sitemap on/off | `crombolo.config.ts`, overridable in Settings → Search & sharing |
-| A chosen page for addresses nothing answers, served with a 404 | the same settings |
+| Site-wide defaults: site name, title suffix, sharing image, robots rules, indexable, sitemap on/off | `crombolo.config.ts`, overridable in Settings → SEO & sharing |
+| A chosen page for addresses nothing answers, served with a 404 | `crombolo.config.ts`, overridable in Settings → Content settings → URLs |
 | `umbracoUrlAlias`, `umbracoRedirect`, `umbracoNaviHide` | the published cache and navigation |
 | The editor's view of how a page will look in search results | a workspace view on every page whose type composes `seoFields` |
 
@@ -170,8 +170,8 @@ node, which serves no public site.
 
 ## Site settings
 
-Each setting resolves field by field: a value saved in Settings → Search &
-sharing, then `seo` in `crombolo.config.ts` (or its environment variable), then
+Each setting resolves field by field: a value saved in Settings → SEO & sharing
+(the not-found page in Content settings → URLs), then `seo` in `crombolo.config.ts` (or its environment variable), then
 the default. Saved values are stored as JSON in `key_value` under
 `Crombolo.Seo.Settings`; clearing one in the backoffice falls back to the config
 again. A node trusts what it read for ten seconds, so a save on one node reaches

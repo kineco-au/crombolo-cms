@@ -4,7 +4,7 @@ import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { siteConfig } from '../../support/site.ts'
 
-/** Site search emptied and filled again, as Settings → Caching does it (story 588). */
+/** Site search emptied and filled again (story 588). Settings → Search reloads it without emptying it. */
 export default class IndexClear extends BaseCommand {
   static override summary = 'empty what visitors search, and index every published page again'
   static override description =

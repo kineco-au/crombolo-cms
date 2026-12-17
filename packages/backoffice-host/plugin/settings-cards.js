@@ -22,10 +22,15 @@ export const CARDS = {
     title: 'Content settings',
     description: 'Page URL settings, redirects, and content relations',
   },
-  'Crombolo.Dashboard.Seo': {
+  'Crombolo.Dashboard.Search': {
     group: 'Site',
     title: 'Search',
     description: 'Site and page search index settings',
+  },
+  'Crombolo.Dashboard.Seo': {
+    group: 'Site',
+    title: 'SEO & sharing',
+    description: 'What search engines and shared links show',
   },
   'Umb.MenuItem.Webhook': {
     group: 'Site',

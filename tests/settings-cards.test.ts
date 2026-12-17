@@ -25,6 +25,7 @@ const EVERYTHING = {
     dashboard('Umb.Dashboard.HealthCheck', 'health-check'),
     dashboard('Umb.Dashboard.PublishedStatus', 'published-status'),
     dashboard('Crombolo.Dashboard.Schema', 'schema'),
+    dashboard('Crombolo.Dashboard.Search', 'search'),
     dashboard('Crombolo.Dashboard.Seo', 'search-and-sharing'),
     dashboard('Crombolo.Dashboard.ContentSettings', 'content-settings'),
     dashboard('Crombolo.Dashboard.Addresses', 'addresses'),
@@ -50,7 +51,7 @@ describe('the Settings landing page', () => {
   test('an administrator sees every tool, grouped and in order', () => {
     expect(titles(settingsCards(EVERYTHING))).toEqual({
       // URLs, redirects and relations are tabs of Content settings, first in Site.
-      Site: ['Content settings', 'Search', 'Webhooks', 'Logs', 'Background jobs'],
+      Site: ['Content settings', 'Search', 'SEO & sharing', 'Webhooks', 'Logs', 'Background jobs'],
       Access: ['Users and groups'],
       Health: ['Service status', 'Caching', 'Commerce'],
       History: ['Changes', 'Audit log'],
@@ -83,7 +84,7 @@ describe('the Settings landing page', () => {
       dashboards: [dashboard('Crombolo.Dashboard.Seo', 'search-and-sharing')],
       advanced: [],
     })
-    expect(titles(groups)).toEqual({ Site: ['Search'] })
+    expect(titles(groups)).toEqual({ Site: ['SEO & sharing'] })
   })
 
   test('a dashboard we have no words for, from no bundle, is a card under Other, by its own label', () => {

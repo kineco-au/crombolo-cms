@@ -1,12 +1,13 @@
 /**
  * Content settings: one card for how pages are addressed, with tabs for the
- * addresses themselves, the redirects recorded or configured for them, and the
+ * addresses themselves and the page for one that does not exist, the redirects recorded or configured for them, and the
  * relations between items. Each tab is the screen that was a card of its own.
  */
 import { css, html } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import { settingsTabStyles, TAB_GAP } from './settings-tabs.js'
 import './addresses-dashboard.js'
+import './seo/not-found-page.js'
 
 export const CONTENT_SETTINGS_TABS = [
   { id: 'urls', label: 'URLs' },
@@ -34,7 +35,8 @@ export default class CromboloContentSettingsDashboardElement extends UmbLitEleme
         .filter=${(manifest) => manifest.alias === REDIRECTS_DASHBOARD}></umb-extension-slot>`
     if (this._tab === 'relations')
       return html`<div class="padded"><umb-collection alias=${RELATION_TYPES}></umb-collection></div>`
-    return html`<crombolo-addresses-dashboard></crombolo-addresses-dashboard>`
+    return html`<crombolo-addresses-dashboard></crombolo-addresses-dashboard>
+      <crombolo-not-found-page></crombolo-not-found-page>`
   }
 
   render() {

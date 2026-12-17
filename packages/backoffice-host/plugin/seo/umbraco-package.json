@@ -7,13 +7,30 @@
   "extensions": [
     {
       "type": "dashboard",
-      "alias": "Crombolo.Dashboard.Seo",
+      "alias": "Crombolo.Dashboard.Search",
       "name": "Crombolo Search Dashboard",
       "element": "/crombolo-plugin/search-tool.js",
       "overwrites": ["Umb.Dashboard.ExamineManagement"],
       "weight": 10,
       "meta": {
         "label": "Search",
+        "pathname": "search"
+      },
+      "conditions": [
+        {
+          "alias": "Umb.Condition.SectionAlias",
+          "match": "Umb.Section.Settings"
+        }
+      ]
+    },
+    {
+      "type": "dashboard",
+      "alias": "Crombolo.Dashboard.Seo",
+      "name": "Crombolo SEO & Sharing Dashboard",
+      "element": "/crombolo-plugin/seo/dashboard.js",
+      "weight": 9,
+      "meta": {
+        "label": "SEO & sharing",
         "pathname": "search-and-sharing"
       },
       "conditions": [

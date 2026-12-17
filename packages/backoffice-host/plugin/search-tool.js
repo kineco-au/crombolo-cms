@@ -1,7 +1,6 @@
 /**
- * Search, a Settings tool: what pages say in search results and when shared,
- * how visitors' searches are counted, and the back office's search indexes, as tabs at addresses of their own
- * under `dashboard/search-and-sharing/`. The indexes tab is Umbraco's own
+ * Search, a Settings tool: site search, and the back office's search indexes, as tabs at
+ * addresses of their own under `dashboard/search/`. The indexes tab is Umbraco's own
  * screen, whose routes for one index sit below it.
  */
 import { loadManifestElement } from '@umbraco-cms/backoffice/extension-api'
@@ -18,17 +17,16 @@ async function indexesScreen() {
 
 /** The tabs, in order: each one's segment, its label, and its view. */
 export const SEARCH_TABS = [
-  { path: 'settings', label: 'Search settings', load: () => import('./seo/dashboard.js') },
   {
-    path: 'site-searches',
-    label: 'Site searches',
+    path: 'site-search',
+    label: 'Site search',
     load: () => import('./site-searches-settings.js'),
   },
   { path: 'indexes', label: 'Search indexes', load: indexesScreen },
 ]
 
 /** Where the tool is, relative to the back office. */
-export const SEARCH_PATH = 'section/settings/dashboard/search-and-sharing'
+export const SEARCH_PATH = 'section/settings/dashboard/search'
 
 export default class CromboloSearchToolElement extends UmbLitElement {
   static properties = { _routerPath: { state: true }, _active: { state: true } }
@@ -61,7 +59,7 @@ export default class CromboloSearchToolElement extends UmbLitElement {
           this._routerPath = event.target.absoluteRouterPath
         }}
         @change=${(event) => {
-          // Below the router's own path, which has `settings` in it as a tab does. An index's
+          // Below the router's own path. An index's
           // own page sits below its tab, at indexes/index/<name>.
           const { absoluteActiveViewPath: active = '', absoluteRouterPath: at = '' } = event.target
           const [open] = active.slice(at.length).split('/').filter(Boolean)

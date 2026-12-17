@@ -182,12 +182,6 @@
     },
     {
       "type": "backofficeEntryPoint",
-      "alias": "Crombolo.EntryPoint.SiteSearchCache",
-      "name": "Crombolo Site Search Cache",
-      "js": "/crombolo-plugin/site-search-cache.js"
-    },
-    {
-      "type": "backofficeEntryPoint",
       "alias": "Crombolo.EntryPoint.Translation",
       "name": "Crombolo Translation",
       "js": "/crombolo-plugin/translation.js"

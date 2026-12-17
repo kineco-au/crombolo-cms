@@ -102,7 +102,6 @@ import {
   byActor,
   ContentTypeRepository,
   classifyContention,
-  clearSiteSearch,
   currentAuditContext,
   type Db,
   DomainRepository,
@@ -123,6 +122,7 @@ import {
   readReport,
   readUrlOptions,
   readWorkflows,
+  reloadSiteSearch,
   SHARED_WORKSPACE_KEY,
   SharedLinkRepository,
   SITE_OWNER,
@@ -4935,18 +4935,20 @@ export async function createServer(
     return undefined
   }
   const apiSiteSearch: PluginApiHandler = async ({ request, pathname }) => {
-    // Story 588: what site search holds, and emptying it, from Settings → Caching.
+    // Story 629: whether site search is ready, and reloading it, from Settings → Search.
     if (pathname !== siteSearchPath) return undefined
     const principal = await authenticate(request)
     if (!principal) return new Response('Unauthorized', { status: 401 })
     if (!hasSection(principal, 'settings')) return new Response('Forbidden', { status: 403 })
     if (request.method === 'GET') return Response.json(await siteSearchState(db))
-    if (request.method !== 'DELETE') return new Response('Method Not Allowed', { status: 405 })
-    await clearSiteSearch(db)
+    if (request.method !== 'POST') return new Response('Method Not Allowed', { status: 405 })
+    if ((await siteSearchState(db)).reload)
+      return Response.json({ title: 'Site search is already reloading.' }, { status: 409 })
+    await reloadSiteSearch(db)
     core.wake('search')
     await recordAudit(db, {
       category: 'system',
-      action: 'Clear',
+      action: 'Reload',
       source: 'request',
       userKey: principal.id,
       userName: principal.name,

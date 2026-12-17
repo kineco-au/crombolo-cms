@@ -1,10 +1,11 @@
 /**
  * Site search's switches in a content type (story 588): a property's and the type's, each
- * saved and read back, and the box in Settings → Caching that empties the index.
+ * saved and read back, and reloading it from Settings → Search.
  */
 import { expect, settle, signIn, test } from './fixtures.ts'
 
 const API = '/umbraco/management/api/v1'
+const STATE = '/crombolo/crombolo/api/site-search'
 
 interface TypeBody {
   siteSearch: boolean
@@ -66,22 +67,72 @@ test('a property and a type are left out of site search from the type editor', a
   await expect.poll(read).toMatchObject({ siteSearch: false, properties: [{ siteSearch: false }] })
 })
 
-test('Caching shows how many pages can be found, and clears site search', async ({ page }) => {
+test('Search reloads site search and shows its progress, and Caching has none of it', async ({
+  page,
+}) => {
   await signIn(page)
+  const types = (await (
+    await page.request.get(`${API}/document-type/allowed-at-root?skip=0&take=100`)
+  ).json()) as { items: Array<{ id: string; name: string }> }
+  const id = crypto.randomUUID()
+  const made = await page.request.post(`${API}/document`, {
+    data: {
+      id,
+      documentType: { id: types.items.find((t) => t.name === 'Home Page')?.id },
+      parent: null,
+      template: null,
+      values: [{ alias: 'title', value: 'Found by search', culture: null, segment: null }],
+      variants: [{ culture: null, segment: null, name: 'Found by search' }],
+    },
+  })
+  expect(made.status(), await made.text()).toBe(201)
+  const live = await page.request.put(`${API}/document/${id}/publish`, {
+    data: { publishSchedules: [] },
+  })
+  expect(live.status(), await live.text()).toBe(200)
+  await expect
+    .poll(async () => (await (await page.request.get(STATE)).json()).pages, { timeout: 30_000 })
+    .toBeGreaterThan(0)
+
+  await page.goto('/crombolo/section/settings/dashboard/search')
+  await settle(page)
+  const box = page.locator('crombolo-site-search-status')
+  await expect(box).toContainText('Ready')
+  const before = await box.locator('.line').innerText()
+  expect(before).toMatch(/^[1-9][\d,]* pages? can be found$/)
+  const reloaded = page.waitForResponse(
+    (r) => r.url().endsWith('/crombolo/api/site-search') && r.request().method() === 'POST',
+  )
+  await box.locator('uui-button[label="Reload"]').click()
+  expect((await reloaded).status()).toBe(200)
+  await expect(box).toContainText('Ready', { timeout: 60_000 })
+  await expect(box.locator('.line')).toHaveText(before)
+  await expect(box.locator('uui-button[label="Reload"]')).not.toHaveAttribute('disabled')
+
   await page.goto('/crombolo/section/settings/dashboard/published-status')
   await settle(page)
-  const box = page
-    .locator('umb-dashboard-published-status')
-    .locator('uui-box[headline="Site search"]')
-  await expect(box).toContainText(/\d+ pages? can be found\./)
-  const before = /(\d+) page/.exec((await box.textContent()) ?? '')?.[1]
-  await box.locator('uui-button').click()
-  const cleared = page.waitForResponse(
-    (r) => r.url().endsWith('/crombolo/api/site-search') && r.request().method() === 'DELETE',
-  )
-  await page.locator('umb-confirm-modal').locator('uui-button[label="Clear site search"]').click()
-  expect((await cleared).status()).toBe(200)
-  await expect(box.locator('uui-button')).toHaveJSProperty('state', 'success')
-  // It fills again by itself, and the box follows.
-  await expect(box).toContainText(`${before} page`, { timeout: 60_000 })
+  await expect(page.locator('uui-box[headline="Memory Cache"]')).toBeVisible()
+  await expect(page.locator('uui-box[headline="Site search"]')).toHaveCount(0)
+})
+
+test('SEO & sharing is at its old address, the not-found page in Content settings', async ({
+  page,
+}) => {
+  await signIn(page)
+  await page.goto('/crombolo/section/settings/dashboard/search-and-sharing/settings')
+  await settle(page)
+  const form = page.locator('crombolo-seo-dashboard')
+  await expect(form).toContainText('Let search engines list this site')
+  await expect(form).not.toContainText('Page for addresses that do not exist')
+
+  await page.goto('/crombolo/section/settings/dashboard/search-and-sharing/indexes')
+  await expect(page).toHaveURL(/\/dashboard\/search\/indexes/)
+
+  await page.goto('/crombolo/section/settings/dashboard/content-settings')
+  await settle(page)
+  await expect(
+    page.locator(
+      'crombolo-not-found-page uui-box[headline="Page for addresses that do not exist"]',
+    ),
+  ).toBeVisible()
 })

@@ -11,13 +11,22 @@ point at `docs/stories/`.
 - **What visitors search for (story 603).** A new Insights section lists the phrases visitors search
   the site for, how often and how many pages they last found, and those that found nothing.
   Nothing is kept of who searched, and what looks like an e-mail address or a long number is never
-  kept. Settings → Search → Site searches turns it off, sets how long it is kept and clears it, and
+  kept. Settings → Search → Site search turns it off, sets how long it is kept and clears it, and
   `crombolo site-searches list`, `settings` and `clear` do the same, here and with `--profile`.
+- **Site search shows whether it is ready, and how a reload is going (story 629).** Settings → Search →
+  Site search has Reload, which moved from Settings → Caching, and counts the pages done. Visitors go
+  on finding every page meanwhile. `crombolo index list` says the same.
 - **A private way to report a security flaw (story 621).** `SECURITY.md` says where, what to send and
   when to expect an answer, and `docs/operations.md` how to hear of a security release.
 - **Pages changed in a workspace from the command line (story 627).** `crombolo content` takes
   `--workspace "Spring"` to show, make, change, publish, unpublish, move, copy, sort and delete pages,
   and to change their blocks, in an open workspace. The site stays as it is until that is merged.
+
+### Changed
+
+- **SEO & sharing is an item of its own in Settings (story 629),** beside Search. Its values are as they
+  were. The page for addresses that do not exist is in Settings → Content settings → URLs.
+- **`crombolo index list -o json` has `siteSearch` beside `items` (story 629).**
 
 ### Fixed
 

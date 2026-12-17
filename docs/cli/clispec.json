@@ -8846,30 +8846,22 @@
     },
     {
       "name": "index list",
-      "description": "the search indexes: what each holds, and what is waiting to be indexed",
+      "description": "the search indexes: what each holds, what is waiting to be indexed, and how a reload of site search is going",
       "effects": "read_only",
       "cardinality": "bounded",
       "output_fields": [
         {
-          "name": "name",
-          "type": "string"
+          "name": "items",
+          "type": "array",
+          "description": "each with name, documents, fields, pending and healthy: nothing waiting",
+          "items": {
+            "type": "object"
+          }
         },
         {
-          "name": "documents",
-          "type": "integer"
-        },
-        {
-          "name": "fields",
-          "type": "integer"
-        },
-        {
-          "name": "pending",
-          "type": "integer"
-        },
-        {
-          "name": "healthy",
-          "type": "boolean",
-          "description": "nothing waiting to be indexed"
+          "name": "siteSearch",
+          "type": "object",
+          "description": "provider; status: ready, reloading or down; pages visitors can find, null when not known; pending; and reload, the pages done and the total, null when none runs"
         }
       ],
       "errors": ["usage", "internal"]

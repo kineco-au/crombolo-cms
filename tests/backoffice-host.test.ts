@@ -149,7 +149,7 @@ describe('manifests', () => {
     expect(serialised).toContain('/admin/crombolo/branding/sign-in.js')
   })
 
-  test('registers Search & sharing: the Settings screen, the page view and the type note', () => {
+  test('registers Search, and SEO & sharing: the Settings screens, the page view and the type note', () => {
     const seo = collectManifests(createBackOfficePaths({ backOfficePath: '/umbraco' })).all.find(
       (m) => m.id === 'Crombolo.Seo',
     )
@@ -160,16 +160,18 @@ describe('manifests', () => {
     }>
     expect(extensions.map((e) => e.type)).toEqual([
       'dashboard',
+      'dashboard',
       'workspaceView',
       'workspaceFooterApp',
     ])
     expect(extensions.map((e) => e.element)).toEqual([
       '/umbraco/crombolo/search-tool.js',
+      '/umbraco/crombolo/seo/dashboard.js',
       '/umbraco/crombolo/seo/document-view.js',
       '/umbraco/crombolo/seo/type-hint.js',
     ])
     // Only on pages whose type includes the fields, by composition or directly.
-    expect(extensions[1]?.conditions).toContainEqual({
+    expect(extensions[2]?.conditions).toContainEqual({
       alias: 'Umb.Condition.WorkspaceContentTypeAlias',
       match: 'seoFields',
     })

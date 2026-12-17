@@ -20,7 +20,7 @@ export default page(contentPage, {
 <pre><code>crombolo index clear [--queue-only]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--queue-only</code></td><td>Empty it, and let the site index it.</td></tr></tbody></table>
 <h2 id="index-list"><code>crombolo index list</code></h2>
-<p>The search indexes: what each holds, and what is waiting to be indexed. Changes nothing.</p>
+<p>The search indexes: what each holds, what is waiting to be indexed, and how a reload of site search is going. Changes nothing.</p>
 <pre><code>crombolo index list</code></pre>
 <h2 id="index-rebuild"><code>crombolo index rebuild</code></h2>
 <p>Index every item again, for every node: the index is in the database. Safe to run again: a second run changes nothing more.</p>
@@ -108,7 +108,7 @@ export default page(contentPage, {
 <pre><code>crombolo index clear [--queue-only]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--queue-only</code></td><td>Empty it, and let the site index it.</td></tr></tbody></table>
 <h2 id="index-list"><code>crombolo index list</code></h2>
-<p>The search indexes: what each holds, and what is waiting to be indexed. Changes nothing.</p>
+<p>The search indexes: what each holds, what is waiting to be indexed, and how a reload of site search is going. Changes nothing.</p>
 <pre><code>crombolo index list</code></pre>
 <h2 id="index-rebuild"><code>crombolo index rebuild</code></h2>
 <p>Index every item again, for every node: the index is in the database. Safe to run again: a second run changes nothing more.</p>

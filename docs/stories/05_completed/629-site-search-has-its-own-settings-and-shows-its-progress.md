@@ -43,16 +43,28 @@ the maintainer):
 
 ## Acceptance criteria
 
-- [ ] Settings → Search → Site search says whether site search is ready, reloading or not responding,
+- [x] Settings → Search → Site search says whether site search is ready, reloading or not responding,
       and how many pages can be found.
-- [ ] Reload shows pages done of all until it ends. Leaving the screen, or opening it as someone
+- [x] Reload shows pages done of all until it ends. Leaving the screen, or opening it as someone
       else or on another node, shows the same progress.
-- [ ] Visitors go on finding pages throughout a reload.
-- [ ] A provider that stops responding part way says so, and the reload ends once it is back.
-- [ ] Reload is off while one runs, and is audited.
-- [ ] SEO & sharing is an item of its own, its values unchanged, and the old address leads to it.
-- [ ] The page for addresses that do not exist is chosen in Content settings → URLs.
-- [ ] Caching no longer has site search.
-- [ ] `crombolo index list` gives the state and progress, with `-o json`; the CLI reference has it.
-- [ ] Unit tests on SQLite and Postgres; the browser tests that open these screens follow them; the docs
+- [x] Visitors go on finding pages throughout a reload.
+- [x] A provider that stops responding part way says so, and the reload ends once it is back.
+- [x] Reload is off while one runs, and is audited.
+- [x] SEO & sharing is an item of its own, its values unchanged, and the old address leads to it.
+- [x] The page for addresses that do not exist is chosen in Content settings → URLs.
+- [x] Caching no longer has site search.
+- [x] `crombolo index list` gives the state and progress, with `-o json`; the CLI reference has it.
+- [x] Unit tests on SQLite and Postgres; the browser tests that open these screens follow them; the docs
       and release notes say where each has gone.
+
+## Built
+
+- **The state** is in `packages/data/src/site-search-reload.ts`. A reload is one row in `key_value`, when its
+  pages were queued and how many; those still queued from then are what is left. It is served at
+  `crombolo/api/site-search`, where `POST` reloads, and 409 answers a second one.
+- **The screens:** `site-search-status.js` with its words in `site-search-status-model.js`, over the counting
+  settings of story `603`; `seo/dashboard.js` at the old address, from which an old link to the indexes goes
+  on to Search; and `seo/not-found-page.js` in Content settings.
+- **`crombolo index list`** has `siteSearch` beside `items`.
+- **The fork still has** the Caching box's code, which shows nothing now that the plugin gives it no hook.
+  Story `277` removes it.

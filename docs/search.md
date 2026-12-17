@@ -240,7 +240,7 @@ as it is written.
 
 ## The Search indexes dashboard
 
-Settings → Search indexes (Umbraco's Examine Management dashboard) works against the five Umbraco operations:
+Settings → Search → Search indexes (Umbraco's Examine Management dashboard) works against the five Umbraco operations:
 
 - **`GET indexer`, `GET indexer/{name}`:** an index reports itself
   **Rebuilding**, with the number of items waiting, while anything it covers is
@@ -331,9 +331,20 @@ the Delivery API and its client ([`delivery-api.md`](delivery-api.md)), and
 `crombolo types property update <type> <property> --site-search off` do the same, as does
 `siteSearch: false` in a type file. Its pages are indexed again without a restart.
 
-**Clearing it.** Settings → Caching shows how many pages visitors can find, and empties site
-search and fills it again, as `crombolo index clear` does. Visitors find nothing until each
-page is indexed again; `crombolo index rebuild` keeps the old entries meanwhile.
+**Reloading it** (story `629`). Settings → Search → Site search says whether site search is ready,
+reloading or not responding, and how many pages visitors can find. **Reload** indexes every page
+again and shows the pages done of all; visitors go on finding the old entries until each page is
+done. `crombolo index rebuild` counts as a reload, and `crombolo index list` gives the same state.
+
+- When it began and how many pages it has are in `key_value` (`Crombolo.SiteSearchReload`), so every
+  node and every person sees the same one, and it outlives a restart. A page edited meanwhile counts
+  as done: it is queued again later than the reload.
+- Not responding comes from the provider's `health` and `stats`. A reload waits meanwhile and goes
+  on when it answers.
+- One reload runs at a time; each is in the audit log.
+
+**Clearing it.** `crombolo index clear` empties site search first, so visitors find nothing until
+each page is indexed again.
 
 Not built: stemming, synonyms, typo tolerance and counts (story `596`), and searching media
 files or members.
@@ -370,7 +381,7 @@ above zero).
   it stops, so no search waits for it. A server that crashes loses up to 10 seconds.
 
 **Turning it off, and how long it is kept.** It is on, and kept for 12 months. Settings → Search →
-Site searches changes both and clears the counts, which is in the audit log; so do
+Site search changes both and clears the counts, which is in the audit log; so do
 `crombolo site-searches settings` and `site-searches clear`. In the configuration they are
 `siteSearch: { countSearches, keepSearchesMonths }`, or `CROMBOLO_COUNT_SEARCHES` and
 `CROMBOLO_KEEP_SEARCHES_MONTHS`; what is saved in Settings wins. `0` months keeps every day. Days

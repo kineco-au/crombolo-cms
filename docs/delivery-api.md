@@ -569,7 +569,7 @@ published cache's `resolve`, which the renderer uses.
   redirect rules, as `PublishedCache.redirect` tries them for the rendered site:
   rules from `crombolo.config.ts`, then the URL tracker's, then the ones
   administrators type in Settings (the `simple-redirects` bundle), all one table.
-  Then the not-found page chosen in Settings → Search & sharing.
+  Then the not-found page chosen in Settings → Content settings → URLs.
 - A redirect answer is `no-store`, as the site's redirects are, so renaming a
   page back cannot strand anyone. A page answer is kept as its page is.
 - Members-only pages answer `401` or `403`, as the item endpoints do. With

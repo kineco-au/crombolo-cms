@@ -8361,7 +8361,7 @@ crombolo index clear [--queue-only]
 
 ### `crombolo index list`
 
-The search indexes: what each holds, and what is waiting to be indexed. Changes nothing.
+The search indexes: what each holds, what is waiting to be indexed, and how a reload of site search is going. Changes nothing.
 
 ```
 crombolo index list
@@ -8369,11 +8369,8 @@ crombolo index list
 
 **Output** (bounded, with `-o json`):
 
-- `name` (string)
-- `documents` (integer)
-- `fields` (integer)
-- `pending` (integer)
-- `healthy` (boolean)
+- `items` (array of object)
+- `siteSearch` (object)
 
 **Fails with:** `usage`, `internal`.
 

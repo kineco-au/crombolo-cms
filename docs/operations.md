@@ -1105,8 +1105,8 @@ files. `users groups new` takes no `--profile`: a group is made in the site's fi
 
 **The running site** (story 152):
 
-- `crombolo index list` shows what each search index holds and what is waiting
-  for it. `crombolo index rebuild [InternalIndex|MembersIndex]` indexes
+- `crombolo index list` shows what each search index holds, what is waiting
+  for it, and whether site search is ready, reloading or not responding. `crombolo index rebuild [InternalIndex|MembersIndex]` indexes
   everything again. The index is in the database, so one rebuild serves every
   node, and search keeps answering meanwhile; `--queue-only` leaves the
   indexing to the running site.

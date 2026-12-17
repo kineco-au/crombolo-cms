@@ -82,11 +82,11 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `272` | Shared Library elements inside block editors | should | L | backlog | 027, 277, 345 |
 | `274` | Who else is editing a page | could | L | ready | 172 |
 | `275` | Crombolo's own back-office screens are accessible | should | M | ready | 235 |
-| `277` | The back office on Umbraco 19 | should | L | ready | 235 |
+| `277` | The back office on Umbraco 19 | should | XL | backlog | 235, 596, 630 |
 | `581` | Media that varies by language | should | L | backlog | 277 |
 | `582` | Click a part of the preview to edit it | should | L | ready | 466 |
 | `600` | Translation through a service, DeepL first | should | M | ready | 585 |
-| `629` | Site search has its own settings, and shows how a reload is going | should | M | ready | 588, 603 |
+| `630` | Data type settings as Umbraco 19 has them | should | L | ready | 235 |
 
 ### Epic D — Members and identity
 
@@ -100,7 +100,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 |---|---|---|---|---|---|
 | `333` | How far Windows is from running the suite | could | S | ready | — |
 | `587` | A/B tests and segments for visitors | could | L | ready | 263 |
-| `596` | Site search through Typesense: typos, word forms, synonyms and counts | could | L | backlog | 588, 603, 629 |
+| `596` | Site search through Typesense: typos, word forms, synonyms and counts | could | L | ready | 588, 603, 629 |
 | `602` | Analytics set up in Settings, and shown beside each page, Plausible first | should | L | ready | — |
 | `625` | Google Analytics and Matomo | should | M | backlog | 602 |
 | `363` | Crombolo development tried on a Windows machine | could | S | on hold (needs a Windows 11 machine) | 334 |

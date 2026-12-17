@@ -26,6 +26,7 @@ import {
 } from './search-providers.ts'
 import { escapeLike, searchWords, type UnsearchableProperty, valueText } from './search-text.ts'
 import { siteEntriesFor } from './site-search.ts'
+import { markSiteSearchReload } from './site-search-reload.ts'
 
 /** How long indexing runs on SQLite before it pauses, and for how long, to let another writer in. */
 export const INDEX_YIELD_EVERY_MS = 200
@@ -318,7 +319,10 @@ export class SearchIndex {
     const providers = searchProvidersOf(this.#db)
     await providers.backoffice.clear?.(index.name)
     if (index.name === 'InternalIndex') await providers.site.clear?.()
-    await enqueue(this.#db, nodesOfTypes(this.#db, index.objectTypes))
+    await this.#db.transaction(async (tx) => {
+      await enqueue(tx, nodesOfTypes(tx, index.objectTypes))
+      if (index.name === 'InternalIndex') await markSiteSearchReload(tx)
+    })
   }
 
   async stats(index: SearchIndexDefinition): Promise<SearchIndexStats> {

@@ -453,8 +453,8 @@ set in `crombolo.config.ts` ([`delivery-api.md`](delivery-api.md)).
 
 `seo` sits between the two: its two switches have environment variables above,
 and the rest — robots rules, site name, title suffix, sharing image, not-found
-page — are set in `crombolo.config.ts` or in Settings → Search & sharing, which
-wins field by field ([`seo.md`](seo.md)). `pages.notFound`, when set, wins over
+page — are set in `crombolo.config.ts` or in Settings → SEO & sharing (the not-found
+page in Content settings → URLs), which wins field by field ([`seo.md`](seo.md)). `pages.notFound`, when set, wins over
 the not-found page.
 
 `errors.showDetails` has `CROMBOLO_SHOW_ERROR_DETAILS` above; the config file wins.

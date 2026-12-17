@@ -1,7 +1,8 @@
-/** Settings → Search, Site searches (story 603): counting them, how long they are kept, clearing them. */
+/** Settings → Search, Site search: its state (story 629), then counting searches, how long they are kept, clearing them (story 603). */
 import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import { ask } from './ask.js'
+import './site-search-status.js'
 import {
   clearSearches,
   readSearchesSettings,
@@ -87,11 +88,16 @@ export default class CromboloSiteSearchesSettingsElement extends UmbLitElement {
   }
 
   render() {
+    return html`<crombolo-site-search-status></crombolo-site-search-status>
+      ${this.#counting()}`
+  }
+
+  #counting() {
     if (!this._settings)
       return this._message
         ? html`<uui-box><p role="alert">${this._message}</p></uui-box>`
         : html`<uui-loader></uui-loader>`
-    return html`<uui-box headline="Site searches">
+    return html`<uui-box headline="What visitors search for">
       <div class="field">
         <uui-toggle
           label="Count what visitors search for"
@@ -147,6 +153,9 @@ export default class CromboloSiteSearchesSettingsElement extends UmbLitElement {
     :host {
       display: block;
       padding: var(--uui-size-layout-1);
+    }
+    crombolo-site-search-status {
+      margin-bottom: var(--uui-size-space-5);
     }
     .field,
     .source,

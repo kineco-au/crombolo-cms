@@ -1,14 +1,12 @@
 /**
- * Search & sharing, in Settings: the site-wide values every page falls back
- * to, the robots file, and the page shown for an address that does not exist.
+ * SEO & sharing, in Settings: the site-wide values every page falls back to, and
+ * the robots file. The page for an address that does not exist is `not-found-page.js`.
  *
  * Each field starts from the site's configuration. A value saved here overrides
  * it, and "Use the default" removes the override, so the configuration applies
  * again; the label beside each field says which is in force.
  */
-// For their side effects: these register `umb-input-document` and
-// `umb-input-media`, which the shell otherwise loads lazily.
-import '@umbraco-cms/backoffice/document'
+// For its side effect: it registers `umb-input-media`, which the shell otherwise loads lazily.
 import '@umbraco-cms/backoffice/media'
 import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
@@ -18,6 +16,16 @@ const SOURCES = {
   backoffice: 'Set here',
   config: 'From the site configuration',
   default: 'Default',
+}
+
+/** The search indexes were below this address until story 629: an old link goes on to Search. */
+function forwarded() {
+  const { pathname } = location
+  const to = pathname.replace(/\/search-and-sharing\/indexes(?=\/|$)/, '/search/indexes')
+  if (to === pathname) return false
+  history.replaceState(null, '', to)
+  window.dispatchEvent(new PopStateEvent('popstate'))
+  return true
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -37,7 +45,7 @@ export default class CromboloSeoDashboardElement extends UmbLitElement {
 
   connectedCallback() {
     super.connectedCallback()
-    this.#load()
+    if (!forwarded()) this.#load()
   }
 
   async #load() {
@@ -135,10 +143,8 @@ export default class CromboloSeoDashboardElement extends UmbLitElement {
         ? html`<uui-box><p>${this._message}</p></uui-box>`
         : html`<uui-loader></uui-loader>`
     const image = this.#value('defaultImage')
-    const notFound = this.#value('notFoundPage') ?? []
-    const scoped = notFound.some((rule) => rule.host || rule.culture)
     return html`
-      <uui-box headline="Search & sharing">
+      <uui-box>
         ${this.#toggle(
           'indexable',
           'Let search engines list this site',
@@ -164,21 +170,6 @@ export default class CromboloSeoDashboardElement extends UmbLitElement {
             .selection=${UUID.test(image ?? '') ? [image] : []}
             @change=${(event) => this.#set('defaultImage', event.target.selection?.[0] ?? '')}
           ></umb-input-media>`,
-        )}
-        ${this.#field(
-          'notFoundPage',
-          'Page for addresses that do not exist',
-          scoped
-            ? 'The site configuration chooses a page per address or language. Choosing one here uses it everywhere.'
-            : 'Shown, with a "not found" status, when nothing else answers an address.',
-          html`<umb-input-document
-            max="1"
-            .selection=${notFound[0]?.document && !scoped ? [notFound[0].document] : []}
-            @change=${(event) => {
-              const key = event.target.selection?.[0]
-              this.#set('notFoundPage', key ? [{ document: key }] : [])
-            }}
-          ></umb-input-document>`,
         )}
         ${this.#field(
           'robotsTxt',
