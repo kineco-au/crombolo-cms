@@ -1,12 +1,13 @@
-import { UMB_SEARCH_INDEX_ENTITY_TYPE, UMB_SEARCH_ROOT_ENTITY_TYPE } from '../constants.js';
+import { UMB_SEARCH_INDEX_ENTITY_TYPE } from '../constants.js';
 import { UMB_SETTINGS_SECTION_PATHNAME } from '@umbraco-cms/backoffice/settings';
+import { UMB_SECTION_PATH_PATTERN } from '@umbraco-cms/backoffice/section';
 import { UMB_WORKSPACE_PATH_PATTERN } from '@umbraco-cms/backoffice/workspace';
 import { UmbPathPattern } from '@umbraco-cms/backoffice/router';
 
-export const UMB_SEARCH_ROOT_WORKSPACE_PATH = UMB_WORKSPACE_PATH_PATTERN.generateAbsolute({
+/** Crombolo: the indexes are a tab of Settings → Search. */
+export const UMB_SEARCH_ROOT_WORKSPACE_PATH = `${UMB_SECTION_PATH_PATTERN.generateAbsolute({
 	sectionName: UMB_SETTINGS_SECTION_PATHNAME,
-	entityType: UMB_SEARCH_ROOT_ENTITY_TYPE,
-});
+})}/dashboard/search/indexes`;
 
 export const UMB_SEARCH_INDEX_WORKSPACE_PATH = UMB_WORKSPACE_PATH_PATTERN.generateAbsolute({
 	sectionName: UMB_SETTINGS_SECTION_PATHNAME,

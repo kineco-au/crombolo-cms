@@ -3,7 +3,6 @@ import {
 	UMB_SEARCH_ROOT_ENTITY_TYPE,
 	UMB_SEARCH_ROOT_WORKSPACE_ALIAS,
 } from '../constants.js';
-import { UMB_ADVANCED_SETTINGS_MENU_ALIAS } from '@umbraco-cms/backoffice/settings';
 
 export const manifests: Array<UmbExtensionManifest> = [
 	{
@@ -33,16 +32,5 @@ export const manifests: Array<UmbExtensionManifest> = [
 				match: UMB_SEARCH_ROOT_WORKSPACE_ALIAS,
 			},
 		],
-	},
-	{
-		type: 'menuItem',
-		name: 'Umbraco Search Root Menu Item',
-		alias: 'Umb.MenuItem.SearchRoot',
-		meta: {
-			label: '#searchManagement_treeHeader',
-			entityType: UMB_SEARCH_ROOT_ENTITY_TYPE,
-			icon: 'icon-search',
-			menus: [UMB_ADVANCED_SETTINGS_MENU_ALIAS],
-		},
 	},
 ];
