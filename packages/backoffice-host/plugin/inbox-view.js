@@ -3,6 +3,7 @@
  * and decided there. What is chosen is in the address. On the live side it holds the live
  * site's form entries and the files it received. docs/workflows.md, "The Inbox".
  */
+import './callout.js'
 import { css, html, nothing, repeat } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import { CREATE_WORKFLOW, designerHref, EDIT_WORKFLOWS, NO_WORKFLOWS } from './approvals-words.js'
@@ -322,13 +323,15 @@ export default class CromboloInboxElement extends UmbLitElement {
 
   #noWorkflows() {
     if (this._workflows?.workflows !== 0) return nothing
-    return html`<p class="none">
-      ${NO_WORKFLOWS}${
-        this._workflows.mayDesign
-          ? html`. <a href=${designerHref()} @click=${follow}>${CREATE_WORKFLOW}</a>`
-          : nothing
-      }
-    </p>`
+    return html`<crombolo-callout kind="info">
+      <p class="none">
+        ${NO_WORKFLOWS}${
+          this._workflows.mayDesign
+            ? html`. <a href=${designerHref()} @click=${follow}>${CREATE_WORKFLOW}</a>`
+            : nothing
+        }
+      </p>
+    </crombolo-callout>`
   }
 
   #row(item, open) {
