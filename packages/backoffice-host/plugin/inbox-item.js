@@ -370,7 +370,7 @@ export class CromboloInboxItemElement extends UmbLitElement {
       a {
         color: var(--uui-color-interactive-emphasis);
       }
-      @container (max-width: 900px) {
+      @container (max-width: 940px) {
         #back {
           display: inline-block;
         }

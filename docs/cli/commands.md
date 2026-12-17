@@ -3795,13 +3795,16 @@ crombolo approvals withdraw <page> [--profile <profile>] [--env <env>]
 What is waiting for you: approvals, form entries and comments. Changes nothing.
 
 ```
-crombolo inbox [--profile <profile>] [--env <env>] [--skip <skip>] [--take <take>]
+crombolo inbox [--profile <profile>] [--env <env>] [--kind <kind>] [--show <show>] [--form <form>] [--skip <skip>] [--take <take>]
 ```
 
 | Argument | Type | What it is |
 | --- | --- | --- |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
+| `--kind` | string | Only approvals, form entries or comments. One of `approval`, `entry`, `comment`. |
+| `--show` | string | What waits for you, everything you may read, or what is done. One of `you`, `everything`, `done`. Default `you`. |
+| `--form` | string | Only the entries of this form, by its alias or key. |
 | `--skip` | integer | Items to pass over. Default `0`. |
 | `--take` | integer | Items to list. Default `100`. |
 
@@ -3813,8 +3816,9 @@ crombolo inbox [--profile <profile>] [--env <env>] [--skip <skip>] [--take <take
   - `kind` (string)
   - `key` (string)
   - `at` (string)
+  - `state` (string)
 
-**Fails with:** `usage`, `internal`, `auth`, `refused`, `unavailable`.
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `unavailable`.
 
 ### `crombolo inbox email`
 

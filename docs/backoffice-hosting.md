@@ -78,6 +78,8 @@ git push origin umbraco/crombolo   # before main: CI builds the pinned commit fr
   - **What is deleted:** telemetry, profiling, the news feed and the Settings
     welcome.
   - **A column for side panels:** beside main, in the shell.
+  - **The code editors fill their screen:** shared components, stylesheets and scripts, with Insert and
+    Query builder in a bar below the file's name.
   - **Sections open once the entry points have started:** the shell shows its
     main area, where sections and editors live, only once every
     `backofficeEntryPoint` has finished its `onInit`. So on a slow fresh load an

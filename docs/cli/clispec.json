@@ -8718,6 +8718,10 @@
               {
                 "name": "at",
                 "type": "string"
+              },
+              {
+                "name": "state",
+                "type": "string"
               }
             ]
           }
@@ -8735,6 +8739,24 @@
           "description": "a hosted site's environment"
         },
         {
+          "name": "--kind",
+          "type": "string",
+          "enum": ["approval", "entry", "comment"],
+          "description": "only approvals, form entries or comments"
+        },
+        {
+          "name": "--show",
+          "type": "string",
+          "default": "you",
+          "enum": ["you", "everything", "done"],
+          "description": "what waits for you, everything you may read, or what is done"
+        },
+        {
+          "name": "--form",
+          "type": "string",
+          "description": "only the entries of this form, by its alias or key"
+        },
+        {
           "name": "--skip",
           "type": "integer",
           "default": 0,
@@ -8747,7 +8769,7 @@
           "description": "items to list"
         }
       ],
-      "errors": ["usage", "internal", "auth", "refused", "unavailable"]
+      "errors": ["usage", "internal", "auth", "not_found", "refused", "unavailable"]
     },
     {
       "name": "inbox email",
