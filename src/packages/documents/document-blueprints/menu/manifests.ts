@@ -43,6 +43,7 @@ const sectionSidebarApp: ManifestSectionSidebarAppMenuWithEntityActionsKind = {
 		label: '#treeHeaders_contentBlueprints',
 		menu: UMB_DOCUMENT_BLUEPRINT_MENU_ALIAS,
 		entityType: UMB_DOCUMENT_BLUEPRINT_ROOT_ENTITY_TYPE,
+		collapsible: 'collapsed',
 	},
 	conditions: [
 		{

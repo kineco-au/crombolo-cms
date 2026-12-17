@@ -39,6 +39,7 @@ const sectionSidebarApp: ManifestSectionSidebarAppMenuWithEntityActionsKind = {
 		label: '#general_elements',
 		menu: UMB_ELEMENT_MENU_ALIAS,
 		entityType: UMB_ELEMENT_ROOT_ENTITY_TYPE,
+		collapsible: 'expanded',
 	},
 	conditions: [
 		{

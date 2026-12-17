@@ -1,16 +1,25 @@
 import { UmbSectionSidebarMenuElement } from '../section-sidebar-menu/section-sidebar-menu.element.js';
 import type { ManifestSectionSidebarAppMenuWithEntityActionsKind } from '../section-sidebar-menu/types.js';
-import { css, html, customElement, type PropertyValues } from '@umbraco-cms/backoffice/external/lit';
+import { css, html, customElement, property, type PropertyValues } from '@umbraco-cms/backoffice/external/lit';
 import { UmbEntityContext, UmbParentEntityContext } from '@umbraco-cms/backoffice/entity';
 
 @customElement('umb-section-sidebar-menu-with-entity-actions')
 export class UmbSectionSidebarMenuWithEntityActionsElement extends UmbSectionSidebarMenuElement<ManifestSectionSidebarAppMenuWithEntityActionsKind> {
+	// Crombolo: folded away by its heading, where the manifest is `collapsible`.
+	@property({ type: Boolean, reflect: true })
+	collapsed = false;
+
 	#entityContext = new UmbEntityContext(this);
 	#parentContext = new UmbParentEntityContext(this);
 
 	constructor() {
 		super();
 		this.#entityContext.setUnique(null);
+	}
+
+	protected override willUpdate(_changedProperties: PropertyValues<this>): void {
+		super.willUpdate(_changedProperties);
+		if (_changedProperties.has('manifest')) this.collapsed = this.manifest?.meta.collapsible === 'collapsed';
 	}
 
 	protected override updated(_changedProperties: PropertyValues<this>): void {
@@ -25,10 +34,20 @@ export class UmbSectionSidebarMenuWithEntityActionsElement extends UmbSectionSid
 		const label = this.localize.string(this.manifest?.meta?.label ?? '');
 		return html`
 			<div id="header" data-mark="section-sidebar-app:${this.manifest?.alias}">
-				<h3>${label}</h3>
+				<h3>${this.manifest?.meta.collapsible ? this.#renderToggle(label) : label}</h3>
 				<umb-entity-actions-bundle slot="actions" .label=${label}></umb-entity-actions-bundle>
 			</div>
 		`;
+	}
+
+	#renderToggle(label: string) {
+		return html`<button
+			id="toggle"
+			type="button"
+			aria-expanded=${this.collapsed ? 'false' : 'true'}
+			@click=${() => (this.collapsed = !this.collapsed)}>
+			<uui-symbol-expand aria-hidden="true" .open=${!this.collapsed}></uui-symbol-expand>${label}
+		</button>`;
 	}
 
 	static override styles = [
@@ -41,6 +60,27 @@ export class UmbSectionSidebarMenuWithEntityActionsElement extends UmbSectionSid
 			}
 			#header > :first-child {
 				flex-grow: 1;
+			}
+			:host([collapsed]) umb-extension-slot {
+				display: none;
+			}
+			#toggle {
+				display: flex;
+				align-items: center;
+				gap: var(--uui-size-2);
+				flex-grow: 1;
+				height: 100%;
+				margin-left: calc(-1 * var(--uui-size-5));
+				padding: 0;
+				border: 0;
+				background: none;
+				color: inherit;
+				font: inherit;
+				text-align: left;
+				cursor: pointer;
+			}
+			#toggle:focus-visible {
+				outline: 2px solid var(--uui-color-focus);
 			}
 		`,
 	];

@@ -24,6 +24,8 @@ export interface ManifestSectionSidebarAppMenuWithEntityActionsKind extends Mani
 
 export interface MetaSectionSidebarAppMenuWithEntityActionsKind extends MetaSectionSidebarAppMenuKind {
 	entityType: string;
+	/** Crombolo: its heading folds it away; `collapsed` starts it so. */
+	collapsible?: 'expanded' | 'collapsed';
 }
 
 export interface UmbSectionMenuItemExpansionEntryModel extends UmbMenuItemExpansionEntryModel {
