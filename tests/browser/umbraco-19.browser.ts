@@ -98,29 +98,48 @@ test('blueprints are in the Library, and their old address goes there', async ({
   ).toBeVisible()
 })
 
-test('the Library’s two sections fold, its blueprints folded at first', async ({ page }) => {
-  await signIn(page)
-  await page.goto('/crombolo/section/content/library')
-  const section = (alias: string) =>
-    page.locator('umb-section-sidebar-menu-with-entity-actions').filter({
-      has: page.locator(`[data-mark="section-sidebar-app:${alias}"]`),
-    })
-  const items = section('Umb.SidebarMenu.Element')
-  const blueprints = section('Umb.SidebarMenu.DocumentBlueprint')
-  const toggle = (of: typeof items) => of.locator('#toggle')
-  await expect(toggle(items)).toHaveAttribute('aria-expanded', 'true', { timeout: 30_000 })
-  await expect(toggle(blueprints)).toHaveAttribute('aria-expanded', 'false')
-  await expect(blueprints.locator('umb-extension-slot').first()).toBeHidden()
-  // The open list takes the height there is, the folded one at the foot.
-  const foot = async (of: typeof items) => {
-    const box = await of.boundingBox()
-    return box && Math.round(box.y + box.height)
-  }
-  expect(await foot(blueprints)).toBe(
-    await foot(page.locator('umb-section-sidebar') as typeof items),
-  )
-  await toggle(blueprints).click()
-  await expect(toggle(blueprints)).toHaveAttribute('aria-expanded', 'true')
-  await toggle(items).click()
-  await expect(items.locator('umb-extension-slot').first()).toBeHidden()
-})
+for (const { place, open, folded } of [
+  {
+    place: 'library',
+    open: 'Umb.SidebarMenu.Element',
+    folded: 'Umb.SidebarMenu.DocumentBlueprint',
+  },
+  {
+    place: 'translation',
+    open: 'Umb.SidebarMenu.Translation',
+    folded: 'Umb.SidebarMenu.Translation.Languages',
+  },
+])
+  test(`the side of ${place} is two panels, the second folded at first`, async ({ page }) => {
+    await signIn(page)
+    await page.goto(`/crombolo/section/content/${place}`)
+    const section = (alias: string) =>
+      page.locator('umb-section-sidebar-menu-with-entity-actions').filter({
+        has: page.locator(`[data-mark="section-sidebar-app:${alias}"]`),
+      })
+    const first = section(open)
+    const second = section(folded)
+    const toggle = (of: typeof first) => of.locator('#toggle')
+    await expect(toggle(first)).toHaveAttribute('aria-expanded', 'true', { timeout: 30_000 })
+    await expect(toggle(second)).toHaveAttribute('aria-expanded', 'false')
+    await expect(second.locator('umb-extension-slot').first()).toBeHidden()
+    // The open list takes the height there is, the folded one at the foot.
+    const foot = async (of: typeof first) => {
+      const box = await of.boundingBox()
+      return box && Math.round(box.y + box.height)
+    }
+    expect(await foot(second)).toBe(await foot(page.locator('umb-section-sidebar')))
+    // A heading's words keep their place in its panel, open or folded.
+    const words = async (of: typeof first) => {
+      const [panel, box] = [await of.boundingBox(), await toggle(of).boundingBox()]
+      return panel && box && [box.x - panel.x, box.y - panel.y, box.height].map(Math.round)
+    }
+    const before = await words(second)
+    await toggle(second).click()
+    await expect(toggle(second)).toHaveAttribute('aria-expanded', 'true')
+    expect(await words(second)).toEqual(before)
+    const opened = await words(first)
+    await toggle(first).click()
+    await expect(first.locator('umb-extension-slot').first()).toBeHidden()
+    expect(await words(first)).toEqual(opened)
+  })

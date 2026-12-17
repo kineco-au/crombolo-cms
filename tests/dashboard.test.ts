@@ -214,11 +214,11 @@ describe(`changes dashboard (${dialectUnderTest})`, () => {
       'condition:Crombolo.Condition.ApprovalsActive',
       'condition:Crombolo.Condition.Side',
       'section:Crombolo.Section.Workflow',
-      'sectionSidebarApp:Crombolo.SectionSidebarApp.ApprovalsTree',
-      'sectionView:Crombolo.SectionView.Workflow.Requests',
-      // Form entries are reviewed in Approvals (story 542); workflows are set up in Components.
-      'sectionView:Crombolo.SectionView.Workflow.Entries',
-      'sectionView:Crombolo.SectionView.Workflow.Received',
+      // One list since story 632, at each address its views had.
+      'sectionView:Crombolo.SectionView.Inbox',
+      'sectionView:Crombolo.SectionView.Inbox.Approvals',
+      'sectionView:Crombolo.SectionView.Inbox.Entries',
+      'sectionView:Crombolo.SectionView.Inbox.Received',
       'section:Crombolo.Section.Insights',
       'sectionSidebarApp:Crombolo.SectionSidebarApp.Insights',
       'sectionView:Crombolo.SectionView.Insights.Searches',
@@ -549,9 +549,10 @@ describe('the plugin views', () => {
       )
       .sort((a, b) => (b.weight ?? 0) - (a.weight ?? 0))
     expect(views.map((v) => v.alias)).toEqual([
-      'Crombolo.SectionView.Workflow.Requests',
-      'Crombolo.SectionView.Workflow.Entries',
-      'Crombolo.SectionView.Workflow.Received',
+      'Crombolo.SectionView.Inbox',
+      'Crombolo.SectionView.Inbox.Approvals',
+      'Crombolo.SectionView.Inbox.Entries',
+      'Crombolo.SectionView.Inbox.Received',
     ])
     // Workflows are designed under Components, so the Forms section's view of them is gone.
     expect(
