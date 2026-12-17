@@ -25,7 +25,8 @@ shows how a page is read.
 
 **What Plausible answers.** Its Stats API filters by page path. It is part of Plausible's
 [Business plan](https://plausible.io/docs/subscription-plans), with 600 requests in each clock hour
-shared by everything the customer's team runs (read 2026-12-16). Google and Matomo are in `625`.
+shared by everything the customer's team runs (read 2026-12-16). Google is in `625`
+and Matomo in `631`.
 
 **A line already drawn.** `docs/seo.md` leaves out a script manager on purpose: a template slot
 does the job without letting editors inject script. This keeps to that. A person chooses a tool
@@ -38,7 +39,8 @@ storage that grows with traffic, and pages served by a CDN that never reach the 
 
 Taken 2026-12-15, each asked on its own:
 
-1. **Plausible, Google Analytics and Matomo.** Plausible here, the other two in `625` (decision 9).
+1. **Plausible, Google Analytics and Matomo.** Plausible here, Google in `625` and Matomo in `631`
+   (decision 9).
 2. **A package for each,** as Shopify is, named in `crombolo.config.ts`. So a developer adds a
    tool once; after that its ID and key are given, changed and cleared in Settings.
 3. **The script waits for the site's own banner,** which calls a function Crombolo provides.
@@ -54,8 +56,9 @@ Taken 2026-12-16, with the [design board](https://claude.ai/artifact/Fx2sJw7fTZu
    story `603`'s Site searches are its list on the left, as Inbox has.
 8. **Its own permission,** given to each user group as the other sections are. A group with Content
    when the site is upgraded is given it. The Analytics tab on a page does not need it (decision 6).
-9. **Three stories.** This one is Plausible from end to end. `625` adds Google Analytics and Matomo,
-   and `626` a front end built apart. 1.0 waits for all three.
+9. **A story for each tool.** This one is Plausible from end to end. `625` adds Google Analytics,
+   `631` Matomo, and `626` a front end built apart. 1.0 waits for `625` and `626`; Matomo was split
+   from `625` on 2026-12-17 and can follow.
 10. **One setup, with exceptions.** The setup covers every website this Crombolo serves, and any of
     them, a top-level page with a domain of its own, can be given its own instead. With one website
     only the one setup shows.
@@ -114,8 +117,8 @@ figures and the tab; Insights and top pages; the commands; docs.
 **To check first:** a real Plausible Business account, or its trial, for what one page's tab costs in
 requests.
 
-**The provider has to fit Google and Matomo too,** which 1.0 promises alongside it. Before it
-settles, write down what each gives for every answer it asks for (`625`).
+**The provider has to fit Google and Matomo too,** though only Google is
+in 1.0. Before it settles, write down what each gives for every answer it asks for (`625`, `631`).
 
 **Risks.**
 - **A new package** has to be published for the first time, which a release does not do alone.
