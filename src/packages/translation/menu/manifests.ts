@@ -18,6 +18,7 @@ export const manifests: Array<UmbExtensionManifest> = [
 			label: '#general_dictionary', // We are using dictionary here on purpose until dictionary has its own menu item.
 			menu: UMB_TRANSLATION_MENU_ALIAS,
 			entityType: 'dictionary-root', // hard-coded on purpose to avoid circular dependency. We need another way to add actions to a menu kind.
+			collapsible: 'expanded',
 		},
 		conditions: [
 			{
@@ -34,13 +35,15 @@ export const manifests: Array<UmbExtensionManifest> = [
 	},
 	{
 		type: 'sectionSidebarApp',
-		kind: 'menu',
+		kind: 'menuWithEntityActions',
 		alias: 'Umb.SidebarMenu.Translation.Languages',
 		name: 'Translation Languages Sidebar Menu',
 		weight: 50,
 		meta: {
 			label: '#treeHeaders_languages',
 			menu: UMB_TRANSLATION_LANGUAGES_MENU_ALIAS,
+			entityType: 'language-root',
+			collapsible: 'collapsed',
 		},
 		conditions: [
 			{

@@ -81,6 +81,9 @@ export class UmbSectionSidebarMenuWithEntityActionsElement extends UmbSectionSid
 			:host([panel]) #header {
 				flex: none;
 			}
+			:host([panel]) h3 {
+				height: var(--umb-footer-layout-height);
+			}
 			:host([panel]) umb-extension-slot {
 				display: block;
 				flex: 1;
@@ -91,9 +94,6 @@ export class UmbSectionSidebarMenuWithEntityActionsElement extends UmbSectionSid
 			:host([collapsed]) {
 				flex: none;
 				min-height: 0;
-			}
-			:host([collapsed]) h3 {
-				height: var(--umb-footer-layout-height);
 			}
 			:host([collapsed]) umb-extension-slot {
 				display: none;
