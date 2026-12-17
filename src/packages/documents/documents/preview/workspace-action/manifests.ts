@@ -7,7 +7,8 @@ const workspaceAction: UmbExtensionManifest = {
 	kind: 'default',
 	alias: 'Umb.WorkspaceAction.Document.SaveAndPreview',
 	name: 'Save And Preview Document Workspace Action',
-	weight: 90,
+	// Crombolo: after Save, which comes first.
+	weight: 78,
 	api: () => import('./save-and-preview.action.js'),
 	element: () => import('./save-and-preview-workspace-action.element.js'),
 	meta: {
