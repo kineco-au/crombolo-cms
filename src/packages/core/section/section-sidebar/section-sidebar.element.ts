@@ -1,13 +1,18 @@
 import { UmbSectionSidebarContext } from './section-sidebar.context.js';
 import { UMB_MARK_ATTRIBUTE_NAME } from '@umbraco-cms/backoffice/const';
-import { css, html, customElement, type PropertyValueMap } from '@umbraco-cms/backoffice/external/lit';
+import { css, html, customElement, property, type PropertyValueMap } from '@umbraco-cms/backoffice/external/lit';
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element';
 
 @customElement('umb-section-sidebar')
 export class UmbSectionSidebarElement extends UmbLitElement {
+	// Crombolo: lists that fold share its height, each scrolling by itself.
+	@property({ type: Boolean, reflect: true })
+	panels = false;
+
 	constructor() {
 		super();
 		new UmbSectionSidebarContext(this);
+		this.addEventListener('crombolo:sidebar-panels', () => (this.panels = true));
 	}
 
 	protected override firstUpdated(_changedProperties: PropertyValueMap<any> | Map<PropertyKey, unknown>): void {
@@ -40,6 +45,10 @@ export class UmbSectionSidebarElement extends UmbLitElement {
 
 			#scroll-container {
 				height: 100%;
+			}
+			:host([panels]) #scroll-container {
+				display: flex;
+				flex-direction: column;
 			}
 		`,
 	];

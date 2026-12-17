@@ -5,7 +5,11 @@ import { UmbEntityContext, UmbParentEntityContext } from '@umbraco-cms/backoffic
 
 @customElement('umb-section-sidebar-menu-with-entity-actions')
 export class UmbSectionSidebarMenuWithEntityActionsElement extends UmbSectionSidebarMenuElement<ManifestSectionSidebarAppMenuWithEntityActionsKind> {
-	// Crombolo: folded away by its heading, where the manifest is `collapsible`.
+	// Crombolo: where the manifest is `collapsible`, a panel of the sidebar. Open, it takes the height there is;
+	// folded by its heading, only the heading's.
+	@property({ type: Boolean, reflect: true })
+	panel = false;
+
 	@property({ type: Boolean, reflect: true })
 	collapsed = false;
 
@@ -19,11 +23,15 @@ export class UmbSectionSidebarMenuWithEntityActionsElement extends UmbSectionSid
 
 	protected override willUpdate(_changedProperties: PropertyValues<this>): void {
 		super.willUpdate(_changedProperties);
-		if (_changedProperties.has('manifest')) this.collapsed = this.manifest?.meta.collapsible === 'collapsed';
+		if (_changedProperties.has('manifest')) {
+			this.panel = this.manifest?.meta.collapsible !== undefined;
+			this.collapsed = this.manifest?.meta.collapsible === 'collapsed';
+		}
 	}
 
 	protected override updated(_changedProperties: PropertyValues<this>): void {
 		if (_changedProperties.has('manifest')) {
+			if (this.panel) this.dispatchEvent(new Event('crombolo:sidebar-panels', { bubbles: true, composed: true }));
 			const entityType = this.manifest?.meta.entityType;
 			this.#entityContext.setEntityType(entityType);
 			this.#parentContext.setParent(entityType ? { unique: null, entityType } : undefined);
@@ -60,6 +68,32 @@ export class UmbSectionSidebarMenuWithEntityActionsElement extends UmbSectionSid
 			}
 			#header > :first-child {
 				flex-grow: 1;
+			}
+			:host([panel]) {
+				display: flex;
+				flex-direction: column;
+				flex: 1 1 0;
+				min-height: 160px;
+			}
+			:host([panel]:not(:first-child)) {
+				border-top: 1px solid var(--uui-color-border);
+			}
+			:host([panel]) #header {
+				flex: none;
+			}
+			:host([panel]) umb-extension-slot {
+				display: block;
+				flex: 1;
+				min-height: 0;
+				overflow-y: auto;
+				scrollbar-width: thin;
+			}
+			:host([collapsed]) {
+				flex: none;
+				min-height: 0;
+			}
+			:host([collapsed]) h3 {
+				height: var(--umb-footer-layout-height);
 			}
 			:host([collapsed]) umb-extension-slot {
 				display: none;
