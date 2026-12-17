@@ -52,6 +52,8 @@ export interface ConnectOptions {
   poolSize?: number
   /** SQLite file path, or ':memory:'. Ignored for Postgres. */
   file?: string
+  /** A saved SQLite database (`serialize()`) an in-memory one starts as a copy of. */
+  image?: Uint8Array
   /** Postgres connection string. Ignored for SQLite. */
   url?: string
   /** How long a write waits for a content lock; defaults to `CROMBOLO_LOCK_TIMEOUT_SECONDS`, else 15s. */
@@ -443,7 +445,11 @@ export async function connect(options: ConnectOptions = {}): Promise<Db> {
     sqlite.exec(`PRAGMA busy_timeout = ${resolveLockTimeoutMs(options)}`)
     return new SqliteDb(sqlite, undefined, false, undefined, resolveLockTimeoutMs(options))
   }
-  const sqlite = new BunSqlite(options.file ?? ':memory:', { create: true })
+  const inMemory = (options.file ?? ':memory:') === ':memory:'
+  const sqlite =
+    options.image && inMemory
+      ? BunSqlite.deserialize(options.image)
+      : new BunSqlite(options.file ?? ':memory:', { create: true })
   sqlite.exec('PRAGMA journal_mode = WAL')
   sqlite.exec('PRAGMA foreign_keys = ON')
   // A write waits for the lock as long as a content lock is waited for on Postgres (15s by

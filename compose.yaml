@@ -25,6 +25,15 @@ x-cms: &cms
     db:
       condition: service_healthy
 
+# The unit, integration and load tests' mounts: what a run writes goes to volumes of its
+# own, which `--rm` removes. On macOS the bind mount is some 20 times slower for small
+# files. Nothing a test writes under `output/` reaches the host.
+x-test-volumes: &test-volumes
+  - .:/app
+  - cms_node_modules:/app/node_modules
+  - /app/output
+  - /app/.crombolo
+
 # What `bun run test` sets on the host, so the two paths test the same thing. The
 # dialect is not here: each test service picks its own.
 x-test-environment: &test-environment
@@ -135,6 +144,7 @@ services:
     <<: *cms-image
     profiles: ['test']
     working_dir: /app
+    volumes: *test-volumes
     command: ['bun', 'run', 'scripts/test-parallel.ts']
     environment:
       <<: *test-environment
@@ -144,6 +154,7 @@ services:
     <<: *cms
     profiles: ['test']
     working_dir: /app
+    volumes: *test-volumes
     # Postgres runs the same tests roughly four times slower than SQLite's private
     # in-memory databases, and each one boots a server: migrations, then a seed.
     # Several sit at one to two seconds, so bun's 5s default leaves too little

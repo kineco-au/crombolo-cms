@@ -6,6 +6,9 @@
  * (`test-timings-postgres-<n>`). A run without them, whose jobs ran one file at a time,
  * is read from its logs instead: a file's time is from its `##[group]` line to the next.
  * A file this run did not time keeps its weight; a file no longer there is dropped.
+ *
+ * `bun run ci:weights <timings.json>` reads what a whole local Postgres run timed instead
+ * (`CROMBOLO_TEST_TIMINGS`, docs/testing.md).
  */
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -55,10 +58,24 @@ const gh = (args: string[]) => {
   return run.stdout.toString()
 }
 
+function writeWeights(seconds: Record<string, number>, from: string): void {
+  const before = JSON.parse(readFileSync(WEIGHTS, 'utf8')) as Record<string, number>
+  const files = testFiles('unit')
+  writeFileSync(WEIGHTS, `${JSON.stringify(mergeWeights(before, seconds, files), null, 2)}\n`)
+  const timed = files.filter((f) => seconds[f] !== undefined).length
+  console.log(`tests/shard-weights.json: ${timed} of ${files.length} files timed by ${from}`)
+}
+
 async function main(runId: string | undefined): Promise<number> {
   if (!runId) {
-    console.error('Usage: bun run ci:weights <run-id>, a CI run with --postgres-tests.')
+    console.error(
+      'Usage: bun run ci:weights <run-id>, a CI run with --postgres-tests, or <timings.json>.',
+    )
     return 2
+  }
+  if (runId.endsWith('.json')) {
+    writeWeights(JSON.parse(readFileSync(runId, 'utf8')) as Record<string, number>, runId)
+    return 0
   }
   const seconds: Record<string, number> = {}
   const dir = mkdtempSync(join(tmpdir(), 'test-weights-'))
@@ -92,12 +109,7 @@ async function main(runId: string | undefined): Promise<number> {
     console.error(`Run ${runId} timed no test file: was it run with --postgres-tests?`)
     return 1
   }
-  const before = JSON.parse(readFileSync(WEIGHTS, 'utf8')) as Record<string, number>
-  const files = testFiles('unit')
-  const after = mergeWeights(before, seconds, files)
-  writeFileSync(WEIGHTS, `${JSON.stringify(after, null, 2)}\n`)
-  const timed = files.filter((f) => seconds[f] !== undefined).length
-  console.log(`tests/shard-weights.json: ${timed} of ${files.length} files timed by run ${runId}`)
+  writeWeights(seconds, `run ${runId}`)
   return 0
 }
 

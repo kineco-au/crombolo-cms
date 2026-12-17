@@ -7,10 +7,13 @@
 
 import { hashPassword, passwordConfigJson } from '@crombolo/auth'
 import {
+  blockMinimumMessage,
+  blockMinimums,
   connect,
   cromboloPlan,
   type Db,
   DEFAULT_MATCH_LIMIT,
+  dataTypeSettingsMigration,
   deriveTemplateKeys,
   ensureBuiltInDataTypes,
   ensureSystemContentTypes,
@@ -146,8 +149,9 @@ export function useSiteSearchProviders(db: Db, config: Pick<CromboloConfig, 'sea
 export async function bootstrapDatabase(
   config: CromboloConfig,
   chains: readonly TablesChain[] = [],
+  open: () => Promise<Db> = () => connect({ dialect: config.dialect, file: config.sqliteFile }),
 ): Promise<Bootstrap> {
-  const db = await connect({ dialect: config.dialect, file: config.sqliteFile })
+  const db = await open()
   let ahead = false
   try {
     // Refuses a database newer than this code, unless it is newer by expands alone.
@@ -186,7 +190,10 @@ export async function installDatabase(
   config: CromboloConfig,
   chains: readonly TablesChain[] = [],
 ): Promise<string | undefined> {
-  await migrate(db, cromboloPlan, { by: config.nodeId })
+  const { applied } = await migrate(db, cromboloPlan, { by: config.nodeId })
+  if (applied.includes(dataTypeSettingsMigration.name))
+    for (const left of await blockMinimums(db))
+      logger('install').warning('{message}', { message: blockMinimumMessage(left) })
   // Core first, so a bundle step always runs against a core it declared itself compatible with.
   await migrateTables(db, config, chains, { by: config.nodeId })
   // In production a password is never made up: the pipeline supplies one, or

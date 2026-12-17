@@ -638,6 +638,8 @@ export interface ServerOptions {
   restart?: () => Promise<RestartOutcome>
   /** Off, a node hears of file changes only through instructions, as on a network folder. */
   watchSiteFiles?: boolean
+  /** Opens the database in place of connecting to the configured one. */
+  openDatabase?: () => Promise<Db>
 }
 
 export async function createServer(
@@ -675,6 +677,7 @@ export async function createServer(
     )
   const pageStylesheet = () => tailwind?.current()?.address
   const core = await createCore(config, {
+    openDatabase: serverOptions.openDatabase,
     // Declared further down; read only as a request is answered.
     settingsScope: () => settingsScope,
     onSiteFiles: (change) => siteFilesChanged?.(change),

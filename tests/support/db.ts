@@ -1,5 +1,7 @@
 /** Test harness for running the same suite against both dialects. */
-import { mkdirSync } from 'node:fs'
+import { Database } from 'bun:sqlite'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
   CHANGE_RUN_COLUMNS,
@@ -94,6 +96,35 @@ export async function freshDb(): Promise<Db> {
   return db
 }
 
+let migratedImage: Promise<Uint8Array> | undefined
+
+/** A migrated, otherwise empty SQLite database, made once for each test process. */
+function migratedSqliteImage(): Promise<Uint8Array> {
+  migratedImage ??= (async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'crombolo-migrated-'))
+    const file = join(dir, 'site.sqlite')
+    try {
+      const db = await connect({ dialect: 'sqlite', file })
+      await migrate(db, cromboloPlan)
+      await db.close()
+      const sqlite = new Database(file)
+      // An image in WAL mode cannot be opened in memory.
+      sqlite.exec('PRAGMA journal_mode = DELETE')
+      const image = sqlite.serialize()
+      sqlite.close()
+      return image
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })()
+  return migratedImage
+}
+
+/** An in-memory SQLite database already migrated: a copy of one made once (docs/testing.md). */
+export async function migratedSqlite(): Promise<Db> {
+  return connect({ dialect: 'sqlite', file: ':memory:', image: await migratedSqliteImage() })
+}
+
 /**
  * A connected database with every framework migration applied and nothing in
  * it: what a test that only needs a clean, current schema asks for.
@@ -105,11 +136,7 @@ export async function freshDb(): Promise<Db> {
  * themselves.
  */
 export async function migratedDb(): Promise<Db> {
-  if (dialectUnderTest === 'sqlite') {
-    const db = await connect({ dialect: 'sqlite', file: ':memory:' })
-    await migrate(db, cromboloPlan)
-    return db
-  }
+  if (dialectUnderTest === 'sqlite') return migratedSqlite()
   await resetPostgresSchema()
   const db = await connect({ dialect: 'postgres' })
   // Nothing to do when the reset kept the schema; the full plan when it rebuilt.

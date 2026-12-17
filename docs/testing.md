@@ -31,8 +31,18 @@ by `scripts/test-shard.ts` (the weights CI uses), one `bun test` process each,
 side by side. `tests/support/isolate.ts` gives each process its own directories
 and Postgres database, so they share nothing. Half the processors, at most six;
 `CROMBOLO_TEST_SHARDS=n` sets it, and `1` runs one process. Each shard's output
-prints as it finishes, then the totals. On 14 cores the SQLite suite takes about
-two minutes and Postgres under four, against 7.5 and 13 in one process.
+prints as it finishes, then the totals.
+
+**What a test run writes stays in its container.** `cms-test-sqlite` and `cms-test`
+mount a volume of their own over `output/` and `.crombolo/`, which `--rm` removes: on
+macOS small files took some 20 times longer on the bind mount, and a test that makes
+sites two to three times longer. To keep something a run wrote, mount a folder for it.
+The browser container still writes to the checkout, where its report is read.
+
+**A SQLite test server starts from a copy.** Each process migrates one database and
+keeps its image (`migratedSqlite` in `tests/support/db.ts`), and every in-memory server
+or `migratedDb()` starts as a copy of it, as a Postgres run empties a schema already
+migrated. A test about migrating itself asks for `freshDb()`.
 
 **CI shards across jobs, then each job across its processes.** SQLite always, and
 Postgres on every push to `main` (story 085; a pull request runs SQLite alone), each run as four jobs;
@@ -41,7 +51,14 @@ again across two processes, so no job runs much past ten minutes (one SQLite job
 grown past half an hour). The shares come from `tests/shard-weights.json`, each
 file's seconds on Postgres in CI: each Postgres job uploads what it timed
 (`test-timings-postgres-<n>`), and `bun run ci:weights <run-id>` rewrites the
-weights from a run, so the shards stay even as files are added.
+weights from a run, so the shards stay even as files are added. A whole local Postgres
+run can give them too:
+
+```sh
+docker compose run --rm -v /tmp/timings:/timings \
+  -e CROMBOLO_TEST_TIMINGS=/timings/postgres.json cms-test
+bun run ci:weights /tmp/timings/postgres.json
+```
 
 **The compose `db` allows 400 connections** (story 231). Six shards side by side,
 each with its test sites' pools, their LISTEN connections and the jobs', reached

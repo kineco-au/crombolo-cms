@@ -15,7 +15,7 @@ import {
   type ServerHandle,
   type ServerOptions,
 } from '@crombolo/server'
-import { resetPostgresSchema } from './db.ts'
+import { migratedSqlite, resetPostgresSchema } from './db.ts'
 
 /**
  * The views cache, per test process *and* per site.
@@ -108,14 +108,16 @@ function siteComponents(config: Partial<CromboloConfig> = {}): Partial<CromboloC
 /** A server nobody has signed in to: for what a visitor, or a site with no administrator, sees. */
 export async function bootServer(options: HarnessOptions = {}): Promise<ServerHandle> {
   if (!options.keepDatabase) await resetPostgresSchema()
-  const server = await createServer(
-    loadConfig({
-      componentsCacheDir: VIEWS_CACHE,
-      ...siteComponents(options.config),
-      ...options.config,
-    }),
-    options.server,
-  )
+  const config = loadConfig({
+    componentsCacheDir: VIEWS_CACHE,
+    ...siteComponents(options.config),
+    ...options.config,
+  })
+  const inMemory = config.dialect === 'sqlite' && config.sqliteFile === ':memory:'
+  const server = await createServer(config, {
+    ...(inMemory ? { openDatabase: migratedSqlite } : {}),
+    ...options.server,
+  })
   // Closing a test's database closes its server first, so its jobs stop with it.
   // Left running, they held locks the next file's schema reset deadlocked on (Postgres).
   const closeDb = server.db.close.bind(server.db)

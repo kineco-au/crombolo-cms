@@ -26,6 +26,7 @@ import {
   beforeEditBegins,
   ContentTypeRepository,
   DataTypeRepository,
+  type Db,
   ExtensionSettingRepository,
   type JobWake,
   notifyJobs,
@@ -166,6 +167,8 @@ import { CONTENT_LOCKED, editedAtDetail, lockedRefusal } from './workspaces.ts'
 
 /** What only the serving half of a node supplies; a worker leaves each out. */
 export interface CoreHooks {
+  /** Opens the database in place of connecting to the configured one. */
+  openDatabase?: () => Promise<Db>
   /** Story 544: where a settings request works, for an extension's redirects. */
   settingsScope?: () => SettingsScope
   /** A site's stylesheets and scripts, or its `public/` folder, changed elsewhere (story 285). */
@@ -317,7 +320,9 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
   let booted: Awaited<ReturnType<typeof bootstrapDatabase>>
   for (;;) {
     try {
-      booted = owns ? await bootstrapDatabase(config, chains) : await attachDatabase(config, opened)
+      booted = owns
+        ? await bootstrapDatabase(config, chains, hooks.openDatabase)
+        : await attachDatabase(config, opened)
       break
     } catch (error) {
       // An extension whose role this database user may not create is left off,
