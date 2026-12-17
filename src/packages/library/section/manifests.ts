@@ -1,7 +1,13 @@
 import { UMB_LIBRARY_SECTION_ALIAS, UMB_LIBRARY_SECTION_PATHNAME } from './constants.js';
-import { UMB_SECTION_USER_PERMISSION_CONDITION_ALIAS } from '@umbraco-cms/backoffice/section';
+import { UMB_LIBRARY_SECTION_ACCESS_CONDITION_ALIAS } from './library-section-access.condition.constants.js';
 
 export const manifests: Array<UmbExtensionManifest> = [
+	{
+		type: 'condition',
+		alias: UMB_LIBRARY_SECTION_ACCESS_CONDITION_ALIAS,
+		name: 'Library Section Access Condition',
+		api: () => import('./library-section-access.condition.js'),
+	},
 	{
 		type: 'section',
 		alias: UMB_LIBRARY_SECTION_ALIAS,
@@ -13,8 +19,7 @@ export const manifests: Array<UmbExtensionManifest> = [
 		},
 		conditions: [
 			{
-				alias: UMB_SECTION_USER_PERMISSION_CONDITION_ALIAS,
-				match: UMB_LIBRARY_SECTION_ALIAS,
+				alias: UMB_LIBRARY_SECTION_ACCESS_CONDITION_ALIAS,
 			},
 		],
 	},

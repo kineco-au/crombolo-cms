@@ -2,7 +2,10 @@ import { UMB_ELEMENT_TREE_ALIAS } from '../tree/constants.js';
 import { UMB_ELEMENT_ROOT_ENTITY_TYPE } from '../entity.js';
 import { UMB_ELEMENT_MENU_ALIAS, UMB_ELEMENT_MENU_ITEM_ALIAS } from './constants.js';
 import { UMB_LIBRARY_SECTION_ALIAS } from '@umbraco-cms/backoffice/library';
-import { UMB_SECTION_ALIAS_CONDITION_ALIAS } from '@umbraco-cms/backoffice/section';
+import {
+	UMB_SECTION_ALIAS_CONDITION_ALIAS,
+	UMB_SECTION_USER_PERMISSION_CONDITION_ALIAS,
+} from '@umbraco-cms/backoffice/section';
 import type { ManifestMenu, ManifestSectionSidebarAppMenuWithEntityActionsKind } from '@umbraco-cms/backoffice/menu';
 import type { ManifestMenuItemTreeKind } from '@umbraco-cms/backoffice/tree';
 
@@ -40,6 +43,11 @@ const sectionSidebarApp: ManifestSectionSidebarAppMenuWithEntityActionsKind = {
 	conditions: [
 		{
 			alias: UMB_SECTION_ALIAS_CONDITION_ALIAS,
+			match: UMB_LIBRARY_SECTION_ALIAS,
+		},
+		// Crombolo (story 277): the Library opens for its blueprints alone too
+		{
+			alias: UMB_SECTION_USER_PERMISSION_CONDITION_ALIAS,
 			match: UMB_LIBRARY_SECTION_ALIAS,
 		},
 	],
