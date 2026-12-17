@@ -19960,7 +19960,7 @@
           "name": "placed",
           "type": "object",
           "nullable": true,
-          "description": "where it starts and who owns it, when those were changed",
+          "description": "where it starts, its shared fields and who owns it, when those were changed",
           "fields": [
             {
               "name": "key",
@@ -20038,6 +20038,32 @@
               ]
             },
             {
+              "name": "blueprints",
+              "type": "object",
+              "fields": [
+                {
+                  "name": "at",
+                  "type": "string",
+                  "enum": ["root", "none", "node"]
+                },
+                {
+                  "name": "key",
+                  "type": "string",
+                  "nullable": true
+                },
+                {
+                  "name": "path",
+                  "type": "string",
+                  "nullable": true
+                }
+              ]
+            },
+            {
+              "name": "sharedFields",
+              "type": "boolean",
+              "description": "whether it changes what every language of a page shares"
+            },
+            {
               "name": "owners",
               "type": "array",
               "description": "by alias",
@@ -20100,6 +20126,16 @@
           "name": "--library-start-at",
           "type": "string",
           "description": "where in the Library it starts: a folder, root for all of it, or none"
+        },
+        {
+          "name": "--blueprints-start-at",
+          "type": "string",
+          "description": "which blueprints it works on: a folder, root for all of them, or none"
+        },
+        {
+          "name": "--shared-fields",
+          "type": "boolean",
+          "description": "it may change the fields every language of a page shares; --no-shared-fields for the opposite"
         },
         {
           "name": "--owner",
@@ -20317,7 +20353,7 @@
           "name": "placed",
           "type": "object",
           "nullable": true,
-          "description": "where it starts and who owns it, when those were changed",
+          "description": "where it starts, its shared fields and who owns it, when those were changed",
           "fields": [
             {
               "name": "key",
@@ -20393,6 +20429,32 @@
                   "nullable": true
                 }
               ]
+            },
+            {
+              "name": "blueprints",
+              "type": "object",
+              "fields": [
+                {
+                  "name": "at",
+                  "type": "string",
+                  "enum": ["root", "none", "node"]
+                },
+                {
+                  "name": "key",
+                  "type": "string",
+                  "nullable": true
+                },
+                {
+                  "name": "path",
+                  "type": "string",
+                  "nullable": true
+                }
+              ]
+            },
+            {
+              "name": "sharedFields",
+              "type": "boolean",
+              "description": "whether it changes what every language of a page shares"
             },
             {
               "name": "owners",
@@ -20476,6 +20538,16 @@
           "name": "--library-start-at",
           "type": "string",
           "description": "where in the Library it starts: a folder, root for all of it, or none"
+        },
+        {
+          "name": "--blueprints-start-at",
+          "type": "string",
+          "description": "which blueprints it works on: a folder, root for all of them, or none"
+        },
+        {
+          "name": "--shared-fields",
+          "type": "boolean",
+          "description": "it may change the fields every language of a page shares; --no-shared-fields for the opposite"
         },
         {
           "name": "--owner",

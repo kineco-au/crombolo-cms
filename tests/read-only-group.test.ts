@@ -205,7 +205,6 @@ describe(`a read-only group (${dialectUnderTest})`, () => {
       ['PUT', `${V1}/element/folder/${elementFolder}`, { name: 'Renamed' }],
       ['DELETE', `${V1}/element/folder/${elementFolder}`],
       ['DELETE', `${V1}/recycle-bin/element`],
-      ['POST', `${V1}/redirect-management/status?status=Disabled`, {}],
       ['POST', `${APPROVALS}/page/${page}/send`, { action: 'publish' }],
       ['POST', `${APPROVALS}/page/${page}/send`, { action: 'unpublish' }],
     ]

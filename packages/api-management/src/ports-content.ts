@@ -143,7 +143,11 @@ export interface ElementPort {
   ): Promise<{ items: ElementTreeItem[]; totalBefore: number; totalAfter: number } | undefined>
   search(
     query: string,
-    options: { trashed?: boolean; parentKey?: string | null } & SkipTake,
+    options: {
+      trashed?: boolean
+      parentKey?: string | null
+      typeKeys?: readonly string[]
+    } & SkipTake,
   ): Promise<Page<ElementTreeItem>>
   versions(key: string): Promise<DocumentVersionSummary[]>
   /** The element as it stood at a version. */
@@ -187,6 +191,10 @@ export interface FolderPort {
   createFolder(input: FolderInput): Promise<{ key: string }>
   renameFolder(key: string, name: string): Promise<boolean>
   deleteFolder(key: string): Promise<'deleted' | 'not-empty' | 'not-found'>
+  moveFolder(
+    key: string,
+    targetKey: string | null,
+  ): Promise<'moved' | 'not-found' | 'target-not-found' | 'below-itself'>
   siblings(
     target: string,
     before: number,
@@ -379,7 +387,11 @@ export interface DocumentPort extends TreePort {
   ): Promise<{ items: DocumentTreeItem[]; totalBefore: number; totalAfter: number } | undefined>
   search(
     query: string,
-    options: { trashed?: boolean; parentKey?: string | null } & SkipTake,
+    options: {
+      trashed?: boolean
+      parentKey?: string | null
+      typeKeys?: readonly string[]
+    } & SkipTake,
   ): Promise<Page<DocumentTreeItem>>
   recycleBin(parentKey: string | null, paging: SkipTake): Promise<Page<DocumentTreeItem>>
   recycleBinSiblings(
@@ -527,7 +539,11 @@ export interface MediaPort {
   items(keys: readonly string[]): Promise<DocumentTreeItem[]>
   search(
     query: string,
-    options: { trashed?: boolean; parentKey?: string | null } & SkipTake,
+    options: {
+      trashed?: boolean
+      parentKey?: string | null
+      typeKeys?: readonly string[]
+    } & SkipTake,
   ): Promise<Page<DocumentTreeItem>>
   /** A folder's children for the media collection view, with their values. */
   collection(
@@ -537,7 +553,9 @@ export interface MediaPort {
       orderBy: string
       orderDirection: 'Ascending' | 'Descending'
     } & SkipTake,
-  ): Promise<Page<DocumentAggregate & { sortOrder: number; creator: string | null }>>
+  ): Promise<
+    Page<DocumentAggregate & { sortOrder: number; creator: string | null; hasChildren: boolean }>
+  >
   /** The URL of each item's file, if it has one. */
   urls(keys: readonly string[]): Promise<Array<{ key: string; url: string | null }>>
   /** Media types an upload of this extension can become, as Umbraco matches them. */

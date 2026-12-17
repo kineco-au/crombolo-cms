@@ -56,6 +56,7 @@ export function createBlueprintPort(
     const blueprint = await repo.byKey(item.key)
     item.icon = blueprint?.contentTypeIcon ?? 'icon-blueprint'
     item.contentTypeKey = blueprint?.contentTypeKey ?? null
+    item.variants = blueprint?.variants.map(({ culture, name }) => ({ culture, name }))
     // In a workspace, the name it has there (story 392); the node's is Shared's.
     if (workspace !== undefined && blueprint?.variants[0]?.name)
       item.name = blueprint.variants[0].name

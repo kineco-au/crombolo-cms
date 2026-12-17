@@ -55,8 +55,7 @@ describe('boot sequence', () => {
   })
 
   test('the token endpoint rejects definitively when there is no session', async () => {
-    // A 400 with a JSON `error` member stops the client retrying; any other
-    // shape is treated as transient and leaves the editor hanging.
+    // A back office loaded before 0.103 stops retrying on a 400 with a JSON `error` member.
     const response = await get(`${V1}/security/back-office/token`, {
       method: 'POST',
       headers: { 'content-type': 'application/x-www-form-urlencoded' },
@@ -64,7 +63,7 @@ describe('boot sequence', () => {
     })
     expect(response.status).toBe(400)
     const body = await response.json()
-    expect(body.error).toBe('invalid_grant')
+    expect(body.error).toBe('invalid_client')
   })
 
   test('secured boot endpoints 401 while unauthenticated', async () => {
@@ -93,7 +92,7 @@ describe('shell', () => {
     for (const path of [
       BACKOFFICE,
       `${BACKOFFICE}/section/content`,
-      `${BACKOFFICE}/oauth_complete`,
+      `${BACKOFFICE}/auth-callback`,
     ]) {
       const response = await get(path)
       expect(response.status).toBe(200)

@@ -63,6 +63,7 @@ export function generateDeliveryTypes(set: SchemaSet, options: DeliveryTypesOpti
       case undefined:
         return 'unknown'
       case 'Umbraco.MemberPicker':
+      case 'Umbraco.MemberPicker.Multiple':
         return "'(unsupported)'"
       case 'Umbraco.TrueFalse':
         return 'boolean'
@@ -70,6 +71,8 @@ export function generateDeliveryTypes(set: SchemaSet, options: DeliveryTypesOpti
         return 'RichTextValue'
       case 'Umbraco.ContentPicker':
         return 'ContentReference'
+      case 'Umbraco.DocumentPicker.Multiple':
+        return 'ContentReference[]'
       case 'Umbraco.MultiNodeTreePicker': {
         const startNode = config.startNode as { type?: unknown } | undefined
         const filter = typeof config.filter === 'string' ? config.filter : ''

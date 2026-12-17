@@ -27,6 +27,11 @@ const BLOCK_FIELDS: readonly FieldReference[] = [
 
 export const CONFIG_REFERENCES: Readonly<Record<string, readonly FieldReference[]>> = {
   'Umbraco.ContentPicker': [{ path: ['allowedContentTypes'], many: true, kind: 'document' }],
+  'Umbraco.DocumentPicker.Multiple': [
+    { path: ['allowedContentTypes'], many: true, kind: 'document' },
+  ],
+  'Umbraco.MemberPicker': [{ path: ['filter'], many: true, kind: 'member' }],
+  'Umbraco.MemberPicker.Multiple': [{ path: ['filter'], many: true, kind: 'member' }],
   'Umbraco.ElementPicker': [{ path: ['allowedContentTypes'], many: true, kind: 'element' }],
   'Umbraco.MediaPicker3': [{ path: ['filter'], many: true, kind: 'media' }],
   'Umbraco.MediaPicker.Single': [{ path: ['filter'], many: true, kind: 'media' }],

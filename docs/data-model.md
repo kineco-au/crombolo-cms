@@ -323,8 +323,8 @@ Permissions come in three layers:
    per-document ACLs and per-property-type field-level security.
 
 Start nodes are the groups' alone (story 339): single-value columns on
-`user_group` (`start_content_id`, `start_media_id`, `start_element_id`; `-1`
-is the root, null none), unioned over a user's groups, the topmost of any that
+`user_group` (`start_content_id`, `start_media_id`, `start_element_id`,
+`start_blueprint_id`; `-1` is the root, null none), unioned over a user's groups, the topmost of any that
 nest (`unionStartNodes`). Umbraco also gives a user start nodes of their own,
 which replace any group start node they overlap; crombolo dropped them and
 their table, `user_start_node`, in migration 076, naming each user they had
@@ -334,6 +334,10 @@ explicitly replaces the group's defaults — then unioned over groups. A
 document's explicit setting is one row per verb, or one empty verb for
 "nothing here"; a property's is keyed by its content type, with the verb
 written `<property type key>|<verb>`, exactly as Umbraco stores both.
+
+Whether a group changes the fields every language of a page shares is
+`user_group.changes_shared_fields` (migration 134, story `277`): any one of a
+user's groups allows it.
 
 A **member** is a node facet, exactly like a document: `node` + `content` +
 `content_version` + `member`. Member groups are plain `node` rows with the
@@ -772,8 +776,9 @@ stored. What pages hold did not change.
   does not say so has always been a dropdown of one. A `MediaPicker3` that does not say is a picker
   of several, as templates have always had it.
 - **An editor UI of the site's own is kept.** Only the editor's usual one changes with it.
-- **The back office is still 18.2's.** The Management API answers in the format before and converts
-  what it is sent (`dataTypeFor18`). Story `277` takes that out with the upgrade to 19.
+- **The Management API answers in this format** since story `277`, when the back office moved to 19. It
+  still takes one in the format before. `dataTypeFor18` is left for the presets' flags and for reading
+  a block's values as they were stored.
 
 ## Data added by the backoffice stories (Epic C onward)
 

@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { editorUiAlias18 } from '@crombolo/core'
 import { DEFAULT_DATA_TYPES } from '@crombolo/data'
 import { checkModuleGraph } from '../scripts/check-module-graph.ts'
 import {
@@ -121,6 +120,9 @@ describe("Umbraco's name", () => {
     expect(rebrandDictionary("a: 'set Umbraco:CMS:Global:UseHttps to true'")).toBe(
       "a: 'set Crombolo:CMS:Global:UseHttps to true'",
     )
+    expect(rebrandDictionary("a: (k) => k ? 'Umbraco A' : 'Umbraco B', 'Umbraco': 'x'")).toBe(
+      "a: (k) => k ? 'Crombolo A' : 'Crombolo B', 'Umbraco': 'x'",
+    )
     expect(rebrandDictionary("a: 'pristup Umbraco-u i Umbracos'")).toBe(
       "a: 'pristup Crombolo-u i Crombolos'",
     )
@@ -158,9 +160,9 @@ describe.skipIf(!vendored)('what the server ships, against the vendored client',
     // A mismatch shows in the editor as "The configured property editor UI could
     // not be found"; this catches it here, and again after an upstream upgrade.
     const registered = registeredPropertyEditorUis()
-    const missing = DEFAULT_DATA_TYPES.filter(
-      (d) => !registered.has(editorUiAlias18(d.editorUiAlias)),
-    ).map((d) => `${d.alias}: ${d.editorUiAlias}`)
+    const missing = DEFAULT_DATA_TYPES.filter((d) => !registered.has(d.editorUiAlias)).map(
+      (d) => `${d.alias}: ${d.editorUiAlias}`,
+    )
     expect(missing).toEqual([])
     // Walks the whole vendored client, as the module-graph test below does:
     // over a Docker bind mount the default 5 s timeout is not enough.
@@ -217,7 +219,7 @@ describe.skipIf(!vendored)('vendored backoffice', () => {
 
   test('records the pinned upstream version', () => {
     const version = readFileSync(join(VENDOR, 'VERSION'), 'utf8').trim()
-    expect(version).toBe('@umbraco-cms/backoffice@18.2.0')
+    expect(version).toBe('@umbraco-cms/backoffice@19.0.0')
   })
 
   test('the copy dialog does not offer to relate a copy to its original (story 271)', () => {

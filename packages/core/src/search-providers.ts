@@ -59,8 +59,14 @@ export interface BackofficeSearchEntry {
   name: string
   /** Folded words of the item's draft values. */
   body: string
-  /** The same text by property alias, as the Examine dashboard shows it. */
+  /** The same text by property alias, as Show fields lists it. */
   fields: Record<string, string[]>
+}
+
+/** An item in one culture, '' when invariant, as a provider keeps it: what Show fields lists. */
+export interface StoredSearchDocument {
+  culture: string
+  fields: Array<{ name: string; values: string[] }>
 }
 
 /** A page's text in one culture, by the weight `site-search` gives each property. */
@@ -81,6 +87,22 @@ export interface SiteSearchEntry {
   tags?: Readonly<Record<string, readonly string[]>>
   /** When the page was last published in this culture, as an ISO instant. */
   publishedAt?: string
+}
+
+/** A page's text, tags and publish date as the fields Show fields lists, without the empty ones. */
+export function siteSearchFields(
+  { name, high, normal, low }: SiteSearchText,
+  tags: Readonly<Record<string, readonly string[]>> = {},
+  publishedAt?: string,
+): StoredSearchDocument['fields'] {
+  return [
+    { name: 'name', values: [name] },
+    { name: 'high', values: high },
+    { name: 'normal', values: normal },
+    { name: 'low', values: low },
+    ...Object.entries(tags).map(([property, held]) => ({ name: property, values: [...held] })),
+    { name: 'published', values: publishedAt ? [publishedAt] : [] },
+  ].filter(({ values }) => values.length > 0)
 }
 
 /** The filters beyond page type a site search provider may know. */
@@ -186,12 +208,15 @@ export interface BackofficeSearchProvider {
     query: string,
     options: { kinds: readonly SearchKind[]; limit: number },
   ): Promise<SearchMatch[]>
-  /** The Examine dashboard's search: every stored field of each hit, best first. */
+  /** What Search indexes searches: every stored field of each hit, best first. */
   query(
     index: BackofficeIndexName,
     query: string,
-    paging: { skip: number; take: number },
+    /** `culture`, lowercase, narrows it to one language and to what has none. */
+    paging: { skip: number; take: number; culture?: string },
   ): Promise<{ total: number; items: BackofficeSearchHit[] }>
+  /** What is kept for an item, by language; a provider without it has no fields to show. */
+  stored?(item: Pick<SearchItem, 'id' | 'key' | 'kind'>): Promise<StoredSearchDocument[]>
   stats(index: BackofficeIndexName): Promise<{ documentCount: number; fieldCount: number }>
   /** Forgets an index before it is rebuilt; absent where a rebuild overwrites in place. */
   clear?(index: BackofficeIndexName): Promise<void>
@@ -211,6 +236,8 @@ export interface SiteSearchProvider {
   remove(item: Pick<SearchItem, 'id' | 'key' | 'kind'>): Promise<void>
   /** Pages holding every word as a word prefix, best first; `total` counts what may be seen. */
   query(query: string, options: SiteSearchQuery): Promise<SiteSearchAnswer>
+  /** What is kept for a page, by language; a provider without it has no fields to show. */
+  stored?(item: Pick<SearchItem, 'id' | 'key' | 'kind'>): Promise<StoredSearchDocument[]>
   stats(): Promise<{ documentCount: number }>
   clear?(): Promise<void>
   health?(): Promise<SearchProviderHealth>

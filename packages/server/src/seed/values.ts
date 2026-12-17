@@ -329,7 +329,7 @@ export function valueWriter(lookup: SchemaLookup, refs: ValueRefs) {
       if (!property) return fail(`"${type.alias}" has no property "${alias}"`)
       const converted = await convert(property.editor, value, owner, `${where}/${alias}`)
       if (!converted.ok) return fail(`${alias}: ${converted.message}`)
-      // A block keeps 18.2's names for its editors, as the back office saves them (story 630).
+      // A block keeps 18.2's names for its editors, as those saved before 277 do (story 630).
       out.push({ alias, editorAlias: editorAlias18(property.editor), value: converted.value })
     }
     return { ok: true, value: out }
@@ -385,6 +385,16 @@ export function valueWriter(lookup: SchemaLookup, refs: ValueRefs) {
         return key
           ? { ok: true, value: `umb://document/${key.replaceAll('-', '')}` }
           : fail(`"${raw}" is not a page in the content files or on the site`)
+      }
+      case 'Umbraco.DocumentPicker.Multiple': {
+        const keys: string[] = []
+        for (const ref of list(raw)) {
+          if (typeof ref !== 'string') return fail('a document picker takes content paths')
+          const key = await refs.content(ref, why)
+          if (!key) return fail(`"${ref}" is not a page in the content files or on the site`)
+          keys.push(key)
+        }
+        return { ok: true, value: keys }
       }
       case 'Umbraco.MediaPicker3':
       case 'Umbraco.MediaPicker.Single': {
@@ -540,6 +550,15 @@ export function shorthandReader(
         if (paths.length === 0 || paths.some((p) => p === undefined)) return value
         const full = paths.map((p) => `/${p}`)
         return full.length === 1 ? full[0] : full
+      }
+      case 'Umbraco.DocumentPicker.Multiple': {
+        if (!Array.isArray(value)) return value
+        return Promise.all(
+          value.map(async (key) => {
+            const path = typeof key === 'string' ? await where(key, 'content') : undefined
+            return path ? `/${path}` : key
+          }),
+        )
       }
       case 'Umbraco.ElementPicker': {
         if (!Array.isArray(value)) return value

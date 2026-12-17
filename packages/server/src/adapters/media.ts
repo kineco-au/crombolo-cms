@@ -10,6 +10,7 @@ import {
   IMAGE_CROPPER_EDITOR_ALIAS,
   mediaFileOf,
   normaliseUuid,
+  ObjectTypes,
 } from '@crombolo/core'
 import {
   ContentTypeRepository,
@@ -145,12 +146,26 @@ export function createMediaPort(
         skip: options.skip,
         take: options.take,
       })
-      const [loaded, creators] = await Promise.all([
+      const [loaded, creators, rows] = await Promise.all([
         Promise.all(page.keys.map((key) => repo.byKey(key))),
         listing.creators(page.keys),
+        repo.nodes.byKeys(page.keys),
       ])
+      const counts = await repo.nodes.childCounts(
+        rows.map((row) => row.id),
+        ObjectTypes.Media,
+      )
+      const parents = new Set(rows.filter((row) => counts.get(row.id)).map((row) => row.key))
       const items = loaded.flatMap((media) =>
-        media ? [{ ...media, creator: creators.get(media.key) ?? null }] : [],
+        media
+          ? [
+              {
+                ...media,
+                creator: creators.get(media.key) ?? null,
+                hasChildren: parents.has(media.key),
+              },
+            ]
+          : [],
       )
       return { total: page.total, items }
     },

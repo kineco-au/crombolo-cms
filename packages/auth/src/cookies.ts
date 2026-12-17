@@ -1,19 +1,14 @@
 /**
- * Cookie handling for reference tokens.
- *
- * Umbraco v17+ never returns real token values to the browser: the token
- * endpoint's JSON body carries `[redacted]`, and the real values live in
- * `__Host-`-prefixed httpOnly cookies. The client sends `credentials: include`
- * and `refresh_token=[redacted]`, and the server substitutes the real value.
+ * The back office's cookies: the session a browser signs in with, httpOnly and
+ * `__Host-`-prefixed.
  *
  * The `__Host-` prefix requires Secure and `Path=/` with no Domain. Browsers
  * treat http://localhost as a secure context, so it works in local development,
- * but a site served over plain http on another hostname must drop the prefix —
+ * but a site served over plain http on another hostname must drop the prefix,
  * hence `securePrefix`.
  */
-export const REDACTED = '[redacted]'
-
 export interface CookieNames {
+  /** Set by releases before 0.103, and only ever cleared or withheld now. */
   accessToken: string
   refreshToken: string
   session: string
@@ -78,17 +73,4 @@ export function serializeCookie(init: SetCookieInit): string {
 
 export function expireCookie(name: string, secure: boolean, path = '/'): string {
   return serializeCookie({ name, value: '', maxAgeSeconds: 0, secure, path })
-}
-
-/**
- * Replaces a token value the client sent as `[redacted]` with the real one from
- * the cookie. A value that is not the redaction placeholder is returned as-is, so
- * a non-browser client can still present a real token.
- */
-export function resolveRedacted(
-  submitted: string | null | undefined,
-  cookieValue: string | undefined,
-): string | undefined {
-  if (submitted && submitted !== REDACTED) return submitted
-  return cookieValue
 }

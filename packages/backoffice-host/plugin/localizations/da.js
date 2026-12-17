@@ -41,7 +41,6 @@ export default {
     "compositionRemoveWarning": "Når du fjerner en komposition vil alle associerede indholdsdata blive slettet.\n      Når først indholdstypen er gemt, er der ingen vej tilbage.\n    ",
     "allDocumentTypes": "Alle indholdstyper",
     "usingThisDocument": "som benytter denne indholdstype vil blive slettet permanent. Bekræft at du også vil\n      slette dem.\n    ",
-    "elementDescription": "En Element-type er tiltænkt brug i andre Indholdstyper, ikke i indholdstræet.\n    ",
     "elementCannotToggle": "En Indholdstype kan ikke ændres til en Element-type efter den er blevet brugt til\n      at oprette en eller flere indholds elementer.\n    "
   },
   "webhooks": {

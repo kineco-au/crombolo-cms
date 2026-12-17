@@ -1,6 +1,6 @@
 /**
  * The backoffice search index: what a write queues, how the indexer turns a
- * queued item into rows, and the two indexes the Examine dashboard shows. The
+ * queued item into rows, and the two indexes the back office shows. The
  * same indexer writes a page's site-search rows (`site-search.ts`). docs/search.md.
  */
 import {
@@ -45,17 +45,15 @@ export type SearchIndexName = BackofficeIndexName
 
 export interface SearchIndexDefinition {
   name: SearchIndexName
-  searcherName: string
   objectTypes: readonly string[]
 }
 
 export const SEARCH_INDEXES: readonly SearchIndexDefinition[] = [
   {
     name: 'InternalIndex',
-    searcherName: 'InternalSearcher',
     objectTypes: [ObjectTypes.Document, ObjectTypes.Media],
   },
-  { name: 'MembersIndex', searcherName: 'MembersSearcher', objectTypes: [ObjectTypes.Member] },
+  { name: 'MembersIndex', objectTypes: [ObjectTypes.Member] },
 ]
 
 const INDEXED_TYPES: readonly string[] = SEARCH_INDEXES.flatMap((index) => index.objectTypes)
@@ -223,10 +221,6 @@ export class SearchIndex {
 
   static definition(name: string): SearchIndexDefinition | undefined {
     return SEARCH_INDEXES.find((index) => index.name.toLowerCase() === name.toLowerCase())
-  }
-
-  static bySearcher(name: string): SearchIndexDefinition | undefined {
-    return SEARCH_INDEXES.find((index) => index.searcherName.toLowerCase() === name.toLowerCase())
   }
 
   /**
@@ -471,11 +465,11 @@ export class SearchIndex {
     return Number(pending?.n ?? 0)
   }
 
-  /** The Examine dashboard's search: every stored field of each matching item, best first. */
+  /** What Search indexes searches: every stored field of each matching item, best first. */
   async query(
     index: SearchIndexDefinition,
     term: string,
-    paging: { skip: number; take: number },
+    paging: { skip: number; take: number; culture?: string },
   ): Promise<{ total: number; items: SearchHit[] }> {
     const found = await searchProvidersOf(this.#db).backoffice.query(index.name, term, paging)
     // A provider outside the database may hold what was deleted since it last heard.

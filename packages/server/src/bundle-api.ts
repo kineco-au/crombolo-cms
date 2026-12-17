@@ -190,7 +190,12 @@ export function extensionPrincipal(
     groupKeys: [],
     hasAccessToAllLanguages: true,
     languages: [],
-    startNodes: { document: ROOT_ACCESS, media: ROOT_ACCESS, element: ROOT_ACCESS },
+    startNodes: {
+      document: ROOT_ACCESS,
+      media: ROOT_ACCESS,
+      element: ROOT_ACCESS,
+      blueprint: ROOT_ACCESS,
+    },
     groups: [
       {
         key: `extension:${bundle.id}`,

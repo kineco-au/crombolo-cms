@@ -261,6 +261,8 @@ const STRUCTURED_EDITORS = new Set([
   'Umbraco.MultiUrlPicker',
   'Umbraco.UrlPicker.Single',
   'Umbraco.MultiNodeTreePicker',
+  'Umbraco.DocumentPicker.Multiple',
+  'Umbraco.MemberPicker.Multiple',
   'Umbraco.ElementPicker',
   'Umbraco.ImageCropper',
   'Umbraco.UploadField',

@@ -10,15 +10,13 @@ import {
   type CookieOptions,
   cookieNames,
   expireCookie,
-  REDACTED,
   readCookie,
-  resolveRedacted,
   serializeCookie,
 } from './cookies.ts'
 import { REMOTE_CLIENT_ID } from './device.ts'
 import { isSafeMethod, isSameOrigin } from './origin.ts'
 import type { AuthService } from './service.ts'
-import { BACKOFFICE_CLIENT_ID, DEFAULT_SCOPE } from './service.ts'
+import { DEFAULT_SCOPE } from './service.ts'
 import { readShortLived, signShortLived } from './short-lived.ts'
 import type { UserRow } from './store.ts'
 
@@ -82,34 +80,8 @@ export function createAuthRoutes(options: AuthRouteOptions): AuthRoutes {
   const audit = (event: AuthAuditEvent, request: Request) =>
     options.onAudit?.(event, request) ?? Promise.resolve()
 
-  const expectedRedirectUri = (origin: string) =>
-    `${origin}${options.backOfficePath}/oauth_complete`
-
   function sessionCookie(sessionId: string, maxAgeSeconds: number): string {
     return serializeCookie({ name: names.session, value: sessionId, secure, maxAgeSeconds })
-  }
-
-  /** Real token values only ever leave the server inside these cookies. */
-  function tokenCookies(
-    accessToken: string,
-    refreshToken: string,
-    accessTtl: number,
-    refreshTtl: number,
-  ): string[] {
-    return [
-      serializeCookie({
-        name: names.accessToken,
-        value: accessToken,
-        secure,
-        maxAgeSeconds: accessTtl,
-      }),
-      serializeCookie({
-        name: names.refreshToken,
-        value: refreshToken,
-        secure,
-        maxAgeSeconds: refreshTtl,
-      }),
-    ]
   }
 
   function clearedCookies(): string[] {
@@ -120,57 +92,25 @@ export function createAuthRoutes(options: AuthRouteOptions): AuthRoutes {
     ]
   }
 
-  async function handleAuthorize(request: Request, url: URL): Promise<Response> {
-    const params = url.searchParams
-    const clientId = params.get('client_id') ?? ''
-    const redirectUri = params.get('redirect_uri') ?? ''
-    const responseType = params.get('response_type') ?? ''
-    const codeChallenge = params.get('code_challenge') ?? ''
-    const method = (params.get('code_challenge_method') ?? 'S256') as 'S256' | 'plain'
-    const state = params.get('state') ?? undefined
+  /**
+   * Where a back office loaded before this release goes to sign in: it starts over, and what
+   * loads then signs in by its session.
+   */
+  const startOver = () =>
+    new Response(null, { status: 302, headers: { location: options.backOfficePath } })
 
-    if (clientId !== BACKOFFICE_CLIENT_ID) {
-      return oauthError('invalid_client', `Unknown client '${clientId}'.`)
-    }
-    if (responseType !== 'code') {
-      return oauthError(
-        'unsupported_response_type',
-        'Only the authorization code flow is supported.',
-      )
-    }
-    // PKCE is mandatory: the client is public and cannot hold a secret.
-    if (!codeChallenge) {
-      return oauthError('invalid_request', 'code_challenge is required.')
-    }
-    if (redirectUri !== expectedRedirectUri(url.origin)) {
-      return oauthError('invalid_request', 'redirect_uri is not registered for this client.')
-    }
-
+  /** Says the session is in use, as a person choosing to stay signed in does. */
+  async function handleKeepAlive(request: Request): Promise<Response> {
     const sessionId = readCookie(request, names.session)
-    const session = sessionId ? await service.resolveSession(sessionId) : undefined
-    if (!sessionId || !session) {
-      // No session yet: send the browser to the login page, which returns here.
-      const loginUrl = new URL(`${options.backOfficePath}/login`, url.origin)
-      loginUrl.searchParams.set('returnUrl', url.pathname + url.search)
-      return Response.redirect(loginUrl.href, 302)
-    }
-
-    const code = await service.authorize(sessionId, session.userId, {
-      clientId,
-      redirectUri,
-      scope: params.get('scope') ?? DEFAULT_SCOPE,
-      state,
-      codeChallenge,
-      codeChallengeMethod: method,
+    if (!sessionId || !(await service.resolveActiveSession(sessionId))) return signInFirst()
+    await service.sessionUsed(sessionId)
+    return new Response(null, {
+      status: 200,
+      headers: { 'set-cookie': sessionCookie(sessionId, service.settings.sessionSeconds) },
     })
-
-    const target = new URL(redirectUri)
-    target.searchParams.set('code', code)
-    if (state) target.searchParams.set('state', state)
-    return Response.redirect(target.href, 302)
   }
 
-  async function handleToken(request: Request, url: URL): Promise<Response> {
+  async function handleToken(request: Request): Promise<Response> {
     const form = new URLSearchParams(await request.text())
     const grantType = form.get('grant_type') ?? ''
     const clientId = form.get('client_id') ?? ''
@@ -221,85 +161,7 @@ export function createAuthRoutes(options: AuthRouteOptions): AuthRoutes {
       })
     }
 
-    if (clientId !== BACKOFFICE_CLIENT_ID) {
-      return oauthError('invalid_client', `Unknown client '${clientId}'.`)
-    }
-
-    const result =
-      grantType === 'authorization_code'
-        ? await (async () => {
-            const code = form.get('code')
-            const verifier = form.get('code_verifier')
-            if (!code || !verifier) {
-              return {
-                ok: false as const,
-                error: 'invalid_request' as const,
-                description: 'code and code_verifier are required.',
-              }
-            }
-            return service.exchangeCode(
-              code,
-              verifier,
-              clientId,
-              form.get('redirect_uri') ?? expectedRedirectUri(url.origin),
-            )
-          })()
-        : grantType === 'refresh_token'
-          ? await (async () => {
-              // The client sends `[redacted]`; the real token is in the cookie.
-              const refreshToken = resolveRedacted(
-                form.get('refresh_token'),
-                readCookie(request, names.refreshToken),
-              )
-              if (!refreshToken) {
-                return {
-                  ok: false as const,
-                  error: 'invalid_grant' as const,
-                  description: 'No refresh token was presented.',
-                }
-              }
-              return service.refresh(refreshToken, clientId)
-            })()
-          : {
-              ok: false as const,
-              error: 'unsupported_grant_type' as const,
-              description: `Unsupported grant_type '${grantType}'.`,
-            }
-
-    if (!result.ok) {
-      const status = result.error === 'invalid_client' ? 401 : 400
-      const response = oauthError(result.error, result.description, status)
-      // A definitive rejection must not leave stale cookies behind.
-      for (const cookie of clearedCookies()) response.headers.append('set-cookie', cookie)
-      return response
-    }
-
-    const { grant } = result
-    const headers = new Headers({ 'content-type': 'application/json; charset=utf-8' })
-    for (const cookie of tokenCookies(
-      grant.accessToken,
-      grant.refreshToken,
-      service.settings.accessTokenSeconds,
-      service.settings.refreshTokenSeconds,
-    )) {
-      headers.append('set-cookie', cookie)
-    }
-    headers.append(
-      'set-cookie',
-      sessionCookie(grant.sessionId, service.settings.refreshTokenSeconds),
-    )
-
-    return new Response(
-      JSON.stringify({
-        access_token: REDACTED,
-        refresh_token: REDACTED,
-        token_type: 'Bearer',
-        expires_in: grant.expiresIn,
-        issued_at: grant.issuedAt,
-        scope: DEFAULT_SCOPE,
-      }),
-      { status: 200, headers },
-    )
+    return oauthError('invalid_client', `Unknown client '${clientId}'.`)
   }
 
   async function handleLogin(request: Request): Promise<Response> {
@@ -400,7 +262,7 @@ export function createAuthRoutes(options: AuthRouteOptions): AuthRoutes {
     return new Response(null, {
       status: 200,
       headers: {
-        'set-cookie': sessionCookie(result.sessionId, service.settings.refreshTokenSeconds),
+        'set-cookie': sessionCookie(result.sessionId, service.settings.sessionSeconds),
       },
     })
   }
@@ -451,22 +313,9 @@ export function createAuthRoutes(options: AuthRouteOptions): AuthRoutes {
       )
     await audit({ action: 'SignIn', user: result.user, detail: 'With two-factor sign-in' }, request)
     const headers = new Headers()
-    headers.append(
-      'set-cookie',
-      sessionCookie(result.sessionId, service.settings.refreshTokenSeconds),
-    )
+    headers.append('set-cookie', sessionCookie(result.sessionId, service.settings.sessionSeconds))
     headers.append('set-cookie', expireCookie(names.twoFactorPending, secure))
     return new Response(null, { status: 200, headers })
-  }
-
-  async function handleRevoke(request: Request): Promise<Response> {
-    const form = new URLSearchParams(await request.text())
-    const token = resolveRedacted(form.get('token'), readCookie(request, names.accessToken))
-    const revoked = token ? await service.revokeAccessToken(token) : undefined
-    if (revoked) await audit({ action: 'SignOut', user: revoked }, request)
-    const response = new Response(null, { status: 200 })
-    for (const cookie of clearedCookies()) response.headers.append('set-cookie', cookie)
-    return response
   }
 
   async function handleSignOut(request: Request, url: URL): Promise<Response> {
@@ -474,9 +323,7 @@ export function createAuthRoutes(options: AuthRouteOptions): AuthRoutes {
     const ended = sessionId ? await service.signOut(sessionId) : undefined
     if (ended) await audit({ action: 'SignOut', user: ended }, request)
 
-    const requested = url.searchParams.get('post_logout_redirect_uri')
-    const allowed = `${url.origin}${options.backOfficePath}/logout`
-    const location = requested === allowed ? allowed : `${url.origin}${options.backOfficePath}`
+    const location = `${url.origin}${options.backOfficePath}/logout`
     const response = new Response(null, { status: 302, headers: { location } })
     for (const cookie of clearedCookies()) response.headers.append('set-cookie', cookie)
     return response
@@ -503,7 +350,7 @@ export function createAuthRoutes(options: AuthRouteOptions): AuthRoutes {
   /** The signed-in back-office person, from the session cookie, or undefined. */
   async function sessionUser(request: Request): Promise<number | undefined> {
     const sessionId = readCookie(request, names.session)
-    return sessionId ? (await service.resolveSession(sessionId))?.userId : undefined
+    return sessionId ? (await service.resolveActiveSession(sessionId))?.userId : undefined
   }
 
   const signInFirst = () => problemResponse(problemDetails({ title: 'Sign in first', status: 401 }))
@@ -576,8 +423,8 @@ export function createAuthRoutes(options: AuthRouteOptions): AuthRoutes {
       if (!isSafeMethod(request.method) && !isSameOrigin(request, options.applicationUrl))
         return new Response('Forbidden', { status: 403 })
 
-      if (action === 'authorize' && request.method === 'GET') return handleAuthorize(request, url)
-      if (action === 'token' && request.method === 'POST') return handleToken(request, url)
+      if (action === 'authorize' && request.method === 'GET') return startOver()
+      if (action === 'token' && request.method === 'POST') return handleToken(request)
       if (
         options.allowLocalLogin === false &&
         (action === 'login' || action === 'verify-2fa') &&
@@ -591,7 +438,7 @@ export function createAuthRoutes(options: AuthRouteOptions): AuthRoutes {
           }),
         )
       if (action === 'login' && request.method === 'POST') return handleLogin(request)
-      if (action === 'revoke' && request.method === 'POST') return handleRevoke(request)
+      if (action === 'keep-alive' && request.method === 'POST') return handleKeepAlive(request)
       if (action === 'signout') return handleSignOut(request, url)
       if (action === 'verify-2fa' && request.method === 'POST')
         return handleVerifyTwoFactor(request)

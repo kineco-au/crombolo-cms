@@ -76,8 +76,8 @@ const REVIEWED: Record<string, { count: number; why: string }> = {
     why: 'members are never workspace-made',
   },
   'packages/data/src/repositories/nodes.ts': {
-    count: 6,
-    why: 'byKey and byKeys rank by scope; children hide Shared copies',
+    count: 7,
+    why: 'byKey and byKeys rank by scope; children hide Shared copies; types by key',
   },
   'packages/data/src/repositories/public-access.ts': { count: 2, why: "Shared's first" },
   'packages/data/src/repositories/references.ts': { count: 3, why: "Shared's first" },
@@ -103,6 +103,7 @@ const REVIEWED: Record<string, { count: number; why: string }> = {
     count: 2,
     why: "Shared's object types (byKeys); Shared's first (descendants)",
   },
+  'packages/server/src/adapters/search-index.ts': { count: 1, why: "Shared's first" },
   'packages/server/src/adapters/blueprints.ts': { count: 1, why: 'a content type' },
   'packages/server/src/adapters/content.ts': { count: 1, why: 'a type folder' },
   'packages/server/src/adapters/elements.ts': { count: 1, why: "Shared's element type" },

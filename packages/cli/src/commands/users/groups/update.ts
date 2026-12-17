@@ -7,6 +7,7 @@ import { profileFlags } from '../../../support/remote.ts'
 import { groupEdit, ownGroup, siteDefinitions } from '../../../support/site-definitions.ts'
 import { commitDefinitionEditUnnamed, type EditOutcome } from '../../../support/type-edit.ts'
 import {
+  blueprintsInFile,
   type GroupPlaceChange,
   type GroupPlaced,
   groupEditSpec,
@@ -45,11 +46,12 @@ export default class UsersGroupsUpdate extends UserCommand {
     'change a user group: its name, sections, permissions, languages, start nodes or owners'
   static override description = [
     "Its name, sections, permissions and languages are in its file, so a group made in the back office is refused them: `crombolo users groups export <alias>` makes it one of the site's first.",
-    "Where it starts and who owns it are kept with this environment's database, for any group; owners are its file's when the file names them. On a hosted site, with --profile, only those change.",
+    "Where it starts, whether it changes shared fields and who owns it are kept with this environment's database, for any group; its blueprints, shared fields and owners are its file's when the file names them. On a hosted site, with --profile, only those change.",
   ].join('\n\n')
   static override examples = [
     '<%= config.bin %> users groups update editors --section media --permission content:publish',
     '<%= config.bin %> users groups update translators --no-all-languages --language fr-FR',
+    '<%= config.bin %> users groups update translators --no-shared-fields --blueprints-start-at none',
     '<%= config.bin %> users groups update writers --start-at /Home/Blog --media-start-at root --owner editors',
   ]
   static override args = {
@@ -93,7 +95,7 @@ export default class UsersGroupsUpdate extends UserCommand {
           'refused',
           "A group's name, sections, permissions and languages are in the site's files: change them in the site and deploy it.",
           {
-            hint: 'On a hosted site, only --start-at, --media-start-at, --library-start-at, --owner and --remove-owner change.',
+            hint: 'On a hosted site, only --start-at, --media-start-at, --library-start-at, --blueprints-start-at, --shared-fields, --owner and --remove-owner change.',
           },
         )
       if (flags['no-apply']) throw new CliError('usage', '--no-apply is for a site folder.')
@@ -105,15 +107,22 @@ export default class UsersGroupsUpdate extends UserCommand {
     )
     // Owners are the file's when it names them, as the group screen keeps them (story 302).
     const fileOwners = declared?.owners !== undefined
-    const ownersChanged = Boolean(place.addOwners || place.removeOwners)
-    const database: GroupPlaceChange = fileOwners
-      ? { content: place.content, media: place.media, library: place.library }
-      : place
-    for (const tree of ['content', 'media', 'library'] as const)
-      if (database[tree] === undefined) delete database[tree]
+    // So are its shared fields and blueprints (story 277).
+    const inFile: GroupPlaceChange = {
+      ...(fileOwners && place.addOwners ? { addOwners: place.addOwners } : {}),
+      ...(fileOwners && place.removeOwners ? { removeOwners: place.removeOwners } : {}),
+      ...(declared?.sharedFields !== undefined && place.sharedFields !== undefined
+        ? { sharedFields: place.sharedFields }
+        : {}),
+      ...(declared?.blueprints !== undefined && place.blueprints !== undefined
+        ? { blueprints: place.blueprints }
+        : {}),
+    }
+    const database: GroupPlaceChange = { ...place }
+    for (const field of Object.keys(inFile) as Array<keyof GroupPlaceChange>) delete database[field]
     refuseUnapplied(database, flags)
     const lines = placeLines(database)
-    if (!fileFlagged && !(fileOwners && ownersChanged))
+    if (!fileFlagged && !placesAnything(inFile))
       return this.placed(flags, args.alias, database, lines, flags['dry-run'])
     // Checked first, so a place that is not there stops the change before its file is written.
     if (placesAnything(database))
@@ -130,7 +139,12 @@ export default class UsersGroupsUpdate extends UserCommand {
       allLanguages: flags['all-languages'],
       addLanguages: flags.language,
       removeLanguages: flags['remove-language'],
-      ...(fileOwners ? { addOwners: place.addOwners, removeOwners: place.removeOwners } : {}),
+      addOwners: inFile.addOwners,
+      removeOwners: inFile.removeOwners,
+      sharedFields: inFile.sharedFields,
+      ...(inFile.blueprints !== undefined
+        ? { blueprints: blueprintsInFile(inFile.blueprints) }
+        : {}),
     })
     if (!result.ok) throw new CliError('refused', `Nothing was changed: ${result.reason}.`)
     const change = [
@@ -145,9 +159,7 @@ export default class UsersGroupsUpdate extends UserCommand {
         : [flags['all-languages'] ? '  edits every language' : '  edits the languages named']),
       ...(flags.language ?? []).map((l) => `  edits ${l}`),
       ...(flags['remove-language'] ?? []).map((l) => `  no longer edits ${l}`),
-      ...(fileOwners
-        ? placeLines({ addOwners: place.addOwners, removeOwners: place.removeOwners })
-        : []),
+      ...placeLines(inFile),
       ...lines,
     ]
     const outcome = await commitDefinitionEditUnnamed(

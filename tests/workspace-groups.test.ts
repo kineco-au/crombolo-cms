@@ -105,10 +105,12 @@ describe(`a workspace's groups in the repository (${dialectUnderTest})`, () => {
         sections: ['content'],
         languages: [],
         hasAccessToAllLanguages: true,
+        sharedFields: true,
         startNodes: {
           document: { root: false, key: null },
           media: { root: false, key: null },
           element: { root: false, key: null },
+          blueprint: { root: false, key: null },
         },
         permissions: [],
         granular: [],

@@ -1,20 +1,18 @@
 /**
  * The full back-office sign-in flow, end to end through the real server:
- * login → authorize → code exchange → authenticated request → refresh → sign-out.
+ * login → authenticated request → kept alive → sign-out.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
 import {
   AuthStore,
   cookieNames,
+  DEFAULT_AUTH_SETTINGS,
   deriveChallenge,
   generatePassword,
-  generateToken,
   hashPassword,
   parseCookies,
-  REDACTED,
   resetAdminPassword,
   timingSafeEqual,
-  verifyChallenge,
   verifyPassword,
 } from '@crombolo/auth'
 import { DEFAULT_BACKOFFICE_PATH as BACKOFFICE } from '@crombolo/core'
@@ -24,7 +22,6 @@ import { resetPostgresSchema } from './support/db.ts'
 const V1 = '/umbraco/management/api/v1'
 const SECURITY = `${V1}/security/back-office`
 const ORIGIN = 'http://localhost'
-const REDIRECT_URI = `${ORIGIN}${BACKOFFICE}/oauth_complete`
 const CLIENT_ID = 'umbraco-back-office'
 const ADMIN = { username: 'admin@crombolo.local', password: 'test-password' }
 
@@ -96,44 +93,28 @@ async function freshServer() {
   return { server, jar, call, form }
 }
 
-/** Runs the whole flow and returns the verifier/jar so tests can go further. */
-async function signIn(harness: Awaited<ReturnType<typeof freshServer>>) {
-  const { call, form } = harness
+/** Signs in as a browser does, the jar keeping the session. */
+async function signIn({ call }: Awaited<ReturnType<typeof freshServer>>) {
   const login = await call(`${SECURITY}/login`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(ADMIN),
   })
   expect(login.status).toBe(200)
-
-  const verifier = generateToken(96)
-  const authorizeUrl = `${SECURITY}/authorize?${new URLSearchParams({
-    client_id: CLIENT_ID,
-    redirect_uri: REDIRECT_URI,
-    scope: 'offline_access',
-    response_type: 'code',
-    state: 'abc123',
-    code_challenge: deriveChallenge(verifier),
-    code_challenge_method: 'S256',
-  })}`
-  const authorize = await call(authorizeUrl)
-  expect(authorize.status).toBe(302)
-
-  const location = new URL(authorize.headers.get('location') as string)
-  const code = location.searchParams.get('code') as string
-
-  const token = await call(
-    `${SECURITY}/token`,
-    form({
-      client_id: CLIENT_ID,
-      redirect_uri: REDIRECT_URI,
-      grant_type: 'authorization_code',
-      code,
-      code_verifier: verifier,
-    }),
-  )
-  return { token, code, verifier, location }
+  return login
 }
+
+/** Makes the signed-in session last used that long ago. */
+async function idleFor(harness: Awaited<ReturnType<typeof freshServer>>, seconds: number) {
+  await new AuthStore(harness.server.db).touchSession(
+    harness.jar.get(names.session) as string,
+    new Date(Date.now() - seconds * 1000),
+  )
+}
+
+const lastUsed = async (harness: Awaited<ReturnType<typeof freshServer>>) =>
+  (await new AuthStore(harness.server.db).findSession(harness.jar.get(names.session) as string))
+    ?.usedAt as Date
 
 describe('password hashing', () => {
   test('argon2id round-trips and rejects a wrong password', async () => {
@@ -150,13 +131,6 @@ describe('password hashing', () => {
 })
 
 describe('PKCE', () => {
-  test('S256 challenge verifies only against its own verifier', () => {
-    const verifier = generateToken(96)
-    const challenge = deriveChallenge(verifier)
-    expect(verifyChallenge(verifier, challenge, 'S256')).toBe(true)
-    expect(verifyChallenge(generateToken(96), challenge, 'S256')).toBe(false)
-  })
-
   test('challenges are base64url, with no padding to confuse a query string', () => {
     expect(deriveChallenge('abc')).not.toContain('=')
     expect(deriveChallenge('abc')).not.toContain('+')
@@ -171,24 +145,6 @@ describe('PKCE', () => {
 })
 
 describe('sign-in flow', () => {
-  test('authorize redirects an anonymous browser to the login page', async () => {
-    const { call } = await freshServer()
-    const response = await call(
-      `${SECURITY}/authorize?${new URLSearchParams({
-        client_id: CLIENT_ID,
-        redirect_uri: REDIRECT_URI,
-        response_type: 'code',
-        code_challenge: deriveChallenge('v'.repeat(64)),
-        code_challenge_method: 'S256',
-      })}`,
-    )
-    expect(response.status).toBe(302)
-    const location = new URL(response.headers.get('location') as string)
-    expect(location.pathname).toBe(`${BACKOFFICE}/login`)
-    // The login page must be able to resume the flow.
-    expect(location.searchParams.get('returnUrl')).toContain('/authorize')
-  })
-
   test('login rejects bad credentials with 401 and sets no session', async () => {
     const { call, jar } = await freshServer()
     const response = await call(`${SECURITY}/login`, {
@@ -210,28 +166,14 @@ describe('sign-in flow', () => {
     expect(response.status).toBe(401)
   })
 
-  test('completes login, authorize, and code exchange', async () => {
+  test('signing in sets the session, httpOnly, and nothing else', async () => {
     const harness = await freshServer()
-    const { token, location } = await signIn(harness)
-    expect(token.status).toBe(200)
-
-    // state must survive the round trip or the client discards the response.
-    expect(location.searchParams.get('state')).toBe('abc123')
-
-    const body = await token.json()
-    expect(body.expires_in).toBeGreaterThan(0)
-    expect(body.token_type).toBe('Bearer')
-    // Real token values never reach the browser.
-    expect(body.access_token).toBe(REDACTED)
-    expect(body.refresh_token).toBe(REDACTED)
-
-    // …they arrive as httpOnly cookies instead.
-    const setCookies = token.headers.getSetCookie().join('\n')
-    expect(setCookies).toContain(names.accessToken)
-    expect(setCookies).toContain(names.refreshToken)
-    expect(setCookies).toContain('HttpOnly')
-    expect(setCookies).toContain('Secure')
-    expect(harness.jar.get(names.accessToken)).not.toBe(REDACTED)
+    const login = await signIn(harness)
+    const cookies = login.headers.getSetCookie()
+    expect(cookies).toHaveLength(1)
+    expect(cookies[0]).toStartWith(`${names.session}=`)
+    expect(cookies[0]).toContain('HttpOnly')
+    expect(cookies[0]).toContain('Secure')
   })
 
   test('the issued session authenticates Management API requests', async () => {
@@ -249,191 +191,118 @@ describe('sign-in flow', () => {
     expect(user.userGroupIds.length).toBeGreaterThan(0)
   })
 
-  test('an authorization code cannot be exchanged twice', async () => {
+  test('a write relying on the session from another site is refused', async () => {
     const harness = await freshServer()
-    const { code, verifier } = await signIn(harness)
-    const replay = await harness.call(
-      `${SECURITY}/token`,
-      harness.form({
-        client_id: CLIENT_ID,
-        redirect_uri: REDIRECT_URI,
-        grant_type: 'authorization_code',
-        code,
-        code_verifier: verifier,
-      }),
-    )
-    expect(replay.status).toBe(400)
-    expect((await replay.json()).error).toBe('invalid_grant')
-  })
-
-  test('the wrong PKCE verifier is rejected', async () => {
-    const harness = await freshServer()
-    const { call, form } = harness
-    await call(`${SECURITY}/login`, {
+    await signIn(harness)
+    const from = (origin: string) =>
+      harness.call(`${SECURITY}/keep-alive`, { method: 'POST', headers: { origin } })
+    expect((await from('https://evil.example')).status).toBe(403)
+    expect((await from(ORIGIN)).status).toBe(200)
+    const upload = await harness.call(`${V1}/temporary-file`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(ADMIN),
+      headers: { origin: 'https://evil.example' },
     })
-    const authorize = await call(
-      `${SECURITY}/authorize?${new URLSearchParams({
-        client_id: CLIENT_ID,
-        redirect_uri: REDIRECT_URI,
-        response_type: 'code',
-        code_challenge: deriveChallenge(generateToken(96)),
-        code_challenge_method: 'S256',
-      })}`,
-    )
-    const code = new URL(authorize.headers.get('location') as string).searchParams.get(
-      'code',
-    ) as string
-    const token = await call(
+    expect(upload.status).toBe(401)
+  })
+
+  test('a back office loaded before an upgrade is sent to start over, and its tokens are refused', async () => {
+    const harness = await freshServer()
+    await signIn(harness)
+    const authorize = await harness.call(`${SECURITY}/authorize?client_id=${CLIENT_ID}`)
+    expect(authorize.status).toBe(302)
+    expect(authorize.headers.get('location')).toBe(BACKOFFICE)
+    const refresh = await harness.call(
       `${SECURITY}/token`,
-      form({
-        client_id: CLIENT_ID,
-        redirect_uri: REDIRECT_URI,
-        grant_type: 'authorization_code',
-        code,
-        code_verifier: generateToken(96),
-      }),
+      harness.form({ client_id: CLIENT_ID, grant_type: 'refresh_token', refresh_token: 'x' }),
     )
-    expect(token.status).toBe(400)
-    expect((await token.json()).error).toBe('invalid_grant')
+    expect(refresh.status).toBe(400)
+    expect((await refresh.json()).error).toBe('invalid_client')
   })
 
-  test('an unregistered redirect_uri is refused', async () => {
+  test('the login page goes back only to somewhere on this site', async () => {
     const { call } = await freshServer()
-    const response = await call(
-      `${SECURITY}/authorize?${new URLSearchParams({
-        client_id: CLIENT_ID,
-        redirect_uri: 'https://evil.example.com/steal',
-        response_type: 'code',
-        code_challenge: deriveChallenge('v'.repeat(64)),
-        code_challenge_method: 'S256',
-      })}`,
-    )
-    expect(response.status).toBe(400)
-    expect((await response.json()).error).toBe('invalid_request')
-  })
-
-  test('PKCE is mandatory', async () => {
-    const { call } = await freshServer()
-    const response = await call(
-      `${SECURITY}/authorize?${new URLSearchParams({
-        client_id: CLIENT_ID,
-        redirect_uri: REDIRECT_URI,
-        response_type: 'code',
-      })}`,
-    )
-    expect(response.status).toBe(400)
-    expect((await response.json()).error).toBe('invalid_request')
-  })
-
-  test('an unknown client is refused', async () => {
-    const { call } = await freshServer()
-    const response = await call(
-      `${SECURITY}/authorize?${new URLSearchParams({
-        client_id: 'not-umbraco',
-        redirect_uri: REDIRECT_URI,
-        response_type: 'code',
-        code_challenge: deriveChallenge('v'.repeat(64)),
-        code_challenge_method: 'S256',
-      })}`,
-    )
-    expect(response.status).toBe(400)
-    expect((await response.json()).error).toBe('invalid_client')
+    const page = async (query: string) => (await call(`${BACKOFFICE}/login?${query}`)).text()
+    const deep = `${BACKOFFICE}/section/media`
+    expect(await page(`ReturnUrl=${encodeURIComponent(deep)}`)).toContain(`return-url="${deep}"`)
+    expect(await page(`returnUrl=${encodeURIComponent(deep)}`)).toContain(`return-url="${deep}"`)
+    for (const away of ['https://evil.example/', '//evil.example', 'javascript:alert(1)']) {
+      const html = await page(`ReturnUrl=${encodeURIComponent(away)}`)
+      expect(html).toContain(`return-url="${BACKOFFICE}"`)
+      expect(html).not.toContain('evil.example')
+    }
   })
 })
 
 describe('session lifetime', () => {
-  test('refresh rotates the tokens and keeps the session working', async () => {
+  const WINDOW = DEFAULT_AUTH_SETTINGS.sessionSeconds
+
+  test('says when it ends, a full length from being asked', async () => {
     const harness = await freshServer()
+    expect((await harness.call(`${V1}/user/current/configuration`)).status).toBe(401)
     await signIn(harness)
-    const firstAccess = harness.jar.get(names.accessToken)
-
-    // The client sends `[redacted]`; the server reads the real token from the cookie.
-    const refreshed = await harness.call(
-      `${SECURITY}/token`,
-      harness.form({
-        client_id: CLIENT_ID,
-        redirect_uri: REDIRECT_URI,
-        grant_type: 'refresh_token',
-        refresh_token: REDACTED,
-      }),
-    )
-    expect(refreshed.status).toBe(200)
-    expect((await refreshed.json()).access_token).toBe(REDACTED)
-    expect(harness.jar.get(names.accessToken)).not.toBe(firstAccess)
-
-    expect((await harness.call(`${V1}/user/current`)).status).toBe(200)
+    const { timeoutUtc } = await (await harness.call(`${V1}/user/current/configuration`)).json()
+    const left = (new Date(timeoutUtc).getTime() - Date.now()) / 1000
+    expect(left).toBeGreaterThan(WINDOW - 30)
+    expect(left).toBeLessThanOrEqual(WINDOW)
   })
 
-  test('reusing a rotated refresh token kills the session', async () => {
+  test('using the back office keeps it, writing that at most once a minute', async () => {
     const harness = await freshServer()
     await signIn(harness)
-    const stolenRefresh = harness.jar.get(names.refreshToken) as string
+    await idleFor(harness, 30)
+    const before = await lastUsed(harness)
+    const soon = await harness.call(`${V1}/user/current`)
+    expect(soon.headers.getSetCookie()).toEqual([])
+    expect(await lastUsed(harness)).toEqual(before)
 
-    await harness.call(
-      `${SECURITY}/token`,
-      harness.form({
-        client_id: CLIENT_ID,
-        redirect_uri: REDIRECT_URI,
-        grant_type: 'refresh_token',
-        refresh_token: REDACTED,
-      }),
-    )
+    await idleFor(harness, WINDOW - 60)
+    const later = await harness.call(`${V1}/user/current`)
+    expect(later.status).toBe(200)
+    expect(later.headers.getSetCookie()[0]).toStartWith(`${names.session}=`)
+    expect(Date.now() - (await lastUsed(harness)).getTime()).toBeLessThan(30_000)
+  })
 
-    // Replay the superseded token, as a thief would.
-    const replay = await harness.server.fetch(
-      new Request(`${ORIGIN}${SECURITY}/token`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/x-www-form-urlencoded' },
-        body: new URLSearchParams({
-          client_id: CLIENT_ID,
-          redirect_uri: REDIRECT_URI,
-          grant_type: 'refresh_token',
-          refresh_token: stolenRefresh,
-        }).toString(),
-      }),
-    )
-    expect(replay.status).toBe(400)
-    expect((await replay.json()).error).toBe('invalid_grant')
+  test('the plugin’s own calls use it without keeping it', async () => {
+    const harness = await freshServer()
+    await signIn(harness)
+    await idleFor(harness, WINDOW - 60)
+    const before = await lastUsed(harness)
+    const response = await harness.call(`${BACKOFFICE}/crombolo/api/notices/mine`)
+    expect(response.status).toBe(200)
+    expect(await lastUsed(harness)).toEqual(before)
+  })
 
-    // The whole session is gone, including the honest client's access token.
+  test('staying signed in extends it, and nothing revives it once it has ended', async () => {
+    const harness = await freshServer()
+    await signIn(harness)
+    const keepAlive = () => harness.call(`${SECURITY}/keep-alive`, { method: 'POST' })
+    await idleFor(harness, WINDOW - 60)
+    const kept = await keepAlive()
+    expect(kept.status).toBe(200)
+    expect(kept.headers.getSetCookie()[0]).toStartWith(`${names.session}=`)
+    expect(Date.now() - (await lastUsed(harness)).getTime()).toBeLessThan(30_000)
+
+    await idleFor(harness, WINDOW + 120)
+    expect((await keepAlive()).status).toBe(401)
     expect((await harness.call(`${V1}/user/current`)).status).toBe(401)
   })
 
-  test('sign-out ends the session and clears the cookies', async () => {
+  test('sign-out ends the session, clears the cookies and lands on the signed-out page', async () => {
     const harness = await freshServer()
     await signIn(harness)
-    expect((await harness.call(`${V1}/user/current`)).status).toBe(200)
-
+    const session = harness.jar.get(names.session) as string
     const signout = await harness.call(
-      `${SECURITY}/signout?post_logout_redirect_uri=${encodeURIComponent(`${ORIGIN}${BACKOFFICE}/logout`)}`,
+      `${SECURITY}/signout?post_logout_redirect_uri=${encodeURIComponent('https://evil.example.com')}`,
     )
     expect(signout.status).toBe(302)
     expect(signout.headers.get('location')).toBe(`${ORIGIN}${BACKOFFICE}/logout`)
     expect(harness.jar.size).toBe(0)
-    expect((await harness.call(`${V1}/user/current`)).status).toBe(401)
-  })
-
-  test('sign-out ignores an unregistered post-logout redirect', async () => {
-    const harness = await freshServer()
-    await signIn(harness)
-    const signout = await harness.call(
-      `${SECURITY}/signout?post_logout_redirect_uri=${encodeURIComponent('https://evil.example.com')}`,
+    const kept = await harness.server.fetch(
+      new Request(`${ORIGIN}${V1}/user/current`, {
+        headers: { cookie: `${names.session}=${encodeURIComponent(session)}` },
+      }),
     )
-    expect(signout.headers.get('location')).toBe(`${ORIGIN}${BACKOFFICE}`)
-  })
-
-  test('revoke ends the session', async () => {
-    const harness = await freshServer()
-    await signIn(harness)
-    const revoke = await harness.call(
-      `${SECURITY}/revoke`,
-      harness.form({ client_id: CLIENT_ID, token: REDACTED, token_type_hint: 'access_token' }),
-    )
-    expect(revoke.status).toBe(200)
-    expect((await harness.call(`${V1}/user/current`)).status).toBe(401)
+    expect(kept.status).toBe(401)
   })
 })
 
@@ -492,7 +361,6 @@ describe('administrator recovery', () => {
       'rotated',
     )
     expect(reset?.sessionsEnded).toBeGreaterThan(0)
-    // The already-issued access token must stop working.
     expect((await harness.call(`${V1}/user/current`)).status).toBe(401)
   })
 

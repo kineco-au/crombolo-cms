@@ -1,5 +1,5 @@
 /**
- * A data type's editor and settings as Umbraco 19 has them, and as 18.2's client reads them
+ * A data type's editor and settings as Umbraco 19 has them, and as 18.2 had them
  * (story 630). `docs/data-model.md` has the table. Converting twice changes nothing.
  */
 
@@ -256,7 +256,7 @@ export const editorAlias18 = (editor: string): string => SPLIT_FROM[editor] ?? e
 /** The name 18.2 has for an editor's screen. */
 export const editorUiAlias18 = (ui: string): string => OLDER_UI[ui] ?? ui
 
-/** The editor and settings as 18.2's client reads them. Story 277 removes it. */
+/** The editor and settings as 18.2 had them, which the schema files' presets and flags are written over. */
 export function dataTypeFor18<T extends DataTypeSettings>(dataType: T): T {
   const { editor } = dataType
   let config = dataType.config

@@ -2,8 +2,6 @@
 import {
   currentDataType,
   type DataTypeModel,
-  editorAlias18,
-  editorUiAlias18,
   normaliseUuid,
   ObjectTypes,
   type Page,
@@ -214,13 +212,8 @@ export class DataTypeRepository {
     const items = (await this.all()).filter(
       (d) =>
         (!name || d.name.toLowerCase().includes(name)) &&
-        // By its name in Umbraco 18.2 too, which the back office asks with (story 630).
-        (!criteria.editorAlias ||
-          [d.editorAlias, editorAlias18(d.editorAlias)].includes(criteria.editorAlias)) &&
-        (!criteria.editorUiAlias ||
-          [d.editorUiAlias, editorUiAlias18(d.editorUiAlias ?? '')].includes(
-            criteria.editorUiAlias,
-          )),
+        (!criteria.editorAlias || d.editorAlias === criteria.editorAlias) &&
+        (!criteria.editorUiAlias || d.editorUiAlias === criteria.editorUiAlias),
     )
     return { total: items.length, items: items.slice(paging.skip, paging.skip + paging.take) }
   }

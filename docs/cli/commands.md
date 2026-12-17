@@ -7162,7 +7162,7 @@ crombolo users groups list
 Add a user group of the site's own. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo users groups new <alias> --name <name> [--description <description>] [--icon <icon>] [--section <section>] [--permission <permission>] [--language <language>] [--start-at <start-at>] [--media-start-at <media-start-at>] [--library-start-at <library-start-at>] [--owner <owner>] [--remove-owner <remove-owner>] [--dry-run] [--no-apply]
+crombolo users groups new <alias> --name <name> [--description <description>] [--icon <icon>] [--section <section>] [--permission <permission>] [--language <language>] [--start-at <start-at>] [--media-start-at <media-start-at>] [--library-start-at <library-start-at>] [--blueprints-start-at <blueprints-start-at>] [--shared-fields] [--owner <owner>] [--remove-owner <remove-owner>] [--dry-run] [--no-apply]
 ```
 
 | Argument | Type | What it is |
@@ -7177,6 +7177,8 @@ crombolo users groups new <alias> --name <name> [--description <description>] [-
 | `--start-at` | string | Where in content it starts: a page, root for all of it, or none. |
 | `--media-start-at` | string | Where in media it starts: a folder, root for all of it, or none. |
 | `--library-start-at` | string | Where in the Library it starts: a folder, root for all of it, or none. |
+| `--blueprints-start-at` | string | Which blueprints it works on: a folder, root for all of them, or none. |
+| `--shared-fields` | boolean | It may change the fields every language of a page shares; --no-shared-fields for the opposite. |
 | `--owner` | string[] | A group whose people choose who is in this one. |
 | `--remove-owner` | string[] | A group that no longer owns this one. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
@@ -7206,6 +7208,11 @@ crombolo users groups new <alias> --name <name> [--description <description>] [-
     - `at` (string)
     - `key` (string)
     - `path` (string)
+  - `blueprints` (object)
+    - `at` (string)
+    - `key` (string)
+    - `path` (string)
+  - `sharedFields` (boolean)
   - `owners` (array of string)
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`, `conflict`, `unavailable`.
@@ -7295,7 +7302,7 @@ crombolo users groups show <alias>
 Change a user group: its name, sections, permissions, languages, start nodes or owners. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo users groups update <alias> [--name <name>] [--description <description>] [--icon <icon>] [--section <section>] [--remove-section <remove-section>] [--permission <permission>] [--remove-permission <remove-permission>] [--all-languages] [--language <language>] [--remove-language <remove-language>] [--start-at <start-at>] [--media-start-at <media-start-at>] [--library-start-at <library-start-at>] [--owner <owner>] [--remove-owner <remove-owner>] [--dry-run] [--no-apply] [--profile <profile>] [--env <env>]
+crombolo users groups update <alias> [--name <name>] [--description <description>] [--icon <icon>] [--section <section>] [--remove-section <remove-section>] [--permission <permission>] [--remove-permission <remove-permission>] [--all-languages] [--language <language>] [--remove-language <remove-language>] [--start-at <start-at>] [--media-start-at <media-start-at>] [--library-start-at <library-start-at>] [--blueprints-start-at <blueprints-start-at>] [--shared-fields] [--owner <owner>] [--remove-owner <remove-owner>] [--dry-run] [--no-apply] [--profile <profile>] [--env <env>]
 ```
 
 | Argument | Type | What it is |
@@ -7314,6 +7321,8 @@ crombolo users groups update <alias> [--name <name>] [--description <description
 | `--start-at` | string | Where in content it starts: a page, root for all of it, or none. |
 | `--media-start-at` | string | Where in media it starts: a folder, root for all of it, or none. |
 | `--library-start-at` | string | Where in the Library it starts: a folder, root for all of it, or none. |
+| `--blueprints-start-at` | string | Which blueprints it works on: a folder, root for all of them, or none. |
+| `--shared-fields` | boolean | It may change the fields every language of a page shares; --no-shared-fields for the opposite. |
 | `--owner` | string[] | A group whose people choose who is in this one. |
 | `--remove-owner` | string[] | A group that no longer owns this one. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
@@ -7345,6 +7354,11 @@ crombolo users groups update <alias> [--name <name>] [--description <description
     - `at` (string)
     - `key` (string)
     - `path` (string)
+  - `blueprints` (object)
+    - `at` (string)
+    - `key` (string)
+    - `path` (string)
+  - `sharedFields` (boolean)
   - `owners` (array of string)
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`, `conflict`, `unavailable`.

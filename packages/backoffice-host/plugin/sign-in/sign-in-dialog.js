@@ -11,7 +11,7 @@ import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbModalBaseElement } from '@umbraco-cms/backoffice/modal'
 import { UMB_SERVER_CONTEXT } from '@umbraco-cms/backoffice/server'
 
-/** The identity provider the server's authorize endpoint knows; nothing displays it. */
+/** The identity provider the client signs in at the login page for; nothing displays it. */
 const PROVIDER = 'Umbraco'
 const LOGO = `${(document.querySelector('base')?.getAttribute('href') ?? '/crombolo/').replace(/\/$/, '')}/management/api/v1/security/back-office/graphics/login-logo-alternative`
 

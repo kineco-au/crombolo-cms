@@ -9,7 +9,7 @@
 
 import type { DocumentOperations, ElementOperations, MediaOperations } from '@crombolo/content'
 import type { ResponseOf } from '@crombolo/contracts'
-import type { UploadSettings } from '@crombolo/core'
+import type { SearchKind, StoredSearchDocument, UploadSettings } from '@crombolo/core'
 import type {
   ApprovalGatePort,
   BlueprintPort,
@@ -125,14 +125,16 @@ export interface PublishedCachePort {
   isRebuilding(): boolean
 }
 
-/** An index as the Examine dashboard lists it. */
+export type SearchIndexHealth = 'Healthy' | 'Rebuilding' | 'Empty' | 'Unknown'
+
+/** An index as Settings → Search → Search indexes lists it. */
 export interface SearchIndexInfo {
-  name: string
-  searcherName: string
+  alias: string
+  /** What answers it. */
+  provider: string
   documentCount: number
-  fieldCount: number
-  /** Items waiting to be indexed; while any are, the index reports itself rebuilding. */
-  pending: number
+  /** `Rebuilding` while items wait to be indexed; `Unknown` while what answers it does not respond. */
+  health: SearchIndexHealth
 }
 
 /** An item's entries in the audit log, for its Info tab. docs/audit-log.md. */
@@ -148,29 +150,30 @@ export interface AuditHistoryPort {
   retainedSince(): Date | undefined
 }
 
-/** The backoffice search index behind the Examine dashboard. docs/search.md. */
+/** The search indexes behind Settings → Search → Search indexes. docs/search.md. */
 export interface SearchIndexPort {
   indexes(): Promise<SearchIndexInfo[]>
-  index(name: string): Promise<SearchIndexInfo | undefined>
+  index(alias: string): Promise<SearchIndexInfo | undefined>
   /** False when there is no index by that name. */
-  rebuild(name: string): Promise<boolean>
-  searchers(): string[]
-  /** Undefined when there is no searcher by that name. */
-  query(
-    searcherName: string,
-    term: string,
-    paging: { skip: number; take: number },
+  rebuild(alias: string): Promise<boolean>
+  /** Undefined when there is no index by that name. */
+  search(
+    alias: string,
+    asked: { query: string; culture?: string; skip: number; take: number },
   ): Promise<
     | {
         total: number
-        items: Array<{
+        documents: Array<{
           key: string
-          score: number
-          fields: Array<{ name: string; values: string[] }>
+          kind: SearchKind
+          name: string | null
+          icon: string | null
         }>
       }
     | undefined
   >
+  /** What an index keeps for an item, by language; undefined when there is no such index or item. */
+  stored(alias: string, key: string): Promise<StoredSearchDocument[] | undefined>
 }
 
 /** Embed markup for a URL, from its oEmbed provider. */

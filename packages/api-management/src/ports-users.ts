@@ -67,6 +67,7 @@ export interface UserFilter {
   filter?: string
   groupKeys: string[]
   states: string[]
+  kinds: string[]
   orderBy: UserOrder
   direction: 'Ascending' | 'Descending'
   skip: number
@@ -172,7 +173,8 @@ export interface UserPort {
     keys: readonly string[],
   ): Promise<Array<{ nodeKey: string; permissions: string[] }>>
   configuration(): ResponseOf<'GetUserConfiguration'>
-  currentConfiguration(): ResponseOf<'GetUserCurrentConfiguration'>
+  /** What the caller's own sign-in allows, and when the session asking ends. */
+  currentConfiguration(request: Request): ResponseOf<'GetUserCurrentConfiguration'>
   /** The backoffice identity providers, and which the caller has signed in with (story 031). */
   loginProviders?(principal: Principal): Promise<ResponseOf<'GetUserCurrentLoginProviders'>>
   passwordConfiguration(): ResponseOf<'GetSecurityConfiguration'>['passwordConfiguration']
@@ -191,12 +193,15 @@ export interface UserGroupInput {
   sections: string[]
   languages: string[]
   hasAccessToAllLanguages: boolean
+  hasAccessToInvariantForVariant: boolean
   documentStartNode: string | null
   documentRootAccess: boolean
   mediaStartNode: string | null
   mediaRootAccess: boolean
   elementStartNode: string | null
   elementRootAccess: boolean
+  documentBlueprintStartNode: string | null
+  documentBlueprintRootAccess: boolean
   fallbackPermissions: string[]
   permissions: UserGroupResponse['permissions']
   /** Crombolo: the keys of the groups that own it; absent keeps what it has (story 302). */
@@ -219,6 +224,7 @@ export type UserGroupStatus =
   | 'DocumentStartNodeKeyNotFound'
   | 'MediaStartNodeKeyNotFound'
   | 'ElementStartNodeKeyNotFound'
+  | 'DocumentBlueprintStartNodeKeyNotFound'
   | 'LanguageNotFound'
   | 'AdminGroupCannotBeEmpty'
   | 'UserNotFound'

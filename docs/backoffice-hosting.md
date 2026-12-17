@@ -1,12 +1,12 @@
 # Backoffice hosting
 
-How the real Umbraco 18 backoffice SPA is served from Bun. All facts here were
-verified against `/Users/adam/dev/Umbraco-CMS` @ `release-18.2.0` and against the
-published npm tarball.
+How the real Umbraco 19 backoffice SPA is served from Bun. The facts here were
+verified against Umbraco-CMS at `release-18.2.0` and its published npm tarball, and
+moved to `release-19.0.0` by story `277`.
 
 ## Where the client comes from
 
-The backoffice is consumed from npm, pinned to `@umbraco-cms/backoffice@18.2.0`,
+The backoffice is consumed from npm, pinned to `@umbraco-cms/backoffice@19.0.0`,
 and completed into a browser-runnable tree by a Bun script. **No Node, no npm
 scripts, no .NET/NuGet anywhere in this project.**
 
@@ -48,7 +48,7 @@ The client is built from Crombolo's fork of Umbraco's back-office client (story
 `235`), not taken from npm. The fork lives in this repository as two branches:
 
 - **`umbraco/upstream`:** Umbraco's `src/Umbraco.Web.UI.Client`, one snapshot
-  commit per Umbraco release (`release-18.2.0` now), with its MIT license.
+  commit per Umbraco release (`release-19.0.0` now), with its MIT license.
 - **`umbraco/crombolo`:** Crombolo's changes as ordinary commits on top.
 
 `main` builds the commit named in `packages/backoffice-dist/UMBRACO_CLIENT`.
@@ -98,6 +98,9 @@ git push origin umbraco/crombolo   # before main: CI builds the pinned commit fr
   - **A tree root may say how many it holds** (story 532): a root model's `count` is drawn
     beside its name, and Document Blueprints' root takes its own icon and the `count` the
     server's root answer carries.
+  - **Blueprints' addresses in Settings** forward to the Library (`moved-sections.ts`), where
+    Umbraco 19 moved them.
+  - **Signing in here** goes to `login` below the back office's own path, wherever that is.
   - **A block editor's minimum counts once something is added** (story 630), as in Umbraco 19 and on
     the server. A grid area's counts always.
   - **A section's layout from a manifest:** `sectionLayout`, which Settings'
@@ -418,7 +421,7 @@ prefix with `no-cache`. ETag/304 on all of it.
 ## The HTML shell
 
 `GET /umbraco` — and **every** sub-path (`/umbraco/section/...`, `/install`,
-`/upgrade`, `/oauth_complete`, `/logout`, `/preview`, `/error`) — returns:
+`/upgrade`, `/logout`, `/preview`, `/error`) — returns:
 
 ```html
 <!doctype html>
@@ -485,7 +488,7 @@ everything it talks to sit under one path.
 | the login page and its assets | Umbraco's own paths, which keep answering: `/umbraco/management/api/v1/**`, `/umbraco/serverEventHub`, `/umbraco/PreviewHub`, `/umbraco/delivery/api/v2/**` |
 | static assets, `/crombolo/backoffice/<hash>/…` | external sign-in callbacks, at `/umbraco/management/api/v1/security/back-office/external/<id>/callback`, so a provider's registration never changes |
 | our own plugin, `/crombolo/crombolo/…` | the remote protocol, at `/crombolo/remote/v1` wherever the back office is (`REMOTE_API_PATH`); before 0.68.0 it was at `/umbraco/remote/v1`, where nothing answers now |
-| `oauth_complete` and `logout`, the SPA's own routes | |
+| `logout`, the SPA's own route | |
 | the Management API, `/crombolo/management/api/v1/**`, its security endpoints and graphics included | |
 | the hubs, `/crombolo/serverEventHub` and `/crombolo/PreviewHub` | |
 
@@ -947,8 +950,8 @@ From `apps/app/app.element.ts` `#setup()`:
    *If either of these fails the app hard-redirects to its error page.* They are
    the two boot-critical endpoints.
 3. `GET …/manifest/manifest/public` (anonymous) — login-screen extensions
-4. `POST …/security/back-office/token` with the `refresh_token` grant, to restore
-   a session (a 4xx here simply means "not signed in")
+4. `GET …/user/current/configuration`, for whether someone is signed in and until when
+   (a `401` here simply means "not signed in")
 5. Route on runtime level: `Install` → `/install`, `Upgrade` → `/upgrade`,
    `Upgrading`/`BootFailed` → error, `Run` → the backoffice
 6. `GET …/manifest/manifest/private` (authenticated)
@@ -965,12 +968,12 @@ Sections the client expects to see in `allowedSections`: `Umb.Section.Content`,
 
 ## Auth contract
 
-Single OpenAPI security scheme, `Backoffice-User`, OAuth2 authorization-code:
+Single OpenAPI security scheme, `Backoffice-User`:
 
 ```
 GET  /umbraco/management/api/v1/security/back-office/authorize
 POST /umbraco/management/api/v1/security/back-office/token
-POST /umbraco/management/api/v1/security/back-office/revoke
+GET  /umbraco/management/api/v1/security/back-office/keep-alive
 GET  /umbraco/management/api/v1/security/back-office/signout
 POST /umbraco/management/api/v1/security/back-office/login
 POST /umbraco/management/api/v1/security/back-office/verify-2fa
@@ -981,27 +984,23 @@ GET  /umbraco/management/api/v1/security/back-office/ExternalLinkLoginCallback
 GET  /umbraco/management/api/v1/security/back-office/graphics/{logo,login-logo,login-logo-alternative,background}
 ```
 
-Non-obvious requirements, all of which the client depends on:
+**A browser is signed in by a cookie alone** (story `277`), as Umbraco 19's client expects:
 
-- `client_id=umbraco-back-office`, `scope=offline_access`, `response_type=code`,
-  `code_challenge_method=S256`, `prompt=consent`, optional
-  `identity_provider=<name>` (omitted when the provider is `Umbraco`) and
-  `login_hint`
-- `redirect_uri = {origin}/umbraco/oauth_complete`;
-  post-logout redirect `{origin}/umbraco/logout`
-- PKCE verifier is 128 chars of `[A-Za-z0-9]`; challenge is URL-safe base64 SHA-256
-- **Reference tokens, not JWTs.** The token response must include `expires_in`;
-  the token *values* are redacted. Real values live in data-protected httpOnly
-  `Secure` cookies named `__Host-umbAccessToken<SiteName>`,
-  `__Host-umbRefreshToken<SiteName>`, `__Host-umbPkceCode<SiteName>`
-  (see `Umbraco.Cms.Api.Common/DependencyInjection/HideBackOfficeTokensHandler.cs`)
-- The client sends `Authorization: Bearer [redacted]` and
-  `refresh_token=[redacted]` with `credentials: include`; the server substitutes
-  the real value from the cookie
-- A `400`/`401` token response **with** a JSON `{"error": …}` body is treated as
-  definitive (no retry); any other failure is treated as transient
-- The client must never be made to call `validateToken()` per request — that
-  revokes the previous reference token
+- `security/back-office/login` (and `verify-2fa`, and an identity provider's callback) starts a session and
+  sets its httpOnly cookie. Nothing a script can read identifies the person: the client has no token, and
+  `getLatestToken()` is deprecated.
+- **Who is signed in, and until when,** is `user/current/configuration`, whose `timeoutUtc` is when the
+  session ends if nothing is done. A `401` means signed out, and the client goes to the sign-in page with
+  `?ReturnUrl=`, an address on this site only.
+- **A session ends after 80 minutes unused** (`DEFAULT_AUTH_SETTINGS.sessionSeconds`). Each Management
+  API call counts as use, written at most once a minute; what Crombolo's plugin asks on its own does not.
+  `security/back-office/keep-alive` counts too, for the client's "Stay signed in".
+- A request that changes something is refused when it comes from another site, by the same cross-site
+  checks as every cookie request.
+- `security/back-office/authorize` only sends the browser to the back office, and `signout` ends the
+  session and lands on `<backOfficePath>/logout`.
+- **Tokens are for everything else:** the command line's device sign-in, API users and extensions' own
+  clients, at `security/back-office/token`. A browser's client gets none there (`400`, `invalid_client`).
 - API users authenticate with `grant_type=client_credentials`, their own
   `client_id` and secret, and receive a real bearer token with no refresh token
   — a machine client, not the SPA. Only an administrator adds a secret (Umbraco lets
@@ -1009,8 +1008,7 @@ Non-obvious requirements, all of which the client depends on:
   `umbraco-back-office-` here; crombolo requires `crombolo-back-office-`, since
   this one is a name an administrator types rather than anything the client
   sends. Migration 020 renamed existing credentials in place, keeping their
-  secrets. The `client_id` above is a different thing and stays as it is: the
-  vendored client hard-codes it, so the server can only recognise it
+  secrets
 - The contract marks `security/forgot-password`, `…/reset` and
   `security/configuration` secured, but Umbraco's `DenyLocalLoginIfConfigured`
   policy lets anyone through while local login is allowed, since the login page
@@ -1034,7 +1032,7 @@ policies:
   Create on the parent, Update, Publish (on the whole branch for publish with
   descendants), Unpublish, Delete and trash, Move plus Create on the target,
   Duplicate plus Create on the target, Sort on the parent and every child,
-  Rollback, CultureAndHostnames, PublicAccess, and Create for a blueprint; the recycle
+  Rollback, CultureAndHostnames and PublicAccess; the recycle
   bin's operations at the bin — and the node must lie at or below one of the
   caller's start nodes (the root and the bin need root access). Publishing
   checks the cultures too, against the group's languages. A missing node is not
@@ -1052,6 +1050,12 @@ policies:
   both under Media, and the media library hides its changes from a user without
   Update (`plugin/media-permissions.js`). Every group that had the Media
   section was given both on upgrade (migration 045).
+- **Blueprints** are in the Library, and need it. A group sees and changes those in its start folder
+  and below alone (`start_blueprint_id`); one with none works with no blueprint, nor makes one from a
+  page, though anyone who makes pages may start one from any blueprint.
+- **Fields every language shares** (`changes_shared_fields`): on a type that varies by language, someone
+  none of whose groups changes them has what they send for those fields put back to what was stored, and
+  may still save and publish their own languages. Inside blocks too.
 - **Elements** need the Library section and Umbraco's element verbs
   (`ELEMENT_RULES`), as documents need theirs: `Umb.Element.*` on elements, their
   versions, the bin and folders alike, since story 338 folded the folder verbs
@@ -1106,11 +1110,11 @@ set-up without making a test user.
 - **Kept on the session.** `user_login_session` holds the groups' keys and when
   the view ends (migration 077), so it holds on every node and through a
   restart, and ends with the session or after the hour, whichever is first.
-- **The whole session, and only it.** `AuthService.resolveAccessToken` builds the
+- **The whole session, and only it.** `AuthService` builds the
   identity from the session's groups instead of the user's
   (`AuthStore.loadGroupAuthorization`), and the start nodes, languages and group
-  verbs come from the same groups (`loadAccess`). So every request with that
-  session's token, the back office's own Management API calls included, has the
+  verbs come from the same groups (`loadAccess`). So every request in that
+  session, the back office's own Management API calls included, has the
   groups' rights, and the administrators group's only when it is one of those
   chosen. Another session of the same person, a device sign-in or an API user's
   token is unaffected. An automatic self-approval counts the viewed groups too.

@@ -63,6 +63,7 @@ export const NOT_AUDITED = new Set([
   'PostInstallValidateDatabase',
   'PostMediaTypeAvailableCompositions',
   'PostMemberTypeAvailableCompositions',
+  'PostSearchSearch',
   'PostSecurityForgotPassword',
   'PostSecurityForgotPasswordVerify',
   'PostTemplateQueryExecute',
@@ -239,19 +240,13 @@ const EXCEPTIONS: Record<string, AuditPlan> = {
     action: 'Save',
     key: 'none',
   },
-  PostRedirectManagementStatus: {
-    category: 'settings',
-    entityType: 'RedirectManagement',
-    action: 'SetStatus',
-    key: 'none',
-  },
   PostHealthCheckExecuteAction: {
     category: 'system',
     entityType: 'HealthCheck',
     action: 'Execute',
     key: 'none',
   },
-  PostIndexerByIndexNameRebuild: {
+  PutSearchRebuild: {
     category: 'system',
     entityType: 'Index',
     action: 'Rebuild',
@@ -425,6 +420,6 @@ export function auditDrafts(
   const key =
     plan.key === 'generated'
       ? response.headers.get('umb-generated-resource')
-      : (params.id ?? params.path ?? params.isoCode ?? params.name ?? params.indexName)
+      : (params.id ?? params.path ?? params.isoCode ?? params.name ?? params.indexAlias)
   return [{ ...base, entityKey: key ?? null }]
 }

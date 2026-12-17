@@ -1,7 +1,7 @@
 /**
  * Story 043: backoffice search over what items say, not only their names — the
  * index, the queue that keeps it current, who may see a result, and the Examine
- * dashboard's indexers and searchers. docs/search.md.
+ * screen that lists the indexes. docs/search.md.
  */
 import { afterEach, describe, expect, spyOn, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -163,10 +163,8 @@ describe(`backoffice search (${process.env.CROMBOLO_DB ?? 'sqlite'})`, () => {
 
     // Queued with the save, and found once the indexer has run.
     expect(await search('deep')).toEqual([])
-    const internal = await h.json<{ healthStatus: { status: string }; documentCount: number }>(
-      `${V1}/indexer/InternalIndex`,
-    )
-    expect(internal.healthStatus.status).toBe('Rebuilding')
+    const internal = await h.json<{ healthStatus: string }>(`${V1}/search/indexes/InternalIndex`)
+    expect(internal.healthStatus).toBe('Rebuilding')
     expect(await index()).toBeGreaterThanOrEqual(3)
 
     expect(await search('deep')).toEqual([about])
@@ -332,62 +330,69 @@ describe(`backoffice search (${process.env.CROMBOLO_DB ?? 'sqlite'})`, () => {
     expect(await found(`${V1}/item/media/search?query=breakwater&skip=0&take=10`)).toEqual([media])
     expect(await found(`${V1}/item/member/search?query=countess&skip=0&take=10`)).toEqual([ada])
     expect(await found(`${V1}/item/member/search?query=xylophone&skip=0&take=10`)).toEqual([])
-    const hits = await h.json<{ items: Array<{ fields: Array<{ name: string }> }> }>(
-      `${V1}/searcher/MembersSearcher/query?term=countess&skip=0&take=10`,
+    const kept = await h.json<{ documents: Array<{ fields: Array<{ name: string }> }> }>(
+      `${V1}/search/indexes/MembersIndex/document/${ada}`,
     )
-    expect(hits.items[0]?.fields.map((field) => field.name)).not.toContain('secretWord')
+    expect(kept.documents).toHaveLength(1)
+    expect(kept.documents[0]?.fields.map((field) => field.name)).not.toContain('secretWord')
   })
 })
 
-describe(`the Examine dashboard (${process.env.CROMBOLO_DB ?? 'sqlite'})`, () => {
-  test('lists the indexes and searchers, rebuilds one, and searches it', async () => {
+describe(`the search indexes screen (${process.env.CROMBOLO_DB ?? 'sqlite'})`, () => {
+  interface IndexRow {
+    indexAlias: string
+    healthStatus: string
+    documentCount: number
+    providerName: string
+  }
+  test('lists the indexes, fills one again, searches it, and shows what it keeps', async () => {
     const { h, page, index } = await site()
     const key = await page('Lighthouse', { bodyText: 'Beam and lens' })
     await index()
 
-    const indexes = await h.json<{
-      total: number
-      items: Array<{ name: string; healthStatus: { status: string }; documentCount: number }>
-    }>(`${V1}/indexer?skip=0&take=10`)
-    expect(indexes.items.map((item) => item.name)).toEqual(['InternalIndex', 'MembersIndex'])
-    expect(indexes.items[0]).toMatchObject({
-      healthStatus: { status: 'Healthy' },
-      documentCount: 1,
-      canRebuild: true,
-      searcherName: 'InternalSearcher',
-    })
+    const { items } = await h.json<{ items: IndexRow[] }>(`${V1}/search/indexes?skip=0&take=10`)
+    expect(items.map((item) => item.indexAlias)).toEqual([
+      'InternalIndex',
+      'MembersIndex',
+      'SiteSearchIndex',
+    ])
+    expect(items[0]).toMatchObject({ healthStatus: 'Healthy', documentCount: 1 })
+    expect(items[1]).toMatchObject({ healthStatus: 'Empty', documentCount: 0 })
 
-    expect((await h.post(`${V1}/indexer/InternalIndex/rebuild`, {})).status).toBe(200)
-    expect(
-      (
-        await h.json<{ healthStatus: { status: string; message: string } }>(
-          `${V1}/indexer/InternalIndex`,
-        )
-      ).healthStatus,
-    ).toEqual({ status: 'Rebuilding', message: '1 item is waiting to be indexed' })
+    const internal = () => h.json<IndexRow>(`${V1}/search/indexes/InternalIndex`)
+    const rebuild = (alias: string, as = h) =>
+      as.put(`${V1}/search/rebuild?indexAlias=${alias}`, undefined)
+    expect((await rebuild('InternalIndex')).status).toBe(200)
+    expect((await internal()).healthStatus).toBe('Rebuilding')
     await index()
-    expect(
-      (await h.json<{ healthStatus: { status: string } }>(`${V1}/indexer/InternalIndex`))
-        .healthStatus.status,
-    ).toBe('Healthy')
+    expect((await internal()).healthStatus).toBe('Healthy')
 
-    expect(
-      (await h.json<{ items: Array<{ name: string }> }>(`${V1}/searcher?skip=0&take=10`)).items,
-    ).toEqual([{ name: 'InternalSearcher' }, { name: 'MembersSearcher' }])
-    const results = await h.json<{
-      total: number
-      items: Array<{ id: string; fields: Array<{ name: string; values: string[] }> }>
-    }>(`${V1}/searcher/InternalSearcher/query?term=lens&skip=0&take=10`)
-    expect(results.total).toBe(1)
-    expect(results.items[0]?.id).toBe(key)
-    expect(results.items[0]?.fields).toContainEqual({ name: 'nodeName', values: ['Lighthouse'] })
-    expect(results.items[0]?.fields).toContainEqual({ name: 'bodyText', values: ['Beam and lens'] })
+    const found = await h.post(`${V1}/search/search?skip=0&take=10`, {
+      indexAlias: 'InternalIndex',
+      query: 'lens',
+    })
+    expect(await found.json()).toMatchObject({
+      total: 1,
+      documents: [{ id: key, objectType: 'Document', name: 'Lighthouse' }],
+    })
+    const { documents } = await h.json<{
+      documents: Array<{ fields: Array<{ name: string; values: string[] }> }>
+    }>(`${V1}/search/indexes/InternalIndex/document/${key}`)
+    const fields = documents[0]?.fields.map(({ name, values }) => ({ name, values }))
+    expect(fields).toContainEqual({ name: 'nodeName', values: ['Lighthouse'] })
+    expect(fields).toContainEqual({ name: 'bodyText', values: ['Beam and lens'] })
 
-    expect((await h.call(`${V1}/indexer/ExternalIndex`)).status).toBe(400)
-    expect((await h.post(`${V1}/indexer/ExternalIndex/rebuild`, {})).status).toBe(400)
-    expect((await h.call(`${V1}/searcher/Nope/query?term=x`)).status).toBe(404)
+    expect((await h.call(`${V1}/search/indexes/ExternalIndex`)).status).toBe(404)
+    expect((await rebuild('ExternalIndex')).status).toBe(404)
+    expect((await h.post(`${V1}/search/search`, { indexAlias: 'Nope', query: 'x' })).status).toBe(
+      404,
+    )
+    expect(
+      (await h.call(`${V1}/search/indexes/InternalIndex/document/${crypto.randomUUID()}`)).status,
+    ).toBe(404)
     const writer = await signInAsGroup(h, 'writer')
-    expect((await writer.call(`${V1}/indexer?skip=0&take=10`)).status).toBe(403)
+    expect((await writer.call(`${V1}/search/indexes?skip=0&take=10`)).status).toBe(403)
+    expect((await rebuild('InternalIndex', writer as typeof h)).status).toBe(403)
   })
 })
 
@@ -475,10 +480,11 @@ describe(`a property kept out of search (${process.env.CROMBOLO_DB ?? 'sqlite'})
     await index()
     expect(await search('public')).toEqual([key])
     expect(await search('confidential')).toEqual([])
-    const hits = await h.json<{ items: Array<{ fields: Array<{ name: string }> }> }>(
-      `${V1}/searcher/InternalSearcher/query?term=public&skip=0&take=10`,
+    const indexed = await h.json<{ documents: Array<{ fields: Array<{ name: string }> }> }>(
+      `${V1}/search/indexes/InternalIndex/document/${key}`,
     )
-    expect(hits.items[0]?.fields.map((field) => field.name)).not.toContain('internalNotes')
+    expect(indexed.documents).toHaveLength(1)
+    expect(indexed.documents[0]?.fields.map((field) => field.name)).not.toContain('internalNotes')
 
     // A backoffice save carries no such flag; the property keeps it.
     const types = new ContentTypeRepository(h.server.db)

@@ -5,9 +5,12 @@
  * usable credential.
  */
 import { normaliseUuid } from '@crombolo/core'
-import { type Db, DbDate, fromDbBool, Locks, UserRepository } from '@crombolo/data'
+import { type Db, DbDate, fromDbBool, UserRepository } from '@crombolo/data'
 import { DeviceStore } from './device.ts'
 import { hashToken } from './pkce.ts'
+
+/** What a cookie holds may be anything; Postgres refuses a query with what is not a session's id. */
+const SESSION_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 
 export interface UserRow {
   id: number
@@ -35,6 +38,7 @@ export interface SessionView {
 
 export interface SessionRow {
   userId: number
+  usedAt: Date
   view?: SessionView
 }
 
@@ -67,22 +71,6 @@ const parseKeys = (json: string | null): string[] => {
   } catch {
     return []
   }
-}
-
-export interface AuthorizationCodeInit {
-  code: string
-  userId: number
-  sessionId: string
-  clientId: string
-  redirectUri: string
-  codeChallenge: string
-  codeChallengeMethod: string
-  scope: string
-  expiresAt: Date
-}
-
-export interface AuthorizationCodeRow extends Omit<AuthorizationCodeInit, 'code'> {
-  consumedAt: Date | undefined
 }
 
 export type TokenType = 'access' | 'refresh'
@@ -314,9 +302,10 @@ export class AuthStore {
   }
 
   async findSession(sessionId: string): Promise<SessionRow | undefined> {
+    if (!SESSION_ID.test(sessionId)) return undefined
     const row = await this.#db.q
       .selectFrom('user_login_session')
-      .select(['user_id', 'view_as_groups', 'view_as_until'])
+      .select(['user_id', 'view_as_groups', 'view_as_until', 'last_validated_utc'])
       .where('session_id', '=', sessionId)
       .where('logged_out_utc', 'is', null)
       .executeTakeFirst()
@@ -324,10 +313,21 @@ export class AuthStore {
     const until = DbDate.fromDb(row.view_as_until)
     return {
       userId: Number(row.user_id),
+      usedAt: DbDate.fromDb(row.last_validated_utc) ?? new Date(0),
       ...(row.view_as_groups && until
         ? { view: { groupKeys: parseKeys(row.view_as_groups), until } }
         : {}),
     }
+  }
+
+  /** Writes when an open session was last used. */
+  async touchSession(sessionId: string, at: Date): Promise<void> {
+    await this.#db.q
+      .updateTable('user_login_session')
+      .set({ last_validated_utc: DbDate.toDb(at) })
+      .where('session_id', '=', sessionId)
+      .where('logged_out_utc', 'is', null)
+      .execute()
   }
 
   /** Sets, or with undefined clears, what an open session is viewing as. */
@@ -344,6 +344,7 @@ export class AuthStore {
   }
 
   async endSession(sessionId: string): Promise<void> {
+    if (!SESSION_ID.test(sessionId)) return
     const now = DbDate.toDb(new Date())
     await this.#db.q
       .updateTable('user_login_session')
@@ -357,66 +358,6 @@ export class AuthStore {
       .where('session_id', '=', sessionId)
       .where('revoked_at', 'is', null)
       .execute()
-  }
-
-  async createAuthorizationCode(init: AuthorizationCodeInit): Promise<void> {
-    await this.#db.q
-      .insertInto('auth_code')
-      .values({
-        code_hash: hashToken(init.code),
-        user_id: init.userId,
-        session_id: init.sessionId,
-        client_id: init.clientId,
-        redirect_uri: init.redirectUri,
-        code_challenge: init.codeChallenge,
-        code_challenge_method: init.codeChallengeMethod,
-        scope: init.scope,
-        expires_at: DbDate.toDb(init.expiresAt),
-        create_date: DbDate.toDb(new Date()),
-      })
-      .execute()
-  }
-
-  /**
-   * Consumes a code atomically under the key-value lock: an authorization code is
-   * single-use, and two simultaneous exchanges must not both succeed.
-   */
-  async consumeAuthorizationCode(code: string): Promise<AuthorizationCodeRow | undefined> {
-    return this.#db.locks.withLock(Locks.KeyValues, async () => {
-      const hash = hashToken(code)
-      const row = await this.#db.q
-        .selectFrom('auth_code')
-        .select([
-          'user_id',
-          'session_id',
-          'client_id',
-          'redirect_uri',
-          'code_challenge',
-          'code_challenge_method',
-          'scope',
-          'expires_at',
-          'consumed_at',
-        ])
-        .where('code_hash', '=', hash)
-        .executeTakeFirst()
-      if (!row) return undefined
-      await this.#db.q
-        .updateTable('auth_code')
-        .set({ consumed_at: DbDate.toDb(new Date()) })
-        .where('code_hash', '=', hash)
-        .execute()
-      return {
-        userId: Number(row.user_id),
-        sessionId: String(row.session_id),
-        clientId: String(row.client_id),
-        redirectUri: String(row.redirect_uri),
-        codeChallenge: String(row.code_challenge),
-        codeChallengeMethod: String(row.code_challenge_method),
-        scope: String(row.scope),
-        expiresAt: DbDate.fromDb(row.expires_at) ?? new Date(0),
-        consumedAt: DbDate.fromDb(row.consumed_at),
-      }
-    })
   }
 
   async createToken(init: TokenInit): Promise<number> {

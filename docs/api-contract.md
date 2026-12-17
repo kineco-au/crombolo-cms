@@ -1,9 +1,9 @@
 # API contract
 
 `packages/contracts/OpenApi.json` — vendored from
-`git show release-18.2.0:src/Umbraco.Cms.Api.Management/OpenApi.json` — is the
-contract. OpenAPI 3.1.1, 1.44 MB, 428 paths, **513 operations**, 507 schemas,
-52 tags, `info.version = "Latest"`, no `servers` block (paths are absolute from
+`git show release-19.0.0:src/Umbraco.Cms.Api.Management/OpenApi.json` — is the
+contract. OpenAPI 3.1.2, 1.55 MB, 432 paths, **516 operations**, 503 schemas,
+51 tags, `info.version = "Latest"`, no `servers` block (paths are absolute from
 the host root).
 
 We serve our copy at **`GET <backOfficePath>/management/api/openapi.json`**
@@ -334,7 +334,7 @@ operations), content-type editing in full, members and member groups, Elements
 (44 operations — large but self-contained), dictionary/blueprints/relations/tags/
 webhooks/redirects, the file-system trees (script, stylesheet, partial-view,
 static-file, with their `{path}` routing), ops and diagnostics (log viewer, health
-checks, indexer, searcher, published cache, profiling, telemetry, packages),
+checks, search indexes, published cache, profiling, telemetry, packages),
 install/upgrade wizards, then the long tail.
 
 **Delivery API** is independent of the backoffice and small — 8 operations,

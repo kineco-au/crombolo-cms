@@ -1,19 +1,17 @@
 /**
  * Search, a Settings tool: site search, its synonyms where what answers it takes them, and
- * the back office's search indexes, as tabs at addresses of their own under `dashboard/search/`. The indexes tab is Umbraco's own
- * screen, whose routes for one index sit below it.
+ * the back office's search indexes, as tabs at addresses of their own under `dashboard/search/`.
+ * The indexes tab is Umbraco's own list, whose indexes open as screens of their own.
  */
-import { loadManifestElement } from '@umbraco-cms/backoffice/extension-api'
-import { umbExtensionsRegistry } from '@umbraco-cms/backoffice/extension-registry'
 import { css, html } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import { settingsTabStyles, TAB_GAP } from './settings-tabs.js'
 import { readSynonyms } from './synonyms-client.js'
 
-/** Umbraco's search indexes screen, loaded as its own dashboard, which this tool overwrites, would be. */
-async function indexesScreen() {
-  const manifest = umbExtensionsRegistry.getByAlias('Umb.Dashboard.ExamineManagement')
-  return { default: await loadManifestElement(manifest.element) }
+const indexesList = () => {
+  const list = document.createElement('umb-collection')
+  list.setAttribute('alias', 'Umb.Collection.SearchIndex')
+  return list
 }
 
 /** The tabs, in order: each one's segment, its label, and its view. */
@@ -30,7 +28,7 @@ export const SEARCH_TABS = [
     /** Whether it is shown on this site; a tab without one always is. */
     shown: () => readSynonyms().then(({ takes }) => takes),
   },
-  { path: 'indexes', label: 'Search indexes', load: indexesScreen },
+  { path: 'indexes', label: 'Search indexes', load: indexesList },
 ]
 
 /** Where the tool is, relative to the back office. */
@@ -80,8 +78,6 @@ export default class CromboloSearchToolElement extends UmbLitElement {
           this._routerPath = event.target.absoluteRouterPath
         }}
         @change=${(event) => {
-          // Below the router's own path. An index's
-          // own page sits below its tab, at indexes/index/<name>.
           const { absoluteActiveViewPath: active = '', absoluteRouterPath: at = '' } = event.target
           const [open] = active.slice(at.length).split('/').filter(Boolean)
           this._active = SEARCH_TABS.find((tab) => tab.path === open)?.path ?? SEARCH_TABS[0].path

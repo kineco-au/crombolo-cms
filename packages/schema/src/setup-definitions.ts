@@ -554,7 +554,17 @@ export function readSetupDefinition(
         alias: first.name,
         ...shaper.table(
           object(first),
-          ['name', 'description', 'icon', 'sections', 'permissions', 'languages', 'owners'],
+          [
+            'name',
+            'description',
+            'icon',
+            'sections',
+            'permissions',
+            'languages',
+            'sharedFields',
+            'blueprints',
+            'owners',
+          ],
           'user-group',
           '',
           {

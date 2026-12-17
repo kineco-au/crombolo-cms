@@ -1,10 +1,16 @@
 /**
- * A signed-in server for tests: boots the real app, completes the OAuth flow, and
- * carries cookies so subsequent calls are authenticated.
+ * A signed-in server for tests: boots the real app, signs in, and carries
+ * cookies so subsequent calls are authenticated.
  */
 import { existsSync, rmSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { deriveChallenge, generateToken, parseCookies } from '@crombolo/auth'
+import {
+  AuthStore,
+  DEFAULT_SCOPE,
+  generateToken,
+  parseCookies,
+  REMOTE_CLIENT_ID,
+} from '@crombolo/auth'
 import { MANAGEMENT_API_PATH, managementApiPath, RemotePermissions } from '@crombolo/core'
 import { UserGroupRepository } from '@crombolo/data'
 import {
@@ -51,9 +57,6 @@ export const BACKOFFICE = DEFAULTS.backOfficePath
 export const V1 = managementApiPath(DEFAULTS.backOfficePath)
 export const LEGACY_V1 = MANAGEMENT_API_PATH
 const SECURITY = `${V1}/security/back-office`
-// The SPA's own route, which moves with the backoffice.
-const REDIRECT_URI = `${ORIGIN}${DEFAULTS.backOfficePath}/oauth_complete`
-const CLIENT_ID = 'umbraco-back-office'
 export const ADMIN = { username: 'admin@crombolo.local', password: 'test-password' }
 
 class Jar {
@@ -83,6 +86,8 @@ export interface Harness {
   post(path: string, body: unknown): Promise<Response>
   put(path: string, body: unknown): Promise<Response>
   del(path: string): Promise<Response>
+  /** An access token for this session, as a command line or a remote sends one. */
+  bearer(): Promise<string>
   /** The signed-in session's Cookie header, for a WebSocket or another client. */
   cookie(): string
 }
@@ -235,33 +240,6 @@ export async function signIn(
   })
   if (login.status !== 200) throw new Error(`Test login failed with ${login.status}`)
 
-  const verifier = generateToken(96)
-  const authorize = await call(
-    `${SECURITY}/authorize?${new URLSearchParams({
-      client_id: CLIENT_ID,
-      redirect_uri: REDIRECT_URI,
-      scope: 'offline_access',
-      response_type: 'code',
-      code_challenge: deriveChallenge(verifier),
-      code_challenge_method: 'S256',
-    })}`,
-  )
-  const code = new URL(authorize.headers.get('location') as string).searchParams.get(
-    'code',
-  ) as string
-  const token = await call(`${SECURITY}/token`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({
-      client_id: CLIENT_ID,
-      redirect_uri: REDIRECT_URI,
-      grant_type: 'authorization_code',
-      code,
-      code_verifier: verifier,
-    }).toString(),
-  })
-  if (token.status !== 200) throw new Error(`Test token exchange failed with ${token.status}`)
-
   const withBody = (method: string) => async (path: string, body: unknown) =>
     call(path, {
       method,
@@ -284,5 +262,21 @@ export async function signIn(
     put: withBody('PUT'),
     del: (path: string) => call(path, { method: 'DELETE' }),
     cookie: () => jar.header,
+    async bearer() {
+      const session = [...parseCookies(jar.header)].find(([name]) => /umbSession/.test(name))?.[1]
+      const store = new AuthStore(server.db)
+      const row = await store.findSession(session as string)
+      const token = generateToken()
+      await store.createToken({
+        token,
+        type: 'access',
+        userId: row?.userId as number,
+        sessionId: session as string,
+        clientId: REMOTE_CLIENT_ID,
+        scope: DEFAULT_SCOPE,
+        expiresAt: new Date(Date.now() + 20 * 60_000),
+      })
+      return token
+    },
   }
 }

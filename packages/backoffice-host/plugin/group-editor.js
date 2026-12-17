@@ -36,6 +36,7 @@ import {
   withLevel,
   withVerb,
 } from './group-editor-words.js'
+import './picker-place.js'
 import { declaredSection, panelAreas } from './site-section-model.js'
 
 const DOCUMENT = 'DocumentPermissionPresentationModel'
@@ -107,12 +108,15 @@ export default class CromboloGroupEditorElement extends UmbLitElement {
         'sections',
         'languages',
         'hasAccessToAllLanguages',
+        'hasAccessToInvariantForVariant',
         'documentStartNode',
         'documentRootAccess',
         'mediaStartNode',
         'mediaRootAccess',
         'elementStartNode',
         'elementRootAccess',
+        'documentBlueprintStartNode',
+        'documentBlueprintRootAccess',
         'fallbackPermissions',
         'permissions',
         'owners',
@@ -231,7 +235,11 @@ export default class CromboloGroupEditorElement extends UmbLitElement {
             this.#set(rootKey, e.target.checked)
             this.#set(nodeKey, null)
           }}></uui-toggle>
-        ${root ? nothing : picker(node ? [node.unique ?? node.id] : [])}
+        ${
+          root
+            ? nothing
+            : html`<crombolo-picker-place name=${nodeKey}>${picker(node ? [node.unique ?? node.id] : [])}</crombolo-picker-place>`
+        }
       </div>
     </div>`
   }
@@ -241,6 +249,20 @@ export default class CromboloGroupEditorElement extends UmbLitElement {
       const unique = e.target.selection?.[0]
       this.#set(nodeKey, unique ? { unique } : null)
     }
+  }
+
+  /** Blueprints are in the Library; without it, whoever has Components reaches them there. */
+  #renderBlueprints() {
+    const g = this._group
+    return this.#renderWhere(
+      'Blueprints',
+      g.documentBlueprintRootAccess,
+      g.documentBlueprintStartNode,
+      'documentBlueprintRootAccess',
+      'documentBlueprintStartNode',
+      (selection) =>
+        html`<umb-input-document-blueprint max="1" ?folderOnly=${true} ?readonly=${this.#permissionsLocked} .selection=${selection} @change=${this.#pick('documentBlueprintStartNode')}></umb-input-document-blueprint>`,
+    )
   }
 
   #renderAreaSettings(section) {
@@ -265,11 +287,18 @@ export default class CromboloGroupEditorElement extends UmbLitElement {
                     .selection=${g.languages ?? []}
                     @change=${(e) => this.#set('languages', e.target.selection)}></umb-input-language>`
             }
+            <uui-toggle
+              label="Fields every language shares"
+              ?checked=${g.hasAccessToInvariantForVariant}
+              ?disabled=${this.#permissionsLocked}
+              @change=${(e) => this.#set('hasAccessToInvariantForVariant', e.target.checked)}></uui-toggle>
           </div>
         </div>
       `
+    if (section === 'Crombolo.Section.Structure')
+      return this.#hasArea('Umb.Section.Library') ? nothing : this.#renderBlueprints()
     if (section === 'Umb.Section.Library')
-      return this.#renderWhere(
+      return html`${this.#renderWhere(
         'Folders',
         g.elementRootAccess,
         g.elementStartNode,
@@ -277,7 +306,7 @@ export default class CromboloGroupEditorElement extends UmbLitElement {
         'elementStartNode',
         (selection) =>
           html`<umb-input-element max="1" ?folderOnly=${true} ?readonly=${this.#permissionsLocked} .selection=${selection} @change=${this.#pick('elementStartNode')}></umb-input-element>`,
-      )
+      )}${this.#renderBlueprints()}`
     if (section === 'Crombolo.Section.Data')
       return html`<label class="verb">
         <input

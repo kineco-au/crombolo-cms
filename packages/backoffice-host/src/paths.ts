@@ -118,7 +118,7 @@ export const SPA_ROUTES = [
   'preview',
   'upgrade',
   'install',
-  'oauth_complete',
+  'auth-callback',
   'logout',
   'error',
 ] as const

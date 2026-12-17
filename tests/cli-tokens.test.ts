@@ -187,18 +187,25 @@ describe('the endpoints', () => {
     })
     expect(second.status).toBe(201)
     // Never from a cookie: a browser sign-in cannot be made of one.
-    const accessCookie = h
+    const sessionCookie = h
       .cookie()
       .split('; ')
       .map((pair) => pair.split('=')[0] as string)
-      .find((name) => name.includes('umbAccessToken'))
-    expect(accessCookie).toBeDefined()
+      .find((name) => name.includes('umbSession'))
+    expect(sessionCookie).toBeDefined()
     const asCookie = await h.server.fetch(
       new Request(`${ORIGIN}${V1}/user/current`, {
-        headers: { cookie: `${accessCookie}=${made.token}` },
+        headers: { cookie: `${sessionCookie}=${made.token}` },
       }),
     )
     expect(asCookie.status).toBe(401)
+    const out = await h.server.fetch(
+      new Request(`${ORIGIN}${V1}/security/back-office/signout`, {
+        headers: { cookie: `${sessionCookie}=not-a-session` },
+        redirect: 'manual',
+      }),
+    )
+    expect(out.status).toBe(302)
 
     expect((await h.del(`${TOKENS}/${made.key}`)).status).toBe(204)
     const refused = await asToken(h, made.token, TOKENS)

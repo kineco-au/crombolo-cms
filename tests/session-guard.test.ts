@@ -20,7 +20,10 @@ describe('which requests are looked after', () => {
     expect(covers('http://site.example/about', undefined, BASE)).toBe(false)
   })
 
-  test('not the client’s, which carry a token and have their own queue', () => {
+  test('not the client’s, nor one with a token, which have their own queue', () => {
+    const tree = `${BASE}/management/api/v1/tree`
+    expect(covers(new Request(tree), undefined, BASE)).toBe(false)
+    expect(covers(tree, undefined, BASE)).toBe(true)
     const init = { headers: { authorization: 'Bearer x' } }
     expect(covers(`${BASE}/management/api/v1/tree`, init, BASE)).toBe(false)
     const request = new Request(`${BASE}/management/api/v1/tree`, init)
@@ -30,6 +33,12 @@ describe('which requests are looked after', () => {
   test('not signing in, which must never wait for itself', () => {
     const token = `${BASE}/management/api/v1/security/back-office/token`
     expect(covers(token, undefined, BASE)).toBe(false)
+    const probe = `${BASE}/management/api/v1/user/current/configuration`
+    expect(covers(probe, undefined, BASE)).toBe(false)
+    // The client holds a new sign-in until this answers, so it must not wait for one.
+    const whoIs = `${BASE}/management/api/v1/user/current`
+    expect(covers(whoIs, undefined, BASE)).toBe(false)
+    expect(covers(`${whoIs}/avatar`, undefined, BASE)).toBe(true)
     expect(covers(`${BASE}/login`, undefined, BASE)).toBe(false)
   })
 })

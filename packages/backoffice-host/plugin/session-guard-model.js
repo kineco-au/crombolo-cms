@@ -2,7 +2,10 @@
  * What a screen's own `fetch` does when a session has ended. Pure, given how to
  * send and how to recover, so each is tested on its own.
  */
-const SIGNING_IN = /\/(security|login|oauth_complete)(\/|$)/
+/** Who is signed in is asked with the rest: the client holds a new sign-in until it knows. */
+const SIGNING_IN =
+  /\/(security|login|auth-callback|user\/current(\/configuration)?)$|\/(security|login)\//
+const MANAGEMENT_API = '/management/api/'
 
 const hasAuthorization = (input, init) => {
   const headers = new Headers(
@@ -13,8 +16,8 @@ const hasAuthorization = (input, init) => {
 
 /**
  * Whether a request is one of the back office's own, sent with the session cookie.
- * The client's API calls carry a token and have a queue of their own, and signing
- * in must never wait for itself.
+ * The client's API calls, each a `Request` to the Management API, have a queue of their
+ * own, as does a call with a token, and signing in must never wait for itself.
  *
  * @param {RequestInfo | URL} input
  * @param {RequestInit | undefined} init
@@ -23,6 +26,7 @@ const hasAuthorization = (input, init) => {
 export function covers(input, init, base) {
   const url = input instanceof Request ? input.url : new URL(String(input), `${base}/`).href
   if (!url.startsWith(`${base}/`)) return false
+  if (input instanceof Request && url.startsWith(`${base}${MANAGEMENT_API}`)) return false
   return !SIGNING_IN.test(new URL(url).pathname) && !hasAuthorization(input, init)
 }
 

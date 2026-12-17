@@ -7,7 +7,6 @@ import type { MediaOperations, Refusal } from '@crombolo/content'
 import { userActor } from '@crombolo/content/rules'
 import type { DocumentAggregate, DocumentTreeItem } from '@crombolo/core'
 import {
-  editorAlias18,
   invalidSkipTake,
   notFound,
   problemDetails,
@@ -20,6 +19,7 @@ import { created, paging } from './content-type.ts'
 import { readBody, toSaveDocument, validationProblem } from './document.ts'
 import { visibleChildren, visibleRoot, visibleSearch, visibleSiblings } from './start-node-trees.ts'
 
+const EXTENSION_ALIAS = 'umbracoExtension'
 const API = '/umbraco/management/api/v1'
 
 const mediaTypeRef = (key: string, icon: string | null, collection?: string | null) => ({
@@ -44,11 +44,10 @@ export function toMediaResponse(media: DocumentAggregate) {
         culture: v.culture,
         segment: v.segment,
         value: v.value,
-        editorAlias: editorAlias18(v.editorAlias ?? ''),
+        editorAlias: v.editorAlias ?? '',
       })),
     variants: media.variants.map((v) => ({
       culture: v.culture,
-      segment: v.segment,
       name: v.name,
       createDate: v.createDate.toISOString(),
       updateDate: v.updateDate.toISOString(),
@@ -65,6 +64,7 @@ function toMediaTreeItem(item: DocumentTreeItem, noAccess = false) {
     id: item.key,
     parent: item.parentKey ? { id: item.parentKey } : null,
     hasChildren: item.hasChildren,
+    extension: item.extension ?? null,
     noAccess,
     isTrashed: item.isTrashed,
     createDate: item.createDate.toISOString(),
@@ -80,6 +80,7 @@ function toMediaItem(item: DocumentTreeItem) {
     isTrashed: item.isTrashed,
     parent: item.parentKey ? { id: item.parentKey } : null,
     hasChildren: item.hasChildren,
+    extension: item.extension ?? null,
     mediaType: mediaTypeRef(item.contentTypeKey, item.icon, item.contentTypeCollectionKey),
     variants: variantsOf(item),
     flags: [],
@@ -174,7 +175,7 @@ export function registerMediaHandlers(
   })
 
   router.handle('GetMediaConfiguration', () =>
-    Response.json({ disableDeleteWhenReferenced: false, disableUnpublishWhenReferenced: false }),
+    Response.json({ disableDeleteWhenReferenced: false }),
   )
 
   router.handle('GetMediaById', async ({ params }) => {
@@ -390,6 +391,7 @@ export function registerMediaHandlers(
         port.search(ctx.url.searchParams.get('query') ?? '', {
           trashed: ctx.url.searchParams.get('trashed') === 'true',
           parentKey: parentId,
+          typeKeys: ctx.url.searchParams.getAll('allowedMediaTypes'),
           ...paging,
         }),
       page,
@@ -420,6 +422,9 @@ export function registerMediaHandlers(
           ),
           alias: media.contentTypeAlias,
         },
+        extension:
+          (media.values.find((v) => v.alias === EXTENSION_ALIAS)?.value as string | null) || null,
+        hasChildren: media.hasChildren,
         creator: media.creator,
         sortOrder: media.sortOrder,
       })),

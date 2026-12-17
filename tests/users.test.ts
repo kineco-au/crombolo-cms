@@ -176,6 +176,10 @@ describe('users', () => {
       `${V1}/filter/user?skip=0&take=10&userStates=Inactive`,
     )
     expect(inactive.items.map((u) => u.id)).toEqual([fresh])
+    const api = await h.json<{ items: UserBody[] }>(
+      `${V1}/filter/user?skip=0&take=10&userKinds=Api`,
+    )
+    expect(api.items).toEqual([])
     const editors = await h.json<{ items: UserBody[] }>(
       `${V1}/filter/user?skip=0&take=10&userGroupIds=${GROUPS.editor}`,
     )

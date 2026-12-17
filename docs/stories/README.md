@@ -79,11 +79,10 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
-| `272` | Shared Library elements inside block editors | should | L | backlog | 027, 277, 345 |
+| `272` | Shared Library elements inside block editors | should | L | ready | 027, 277, 345 |
 | `274` | Who else is editing a page | could | L | ready | 172 |
 | `275` | Crombolo's own back-office screens are accessible | should | M | ready | 235 |
-| `277` | The back office on Umbraco 19 | should | XL | ready | 235, 596, 630 |
-| `581` | Media that varies by language | should | L | backlog | 277 |
+| `581` | Media that varies by language | should | L | ready | 277 |
 | `582` | Click a part of the preview to edit it | should | L | ready | 466 |
 | `600` | Translation through a service, DeepL first | should | M | ready | 585 |
 

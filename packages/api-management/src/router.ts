@@ -61,7 +61,13 @@ export interface Principal {
   /** Content languages the user may work in; everything when `hasAccessToAllLanguages`. */
   languages: string[]
   /** Where the user may work in each tree, groups' and own start nodes combined. */
-  startNodes: { document: StartNodes; media: StartNodes; element: StartNodes }
+  startNodes: {
+    document: StartNodes
+    media: StartNodes
+    element: StartNodes
+    /** Story 277: the blueprint folders they work in; none unless given. */
+    blueprint?: StartNodes
+  }
   /** Each group's verbs, for per-node permission checks. */
   groups: GroupGrant[]
   /**
@@ -308,7 +314,12 @@ export class ManagementApiRouter {
     if (!(await this.#ignoresStartNodes?.(dataTypeId))) return principal
     return {
       ...principal,
-      startNodes: { document: ROOT_ACCESS, media: ROOT_ACCESS, element: ROOT_ACCESS },
+      startNodes: {
+        document: ROOT_ACCESS,
+        media: ROOT_ACCESS,
+        element: ROOT_ACCESS,
+        blueprint: ROOT_ACCESS,
+      },
     }
   }
 
@@ -350,7 +361,9 @@ export class ManagementApiRouter {
       !MEDIA_WRITE_OPERATIONS.has(operation.operationId) &&
       !ELEMENT_WRITE_OPERATIONS.has(operation.operationId)
     const plan = handler && this.#audit && audits ? auditPlanFor(operation.operationId) : undefined
-    const audit = plan ? await this.#beforeAudit(plan, params, request) : undefined
+    // An operation with nothing in its path names what it changes in the query.
+    const named = operation.path.includes('{') ? params : Object.fromEntries(url.searchParams)
+    const audit = plan ? await this.#beforeAudit(plan, named, request) : undefined
     const changeBody =
       handler && this.#onContentChange && changeReadsBody(operation.operationId)
         ? await request
@@ -374,7 +387,7 @@ export class ManagementApiRouter {
         ? await scope.run(() => this.#run(handler, context))
         : await this.#run(handler, context)
     if (plan && audit && response.status >= 200 && response.status < 300)
-      await this.#recordAudit(plan, audit, params, request, response, principal)
+      await this.#recordAudit(plan, audit, named, request, response, principal)
     // A workspace's change is nobody else's to hear of until its merge.
     if (handler && announces && !scope && this.#onServerEvent) {
       const event = serverEventFor(operation, params, response)

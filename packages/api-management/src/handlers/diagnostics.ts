@@ -1,6 +1,6 @@
 /**
- * Health checks, telemetry, profiling and the server's troubleshooting and
- * upgrade-check answers. Telemetry and profiling are gone — nothing is
+ * Health checks, telemetry, profiling and the server's troubleshooting
+ * answer. Telemetry and profiling are gone — nothing is
  * collected or sent, and there is no profiler — so their endpoints answer 410.
  * docs/diagnostics.md.
  */
@@ -70,8 +70,5 @@ export function registerDiagnosticsHandlers(
   )
   router.handle('GetServerTroubleshooting', async () =>
     Response.json(await diagnostics.troubleshooting()),
-  )
-  router.handle('GetServerUpgradeCheck', async () =>
-    Response.json(await diagnostics.upgradeCheck()),
   )
 }

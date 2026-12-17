@@ -777,7 +777,7 @@ describe(`story 492: a replace's change (${dialectUnderTest})`, () => {
       backupTaken: true,
     })
     expect(result.problems).toEqual([])
-    const token = /umbAccessToken[^=]*=([^;]+)/.exec(b.h.cookie())?.[1] as string
+    const token = await b.h.bearer()
     const response = await b.h.server.fetch(
       new Request(`http://localhost${BACKOFFICE}/crombolo/api/changes/${result.runId}/bundle`, {
         headers: { authorization: `Bearer ${token}` },

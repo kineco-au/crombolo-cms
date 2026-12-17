@@ -508,6 +508,8 @@ export class NodeRepository {
     options: {
       trashed?: boolean
       parentId?: number
+      /** Only items of these types; none named means any. */
+      typeKeys?: readonly string[]
       fullText?: boolean
       skip: number
       take: number
@@ -521,6 +523,7 @@ export class NodeRepository {
     const hitNode = sql.ref<number | null>('h.node_id')
     const hitScore = sql.ref<number | null>('h.score')
     const { parentId } = options
+    const typeKeys = (options.typeKeys ?? []).map(normaliseUuid)
     const matching = this.#db.q
       .selectFrom('node')
       .$if(
@@ -539,6 +542,15 @@ export class NodeRepository {
         return indexed ? eb.or([named, eb(hitNode, 'is not', null)]) : named
       })
       .$if(parentId !== undefined, (q) => q.where('parent_id', '=', parentId as number))
+      .$if(typeKeys.length > 0, (q) =>
+        q.where('node.id', 'in', (eb) =>
+          eb
+            .selectFrom('content as c')
+            .innerJoin('node as type', 'type.id', 'c.content_type_id')
+            .select('c.node_id')
+            .where('type.unique_id', 'in', typeKeys),
+        ),
+      )
     const totals = await matching.select((eb) => eb.fn.countAll().as('n')).execute()
     const rows = await matching
       .select(NODE_COLUMNS)

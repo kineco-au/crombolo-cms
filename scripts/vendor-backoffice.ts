@@ -377,11 +377,16 @@ export function rebrandModule(source: string): string {
 /**
  * A vendored dictionary with Umbraco's name replaced in every string it
  * displays, whatever the grammar has done to it ("Umbraco-a", "Umbracos"). The
- * keys are the client's identifiers and are left, as are addresses.
+ * keys are the client's identifiers and are left, as are addresses. A string before a
+ * colon is a key, but for a conditional's first answer.
  */
 export function rebrandDictionary(source: string): string {
-  return source.replace(STRING_LITERAL, (literal, quote: string, text: string, key?: string) =>
-    key ? literal : `${quote}${rebrandProse(text)}${quote}`,
+  return source.replace(
+    STRING_LITERAL,
+    (literal, quote: string, text: string, colon = '', at: number) =>
+      colon && !/\?\s*$/.test(source.slice(Math.max(0, at - 80), at))
+        ? literal
+        : `${quote}${rebrandProse(text)}${quote}${colon}`,
   )
 }
 

@@ -266,6 +266,8 @@ export const WORKSPACE_SHARED_SCHEMA_READS: ReadonlySet<string> = new Set(
   [
     // Story 392: a blueprint's folders and history are Shared's.
     'GetDocumentBlueprintFolderById',
+    'GetItemDocumentBlueprintFolder',
+    'GetDocumentTypeAllowedForBlueprint',
     'GetDocumentBlueprintByIdAuditLog',
     'GetDataTypeConfiguration',
     'GetDataTypeFolderById',
@@ -320,6 +322,7 @@ export const WORKSPACE_REFUSALS: ReadonlyMap<string, string> = new Map([
     'PostDocumentBlueprintFolder',
     'PutDocumentBlueprintFolderById',
     'DeleteDocumentBlueprintFolderById',
+    'PutDocumentBlueprintFolderByIdMove',
     'PutDocumentBlueprintByIdMove',
   ].map((id) => [id, 'Blueprint folders are the site’s, and are changed in Shared.'] as const),
   ['GetDictionaryByIdExport', 'A dictionary file is exported from Shared, for now.'],
@@ -372,6 +375,7 @@ export const WORKSPACE_REFUSALS: ReadonlyMap<string, string> = new Map([
   ['PostDocumentTypeImport', 'Importing a definition is done in Shared only, for now.'],
   ['PostDocumentTypeFolder', 'Folders are the site’s, and are changed in Shared.'],
   ['PutDocumentTypeFolderById', 'Folders are the site’s, and are changed in Shared.'],
+  ['PutDocumentTypeFolderByIdMove', 'Folders are the site’s, and are changed in Shared.'],
   ['DeleteDocumentTypeFolderById', 'Folders are the site’s, and are changed in Shared.'],
   ['PostMediaTypeByIdCopy', 'Copying a definition is done in Shared only, for now.'],
   ['PutMediaTypeByIdMove', 'Moving a definition in its tree is done in Shared only, for now.'],
@@ -379,6 +383,7 @@ export const WORKSPACE_REFUSALS: ReadonlyMap<string, string> = new Map([
   ['PostMediaTypeImport', 'Importing a definition is done in Shared only, for now.'],
   ['PostMediaTypeFolder', 'Folders are the site’s, and are changed in Shared.'],
   ['PutMediaTypeFolderById', 'Folders are the site’s, and are changed in Shared.'],
+  ['PutMediaTypeFolderByIdMove', 'Folders are the site’s, and are changed in Shared.'],
   ['DeleteMediaTypeFolderById', 'Folders are the site’s, and are changed in Shared.'],
   ['PostMemberTypeByIdCopy', 'Copying a definition is done in Shared only, for now.'],
   ['PutMemberTypeByIdMove', 'Moving a definition in its tree is done in Shared only, for now.'],
@@ -386,6 +391,7 @@ export const WORKSPACE_REFUSALS: ReadonlyMap<string, string> = new Map([
   ['PostMemberTypeImport', 'Importing a definition is done in Shared only, for now.'],
   ['PostMemberTypeFolder', 'Folders are the site’s, and are changed in Shared.'],
   ['PutMemberTypeFolderById', 'Folders are the site’s, and are changed in Shared.'],
+  ['PutMemberTypeFolderByIdMove', 'Folders are the site’s, and are changed in Shared.'],
   ['DeleteMemberTypeFolderById', 'Folders are the site’s, and are changed in Shared.'],
   [
     'PostDocumentTypeByIdTemplate',
@@ -395,5 +401,6 @@ export const WORKSPACE_REFUSALS: ReadonlyMap<string, string> = new Map([
   ['PutDataTypeByIdMove', 'Moving a definition in its tree is done in Shared only, for now.'],
   ['PostDataTypeFolder', 'Folders are the site’s, and are changed in Shared.'],
   ['PutDataTypeFolderById', 'Folders are the site’s, and are changed in Shared.'],
+  ['PutDataTypeFolderByIdMove', 'Folders are the site’s, and are changed in Shared.'],
   ['DeleteDataTypeFolderById', 'Folders are the site’s, and are changed in Shared.'],
 ])

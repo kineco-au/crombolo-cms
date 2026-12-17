@@ -71,18 +71,9 @@ export interface Problem {
   text: string
 }
 
-/**
- * Upstream behaviour, not ours: on first load, with no other tab to share a
- * session, the client asks the token endpoint for a refresh in case a refresh
- * cookie exists (`UmbAuthContext.setInitialState`). Without one, Umbraco too
- * answers 400 invalid_grant, and the client logs it. Allowed narrowly.
- */
+/** The client asks whether a session exists on first load, and 401 is its answer when none does. */
 const UPSTREAM_BY_DESIGN = [
-  'No refresh token was presented',
-  '[UmbAuthClient] Token request failed: 400 Bad Request',
-  'status of 400 (Bad Request) (http://localhost:',
-  // The same refresh on the second site's own sign-in, at 127.0.0.1 so its cookies are its own.
-  `status of 400 (Bad Request) (${CONTENT_SITE_URL}/crombolo/management/api/v1/security/back-office/token)`,
+  '/management/api/v1/user/current/configuration',
   // Logged by the back office, not thrown, when a screen is left before a context it
   // asked for arrives: leaving one quickly is ordinary, on a fast runner most of all.
   'Context request was cancelled, host was disconnected',
@@ -126,15 +117,6 @@ export class Diagnostics {
       try {
         body = (await response.text()).slice(0, 400)
       } catch {}
-      // The speculative first-load refresh above, whose body is gone when the
-      // page has already moved on to the login redirect
-      if (
-        !body &&
-        response.status() === 400 &&
-        url.pathname.endsWith('/security/back-office/token') &&
-        response.request().postData()?.includes('grant_type=refresh_token')
-      )
-        body = 'No refresh token was presented (body unavailable)'
       this.problems.push({
         kind: 'response',
         text: `${response.status()} ${response.request().method()} ${url.pathname}${url.search} ${body}`,

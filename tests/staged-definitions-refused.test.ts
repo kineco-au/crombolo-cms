@@ -62,7 +62,6 @@ const BASE = {
 
 const CHANGES = `${BACKOFFICE}/crombolo/api/changes`
 const WORKSPACES = `${BACKOFFICE}/crombolo/api/workspaces`
-const tokenOf = (h: Harness) => /umbAccessToken[^=]*=([^;]+)/.exec(h.cookie())?.[1] as string
 
 interface Answer {
   workspace?: string | null
@@ -102,7 +101,7 @@ async function site() {
         headers: {
           'content-type': 'application/gzip',
           'crombolo-sha256': new Bun.CryptoHasher('sha256').update(bytes).digest('hex'),
-          authorization: `Bearer ${tokenOf(h)}`,
+          authorization: `Bearer ${await h.bearer()}`,
         },
       }),
     )

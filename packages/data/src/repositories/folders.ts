@@ -67,6 +67,20 @@ export class FolderRepository {
     return true
   }
 
+  /** Moves a folder, and all it holds, into another or to the top level. */
+  async move(
+    key: string,
+    parentKey: string | null,
+  ): Promise<'moved' | 'not-found' | 'target-not-found' | 'below-itself'> {
+    const node = await this.#nodes.byKey(key)
+    if (!node || node.objectType !== this.#objectType) return 'not-found'
+    const target = parentKey ? await this.#nodes.byKey(parentKey) : undefined
+    if (parentKey && target?.objectType !== this.#objectType) return 'target-not-found'
+    if (target && `${target.path},`.startsWith(`${node.path},`)) return 'below-itself'
+    await this.#nodes.move(node.id, target?.id ?? SystemNodes.Root)
+    return 'moved'
+  }
+
   /** Deletes an empty folder; 'not-empty' when anything is still inside. */
   async delete(key: string): Promise<'deleted' | 'not-empty' | 'not-found'> {
     const node = await this.#nodes.byKey(key)

@@ -33,6 +33,7 @@ import {
   isValidEmail,
   isValidPassword,
   normaliseUuid,
+  ObjectTypes,
   type Page,
   permissionsForPath,
   sectionAppAlias,
@@ -43,6 +44,7 @@ import {
   DbDate,
   ExternalLoginRepository,
   externalLoginProvider,
+  FolderRepository,
   type GranularPermission,
   SUPER_USER_KEY,
   UserDataRepository,
@@ -89,6 +91,8 @@ function toUserResponse(user: UserRecord, adminKey: string | undefined): UserRes
     hasMediaRootAccess: user.startNodes.media.root,
     elementStartNodeIds: refs(user.startNodes.element.keys),
     hasElementRootAccess: user.startNodes.element.root,
+    documentBlueprintStartNodeIds: refs(user.startNodes.blueprint.keys),
+    hasDocumentBlueprintRootAccess: user.startNodes.blueprint.root,
     avatarUrls: avatarUrls(user.avatar),
     state: userState(user),
     failedLoginAttempts: user.failedLoginAttempts,
@@ -352,6 +356,7 @@ export function createUserPorts(
           (u) => wantedGroups.length === 0 || u.groupKeys.some((g) => wantedGroups.includes(g)),
         )
         .filter((u) => states.length === 0 || states.includes(userState(u)))
+        .filter((u) => query.kinds.length === 0 || query.kinds.includes(u.kind))
       const field = (u: UserRecord): string | number => {
         switch (query.orderBy) {
           case 'Name':
@@ -586,6 +591,8 @@ export function createUserPorts(
           hasMediaRootAccess: startNodes.media.root,
           elementStartNodeIds: refs(startNodes.element.keys),
           hasElementRootAccess: startNodes.element.root,
+          documentBlueprintStartNodeIds: refs(startNodes.blueprint?.keys ?? []),
+          hasDocumentBlueprintRootAccess: startNodes.blueprint?.root ?? false,
         },
       }
     },
@@ -832,6 +839,8 @@ function sameFileFields(a: SchemaUserGroup, b: SchemaUserGroup): boolean {
     (a.languages === 'all' || b.languages === 'all'
       ? a.languages === b.languages
       : sameMembers(a.languages, b.languages)) &&
+    a.sharedFields === b.sharedFields &&
+    a.blueprints === b.blueprints &&
     (a.owners === undefined || b.owners === undefined || sameMembers(a.owners, b.owners))
   )
 }
@@ -863,16 +872,34 @@ function createUserGroupPort(
     sections: group.sections.map(sectionName),
     languages: group.languages,
     hasAccessToAllLanguages: group.hasAccessToAllLanguages,
+    hasAccessToInvariantForVariant: group.sharedFields,
     documentStartNode: group.startNodes.document.key ? { id: group.startNodes.document.key } : null,
     documentRootAccess: group.startNodes.document.root,
     mediaStartNode: group.startNodes.media.key ? { id: group.startNodes.media.key } : null,
     mediaRootAccess: group.startNodes.media.root,
     elementStartNode: group.startNodes.element.key ? { id: group.startNodes.element.key } : null,
     elementRootAccess: group.startNodes.element.root,
+    documentBlueprintStartNode: group.startNodes.blueprint.key
+      ? { id: group.startNodes.blueprint.key }
+      : null,
+    documentBlueprintRootAccess: group.startNodes.blueprint.root,
     fallbackPermissions: group.permissions,
     permissions: toPermissions(group.granular),
     owners: group.owners.map((id) => ({ id })),
   })
+
+  /** A blueprint start as a group's file names it: every one, a folder's path, or none. */
+  const blueprintsOf = async (start: { root: boolean; key: string | null }): Promise<string> => {
+    if (start.root) return 'all'
+    if (!start.key) return 'none'
+    const folders = new FolderRepository(
+      db,
+      ObjectTypes.DocumentBlueprintContainer,
+      ObjectTypes.DocumentBlueprint,
+    )
+    const folder = await folders.byKey(start.key)
+    return folder ? [...(await folders.pathOf(start.key)), folder.name].join('/') : 'none'
+  }
 
   const isMember = (principal: Principal, key: string) =>
     principal.groupKeys.map(normaliseUuid).includes(normaliseUuid(key))
@@ -948,10 +975,15 @@ function createUserGroupPort(
       sections: input.sections.map(sectionAppAlias),
       languages: input.languages,
       hasAccessToAllLanguages: input.hasAccessToAllLanguages,
+      sharedFields: input.hasAccessToInvariantForVariant,
       startNodes: {
         document: { root: input.documentRootAccess, key: input.documentStartNode },
         media: { root: input.mediaRootAccess, key: input.mediaStartNode },
         element: { root: input.elementRootAccess, key: input.elementStartNode },
+        blueprint: {
+          root: input.documentBlueprintRootAccess,
+          key: input.documentBlueprintStartNode,
+        },
       },
       permissions: input.fallbackPermissions,
       granular: fromPermissions(input.permissions),
@@ -963,7 +995,9 @@ function createUserGroupPort(
       ? 'DocumentStartNodeKeyNotFound'
       : result.missingNode === 'media'
         ? 'MediaStartNodeKeyNotFound'
-        : 'ElementStartNodeKeyNotFound'
+        : result.missingNode === 'element'
+          ? 'ElementStartNodeKeyNotFound'
+          : 'DocumentBlueprintStartNodeKeyNotFound'
   }
 
   const page = async (
@@ -1039,6 +1073,14 @@ function createUserGroupPort(
         const byKey = new Map((await groups.byKeys(keys)).map((g) => [g.key, g.alias]))
         owned.owners = keys.map((k) => byKey.get(normaliseUuid(k)) ?? group.alias)
       }
+      // Shared fields and blueprints likewise, when the file names them.
+      if (file?.sharedFields !== undefined)
+        owned.sharedFields = input.hasAccessToInvariantForVariant
+      if (file?.blueprints !== undefined)
+        owned.blueprints = await blueprintsOf({
+          root: input.documentBlueprintRootAccess,
+          key: input.documentBlueprintStartNode,
+        })
       const rewrite = file !== undefined && !sameFileFields(owned, file)
       if (file && (input.alias !== group.alias || (rewrite && !deps.declared?.().writable)))
         return 'DeclaredInFiles'

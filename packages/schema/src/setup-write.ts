@@ -237,6 +237,8 @@ function desiredGroup(group: SchemaUserGroup, places: SetupPlaces, imports: Impo
         ? W.value('all')
         : names(group.languages.map((iso) => language(iso, places, imports, cache))),
     )
+    .set('sharedFields', group.sharedFields)
+    .set('blueprints', group.blueprints)
     .add('owners', group.owners ? names(group.owners.map(owner)) : undefined, { getter: true })
     .object()
 }

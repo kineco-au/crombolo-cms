@@ -20,7 +20,9 @@ import {
   type SiteSearchEntry,
   type SiteSearchProvider,
   type SiteSearchQuery,
+  type SiteSearchText,
   searchTerms,
+  siteSearchFields,
 } from '@crombolo/core'
 import type { RawBuilder } from 'kysely'
 import type { Db } from './database.ts'
@@ -48,7 +50,7 @@ export interface InDatabase<E> {
 export type DatabaseBackofficeSearch = BackofficeSearchProvider &
   InDatabase<BackofficeSearchEntry> & {
     /** The full-text match as a subquery of `node_id` and `score`, to join in SQL. */
-    sqlMatches(query: string): RawBuilder<FullTextHit> | undefined
+    sqlMatches(query: string, culture?: string): RawBuilder<FullTextHit> | undefined
   }
 
 export type DatabaseSiteSearch = SiteSearchProvider & InDatabase<SiteSearchEntry>
@@ -81,10 +83,10 @@ async function writeBackofficeRows(
 
 /** Backoffice search over `search_document`: FTS5 on SQLite, `tsvector` on Postgres. */
 export function databaseBackofficeSearch(db: Db): DatabaseBackofficeSearch {
-  const sqlMatches = (query: string) => {
+  const sqlMatches = (query: string, culture?: string) => {
     const terms = searchTerms(query)
     return terms.length > 0
-      ? db.dialect.fullTextMatches(db.dialect.fullTextQuery(terms))
+      ? db.dialect.fullTextMatches(db.dialect.fullTextQuery(terms), culture)
       : undefined
   }
   const objectTypes = (index: BackofficeIndexName) =>
@@ -117,7 +119,7 @@ export function databaseBackofficeSearch(db: Db): DatabaseBackofficeSearch {
       return rows.map((row) => ({ id: Number(row.id), score: Number(row.score) }))
     },
     async query(index, query, paging) {
-      const hits = sqlMatches(query)
+      const hits = sqlMatches(query, paging.culture)
       if (!hits) return { total: 0, items: [] }
       const matching = db.q
         .selectFrom(hits.as('h'))
@@ -153,6 +155,20 @@ export function databaseBackofficeSearch(db: Db): DatabaseBackofficeSearch {
       }
       return { total: Number(count?.n ?? 0), items }
     },
+    async stored(item) {
+      const rows = await db.q
+        .selectFrom('search_document')
+        .select(['culture', 'fields'])
+        .where('node_id', '=', item.id)
+        .orderBy('culture')
+        .execute()
+      return rows.map((row) => ({
+        culture: row.culture,
+        fields: Object.entries(JSON.parse(row.fields) as Record<string, string[]>).map(
+          ([name, values]) => ({ name, values }),
+        ),
+      }))
+    },
     async stats(index) {
       const row = await db.q
         .selectFrom('search_document as sd')
@@ -187,6 +203,39 @@ export function databaseSiteSearch(
       await db.q.deleteFrom('site_search_document').where('node_id', '=', item.id).execute()
     },
     query: (query, options) => rows.query(db, query, options),
+    async stored(item) {
+      const held = await db.q
+        .selectFrom('site_search_document')
+        .select(['id', 'culture', 'text', 'published_at'])
+        .where('node_id', '=', item.id)
+        .orderBy('culture')
+        .execute()
+      if (held.length === 0) return []
+      const tags = await db.q
+        .selectFrom('site_search_tag')
+        .select(['document_id', 'property', 'tag'])
+        .where(
+          'document_id',
+          'in',
+          held.map((row) => Number(row.id)),
+        )
+        .orderBy('property')
+        .orderBy('tag')
+        .execute()
+      return held.map((row) => ({
+        culture: row.culture,
+        fields: siteSearchFields(
+          JSON.parse(row.text) as SiteSearchText,
+          tags
+            .filter((tag) => Number(tag.document_id) === Number(row.id))
+            .reduce<Record<string, string[]>>((all, { property, tag }) => {
+              all[property] = [...(all[property] ?? []), tag]
+              return all
+            }, {}),
+          DbDate.fromDb(row.published_at)?.toISOString(),
+        ),
+      }))
+    },
     async stats() {
       const row = await db.q
         .selectFrom('site_search_document')

@@ -50,7 +50,7 @@ describe('SPA routes', () => {
       '/home',
       '/install',
       '/upgrade',
-      '/oauth_complete',
+      '/auth-callback',
       '/logout',
       '/error',
       '/preview',

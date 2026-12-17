@@ -98,7 +98,6 @@ interface Bytes {
 }
 
 /** The signed-in session's own access token, as a tool would send it. */
-const tokenOf = (h: Harness) => /umbAccessToken[^=]*=([^;]+)/.exec(h.cookie())?.[1] as string
 
 const providerToken = async (audience: string | string[]) => {
   const now = Math.floor(Date.now() / 1000)
@@ -239,7 +238,7 @@ async function site(config: Partial<CromboloConfig> = {}) {
 async function madeThere(): Promise<Bytes> {
   const source = await site()
   const change = await source.merged(await source.retitled('Spring sale'))
-  const bytes = await source.take(tokenOf(source.h), `${CHANGES}/${change}/bundle`)
+  const bytes = await source.take(await source.h.bearer(), `${CHANGES}/${change}/bundle`)
   await source.close()
   return bytes
 }
@@ -256,7 +255,7 @@ describe(`a change through the Management API (${dialectUnderTest})`, () => {
         access: 'all',
       },
     })
-    const token = tokenOf(source.h)
+    const token = await source.h.bearer()
     const remote = (path: string) =>
       source.take(token, `${REMOTE_API_PATH}/environments/production/${path}`)
     const change = await source.merged(await source.retitled('Spring sale'))
@@ -280,7 +279,7 @@ describe(`a change through the Management API (${dialectUnderTest})`, () => {
   test('with the remote off, a change is checked, staged and applied', async () => {
     const bundle = await madeThere()
     const target = await site()
-    const token = tokenOf(target.h)
+    const token = await target.h.bearer()
 
     const checked = await target.put(token, bundle, '?check=true')
     expect(checked.status, await checked.clone().text()).toBe(200)
@@ -329,7 +328,7 @@ describe(`a change through the Management API (${dialectUnderTest})`, () => {
         maxUploadBytes: 64,
       },
     })
-    const token = tokenOf(target.h)
+    const token = await target.h.bearer()
     const missing = await target.bearer(token, CHANGES, {
       method: 'PUT',
       body: bundle.bytes as Uint8Array<ArrayBuffer>,
@@ -345,7 +344,7 @@ describe(`a change through the Management API (${dialectUnderTest})`, () => {
   test('a wrong hash is refused', async () => {
     const bundle = await madeThere()
     const target = await site()
-    const wrong = await target.put(tokenOf(target.h), { ...bundle, sha: 'a'.repeat(64) })
+    const wrong = await target.put(await target.h.bearer(), { ...bundle, sha: 'a'.repeat(64) })
     expect(wrong.status).toBe(400)
     expect(await target.title(HOME)).toBe('Welcome')
   }, 30_000)
@@ -354,7 +353,7 @@ describe(`a change through the Management API (${dialectUnderTest})`, () => {
     const bundle = await madeThere()
     const target = await site()
     const writer = await signInAsGroup(target.h, 'writer')
-    const token = tokenOf(writer)
+    const token = await writer.bearer()
     expect((await target.bearer(token, `${CHANGES}/${randomUUID()}/bundle`)).status).toBe(403)
     const refused = await target.put(token, bundle)
     expect(refused.status).toBe(403)
@@ -415,7 +414,7 @@ describe(`a change through the Management API (${dialectUnderTest})`, () => {
         }),
       ],
     })
-    const admin = await target.put(tokenOf(target.h), bundle, '?check=true')
+    const admin = await target.put(await target.h.bearer(), bundle, '?check=true')
     expect(admin.status).toBe(403)
 
     const groups = new UserGroupRepository(target.h.server.db)
@@ -500,7 +499,7 @@ describe('the setting and the audience for applying', () => {
       },
     })
     const refused = await target.bearer(
-      tokenOf(target.h),
+      await target.h.bearer(),
       `${REMOTE_API_PATH}/environments/production/changes`,
       { method: 'PUT', body: new Uint8Array([1]), headers: { 'crombolo-sha256': '0'.repeat(64) } },
     )
@@ -553,7 +552,7 @@ describe(`a large change, remote access off (${dialectUnderTest})`, () => {
     const target = await site({ maxRequestBodyBytes: SMALL })
     const staged = await sent(
       target.h,
-      tokenOf(target.h),
+      await target.h.bearer(),
       `${CHANGES}?stage=true`,
       bytes as BodyInit,
       {
@@ -581,7 +580,7 @@ describe(`a large change, remote access off (${dialectUnderTest})`, () => {
           access: 'all',
         },
       })
-      const token = tokenOf(target.h)
+      const token = await target.h.bearer()
       const paths = [`${CHANGES}/from-site?source=elsewhere&into=Promoted`]
       if (enabled)
         paths.push(
@@ -634,7 +633,7 @@ describe(`a large change, remote access off (${dialectUnderTest})`, () => {
         },
         { highWaterMark: 0 },
       )
-      const refused = await sent(target.h, tokenOf(writer), path, body, {
+      const refused = await sent(target.h, await writer.bearer(), path, body, {
         'crombolo-sha256': 'a'.repeat(64),
       })
       expect(refused.status, path).toBe(403)
@@ -669,7 +668,7 @@ describe(`what a change may carry, and from whom (${dialectUnderTest})`, () => {
       ...(group as NonNullable<typeof group>),
       permissions: [...(group?.permissions ?? []), RemotePermissions.ApplyChanges],
     })
-    return tokenOf(writer)
+    return await writer.bearer()
   }
   const GROUP = `import { userGroup } from '@crombolo/crombolo/schema'
 
@@ -699,7 +698,7 @@ export const writer = userGroup({
     ]) {
       const sent = await carrying(bundle, [added(path, 'export default () => <aside />\n')])
       for (const query of ['?check=true', '']) {
-        const refused = await target.put(tokenOf(target.h), sent, query)
+        const refused = await target.put(await target.h.bearer(), sent, query)
         expect(refused.status, path).toBe(400)
         expect(((await refused.json()) as { detail: string }).detail, path).toContain(
           JSON.stringify(path).slice(1, -1),
@@ -750,7 +749,7 @@ export const writer = userGroup({
     expect(group?.permissions).not.toContain(RemotePermissions.InstallCode)
 
     // An administrator's own sign-in is taken.
-    const checked = await target.put(tokenOf(target.h), sent, '?check=true')
+    const checked = await target.put(await target.h.bearer(), sent, '?check=true')
     expect(checked.status, await checked.clone().text()).toBe(200)
 
     // The same file as the site already has is no change to a group, whoever sends it.
@@ -818,7 +817,7 @@ export const writer = userGroup({
     expect(await changes()).toEqual(before)
 
     const change = await source.merged(await source.retitled('Spring sale'))
-    const bundle = await source.take(tokenOf(source.h), `${CHANGES}/${change}/bundle`)
+    const bundle = await source.take(await source.h.bearer(), `${CHANGES}/${change}/bundle`)
     const file = join(dirs[0] as string, `managed-${randomUUID()}.tgz`)
     writeFileSync(file, bundle.bytes)
     const { change: carried } = await unpackChange(file)
@@ -832,7 +831,7 @@ export const writer = userGroup({
     } as Partial<CromboloConfig>)
     Object.assign(target.h.server.config, { contentEditing: 'locked' })
     expect((await target.send('POST', `${V1}/language`, { isoCode: 'da-DK' })).status).toBe(409)
-    const token = tokenOf(target.h)
+    const token = await target.h.bearer()
     const withGroup = await carrying(bundle, [added('schema/user-groups/writer.ts', GROUP)])
     const refused = await target.put(token, withGroup, '?check=true')
     expect(refused.status).toBe(409)

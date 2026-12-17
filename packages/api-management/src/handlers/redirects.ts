@@ -73,8 +73,4 @@ export function registerRedirectHandlers(router: ManagementApiRouter, port: Redi
       userIsAdmin: ctx.principal?.isAdmin ?? false,
     }),
   )
-
-  // Umbraco deprecated this in v17 and made it a no-op; reporting success without
-  // changing anything is what its own client now expects.
-  router.handle('PostRedirectManagementStatus', () => new Response(null, { status: 200 }))
 }

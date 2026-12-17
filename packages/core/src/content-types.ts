@@ -384,6 +384,8 @@ export interface TreeItem {
   editorUiAlias?: string | null
   /** The content type of a blueprint in the blueprint tree. */
   contentTypeKey?: string | null
+  /** What a blueprint is called in each language; unset when it has the one name. */
+  variants?: Array<{ culture: string | null; name: string }>
 }
 
 export interface Page<T> {

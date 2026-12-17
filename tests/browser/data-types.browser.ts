@@ -1,25 +1,27 @@
 /**
- * Story 630: a data type kept as Umbraco 19 has it opens in 18.2's back office with its
- * editor and settings, and saving it changes nothing. Story 277 removes the translation.
+ * Stories 630 and 277: a data type of each editor Umbraco 19 changed or added opens in the
+ * back office with its settings, and saving it changes nothing.
  */
 import { expect, signIn, test } from './fixtures.ts'
 
 const API = '/umbraco/management/api/v1'
 
 const CASES: ReadonlyArray<[name: string, editor: string, ui: string, Record<string, unknown>]> = [
-  ['Number', 'Integer', 'Integer', { min: 2, max: 9, step: 1 }],
-  ['Decimal', 'Decimal', 'Decimal', { min: 0.5, max: 2.5, step: 0.5 }],
-  ['Slider', 'Slider', 'Slider', { enableRange: false, minVal: 0, maxVal: 50, step: 5 }],
-  ['Range', 'Slider', 'Slider', { enableRange: true, minVal: 10, maxVal: 90, step: 10 }],
-  ['Texts', 'MultipleTextstring', 'MultipleTextString', { min: 1, max: 4 }],
-  ['Link', 'MultiUrlPicker', 'MultiUrlPicker', { minNumber: 0, maxNumber: 1 }],
-  ['Links', 'MultiUrlPicker', 'MultiUrlPicker', { minNumber: 1, maxNumber: 3 }],
-  ['One of', 'DropDown.Flexible', 'Dropdown', { multiple: false, items: ['Red', 'Blue'] }],
+  ['Number', 'Integer', 'Integer', { validationRange: { min: 2, max: 9 }, step: 1 }],
+  ['Decimal', 'Decimal', 'Decimal', { validationRange: { min: 0.5, max: 2.5 }, step: 0.5 }],
+  ['Slider', 'Slider', 'Slider', { validationRange: { min: 0, max: 50 }, step: 5 }],
+  ['Range', 'Slider.Range', 'Slider.Range', { validationRange: { min: 10, max: 90 }, step: 10 }],
+  ['Texts', 'MultipleTextstring', 'MultipleTextString', { validationLimit: { min: 1, max: 4 } }],
+  ['Link', 'UrlPicker.Single', 'UrlPicker.Single', {}],
+  ['Links', 'MultiUrlPicker', 'MultiUrlPicker', { validationLimit: { min: 1, max: 3 } }],
+  ['One of', 'DropDown.Single', 'Dropdown.Single', { items: ['Red', 'Blue'] }],
   ['Some of', 'DropDown.Flexible', 'Dropdown', { multiple: true, items: ['Red', 'Blue'] }],
-  ['Image', 'MediaPicker3', 'MediaPicker', { multiple: false }],
-  ['Images', 'MediaPicker3', 'MediaPicker', { multiple: true }],
-  ['Count', 'Label', 'Label', { umbracoDataValueType: 'INT' }],
-  ['When', 'Label', 'Label', { umbracoDataValueType: 'DATETIME' }],
+  ['Image', 'MediaPicker.Single', 'MediaPicker.Single', {}],
+  ['Images', 'MediaPicker3', 'MediaPicker', { validationLimit: { min: 0, max: 4 } }],
+  ['Pages', 'DocumentPicker.Multiple', 'DocumentPicker.Multiple', { validationLimit: { max: 4 } }],
+  ['Members', 'MemberPicker.Multiple', 'MemberPicker.Multiple', { validationLimit: { max: 4 } }],
+  ['Count', 'Label.Integer', 'Label.Integer', {}],
+  ['When', 'Label.DateTime', 'Label.DateTime', {}],
 ]
 
 interface DataType {
@@ -67,7 +69,8 @@ test('each data type Umbraco 19 changed opens and saves as it was', async ({ pag
     await expect(
       page.locator('umb-data-type-details-workspace-property-editor-picker'),
     ).toBeVisible()
-    await expect(page.locator('umb-property-editor-config umb-property').first()).toBeVisible()
+    if (Object.keys(settings).length > 0)
+      await expect(page.locator('umb-property-editor-config umb-property').first()).toBeVisible()
     await expect(page.getByText(/could not be found/i)).toHaveCount(0)
     const saved = page.waitForResponse(
       (response) =>

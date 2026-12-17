@@ -9,12 +9,24 @@
  * and appends the cache instruction. The Library has no approvals and no start
  * nodes, so what is decided here is who may, and what is recorded.
  */
-import type { DocumentValidationError, RollbackPlan } from '@crombolo/core'
+import {
+  type DocumentAggregate,
+  type DocumentValidationError,
+  maySharedFields,
+  type RollbackPlan,
+} from '@crombolo/core'
 import { type Db, Locks, type RollbackScope, UnknownPropertyError } from '@crombolo/data'
 import { type Actor, actorUserKey } from './actor.ts'
 import type { ElementEvent, ElementEventSink } from './events.ts'
 import type { DocumentInput, Refusal, Result, ScheduleEntry } from './operations.ts'
-import { type ElementWriteKind, mayInLibrary, mayUseCultures, rollbackRefusal } from './policy.ts'
+import {
+  deniedSharedWrite,
+  type ElementWriteKind,
+  mayInLibrary,
+  mayUseCultures,
+  rollbackRefusal,
+  SHARED_REFUSAL,
+} from './policy.ts'
 
 /** An element as a save sends it; it has no template, whatever `componentKey` says. */
 export type ElementInput = DocumentInput
@@ -75,6 +87,8 @@ export interface ElementStore {
   rollbackElement(versionId: string, scope?: RollbackScope): Promise<string | undefined>
   /** Story 592: the languages a rollback would write, without writing it. */
   rollbackPlan(versionId: string, scope?: RollbackScope): Promise<RollbackPlan | undefined>
+  /** The element as it stands, for what a save changes. */
+  byKey(key: string): Promise<DocumentAggregate | undefined>
   moveFolder(key: string, targetKey: string | null): Promise<{ ok: true } | StoreFailure>
   folderToRecycleBin(key: string): Promise<boolean>
   folders: {
@@ -179,6 +193,31 @@ export function createElementOperations(options: ElementOperationsOptions) {
     }
   }
 
+  /** A user whose groups do not change what every language shares leaves it as it is (story 277). */
+  const sharedRefusal = async (
+    store: ElementStore,
+    actor: Actor,
+    key: string,
+    input: ElementInput,
+  ): Promise<StoreFailure | undefined> => {
+    if (actor.kind !== 'user' || maySharedFields(actor.principal.groups)) return undefined
+    const existing = await store.byKey(key)
+    const denied = existing && deniedSharedWrite(actor.principal, existing, input.values)
+    return denied
+      ? {
+          ok: false,
+          status: 403,
+          reason: `You may not change "${denied}": every language shares it.`,
+        }
+      : undefined
+  }
+  /** Whether a restore writes what every language shares, for a user who may not. */
+  const sharedRestore = async (store: ElementStore, actor: Actor, plan: RollbackPlan | undefined) =>
+    actor.kind === 'user' &&
+    plan?.shared === true &&
+    !maySharedFields(actor.principal.groups) &&
+    ((await store.byKey(plan.key))?.variants.some((variant) => variant.culture) ?? false)
+
   /** A write the storage answers with true or false: false is not found. */
   const found = (done: boolean, reason: string): { ok: true } | StoreFailure =>
     done ? { ok: true } : { ok: false, reason, status: 404 }
@@ -196,7 +235,9 @@ export function createElementOperations(options: ElementOperationsOptions) {
       commit(
         actor,
         'save',
-        (store) => store.update(key, input, authorOf(actor)),
+        async (store) =>
+          (await sharedRefusal(store, actor, key, input)) ??
+          store.update(key, input, authorOf(actor)),
         () => ({ type: 'saved', key }),
       ),
 
@@ -212,7 +253,9 @@ export function createElementOperations(options: ElementOperationsOptions) {
       commit(
         actor,
         'saveAndPublish',
-        (store) => store.updateAndPublish(key, input, cultures, authorOf(actor)),
+        async (store) =>
+          (await sharedRefusal(store, actor, key, input)) ??
+          store.updateAndPublish(key, input, cultures, authorOf(actor)),
         () => ({ type: 'savedAndPublished', key }),
       ),
 
@@ -314,8 +357,10 @@ export function createElementOperations(options: ElementOperationsOptions) {
         actor.kind === 'user'
           ? plan.cultures.filter((c) => !mayUseCultures(actor.principal, [c]))
           : []
-      return barred.length > 0
-        ? { ok: false, kind: 'forbidden', status: 403, reason: rollbackRefusal(barred, scope) }
+      if (barred.length > 0)
+        return { ok: false, kind: 'forbidden', status: 403, reason: rollbackRefusal(barred, scope) }
+      return (await sharedRestore(options.store(db), actor, plan))
+        ? { ok: false, kind: 'forbidden', status: 403, reason: SHARED_REFUSAL }
         : { ok: true, plan }
     },
 
@@ -336,6 +381,8 @@ export function createElementOperations(options: ElementOperationsOptions) {
               status: 403,
               reason: rollbackRefusal(barred, scope),
             }
+          if (await sharedRestore(store, actor, plan))
+            return { ok: false as const, status: 403, reason: SHARED_REFUSAL }
           const key = await store.rollbackElement(versionId, scope)
           return key
             ? { ok: true as const, key }

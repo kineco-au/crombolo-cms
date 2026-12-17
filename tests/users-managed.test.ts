@@ -296,7 +296,6 @@ describe(`users managed from outside the site (${dialectUnderTest})`, () => {
 
 describe(`a managed user's external login, linked by the directory (story 404, ${dialectUnderTest})`, () => {
   const LOGINS = (key: string) => `${BACKOFFICE}/crombolo/api/users/${key}/logins`
-  const tokenOf = (h: Harness) => /umbAccessToken[^=]*=([^;]+)/.exec(h.cookie())?.[1] as string
 
   test('the directory links a user it made, who then signs in with the groups it set', async () => {
     const fake = await startFakeOidc('crombolo-backoffice')
@@ -358,7 +357,10 @@ describe(`a managed user's external login, linked by the directory (story 404, $
     const asAdmin = await h.server.fetch(
       new Request(`${ORIGIN}${LOGINS(otherKey)}`, {
         method: 'PUT',
-        headers: { authorization: `Bearer ${tokenOf(h)}`, 'content-type': 'application/json' },
+        headers: {
+          authorization: `Bearer ${await h.bearer()}`,
+          'content-type': 'application/json',
+        },
         body: JSON.stringify({ provider: 'fake', subject: 'h-1' }),
       }),
     )

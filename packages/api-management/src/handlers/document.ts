@@ -14,7 +14,6 @@ import type {
 import {
   applyJsonPatch,
   DocumentPermissions,
-  editorAlias18,
   invalidSkipTake,
   notFound,
   permissionsForPath,
@@ -52,7 +51,6 @@ function toVariantResponse(aggregate: DocumentAggregate) {
     createDate: variant.createDate.toISOString(),
     updateDate: variant.updateDate.toISOString(),
     culture: variant.culture,
-    segment: variant.segment,
     name: variant.name,
   }))
 }
@@ -78,7 +76,7 @@ export function toDocumentResponse(
     values: aggregate.values
       .filter((value) => !value.environment)
       .map((value) => ({
-        editorAlias: editorAlias18(value.editorAlias ?? ''),
+        editorAlias: value.editorAlias ?? '',
         culture: value.culture,
         segment: value.segment,
         alias: value.alias,
@@ -384,8 +382,6 @@ export function registerDocumentHandlers(
     Response.json({
       disableDeleteWhenReferenced: false,
       disableUnpublishWhenReferenced: false,
-      allowEditInvariantFromNonDefault: false,
-      allowNonExistingSegmentsCreation: false,
     }),
   )
 
@@ -499,6 +495,7 @@ export function registerDocumentHandlers(
           ...paging,
           trashed: ctx.url.searchParams.get('trashed') === 'true',
           parentKey: ctx.url.searchParams.get('parentId'),
+          typeKeys: ctx.url.searchParams.getAll('allowedDocumentTypes'),
         }),
       page,
     )

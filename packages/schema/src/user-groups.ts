@@ -28,6 +28,10 @@ export interface SchemaUserGroup {
   languages: string[] | 'all'
   /** The aliases of the groups whose members choose who is in it (story 302). */
   owners?: string[]
+  /** Whether it changes what every language of a page shares; unset leaves it to each environment. */
+  sharedFields?: boolean
+  /** The folder its blueprints start in, `A/B`, or `all` or `none`; unset as above. */
+  blueprints?: string
 }
 
 const KEYS = [
@@ -39,6 +43,8 @@ const KEYS = [
   'permissions',
   'languages',
   'owners',
+  'shared-fields',
+  'blueprints',
 ]
 
 /** A group from its file's tables, as `userGroup({ … })` is read into. */
@@ -86,6 +92,14 @@ export function userGroupFromTable(r: Reader, root: Table): ParseResult<SchemaUs
       `${path}.owners`,
       "a group that can move sites or install code is only an administrator's to fill, so it cannot have owners",
     )
+  const sharedFields =
+    t['shared-fields'] === undefined ? undefined : r.bool(t, 'shared-fields', path, false)
+  const blueprints = r.str(t, 'blueprints', path)
+  if (blueprints !== undefined && !blueprints.split('/').some((name) => name.trim()))
+    r.problem(
+      `${path}.blueprints`,
+      'is a folder of blueprints, such as "Campaigns", or all or none',
+    )
   const description = r.str(t, 'description', path)
   const icon = r.str(t, 'icon', path)
   const value: SchemaUserGroup = {
@@ -97,6 +111,8 @@ export function userGroupFromTable(r: Reader, root: Table): ParseResult<SchemaUs
     permissions,
     languages,
     ...(owners !== undefined ? { owners } : {}),
+    ...(sharedFields !== undefined ? { sharedFields } : {}),
+    ...(blueprints !== undefined ? { blueprints } : {}),
   }
   return { value: r.problems.length === 0 ? value : undefined, problems: r.problems }
 }
@@ -115,5 +131,7 @@ export function canonicalUserGroup(group: SchemaUserGroup): string {
     `languages = ${group.languages === 'all' ? '"all"' : list(group.languages)}`,
   )
   if (group.owners !== undefined) out.push(`owners = ${list(group.owners)}`)
+  if (group.sharedFields !== undefined) out.push(`shared-fields = ${group.sharedFields}`)
+  if (group.blueprints !== undefined) out.push(`blueprints = ${str(group.blueprints)}`)
   return `${out.join('\n')}\n`
 }

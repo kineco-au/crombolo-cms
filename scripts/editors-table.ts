@@ -43,7 +43,8 @@ function stubTheRest() {
     setup(build) {
       build.onLoad({ filter: /backoffice-dist\/dist\/packages\/.*\.js$/ }, ({ path }) => {
         const text = readFileSync(path, 'utf8')
-        if (MANIFEST_MODULE.test(path)) return { contents: text, loader: 'js' }
+        if (MANIFEST_MODULE.test(path) || DECLARES_EDITOR.test(text))
+          return { contents: text, loader: 'js' }
         const { exports } = transpiler.scan(text)
         return {
           contents: exports

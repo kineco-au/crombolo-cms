@@ -592,6 +592,12 @@ export function convertValue(
       const key = keyFromReference(value)
       return (key && context?.content(key)) ?? null
     }
+    case 'Umbraco.DocumentPicker.Multiple':
+      return references(value).flatMap((reference) => {
+        const key = keyFromReference(reference)
+        const found = key ? context?.content(key) : undefined
+        return found ? [found] : []
+      })
     /**
      * The Library's own picker. Umbraco stores a bare `Guid[]` here rather than the
      * `umb://…` references a content picker stores, and always yields a collection

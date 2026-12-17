@@ -109,7 +109,7 @@ tail of 1–3 each.
 
 ### Cross-cutting
 - Relations and relation types: Umbraco's nine, read-only, their relations derived from the values and the recycle bin rather than stored; the bins' "referenced by" warnings; tags; redirect management — the URL tracker, rules declared in code, and a Settings screen for the ones an administrator writes ([`bundles.md`](bundles.md))
-- Backoffice search over every text property, not only names: `searcher`, `indexer`, `filter` over FTS5/`tsvector` ([`search.md`](search.md))
+- Backoffice search over every text property, not only names: `search/indexes`, `search/search`, `filter` over FTS5/`tsvector` ([`search.md`](search.md))
 - Site search for visitors over published pages, per culture, weighted per property in `schema/`, members-only pages left out, narrowed by type, tag and date (story `588`): `search()` for components, `GET delivery/api/v2/search`, and a results page in the starter template (story `140`); Umbraco leaves this to Examine and code
 - What visitors search for, and what found nothing, in Insights, with nothing kept of who searched (story `603`, [`search.md`](search.md#what-visitors-search-for))
 - A demo site in two languages, `demo/crombolo`, which uses blocks, the Library, menus, the dictionary, site settings, search, forms and tags together, with Spanish at a path that works on any hostname (story `290`)

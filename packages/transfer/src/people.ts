@@ -51,6 +51,10 @@ export interface BundleUserGroup {
   languages: string[]
   documentStartNodeKey: string | null
   mediaStartNodeKey: string | null
+  /** Whether it changes what every language shares; absent in older bundles. */
+  sharedFields?: boolean
+  /** Whether it has every blueprint; absent in older bundles. */
+  allBlueprints?: boolean
   /** Its verbs on single pages, Library items and fields (story 393); absent in older bundles. */
   granular?: BundleGranular[]
 }

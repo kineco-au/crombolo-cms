@@ -62,6 +62,8 @@ export interface NodeChain {
 export interface NodeLookup {
   documents(keys: readonly string[]): Promise<Map<string, NodeChain>>
   media(keys: readonly string[]): Promise<Map<string, NodeChain>>
+  /** Blueprints and the folders that hold them. */
+  blueprints(keys: readonly string[]): Promise<Map<string, NodeChain>>
   /** Every document below `key`. */
   documentDescendants(key: string): Promise<NodeChain[]>
   /** The document a version belongs to. */
@@ -75,6 +77,8 @@ const CONTENT: Sections = ['content']
 const PAGES: Sections = ['pages']
 const STRUCTURE: Sections = ['structure']
 const CODE: Sections = ['components']
+/** Blueprints are kept in the Library, and by whoever shapes the types (story 277). */
+const BLUEPRINTS: Sections = ['structure', 'library']
 const MEDIA: Sections = ['media']
 const SETTINGS: Sections = ['settings']
 const USERS: Sections = ['users']
@@ -99,7 +103,7 @@ const TREES: Record<string, Sections> = {
   media: ANY_TREE,
   element: ANY_TREE,
   'document-type': STRUCTURE,
-  'document-blueprint': STRUCTURE,
+  'document-blueprint': BLUEPRINTS,
   'data-type': STRUCTURE,
   'media-type': STRUCTURE,
   'member-type': ['structure', 'members'],
@@ -117,8 +121,7 @@ const SETTINGS_AREAS = new Set([
   'log-viewer',
   'health-check',
   'health-check-group',
-  'indexer',
-  'searcher',
+  'search',
   'models-builder',
   'profiling',
   'published-cache',
@@ -170,8 +173,6 @@ export function sectionRequirements(operation: OperationInfo): Array<Sections | 
       if (second === 'member') return [MEMBERS]
       return []
     case 'redirect-management':
-      // Tracking on or off is a setting for the whole site, not an edit to content
-      return second === 'status' && write ? [SETTINGS] : [PAGES]
     case 'document':
     case 'document-version':
       return [PAGES]
@@ -189,8 +190,7 @@ export function sectionRequirements(operation: OperationInfo): Array<Sections | 
         : [['content', 'library', 'structure']]
     case 'document-blueprint':
       if (second === 'from-document' || third === 'scaffold') return [CONTENT]
-      if (!write && second.startsWith('{') && third === '') return [['content', 'structure']]
-      return [STRUCTURE]
+      return [BLUEPRINTS]
     case 'data-type':
       if (second === 'folder') return [STRUCTURE]
       // Story 527: a data or media type is kept in `components/`, so a write needs Code too.
@@ -234,7 +234,7 @@ export function sectionRequirements(operation: OperationInfo): Array<Sections | 
     case 'upgrade':
       return ['admin']
     case 'server':
-      return second === 'upgrade-check' ? ['admin'] : []
+      return []
     default:
       return []
   }
@@ -267,7 +267,6 @@ const DOCUMENT_RULES: Record<string, readonly DocumentRule[]> = {
   GetDocumentByIdDomains: [{ verbs: [D.Read], node: id }],
   GetDocumentByIdNotifications: [{ verbs: [D.Read], node: id }],
   PutDocumentByIdNotifications: [{ verbs: [D.Read], node: id }],
-  GetDocumentByIdAvailableSegmentOptions: [{ verbs: [D.Read], node: id }],
   GetDocumentByIdPreviewUrl: [{ verbs: [D.Read], node: id }],
   GetDocumentVersion: [{ verbs: [D.Read], node: { query: 'documentId' } }],
   GetDocumentVersionById: [{ verbs: [D.Read], node: { version: 'id' } }],
@@ -396,6 +395,22 @@ const ELEMENT_RULES: Record<string, readonly string[]> = {
 }
 
 /** Values at `path` in `body`; `*` walks every element of an array. A missing or null step means the root. */
+/** The blueprints and folders an operation works on, each within the caller's blueprint start. */
+const BLUEPRINT_RULES: Record<string, readonly NodeRef[]> = {
+  GetDocumentBlueprintById: [id],
+  GetDocumentBlueprintByIdAuditLog: [id],
+  PutDocumentBlueprintById: [id],
+  DeleteDocumentBlueprintById: [id],
+  PutDocumentBlueprintByIdMove: [id, { body: ['target', 'id'] }],
+  PostDocumentBlueprint: [{ body: ['parent', 'id'] }],
+  PostDocumentBlueprintFromDocument: [{ body: ['parent', 'id'] }],
+  GetDocumentBlueprintFolderById: [id],
+  PostDocumentBlueprintFolder: [{ body: ['parent', 'id'] }],
+  PutDocumentBlueprintFolderById: [id],
+  DeleteDocumentBlueprintFolderById: [id],
+  PutDocumentBlueprintFolderByIdMove: [id, { body: ['target', 'id'] }],
+}
+
 function pick(body: unknown, path: readonly string[]): Array<string | null> {
   let current: unknown[] = [body]
   for (const step of path) {
@@ -529,6 +544,8 @@ export const EXCHANGE_REFUSED_OPERATIONS: ReadonlySet<string> = new Set([
   'PostUserByIdClientCredentials',
 ])
 
+const NO_START: StartNodes = { root: false, keys: [] }
+
 /** Evaluates the operation's section requirements, then its node rules. */
 export async function authorize(
   operation: OperationInfo,
@@ -583,6 +600,17 @@ export async function authorize(
   const fallback = fallbackPermissions(principal.groups)
   const elementVerbs = ELEMENT_RULES[operation.operationId]
   if (elementVerbs && !elementVerbs.every((v) => fallback.has(v))) return false
+
+  for (const ref of BLUEPRINT_RULES[operation.operationId] ?? []) {
+    const start = principal.startNodes.blueprint ?? NO_START
+    const keys = await resolveKeys(ref, params, url, body, nodes)
+    const found = await nodes.blueprints(keys.filter((k) => k !== 'root'))
+    for (const key of keys) {
+      const node = found.get(key.toLowerCase())
+      if (key === 'root' ? !start.root : node && !hasPathAccess(start, node.chain, false))
+        return false
+    }
+  }
 
   const media = MEDIA_RULES[operation.operationId]
   if (media) {

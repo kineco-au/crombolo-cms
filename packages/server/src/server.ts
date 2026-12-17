@@ -47,7 +47,6 @@ import {
   isSafeMethod,
   isSameOrigin,
   memberCookieName,
-  REDACTED,
   type ResolvedIdentity,
   readCookie,
   serializeCookie,
@@ -986,13 +985,7 @@ export async function createServer(
             auth,
             providers: config.backofficeIdentityProviders,
             backOfficePath: paths.backOfficePath,
-            sessionCookie: (sessionId) =>
-              serializeCookie({
-                name: names.session,
-                value: sessionId,
-                secure: config.secureCookies,
-                maxAgeSeconds: auth.settings.refreshTokenSeconds,
-              }),
+            sessionCookie: (sessionId) => sessionCookie(sessionId),
             clientAddress: (request) => clientAddress(request).ipAddress ?? undefined,
             onSignIn: (user, request) =>
               recordAudit(db, {
@@ -1093,17 +1086,20 @@ export async function createServer(
     return principal
   }
 
+  /** Where the login page sends a person once signed in; the back office spells it `ReturnUrl`. */
+  const returnTo = (url: URL) =>
+    localReturnUrl(url.searchParams.get('returnUrl') ?? url.searchParams.get('ReturnUrl'))
+
   /** The signed-in session a request carries, from its cookie or a bearer token. */
   async function identify(request: Request): Promise<ResolvedIdentity | undefined> {
     const header = request.headers.get('authorization')
     const bearer = header?.toLowerCase().startsWith('bearer ') ? header.slice(7).trim() : undefined
-    const fromCookie = !bearer || bearer === REDACTED
-    const token = fromCookie ? readCookie(request, names.accessToken) : bearer
-    if (!token) return undefined
+    if (bearer) return auth.resolveAccessToken(bearer)
+    const sessionId = readCookie(request, names.session)
+    if (!sessionId) return undefined
     // The browser sends the cookie wherever the request came from, so a write
-    // that relies on it must come from this site; a real bearer token need not.
+    // that relies on it must come from this site; a bearer token need not.
     if (
-      fromCookie &&
       !isSafeMethod(request.method) &&
       !isSameOrigin(request, config.applicationUrl || undefined)
     ) {
@@ -1113,8 +1109,28 @@ export async function createServer(
       })
       return undefined
     }
+    return auth.resolveBrowserSession(sessionId)
+  }
 
-    return auth.resolveAccessToken(token)
+  const sessionCookie = (sessionId: string) =>
+    serializeCookie({
+      name: names.session,
+      value: sessionId,
+      secure: config.secureCookies,
+      maxAgeSeconds: auth.settings.sessionSeconds,
+    })
+
+  /**
+   * A Management API answer, its session counted as used. The plugin's own calls do not
+   * count: some ask again on a timer, which would keep a session nobody is using.
+   */
+  async function keepingSession(request: Request, response: Response): Promise<Response> {
+    const sessionId = readCookie(request, names.session)
+    if (!sessionId || response.status === 401 || request.headers.has('authorization'))
+      return response
+    if (await auth.sessionUsed(sessionId))
+      response.headers.append('set-cookie', sessionCookie(sessionId))
+    return response
   }
 
   /** What a resolved user may do, as every check in the Management API reads it. */
@@ -2167,6 +2183,11 @@ export async function createServer(
     webhooks,
     contentEvents,
     nudgeEvents: () => wake('events'),
+    // Asking counts as use, so the session lasts its full length from now.
+    sessionEnds: (request) =>
+      readCookie(request, names.session) && !request.headers.has('authorization')
+        ? new Date(Date.now() + auth.settings.sessionSeconds * 1000)
+        : undefined,
     operations: core.operations,
     membersSource,
     cache,
@@ -2610,7 +2631,7 @@ export async function createServer(
   const carriesBearer = (request: Request) => {
     const header = request.headers.get('authorization')
     const bearer = header?.toLowerCase().startsWith('bearer ') ? header.slice(7).trim() : ''
-    return bearer !== '' && bearer !== REDACTED
+    return bearer !== ''
   }
 
   // Story 379: each workspace's site, kept on this node while it is looked at.
@@ -4935,7 +4956,9 @@ export async function createServer(
         return Response.json({
           href: group && groupTemplate ? managedGroupHref(groupTemplate, group) : null,
           waiting: group
-            ? (['document', 'media', 'element'] as const).filter((t) => group.startNodes[t].waiting)
+            ? (['document', 'media', 'element', 'blueprint'] as const).filter(
+                (t) => group.startNodes[t].waiting,
+              )
             : [],
         })
       }
@@ -6300,13 +6323,17 @@ export async function createServer(
         })
       }
       // Story 459: a page or type an extension owns says so to a tool reading it.
-      return withOwnerHeaders(db, pathname.slice(apiPrefix.length), await api.dispatch(request))
+      return withOwnerHeaders(
+        db,
+        pathname.slice(apiPrefix.length),
+        await keepingSession(request, await api.dispatch(request)),
+      )
     }
 
     // Approving a command-line sign-in (story 107): signed in first, then back here.
     if (pathname === `${paths.backOfficePath}/device` && request.method === 'GET') {
       const sessionId = readCookie(request, names.session)
-      if (!sessionId || !(await auth.resolveSession(sessionId))) {
+      if (!sessionId || !(await auth.resolveActiveSession(sessionId))) {
         const back = `${pathname}${url.search}`
         return new Response(null, {
           status: 303,
@@ -6332,7 +6359,7 @@ export async function createServer(
       config.remote.enabled
     ) {
       const sessionId = readCookie(request, names.session)
-      if (!sessionId || !(await auth.resolveSession(sessionId)))
+      if (!sessionId || !(await auth.resolveActiveSession(sessionId)))
         return new Response(null, {
           status: 303,
           headers: {
@@ -6363,7 +6390,7 @@ export async function createServer(
           headers: {
             location: backofficeExternal.startUrl(
               (only[0] as (typeof only)[number]).oidc.id,
-              localReturnUrl(url.searchParams.get('returnUrl')) ?? paths.backOfficePath,
+              returnTo(url) ?? paths.backOfficePath,
             ),
             'cache-control': 'no-store',
           },
@@ -6380,17 +6407,16 @@ export async function createServer(
           // end that looks like a bug; without a sender the option is not there.
           allowPasswordReset: config.allowPasswordReset && canSendUserLinks(),
           disableLocalLogin: !config.allowLocalLogin,
-          // Set by the authorize endpoint so sign-in resumes the OAuth flow. Only
-          // a path on this site: the login page hands this to the browser once
+          // Where they were going. Only a path on this site: the login page hands this to the browser once
           // the session exists, so anything else is an open redirect at the worst
           // possible moment, and `javascript:` there would run signed in.
-          returnUrl: localReturnUrl(url.searchParams.get('returnUrl')) ?? paths.backOfficePath,
+          returnUrl: returnTo(url) ?? paths.backOfficePath,
           externalProviders: config.backofficeIdentityProviders.map((provider) => ({
             name: provider.oidc.name,
             url:
               backofficeExternal?.startUrl(
                 provider.oidc.id,
-                localReturnUrl(url.searchParams.get('returnUrl')) ?? paths.backOfficePath,
+                returnTo(url) ?? paths.backOfficePath,
               ) ?? '',
           })),
         }),

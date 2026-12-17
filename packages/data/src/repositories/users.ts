@@ -3,13 +3,14 @@
  * start nodes and permission verbs. Password hashing and the rules about who
  * may change what live with the callers; this is storage.
  */
-import { type GroupGrant, normaliseUuid, type StartNodePath } from '@crombolo/core'
+import { type GroupGrant, normaliseUuid, ObjectTypes, type StartNodePath } from '@crombolo/core'
 import type { Db } from '../database.ts'
 import { DbDate, fromDbBool } from '../dialect.ts'
+import { FolderRepository } from './folders.ts'
 import { mapNode, type NodeRow } from './nodes.ts'
 
 export type UserKind = 'Default' | 'Api'
-export type StartNodeTree = 'document' | 'media' | 'element'
+export type StartNodeTree = 'document' | 'media' | 'element' | 'blueprint'
 
 /** Umbraco's `UserStartNodeDto.StartNodeTypeValue`. */
 const ROOT_ID = -1
@@ -88,6 +89,8 @@ export interface UserGroupRecord {
   sections: string[]
   languages: string[]
   hasAccessToAllLanguages: boolean
+  /** Whether it changes what every language of a page shares (story 277). */
+  sharedFields: boolean
   startNodes: Record<StartNodeTree, GroupStartNode>
   permissions: string[]
   granular: GranularPermission[]
@@ -104,6 +107,8 @@ export interface UserGroupInput {
   sections: string[]
   languages: string[]
   hasAccessToAllLanguages: boolean
+  /** Whether it changes what every language of a page shares (story 277). */
+  sharedFields: boolean
   startNodes: Record<StartNodeTree, GroupStartNode>
   permissions: string[]
   granular: GranularPermission[]
@@ -122,7 +127,14 @@ export interface DeclaredUserGroup {
   languages: readonly string[] | 'all'
   /** The aliases of the groups that own it (story 302). */
   owners?: readonly string[]
+  /** Whether it changes what every language shares; unset keeps this site's own choice. */
+  sharedFields?: boolean
+  /** The folder its blueprints start in, `A/B`, `all` or `none`; unset as above. */
+  blueprints?: string
 }
+
+const sameStart = (a: GroupStartNode, b: GroupStartNode) =>
+  a.root === b.root && (a.key ?? null) === (b.key ?? null)
 
 const sameSet = (a: readonly string[], b: readonly string[]) =>
   a.length === new Set(b).size && a.every((item) => b.includes(item))
@@ -134,6 +146,8 @@ function sameDeclared(existing: UserGroupRecord, input: UserGroupInput): boolean
     (existing.description ?? null) === input.description &&
     (existing.icon ?? null) === input.icon &&
     existing.hasAccessToAllLanguages === input.hasAccessToAllLanguages &&
+    existing.sharedFields === input.sharedFields &&
+    sameStart(existing.startNodes.blueprint, input.startNodes.blueprint) &&
     sameSet(existing.sections, input.sections) &&
     sameSet(existing.permissions, input.permissions) &&
     sameSet(existing.languages, input.languages)
@@ -201,7 +215,7 @@ const NODE_COLUMNS = [
   'create_date',
 ] as const
 
-const TREES: StartNodeTree[] = ['document', 'media', 'element']
+const TREES: StartNodeTree[] = ['document', 'media', 'element', 'blueprint']
 
 const users = (db: Db) => db.q.selectFrom('user_account').select(USER_COLUMNS)
 
@@ -255,6 +269,7 @@ export class UserRepository {
         document: { root: false, keys: [] },
         media: { root: false, keys: [] },
         element: { root: false, keys: [] },
+        blueprint: { root: false, keys: [] },
       }
       return {
         id,
@@ -762,6 +777,7 @@ export class UserRepository {
           key: group.key,
           alias: group.alias,
           defaults: group.permissions,
+          sharedFields: group.sharedFields,
           granular,
           properties,
         }
@@ -815,18 +831,22 @@ const GROUP_COLUMNS = [
   'description',
   'icon',
   'has_access_to_all_languages',
+  'changes_shared_fields',
   'start_content_id',
   'start_media_id',
   'start_element_id',
+  'start_blueprint_id',
   'start_content_key',
   'start_media_key',
   'start_element_key',
+  'start_blueprint_key',
 ] as const
 
 const GROUP_START_COLUMN: Record<StartNodeTree, string> = {
   document: 'start_content_id',
   media: 'start_media_id',
   element: 'start_element_id',
+  blueprint: 'start_blueprint_id',
 }
 
 /** Story 405: where a start node is held by key while its item is not here. */
@@ -834,6 +854,7 @@ const GROUP_START_KEY_COLUMN: Record<StartNodeTree, string> = {
   document: 'start_content_key',
   media: 'start_media_key',
   element: 'start_element_key',
+  blueprint: 'start_blueprint_key',
 }
 
 const groups = (db: Db) => db.q.selectFrom('user_group').select(GROUP_COLUMNS)
@@ -940,10 +961,12 @@ export class UserGroupRepository {
           .filter((l) => Number(l.user_group_id) === id)
           .map((l) => String(l.iso_code)),
         hasAccessToAllLanguages: fromDbBool(row.has_access_to_all_languages),
+        sharedFields: fromDbBool(row.changes_shared_fields),
         startNodes: {
           document: start('document'),
           media: start('media'),
           element: start('element'),
+          blueprint: start('blueprint'),
         },
         permissions: permissions
           .filter((p) => normaliseUuid(String(p.user_group_key)) === key)
@@ -1035,11 +1058,13 @@ export class UserGroupRepository {
         document: null,
         media: null,
         element: null,
+        blueprint: null,
       }
       const held: Record<StartNodeTree, string | null> = {
         document: null,
         media: null,
         element: null,
+        blueprint: null,
       }
       for (const tree of TREES) {
         const start = input.startNodes[tree]
@@ -1075,9 +1100,12 @@ export class UserGroupRepository {
         start_content_id: starts.document,
         start_media_id: starts.media,
         start_element_id: starts.element,
+        start_blueprint_id: starts.blueprint,
         start_content_key: held.document,
         start_media_key: held.media,
         start_element_key: held.element,
+        start_blueprint_key: held.blueprint,
+        changes_shared_fields: tx.dialect.boolValue(input.sharedFields) as boolean,
       }
       const existing = await new UserGroupRepository(tx).byKey(key)
       if (existing)
@@ -1131,6 +1159,18 @@ export class UserGroupRepository {
     })
   }
 
+  /** Where a file says a group's blueprints start, its folder made if it is not here. */
+  async #blueprintStart(named: string): Promise<GroupStartNode> {
+    if (named === 'all') return { root: true, key: null }
+    if (named === 'none') return { root: false, key: null }
+    const folders = new FolderRepository(
+      this.#db,
+      ObjectTypes.DocumentBlueprintContainer,
+      ObjectTypes.DocumentBlueprint,
+    )
+    return { root: false, key: await folders.ensurePath(named.split('/').filter(Boolean)) }
+  }
+
   /**
    * Creates or updates the groups a site declares in files (story 228), by
    * alias: their name, description, icon, sections, verbs and languages. Start
@@ -1143,6 +1183,13 @@ export class UserGroupRepository {
     const created: string[] = []
     const updated: string[] = []
     const none: GroupStartNode = { root: false, key: null }
+    const defaultLanguage = (
+      await this.#db.q
+        .selectFrom('language')
+        .select('iso_code')
+        .where('is_default', '=', this.#db.dialect.boolValue(true) as boolean)
+        .executeTakeFirst()
+    )?.iso_code?.toLowerCase()
     for (const group of groups) {
       const existing = await this.byAlias(group.alias)
       const languages = group.languages === 'all' ? [] : [...group.languages]
@@ -1155,7 +1202,21 @@ export class UserGroupRepository {
         sections: [...group.sections],
         languages,
         hasAccessToAllLanguages: group.languages === 'all',
-        startNodes: existing?.startNodes ?? { document: none, media: none, element: none },
+        // A group that names neither keeps this site's choice; a new one has what it had before.
+        sharedFields:
+          group.sharedFields ??
+          existing?.sharedFields ??
+          (group.languages === 'all' ||
+            (defaultLanguage !== undefined &&
+              languages.some((iso) => iso.toLowerCase() === defaultLanguage))),
+        startNodes: {
+          ...(existing?.startNodes ?? { document: none, media: none, element: none }),
+          blueprint:
+            group.blueprints !== undefined
+              ? await this.#blueprintStart(group.blueprints)
+              : (existing?.startNodes.blueprint ??
+                (group.sections.includes('structure') ? { root: true, key: null } : none)),
+        },
         permissions: [...group.permissions],
         granular: existing?.granular ?? [],
       }

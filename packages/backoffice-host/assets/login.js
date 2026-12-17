@@ -5,7 +5,7 @@
  * this is our equivalent, built from the component library that IS published
  * (@umbraco-cms/backoffice/external/uui) and resolved through the import map the
  * page embeds. It posts to the same endpoint Umbraco's does and then returns to
- * the authorize URL that sent us here. It also serves the two links a user may
+ * the address that sent us here. It also serves the two links a user may
  * be sent, as Umbraco's does: `?flow=invite-user` to choose a first password and
  * `?flow=reset-password` to choose a new one, plus the request for a reset link.
  */
@@ -184,7 +184,6 @@ class CromboloLoginElement extends LitElement {
       })
 
       if (response.ok) {
-        // Back to the authorize endpoint, which now sees a session cookie.
         window.location.href = localTarget(this.returnUrl, '/umbraco')
         return
       }

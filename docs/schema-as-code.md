@@ -115,6 +115,9 @@ export const subEditors = userGroup({
   sections: ['content', 'pages', 'media'],
   permissions: ['Umb.Document.Read', 'Umb.Document.Update', 'Umb.Document.Create'],
   languages: [enGB], // or 'all'
+  // optional: whether it changes the fields every language shares, and its blueprint folder
+  sharedFields: false,
+  blueprints: 'Marketing/Campaigns', // or 'all', or 'none'
   // optional: groups whose members choose who is in it
   get owners() {
     return [subEditors, editor]
@@ -128,6 +131,8 @@ export const subEditors = userGroup({
 - **Where it starts and who is in it are the environment's.** Start nodes,
   per-page permissions and members are set in Users and never written to the
   file, in development or production.
+- **Shared fields and blueprints are the file's only when it names them** (story `277`). `blueprints`
+  names a folder by its path, made when missing. A file without them leaves them to Users.
 - **Owners are the file's only when it names them** (story `302`). A file with
   `owners` sets them at every sync, by alias, once every group exists; a file
   without it leaves them to Users. An owner the site does not have stops the
@@ -666,8 +671,10 @@ set the settings a person changes most:
 | `eye-dropper` | `Umbraco.ColorPicker.EyeDropper` | `--alpha`, `--palette` |
 | `content-picker` | `Umbraco.MultiNodeTreePicker` / `ContentPicker` | `--of pages\|media\|members`, `--allow <alias>…` |
 | `document-picker` | `Umbraco.ContentPicker` / `DocumentPicker` | `--allow <alias>…` |
+| `multiple-document-picker` | `Umbraco.DocumentPicker.Multiple` | `--allow <alias>…`, `--min`, `--max` |
 | `media-picker` | `Umbraco.MediaPicker.Single`; `MediaPicker3` with `--multiple` | `--allow <media type alias>…`, `--multiple`, `--min`, `--max` |
-| `member-picker` | `Umbraco.MemberPicker` | none |
+| `member-picker` | `Umbraco.MemberPicker` | `--allow <member type alias>…` |
+| `multiple-member-picker` | `Umbraco.MemberPicker.Multiple` | `--allow <member type alias>…`, `--min`, `--max` |
 | `member-group-picker` | `Umbraco.MemberGroupPicker` | none |
 | `user-picker` | `Umbraco.UserPicker` | none |
 | `entity-data-picker` | `Umbraco.EntityDataPicker` | settings by `--set` |
@@ -940,6 +947,8 @@ Nested values are objects (`validationLimit: { min: 1 }`), never JSON strings.
 | Editor | Field | Names |
 | --- | --- | --- |
 | `Umbraco.ElementPicker` | `allowedContentTypes` | element types |
+| `Umbraco.ContentPicker`, `Umbraco.DocumentPicker.Multiple` | `allowedContentTypes` | content types |
+| `Umbraco.MemberPicker`, `Umbraco.MemberPicker.Multiple` | `filter` | member types |
 | `Umbraco.MediaPicker3`, `Umbraco.MediaPicker.Single` | `filter` | media types |
 | `Umbraco.MultiNodeTreePicker` | `filter` | content, media or member types, by `startNode.type` |
 | `Umbraco.BlockList`, `Umbraco.BlockGrid`, `Umbraco.RichText` | the blocks' element and settings types | element types |

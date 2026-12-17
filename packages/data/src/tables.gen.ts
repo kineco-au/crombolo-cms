@@ -1102,6 +1102,7 @@ export interface CoreTables {
   }
   user_group: {
     alias: string
+    changes_shared_fields: Bool | null
     create_date: Timestamp
     description: string | null
     has_access_to_all_languages: Bool
@@ -1109,6 +1110,8 @@ export interface CoreTables {
     id: Generated<number>
     key: string
     name: string
+    start_blueprint_id: number | null
+    start_blueprint_key: string | null
     start_content_id: number | null
     start_content_key: string | null
     start_element_id: number | null

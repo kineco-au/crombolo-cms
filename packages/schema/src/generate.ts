@@ -75,6 +75,8 @@ function tsTypeFor(set: SchemaSet, dataTypeAlias: string): string {
       return 'boolean'
     case 'Umbraco.ContentPicker':
       return 'PublishedContent | null'
+    case 'Umbraco.DocumentPicker.Multiple':
+      return 'PublishedContent[]'
     // These can name media, which is looked up as it is read (story 197): awaited.
     case 'Umbraco.MultiNodeTreePicker':
       return 'Promise<PublishedContent[]>'
@@ -110,6 +112,8 @@ function tsTypeFor(set: SchemaSet, dataTypeAlias: string): string {
     case 'Umbraco.DropDown.Flexible':
     case 'Umbraco.DropDown.Single':
     case 'Umbraco.MultipleTextstring':
+    // Members' keys: members are not looked up on a page.
+    case 'Umbraco.MemberPicker.Multiple':
       return 'string[]'
     case 'Umbraco.UploadField':
     case 'Umbraco.MarkdownEditor':

@@ -249,7 +249,7 @@ export function libraryFollowsPages(verbs) {
 /** What Customise shows for each verb, in plain words. */
 export const VERB_WORDS = {
   [D('Read')]: 'See pages',
-  [D('Create')]: 'Create pages and blueprints',
+  [D('Create')]: 'Create pages',
   [D('Update')]: 'Change pages',
   [D('Move')]: 'Move pages',
   [D('Duplicate')]: 'Copy pages',

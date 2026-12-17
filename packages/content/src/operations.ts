@@ -10,8 +10,13 @@
  * docs/architecture.md, "Content writes".
  */
 
-import type { DocumentValidationError, DocumentValue, RollbackPlan } from '@crombolo/core'
-import { normaliseUuid, SystemNodes } from '@crombolo/core'
+import type {
+  DocumentAggregate,
+  DocumentValidationError,
+  DocumentValue,
+  RollbackPlan,
+} from '@crombolo/core'
+import { maySharedFields, normaliseUuid, SystemNodes } from '@crombolo/core'
 import {
   AuditLog,
   appendCacheInstruction,
@@ -42,9 +47,11 @@ import { duplicateBlockAlias } from './block-aliases.ts'
 import { auditEntryFor, type DocumentEvent, type EventSink } from './events.ts'
 import {
   deniedPropertyWrite,
+  deniedSharedWrite,
   mayAt,
   mayUseCultures,
   rollbackRefusal,
+  SHARED_REFUSAL,
   WRITE_VERBS,
   type WriteKind,
   writesEveryProperty,
@@ -395,6 +402,29 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       : undefined
   }
 
+  /** A user whose groups do not change what every language shares leaves it as it is (story 277). */
+  const sharedRefusal = (
+    actor: Actor,
+    existing: Pick<DocumentAggregate, 'variants' | 'values'>,
+    after: readonly DocumentValue[],
+  ): Refusal | undefined => {
+    const denied =
+      actor.kind === 'user' ? deniedSharedWrite(actor.principal, existing, after) : undefined
+    return denied
+      ? refuse('forbidden', 403, `You may not change "${denied}": every language shares it.`)
+      : undefined
+  }
+  /** Whether a restore writes what every language shares, for a user who may not. */
+  const sharedRestore = (
+    actor: Actor,
+    plan: RollbackPlan | undefined,
+    document: Pick<DocumentAggregate, 'variants'>,
+  ) =>
+    actor.kind === 'user' &&
+    plan?.shared === true &&
+    document.variants.some((variant) => variant.culture) &&
+    !maySharedFields(actor.principal.groups)
+
   /** The properties a page of this type has, compositions included, for the property check. */
   const propertiesOfType = async (contentTypeKey: string) => {
     const type = await nodes.byKey(contentTypeKey)
@@ -711,6 +741,8 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
         input.values,
       )
       if (denied) return denied
+      const shared = sharedRefusal(actor, existing, input.values)
+      if (shared) return shared
       const twice = duplicateBlockAlias(input.values)
       if (twice) return refuse('invalid', 400, sharedAlias(twice))
       const unbased = revisionRefusal(actor, precondition)
@@ -822,6 +854,8 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
         input.values,
       )
       if (denied) return denied
+      const shared = sharedRefusal(actor, existing, input.values)
+      if (shared) return shared
       const twice = duplicateBlockAlias(input.values)
       if (twice) return refuse('invalid', 400, sharedAlias(twice))
       const unbased = revisionRefusal(actor, precondition)
@@ -1359,6 +1393,8 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       if (!(await permits(actor, 'rollback', plan.key))) return forbidden()
       const barred = plan.cultures.filter((c) => !languagesAllowed(actor, [c]))
       if (barred.length > 0) return refuse('forbidden', 403, rollbackRefusal(barred, scope))
+      if (sharedRestore(actor, plan, version.document))
+        return refuse('forbidden', 403, SHARED_REFUSAL)
       return { ok: true, plan }
     },
 
@@ -1378,6 +1414,8 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       const plan = await repo.rollbackPlan(versionId, scope)
       const barred = (plan?.cultures ?? []).filter((c) => !languagesAllowed(actor, [c]))
       if (barred.length > 0) return refuse('forbidden', 403, rollbackRefusal(barred, scope))
+      if (sharedRestore(actor, plan, document.document))
+        return refuse('forbidden', 403, SHARED_REFUSAL)
       try {
         const result = await commit(
           actor,

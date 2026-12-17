@@ -86,6 +86,8 @@ export interface UserGroupChanges {
   /** Owners, by alias: for a file that names them (story 356). */
   addOwners?: readonly string[]
   removeOwners?: readonly string[]
+  sharedFields?: boolean
+  blueprints?: string
 }
 
 const plus = (list: readonly string[], more: readonly string[] = []) => [
@@ -144,6 +146,8 @@ export function updateUserGroup(
     group: {
       ...group,
       ...(owners !== undefined ? { owners } : {}),
+      ...(changes.sharedFields !== undefined ? { sharedFields: changes.sharedFields } : {}),
+      ...(changes.blueprints !== undefined ? { blueprints: changes.blueprints } : {}),
       ...(changes.name !== undefined ? { name: changes.name } : {}),
       ...(changes.description !== undefined
         ? { description: changes.description || undefined }

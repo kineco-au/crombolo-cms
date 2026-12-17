@@ -294,6 +294,13 @@ export const DATA_TYPE_PRESETS: Readonly<Record<string, Preset>> = {
     takes: ['allow'],
     ...plain((o) => defined({ allowedContentTypes: o.allow })),
   },
+  'multiple-document-picker': {
+    editor: 'Umbraco.DocumentPicker.Multiple',
+    editorUi: ui('DocumentPicker.Multiple'),
+    takes: ['allow', 'min', 'max'],
+    whole: ['min', 'max'],
+    ...plain((o) => defined({ allowedContentTypes: o.allow, validationLimit: limit(o) })),
+  },
   'media-picker': {
     editor: 'Umbraco.MediaPicker3',
     editorUi: ui('MediaPicker'),
@@ -310,8 +317,15 @@ export const DATA_TYPE_PRESETS: Readonly<Record<string, Preset>> = {
   'member-picker': {
     editor: 'Umbraco.MemberPicker',
     editorUi: ui('MemberPicker'),
-    takes: [],
-    ...plain(),
+    takes: ['allow'],
+    ...plain((o) => defined({ filter: o.allow })),
+  },
+  'multiple-member-picker': {
+    editor: 'Umbraco.MemberPicker.Multiple',
+    editorUi: ui('MemberPicker.Multiple'),
+    takes: ['allow', 'min', 'max'],
+    whole: ['min', 'max'],
+    ...plain((o) => defined({ filter: o.allow, validationLimit: limit(o) })),
   },
   'member-group-picker': {
     editor: 'Umbraco.MemberGroupPicker',
@@ -442,7 +456,7 @@ export function presetOf(named: string, namedUi?: string): [string, Preset] | un
 
 /**
  * Why a preset cannot take these options, or the config and blocks they give over its
- * defaults, as 18.2 has them: `currentDataType` makes them 19's (story 630).
+ * defaults. The options are 18.2's settings: `currentDataType` makes them 19's (story 630).
  */
 export function presetConfig(name: string, preset: Preset, options: PresetOptions): Built | string {
   const given = (Object.keys(options) as Option[]).filter((o) => options[o] !== undefined)
@@ -467,7 +481,6 @@ export const EDITOR_NAMES: readonly string[] = [
   ...Object.keys(DATA_TYPE_PRESETS),
   ...Object.keys(EDITOR_SCHEMAS),
   ...Object.keys(EDITOR_UIS),
-  ...SPLIT_EDITORS.keys(),
 ]
 
 /** The media picker by its full names, which mean one of several; the preset picks one. */
@@ -515,5 +528,16 @@ export function presetDataType(
     config: { ...built.config, ...choosing, ...older },
     ...(built.blocks && built.blocks.length > 0 ? { blocks: built.blocks } : {}),
   })
-  return { ok: true, dataType: { ...dataType, config: { ...dataType.config, ...current } } }
+  // An option can choose an editor with defaults of its own, as a slider with a range has.
+  const defaults = editorDefaults(dataType.editor, dataType.editorUi)
+  const validationRange = (dataType.config as Record<string, unknown> | undefined)?.validationRange
+  const config = {
+    ...defaults,
+    ...dataType.config,
+    ...(defaults.validationRange && validationRange
+      ? { validationRange: { ...defaults.validationRange, ...validationRange } }
+      : {}),
+    ...current,
+  }
+  return { ok: true, dataType: { ...dataType, config } }
 }

@@ -6,7 +6,6 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { editorAlias18 } from '@crombolo/core'
 import { ContentTypeRepository, DEFAULT_DATA_TYPES } from '@crombolo/data'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
@@ -177,9 +176,7 @@ describe('every built-in editor', () => {
     // Each value names the editor that renders it
     for (const d of EDITORS)
       if (back[d.alias] !== undefined)
-        expect(read.values.find((v) => v.alias === d.alias)?.editorAlias).toBe(
-          editorAlias18(d.editorAlias),
-        )
+        expect(read.values.find((v) => v.alias === d.alias)?.editorAlias).toBe(d.editorAlias)
 
     // Saving again what was read changes nothing
     const again = await h.put(`${V1}/document/${key}`, {

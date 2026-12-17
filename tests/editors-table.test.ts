@@ -6,7 +6,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { join } from 'node:path'
-import { currentDataType, dataTypeFor18 } from '@crombolo/core'
+import { SPLIT_EDITORS } from '@crombolo/core'
 import {
   DATA_TYPE_PRESETS,
   EDITOR_SCHEMAS,
@@ -28,7 +28,10 @@ describe('the editor table', () => {
 
   test('every editor the back office offers is a preset, none named for Umbraco', () => {
     const missing = Object.entries(EDITOR_UIS)
-      .filter(([ui, entry]) => presetOf(entry.schema, ui)?.[1].editorUi !== ui)
+      .filter(([ui, entry]) => {
+        const preset = presetOf(entry.schema, ui)?.[1]
+        return SPLIT_EDITORS.has(ui) ? !preset : preset?.editorUi !== ui
+      })
       .map(([ui]) => ui)
     expect(missing).toEqual([])
     const prefixed = Object.keys(DATA_TYPE_PRESETS).filter((name) => /^umb/i.test(name))
@@ -42,17 +45,14 @@ describe('the editor table', () => {
         expect(EDITOR_SCHEMAS[preset.editor], name).toBeDefined()
       const built = presetDataType('x', name)
       if (!built.ok) throw new Error(`${name}: ${built.reason}`)
-      const defaults = currentDataType({
-        editor: preset.editor,
-        config: editorDefaults(preset.editor, preset.editorUi),
-      })
-      const shown = editorSettings(preset.editor, preset.editorUi)
+      const { editor, editorUi, config } = built.dataType
+      const shown = editorSettings(editor, editorUi)
       expect(
-        Object.keys(dataTypeFor18(built.dataType).config).filter((setting) => !shown.has(setting)),
+        Object.keys(config).filter((setting) => !shown.has(setting)),
         name,
       ).toEqual([])
       expect(
-        Object.keys(defaults.config).filter((setting) => !(setting in built.dataType.config)),
+        Object.keys(editorDefaults(editor, editorUi)).filter((setting) => !(setting in config)),
         name,
       ).toEqual([])
     }

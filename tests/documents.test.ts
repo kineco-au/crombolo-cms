@@ -689,8 +689,6 @@ describe('story 020 document workspace', () => {
     expect(await h.json<Record<string, boolean>>(`${V1}/document/configuration`)).toEqual({
       disableDeleteWhenReferenced: false,
       disableUnpublishWhenReferenced: false,
-      allowEditInvariantFromNonDefault: false,
-      allowNonExistingSegmentsCreation: false,
     })
   })
 

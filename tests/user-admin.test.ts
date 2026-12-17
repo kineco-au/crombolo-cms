@@ -29,6 +29,7 @@ import {
   mediaStoreFor,
   placeGroup,
   removeUser,
+  signInId,
   signIns,
   UserAdminError,
   type UserPorts,
@@ -257,30 +258,30 @@ describe('sign-ins', () => {
     const me = person(ada, [])
 
     const mine = await signIns(db, me, { current: terminal })
-    expect(mine.map((s) => s.id).sort()).toEqual([browser, terminal].sort())
-    expect(mine.find((s) => s.id === browser)).toMatchObject({
+    expect(mine.map((s) => s.id).sort()).toEqual([signInId(browser), signInId(terminal)].sort())
+    expect(mine.find((s) => s.id === signInId(browser))).toMatchObject({
       kind: 'browser',
       device: null,
       address: '10.0.0.7',
       current: false,
       user: { key: ada },
     })
-    expect(mine.find((s) => s.id === terminal)).toMatchObject({
+    expect(mine.find((s) => s.id === signInId(terminal))).toMatchObject({
       kind: 'terminal',
       device: "Ada's laptop",
       current: true,
     })
 
     await refusedWith(signIns(db, me, { user: bob }), 'refused', 'someone else’s sign-ins')
-    await refusedWith(endSignIn(db, me, bobs.slice(0, 8)), 'refused', 'someone else’s')
+    await refusedWith(endSignIn(db, me, signInId(bobs).slice(0, 8)), 'refused', 'someone else’s')
     await refusedWith(endSignIn(db, me, 'abc'), 'usage', 'eight characters')
     await refusedWith(endSignIn(db, me, '00000000'), 'not_found', 'no open sign-in')
 
-    expect((await endSignIn(db, me, browser.slice(0, 8))).id).toBe(browser)
-    expect((await signIns(db, me)).map((s) => s.id)).toEqual([terminal])
+    expect((await endSignIn(db, me, signInId(browser).slice(0, 8))).id).toBe(signInId(browser))
+    expect((await signIns(db, me)).map((s) => s.id)).toEqual([signInId(terminal)])
     const admin = person(SUPER_USER_KEY, [], true)
-    expect((await signIns(db, admin, { user: bob })).map((s) => s.id)).toEqual([bobs])
-    expect((await endSignIn(db, admin, bobs)).user.key).toBe(bob)
+    expect((await signIns(db, admin, { user: bob })).map((s) => s.id)).toEqual([signInId(bobs)])
+    expect((await endSignIn(db, admin, signInId(bobs))).user.key).toBe(bob)
     expect(await signIns(db, admin, { user: bob })).toEqual([])
     expect(ports.db).toBe(db)
   })

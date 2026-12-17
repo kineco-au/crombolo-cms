@@ -10,7 +10,7 @@ import {
   SiteSearchUnavailable,
 } from '@crombolo/core'
 import { TypesenseClient, type TypesenseConnection } from './client.ts'
-import { documentsOf, FIELDS, fieldsOf } from './documents.ts'
+import { documentsOf, FIELDS, fieldsOf, type HeldDocument, storedOf } from './documents.ts'
 import { answerOf, searchesFor, wantsFields } from './query.ts'
 import { type SynonymItem, synonymDifference, synonymItems } from './synonyms.ts'
 
@@ -31,6 +31,8 @@ interface Collection {
 }
 
 type Results = { results: Array<Parameters<typeof answerOf>[1][number] & { error?: string }> }
+
+type StoredResults = { results: Array<{ hits?: Array<{ document: HeldDocument }> }> }
 
 export function typesenseSiteSearch(options: TypesenseOptions): SiteSearchProvider {
   const collection = options.collection ?? 'crombolo'
@@ -203,6 +205,20 @@ export function typesenseSiteSearch(options: TypesenseOptions): SiteSearchProvid
       }
       if (error) throw new SiteSearchUnavailable(`Typesense could not search: ${error}`)
       return answerOf(asked, results)
+    },
+    async stored(item) {
+      const { results } = await client.must<StoredResults>('POST', '/multi_search', {
+        searches: [
+          {
+            collection,
+            q: '*',
+            filter_by: `node:=${item.id}`,
+            include_fields: 'culture,text,published,tags_*',
+            limit: 250,
+          },
+        ],
+      })
+      return storedOf((results[0]?.hits ?? []).map((hit) => hit.document))
     },
     async stats() {
       const { results } = await client.must<Results>('POST', '/multi_search', {

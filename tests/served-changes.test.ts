@@ -99,7 +99,6 @@ afterEach(async () => {
 })
 
 /** The signed-in session's own access token, as a host's tool would send it. */
-const tokenOf = (h: Harness) => /umbAccessToken[^=]*=([^;]+)/.exec(h.cookie())?.[1] as string
 
 const newType = (alias: string) => ({
   alias,
@@ -170,8 +169,8 @@ async function site(config: Partial<CromboloConfig> = {}, files: Record<string, 
         },
       }),
     )
-  const report = (key: string, token = tokenOf(h)) =>
-    bearer(token, SERVED, { method: 'PUT', body: JSON.stringify({ key }) })
+  const report = async (key: string, token?: string) =>
+    bearer(token ?? (await h.bearer()), SERVED, { method: 'PUT', body: JSON.stringify({ key }) })
   const created = await send('POST', `${V1}/document`, {
     id: HOME,
     documentType: { id: typeKey },
@@ -266,7 +265,7 @@ async function madeEvent(s: Awaited<ReturnType<typeof site>>) {
 describe(`what is live, where a site is made (${dialectUnderTest})`, () => {
   test('the mark is reported and read with Apply changes, by a token alone', async () => {
     const s = await site()
-    const token = tokenOf(s.h)
+    const token = await s.h.bearer()
     const read = async () =>
       (await (await s.bearer(token, SERVED)).json()) as Record<string, unknown>
     expect(await read()).toEqual({ newest: null, waiting: 0 })
@@ -280,8 +279,8 @@ describe(`what is live, where a site is made (${dialectUnderTest})`, () => {
     expect(await read()).toMatchObject({ newest: { key: first }, waiting: 0 })
 
     const writer = await signInAsGroup(s.h, 'writer')
-    expect((await s.report(first, tokenOf(writer))).status).toBe(403)
-    expect((await s.bearer(tokenOf(writer), SERVED)).status).toBe(403)
+    expect((await s.report(first, await writer.bearer())).status).toBe(403)
+    expect((await s.bearer(await writer.bearer(), SERVED)).status).toBe(403)
   }, 30_000)
 
   test('with nothing reported, schema is built anywhere and everything is offered', async () => {
@@ -357,7 +356,9 @@ describe(`what is live, where a site is made (${dialectUnderTest})`, () => {
     expect(await templates({ 'crombolo-purpose': 'content' })).toEqual([])
     expect(await templates({})).toEqual([made.template])
 
-    const status = (await (await s.bearer(tokenOf(s.h), SERVED)).json()) as { waiting: number }
+    const status = (await (await s.bearer(await s.h.bearer(), SERVED)).json()) as {
+      waiting: number
+    }
     expect(status.waiting).toBe(1)
     expect((await s.report(made.change)).status).toBe(200)
     expect(await s.offeredAtRoot()).toContain(made.type)
@@ -387,7 +388,7 @@ describe(`what is live, where a site is made (${dialectUnderTest})`, () => {
     const change = await new ChangeRepository(source.db).byId(said.key as string)
     expect(change?.closedAt).not.toBeNull()
     const response = await source.bearer(
-      tokenOf(source.h),
+      await source.h.bearer(),
       `${PLUGIN}/changes/${change?.id}/bundle`,
     )
     expect(response.status, await response.clone().text()).toBe(200)
@@ -403,7 +404,7 @@ describe(`what is live, where a site is made (${dialectUnderTest})`, () => {
     await source.close()
 
     const served = await site()
-    const applied = await served.bearer(tokenOf(served.h), `${PLUGIN}/changes`, {
+    const applied = await served.bearer(await served.h.bearer(), `${PLUGIN}/changes`, {
       method: 'PUT',
       body: bytes as Uint8Array<ArrayBuffer>,
       headers: { 'crombolo-sha256': sha, 'content-type': 'application/gzip' },
@@ -526,7 +527,7 @@ describe(`what is live, where a site is made (${dialectUnderTest})`, () => {
   test('a host leaves a person a notice, shown to them once', async () => {
     const s = await site()
     const me = (await s.h.json<{ id: string }>(`${V1}/user/current`)).id
-    const token = tokenOf(s.h)
+    const token = await s.h.bearer()
     const post = (body: unknown, as = token) =>
       s.bearer(as, NOTICES, { method: 'POST', body: JSON.stringify(body) })
     expect(
@@ -544,7 +545,7 @@ describe(`what is live, where a site is made (${dialectUnderTest})`, () => {
     expect((await post({ user: me, message: 'x', kind: 'maybe' })).status).toBe(400)
     expect((await post({ user: randomUUID(), message: 'x' })).status).toBe(404)
     const writer = await signInAsGroup(s.h, 'writer')
-    expect((await post({ user: me, message: 'x' }, tokenOf(writer))).status).toBe(403)
+    expect((await post({ user: me, message: 'x' }, await writer.bearer())).status).toBe(403)
 
     const mine = async () =>
       ((await (await s.send('GET', `${NOTICES}/mine`)).json()) as { items: unknown[] }).items

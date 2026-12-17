@@ -248,6 +248,7 @@ describe('the media verbs (story 088)', () => {
       'ConvertDataTypeSettings',
       'AddSearchQueueOutside',
       'AddSearchSynonyms',
+      'AddGroupSharedFieldsAndBlueprints',
     ])
     const held = async (key: string) =>
       (
@@ -308,8 +309,9 @@ describe('the media verbs (story 088)', () => {
     // What it leans on in the vendored client, so an upgrade that moves it fails here.
     const workspace = 'packages/backoffice-dist/dist/packages/media/media/workspace'
     expect(await Bun.file(`${workspace}/constants.js`).text()).toContain("'Umb.Workspace.Media'")
-    const context = await Bun.file(`${workspace}/media-workspace.context.js`).text()
-    expect(context).toContain('this.readOnlyGuard.addRule(')
+    const content = 'packages/backoffice-dist/dist/packages/content/content/workspace'
+    const context = await Bun.file(`${content}/content-detail-workspace-base.js`).text()
+    expect(context).toContain('this.readOnlyGuard = new UmbReadOnlyVariantGuardManager(')
     const loaded = await Bun.file('packages/backoffice-host/plugin/media-read-only.js').text()
     expect(loaded).toContain("from '@umbraco-cms/backoffice/media'")
     expect(loaded).toContain('export { CromboloMediaReadOnly as api }')

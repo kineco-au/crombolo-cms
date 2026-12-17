@@ -196,8 +196,16 @@ export const PAGE_TEMPLATES_DROPPED_UNDO = [
   'ALTER TABLE document_version ADD COLUMN template_id INTEGER REFERENCES template (node_id)',
 ]
 
+/** Undoes 134 (story 277): a group's shared fields and where its blueprints start. */
+export async function undoGroupSharedFields(db: Db): Promise<void> {
+  for (const column of ['changes_shared_fields', 'start_blueprint_id', 'start_blueprint_key'])
+    await db.exec(`ALTER TABLE user_group DROP COLUMN ${column}`)
+  await db.exec("DELETE FROM migration_history WHERE name = 'AddGroupSharedFieldsAndBlueprints'")
+}
+
 /** Undoes 133 (story 596): the words that mean the same in site search. */
 export async function undoSearchSynonyms(db: Db): Promise<void> {
+  await undoGroupSharedFields(db)
   await db.exec('DROP TABLE IF EXISTS search_synonym')
   await db.exec("DELETE FROM migration_history WHERE name = 'AddSearchSynonyms'")
 }

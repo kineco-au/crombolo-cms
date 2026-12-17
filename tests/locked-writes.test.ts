@@ -148,7 +148,7 @@ describe('the Management API on a locked site', () => {
       'PostUserGroupByIdUsers',
       'DeleteRecycleBinDocument',
       'PostDocumentValidate',
-      'PostRedirectManagementStatus',
+      'PutSearchRebuild',
     ])
       expect(managementWriteLock(id), id).toBe('allowed')
     expect(managementWriteLock('SomethingNew')).toBe('content')

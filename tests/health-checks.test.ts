@@ -20,8 +20,6 @@ import {
   fileSystemMediaStore,
   loadConfig,
   type MediaStore,
-  UPGRADE_PACKAGE,
-  upgradeType,
   VERSION,
 } from '@crombolo/server'
 import { dialectUnderTest, freshDb, migratedDb } from './support/db.ts'
@@ -280,65 +278,5 @@ describe(`troubleshooting and the upgrade check (${dialectUnderTest})`, () => {
     const parsed = url ? new URL(url) : undefined
     if (parsed?.password) expect(text).not.toContain(`${parsed.username}:${parsed.password}`)
     if (parsed?.password) expect(text).not.toContain(`:${parsed.password}@`)
-  })
-
-  test('the upgrade check answers from the registry, and remembers for the check period', async () => {
-    const db = await cleanDb()
-    const asked: string[] = []
-    let latest = '99.0.0'
-    let reachable = true
-    const fakeFetch = (async (url: string) => {
-      asked.push(url)
-      if (!reachable) throw new Error('offline')
-      return Response.json({ 'dist-tags': { latest } })
-    }) as unknown as typeof fetch
-    let now = new Date('2026-10-14T00:00:00Z')
-    const port = (period: number) =>
-      createDiagnosticsPort({
-        config: {
-          ...loadConfig(),
-          versionCheckPeriod: period,
-          npmRegistry: 'https://registry.test/',
-        },
-        db,
-        media: mediaDir(),
-        fetch: fakeFetch,
-        now: () => now,
-      })
-
-    const weekly = port(7)
-    expect(await weekly.upgradeCheck()).toEqual({
-      type: 'Major',
-      comment: `Crombolo 99.0.0 is available; this site runs ${VERSION}.`,
-      url: `https://www.npmjs.com/package/${UPGRADE_PACKAGE}/v/99.0.0`,
-    })
-    expect(asked).toEqual([`https://registry.test/${encodeURIComponent(UPGRADE_PACKAGE)}`])
-    latest = VERSION
-    expect((await weekly.upgradeCheck()).type).toBe('Major')
-    expect(asked).toHaveLength(1)
-    now = new Date('2026-10-22T00:00:00Z')
-    expect(await weekly.upgradeCheck()).toEqual({
-      type: 'None',
-      comment: `Crombolo ${VERSION} is the latest release.`,
-      url: '',
-    })
-
-    reachable = false
-    const offline = port(7)
-    expect((await offline.upgradeCheck()).comment).toContain('could not be reached')
-    expect((await offline.upgradeCheck()).type).toBe('None')
-    expect(asked).toHaveLength(4)
-
-    const off = port(0)
-    expect((await off.upgradeCheck()).comment).toBe('Checking for new releases is turned off.')
-    expect(asked).toHaveLength(4)
-  })
-
-  test('an upgrade is named by the part of the version that moved', () => {
-    expect(upgradeType('1.0.0', '0.12.0')).toBe('Major')
-    expect(upgradeType('0.13.0', '0.12.4')).toBe('Minor')
-    expect(upgradeType('0.12.5', '0.12.4')).toBe('Patch')
-    expect(upgradeType('0.12.4', '0.12.4')).toBe('None')
-    expect(upgradeType('0.11.9', '0.12.0')).toBe('None')
   })
 })

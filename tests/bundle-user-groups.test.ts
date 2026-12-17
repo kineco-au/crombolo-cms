@@ -130,10 +130,12 @@ describe(`a bundle's user groups (${dialectUnderTest})`, () => {
       sections: ['content'],
       languages: ['da-DK', 'fr-FR'],
       hasAccessToAllLanguages: false,
+      sharedFields: false,
       startNodes: {
         document: { root: false, key: null },
         media: { root: false, key: null },
         element: { root: false, key: null },
+        blueprint: { root: false, key: null },
       },
       permissions: [READ],
       granular: [

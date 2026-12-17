@@ -126,6 +126,8 @@ export interface DocumentTreeItem {
   isProtected?: boolean
   /** Read in a workspace: it changed, made, moved or deleted this one (story 384). */
   workspaceChanged?: boolean
+  /** A media file's, without its dot. */
+  extension?: string | null
   variants: Array<{
     culture: string | null
     name: string

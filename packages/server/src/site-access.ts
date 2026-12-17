@@ -9,7 +9,6 @@ import {
   isSafeMethod,
   isSameOrigin,
   parseCookies,
-  REDACTED,
 } from '@crombolo/auth'
 import { localReturnUrl, problemResponse, unauthorized } from '@crombolo/core'
 import { SHARED_COOKIE } from './shared-access.ts'
@@ -113,28 +112,23 @@ export interface SiteGateOptions {
 }
 
 /**
- * Whether a request carries a back-office user, in any group: an access token,
- * else a live refresh token or session read as they stand. Nothing is refreshed,
- * so a page's parallel requests cannot spend a token another of them needs.
+ * Whether a request carries a back-office user, in any group: a token, or a live
+ * session read as it stands, which a visit to the site does not extend.
  */
 export function createSiteGate(options: SiteGateOptions) {
   const { auth, names } = options
   return async function signedIn(request: Request): Promise<boolean> {
     const header = request.headers.get('authorization')
     const bearer = header?.toLowerCase().startsWith('bearer ') ? header.slice(7).trim() : undefined
-    if (bearer && bearer !== REDACTED) return Boolean(await auth.resolveAccessToken(bearer))
+    if (bearer) return Boolean(await auth.resolveAccessToken(bearer))
     const cookies = parseCookies(request.headers.get('cookie'))
-    const access = cookies.get(names.accessToken)
-    const refresh = cookies.get(names.refreshToken)
     const session = cookies.get(names.session)
-    if (!access && !refresh && !session) return false
+    if (!session) return false
     if (!isSafeMethod(request.method) && !isSameOrigin(request, options.applicationUrl)) {
       options.refused?.(request)
       return false
     }
-    if (access && (await auth.resolveAccessToken(access))) return true
-    if (refresh && (await auth.resolveRefreshToken(refresh))) return true
-    return Boolean(session && (await auth.resolveActiveSession(session)))
+    return Boolean(await auth.resolveActiveSession(session))
   }
 }
 

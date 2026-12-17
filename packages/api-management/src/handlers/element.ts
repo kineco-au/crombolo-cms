@@ -18,13 +18,7 @@
 import type { ElementOperations } from '@crombolo/content'
 import { userActor } from '@crombolo/content/rules'
 import type { DocumentAggregate, ElementTreeItem } from '@crombolo/core'
-import {
-  editorAlias18,
-  invalidSkipTake,
-  notFound,
-  problemDetails,
-  problemResponse,
-} from '@crombolo/core'
+import { invalidSkipTake, notFound, problemDetails, problemResponse } from '@crombolo/core'
 import type { ElementPort, PortFailure, ReferencePort } from '../ports-content.ts'
 import type { ManagementApiRouter, RequestContext } from '../router.ts'
 import { created, paging, refOf, registerFolderHandlers } from './content-type.ts'
@@ -55,12 +49,11 @@ export function toElementResponse(element: DocumentAggregate) {
         culture: v.culture,
         segment: v.segment,
         value: v.value,
-        editorAlias: editorAlias18(v.editorAlias ?? ''),
+        editorAlias: v.editorAlias ?? '',
       })),
     variants: element.variants.map((v) => ({
       id: element.key,
       culture: v.culture,
-      segment: v.segment,
       name: v.name,
       state: v.state,
       createDate: v.createDate.toISOString(),
@@ -245,7 +238,12 @@ export function registerElementHandlers(
     if (!page) return problemResponse(invalidSkipTake())
     const query = ctx.url.searchParams.get('query') ?? ''
     const parentId = ctx.url.searchParams.get('parentId')
-    const result = await port.search(query, { ...page, parentKey: parentId ?? undefined })
+    const result = await port.search(query, {
+      ...page,
+      trashed: ctx.url.searchParams.get('trashed') === 'true',
+      parentKey: parentId ?? undefined,
+      typeKeys: ctx.url.searchParams.getAll('allowedElementTypes'),
+    })
     return Response.json({ total: result.total, items: result.items.map(toElementItem) })
   })
 
@@ -254,8 +252,6 @@ export function registerElementHandlers(
     Response.json({
       disableDeleteWhenReferenced: false,
       disableUnpublishWhenReferenced: false,
-      allowEditInvariantFromNonDefault: true,
-      allowNonExistingSegmentsCreation: false,
     }),
   )
 
@@ -263,6 +259,15 @@ export function registerElementHandlers(
     const element = await port.byKey(ctx.params.id as string)
     if (!element) return problemResponse(notFound('The element could not be found'))
     return Response.json(toElementResponse((await port.forEditor?.(element)) ?? element))
+  })
+
+  handle('GetElementBatch', async (ctx) => {
+    const items = []
+    for (const id of new Set(ctx.url.searchParams.getAll('id'))) {
+      const element = await port.byKey(id)
+      if (element) items.push(toElementResponse((await port.forEditor?.(element)) ?? element))
+    }
+    return Response.json({ total: items.length, items })
   })
 
   handle('GetElementByIdPublished', async (ctx) => {

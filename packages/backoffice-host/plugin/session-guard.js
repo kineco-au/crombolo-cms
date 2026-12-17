@@ -32,7 +32,7 @@ const sessionOf = (auth) => {
     signedIn,
     recover: () => {
       recovering ??= (async () => {
-        const renewed = await auth.makeRefreshTokenRequest().catch(() => false)
+        const renewed = await auth.keepAlive().catch(() => false)
         if (!renewed && authorized) auth.timeOut()
         await signedIn()
       })().finally(() => {

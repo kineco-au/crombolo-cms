@@ -185,6 +185,11 @@ const GROUP_PROBLEMS: Partial<Record<UserGroupStatus, [number, string, string]>>
     'Element start node key not found',
     'The element start node could not be found.',
   ],
+  DocumentBlueprintStartNodeKeyNotFound: [
+    404,
+    'Document blueprint start node key not found',
+    'The blueprint folder could not be found.',
+  ],
   LanguageNotFound: [404, 'Language not found', 'A language could not be found.'],
   NameTooLong: [400, 'Name too long', 'The user group name must be 200 characters or less.'],
   AliasTooLong: [400, 'Alias too long', 'The user group alias must be 200 characters or less.'],
@@ -250,12 +255,15 @@ function readGroup(b: Record<string, unknown>): UserGroupInput {
     sections: Array.isArray(b.sections) ? b.sections.filter((s) => typeof s === 'string') : [],
     languages: Array.isArray(b.languages) ? b.languages.filter((s) => typeof s === 'string') : [],
     hasAccessToAllLanguages: b.hasAccessToAllLanguages === true,
+    hasAccessToInvariantForVariant: b.hasAccessToInvariantForVariant === true,
     documentStartNode: refId(b.documentStartNode),
     documentRootAccess: b.documentRootAccess === true,
     mediaStartNode: refId(b.mediaStartNode),
     mediaRootAccess: b.mediaRootAccess === true,
     elementStartNode: refId(b.elementStartNode),
     elementRootAccess: b.elementRootAccess === true,
+    documentBlueprintStartNode: refId(b.documentBlueprintStartNode),
+    documentBlueprintRootAccess: b.documentBlueprintRootAccess === true,
     fallbackPermissions: Array.isArray(b.fallbackPermissions)
       ? b.fallbackPermissions.filter((s) => typeof s === 'string')
       : [],
@@ -298,7 +306,9 @@ function registerUsers(router: ManagementApiRouter, users: UserPort): void {
   const status = (s: UserStatus) => userStatusResponse(s) ?? ok()
 
   router.handle('GetUserConfiguration', () => Response.json(users.configuration()))
-  router.handle('GetUserCurrentConfiguration', () => Response.json(users.currentConfiguration()))
+  router.handle('GetUserCurrentConfiguration', (ctx) =>
+    Response.json(users.currentConfiguration(ctx.request)),
+  )
   router.handle('GetSecurityConfiguration', () =>
     Response.json({ passwordConfiguration: users.passwordConfiguration() }),
   )
@@ -317,6 +327,7 @@ function registerUsers(router: ManagementApiRouter, users: UserPort): void {
       filter: q.get('filter') ?? undefined,
       groupKeys: q.getAll('userGroupIds'),
       states: q.getAll('userStates'),
+      kinds: q.getAll('userKinds'),
       orderBy: (q.get('orderBy') ?? 'UserName') as UserOrder,
       direction: q.get('orderDirection') === 'Descending' ? 'Descending' : 'Ascending',
       ...paging,

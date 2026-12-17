@@ -157,6 +157,20 @@ describe('the Library tree', () => {
       `${V1}/item/element/search?query=Two&skip=0&take=10`,
     )
     expect(found.items.map((i) => i.id)).toEqual([two])
+    const { documentType } = await h.json<{ documentType: { id: string } }>(`${V1}/element/${two}`)
+    for (const [type, hits] of [
+      [documentType.id, [two]],
+      [crypto.randomUUID(), []],
+    ] as const) {
+      const limited = await h.json<{ items: Array<{ id: string }> }>(
+        `${V1}/item/element/search?query=Two&allowedElementTypes=${type}&skip=0&take=10`,
+      )
+      expect(limited.items.map((i) => i.id)).toEqual([...hits])
+    }
+    const binned = await h.json<{ items: Array<{ id: string }> }>(
+      `${V1}/item/element/search?query=Two&trashed=true&skip=0&take=10`,
+    )
+    expect(binned.items).toEqual([])
   })
 })
 
@@ -166,8 +180,6 @@ describe('the element editor', () => {
     expect(await h.json<Record<string, boolean>>(`${V1}/element/configuration`)).toEqual({
       disableDeleteWhenReferenced: false,
       disableUnpublishWhenReferenced: false,
-      allowEditInvariantFromNonDefault: true,
-      allowNonExistingSegmentsCreation: false,
     })
 
     const key = await create('A quote', 'Original')

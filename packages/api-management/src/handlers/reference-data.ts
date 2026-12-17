@@ -1,8 +1,4 @@
-/**
- * Fixed reference answers: the node object types a relation type can join, and
- * the help pages. Umbraco relays its help pages from our.umbraco.com; there is
- * nothing to relay here, so the list is honestly empty.
- */
+/** A fixed reference answer: the node object types a relation type can join. */
 import { invalidSkipTake, ObjectTypes, problemResponse } from '@crombolo/core'
 import type { ManagementApiRouter } from '../router.ts'
 import { paging } from './content-type.ts'
@@ -26,10 +22,5 @@ export function registerReferenceDataHandlers(router: ManagementApiRouter): void
       total: OBJECT_TYPES.length,
       items: OBJECT_TYPES.slice(page.skip, page.skip + page.take),
     })
-  })
-  router.handle('GetHelp', (ctx) => {
-    const page = paging(ctx)
-    if (!page) return problemResponse(invalidSkipTake())
-    return Response.json({ total: 0, items: [] })
   })
 }

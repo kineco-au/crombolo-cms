@@ -21,6 +21,7 @@ import {
   bootstrapDatabase,
   JWT_TOKEN_TYPE,
   REMOTE_API_PATH,
+  signInId,
   TOKEN_EXCHANGE_GRANT,
 } from '@crombolo/server'
 import { exportJWK, generateKeyPair, SignJWT } from 'jose'
@@ -76,6 +77,8 @@ interface Placed {
   content: StartAt
   media: StartAt
   library: StartAt
+  blueprints: StartAt
+  sharedFields: boolean
   owners: string[]
 }
 
@@ -318,6 +321,44 @@ describe('in a site folder', () => {
       ERROR_KINDS.not_found.exitCode,
     )
 
+    // Shared fields and blueprints are the environment's until the file names them.
+    const shared = json<{ placed: Placed }>(
+      run([
+        ...['users', 'groups', 'update', 'bloggers', '--shared-fields'],
+        ...['--blueprints-start-at', 'root', '-o', 'json'],
+      ]),
+    )
+    expect(shared.placed).toMatchObject({ sharedFields: true, blueprints: { at: 'root' } })
+    const source = join(groups, file)
+    expect(readFileSync(source, 'utf8')).not.toContain('sharedFields')
+    expect(
+      run(['users', 'groups', 'update', 'bloggers', '--blueprints-start-at', '/Nowhere']).code,
+    ).toBe(ERROR_KINDS.not_found.exitCode)
+    expect(
+      run(['users', 'groups', 'update', 'bloggers', '--no-shared-fields', '--no-apply']).code,
+    ).toBe(ERROR_KINDS.usage.exitCode)
+    const asShown = json<{ sharedFields: boolean; startsAt: Placed }>(
+      run(['users', 'groups', 'show', 'bloggers', '-o', 'json']),
+    )
+    expect(asShown).toMatchObject({ sharedFields: true, startsAt: { blueprints: { at: 'root' } } })
+    writeFileSync(
+      source,
+      readFileSync(source, 'utf8').replace(
+        /\n\}\)\s*$/,
+        "\n  sharedFields: true,\n  blueprints: 'all',\n})\n",
+      ),
+    )
+    ok('types', 'sync')
+    ok(
+      ...['users', 'groups', 'update', 'bloggers', '--no-shared-fields'],
+      ...['--blueprints-start-at', 'none'],
+    )
+    expect(readFileSync(source, 'utf8')).toContain('sharedFields: false')
+    expect(readFileSync(source, 'utf8')).toContain("blueprints: 'none'")
+    expect(ok('users', 'groups', 'show', 'bloggers').out).toContain(
+      'leaves the fields every language shares',
+    )
+
     // A group made in the back office: placed, though its file fields are refused.
     const writer = json<{ placed: Placed }>(
       run([
@@ -410,7 +451,10 @@ describe('in a site folder', () => {
         "SELECT s.session_id FROM user_login_session s JOIN user_account u ON u.id = s.user_id WHERE u.email = 'second@example.com' AND s.logged_out_utc IS NULL",
       ),
     )
-    const ending = run(['users', 'sessions', 'end', (second[0]?.session_id ?? '').slice(0, 8)], env)
+    const ending = run(
+      ['users', 'sessions', 'end', signInId(second[0]?.session_id ?? '').slice(0, 8)],
+      env,
+    )
     expect(ending.code).toBe(ERROR_KINDS.refused.exitCode)
 
     const ended = ok('users', 'sessions', 'end', (current as SignIn).id)

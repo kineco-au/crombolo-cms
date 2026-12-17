@@ -301,9 +301,7 @@ describe('data types by preset (story 161)', () => {
         {},
         {
           validationRange: { min: 0, max: 100 },
-          minimumRange: 0,
           initVal1: 0,
-          initVal2: 0,
           step: 1,
         },
       ],
@@ -318,6 +316,7 @@ describe('data types by preset (story 161)', () => {
           step: 0.5,
         },
       ],
+      ['slider', { min: 1 }, { validationRange: { min: 1, max: 100 }, initVal1: 0, step: 1 }],
       ['multi-url-picker', {}, {}],
       ['multi-url-picker', { min: 1, max: 3 }, { validationLimit: { min: 1, max: 3 } }],
       ['upload', {}, {}],

@@ -596,20 +596,16 @@ describe(`backoffice users signing in through a provider (${process.env.CROMBOLO
     })
     expect(code.status).toBe(403)
 
-    // Without a session, authorize sends the browser to the login page, which with one
-    // way in goes straight to the provider (story 446), and shows it after a refusal.
-    const backOffice = server.config.backOfficePath
-    const authorize = `${security}/authorize?client_id=umbraco-back-office&redirect_uri=${encodeURIComponent(`http://localhost${backOffice}/oauth_complete`)}&response_type=code&code_challenge=abc&code_challenge_method=S256`
-    const toLogin = await visit(authorize)
-    const loginUrl = new URL(toLogin.headers.get('location') as string)
-    const straight = await visit(`${loginUrl.pathname}${loginUrl.search}`)
+    // The login page goes straight to the provider with one way in (story 446), and is
+    // shown after a refusal.
+    const deep = `${server.config.backOfficePath}/section/media`
+    const loginUrl = `${server.config.backOfficePath}/login?ReturnUrl=${encodeURIComponent(deep)}`
+    const straight = await visit(loginUrl)
     expect(straight.status).toBe(303)
     expect(straight.headers.get('location')).toBe(
-      `${security}/external/fake?returnUrl=${encodeURIComponent(authorize)}`,
+      `${security}/external/fake?returnUrl=${encodeURIComponent(deep)}`,
     )
-    const loginPage = await (
-      await visit(`${loginUrl.pathname}${loginUrl.search}&externalLoginError=Refused`)
-    ).text()
+    const loginPage = await (await visit(`${loginUrl}&externalLoginError=Refused`)).text()
     expect(loginPage).toContain('disable-local-login')
     expect(loginPage).toContain('Fake')
     expect(loginPage).toContain(`${security}/external/fake?returnUrl=`)
@@ -620,9 +616,7 @@ describe(`backoffice users signing in through a provider (${process.env.CROMBOLO
       name: 'Grace',
       groups: ['editors-claim'],
     })
-    const started = await visit(
-      `${security}/external/fake?returnUrl=${encodeURIComponent(authorize)}`,
-    )
+    const started = await visit(`${security}/external/fake?returnUrl=${encodeURIComponent(deep)}`)
     const flow = started.headers
       .getSetCookie()
       .map((c) => c.split(';')[0] as string)
@@ -635,17 +629,17 @@ describe(`backoffice users signing in through a provider (${process.env.CROMBOLO
       headers: { cookie: flow },
     })
     expect(back.status).toBe(302)
-    expect(back.headers.get('location')).toBe(authorize)
+    expect(back.headers.get('location')).toBe(deep)
     const session = back.headers
       .getSetCookie()
       .map((c) => c.split(';')[0] as string)
       .find((c) => /umbSession/.test(c) && !c.endsWith('=')) as string
     expect(session).toBeDefined()
 
-    // With the session, authorize hands out a code: the backoffice signs in from here.
-    const resumed = await visit(authorize, { headers: { cookie: session } })
-    expect(resumed.status).toBe(302)
-    expect(new URL(resumed.headers.get('location') as string).searchParams.get('code')).toBeTruthy()
+    // The session is the whole sign-in.
+    const me = await visit(`${V1}/user/current`, { headers: { cookie: session } })
+    expect(me.status).toBe(200)
+    expect(((await me.json()) as { email: string }).email).toBe('grace@example.test')
 
     const users = await asAdmin<{
       items: Array<{ email: string; userGroupIds: Array<{ id: string }> }>

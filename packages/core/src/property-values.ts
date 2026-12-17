@@ -32,6 +32,7 @@ export const JSON_VALUE_EDITORS: ReadonlySet<string> = new Set([
   'Umbraco.DateOnly',
   'Umbraco.DateTimeUnspecified',
   'Umbraco.DateTimeWithTimeZone',
+  'Umbraco.DocumentPicker.Multiple',
   'Umbraco.DropDown.Flexible',
   'Umbraco.DropDown.Single',
   // A `Guid[]` of the elements picked, not the `umb://…` references a content
@@ -40,6 +41,7 @@ export const JSON_VALUE_EDITORS: ReadonlySet<string> = new Set([
   'Umbraco.EntityDataPicker',
   'Umbraco.ImageCropper',
   ...MEDIA_PICKER_EDITORS,
+  'Umbraco.MemberPicker.Multiple',
   'Umbraco.MultipleTextstring',
   'Umbraco.MultiUrlPicker',
   'Umbraco.Slider',

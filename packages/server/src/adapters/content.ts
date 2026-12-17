@@ -230,6 +230,11 @@ export function createFolderPort(
       if (result === 'deleted') await afterChange()
       return result
     },
+    async moveFolder(key, targetKey) {
+      const result = await folders.move(key, targetKey)
+      if (result === 'moved') await afterChange()
+      return result
+    },
     siblings: tree.siblings,
     async search(query, kind, paging) {
       const types = [
@@ -666,6 +671,7 @@ export function createContentTypePort(
         'createFolder',
         'renameFolder',
         'deleteFolder',
+        'moveFolder',
       ]),
       async treeRoot(paging: TreePage): Promise<Page<TreeItem>> {
         const page = await tree.treeRoot(paging)
@@ -830,6 +836,7 @@ export function createDataTypePort(
         'createFolder',
         'renameFolder',
         'deleteFolder',
+        'moveFolder',
       ]),
       treeRoot: tree.treeRoot,
       treeChildren: tree.treeChildren,

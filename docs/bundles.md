@@ -2692,8 +2692,8 @@ cosmetic bug, not a hole.
 ### Calling an endpoint with the caller's identity
 
 Authentication here is an **httpOnly cookie**, not a bearer token a script can
-read — `UmbAuthContext.getLatestToken()` returns `[redacted]` under cookie auth,
-by its own documentation. So a bundle's client calls its own endpoints as a
+read: there is no token in the browser, and `UmbAuthContext.getLatestToken()` is
+deprecated. So a bundle's client calls its own endpoints as a
 same-origin request and lets the browser carry the session:
 
 ```js

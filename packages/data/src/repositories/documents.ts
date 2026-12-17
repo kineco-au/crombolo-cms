@@ -624,6 +624,9 @@ interface BranchToCopy {
   below: string[]
 }
 
+/** The property a media file's extension is kept in. */
+const EXTENSION_ALIAS = 'umbracoExtension'
+
 export class DocumentRepository {
   #db: Db
   #nodes: NodeRepository
@@ -2412,7 +2415,13 @@ export class DocumentRepository {
 
   async search(
     query: string,
-    options: { trashed?: boolean; parentKey?: string | null; skip: number; take: number },
+    options: {
+      trashed?: boolean
+      parentKey?: string | null
+      typeKeys?: readonly string[]
+      skip: number
+      take: number
+    },
   ): Promise<Page<NodeRow>> {
     const parentId = options.parentKey
       ? (await this.#nodes.byKey(options.parentKey))?.id
@@ -6559,6 +6568,18 @@ export class DocumentRepository {
     const culturesById = new Map<number, typeof cultures>()
     for (const row of cultures)
       culturesById.set(Number(row.node_id), [...(culturesById.get(Number(row.node_id)) ?? []), row])
+    const extensions = new Map<number, string>()
+    if (this.objectType === ObjectTypes.Media)
+      for (const row of await this.#db.q
+        .selectFrom('property_value as pv')
+        .innerJoin('property_type as pt', 'pt.id', 'pv.property_type_id')
+        .select(['pv.node_id', 'pv.varchar_value', 'pv.text_value'])
+        .where('pv.node_id', 'in', ids)
+        .where('pt.alias', '=', EXTENSION_ALIAS)
+        .where('pv.is_current', '=', this.#db.dialect.boolValue(true) as boolean)
+        .where('pv.workspace_id', 'is', null)
+        .execute())
+        extensions.set(Number(row.node_id), String(row.varchar_value ?? row.text_value ?? ''))
     // Every ancestor the page's paths name, parents included, in one read.
     const pathIds = (row: NodeRow) =>
       row.path
@@ -6623,6 +6644,8 @@ export class DocumentRepository {
             ? fileIconFor(mine.variants[0]?.name ?? row.text ?? '')
             : mine.contentTypeIcon,
           isTrashed: row.trashed,
+          extension:
+            (mine.values.find((v) => v.alias === EXTENSION_ALIAS)?.value as string | null) || null,
           createDate: row.createDate ?? new Date(),
           ancestorKeys: pathIds(row)
             .map((id) => above.get(id))
@@ -6657,6 +6680,7 @@ export class DocumentRepository {
           ? fileIconFor(String(fact.draft_name ?? row.text ?? ''))
           : String(fact.content_type_icon ?? 'icon-document'),
         isTrashed: row.trashed,
+        extension: extensions.get(row.id) || null,
         createDate: row.createDate ?? new Date(),
         ancestorKeys: ancestors.filter((a) => a.objectType === this.objectType).map((a) => a.key),
         isProtected: guarded.has(row.id) || pathIds(row).some((id) => guarded.has(id)),

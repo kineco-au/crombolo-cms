@@ -19,8 +19,8 @@
  * rather than by signing in: a logged-out visitor is redirected before it
  * renders.
  *
- * `forProviderName` stays `Umbraco`. It is the identity provider the server's
- * authorize endpoint knows, and the view hides a provider by that name when
+ * `forProviderName` stays `Umbraco`. It is the identity provider the client
+ * signs in at the login page for, and the view hides a provider by that name when
  * local login is disabled (`umb-auth-view.element.js`). Nothing displays it.
  */
 import { css, html, LitElement } from '@umbraco-cms/backoffice/external/lit'

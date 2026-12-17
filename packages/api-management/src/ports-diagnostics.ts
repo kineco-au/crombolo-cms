@@ -7,11 +7,10 @@ export interface HealthCheckGroup {
   checks: Schemas['HealthCheckModel'][]
 }
 
-/** The health checks, troubleshooting report and upgrade check. docs/diagnostics.md. */
+/** The health checks, and troubleshooting report. docs/diagnostics.md. */
 export interface DiagnosticsPort {
   groups(): HealthCheckGroup[]
   /** Runs every check in the group; undefined when there is no such group. */
   run(group: string): Promise<Schemas['HealthCheckWithResultPresentationModel'][] | undefined>
   troubleshooting(): Promise<ResponseOf<'GetServerTroubleshooting'>>
-  upgradeCheck(): Promise<ResponseOf<'GetServerUpgradeCheck'>>
 }

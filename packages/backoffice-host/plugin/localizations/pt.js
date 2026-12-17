@@ -42,7 +42,6 @@ export default {
     "compositionRemoveWarning": "Remover uma composição eliminará todos os dados de propriedade associados. Depois de guardar o Tipo de Conteúdo, não há como voltar atrás.",
     "allDocumentTypes": "Todos os Tipos de Conteúdo",
     "usingThisDocument": "usando este Tipo de Conteúdo será eliminado permanentemente, por favor confirme que quer eliminá-los também.",
-    "elementDescription": "Um Tipo de Elemento destina-se a ser usado noutros Tipos de Conteúdo, e não na árvore de Conteúdo.",
     "elementCannotToggle": "Um Tipo de Conteúdo não pode ser alterado para um Tipo de Elemento depois de ter sido usado para criar um ou mais itens de conteúdo."
   },
   "webhooks": {

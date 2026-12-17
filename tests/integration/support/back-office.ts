@@ -1,6 +1,6 @@
 /** The back office of a running site, signed in to as its administrator and used over HTTP. */
 import { expect } from 'bun:test'
-import { deriveChallenge, generateToken, parseCookies } from '@crombolo/auth'
+import { parseCookies } from '@crombolo/auth'
 import { DEFAULT_BACKOFFICE_PATH, managementApiPath } from '@crombolo/core'
 
 const API = managementApiPath(DEFAULT_BACKOFFICE_PATH)
@@ -51,31 +51,6 @@ export class BackOffice {
       body: JSON.stringify({ username: 'admin@crombolo.local', password }),
     })
     expect(login.status).toBe(200)
-    const redirect = `${this.origin}${DEFAULT_BACKOFFICE_PATH}/oauth_complete`
-    const verifier = generateToken(96)
-    const authorize = await this.send(
-      `${SECURITY}/authorize?${new URLSearchParams({
-        client_id: 'umbraco-back-office',
-        redirect_uri: redirect,
-        scope: 'offline_access',
-        response_type: 'code',
-        code_challenge: deriveChallenge(verifier),
-        code_challenge_method: 'S256',
-      })}`,
-    )
-    const code = new URL(authorize.headers.get('location') as string).searchParams.get('code')
-    const token = await this.send(`${SECURITY}/token`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({
-        client_id: 'umbraco-back-office',
-        redirect_uri: redirect,
-        grant_type: 'authorization_code',
-        code: code as string,
-        code_verifier: verifier,
-      }).toString(),
-    })
-    expect(token.status).toBe(200)
   }
 
   live = async (path = '/') => (await fetch(`${this.origin}${path}`)).text()

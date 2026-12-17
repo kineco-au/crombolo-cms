@@ -35,8 +35,25 @@ point at `docs/stories/`.
   `--workspace "Spring"` to show, make, change, publish, unpublish, move, copy, sort and delete pages,
   and to change their blocks, in an open workspace. The site stays as it is until that is merged.
 
+- **Search indexes shows site search too (story 277),** with each index's health and what is stored for
+  a result, whichever service answers.
+- **Two pickers of several (story 277):** pages (`multiple-document-picker`) and members
+  (`multiple-member-picker`), each with a minimum and a maximum. A member picker can be limited to some
+  member types.
+- **A group may be kept from the fields every language shares (story 277).** Someone who translates a page
+  then changes their own language and nothing else. Set it in Users, in the group's file
+  (`sharedFields`) or with `crombolo users groups update --no-shared-fields`.
+- **A group may work in one folder of blueprints (story 277),** set in Users, in the group's file
+  (`blueprints`) or with `--blueprints-start-at`.
+- **Folders of data types and of page, media and member types can be moved (story 277),** and folders of
+  blueprints.
+
 ### Changed
 
+- **The back office is on Umbraco 19 (story 277),** with its fixes and its new look in places.
+- **Document Blueprints are in the Library (story 277),** no longer in Settings. Old addresses forward.
+- **You are signed out after 80 minutes of doing nothing (story 277).** The back office asks before it
+  happens. Using it keeps you signed in.
 - **Breaking: data types have the editors and settings of Umbraco 19 (story 630).** A minimum and a
   maximum are one range, and a dropdown, media picker or link picker of one, a slider with two ends and
   a label that is not text have an editor of their own. The upgrade converts every data type, in
@@ -97,8 +114,23 @@ point at `docs/stories/`.
 - 132 `AddSearchQueueOutside`: what a search provider outside the database has missed.
 - 133 `AddSearchSynonyms`: a table for words that mean the same in site search.
 
+- 134 `AddGroupSharedFieldsAndBlueprints`: whether a group changes shared fields, and its blueprint folder.
+
 ### Upgrade notes
 
+- **Everyone reloads the back office after the upgrade (story 277),** and whoever signed in more than 80
+  minutes before signs in again. Save open work first.
+- **Check who should work with blueprints (story 277).** Groups with Components, and administrators, keep
+  every blueprint. Any other group starts with none: its people still start pages from blueprints, but no
+  longer make one from a page until the group is given a folder.
+- **An extension whose back-office code reads a token (story 277),** with `getLatestToken()` or
+  `makeRefreshTokenRequest()`, must send its requests with the browser's own sign-in instead
+  (`credentials: 'include'`). `docs/bundles.md` shows how.
+- **Remove `versionCheckPeriod` from `crombolo.config.ts` (story 277).** Nothing reads it since Umbraco 19's
+  back office stopped asking.
+- **A script that calls the Management API (story 277):** `indexer` and `searcher` are now `search/indexes`,
+  `search/rebuild` and `search/search`; `help`, `server/upgrade-check` and `POST redirect-management/status`
+  are gone. The ids `crombolo users sessions` lists are new ones.
 - **Back up, and stop every server of the release before, before upgrading (story 630).** They cannot
   read the data types this release writes. Going back to an earlier release needs the backup.
 - **Look at the block properties the upgrade names (story 630).** `crombolo upgrade check` and
@@ -109,7 +141,7 @@ point at `docs/stories/`.
 - **Run `crombolo upgrade definitions` when it suits you (story 630)** to write your type files in the new
   format. They work without it.
 - **A script that reads `crombolo types show`, `types editors` or a stored data type (story 630)** finds
-  the new editor names and settings. The back office's own API still answers with the old ones.
+  the new editor names and settings. The back office's own API answers with them too.
 - **If you made a page type vary by language before this release, look through its pages (story 628).**
   A page with no language is put right. One that lost the default language when another was published
   has its name back as a draft: check it and publish it.

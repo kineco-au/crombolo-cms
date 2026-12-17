@@ -116,7 +116,7 @@ test('a template that does not compile is refused, and neither it nor the type i
   diagnostics,
 }) => {
   // The refusal is the server's answer, and the point of the test.
-  diagnostics.allowed.push('/template/check {"message":"Syntax Error')
+  diagnostics.allowed.push('/template/check {"message":"Syntax Error', '/template/check)')
   await signIn(page)
   const key = await typeKey(page, 'contentPage')
   const before = await files(page, key)

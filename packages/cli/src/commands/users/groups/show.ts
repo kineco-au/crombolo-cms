@@ -59,8 +59,14 @@ export default class UsersGroupsShow extends BaseCommand {
       this.say(`  content      ${describeStart(place.content)}`)
       this.say(`  media        ${describeStart(place.media)}`)
       this.say(`  Library      ${describeStart(place.library)}`)
+      this.say(`  blueprints   ${own?.blueprints ?? describeStart(place.blueprints)}`)
       this.say("               where it starts is kept with this environment's database")
     }
+    const sharedFields = own?.sharedFields ?? place?.sharedFields ?? null
+    if (sharedFields !== null)
+      this.say(
+        `  shared       ${sharedFields ? 'changes' : 'leaves'} the fields every language shares`,
+      )
     const owners = own?.owners ?? place?.owners ?? []
     this.say(`  owners       ${owners.join(', ') || 'none'}`)
     this.say(
@@ -75,8 +81,14 @@ export default class UsersGroupsShow extends BaseCommand {
       source: own ? 'site' : 'back office',
       users: inDatabase?.users ?? null,
       startsAt: place
-        ? { content: place.content, media: place.media, library: place.library }
+        ? {
+            content: place.content,
+            media: place.media,
+            library: place.library,
+            blueprints: place.blueprints,
+          }
         : null,
+      sharedFields,
       owners,
       ownersKeptIn: ownersIn,
     }

@@ -10,6 +10,7 @@ import {
   fallbackPermissions,
   hasPathAccess,
   MediaPermissions as M,
+  maySharedFields,
   permissionsForPath,
   propertyValuePermissions,
   sectionKey,
@@ -167,6 +168,79 @@ function valuesByAlias(values: readonly PropertyValueRef[]): Map<string, Map<str
   }
   return out
 }
+
+type Json = Record<string, unknown>
+const isObject = (value: unknown): value is Json =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+
+/**
+ * A shared value without what it holds for one language: the language's values in its
+ * blocks, and where a block shows. The key 19's client gives each block's place is left
+ * out too, so a value an older client saved is not changed by being opened. Pure.
+ */
+export function sharedPart(value: unknown): unknown {
+  let held = value
+  if (typeof value === 'string' && value.startsWith('{') && value.includes('"contentData"'))
+    try {
+      held = JSON.parse(value)
+    } catch {
+      return value
+    }
+  if (Array.isArray(held)) return held.map(sharedPart)
+  if (!isObject(held)) return held
+  const ofEvery = (list: unknown) =>
+    Array.isArray(list) ? list.filter((entry) => !(isObject(entry) && entry.culture)) : list
+  const blocks = Array.isArray(held.contentData)
+  return Object.fromEntries(
+    Object.entries(held).map(([name, inner]) => {
+      if (blocks && name === 'expose') return [name, ofEvery(inner)]
+      if (blocks && name === 'layout') return [name, withoutPlaceKeys(inner)]
+      if (name === 'values') return [name, sharedPart(ofEvery(inner))]
+      return [name, sharedPart(inner)]
+    }),
+  )
+}
+
+function withoutPlaceKeys(layout: unknown): unknown {
+  if (Array.isArray(layout)) return layout.map(withoutPlaceKeys)
+  if (!isObject(layout)) return layout
+  return Object.fromEntries(
+    Object.entries(layout)
+      .filter(([name]) => !(name === 'key' && ('contentKey' in layout || 'items' in layout)))
+      .map(([name, inner]) => [name, withoutPlaceKeys(inner)]),
+  )
+}
+
+/**
+ * The alias of the first value every language shares that a save would change, when the
+ * user may not change those (story 277). Nothing is shared on an item that does not vary
+ * by language. Pure.
+ */
+export function deniedSharedWrite(
+  principal: Pick<ContentPrincipal, 'groups'>,
+  before: { variants: readonly { culture: string | null }[]; values: readonly PropertyValueRef[] },
+  after: readonly PropertyValueRef[],
+): string | undefined {
+  if (maySharedFields(principal.groups)) return undefined
+  if (!before.variants.some((variant) => variant.culture)) return undefined
+  const shared = (values: readonly PropertyValueRef[]) =>
+    new Map(
+      values
+        .filter((v) => !v.culture && v.value !== null && v.value !== undefined)
+        .map((v) => [
+          `${v.alias.toLowerCase()}|${v.segment ?? ''}`,
+          { alias: v.alias, text: canonical(sharedPart(v.value)) },
+        ]),
+    )
+  const old = shared(before.values)
+  const next = shared(after)
+  for (const [where, { alias, text }] of next) if (old.get(where)?.text !== text) return alias
+  for (const [where, { alias }] of old) if (!next.has(where)) return alias
+  return undefined
+}
+
+export const SHARED_REFUSAL =
+  'You may not change what every language of this shares. Restore your own languages alone.'
 
 /** Whether some group writes every property, so there is nothing to check per property. Pure. */
 export const writesEveryProperty = (principal: ContentPrincipal): boolean =>

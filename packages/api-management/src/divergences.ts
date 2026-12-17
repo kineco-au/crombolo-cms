@@ -46,6 +46,4 @@ export const AUTHORIZATION_DIVERGENCES: Readonly<Record<string, string>> = {
   DeleteRecycleBinMedia: MEDIA_VERBS,
   DeleteRecycleBinMediaById: MEDIA_VERBS,
   PutRecycleBinMediaByIdRestore: MEDIA_VERBS,
-  PostRedirectManagementStatus:
-    'Umbraco asks only for the Content section. Turning URL tracking on or off is a setting for the whole site, so crombolo asks for Settings; deleting one redirect still needs Content (story 088).',
 }

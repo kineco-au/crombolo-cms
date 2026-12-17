@@ -9,10 +9,16 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { AuthService, AuthStore, cookieNames, parseCookies } from '@crombolo/auth'
+import {
+  AuthService,
+  AuthStore,
+  cookieNames,
+  DEFAULT_AUTH_SETTINGS,
+  parseCookies,
+} from '@crombolo/auth'
 import { ok, route } from '@crombolo/common'
 import { DELIVERY_API_PREFIX } from '@crombolo/core'
-import { ContentTypeRepository, DbDate } from '@crombolo/data'
+import { ContentTypeRepository } from '@crombolo/data'
 import { type CromboloConfig, loadConfig, oidc, type ServerHandle } from '@crombolo/server'
 import {
   isBrowserNavigation,
@@ -180,12 +186,6 @@ describe(`a site open only to its back-office users (${dialectUnderTest})`, () =
     )
   }
   const cookieOf = (harness: Harness) => parseCookies(harness.cookie())
-  /** Only the named cookies of a Cookie header. */
-  const only = (cookie: string, ...kept: string[]) =>
-    [...parseCookies(cookie)]
-      .filter(([name]) => kept.includes(name))
-      .map(([name, value]) => `${name}=${encodeURIComponent(value)}`)
-      .join('; ')
   const names = () =>
     cookieNames({
       siteName: h.server.config.siteName,
@@ -276,37 +276,22 @@ describe(`a site open only to its back-office users (${dialectUnderTest})`, () =
       }
   })
 
-  test('an expired access token is let in by a live refresh token, which is not spent or extended', async () => {
+  test('a live session opens the site, which a visit does not extend; one left idle does not', async () => {
     const reader = await signIn(h.server, ADMIN)
-    const tokens = () =>
-      h.server.db.q
-        .selectFrom('auth_token')
-        .select(['id', 'expires_at', 'revoked_at'])
-        .orderBy('id')
-        .execute()
-    await h.server.db.q
-      .updateTable('auth_token')
-      .set({ expires_at: DbDate.toDb(new Date(Date.now() - 60_000)) })
-      .where('token_type', '=', 'access')
-      .where('session_id', '=', cookieOf(reader).get(names().session) as string)
-      .execute()
-    const before = await tokens()
-    const withRefresh = only(reader.cookie(), names().accessToken, names().refreshToken)
-    for (const server of [h.server, web]) {
-      const answers = await Promise.all(
-        Array.from({ length: 4 }, () => visit(server, '/about', {}, withRefresh)),
-      )
-      expect(answers.map((a) => a.status)).toEqual([200, 200, 200, 200])
+    const store = new AuthStore(h.server.db)
+    const session = cookieOf(reader).get(names().session) as string
+    const idle = async (seconds: number) => {
+      await store.touchSession(session, new Date(Date.now() - seconds * 1000))
+      return (await store.findSession(session))?.usedAt
     }
-    expect(await tokens()).toEqual(before)
-    // The access token alone, expired, opens nothing.
-    expect(
-      (await visit(web, '/about', {}, only(reader.cookie(), names().accessToken))).status,
-    ).toBe(303)
-    // The session alone, as a sign-in through the login page leaves it, opens the site.
-    expect((await visit(web, '/about', {}, only(reader.cookie(), names().session))).status).toBe(
-      200,
-    )
+    const { sessionSeconds } = DEFAULT_AUTH_SETTINGS
+    const used = await idle(sessionSeconds - 60)
+    for (const server of [h.server, web])
+      expect((await visit(server, '/about', {}, reader.cookie())).status).toBe(200)
+    expect((await store.findSession(session))?.usedAt).toEqual(used)
+    await idle(sessionSeconds + 120)
+    for (const server of [h.server, web])
+      expect((await visit(server, '/about', {}, reader.cookie())).status).toBe(303)
   })
 
   test('signing out, an ended session or a disabled user closes the site at once', async () => {
@@ -314,8 +299,7 @@ describe(`a site open only to its back-office users (${dialectUnderTest})`, () =
     const cookie = leaving.cookie()
     expect((await visit(web, '/', {}, cookie)).status).toBe(200)
     await leaving.call(`${V1}/security/back-office/signout`)
-    for (const kept of [cookie, only(cookie, names().refreshToken), only(cookie, names().session)])
-      expect((await visit(web, '/', {}, kept)).status).toBe(303)
+    expect((await visit(web, '/', {}, cookie)).status).toBe(303)
 
     const ended = await signIn(h.server, ADMIN)
     const auth = new AuthService(new AuthStore(h.server.db))
@@ -323,9 +307,6 @@ describe(`a site open only to its back-office users (${dialectUnderTest})`, () =
     expect(await auth.resolveActiveSession(sessionId)).toBeDefined()
     await new AuthStore(h.server.db).endSession(sessionId)
     expect(await auth.resolveActiveSession(sessionId)).toBeUndefined()
-    expect(
-      await auth.resolveRefreshToken(cookieOf(ended).get(names().refreshToken) as string),
-    ).toBeUndefined()
     expect((await visit(h.server, '/', {}, ended.cookie())).status).toBe(303)
 
     const disabled = await signInAsGroup(h, 'writer', 'site-leaver@example.com')
@@ -335,12 +316,7 @@ describe(`a site open only to its back-office users (${dialectUnderTest})`, () =
       .set({ is_locked_out: h.server.db.dialect.boolValue(true) })
       .where('user_name', '=', 'site-leaver@example.com')
       .execute()
-    for (const kept of [
-      disabled.cookie(),
-      only(disabled.cookie(), names().refreshToken),
-      only(disabled.cookie(), names().session),
-    ])
-      expect((await visit(web, '/', {}, kept)).status).toBe(303)
+    expect((await visit(web, '/', {}, disabled.cookie())).status).toBe(303)
   })
 
   test('a write relying on the cookie from another site is refused; from this one it goes through', async () => {
@@ -372,7 +348,7 @@ describe(`a site open only to its back-office users (${dialectUnderTest})`, () =
   })
 
   test('the Management API, the sign-in and /health are as they were', async () => {
-    const bearer = cookieOf(h).get(names().accessToken) as string
+    const bearer = await h.bearer()
     const asked = await visit(h.server, `${V1}/user/current`, {
       headers: { authorization: `Bearer ${bearer}` },
     })

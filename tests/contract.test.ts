@@ -10,17 +10,17 @@ import {
 } from '@crombolo/contracts'
 
 /**
- * These counts pin the vendored contract to Umbraco release-18.2.0. If they
+ * These counts pin the vendored contract to Umbraco release-19.0.0. If they
  * move, the contract was re-vendored from a different version — which is fine,
  * but it must be a deliberate, visible change.
  */
-const EXPECTED = { paths: 428, operations: 513, schemas: 507 }
+const EXPECTED = { paths: 433, operations: 517, schemas: 503 }
 
 describe('vendored OpenAPI contract', () => {
   const spec = loadSpec()
 
-  test('is OpenAPI 3.1.1 for the Umbraco Management API', () => {
-    expect(spec.openapi).toBe('3.1.1')
+  test('is OpenAPI 3.1.2 for the Umbraco Management API', () => {
+    expect(spec.openapi).toBe('3.1.2')
     expect(spec.info.title).toBe('Umbraco Management API')
   })
 

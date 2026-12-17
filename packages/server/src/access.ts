@@ -47,7 +47,7 @@ async function chains(
 }
 
 export function createNodeLookup(db: Db): NodeLookup {
-  const byKeys = async (objectType: string, keys: readonly string[]) => {
+  const byKeys = async (objectTypes: readonly string[], keys: readonly string[]) => {
     const wanted = keys.filter((k) => /^[0-9a-f-]{32,36}$/i.test(k)).map(normaliseUuid)
     if (wanted.length === 0) return new Map<string, NodeChain>()
     return chains(
@@ -55,14 +55,16 @@ export function createNodeLookup(db: Db): NodeLookup {
       await db.q
         .selectFrom('node')
         .select(['id', 'unique_id', 'path', 'trashed'])
-        .where('node_object_type', '=', objectType)
+        .where('node_object_type', 'in', objectTypes)
         .where('unique_id', 'in', wanted)
         .execute(),
     )
   }
   return {
-    documents: (keys) => byKeys(ObjectTypes.Document, keys),
-    media: (keys) => byKeys(ObjectTypes.Media, keys),
+    documents: (keys) => byKeys([ObjectTypes.Document], keys),
+    media: (keys) => byKeys([ObjectTypes.Media], keys),
+    blueprints: (keys) =>
+      byKeys([ObjectTypes.DocumentBlueprint, ObjectTypes.DocumentBlueprintContainer], keys),
     async documentDescendants(key) {
       const node = await db.q
         .selectFrom('node')
@@ -117,6 +119,7 @@ export async function loadAccess(
       document: unionStartNodes(data.groupStartNodes.document),
       media: unionStartNodes(data.groupStartNodes.media),
       element: unionStartNodes(data.groupStartNodes.element),
+      blueprint: unionStartNodes(data.groupStartNodes.blueprint),
     },
   }
 }

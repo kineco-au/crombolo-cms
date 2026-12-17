@@ -150,7 +150,7 @@ export function createRemoteSiteMembers(
       })),
       variants: member.variants.map((v) => ({
         culture: v.culture ?? null,
-        segment: v.segment ?? null,
+        segment: null,
         name: v.name,
       })),
       ...change,

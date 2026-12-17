@@ -107,21 +107,42 @@ Taken 2026-12-17, each asked on its own:
 
 ## Acceptance criteria
 
-- [ ] `umbraco/upstream` holds 19.0.0, and `umbraco/crombolo` carries every
+- [x] `umbraco/upstream` holds 19.0.0, and `umbraco/crombolo` carries every
       Crombolo change rebased onto it, each still its own commit.
-- [ ] The contract is 19's; `coverage:api` lists nothing new that is unbuilt,
+- [x] The contract is 19's; `coverage:api` lists nothing new that is unbuilt,
       and each change is handled or listed as a divergence.
-- [ ] Signing in, two-factor, an identity provider, a session that runs out, another tab and signing out
+- [x] Signing in, two-factor, an identity provider, a session that runs out, another tab and signing out
       work with the cookie alone. The command line and other API clients sign in as before.
-- [ ] Settings → Search → Search indexes lists, searches and rebuilds the back office's indexes and site
+- [x] Settings → Search → Search indexes lists, searches and rebuilds the back office's indexes and site
       search, and shows what is stored for a result, with the database and with Typesense.
-- [ ] A group may or may not change shared fields, in the back office, group files and the command line;
+- [x] A group may or may not change shared fields, in the back office, group files and the command line;
       saving and publishing refuse it otherwise. Nobody's access changes on upgrade.
-- [ ] Blueprints are in the Library. A group sees and changes those in its start folder alone, set in the
+- [x] Blueprints are in the Library. A group sees and changes those in its start folder alone, set in the
       back office, group files and the command line; groups with Settings keep them all.
-- [ ] Block values saved by the 18.x client, without layout keys, open and
+- [x] Block values saved by the 18.x client, without layout keys, open and
       save in 19's.
-- [ ] The vendor, module-graph, outbound and boot checks pass, and the browser
+- [x] The vendor, module-graph, outbound and boot checks pass, and the browser
       suite passes.
-- [ ] `docs/backoffice-hosting.md` names the release, and the release notes
+- [x] `docs/backoffice-hosting.md` names the release, and the release notes
       say what editors will notice.
+
+## Built
+
+2026-12-17, for 0.103.0. How it works is in `docs/backoffice-hosting.md`, `docs/search.md` ("The Search
+indexes screen") and `docs/data-model.md`.
+
+- **The fork:** `umbraco/upstream` is `release-19.0.0`, and `umbraco/crombolo` was rebased onto it, so it
+  has to be pushed by force once. What it was is kept as `umbraco/crombolo-18.2.0`.
+- **Migration 134** (`AddGroupSharedFieldsAndBlueprints`).
+- **Signing in** is the session's cookie alone, and a session ends after 80 minutes unused. Tokens are for
+  the command line, API users and extensions' clients.
+- **Blueprints went to groups with Components** (`structure`), where they were, and to administrators. So
+  someone with no blueprint folder who could make a blueprint from a page no longer can.
+- **Two more pickers** came with the client: several pages and several members, each with a preset.
+- **Found on the way.** A person signing back in after a session ran out waited for ever: the plugin held
+  the client's own question of who had signed in until it was answered. Two pickers of one kind on a
+  group's screen opened each other's dialog. An editor left while it loaded threw.
+- **Not enforced, as before:** a group's start folder in the Library is not checked by the operations on
+  Library items.
+- **Tested** on SQLite, Postgres and Typesense, with the integration suites on both databases and the whole
+  browser suite, `umbraco-19.browser.ts` being new.

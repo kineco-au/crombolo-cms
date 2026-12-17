@@ -130,7 +130,9 @@ export async function administrator(origin: string, password: string) {
   const location = authorize.headers.get('location')
   if (!location)
     throw new Error(`Signing in answered ${authorize.status}: ${await authorize.text()}`)
-  const code = new URL(location).searchParams.get('code') ?? ''
+  const code = new URL(location, origin).searchParams.get('code')
+  // Since 0.103 the session is the whole sign-in; a release before it exchanges a code for tokens.
+  if (!code) return call
   const token = await call(`${SECURITY}/token`, {
     method: 'POST',
     headers: { 'content-type': 'application/x-www-form-urlencoded' },

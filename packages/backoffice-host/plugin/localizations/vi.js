@@ -43,7 +43,6 @@ export default {
     "allDocumentTypes": "Tất cả các loại nội dung",
     "usingThisDocument": "Việc sử dụng loại nội dung này sẽ bị xóa vĩnh viễn, vui lòng xác nhận bạn muốn xóa những cái này.",
     "compositionUsageSpecification": "Loại nội dung này hiện đang được sử dụng trong thành phần của các loại nội dung sau:",
-    "elementDescription": "Một loại phần tử được sử dụng trong các loại nội dung khác, và không nằm trong cây nội dung.",
     "elementCannotToggle": "Loại nội dung không thể được thay đổi thành loại phần tử một khi nó đã được sử dụng để tạo một hoặc nhiều mục nội dung."
   },
   "webhooks": {

@@ -29,7 +29,6 @@ export function registerLocalizationHandlers(
   router.handle('GetCulture', (ctx) => pageOf(ctx, localization.cultures()))
   // Segments come from a segment provider; like Umbraco without one, there are none
   router.handle('GetSegment', (ctx) => pageOf(ctx, []))
-  router.handle('GetDocumentByIdAvailableSegmentOptions', (ctx) => pageOf(ctx, []))
   router.handle('GetLanguage', async (ctx) => pageOf(ctx, await localization.allLanguages()))
   router.handle('GetItemLanguageDefault', async () => {
     const languages = await localization.allLanguages()

@@ -127,6 +127,7 @@ test('the editor’s own limits and mandatory field, and the server’s refusal,
   diagnostics.allowed.push(
     '400 PUT /crombolo/management/api/v1',
     'One or more properties did not pass validation',
+    'status of 400 (Bad Request)',
   )
   await signIn(page)
   const made = await blocksPage(page, { cards: cards('Only') })
@@ -187,7 +188,7 @@ test('a block copied to the clipboard is pasted into another property', async ({
   const notes = property(page, 'notes')
   await addButton(notes).click()
   const catalogue = page.locator('umb-block-catalogue-modal')
-  await catalogue.getByRole('tab', { name: 'Clipboard' }).click()
+  await catalogue.locator('uui-tab').filter({ hasText: 'Clipboard' }).click()
   await catalogue.getByText('Copied card').first().click()
   await catalogue.getByRole('button', { name: 'Submit' }).click()
   await expect(notes.locator('umb-block-list-entry')).toHaveCount(1)

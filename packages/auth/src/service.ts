@@ -1,6 +1,6 @@
 /**
- * The OAuth 2.0 authorization server, shaped to what the Umbraco backoffice
- * actually sends. See docs/backoffice-hosting.md for the wire contract.
+ * Signing in to the back office: a browser by its session, kept while it is used, and
+ * the command line, devices and API clients by tokens. docs/backoffice-hosting.md.
  */
 import { type ExtensionSectionAlias, type SectionAlias, toSectionAliases } from '@crombolo/core'
 import {
@@ -12,22 +12,9 @@ import {
   type SignedInDevice,
 } from './device.ts'
 import { hashPassword, isNativeHash, passwordConfigJson, verifyPassword } from './password.ts'
-import { type CodeChallengeMethod, generateToken, verifyChallenge } from './pkce.ts'
-import type { Authorization, AuthStore, UserRow } from './store.ts'
+import { generateToken } from './pkce.ts'
+import type { Authorization, AuthStore, SessionRow, UserRow } from './store.ts'
 
-/**
- * The `client_id` the vendored backoffice sends, which `routes.ts` checks an
- * incoming request against. Not a name we pick: `umb-auth-client.js` takes it as
- * a constructor default and `auth.context.js` constructs that client without
- * passing one, so the browser puts this exact string on every authorize and
- * token call. There is no attribute and no setting to change it.
- *
- * Renaming the value therefore does not rebrand anything — it makes the server
- * reject the only client that calls it, and every sign-in fails with
- * `invalid_client`. The API-user prefix in `adapters/users.ts` is the one that
- * was genuinely ours, and it moved to crombolo in migration 020.
- */
-export const BACKOFFICE_CLIENT_ID = 'umbraco-back-office'
 export const DEFAULT_SCOPE = 'offline_access'
 /** The scope of a token exchanged for applying a change (story 394). */
 export const APPLY_CHANGES_SCOPE = 'crombolo.apply-changes'
@@ -36,7 +23,8 @@ export interface AuthSettings {
   /** Access token lifetime. Umbraco uses a quarter of the session timeout. */
   accessTokenSeconds: number
   refreshTokenSeconds: number
-  authorizationCodeSeconds: number
+  /** How long a browser's session lasts with nothing asked of it. */
+  sessionSeconds: number
   /** Failed attempts before the account is locked. 0 disables lockout. */
   maxFailedLoginAttempts: number
 }
@@ -44,7 +32,7 @@ export interface AuthSettings {
 export const DEFAULT_AUTH_SETTINGS: AuthSettings = {
   accessTokenSeconds: 20 * 60,
   refreshTokenSeconds: 80 * 60,
-  authorizationCodeSeconds: 5 * 60,
+  sessionSeconds: 80 * 60,
   maxFailedLoginAttempts: 10,
 }
 
@@ -57,15 +45,6 @@ export type LoginResult =
   | { status: 'invalid'; user?: UserRow; lockedOut?: boolean }
   | { status: 'twoFactorRequired'; providers: string[]; user: UserRow }
   | { status: 'notAllowed'; reason: 'disabled' | 'lockedOut' | 'notApproved'; user?: UserRow }
-
-export interface AuthorizationRequest {
-  clientId: string
-  redirectUri: string
-  scope: string
-  state: string | undefined
-  codeChallenge: string
-  codeChallengeMethod: CodeChallengeMethod
-}
 
 export interface TokenGrant {
   accessToken: string
@@ -152,6 +131,9 @@ async function withMinimumDuration<T>(minimumMs: number, work: () => Promise<T>)
 }
 
 const DUMMY_HASH_PROMISE = hashPassword(crypto.randomUUID())
+
+/** A session in use is written as used at most this often, and lasts this much longer for it. */
+const SESSION_TOUCH_MS = 60_000
 
 export class AuthService {
   #store: AuthStore
@@ -261,66 +243,6 @@ export class AuthService {
     return { status: 'success', user, sessionId }
   }
 
-  /** Issues a single-use authorization code for an already-authenticated session. */
-  async authorize(
-    sessionId: string,
-    userId: number,
-    request: AuthorizationRequest,
-  ): Promise<string> {
-    const code = generateToken()
-    await this.#store.createAuthorizationCode({
-      code,
-      userId,
-      sessionId,
-      clientId: request.clientId,
-      redirectUri: request.redirectUri,
-      codeChallenge: request.codeChallenge,
-      codeChallengeMethod: request.codeChallengeMethod,
-      scope: request.scope,
-      expiresAt: new Date(Date.now() + this.#settings.authorizationCodeSeconds * 1000),
-    })
-    return code
-  }
-
-  async exchangeCode(
-    code: string,
-    codeVerifier: string,
-    clientId: string,
-    redirectUri: string,
-  ): Promise<TokenResult> {
-    const record = await this.#store.consumeAuthorizationCode(code)
-    if (!record)
-      return { ok: false, error: 'invalid_grant', description: 'Unknown authorization code.' }
-    if (record.consumedAt) {
-      // Replay: the code was already exchanged, so kill the whole session.
-      await this.#store.endSession(record.sessionId)
-      return { ok: false, error: 'invalid_grant', description: 'Authorization code already used.' }
-    }
-    if (record.expiresAt.getTime() < Date.now()) {
-      return { ok: false, error: 'invalid_grant', description: 'Authorization code has expired.' }
-    }
-    if (record.clientId !== clientId) {
-      return { ok: false, error: 'invalid_client', description: 'Client mismatch.' }
-    }
-    if (record.redirectUri !== redirectUri) {
-      return { ok: false, error: 'invalid_grant', description: 'Redirect URI mismatch.' }
-    }
-    if (
-      !verifyChallenge(
-        codeVerifier,
-        record.codeChallenge,
-        record.codeChallengeMethod as CodeChallengeMethod,
-      )
-    ) {
-      return { ok: false, error: 'invalid_grant', description: 'PKCE verification failed.' }
-    }
-
-    return {
-      ok: true,
-      grant: await this.#issue(record.userId, record.sessionId, clientId, record.scope),
-    }
-  }
-
   async refresh(refreshToken: string, clientId: string): Promise<TokenResult> {
     const existing = await this.#store.findToken(refreshToken, 'refresh')
     if (!existing)
@@ -406,11 +328,8 @@ export class AuthService {
     const token = await this.#store.findToken(accessToken, 'access')
     if (!token || token.revokedAt || token.expiresAt.getTime() < now.getTime()) return undefined
     const session = await this.#store.findSession(token.sessionId)
-    if (!session) return undefined
-    const user = await this.#activeUser(token.userId)
-    if (!user) return undefined
-    const own = await this.#store.loadAuthorization(user.id)
-    const view = session.view
+    const user = session && (await this.#activeUser(token.userId))
+    if (!session || !user) return undefined
     const provider = exchangeProviderOf(token.clientId)
     const actor = provider ? await this.#store.devices.exchangeActor(token.sessionId) : undefined
     const through = {
@@ -423,36 +342,55 @@ export class AuthService {
         : {}),
       ...(user.kind === 'Api' ? { viaClient: token.clientId } : {}),
     }
-    if (view && view.until.getTime() > now.getTime() && own.isAdmin) {
-      const theirs = await this.#store.loadGroupAuthorization(view.groupKeys)
-      return {
-        ...identityFrom(user, theirs),
-        sessionId: token.sessionId,
-        viewingAs: { groups: groupsOf(theirs), until: view.until },
-        ...through,
-      }
-    }
-    return { ...identityFrom(user, own), sessionId: token.sessionId, ...through }
+    return { ...(await this.#identityIn(session, user, token.sessionId, now)), ...through }
   }
 
-  /**
-   * Whose live session a refresh token belongs to, checked as an access token is
-   * and never rotated (story 446): reading it extends nothing and ends nothing.
-   */
-  async resolveRefreshToken(
-    refreshToken: string,
+  /** Who a browser's session is, while it is used often enough to last. */
+  async resolveBrowserSession(
+    sessionId: string,
     now = new Date(),
-  ): Promise<{ userId: number; sessionId: string } | undefined> {
-    const token = await this.#store.findToken(refreshToken, 'refresh')
-    if (!token || token.revokedAt || token.expiresAt.getTime() < now.getTime()) return undefined
-    if (!(await this.#store.findSession(token.sessionId))) return undefined
-    const user = await this.#activeUser(token.userId)
-    return user && { userId: user.id, sessionId: token.sessionId }
+  ): Promise<ResolvedIdentity | undefined> {
+    const session = await this.#liveSession(sessionId, now)
+    const user = session && (await this.#activeUser(session.userId))
+    return session && user ? this.#identityIn(session, user, sessionId, now) : undefined
   }
 
-  /** An open session's user, while they may still sign in; read only. */
-  async resolveActiveSession(sessionId: string): Promise<{ userId: number } | undefined> {
+  /** Counts a browser's session as used; whether that was written, as it is at most once a minute. */
+  async sessionUsed(sessionId: string, now = new Date()): Promise<boolean> {
+    const session = await this.#liveSession(sessionId, now)
+    if (!session || now.getTime() - session.usedAt.getTime() < SESSION_TOUCH_MS) return false
+    await this.#store.touchSession(sessionId, now)
+    return true
+  }
+
+  async #liveSession(sessionId: string, now = new Date()): Promise<SessionRow | undefined> {
     const session = await this.#store.findSession(sessionId)
+    const lasts = this.#settings.sessionSeconds * 1000 + SESSION_TOUCH_MS
+    return session && now.getTime() - session.usedAt.getTime() < lasts ? session : undefined
+  }
+
+  /** The person in a session, or the groups it views as while that lasts. */
+  async #identityIn(
+    session: SessionRow,
+    user: UserRow,
+    sessionId: string,
+    now: Date,
+  ): Promise<ResolvedIdentity> {
+    const own = await this.#store.loadAuthorization(user.id)
+    const { view } = session
+    if (!view || view.until.getTime() <= now.getTime() || !own.isAdmin)
+      return { ...identityFrom(user, own), sessionId }
+    const theirs = await this.#store.loadGroupAuthorization(view.groupKeys)
+    return {
+      ...identityFrom(user, theirs),
+      sessionId,
+      viewingAs: { groups: groupsOf(theirs), until: view.until },
+    }
+  }
+
+  /** A live browser session's user, while they may still sign in; reading it extends nothing. */
+  async resolveActiveSession(sessionId: string): Promise<{ userId: number } | undefined> {
+    const session = await this.#liveSession(sessionId)
     const user = session && (await this.#activeUser(session.userId))
     return user ? { userId: user.id } : undefined
   }
@@ -500,10 +438,6 @@ export class AuthService {
       groups: groupsOf(await this.#store.loadGroupAuthorization(view.groupKeys)),
       until: view.until,
     }
-  }
-
-  async resolveSession(sessionId: string): Promise<{ userId: number } | undefined> {
-    return this.#store.findSession(sessionId)
   }
 
   /** Ends the session, and returns whose it was while it was still open. */

@@ -314,6 +314,7 @@ type BlockOf<D> = BlockItem & { content: BlockContent<D>; settings: BlockSetting
 export interface EditorValues {
   'Umbraco.TrueFalse': boolean
   'Umbraco.ContentPicker': PublishedContent | null
+  'Umbraco.DocumentPicker.Multiple': PublishedContent[]
   'Umbraco.MultiNodeTreePicker': Promise<PublishedContent[]>
   'Umbraco.MultiUrlPicker': Promise<Link[]>
   'Umbraco.UrlPicker.Single': Promise<Link[]>
@@ -331,6 +332,7 @@ export interface EditorValues {
   'Umbraco.ColorPicker.EyeDropper': string
   'Umbraco.RadioButtonList': string
   'Umbraco.MemberPicker': string
+  'Umbraco.MemberPicker.Multiple': string[]
   'Umbraco.Decimal': number
   'Umbraco.Slider': { from: number; to: number }
   'Umbraco.Slider.Range': { from: number; to: number }
@@ -402,6 +404,7 @@ export interface WrittenEditors {
   'Umbraco.DropDown.Flexible': readonly string[]
   'Umbraco.DropDown.Single': readonly string[]
   'Umbraco.ContentPicker': string
+  'Umbraco.DocumentPicker.Multiple': string | readonly string[]
   'Umbraco.MediaPicker3': string | readonly string[] | Stored | readonly Stored[]
   'Umbraco.MediaPicker.Single': string | readonly string[] | Stored | readonly Stored[]
   'Umbraco.ElementPicker': string | readonly string[]
@@ -627,6 +630,10 @@ export interface UserGroupDefinition {
   sections: readonly string[]
   permissions: readonly string[]
   languages: readonly Language[] | 'all'
+  /** Whether it changes what every language of a page shares. Unset, each environment says. */
+  sharedFields?: boolean
+  /** The folder its blueprints start in, such as `'Campaigns'`, or `'all'` or `'none'`. Unset as above. */
+  blueprints?: string
   /**
    * The groups whose members choose who is in it, as a getter so that a group may own
    * itself: `get owners() { return [subEditors, editor] }`. The check holds each to being

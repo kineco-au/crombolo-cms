@@ -138,8 +138,8 @@ describe('section requirements', () => {
     expect(need('GetUserGroup')).toEqual([['users']])
     expect(need('GetFilterUser')).toEqual([['users']])
     expect(need('PostDocumentBlueprintFromDocument')).toEqual([['content']])
-    expect(need('PostDocumentBlueprint')).toEqual([['structure']])
-    expect(need('GetDocumentBlueprintById')).toEqual([['content', 'structure']])
+    expect(need('PostDocumentBlueprint')).toEqual([['structure', 'library']])
+    expect(need('GetDocumentBlueprintById')).toEqual([['structure', 'library']])
     expect(need('GetRelationTypeById')).toEqual([['settings']])
     expect(need('GetUpgradeSettings')).toEqual(['admin'])
     // Open to every signed-in user
@@ -161,11 +161,9 @@ describe('section requirements', () => {
     const ids = new Set(operations.map((o) => o.operationId))
     for (const [id, reason] of Object.entries(AUTHORIZATION_DIVERGENCES))
       expect([id, ids.has(id), reason.length > 0]).toEqual([id, true, true])
-    expect(AUTHORIZATION_DIVERGENCES.PostRedirectManagementStatus).toContain('Settings')
   })
 
-  test('turning URL tracking on or off is a setting; a redirect is still content', () => {
-    expect(need('PostRedirectManagementStatus')).toEqual([['settings']])
+  test('redirects are content', () => {
     expect(need('GetRedirectManagementStatus')).toEqual([['pages']])
     expect(need('DeleteRedirectManagementById')).toEqual([['pages']])
     expect(need('GetRedirectManagement')).toEqual([['pages']])
@@ -183,6 +181,7 @@ describe('per-node rules on documents', () => {
     documents: async (keys) =>
       new Map(keys.map((k) => [k.toLowerCase(), { chain: [k], trashed: false }])),
     media: async () => new Map(),
+    blueprints: async () => new Map(),
     documentDescendants: async () => [],
     versionDocument: async () => 'doc-1',
   }
@@ -319,6 +318,7 @@ function asking(sections: string[]) {
     documents: async () => new Map(),
     media: async (keys) =>
       new Map(keys.map((k) => [k.toLowerCase(), { chain: [k], trashed: false }])),
+    blueprints: async () => new Map(),
     documentDescendants: async () => [],
     versionDocument: async () => undefined,
   }

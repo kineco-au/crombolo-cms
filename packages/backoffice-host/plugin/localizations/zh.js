@@ -4,29 +4,65 @@
 // Umbraco says "document type".
 export default {
   "actions": {
-    "changeDocType": "改变内容类型",
+    "changeDocType": "更改内容类型",
     "exportDocumentType": "导出内容类型",
     "importdocumenttype": "导入内容类型"
+  },
+  "actionDescriptions": {
+    "changeDocType": "允许更改文档的内容类型"
   },
   "content": {
     "documentType": "内容类型"
   },
   "create": {
-    "noDocumentTypes": "没有允许的内容类型可用。必须在 <strong> \"内容类型\" </strong> 下的 \"设置\" 部分中启用这些内容。",
-    "documentTypeWithoutTemplate": "没有模板的内容类型"
+    "createContentBlueprint": "选择要为其创建文档蓝图的内容类型",
+    "noDocumentTypes": "此处没有允许用于创建内容的内容类型。你需要在 <strong>设置</strong> 分区的 <strong>内容类型</strong> 中，于 <strong>结构</strong> 下编辑 <strong>允许的子节点类型</strong> 来启用。",
+    "noDocumentTypesAtRoot": "此处没有可用于创建内容的内容类型。你需要在 <strong>设置</strong> 分区的 <strong>内容类型</strong> 中创建。",
+    "noDocumentTypesEditPermissions": "编辑此内容类型的权限",
+    "noDocumentTypesCreateNew": "创建新的内容类型",
+    "noDocumentTypesAllowedAtRoot": "此处没有允许用于创建内容的内容类型。你需要在 <strong>设置</strong> 分区的 <strong>内容类型</strong> 中，于 <strong>结构</strong> 下开启 <strong>允许作为根节点</strong> 选项。",
+    "noElementTypes": "此处没有允许用于创建元素的元素类型。你需要在 <strong>设置</strong> 分区的 <strong>内容类型</strong> 中，于 <strong>结构</strong> 下编辑 <strong>允许在库中使用</strong> 选项。",
+    "documentTypeWithoutTemplate": "没有模板的内容类型",
+    "documentTypeWithTemplate": "带模板的内容类型",
+    "documentType": "内容类型",
+    "compositionDescription": "定义一组可复用的属性，可纳入多个其他内容类型的定义中，例如一组\"通用页面设置\"。"
+  },
+  "prompt": {
+    "doctypeChangeWarning": "您有未保存的更改。修改内容类型将放弃这些更改。"
   },
   "settings": {
     "importDocumentTypeHelp": "要导入内容类型，请点击“浏览”按钮，再点击“导入”，然后在您电脑上查找 \".udt\"文件导入（下一页中需要您再次确认）"
   },
+  "speechBubbles": {
+    "documentTypeExportedSuccess": "内容类型已导出到文件",
+    "documentTypeExportedError": "导出内容类型时发生错误"
+  },
+  "template": {
+    "notAllowed": "所选模板已不被此内容类型允许。"
+  },
   "contentTypeEditor": {
-    "compositionsDescription": "从现有内容类型继承选项卡和属性。如果存在同名的选项卡, 则新选项卡将添加到当前内容类型或合并。",
+    "compositionsDescription": "从现有内容类型继承选项卡和属性。新选项卡将添加到当前内容类型或与同名选项卡合并。",
+    "compositionInUse": "此内容类型已在组合中使用，因此其自身不能再使用组合。",
+    "compositionRemoveWarning": "移除组合将删除所有相关属性数据。保存内容类型后将无法恢复。",
     "allDocumentTypes": "所有内容类型",
-    "usingThisDocument": "使用此内容类型将被永久删除, 请确认您还要删除这些文件。"
+    "usingThisDocument": "使用此内容类型的内容项将被永久删除，请确认你要一并删除。",
+    "compositionUsageSpecification": "此组合目前用于以下内容类型的组合中：",
+    "elementCannotToggle": "内容类型一旦被用于创建内容项，就无法再更改为元素类型。"
+  },
+  "webhooks": {
+    "addDocumentType": "添加内容类型"
   },
   "treeHeaders": {
     "documentTypes": "内容类型"
   },
   "user": {
     "documentType": "内容类型"
+  },
+  "references": {
+    "labelUsedByDocumentTypes": "用于内容类型"
+  },
+  "contentTemplatesDashboard": {
+    "createDescription": "<p>创建文档蓝图有两种方式：</p><ul><li>右键点击内容节点并选择\"创建文档蓝图\"，即可创建新的文档蓝图。</li><li>在设置分区中右键点击\"文档蓝图\"树，并选择要为其创建文档蓝图的内容类型。</li></ul><p>命名之后，编辑者就可以将此文档蓝图作为新页面的基础来使用。</p>",
+    "manageDescription": "你可以在设置分区的\"文档蓝图\"树中编辑和删除文档蓝图。展开文档蓝图所基于的内容类型，点击它即可编辑或删除。"
   }
 }

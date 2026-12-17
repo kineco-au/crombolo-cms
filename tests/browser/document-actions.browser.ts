@@ -88,6 +88,7 @@ test('the page action menu: blueprint, notifications, hostnames, duplicate and m
   await showContent(page)
 
   await openAction(page, HOME, 'CreateBlueprint')
+  await page.locator('uui-modal-sidebar').last().getByText('Document Blueprints').click()
   await modalButton(page, 'Save').click()
   const blueprint = async () =>
     (

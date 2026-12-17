@@ -40,6 +40,7 @@ describe('server/information', () => {
     expect(Object.keys(body).sort()).toEqual([
       'assemblyVersion',
       'baseUtcOffset',
+      'isDebugMode',
       'runtimeMode',
       'version',
     ])

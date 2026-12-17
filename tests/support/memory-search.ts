@@ -15,6 +15,7 @@ import {
   type SiteSearchProvider,
   searchTerms,
   searchWords,
+  siteSearchFields,
 } from '@crombolo/core'
 
 const holdsAll = (text: string, terms: readonly string[]) => {
@@ -99,10 +100,20 @@ export function memorySearch({ filters = false } = {}): MemorySearch {
       return found.sort((a, b) => b.score - a.score || a.id - b.id).slice(0, options.limit)
     },
     async query(index, query, paging) {
-      const matched = await state.backoffice.matches(query, {
-        kinds: BACKOFFICE_INDEX_KINDS[index],
-        limit: Number.MAX_SAFE_INTEGER,
-      })
+      const { culture } = paging
+      const inCulture = (id: number) =>
+        !culture ||
+        (state.backofficeItems.get(id)?.entries ?? []).some(
+          (entry) =>
+            (entry.culture === '' || entry.culture === culture) &&
+            holdsAll(`${entry.name} ${entry.body}`, searchTerms(query)),
+        )
+      const matched = (
+        await state.backoffice.matches(query, {
+          kinds: BACKOFFICE_INDEX_KINDS[index],
+          limit: Number.MAX_SAFE_INTEGER,
+        })
+      ).filter(({ id }) => inCulture(id))
       return {
         total: matched.length,
         items: matched.slice(paging.skip, paging.skip + paging.take).map((m) => {
@@ -118,6 +129,13 @@ export function memorySearch({ filters = false } = {}): MemorySearch {
           }
         }),
       }
+    },
+    async stored({ id }) {
+      guard()
+      return (state.backofficeItems.get(id)?.entries ?? []).map(({ culture, fields }) => ({
+        culture,
+        fields: Object.entries(fields).map(([name, values]) => ({ name, values })),
+      }))
     },
     async stats(index) {
       guard()
@@ -202,6 +220,13 @@ export function memorySearch({ filters = false } = {}): MemorySearch {
             }
           : {}),
       }
+    },
+    async stored({ id }) {
+      guard()
+      return (state.siteItems.get(id)?.entries ?? []).map((entry) => ({
+        culture: entry.culture,
+        fields: siteSearchFields(entry.text, entry.tags, entry.publishedAt),
+      }))
     },
     async stats() {
       guard()

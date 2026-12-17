@@ -388,6 +388,7 @@ export async function deliveryValue(
   const config = property.config ?? {}
   switch (property.editorAlias) {
     case 'Umbraco.MemberPicker':
+    case 'Umbraco.MemberPicker.Multiple':
       return '(unsupported)'
     // Never the stored definition, whose workflows hold the site's addresses and settings.
     case 'Crombolo.FormPicker': {
@@ -409,6 +410,7 @@ export async function deliveryValue(
       if (!content || !ctx.allowedType(content.contentType.alias)) return null
       return await apiContent(content, ctx, expand, include)
     }
+    case 'Umbraco.DocumentPicker.Multiple':
     case 'Umbraco.MultiNodeTreePicker':
       return (
         await inOrder(list<unknown>(converted), async (item) => {

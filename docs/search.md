@@ -13,12 +13,12 @@ site's choosing ([Providers](#providers), story `273`).
 
 ## What is indexed
 
-There are two indexes, named as Umbraco names them, because the Examine dashboard shows those names:
+There are two indexes, named as Umbraco names them, because the Search indexes screen shows those names:
 
-| Index | Searcher | Covers |
-| --- | --- | --- |
-| `InternalIndex` | `InternalSearcher` | pages (documents) and media |
-| `MembersIndex` | `MembersSearcher` | members |
+| Index | Covers |
+| --- | --- |
+| `InternalIndex` | pages (documents) and media |
+| `MembersIndex` | members |
 
 Each indexed item gets one `search_document` row per culture it has a name in.
 An invariant item gets a single row with culture `''`. A row holds:
@@ -28,8 +28,8 @@ An invariant item gets a single row with culture `''`. A row holds:
 - **`body`:** the text of the item's **current (draft) values**: the invariant
   ones plus that culture's. Backoffice search is the editor's view, so drafts
   count; a published-only index belongs to site search.
-- **`fields`:** the same text unfolded, by property alias, for the Examine
-  dashboard to show.
+- **`fields`:** the same text unfolded, by property alias, for Search
+  indexes to show.
 
 Text is extracted by `valueText` (`packages/data/src/search-text.ts`), which
 reads the strings out of a value:
@@ -70,7 +70,7 @@ Some other things are always left out:
 - **Retired properties.** A property removed from its type keeps its values
   (`data-model.md`), but they stop being searchable.
 - **Sensitive member data.** A search must not reveal a value to somebody who
-  could not open it, and the Examine dashboard shows every stored field.
+  could not open it, and Search indexes shows every stored field.
 - **Trashed items are kept, not left out.** They are filtered when searched,
   so `trashed=true` searches the recycle bin.
 
@@ -238,24 +238,21 @@ Migration 031 queues every existing page, media item and member, which is the
 backfill. A fresh install has nothing to backfill: its seed content is queued
 as it is written.
 
-## The Search indexes dashboard
+## The Search indexes screen
 
-Settings → Search → Search indexes (Umbraco's Examine Management dashboard) works against the five Umbraco operations:
+Settings → Search → Search indexes is Umbraco 19's screen (story `277`). It lists the two back-office
+indexes and site search, whichever provider answers each:
 
-- **`GET indexer`, `GET indexer/{name}`:** an index reports itself
-  **Rebuilding**, with the number of items waiting, while anything it covers is
-  queued. The dashboard polls until it is **Healthy**.
-  - `documentCount` is the number of indexed items.
-  - `fieldCount` is the most fields one item holds.
-- **`POST indexer/{name}/rebuild`:** queues every item the index covers. The
-  index keeps answering from its current rows while they are re-indexed.
-- **`GET searcher`, `GET searcher/{name}/query`:** search one index directly.
-  Each result carries every stored field: `nodeName`, the property aliases
-  (suffixed `_<culture>` for a variant value), and `__Key`, `__NodeTypeAlias`
-  and the like.
+- **`GET search/indexes`, `GET search/indexes/{alias}`:** an index's documents and its health:
+  Healthy, Rebuilding while anything it covers is queued, Empty, or Unknown when its provider does not answer.
+- **`PUT search/rebuild?indexAlias=`:** queues every item the index covers, or reloads site search. The
+  index keeps answering from what it holds meanwhile.
+- **`POST search/search`:** searches one index, in a language where it has them. A result is a name and an
+  icon. A service that does not answer is a `503`.
+- **`GET /umbraco/examine/api/v1/{alias}/document/{key}`,** outside the contract: what is stored for one
+  result, language by language, behind **Show fields**.
 
-An unknown index answers 400 and an unknown searcher 404, as Umbraco's do. Both
-areas sit in the Settings section's permission rules.
+An unknown index answers `404`. All of it needs Settings. `crombolo index` does the same from the command line.
 
 ## SQLite and concurrent transactions
 
@@ -537,7 +534,9 @@ happens a process logs it.
 
 **The rest of the interface:**
 
-- `query`, for the Search indexes dashboard and the searcher;
+- `query`, for the Search indexes screen;
+- `stored(index, key)`, optional: what it holds for one item, for **Show fields**. Without it
+  a result has no fields to show;
 - `stats`, for its numbers (`pending` still comes from the queue);
 - `clear`, optional, called before a rebuild;
 - `health`, shown on the status check;

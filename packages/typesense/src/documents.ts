@@ -5,7 +5,13 @@
  * accents in English alone, so text with any has a plain copy beside. docs/search.md, "Typesense".
  */
 import { createHash } from 'node:crypto'
-import { foldTag, type SiteSearchPage, type SiteSearchText } from '@crombolo/core'
+import {
+  foldTag,
+  type SiteSearchPage,
+  type SiteSearchText,
+  type StoredSearchDocument,
+  siteSearchFields,
+} from '@crombolo/core'
 
 /** The culture of a page in no language of its own. */
 export const INVARIANT = 'none'
@@ -111,4 +117,30 @@ export function documentsOf({ item, entries }: SiteSearchPage): PageDocument[] {
     }
     return { id, node: item.id, languages, json: JSON.stringify(document) }
   })
+}
+
+/** A document as Typesense gives it back: what `documentsOf` wrote, its tags by property. */
+export interface HeldDocument {
+  culture: string
+  text?: string
+  published?: number
+  [tags: `tags_${string}`]: string[] | undefined
+}
+
+/** The documents of a page as Show fields lists them. */
+export function storedOf(documents: readonly HeldDocument[]): StoredSearchDocument[] {
+  return documents
+    .map((document) => ({
+      culture: document.culture === INVARIANT ? '' : document.culture,
+      fields: siteSearchFields(
+        JSON.parse(document.text ?? '{"name":"","high":[],"normal":[],"low":[]}') as SiteSearchText,
+        Object.fromEntries(
+          Object.entries(document)
+            .filter(([field]) => field.startsWith('tags_'))
+            .map(([field, held]) => [field.slice('tags_'.length), held as string[]]),
+        ),
+        document.published === undefined ? undefined : new Date(document.published).toISOString(),
+      ),
+    }))
+    .sort((a, b) => a.culture.localeCompare(b.culture))
 }

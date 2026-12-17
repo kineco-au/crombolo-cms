@@ -14,6 +14,9 @@ export default {
   "content": {
     "documentType": "Content Type"
   },
+  "blueprints": {
+    "chooseDocumentType": "Choose Content Type"
+  },
   "create": {
     "createContentBlueprint": "Select the Content Type you want to make a Document Blueprint for",
     "noDocumentTypes": "There are no allowed Content Types available for creating content here. You must enable these in <strong>Content Types</strong> within the <strong>Settings</strong> section, by editing the <strong>Allowed child node types</strong> under <strong>Structure</strong>.",
@@ -49,7 +52,6 @@ export default {
     "allDocumentTypes": "All Content Types",
     "usingThisDocument": "using this Content Type will be deleted permanently, please confirm you want to delete these as well.",
     "compositionUsageSpecification": "This composition is currently used in the composition of the following Content Types:",
-    "elementDescription": "An Element Type is meant to be used within other Content Types, and not in the Content tree.",
     "elementCannotToggle": "A Content Type cannot be changed to an Element Type once it has been used to create one or more content items."
   },
   "webhooks": {
@@ -65,7 +67,7 @@ export default {
     "labelUsedByDocumentTypes": "Used in Content Types"
   },
   "contentTemplatesDashboard": {
-    "createDescription": "<p>There are two ways to create a Document Blueprint:</p><ul><li>Right-click a content node and select \"Create Document Blueprint\" to create a new Document Blueprint.</li><li>Right-click the Document Blueprints tree in the Settings section and select the Content Type you want to create a Document Blueprint for.</li></ul><p>Once given a name, editors can start using the Document Blueprint as a foundation for their new page.</p>",
-    "manageDescription": "You can edit and delete Document Blueprints from the \"Document Blueprints\" tree in the Settings section. Expand the Content Type which the Document Blueprint is based on and click it to edit or delete it."
+    "createDescription": "<p>There are two ways to create a Document Blueprint:</p><ul><li>Right-click a content node and select \"Create Document Blueprint\" to create a new Document Blueprint.</li><li>Right-click the Document Blueprints tree in the Library section and select the Content Type you want to create a Document Blueprint for.</li></ul><p>Once given a name, editors can start using the Document Blueprint as a foundation for their new page.</p>",
+    "manageDescription": "You can edit and delete Document Blueprints from the \"Document Blueprints\" tree in the Library section. Expand the Content Type which the Document Blueprint is based on and click it to edit or delete it."
   }
 }

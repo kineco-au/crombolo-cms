@@ -459,11 +459,6 @@ describe('the Redirect URL Management dashboard', () => {
     expect(
       await h.json<{ status: string; userIsAdmin: boolean }>(`${V1}/redirect-management/status`),
     ).toEqual({ status: 'Enabled', userIsAdmin: true })
-    // Deprecated in Umbraco and a no-op there too; tracking is configuration.
-    expect((await h.post(`${V1}/redirect-management/status?status=Disabled`, {})).status).toBe(200)
-    expect(await h.json<{ status: string }>(`${V1}/redirect-management/status`)).toMatchObject({
-      status: 'Enabled',
-    })
   })
 })
 

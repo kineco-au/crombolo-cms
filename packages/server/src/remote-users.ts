@@ -73,8 +73,9 @@ function userChangeOf(asked: Record<string, unknown>): UserChange {
 
 function placeChangeOf(asked: Record<string, unknown>): GroupPlaceChange {
   const change: GroupPlaceChange = {}
-  for (const tree of ['content', 'media', 'library'] as const)
+  for (const tree of ['content', 'media', 'library', 'blueprints'] as const)
     if (text(asked[tree]) !== undefined) change[tree] = text(asked[tree])
+  if (typeof asked.sharedFields === 'boolean') change.sharedFields = asked.sharedFields
   if (Array.isArray(asked.addOwners)) change.addOwners = texts(asked.addOwners)
   if (Array.isArray(asked.removeOwners)) change.removeOwners = texts(asked.removeOwners)
   return change

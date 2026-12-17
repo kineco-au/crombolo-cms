@@ -170,7 +170,7 @@ describe(`the conformance suite (${process.env.CROMBOLO_DB ?? 'sqlite'})`, () =>
       },
     })
     expect(failures(report)).toEqual([])
-    expect(report.checks.length).toBe(13)
+    expect(report.checks.length).toBe(15)
   })
 
   test.each([
@@ -255,14 +255,15 @@ describe(`a site with its own providers (${process.env.CROMBOLO_DB ?? 'sqlite'})
     expect(api.items.map((i) => i.id)).toEqual([harbour])
 
     // The dashboard reads its numbers and hits from the provider.
-    const internal = await h.json<{ documentCount: number }>(`${V1}/indexer/InternalIndex`)
+    const internal = await h.json<{ documentCount: number }>(`${V1}/search/indexes/InternalIndex`)
     expect(internal.documentCount).toBe(
       [...memory.backofficeItems.values()].filter((i) => i.item.kind !== 'member').length,
     )
-    const hits = await h.json<{ total: number }>(
-      `${V1}/searcher/InternalSearcher/query?term=ferries&skip=0&take=10`,
-    )
-    expect(hits.total).toBe(1)
+    const hits = await h.post(`${V1}/search/search?skip=0&take=10`, {
+      indexAlias: 'InternalIndex',
+      query: 'ferries',
+    })
+    expect(((await hits.json()) as { total: number }).total).toBe(1)
   })
 
   test('a delete for good reaches the provider, and a move gives it the new path', async () => {
@@ -320,9 +321,12 @@ describe(`a site with its own providers (${process.env.CROMBOLO_DB ?? 'sqlite'})
     }
     const found = async (term: string) =>
       (
-        await h.json<{ total: number }>(
-          `${V1}/searcher/InternalSearcher/query?term=${term}&skip=0&take=10`,
-        )
+        (await (
+          await h.post(`${V1}/search/search?skip=0&take=10`, {
+            indexAlias: 'InternalIndex',
+            query: term,
+          })
+        ).json()) as { total: number }
       ).total
     const pending = async () =>
       (await new SearchIndex(h.server.db).stats(SEARCH_INDEXES[0] as SearchIndexDefinition)).pending

@@ -28,7 +28,6 @@ import type {
 import { hashPassword, passwordConfigJson, verifyPassword } from '@crombolo/auth'
 import {
   type ContentTypeAggregate,
-  editorAlias18,
   hasAccessToSensitiveData,
   normaliseUuid,
   type Page,
@@ -145,7 +144,7 @@ export function createMemberPort(db: Db, options: MemberPortOptions = {}): Membe
           culture: value.culture,
           segment: value.segment,
           value: value.value,
-          editorAlias: editorAlias18(value.editorAlias ?? ''),
+          editorAlias: value.editorAlias ?? '',
         })),
       variants: content.variants.map((variant) => ({
         culture: variant.culture,

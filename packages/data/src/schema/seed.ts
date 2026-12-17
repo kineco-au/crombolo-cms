@@ -230,8 +230,9 @@ export async function seedIdentity(db: Db, options: SeedOptions): Promise<boolea
     await db.exec(
       `INSERT INTO user_group
          (id, key, alias, name, icon, has_access_to_all_languages,
-          start_content_id, start_media_id, start_element_id, create_date, update_date)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          changes_shared_fields, start_content_id, start_media_id, start_element_id,
+          start_blueprint_id, create_date, update_date)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         group.id,
         group.key,
@@ -239,9 +240,11 @@ export async function seedIdentity(db: Db, options: SeedOptions): Promise<boolea
         group.name,
         group.icon,
         bool(group.hasAccessToAllLanguages),
+        bool(group.hasAccessToAllLanguages),
         -1,
         -1,
         -1,
+        group.alias === 'admin' ? -1 : null,
         now,
         now,
       ],

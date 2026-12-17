@@ -26,11 +26,83 @@ export const CONTRACT_OVERRIDES: readonly ContractOverride[] = [
   },
 ]
 
-/** The contract with every override applied, leaving the one given untouched. */
-export function applyOverrides<T extends { components: { schemas: Record<string, unknown> } }>(
-  spec: T,
-): T {
+/** Operations crombolo adds to Umbraco's contract, each at a path the contract does not have. */
+export const CONTRACT_ADDITIONS: readonly {
+  path: string
+  story: string
+  reason: string
+  item: Record<string, unknown>
+}[] = [
+  {
+    path: '/umbraco/management/api/v1/search/indexes/{indexAlias}/document/{documentKey}',
+    story: '277',
+    reason:
+      "Show fields on a search result. Umbraco serves it apart from its contract, at /umbraco/examine, for its own provider alone; here it is every provider's and moves with the back office's path.",
+    item: {
+      get: {
+        tags: ['Search'],
+        operationId: 'GetSearchIndexesByIndexAliasDocumentByDocumentKey',
+        parameters: ['indexAlias', 'documentKey'].map((name) => ({
+          name,
+          in: 'path',
+          required: true,
+          schema: { type: 'string', ...(name === 'documentKey' ? { format: 'uuid' } : {}) },
+        })),
+        responses: {
+          '200': {
+            description: 'OK',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  required: ['key', 'documents'],
+                  properties: {
+                    key: { type: 'string', format: 'uuid' },
+                    documents: {
+                      type: 'array',
+                      items: {
+                        type: 'object',
+                        required: ['fields'],
+                        properties: {
+                          fields: {
+                            type: 'array',
+                            items: {
+                              type: 'object',
+                              required: ['name', 'values'],
+                              properties: {
+                                name: { type: 'string' },
+                                type: { type: ['null', 'string'] },
+                                values: { type: 'array', items: { type: 'string' } },
+                              },
+                            },
+                          },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+          '401': { description: 'Unauthorized' },
+          '403': { description: 'Forbidden' },
+          '404': { description: 'Not Found' },
+        },
+      },
+    },
+  },
+]
+
+/** The contract with every override and addition applied, leaving the one given untouched. */
+export function applyOverrides<
+  T extends { paths?: unknown; components: { schemas: Record<string, unknown> } },
+>(spec: T): T {
   const copy = structuredClone(spec)
+  const paths = (copy.paths ?? {}) as Record<string, unknown>
+  for (const addition of CONTRACT_ADDITIONS) {
+    if (paths[addition.path]) throw new Error(`The contract already has ${addition.path}`)
+    paths[addition.path] = structuredClone(addition.item)
+  }
   for (const override of CONTRACT_OVERRIDES) {
     const schema = copy.components.schemas[override.schema] as Record<string, unknown> | undefined
     if (!schema) throw new Error(`The contract has no schema ${override.schema} to override`)

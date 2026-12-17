@@ -42,8 +42,6 @@ import { restartPending } from '../restart-pending.ts'
 import { backofficeVersion } from '../status.ts'
 import { type TelemetryStatus, telemetryStatus } from '../telemetry.ts'
 
-export const UPGRADE_PACKAGE = '@crombolo/crombolo'
-
 /** How recently a node must have polled to count as part of the cluster. */
 const LIVE_WITHIN_MS = 60_000
 
@@ -221,7 +219,6 @@ export interface HealthCheckOptions {
   email?: EmailPort
   /** What this node deploys at; read from the database's own state when omitted. */
   nodeState?: NodeSchemaState
-  fetch?: typeof fetch
   now?: () => Date
   /** Published pages a route answers in place of (story 211). */
   hiddenByRoutes?: () => Promise<Array<{ route: string; owner: string; page: string; url: string }>>
@@ -252,19 +249,6 @@ const result = (
 
 const failure = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
-/** `0.13.0` against `0.12.0`: which part moved, or None when the first is not newer. */
-export function upgradeType(latest: string, current: string): 'None' | 'Patch' | 'Minor' | 'Major' {
-  const parts = (value: string) =>
-    (value.split('-')[0] ?? '').split('.').map((part) => Number(part) || 0)
-  const [a, b] = [parts(latest), parts(current)]
-  for (const [index, type] of (['Major', 'Minor', 'Patch'] as const).entries()) {
-    const difference = (a[index] ?? 0) - (b[index] ?? 0)
-    if (difference > 0) return type
-    if (difference < 0) return 'None'
-  }
-  return 'None'
-}
-
 function ago(then: Date, now: Date): string {
   const seconds = Math.max(0, Math.round((now.getTime() - then.getTime()) / 1000))
   return seconds < 2 ? 'just now' : `${seconds} seconds ago`
@@ -273,10 +257,6 @@ function ago(then: Date, now: Date): string {
 export function createDiagnosticsPort(options: HealthCheckOptions): DiagnosticsPort {
   const { config, db, media } = options
   const now = options.now ?? (() => new Date())
-  const call = options.fetch ?? fetch
-  let checked:
-    | { at: number; answer: Awaited<ReturnType<DiagnosticsPort['upgradeCheck']>> }
-    | undefined
 
   async function database(): Promise<HealthCheckResult[]> {
     const dialect = db.dialect.name === 'postgres' ? 'PostgreSQL' : 'SQLite'
@@ -659,44 +639,6 @@ export function createDiagnosticsPort(options: HealthCheckOptions): DiagnosticsP
           .filter((item): item is [string, string] => item[1] !== undefined)
           .map(([name, data]) => ({ name, data })),
       }
-    },
-
-    async upgradeCheck() {
-      if (config.versionCheckPeriod <= 0)
-        return { type: 'None', comment: 'Checking for new releases is turned off.', url: '' }
-      const periodMs = config.versionCheckPeriod * 86_400_000
-      if (checked && now().getTime() - checked.at < periodMs) return checked.answer
-      let answer: Awaited<ReturnType<DiagnosticsPort['upgradeCheck']>>
-      try {
-        const response = await call(
-          `${config.npmRegistry.replace(/\/$/, '')}/${encodeURIComponent(UPGRADE_PACKAGE)}`,
-          { headers: { accept: 'application/json' } },
-        )
-        if (!response.ok) throw new Error(`the registry answered ${response.status}`)
-        const latest = ((await response.json()) as { 'dist-tags'?: { latest?: string } })[
-          'dist-tags'
-        ]?.latest
-        if (!latest) throw new Error('the registry named no latest release')
-        const type = upgradeType(latest, VERSION)
-        answer =
-          type === 'None'
-            ? { type, comment: `Crombolo ${VERSION} is the latest release.`, url: '' }
-            : {
-                type,
-                comment: `Crombolo ${latest} is available; this site runs ${VERSION}.`,
-                url: `https://www.npmjs.com/package/${UPGRADE_PACKAGE}/v/${latest}`,
-              }
-      } catch (error) {
-        // Not cached: an air-gapped site asks again next time rather than
-        // being told nothing for a week.
-        return {
-          type: 'None',
-          comment: `The package registry could not be reached to check for a newer release (${failure(error)}).`,
-          url: '',
-        }
-      }
-      checked = { at: now().getTime(), answer }
-      return answer
     },
   }
 }

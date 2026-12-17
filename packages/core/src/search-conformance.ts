@@ -162,6 +162,35 @@ export async function searchProviderConformance(
       const members = await backoffice.query('MembersIndex', 'pelican', { skip: 0, take: 10 })
       expect(members.total === 0, 'the members index holds no media')
     })
+    if (backoffice.stored)
+      await check('backoffice: gives back what is kept for an item, by language', async () => {
+        const a = await item({ kind: 'document', contentTypeAlias: 'article' })
+        await backoffice.write(a, [
+          backofficeEntry('Curlew', 'an English call', 'en-us'),
+          backofficeEntry('Spove', 'et dansk kald', 'da-dk'),
+        ])
+        const held = (await backoffice.stored?.(a)) ?? []
+        expect(
+          held
+            .map((document) => document.culture)
+            .sort()
+            .join() === 'da-dk,en-us',
+          'a document for each language',
+        )
+        const danish = held.find((document) => document.culture === 'da-dk')
+        expect(
+          danish?.fields.find((field) => field.name === 'nodeName')?.values.join() === 'Spove',
+          'the fields as they were written',
+        )
+        const inEnglish = await backoffice.query('InternalIndex', 'spove', {
+          skip: 0,
+          take: 10,
+          culture: 'en-us',
+        })
+        expect(inEnglish.total === 0, 'a query in one language leaves the others out')
+        await backoffice.write(a, [])
+        expect((await backoffice.stored?.(a))?.length === 0, 'nothing once nothing is kept')
+      })
     await check('backoffice: stats count what each index holds', async () => {
       const before = await backoffice.stats('MembersIndex')
       const member = await item({ kind: 'member', contentTypeAlias: 'member' })
@@ -194,6 +223,40 @@ export async function searchProviderConformance(
         await site.filled?.()
         expect((await found('sanderling')) === kept.key, 'only what was written since')
         await site.remove(kept)
+      })
+    if (site.stored)
+      await check('site: gives back what is kept for a page, by language', async () => {
+        const page = await item({ kind: 'document', contentTypeAlias: 'article' })
+        await site.write(page, [
+          {
+            ...siteEntry('en-us', 'Whimbrel', { high: ['seven whistles'] }),
+            tags: { topics: ['waders'] },
+            publishedAt: '2026-05-01T09:00:00.000Z',
+          },
+          siteEntry('da-dk', 'Lille regnspove'),
+        ])
+        const held = (await site.stored?.(page)) ?? []
+        expect(
+          held
+            .map((document) => document.culture)
+            .sort()
+            .join() === 'da-dk,en-us',
+          'a document for each language',
+        )
+        const fields = Object.fromEntries(
+          (held.find((document) => document.culture === 'en-us')?.fields ?? []).map((field) => [
+            field.name,
+            field.values.join(),
+          ]),
+        )
+        expect(
+          fields.name === 'Whimbrel' && fields.high === 'seven whistles' && !('low' in fields),
+          'its name and text, without what is empty',
+        )
+        expect(fields.topics === 'waders', 'its tags, by property')
+        expect(fields.published === '2026-05-01T09:00:00.000Z', 'when it was published')
+        await site.remove(page)
+        expect((await site.stored?.(page))?.length === 0, 'nothing once it is removed')
       })
     await check('site: culture, and an invariant page in every culture', async () => {
       const both = await item({ kind: 'document', contentTypeAlias: 'article' })

@@ -449,22 +449,17 @@ export function createElementPort(
     setPreventCleanup: (versionId, prevent) => repo.setPreventCleanup(versionId, prevent),
 
     // The document repository's move refuses anything that is not an element, so a
-    // folder moves through the node repository instead, with the same two rules:
-    // the target must be a folder, and nothing may move inside itself.
+    // folder moves through its own.
     async moveFolder(key, targetKey) {
-      const node = await nodes.byKey(key)
-      if (!node || node.objectType !== ObjectTypes.ElementContainer)
-        return notFound('The folder could not be found.')
-      const target = targetKey ? await nodes.byKey(targetKey) : undefined
-      if (targetKey && (!target || target.objectType !== ObjectTypes.ElementContainer))
-        return notFound('The target folder could not be found.')
-      if (target && (target.id === node.id || `${target.path},`.startsWith(`${node.path},`)))
+      const result = await folders.move(key, targetKey)
+      if (result === 'not-found') return notFound('The folder could not be found.')
+      if (result === 'target-not-found') return notFound('The target folder could not be found.')
+      if (result === 'below-itself')
         return {
           ok: false as const,
           reason: 'A folder cannot be moved below itself.',
           status: 400,
         }
-      await nodes.move(node.id, target?.id ?? SystemNodes.Root)
       await changed()
       return { ok: true as const }
     },

@@ -15,7 +15,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { deriveChallenge, generateToken, parseCookies } from '@crombolo/auth'
+import { parseCookies } from '@crombolo/auth'
 import { DEFAULT_BACKOFFICE_PATH, managementApiPath } from '@crombolo/core'
 import {
   dropSiteDatabases,
@@ -165,7 +165,7 @@ async function call(method: string, path: string, body?: unknown, workspace?: st
   })
 }
 
-/** Signs in to the back office as a browser does: the password, then a code for a token. */
+/** Signs in to the back office as a browser does. */
 async function signIn() {
   const login = await send(`${SECURITY}/login`, {
     method: 'POST',
@@ -173,31 +173,6 @@ async function signIn() {
     body: JSON.stringify({ username: 'admin@crombolo.local', password: PASSWORD }),
   })
   expect(login.status).toBe(200)
-  const redirect = `${origin}${DEFAULT_BACKOFFICE_PATH}/oauth_complete`
-  const verifier = generateToken(96)
-  const authorize = await send(
-    `${SECURITY}/authorize?${new URLSearchParams({
-      client_id: 'umbraco-back-office',
-      redirect_uri: redirect,
-      scope: 'offline_access',
-      response_type: 'code',
-      code_challenge: deriveChallenge(verifier),
-      code_challenge_method: 'S256',
-    })}`,
-  )
-  const code = new URL(authorize.headers.get('location') as string).searchParams.get('code')
-  const token = await send(`${SECURITY}/token`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({
-      client_id: 'umbraco-back-office',
-      redirect_uri: redirect,
-      grant_type: 'authorization_code',
-      code: code as string,
-      code_verifier: verifier,
-    }).toString(),
-  })
-  expect(token.status).toBe(200)
 }
 
 const json = async <T>(response: Response): Promise<T> => {

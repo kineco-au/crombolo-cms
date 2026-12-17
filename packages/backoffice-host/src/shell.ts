@@ -90,8 +90,8 @@ ${JSON.stringify(importmap, null, 2)}
 <body class="uui-font uui-text" style="margin: 0; padding: 0; overflow: hidden">
 ${noscript(`${paths.managementApiPath}/security/back-office/graphics/login-logo-alternative`)}
 ${
-  /* The client defaults this to '/umbraco' and builds its OAuth redirect_uri
-      and post-logout URL from it, so it must be told where the editor is. */ ''
+  /* The client defaults this to '/umbraco' and builds its post-logout
+      URL from it, so it must be told where the editor is. */ ''
 }
 <umb-app lang="${escapeHtml(settings.defaultUiLanguage)}" backoffice-path="${escapeHtml(paths.backOfficePath)}"${keepLoggedIn}></umb-app>
 </body>

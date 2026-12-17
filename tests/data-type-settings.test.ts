@@ -207,8 +207,8 @@ describe('an open workspace with files from before', () => {
   }, 60_000)
 })
 
-describe('the back office, which is still 18.2', () => {
-  test('reads and saves its own names, stored as Umbraco 19 has them', async () => {
+describe('the Management API', () => {
+  test('takes the format before, and answers as Umbraco 19 does', async () => {
     const h = await signedInServer()
     open.push(h)
     const id = crypto.randomUUID()
@@ -236,19 +236,15 @@ describe('the back office, which is still 18.2', () => {
     ]
     expect(await stored()).toEqual(now)
 
-    const read = await h.json<typeof sent>(`${V1}/data-type/${id}`)
-    expect(read.editorAlias).toBe('Umbraco.Slider')
-    expect(read.editorUiAlias).toBe('Umb.PropertyEditorUi.Slider')
-    expect(Object.fromEntries(read.values.map((v) => [v.alias, v.value]))).toEqual({
-      enableRange: true,
-      minVal: 1,
-      maxVal: 5,
-    })
+    const read = await h.json<Omit<typeof sent, 'values'> & { values: unknown }>(
+      `${V1}/data-type/${id}`,
+    )
+    expect([read.editorAlias, read.editorUiAlias, read.values]).toEqual(now)
     expect((await h.put(`${V1}/data-type/${id}`, read)).status).toBe(200)
     expect(await stored()).toEqual(now)
 
     const items = await h.json<Array<{ editorUiAlias: string }>>(`${V1}/item/data-type?id=${id}`)
-    expect(items[0]?.editorUiAlias).toBe('Umb.PropertyEditorUi.Slider')
+    expect(items[0]?.editorUiAlias).toBe('Umb.PropertyEditorUi.Slider.Range')
   })
 })
 
@@ -321,6 +317,7 @@ describe('the upgrade of a site from before', () => {
       dataTypeSettingsMigration.name,
       'AddSearchQueueOutside',
       'AddSearchSynonyms',
+      'AddGroupSharedFieldsAndBlueprints',
     ])
     expect(result.blockMinimums).toHaveLength(1)
     expect(result.blockMinimums[0]).toContain('asks for at least 2')

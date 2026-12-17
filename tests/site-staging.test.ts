@@ -63,7 +63,6 @@ const DICTIONARY = (greeting: string) =>
 
 const FROM_SITE = `${BACKOFFICE}/crombolo/api/changes/from-site`
 const WORKSPACES = `${BACKOFFICE}/crombolo/api/workspaces`
-const tokenOf = (h: Harness) => /umbAccessToken[^=]*=([^;]+)/.exec(h.cookie())?.[1] as string
 
 interface Staged {
   workspace: string | null
@@ -152,7 +151,7 @@ async function site() {
         headers: {
           'content-type': 'application/gzip',
           'crombolo-sha256': new Bun.CryptoHasher('sha256').update(bytes).digest('hex'),
-          authorization: `Bearer ${tokenOf(h)}`,
+          authorization: `Bearer ${await h.bearer()}`,
         },
       }),
     )
@@ -175,7 +174,7 @@ async function site() {
         headers: {
           'content-type': 'application/gzip',
           'crombolo-sha256': new Bun.CryptoHasher('sha256').update(bytes).digest('hex'),
-          authorization: `Bearer ${tokenOf(h)}`,
+          authorization: `Bearer ${await h.bearer()}`,
         },
       }),
     )

@@ -39,6 +39,7 @@ import {
   FormPermissions,
   hasAccessToSensitiveData,
   isUploadAllowed,
+  maySharedFields,
   permissionsForPath,
   SECTION_ALIASES,
   sectionKey,
@@ -149,7 +150,7 @@ function createServerPort(config: CromboloConfig, canSendUserLinks: () => boolea
       // Reported false when no link could be delivered, so the client does not
       // offer a reset that goes nowhere. `email.ts` has the reason.
       allowPasswordReset: config.allowPasswordReset && canSendUserLinks(),
-      versionCheckPeriod: config.versionCheckPeriod,
+      versionCheckPeriod: 0,
       allowLocalLogin: config.allowLocalLogin,
       umbracoCssPath: config.umbracoCssPath,
       signalR: { skipNegotiation: config.signalRSkipNegotiation },
@@ -160,6 +161,7 @@ function createServerPort(config: CromboloConfig, canSendUserLinks: () => boolea
       baseUtcOffset: '00:00:00',
       // Stories 337, 343, 391: the back office keeps templates read-only in its Production mode, so it follows the code setting.
       runtimeMode: contentFilesLocked(config) ? 'Production' : 'BackofficeDevelopment',
+      isDebugMode: false,
     }),
   }
 }
@@ -309,7 +311,7 @@ function createCurrentUserPort(
             ]
           : []
       })
-      const { document, media, element } = principal.startNodes
+      const { document, media, element, blueprint } = principal.startNodes
       return {
         id: principal.id,
         userName: principal.userName,
@@ -323,12 +325,15 @@ function createCurrentUserPort(
         hasMediaRootAccess: media.root,
         elementStartNodeIds: element.keys.map((id) => ({ id })),
         hasElementRootAccess: element.root,
+        documentBlueprintStartNodeIds: (blueprint?.keys ?? []).map((id) => ({ id })),
+        hasDocumentBlueprintRootAccess: blueprint?.root ?? false,
         avatarUrls: principal.avatarUrls,
         languages:
           principal.hasAccessToAllLanguages && languages
             ? (await languages.all()).map((l) => l.isoCode)
             : principal.languages,
         hasAccessToAllLanguages: principal.hasAccessToAllLanguages,
+        hasAccessToInvariantForVariant: maySharedFields(principal.groups),
         hasAccessToSensitiveData: hasAccessToSensitiveData(principal.groups),
         fallbackPermissions: principal.permissions,
         permissions,
@@ -458,6 +463,8 @@ export interface DepsOptions {
   contentEvents?: EventSink
   /** Told when something was put in the event outbox, so it goes out now (story 171). */
   nudgeEvents?: () => void
+  /** When the browser session a request came in ends; undefined for a token. */
+  sessionEnds?: (request: Request) => Date | undefined
   /** The site's webhooks, shared with the delivery job and the event source. */
   webhooks?: WebhookService
   /** Required alongside `db` to serve documents, which invalidate the cache. */
@@ -614,7 +621,6 @@ export function createDeps(options: DepsOptions): ManagementApiDeps {
       media: mediaFiles.store,
       email,
       nodeState: options.schema?.nodeState,
-      fetch: options.fetch,
       hiddenByRoutes: options.hiddenByRoutes,
       siteSettingsFindings: options.siteSettingsFindings,
       bundleProblems: () => options.extensions.bundles().problems,
@@ -672,8 +678,10 @@ export function createDeps(options: DepsOptions): ManagementApiDeps {
     deps.userManagement = {
       ...userPorts.users,
       configuration: () => ({ ...configuration(), allowTwoFactor: twoFactor.available }),
-      currentConfiguration: () => ({
-        ...currentConfiguration(),
+      currentConfiguration: (request) => ({
+        ...currentConfiguration(request),
+        keepUserLoggedIn: options.config.keepUserLoggedIn,
+        timeoutUtc: options.sessionEnds?.(request)?.toISOString() ?? null,
         allowTwoFactor: twoFactor.available,
       }),
       twoFactor: userTwoFactorPort(twoFactor),

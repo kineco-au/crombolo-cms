@@ -360,6 +360,8 @@ export function toContentTypeItem(aggregate: ContentTypeAggregate) {
 }
 
 /** The four folder operations, identical for content types and data types. */
+const SHOP_TYPES = new Set<string>([COMMERCE_CART_TYPE_KEY, PRODUCT_CATALOGUE_TYPE_KEY])
+
 export function registerFolderHandlers(
   router: ManagementApiRouter,
   area: 'DocumentType' | 'MediaType' | 'MemberType' | 'DataType' | 'DocumentBlueprint' | 'Element',
@@ -424,6 +426,24 @@ export function registerFolderHandlers(
       )
     return new Response(null, { status: 200 })
   })
+  // The Library moves its folders through its own operations, which check who may.
+  if (area !== 'Element' && inContract(`Put${area}FolderByIdMove`))
+    router.handle(`Put${area}FolderByIdMove`, async (ctx) => {
+      const body = (await ctx.request.json()) as Record<string, unknown>
+      const result = await folders.moveFolder(ctx.params.id as string, refOf(body.target))
+      if (result === 'not-found') return problemResponse(notFound('The folder could not be found'))
+      if (result === 'target-not-found')
+        return problemResponse(notFound('The target folder could not be found'))
+      if (result === 'below-itself')
+        return problemResponse(
+          problemDetails({
+            title: 'A folder cannot be moved below itself',
+            status: 400,
+            operationStatus: 'InvalidParent',
+          }),
+        )
+      return new Response(null, { status: 200 })
+    })
 }
 
 /** A delete an open workspace's changes stand in the way of (story 376), named for no one. */
@@ -645,9 +665,8 @@ export function registerContentTypeHandlers(
         port.byKey(PRODUCT_CATALOGUE_TYPE_KEY),
       ])
     ).filter((type): type is ContentTypeAggregate => Boolean(type))
-    const shopKeys = new Set<string>([COMMERCE_CART_TYPE_KEY, PRODUCT_CATALOGUE_TYPE_KEY])
     const all = (await load({ skip: 0, take: 10_000 })).items.filter(
-      (item) => !isFileTreeType(item.key) && !shopKeys.has(item.key.toLowerCase()),
+      (item) => !isFileTreeType(item.key) && !SHOP_TYPES.has(item.key.toLowerCase()),
     )
     const items = [...all, ...(underFiles ? [] : shop), ...fileTypes]
     return { total: items.length, items: items.slice(page.skip, page.skip + page.take) }
@@ -661,6 +680,15 @@ export function registerContentTypeHandlers(
   // has no effect — as it does there.
   handle(`Get${T}AllowedInLibrary`, (ctx) =>
     pagedAggregates(ctx, (page) => port.allowedInLibrary(page)),
+  )
+  // Any page may be made from a blueprint, so every page type but the site's files and shop.
+  handle(`Get${T}AllowedForBlueprint`, (ctx) =>
+    pagedAggregates(ctx, async (page) => {
+      const items = (
+        await port.search('', { isElement: false, skip: 0, take: 10_000 })
+      ).items.filter(({ key }) => !isFileTreeType(key) && !SHOP_TYPES.has(key.toLowerCase()))
+      return { total: items.length, items: items.slice(page.skip, page.skip + page.take) }
+    }),
   )
   handle(`Get${T}ByIdAllowedChildren`, (ctx) =>
     pagedAggregates(ctx, (page) =>

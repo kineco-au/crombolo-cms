@@ -246,7 +246,13 @@ export interface GroupGrant {
   granular: ReadonlyMap<string, readonly string[]>
   /** Property types the group sets explicitly, by property type key: their value verbs. */
   properties?: ReadonlyMap<string, readonly string[]>
+  /** Whether the group changes what every language of a page shares; unset counts as yes. */
+  sharedFields?: boolean
 }
+
+/** Whether a user may change what every language shares: any of their groups may. Pure. */
+export const maySharedFields = (groups: readonly GroupGrant[]): boolean =>
+  groups.some((group) => group.sharedFields !== false)
 
 /**
  * Umbraco's `HasAccessToSensitiveData`: membership of the Sensitive data group.

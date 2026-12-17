@@ -219,10 +219,21 @@ export const groupPlaceFields = [
   startAtField('content'),
   startAtField('media'),
   startAtField('library'),
+  startAtField('blueprints'),
+  {
+    name: 'sharedFields',
+    type: 'boolean',
+    description: 'whether it changes what every language of a page shares',
+  },
   { name: 'owners', type: 'array', items: { type: 'string' }, description: 'by alias' },
 ] as const
 
-const TREE_WORDS = { content: 'content', media: 'media', library: 'the Library' } as const
+const TREE_WORDS = {
+  content: 'content',
+  media: 'media',
+  library: 'the Library',
+  blueprints: 'blueprints',
+} as const
 
 /** Where a group starts in a tree, in words: "/Home", "all of it", "none of it". */
 export function describeStart(start: StartAt): string {
@@ -236,11 +247,18 @@ export function placeLines(change: GroupPlaceChange): string[] {
   const place = (ref: string) =>
     ref.toLowerCase() === 'root' ? 'all of it' : ref.toLowerCase() === 'none' ? 'none of it' : ref
   return [
-    ...(['content', 'media', 'library'] as const).flatMap((tree) =>
+    ...(['content', 'media', 'library', 'blueprints'] as const).flatMap((tree) =>
       change[tree] === undefined
         ? []
         : [`  starts in ${TREE_WORDS[tree]} at ${place(change[tree] as string)}`],
     ),
+    ...(change.sharedFields === undefined
+      ? []
+      : [
+          change.sharedFields
+            ? '  changes the fields every language shares'
+            : '  leaves the fields every language shares as they are',
+        ]),
     ...(change.addOwners ?? []).map((g) => `  owned by ${g}`),
     ...(change.removeOwners ?? []).map((g) => `  no longer owned by ${g}`),
   ]
@@ -251,6 +269,8 @@ export function placeChangeOf(flags: {
   'start-at'?: string
   'media-start-at'?: string
   'library-start-at'?: string
+  'blueprints-start-at'?: string
+  'shared-fields'?: boolean
   owner?: string[]
   'remove-owner'?: string[]
 }): GroupPlaceChange {
@@ -258,6 +278,10 @@ export function placeChangeOf(flags: {
     ...(flags['start-at'] !== undefined ? { content: flags['start-at'] } : {}),
     ...(flags['media-start-at'] !== undefined ? { media: flags['media-start-at'] } : {}),
     ...(flags['library-start-at'] !== undefined ? { library: flags['library-start-at'] } : {}),
+    ...(flags['blueprints-start-at'] !== undefined
+      ? { blueprints: flags['blueprints-start-at'] }
+      : {}),
+    ...(flags['shared-fields'] !== undefined ? { sharedFields: flags['shared-fields'] } : {}),
     ...(flags.owner?.length ? { addOwners: flags.owner } : {}),
     ...(flags['remove-owner']?.length ? { removeOwners: flags['remove-owner'] } : {}),
   }
@@ -276,6 +300,14 @@ export const placeFlags = {
   'library-start-at': Flags.string({
     summary: 'where in the Library it starts: a folder, root for all of it, or none',
     helpValue: '<folder|root|none>',
+  }),
+  'blueprints-start-at': Flags.string({
+    summary: 'which blueprints it works on: a folder, root for all of them, or none',
+    helpValue: '<folder|root|none>',
+  }),
+  'shared-fields': Flags.boolean({
+    summary: 'it may change the fields every language of a page shares',
+    allowNo: true,
   }),
   owner: Flags.string({
     summary: 'a group whose people choose who is in this one',
@@ -298,12 +330,19 @@ export const groupEditSpec = {
       name: 'placed',
       type: 'object',
       nullable: true,
-      description: 'where it starts and who owns it, when those were changed',
+      description: 'where it starts, its shared fields and who owns it, when those were changed',
       fields: groupPlaceFields,
     },
   ],
   errors: ['not_found', 'usage', 'refused', 'conflict', 'unavailable'],
 } as const
+
+/** A blueprint start as a group's file names it: `all`, `none`, or a folder's path. */
+export const blueprintsInFile = (ref: string): string => {
+  const plain = ref.trim()
+  if (plain.toLowerCase() === 'root') return 'all'
+  return plain.toLowerCase() === 'none' ? 'none' : plain.replace(/^\/+|\/+$/g, '')
+}
 
 /** Refuses start node and owner flags with --no-apply: they are kept with a group that is not there yet. */
 export function refuseUnapplied(change: GroupPlaceChange, flags: { 'no-apply'?: boolean }): void {

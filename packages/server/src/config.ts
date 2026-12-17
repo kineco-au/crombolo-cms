@@ -361,7 +361,6 @@ export interface CromboloConfig {
    */
   siteAccess: SiteAccess
   allowPasswordReset: boolean
-  versionCheckPeriod: number
   umbracoCssPath: string
   /**
    * Reporting true lets the client open a plain WebSocket and skip SignalR's
@@ -1068,7 +1067,6 @@ export const DEFAULTS = {
   allowLocalLogin: true,
   siteAccess: 'public' as SiteAccess,
   allowPasswordReset: false,
-  versionCheckPeriod: 7,
   umbracoCssPath: '/css',
   signalRSkipNegotiation: true,
   sqliteFile: 'crombolo.sqlite',
@@ -1244,7 +1242,6 @@ export function loadConfig(
     allowLocalLogin: DEFAULTS.allowLocalLogin,
     siteAccess: siteAccessFrom(setting('CROMBOLO_SITE_ACCESS')),
     allowPasswordReset: DEFAULTS.allowPasswordReset,
-    versionCheckPeriod: DEFAULTS.versionCheckPeriod,
     umbracoCssPath: DEFAULTS.umbracoCssPath,
     signalRSkipNegotiation: DEFAULTS.signalRSkipNegotiation,
     development: setting('NODE_ENV') !== 'production',

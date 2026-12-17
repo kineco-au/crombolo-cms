@@ -10,9 +10,7 @@ export const EDITOR_SCHEMAS: Readonly<Record<string, EditorSchemaEntry>> = {
       "blocks": "Umb.PropertyEditorUi.BlockGridTypeConfiguration",
       "validationLimit": "Umb.PropertyEditorUi.NumberRange"
     },
-    "defaultData": {
-      "gridColumns": 12
-    }
+    "defaultData": {}
   },
   "Umbraco.BlockList": {
     "name": "Block List",
@@ -45,7 +43,7 @@ export const EDITOR_SCHEMAS: Readonly<Record<string, EditorSchemaEntry>> = {
     "defaultData": {}
   },
   "Umbraco.ContentPicker": {
-    "name": "Content Picker",
+    "name": "Single Document Picker",
     "defaultUi": "Umb.PropertyEditorUi.DocumentPicker",
     "settings": {
       "ignoreUserStartNodes": "Umb.PropertyEditorUi.Toggle"
@@ -80,18 +78,32 @@ export const EDITOR_SCHEMAS: Readonly<Record<string, EditorSchemaEntry>> = {
     "name": "Decimal",
     "defaultUi": "Umb.PropertyEditorUi.Decimal",
     "settings": {
-      "max": "Umb.PropertyEditorUi.Decimal",
-      "min": "Umb.PropertyEditorUi.Decimal",
-      "step": "Umb.PropertyEditorUi.Decimal"
+      "step": "Umb.PropertyEditorUi.Decimal",
+      "validationRange": "Umb.PropertyEditorUi.NumberRange"
+    },
+    "defaultData": {}
+  },
+  "Umbraco.DocumentPicker.Multiple": {
+    "name": "Document Picker",
+    "defaultUi": "Umb.PropertyEditorUi.DocumentPicker.Multiple",
+    "settings": {
+      "ignoreUserStartNodes": "Umb.PropertyEditorUi.Toggle"
     },
     "defaultData": {}
   },
   "Umbraco.DropDown.Flexible": {
-    "name": "Dropdown",
+    "name": "Select List",
     "defaultUi": "Umb.PropertyEditorUi.Dropdown",
     "settings": {
-      "items": "Umb.PropertyEditorUi.MultipleTextString",
-      "multiple": "Umb.PropertyEditorUi.Toggle"
+      "items": "Umb.PropertyEditorUi.MultipleTextString"
+    },
+    "defaultData": {}
+  },
+  "Umbraco.DropDown.Single": {
+    "name": "Single Select Dropdown",
+    "defaultUi": "Umb.PropertyEditorUi.Dropdown.Single",
+    "settings": {
+      "items": "Umb.PropertyEditorUi.MultipleTextString"
     },
     "defaultData": {}
   },
@@ -129,18 +141,51 @@ export const EDITOR_SCHEMAS: Readonly<Record<string, EditorSchemaEntry>> = {
     "name": "Integer",
     "defaultUi": "Umb.PropertyEditorUi.Integer",
     "settings": {
-      "max": "Umb.PropertyEditorUi.Integer",
-      "min": "Umb.PropertyEditorUi.Integer",
-      "step": "Umb.PropertyEditorUi.Integer"
+      "step": "Umb.PropertyEditorUi.Integer",
+      "validationRange": "Umb.PropertyEditorUi.NumberRange"
     },
     "defaultData": {}
   },
   "Umbraco.Label": {
     "name": "Label",
     "defaultUi": "Umb.PropertyEditorUi.Label",
-    "settings": {
-      "umbracoDataValueType": "Umb.PropertyEditorUi.ValueType"
-    },
+    "settings": {},
+    "defaultData": {}
+  },
+  "Umbraco.Label.BigInt": {
+    "name": "Label (big integer)",
+    "defaultUi": "Umb.PropertyEditorUi.Label.BigInt",
+    "settings": {},
+    "defaultData": {}
+  },
+  "Umbraco.Label.DateTime": {
+    "name": "Label (date and time)",
+    "defaultUi": "Umb.PropertyEditorUi.Label.DateTime",
+    "settings": {},
+    "defaultData": {}
+  },
+  "Umbraco.Label.Decimal": {
+    "name": "Label (decimal)",
+    "defaultUi": "Umb.PropertyEditorUi.Label.Decimal",
+    "settings": {},
+    "defaultData": {}
+  },
+  "Umbraco.Label.Integer": {
+    "name": "Label (integer)",
+    "defaultUi": "Umb.PropertyEditorUi.Label.Integer",
+    "settings": {},
+    "defaultData": {}
+  },
+  "Umbraco.Label.Text": {
+    "name": "Label (long string)",
+    "defaultUi": "Umb.PropertyEditorUi.Label.Text",
+    "settings": {},
+    "defaultData": {}
+  },
+  "Umbraco.Label.Time": {
+    "name": "Label (time)",
+    "defaultUi": "Umb.PropertyEditorUi.Label.Time",
+    "settings": {},
     "defaultData": {}
   },
   "Umbraco.ListView": {
@@ -157,6 +202,18 @@ export const EDITOR_SCHEMAS: Readonly<Record<string, EditorSchemaEntry>> = {
     "settings": {},
     "defaultData": {}
   },
+  "Umbraco.MediaPicker.Single": {
+    "name": "Single Media Picker",
+    "defaultUi": "Umb.PropertyEditorUi.MediaPicker.Single",
+    "settings": {
+      "crops": "Umb.PropertyEditorUi.ImageCropsConfiguration",
+      "enableLocalFocalPoint": "Umb.PropertyEditorUi.Toggle",
+      "filter": "Umb.PropertyEditorUi.MediaTypePicker",
+      "ignoreUserStartNodes": "Umb.PropertyEditorUi.Toggle",
+      "startNodeId": "Umb.PropertyEditorUi.MediaEntityPicker"
+    },
+    "defaultData": {}
+  },
   "Umbraco.MediaPicker3": {
     "name": "Media Picker",
     "defaultUi": "Umb.PropertyEditorUi.MediaPicker",
@@ -165,7 +222,6 @@ export const EDITOR_SCHEMAS: Readonly<Record<string, EditorSchemaEntry>> = {
       "enableLocalFocalPoint": "Umb.PropertyEditorUi.Toggle",
       "filter": "Umb.PropertyEditorUi.MediaTypePicker",
       "ignoreUserStartNodes": "Umb.PropertyEditorUi.Toggle",
-      "multiple": "Umb.PropertyEditorUi.Toggle",
       "startNodeId": "Umb.PropertyEditorUi.MediaEntityPicker",
       "validationLimit": "Umb.PropertyEditorUi.NumberRange"
     },
@@ -178,9 +234,20 @@ export const EDITOR_SCHEMAS: Readonly<Record<string, EditorSchemaEntry>> = {
     "defaultData": {}
   },
   "Umbraco.MemberPicker": {
-    "name": "Member Picker",
+    "name": "Single Member Picker",
     "defaultUi": "Umb.PropertyEditorUi.MemberPicker",
-    "settings": {},
+    "settings": {
+      "filter": "Umb.PropertyEditorUi.MemberTypePicker"
+    },
+    "defaultData": {}
+  },
+  "Umbraco.MemberPicker.Multiple": {
+    "name": "Member Picker",
+    "defaultUi": "Umb.PropertyEditorUi.MemberPicker.Multiple",
+    "settings": {
+      "filter": "Umb.PropertyEditorUi.MemberTypePicker",
+      "validationLimit": "Umb.PropertyEditorUi.NumberRange"
+    },
     "defaultData": {}
   },
   "Umbraco.MultiNodeTreePicker": {
@@ -188,39 +255,27 @@ export const EDITOR_SCHEMAS: Readonly<Record<string, EditorSchemaEntry>> = {
     "defaultUi": "Umb.PropertyEditorUi.ContentPicker",
     "settings": {
       "ignoreUserStartNodes": "Umb.PropertyEditorUi.Toggle",
-      "maxNumber": "Umb.PropertyEditorUi.Integer",
-      "minNumber": "Umb.PropertyEditorUi.Integer",
-      "startNode": "Umb.PropertyEditorUi.ContentPicker.Source"
+      "startNode": "Umb.PropertyEditorUi.ContentPicker.Source",
+      "validationLimit": "Umb.PropertyEditorUi.NumberRange"
     },
-    "defaultData": {
-      "maxNumber": 0,
-      "minNumber": 0
-    }
+    "defaultData": {}
   },
   "Umbraco.MultipleTextstring": {
     "name": "Multiple Text String",
     "defaultUi": "Umb.PropertyEditorUi.MultipleTextString",
     "settings": {
-      "max": "Umb.PropertyEditorUi.Integer",
-      "min": "Umb.PropertyEditorUi.Integer"
+      "validationLimit": "Umb.PropertyEditorUi.NumberRange"
     },
-    "defaultData": {
-      "max": 0,
-      "min": 0
-    }
+    "defaultData": {}
   },
   "Umbraco.MultiUrlPicker": {
-    "name": "Multi URL Picker",
+    "name": "URL Picker",
     "defaultUi": "Umb.PropertyEditorUi.MultiUrlPicker",
     "settings": {
       "ignoreUserStartNodes": "Umb.PropertyEditorUi.Toggle",
-      "maxNumber": "Umb.PropertyEditorUi.Integer",
-      "minNumber": "Umb.PropertyEditorUi.Integer"
+      "validationLimit": "Umb.PropertyEditorUi.NumberRange"
     },
-    "defaultData": {
-      "maxNumber": 0,
-      "minNumber": 0
-    }
+    "defaultData": {}
   },
   "Umbraco.RadioButtonList": {
     "name": "Radio Button List",
@@ -253,14 +308,28 @@ export const EDITOR_SCHEMAS: Readonly<Record<string, EditorSchemaEntry>> = {
     "name": "Slider",
     "defaultUi": "Umb.PropertyEditorUi.Slider",
     "settings": {
-      "maxVal": "Umb.PropertyEditorUi.Decimal",
-      "minimumRange": "Umb.PropertyEditorUi.Decimal",
-      "minVal": "Umb.PropertyEditorUi.Decimal"
+      "validationRange": "Umb.PropertyEditorUi.NumberRange"
     },
     "defaultData": {
-      "maxVal": 100,
+      "validationRange": {
+        "min": 0,
+        "max": 100
+      }
+    }
+  },
+  "Umbraco.Slider.Range": {
+    "name": "Range Slider",
+    "defaultUi": "Umb.PropertyEditorUi.Slider.Range",
+    "settings": {
+      "minimumRange": "Umb.PropertyEditorUi.Decimal",
+      "validationRange": "Umb.PropertyEditorUi.NumberRange"
+    },
+    "defaultData": {
       "minimumRange": 0,
-      "minVal": 0
+      "validationRange": {
+        "min": 0,
+        "max": 100
+      }
     }
   },
   "Umbraco.Tags": {
@@ -314,8 +383,16 @@ export const EDITOR_SCHEMAS: Readonly<Record<string, EditorSchemaEntry>> = {
     },
     "defaultData": {}
   },
+  "Umbraco.UrlPicker.Single": {
+    "name": "Single URL Picker",
+    "defaultUi": "Umb.PropertyEditorUi.UrlPicker.Single",
+    "settings": {
+      "ignoreUserStartNodes": "Umb.PropertyEditorUi.Toggle"
+    },
+    "defaultData": {}
+  },
   "Umbraco.UserPicker": {
-    "name": "User Picker",
+    "name": "Single User Picker",
     "defaultUi": "Umb.PropertyEditorUi.UserPicker",
     "settings": {},
     "defaultData": {}
@@ -442,7 +519,7 @@ export const EDITOR_UIS: Readonly<Record<string, EditorUiEntry>> = {
     "defaultData": {}
   },
   "Umb.PropertyEditorUi.ContentPicker": {
-    "label": "Content Picker",
+    "label": "Multi Node Tree Picker",
     "schema": "Umbraco.MultiNodeTreePicker",
     "settings": {
       "filter": "Umb.PropertyEditorUi.ContentPicker.SourceType"
@@ -501,17 +578,35 @@ export const EDITOR_UIS: Readonly<Record<string, EditorUiEntry>> = {
     }
   },
   "Umb.PropertyEditorUi.DocumentPicker": {
-    "label": "Document Picker",
+    "label": "Single Document Picker",
     "schema": "Umbraco.ContentPicker",
     "settings": {
       "allowedContentTypes": "Umb.PropertyEditorUi.DocumentTypePicker",
+      "dynamicRoot": "Umb.PropertyEditorUi.DocumentDynamicRoot",
       "startNodeId": "Umb.PropertyEditorUi.DocumentPicker"
     },
     "defaultData": {}
   },
+  "Umb.PropertyEditorUi.DocumentPicker.Multiple": {
+    "label": "Document Picker",
+    "schema": "Umbraco.DocumentPicker.Multiple",
+    "settings": {
+      "allowedContentTypes": "Umb.PropertyEditorUi.DocumentTypePicker",
+      "dynamicRoot": "Umb.PropertyEditorUi.DocumentDynamicRoot",
+      "startNodeId": "Umb.PropertyEditorUi.DocumentPicker",
+      "validationLimit": "Umb.PropertyEditorUi.NumberRange"
+    },
+    "defaultData": {}
+  },
   "Umb.PropertyEditorUi.Dropdown": {
-    "label": "Dropdown",
+    "label": "Select List",
     "schema": "Umbraco.DropDown.Flexible",
+    "settings": {},
+    "defaultData": {}
+  },
+  "Umb.PropertyEditorUi.Dropdown.Single": {
+    "label": "Single Select Dropdown",
+    "schema": "Umbraco.DropDown.Single",
     "settings": {
       "placeholder": "Umb.PropertyEditorUi.TextBox"
     },
@@ -574,6 +669,54 @@ export const EDITOR_UIS: Readonly<Record<string, EditorUiEntry>> = {
     },
     "defaultData": {}
   },
+  "Umb.PropertyEditorUi.Label.BigInt": {
+    "label": "Label (big integer)",
+    "schema": "Umbraco.Label.BigInt",
+    "settings": {
+      "labelTemplate": "Umb.PropertyEditorUi.TextBox"
+    },
+    "defaultData": {}
+  },
+  "Umb.PropertyEditorUi.Label.DateTime": {
+    "label": "Label (date and time)",
+    "schema": "Umbraco.Label.DateTime",
+    "settings": {
+      "labelTemplate": "Umb.PropertyEditorUi.TextBox"
+    },
+    "defaultData": {}
+  },
+  "Umb.PropertyEditorUi.Label.Decimal": {
+    "label": "Label (decimal)",
+    "schema": "Umbraco.Label.Decimal",
+    "settings": {
+      "labelTemplate": "Umb.PropertyEditorUi.TextBox"
+    },
+    "defaultData": {}
+  },
+  "Umb.PropertyEditorUi.Label.Integer": {
+    "label": "Label (integer)",
+    "schema": "Umbraco.Label.Integer",
+    "settings": {
+      "labelTemplate": "Umb.PropertyEditorUi.TextBox"
+    },
+    "defaultData": {}
+  },
+  "Umb.PropertyEditorUi.Label.Text": {
+    "label": "Label (long string)",
+    "schema": "Umbraco.Label.Text",
+    "settings": {
+      "labelTemplate": "Umb.PropertyEditorUi.TextBox"
+    },
+    "defaultData": {}
+  },
+  "Umb.PropertyEditorUi.Label.Time": {
+    "label": "Label (time)",
+    "schema": "Umbraco.Label.Time",
+    "settings": {
+      "labelTemplate": "Umb.PropertyEditorUi.TextBox"
+    },
+    "defaultData": {}
+  },
   "Umb.PropertyEditorUi.MarkdownEditor": {
     "label": "Markdown Editor",
     "schema": "Umbraco.MarkdownEditor",
@@ -590,6 +733,12 @@ export const EDITOR_UIS: Readonly<Record<string, EditorUiEntry>> = {
     "settings": {},
     "defaultData": {}
   },
+  "Umb.PropertyEditorUi.MediaPicker.Single": {
+    "label": "Single Media Picker",
+    "schema": "Umbraco.MediaPicker.Single",
+    "settings": {},
+    "defaultData": {}
+  },
   "Umb.PropertyEditorUi.MemberGroupPicker": {
     "label": "Member Group Picker",
     "schema": "Umbraco.MemberGroupPicker",
@@ -597,19 +746,25 @@ export const EDITOR_UIS: Readonly<Record<string, EditorUiEntry>> = {
     "defaultData": {}
   },
   "Umb.PropertyEditorUi.MemberPicker": {
-    "label": "Member Picker",
+    "label": "Single Member Picker",
     "schema": "Umbraco.MemberPicker",
     "settings": {},
     "defaultData": {}
   },
+  "Umb.PropertyEditorUi.MemberPicker.Multiple": {
+    "label": "Member Picker",
+    "schema": "Umbraco.MemberPicker.Multiple",
+    "settings": {},
+    "defaultData": {}
+  },
   "Umb.PropertyEditorUi.MultipleTextString": {
-    "label": "Multiple Text String",
+    "label": "Text Box List",
     "schema": "Umbraco.MultipleTextstring",
     "settings": {},
     "defaultData": {}
   },
   "Umb.PropertyEditorUi.MultiUrlPicker": {
-    "label": "Multi URL Picker",
+    "label": "URL Picker",
     "schema": "Umbraco.MultiUrlPicker",
     "settings": {
       "allowCultureSpecificDocumentLinks": "Umb.PropertyEditorUi.Toggle",
@@ -628,7 +783,18 @@ export const EDITOR_UIS: Readonly<Record<string, EditorUiEntry>> = {
     "label": "Slider",
     "schema": "Umbraco.Slider",
     "settings": {
-      "enableRange": "Umb.PropertyEditorUi.Toggle",
+      "initVal1": "Umb.PropertyEditorUi.Decimal",
+      "step": "Umb.PropertyEditorUi.Decimal"
+    },
+    "defaultData": {
+      "initVal1": 0,
+      "step": 1
+    }
+  },
+  "Umb.PropertyEditorUi.Slider.Range": {
+    "label": "Range Slider",
+    "schema": "Umbraco.Slider.Range",
+    "settings": {
       "initVal1": "Umb.PropertyEditorUi.Decimal",
       "initVal2": "Umb.PropertyEditorUi.Decimal",
       "step": "Umb.PropertyEditorUi.Decimal"
@@ -747,8 +913,18 @@ export const EDITOR_UIS: Readonly<Record<string, EditorUiEntry>> = {
     "settings": {},
     "defaultData": {}
   },
+  "Umb.PropertyEditorUi.UrlPicker.Single": {
+    "label": "Single URL Picker",
+    "schema": "Umbraco.UrlPicker.Single",
+    "settings": {
+      "allowCultureSpecificDocumentLinks": "Umb.PropertyEditorUi.Toggle",
+      "hideAnchor": "Umb.PropertyEditorUi.Toggle",
+      "overlaySize": "Umb.PropertyEditorUi.OverlaySize"
+    },
+    "defaultData": {}
+  },
   "Umb.PropertyEditorUi.UserPicker": {
-    "label": "User Picker",
+    "label": "Single User Picker",
     "schema": "Umbraco.UserPicker",
     "settings": {},
     "defaultData": {}

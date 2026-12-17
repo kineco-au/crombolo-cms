@@ -66,13 +66,3 @@ holds none (a store's `description`, `describeDatabase`, which drops the
 Postgres user and password), rather than by filtering a dump of the
 configuration. The admin password, API keys and the Git settings are
 never read.
-
-## Upgrade check
-
-`GET /server/upgrade-check` asks the npm registry (`CROMBOLO_NPM_REGISTRY`) for
-`@crombolo/crombolo`'s `latest` and names what moved — `Major`, `Minor`, `Patch`,
-or `None` — with a link to that release. The answer is kept for
-`versionCheckPeriod` days; `0` turns the check off. An unreachable registry
-answers `None` with the reason and is not remembered, so an air-gapped site is
-not told "up to date" for a week. The vendored backoffice no longer calls this
-endpoint; it is answered for other clients of the contract.

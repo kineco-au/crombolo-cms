@@ -48,7 +48,7 @@ describe(`the provider, against ${real ? 'Typesense' : 'the stand-in'}`, () => {
   test('passes the conformance checks', async () => {
     const { checks, failed } = await conformance(connect().connection, own('conformance'))
     expect(failed).toEqual([])
-    expect(checks).toBe(12)
+    expect(checks).toBe(13)
   })
 
   test('typos, forms, accents, languages, synonyms and the indexes it keeps', async () => {

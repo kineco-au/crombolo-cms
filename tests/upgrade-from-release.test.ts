@@ -14,7 +14,7 @@ import {
   readLedger,
   readState,
   STATE_CONTENT_APPLIED,
-  STATE_SEARCH_SYNONYMS,
+  STATE_GROUP_SHARED_FIELDS,
   seedIdentity,
 } from '@crombolo/data'
 import { summariseUpgrades, VERSION } from '@crombolo/server'
@@ -201,10 +201,11 @@ describe('upgrading from the previous release', () => {
       'ConvertDataTypeSettings',
       'AddSearchQueueOutside',
       'AddSearchSynonyms',
+      'AddGroupSharedFieldsAndBlueprints',
     ])
-    expect(await readState(db)).toBe(STATE_SEARCH_SYNONYMS)
+    expect(await readState(db)).toBe(STATE_GROUP_SHARED_FIELDS)
     const summary = summariseUpgrades(await readLedger(db), VERSION)
-    expect(summary.lastUpgrade).toMatchObject({ release: '0.103.0', steps: 84 })
+    expect(summary.lastUpgrade).toMatchObject({ release: '0.103.0', steps: 85 })
   })
 
   test('the Changes dashboard reports the version, the install and the last upgrade', async () => {

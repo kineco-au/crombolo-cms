@@ -79,12 +79,7 @@ test("an extension's root: edited in a workspace and merged, its route written o
   page,
   diagnostics,
 }) => {
-  diagnostics.allowed.push(
-    'Tree context is not set',
-    'repository is missing',
-    // The first-load refresh the fixtures allow, at this site's own address.
-    `status of 400 (Bad Request) (${EXTENSION_SITE_URL}/crombolo/management/api/v1/security/back-office/token)`,
-  )
+  diagnostics.allowed.push('Tree context is not set', 'repository is missing')
   // Playwright waits for the suite's first site only; serve.ts boots this one and its web node after.
   test.setTimeout(180_000)
   for (const url of [`${EXTENSION_SITE_URL}/crombolo`, `${EXTENSION_WEB_URL}/`])

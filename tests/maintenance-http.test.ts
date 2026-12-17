@@ -151,7 +151,6 @@ describe(`the write gate and a pause's end (${dialectUnderTest})`, () => {
 })
 
 describe(`pausing editing over HTTP (${dialectUnderTest})`, () => {
-  const tokenOf = (h: Harness) => /umbAccessToken[^=]*=([^;]+)/.exec(h.cookie())?.[1] as string
   const post = (h: Harness, body: unknown, bearer?: string) =>
     bearer
       ? h.server.fetch(
@@ -189,7 +188,7 @@ describe(`pausing editing over HTTP (${dialectUnderTest})`, () => {
     expect(health.paused.until).toBe(body.paused.until)
 
     expect((await post(writer, { action: 'pause' })).status).toBe(403)
-    expect((await post(writer, { action: 'resume' }, tokenOf(writer))).status).toBe(403)
+    expect((await post(writer, { action: 'resume' }, await writer.bearer())).status).toBe(403)
     expect(
       (await h.server.fetch(new Request(`${ORIGIN}${ROUTE}`, { method: 'POST' }))).status,
     ).toBe(401)
@@ -221,7 +220,7 @@ describe(`pausing editing over HTTP (${dialectUnderTest})`, () => {
       })
       .execute()
     const writer = await signInAsGroup(h, 'writer')
-    const token = tokenOf(writer)
+    const token = await writer.bearer()
     expect((await post(writer, { action: 'pause' }, token)).status).toBe(200)
     expect(
       (

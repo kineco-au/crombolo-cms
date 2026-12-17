@@ -310,15 +310,8 @@ describe('culture variants', () => {
   })
 
   test('segments: with no segment provider there are none to offer', async () => {
-    const { h, create } = await site()
-    const home = await create({ 'en-US': 'Home' }, { 'en-US': 'Welcome' })
+    const { h } = await site()
     expect(await h.json<unknown>(`${V1}/segment?skip=0&take=10`)).toEqual<unknown>({
-      total: 0,
-      items: [],
-    })
-    expect(
-      await h.json<unknown>(`${V1}/document/${home}/available-segment-options?skip=0&take=10`),
-    ).toEqual<unknown>({
       total: 0,
       items: [],
     })

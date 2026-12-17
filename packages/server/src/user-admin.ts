@@ -5,6 +5,8 @@
  * its rules — who may act on an administrator, which groups a person may hand
  * out, that the site keeps an administrator — are the back office's.
  */
+
+import { createHash } from 'node:crypto'
 import type {
   Principal,
   UserGroupInput,
@@ -13,7 +15,7 @@ import type {
   UserPort,
   UserStatus,
 } from '@crombolo/api-management/domain'
-import { AuthStore } from '@crombolo/auth'
+import { AuthStore, DEFAULT_AUTH_SETTINGS } from '@crombolo/auth'
 import { normaliseUuid, ObjectTypes } from '@crombolo/core'
 import {
   type Db,
@@ -119,6 +121,10 @@ const REFUSALS: Partial<Record<UserStatus | UserGroupStatus, [UserAdminKind, str
   DocumentStartNodeKeyNotFound: ['not_found', 'There is no such page to start at.'],
   MediaStartNodeKeyNotFound: ['not_found', 'There is no such media folder to start at.'],
   ElementStartNodeKeyNotFound: ['not_found', 'There is no such Library folder to start at.'],
+  DocumentBlueprintStartNodeKeyNotFound: [
+    'not_found',
+    'There is no such blueprint folder to start at.',
+  ],
   LanguageNotFound: ['not_found', 'One of its languages could not be found.'],
 }
 
@@ -201,6 +207,7 @@ export async function listUsers(
     ...(filter.search ? { filter: filter.search } : {}),
     groupKeys,
     states: [...states],
+    kinds: [],
     orderBy: 'Name',
     direction: 'Ascending',
     skip: filter.skip,
@@ -384,13 +391,21 @@ export interface SignIn {
 
 const OTHERS = 'Only an administrator can see or end someone else’s sign-ins.'
 
-/** Every open sign-in: one whose session is not ended and still has a refresh token to renew. */
+/** A sign-in's id for people: its session's own id is what its browser signs in with. */
+export const signInId = (sessionId: string): string =>
+  createHash('sha256').update(sessionId.toLowerCase()).digest('hex').slice(0, 32)
+
+/**
+ * Every open sign-in: a terminal's while it has a refresh token to renew, and a browser's,
+ * which has no tokens, until nothing has been asked of it for as long as a session lasts.
+ */
 async function openSignIns(
   db: Db,
   userId: number | undefined,
   current: string | undefined,
-): Promise<SignIn[]> {
+): Promise<Array<SignIn & { session: string }>> {
   const now = DbDate.toDb(new Date())
+  const idle = DbDate.toDb(new Date(Date.now() - DEFAULT_AUTH_SETTINGS.sessionSeconds * 1000))
   let query = db.q
     .selectFrom('user_login_session as s')
     .innerJoin('user_account as u', 'u.id', 's.user_id')
@@ -415,35 +430,42 @@ async function openSignIns(
         .as('last_token'),
     )
     .where('s.logged_out_utc', 'is', null)
-    .where((eb) =>
-      eb.exists(
-        eb
-          .selectFrom('auth_token as r')
-          .select('r.id')
-          .whereRef('r.session_id', '=', 's.session_id')
-          .where('r.token_type', '=', 'refresh')
-          .where('r.revoked_at', 'is', null)
-          .where('r.expires_at', '>', now),
-      ),
-    )
+    .where((eb) => {
+      const tokens = eb
+        .selectFrom('auth_token as r')
+        .select('r.id')
+        .whereRef('r.session_id', '=', 's.session_id')
+      return eb.or([
+        eb.exists(
+          tokens
+            .where('r.token_type', '=', 'refresh')
+            .where('r.revoked_at', 'is', null)
+            .where('r.expires_at', '>', now),
+        ),
+        eb.and([eb('s.last_validated_utc', '>', idle), eb.not(eb.exists(tokens))]),
+      ])
+    })
   if (userId !== undefined) query = query.where('s.user_id', '=', userId)
   const rows = await query.orderBy('s.logged_in_utc', 'desc').execute()
   return rows.map((row) => {
     const signedIn = DbDate.fromDb(row.logged_in_utc) ?? new Date(0)
     const used = DbDate.fromDb(row.last_token) ?? DbDate.fromDb(row.last_validated_utc)
-    const id = String(row.session_id)
+    const session = String(row.session_id)
     return {
-      id,
+      session,
+      id: signInId(session),
       user: { key: normaliseUuid(String(row.key)), name: String(row.user_name) },
       kind: row.device_id === null ? 'browser' : 'terminal',
       device: row.client_name === null ? null : String(row.client_name),
       signedIn: signedIn.toISOString(),
       lastUsed: iso(used),
       address: row.ip_address === null ? null : String(row.ip_address),
-      current: current !== undefined && normaliseUuid(id) === normaliseUuid(current),
+      current: current !== undefined && normaliseUuid(session) === normaliseUuid(current),
     }
   })
 }
+
+const shown = ({ session: _, ...signIn }: SignIn & { session: string }): SignIn => signIn
 
 const isSelf = (principal: Principal, key: string) =>
   normaliseUuid(principal.id) === normaliseUuid(key)
@@ -461,7 +483,7 @@ export async function signIns(
   if (!isSelf(principal, key) && !principal.isAdmin) throw new UserAdminError('refused', OTHERS)
   const user = await new UserRepository(db).byKey(key)
   if (!user) throw new UserAdminError('not_found', 'There is no such user.')
-  return openSignIns(db, user.id, options.current)
+  return (await openSignIns(db, user.id, options.current)).map(shown)
 }
 
 /** Ends one open sign-in, named by its id or the start of it: the caller's own, or anyone's for an administrator. */
@@ -491,9 +513,9 @@ export async function endSignIn(
       'usage',
       `"${id}" is the start of more than one sign-in: give more of it.`,
     )
-  const signIn = found[0] as SignIn
-  await new AuthStore(db).endSession(signIn.id)
-  return signIn
+  const signIn = found[0] as (typeof found)[number]
+  await new AuthStore(db).endSession(signIn.session)
+  return shown(signIn)
 }
 
 /** Where a group starts in one tree: all of it, none of it, or a place in it. */
@@ -510,6 +532,9 @@ export interface GroupPlace {
   content: StartAt
   media: StartAt
   library: StartAt
+  blueprints: StartAt
+  /** Whether it changes what every language of a page shares. */
+  sharedFields: boolean
   /** The groups that own it, by alias. */
   owners: string[]
 }
@@ -519,11 +544,13 @@ export interface GroupPlaceChange {
   content?: string
   media?: string
   library?: string
+  blueprints?: string
+  sharedFields?: boolean
   addOwners?: string[]
   removeOwners?: string[]
 }
 
-export type PlaceField = 'content' | 'media' | 'library' | 'owners'
+export type PlaceField = 'content' | 'media' | 'library' | 'blueprints' | 'sharedFields' | 'owners'
 
 export interface GroupPlaced {
   group: GroupPlace
@@ -537,6 +564,11 @@ const TREES = {
     tree: 'element',
     types: [ObjectTypes.ElementContainer, ObjectTypes.Element],
     what: 'Library folder',
+  },
+  blueprints: {
+    tree: 'blueprint',
+    types: [ObjectTypes.DocumentBlueprintContainer],
+    what: 'blueprint folder',
   },
 } as const
 
@@ -574,6 +606,8 @@ export async function groupPlaceOf(db: Db, group: UserGroupRecord): Promise<Grou
     content: await startAt(db, group.startNodes.document),
     media: await startAt(db, group.startNodes.media),
     library: await startAt(db, group.startNodes.element),
+    blueprints: await startAt(db, group.startNodes.blueprint),
+    sharedFields: group.sharedFields,
     owners: group.owners.map((k) => aliases.get(normaliseUuid(k)) ?? k),
   }
 }
@@ -622,6 +656,8 @@ export async function placeGroup(
     if (next.root !== was.root || (next.key ?? null) !== (was.key ?? null)) changed.push(tree)
     starts[TREES[tree].tree] = next
   }
+  const sharedFields = change.sharedFields ?? group.sharedFields
+  if (sharedFields !== group.sharedFields) changed.push('sharedFields')
   const adding = await Promise.all((change.addOwners ?? []).map((a) => groupKeyOf(ports.db, a)))
   const removing = new Set(
     await Promise.all((change.removeOwners ?? []).map((a) => groupKeyOf(ports.db, a))),
@@ -647,12 +683,15 @@ export async function placeGroup(
     sections: shown.sections,
     languages: shown.languages,
     hasAccessToAllLanguages: shown.hasAccessToAllLanguages,
+    hasAccessToInvariantForVariant: sharedFields,
     documentStartNode: starts.document.key,
     documentRootAccess: starts.document.root,
     mediaStartNode: starts.media.key,
     mediaRootAccess: starts.media.root,
     elementStartNode: starts.element.key,
     elementRootAccess: starts.element.root,
+    documentBlueprintStartNode: starts.blueprint.key,
+    documentBlueprintRootAccess: starts.blueprint.root,
     fallbackPermissions: shown.fallbackPermissions,
     permissions: shown.permissions,
     ...(changed.includes('owners') ? { owners } : {}),

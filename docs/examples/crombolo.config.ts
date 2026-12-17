@@ -179,7 +179,6 @@ export default defineConfig({
   siteAccess: 'public', // CROMBOLO_SITE_ACCESS: 'users' opens the site only to back-office users (446)
   allowPasswordReset: true,
   usernameIsEmail: true,
-  versionCheckPeriod: 7,
   umbracoCssPath: 'css',
   signalRSkipNegotiation: false,
 

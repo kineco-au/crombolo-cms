@@ -376,7 +376,7 @@ describe('the rest of the contract', () => {
     expect((await h.call('/css/theme/grid.css')).status).toBe(200)
   })
 
-  test('object types, help, template configuration and leaving preview', async () => {
+  test('object types, template configuration and leaving preview', async () => {
     const { h } = await scaffold()
     const types = await h.json<{ total: number; items: Array<{ id: string; name: string }> }>(
       `${V1}/object-types?skip=0&take=100`,
@@ -391,10 +391,6 @@ describe('the rest of the contract', () => {
     })
     expect(types.items.some((item) => item.name === 'Lock Object')).toBe(false)
     expect(types.total).toBe(types.items.length)
-    expect(await h.json<unknown>(`${V1}/help?section=content&skip=0&take=100`)).toEqual({
-      total: 0,
-      items: [],
-    })
     expect(await h.json<unknown>(`${V1}/template/configuration`)).toEqual({ disabled: false })
     const leave = await h.del(`${V1}/preview`)
     expect(leave.status).toBe(200)

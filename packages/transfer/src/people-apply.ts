@@ -636,10 +636,15 @@ export async function applyPeople(
       sections: group.sections,
       languages: planned.languages,
       hasAccessToAllLanguages: group.hasAccessToAllLanguages,
+      sharedFields: group.sharedFields ?? group.hasAccessToAllLanguages,
       startNodes: {
         document: await starts(group.documentStartNodeKey),
         media: await starts(group.mediaStartNodeKey),
         element: { root: false, key: null },
+        blueprint: {
+          root: group.allBlueprints ?? group.sections.includes('structure'),
+          key: null,
+        },
       },
       permissions: planned.permissions,
       granular,
@@ -874,6 +879,8 @@ export async function exportPeople(
       languages: g.languages,
       documentStartNodeKey: g.startNodes.document.key,
       mediaStartNodeKey: g.startNodes.media.key,
+      sharedFields: g.sharedFields,
+      allBlueprints: g.startNodes.blueprint.root,
       granular: bundleGranular(g.granular),
     }))
     const aliasOf = new Map(groups.map((g) => [g.key, g.alias]))

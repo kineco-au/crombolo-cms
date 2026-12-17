@@ -89,8 +89,6 @@ export default class CromboloOverviewDashboardElement extends UmbLitElement {
       take: String(this._take),
     })
     try {
-      // Plain `fetch` renews nothing, so a token left to lapse would be refused.
-      await (await this.getContext(UMB_AUTH_CONTEXT))?.getLatestToken().catch(() => undefined)
       const response = await fetch(`${base()}/crombolo/api/overview?${query}`, {
         credentials: 'include',
         headers: { accept: 'application/json' },
