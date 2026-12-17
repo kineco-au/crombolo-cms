@@ -220,7 +220,7 @@ export class UmbAuthContext extends UmbContextBase {
 
 		let target: URL;
 		if (identityProvider.toLowerCase() === 'umbraco') {
-			target = new URL(`${this.#serverUrl}/umbraco/login`);
+			target = new URL('login', document.baseURI);
 			// A popup must land on the auth-callback lander (it broadcasts `authorized`, and this window
 			// closes the popup); a full-page redirect returns to the deep link instead.
 			const returnUrl = redirect ? deepLink : new URL('auth-callback', document.baseURI).pathname;

@@ -551,7 +551,7 @@ describe('UmbAuthContext', () => {
 
 			expect(openedWindows).to.have.lengthOf(1);
 			const url = new URL(openedWindows[0].url);
-			expect(url.origin + url.pathname).to.equal('http://localhost/umbraco/login');
+			expect(url.href.split('?')[0]).to.equal(new URL('login', document.baseURI).href);
 			expect(url.searchParams.get('ReturnUrl')).to.equal(new URL('auth-callback', document.baseURI).pathname);
 			expect(openedWindows[0].target).to.equal('umbracoAuthPopup');
 		});
