@@ -67,10 +67,12 @@ export class UmbBackofficeHeaderSectionsElement extends UmbLitElement {
 	// Crombolo: a section's count of what waits in it (story 595).
 	#onCounts = () => this.requestUpdate();
 
-	#renderCount(alias: string) {
+	#renderCount(alias: string, label: string | undefined) {
 		const count = umbCromboloHooks.sectionCount?.(alias, this._side) ?? 0;
 		if (count < 1) return nothing;
-		return html`<uui-badge slot="extra" class="count" aria-label="${count} waiting">${count > 99 ? '99+' : count}</uui-badge>`;
+		return html`<span class="with-count"
+			>${label}<uui-badge class="count" aria-label="${count} waiting">${count > 99 ? '99+' : count}</uui-badge></span
+		>`;
 	}
 
 	override connectedCallback() {
@@ -200,7 +202,9 @@ export class UmbBackofficeHeaderSectionsElement extends UmbLitElement {
 			href=${this.#getSectionPath(manifest)}
 			label=${ifDefined(label)}
 			?active=${(this._markedSection ?? this._currentSectionAlias) === manifest.alias}
-			@click=${(event: PointerEvent) => this.#onSectionClick(event, manifest)}>${this.#renderCount(manifest.alias)}</uui-tab>`;
+			@click=${(event: PointerEvent) => this.#onSectionClick(event, manifest)}
+			>${this.#renderCount(manifest.alias, label)}</uui-tab
+		>`;
 	}
 
 	static override readonly styles = [
@@ -208,17 +212,20 @@ export class UmbBackofficeHeaderSectionsElement extends UmbLitElement {
 			:host {
 				display: contents;
 			}
+			.with-count {
+				display: inline-flex;
+				align-items: center;
+			}
 			.count {
 				position: static;
 				margin-left: var(--uui-size-space-2);
 				background-color: var(--crombolo-header-current, var(--uui-palette-spanish-pink));
-				color: var(--uui-color-header-background);
+				color: var(--uui-color-header-surface);
 			}
 			#tabs {
 				height: 60px;
 				flex-basis: 100%;
 				font-size: 16px; /* specific for the header */
-				background-color: var(--uui-color-header-background);
 				--uui-tab-text: var(--uui-color-header-contrast);
 				--uui-tab-text-hover: var(--uui-color-header-contrast-emphasis);
 				--uui-tab-text-active: var(--crombolo-header-current-text, var(--uui-color-header-contrast-emphasis));
