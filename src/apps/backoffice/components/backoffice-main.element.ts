@@ -122,6 +122,12 @@ export class UmbBackofficeMainElement extends UmbLitElement {
 			path: 'section/content/approvals',
 			component: async () => (await import('./moved-sections.js')).UmbMovedSectionElement,
 		});
+		// Crombolo: blueprints left Settings for the Library (story 277); before Settings takes them.
+		for (const type of ['document-blueprint', 'document-blueprint-root', 'document-blueprint-folder'])
+			newRoutes.unshift({
+				path: `section/settings/workspace/${type}`,
+				component: async () => (await import('./moved-sections.js')).UmbMovedSectionElement,
+			});
 
 		const home = this.#homeView();
 		if (home) {

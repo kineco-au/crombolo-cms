@@ -5,7 +5,7 @@
  * Translation are places under Content (stories 385, 419), at `section/content/...`;
  * Approvals, a place there once, is a section of its own (story 419), the Inbox since story
  * 595, on the live side too. Users are in
- * Settings (story 429).
+ * Settings (story 429). Blueprints left Settings for the Library (story 277).
  */
 
 import { umbCromboloHooks } from '@umbraco-cms/backoffice/extension-registry';
@@ -24,6 +24,8 @@ export const UMB_MOVED_UNDER_CONTENT: Record<string, string> = {
 
 const MOVED = /^(.*\/)?section\/packages(?:\/view\/([^/]+)(\/.*)?)?\/?$/;
 
+const BLUEPRINT = /^(.*\/)?section\/settings(\/workspace\/document-blueprint(?:-root|-folder)?(?:\/.*)?)$/;
+
 /** Where an address in a moved section now is, or undefined when it did not move. */
 export function umbMovedSectionPath(pathname: string, search = ''): string | undefined {
 	const under =
@@ -31,6 +33,8 @@ export function umbMovedSectionPath(pathname: string, search = ''): string | und
 			pathname,
 		);
 	if (under) return `${under[1] ?? ''}section/${UMB_MOVED_UNDER_CONTENT[under[2]]}${under[3] ?? ''}${search}`;
+	const blueprint = BLUEPRINT.exec(pathname);
+	if (blueprint) return `${blueprint[1] ?? ''}section/content/library${blueprint[2]}${search}`;
 	const match = MOVED.exec(pathname);
 	if (!match) return undefined;
 	const [, base = '', view, rest = ''] = match;

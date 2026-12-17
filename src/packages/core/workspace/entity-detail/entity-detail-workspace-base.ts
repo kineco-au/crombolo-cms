@@ -358,7 +358,7 @@ export abstract class UmbEntityDetailWorkspaceContextBase<
 	public async loadWithoutPersist(): Promise<DetailModelType> {
 		const unique = this.getUnique();
 		if (!unique) throw new Error('Unique is not set');
-		const { data, error } = await this._detailRepository!.requestByUnique(unique);
+		const { data, error } = await this.#request(unique);
 		if (error || !data) throw new Error('Error loading entity', { cause: error });
 		return await this._processIncomingData(data);
 	}

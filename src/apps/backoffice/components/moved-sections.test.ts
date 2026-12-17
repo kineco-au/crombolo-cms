@@ -44,6 +44,16 @@ describe('umbMovedSectionPath', () => {
 		expect(umbMovedSectionPath('/crombolo/section/user-management')).to.equal('/crombolo/section/settings/users');
 	});
 
+	it('sends blueprints from Settings to the Library (story 277)', () => {
+		expect(umbMovedSectionPath('/crombolo/section/settings/workspace/document-blueprint/edit/abc', '?a=1')).to.equal(
+			'/crombolo/section/content/library/workspace/document-blueprint/edit/abc?a=1',
+		);
+		expect(umbMovedSectionPath('/crombolo/section/settings/workspace/document-blueprint-root')).to.equal(
+			'/crombolo/section/content/library/workspace/document-blueprint-root',
+		);
+		expect(umbMovedSectionPath('/crombolo/section/settings/workspace/document-type/edit/abc')).to.equal(undefined);
+	});
+
 	it('leaves every other address alone', () => {
 		expect(umbMovedSectionPath('/umbraco/section/content')).to.equal(undefined);
 		expect(umbMovedSectionPath('/umbraco/section/content/library')).to.equal(undefined);
