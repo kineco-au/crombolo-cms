@@ -353,12 +353,15 @@ export default async function SearchPage({ request }: PageProps) {
 - **Filters:** `tags`, by the alias of a Tags property (`{ topics: ['Ferries'] }`): a page has
   one of the tags given for each. `from` and `to`, dates or their text: when the page was last
   published. A blank value narrows nothing, so a form's values can be passed as they come; a
-  date that cannot be read finds nothing. `counts` needs a search provider that gives them
-  ([`search.md`](search.md#site-search-for-visitors)).
+  date that cannot be read finds nothing. `counts` (`type`, a Tags property, or dates as
+  `published:2026-01-01..2026-06-30`) needs a search provider that gives them
+  ([`search.md`](search.md#typesense)).
 - **Each item** is the published page as `content`, with its `url`, `name`,
   `score`, and an `excerpt`: the text around the words searched for, in
   segments, with `match` set on each word that matched. Render the segments as
   above, rather than as HTML.
+- **`unavailable`** is `true` when search could not be answered, with no items: say so, rather than
+  that nothing was found. It happens only where search runs outside the database.
 - **`total`** counts every match the person searching may open, for paging.
 - **Members-only pages** are left out unless the signed-in member may open
   them.

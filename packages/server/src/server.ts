@@ -364,6 +364,7 @@ import { reconcileSiteFilesLocked } from './site-files.ts'
 import { PublicFiles } from './site-public.ts'
 import type { TablesSource } from './site-tables.ts'
 import { signerTrusted } from './site-trust.ts'
+import { createSynonyms, SYNONYMS } from './synonyms.ts'
 import { SiteTailwind, TAILWIND_PATH, tailwindClassesResponse, tailwindPlace } from './tailwind.ts'
 import {
   activeSpan,
@@ -917,6 +918,14 @@ export async function createServer(
     forwardedFor: request.headers.get('x-forwarded-for'),
   })
   const siteSearches = createSiteSearches({ db, config, counter: searchCounter, clientAddress })
+  const synonyms = createSynonyms({
+    db,
+    config,
+    gate: (lock, request) => pluginGate(lock, request),
+    settingsScope: (request, principal) => settingsScope(request, principal),
+    clientAddress,
+    changed: () => wake('search'),
+  })
   // The global cap behind the per-caller one is what holds when a forwarded
   // address is spoofed to dodge it.
   const setup = createSetupRoutes({
@@ -1444,6 +1453,8 @@ export async function createServer(
     // Story 588: what a visitor who is not signed in finds.
     siteSearch: (query, options) => siteSearchFor(db, cache, undefined)(query, options),
     siteSearches,
+    synonyms,
+    onSearchQueued: () => wake('search'),
     restart: serverOptions.restart,
     jobsWaitingSince: () => core.workerWatch.status().waitingSince,
     activity: { flush: () => core.activity.flush(), days: config.extensionActivityDays },
@@ -2387,6 +2398,7 @@ export async function createServer(
   const maintenancePath = `${paths.pluginPath}/api/maintenance`
   const siteSearchPath = `${paths.pluginPath}/api/site-search`
   const siteSearchesPath = `${paths.pluginPath}/api/${SITE_SEARCHES}`
+  const synonymsPath = `${paths.pluginPath}/api/${SYNONYMS}`
   const maintenanceApi = createMaintenanceApi({
     db,
     mayReadAll: (principal) => hasSection(principal, 'settings'),
@@ -4975,6 +4987,15 @@ export async function createServer(
       principal,
     )
   }
+  const apiSynonyms: PluginApiHandler = async ({ request, pathname }) => {
+    const principal = await authenticate(request)
+    if (!principal) return new Response('Unauthorized', { status: 401 })
+    return synonyms.handle(
+      request,
+      pathname.slice(synonymsPath.length).replace(/^\/+/, ''),
+      principal,
+    )
+  }
   const apiMaintenance: PluginApiHandler = async ({ request, pathname }) => {
     // Story 409: whether editing is paused, and pausing or resuming it.
     if (pathname === maintenancePath) {
@@ -6140,6 +6161,7 @@ export async function createServer(
     any('site-search', 'allowed', apiSiteSearch),
     any(SITE_SEARCHES, 'allowed', apiSiteSearches),
     any(`${SITE_SEARCHES}/*rest`, 'allowed', apiSiteSearches),
+    any(`${SYNONYMS}/*rest`, 'content', apiSynonyms),
     // classified inside user-logins
     any('users/*rest', 'allowed', apiUserLogins),
     // classified inside service-accounts

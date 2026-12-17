@@ -15,6 +15,7 @@ export async function answerSiteSearch(
   search: SiteSearchPort,
   params: URLSearchParams,
   refuse: (title: string) => Response,
+  unavailable: () => Response,
 ): Promise<Response> {
   const term = params.get('term')?.trim() ?? ''
   if (!term) return refuse('Say what to search for')
@@ -50,6 +51,7 @@ export async function answerSiteSearch(
       skip,
       take,
     })
+    if (found.unavailable) return unavailable()
     return Response.json({
       total: found.total,
       items: found.items.map(({ content, name, url, excerpt }) => ({

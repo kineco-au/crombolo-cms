@@ -166,6 +166,27 @@ services:
       CROMBOLO_DB: postgres
       CROMBOLO_POSTGRES_URL: postgres://crombolo:crombolo@db:5432/crombolo_test
 
+  # Story 596: `@crombolo/typesense`'s checks against the server itself, by hand
+  # (`bun run docker:test:typesense`). The suite runs them against a stand-in.
+  typesense:
+    image: typesense/typesense:30.2
+    profiles: ['test']
+    command: ['--data-dir', '/tmp', '--api-key', 'typesense-test']
+
+  cms-test-typesense:
+    <<: *cms-image
+    profiles: ['test']
+    working_dir: /app
+    volumes: *test-volumes
+    command: ['bun', 'run', 'test', 'tests/typesense.test.ts']
+    depends_on:
+      - typesense
+    environment:
+      <<: *test-environment
+      CROMBOLO_DB: sqlite
+      CROMBOLO_TYPESENSE_URL: http://typesense:8108
+      CROMBOLO_TYPESENSE_KEY: typesense-test
+
   # The browser suite needs browsers, so it has its own image — and its own
   # node_modules volume, because that image is Debian and the CMS image is Alpine:
   # one install cannot serve both.

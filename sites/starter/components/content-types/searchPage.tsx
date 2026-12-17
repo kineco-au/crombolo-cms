@@ -38,9 +38,11 @@ export default async function SearchPage(props: PageProps<typeof searchPage>) {
       </search>
       {query ? (
         <p class="text-muted">
-          {results.total === 0
-            ? `Nothing matches “${query}”.`
-            : `${results.total} ${results.total === 1 ? 'page matches' : 'pages match'} “${query}”.`}
+          {results.unavailable
+            ? 'Search is unavailable right now. Please try again in a few minutes.'
+            : results.total === 0
+              ? `Nothing matches “${query}”.`
+              : `${results.total} ${results.total === 1 ? 'page matches' : 'pages match'} “${query}”.`}
         </p>
       ) : null}
       <ol class="mt-2 divide-y divide-line">

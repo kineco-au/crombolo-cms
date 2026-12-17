@@ -120,6 +120,8 @@ const ALLOWED = new Set([
   // A site's shop (story 576): the sample, and Shopify.
   '@crombolo/commerce-sample',
   '@crombolo/shopify',
+  // Site search by a Typesense server (story 596).
+  '@crombolo/typesense',
 ])
 
 /** The code held to the boundary: first-party bundles, the sites, and the outside consumer. */

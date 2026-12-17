@@ -642,7 +642,9 @@ is its sidebar: one Pending folder, the requests waiting on the reader first.
 
 Insights is the `insights` section, after the Inbox (story `603`): `insights-tree.js` is its sidebar
 and `site-searches-view.js` its list ([`search.md`](search.md#what-visitors-search-for)). The current
-user's sections leave it out while searches are not counted.
+user's sections leave it out while searches are not counted. Where site search takes synonyms, each
+row links to the Synonyms tab of Settings → Search (`synonyms-view.js`, story `596`), which is shown
+only then.
 
 A tab's count is the fork's `umbCromboloHooks.sectionCount(alias, side)`, asked again on the
 `crombolo:section-counts` window event. `inbox-count.js` answers it for the Inbox, and raises

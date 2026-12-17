@@ -98,7 +98,9 @@ import { remoteExchangeMigration } from './remote-exchange.ts'
 import { remoteTrustMigration } from './remote-trust.ts'
 import { richTextUiMigration } from './rich-text-ui.ts'
 import { searchIndexMigration } from './search-index.ts'
+import { searchQueueOutsideMigration } from './search-queue-outside.ts'
 import { searchRemovalsMigration } from './search-removals.ts'
+import { searchSynonymsMigration } from './search-synonyms.ts'
 import { sentBackChangesMigration } from './sent-back-changes.ts'
 import { servedChangesMigration } from './served-changes.ts'
 import { serverRoleMigration } from './server-role.ts'
@@ -277,4 +279,6 @@ export const cromboloPlan = new MigrationPlan([
   siteSearchPhrasesMigration,
   defaultLanguagePagesMigration,
   dataTypeSettingsMigration,
+  searchQueueOutsideMigration,
+  searchSynonymsMigration,
 ])

@@ -50,9 +50,11 @@ export default async function SearchPage({ model, nav, request }: PageProps<type
         </search>
         {query ? (
           <Standfirst>
-            {results.total === 0
-              ? `Nothing matches “${query}”.`
-              : `${results.total} ${results.total === 1 ? 'page matches' : 'pages match'} “${query}”.`}
+            {results.unavailable
+              ? 'Search is unavailable right now. Please try again in a few minutes.'
+              : results.total === 0
+                ? `Nothing matches “${query}”.`
+                : `${results.total} ${results.total === 1 ? 'page matches' : 'pages match'} “${query}”.`}
           </Standfirst>
         ) : model.hasValue('standfirst') ? (
           <Standfirst>{model.text('standfirst')}</Standfirst>

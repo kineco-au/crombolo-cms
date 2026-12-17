@@ -6,7 +6,13 @@
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { publishedRange, siteSearchRefusal, tagFilters, tagPairs } from '@crombolo/core'
+import {
+  countsAsked,
+  publishedRange,
+  siteSearchRefusal,
+  tagFilters,
+  tagPairs,
+} from '@crombolo/core'
 import {
   ContentTypeRepository,
   DbDate,
@@ -295,6 +301,45 @@ describe(`filters on a site (${process.env.CROMBOLO_DB ?? 'sqlite'})`, () => {
         { value: 'article', count: 1 },
       ],
     })
+    const dated = await two.api('&count=published%3A2026-01-01..2026-01-31&count=published%3A..')
+    expect([dated.status, dated.body.detail]).toEqual([
+      400,
+      expect.stringContaining('must be published:<from>..<to>'),
+    ])
+    const ranges = await two.api(
+      '&count=published%3A2026-02-01..2026-12-31&count=published%3A..2026-12-31',
+    )
+    expect((ranges.body as unknown as { counts: unknown }).counts).toEqual({
+      published: [
+        { value: '2026-02-01..2026-12-31', count: expect.any(Number) },
+        { value: '..2026-12-31', count: 3 },
+      ],
+    })
+
+    const olderCounts = { ...newer.site, countsPublished: undefined }
+    const three = await site({ search: { site: () => olderCounts } })
+    await three.three()
+    expect((await three.api('&count=published%3A2026-01-01..')).body.detail).toBe(
+      'Site search with memory cannot count by date.',
+    )
+  })
+
+  test('a range of dates to count is read from either end', () => {
+    expect(
+      countsAsked(['type', 'published:2026-01-01..2026-01-31', 'published:2026-02-01..']),
+    ).toEqual({
+      counts: ['type'],
+      ranges: [
+        {
+          value: '2026-01-01..2026-01-31',
+          from: '2026-01-01T00:00:00.000Z',
+          before: '2026-02-01T00:00:00.000Z',
+        },
+        { value: '2026-02-01..', from: '2026-02-01T00:00:00.000Z' },
+      ],
+    })
+    for (const bad of ['published:', 'published:..', 'published:soon..', 'published:2026-01-01'])
+      expect(countsAsked([bad]).problem, bad).toContain('must be published:<from>..<to>')
   })
 
   test('a property, then a type, left out in the type editor: indexed again, its tags no filter', async () => {
@@ -372,6 +417,7 @@ describe('from the command line', () => {
     const exit = (...args: string[]) => cli(here, ['search', 'harbour', ...args])
     expect(exit('--tag', 'ferries').code).toBe(ERROR_KINDS.usage.exitCode)
     expect(exit('--from', 'soon').code).toBe(ERROR_KINDS.usage.exitCode)
+    expect(exit('--count', 'published:soon').code).toBe(ERROR_KINDS.usage.exitCode)
     const unknown = exit('--tag', 'internal=x')
     expect(unknown.code).toBe(ERROR_KINDS.refused.exitCode)
     expect(unknown.err).toContain('there is audience, topics')

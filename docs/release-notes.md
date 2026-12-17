@@ -16,6 +16,19 @@ point at `docs/stories/`.
 - **Site search shows whether it is ready, and how a reload is going (story 629).** Settings → Search →
   Site search has Reload, which moved from Settings → Caching, and counts the pages done. Visitors go
   on finding every page meanwhile. `crombolo index list` says the same.
+- **Site search through Typesense (story 596).** `@crombolo/typesense` answers visitors' searches from a
+  Typesense server you run: a mistyped word, other forms of a word, synonyms, and how many results each
+  type, tag or date range holds. Name it in `crombolo.config.ts` and it fills itself. `docs/search.md`,
+  "Typesense", says how to run it, what it holds and the memory it needs. A site that does not name it
+  searches as before.
+- **Synonyms (story 596).** Where site search takes them, Settings → Search → Synonyms says which words
+  mean the same, and Insights → Site searches has Add synonym beside each phrase. They are held in
+  a workspace and carried in a change. `crombolo synonyms list`, `add`, `update`, `remove` and `check` do
+  the same, here and with `--profile`.
+- **Counts by date (story 596):** `published:<from>..<to>` beside type and tags, in `search()`, the
+  Delivery API and `crombolo search --count`, where the search provider gives counts.
+- **`crombolo index list` and `index rebuild` take `--profile` (story 596),** and `index list` names what
+  answers each index and whether it responds.
 - **A private way to report a security flaw (story 621).** `SECURITY.md` says where, what to send and
   when to expect an answer, and `docs/operations.md` how to hear of a security release.
 - **Pages changed in a workspace from the command line (story 627).** `crombolo content` takes
@@ -36,8 +49,14 @@ point at `docs/stories/`.
   were. The page for addresses that do not exist is in Settings → Content settings → URLs.
 - **`crombolo index list -o json` has `siteSearch` beside `items` (story 629).**
 
+- **A search service that is down no longer breaks the page that searches (story 596).** `search()` answers
+  no results and `unavailable: true`, and the Delivery API 503. Such a search is not counted in Insights.
+
 ### Fixed
 
+- **Back-office search stays up to date while a site's own search service is down (story 596).** What
+  editors saved was not found until it was back. One page the service kept refusing also held up the
+  others.
 - **A page made in your own workspace is found by its path (story 627),** where the site requires a
   workspace. `crombolo content show` and `update` said there was no such page.
 - **A page can be copied in a workspace (story 627),** with the pages below it, from the back office and
@@ -75,6 +94,8 @@ point at `docs/stories/`.
   the default one.
 - 131 `ConvertDataTypeSettings`: every data type's editor and settings in Umbraco 19's format. It is a
   contract, which makes this release breaking.
+- 132 `AddSearchQueueOutside`: what a search provider outside the database has missed.
+- 133 `AddSearchSynonyms`: a table for words that mean the same in site search.
 
 ### Upgrade notes
 
@@ -83,6 +104,8 @@ point at `docs/stories/`.
 - **Look at the block properties the upgrade names (story 630).** `crombolo upgrade check` and
   `crombolo upgrade` list each Block List and Block Grid with a minimum that is not required, as it can now be
   published empty. Require the ones that must have something in them.
+- **If your site has a search provider of its own (story 596),** have its search page say when
+  `unavailable` is true. The provider itself needs no change.
 - **Run `crombolo upgrade definitions` when it suits you (story 630)** to write your type files in the new
   format. They work without it.
 - **A script that reads `crombolo types show`, `types editors` or a stored data type (story 630)** finds

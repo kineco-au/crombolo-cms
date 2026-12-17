@@ -649,6 +649,12 @@ the island that shows those steps one at a time.
 `tests/shopify.test.ts` replays answers recorded from a real development store, with nothing of a
 person's in them. How to record them again is in [`commerce.md`](commerce.md#its-tests).
 
+### Typesense
+
+`tests/typesense.test.ts` runs the checks in `packages/typesense/test/checks.ts` against a stand-in
+(`tests/support/typesense.ts`). `bun run docker:test:typesense` runs the same ones against the real
+server in a container: run it before a release that touches the package, as CI does not.
+
 ### The walkthroughs
 
 `tests/integration/cli-site.integration.ts` follows every walkthrough as a reader

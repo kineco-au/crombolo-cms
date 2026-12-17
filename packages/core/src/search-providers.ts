@@ -74,6 +74,8 @@ export interface SiteSearchText {
 /** A published page in one culture, '' when invariant: site search's document. */
 export interface SiteSearchEntry {
   culture: string
+  /** The cultures it is searched in: its own, or each of the site's for an invariant page. */
+  searchedIn?: readonly string[]
   text: SiteSearchText
   /** The page's tags as written, by the alias of the Tags property holding them. */
   tags?: Readonly<Record<string, readonly string[]>>
@@ -103,11 +105,19 @@ export interface BackofficeSearchHit {
 export interface SearchAccess {
   denied: readonly number[]
   allowed: readonly number[]
+  /**
+   * The allowed nodes somewhere below each denied one, by the denied node's id: a page on a
+   * denied node's path is open when one of these is on it too, for every denied node there
+   * (story 596). For a provider that filters in a query of its own, where `openTo` cannot run.
+   */
+  inside?: Readonly<Record<number, readonly number[]>>
 }
 
 export interface SiteSearchQuery {
   /** Lowercase; an invariant page ('' culture) matches every culture. */
   culture: string
+  /** The site's default culture, for a search in none; lowercase. */
+  defaultCulture?: string
   /** Content type aliases; every type when empty or absent. */
   types?: readonly string[]
   access?: SearchAccess
@@ -115,10 +125,22 @@ export interface SiteSearchQuery {
   tags?: Readonly<Record<string, readonly string[]>>
   /** ISO instants: published at or after `from`, and earlier than `before`. */
   published?: { from?: string; before?: string }
-  /** What to count matches by: `type`, or a Tags property's alias. */
+  /**
+   * What to count matches by: `type`, a Tags property's alias, or publish dates as
+   * `published:<from>..<to>`, which a provider is given in `countPublished` instead.
+   */
   counts?: readonly string[]
+  /** Ranges of publish dates to count matches in, answered under `counts.published`. */
+  countPublished?: readonly PublishedCountRange[]
   skip: number
   take: number
+}
+
+/** A range to count: `value` as it was asked for, and its ends as `published` has them. */
+export interface PublishedCountRange {
+  value: string
+  from?: string
+  before?: string
 }
 
 /** A value and how many matches have it. */
@@ -130,7 +152,10 @@ export interface SiteSearchCount {
 export interface SiteSearchAnswer {
   total: number
   items: SiteSearchHit[]
-  /** By each of the query's `counts`, most first, over what the person may see. */
+  /**
+   * By each of the query's `counts`, most first, over what the person may see; and under
+   * `published` each of `countPublished`, in the order asked for and zeros too.
+   */
   counts?: Record<string, SiteSearchCount[]>
 }
 
@@ -179,6 +204,8 @@ export interface SiteSearchProvider {
   readonly filters?: readonly SiteSearchFilter[]
   /** Whether it answers `counts`. */
   readonly counts?: boolean
+  /** Whether it answers `countPublished`. */
+  readonly countsPublished?: boolean
   /** Replaces what is stored for the page; no entries means it is not to be found. */
   write(item: SearchItem, entries: readonly SiteSearchEntry[]): Promise<void>
   remove(item: Pick<SearchItem, 'id' | 'key' | 'kind'>): Promise<void>
@@ -187,6 +214,65 @@ export interface SiteSearchProvider {
   stats(): Promise<{ documentCount: number }>
   clear?(): Promise<void>
   health?(): Promise<SearchProviderHealth>
+  /**
+   * Writes many pages at once, in place of `write`. Answers those it could not take, which
+   * are tried again later; throws when it does not answer at all.
+   */
+  writeAll?(pages: readonly SiteSearchPage[]): Promise<SiteSearchRejection[]>
+  /** Whether it holds an index for this site. `missing` has Crombolo fill one unasked. */
+  prepared?(): Promise<SiteSearchPrepared>
+  /**
+   * Starts an index beside the one in use, which goes on answering. Every page is then
+   * written again, to both, until `filled`.
+   */
+  refill?(): Promise<void>
+  /** Every page has been written since `refill`: the new index takes over. */
+  filled?(): Promise<void>
+  /** Takes the site's synonyms, in place of those it has; a provider without it takes none. */
+  synonyms?(groups: readonly SynonymGroup[], cultures: readonly string[]): Promise<void>
+  /** How what it holds differs from these, by the groups' ids. */
+  synonymsDiffer?(
+    groups: readonly SynonymGroup[],
+    cultures: readonly string[],
+  ): Promise<SynonymDifference>
+}
+
+/** Words or phrases that mean the same, in one language or, with no culture, in all of them. */
+export interface SynonymGroup {
+  id: string
+  words: readonly string[]
+  culture: string | null
+}
+
+export interface SynonymDifference {
+  /** Groups it does not hold, or holds otherwise. */
+  missing: string[]
+  /** Groups it holds that the site does not have. */
+  extra: string[]
+}
+
+/** `filling`: one is being filled, and there is none to answer from until it is. */
+export type SiteSearchPrepared = 'ready' | 'filling' | 'missing'
+
+export interface SiteSearchPage {
+  item: SearchItem
+  entries: readonly SiteSearchEntry[]
+}
+
+export interface SiteSearchRejection {
+  /** The node's id. */
+  id: number
+  error: string
+}
+
+/** `SearchAccess.inside` for these nodes, each with its path from the root down to itself. Pure. */
+export function allowedInside(
+  denied: readonly number[],
+  allowed: ReadonlyArray<{ id: number; path: readonly number[] }>,
+): Record<number, number[]> {
+  return Object.fromEntries(
+    denied.map((id) => [id, allowed.filter((a) => a.path.includes(id)).map((a) => a.id)]),
+  )
 }
 
 /**

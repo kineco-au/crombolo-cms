@@ -2428,7 +2428,7 @@ crombolo search <query> [--type <type>] [--tag <tag>] [--from <from>] [--to <to>
 | `--tag` | string[] | Only pages with this tag; any of several for one property, and one for each property. |
 | `--from` | string | Last published on or after. |
 | `--to` | string | Last published on or before. |
-| `--count` | string[] | Count the matches by `type` or a Tags property, where the search provider can. |
+| `--count` | string[] | Count the matches by `type`, a Tags property, or publish dates as `published:2026-01-01..2026-03-31`, where the search provider can. |
 | `--culture` | string | The language searched; the default one when not given. |
 | `--skip` | integer | Results to pass over. Default `0`. |
 | `--take` | integer | Results to list. Default `10`. |
@@ -4921,6 +4921,135 @@ crombolo site-searches settings [--count <count>] [--keep-months <keep-months>] 
   - `keepSearchesMonths` (string)
 
 **Fails with:** `usage`, `internal`, `auth`, `refused`, `unavailable`.
+
+### `crombolo synonyms add`
+
+Add words that mean the same in site search. Each run acts again.
+
+```
+crombolo synonyms add <words> [--culture <culture>] [--workspace <workspace>] [--profile <profile>] [--env <env>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `words` | string | The words and phrases. Required. |
+| `--culture` | string | The one language they are in; every language when not given. |
+| `--workspace` | string | The workspace to work in, by name or key. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+
+**Output** (single, with `-o json`):
+
+- `where` (string)
+- `id` (string)
+- `words` (array of string)
+- `culture` (string)
+
+**Fails with:** `usage`, `internal`, `auth`, `conflict`, `not_found`, `refused`, `unavailable`.
+
+### `crombolo synonyms check`
+
+Whether the search service holds the site’s synonyms. Changes nothing.
+
+```
+crombolo synonyms check [--profile <profile>] [--env <env>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+
+**Output** (single, with `-o json`):
+
+- `where` (string)
+- `provider` (string)
+- `same` (boolean)
+- `missing` (array of object)
+  - `id` (string)
+  - `words` (array of string)
+  - `culture` (string)
+- `extra` (integer)
+
+**Fails with:** `usage`, `internal`, `auth`, `refused`, `unavailable`.
+
+**Outcomes:** `problems_found`.
+
+### `crombolo synonyms list`
+
+The words that mean the same in site search. Changes nothing.
+
+```
+crombolo synonyms list [--workspace <workspace>] [--profile <profile>] [--env <env>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `--workspace` | string | The workspace to work in, by name or key. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+
+**Output** (bounded, with `-o json`):
+
+- `where` (string)
+- `items` (array of object)
+  - `id` (string)
+  - `words` (array of string)
+  - `culture` (string)
+
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `unavailable`.
+
+### `crombolo synonyms remove`
+
+Remove words that mean the same in site search. Each run acts again.
+
+```
+crombolo synonyms remove <word> [--yes] [--workspace <workspace>] [--profile <profile>] [--env <env>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `word` | string | Any word in the group, or its id. Required. |
+| `--yes` | boolean | Don't ask. |
+| `--workspace` | string | The workspace to work in, by name or key. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+
+**Output** (single, with `-o json`):
+
+- `where` (string)
+- `id` (string)
+- `words` (array of string)
+- `culture` (string)
+
+**Fails with:** `usage`, `internal`, `auth`, `confirmation_required`, `conflict`, `not_found`, `refused`, `unavailable`.
+
+### `crombolo synonyms update`
+
+Change words that mean the same in site search. Safe to run again: a second run changes nothing more.
+
+```
+crombolo synonyms update <word> [--add <add>] [--take-out <take-out>] [--culture <culture>] [--workspace <workspace>] [--profile <profile>] [--env <env>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `word` | string | Any word in the group, or its id. Required. |
+| `--add` | string[] | A word or phrase to add. |
+| `--take-out` | string[] | A word or phrase to take out. |
+| `--culture` | string | The one language they are in, or all. |
+| `--workspace` | string | The workspace to work in, by name or key. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+
+**Output** (single, with `-o json`):
+
+- `where` (string)
+- `id` (string)
+- `words` (array of string)
+- `culture` (string)
+
+**Fails with:** `usage`, `internal`, `auth`, `conflict`, `not_found`, `refused`, `unavailable`.
 
 ### `crombolo recycle-bin empty`
 
@@ -8361,39 +8490,48 @@ crombolo index clear [--queue-only]
 
 ### `crombolo index list`
 
-The search indexes: what each holds, what is waiting to be indexed, and how a reload of site search is going. Changes nothing.
+The search indexes: what each holds and what answers it, what is waiting to be indexed, and how a reload of site search is going. Changes nothing.
 
 ```
-crombolo index list
+crombolo index list [--profile <profile>] [--env <env>]
 ```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
 
 **Output** (bounded, with `-o json`):
 
+- `where` (string)
 - `items` (array of object)
 - `siteSearch` (object)
 
-**Fails with:** `usage`, `internal`.
+**Fails with:** `usage`, `internal`, `auth`, `refused`, `unavailable`.
 
 ### `crombolo index rebuild`
 
 Index every item again, for every node: the index is in the database. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo index rebuild [<index>] [--queue-only]
+crombolo index rebuild [<index>] [--queue-only] [--profile <profile>] [--env <env>]
 ```
 
 | Argument | Type | What it is |
 | --- | --- | --- |
 | `index` | string | One index; both when not given. One of `InternalIndex`, `MembersIndex`. |
 | `--queue-only` | boolean | Queue everything, and let the site index it. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
 
 **Output** (single, with `-o json`):
 
 - `indexes` (array of string)
 - `indexed` (integer)
 - `queued` (boolean)
+- `where` (string)
 
-**Fails with:** `usage`, `internal`.
+**Fails with:** `usage`, `internal`, `auth`, `refused`, `unavailable`.
 
 ### `crombolo jobs list`
 

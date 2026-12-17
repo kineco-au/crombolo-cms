@@ -10,8 +10,11 @@ import { searchProvidersOf } from './search-providers.ts'
 
 const KEY = 'Crombolo.SiteSearchReload'
 
-/** `down`: what answers site search does not respond; a reload under way waits for it. */
-export type SiteSearchStatus = 'ready' | 'reloading' | 'down'
+/**
+ * `down`: what answers site search does not respond; a reload under way waits for it.
+ * `setting-up`: it has no index for this site to answer from yet (story 596).
+ */
+export type SiteSearchStatus = 'ready' | 'reloading' | 'setting-up' | 'down'
 
 export interface SiteSearchState {
   provider: string
@@ -63,9 +66,39 @@ async function reloadUnderWay(db: Db): Promise<SiteSearchState['reload']> {
   return waiting === 0 ? null : { done: Math.max(0, total - waiting), total }
 }
 
+/**
+ * Ends a reload once a provider outside the database was given every page of it: what is left
+ * is only what it refused (`outside_failed_at` later than the page was queued).
+ */
+export async function settleSiteSearchReload(db: Db): Promise<void> {
+  const { site } = searchProvidersOf(db)
+  const row = await db.q
+    .selectFrom('key_value')
+    .select('value')
+    .where('key', '=', KEY)
+    .executeTakeFirst()
+  if (!row?.value) return
+  const { until } = JSON.parse(row.value) as { until: string }
+  const owed = await pagesQueued(db)
+    .select('q.node_id')
+    .where('q.queued_at', '<=', until)
+    .where((eb) =>
+      eb.or([
+        eb('q.outside_failed_at', 'is', null),
+        eb('q.outside_failed_at', '<=', eb.ref('q.queued_at')),
+      ]),
+    )
+    .limit(1)
+    .execute()
+  if (owed.length > 0) return
+  await site.filled?.()
+  // Not one marked again meanwhile.
+  await db.q.deleteFrom('key_value').where('key', '=', KEY).where('value', '=', row.value).execute()
+}
+
 export async function siteSearchState(db: Db): Promise<SiteSearchState> {
   const provider = searchProvidersOf(db).site
-  const [reload, waiting, up, pages] = await Promise.all([
+  const [reload, waiting, up, pages, prepared] = await Promise.all([
     reloadUnderWay(db),
     pagesQueued(db)
       .select((eb) => eb.fn.countAll().as('n'))
@@ -80,11 +113,19 @@ export async function siteSearchState(db: Db): Promise<SiteSearchState> {
       (stats) => stats.documentCount,
       () => null,
     ),
+    provider.prepared?.().catch(() => undefined),
   ])
+  const settingUp = up && prepared !== undefined && prepared !== 'ready'
   return {
     provider: provider.name,
-    status: up && pages !== null ? (reload ? 'reloading' : 'ready') : 'down',
-    pages,
+    status: settingUp
+      ? 'setting-up'
+      : up && pages !== null
+        ? reload
+          ? 'reloading'
+          : 'ready'
+        : 'down',
+    pages: settingUp ? 0 : pages,
     pending: Number(waiting?.n ?? 0),
     reload,
   }

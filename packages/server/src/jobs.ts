@@ -18,6 +18,7 @@ import {
   ExtensionActivityLog,
   pruneCacheInstructions,
   SearchIndex,
+  sendSynonyms,
   WebhookDeliveryRepository,
 } from '@crombolo/data'
 import type { PublishedCache } from '@crombolo/render'
@@ -304,12 +305,49 @@ export function createBackgroundJobs(options: JobsOptions): BackgroundJobs {
     )
   }
 
+  let preparedAt = 0
+  /** At most once a minute while it answers; one that does not says so as it is written to. */
+  async function prepareSiteSearch(): Promise<void> {
+    if (Date.now() - preparedAt < 60_000) return
+    try {
+      await search.prepareSite()
+      preparedAt = Date.now()
+    } catch (error) {
+      logger('jobs').debug('Site search could not be asked what it holds', { error })
+    }
+  }
+
+  let synonymsAgainAt = 0
+  let synonymsTriedAt = 0
+  let synonymsFailed = false
+  /** Synonyms changed since they were sent; all of them as it starts and hourly, as the service may have lost them. */
+  async function sendSynonymsDue(): Promise<void> {
+    // One that fails is given half a minute.
+    if (synonymsFailed && Date.now() - synonymsTriedAt < 30_000) return
+    synonymsTriedAt = Date.now()
+    const again = Date.now() >= synonymsAgainAt
+    try {
+      await sendSynonyms(options.db, { again })
+      if (again) synonymsAgainAt = Date.now() + 60 * 60_000
+      synonymsFailed = false
+    } catch (error) {
+      if (!synonymsFailed)
+        logger('jobs').warning('Site search did not take the synonyms: {error}', {
+          error: error instanceof Error ? error.message : String(error),
+        })
+      synonymsFailed = true
+    }
+  }
+
   // Its own guard rather than `guarded`: indexing a big rebuild must not hold up
   // a scheduled publish, and a kick while it runs joins the run in progress.
   function runSearchIndexing(): Promise<number> {
-    indexing ??= search.indexAll().finally(() => {
-      indexing = undefined
-    })
+    indexing ??= prepareSiteSearch()
+      .then(sendSynonymsDue)
+      .then(() => search.indexAll())
+      .finally(() => {
+        indexing = undefined
+      })
     return indexing
   }
 

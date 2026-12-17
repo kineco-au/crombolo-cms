@@ -176,6 +176,9 @@
       "site-searches": {
         "description": "what visitors search the site for, and how it is counted"
       },
+      "synonyms": {
+        "description": "the words that mean the same in site search"
+      },
       "site": {
         "description": "the site as a whole: what it is, and how page addresses are built"
       },

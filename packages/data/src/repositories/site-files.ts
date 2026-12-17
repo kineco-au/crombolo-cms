@@ -17,6 +17,8 @@ export const SITE_DICTIONARY_FILE = 'content/dictionary.jsonl'
 /** Story 544: the settings and hand-made redirects a change carries, written from the database. */
 export const SETTINGS_SEO_FILE = 'settings/seo.jsonl'
 export const SETTINGS_MEDIA_ACCESS_FILE = 'settings/media-access.jsonl'
+/** Story 596: the words that mean the same in site search. */
+export const SETTINGS_SYNONYMS_FILE = 'settings/synonyms.jsonl'
 export const SETTINGS_EXTENSIONS_PREFIX = 'settings/extensions/'
 export const SITE_REDIRECTS_FILE = 'content/redirects.jsonl'
 
@@ -57,6 +59,7 @@ export const isDatabaseFile = (path: string) =>
   path === SITE_DICTIONARY_FILE ||
   path === SETTINGS_SEO_FILE ||
   path === SETTINGS_MEDIA_ACCESS_FILE ||
+  path === SETTINGS_SYNONYMS_FILE ||
   path === SITE_REDIRECTS_FILE ||
   isExtensionSettingsFile(path) ||
   isTableRowsFile(path)

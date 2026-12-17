@@ -20,12 +20,13 @@ export default page(contentPage, {
 <pre><code>crombolo index clear [--queue-only]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--queue-only</code></td><td>Empty it, and let the site index it.</td></tr></tbody></table>
 <h2 id="index-list"><code>crombolo index list</code></h2>
-<p>The search indexes: what each holds, what is waiting to be indexed, and how a reload of site search is going. Changes nothing.</p>
-<pre><code>crombolo index list</code></pre>
+<p>The search indexes: what each holds and what answers it, what is waiting to be indexed, and how a reload of site search is going. Changes nothing.</p>
+<pre><code>crombolo index list [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
 <h2 id="index-rebuild"><code>crombolo index rebuild</code></h2>
 <p>Index every item again, for every node: the index is in the database. Safe to run again: a second run changes nothing more.</p>
-<pre><code>crombolo index rebuild [&lt;index&gt;] [--queue-only]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>index</code></td><td>One index; both when not given. One of <code>InternalIndex</code>, <code>MembersIndex</code>.</td></tr><tr><td><code>--queue-only</code></td><td>Queue everything, and let the site index it.</td></tr></tbody></table>
+<pre><code>crombolo index rebuild [&lt;index&gt;] [--queue-only] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>index</code></td><td>One index; both when not given. One of <code>InternalIndex</code>, <code>MembersIndex</code>.</td></tr><tr><td><code>--queue-only</code></td><td>Queue everything, and let the site index it.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
 <h2 id="jobs-list"><code>crombolo jobs list</code></h2>
 <p>The site's and its bundles' background jobs, newest first: what each is, its state and how far it got. Changes nothing.</p>
 <pre><code>crombolo jobs list [--state &lt;state&gt;] [--owner &lt;owner&gt;] [--limit &lt;limit&gt;] [--offset &lt;offset&gt;] [--fields &lt;fields&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
@@ -108,12 +109,13 @@ export default page(contentPage, {
 <pre><code>crombolo index clear [--queue-only]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--queue-only</code></td><td>Empty it, and let the site index it.</td></tr></tbody></table>
 <h2 id="index-list"><code>crombolo index list</code></h2>
-<p>The search indexes: what each holds, what is waiting to be indexed, and how a reload of site search is going. Changes nothing.</p>
-<pre><code>crombolo index list</code></pre>
+<p>The search indexes: what each holds and what answers it, what is waiting to be indexed, and how a reload of site search is going. Changes nothing.</p>
+<pre><code>crombolo index list [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
 <h2 id="index-rebuild"><code>crombolo index rebuild</code></h2>
 <p>Index every item again, for every node: the index is in the database. Safe to run again: a second run changes nothing more.</p>
-<pre><code>crombolo index rebuild [&lt;index&gt;] [--queue-only]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>index</code></td><td>One index; both when not given. One of <code>InternalIndex</code>, <code>MembersIndex</code>.</td></tr><tr><td><code>--queue-only</code></td><td>Queue everything, and let the site index it.</td></tr></tbody></table>
+<pre><code>crombolo index rebuild [&lt;index&gt;] [--queue-only] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>index</code></td><td>One index; both when not given. One of <code>InternalIndex</code>, <code>MembersIndex</code>.</td></tr><tr><td><code>--queue-only</code></td><td>Queue everything, and let the site index it.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
 <h2 id="jobs-list"><code>crombolo jobs list</code></h2>
 <p>The site's and its bundles' background jobs, newest first: what each is, its state and how far it got. Changes nothing.</p>
 <pre><code>crombolo jobs list [--state &lt;state&gt;] [--owner &lt;owner&gt;] [--limit &lt;limit&gt;] [--offset &lt;offset&gt;] [--fields &lt;fields&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>

@@ -1,4 +1,4 @@
-import { publishedRange, tagPairs } from '@crombolo/core'
+import { countsAsked, publishedRange, tagPairs } from '@crombolo/core'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../base.ts'
 import { CliError } from '../errors.ts'
@@ -39,8 +39,9 @@ export default class Search extends BaseCommand {
     from: Flags.string({ summary: 'last published on or after', helpValue: '<date>' }),
     to: Flags.string({ summary: 'last published on or before', helpValue: '<date>' }),
     count: Flags.string({
-      summary: 'count the matches by `type` or a Tags property, where the search provider can',
-      helpValue: '<type|property>',
+      summary:
+        'count the matches by `type`, a Tags property, or publish dates as `published:2026-01-01..2026-03-31`, where the search provider can',
+      helpValue: '<type|property|dates>',
       multiple: true,
     }),
     culture: Flags.string({
@@ -84,6 +85,8 @@ export default class Search extends BaseCommand {
       throw new CliError('usage', 'Each --tag must be <property>=<value>.')
     const { problem } = publishedRange(flags.from, flags.to)
     if (problem) throw new CliError('usage', `--${problem} must be a date, such as 2026-10-01.`)
+    const counted = countsAsked(flags.count ?? [])
+    if (counted.problem) throw new CliError('usage', counted.problem)
     const params = new URLSearchParams({
       term: args.query,
       skip: String(flags.skip),

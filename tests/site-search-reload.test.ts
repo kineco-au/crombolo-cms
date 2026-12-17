@@ -200,6 +200,11 @@ describe('what the screen says', () => {
       percent: 25,
       reloadable: false,
     })
+    expect(siteSearchSays({ status: 'setting-up', pages: 0, reload })).toMatchObject({
+      title: 'Setting up',
+      line: '1,240 of 4,812 pages',
+      reloadable: false,
+    })
     expect(siteSearchSays({ status: 'down', pages: null, reload: null }).line).toBe(
       'Visitors can’t search',
     )
@@ -207,6 +212,7 @@ describe('what the screen says', () => {
 
   test('it asks again within two seconds while a reload runs', () => {
     expect(askAgainIn({ status: 'reloading' })).toBeLessThanOrEqual(2000)
+    expect(askAgainIn({ status: 'setting-up' })).toBeLessThanOrEqual(2000)
     expect(askAgainIn(undefined)).toBeGreaterThan(2000)
   })
 })

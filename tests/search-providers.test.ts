@@ -16,6 +16,9 @@ import {
 import {
   ContentTypeRepository,
   NodeRepository,
+  SEARCH_INDEXES,
+  SearchIndex,
+  type SearchIndexDefinition,
   SYSTEM_MEMBER_TYPE,
   searchItemFor,
   searchProvidersOf,
@@ -167,7 +170,7 @@ describe(`the conformance suite (${process.env.CROMBOLO_DB ?? 'sqlite'})`, () =>
       },
     })
     expect(failures(report)).toEqual([])
-    expect(report.checks.length).toBe(12)
+    expect(report.checks.length).toBe(13)
   })
 
   test.each([
@@ -304,6 +307,64 @@ describe(`a site with its own providers (${process.env.CROMBOLO_DB ?? 'sqlite'})
       items: Array<{ id: string }>
     }
     expect(api.items.map((i) => i.id)).toEqual([key])
+  })
+
+  test('site search down leaves back-office search kept up, and asks it once a run', async () => {
+    const memory = memorySearch()
+    const { h, page, index, rows } = await site({ search: { site: () => memory.site } })
+    let asked = 0
+    const write = memory.site.write.bind(memory.site)
+    memory.site.write = async (item, entries) => {
+      asked++
+      return write(item, entries)
+    }
+    const found = async (term: string) =>
+      (
+        await h.json<{ total: number }>(
+          `${V1}/searcher/InternalSearcher/query?term=${term}&skip=0&take=10`,
+        )
+      ).total
+    const pending = async () =>
+      (await new SearchIndex(h.server.db).stats(SEARCH_INDEXES[0] as SearchIndexDefinition)).pending
+
+    memory.failing = new Error('the service is down')
+    for (const name of ['Dunlin', 'Knot', 'Whimbrel']) await page(name)
+    await index()
+    expect(asked).toBe(1)
+    expect([await found('dunlin'), await found('knot'), await found('whimbrel')]).toEqual([1, 1, 1])
+    const owed = await rows('search_index_queue')
+    expect(owed).toBeGreaterThanOrEqual(3)
+    expect(await pending()).toBe(0)
+
+    await page('Turnstone')
+    await index()
+    expect(asked).toBe(2)
+    expect(await found('turnstone')).toBe(1)
+    expect(await rows('search_index_queue')).toBe(owed + 1)
+
+    memory.failing = undefined
+    await index()
+    expect(await rows('search_index_queue')).toBe(0)
+    expect([...memory.siteItems.values()].map((i) => i.entries[0]?.text.name)).toContain(
+      'Turnstone',
+    )
+  })
+
+  test('a page the provider always refuses holds up none behind it', async () => {
+    const memory = memorySearch()
+    const { page, index, rows } = await site({ search: { site: () => memory.site } })
+    const write = memory.site.write.bind(memory.site)
+    memory.site.write = async (item, entries) => {
+      if (entries[0]?.text.name === 'Cursed') throw new Error('refused')
+      return write(item, entries)
+    }
+    await page('Cursed')
+    for (const name of ['Avocet', 'Curlew', 'Godwit']) await page(name)
+    await index()
+    await index()
+    const names = [...memory.siteItems.values()].map((i) => i.entries[0]?.text.name)
+    expect(names).toEqual(expect.arrayContaining(['Avocet', 'Curlew', 'Godwit']))
+    expect(await rows('search_index_queue')).toBe(1)
   })
 
   test('the status check and settings name the providers and say when one is down', async () => {

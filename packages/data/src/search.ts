@@ -10,6 +10,7 @@ import {
   type BackofficeSearchProvider,
   ObjectTypes,
   type SiteSearchEntry,
+  type SiteSearchPage,
   type SiteSearchProvider,
 } from '@crombolo/core'
 import type { Db } from './database.ts'
@@ -20,13 +21,20 @@ import {
   forgetSearchRemovals,
   isInDatabase,
   pendingSearchRemovals,
+  postponeSearchRemoval,
   type SearchProviders,
+  type SearchRemoval,
   searchItemFor,
   searchProvidersOf,
 } from './search-providers.ts'
 import { escapeLike, searchWords, type UnsearchableProperty, valueText } from './search-text.ts'
 import { siteEntriesFor } from './site-search.ts'
-import { markSiteSearchReload } from './site-search-reload.ts'
+import {
+  markSiteSearchReload,
+  type SiteSearchState,
+  settleSiteSearchReload,
+  siteSearchState,
+} from './site-search-reload.ts'
 
 /** How long indexing runs on SQLite before it pauses, and for how long, to let another writer in. */
 export const INDEX_YIELD_EVERY_MS = 200
@@ -68,6 +76,7 @@ async function enqueue(db: Db, rows: Expression<unknown>): Promise<void> {
       oc.column('node_id').doUpdateSet((eb) => ({
         generation: eb('search_index_queue.generation', '+', 1),
         queued_at: eb.ref('excluded.queued_at'),
+        outside_failed_at: null,
       })),
     )
     .execute()
@@ -178,6 +187,30 @@ export interface SearchIndexStats {
 
 export type SearchHit = BackofficeSearchHit
 
+/** How many queued items are given to a provider outside the database at a time. */
+const OUTSIDE_BATCH = 50
+
+/** `unasked`: the provider did not answer, or was no longer asked, so it is owed the item still. */
+type Told = 'told' | 'refused' | 'unasked'
+
+/**
+ * Queues every page for site search (story 629). What visitors find now stays until each is
+ * indexed again, or until a provider that fills a second index has all of them.
+ */
+export async function reloadSiteSearch(db: Db): Promise<void> {
+  await searchProvidersOf(db).site.refill?.()
+  await db.transaction(async (tx) => {
+    await queuePagesForSearch(tx)
+    await markSiteSearchReload(tx)
+  })
+}
+
+/** Whether a run still asks the providers outside the database, and how many items they took. */
+interface OutsideRun {
+  asking: boolean
+  answered: number
+}
+
 export class SearchIndex {
   #db: Db
   #hasTemplate?: (typeAlias: string) => boolean
@@ -203,26 +236,41 @@ export class SearchIndex {
    * generation, so the row outlives this run and the item is indexed once more.
    *
    * A provider outside the database (story 273) is written first, outside the
-   * transaction, so a slow service holds no write lock; if it fails, the row
-   * stays and the item is tried again on the next run.
+   * transaction, so a slow service holds no write lock. If it fails, the database's
+   * own index is written all the same and the row stays for that provider alone, behind
+   * the items it has not missed; nothing more is asked of it in this run (story 596).
    */
   async indexQueued(limit = 200): Promise<number> {
+    return (await this.#indexSome(limit, { asking: true, answered: 0 })).indexed
+  }
+
+  /** `progressed` counts what changed in the queue, so a run knows when to stop. */
+  async #indexSome(
+    limit: number,
+    run: OutsideRun,
+  ): Promise<{ indexed: number; progressed: number }> {
     const providers = searchProvidersOf(this.#db)
     const outside = {
       backoffice: isInDatabase(providers.backoffice) ? undefined : providers.backoffice,
       site: isInDatabase(providers.site) ? undefined : providers.site,
     }
-    await this.#forgetRemoved(providers, outside)
+    if (run.asking) await this.#forgetRemoved(providers, outside)
     const queued = await this.#db.q
       .selectFrom('search_index_queue')
-      .select(['node_id', 'generation'])
+      .select(['node_id', 'generation', 'outside_failed_at'])
+      .$if(!run.asking, (q) => q.where('outside_failed_at', 'is', null))
+      .orderBy((eb) => eb.case().when('outside_failed_at', 'is', null).then(0).else(1).end())
+      .orderBy('outside_failed_at')
       .orderBy('queued_at')
       .orderBy('node_id')
       .limit(limit)
       .execute()
     let indexed = 0
+    let progressed = 0
     let since = Date.now()
-    for (const row of queued) {
+    const isOutside = Boolean(outside.backoffice || outside.site)
+    let told = new Map<number, Told>()
+    for (const [at, row] of queued.entries()) {
       // SQLite has one writer at a time: a pause now and then lets a waiting one in, so a
       // long run of indexing never starves a save or a command (its busy handler retries
       // up to 100ms apart).
@@ -232,21 +280,16 @@ export class SearchIndex {
       }
       const nodeId = Number(row.node_id)
       const generation = Number(row.generation)
-      if (outside.backoffice || outside.site) {
-        const item = await searchItemFor(this.#db, nodeId)
-        try {
-          if (item && outside.backoffice)
-            await outside.backoffice.write(item, await entriesFor(this.#db, nodeId))
-          if (item && outside.site && item.kind === 'document')
-            await outside.site.write(
-              item,
-              await siteEntriesFor(this.#db, nodeId, this.#hasTemplate),
-            )
-        } catch (error) {
-          providers.onError?.(error, { provider: outsideName(outside), key: item?.key })
-          continue
-        }
-      }
+      const missedBefore = row.outside_failed_at !== null
+      if (isOutside && at % OUTSIDE_BATCH === 0)
+        told = await this.#tellOutside(
+          queued.slice(at, at + OUTSIDE_BATCH).map((next) => Number(next.node_id)),
+          outside,
+          run,
+          providers,
+        )
+      const outcome = isOutside ? (told.get(nodeId) ?? 'unasked') : 'told'
+      if (missedBefore && outcome === 'unasked') continue
       const done = await this.#db.transaction(async (tx) => {
         const claimed = await tx.q
           .selectFrom('search_index_queue')
@@ -257,27 +300,103 @@ export class SearchIndex {
           .execute()
         if (claimed.length === 0) return false
         const item = { id: nodeId }
-        if (isInDatabase<SearchEntry>(providers.backoffice))
+        if (!missedBefore && isInDatabase<SearchEntry>(providers.backoffice))
           await providers.backoffice.writeIn(tx, item, await entriesFor(tx, nodeId))
-        if (isInDatabase<SiteSearchEntry>(providers.site))
+        if (!missedBefore && isInDatabase<SiteSearchEntry>(providers.site))
           await providers.site.writeIn(
             tx,
             item,
             await siteEntriesFor(tx, nodeId, this.#hasTemplate),
           )
-        await tx.q
-          .deleteFrom('search_index_queue')
-          .where('node_id', '=', nodeId)
-          .where('generation', '=', generation)
-          .execute()
+        if (outcome === 'told')
+          await tx.q
+            .deleteFrom('search_index_queue')
+            .where('node_id', '=', nodeId)
+            .where('generation', '=', generation)
+            .execute()
+        else
+          await tx.q
+            .updateTable('search_index_queue')
+            // One it was not asked about keeps its place, ahead of any it refused.
+            .set((eb) => ({
+              outside_failed_at:
+                outcome === 'refused' ? now(tx) : sql<string>`${eb.ref('queued_at')}`,
+            }))
+            .where('node_id', '=', nodeId)
+            .where('generation', '=', generation)
+            .execute()
         return true
       })
-      if (done) indexed++
+      if (done && outcome === 'told') indexed++
+      if (done && (outcome === 'told' || !missedBefore)) progressed++
     }
-    return indexed
+    if (outside.site && run.asking && progressed === 0) await settleSiteSearchReload(this.#db)
+    return { indexed, progressed }
   }
 
-  /** Tells the providers outside the database what was deleted; the database cascaded already. */
+  /**
+   * Gives these items to the providers outside the database, and says how each went. One that
+   * fails is taken to be down, and nothing more is asked of it in this run; a page that a
+   * provider writing many at once refuses holds up no other.
+   */
+  async #tellOutside(
+    nodeIds: readonly number[],
+    outside: { backoffice?: BackofficeSearchProvider; site?: SiteSearchProvider },
+    run: OutsideRun,
+    providers: SearchProviders,
+  ): Promise<Map<number, Told>> {
+    const told = new Map<number, Told>()
+    const pages: SiteSearchPage[] = []
+    const { backoffice, site } = outside
+    for (const nodeId of nodeIds) {
+      if (!run.asking) break
+      const item = await searchItemFor(this.#db, nodeId)
+      const page =
+        item && site && item.kind === 'document'
+          ? { item, entries: await siteEntriesFor(this.#db, nodeId, this.#hasTemplate) }
+          : undefined
+      const entries = item && backoffice ? await entriesFor(this.#db, nodeId) : []
+      try {
+        if (item) await backoffice?.write(item, entries)
+        if (page && site?.writeAll) pages.push(page)
+        else if (page) await site?.write(page.item, page.entries)
+        told.set(nodeId, 'told')
+        run.answered++
+      } catch (error) {
+        providers.onError?.(error, { provider: outsideName(outside), key: item?.key })
+        told.set(nodeId, 'refused')
+        run.asking = false
+      }
+    }
+    if (pages.length === 0 || !site?.writeAll) return told
+    try {
+      for (const { id, error } of await site.writeAll(pages)) {
+        told.set(id, 'refused')
+        const key = pages.find((page) => page.item.id === id)?.item.key
+        providers.onError?.(new Error(error), { provider: site.name, key })
+      }
+    } catch (error) {
+      providers.onError?.(error, { provider: site.name })
+      for (const page of pages) told.set(page.item.id, 'unasked')
+      run.answered -= pages.length
+      run.asking = false
+    }
+    return told
+  }
+
+  /**
+   * Has a site search provider with no index for this site filled (story 596): one named for
+   * the first time, or whose service lost what it had.
+   */
+  async prepareSite(): Promise<void> {
+    const { site } = searchProvidersOf(this.#db)
+    if ((await site.prepared?.()) === 'missing') await reloadSiteSearch(this.#db)
+  }
+
+  /**
+   * Tells the providers outside the database what was deleted; the database cascaded
+   * already. One that fails goes behind the others, and the rest wait for the next run.
+   */
   async #forgetRemoved(
     providers: SearchProviders,
     outside: { backoffice?: BackofficeSearchProvider; site?: SiteSearchProvider },
@@ -286,6 +405,7 @@ export class SearchIndex {
       const removals = await pendingSearchRemovals(this.#db, 200)
       if (removals.length === 0) return
       const done: number[] = []
+      let failed: SearchRemoval | undefined
       for (const removal of removals) {
         const item = { id: removal.nodeId, key: removal.key, kind: removal.kind }
         try {
@@ -294,20 +414,26 @@ export class SearchIndex {
           done.push(removal.id)
         } catch (error) {
           providers.onError?.(error, { provider: outsideName(outside), key: removal.key })
+          failed = removal
+          break
         }
       }
       await forgetSearchRemovals(this.#db, done)
-      if (done.length < removals.length) return
+      if (failed) return postponeSearchRemoval(this.#db, failed)
     }
   }
 
   /** Indexes until nothing is queued. For tests and the command line. */
   async indexAll(): Promise<number> {
     let total = 0
+    let run: OutsideRun = { asking: true, answered: 0 }
     for (;;) {
-      const indexed = await this.indexQueued()
+      const { indexed, progressed } = await this.#indexSome(200, run)
       total += indexed
-      if (indexed === 0) return total
+      if (progressed > 0) continue
+      // It answered for some items before it failed on one: the rest are worth asking about.
+      if (run.asking || run.answered === 0) return total
+      run = { asking: true, answered: 0 }
     }
   }
 
@@ -318,7 +444,8 @@ export class SearchIndex {
   async rebuild(index: SearchIndexDefinition): Promise<void> {
     const providers = searchProvidersOf(this.#db)
     await providers.backoffice.clear?.(index.name)
-    if (index.name === 'InternalIndex') await providers.site.clear?.()
+    if (index.name === 'InternalIndex')
+      await (providers.site.refill ? providers.site.refill() : providers.site.clear?.())
     await this.#db.transaction(async (tx) => {
       await enqueue(tx, nodesOfTypes(tx, index.objectTypes))
       if (index.name === 'InternalIndex') await markSiteSearchReload(tx)
@@ -327,13 +454,21 @@ export class SearchIndex {
 
   async stats(index: SearchIndexDefinition): Promise<SearchIndexStats> {
     const stored = await searchProvidersOf(this.#db).backoffice.stats(index.name)
+    return { ...stored, pending: await this.pending(index) }
+  }
+
+  /** How many of its items wait to be indexed. */
+  async pending(index: SearchIndexDefinition): Promise<number> {
+    const { backoffice } = searchProvidersOf(this.#db)
     const pending = await this.#db.q
       .selectFrom('search_index_queue as q')
       .innerJoin('node as n', 'n.id', 'q.node_id')
       .select((eb) => eb.fn.countAll().as('n'))
       .where('n.node_object_type', 'in', index.objectTypes)
+      // What only site search's provider is still owed is already in this index.
+      .$if(isInDatabase(backoffice), (q) => q.where('q.outside_failed_at', 'is', null))
       .executeTakeFirst()
-    return { ...stored, pending: Number(pending?.n ?? 0) }
+    return Number(pending?.n ?? 0)
   }
 
   /** The Examine dashboard's search: every stored field of each matching item, best first. */
@@ -541,4 +676,47 @@ export async function entriesFor(db: Db, nodeId: number): Promise<SearchEntry[]>
 
   if (names.length === 0) return [base('', String(node.text ?? ''))]
   return names.map((row) => base(String(row.iso_code).toLowerCase(), String(row.name)))
+}
+
+export interface SearchIndexState {
+  name: string
+  provider: string
+  /** Whether what answers it responds. */
+  answering: boolean
+  /** Null where it does not say. */
+  documents: number | null
+  fields: number | null
+  pending: number
+  /** Answering, with nothing waiting. */
+  healthy: boolean
+}
+
+/** What each index holds and what answers it, and how site search is. */
+export async function searchIndexState(
+  db: Db,
+): Promise<{ items: SearchIndexState[]; siteSearch: SiteSearchState }> {
+  const search = new SearchIndex(db)
+  const { backoffice } = searchProvidersOf(db)
+  const up = backoffice.health
+    ? await backoffice.health().then(
+        (health) => health.ok,
+        () => false,
+      )
+    : true
+  const items: SearchIndexState[] = []
+  for (const index of SEARCH_INDEXES) {
+    const pending = await search.pending(index)
+    const stats = await backoffice.stats(index.name).catch(() => undefined)
+    const answering = up && stats !== undefined
+    items.push({
+      name: index.name,
+      provider: backoffice.name,
+      answering,
+      documents: stats?.documentCount ?? null,
+      fields: stats?.fieldCount ?? null,
+      pending,
+      healthy: answering && pending === 0,
+    })
+  }
+  return { items, siteSearch: await siteSearchState(db) }
 }

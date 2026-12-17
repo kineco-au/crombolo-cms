@@ -8846,14 +8846,19 @@
     },
     {
       "name": "index list",
-      "description": "the search indexes: what each holds, what is waiting to be indexed, and how a reload of site search is going",
+      "description": "the search indexes: what each holds and what answers it, what is waiting to be indexed, and how a reload of site search is going",
       "effects": "read_only",
       "cardinality": "bounded",
       "output_fields": [
         {
+          "name": "where",
+          "type": "string",
+          "description": "the site and environment, with --profile"
+        },
+        {
           "name": "items",
           "type": "array",
-          "description": "each with name, documents, fields, pending and healthy: nothing waiting",
+          "description": "each with name; provider, what answers it, and answering, whether it responds; documents and fields, null when not known; pending; and healthy: answering, with nothing waiting",
           "items": {
             "type": "object"
           }
@@ -8861,10 +8866,22 @@
         {
           "name": "siteSearch",
           "type": "object",
-          "description": "provider; status: ready, reloading or down; pages visitors can find, null when not known; pending; and reload, the pages done and the total, null when none runs"
+          "description": "provider; status: ready, reloading, setting-up (no index yet to search) or down; pages visitors can find, null when not known; pending; and reload, the pages done and the total, null when none runs"
         }
       ],
-      "errors": ["usage", "internal"]
+      "args": [
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "refused", "unavailable"]
     },
     {
       "name": "index rebuild",
@@ -8887,6 +8904,11 @@
         {
           "name": "queued",
           "type": "boolean"
+        },
+        {
+          "name": "where",
+          "type": "string",
+          "description": "the site and environment, with --profile"
         }
       ],
       "args": [
@@ -8900,9 +8922,19 @@
           "name": "--queue-only",
           "type": "boolean",
           "description": "queue everything, and let the site index it"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal"]
+      "errors": ["usage", "internal", "auth", "refused", "unavailable"]
     },
     {
       "name": "init",
@@ -14014,7 +14046,7 @@
         {
           "name": "--count",
           "type": "string[]",
-          "description": "count the matches by `type` or a Tags property, where the search provider can"
+          "description": "count the matches by `type`, a Tags property, or publish dates as `published:2026-01-01..2026-03-31`, where the search provider can"
         },
         {
           "name": "--culture",
@@ -15578,6 +15610,317 @@
       ],
       "errors": ["usage", "internal"],
       "outcomes": ["problems_found"]
+    },
+    {
+      "name": "synonyms add",
+      "description": "add words that mean the same in site search",
+      "effects": "non_idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "id",
+          "type": "string"
+        },
+        {
+          "name": "words",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "culture",
+          "type": "string",
+          "description": "null for every language"
+        }
+      ],
+      "args": [
+        {
+          "name": "words",
+          "type": "string",
+          "required": true,
+          "description": "the words and phrases"
+        },
+        {
+          "name": "--culture",
+          "type": "string",
+          "description": "the one language they are in; every language when not given"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "the workspace to work in, by name or key"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "conflict", "not_found", "refused", "unavailable"]
+    },
+    {
+      "name": "synonyms check",
+      "description": "whether the search service holds the site’s synonyms",
+      "effects": "read_only",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "provider",
+          "type": "string"
+        },
+        {
+          "name": "same",
+          "type": "boolean"
+        },
+        {
+          "name": "missing",
+          "type": "array",
+          "description": "groups it does not hold, or holds otherwise",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "id",
+                "type": "string"
+              },
+              {
+                "name": "words",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              {
+                "name": "culture",
+                "type": "string",
+                "description": "null for every language"
+              }
+            ]
+          }
+        },
+        {
+          "name": "extra",
+          "type": "integer",
+          "description": "groups it holds that the site does not"
+        }
+      ],
+      "args": [
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "refused", "unavailable"],
+      "outcomes": ["problems_found"]
+    },
+    {
+      "name": "synonyms list",
+      "description": "the words that mean the same in site search",
+      "effects": "read_only",
+      "cardinality": "bounded",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "items",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "id",
+                "type": "string"
+              },
+              {
+                "name": "words",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              {
+                "name": "culture",
+                "type": "string",
+                "description": "null for every language"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "the workspace to work in, by name or key"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "not_found", "refused", "unavailable"]
+    },
+    {
+      "name": "synonyms remove",
+      "description": "remove words that mean the same in site search",
+      "effects": "non_idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "id",
+          "type": "string"
+        },
+        {
+          "name": "words",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "culture",
+          "type": "string",
+          "description": "null for every language"
+        }
+      ],
+      "confirmation_bypass_arg": "--yes",
+      "args": [
+        {
+          "name": "word",
+          "type": "string",
+          "required": true,
+          "description": "any word in the group, or its id"
+        },
+        {
+          "name": "--yes",
+          "type": "boolean",
+          "description": "don't ask"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "the workspace to work in, by name or key"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        }
+      ],
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "confirmation_required",
+        "conflict",
+        "not_found",
+        "refused",
+        "unavailable"
+      ]
+    },
+    {
+      "name": "synonyms update",
+      "description": "change words that mean the same in site search",
+      "effects": "idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "id",
+          "type": "string"
+        },
+        {
+          "name": "words",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "culture",
+          "type": "string",
+          "description": "null for every language"
+        }
+      ],
+      "args": [
+        {
+          "name": "word",
+          "type": "string",
+          "required": true,
+          "description": "any word in the group, or its id"
+        },
+        {
+          "name": "--add",
+          "type": "string[]",
+          "description": "a word or phrase to add"
+        },
+        {
+          "name": "--take-out",
+          "type": "string[]",
+          "description": "a word or phrase to take out"
+        },
+        {
+          "name": "--culture",
+          "type": "string",
+          "description": "the one language they are in, or all"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "the workspace to work in, by name or key"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "conflict", "not_found", "refused", "unavailable"]
     },
     {
       "name": "tokens list",

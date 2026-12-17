@@ -11,6 +11,8 @@ import {
   PERIODS,
   searchesQuery,
 } from './site-searches-model.js'
+import { readSynonyms, synonymsHref } from './synonyms-client.js'
+import { groupOf } from './synonyms-model.js'
 
 export default class CromboloSiteSearchesElement extends UmbLitElement {
   static properties = {
@@ -18,6 +20,7 @@ export default class CromboloSiteSearchesElement extends UmbLitElement {
     _found: { state: true },
     _cultures: { state: true },
     _message: { state: true },
+    _synonyms: { state: true },
   }
 
   #latest = 0
@@ -32,6 +35,13 @@ export default class CromboloSiteSearchesElement extends UmbLitElement {
   connectedCallback() {
     super.connectedCallback()
     this.#load()
+    // Refused to those who may not open Settings, who are offered none.
+    readSynonyms().then(
+      (found) => {
+        if (found.takes && !found.locked) this._synonyms = found.items
+      },
+      () => {},
+    )
   }
 
   disconnectedCallback() {
@@ -117,6 +127,7 @@ export default class CromboloSiteSearchesElement extends UmbLitElement {
         ${languages ? html`<uui-table-head-cell>Language</uui-table-head-cell>` : nothing}
         <uui-table-head-cell class="number">Times</uui-table-head-cell>
         <uui-table-head-cell class="number">Results</uui-table-head-cell>
+        ${this._synonyms ? html`<uui-table-head-cell></uui-table-head-cell>` : nothing}
       </uui-table-head>
       ${found.items.map(
         (item) => html`<uui-table-row>
@@ -130,9 +141,22 @@ export default class CromboloSiteSearchesElement extends UmbLitElement {
                 : html`<uui-tag color="warning" look="secondary">${foundSays(item)}</uui-tag>`
             }
           </uui-table-cell>
+          ${this._synonyms ? this.#synonym(item) : nothing}
         </uui-table-row>`,
       )}
     </uui-table>`
+  }
+
+  #synonym({ phrase, culture }) {
+    const label = groupOf(this._synonyms, phrase) ? 'Edit synonyms' : 'Add synonym'
+    return html`<uui-table-cell class="number"
+      ><uui-button
+        look="default"
+        label=${`${label}: ${phrase}`}
+        href=${synonymsHref(phrase, culture)}
+        >${label}</uui-button
+      ></uui-table-cell
+    >`
   }
 
   #pages() {

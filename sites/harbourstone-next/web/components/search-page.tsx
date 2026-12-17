@@ -8,6 +8,15 @@ import { bottlingHrefs } from './shop-page'
 
 const PER_PAGE = 10
 
+type Results = Awaited<ReturnType<typeof crombolo.fresh.search>> & { unavailable?: true }
+
+/** No results, marked so, while the site's search is not answering: the API's 503. */
+const whileDown = (error: unknown): Results => {
+  if ((error as { status?: number }).status === 503)
+    return { total: 0, items: [], unavailable: true }
+  throw error
+}
+
 type Query = Promise<Record<string, string | string[] | undefined>>
 
 const first = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value)
@@ -16,8 +25,10 @@ const first = (value: string | string[] | undefined) => (Array.isArray(value) ? 
 async function Results({ page, searchParams }: { page: Page; searchParams: Query }) {
   const query = (first((await searchParams).q) ?? '').trim()
   const at = Math.max(1, Number.parseInt(first((await searchParams).page) ?? '1', 10) || 1)
-  const results = query
-    ? await crombolo.fresh.search(query, { skip: (at - 1) * PER_PAGE, take: PER_PAGE })
+  const results: Results = query
+    ? await crombolo.fresh
+        .search(query, { skip: (at - 1) * PER_PAGE, take: PER_PAGE })
+        .catch(whileDown)
     : { total: 0, items: [] }
   // Story 576: the shop's products for the same words, apart: site search holds pages.
   const [products, hrefs] =
@@ -47,9 +58,11 @@ async function Results({ page, searchParams }: { page: Page; searchParams: Query
       </search>
       {query ? (
         <Standfirst>
-          {results.total === 0
-            ? `Nothing matches “${query}”.`
-            : `${results.total} ${results.total === 1 ? 'page matches' : 'pages match'} “${query}”.`}
+          {results.unavailable
+            ? 'Search is unavailable right now. Please try again in a few minutes.'
+            : results.total === 0
+              ? `Nothing matches “${query}”.`
+              : `${results.total} ${results.total === 1 ? 'page matches' : 'pages match'} “${query}”.`}
         </Standfirst>
       ) : text(page, 'standfirst') ? (
         <Standfirst>{text(page, 'standfirst')}</Standfirst>

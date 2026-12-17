@@ -20,7 +20,10 @@ export interface SearchOptions {
   from?: Date | string | null
   /** Last published on or before this; a day alone takes in the whole day. */
   to?: Date | string | null
-  /** Count matches by `type` or a Tags property; needs a search provider that counts. */
+  /**
+   * Count matches by `type`, a Tags property, or publish dates as
+   * `published:2026-01-01..2026-03-31`, either end left out; needs a search provider that counts.
+   */
   counts?: readonly string[]
   skip?: number
   take?: number
@@ -41,6 +44,8 @@ export interface SearchResults {
   items: SearchResult[]
   /** Matches by each thing `counts` asked for. */
   counts?: Record<string, SiteSearchCount[]>
+  /** The search could not be made now: say so, rather than that nothing was found. */
+  unavailable?: true
 }
 
 /** What the server provides a render: a search already scoped to the person asking. */
@@ -67,6 +72,7 @@ export type SiteSearchPort = (
  * Every word of the query must be in a page, by the start of a word; the name
  * counts most, then the properties marked `site-search = "high"`, the rest,
  * and those marked `"low"`. A date that cannot be read finds nothing.
+ * `unavailable` is set where the search service does not answer.
  */
 export async function search(query: string, options: SearchOptions = {}): Promise<SearchResults> {
   const { page, search: port } = currentSiteSearch()

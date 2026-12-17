@@ -14,10 +14,12 @@ import {
   PublicAccessRepository,
   SiteSearch,
   SYSTEM_MEMBER_TYPE,
+  useSearchProviders,
 } from '@crombolo/data'
 import { excerpt, excerptHtml } from '@crombolo/render'
 import { loadSchemaDirectory } from '@crombolo/schema'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
+import { memorySearch } from './support/memory-search.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const open: Harness[] = []
@@ -685,6 +687,14 @@ describe(`the starter's search page (${process.env.CROMBOLO_DB ?? 'sqlite'})`, (
     expect(results).toContain('We roast <mark>coffee</mark> daily.')
     // The search page is left out of its own results.
     expect(await visit('/search?q=search')).toContain('Nothing matches “search”.')
+
+    // Story 596: a search service that is down is said to be, not that nothing matches.
+    const down = memorySearch()
+    down.failing = new Error('unplugged')
+    useSearchProviders(h.server.db, { site: down.site })
+    const unavailable = await visit('/search?q=coffee')
+    expect(unavailable).toContain('Search is unavailable right now.')
+    expect(unavailable).not.toContain('Nothing matches')
 
     const front = await visit('/')
     expect(front).toMatch(/<search[^>]*><form action="\/search"/)

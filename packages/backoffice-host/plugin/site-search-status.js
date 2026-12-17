@@ -8,7 +8,12 @@ const address = () => {
   return `${href.replace(/\/$/, '')}/crombolo/api/site-search`
 }
 
-const ICONS = { ready: 'icon-check', reloading: 'icon-sync', down: 'icon-alert' }
+const ICONS = {
+  ready: 'icon-check',
+  reloading: 'icon-sync',
+  'setting-up': 'icon-sync',
+  down: 'icon-alert',
+}
 
 export default class CromboloSiteSearchStatusElement extends UmbLitElement {
   static properties = {
@@ -118,7 +123,8 @@ export default class CromboloSiteSearchStatusElement extends UmbLitElement {
     .ready umb-icon {
       color: var(--uui-color-positive);
     }
-    .reloading umb-icon {
+    .reloading umb-icon,
+    .setting-up umb-icon {
       color: var(--uui-color-interactive-emphasis);
     }
     .down {

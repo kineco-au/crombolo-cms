@@ -196,9 +196,22 @@ export const PAGE_TEMPLATES_DROPPED_UNDO = [
   'ALTER TABLE document_version ADD COLUMN template_id INTEGER REFERENCES template (node_id)',
 ]
 
-/** Undoes 120 (story 570): the shop's handles, a table of its own. */
+/** Undoes 133 (story 596): the words that mean the same in site search. */
+export async function undoSearchSynonyms(db: Db): Promise<void> {
+  await db.exec('DROP TABLE IF EXISTS search_synonym')
+  await db.exec("DELETE FROM migration_history WHERE name = 'AddSearchSynonyms'")
+}
+
+/** Undoes 132 (story 596): what a provider outside the database missed. */
+export async function undoSearchQueueOutside(db: Db): Promise<void> {
+  await undoSearchSynonyms(db)
+  await db.exec('ALTER TABLE search_index_queue DROP COLUMN outside_failed_at')
+  await db.exec("DELETE FROM migration_history WHERE name = 'AddSearchQueueOutside'")
+}
+
 /** Undoes 129 (story 603): what visitors search for, and the section it is in. */
 export async function undoSiteSearchPhrases(db: Db): Promise<void> {
+  await undoSearchQueueOutside(db)
   await db.exec('DROP TABLE IF EXISTS site_search_phrase')
   await db.exec("DELETE FROM user_group_section WHERE app_alias = 'insights'")
   await db.exec(

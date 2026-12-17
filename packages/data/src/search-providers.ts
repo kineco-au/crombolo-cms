@@ -205,11 +205,16 @@ export interface SearchProviders {
   matchLimit: number
   /** Told of a provider's failure; the item stays queued and is tried again. */
   onError?: (error: unknown, context: { provider: string; key?: string }) => void
+  /** How long a visitor's search waits for a provider outside the database. */
+  siteWaitMs: number
+  /** Told once as site search stops answering, and with nothing once it answers again. */
+  onSiteAnswering?: (failure?: unknown) => void
   /** Told once a query took `matchLimit` matches, so its total may be capped. */
   onCapped?: () => void
 }
 
 export const DEFAULT_MATCH_LIMIT = 1000
+export const DEFAULT_SITE_WAIT_MS = 5_000
 
 const registered = new WeakMap<object, SearchProviders>()
 const defaults = new WeakMap<object, SearchProviders>()
@@ -227,6 +232,7 @@ export function searchProvidersOf(db: Db): SearchProviders {
       backoffice: databaseBackofficeSearch(db),
       site: defaultSiteSearch(db),
       matchLimit: DEFAULT_MATCH_LIMIT,
+      siteWaitMs: DEFAULT_SITE_WAIT_MS,
     }
     defaults.set(db.locks, fallback)
   }
@@ -246,7 +252,9 @@ export function useSearchProviders(db: Db, providers: Partial<SearchProviders>):
     backoffice: providers.backoffice ?? base.backoffice,
     site: providers.site ?? base.site,
     matchLimit: providers.matchLimit ?? base.matchLimit,
+    siteWaitMs: providers.siteWaitMs ?? base.siteWaitMs,
     onError: providers.onError ?? base.onError,
+    onSiteAnswering: providers.onSiteAnswering ?? base.onSiteAnswering,
     onCapped: providers.onCapped ?? base.onCapped,
   }
   registered.set(db.locks, chosen)
@@ -355,6 +363,22 @@ export async function forgetSearchRemovals(db: Db, ids: readonly number[]): Prom
     .deleteFrom('search_removal')
     .where('id', 'in', [...ids])
     .execute()
+}
+
+/** Puts a removal a provider failed on behind the others waiting. */
+export async function postponeSearchRemoval(db: Db, removal: SearchRemoval): Promise<void> {
+  await db.transaction(async (tx) => {
+    await forgetSearchRemovals(tx, [removal.id])
+    await tx.q
+      .insertInto('search_removal')
+      .values({
+        node_id: removal.nodeId,
+        node_key: removal.key,
+        kind: removal.kind,
+        removed_at: DbDate.toDb(new Date()),
+      })
+      .execute()
+  })
 }
 
 /** What a provider is told an item is, read from the node. Undefined for anything not indexed. */

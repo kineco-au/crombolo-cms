@@ -32,6 +32,10 @@ export default dictionary({
   'search.placeholder': { 'en-US': 'Search', 'es-ES': 'Buscar' },
   'search.button': { 'en-US': 'Search', 'es-ES': 'Buscar' },
   'search.none': { 'en-US': 'Nothing matches', 'es-ES': 'Nada coincide con' },
+  'search.unavailable': {
+    'en-US': 'Search is unavailable right now. Please try again in a few minutes.',
+    'es-ES': 'La búsqueda no está disponible en este momento. Inténtalo de nuevo en unos minutos.',
+  },
   'search.found': { 'en-US': 'results for', 'es-ES': 'resultados para' },
   'search.docs': {
     'en-US': 'Guides and documentation only',

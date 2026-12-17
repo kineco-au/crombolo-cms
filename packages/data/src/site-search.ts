@@ -5,14 +5,18 @@
  * same queue. docs/search.md.
  */
 import {
+  allowedInside,
+  countsAsked,
   foldTag,
   ObjectTypes,
+  type SearchAccess,
   type SiteSearchAnswer,
   type SiteSearchEntry,
   type SiteSearchLevel,
   type SiteSearchQuery,
   SiteSearchRefused,
   type SiteSearchText,
+  SiteSearchUnavailable,
   siteSearchRefusal,
   variesByCulture,
 } from '@crombolo/core'
@@ -27,6 +31,7 @@ import { hiddenElementProperties, queuePagesForSearch } from './search.ts'
 import {
   databaseSiteSearch,
   isInDatabase,
+  type SearchProviders,
   searchProvidersOf,
   setDefaultSiteSearch,
 } from './search-providers.ts'
@@ -164,11 +169,12 @@ export async function siteEntriesFor(
       : 'normal',
   }))
   const varies = new Map(history.map((row) => [row.propertyTypeId, row.varies]))
-  const defaultLanguage = await db.q
+  const languages = await db.q
     .selectFrom('language')
-    .select('id')
-    .where('is_default', '=', db.dialect.boolValue(true))
-    .executeTakeFirst()
+    .select(['id', 'iso_code', 'is_default'])
+    .orderBy('id')
+    .execute()
+  const defaultLanguage = languages.find((language) => fromDbBool(language.is_default))
   // Story 599: what was written before a property varied, or stopped varying, by language.
   const shown = rowsAsTypesAre(
     publishedValueRows(history, Number(invariant.id), cultures).filter(
@@ -205,6 +211,7 @@ export async function siteEntriesFor(
     }
     return {
       culture,
+      searchedIn: culture ? [culture] : languages.map((each) => each.iso_code.toLowerCase()),
       text,
       ...(Object.keys(tags).length > 0 ? { tags } : {}),
       ...(publishedAt ? { publishedAt } : {}),
@@ -363,19 +370,96 @@ export class SiteSearch {
   }
 }
 
+const notAnswering = new WeakSet<SearchProviders>()
+
+/** `SearchAccess.inside`, from where the nodes are now. */
+async function insideOf(
+  db: Db,
+  { denied, allowed }: SearchAccess,
+): Promise<Record<number, number[]>> {
+  if (denied.length === 0 || allowed.length === 0) return allowedInside(denied, [])
+  const rows: Array<{ id: number; path: string }> = []
+  for (let i = 0; i < allowed.length; i += 500)
+    rows.push(
+      ...(await db.q
+        .selectFrom('node')
+        .select(['id', 'path'])
+        .where('id', 'in', allowed.slice(i, i + 500))
+        .execute()),
+    )
+  return allowedInside(
+    denied,
+    rows.map((row) => ({ id: Number(row.id), path: String(row.path).split(',').map(Number) })),
+  )
+}
+
+/** Asks a provider outside the database, for so long; any failure of its is `SiteSearchUnavailable`. */
+async function askOutside(
+  providers: SearchProviders,
+  query: string,
+  options: SiteSearchQuery,
+): Promise<SiteSearchAnswer> {
+  const { site, siteWaitMs } = providers
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    const answer = await Promise.race([
+      site.query(query, options),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () => reject(new SiteSearchUnavailable(`No answer in ${siteWaitMs} ms.`)),
+          siteWaitMs,
+        )
+      }),
+    ])
+    if (notAnswering.delete(providers)) providers.onSiteAnswering?.()
+    return answer
+  } catch (error) {
+    if (error instanceof SiteSearchRefused) throw error
+    if (!notAnswering.has(providers)) {
+      notAnswering.add(providers)
+      providers.onSiteAnswering?.(error)
+    }
+    if (error instanceof SiteSearchUnavailable) throw error
+    throw new SiteSearchUnavailable(`Site search with ${site.name} did not answer.`, {
+      cause: error,
+    })
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 /**
  * A visitor's search through whichever provider the site uses. Throws
- * `SiteSearchRefused` for a filter or counts that provider does not offer.
+ * `SiteSearchRefused` for a filter or counts that provider does not offer, and
+ * `SiteSearchUnavailable` when one outside the database does not answer.
  */
 export async function siteSearch(
   db: Db,
   query: string,
   options: SiteSearchQuery,
 ): Promise<SiteSearchAnswer> {
-  const provider = searchProvidersOf(db).site
-  const refusal = siteSearchRefusal(provider, options)
+  const providers = searchProvidersOf(db)
+  const { counts, ranges, problem } = countsAsked(options.counts ?? [])
+  if (problem) throw new SiteSearchRefused(problem)
+  const asked: SiteSearchQuery = {
+    ...options,
+    counts: counts.length > 0 ? counts : undefined,
+    ...(ranges.length > 0 ? { countPublished: ranges } : {}),
+  }
+  const refusal = siteSearchRefusal(providers.site, asked)
   if (refusal) throw new SiteSearchRefused(refusal)
-  return provider.query(query, options)
+  if (isInDatabase(providers.site)) return providers.site.query(query, asked)
+  const { access } = asked
+  const language = await db.q
+    .selectFrom('language')
+    .select('iso_code')
+    .where('is_default', '=', db.dialect.boolValue(true))
+    .executeTakeFirst()
+  return askOutside(providers, query, {
+    ...asked,
+    ...(language ? { defaultCulture: language.iso_code.toLowerCase() } : {}),
+    ...(access ? { access: { ...access, inside: await insideOf(db, access) } } : {}),
+  })
 }
 
 /** The Tags properties a search may filter by: those some type keeps in site search. */
@@ -397,14 +481,6 @@ export async function siteSearchTagProperties(db: Db): Promise<string[]> {
     .orderBy('p.alias')
     .execute()
   return rows.map((row) => String(row.alias))
-}
-
-/** Queues every page, keeping what visitors find now until each is indexed again (story 629). */
-export async function reloadSiteSearch(db: Db): Promise<void> {
-  await db.transaction(async (tx) => {
-    await queuePagesForSearch(tx)
-    await markSiteSearchReload(tx)
-  })
 }
 
 /** Empties site search and queues every page, so it fills again from what is published. */

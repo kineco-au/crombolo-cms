@@ -1,6 +1,8 @@
 /** Languages, keyed by ISO code. Never deletes: content may reference a language. */
 import type { Db } from '../database.ts'
 import { fromDbBool } from '../dialect.ts'
+import { queuePagesForSearch } from '../search.ts'
+import { searchesOutsideDatabase } from '../search-providers.ts'
 
 export interface LanguageModel {
   isoCode: string
@@ -45,6 +47,7 @@ export class LanguageRepository {
   /** Saves one language; making it the default unmakes the previous one. */
   async save(language: LanguageModel): Promise<LanguageModel> {
     const bool = (v: boolean) => this.#db.dialect.boolValue(v)
+    const known = await this.byIso(language.isoCode)
     if (language.isDefault)
       await this.#db.q
         .updateTable('language')
@@ -52,7 +55,13 @@ export class LanguageRepository {
         .where('iso_code', '<>', language.isoCode)
         .execute()
     await this.upsertAll([language])
+    if (!known) await this.#searchedInOthers()
     return (await this.byIso(language.isoCode)) as LanguageModel
+  }
+
+  /** A provider outside the database keeps invariant pages in each of the site's languages (story 596). */
+  async #searchedInOthers(): Promise<void> {
+    if (searchesOutsideDatabase(this.#db)) await queuePagesForSearch(this.#db)
   }
 
   /** Never the default, and never one another language falls back to. */
@@ -62,6 +71,7 @@ export class LanguageRepository {
     if (language.isDefault) return 'default'
     if ((await this.all()).some((l) => l.fallbackIsoCode === language.isoCode)) return 'in-use'
     await this.#db.q.deleteFrom('language').where('iso_code', '=', language.isoCode).execute()
+    await this.#searchedInOthers()
     return 'deleted'
   }
 

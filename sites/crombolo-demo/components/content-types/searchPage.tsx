@@ -51,9 +51,11 @@ export default async function SearchPage(props: PageProps<typeof searchPage>) {
         </search>
         {query ? (
           <p class="mt-4 text-muted">
-            {results.total === 0
-              ? `${dictionary('search.none')} “${query}”.`
-              : `${results.total} ${dictionary('search.found')} “${query}”.`}
+            {results.unavailable
+              ? dictionary('search.unavailable')
+              : results.total === 0
+                ? `${dictionary('search.none')} “${query}”.`
+                : `${results.total} ${dictionary('search.found')} “${query}”.`}
           </p>
         ) : null}
       </header>

@@ -21,7 +21,7 @@ import {
 import { hashSchemaSet, loadSchemaDirectory, saidOfText } from '@crombolo/schema'
 import { bootstrapDatabase, syncSchemaDirectory } from '@crombolo/server'
 import { applyWorkspaces, planWorkspaces } from '../packages/cli/src/support/upgrade-workspaces.ts'
-import { dialectUnderTest, migratedDb } from './support/db.ts'
+import { dialectUnderTest, migratedDb, undoSearchQueueOutside } from './support/db.ts'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
 import { cli, localSite } from './support/local-site.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
@@ -102,6 +102,7 @@ async function oldDatabase() {
       })
       .where('alias', '=', rating?.alias as string)
       .execute()
+    await undoSearchQueueOutside(db)
     await db.exec('DELETE FROM migration_history WHERE name = ?', [dataTypeSettingsMigration.name])
     await db.exec('UPDATE key_value SET value = ? WHERE key = ?', [
       dataTypeSettingsMigration.from,
@@ -316,7 +317,11 @@ describe('the upgrade of a site from before', () => {
       blockMinimums: string[]
       schema: { action: string }
     }
-    expect(result.frameworkApplied).toEqual([dataTypeSettingsMigration.name])
+    expect(result.frameworkApplied).toEqual([
+      dataTypeSettingsMigration.name,
+      'AddSearchQueueOutside',
+      'AddSearchSynonyms',
+    ])
     expect(result.blockMinimums).toHaveLength(1)
     expect(result.blockMinimums[0]).toContain('asks for at least 2')
     expect(result.schema.action).toBe('skipped-same')

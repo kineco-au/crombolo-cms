@@ -152,6 +152,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `557` | A locked site throws away a staged workspace | must | S | done | 543 |
 | `588` | Site search filters by type, tag and date | could | L | done | 273 |
 | `603` | What visitors search for | should | M | done | — |
+| `596` | Site search through Typesense: typos, word forms, synonyms and counts | could | L | done | 588, 603, 629 |
 
 ### Epic F — Headless
 

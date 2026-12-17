@@ -1,0 +1,39 @@
+{
+  "name": "@crombolo/typesense",
+  "version": "0.103.0",
+  "description": "Typesense for Crombolo: site search with typos, word forms, synonyms and counts, from a Typesense server the site runs.",
+  "license": "Apache-2.0",
+  "author": "Crombolo",
+  "homepage": "https://github.com/kineco-au/crombolo-cms#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/kineco-au/crombolo-cms.git",
+    "directory": "packages/typesense"
+  },
+  "bugs": {
+    "url": "https://github.com/kineco-au/crombolo-cms/issues"
+  },
+  "keywords": [
+    "crombolo",
+    "search",
+    "typesense",
+    "cms"
+  ],
+  "engines": {
+    "bun": ">=1.3.0"
+  },
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "files": [
+    "NOTICE",
+    "src"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "dependencies": {
+    "@crombolo/core": "workspace:*"
+  }
+}

@@ -92,6 +92,8 @@ down notices (story 365).
   - `content-query` means pages can be found by their facts (see below).
   - `site-search` means the published site can be searched as a visitor (see below).
   - `site-searches` means what visitors search for can be listed and cleared (see below).
+  - `synonyms` means the words that mean the same in site search can be listed and changed, and
+    `search-indexes` that the search indexes can be read and rebuilt (see below).
   - `content-history` and `recycle-bin` mean a page's history can be read and
     rolled back, and the recycle bin listed and restored from (see below).
   - `members` and `public-access` mean members and their groups can be looked
@@ -571,7 +573,7 @@ signed in would find, whoever asks: `{ total, items, counts? }`, each item with 
   and `take` (1–100, 10) are given once.
 - **Errors:** 400 `bad-query` for no term, a tag property not in site search, a date that
   cannot be read, or a filter or counts the site's search provider does not give; 403
-  `forbidden` without the Content section.
+  `forbidden` without the Content section; 503 `search-unavailable` while what answers it is down.
 
 ## Site searches (`site-searches`, optional)
 
@@ -588,6 +590,29 @@ What visitors search for (story `603`).
   `null` goes back to the site's configuration.
 - Clearing and the settings need the Settings section, and are in the audit log.
 - **Errors:** 400 `bad-query`, 403 `forbidden`.
+
+## Synonyms (`synonyms`, optional)
+
+The words that mean the same in site search (story `596`). Each needs the Settings section, and takes
+the workspace header.
+
+- `GET <api>/environments/{id}/synonyms` → `{ takes: false }` where site search takes none, else
+  `{ takes, answering, locked, languages, items }`, an item being `{ id, words, culture }` with a
+  `culture` of `null` for every language.
+- `POST` adds a group from `{ words, culture }`; `PUT …/synonyms/{id}` changes one; `DELETE` removes it.
+  Each answers the group, and is in the audit log.
+- `GET …/synonyms/check` → `{ provider, same, missing, extra }`: the groups the search service does not
+  hold as they are, and how many it has besides.
+- **Errors:** 400 `bad-query` or `no-synonyms`; 409 `word-taken`, saying which group has the word, or
+  that the site's content is locked; 503 `search-unavailable` from `check`.
+
+## Search indexes (`search-indexes`, optional)
+
+- `GET <api>/environments/{id}/search-indexes` → `{ items, siteSearch }`, as `crombolo index list` has it:
+  each index with the provider behind it and whether it answers, and the state of site search.
+- `POST …/search-indexes/rebuild?index=` → `{ indexes }`: one, or both, queued to be indexed again by
+  the running site. It is in the audit log.
+- **Errors:** 403 `forbidden` without the Settings section, 404 `not-found`.
 
 ## Page approvals (`approval-requests`, optional)
 

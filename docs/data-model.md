@@ -111,6 +111,8 @@ What follows from it:
   ([`comments.md`](comments.md)).
 - **What visitors search for** (story 603): `site_search_phrase`, a count for each phrase,
   language and day ([`search.md`](search.md#what-visitors-search-for)).
+- **Synonyms in site search** (story 596): `search_synonym`, a row for each group, its words as JSON
+  ([`search.md`](search.md#synonyms)).
 - **Translation** (story 585): `translation_source` holds, for an item and a language, the hash
   of each text's source when it was translated. `translation_job` and `translation_job_item` hold
   what was sent and what came back ([`translation.md`](translation.md)).

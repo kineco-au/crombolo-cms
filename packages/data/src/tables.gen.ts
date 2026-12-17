@@ -892,6 +892,7 @@ export interface CoreTables {
   search_index_queue: {
     generation: number
     node_id: Generated<number>
+    outside_failed_at: Timestamp | null
     queued_at: Timestamp
   }
   search_removal: {
@@ -900,6 +901,11 @@ export interface CoreTables {
     node_id: number
     node_key: string
     removed_at: Timestamp
+  }
+  search_synonym: {
+    culture: string | null
+    key: string
+    words: string
   }
   sent_back_change: {
     change_key: string

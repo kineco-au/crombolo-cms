@@ -61,7 +61,9 @@ export async function jsonOf<T>(response: Response): Promise<T> {
           ? 'auth'
           : response.status === 404
             ? 'not_found'
-            : 'refused',
+            : response.status === 503
+              ? 'unavailable'
+              : 'refused',
       problem.message,
     )
   }

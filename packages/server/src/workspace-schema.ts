@@ -39,6 +39,7 @@ import {
   isTableRowsFile,
   Locks,
   type NodeSchemaState,
+  SETTINGS_SYNONYMS_FILE,
   SiteFileRepository,
   WorkspaceFileRepository,
   WorkspaceRepository,
@@ -94,7 +95,7 @@ import { markRestartPending } from './restart-pending.ts'
 import { componentAliasesIn, syncOptionsFor } from './schema.ts'
 import { publishSchema, type SchemaStore } from './schema-store.ts'
 import { schemaFilesIn, schemaPathOf } from './schema-transfer.ts'
-import { settingsLabel } from './settings-files.ts'
+import { mergeSynonyms, settingsLabel } from './settings-files.ts'
 import { reconcileSiteFiles } from './site-files.ts'
 import { tableRowsLeftOut, tableRowsRefusal } from './table-rows-files.ts'
 import { withLosses } from './workspace-losses.ts'
@@ -827,12 +828,17 @@ export function createWorkspaceSchema(
           // Story 544: a locked site takes its settings whole from where content is made,
           // once someone accepts it; otherwise the change goes back.
           if (!merged && locked && isSettingsFile(c.path)) {
-            const taken = mergeKeyedLines(c.base, c.now, now, { prefer: 'mine' })
+            const taken = (c.path === SETTINGS_SYNONYMS_FILE ? mergeSynonyms : mergeKeyedLines)(
+              c.base,
+              c.now,
+              now,
+              { prefer: 'mine' },
+            )
             if (taken) {
               merged = taken
               overwritten.push({
                 path: c.path,
-                count: keyedConflicts(c.base, c.now, now).length,
+                count: Math.max(1, keyedConflicts(c.base, c.now, now).length),
               })
             }
           }

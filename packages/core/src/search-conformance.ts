@@ -14,7 +14,7 @@ import type {
   SiteSearchProvider,
   SiteSearchText,
 } from './search-providers.ts'
-import { searchWords } from './search-providers.ts'
+import { allowedInside, searchWords } from './search-providers.ts'
 
 export interface SearchConformanceCheck {
   name: string
@@ -64,18 +64,27 @@ const siteText = (name: string, text: Partial<SiteSearchText> = {}): SiteSearchT
   low: text.low ?? [],
 })
 
+/** As Crombolo gives it: an invariant page is searched in each of the site's languages. */
+const searchedIn = (culture: string) => (culture ? [culture] : ['en-us', 'da-dk'])
+
 const filtered = (
   name: string,
   tags: Record<string, string[]>,
   publishedAt: string,
   culture = '',
-): SiteSearchEntry => ({ culture, text: siteText(name), tags, publishedAt })
+): SiteSearchEntry => ({
+  culture,
+  searchedIn: searchedIn(culture),
+  text: siteText(name),
+  tags,
+  publishedAt,
+})
 
 const siteEntry = (
   culture: string,
   name: string,
   text: Partial<SiteSearchText> = {},
-): SiteSearchEntry => ({ culture, text: siteText(name, text) })
+): SiteSearchEntry => ({ culture, searchedIn: searchedIn(culture), text: siteText(name, text) })
 
 /** Runs every check that applies to the providers given, each on items of its own. */
 export async function searchProviderConformance(
@@ -164,6 +173,28 @@ export async function searchProviderConformance(
   }
 
   if (site) {
+    // One that fills an index before answering is given an empty one to start from.
+    if (site.refill)
+      await check('site: an index is filled beside the one in use, then takes over', async () => {
+        await site.refill?.()
+        await site.filled?.()
+        const kept = await item({ kind: 'document', contentTypeAlias: 'article' })
+        const gone = await item({ kind: 'document', contentTypeAlias: 'article' })
+        for (const page of [kept, gone]) await site.write(page, [siteEntry('', 'Sanderling')])
+        const found = async (query: string) =>
+          (await site.query(query, { culture: '', skip: 0, take: 10 })).items
+            .map((h) => h.key)
+            .sort()
+            .join()
+        await site.refill?.()
+        expect((await site.prepared?.()) === 'ready', 'it goes on answering')
+        expect((await found('sanderling')) === [kept.key, gone.key].sort().join(), 'the old pages')
+        await site.write(kept, [siteEntry('', 'Sanderling redshank')])
+        expect((await found('redshank')) === kept.key, 'a page changed meanwhile is found')
+        await site.filled?.()
+        expect((await found('sanderling')) === kept.key, 'only what was written since')
+        await site.remove(kept)
+      })
     await check('site: culture, and an invariant page in every culture', async () => {
       const both = await item({ kind: 'document', contentTypeAlias: 'article' })
       const invariant = await item({ kind: 'document', contentTypeAlias: 'article' })
@@ -226,13 +257,71 @@ export async function searchProviderConformance(
       for (const page of [inside, below, open]) await site.write(page, [siteEntry('', 'Albatross')])
       const found = await site.query('albatross', {
         culture: '',
-        access: { denied: [closed.id], allowed: [reopened.id] },
+        access: {
+          denied: [closed.id],
+          allowed: [reopened.id],
+          inside: allowedInside([closed.id], [reopened]),
+        },
         skip: 0,
         take: 10,
       })
       const keys = found.items.map((h) => h.key).sort()
       expect(keys.join() === [below.key, open.key].sort().join(), `found ${keys.join()}`)
       expect(found.total === 2, `total is ${found.total}, not 2`)
+    })
+    await check('site: branches open and closed inside each other', async () => {
+      const page = (parent?: SearchItem) =>
+        item({ kind: 'document', contentTypeAlias: 'article', parent })
+      const club = await page()
+      const closed = await page(club)
+      const opened = await page(closed)
+      const shut = await page(opened)
+      const innermost = await page(shut)
+      const other = await page()
+      const names = new Map([
+        [club, 'club'],
+        [closed, 'closed'],
+        [opened, 'opened'],
+        [shut, 'shut'],
+        [innermost, 'innermost'],
+        [other, 'other'],
+      ])
+      for (const each of names.keys())
+        await site.write(each, [filtered('Oystercatcher', {}, '2026-01-01T00:00:00.000Z')])
+      const found = async (denied: SearchItem[], allowed: SearchItem[]) => {
+        const ids = denied.map((d) => d.id)
+        const answer = await site.query('oystercatcher', {
+          culture: '',
+          access: {
+            denied: ids,
+            allowed: allowed.map((a) => a.id),
+            inside: allowedInside(ids, allowed),
+          },
+          ...(site.counts ? { counts: ['type'] } : {}),
+          skip: 0,
+          take: 10,
+        })
+        expect(answer.total === answer.items.length, 'the total counts what is left')
+        if (site.counts)
+          expect(
+            (answer.counts?.type?.[0]?.count ?? 0) === answer.total,
+            'the counts are of what is left',
+          )
+        return [...names]
+          .filter(([each]) => answer.items.some((hit) => hit.key === each.key))
+          .map(([, name]) => name)
+          .join()
+      }
+      const is = async (denied: SearchItem[], allowed: SearchItem[], wanted: string) => {
+        const got = await found(denied, allowed)
+        expect(got === wanted, `found ${got}, not ${wanted}`)
+      }
+      await is([closed], [opened], 'club,opened,shut,innermost,other')
+      await is([closed, shut], [opened], 'club,opened,other')
+      await is([closed, shut], [opened, innermost], 'club,opened,innermost,other')
+      await is([closed], [club], 'club,other')
+      await is([club, shut], [], 'other')
+      await is([club, closed, opened, shut, innermost], [], 'other')
     })
     if (site.filters?.includes('tags'))
       await check('site: tags of a named property narrow, and the total with them', async () => {
@@ -329,6 +418,49 @@ export async function searchProviderConformance(
           counts?.[by]?.find((c) => c.value === value)?.count ?? 0
         expect(of('type', 'article') === 1 && of('type', 'news') === 1, 'by page type')
         expect(of('topics', 'Cliffs') === 2, 'by tag, not the page that is closed')
+      })
+    if (site.countsPublished)
+      await check('site: counts by publish date, each range as asked, zeros too', async () => {
+        const days = ['2026-01-01', '2026-01-31', '2026-02-01']
+        for (const day of days)
+          await site.write(await item({ kind: 'document', contentTypeAlias: 'article' }), [
+            filtered('Puffin', {}, `${day}T00:00:00.000Z`),
+          ])
+        await site.write(await item({ kind: 'document', contentTypeAlias: 'article' }), [
+          siteEntry('', 'Puffin'),
+        ])
+        const { counts, total } = await site.query('puffin', {
+          culture: '',
+          countPublished: [
+            { value: 'later', from: '2027-01-01T00:00:00.000Z' },
+            {
+              value: 'january',
+              from: '2026-01-01T00:00:00.000Z',
+              before: '2026-02-01T00:00:00.000Z',
+            },
+            { value: 'up to february', before: '2026-02-01T00:00:00.001Z' },
+          ],
+          skip: 0,
+          take: 1,
+        })
+        const said = (counts?.published ?? []).map((c) => `${c.value} ${c.count}`).join()
+        expect(total === 4, 'a page without a date still counts to the total')
+        expect(said === 'later 0,january 2,up to february 3', `counted ${said}`)
+      })
+    if (site.writeAll)
+      await check('site: many pages written at once', async () => {
+        const pages = await Promise.all(
+          Array.from({ length: 30 }, () => item({ kind: 'document', contentTypeAlias: 'article' })),
+        )
+        const total = async () =>
+          (await site.query('shearwater', { culture: '', skip: 0, take: 1 })).total
+        const refused = await site.writeAll?.(
+          pages.map((page) => ({ item: page, entries: [siteEntry('', 'Shearwater')] })),
+        )
+        expect(refused?.length === 0, `${refused?.length} refused: ${refused?.[0]?.error}`)
+        expect((await total()) === 30, 'each is found')
+        await site.writeAll?.(pages.map((page) => ({ item: page, entries: [] })))
+        expect((await total()) === 0, 'no entries: none is')
       })
     await check('site: a write replaces, and a removal forgets', async () => {
       const page = await item({ kind: 'document', contentTypeAlias: 'article' })

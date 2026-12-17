@@ -82,7 +82,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `272` | Shared Library elements inside block editors | should | L | backlog | 027, 277, 345 |
 | `274` | Who else is editing a page | could | L | ready | 172 |
 | `275` | Crombolo's own back-office screens are accessible | should | M | ready | 235 |
-| `277` | The back office on Umbraco 19 | should | XL | backlog | 235, 596, 630 |
+| `277` | The back office on Umbraco 19 | should | XL | ready | 235, 596, 630 |
 | `581` | Media that varies by language | should | L | backlog | 277 |
 | `582` | Click a part of the preview to edit it | should | L | ready | 466 |
 | `600` | Translation through a service, DeepL first | should | M | ready | 585 |
@@ -99,7 +99,6 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 |---|---|---|---|---|---|
 | `333` | How far Windows is from running the suite | could | S | ready | — |
 | `587` | A/B tests and segments for visitors | could | L | ready | 263 |
-| `596` | Site search through Typesense: typos, word forms, synonyms and counts | could | L | ready | 588, 603, 629 |
 | `602` | Analytics set up in Settings, and shown beside each page, Plausible first | should | L | ready | — |
 | `625` | Google Analytics | should | M | backlog | 602 |
 | `631` | Matomo | should | S | backlog | 602 |

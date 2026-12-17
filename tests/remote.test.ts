@@ -220,6 +220,9 @@ describe(`discovery (${dialectUnderTest})`, () => {
         // Story 588: the published site, searched as a visitor.
         'site-search',
         'site-searches',
+        // Story 596: the words that mean the same, and the search indexes.
+        'synonyms',
+        'search-indexes',
         'content-history',
         'recycle-bin',
         // Story 240: page approvals, listed and decided.

@@ -150,34 +150,55 @@ conformance; the package; counts by date; synonyms, then their screen; the comma
 
 ## Acceptance criteria
 
-- [ ] With the provider named in the site's config, site search finds a page from a query with
+- [x] With the provider named in the site's config, site search finds a page from a query with
       a typo, and from another form of a word in it, and its excerpt marks the word found.
-- [ ] A search answers counts by page type, tag and date range, in templates and in the
+- [x] A search answers counts by page type, tag and date range, in templates and in the
       Delivery API.
-- [ ] Protected pages are found, and counted, only for members who may read them, with open and
+- [x] Protected pages are found, and counted, only for members who may read them, with open and
       closed branches inside each other.
-- [ ] The service being down leaves the site serving, and search saying it is unavailable, in
+- [x] The service being down leaves the site serving, and search saying it is unavailable, in
       templates and the Delivery API; what was written meanwhile is indexed when it returns.
-- [ ] While it is down, back-office search still finds what editors save.
-- [ ] `index rebuild` leaves visitors finding pages throughout.
-- [ ] Synonyms are added, changed and removed in the back office and from the command line,
+- [x] While it is down, back-office search still finds what editors save.
+- [x] `index rebuild` leaves visitors finding pages throughout.
+- [x] Synonyms are added, changed and removed in the back office and from the command line,
       and searches use them within a minute without a restart. They are held in a workspace,
       carried in a change, and refused on a site whose content is locked.
-- [ ] The Synonyms tab, and Add synonym in Insights, are shown only where the provider takes them, and
+- [x] The Synonyms tab, and Add synonym in Insights, are shown only where the provider takes them, and
       a word already in another group is refused, in the back office and from the command line.
-- [ ] A search made while the service is down is not counted.
-- [ ] A site that names the provider for the first time, or whose service has lost its index, is
+- [x] A search made while the service is down is not counted.
+- [x] A site that names the provider for the first time, or whose service has lost its index, is
       filled without a command, and Settings → Search shows how far it is.
-- [ ] A site that names no provider searches exactly as before, and a provider written for an
+- [x] A site that names no provider searches exactly as before, and a provider written for an
       earlier release still works.
-- [ ] From the command line, here and with `--profile`, with `-o json`: `crombolo search`
+- [x] From the command line, here and with `--profile`, with `-o json`: `crombolo search`
       takes `--count` (there since `588`), a date range among them; `index list` names the
       provider and says whether it answers; `index rebuild` fills it; `synonyms list`, `add`,
       `update`, `remove` and `check`.
-- [ ] Each command is in the CLI reference (`bun run cli:spec`), and a test runs each one
+- [x] Each command is in the CLI reference (`bun run cli:spec`), and a test runs each one
       against a running site, its refusals and exit codes included.
-- [ ] Unit tests against a stand-in of the service, and the same checks passed against the real
+- [x] Unit tests against a stand-in of the service, and the same checks passed against the real
       one; the synonyms table's tests on SQLite and Postgres, its migration named for the
       release it ships in.
-- [ ] `docs/search.md` says how to run it, what it holds of members-only pages, and the memory
+- [x] `docs/search.md` says how to run it, what it holds of members-only pages, and the memory
       measured; the release notes list it.
+
+## Built
+
+2026-12-17, for 0.103.0. How it works is in [`docs/search.md`](../../search.md): "Typesense", "Synonyms"
+and "Keeping it current: the queue".
+
+- **The package** is `packages/typesense`; migrations 132 (`AddSearchQueueOutside`) and 133
+  (`AddSearchSynonyms`).
+- **Not as planned, step 2.** A page in no language of its own is stored in each of the site's
+  languages, not the default one alone: Typesense reads a whole query by the rules of the first
+  field asked for, so a search in another language missed word forms in those pages.
+- **Found on the way.** Only the last word typed matches by its start. A synonym belongs to one
+  language, so a group for all languages is sent once for each. Word forms are refused for some
+  languages, which are then matched as written. Accents are ignored in English only, so the other
+  languages have fields without them.
+- **Memory:** this repository's docs, as 1,518 pages of 693 words on average, took 125 MB over the
+  36 MB an empty server uses, and 56 MB more when kept in three languages. A search took about 5 ms.
+- **The search pages** of the starter, Harbourstone and its two front ends, and the product site say
+  search is unavailable.
+- **Tested** on SQLite and Postgres, against the stand-in, and against Typesense 30.2
+  (`bun run docker:test:typesense`).

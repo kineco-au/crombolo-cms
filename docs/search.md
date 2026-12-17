@@ -319,8 +319,10 @@ and by when a page was last published, alone or together. `total` counts what is
 - The built-in search keeps both beside the text: `site_search_document.published_at` and
   the `site_search_tag` table (migration 125). Ranking does not read them, so a search with
   no filter answers as it did.
-- **Counts** of matches by type or tag need a provider that gives them. The built-in search
-  refuses them, and says so.
+- **Counts** of matches by type, tag or date need a provider that gives them, as
+  [Typesense](#typesense) does. The built-in search refuses them, and says so. A count by date is
+  written `published:<from>..<to>`, either end left out for no limit, and is answered under
+  `counts.published`.
 
 Filters are taken by `search()` in a template ([`writing-components.md`](writing-components.md)),
 the Delivery API and its client ([`delivery-api.md`](delivery-api.md)), and
@@ -346,8 +348,97 @@ done. `crombolo index rebuild` counts as a reload, and `crombolo index list` giv
 **Clearing it.** `crombolo index clear` empties site search first, so visitors find nothing until
 each page is indexed again.
 
-Not built: stemming, synonyms, typo tolerance and counts (story `596`), and searching media
-files or members.
+**When it cannot be answered.** A provider outside the database can be down, or take longer than
+five seconds. Then `search()` answers no results and `unavailable: true`, the Delivery API 503 with
+`Retry-After`, and `crombolo search` exits as `unavailable`; the page still loads. It is logged once
+as it stops answering and once as it answers again, and such a search is not counted in Insights.
+
+The built-in search has no typo tolerance, word forms, synonyms or counts: [Typesense](#typesense)
+has. Searching media files or members is not built.
+
+## Typesense
+
+`@crombolo/typesense` (story `596`) answers site search from a [Typesense](https://typesense.org)
+server the site runs: a mistyped word, other forms of a word, synonyms, and counts by type, tag and
+date. Back-office search stays in the database.
+
+```ts
+import { defineConfig } from '@crombolo/crombolo'
+import { typesenseSiteSearch } from '@crombolo/typesense'
+
+export default defineConfig({
+  search: {
+    site: () =>
+      typesenseSiteSearch({
+        url: process.env.TYPESENSE_URL,
+        key: process.env.TYPESENSE_KEY,
+      }),
+  },
+})
+```
+
+Nothing else is set up. A site that names it for the first time, or whose server has lost its index,
+queues every published page by itself. Until it is full, search is unavailable and Settings → Search
+says **Setting up**, with the pages done. `collection` (`crombolo` when not given) keeps sites
+apart that share a server.
+
+**Running it:**
+
+- It needs Typesense 30 or later; an older one is reported as not responding, with the reason in the
+  status checks.
+- Keep it on a private network that only the site reaches, and its key in the environment. A browser
+  never holds the key.
+- **It holds the text of members-only pages.** Who may see one is checked in each search, not by
+  leaving it out. A server someone else hosts holds that text too.
+- **Memory.** It keeps its index in memory. 1,518 pages of real English prose, about 700 words each,
+  took 125 MB over the 36 MB it starts with, and a search about 5 ms. Allow 100 MB for each 1,000
+  pages, and again for each further language a page is in.
+- What it holds can always be made again from the site, so it needs no backup.
+
+**What is found:**
+
+- **Every word must match**, as with the built-in search: whole, as a form of the word, or through a
+  typo. **Only the last word typed also matches by its start**, for a search that runs as someone
+  types. The built-in search matches every word by its start.
+- **Typos** are allowed in longer words: one in a word of four letters, two in one of seven. A word of
+  three is matched as it is typed.
+- **Word forms** follow the language searched, where Typesense has them. Languages without, such as
+  Japanese, match words as they are.
+- **A page in no language of its own** is kept in each of the site's languages, as a query is read
+  by one language's rules. Adding or removing a language indexes the pages again.
+- **Accents** typed or left out find the same, in every language.
+- **Members and protected branches** go into the query as a filter, so `total` and the counts hold
+  only what the person may open. Typesense refuses a filter of too many conditions
+  (`filter-by-max-ops`, which can be raised as it starts): a site with a very large number of separately
+  protected branches may need that.
+
+**Reloading** fills a second index beside the one in use and swaps them once it is full, so visitors
+find every page throughout.
+
+**While it is down** the site goes on serving and back-office search goes on being updated. What
+changes meanwhile is kept in the queue (`search_index_queue.outside_failed_at`, migration 132)
+and sent when it answers again.
+
+## Synonyms
+
+Words and phrases that mean the same, so a search for one finds pages with the others. They need a
+provider that takes them, such as [Typesense](#typesense); with one that does not, nothing about
+them is shown.
+
+- **Where:** Settings → Search → Synonyms, **Add synonym** beside a phrase in Insights → Site searches,
+  and `crombolo synonyms list`, `add`, `update`, `remove` and `check`.
+- **A group** is 2 to 50 words or phrases, in one language or in all. **A word is in one group** in
+  the whole site, ignoring case and accents: adding it to another is refused, saying which has it.
+- **List the forms that matter.** A synonym is matched as it is written. With `lodging` beside
+  `accommodation`, a search for `lodgings`, or for a mistyped `lodgin`, does not find it.
+- **They are content.** They are kept in `search_synonym` (migration 133) and travel as
+  `settings/synonyms.jsonl`, so a workspace holds its own until it is merged, a change carries them,
+  and a site whose content is locked refuses them ([`changes.md`](changes.md#settings-in-a-change-story-544)).
+  Two sides putting one word in different groups is a conflict.
+- **When they apply.** Shared's are sent to the provider within seconds of a change, by the node that
+  runs the jobs; all of them again as it starts and every hour. Changes made while the service is
+  down are sent when it is back. `crombolo synonyms check` says what the service holds that differs, and
+  exits 20 when something does.
 
 ## What visitors search for
 
@@ -399,7 +490,7 @@ described above are the defaults (`databaseBackofficeSearch`,
 
 ```ts
 import { defineConfig } from '@crombolo/crombolo'
-import { meiliSiteSearch } from './search/meili.ts'
+import { meiliSiteSearch } from './search/meili.ts' // the site's own
 
 export default defineConfig({
   search: {
@@ -416,8 +507,9 @@ export default defineConfig({
   carries its key, kind, content type alias, path of node ids, and trashed flag.
 - **When.** The queue stays the outbox. A provider outside the database is
   written before the claim's transaction, so a slow service holds no write
-  lock. If it fails, the queue row stays, the failure is logged, and the item
-  is tried again on the next run.
+  lock. If it fails, the database's own index is written all the same and the queue
+  row stays for that provider alone, behind the items it has not missed. Nothing more is
+  asked of it until the next run (story `596`).
 - **What a delete takes away.** Deleting a page, media item or member for
   good writes a `search_removal` row (migration 063) in the delete's own
   transaction. The indexer gives each to the providers outside the database,
@@ -453,6 +545,14 @@ happens a process logs it.
   knows, and whether it answers counts. A search using what a provider does not declare is
   refused before it is called, never answered unfiltered, so a provider written before these
   existed keeps working;
+- `countsPublished`, for one that counts by date too;
+- `writeAll`, for many pages at once; `prepared`, `refill` and `filled`, for one that has to be
+  filled before it can answer, and fills a new index beside the old;
+- `synonyms` and `synonymsDiffer`, for one that takes [synonyms](#synonyms);
+- `access.inside` on a query: the allowed nodes inside each denied one, for a provider that filters in
+  a query language and knows only ids;
+- `SiteSearchUnavailable`, thrown by a provider that cannot answer. Any error, or no answer in time,
+  is taken the same way;
 - `matched` on a site search hit, optional: the words of the page that matched, for the
   excerpt to mark where they are not the query's own.
 

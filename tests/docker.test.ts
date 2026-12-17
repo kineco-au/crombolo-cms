@@ -129,8 +129,8 @@ describe('the test containers', () => {
       expect([service, compose.includes(service)]).toEqual([service, false])
     for (const profile of ['standalone', 'web-single', 'web-pool'])
       expect([profile, compose.includes(profile)]).toEqual([profile, false])
-    // The only profile left is the one the test services sit behind.
-    expect(compose.match(/profiles: \[/g)).toHaveLength(3)
+    // The only profile left is the one the test services sit behind, Typesense's two among them.
+    expect(compose.match(/profiles: \[/g)).toHaveLength(5)
   })
 
   test('the browser image pins the Playwright version the project installs', () => {

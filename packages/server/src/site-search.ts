@@ -3,7 +3,7 @@
  * what the person asking may open, each hit read back from the published cache
  * so a page unpublished since it was indexed is never shown. docs/search.md.
  */
-import { branchAccess } from '@crombolo/core'
+import { branchAccess, SiteSearchUnavailable } from '@crombolo/core'
 import { type Db, PublicAccessRepository, siteSearch } from '@crombolo/data'
 import {
   excerpt,
@@ -35,7 +35,7 @@ export function siteSearchFor(
       member ? { username: member.username, groups: member.roles } : undefined,
     )
     const culture = options.culture ?? (await cache.defaultCulture())
-    const hits = await siteSearch(db, query, {
+    const answer = siteSearch(db, query, {
       culture: culture ?? '',
       types: options.types,
       tags: options.tags,
@@ -45,6 +45,11 @@ export function siteSearchFor(
       take: options.take,
       access,
     })
+    const hits = await answer.catch((error: unknown) => {
+      if (error instanceof SiteSearchUnavailable) return undefined
+      throw error
+    })
+    if (!hits) return { total: 0, items: [], unavailable: true }
     if (counter && options.skip === 0 && !servingWorkspace())
       counter.saw(
         { query, culture, at, results: hits.total, filtered: isFiltered(options) },

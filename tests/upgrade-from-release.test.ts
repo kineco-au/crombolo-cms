@@ -14,7 +14,7 @@ import {
   readLedger,
   readState,
   STATE_CONTENT_APPLIED,
-  STATE_DATA_TYPE_SETTINGS,
+  STATE_SEARCH_SYNONYMS,
   seedIdentity,
 } from '@crombolo/data'
 import { summariseUpgrades, VERSION } from '@crombolo/server'
@@ -199,10 +199,12 @@ describe('upgrading from the previous release', () => {
       'AddSiteSearchPhrases',
       'AddDefaultLanguagePages',
       'ConvertDataTypeSettings',
+      'AddSearchQueueOutside',
+      'AddSearchSynonyms',
     ])
-    expect(await readState(db)).toBe(STATE_DATA_TYPE_SETTINGS)
+    expect(await readState(db)).toBe(STATE_SEARCH_SYNONYMS)
     const summary = summariseUpgrades(await readLedger(db), VERSION)
-    expect(summary.lastUpgrade).toMatchObject({ release: '0.103.0', steps: 82 })
+    expect(summary.lastUpgrade).toMatchObject({ release: '0.103.0', steps: 84 })
   })
 
   test('the Changes dashboard reports the version, the install and the last upgrade', async () => {

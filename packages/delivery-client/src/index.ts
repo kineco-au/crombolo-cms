@@ -716,7 +716,10 @@ export interface SearchOptions {
   from?: string
   /** Last published on or before this date; a day alone takes in the whole day. */
   to?: string
-  /** Count matches by `type` or a Tags property; needs a search provider that counts. */
+  /**
+   * Count matches by `type`, a Tags property, or publish dates as
+   * `published:2026-01-01..2026-03-31`, either end left out; needs a search provider that counts.
+   */
   counts?: string | string[]
   skip?: number
   /** At most 100. */

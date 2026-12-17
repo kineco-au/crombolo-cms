@@ -9,6 +9,7 @@ import {
   type BackofficeSearchProvider,
   foldTag,
   openTo,
+  type PublishedCountRange,
   type SearchItem,
   type SiteSearchEntry,
   type SiteSearchProvider,
@@ -36,6 +37,16 @@ const countBy = (
       counted.set(value, (counted.get(value) ?? 0) + 1)
   return [...counted].map(([value, count]) => ({ value, count })).sort((a, b) => b.count - a.count)
 }
+
+const countIn = (
+  found: ReadonlyArray<{ entry: SiteSearchEntry }>,
+  { value, from, before }: PublishedCountRange,
+) => ({
+  value,
+  count: found.filter(({ entry: { publishedAt: at } }) =>
+    Boolean(at && (!from || at >= from) && (!before || at < before)),
+  ).length,
+})
 
 export interface MemorySearch {
   backoffice: BackofficeSearchProvider
@@ -132,7 +143,9 @@ export function memorySearch({ filters = false } = {}): MemorySearch {
 
   state.site = {
     name: 'memory',
-    ...(filters ? { filters: ['tags', 'published'] as const, counts: true } : {}),
+    ...(filters
+      ? { filters: ['tags', 'published'] as const, counts: true, countsPublished: true }
+      : {}),
     async write(item, entries) {
       guard()
       if (entries.length === 0) state.siteItems.delete(item.id)
@@ -178,8 +191,15 @@ export function memorySearch({ filters = false } = {}): MemorySearch {
           score: f.score,
           text: f.entry.text,
         })),
-        ...(options.counts
-          ? { counts: Object.fromEntries(options.counts.map((by) => [by, countBy(found, by)])) }
+        ...(options.counts || options.countPublished
+          ? {
+              counts: {
+                ...Object.fromEntries((options.counts ?? []).map((by) => [by, countBy(found, by)])),
+                ...(options.countPublished
+                  ? { published: options.countPublished.map((range) => countIn(found, range)) }
+                  : {}),
+              },
+            }
           : {}),
       }
     },

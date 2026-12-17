@@ -134,6 +134,10 @@ export function useSiteSearchProviders(db: Db, config: Pick<CromboloConfig, 'sea
         key: context.key,
         error,
       }),
+    onSiteAnswering: (failure) =>
+      failure === undefined
+        ? log.info('Site search answers again')
+        : log.error('Site search does not answer; pages say it is unavailable', { error: failure }),
     onCapped: () =>
       log.warning('A search took {limit} matches from the provider, so its total may be capped', {
         limit: search.matchLimit ?? DEFAULT_MATCH_LIMIT,

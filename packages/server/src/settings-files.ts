@@ -4,7 +4,7 @@
  * and robots.txt, every sealed secret, and the media members uploaded. docs/changes.md,
  * "Settings in a change".
  */
-import type { MediaPolicy, NewMediaRead, NewMediaWrite } from '@crombolo/core'
+import type { MediaPolicy, NewMediaRead, NewMediaWrite, SynonymGroup } from '@crombolo/core'
 import { normaliseUuid, parseMediaPolicy } from '@crombolo/core'
 import {
   appendCacheInstruction,
@@ -19,12 +19,21 @@ import {
   SETTINGS_EXTENSIONS_PREFIX,
   SETTINGS_MEDIA_ACCESS_FILE,
   SETTINGS_SEO_FILE,
+  SETTINGS_SYNONYMS_FILE,
+  SearchSynonymRepository,
   SITE_REDIRECTS_FILE,
+  synonymWord,
   tableOfRowsFile,
   writeKeyValue,
 } from '@crombolo/data'
 import type { DatabaseFileKind } from './database-files.ts'
-import { type KeyedItem, keyedChanges, mergeKeyedLines, writeKeyedLines } from './keyed-lines.ts'
+import {
+  type KeyedItem,
+  keyedChanges,
+  mergeKeyedLines,
+  readKeyedLines,
+  writeKeyedLines,
+} from './keyed-lines.ts'
 
 /** Where the site keeps its search and sharing settings (seo.ts). */
 const SEO_KEY = 'Crombolo.Seo.Settings'
@@ -254,11 +263,90 @@ export const redirectsFile: DatabaseFileKind = {
   merge: mergeKeyedLines,
 }
 
+const synonymLine = (group: SynonymGroup): KeyedItem => ({
+  key: normaliseUuid(group.id),
+  words: [...group.words],
+  culture: group.culture,
+})
+
+/** A group as the file holds it. Pure. */
+const synonymOf = (item: KeyedItem): SynonymGroup => ({
+  id: normaliseUuid(item.key),
+  words: Array.isArray(item.words) ? item.words.map(String) : [],
+  culture: typeof item.culture === 'string' ? item.culture : null,
+})
+
+/** The groups a file holds. Pure. */
+export const readSynonyms = (text: string | null): SynonymGroup[] =>
+  [...readKeyedLines(text).values()].map(synonymOf)
+
+/** The file these groups make, or null for none. Pure. */
+export const writeSynonyms = (groups: readonly SynonymGroup[]): string | null =>
+  textOrNull(groups.map(synonymLine))
+
+/** Takes the words of the groups `won` out of the others; one left with a word alone goes. Pure. */
+function oneGroupEach(groups: readonly SynonymGroup[], won: ReadonlySet<string>): SynonymGroup[] {
+  const taken = new Set<string>()
+  const kept: SynonymGroup[] = []
+  for (const group of [...groups].sort((a, b) => Number(won.has(b.id)) - Number(won.has(a.id)))) {
+    const words = group.words.filter((word) => !taken.has(synonymWord(word)))
+    if (words.length < 2) continue
+    for (const word of words) taken.add(synonymWord(word))
+    kept.push({ ...group, words })
+  }
+  return kept
+}
+
+/**
+ * Three ways by group. A word that two sides put in different groups is a conflict, as a
+ * group both changed is; with `prefer`, mine keeps it.
+ */
+export function mergeSynonyms(
+  base: string | null,
+  mine: string | null,
+  theirs: string | null,
+  options: { prefer?: 'mine' } = {},
+): { text: string } | null {
+  const merged = mergeKeyedLines(base, mine, theirs, options)
+  if (!merged) return null
+  const groups = readSynonyms(merged.text)
+  const put = new Set(keyedChanges(base, mine).put.map((item) => normaliseUuid(item.key)))
+  const settled = writeSynonyms(oneGroupEach(groups, put)) ?? ''
+  if (settled === merged.text) return merged
+  return options.prefer === 'mine' ? { text: settled } : null
+}
+
+export const synonymsFile: DatabaseFileKind = {
+  matches: (path) => path === SETTINGS_SYNONYMS_FILE,
+  paths: async () => [SETTINGS_SYNONYMS_FILE],
+  shared: async (db) => writeSynonyms(await new SearchSynonymRepository(db).all()),
+  async apply(tx, _path, after, before) {
+    const repo = new SearchSynonymRepository(tx)
+    const { put, gone } = keyedChanges(before, after)
+    const removed = new Set(gone.map((item) => normaliseUuid(item.key)))
+    const changed = new Map(put.map((item) => [normaliseUuid(item.key), synonymOf(item)]))
+    const held = await repo.all()
+    const wanted = oneGroupEach(
+      [
+        ...held.filter((group) => !removed.has(group.id) && !changed.has(group.id)),
+        ...changed.values(),
+      ],
+      new Set(changed.keys()),
+    )
+    const keep = new Map(wanted.map((group) => [group.id, JSON.stringify(synonymLine(group))]))
+    for (const group of held) if (!keep.has(group.id)) await repo.remove(group.id)
+    const was = new Map(held.map((group) => [group.id, JSON.stringify(synonymLine(group))]))
+    for (const group of wanted) if (keep.get(group.id) !== was.get(group.id)) await repo.put(group)
+  },
+  merge: mergeSynonyms,
+}
+
 /** A settings file as people know it. Pure. */
 export function settingsLabel(path: string): string {
   if (path === SETTINGS_SEO_FILE) return 'Search and sharing'
   if (path === SETTINGS_MEDIA_ACCESS_FILE) return 'Media access'
   if (path === SITE_REDIRECTS_FILE) return 'Redirects'
+  if (path === SETTINGS_SYNONYMS_FILE) return 'Synonyms'
   const table = tableOfRowsFile(path)
   if (table)
     return table.owner === 'site'
@@ -274,4 +362,5 @@ export const SETTINGS_FILES: readonly DatabaseFileKind[] = [
   extensionSettingsFiles,
   mediaAccessFile,
   redirectsFile,
+  synonymsFile,
 ]

@@ -4,7 +4,11 @@
  * the refusal of what a provider does not offer. docs/search.md, "Filters".
  */
 import { dateFromText } from './property-values.ts'
-import type { SiteSearchProvider, SiteSearchQuery } from './search-providers.ts'
+import type {
+  PublishedCountRange,
+  SiteSearchProvider,
+  SiteSearchQuery,
+} from './search-providers.ts'
 
 /** A tag as filters compare it: trimmed, composed and lowercase. */
 export function foldTag(tag: string): string {
@@ -13,6 +17,12 @@ export function foldTag(tag: string): string {
 
 /** Thrown for a search this site's provider cannot answer as asked. */
 export class SiteSearchRefused extends Error {}
+
+/**
+ * Site search cannot be answered now (story 596): the service behind it is down, slow, or not
+ * filled yet. What a provider throws, and what any other failure of its becomes.
+ */
+export class SiteSearchUnavailable extends Error {}
 
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/
 const DAY_MS = 86_400_000
@@ -68,13 +78,47 @@ export function tagPairs(pairs: readonly string[]): Record<string, string[]> | u
   return { ...out }
 }
 
+const PUBLISHED = 'published:'
+
+/**
+ * `counts` as asked for, parted into what is counted by value and the ranges of publish dates,
+ * written `published:<from>..<to>` with either end left out; `problem` names one that is neither.
+ */
+export function countsAsked(asked: readonly string[]): {
+  counts: string[]
+  ranges: PublishedCountRange[]
+  problem?: string
+} {
+  const counts: string[] = []
+  const ranges: PublishedCountRange[] = []
+  for (const by of asked) {
+    if (!by.startsWith(PUBLISHED)) {
+      counts.push(by)
+      continue
+    }
+    const value = by.slice(PUBLISHED.length)
+    const [from = '', to = '', ...more] = value.split('..')
+    const { range, problem } = publishedRange(from, to)
+    if (!value.includes('..') || more.length > 0 || problem || !range)
+      return {
+        counts,
+        ranges,
+        problem: `"${by}" must be published:<from>..<to>, such as published:2026-01-01..2026-03-31.`,
+      }
+    ranges.push({ value, ...range })
+  }
+  return { counts, ranges }
+}
+
 /** Why `provider` cannot answer `query`: a filter it does not know, or counts it does not give. */
 export function siteSearchRefusal(
-  provider: Pick<SiteSearchProvider, 'name' | 'filters' | 'counts'>,
-  query: Pick<SiteSearchQuery, 'tags' | 'published' | 'counts'>,
+  provider: Pick<SiteSearchProvider, 'name' | 'filters' | 'counts' | 'countsPublished'>,
+  query: Pick<SiteSearchQuery, 'tags' | 'published' | 'counts' | 'countPublished'>,
 ): string | undefined {
-  if (query.counts?.length && !provider.counts)
+  if ((query.counts?.length || query.countPublished?.length) && !provider.counts)
     return `Site search with ${provider.name} gives no counts: they need a search provider that does, set as search.site in crombolo.config.ts.`
+  if (query.countPublished?.length && !provider.countsPublished)
+    return `Site search with ${provider.name} cannot count by date.`
   const known = provider.filters ?? []
   if (query.tags && !known.includes('tags'))
     return `Site search with ${provider.name} cannot filter by tag.`

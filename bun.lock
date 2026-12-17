@@ -69,6 +69,7 @@
         "@crombolo/shopify": "workspace:*",
         "@crombolo/simple-redirects": "workspace:*",
         "@crombolo/transfer": "workspace:*",
+        "@crombolo/typesense": "workspace:*",
         "@playwright/test": "^1.63.0",
         "@types/bun": "^1.4.2",
         "@types/node": "26.6.2",
@@ -361,6 +362,13 @@
         "@crombolo/data": "workspace:*",
       },
     },
+    "packages/typesense": {
+      "name": "@crombolo/typesense",
+      "version": "0.103.0",
+      "dependencies": {
+        "@crombolo/core": "workspace:*",
+      },
+    },
     "sites/crombolo-demo": {
       "name": "@crombolo/site-crombolo-demo",
       "version": "0.0.0",
@@ -541,6 +549,8 @@
     "@crombolo/site-starter": ["@crombolo/site-starter@workspace:sites/starter"],
 
     "@crombolo/transfer": ["@crombolo/transfer@workspace:packages/transfer"],
+
+    "@crombolo/typesense": ["@crombolo/typesense@workspace:packages/typesense"],
 
     "@deno/darwin-arm64": ["@deno/darwin-arm64@2.9.6", "", { "os": "darwin", "cpu": "arm64" }, "sha512-V8uO1Aolrl/yvdMb5lOtgtigs8YuZBjrOrgviVMiYkQ0swymFfzkae1wZak4Xi24t7vf7d/eiMb/7ryjjVm+tg=="],
 

@@ -18,6 +18,7 @@ import {
   type SchemaForm,
   type SiteSearchCount,
   SiteSearchRefused,
+  SiteSearchUnavailable,
   tagPairs,
 } from '@crombolo/core'
 import type {
@@ -351,6 +352,24 @@ const searchProblem = (detail: string) =>
   Response.json(
     { type: 'Error', title: 'Invalid search', status: 400, detail },
     { status: 400, headers: { 'content-type': 'application/problem+json' } },
+  )
+
+const searchUnavailable = () =>
+  Response.json(
+    {
+      type: 'Error',
+      title: 'Search unavailable',
+      status: 503,
+      detail: 'Search is not answering now. Try again shortly.',
+    },
+    {
+      status: 503,
+      headers: {
+        'content-type': 'application/problem+json',
+        'retry-after': '30',
+        'cache-control': 'no-store',
+      },
+    },
   )
 
 const invalid = (field: string, value: string) =>
@@ -984,6 +1003,7 @@ export function createDeliveryApi(ports: DeliveryApiPorts): DeliveryApi {
       })
     } catch (error) {
       if (error instanceof SiteSearchRefused) return searchProblem(error.message)
+      if (error instanceof SiteSearchUnavailable) return searchUnavailable()
       throw error
     }
     const items = []

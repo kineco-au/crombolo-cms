@@ -32,6 +32,7 @@ const OPT_IN = new Set([
   '@crombolo/remote-conformance',
   '@crombolo/shopify',
   '@crombolo/simple-redirects',
+  '@crombolo/typesense',
 ])
 
 /** Published bundles, which npm has to be able to find by keyword. */
@@ -93,6 +94,7 @@ describe('the published package set', () => {
       '@crombolo/shopify',
       '@crombolo/simple-redirects',
       '@crombolo/transfer',
+      '@crombolo/typesense',
     ])
   })
 

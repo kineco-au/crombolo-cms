@@ -114,6 +114,7 @@ import type { PeopleExchange } from './remote-people.ts'
 import { createPublishedRoutes } from './remote-published.ts'
 import { createReceivedRoutes } from './remote-received.ts'
 import { createSchemaRoutes, type SchemaRouteOptions } from './remote-schema.ts'
+import { createSearchIndexRoutes } from './remote-search-indexes.ts'
 import { answerSiteSearch, SITE_SEARCH } from './remote-site-search.ts'
 import { createUndoRoutes } from './remote-undo.ts'
 import { createUserRoutes } from './remote-users.ts'
@@ -126,6 +127,7 @@ import { REMOTE_DISCOVERY_PATH } from './site-public.ts'
 import { replaceSummary } from './site-replace.ts'
 import { SITE_SEARCHES, type SiteSearchesHost } from './site-searches.ts'
 import { createSiteTablesRoutes, type TablesSource } from './site-tables.ts'
+import { SYNONYMS, type SynonymsHost } from './synonyms.ts'
 import { extractTarball } from './tar.ts'
 import type { Translations } from './translation.ts'
 import { createTranslationRoutes, TRANSLATION } from './translation-routes.ts'
@@ -163,6 +165,9 @@ export interface RemoteOptions {
   siteSearch?: SiteSearchPort
   /** What visitors search for (story 603). */
   siteSearches?: SiteSearchesHost
+  synonyms?: SynonymsHost
+  /** Something was queued for search to index. */
+  onSearchQueued?: () => void
   restart?: () => Promise<RestartOutcome>
   /** Installed bundles (story 241); absent where this node does not manage them. */
   bundles?: BundleAdmin
@@ -351,6 +356,8 @@ export function createRemote(options: RemoteOptions): Remote {
       'content-query',
       ...(options.siteSearch ? [SITE_SEARCH] : []),
       ...(options.siteSearches ? [SITE_SEARCHES] : []),
+      ...(options.synonyms ? [SYNONYMS] : []),
+      ...searchIndexRoutes.capabilities,
       ...(options.operations ? ['content-history', 'recycle-bin'] : []),
       ...(approvalRoutes?.capabilities ?? []),
       ...(formEntryRoutes?.capabilities ?? []),
@@ -577,6 +584,12 @@ export function createRemote(options: RemoteOptions): Remote {
         nodeId: config.nodeId,
       })
     : undefined
+
+  const searchIndexRoutes = createSearchIndexRoutes({
+    db,
+    problem,
+    queued: options.onSearchQueued,
+  })
 
   // Story 546: what this site has published, for a working copy that names it its live site.
   const publishedRoutes = createPublishedRoutes({ db, store, problem })
@@ -1901,8 +1914,16 @@ export function createRemote(options: RemoteOptions): Remote {
       if (!options.siteSearch) return nothingHere()
       if (!hasSection(principal, 'content'))
         return problem(403, { code: 'forbidden', title: 'You may not search content here' })
-      return answerSiteSearch(db, options.siteSearch, url.searchParams, (title) =>
-        problem(400, { code: 'bad-query', title }),
+      return answerSiteSearch(
+        db,
+        options.siteSearch,
+        url.searchParams,
+        (title) => problem(400, { code: 'bad-query', title }),
+        () =>
+          problem(503, {
+            code: 'search-unavailable',
+            title: 'Site search is not answering now. Try again shortly.',
+          }),
       )
     }),
     // Story 603: what visitors search for; nothing here is content, so a locked site allows it.
@@ -1913,6 +1934,11 @@ export function createRemote(options: RemoteOptions): Remote {
       options.siteSearches
         ? options.siteSearches.handle(request, rest ?? '', principal)
         : nothingHere(),
+    ),
+    mount('', searchIndexRoutes.routes),
+    // Story 596: the words that mean the same in site search.
+    any(`${SYNONYMS}/*rest`, 'content', ({ request, principal }, { rest }) =>
+      options.synonyms ? options.synonyms.handle(request, rest ?? '', principal) : nothingHere(),
     ),
     // Finding pages by their facts (story 183), as the signed-in user, as in the back office.
     write('POST', 'content/query', 'allowed', async ({ request, principal }) => {
