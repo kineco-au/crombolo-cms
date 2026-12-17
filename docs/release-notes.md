@@ -79,6 +79,7 @@ through Typesense, with synonyms. Pages can be changed in a workspace from the c
   the types stay in Settings.
 - **The Library's elements fill the side,** with blueprints folded at its foot. Either folds by its heading.
 - **Translation's side does the same,** with the dictionary filling it and languages folded at its foot.
+- **Every tree's heading is the same height** across the back office.
 - **Translation opens on Items,** the dictionary's list, which was called Dictionary overview.
 - **The code editors fill the screen:** a form's Template and Source, shared components, stylesheets, scripts
   and a data type's Source, as a content type's do. Insert and Query builder sit below the file's name.
