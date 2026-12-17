@@ -171,6 +171,37 @@ async function madeUp(page: Page) {
       },
     })
   })
+  await page.route('**/api/approvals/request/a1', (route) =>
+    route.fulfill({
+      json: {
+        ok: true,
+        request: {
+          key: 'a1',
+          nodeKey: 'p1',
+          nodeName: 'Opening hours',
+          variant: 'invariant',
+          action: 'publish',
+          state: 'waiting',
+          schedule: null,
+          requestedAt: hoursAgo(1),
+          workflow: {
+            alias: 'review',
+            name: 'Review',
+            stages: [{ alias: 'legal', name: 'Legal' }],
+          },
+          stages: [{ alias: 'legal', state: 'waiting' }],
+          can: { approve: [], sendBack: [], withdraw: false },
+        },
+        sentBy: 'Alan Turing',
+        note: null,
+        seen: '1',
+        mayOpen: true,
+        fresh: false,
+        languages: [],
+        comparison: { rows: [] },
+      },
+    }),
+  )
   return held
 }
 
@@ -189,7 +220,7 @@ test('the pills narrow the list, the address holds what is chosen, and the tab c
   await expect(rows.first()).toContainText('Publish. Review, at Legal')
   await expect(rows.first()).toContainText('Alan Turing')
 
-  const tab = page.locator('umb-backoffice-header-sections').getByRole('tab', { name: 'Inbox' })
+  const tab = page.locator('umb-backoffice-header-sections uui-tab').filter({ hasText: 'Inbox' })
   await expect(tab.getByLabel('32 waiting')).toBeVisible()
 
   await pill('Form entries 30').click()
@@ -222,7 +253,7 @@ test('the pills narrow the list, the address holds what is chosen, and the tab c
 test('an entry approved beside the list opens the next, and says so', async ({ page }) => {
   const held = await madeUp(page)
   const sent: unknown[] = []
-  await page.route('**/api/form-entries/e1**', (route) => {
+  await page.route('**/api/form-entries/entries/e1/state', (route) => {
     sent.push(route.request().postDataJSON())
     held.items = held.items.filter((item) => item.key !== 'e1')
     return route.fulfill({ json: { ok: true } })
@@ -312,7 +343,11 @@ test('a page sent for approval shows what it changes, and is approved and sent b
     await expect(inbox.getByRole('status')).toContainText('Approved')
     await expect(inbox.locator('.row').filter({ hasText: name })).toHaveCount(0)
 
-    const edited = await page.request.put(`${V1}/document/${id}`, { data: body('Second words') })
+    const read = await page.request.get(`${V1}/document/${id}`)
+    const edited = await page.request.put(`${V1}/document/${id}`, {
+      headers: { 'if-match': read.headers().etag ?? '*' },
+      data: body('Second words'),
+    })
     expect(edited.status(), await edited.text()).toBe(200)
     await send()
     await page.goto('/crombolo/section/inbox/view/items?kind=approval')

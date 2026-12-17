@@ -71,10 +71,10 @@ test('a pill for each kind the reader may open, and All where there are several'
   expect(
     pillsFor('here', { approval: 2, entry: 3, comment: 1 }).map((p) => [p.label, p.count]),
   ).toEqual([
-    ['All', 6],
-    ['Approvals', 2],
-    ['Form entries', 3],
     ['Comments', 1],
+    ['Form entries', 3],
+    ['Approvals', 2],
+    ['All', 6],
   ])
   expect(pillsFor('here', { entry: 3 }).map((p) => p.label)).toEqual(['Form entries'])
   expect(pillsFor('live', { entry: 3 }).map((p) => p.label)).toEqual([

@@ -226,7 +226,7 @@ A site that is edited itself still sends what a merge brings for approval.
 
 - **The Inbox** (story 632) — a section of its own at `section/inbox`, with a header tab after Site:
   a request is made against Shared, so it is not under Content. It is one list, newest first, with
-  the chosen item open beside it. Pills narrow it to *Approvals*, *Form entries* or *Comments*,
+  the chosen item open beside it. Pills narrow it to *Comments*, *Form entries* or *Approvals*,
   each with how many it lists, and beside them are *For you* (what waits on the reader),
   *Everything* (all they may read) and *Done* (decided, or read). Comments are only the reader's
   own ([`comments.md`](comments.md)). A list holds 25 at a time, and its address holds what is

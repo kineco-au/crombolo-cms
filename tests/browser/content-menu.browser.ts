@@ -59,7 +59,7 @@ test('each place has no tab of its own, and its old address opens it where it is
     ['/crombolo/section/approvals', /\/section\/inbox/],
     [
       '/crombolo/section/approvals/view/entries?review=1',
-      /\/section\/inbox\/view\/entries\?review=1$/,
+      /\/section\/inbox\/view\/items\?kind=entry$/,
     ],
     // The Forms place is retired (story 542): its entries are in the Inbox.
     ['/crombolo/section/content/forms/view/entries', /\/section\/inbox\/view\/entries/],
