@@ -8,7 +8,8 @@ import { umbHttpClient } from '@umbraco-cms/backoffice/http-client';
 
 // Only the models are generated for this document: requests go through `umbHttpClient`, which
 // already carries the back-office cookie configuration that a generated SDK's own client would not.
-const DOCUMENT_URL: GetDocumentData['url'] = '/umbraco/examine/api/v1/{indexAlias}/document/{documentKey}';
+// Crombolo (story 277): part of the Management API, so it moves with a site's own back-office path
+const DOCUMENT_URL = '/umbraco/management/api/v1/search/indexes/{indexAlias}/document/{documentKey}';
 
 export class UmbSearchExamineProviderRepository extends UmbRepositoryBase {
 	constructor(host: UmbControllerHost) {
