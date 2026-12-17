@@ -799,11 +799,6 @@ declare global {
 		create_noMediaTypesEditPermissions: string;
 		create_noMediaTypesWithNoSettingsAccess: string;
 		create_updateData: string;
-		cromboloSiteSearch_clear: string;
-		cromboloSiteSearch_confirm: string;
-		cromboloSiteSearch_headline: string;
-		cromboloSiteSearch_pages: (count: number) => string;
-		cromboloSiteSearch_pending: (count: number) => string;
 		dashboard_browser: string;
 		dashboard_dontShowAgain: string;
 		dashboard_nothinghappens: string;

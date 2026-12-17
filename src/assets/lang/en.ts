@@ -1906,13 +1906,6 @@ export default {
 		deletingALayout:
 			'Modifying a layout will result in loss of data for any existing content that is based on this configuration.',
 	},
-	cromboloSiteSearch: {
-		headline: 'Site search',
-		pages: (count: number) => (count === 1 ? '1 page can be found.' : `${count} pages can be found.`),
-		pending: (count: number) => (count === 1 ? '1 is waiting to be indexed.' : `${count} are waiting to be indexed.`),
-		clear: 'Clear site search',
-		confirm: 'Visitors find nothing until the pages are indexed again, which starts at once.',
-	},
 	contentTypeEditor: {
 		compositions: 'Compositions',
 		group: 'Group',

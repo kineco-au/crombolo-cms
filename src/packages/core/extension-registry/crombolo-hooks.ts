@@ -60,17 +60,7 @@ export interface UmbCromboloSides {
 	away(section: UmbCromboloSideSection): Promise<HTMLElement | undefined>;
 }
 
-/** What visitors search, as Settings → Caching shows and empties it (story 588). */
-export interface UmbCromboloSiteSearch {
-	/** The pages visitors can find and those waiting to be indexed, or undefined when it cannot be read. */
-	state(): Promise<{ pages: number; pending: number } | undefined>;
-	/** Empties it and indexes every page again; false when that failed. */
-	clear(): Promise<boolean>;
-}
-
 export interface UmbCromboloHooks {
-	/** Site search, for Settings → Caching. Unset, it is not shown there. */
-	siteSearch?: UmbCromboloSiteSearch;
 	/** The two sides, where the site names its live site. Unset, every section is this site's. */
 	sides?: UmbCromboloSides;
 	/** How much waits in a section on a side, shown on its tab above 0. Announced by `crombolo:section-counts`. */

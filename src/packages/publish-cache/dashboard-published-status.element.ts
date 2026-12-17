@@ -1,10 +1,9 @@
-import { css, customElement, html, nothing, state } from '@umbraco-cms/backoffice/external/lit';
+import { css, customElement, html, state } from '@umbraco-cms/backoffice/external/lit';
 import { tryExecute } from '@umbraco-cms/backoffice/resources';
 import { umbConfirmModal } from '@umbraco-cms/backoffice/modal';
 import { PublishedCacheService } from '@umbraco-cms/backoffice/external/backend-api';
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element';
 import { UmbTextStyles } from '@umbraco-cms/backoffice/style';
-import { umbCromboloHooks } from '@umbraco-cms/backoffice/extension-registry';
 import type { UUIButtonState } from '@umbraco-cms/backoffice/external/uui';
 
 @customElement('umb-dashboard-published-status')
@@ -15,65 +14,7 @@ export class UmbDashboardPublishedStatusElement extends UmbLitElement {
 	@state()
 	private _buttonStateRebuild: UUIButtonState = undefined;
 
-	@state()
-	private _buttonStateClear: UUIButtonState = undefined;
-
-	@state()
-	private _siteSearch?: { pages: number; pending: number };
-
 	#isFirstRebuildStatusPoll: boolean = true;
-
-	// Crombolo: what visitors search, emptied from here too (story 588).
-	#siteSearchTimer?: ReturnType<typeof setTimeout>;
-
-	override connectedCallback() {
-		super.connectedCallback();
-		this.#readSiteSearch();
-	}
-
-	override disconnectedCallback() {
-		super.disconnectedCallback();
-		clearTimeout(this.#siteSearchTimer);
-	}
-
-	async #readSiteSearch() {
-		clearTimeout(this.#siteSearchTimer);
-		this._siteSearch = await umbCromboloHooks.siteSearch?.state();
-		if (this._siteSearch?.pending && this.isConnected)
-			this.#siteSearchTimer = setTimeout(() => this.#readSiteSearch(), 2000);
-	}
-
-	async #onClearSiteSearch() {
-		await umbConfirmModal(this, {
-			headline: this.localize.term('cromboloSiteSearch_clear'),
-			content: this.localize.term('cromboloSiteSearch_confirm'),
-			color: 'danger',
-			confirmLabel: this.localize.term('cromboloSiteSearch_clear'),
-		});
-		this._buttonStateClear = 'waiting';
-		this._buttonStateClear = (await umbCromboloHooks.siteSearch?.clear()) ? 'success' : 'failed';
-		await this.#readSiteSearch();
-	}
-
-	#renderSiteSearch() {
-		if (!this._siteSearch) return nothing;
-		const { pages, pending } = this._siteSearch;
-		return html`
-			<uui-box headline=${this.localize.term('cromboloSiteSearch_headline')}>
-				<p>
-					${this.localize.term('cromboloSiteSearch_pages', pages)}
-					${pending ? this.localize.term('cromboloSiteSearch_pending', pending) : nothing}
-				</p>
-				<uui-button
-					type="button"
-					look="primary"
-					color="danger"
-					label=${this.localize.term('cromboloSiteSearch_clear')}
-					@click=${this.#onClearSiteSearch}
-					.state=${this._buttonStateClear}></uui-button>
-			</uui-box>
-		`;
-	}
 
 	//Reload
 	private async _reloadMemoryCache() {
@@ -172,8 +113,6 @@ export class UmbDashboardPublishedStatusElement extends UmbLitElement {
 					Rebuild Database Cache
 				</uui-button>
 			</uui-box>
-
-			${this.#renderSiteSearch()}
 		`;
 	}
 
