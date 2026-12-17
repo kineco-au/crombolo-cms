@@ -58,6 +58,7 @@ export interface UnreadComment {
   workspace: { id: number; key: string; name: string } | null
   property: string | null
   culture: string | null
+  read: boolean
 }
 
 const same = (a: string, b: string) => normaliseUuid(a) === normaliseUuid(b)
@@ -321,6 +322,11 @@ export class PageCommentRepository {
 
   /** What someone has yet to read, newest first. */
   async unreadOf(userKey: string): Promise<UnreadComment[]> {
+    return this.toldTo(userKey, 'unread')
+  }
+
+  /** What someone was told of, newest first: all, or only what they have or have not read. */
+  async toldTo(userKey: string, which: 'all' | 'read' | 'unread'): Promise<UnreadComment[]> {
     const rows = await this.#db.q
       .selectFrom('page_comment_told as r')
       .innerJoin('page_comment as c', 'c.id', 'r.comment_id')
@@ -336,6 +342,7 @@ export class PageCommentRepository {
         'c.text',
         'c.created_at',
         'r.reason',
+        'r.read_at',
         'n.unique_id',
         'n.text as page_name',
         't.workspace_id',
@@ -345,7 +352,8 @@ export class PageCommentRepository {
         'l.iso_code',
       ])
       .where('r.user_key', '=', normaliseUuid(userKey))
-      .where('r.read_at', 'is', null)
+      .$if(which === 'unread', (q) => q.where('r.read_at', 'is', null))
+      .$if(which === 'read', (q) => q.where('r.read_at', 'is not', null))
       .orderBy('c.created_at', 'desc')
       .orderBy('c.id')
       .execute()
@@ -367,6 +375,7 @@ export class PageCommentRepository {
             },
       property: row.property_alias === null ? null : String(row.property_alias),
       culture: row.iso_code ? String(row.iso_code) : null,
+      read: row.read_at !== null,
     }))
   }
 

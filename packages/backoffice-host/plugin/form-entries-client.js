@@ -4,6 +4,7 @@
  * read and decided there through this site. Each call names its side; this site's by default.
  */
 import { downloadFile } from './download.js'
+import { inboxHref } from './inbox-model.js'
 import { problemOf } from './live-reads.js'
 
 /** @typedef {'here' | 'live'} Side */
@@ -84,13 +85,12 @@ export const entryFileUrl = (id, src, side = 'here') =>
 export const downloadEntriesCsv = (key, side = 'here') =>
   downloadFile(address(side, `/forms/${encodeURIComponent(key)}/csv`), 'entries.csv')
 
-/**
- * Where Approvals shows entries on a side: to review, or one form's. Pure but for the back
- * office's own address, which `root` stands in for.
- *
- * @param {Record<string, string>} query
- * @param {Side} [side]
- * @param {string} [root]
- */
-export const entriesHref = (query, side = 'here', root = backOffice()) =>
-  `${root}/${side === 'live' ? 'live/' : ''}section/inbox/view/entries?${new URLSearchParams(query)}`
+/** Entries of every form, or one, as the Inbox lists them (story 632). */
+export const heldEntries = (query = {}, side = 'here') => call(side, '/entries', query)
+
+/** One entry in full. */
+export const entryInFull = (id, side = 'here') => call(side, `/entries/${encodeURIComponent(id)}`)
+
+/** The Inbox at one form's entries. `root` stands in for the back office's own address. */
+export const formEntriesHref = (form, side = 'here', root = backOffice()) =>
+  inboxHref({ kind: 'entry', show: 'everything', form }, side, root)

@@ -6,10 +6,11 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { FormPermissions } from '@crombolo/core'
+import { FormPermissions, type SchemaForm } from '@crombolo/core'
 import {
   ContentTypeRepository,
   type Db,
+  type FormEntry,
   FormEntryRepository,
   instructionEffects,
   latestCheckpoint,
@@ -22,6 +23,7 @@ import {
   INBOX_SECTION,
   sectionCount,
 } from '../packages/backoffice-host/plugin/inbox-count.js'
+import { saysOf } from '../packages/server/src/form-entries-routes.ts'
 import { dialectUnderTest } from './support/db.ts'
 import {
   BACKOFFICE,
@@ -132,7 +134,12 @@ async function site() {
       key: crypto.randomUUID(),
       alias,
       name: alias,
-      sections: [...writer.sections, ...sections],
+      sections: [
+        ...writer.sections.filter(
+          (each) => alias !== 'entries-only' || !/approv|workflow/i.test(each),
+        ),
+        ...sections,
+      ],
       permissions: [...writer.permissions, ...verbs],
     })
     expect(saved).toBe('saved')
@@ -144,6 +151,7 @@ async function site() {
     writer: await signInAsGroup(admin, 'writer', 'writer@example.com'),
     legal: await group('legal', ['workflow'], []),
     forms: await group('reviewers', [], [FormPermissions.EntriesView]),
+    entriesOnly: await group('entries-only', [], [FormPermissions.EntriesView]),
   }
   open.push(people.writer)
   const typeKey = (await new ContentTypeRepository(db).byAlias('policy'))?.key as string
@@ -275,6 +283,201 @@ describe(`what waits on a person (${dialectUnderTest}, story 595)`, () => {
     expect(
       await steps(() => s.people.legal.post(`${APPROVALS}/request/${request}/send-back`, {})),
     ).toBeGreaterThan(0)
+  }, 30_000)
+})
+
+interface Listed {
+  total: number
+  counts: Record<string, number>
+  languages: string[]
+  items: Array<{ kind: string; key: string; state: string; says?: string; reviewed?: boolean }>
+}
+
+describe(`the Inbox narrowed (${dialectUnderTest}, story 632)`, () => {
+  test('each pill counts what it lists, for you, everything and done', async () => {
+    const s = await site()
+    const request = await s.send('Privacy')
+    const first = await s.enter(VISITS)
+    const second = await s.enter(VISITS)
+    const news = await s.enter(NEWS)
+    await s.entries.setState(second.id, 'rejected')
+    await s.send('Terms')
+
+    const list = (query: string, by = s.admin) => by.json<Listed>(`${INBOX}?${query}`)
+    for (const show of ['you', 'everything', 'done']) {
+      const all = await list(`show=${show}`)
+      expect(all.total, show).toBe(Object.values(all.counts).reduce((a, b) => a + b, 0))
+      for (const [kind, count] of Object.entries(all.counts)) {
+        const one = await list(`show=${show}&kind=${kind}`)
+        expect([one.total, one.items.length], `${show} ${kind}`).toEqual([count, count])
+        expect(one.items.every((item) => item.kind === kind)).toBe(true)
+      }
+    }
+    expect((await list('show=you&kind=entry')).items.map((i) => i.key)).toEqual([first.id])
+    expect((await list('show=done&kind=entry')).items).toEqual([
+      expect.objectContaining({ key: second.id, state: 'rejected', says: 'jo@example.com' }),
+    ])
+    const everything = await list('show=everything&kind=entry')
+    expect(everything.items.find((i) => i.key === news.id)).toMatchObject({
+      state: 'submitted',
+      reviewed: false,
+    })
+
+    // Narrowed, the list is shorter and the pill still says what it holds.
+    const narrowed = await list(`show=everything&kind=entry&form=${NEWS}`)
+    expect([narrowed.total, narrowed.counts.entry]).toEqual([1, 3])
+    expect((await list('show=everything&kind=entry&search=nobody')).total).toBe(0)
+    expect((await list(`show=everything&form=${VISITS}`)).total).toBe(2)
+
+    // Only the kinds each may read.
+    expect(Object.keys((await list('show=everything', s.people.forms)).counts)).toContain('entry')
+    expect((await list('show=everything', s.people.entriesOnly)).counts.approval).toBeUndefined()
+    expect((await list('show=everything', s.people.legal)).counts.entry).toBeUndefined()
+    expect((await list('show=everything&kind=entry', s.people.legal)).total).toBe(0)
+
+    expect((await s.people.legal.post(`${APPROVALS}/request/${request}/approve`, {})).status).toBe(
+      200,
+    )
+    expect((await list('show=done&kind=approval')).items).toEqual([
+      expect.objectContaining({ key: request, state: 'approved' }),
+    ])
+    expect((await list('show=you&kind=approval', s.people.legal)).total).toBe(1)
+  }, 60_000)
+
+  test('pages run through every kind, newest first, with nothing twice or left out', async () => {
+    const s = await site()
+    for (let i = 0; i < 4; i++) {
+      await s.enter(i % 2 ? VISITS : NEWS)
+      await Bun.sleep(5)
+      if (i < 3) await s.send(`Page ${i}`)
+      await Bun.sleep(5)
+    }
+    const seen: string[] = []
+    for (let skip = 0; skip < 7; skip += 2)
+      seen.push(
+        ...(await s.admin.json<Listed>(`${INBOX}?show=everything&skip=${skip}&take=2`)).items.map(
+          (i) => i.key,
+        ),
+      )
+    const whole = await s.admin.json<Listed>(`${INBOX}?show=everything&take=100`)
+    expect(seen).toEqual(whole.items.map((i) => i.key))
+    expect(new Set(seen).size).toBe(7)
+  }, 60_000)
+
+  test('a choice it does not have is refused', async () => {
+    const s = await site()
+    for (const query of ['show=mine', 'kind=page', 'kind=entry&state=lost', 'show=you&take=101'])
+      expect(
+        (
+          await s.admin.server.fetch(
+            new Request(`${ORIGIN}${INBOX}?${query}`, { headers: { cookie: s.admin.cookie() } }),
+          )
+        ).status,
+        query,
+      ).toBe(400)
+  }, 30_000)
+
+  test('a form’s sensitive answers are not in the list', async () => {
+    const form = {
+      pages: [
+        {
+          groups: [
+            {
+              fields: [
+                { alias: 'name', type: 'text', caption: 'Name' },
+                { alias: 'health', type: 'text', caption: 'Health', sensitive: true },
+              ],
+            },
+          ],
+        },
+      ],
+    } as unknown as SchemaForm
+    const entry = {
+      values: [
+        { fieldAlias: 'name', values: ['Jo'] },
+        { fieldAlias: 'health', values: ['secret'] },
+      ],
+    } as unknown as FormEntry
+    expect(saysOf(entry, form, false)).toBe('Jo')
+    expect(saysOf(entry, undefined, false)).toBe('')
+  })
+})
+
+describe(`a request in full (${dialectUnderTest}, story 632)`, () => {
+  interface Full {
+    request: { state: string; can: { approve: string[]; sendBack: string[] } }
+    sentBy: string
+    seen: string
+    mayOpen: boolean
+    fresh: boolean
+    comparison: { rows: Array<{ name: string; from: unknown; to: unknown; same: boolean }> } | null
+  }
+  const changed = (full: Full) =>
+    full.comparison?.rows.filter((row) => !row.same).map((row) => [row.name, row.from, row.to])
+
+  test('says what it changes, and an approval is of what was looked at', async () => {
+    const s = await site()
+    const request = await s.send('Privacy')
+    const at = `${APPROVALS}/request/${request}`
+    const full = await s.people.legal.json<Full>(at)
+    expect(full).toMatchObject({ fresh: true, request: { can: { approve: ['legal'] } } })
+    expect(changed(full)).toEqual([['Name', null, 'Privacy']])
+
+    // Someone who may read the page and not decide it is offered neither.
+    const read = await s.people.writer.json<Full>(at)
+    expect(read.request.can).toMatchObject({ approve: [], sendBack: [] })
+
+    // An administrator's edit keeps the request going, on what they saved.
+    const key = (await s.admin.json<{ request: { nodeKey: string } }>(at)).request.nodeKey
+    const page = await s.admin.json<{ variants: object[]; values: unknown[]; template: unknown }>(
+      `${V1}/document/${key}`,
+    )
+    const saved = await s.admin.put(`${V1}/document/${key}`, {
+      values: page.values,
+      template: page.template,
+      variants: [{ culture: null, segment: null, name: 'Privacy, reworded' }],
+    })
+    expect(saved.status, await saved.clone().text()).toBe(200)
+    const stale = await s.people.legal.post(`${at}/approve`, { seen: full.seen })
+    expect(stale.status).toBe(409)
+    expect(await stale.json()).toMatchObject({ ok: false, changed: true })
+    const now = await s.people.legal.json<Full>(at)
+    expect(changed(now)).toEqual([['Name', null, 'Privacy, reworded']])
+    const approved = await s.people.legal.post(`${at}/approve`, { seen: now.seen })
+    expect(approved.status, await approved.clone().text()).toBe(200)
+
+    const done = await s.people.legal.json<Full>(at)
+    expect([done.request.state, done.comparison]).toEqual(['approved', null])
+
+    // Sent again once published: only what differs from what is live.
+    await s.admin.put(`${V1}/document/${key}`, {
+      values: page.values,
+      template: page.template,
+      variants: [{ culture: null, segment: null, name: 'Privacy policy' }],
+    })
+    const again = await s.people.writer.post(`${APPROVALS}/page/${key}/send`, {
+      action: 'publish',
+      comment: 'A clearer name',
+    })
+    const next = ((await again.json()) as { key: string }).key
+    const second = await s.people.legal.json<Full & { note: string }>(
+      `${APPROVALS}/request/${next}`,
+    )
+    expect(second).toMatchObject({ fresh: false, note: 'A clearer name' })
+    expect(changed(second)).toEqual([['Name', 'Privacy, reworded', 'Privacy policy']])
+  }, 60_000)
+
+  test('is kept from someone who may neither decide it nor open its page', async () => {
+    const s = await site()
+    const request = await s.send('Privacy')
+    const answer = await s.admin.server.fetch(
+      new Request(`${ORIGIN}${APPROVALS}/request/${crypto.randomUUID()}`, {
+        headers: { cookie: s.people.legal.cookie() },
+      }),
+    )
+    expect(answer.status).toBe(404)
+    const out = await s.admin.server.fetch(new Request(`${ORIGIN}${APPROVALS}/request/${request}`))
+    expect(out.status).toBe(401)
   }, 30_000)
 })
 

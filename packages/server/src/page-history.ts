@@ -312,20 +312,26 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stri
 /**
  * Two versions of an item side by side, property by property, in one language (with what
  * every language shares) or all; `to` undefined compares with the draft. A shared block
- * list whose blocks vary is read as the language chosen sees it.
+ * list whose blocks vary is read as the language chosen sees it. `from` undefined compares
+ * with nothing, as for a page not published yet.
  */
 export async function compareVersions(
   db: Db,
   key: string,
-  from: string,
+  from: string | undefined,
   to: string | undefined,
   show: HistoryShow = 'all',
 ): Promise<Compared | undefined> {
   const kind = await historyKindOf(db, key)
   if (!kind) return undefined
   const repo = await repoFor(db, kind)
-  const a = await repo.atVersion(from)
   const draft = await repo.byKey(key)
+  const nothing = draft && {
+    versionId: '',
+    document: { ...draft, values: [], variants: [] },
+    removed: [],
+  }
+  const a = from === undefined ? nothing : await repo.atVersion(from)
   const b = to
     ? await repo.atVersion(to)
     : draft
@@ -369,7 +375,7 @@ export async function compareVersions(
     rows.set(id, row)
   }
   const namesOf = async (side: { versionId: string; document: typeof a.document }) =>
-    side.versionId === 'draft'
+    side.versionId === 'draft' || side.versionId === ''
       ? Object.fromEntries(
           side.document.variants.flatMap((v) => (v.culture ? [[v.culture, v.name]] : [])),
         )
@@ -381,7 +387,7 @@ export async function compareVersions(
     for (const v of version.document.values)
       if (v.segment === null && !v.environment) await put(v.alias, v.culture, side, v.value)
     const names = await namesOf(version)
-    if (Object.keys(names).length === 0)
+    if (Object.keys(names).length === 0 && version.document.variants.length > 0)
       await put('@name', null, side, version.document.variants[0]?.name ?? '')
     for (const [culture, name] of Object.entries(names)) await put('@name', culture, side, name)
   }
@@ -413,6 +419,57 @@ export async function compareVersions(
     from: a.versionId,
     to: to ?? 'draft',
     rows: ordered,
+  }
+}
+
+/** What publishing a page's draft would change, in these languages (null: every one it has). */
+export async function compareWithLive(
+  db: Db,
+  key: string,
+  cultures: readonly string[] | null,
+): Promise<
+  | (Pick<Compared, 'rows'> & {
+      /** Not published yet, in any of them. */
+      fresh: boolean
+      languages: Array<{ culture: string; name: string }>
+    })
+  | undefined
+> {
+  const kind = await historyKindOf(db, key)
+  if (!kind) return undefined
+  const repo = await repoFor(db, kind)
+  const [history, draft] = [await repo.history(key), await repo.byKey(key)]
+  if (!history || !draft) return undefined
+  const asked = history.varies
+    ? (cultures ?? draft.variants.flatMap((v) => (v.culture ? [v.culture] : [])))
+    : [null]
+  const rows = new Map<string, ComparedRow>()
+  let fresh = true
+  for (const culture of asked) {
+    const live = history.versions.find((v) =>
+      culture === null
+        ? v.isCurrentPublished
+        : liveIn(history, v.id).some((each) => sameCulture(each, culture)),
+    )
+    if (live) fresh = false
+    const compared = await compareVersions(db, key, live?.id, undefined, culture ?? 'all')
+    for (const row of compared?.rows ?? []) {
+      const id = `${row.property}\u0000${row.culture ?? ''}\u0000${row.removed ?? ''}`
+      if (!rows.has(id) || rows.get(id)?.same) rows.set(id, row)
+    }
+  }
+  const languages = await db.q
+    .selectFrom('language')
+    .select(['iso_code', 'culture_name'])
+    .orderBy('id')
+    .execute()
+  return {
+    rows: [...rows.values()],
+    fresh,
+    languages: languages.map((l) => ({
+      culture: String(l.iso_code),
+      name: String(l.culture_name),
+    })),
   }
 }
 

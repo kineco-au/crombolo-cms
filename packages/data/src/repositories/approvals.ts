@@ -263,6 +263,20 @@ export class ApprovalRepository {
     return { total: Number(counted?.n ?? 0), items: rows.map(requestFrom) }
   }
 
+  /** Requests in the order they were made, newest first: all, those waiting, or those that no longer do. */
+  async newest(
+    which: 'all' | 'waiting' | 'decided',
+    take: number,
+  ): Promise<{ total: number; items: ApprovalRequest[] }> {
+    const asked = this.#db.q
+      .selectFrom('approval_request')
+      .$if(which === 'waiting', (q) => q.where('state', '=', 'waiting'))
+      .$if(which === 'decided', (q) => q.where('state', '!=', 'waiting'))
+    const counted = await asked.select((eb) => eb.fn.countAll<number>().as('n')).executeTakeFirst()
+    const rows = take > 0 ? await asked.selectAll().orderBy('id', 'desc').limit(take).execute() : []
+    return { total: Number(counted?.n ?? 0), items: rows.map(requestFrom) }
+  }
+
   async waitingUnder(workflowKey: string): Promise<ApprovalRequest[]> {
     const rows = await this.#db.q
       .selectFrom('approval_request')

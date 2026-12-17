@@ -1,15 +1,5 @@
 /** What the Approvals section says (story 028). Pure. */
 
-/**
- * How many changes wait for approval: "You have 3 changes waiting for approval".
- * @param {number} count
- * @returns {string}
- */
-export function waitingLine(count) {
-  if (count === 0) return 'You have no changes waiting for approval.'
-  return `You have ${count} ${count === 1 ? 'change' : 'changes'} waiting for approval.`
-}
-
 /** What Approvals says while the site has no workflow. */
 export const NO_WORKFLOWS = 'You have no approval workflows'
 
@@ -40,17 +30,11 @@ export const designerHref = () => {
   return `${base}/section/content/structure/workflows`
 }
 
-/** The top of the Inbox, and of its tree (story 542): what waits on the reader. */
-export const FOR_YOU = 'For you'
-
-/** What For you says when nothing waits on the reader. */
-export const NOTHING_FOR_YOU = 'Nothing is waiting for you.'
-
-/** The Inbox's address: For you, then the requests. */
-export const approvalsHref = () => {
+/** A page's Workflow tab: the editor's route is `edit/<key>/<variant>/view/<tab>`. */
+export const workflowTabHref = (key, variant) => {
   const base = (document.querySelector('base')?.getAttribute('href') ?? '/umbraco/').replace(
     /\/$/,
     '',
   )
-  return `${base}/section/inbox/view/approvals`
+  return `${base}/section/content/workspace/document/edit/${key}/${encodeURIComponent(variant ?? 'invariant')}/view/workflow`
 }

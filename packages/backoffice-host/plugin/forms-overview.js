@@ -21,7 +21,7 @@ import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import { UMB_NOTIFICATION_CONTEXT } from '@umbraco-cms/backoffice/notification'
 import { readOnlyWords } from './definition-tree-model.js'
 import { actionButtons } from './dialog-actions.js'
-import { entriesHref } from './form-entries-client.js'
+import { formEntriesHref } from './form-entries-client.js'
 import {
   deleteForm,
   formsTree,
@@ -1195,7 +1195,7 @@ export default class CromboloFormsOverviewElement extends UmbLitElement {
           ? html`<uui-tab-group slot="navigation">
               ${tab('design', 'Design', 'icon-edit')}
               ${tab('template', 'Template', 'icon-layout')}
-              <uui-tab label="Entries" href=${entriesHref({ form: form.key })}
+              <uui-tab label="Entries" href=${formEntriesHref(form.key)}
                 ><umb-icon slot="icon" name="icon-inbox"></umb-icon>Entries</uui-tab
               >
               ${this._source ? tab('source', 'Source', 'icon-code') : nothing}

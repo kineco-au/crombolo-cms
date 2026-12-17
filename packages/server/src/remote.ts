@@ -86,7 +86,7 @@ import {
   type FormEntryRoutesOptions,
 } from './form-entries-routes.ts'
 import { GROUPS_NEED_ADMINISTRATOR, mayChangeGroups } from './group-files.ts'
-import { createInbox, INBOX, inboxPageOf } from './inbox.ts'
+import { answerInbox, createInbox, INBOX, INBOX_FILTERS } from './inbox.ts'
 import { MediaFileStore, mediaStoreFor } from './media-files.ts'
 import { type MediaStore, streamOf } from './media-store.ts'
 import { siteMemberPorts } from './member-admin.ts'
@@ -363,6 +363,7 @@ export function createRemote(options: RemoteOptions): Remote {
       ...(formEntryRoutes?.capabilities ?? []),
       ...(entriesHeldRoutes ? [FORM_ENTRIES_HELD] : []),
       INBOX,
+      INBOX_FILTERS,
       ...(commentRoutes ? [COMMENTS] : []),
       ...(translationRoutes ? [TRANSLATION] : []),
       ...memberRoutes.capabilities,
@@ -1983,12 +1984,13 @@ export function createRemote(options: RemoteOptions): Remote {
     ...(commentRoutes ? [mount('', commentRoutes)] : []),
     ...(translationRoutes ? [mount('', translationRoutes)] : []),
     read('inbox', async ({ url, principal }) => {
-      const page = inboxPageOf(url.searchParams)
-      return page
-        ? Response.json(await inbox.waitingFor(principal, page.skip, page.take))
+      const answer = await answerInbox(inbox, principal, url.searchParams)
+      return answer
+        ? Response.json(answer)
         : problem(400, {
             code: 'bad-query',
-            title: 'skip and take are whole numbers, take 0–100',
+            title:
+              'skip and take are whole numbers, take 0–100; kind is approval, entry or comment; show is you, everything or done; state is submitted, approved or rejected',
           })
     }),
     ...(undo ? [mount('', undo.routes)] : []),

@@ -10,23 +10,3 @@ export function entryShown(entry) {
     rejectable: entry.state !== 'rejected',
   }
 }
-
-/**
- * The Form entries group of Approvals' tree from a side's overview: each form with its count
- * of entries and of those to review. Pure.
- *
- * @param {{ forms?: Array<{ key: string, name: string, entries: number, toReview: number }>,
- *   toReview?: number } | undefined} overview
- */
-export function entriesTree(overview) {
-  if (!overview) return undefined
-  return {
-    toReview: overview.toReview ?? 0,
-    forms: (overview.forms ?? []).map((form) => ({
-      key: form.key,
-      name: form.name,
-      count: form.entries,
-      toReview: form.toReview,
-    })),
-  }
-}

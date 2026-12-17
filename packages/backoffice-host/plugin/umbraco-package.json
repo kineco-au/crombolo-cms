@@ -1314,11 +1314,18 @@
       }
     },
     {
-      "type": "sectionSidebarApp",
-      "alias": "Crombolo.SectionSidebarApp.ApprovalsTree",
-      "name": "Crombolo Approvals Tree",
-      "element": "/crombolo-plugin/approvals-tree.js",
-      "weight": 100,
+      "type": "sectionView",
+      "alias": "Crombolo.SectionView.Inbox",
+      "name": "Crombolo Inbox",
+      "element": "/crombolo-plugin/inbox-view.js",
+      "elementName": "crombolo-inbox",
+      "weight": 500,
+      "meta": {
+        "label": "Inbox",
+        "pathname": "items",
+        "noTab": true,
+        "icon": "icon-inbox"
+      },
       "conditions": [
         {
           "alias": "Umb.Condition.SectionAlias",
@@ -1328,13 +1335,13 @@
     },
     {
       "type": "sectionView",
-      "alias": "Crombolo.SectionView.Workflow.Requests",
-      "name": "Crombolo Approvals List",
-      "element": "/crombolo-plugin/workflow-requests.js",
-      "elementName": "crombolo-approvals-list",
+      "alias": "Crombolo.SectionView.Inbox.Approvals",
+      "name": "Crombolo Inbox At Its Approvals Address",
+      "element": "/crombolo-plugin/inbox-view.js",
+      "elementName": "crombolo-inbox",
       "weight": 400,
       "meta": {
-        "label": "Approvals",
+        "label": "Inbox",
         "pathname": "approvals",
         "noTab": true,
         "icon": "icon-inbox"
@@ -1343,25 +1350,21 @@
         {
           "alias": "Umb.Condition.SectionAlias",
           "match": "Crombolo.Section.Workflow"
-        },
-        {
-          "alias": "Crombolo.Condition.Side",
-          "match": "here"
         }
       ]
     },
     {
       "type": "sectionView",
-      "alias": "Crombolo.SectionView.Workflow.Entries",
-      "name": "Crombolo Form Entries",
-      "element": "/crombolo-plugin/form-entries-view.js",
-      "elementName": "crombolo-form-entries",
+      "alias": "Crombolo.SectionView.Inbox.Entries",
+      "name": "Crombolo Inbox At Its Entries Address",
+      "element": "/crombolo-plugin/inbox-view.js",
+      "elementName": "crombolo-inbox",
       "weight": 300,
       "meta": {
-        "label": "Form entries",
+        "label": "Inbox",
         "pathname": "entries",
         "noTab": true,
-        "icon": "icon-notepad"
+        "icon": "icon-inbox"
       },
       "conditions": [
         {
@@ -1372,16 +1375,16 @@
     },
     {
       "type": "sectionView",
-      "alias": "Crombolo.SectionView.Workflow.Received",
-      "name": "Crombolo Received Files",
-      "element": "/crombolo-plugin/received-files-view.js",
-      "elementName": "crombolo-received-files",
+      "alias": "Crombolo.SectionView.Inbox.Received",
+      "name": "Crombolo Inbox At Its Received Files Address",
+      "element": "/crombolo-plugin/inbox-view.js",
+      "elementName": "crombolo-inbox",
       "weight": 200,
       "meta": {
-        "label": "Received files",
+        "label": "Inbox",
         "pathname": "received",
         "noTab": true,
-        "icon": "icon-documents"
+        "icon": "icon-inbox"
       },
       "conditions": [
         {

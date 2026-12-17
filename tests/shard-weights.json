@@ -9,8 +9,6 @@
   "tests/approvals-cli.test.ts": 14.2,
   "tests/approvals-nobody.test.ts": 6.2,
   "tests/approvals-remote.test.ts": 6.4,
-  "tests/approvals-tree.test.ts": 0.1,
-  "tests/approvals-words.test.ts": 0.1,
   "tests/approvals.test.ts": 96.5,
   "tests/assistant-removed.test.ts": 0.1,
   "tests/async-rendering.test.ts": 4.8,

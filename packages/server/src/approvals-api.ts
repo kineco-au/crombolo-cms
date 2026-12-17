@@ -150,7 +150,15 @@ const decide =
     const { approvals, principal } = ctx
     const b = await bodyOf(request)
     if (verb === 'approve')
-      return json(await approvals.approve(principal, key as string, text(b.stage), text(b.comment)))
+      return json(
+        await approvals.approve(
+          principal,
+          key as string,
+          text(b.stage),
+          text(b.comment),
+          text(b.seen),
+        ),
+      )
     if (verb === 'send-back')
       return json(
         await approvals.sendBack(principal, key as string, text(b.stage), text(b.comment)),
@@ -193,6 +201,9 @@ export const approvalsRoutes = routeTable<Call>([
       ),
     )
   }),
+  read('request/:key', async ({ ctx }, { key }) =>
+    json({ ok: true, ...(await ctx.approvals.inFull(ctx.principal, key as string)) }),
+  ),
   write('POST', 'request/:key/approve', 'content', decide('approve')),
   write('POST', 'request/:key/send-back', 'content', decide('send-back')),
   write('POST', 'request/:key/withdraw', 'content', decide('withdraw')),
@@ -268,7 +279,10 @@ export async function handleApprovalsApi(
     return await approvalsRoutes.handle(request, path, { request, ctx }, ctx.gate)
   } catch (error) {
     if (error instanceof ApprovalRefused)
-      return json({ ok: false, message: error.message }, error.status)
+      return json(
+        { ok: false, message: error.message, ...(error.changed ? { changed: true } : {}) },
+        error.status,
+      )
     throw error
   }
 }

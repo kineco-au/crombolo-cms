@@ -10,6 +10,7 @@ import { UMB_ELEMENT_WORKSPACE_CONTEXT } from '@umbraco-cms/backoffice/element'
 import { UmbElementMixin } from '@umbraco-cms/backoffice/element-api'
 import { css, html, LitElement, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { ask } from './ask.js'
+import { comparisonStyles, comparisonTables } from './comparison.js'
 import { compareVersions, itemHistory, restorePlan, restoreVersion } from './history-client.js'
 import {
   compareGroups,
@@ -260,12 +261,6 @@ export default class CromboloHistoryTabElement extends UmbElementMixin(LitElemen
     </li>`
   }
 
-  #sides({ from, to }) {
-    return [from, to].map(
-      (side) => html`<td>${side.map((s) => html`<span class=${s.k}>${s.t}</span>`)}</td>`,
-    )
-  }
-
   #comparePanel(history) {
     const version = this.#pickedVersion()
     if (!version) return nothing
@@ -297,44 +292,19 @@ export default class CromboloHistoryTabElement extends UmbElementMixin(LitElemen
       ${this._message ? html`<p class="refused" role="alert">${this._message}</p>` : nothing}
       ${version.draft && !this._against ? html`<p class="none">This is the draft.</p>` : nothing}
       ${this._compared && groups.length === 0 ? html`<p class="none">No differences.</p>` : nothing}
-      ${groups.map(
-        (g) => html`<h3>${history.varies ? g.name : nothing}</h3>
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">Property</th>
-                <th scope="col">${when(version)}</th>
-                <th scope="col">${against ? when(against) : 'The draft'}</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${g.rows.map(
-                (r) => html`<tr>
-                  <th scope="row">
-                    ${
-                      r.removed
-                        ? html`${r.name}<br /><small>No longer on the page</small>`
-                        : html`<uui-checkbox
-                            label=${r.name}
-                            ?checked=${this._ticked.includes(r.id)}
-                            ?disabled=${Boolean(this._against)}
-                            @change=${(event) => this.#tick(r.id, event.target.checked)}
-                            >${r.name}</uui-checkbox
-                          >`
-                    }
-                  </th>
-                  ${r.blocks ? html`<td></td><td></td>` : this.#sides(r)}
-                </tr>
-                ${(r.blocks ?? []).map(
-                  (b) => html`<tr class="block">
-                    <th scope="row">${b.name}<br /><small>${b.state}</small></th>
-                    ${this.#sides(b)}
-                  </tr>`,
-                )}`,
-              )}
-            </tbody>
-          </table>`,
-      )}
+      ${comparisonTables(groups, {
+        before: when(version),
+        after: against ? when(against) : 'The draft',
+        varies: history.varies,
+        named: (row) =>
+          html`<uui-checkbox
+            label=${row.name}
+            ?checked=${this._ticked.includes(row.id)}
+            ?disabled=${Boolean(this._against)}
+            @change=${(event) => this.#tick(row.id, event.target.checked)}
+            >${row.name}</uui-checkbox
+          >`,
+      })}
       ${
         version.draft || this._against
           ? nothing
@@ -369,7 +339,9 @@ export default class CromboloHistoryTabElement extends UmbElementMixin(LitElemen
       }`
   }
 
-  static styles = css`
+  static styles = [
+    comparisonStyles,
+    css`
     :host {
       display: block;
       padding: var(--uui-size-layout-1);
@@ -452,38 +424,6 @@ export default class CromboloHistoryTabElement extends UmbElementMixin(LitElemen
       gap: var(--uui-size-space-3);
       flex-wrap: wrap;
     }
-    h3 {
-      margin: var(--uui-size-space-5) 0 var(--uui-size-space-2);
-      font-size: var(--uui-type-default-size);
-    }
-    table {
-      width: 100%;
-      border-collapse: collapse;
-    }
-    th,
-    td {
-      text-align: left;
-      vertical-align: top;
-      padding: var(--uui-size-space-3);
-      border-bottom: 1px solid var(--uui-color-divider);
-      overflow-wrap: anywhere;
-      white-space: pre-wrap;
-    }
-    .block th {
-      padding-left: var(--uui-size-space-6);
-      font-weight: normal;
-    }
-    .del {
-      background: #fde7d3;
-      color: #7c2d12;
-      text-decoration: line-through;
-    }
-    .add {
-      background: #dbeafe;
-      color: #1e3a8a;
-      text-decoration: underline;
-      text-decoration-thickness: 2px;
-    }
     .actions {
       display: flex;
       justify-content: flex-end;
@@ -501,7 +441,8 @@ export default class CromboloHistoryTabElement extends UmbElementMixin(LitElemen
         grid-template-columns: 1fr;
       }
     }
-  `
+  `,
+  ]
 }
 
 customElements.define('crombolo-history-tab', CromboloHistoryTabElement)

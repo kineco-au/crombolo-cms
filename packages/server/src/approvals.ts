@@ -9,7 +9,7 @@
  * request asked for (story 029), the schedule job doing the publishing.
  */
 
-import type { Principal } from '@crombolo/api-management/domain'
+import { hasSection, type Principal } from '@crombolo/api-management/domain'
 import {
   type Actor,
   type ApprovalsGate,
@@ -48,9 +48,11 @@ import {
   readWorkflows,
   type StoredWorkflow,
   UserGroupRepository,
+  UserRepository,
 } from '@crombolo/data'
 import type { ContentNotifier } from './content-notifications.ts'
 import { type EmailPort, emailReady } from './email.ts'
+import { type Compared, compareWithLive } from './page-history.ts'
 
 /** What publishing and unpublishing go through when approval says yes. */
 export interface ApprovalPublisher {
@@ -97,6 +99,8 @@ export class ApprovalRefused extends Error {
   constructor(
     message: string,
     readonly status = 400,
+    /** The page changed since whoever decides it looked. */
+    readonly changed = false,
   ) {
     super(message)
   }
@@ -249,6 +253,8 @@ export interface Approvals {
     requestKey: string,
     stage?: string,
     comment?: string,
+    /** The save they looked at (`RequestInFull.seen`): refused when the page changed since. */
+    seen?: string,
   ): Promise<RequestView>
   sendBack(
     principal: Principal,
@@ -260,6 +266,10 @@ export interface Approvals {
   forPage(principal: Principal, key: string): Promise<PageApproval>
   /** Requests waiting on a stage the user may approve. */
   waitingFor(principal: Principal): Promise<RequestView[]>
+  /** These requests as this person sees them, in this order (story 632). */
+  byKeys(principal: Principal, keys: readonly string[]): Promise<RequestView[]>
+  /** One request with what it changes, for who may decide it or open its page (story 632). */
+  inFull(principal: Principal, requestKey: string): Promise<RequestInFull>
   inFlight(principal: Principal): Promise<RequestView[]>
   finished(
     principal: Principal,
@@ -274,6 +284,25 @@ export interface Approvals {
     take: number,
   ): Promise<{ total: number; items: RequestView[] }>
 }
+
+/** A request in full, as the Inbox opens it (story 632). */
+export interface RequestInFull {
+  request: RequestView
+  /** Who sent it, and what they said. */
+  sentBy: string
+  note: string | null
+  /** The save it stands on, which an approval names to say what it looked at. */
+  seen: string
+  /** Whether this person may open the page. */
+  mayOpen: boolean
+  /** Not published yet. */
+  fresh: boolean
+  /** What publishing it would change; null once decided, and for taking a page down. */
+  comparison: Pick<Compared, 'rows'> | null
+  languages: Array<{ culture: string; name: string }>
+}
+
+const seenOf = (request: ApprovalRequest) => String(request.eventId ?? '')
 
 const SWEEP_GRACE_MS = 5 * 60_000
 
@@ -1290,9 +1319,15 @@ export function createApprovals(options: ApprovalsOptions): Approvals {
       return concluded(principal, outcome)
     },
 
-    async approve(principal, requestKey, stage, comment) {
+    async approve(principal, requestKey, stage, comment, seen) {
       refuseUnattended(principal)
       const request = await waitingRequest(requestKey)
+      if (seen !== undefined && seen !== seenOf(request))
+        throw new ApprovalRefused(
+          'This page has changed since you opened it. Check the changes again.',
+          409,
+          true,
+        )
       const current = await view(principal, request)
       const target = stage ?? current.can.approve[0]
       if (!target || !current.can.approve.includes(target))
@@ -1566,6 +1601,45 @@ export function createApprovals(options: ApprovalsOptions): Approvals {
         if (v.can.approve.length > 0 || v.can.sendBack.length > 0) out.push(v)
       }
       return out
+    },
+
+    async byKeys(principal, keys) {
+      const out: RequestView[] = []
+      for (const key of keys) {
+        const request = await requests().byKey(key)
+        if (request) out.push(await view(principal, request))
+      }
+      return out
+    },
+
+    async inFull(principal, requestKey) {
+      const request = await requests().byKey(requestKey)
+      if (!request) throw new ApprovalRefused('There is no such request.', 404)
+      const shown = await view(principal, request)
+      const facts = await page(request.nodeKey)
+      const mayOpen =
+        facts !== undefined &&
+        hasSection(principal, 'content') &&
+        hasPathAccess(principal.startNodes.document, facts.chain, facts.trashed) &&
+        permissionsForPath(principal.groups, facts.chain).has(DocumentPermissions.Read)
+      if (!mayOpen && shown.can.approve.length === 0 && shown.can.sendBack.length === 0)
+        throw new ApprovalRefused('You do not have access to this page.', 403)
+      const open = request.state === 'waiting' || request.state === 'scheduled'
+      const compared =
+        open && request.action === 'publish'
+          ? await compareWithLive(db, request.nodeKey, request.cultures)
+          : undefined
+      const [sender] = await new UserRepository(db).byKeys([request.requestedBy])
+      return {
+        request: shown,
+        sentBy: sender?.name ?? request.requestedBy,
+        note: shown.history.find((h) => h.kind === 'sent')?.comment ?? null,
+        seen: seenOf(request),
+        mayOpen,
+        fresh: compared?.fresh ?? false,
+        comparison: compared ? { rows: compared.rows } : null,
+        languages: compared?.languages ?? [],
+      }
     },
 
     async inFlight(principal) {

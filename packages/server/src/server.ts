@@ -219,7 +219,7 @@ import type { CommerceCache } from './commerce-cache.ts'
 import type { ShopCustomerSessions } from './commerce-customers.ts'
 import type { CommerceHandleIndex } from './commerce-handles.ts'
 import { cartCookieName } from './commerce-site.ts'
-import { createInbox, INBOX_CHANGED_EVENT, inboxPageOf } from './inbox.ts'
+import { answerInbox, createInbox, INBOX_CHANGED_EVENT } from './inbox.ts'
 import { createPageCommentRoutes } from './page-comments-routes.ts'
 import { createTranslationRoutes } from './translation-routes.ts'
 
@@ -5930,9 +5930,9 @@ export async function createServer(
   const apiInbox: PluginApiHandler = async ({ request, url }) => {
     const principal = await authenticate(request)
     if (!principal) return new Response('Unauthorized', { status: 401 })
-    const page = inboxPageOf(url.searchParams)
-    if (!page) return new Response('Bad Request', { status: 400 })
-    return Response.json(await inbox.waitingFor(principal, page.skip, page.take), {
+    const answer = await answerInbox(inbox, principal, url.searchParams)
+    if (!answer) return new Response('Bad Request', { status: 400 })
+    return Response.json(answer, {
       headers: { 'cache-control': 'no-store' },
     })
   }

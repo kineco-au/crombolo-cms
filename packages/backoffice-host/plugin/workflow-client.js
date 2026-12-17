@@ -40,12 +40,8 @@ export const sendForApproval = (key, action, comment, schedule) =>
   told(post(`page/${encodeURIComponent(key)}/send`, { action, comment, schedule }))
 export const decide = (requestKey, verb, body) =>
   told(post(`request/${encodeURIComponent(requestKey)}/${verb}`, body))
-export const waitingForMe = () => call('waiting')
-export const inFlight = () => call('in-flight')
-export const finished = (skip = 0, take = 25) => call(`history?skip=${skip}&take=${take}`)
-/** A page of requests: the pending, the decided, or both. */
-export const requestList = ({ pending, decided }, skip = 0, take = 25) =>
-  call(`requests?pending=${pending}&decided=${decided}&skip=${skip}&take=${take}`)
+/** A request, with what it changes while it waits (story 632). */
+export const requestInFull = (key) => call(`request/${encodeURIComponent(key)}`)
 export const listWorkflows = () => call('workflows')
 export const previewWorkflow = (alias, workflow) =>
   post(`workflows/${encodeURIComponent(alias)}/preview`, { workflow })

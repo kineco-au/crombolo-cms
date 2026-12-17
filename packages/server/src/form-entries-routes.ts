@@ -7,10 +7,17 @@
  */
 import type { Principal } from '@crombolo/api-management/domain'
 import { allFormFields, type FormTypes, type SchemaForm } from '@crombolo/core'
-import { type Db, type FormEntry, FormEntryRepository, FormHandlerRepository } from '@crombolo/data'
+import {
+  type Db,
+  type FormEntry,
+  FormEntryRepository,
+  type FormEntryState,
+  FormHandlerRepository,
+} from '@crombolo/data'
 import { recordAudit } from './adapters/audit.ts'
 import { deleteFormEntries, formEntriesCsv } from './form-entries-api.ts'
 import { formsByKey, parseEntryState, redactSensitive } from './forms.ts'
+import { type EntryFilters, entryFiltersOf } from './inbox-query.ts'
 import { any, type Gate, routeTable } from './route-table.ts'
 
 /** What a person may do with entries: read them, review them, see the sensitive values. */
@@ -53,6 +60,59 @@ const said = (status: number, message: string) =>
 
 /** Whether a form waits for someone to approve its entries before its handlers run. */
 export const reviewed = (form: SchemaForm | undefined) => form?.requiresApproval === true
+
+/**
+ * Entries of every form, or one, newest first: those waiting for review (`you`), those decided
+ * (`done`), or every one, a form's that nobody reviews among them.
+ */
+export function entriesShown(
+  db: Db,
+  forms: readonly SchemaForm[],
+  asked: EntryFilters,
+  skip: number,
+  take: number,
+): Promise<{ total: number; items: FormEntry[] }> {
+  const toReview = forms.filter(reviewed).map((form) => form.key ?? form.alias)
+  const within =
+    asked.show === 'you'
+      ? toReview.filter((key) => !asked.form || key === asked.form)
+      : asked.form
+        ? [asked.form]
+        : undefined
+  const decided: FormEntryState[] = ['approved', 'rejected']
+  const states: Record<EntryFilters['show'], FormEntryState[] | undefined> = {
+    you: ['submitted'],
+    done: decided,
+    everything: undefined,
+  }
+  const state = asked.state
+    ? (states[asked.show] ?? [asked.state]).filter((each) => each === asked.state)
+    : states[asked.show]
+  return new FormEntryRepository(db).list({
+    ...(within ? { formKey: within } : {}),
+    ...(state ? { state } : {}),
+    ...(asked.language ? { culture: asked.language } : {}),
+    ...(asked.library ? { libraryKey: asked.library === 'none' ? null : asked.library } : {}),
+    ...(asked.search ? { search: asked.search } : {}),
+    includeSpam: asked.includeSpam,
+    skip,
+    take,
+  })
+}
+
+const SAYS = 120
+
+/** The start of an entry's answers on one line, the sensitive ones and files left out. Pure. */
+export function saysOf(entry: FormEntry, form: SchemaForm | undefined, sensitive: boolean): string {
+  // A form deleted since no longer says which of its fields are sensitive.
+  if (!form) return ''
+  const line = shownEntry(entry, form, sensitive)
+    .values.filter((value) => !value.redacted && !value.file)
+    .map((value) => (value.labels ?? value.values).join(', ').replace(/\s+/g, ' ').trim())
+    .filter(Boolean)
+    .join(' · ')
+  return line.length > SAYS ? `${line.slice(0, SAYS - 1)}…` : line
+}
 
 /** The entry as the lists show it: its sensitive values withheld, and its files marked. Pure. */
 export function shownEntry(
@@ -184,6 +244,29 @@ export function createFormEntryRoutes(options: FormEntryRoutesOptions) {
     )
   }
 
+  /** Every form's entries as the Inbox narrows them (story 632), and how many unnarrowed. */
+  async function held(url: URL, access: EntryAccess): Promise<Response> {
+    const asked = entryFiltersOf(url.searchParams)
+    if (!asked) return said(400, 'There is no such choice of entries.')
+    const skip = number(url.searchParams.get('skip'), 0)
+    const take = number(url.searchParams.get('take'), 25, 100) || 25
+    const known = byKey()
+    const page = await entriesShown(db, options.forms(), asked, skip, take)
+    const all = await entriesShown(db, options.forms(), { show: asked.show }, 0, 1)
+    return Response.json(
+      {
+        total: page.total,
+        count: all.total,
+        languages: asked.form ? await entries().languages(asked.form) : [],
+        items: page.items.map((entry) => ({
+          ...shownEntry(entry, known.get(entry.formKey), access.sensitive),
+          says: saysOf(entry, known.get(entry.formKey), access.sensitive),
+        })),
+      },
+      { headers: NO_STORE },
+    )
+  }
+
   async function csv(key: string, access: EntryAccess): Promise<Response> {
     const form = byKey().get(key)
     if (!form) return said(404, 'There is no such form.')
@@ -304,6 +387,9 @@ export function createFormEntryRoutes(options: FormEntryRoutesOptions) {
       if (!reading(request)) return readOnly()
       return part === 'csv' ? csv(form as string, access) : undefined
     }),
+    any('entries', 'allowed', ({ request, url, access }) =>
+      reading(request) ? held(url, access) : readOnly(),
+    ),
     any('entries/:id/state', 'allowed', ({ request, principal, access }, { id }) => {
       if (request.method !== 'POST') return said(405, 'Post the state.')
       if (!access.manage) return said(403, 'This user may not review form entries.')

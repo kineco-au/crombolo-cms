@@ -80,6 +80,7 @@ export interface UnreadView {
   by: { key: string; name: string }
   text: string
   at: string
+  read: boolean
 }
 
 export interface PageCommentsOptions {
@@ -484,9 +485,15 @@ export function createPageComments({ db, repository, canSend }: PageCommentsOpti
       return comments.removeComment(comment.id)
     },
 
-    /** What someone has yet to read, newest first, of the pages they can still open. */
-    async unread(principal: Principal): Promise<UnreadView[]> {
-      const found = await comments.unreadOf(principal.id)
+    /**
+     * What mentions someone or answers them, newest first, of the pages they can still open:
+     * what they have yet to read, unless `which` asks for what they have, or both.
+     */
+    async unread(
+      principal: Principal,
+      which: 'all' | 'read' | 'unread' = 'unread',
+    ): Promise<UnreadView[]> {
+      const found = await comments.toldTo(principal.id, which)
       const open = new Map<string, boolean>()
       const out: UnreadView[] = []
       for (const item of found) {
@@ -507,6 +514,7 @@ export function createPageComments({ db, repository, canSend }: PageCommentsOpti
           by: item.author,
           text: excerptOf(item.text),
           at: item.at.toISOString(),
+          read: item.read,
         })
       }
       return out

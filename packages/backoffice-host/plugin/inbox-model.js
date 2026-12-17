@@ -1,0 +1,167 @@
+/**
+ * What the Inbox shows (story 632): the choices its address holds, the addresses it had before,
+ * its pills, and what it says of each item. Pure.
+ */
+import { asksFor } from './approvals-words.js'
+import { commentSays } from './comments-model.js'
+import { describeWhen } from './workflow-time.js'
+
+/** Items a page of the list holds. */
+export const INBOX_PAGE = 25
+
+/** The view's own address, below `section/inbox/view/`. */
+export const INBOX_VIEW = 'items'
+
+export const SHOWS = [
+  ['you', 'For you'],
+  ['everything', 'Everything'],
+  ['done', 'Done'],
+]
+
+const KINDS = {
+  approval: { pill: 'Approvals', one: 'Approval' },
+  entry: { pill: 'Form entries', one: 'Form entry' },
+  comment: { pill: 'Comments', one: 'Comment' },
+  received: { pill: 'Received files' },
+}
+
+export const kindWord = (kind) => KINDS[kind]?.one ?? kind
+
+/** What narrows form entries alone, by its name in the address. */
+const ENTRY_FILTERS = ['form', 'state', 'language', 'library', 'search', 'includeSpam']
+
+/**
+ * The choices an address holds, from its view and query: the Inbox's own, or one it had
+ * before story 632 (`approvals`, `entries?review=1`, `entries?form=…`, `received`).
+ *
+ * @param {string} pathname
+ * @param {string} search
+ * @param {'here' | 'live'} [side]
+ */
+export function chosenIn(pathname, search, side = 'here') {
+  const query = new URLSearchParams(search)
+  const view = /\/section\/inbox\/view\/([^/?]+)/.exec(pathname)?.[1]
+  const form = query.get('form') ?? ''
+  if (view === 'received') return { kind: 'received', show: 'you', page: 1 }
+  if (view === 'entries')
+    return form && query.get('review') !== '1'
+      ? { kind: 'entry', show: 'everything', form, page: 1 }
+      : { kind: 'entry', show: 'you', page: 1 }
+  const asked = query.get('kind') ?? ''
+  const allowed = side === 'live' ? ['entry', 'received'] : ['approval', 'entry', 'comment']
+  const kind = allowed.includes(asked) ? asked : side === 'live' ? 'entry' : ''
+  const show = SHOWS.some(([id]) => id === query.get('show')) ? query.get('show') : 'you'
+  const chosen = { kind, show, page: Math.max(1, Number(query.get('page')) || 1) }
+  if (kind === 'entry')
+    for (const name of ENTRY_FILTERS) if (query.get(name)) chosen[name] = query.get(name)
+  if (query.get('item')) chosen.item = query.get('item')
+  return chosen
+}
+
+/** The query that holds the choices, the usual ones left out. */
+export function inboxQuery(chosen) {
+  const query = new URLSearchParams()
+  if (chosen.kind) query.set('kind', chosen.kind)
+  if (chosen.show && chosen.show !== 'you') query.set('show', chosen.show)
+  if (chosen.kind === 'entry')
+    for (const name of ENTRY_FILTERS) if (chosen[name]) query.set(name, String(chosen[name]))
+  if (chosen.page > 1) query.set('page', String(chosen.page))
+  if (chosen.item) query.set('item', chosen.item)
+  return query.toString()
+}
+
+/** The address that opens the Inbox with the choices. */
+export function inboxHref(chosen, side, root) {
+  const query = inboxQuery(chosen)
+  return `${root}/${side === 'live' ? 'live/' : ''}section/inbox/view/${INBOX_VIEW}${query ? `?${query}` : ''}`
+}
+
+/**
+ * What the server is asked for: the choices, with the page as items to pass over.
+ *
+ * @returns {Record<string, string | number>}
+ */
+export function listQuery(chosen) {
+  const query = { show: chosen.show, skip: (chosen.page - 1) * INBOX_PAGE, take: INBOX_PAGE }
+  if (chosen.kind) query.kind = chosen.kind
+  if (chosen.kind === 'entry')
+    for (const name of ENTRY_FILTERS) if (chosen[name]) query[name] = chosen[name]
+  return query
+}
+
+/**
+ * The pills a side has: All and each kind the reader may open, with what each would list.
+ * One kind alone has no All beside it.
+ *
+ * @param {'here' | 'live'} side
+ * @param {Record<string, number>} counts by kind, only those the reader may open
+ */
+export function pillsFor(side, counts) {
+  const kinds = side === 'live' ? ['entry', 'received'] : ['approval', 'entry', 'comment']
+  const held = kinds.filter((kind) => kind === 'received' || counts[kind] !== undefined)
+  const pills = held.map((kind) => ({ kind, label: KINDS[kind].pill, count: counts[kind] }))
+  if (side === 'live' || held.length < 2) return pills
+  const all = held.reduce((sum, kind) => sum + counts[kind], 0)
+  return [{ kind: '', label: 'All', count: all }, ...pills]
+}
+
+const APPROVAL_STATES = {
+  waiting: ['warning', 'Waiting'],
+  scheduled: ['positive', 'Approved, waiting for its time'],
+  approved: ['positive', 'Approved'],
+  'sent-back': ['danger', 'Sent back'],
+  withdrawn: ['default', 'Withdrawn'],
+  superseded: ['default', 'Replaced by a direct publish'],
+}
+const ENTRY_STATES = {
+  submitted: ['warning', 'Waiting'],
+  approved: ['positive', 'Approved'],
+  rejected: ['danger', 'Rejected'],
+}
+
+/** An item's state as its tag says it: a colour and words; undefined where there is nothing to say. */
+export function stateTag(item) {
+  if (item.kind === 'approval') return APPROVAL_STATES[item.state] ?? ['default', item.state]
+  if (item.kind === 'comment')
+    return item.state === 'read' ? ['default', 'Read'] : ['warning', 'Unread']
+  // An entry of a form nobody reviews waits for nobody.
+  if (item.state === 'submitted' && item.reviewed === false) return undefined
+  return ENTRY_STATES[item.state]
+}
+
+/** An item as a row of the list: what it is of, what it says, and who it is from. */
+export function rowOf(item) {
+  if (item.kind === 'entry')
+    return { title: item.form.name, says: item.says || 'A form entry', who: '' }
+  if (item.kind === 'comment')
+    return { title: item.page.name, says: commentSays(item), who: item.by.name }
+  return {
+    title: item.page.name,
+    says: asksFor(item, describeWhen(item.action, item.schedule)),
+    who: item.sentBy.name,
+  }
+}
+
+/** An item as the address names it; a comment with its thread, which is what opens. */
+export const itemId = (item) =>
+  `${item.kind}:${item.kind === 'comment' ? `${item.thread}/` : ''}${item.key}`
+
+/** What an address's item is, and the key it is read by; undefined when it names none. */
+export function itemNamed(id) {
+  const found = /^(approval|entry|comment):([^/]+)/.exec(id ?? '')
+  return found ? { kind: found[1], key: found[2] } : undefined
+}
+
+/** The item to open once `id` is decided: the one after it, else the one before. */
+export function nextAfter(items, id) {
+  const at = items.findIndex((item) => itemId(item) === id)
+  if (at < 0) return undefined
+  const next = items[at + 1] ?? items[at - 1]
+  return next && itemId(next)
+}
+
+/** What an empty list says. */
+export const emptySays = (chosen) =>
+  chosen.show === 'you' && !ENTRY_FILTERS.some((name) => chosen[name])
+    ? 'Nothing is waiting for you.'
+    : 'Nothing to show.'

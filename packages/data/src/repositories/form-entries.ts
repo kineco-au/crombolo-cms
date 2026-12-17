@@ -62,10 +62,11 @@ export type FormEntryInput = Omit<
 }
 
 export interface FormEntryQuery {
-  formKey: string
+  /** One form, several, or every form when left out. */
+  formKey?: string | readonly string[]
   /** Only the entries that came through this Library form; `null` for those that came through none. */
   libraryKey?: string | null
-  state?: FormEntryState
+  state?: FormEntryState | readonly FormEntryState[]
   /** Only the entries filled in in this language. */
   culture?: string
   /** Inclusive; the entries view defaults to the last month. */
@@ -203,15 +204,18 @@ export class FormEntryRepository {
 
   async list(query: FormEntryQuery): Promise<{ total: number; items: FormEntry[] }> {
     const search = query.search ? `%${query.search.toLowerCase()}%` : undefined
+    const forms = query.formKey === undefined ? undefined : [query.formKey].flat()
+    const states = query.state ? [query.state].flat() : undefined
+    if (forms?.length === 0 || states?.length === 0) return { total: 0, items: [] }
     const matching = this.#db.q
       .selectFrom('form_entry')
-      .where('form_key', '=', query.formKey)
+      .$if(forms !== undefined, (q) => q.where('form_key', 'in', forms as string[]))
       .$if(query.libraryKey !== undefined, (q) =>
         query.libraryKey === null
           ? q.where('library_key', 'is', null)
           : q.where('library_key', '=', query.libraryKey as string),
       )
-      .$if(Boolean(query.state), (q) => q.where('state', '=', query.state as FormEntryState))
+      .$if(states !== undefined, (q) => q.where('state', 'in', states as FormEntryState[]))
       .$if(Boolean(query.culture), (q) => q.where('culture', '=', query.culture as string))
       .$if(Boolean(query.from), (q) =>
         q.where('create_date', '>=', DbDate.toDb(query.from as Date)),

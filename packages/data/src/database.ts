@@ -211,7 +211,9 @@ class SqliteDb implements Db {
         this.#db.exec('COMMIT')
         return result
       } catch (error) {
-        this.#db.exec('ROLLBACK')
+        // SQLite ends the transaction itself on some failures, a full disk among them: what
+        // failed is what is said, not that there was nothing left to roll back.
+        if (this.#db.inTransaction) this.#db.exec('ROLLBACK')
         throw error
       } finally {
         store.tx = undefined
