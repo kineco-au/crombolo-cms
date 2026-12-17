@@ -245,7 +245,8 @@ export class UmbSearchIndexSearchBoxElement extends UmbLitElement {
 	}
 
 	get #isSearchDisabled(): boolean {
-		return this._healthStatus !== 'Healthy';
+		// Crombolo: an index answers while it is being filled.
+		return this._healthStatus !== 'Healthy' && this._healthStatus !== 'Rebuilding';
 	}
 
 	override render() {
@@ -463,7 +464,7 @@ export class UmbSearchIndexSearchBoxElement extends UmbLitElement {
 	}
 
 	#renderResults() {
-		if (!this._searchResults) return nothing;
+		if (!this._searchResults || !this._searchQuery.trim()) return nothing;
 
 		if (this._searchResults.total === 0) {
 			return html`

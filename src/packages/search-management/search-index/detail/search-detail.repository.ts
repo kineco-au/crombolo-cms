@@ -44,6 +44,7 @@ export class UmbSearchDetailRepository extends UmbDetailRepositoryBase<UmbSearch
 
 		// Mark user waiting for completion notification
 		this.#searchContext?.setUserWaitingForIndexUpdate(indexAlias, true);
+		void this.#searchContext?.watch(indexAlias);
 	}
 
 	override async save(model: UmbSearchIndex) {

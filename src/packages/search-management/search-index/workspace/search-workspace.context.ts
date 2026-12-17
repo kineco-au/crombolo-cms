@@ -74,6 +74,14 @@ export class UmbSearchWorkspaceContext
 				},
 				'index-rebuild-completed-detail-observer',
 			);
+			this.observe(
+				this.healthStatus,
+				(status) => {
+					const unique = this.getUnique();
+					if (unique && status === 'Rebuilding') void searchContext?.watch(unique);
+				},
+				'index-being-filled-detail-observer',
+			);
 		});
 	}
 

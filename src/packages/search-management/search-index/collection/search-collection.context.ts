@@ -18,6 +18,13 @@ export class UmbSearchCollectionContext extends UmbDefaultCollectionContext<UmbS
 				},
 				'index-rebuild-completed-observer',
 			);
+			this.observe(
+				this.items,
+				(items) => {
+					for (const item of items ?? []) if (item.healthStatus === 'Rebuilding') void searchContext.watch(item.unique);
+				},
+				'index-being-filled-observer',
+			);
 		});
 	}
 

@@ -4,9 +4,13 @@ import { UmbContextBase } from '@umbraco-cms/backoffice/class-api';
 import { UMB_MANAGEMENT_API_SERVER_EVENT_CONTEXT } from '@umbraco-cms/backoffice/management-api';
 import { UmbLocalizationController } from '@umbraco-cms/backoffice/localization-api';
 import { UMB_NOTIFICATION_CONTEXT } from '@umbraco-cms/backoffice/notification';
+import { SearchService } from '@umbraco-cms/backoffice/external/backend-api';
+import { tryExecute } from '@umbraco-cms/backoffice/resources';
 import { UmbContextToken } from '@umbraco-cms/backoffice/context-api';
 import { UmbBasicState } from '@umbraco-cms/backoffice/observable-api';
 import type { UmbControllerHost } from '@umbraco-cms/backoffice/controller-api';
+
+const WATCH_MS = 2000;
 
 export class UmbSearchContext extends UmbContextBase {
 	#serverEventContext?: typeof UMB_MANAGEMENT_API_SERVER_EVENT_CONTEXT.TYPE;
@@ -21,6 +25,9 @@ export class UmbSearchContext extends UmbContextBase {
 	#indexRebuilt = new UmbBasicState<string | undefined>(undefined);
 	public readonly indexRebuilt = this.#indexRebuilt.asObservable();
 
+	/** Crombolo: the indexes asked about until they are filled, however many screens show them. */
+	#watched = new Set<string>();
+
 	constructor(host: UmbControllerHost) {
 		super(host, UMB_SEARCH_CONTEXT);
 
@@ -32,6 +39,28 @@ export class UmbSearchContext extends UmbContextBase {
 			this.#serverEventContext = instance;
 			this.#observeSearchIndexChanges();
 		});
+	}
+
+	/**
+	 * Crombolo: asks about an index being filled until it is done, then says so as a server event would.
+	 * Any server of a site may fill it, so the one this back office is connected to may not know.
+	 * @param {string} indexAlias The alias of the index being filled.
+	 */
+	async watch(indexAlias: string) {
+		if (this.#watched.has(indexAlias)) return;
+		this.#watched.add(indexAlias);
+		let failures = 0;
+		while (failures < 3) {
+			await new Promise((resolve) => setTimeout(resolve, WATCH_MS));
+			const { data } = await tryExecute(this, SearchService.getSearchIndexesByIndexAlias({ path: { indexAlias } }), {
+				disableNotifications: true,
+			});
+			if (!data) failures++;
+			else if (data.healthStatus !== 'Rebuilding') break;
+			else failures = 0;
+		}
+		this.#watched.delete(indexAlias);
+		if (failures < 3) this.#onIndexRebuilt(indexAlias);
 	}
 
 	setUserWaitingForIndexUpdate(indexAlias: string, isWaiting: boolean) {
@@ -52,28 +81,30 @@ export class UmbSearchContext extends UmbContextBase {
 			(args) => {
 				if (!args?.eventSource) return;
 
-				const indexAlias = String(args.eventSource);
-
-				// Emit on the public observable for subscribers, then clear it. The value marks a
-				// rebuild that just completed, not a lasting fact, and a retained value would be
-				// replayed to anything subscribing later as though the rebuild had just happened.
-				this.#indexRebuilt.setValue(indexAlias);
-				this.#indexRebuilt.setValue(undefined);
-
-				// Handle user notification if they were waiting
-				if (this.#isUserWaitingForIndexUpdate(indexAlias)) {
-					this.setUserWaitingForIndexUpdate(indexAlias, false);
-
-					this.#notificationContext?.peek('positive', {
-						data: {
-							title: this.#localize.term('searchManagement_rebuildCompletedTitle'),
-							message: this.#localize.term('searchManagement_rebuildCompletedMessage', indexAlias),
-						},
-					});
-				}
+				this.#onIndexRebuilt(String(args.eventSource));
 			},
 			'index-rebuild-notification-observer',
 		);
+	}
+
+	#onIndexRebuilt(indexAlias: string) {
+		// Emit on the public observable for subscribers, then clear it. The value marks a
+		// rebuild that just completed, not a lasting fact, and a retained value would be
+		// replayed to anything subscribing later as though the rebuild had just happened.
+		this.#indexRebuilt.setValue(indexAlias);
+		this.#indexRebuilt.setValue(undefined);
+
+		// Handle user notification if they were waiting
+		if (this.#isUserWaitingForIndexUpdate(indexAlias)) {
+			this.setUserWaitingForIndexUpdate(indexAlias, false);
+
+			this.#notificationContext?.peek('positive', {
+				data: {
+					title: this.#localize.term('searchManagement_rebuildCompletedTitle'),
+					message: this.#localize.term('searchManagement_rebuildCompletedMessage', indexAlias),
+				},
+			});
+		}
 	}
 }
 
