@@ -47,6 +47,10 @@ point at `docs/stories/`.
   to move it all the same, from the back office too.
 - **`crombolo commerce match --workspace` refuses a workspace it should not write into (story 627):**
   one already merged, one staged from another site, or one you are not in.
+- **An extension's data types and media types are known as its own.** Each says whose it is where it is
+  edited, an upgrade says which were changed here, and they go when the extension is uninstalled. A
+  data type the site's own types use stays until they no longer do. Extensions already installed are
+  brought up to date when the site starts.
 - **Settings → Search underlines the tab that is open.** It was always the first.
 - **A page stays live when its type starts varying by language (story 628).** It lost its text, then its
   address once another language was published. Each page now becomes a page in the default language,

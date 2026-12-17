@@ -28,6 +28,7 @@ import {
   ContentAppliedRepository,
   ContentTypeRepository,
   currentSchemaState,
+  DataTypeRepository,
   type Db,
   DocumentRepository,
   type ExtensionItem,
@@ -272,8 +273,8 @@ export async function placeExtensionRoot(
 /** A type's file by its path in a site or a package, as the kind of item it is. */
 function itemKindOf(path: string): ExtensionItemKind | undefined {
   if (!path.endsWith(DEFINITION_EXTENSION)) return undefined
-  if (/^schema\/media-types\/[^/]+$/.test(path)) return 'media-type'
-  if (/^schema\/data-types\/[^/]+$/.test(path)) return 'data-type'
+  if (path.startsWith('components/media-types/')) return 'media-type'
+  if (path.startsWith('components/data-types/')) return 'data-type'
   if (/^components\/content-types\//.test(path)) return 'content-type'
   return undefined
 }
@@ -359,6 +360,32 @@ export async function recordExtensionItems(
     ],
     ['root', 'page', 'content-type', 'media-type', 'data-type'],
   )
+}
+
+/**
+ * Records the types an installed extension ships that its install did not: releases before
+ * 0.103 missed its data and media types. One whose content was never applied is left alone.
+ */
+export async function recordMissedTypes(
+  db: Db,
+  packages: readonly Pick<BundlePackage, 'id' | 'name' | 'packageName' | 'field' | 'contentDir'>[],
+): Promise<void> {
+  const items = new ExtensionItemRepository(db)
+  for (const pkg of packages) {
+    if (pkg.field.bundleType !== 'extension' || !pkg.contentDir) continue
+    const owned = await items.of(pkg.id)
+    if (owned.length === 0) continue
+    const known = new Set(owned.map((item) => item.key))
+    const missed = [...shippedTypeFiles(pkg.contentDir).values()].filter(
+      (type) => !known.has(type.key),
+    )
+    if (missed.length > 0)
+      await items.record(
+        { id: pkg.id, name: pkg.name, packageName: pkg.packageName },
+        missed.map(({ kind, key, alias }) => ({ kind, key, alias })),
+        [],
+      )
+  }
 }
 
 /**
@@ -580,7 +607,7 @@ function schemaFileOf(
 /**
  * The types removed extensions left that no content is of any more, the bin included,
  * taken out of the site's schema; a data type once its extension's other types have
- * gone. Run once the bin is emptied, a page is deleted from it, and at start. Answers
+ * gone and no type of the site's uses it. Run once the bin is emptied, a page is deleted from it, and at start. Answers
  * the aliases removed. A sync that refuses puts the files back, and they wait.
  */
 export async function sweepExtensionTypes(db: Db, config: CromboloConfig): Promise<string[]> {
@@ -597,8 +624,13 @@ export async function sweepExtensionTypes(db: Db, config: CromboloConfig): Promi
     if (count === 0) going.push(item)
     else staying.add(item.extensionId)
   }
-  for (const item of waiting)
-    if (item.kind === 'data-type' && !staying.has(item.extensionId)) going.push(item)
+  const leaving = new Set(going.map((item) => item.key))
+  const dataTypes = new DataTypeRepository(db)
+  for (const item of waiting) {
+    if (item.kind !== 'data-type' || staying.has(item.extensionId)) continue
+    const users = await dataTypes.referencedBy(item.key)
+    if (users.every((user) => leaving.has(user.contentType.key))) going.push(item)
+  }
   if (going.length === 0) return []
   const removed: { item: ExtensionItem; file: string | undefined; text: string | undefined }[] = []
   for (const item of going) {
@@ -680,11 +712,17 @@ const definitionOf = (file: string, text: string) => {
   return rest
 }
 
+interface ShippedTypeFile {
+  kind: ExtensionItemKind
+  key: string
+  alias: string
+  file: string
+  text: string
+}
+
 /** The type files a package ships, by key: each one's path in it and its text. */
-function shippedTypeFiles(
-  contentDir: string | undefined,
-): Map<string, { file: string; text: string }> {
-  const out = new Map<string, { file: string; text: string }>()
+function shippedTypeFiles(contentDir: string | undefined): Map<string, ShippedTypeFile> {
+  const out = new Map<string, ShippedTypeFile>()
   if (!contentDir) return out
   const walk = (at: string) => {
     if (!existsSync(at)) return
@@ -696,7 +734,7 @@ function shippedTypeFiles(
         if (!itemKindOf(file)) continue
         const text = readFileSync(path, 'utf8')
         const type = typeInFile(file, text)
-        if (type) out.set(type.key, { file, text })
+        if (type) out.set(type.key, { ...type, file, text })
       }
     }
   }

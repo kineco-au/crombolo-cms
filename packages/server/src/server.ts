@@ -262,6 +262,7 @@ import {
   answerOwner,
   extensionInstallProblem,
   placeRootAlone,
+  recordMissedTypes,
   shippedPagesIn,
   sweepExtensionTypes,
   withOwnerHeaders,
@@ -2057,9 +2058,11 @@ export async function createServer(
   void canEncodeAvif()
   // Story 459: the types removed extensions left that the bin no longer holds content of.
   if (servesBackOffice)
-    void sweepExtensionTypes(db, config).catch((error: unknown) =>
-      log.warn("Removed extensions' types could not be swept: {error}", { error }),
-    )
+    void recordMissedTypes(db, bundlePackages)
+      .then(() => sweepExtensionTypes(db, config))
+      .catch((error: unknown) =>
+        log.warn("Removed extensions' types could not be swept: {error}", { error }),
+      )
   const publicMedia = mediaStore.publicUrl?.('media/file')
 
   /** At most 30 reports a minute from one address. */

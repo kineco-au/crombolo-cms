@@ -16,6 +16,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { join } from 'node:path'
+import { discoverBundles } from '@crombolo/backoffice-host/registry'
 import { route } from '@crombolo/common'
 import {
   ContentTypeRepository,
@@ -33,8 +34,10 @@ import {
   localBundleAdmin,
   type PackageInstaller,
   pageWarning,
+  recordMissedTypes,
   rootRemovalLine,
   routeAnswers,
+  sweepExtensionTypes,
   syncSchemaDirectory,
   typeWarning,
   VERSION,
@@ -616,6 +619,93 @@ export const shopRating = dataType({
       editorUiAlias: 'Umb.PropertyEditorUi.Slider.Range',
       values: [{ alias: 'validationRange', value: { min: 1, max: 5 } }],
     })
+  }, 120_000)
+
+  test('its data and media types name it, and go with it once nothing uses them', async () => {
+    const { h, db, root, admin, install } = await site({ pages: home })
+    const ratingFile = 'components/data-types/Shop/shopRating.type.ts'
+    const brochureFile = 'components/media-types/shopBrochure.type.ts'
+    const outcome = await install({
+      ...SHOP,
+      writtenWith: [
+        {
+          path: ratingFile,
+          text: `import { dataType } from '@crombolo/crombolo/schema'
+
+export const shopRating = dataType({
+  name: 'Shop rating',
+  editor: 'Umbraco.Integer',
+  editorUi: 'Umb.PropertyEditorUi.Integer',
+})
+`,
+        },
+        {
+          path: brochureFile,
+          text: `import { mediaType } from '@crombolo/crombolo/schema'
+
+export const shopBrochure = mediaType({ name: 'Shop brochure' })
+`,
+        },
+        ...shopTypes(
+          `import { shopRating } from '../data-types/Shop/shopRating.type.ts'\n${productType().replace(
+            '  properties: {',
+            "  properties: {\n    rating: { type: shopRating, name: 'Rating' },",
+          )}`,
+        ),
+      ],
+    })
+    expect(outcome.content?.applied, outcome.content?.message).toBe(true)
+    const items = new ExtensionItemRepository(db)
+    const kinds = async () => (await items.of('acme-shop')).map((item) => [item.kind, item.alias])
+    expect(await kinds()).toContainEqual(['data-type', 'shopRating'])
+    expect(await kinds()).toContainEqual(['media-type', 'shopBrochure'])
+    const rating = (await new DataTypeRepository(db).byAlias('shopRating'))?.key as string
+
+    // An install by an earlier release missed them: the site records them as it starts.
+    const all = await kinds()
+    await items.forget(
+      'acme-shop',
+      (await items.of('acme-shop')).filter((item) => /^(data|media)-type$/.test(item.kind)),
+    )
+    expect(await kinds()).not.toContainEqual(['data-type', 'shopRating'])
+    await recordMissedTypes(db, discoverBundles(root).bundles)
+    expect(await kinds()).toEqual(all)
+
+    const owner = await h.call(`${BACKOFFICE}/crombolo/api/extensions/owner/${rating}`)
+    expect((await owner.json()).warning).toBe(typeWarning('Shop'))
+
+    // A type of the site's own takes the data type up, which keeps it when the extension goes.
+    const review = join(root, 'components/content-types/review.type.ts')
+    writeFileSync(
+      review,
+      `import { pageType } from '@crombolo/crombolo/schema'
+import { shopRating } from '../data-types/Shop/shopRating.type.ts'
+
+export const review = pageType({
+  name: 'Review',
+  properties: { stars: { type: shopRating, name: 'Stars' } },
+})
+`,
+    )
+    const sync = () =>
+      syncSchemaDirectory(db, h.server.config, {
+        nodeId: h.server.config.nodeId,
+        revision: h.server.config.schemaRevision,
+      })
+    expect((await sync()).problems).toEqual([])
+    expect((await admin.uninstall(ACTOR, '@acme/shop')).ok).toBe(true)
+    expect((await h.del(`${V1}/recycle-bin/document`)).status).toBe(200)
+    for (let i = 0; i < 100 && existsSync(join(root, PRODUCT_TYPE_FILE)); i++) await Bun.sleep(100)
+    expect(existsSync(join(root, PRODUCT_TYPE_FILE))).toBe(false)
+    expect(existsSync(join(root, brochureFile))).toBe(false)
+    expect(existsSync(join(root, ratingFile))).toBe(true)
+
+    rmSync(review)
+    expect((await sync()).problems).toEqual([])
+    for (let i = 0; i < 100 && (await items.removedTypes()).length > 1; i++) await Bun.sleep(100)
+    expect(await sweepExtensionTypes(db, h.server.config)).toEqual(['shopRating'])
+    expect(existsSync(join(root, ratingFile))).toBe(false)
+    expect(await items.removedTypes()).toEqual([])
   }, 120_000)
 
   test('is refused when it lists a file under components/ that is not a .type.ts', async () => {
