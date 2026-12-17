@@ -158,7 +158,6 @@ export class CromboloFormTemplateViewElement extends UmbLitElement {
       position: relative;
       display: flex;
       height: 100%;
-      min-height: 60vh;
       overflow: hidden;
     }
     crombolo-type-file-editor {

@@ -9,6 +9,24 @@ import { cultureSays, groupFor, noSynonyms, shown, synonymsNotice } from './syno
 const MODAL = 'Crombolo.Modal.Synonyms'
 const SYNONYMS_MODAL = new UmbModalToken(MODAL, { modal: { type: 'dialog' } })
 
+/**
+ * Once the address has settled: the client closes every dialog as a navigation ends, and
+ * each router in the page ends its own.
+ */
+const navigated = () =>
+  new Promise((resolve) => {
+    let quiet
+    const wait = () => {
+      clearTimeout(quiet)
+      quiet = setTimeout(() => {
+        window.removeEventListener('navigationsuccess', wait)
+        resolve()
+      }, 150)
+    }
+    window.addEventListener('navigationsuccess', wait)
+    wait()
+  })
+
 export default class CromboloSynonymsElement extends UmbLitElement {
   static properties = {
     _found: { state: true },
@@ -44,12 +62,14 @@ export default class CromboloSynonymsElement extends UmbLitElement {
   }
 
   /** The phrase Insights sent someone here with, once. */
-  #openAsked() {
+  async #openAsked() {
     const asked = new URLSearchParams(window.location.search)
     const phrase = asked.get('phrase')
     if (!phrase || !this._found?.takes) return
     window.history.replaceState(window.history.state, '', window.location.pathname)
-    if (!this._found.locked) this.#open(groupFor(phrase, asked.get('culture'), this._found))
+    if (this._found.locked) return
+    await navigated()
+    if (this.isConnected) this.#open(groupFor(phrase, asked.get('culture'), this._found))
   }
 
   async #open(group) {

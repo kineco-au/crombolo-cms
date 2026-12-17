@@ -358,11 +358,10 @@ describe(`through its own process (${dialectUnderTest})`, () => {
     const base = `${BACKOFFICE}/crombolo/api/extensions/installed/busy/activity`
     const { items } = await h.json<{ items: Entry[] }>(`${base}?limit=100`)
     const of = (kind: string) => items.filter((item) => item.kind === kind)
-    expect(of('read').find((item) => item.area === 'redirects')).toMatchObject({
-      verb: 'list',
-      count: 2,
-      personName: 'Administrator',
-    })
+    // Reads are counted by the minute, which may turn between the two.
+    const reads = of('read').filter((item) => item.area === 'redirects')
+    expect(reads[0]).toMatchObject({ verb: 'list', personName: 'Administrator' })
+    expect(reads.reduce((total, item) => total + item.count, 0)).toBe(2)
     expect(of('write')).toEqual([
       expect.objectContaining({
         area: 'redirects',

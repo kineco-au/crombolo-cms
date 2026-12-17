@@ -69,6 +69,7 @@ through Typesense, with synonyms. Pages can be changed in a workspace from the c
   table.
 - **A block editor's minimum counts once a block is added (story 630),** as in Umbraco 19. A property
   with a minimum can be published empty unless it is required.
+- **A form's Template and Source fill the screen,** as a content type's do.
 - **SEO & sharing is an item of its own in Settings (story 629),** beside Search. Its values are as they
   were. The page for addresses that do not exist is in Settings → Content settings → URLs.
 - **`crombolo index list -o json` has `siteSearch` beside `items` (story 629).**

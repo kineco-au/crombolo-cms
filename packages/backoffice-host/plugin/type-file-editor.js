@@ -69,7 +69,7 @@ export class CromboloTypeFileEditorElement extends UmbLitElement {
       height: 100%;
     }
     umb-code-editor {
-      --editor-height: calc(100dvh - 220px);
+      --editor-height: var(--crombolo-code-height, calc(100dvh - 220px));
     }
   `
 }

@@ -1012,7 +1012,9 @@ export default class CromboloFormsOverviewElement extends UmbLitElement {
 
   #readOnly() {
     const words = readOnlyWords('Forms', this._because)
-    return words ? html`<uui-box><p role="status">${words}</p></uui-box>` : nothing
+    return words
+      ? html`<uui-box class="read-only"><p role="status">${words}</p></uui-box>`
+      : nothing
   }
 
   #list() {
@@ -1184,7 +1186,10 @@ export default class CromboloFormsOverviewElement extends UmbLitElement {
     const saved = this._forms.some((known) => known.key === form.key)
     // Umbraco's own layout, as the workflow designer has it: Save bottom right,
     // and what stopped a save listed just above it.
-    return html`<umb-body-layout headline=${form.alias ? `Form: ${form.name || form.alias}` : 'A new form'}>
+    const inCode = this._tab === 'template' || this._tab === 'source'
+    return html`<umb-body-layout
+      headline=${form.alias ? `Form: ${form.name || form.alias}` : 'A new form'}
+      ?main-no-padding=${inCode}>
       ${
         saved
           ? html`<uui-tab-group slot="navigation">
@@ -1333,6 +1338,12 @@ export default class CromboloFormsOverviewElement extends UmbLitElement {
     :host {
       display: block;
       height: 100%;
+    }
+    umb-body-layout[main-no-padding] {
+      --crombolo-code-height: calc(100dvh - 211px);
+    }
+    umb-body-layout[main-no-padding] .read-only {
+      margin: var(--uui-size-layout-1, 24px);
     }
     .list {
       padding: var(--uui-size-layout-1, 24px);

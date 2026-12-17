@@ -556,7 +556,14 @@ describe(`a block that varies by culture (${dialectUnderTest})`, () => {
     const saved = await h.json<{ values: Array<{ alias: string; value: typeof captions }> }>(
       `${V1}/document/${key}`,
     )
-    expect(saved.values.find((v) => v.alias === 'captions')?.value.expose).toEqual(captions.expose)
+    // It is answered in the editor's order: by culture, then block.
+    const shown = (expose: typeof captions.expose) =>
+      expose.map((e) => `${e.culture} ${e.contentKey}`)
+    expect(
+      shown(
+        saved.values.find((v) => v.alias === 'captions')?.value.expose as typeof captions.expose,
+      ),
+    ).toEqual(shown(captions.expose).sort())
 
     const render = async (host: string) =>
       [
@@ -607,7 +614,10 @@ describe(`blocks stored without where they show (${dialectUnderTest}, story 597)
 
     const cards = await stored(h, key)
     expect(cards.expose).toEqual(
-      cards.contentData.map((c) => ({ contentKey: c.key, culture: null, segment: null })),
+      cards.contentData
+        .map((c) => c.key)
+        .sort()
+        .map((contentKey) => ({ contentKey, culture: null, segment: null })),
     )
     ;(cards.contentData[0] as Data).values[0] = {
       ...(cards.contentData[0] as Data).values[0],

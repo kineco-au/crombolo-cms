@@ -126,4 +126,7 @@ test('a phrase in Insights opens its synonyms, or new ones with it', async ({ pa
   await expect(dialog.getByText('gift box')).toBeVisible()
   await expect(dialog.locator('uui-select').first()).toBeVisible()
   expect(new URL(page.url()).search).toBe('')
+  // It stays open once the navigation that brought it has ended.
+  await page.waitForTimeout(1_000)
+  await expect(dialog.locator('uui-dialog-layout[headline="Add synonyms"]')).toBeVisible()
 })
