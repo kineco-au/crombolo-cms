@@ -111,6 +111,14 @@ test('the Library’s two sections fold, its blueprints folded at first', async 
   await expect(toggle(items)).toHaveAttribute('aria-expanded', 'true', { timeout: 30_000 })
   await expect(toggle(blueprints)).toHaveAttribute('aria-expanded', 'false')
   await expect(blueprints.locator('umb-extension-slot').first()).toBeHidden()
+  // The open list takes the height there is, the folded one at the foot.
+  const foot = async (of: typeof items) => {
+    const box = await of.boundingBox()
+    return box && Math.round(box.y + box.height)
+  }
+  expect(await foot(blueprints)).toBe(
+    await foot(page.locator('umb-section-sidebar') as typeof items),
+  )
   await toggle(blueprints).click()
   await expect(toggle(blueprints)).toHaveAttribute('aria-expanded', 'true')
   await toggle(items).click()
