@@ -191,6 +191,36 @@ describe('saving e-mail settings (story 340)', () => {
     expect(JSON.stringify(audit)).not.toContain('token-1')
   })
 
+  test('a save while the old settings are being read is not missed', async () => {
+    const { db, site: config, settings } = await site()
+    // What the read found is held back until after the save.
+    let read = Promise.withResolvers<void>()
+    let held: Promise<void> | undefined
+    const slow = Object.create(db, {
+      q: {
+        value: db.q.withPlugin({
+          transformQuery: ({ node }) => node,
+          transformResult: async ({ result }) => {
+            read.resolve()
+            await held
+            return result
+          },
+        }),
+      },
+    }) as Db
+    const other = await siteEmail(slow, config, { env: NO_ENV, ttlMs: 0 })
+    read = Promise.withResolvers<void>()
+    const release = Promise.withResolvers<void>()
+    held = release.promise
+    emailReady(other)
+    await read.promise
+    const { url } = endpoint()
+    await settings.save(ADMIN, { provider: 'custom', from: 'a@example.org', url })
+    const sent = other?.send({ to: [{ email: 'b@example.org' }], subject: 'Hi', text: 'Hi' })
+    release.resolve()
+    expect((await sent)?.ok).toBe(true)
+  })
+
   test('another node picks up a change once its copy is stale', async () => {
     const { db, site: config, settings } = await site()
     const other = await siteEmail(db, config, { env: NO_ENV, ttlMs: 0 })

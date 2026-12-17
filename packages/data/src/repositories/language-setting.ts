@@ -145,6 +145,276 @@ export async function carryLanguageSetting(
   }
 }
 
+/**
+ * Story 628: the items of a type that starts varying by language become the default
+ * language's, in Shared and in each workspace that changed them: their name is its name, and
+ * what is live is live in it. One that varied before keeps each language's, and the default
+ * one takes what was renamed or published in between. Before the values, which are carried
+ * by the languages an item is live in.
+ */
+export async function carryTypeLanguage(tx: Db, contentTypeId: number): Promise<void> {
+  const yes = tx.dialect.boolValue(true) as boolean
+  const language = await tx.q
+    .selectFrom('language')
+    .select('id')
+    .where('is_default', '=', yes)
+    .executeTakeFirst()
+  if (!language) return
+  const languageId = Number(language.id)
+  for (let after = 0; ; ) {
+    const nodes = (
+      await tx.q
+        .selectFrom('content')
+        .select('node_id')
+        .where('content_type_id', '=', contentTypeId)
+        .where('node_id', '>', after)
+        .orderBy('node_id')
+        .limit(BATCH)
+        .execute()
+    ).map((r) => Number(r.node_id))
+    if (nodes.length === 0) return
+    after = nodes.at(-1) as number
+    await nameShared(tx, nodes, languageId)
+    await nameInWorkspaces(tx, nodes, languageId)
+    await queueForSearch(tx, nodes)
+  }
+}
+
+async function nameShared(tx: Db, nodes: number[], languageId: number): Promise<void> {
+  const yes = tx.dialect.boolValue(true) as boolean
+  const no = tx.dialect.boolValue(false) as boolean
+  const documents = await tx.q
+    .selectFrom('document')
+    .select(['node_id', 'published', 'edited'])
+    .where('node_id', 'in', nodes)
+    .execute()
+  const heads = new Map<number, number>()
+  const lives = new Map<number, number>()
+  for (const row of await tx.q
+    .selectFrom('content_version as cv')
+    .innerJoin('document_version as dv', 'dv.id', 'cv.id')
+    .select((eb) => ['cv.node_id', 'dv.published', eb.fn.max('cv.id').as('id')])
+    .where('cv.node_id', 'in', nodes)
+    .where('cv.workspace_id', 'is', null)
+    .groupBy(['cv.node_id', 'dv.published'])
+    .execute()) {
+    const id = Number(row.node_id)
+    heads.set(id, Math.max(heads.get(id) ?? 0, Number(row.id)))
+    if (fromDbBool(row.published)) lives.set(id, Number(row.id))
+  }
+  // What an open workspace began from, which its merge compares names with.
+  const bases = (
+    await tx.q
+      .selectFrom('workspace_document')
+      .select(['node_id', 'base_event_id'])
+      .where('node_id', 'in', nodes)
+      .where('base_event_id', 'is not', null)
+      .execute()
+  ).map((r) => ({ nodeId: Number(r.node_id), eventId: Number(r.base_event_id) }))
+  const texts = await unnamed(tx, [
+    ...heads.values(),
+    ...lives.values(),
+    ...bases.map((b) => b.eventId),
+  ])
+  const held = new Map<number, Map<number, string>>()
+  for (const row of await tx.q
+    .selectFrom('document_culture_variation')
+    .select(['node_id', 'language_id', 'name'])
+    .where('node_id', 'in', nodes)
+    .execute()) {
+    const of = held.get(Number(row.node_id)) ?? new Map<number, string>()
+    held.set(Number(row.node_id), of.set(Number(row.language_id), String(row.name ?? '')))
+  }
+  const names = new Map<number, Map<number, string>>()
+  const published: Array<{ version_id: number; language_id: number }> = []
+  const added: Array<Insertable<CoreTables['document_culture_variation']>> = []
+  const down: number[] = []
+  for (const document of documents) {
+    const nodeId = Number(document.node_id)
+    const languages = held.get(nodeId) ?? new Map<number, string>()
+    const live = fromDbBool(document.published) ? lives.get(nodeId) : undefined
+    if (live === undefined && languages.size > 0) down.push(nodeId)
+    const head = heads.get(nodeId)
+    // Written while it was shared, as a version of a page in languages names each.
+    const draftName = head === undefined ? undefined : texts.get(head)
+    const liveName = live === undefined ? undefined : texts.get(live)
+    if (draftName === undefined && liveName === undefined) continue
+    const set = {
+      ...(draftName === undefined ? {} : { name: draftName }),
+      available: yes,
+      ...(liveName === undefined
+        ? {}
+        : { published: yes, published_event_id: live as number, published_name: liveName }),
+      edited: document.edited as boolean,
+    }
+    if (languages.has(languageId))
+      await tx.q
+        .updateTable('document_culture_variation')
+        .set(set)
+        .where('node_id', '=', nodeId)
+        .where('language_id', '=', languageId)
+        .execute()
+    else
+      added.push({
+        node_id: nodeId,
+        language_id: languageId,
+        name: draftName ?? liveName ?? null,
+        available: yes,
+        edited: document.edited as boolean,
+        published: liveName === undefined ? no : yes,
+        published_event_id: liveName === undefined ? null : (live as number),
+        published_name: liveName ?? null,
+      })
+    if (head !== undefined && draftName !== undefined)
+      names.set(head, new Map([...languages, [languageId, draftName]]))
+    if (live !== undefined && liveName !== undefined) {
+      if (live !== head) names.set(live, new Map([...languages, [languageId, liveName]]))
+      published.push({ version_id: live, language_id: languageId })
+    }
+  }
+  if (down.length > 0)
+    await tx.q
+      .updateTable('document_culture_variation')
+      .set({ published: no })
+      .where('node_id', 'in', down)
+      .execute()
+  if (added.length > 0) await tx.q.insertInto('document_culture_variation').values(added).execute()
+  for (const { nodeId, eventId } of bases) {
+    const name = texts.get(eventId)
+    if (name !== undefined && !names.has(eventId))
+      names.set(eventId, new Map([...(held.get(nodeId) ?? []), [languageId, name]]))
+  }
+  await writeNames(tx, names)
+  for (let i = 0; i < published.length; i += 200)
+    await tx.q
+      .insertInto('content_version_language')
+      .values(published.slice(i, i + 200))
+      .onConflict((conflict) => conflict.columns(['version_id', 'language_id']).doNothing())
+      .execute()
+}
+
+async function nameInWorkspaces(tx: Db, nodes: number[], languageId: number): Promise<void> {
+  const yes = tx.dialect.boolValue(true) as boolean
+  const rows = await tx.q
+    .selectFrom('workspace_document')
+    .selectAll()
+    .where('node_id', 'in', nodes)
+    .execute()
+  if (rows.length === 0) return
+  const at = (workspaceId: unknown, nodeId: unknown) => `${Number(workspaceId)}|${Number(nodeId)}`
+  const held = new Map<string, Map<number, string>>()
+  for (const row of await tx.q
+    .selectFrom('workspace_document_culture')
+    .select(['workspace_id', 'node_id', 'language_id', 'name'])
+    .where('node_id', 'in', nodes)
+    .execute()) {
+    const id = at(row.workspace_id, row.node_id)
+    const of = held.get(id) ?? new Map<number, string>()
+    held.set(id, of.set(Number(row.language_id), String(row.name ?? '')))
+  }
+  const heads = new Map(
+    (
+      await tx.q
+        .selectFrom('content_version')
+        .select((eb) => ['workspace_id', 'node_id', eb.fn.max('id').as('id')])
+        .where('node_id', 'in', nodes)
+        .where('workspace_id', 'is not', null)
+        .groupBy(['workspace_id', 'node_id'])
+        .execute()
+    ).map((r) => [at(r.workspace_id, r.node_id), Number(r.id)] as const),
+  )
+  const unnamedHeads = await unnamed(tx, [...heads.values()])
+  const texts = await textsOf(tx, [
+    ...heads.values(),
+    ...rows.flatMap((r) =>
+      [r.base_event_id, r.published_event_id].flatMap((id) => (id === null ? [] : [Number(id)])),
+    ),
+  ])
+  const names = new Map<number, Map<number, string>>()
+  for (const row of rows) {
+    const id = at(row.workspace_id, row.node_id)
+    const languages = held.get(id) ?? new Map<number, string>()
+    const head = heads.get(id)
+    const renamed = head === undefined ? undefined : unnamedHeads.get(head)
+    if (languages.size > 0 && renamed === undefined) continue
+    const base = row.base_event_id === null ? undefined : Number(row.base_event_id)
+    const name = renamed ?? (base === undefined ? undefined : texts.get(base))
+    if (name === undefined) continue
+    const live = row.published_event_id === null ? undefined : Number(row.published_event_id)
+    const set = {
+      name,
+      available: yes,
+      published: row.published,
+      edited: row.edited,
+      published_event_id: live ?? null,
+      published_name: live === undefined ? null : (texts.get(live) ?? name),
+    }
+    const workspaceId = Number(row.workspace_id)
+    if (languages.has(languageId))
+      await tx.q
+        .updateTable('workspace_document_culture')
+        .set(set)
+        .where('workspace_id', '=', workspaceId)
+        .where('node_id', '=', Number(row.node_id))
+        .where('language_id', '=', languageId)
+        .execute()
+    else
+      await tx.q
+        .insertInto('workspace_document_culture')
+        .values({
+          ...set,
+          workspace_id: workspaceId,
+          node_id: Number(row.node_id),
+          language_id: languageId,
+          base_published: row.base_published,
+          base_published_event_id: null,
+        })
+        .execute()
+    if (head !== undefined && renamed !== undefined)
+      names.set(head, new Map([...languages, [languageId, renamed]]))
+  }
+  await writeNames(tx, names)
+}
+
+async function textsOf(tx: Db, versions: readonly number[]): Promise<Map<number, string>> {
+  const out = new Map<number, string>()
+  const ids = [...new Set(versions)]
+  for (let i = 0; i < ids.length; i += 500)
+    for (const row of await tx.q
+      .selectFrom('content_version')
+      .select(['id', 'text'])
+      .where('id', 'in', ids.slice(i, i + 500))
+      .execute())
+      out.set(Number(row.id), String(row.text ?? ''))
+  return out
+}
+
+/** The name of each of these versions that names no language. */
+async function unnamed(tx: Db, versions: readonly number[]): Promise<Map<number, string>> {
+  const out = await textsOf(tx, versions)
+  const ids = [...out.keys()]
+  for (let i = 0; i < ids.length; i += 500)
+    for (const row of await tx.q
+      .selectFrom('content_version_culture_variation')
+      .select('version_id')
+      .where('version_id', 'in', ids.slice(i, i + 500))
+      .execute())
+      out.delete(Number(row.version_id))
+  return out
+}
+
+async function writeNames(tx: Db, names: ReadonlyMap<number, ReadonlyMap<number, string>>) {
+  const date = DbDate.toDb(new Date())
+  const rows = [...names].flatMap(([version_id, of]) =>
+    [...of].map(([language_id, name]) => ({ version_id, language_id, name, date })),
+  )
+  for (let i = 0; i < rows.length; i += 200)
+    await tx.q
+      .insertInto('content_version_culture_variation')
+      .values(rows.slice(i, i + 200))
+      .execute()
+}
+
 interface Plan {
   retire: number[]
   revive: number[]
@@ -190,7 +460,7 @@ function spread(
   const languages =
     served.languages.length > 0
       ? served.languages
-      : [{ languageId: defaultLanguageId, eventId: undefined }]
+      : [{ languageId: defaultLanguageId, eventId: served.invariant }]
   for (const { languageId, eventId } of languages) {
     const stands = held.includes(languageId)
     const add = (from: Row, at: number, isCurrent: boolean) => {
@@ -375,20 +645,34 @@ async function upgradeEvent(tx: Db, nodeId: number): Promise<number> {
 }
 
 /**
- * Runs `fn` holding the content tree where a property's language setting is changing, as its
- * items are written with it. Taken before the transaction, as a page write takes it: inside
+ * Runs `fn` holding the content tree where the language setting of a type or of a property is
+ * changing, as its items are written with it. Taken before the transaction, as a page write takes it: inside
  * one, each would wait for the other.
  */
 export async function holdingItems<T>(
   db: Db,
   changing: ReadonlyArray<{
-    type: { key?: string | undefined; alias: string }
+    type: { key?: string | undefined; alias: string; variesByCulture: boolean }
     properties: ReadonlyArray<{ key?: string | undefined; alias: string; variesByCulture: boolean }>
   }>,
   fn: () => Promise<T>,
 ): Promise<T> {
   const named = (a: { key?: string | undefined; alias: string }, key: string, alias: string) =>
     a.key?.toLowerCase() === key.toLowerCase() || a.alias.toLowerCase() === alias.toLowerCase()
+  const types = await db.q
+    .selectFrom('content_type as ct')
+    .innerJoin('node as n', 'n.id', 'ct.node_id')
+    .select(['n.unique_id', 'ct.alias', 'ct.variations'])
+    .where('ct.workspace_id', 'is', null)
+    .execute()
+  const starts = types.some((row) =>
+    changing.some(
+      ({ type }) =>
+        type.variesByCulture &&
+        !variesByCulture(Number(row.variations)) &&
+        named(type, String(row.unique_id), String(row.alias)),
+    ),
+  )
   const changes = (
     await db.q
       .selectFrom('property_type as p')
@@ -409,7 +693,7 @@ export async function holdingItems<T>(
         ),
     ),
   )
-  return changes ? db.locks.withLock(Locks.ContentTree, fn) : fn()
+  return starts || changes ? db.locks.withLock(Locks.ContentTree, fn) : fn()
 }
 
 /** How many items hold different values of a property in two languages or more: each keeps one. */

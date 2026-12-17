@@ -262,6 +262,8 @@ export interface ContentTypePortOptions extends ContentTypeRepositoryOptions {
   hasTemplate?: (typeAlias: string) => boolean
   /** Called before a type is written in a workspace: its own types are built first (story 376). */
   beforeWrite?: () => Promise<void>
+  /** Told after a type of Shared's is saved, as its pages may hold their text differently now. */
+  onSaved?: () => void
 }
 
 /** Whether a tree item is the folder holding the types made from forms, and nothing else. */
@@ -392,6 +394,7 @@ export function createContentTypePort(
             ),
         )
         if (!saved.ok) return saved
+        if (!workspace) options.onSaved?.()
         await files?.bumpVersion(change)
         await files?.write({ ...aggregate, key }, before?.alias)
         if (!workspace) {
@@ -636,6 +639,7 @@ export function createContentTypePort(
           () => savedIfValid(db, schemaFiles, (tx) => repoOn(tx).save(aggregate)),
         )
         if (!saved.ok) return { status: 'invalid', reason: saved.reason }
+        options.onSaved?.()
         await files?.write(aggregate)
         return { status: 'ok', key: aggregate.key }
       },

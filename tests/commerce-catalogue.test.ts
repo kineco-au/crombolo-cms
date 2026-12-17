@@ -147,8 +147,10 @@ async function catalogueSite() {
     })
     expect(done.status, await done.clone().text()).toBe(200)
   }
-  const visit = (path: string) =>
-    h.server.fetch(new Request(`${ORIGIN}${path}`, { redirect: 'manual' }))
+  const visit = async (path: string) => {
+    await h.server.cache.fresh()
+    return h.server.fetch(new Request(`${ORIGIN}${path}`, { redirect: 'manual' }))
+  }
   const text = async (path: string) => {
     const response = await visit(path)
     return {

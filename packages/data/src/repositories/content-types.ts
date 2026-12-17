@@ -33,6 +33,7 @@ import {
   variesByEnvironment,
   variesBySegment,
 } from '@crombolo/core'
+import { appendCacheInstruction } from '../cluster.ts'
 import type { Db } from '../database.ts'
 import { DbDate, fromDbBool } from '../dialect.ts'
 import { pendingUntil } from '../pending.ts'
@@ -40,7 +41,7 @@ import { grouped, inChunks, ReadAhead } from '../read-ahead.ts'
 import { currentSchemaState, type NodeSchemaState } from '../schema-state.ts'
 import { queueContentTypesForSearch, queueEverythingForSearch } from '../search.ts'
 import { type WorkspaceScope, workspaceRowKey } from '../workspace-keys.ts'
-import { carryLanguageSetting, holdingItems } from './language-setting.ts'
+import { carryLanguageSetting, carryTypeLanguage, holdingItems } from './language-setting.ts'
 import { NodeRepository } from './nodes.ts'
 
 const SHOP_PAGE_TYPES = new Set<string>([COMMERCE_CART_TYPE_KEY, PRODUCT_CATALOGUE_TYPE_KEY])
@@ -915,6 +916,15 @@ export class ContentTypeRepository {
           aggregate.cleanup.keepLatestVersionPerDayForDays ?? null,
         since_version: aggregate.sinceVersion ?? null,
       }
+      let startsVarying = false
+      if (existing && aggregate.variesByCulture && !this.#copiesOf) {
+        const before = await tx.q
+          .selectFrom('content_type')
+          .select('variations')
+          .where('node_id', '=', nodeId)
+          .executeTakeFirst()
+        startsVarying = !variesByCulture(Number(before?.variations ?? 0))
+      }
       if (existing) {
         await tx.q
           .updateTable('content_type')
@@ -1118,12 +1128,16 @@ export class ContentTypeRepository {
             .execute()
         }
       }
+      if (startsVarying) await carryTypeLanguage(tx, nodeId)
       // Story 599: what pages hold of a property that now varies, or no longer does.
       if (carried.length > 0) {
         const stateId = options.sinceStateId ?? (await currentSchemaState(tx)).id
         const events = new Map<number, number>()
         for (const property of carried) await carryLanguageSetting(tx, property, stateId, events)
       }
+      // What is live was written again, so every node reads it again.
+      if (startsVarying || carried.length > 0)
+        await appendCacheInstruction(tx, { kind: 'content', payload: { types: true } })
       if (this.#kind === 'member') {
         const bool = (v: boolean) => tx.dialect.boolValue(v)
         for (const property of aggregate.properties) {

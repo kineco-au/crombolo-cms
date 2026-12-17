@@ -50,8 +50,13 @@ export function createRedirectTracker(options: {
   if (!options.enabled) return NO_REDIRECT_TRACKING
   const { cache, redirects } = options
 
+  // Each reads the cache once it holds every change so far: what a reader may be given
+  // meanwhile, the pages before the change, would show that nothing had moved.
   return {
-    capture: (key) => cache.routes(key, true),
+    async capture(key) {
+      await cache.fresh()
+      return cache.routes(key, true)
+    },
 
     /**
      * Sorting normally changes no URL, because a segment comes from the name. The
@@ -62,6 +67,7 @@ export function createRedirectTracker(options: {
      * for a site with more than one root.
      */
     async captureChildren(parentKey) {
+      await cache.fresh()
       const children = await cache.childKeys(parentKey)
       const routes: DocumentRoute[] = []
       for (const key of children) routes.push(...(await cache.routes(key, true)))
@@ -70,6 +76,7 @@ export function createRedirectTracker(options: {
 
     async commit(captured) {
       if (captured.length === 0) return
+      await cache.fresh()
       let wrote = false
       const seen = new Map<string, DocumentRoute[]>()
       for (const route of captured) {

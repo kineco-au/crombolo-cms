@@ -43,9 +43,11 @@ describe('a merge plan', () => {
         page({
           published: { base: true, mine: true, theirs: true, here: true, sharedEdited: false },
           cultures: [
-            { iso: 'en-US', base: true, mine: true, theirs: true },
-            { iso: 'da-DK', base: true, mine: false, theirs: true },
-            { iso: 'de-DE', base: false, mine: false, theirs: false },
+            { iso: 'en-US', base: true, mine: true, theirs: true, here: true },
+            { iso: 'da-DK', base: true, mine: false, theirs: true, here: false },
+            { iso: 'de-DE', base: false, mine: false, theirs: false, here: false },
+            // Live as begun, and not published there: the merge leaves it be.
+            { iso: 'fr-FR', base: true, mine: true, theirs: false, here: false },
           ],
         }),
       ],

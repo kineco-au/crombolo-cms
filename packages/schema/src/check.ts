@@ -379,6 +379,9 @@ export async function runCheck(
     const documents = await docs.documentsOfTypes(carriers)
     const propertySubject = `${typeAggregate.key}:${p.alias}`
     const perCulture = p.variesByCulture ? cultures : [null]
+    // Written before its language setting changes, it is carried to the new one (story 599).
+    const heldFor = (written: string | null, culture: string | null) =>
+      written === culture || (written === null) === p.variesByCulture
 
     if (affected.newlyMandatory && documents.length > 0) {
       dataRequiring = true
@@ -389,7 +392,10 @@ export async function runCheck(
         for (const culture of perCulture) {
           const has = values.some(
             (v) =>
-              v.culture === culture && v.value !== null && v.value !== undefined && v.value !== '',
+              heldFor(v.culture, culture) &&
+              v.value !== null &&
+              v.value !== undefined &&
+              v.value !== '',
           )
           if (has) continue
           missing += 1
@@ -431,7 +437,7 @@ export async function runCheck(
           if (
             values.some(
               (v) =>
-                v.culture === culture &&
+                heldFor(v.culture, culture) &&
                 v.value !== null &&
                 v.value !== undefined &&
                 v.value !== '',

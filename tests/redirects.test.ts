@@ -6,8 +6,13 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { ContentTypeRepository, RedirectRepository } from '@crombolo/data'
-import { redirect } from '@crombolo/render'
-import { type CromboloConfig, syncConfiguredRedirects } from '@crombolo/server'
+import { PublishedCache, type PublishedContentSource, redirect } from '@crombolo/render'
+import {
+  type CromboloConfig,
+  createPublishedContentSource,
+  createRedirectTracker,
+  syncConfiguredRedirects,
+} from '@crombolo/server'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
@@ -114,6 +119,29 @@ async function site(config: Partial<CromboloConfig> = {}, variant = false) {
 }
 
 describe('the URL tracker', () => {
+  test('a rename is redirected where the pages are slow to be read again', async () => {
+    const { h, page, rename } = await site({ trackRedirects: false })
+    const about = await page({ '': 'About' }, await page({ '': 'Home' }))
+    const { db } = h.server
+    const source = createPublishedContentSource(db)
+    const slow: PublishedContentSource = {
+      ...source,
+      loadPublished: async () => {
+        await Bun.sleep(100)
+        return source.loadPublished()
+      },
+      withSnapshot: undefined,
+    }
+    const cache = new PublishedCache(slow, { readerGraceMs: 1 })
+    const redirects = new RedirectRepository(db)
+    const tracker = createRedirectTracker({ cache, redirects, enabled: true })
+    const before = await tracker.capture(about)
+    await rename(about, { '': 'Contact' })
+    cache.invalidate()
+    await tracker.commit(before)
+    expect((await redirects.all()).map((r) => r.pattern)).toEqual(['/about'])
+  })
+
   test('a rename redirects the old URL, permanently and uncacheably', async () => {
     const { page, rename, visit, at } = await site()
     const home = await page({ '': 'Home' })

@@ -727,6 +727,7 @@ export function createDeps(options: DepsOptions): ManagementApiDeps {
       createContentTypePort(db, schemaFiles(options.config), {
         nodeState: options.schema?.nodeState,
         kind,
+        onSaved: () => options.cache?.invalidate(),
         ...(kind === 'document' ? { templates: typeTemplates, hasTemplate } : {}),
         ...(workspace ? inWorkspace(workspace) : {}),
       })

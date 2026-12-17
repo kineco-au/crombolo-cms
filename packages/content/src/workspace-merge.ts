@@ -106,7 +106,7 @@ function planPage(stored: WorkspacePageMerge, conflicts: MergeConflict[]): PageM
   let publish: PageMergePlan['publish'] = null
   let unpublish: PageMergePlan['unpublish'] = null
   if (varies) {
-    const on = page.published.here ? page.cultures.filter((c) => c.mine).map((c) => c.iso) : []
+    const on = page.cultures.filter((c) => c.here).map((c) => c.iso)
     const off = page.cultures.filter((c) => !c.mine && c.base === true).map((c) => c.iso)
     if (on.length > 0) publish = { cultures: on }
     if (off.length > 0) unpublish = { cultures: off }
@@ -174,6 +174,15 @@ export function planWorkspaceMerge(
         name: plan.name,
         says: `"${plan.name}" was unpublished in Shared since; the merge publishes it again.`,
       })
+    else
+      for (const c of page.cultures)
+        if (c.here && c.base === true && !c.theirs)
+          findings.push({
+            id: `unpublished-since:${page.key}:${c.iso}`,
+            key: page.key,
+            name: plan.name,
+            says: `"${plan.name}" was unpublished in ${c.iso} in Shared since; the merge publishes it again.`,
+          })
   }
   const pendingPlans = pending.map((p) => planPending(p, shared))
   // Story 382: a page deleted is accepted by name, or every one at once by kind.

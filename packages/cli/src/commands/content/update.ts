@@ -93,6 +93,17 @@ export default class ContentUpdate extends BaseCommand {
         if (at >= 0) variants[at] = { culture, segment: null, name: flags.name }
         else variants.push({ culture, segment: null, name: flags.name })
       }
+      if (
+        flags.culture &&
+        flags.name === undefined &&
+        sets.length > 0 &&
+        !variants.some((v) => v.culture?.toLowerCase() === flags.culture?.toLowerCase())
+      )
+        throw new CliError(
+          'refused',
+          `Nothing was changed: ${page.path} has no ${flags.culture} version yet.`,
+          { hint: 'Give it a name in that language with --name.' },
+        )
       this.say(`  ${flags['dry-run'] ? 'would save' : 'saved'}  ${page.path}`)
       for (const [alias] of sets) this.say(`    ${alias}`)
       for (const alias of flags.unset ?? []) this.say(`    no ${alias}`)

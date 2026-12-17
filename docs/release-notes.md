@@ -31,14 +31,33 @@ point at `docs/stories/`.
 - **`crombolo commerce match --workspace` refuses a workspace it should not write into (story 627):**
   one already merged, one staged from another site, or one you are not in.
 - **Settings → Search underlines the tab that is open.** It was always the first.
+- **A page stays live when its type starts varying by language (story 628).** It lost its text, then its
+  address once another language was published. Each page now becomes a page in the default language,
+  live if it was, when the type is saved in the back office, by `crombolo types` or by a schema sync.
+- **Merging a workspace publishes only the languages published there (story 628).** Publishing one
+  language of a page also published the drafts of its other live languages, and put back one taken
+  down in the site meanwhile. Where both sides changed the same language that way, the merge asks.
+- **`crombolo content update --culture` asks for `--name` (story 628)** when the page is not in that
+  language yet. It saved the text with no page to show it.
+- **A renamed or moved page always redirects from its old address.** On a busy site, or one with many
+  pages, the redirect could be missed and the old address answered not found.
+- **Saved e-mail settings are used at once.** A server reading them as they were saved could keep the
+  old ones for a while.
+- **`crombolo schema check` no longer warns that a required property has no value (story 628)** where
+  the change itself brings the value across.
 
 ### Migrations
 
 - 129 `AddSiteSearchPhrases`: a table for what visitors search for, and the `insights` section given
   to every group that has Content.
+- 130 `AddDefaultLanguagePages`: a page with no language, of a type that varies by language, is given
+  the default one.
 
 ### Upgrade notes
 
+- **If you made a page type vary by language before this release, look through its pages (story 628).**
+  A page with no language is put right. One that lost the default language when another was published
+  has its name back as a draft: check it and publish it.
 - **Where a site requires workspaces, `crombolo content publish`, `unpublish`, `unschedule`, `move`,
   `copy`, `sort` and `delete` now act in your own workspace (story 627),** as `new` and `update` already did.
   A script that changed the live site this way has to merge the workspace as well: `crombolo

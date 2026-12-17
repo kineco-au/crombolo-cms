@@ -86,6 +86,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `581` | Media that varies by language | should | L | backlog | 277 |
 | `582` | Click a part of the preview to edit it | should | L | ready | 466 |
 | `600` | Translation through a service, DeepL first | should | M | ready | 585 |
+| `629` | Site search has its own settings, and shows how a reload is going | should | M | ready | 588, 603 |
 
 ### Epic D — Members and identity
 
@@ -99,7 +100,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 |---|---|---|---|---|---|
 | `333` | How far Windows is from running the suite | could | S | ready | — |
 | `587` | A/B tests and segments for visitors | could | L | ready | 263 |
-| `596` | Site search through Typesense: typos, word forms, synonyms and counts | could | L | ready | 588 |
+| `596` | Site search through Typesense: typos, word forms, synonyms and counts | could | L | backlog | 588, 603, 629 |
 | `602` | Analytics set up in Settings, and shown beside each page, Plausible first | should | L | ready | — |
 | `625` | Google Analytics and Matomo | should | M | backlog | 602 |
 | `363` | Crombolo development tried on a Windows machine | could | S | on hold (needs a Windows 11 machine) | 334 |

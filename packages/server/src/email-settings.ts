@@ -166,6 +166,11 @@ export async function siteEmail(
       })
     return reading
   }
+  // A read already under way may have begun before the change being looked for.
+  const reload = async () => {
+    await reading
+    await load()
+  }
   // A stale copy answers at once while the next read is under way.
   const fresh = () => {
     if (Date.now() - readAt >= ttl) void load()
@@ -180,12 +185,12 @@ export async function siteEmail(
       return fresh()?.provider ?? 'none'
     },
     async send(message: EmailMessage) {
-      if (Date.now() - readAt >= ttl) await load()
+      if (Date.now() - readAt >= ttl) await reload()
       return current
         ? current.send(message)
         : { ok: false as const, error: 'This site has no e-mail set up.' }
     },
-    refresh: load,
+    refresh: reload,
   }
   return live
 }

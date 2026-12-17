@@ -376,8 +376,8 @@ export interface WorkspacePageMerge {
   fields: MergeField[]
   /**
    * Published state for the page, and per language: as begun, in the workspace, in
-   * Shared now. `here` says the workspace published its own version, which a merge
-   * publishes; `sharedEdited` says Shared has changes it has not published.
+   * Shared now. `here` says the workspace published its own version, of the page or in the
+   * language, which a merge publishes; `sharedEdited` says Shared has changes it has not published.
    */
   published: {
     base: boolean | null
@@ -386,7 +386,13 @@ export interface WorkspacePageMerge {
     here: boolean
     sharedEdited: boolean
   }
-  cultures: Array<{ iso: string; base: boolean | null; mine: boolean; theirs: boolean }>
+  cultures: Array<{
+    iso: string
+    base: boolean | null
+    mine: boolean
+    theirs: boolean
+    here: boolean
+  }>
 }
 
 /** Something a workspace cannot hold yet (story 375), said in the editor's words. */
@@ -966,8 +972,11 @@ export class DocumentRepository {
       base_published: this.#db.dialect.boolValue(row.published) as boolean,
     }
     const held = this.#held
+    const started = await this.#startedVarying(node.id, row)
     if (held) {
-      const languages = await this.inWorkspace(undefined).#pageLanguages(node.id)
+      const languages = started
+        ? [started]
+        : await this.inWorkspace(undefined).#pageLanguages(node.id)
       held.insert('workspace_document', begun)
       for (const each of languages)
         held.insert('workspace_document_culture', {
@@ -1020,7 +1029,44 @@ export class DocumentRepository {
           .where('node_id', '=', node.id),
       )
       .execute()
+    if (started)
+      await this.#db.q
+        .insertInto('workspace_document_culture')
+        .values({
+          workspace_id: workspace,
+          ...started,
+          base_published: started.published,
+          base_published_event_id: started.published_event_id,
+        })
+        .execute()
     return row
+  }
+
+  /**
+   * Story 628: the default language's row for a page of Shared's in no language, where its
+   * type varies by language in this workspace alone.
+   */
+  async #startedVarying(
+    nodeId: number,
+    row: WorkspaceDocumentRow,
+  ): Promise<PageLanguageRow | undefined> {
+    if (!(await this.#variesByCulture(nodeId))) return undefined
+    if ((await this.inWorkspace(undefined).#pageLanguages(nodeId)).length > 0) return undefined
+    const language = (await this.#languages()).find((l) => l.isDefault)
+    const head = await this.#versionHead(row.baseEventId)
+    if (!language || !head) return undefined
+    const live = row.published ? await this.#versionHead(row.publishedEventId) : undefined
+    const b = (value: boolean) => this.#db.dialect.boolValue(value) as boolean
+    return {
+      node_id: nodeId,
+      language_id: language.id,
+      name: String(head.text ?? ''),
+      available: b(true),
+      published: b(row.published),
+      edited: b(row.edited),
+      published_event_id: row.publishedEventId,
+      published_name: live ? String(live.text ?? '') : null,
+    }
   }
 
   async #setWorkspaceDocument(
@@ -1863,6 +1909,7 @@ export class DocumentRepository {
               'l.iso_code',
               'wdc.name',
               'wdc.published',
+              'wdc.published_event_id',
               'wdc.base_published',
             ])
             .where('wdc.workspace_id', '=', workspace)
@@ -1875,6 +1922,17 @@ export class DocumentRepository {
     const theirsCultures = new Map(
       (await this.#cultureRows(theirsId)).map((c) => [String(c.iso_code), c]),
     )
+    const ownEvent = async (id: number | null) =>
+      id !== null &&
+      (await this.#read('event', 'own-event', Number(id), async (ids) => {
+        const rows = await this.#db.q
+          .selectFrom('content_version')
+          .select('id')
+          .where('id', 'in', ids)
+          .where('workspace_id', '=', workspace)
+          .execute()
+        return new Map(rows.map((row) => [Number(row.id), true]))
+      })) === true
     const cultures: WorkspacePageMerge['cultures'] = []
     for (const c of mineCultures) {
       const iso = String(c.iso_code)
@@ -1894,6 +1952,7 @@ export class DocumentRepository {
         base: c.base_published === null ? null : fromDbBool(c.base_published),
         mine: fromDbBool(c.published),
         theirs: fromDbBool(theirsCulture?.published),
+        here: fromDbBool(c.published) && (await ownEvent(c.published_event_id)),
       })
     }
     // Story 470: a page in languages has a name in each, and its own name is only the default
@@ -1914,18 +1973,7 @@ export class DocumentRepository {
       for (const field of fields) if (field.field in bases) field.base = bases[field.field]
     }
     const document = await this.#documentRow(theirsId)
-    const publishedHere =
-      wd.published &&
-      wd.publishedEventId !== null &&
-      (await this.#read('event', 'own-event', wd.publishedEventId, async (ids) => {
-        const rows = await this.#db.q
-          .selectFrom('content_version')
-          .select('id')
-          .where('id', 'in', ids)
-          .where('workspace_id', '=', workspace)
-          .execute()
-        return new Map(rows.map((row) => [Number(row.id), true]))
-      })) === true
+    const publishedHere = wd.published && (await ownEvent(wd.publishedEventId))
     const parent = node.parentId > 0 ? await this.#nodes.byId(node.parentId) : undefined
     const typeKey = await this.#settled(`type-key:${contentTypeNodeId}`, async () =>
       normaliseUuid(
@@ -7205,13 +7253,13 @@ export class DocumentRepository {
     const row = await this.#db.q
       .selectFrom('content_type')
       .select('variations')
-      .where('node_id', '=', contentTypeNodeId)
+      .where('node_id', '=', await this.#readTypeNodeId(contentTypeNodeId))
       .executeTakeFirst()
     return flagVariesByCulture(Number(row?.variations ?? 0))
   }
 
   async #variesByCulture(nodeId: number): Promise<boolean> {
-    if (this.#hand) {
+    if (this.#hand || this.#workspace !== undefined) {
       const type = await this.#contentTypeNodeId(nodeId)
       return type === undefined
         ? false

@@ -1,6 +1,6 @@
 /**
  * Story 599's measurement: saving a type whose property starts varying by language, then
- * stops, on a site of CROMBOLO_BENCH_PAGES pages (10,000 by default) published in three
+ * stops, and story 628's, the type itself starting to, on a site of CROMBOLO_BENCH_PAGES pages (10,000 by default) published in three
  * languages. docs/data-model.md, "When a type changes", holds the figures.
  */
 import { expect, test } from 'bun:test'
@@ -80,12 +80,13 @@ test(`a property's language setting changed on ${PAGES} pages (${dialectUnderTes
       }
     })
   const types = new ContentTypeRepository(db)
-  const change = async (variesByCulture: boolean) => {
+  const change = async (variesByCulture: boolean, typeVaries = true) => {
     const type = await types.byKey(key)
     if (!type) throw new Error('no type')
     const started = performance.now()
     await types.save({
       ...type,
+      variesByCulture: typeVaries,
       properties: type.properties.map((p) => ({ ...p, variesByCulture })),
     })
     return Math.round(performance.now() - started)
@@ -104,6 +105,18 @@ test(`a property's language setting changed on ${PAGES} pages (${dialectUnderTes
   expect(await current()).toBe(PAGES * LANGUAGES.length)
   const shared = await change(false)
   expect(await current()).toBe(PAGES)
-  console.log(`${dialectUnderTest}: by language ${varying} ms, shared ${shared} ms`)
+  await change(false, false)
+  await db.q.deleteFrom('document_culture_variation').execute()
+  await db.q.deleteFrom('content_version_culture_variation').execute()
+  const started = await change(true)
+  const live = await db.q
+    .selectFrom('document_culture_variation')
+    .select('id')
+    .where('published', '=', db.dialect.boolValue(true) as boolean)
+    .execute()
+  expect(live.length).toBe(PAGES)
+  console.log(
+    `${dialectUnderTest}: by language ${varying} ms, shared ${shared} ms, the type itself ${started} ms`,
+  )
   await db.close()
 }, 600_000)

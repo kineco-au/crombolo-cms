@@ -171,9 +171,19 @@ not edited since, gives each language its own text again.
   does, and only where a setting changes. A sync to a prepared state leaves the setting until the
   cut-over, so older nodes go on reading and writing as they did.
 
+**A type that starts varying by language gives each of its pages the default language first**
+(story 628, `carryTypeLanguage` in the same file), so there is a language for the values to go to.
+The page's name is that language's, and it is live in it where the page was live. A type that varied
+before keeps each language's name; what was renamed, published or unpublished while it was shared is
+the default language's. A page changed in a workspace is given the same there. Where the type varies
+in a workspace alone, the workspace's row for the default language is made as the page is first
+changed there (`#startedVarying`). Migration 130 gives a language to pages left with none before
+0.103.0, and gives a page that lost its default language to another its name back as a draft.
+
 Saving a type whose property changes, with 10,000 pages published in three languages
 (`tests/load/language-setting.bench.ts`, 2026-12-15): starting to vary took 0.2 s on SQLite and
-1.7 s on Postgres, and becoming shared 0.1 s and 1.0 s.
+1.7 s on Postgres, and becoming shared 0.1 s and 1.0 s. The type itself starting to vary, its title
+with it, took 0.2 s and 1.6 s (2026-12-17).
 
 **Restoring a version** brings back its values as the type is now, and `rollbackPlan` says what
 else it does before it is done:

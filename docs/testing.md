@@ -313,7 +313,7 @@ of three and a page of thirty cost and expects the same number.
   folder while pages are served, which must not rebuild the page snapshot.
   `CROMBOLO_BENCH_LIBRARY` and `CROMBOLO_BENCH_UPLOADS` scale it.
 - `tests/load/language-setting.bench.ts`, in `test:bench`: a property made to vary by language
-  and back, on 10,000 pages in three languages (`CROMBOLO_BENCH_PAGES`). It prints the times,
+  and back, then its type, on 10,000 pages in three languages (`CROMBOLO_BENCH_PAGES`). It prints the times,
   which [`data-model.md`](data-model.md) holds, and has no budget.
 
 | Path, with 1,000,000 media items | Budget | SQLite | Postgres |

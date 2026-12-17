@@ -89,6 +89,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `597` | Blocks from content files survive an edit | must | S | done | 456 |
 | `595` | Approvals becomes Inbox | should | M | done | — |
 | `599` | A version restored after its type changed | should | L | done | 592 |
+| `628` | A page stays live when its type starts varying by language | must | M | done | 599 |
 
 ### Epic D — Members and identity
 

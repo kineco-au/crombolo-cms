@@ -133,7 +133,7 @@ export class CommerceHandleIndex {
   async #redirect(renames: readonly CommerceRename[]): Promise<void> {
     if (renames.length === 0) return
     const { cache } = this.#options
-    const snapshot = await cache.snapshot()
+    const snapshot = await cache.fresh()
     const catalogues = new Set<string>()
     for (const view of snapshot.views.values())
       for (const content of view.byKey.values())

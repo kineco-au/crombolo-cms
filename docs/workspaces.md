@@ -608,13 +608,15 @@ tree's lock:
   who may see it among them) is taken from Shared as it begins again, as a merge would take
   it, so answering never undoes Shared's other changes (story `463`).
 - **Replayed through Shared's own writes,** as new events with new ids: a save sending
-  every value, then publish or unpublish per language as the workspace left them, then
+  every value, then publish or unpublish each language the workspace published or took down
+  (story `628`: one it left alone stays as Shared has it, live or not), then
   each pending move, reorder and delete. A page made in the workspace becomes Shared's,
   parents first. Anything refused, a page's validation included, undoes all of it.
 - **A page with open comments is a finding** (`open-comments`, story 583): they are deleted
   with the workspace ([`comments.md`](comments.md)).
 - **Findings are accepted by name or kind** (`accept`): publishing a page whose Shared
-  changes were not published, publishing a page Shared took down since, a page Shared
+  changes were not published, publishing a page, or one of its languages, Shared took down
+  since, a page Shared
   deleted, and (story 382) each page the workspace deletes (`page-deleted`) and each
   change to its files that loses data, removes or renames, listed in the preview's
   `files.items` with its class and the pages a lossy one touches

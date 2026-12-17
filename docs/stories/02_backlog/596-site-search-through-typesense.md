@@ -1,7 +1,7 @@
 # 596 — Site search through Typesense: typos, word forms, synonyms and counts
 
 **Epic:** E — Cross-cutting · **Priority:** could · **Size:** L
-**Depends on:** 588
+**Depends on:** 588, 603, 629
 
 ## Story
 
@@ -53,6 +53,20 @@ Taken 2026-12-15, each asked on its own:
    or from the command line, held in the database, and carried between sites as a content file.
    A file in the site's code alone was the alternative: an editor would wait for a deploy.
 
+Taken 2026-12-17, with the [design board](https://claude.ai/artifact/U8eefYkise9SCiGxCe58qC) (private to
+the maintainer), which is the agreed design:
+
+4. **Synonyms is a tab of Settings → Search,** shown only where the provider takes them.
+5. **A word is in one group in the whole site.** Adding it to another is refused, saying which has it.
+6. **Searches made while the service is down are not counted** in Insights.
+7. **Each row of Insights → Site searches has Add synonym,** for those who may open Settings, where the
+   provider takes them. It opens a new group with the phrase and its language, or the group the phrase
+   is already in.
+8. **Synonyms can be changed while the service is down,** and apply when it is back.
+9. **The first fill is done without being asked.** A site whose service has no index for it queues
+   every published page as it starts. Search says it is unavailable, and Settings → Search Setting
+   up, until it is full.
+
 **The licence.** Typesense's server is GPL-3 and its clients Apache-2. Each site runs the
 server itself, unmodified; `@crombolo/typesense` is our own code speaking HTTP, and neither
 ships nor links it. Nothing found says otherwise; it is a reading, not legal advice.
@@ -101,7 +115,8 @@ For `docs/search.md`, with the provider:
    and one page that always fails no longer holds up those behind it. Pages are sent in
    batches.
 8. **Rebuild and clear.** `index rebuild` fills a new collection and swaps it in when full, so
-   visitors go on finding pages; `index clear` empties the one in use.
+   visitors go on finding pages; `index clear` empties the one in use. Reload in Settings → Search
+   does the same, with the progress story `629` shows.
 9. **Synonyms.** A group is two or more words or phrases that mean the same, in one language or
    in all.
    - **Kept** in a table, and travelling as `settings/synonyms.jsonl` (`settings-files.ts`,
@@ -109,9 +124,7 @@ For `docs/search.md`, with the provider:
      refused on a site whose content is locked.
    - **Given to the provider** by an optional `synonyms(groups)` on `SiteSearchProvider`, at
      start and after each change, in Shared alone. One that fails is sent again.
-   - **The screen** is an item in Settings, there only where the provider takes synonyms, for
-     those who may open Settings. Its design is shown and agreed before it is built. Each
-     change is audited.
+   - **The screen** is decisions 4, 5 and 7, as the design board has it. Each change is audited.
    - **The commands** are `crombolo synonyms list`, `add`, `update`, `remove` and `check`, not
      `search synonyms`, which reads as a search for that word. `check` says what the service
      holds that differs.
@@ -150,7 +163,11 @@ conformance; the package; counts by date; synonyms, then their screen; the comma
 - [ ] Synonyms are added, changed and removed in the back office and from the command line,
       and searches use them within a minute without a restart. They are held in a workspace,
       carried in a change, and refused on a site whose content is locked.
-- [ ] The synonyms screen is shown only where the provider takes them.
+- [ ] The Synonyms tab, and Add synonym in Insights, are shown only where the provider takes them, and
+      a word already in another group is refused, in the back office and from the command line.
+- [ ] A search made while the service is down is not counted.
+- [ ] A site that names the provider for the first time, or whose service has lost its index, is
+      filled without a command, and Settings → Search shows how far it is.
 - [ ] A site that names no provider searches exactly as before, and a provider written for an
       earlier release still works.
 - [ ] From the command line, here and with `--profile`, with `-o json`: `crombolo search`
