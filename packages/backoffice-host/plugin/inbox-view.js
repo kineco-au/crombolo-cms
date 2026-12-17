@@ -405,9 +405,9 @@ export default class CromboloInboxElement extends UmbLitElement {
       background: var(--uui-color-surface-emphasis);
     }
     .pills button[aria-pressed='true'] {
-      border-color: var(--uui-color-current-contrast);
-      background: var(--uui-color-current-contrast);
-      color: var(--uui-color-surface);
+      border-color: var(--uui-color-current);
+      background: var(--uui-color-current);
+      color: var(--uui-color-current-contrast);
       font-weight: 700;
     }
     .shows {
@@ -487,7 +487,8 @@ export default class CromboloInboxElement extends UmbLitElement {
       outline-offset: -2px;
     }
     .row[aria-current='true'] {
-      background: var(--uui-color-current);
+      background: var(--crombolo-terracotta-tint, var(--uui-color-surface-alt));
+      box-shadow: inset 3px 0 0 var(--uui-color-current);
     }
     .meta {
       display: flex;
@@ -519,7 +520,10 @@ export default class CromboloInboxElement extends UmbLitElement {
       display: block;
       padding: var(--uui-size-space-4);
     }
-    @container (max-width: 800px) {
+    a {
+      color: var(--uui-color-interactive-emphasis);
+    }
+    @container (max-width: 900px) {
       #split {
         grid-template-columns: 1fr;
       }

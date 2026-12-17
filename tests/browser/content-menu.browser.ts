@@ -469,7 +469,7 @@ test('a form is opened from the tree, its Entries tab opening them in Approvals'
   await expect(form.getByRole('tab', { name: 'Design' })).toBeVisible()
   await expect(form.getByRole('tab', { name: 'Entries' })).toHaveAttribute(
     'href',
-    new RegExp(`/section/inbox/view/entries\\?form=${alias}$`),
+    new RegExp(`/section/inbox/view/items\\?kind=entry&show=everything&form=${alias}$`),
   )
 })
 
@@ -550,7 +550,6 @@ test('the tree beside each place keeps the one width the reader chose', async ({
     ['/crombolo/section/content', 'umb-section-sidebar'],
     ['/crombolo/section/content/structure', 'umb-section-sidebar:not([hidden])'],
     ['/crombolo/section/content/forms', 'umb-section-sidebar'],
-    ['/crombolo/section/inbox', 'umb-section-sidebar'],
   ] as const) {
     await page.goto(address)
     const sidebar = page.locator(tree).first()

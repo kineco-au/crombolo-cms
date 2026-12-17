@@ -1,9 +1,9 @@
 /**
- * Approvals is a section of its own, with a tab in the header (story 419): one list of
- * requests, pending by default, or word that no workflow is set up, and a tree of
- * what waits for the reader and what was decided. Workflows are set up in
- * Structure (story 234).
+ * The Inbox (story 632): one list with filters and the chosen item beside it, where requests,
+ * form entries and comments are read and decided. Workflows are set up in Structure
+ * (story 234).
  */
+import type { Page } from '@playwright/test'
 import { expect, signIn, test } from './fixtures.ts'
 
 const API = '/crombolo/crombolo/api/approvals'
@@ -32,13 +32,11 @@ const WORKFLOW = {
   ],
 }
 
-test('Approvals counts what waits when no workflow is set up, and lists requests once one is', async ({
-  page,
-}) => {
+test('the Inbox says when no workflow is set up, and where to make one', async ({ page }) => {
   await signIn(page)
   await page.goto('/crombolo/section/inbox')
   const tabs = page.locator('umb-backoffice-header-sections uui-tab')
-  const waiting = page.locator('crombolo-approvals-list')
+  const waiting = page.locator('crombolo-inbox')
   // With no workflow, it says there is none (and, to an administrator, where to make one).
   await expect(waiting).toContainText('You have no approval workflows', {
     timeout: 30_000,
@@ -55,10 +53,11 @@ test('Approvals counts what waits when no workflow is set up, and lists requests
   expect(saved.status(), await saved.text()).toBe(200)
 
   await page.reload()
-  await expect(waiting.locator('uui-checkbox[label="Pending"]')).toBeVisible({
+  await expect(waiting.getByRole('link', { name: 'Edit workflows' })).toBeVisible({
     timeout: 30_000,
   })
-  await expect(waiting).not.toContainText('You have no changes waiting')
+  await expect(waiting).not.toContainText('You have no approval workflows')
+  await expect(page.locator('umb-section-sidebar')).toHaveCount(0)
   // A tab of its own (story 419), marked while it is open; never in the strip.
   await expect(tabs.filter({ hasText: 'Inbox' })).toHaveAttribute('active', '')
   await expect(approvalsLink).toHaveCount(0)
@@ -86,114 +85,244 @@ test('the addresses Workflows had open them in Structure', async ({ page }) => {
   await expect(page.locator('crombolo-workflow-designer')).toBeVisible()
 })
 
-test('the list pages through pending and decided, and the tree holds what is pending', async ({
-  page,
-}) => {
-  const request = (state: string, nodeName: string, index: number) => ({
-    key: `${nodeName}-${index}`,
-    nodeKey: `00000000-0000-0000-0000-${String(index).padStart(12, '0')}`,
-    nodeName,
-    variant: null,
-    action: 'publish',
-    state,
-    schedule: null,
-    stages: [],
-    workflow: { alias: 'review', name: 'Review' },
-    requestedAt: new Date().toISOString(),
+const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString()
+
+/** An Inbox of one approval, thirty entries and a comment, without putting any on the site. */
+async function madeUp(page: Page) {
+  const entry = (n: number) => ({
+    kind: 'entry',
+    key: `e${n}`,
+    form: { key: 'contact', name: 'Contact' },
+    state: 'submitted',
+    reviewed: true,
+    spam: false,
+    culture: null,
+    says: `Visitor ${n}`,
+    at: hoursAgo(n + 1),
   })
-  const asked: string[] = []
-  await page.route('**/approvals/active', (route) => route.fulfill({ json: { active: true } }))
-  await page.route('**/approvals/requests?**', (route) => {
-    const url = new URL(route.request().url())
-    asked.push(url.search)
-    const decided = url.searchParams.get('decided') === 'true'
-    const skip = Number(url.searchParams.get('skip'))
-    const total = decided ? 30 : 2
-    const items = Array.from({ length: Math.min(25, total - skip) }, (_, i) =>
-      request(skip + i < 2 ? 'waiting' : 'approved', `Page ${skip + i + 1}`, skip + i + 1),
-    )
-    return route.fulfill({ json: { total, items } })
-  })
-  await page.route('**/approvals/in-flight', (route) =>
-    route.fulfill({
-      json: {
-        items: [request('waiting', 'Someone else’s', 2), request('waiting', 'Mine to decide', 1)],
+  const held = {
+    items: [
+      {
+        kind: 'approval',
+        key: 'a1',
+        page: { key: 'p1', name: 'Opening hours', variant: 'invariant' },
+        action: 'publish',
+        schedule: null,
+        workflow: { alias: 'review', name: 'Review' },
+        stages: ['Legal'],
+        state: 'waiting',
+        sentBy: { key: 'alan', name: 'Alan Turing' },
+        at: hoursAgo(1),
       },
-    }),
-  )
-  await page.route('**/approvals/waiting', (route) =>
-    route.fulfill({ json: { items: [request('waiting', 'Mine to decide', 1)] } }),
-  )
-  const waiting = { total: 1 }
-  await page.route('**/api/inbox?**', (route) => {
-    const count = new URL(route.request().url()).searchParams.get('take') === '0'
-    const item = {
-      kind: 'approval',
-      key: 'mine',
-      page: {
-        key: '00000000-0000-0000-0000-000000000001',
-        name: 'Mine to decide',
-        variant: 'invariant',
+      ...Array.from({ length: 30 }, (_, i) => entry(i + 1)),
+      {
+        kind: 'comment',
+        key: 'c1',
+        thread: 't1',
+        reason: 'mention',
+        page: { key: 'p2', name: 'Our story' },
+        workspace: null,
+        property: 'title',
+        culture: null,
+        by: { key: 'ada', name: 'Ada' },
+        text: 'Is this right?',
+        state: 'unread',
+        at: hoursAgo(90),
       },
-      action: 'publish',
-      schedule: null,
-      workflow: { alias: 'review', name: 'Review' },
-      stages: ['Legal'],
-      sentBy: { key: 'alan', name: 'Alan Turing' },
-      at: new Date().toISOString(),
-    }
+    ] as Array<{ kind: string; key: string }>,
+    asked: [] as URLSearchParams[],
+  }
+  await page.route('**/crombolo/api/inbox?**', (route) => {
+    const query = new URL(route.request().url()).searchParams
+    const [skip, take] = [Number(query.get('skip')), Number(query.get('take'))]
+    if (take === 0) return route.fulfill({ json: { total: held.items.length, items: [] } })
+    held.asked.push(query)
+    const kind = query.get('kind')
+    const items = held.items.filter((item) => !kind || item.kind === kind)
+    const counts = { approval: 0, entry: 0, comment: 0 } as Record<string, number>
+    for (const item of held.items) counts[item.kind] = (counts[item.kind] ?? 0) + 1
     return route.fulfill({
-      json: { total: waiting.total, items: count || waiting.total === 0 ? [] : [item] },
+      json: {
+        total: items.length,
+        counts,
+        languages: [],
+        items: items.slice(skip, skip + take),
+      },
     })
   })
+  await page.route('**/api/form-entries/entries/*', (route) => {
+    const id = new URL(route.request().url()).pathname.split('/').at(-1) as string
+    return route.fulfill({
+      json: {
+        id,
+        formKey: 'contact',
+        formName: 'Contact',
+        state: 'submitted',
+        culture: null,
+        spam: false,
+        createDate: hoursAgo(2),
+        libraryKey: null,
+        values: [{ fieldAlias: 'name', values: [`Visitor ${id.slice(1)}`], redacted: false }],
+      },
+    })
+  })
+  return held
+}
+
+test('the pills narrow the list, the address holds what is chosen, and the tab counts it', async ({
+  page,
+}) => {
+  const held = await madeUp(page)
   await signIn(page)
   await page.goto('/crombolo/section/inbox')
-  // Story 595: a row says what is asked and by whom, and the tab how many wait.
-  const row = page.locator('crombolo-approvals-list .for-you a')
-  await expect(row).toContainText('Publish. Review, at Legal', { timeout: 30_000 })
-  await expect(row).toContainText('Alan Turing')
-  const tab = page.locator('umb-backoffice-header-sections uui-tab').filter({ hasText: 'Inbox' })
-  await expect(tab.getByLabel('1 waiting')).toBeVisible()
-  waiting.total = 0
+  const inbox = page.locator('crombolo-inbox')
+  const pill = (name: string) =>
+    inbox.getByRole('group', { name: 'Show' }).getByRole('button', { name })
+  const rows = inbox.locator('.row')
+  await expect(pill('All 32')).toHaveAttribute('aria-pressed', 'true', { timeout: 30_000 })
+  await expect(rows).toHaveCount(25)
+  await expect(rows.first()).toContainText('Publish. Review, at Legal')
+  await expect(rows.first()).toContainText('Alan Turing')
+
+  const tab = page.locator('umb-backoffice-header-sections').getByRole('tab', { name: 'Inbox' })
+  await expect(tab.getByLabel('32 waiting')).toBeVisible()
+
+  await pill('Form entries 30').click()
+  await expect(page).toHaveURL(/\/section\/inbox\/view\/items\?kind=entry$/)
+  await expect(rows.first()).toContainText('Visitor 1')
+  await inbox.locator('uui-pagination').getByRole('button', { name: '2' }).click()
+  await expect(rows).toHaveCount(5)
+  expect(held.asked.at(-1)?.get('skip')).toBe('25')
+
+  // Chosen from the keyboard, opened beside the list, and the same on a reload.
+  await rows.nth(2).focus()
+  await page.keyboard.press('Enter')
+  await expect(rows.nth(2)).toHaveAttribute('aria-current', 'true')
+  const open = inbox.locator('crombolo-inbox-item')
+  await expect(open).toContainText('Visitor 28')
+  await page.reload()
+  await expect(open).toContainText('Visitor 28', { timeout: 30_000 })
+  await page.goBack()
+  await page.goBack()
+  await expect(pill('All 32')).toHaveAttribute('aria-pressed', 'true')
+
+  await inbox.getByRole('button', { name: 'Done' }).click()
+  await expect.poll(() => held.asked.at(-1)?.get('show')).toBe('done')
+
+  held.items = []
   await page.evaluate(() => window.dispatchEvent(new Event('crombolo:inbox-changed')))
   await expect(tab.locator('uui-badge')).toHaveCount(0)
-  await expect(page.locator('crombolo-approvals-list')).toContainText('Nothing is waiting for you.')
-  const list = page.locator('crombolo-approvals-list')
+})
 
-  // Pending by default, with no pages to turn.
-  await expect(list.getByRole('link', { name: 'Page 2' })).toBeVisible({ timeout: 30_000 })
-  await expect(list.locator('uui-pagination')).toHaveCount(0)
-  expect(asked[0]).toContain('pending=true&decided=false')
+test('an entry approved beside the list opens the next, and says so', async ({ page }) => {
+  const held = await madeUp(page)
+  const sent: unknown[] = []
+  await page.route('**/api/form-entries/e1**', (route) => {
+    sent.push(route.request().postDataJSON())
+    held.items = held.items.filter((item) => item.key !== 'e1')
+    return route.fulfill({ json: { ok: true } })
+  })
+  await signIn(page)
+  await page.goto('/crombolo/section/inbox/view/entries?review=1')
+  const inbox = page.locator('crombolo-inbox')
+  const open = inbox.locator('crombolo-inbox-item')
+  await expect(open).toContainText('Visitor 1', { timeout: 30_000 })
+  await open.getByRole('button', { name: 'Approve' }).click()
+  await expect(inbox.getByRole('status')).toHaveText('Approved. Contact is open.')
+  await expect(open).toContainText('Visitor 2')
+  await expect(inbox.locator('.row').first()).toBeFocused()
+  expect(sent).toEqual([{ state: 'approved' }])
+})
 
-  // Decided too: thirty rows, two pages.
-  await list.locator('uui-checkbox[label="Decided"]').click()
-  await expect(list.getByRole('link', { name: 'Page 25' })).toBeVisible()
-  const pages = list.locator('uui-pagination')
-  await expect(pages).toBeVisible()
-  await pages.getByRole('button', { name: '2' }).click()
-  await expect(list.getByRole('link', { name: 'Page 30' })).toBeVisible()
-  expect(asked.at(-1)).toContain('skip=25')
+test('the addresses the Inbox had open the same things', async ({ page }) => {
+  await madeUp(page)
+  await signIn(page)
+  for (const [old, now] of [
+    ['section/inbox/view/approvals', /\/section\/inbox\/view\/items$/],
+    ['section/inbox/view/entries?review=1', /\/view\/items\?kind=entry$/],
+    [
+      'section/inbox/view/entries?form=contact',
+      /\/view\/items\?kind=entry&show=everything&form=contact$/,
+    ],
+    ['section/approvals', /\/section\/inbox\/view\/items$/],
+  ] as const) {
+    await page.goto(`/crombolo/${old}`)
+    await expect(page, old).toHaveURL(now, { timeout: 30_000 })
+    await expect(page.locator('crombolo-inbox .row').first()).toBeVisible()
+  }
+})
 
-  // The tree: For you, then Changes to approve, a folder with what waits for me
-  // first, marked (story 542).
-  const tree = page.locator('crombolo-approvals-tree')
-  await expect(tree.getByRole('heading', { name: 'Inbox' })).toBeVisible()
-  await expect(tree.locator('uui-menu-item[label="Approvals"]')).toHaveCount(0)
-  await expect(tree.locator('uui-menu-item[label="Waiting for me"]')).toHaveCount(0)
-  await expect(tree.locator('uui-menu-item[label="Decided"]')).toHaveCount(0)
-  await expect(tree.locator('uui-menu-item[label="For you"]')).toBeVisible()
-  const pending = tree.locator('uui-menu-item[label="Changes to approve"]')
-  await expect(pending.locator('umb-icon[name="icon-folder"]').first()).toBeAttached()
-  const rows = pending.locator('uui-menu-item')
-  await expect(rows).toHaveCount(2)
-  await expect(rows.first()).toHaveAttribute('label', 'Mine to decide')
-  await expect(rows.first().locator('umb-icon[name="icon-inbox"]')).toBeAttached()
-  await expect(rows.nth(1).locator('umb-icon[name="icon-document"]')).toBeAttached()
-  // Not followed: the page is made up, and opening it would fail to load.
-  await expect(
-    tree.locator('uui-menu-item[label="Mine to decide"] a#label-button'),
-  ).toHaveAttribute(
-    'href',
-    /\/section\/content\/workspace\/document\/edit\/0{8}-0{4}-0{4}-0{4}-0{11}1\/invariant\/view\/workflow$/,
-  )
+test('a page sent for approval shows what it changes, and is approved and sent back there', async ({
+  page,
+}) => {
+  const V1 = '/crombolo/management/api/v1'
+  await signIn(page)
+  const types = (await (
+    await page.request.get(`${V1}/document-type/allowed-at-root?skip=0&take=10`)
+  ).json()) as { items: Array<{ id: string; name: string }> }
+  const home = types.items.find((t) => t.name === 'Home Page') as { id: string }
+  const detail = (await (await page.request.get(`${V1}/document-type/${home.id}`)).json()) as {
+    defaultTemplate: { id: string } | null
+  }
+  const name = `Approved here ${Math.random().toString(36).slice(2, 7)}`
+  const id = crypto.randomUUID()
+  const body = (title: string) => ({
+    template: detail.defaultTemplate,
+    values: [{ alias: 'title', culture: null, segment: null, value: title }],
+    variants: [{ culture: null, segment: null, name }],
+  })
+  const created = await page.request.post(`${V1}/document`, {
+    data: { id, documentType: { id: home.id }, parent: null, ...body('First words') },
+  })
+  expect(created.status(), await created.text()).toBe(201)
+  // Its own page alone, so nothing else in the suite is held for approval.
+  const saved = await page.request.put(`${API}/workflows/inboxCheck`, {
+    data: {
+      workflow: {
+        ...WORKFLOW,
+        alias: 'inboxCheck',
+        name: 'Inbox check',
+        appliesTo: { branches: [id], contentTypes: [] },
+        selfApproval: 'allowed',
+      },
+    },
+  })
+  expect(saved.status(), await saved.text()).toBe(200)
+  const send = async () => {
+    const answer = await page.request.post(`${API}/page/${id}/send`, {
+      data: { action: 'publish', comment: 'Please look' },
+    })
+    expect(answer.status(), await answer.text()).toBe(200)
+  }
+  try {
+    await send()
+    await page.goto('/crombolo/section/inbox/view/items?kind=approval')
+    const inbox = page.locator('crombolo-inbox')
+    const open = inbox.locator('crombolo-inbox-item')
+    await inbox.locator('.row').filter({ hasText: name }).click({ timeout: 30_000 })
+    await expect(open).toContainText('This page is new.')
+    await expect(open).toContainText('Please look')
+    await expect(open.locator('table')).toContainText('First words')
+    await open.getByRole('button', { name: 'Approve' }).click()
+    await expect(inbox.getByRole('status')).toContainText('Approved')
+    await expect(inbox.locator('.row').filter({ hasText: name })).toHaveCount(0)
+
+    const edited = await page.request.put(`${V1}/document/${id}`, { data: body('Second words') })
+    expect(edited.status(), await edited.text()).toBe(200)
+    await send()
+    await page.goto('/crombolo/section/inbox/view/items?kind=approval')
+    await inbox.locator('.row').filter({ hasText: name }).click({ timeout: 30_000 })
+    const row = open.locator('tbody tr')
+    await expect(row).toHaveCount(1)
+    await expect(row).toContainText('First words')
+    await expect(row).toContainText('Second words')
+    await open.getByRole('textbox', { name: 'Note' }).fill('Not yet')
+    await open.getByRole('button', { name: 'Send back' }).click()
+    await expect(inbox.getByRole('status')).toContainText('Sent back')
+    await inbox.getByRole('button', { name: 'Done' }).click()
+    await expect(inbox.locator('.row').filter({ hasText: name })).toHaveCount(2)
+  } finally {
+    await page.request.delete(`${API}/workflows/inboxCheck`)
+    await page.request.delete(`${V1}/document/${id}`)
+  }
 })

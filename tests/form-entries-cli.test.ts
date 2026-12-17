@@ -5,10 +5,12 @@
  * (story 542).
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { readFileSync, rmSync } from 'node:fs'
+import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { AuditLog, FormEntryRepository } from '@crombolo/data'
+import { REMOTE_API_PATH } from '@crombolo/server'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
+import { ROOT } from '../scripts/packages.ts'
 import { ADMIN } from './support/harness.ts'
 import {
   cli,
@@ -20,6 +22,7 @@ import {
 } from './support/local-site.ts'
 import { writeFiles } from './support/schema-files.ts'
 
+const BIN = join(ROOT, 'packages/cli/bin/crombolo.ts')
 const KEY = '9c4a7d1e-2243-4b2a-9f31-6d8e2c5a7b40'
 const CONTACT = `import { form } from '@crombolo/crombolo/schema'
 
@@ -171,4 +174,69 @@ describe('form entries in a site folder (story 243)', () => {
       expect(await actions(second)).toEqual(['Rejected form entry'])
     })
   }, 120_000)
+
+  test('the inbox narrowed to a form’s entries, and what is done (story 632)', async () => {
+    type Listed = { total: number; items: Array<{ kind: string; key: string; state: string }> }
+    await keepSignIn(here, await sessionFor(here, ADMIN.username))
+    const inbox = (...args: string[]) => json<Listed>(run('inbox', ...args, '-o', 'json'))
+
+    const all = inbox('--form', 'contactUs', '--show', 'everything')
+    expect(all.total).toBeGreaterThan(0)
+    expect(all.items.every((item) => item.kind === 'entry')).toBe(true)
+    expect(inbox('--kind', 'entry', '--show', 'everything').total).toBe(all.total)
+    expect(inbox('--kind', 'comment', '--show', 'everything').total).toBe(0)
+    const done = inbox('--show', 'done')
+    expect(done.items.map((item) => item.state).sort()).toEqual(['approved', 'rejected'])
+    const text = run('inbox', '--show', 'done').out
+    expect(text).toContain('Contact us  a form entry')
+    expect(text).toContain('ana@example.com')
+    expect(text).toContain('(approved)')
+    expect(run('inbox', '--show', 'done', '--kind', 'comment').out).toContain('Nothing to show.')
+
+    for (const [args, kind] of [
+      [['--form', 'nothing'], 'not_found'],
+      [['--form', 'contactUs', '--kind', 'comment'], 'usage'],
+      [['--show', 'mine'], 'usage'],
+      [['--kind', 'page'], 'usage'],
+    ] as const)
+      expect(run('inbox', ...args).code, args.join(' ')).toBe(ERROR_KINDS[kind].exitCode)
+  }, 120_000)
+
+  test('a site from before the filters says it needs upgrading (story 632)', async () => {
+    const old: ReturnType<typeof Bun.serve> = Bun.serve({
+      port: 0,
+      fetch: (request): Response =>
+        new URL(request.url).pathname === '/.well-known/crombolo-remote'
+          ? Response.json({
+              protocol: 'crombolo-remote',
+              versions: ['1'],
+              name: 'Old site',
+              api: `http://localhost:${old.port}${REMOTE_API_PATH}`,
+              auth: {},
+              capabilities: ['inbox', 'form-entries'],
+              environments: [{ id: 'production', name: 'production', protected: false }],
+            })
+          : new Response('Not Found', { status: 404 }),
+    })
+    try {
+      const profiles = join(here.dir, 'old-profiles')
+      writeFileSync(profiles, `[old]\nurl = "http://localhost:${old.port}"\n`)
+      const proc = Bun.spawn(['bun', BIN, 'inbox', '--show', 'done', '--profile', 'old'], {
+        cwd: here.dir,
+        stdin: 'ignore',
+        stdout: 'ignore',
+        stderr: 'pipe',
+        env: {
+          ...(process.env as Record<string, string>),
+          CROMBOLO_PROFILES_FILE: profiles,
+          CROMBOLO_TOKEN: 'crombolo_pat_unused',
+        },
+      })
+      const [err, code] = await Promise.all([new Response(proc.stderr).text(), proc.exited])
+      expect(code).toBe(ERROR_KINDS.refused.exitCode)
+      expect(err).toContain('This site needs a newer crombolo to narrow its inbox')
+    } finally {
+      old.stop(true)
+    }
+  }, 60_000)
 })

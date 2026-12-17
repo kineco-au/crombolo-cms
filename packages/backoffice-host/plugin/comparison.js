@@ -65,6 +65,9 @@ export const comparisonStyles = css`
     overflow-wrap: anywhere;
     white-space: pre-wrap;
   }
+  th {
+    white-space: normal;
+  }
   .block th {
     padding-left: var(--uui-size-space-6);
     font-weight: normal;

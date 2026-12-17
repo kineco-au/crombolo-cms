@@ -69,8 +69,13 @@ through Typesense, with synonyms. Pages can be changed in a workspace from the c
   table.
 - **A block editor's minimum counts once a block is added (story 630),** as in Umbraco 19. A property
   with a minimum can be published empty unless it is required.
+- **The Inbox is one list (story 632).** Pills choose approvals, form entries or comments, and *For you*,
+  *Everything* or *Done* which of them. The chosen item opens beside the list, and deciding it opens the
+  next. An approver sees what a page changes, before and after, and approves or sends it back
+  there. The tree is gone; addresses from before open the same things. `crombolo inbox` takes `--show`,
+  `--kind` and `--form`.
 - **The code editors fill the screen:** a form's Template and Source, shared components, stylesheets, scripts
-  and a data type's Source, as a content type's do.
+  and a data type's Source, as a content type's do. Insert and Query builder sit below the file's name.
 - **SEO & sharing is an item of its own in Settings (story 629),** beside Search. Its values are as they
   were. The page for addresses that do not exist is in Settings → Content settings → URLs.
 - **`crombolo index list -o json` has `siteSearch` beside `items` (story 629).**

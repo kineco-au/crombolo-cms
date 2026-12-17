@@ -385,16 +385,12 @@ line or a hosted site, is one audit entry (`content`, `Deleted form entries`, en
 
 ### Entries in the Inbox (story 542)
 
-Entries are reviewed in the Inbox (Approvals until story 595), beside the pages waiting for approval, not in
-Components with the forms. Its tree:
-
-- **For you**, the section's first view: the pages waiting on you and the entries waiting for
-  review, in one list;
-- **Entries to review**: every `submitted` entry of a form with `requiresApproval`, newest
-  first, from every form at once;
-- **Changes to approve**: the page requests, as before (story 028);
-- **Form entries**: each form with its number of entries, opening that form's entries with
-  their filters and CSV export.
+Entries are reviewed in the Inbox (docs/workflows.md, "In the backoffice"), beside the pages waiting
+for approval, not in Components with the forms. Its *Form entries* pill lists them from every form:
+those waiting for review under *For you*, all of them under *Everything*, and those decided under
+*Done*. Filters narrow them by form, state, language, Library form and what the answers say; with a
+form chosen, *Export CSV* exports it. Each row has the start of what was sent, never a sensitive answer
+(story 632).
 
 These are this site's own entries. Where a live site is named, its entries are on the live
 side's Inbox (story 547, below).
@@ -419,8 +415,7 @@ A working copy's visitors don't send forms, the live site's do. `liveSite` names
 (story 545, [configuration](configuration.md#form-entries-on-the-live-site)), and the Inbox is
 then on both sides of the back office, each holding what that side received:
 
-- **This side** (`section/approvals`): For you to review, Entries to review, Changes to
-  approve and each form's entries, all this site's own: the requests made here and the
+- **This side** (`section/inbox`): approvals, form entries and comments, all this site's own: the requests made here and the
   entries sent to this site's forms, for testing a form and its handlers. Its counts are its
   own, and nothing here calls the live site.
 - **The live side** (`live/section/approvals`): the live site's Entries to review and each
@@ -1022,8 +1017,8 @@ Here there is no contract to match, so the API is designed for this CMS.
   the file has it. What it saves goes through the form save, so the same
   validation answers, and a refusal names the handler and the field in words
   ("Tell the team: E-mail design") rather than a path.
-- An **entries view** in the Inbox (story 542) per form, with state filtering, search, a spam
-  toggle, approve/reject/delete, and CSV export
+- The **Inbox's form entries** (stories 542, 632), with state filtering, search, a spam toggle,
+  approve/reject/delete, and CSV export of a form
 
 A read-only schema directory **refuses the save** rather than appearing to take
 it — the same rule the type editors follow, since the write would not survive a

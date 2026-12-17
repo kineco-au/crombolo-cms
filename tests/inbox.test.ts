@@ -256,6 +256,12 @@ describe(`what waits on a person (${dialectUnderTest}, story 595)`, () => {
     expect(((await (await remote(s.people.legal)).json()) as Page).total).toBe(1)
     expect(((await (await remote(s.people.writer)).json()) as Page).total).toBe(0)
     expect((await remote(s.people.legal, '?take=1000')).status).toBe(400)
+    expect(discovery.capabilities).toContain('inbox-filters')
+    const narrowed = (await (
+      await remote(s.people.legal, '?show=everything&kind=approval')
+    ).json()) as Listed
+    expect([narrowed.total, narrowed.counts.approval]).toEqual([1, 1])
+    expect((await remote(s.people.legal, '?show=mine')).status).toBe(400)
   }, 30_000)
 
   test('every change is told to each node, and empties no cache', async () => {

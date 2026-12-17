@@ -224,32 +224,37 @@ A site that is edited itself still sends what a merge brings for approval.
 
 ## In the backoffice
 
-- **The Inbox** — Approvals until story 595; a section of its own at `section/inbox`, with a
-  header tab after Site (story 419): a request is made against Shared, so it is not under
-  Content. `section/approvals` and everything below it, on both sides, opens the same screen
-  there. It opens on *For you* (story 542): a row for each page waiting on a stage the reader
-  may decide, each form entry waiting for review and each comment for them
-  ([`comments.md`](comments.md)), newest first, saying what is asked, by
-  whom and when. Below it, one list of requests, the
-  pending by default, with *Pending* and *Decided* to choose what it holds, a page of 25 at
-  a time (`approvals/requests`). The tree beside it has *For you*, *Entries to
-  review*, a folder *Changes to approve*: every request still pending, those waiting on a
-  stage the reader may decide first, marked with an inbox icon; and *Form entries*, each
-  form's entries (docs/forms.md, "Entries in the Inbox"). A request, in the list or the
-  tree, opens its page's *Workflow* tab, where it is acted on. Admin, Editors and Writers
-  have Page approvals; any group can be given it. Its permission is still `workflow`, shown
-  in the group editor as *Page approvals* under *Inbox*, beside *Form entries*. The
-  section shows to whoever holds either or has Content, each part only to who may open it. Where a live
-  site is named (story 547), the Inbox is on both sides: the requests are this side's, with
-  this site's own form entries, and the live side holds only the live site's form entries
-  (docs/forms.md, "The live site's entries, on the live side"). With no workflow set up and no request open, it says so. A
-  page's *Workflow* tab shows only while there is one
-  (`Crombolo.Condition.ApprovalsActive`, which asks `approvals/active`);
-  saving the first workflow brings it in without a reload.
+- **The Inbox** (story 632) — a section of its own at `section/inbox`, with a header tab after Site:
+  a request is made against Shared, so it is not under Content. It is one list, newest first, with
+  the chosen item open beside it. Pills narrow it to *Approvals*, *Form entries* or *Comments*,
+  each with how many it lists, and beside them are *For you* (what waits on the reader),
+  *Everything* (all they may read) and *Done* (decided, or read). Comments are only the reader's
+  own ([`comments.md`](comments.md)). A list holds 25 at a time, and its address holds what is
+  chosen: `view/items?kind&show&page&item`.
+- **A request beside the list** shows who sent it, their note, and each field it changes, before
+  and after, against what is published, in the languages it is for: the comparison the page's
+  History tab draws. A page never published says it is new and lists its fields; one being taken
+  down says so. *Approve* and *Send back* are there for whoever may decide it, with a note, and
+  deciding opens the next item. What is shown is what would be published now; if the page is saved
+  between reading and approving, the approval is refused and the new changes are shown (`seen`, the
+  save the request stood on when it was read).
+- **Who sees it** — Admin, Editors and Writers have Page approvals; any group can be given it. Its
+  permission is `workflow`, shown in the group editor as *Page approvals* under *Inbox*, beside
+  *Form entries*. The section shows to whoever holds either or has Content, and a pill only to who
+  may open what it lists. Where a live site is named (story 547), the Inbox is on both sides: this
+  side has its own requests, entries and comments, the live side that site's form entries and
+  received files (docs/forms.md, "The live site's entries, on the live side"). With no workflow set
+  up and nothing listed, it says so.
+- **Addresses from before** — `view/approvals`, `view/entries`, `view/entries?review=1`,
+  `view/entries?form=<key>` and everything under `section/approvals` open the same things.
+- **A page's *Workflow* tab** shows only while there is a workflow
+  (`Crombolo.Condition.ApprovalsActive`, which asks `approvals/active`); saving the first one
+  brings it in without a reload.
 - **The count on the Inbox's tab** (story 595) — how many approvals, form entries and
   unread comments wait on the reader, from any screen; on the live side, how many entries its site last said wait.
   `packages/server/src/inbox.ts` answers it, the list and `crombolo inbox`, at
-  `<backoffice>/crombolo/api/inbox[?skip&take]` (`take=0` only counts). Each step of a request
+  `<backoffice>/crombolo/api/inbox[?skip&take]` (`take=0` only counts; `show`, `kind` and
+  `form` narrow the list, with a count for each kind). Each step of a request
   and each entry sent, decided or deleted appends an `inbox` cache instruction, so every node
   tells its open back offices (`Crombolo:Inbox`), which read again at most once a second.
 - **Components → Workflows** — below Forms, for whoever has Workflow setup: the
@@ -273,7 +278,7 @@ A site that is edited itself still sends what a merge brings for approval.
 - **A page's Workflow tab** — which workflow covers it, the graph coloured by
   where a request stands, *Approve* and *Send back* for the approvers of a
   waiting stage, *Withdraw* for the sender, and the history of each request. A
-  request shows the time it asked for. The list in the Inbox has a *When* column.
+  request shows the time it asked for.
 
 Approvers are e-mailed when a stage starts waiting on them, and the sender when
 the request is decided, through the e-mail port when one is configured. Every
@@ -282,7 +287,8 @@ step is in the audit log.
 ## From the command line (story 240)
 
 `crombolo inbox` lists what waits on the person signed in, approvals, form entries and
-unread comments, as *For you* does (story 595).
+unread comments, as *For you* does (story 595). `--show everything` or `--show done`, `--kind
+approval|entry|comment` and `--form <form>` narrow it as the Inbox's pills do (story 632).
 
 The command line does what the Inbox does, with the same rules, as the person
 signed in (`crombolo login`):

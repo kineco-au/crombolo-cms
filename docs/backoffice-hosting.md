@@ -640,8 +640,10 @@ change it, offers "Edit template", which opens the type's Template tab: the fork
 `umbCromboloHooks.typeTemplateHref`, which `type-tabs.js` answers from the type's files.
 
 The Inbox is the `workflow` section, its tab after Site. It is always there for whoever holds
-it, and its lists say when no workflow is set up. Its first view is `crombolo-approvals-list`; `approvals-tree.js`
-is its sidebar: one Pending folder, the requests waiting on the reader first.
+it, and has no sidebar (story `632`): `inbox-view.js` is the list with its pills and filters,
+`inbox-item.js` the chosen item beside it, and `inbox-model.js` the address, the pills and the rows.
+The views `approvals`, `entries` and `received` in the manifest are addresses from before, which open the
+same element.
 
 Insights is the `insights` section, after the Inbox (story `603`): `insights-tree.js` is its sidebar
 and `site-searches-view.js` its list ([`search.md`](search.md#what-visitors-search-for)). The current
@@ -884,18 +886,18 @@ nothing below shows.
   is `both` (`LIVE_SITE_SECTIONS`), one grant, at `section/inbox` and
   `live/section/inbox`. `live-site.js` registers its layout then (`approvals-section.js`):
   Umbraco's own section on this side, and the same in the live frame (`bare`) on the live
-  side. The tree (`approvals-tree.js`, its model `approvalsTree`) and the entries view read
+  side. The list and the chosen item read
   the side from the address: this side's requests and own entries
   (`<backoffice>/crombolo/api/form-entries`), the live site's entries on the live side
-  (`…/api/live/form-entries`), whose failed reads go up to the frame. The requests view is
-  this side's alone (`Crombolo.Condition.Side`). Only someone holding Form entries is offered
+  (`…/api/live/form-entries`), whose failed reads go up to the frame. Approvals and comments
+  are this side's alone. A live site from before story 632 is read through `review` and one
+  form's entries, as it was (`inbox-client.js`). Only someone holding Form entries is offered
   it on the live side (`meta.cromboloLiveNeeds`, and `mayOpenLiveSide` on the server).
 - **The switcher's mark** (story 547): the live entry shows how many entries wait on the live
   site for this site's account (`toReview` in `GET/POST …/live-site`), from the last status
   check or live inbox read, while it answers and only above 0.
 - **Received files** (story 548): the live side's Inbox lists the files the live site
-  received under Received, Files (`received-files-view.js` at
-  `live/section/inbox/view/received`, `Crombolo.Condition.Side` `live`): files sent with
+  received under its *Received files* pill (`received-files-view.js`): files sent with
   its form entries and media made there, newest first, filtered by where they came from
   (everything, sent with forms, a form, made on the live site). Each row gives the name, where
   it came from, when, its size and type, a picture's preview, and each earlier copy here

@@ -654,12 +654,21 @@ Story 595. What waits on the signed-in person, newest first.
 An item is one of:
 - `kind: "approval"`: `key`, `page { key, name, variant }`, `action`, `schedule`,
   `workflow { alias, name }`, `stages` (the names it waits at), `sentBy { key, name }` and `at`;
-- `kind: "entry"`: `key`, `form { key, name }` and `at`, never what the entry holds;
+- `kind: "entry"`: `key`, `form { key, name }` and `at`;
 - `kind: "comment"` (story 583): `key`, `thread`, `reason` (`mention` or `reply`),
   `page { key, name }`, `workspace { key, name }` or null, `property`, `culture`,
   `by { key, name }`, `text` (its start) and `at`.
 
-400 `bad-query` for a `skip` or `take` out of range.
+A site offering `inbox-filters` (story 632) also takes these, and then answers `counts`, how many of
+each kind the reader may open, beside `total` and `items`:
+- `show`: `you` (the default), `everything` or `done`;
+- `kind`: `approval`, `entry` or `comment`;
+- for entries alone, `form` (its key), `state`, `language`, `library`, `search` and `includeSpam=true`.
+
+Each item then has its `state`, and an entry `reviewed` (its form is reviewed), `spam`, `culture` and
+`says`, the start of its answers without the sensitive ones.
+
+400 `bad-query` for a `skip` or `take` out of range, or a choice there is not.
 
 ## Comments (`comments`, optional)
 
