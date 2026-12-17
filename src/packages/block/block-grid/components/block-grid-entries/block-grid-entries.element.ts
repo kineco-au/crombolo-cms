@@ -332,7 +332,11 @@ export class UmbBlockGridEntriesElement extends UmbFormControlMixin(UmbLitElemen
 						(rangeLimit!.min ?? 0) - this._layoutEntries.length,
 					);
 				},
-				() => isAboveZeroAndBelowMinimum(this._layoutEntries.length, rangeLimit?.min),
+				// Crombolo: an area's minimum counts while it is empty too, as on the server (story 630).
+				() =>
+					this.areaKey
+						? this._layoutEntries.length < (rangeLimit?.min ?? 0)
+						: isAboveZeroAndBelowMinimum(this._layoutEntries.length, rangeLimit?.min),
 			);
 		}
 
