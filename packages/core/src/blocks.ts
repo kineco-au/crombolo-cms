@@ -42,6 +42,8 @@ export interface BlockData {
 }
 
 export interface BlockLayoutEntry {
+  /** The entry's own, from Umbraco 19 on; the content's where it has none. */
+  key?: string
   contentKey?: string
   settingsKey?: string | null
   /** The name it was given on its page (story 253). */

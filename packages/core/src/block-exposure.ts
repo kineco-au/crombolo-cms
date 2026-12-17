@@ -3,7 +3,13 @@
  * languages it is in, as Umbraco 13+ stores it. docs/api-contract.md, "Where a block
  * shows".
  */
-import { type BlockData, type BlockExpose, type BlockValue, isBlockValue } from './blocks.ts'
+import {
+  type BlockData,
+  type BlockExpose,
+  type BlockLayoutEntry,
+  type BlockValue,
+  isBlockValue,
+} from './blocks.ts'
 import { sameValue } from './three-way.ts'
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -87,10 +93,49 @@ const parsed = (text: string): unknown => {
   }
 }
 
+/** Layout entries with a key each, as Umbraco 19 stores them: the content's, where one has none. */
+function keyedLayout(layout: BlockValue['layout']): BlockValue['layout'] {
+  const keyed = (entries: BlockLayoutEntry[]): BlockLayoutEntry[] =>
+    entries.map((entry) => {
+      if (typeof entry !== 'object' || entry === null) return entry
+      const { key, ...rest } = entry
+      const own = key ?? entry.contentKey
+      return {
+        ...rest,
+        ...(Array.isArray(entry.areas)
+          ? {
+              areas: entry.areas.map((area) =>
+                Array.isArray(area?.items) ? { ...area, items: keyed(area.items) } : area,
+              ),
+            }
+          : {}),
+        ...(own === undefined ? {} : { key: own }),
+      }
+    })
+  return Object.fromEntries(
+    Object.entries(layout ?? {}).map(([alias, entries]) => [
+      alias,
+      Array.isArray(entries) ? keyed(entries) : entries,
+    ]),
+  )
+}
+
+const compared = (a: string | null | undefined, b: string | null | undefined): number => {
+  const [one, other] = [a ?? '', b ?? '']
+  return one === other ? 0 : one < other ? -1 : 1
+}
+
+/** The order Umbraco's editor keeps `expose` in: by culture, segment, then block. */
+const exposeOrder = (a: BlockExpose, b: BlockExpose): number =>
+  compared(a.culture, b.culture) ||
+  compared(a.segment, b.segment) ||
+  compared(a.contentKey, b.contentKey)
+
 /**
  * A value as the block editor needs it: each block that shows everywhere named in every
  * language, or in none for an element type that does not vary. The editor takes a block
- * nothing names to be hidden, and saves it so.
+ * nothing names to be hidden, and saves it so. Its layout has keys and its `expose` the
+ * editor's order: the editor writes both as it opens, and would take them for a change.
  */
 export function withBlocksExposed(
   value: unknown,
@@ -113,9 +158,10 @@ export function withBlocksExposed(
         })),
       )
     }
-    if (filled.size === 0) return blocks
+    const layout = keyedLayout(blocks.layout)
     const kept = (blocks.expose ?? []).filter((e) => !filled.has(lower(e.contentKey)))
-    return { ...blocks, expose: [...kept, ...[...filled.values()].flat()] }
+    const expose = [...kept, ...[...filled.values()].flat()].sort(exposeOrder)
+    return { ...blocks, layout, expose }
   })
 }
 
@@ -131,7 +177,7 @@ export function sameBlocks(a: unknown, b: unknown, cultures: Cultures): boolean 
           .filter((culture) => !blockShownIn(blocks, block, culture))
           .map((culture) => ({ contentKey: lower(block.key), culture }))
       })
-      return { ...rest, expose: hidden }
+      return { ...rest, layout: keyedLayout(blocks.layout), expose: hidden }
     })
   const [one, other] = [said(a), said(b)]
   return one !== a && other !== b && sameValue(one, other)

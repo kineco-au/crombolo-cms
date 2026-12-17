@@ -64,7 +64,52 @@ describe('a value for the editor', () => {
 
   test('keeps what it says already', () => {
     const value = list([own('b', 'en-US')], [['b', 'en-US']])
-    expect(withBlocksExposed(value, BOTH, varies)).toEqual(value)
+    const given = withBlocksExposed(value, BOTH, varies) as typeof value
+    expect(given.expose).toEqual(value.expose)
+    expect(given.contentData).toEqual(value.contentData)
+    expect(withBlocksExposed(given, BOTH, varies)).toEqual(given)
+  })
+
+  test('has a key for each layout entry, a grid’s areas included, and keeps one it has', () => {
+    const value = {
+      ...list([shared('a'), shared('b'), shared('c')]),
+      layout: {
+        'Umbraco.BlockGrid': [
+          { contentKey: 'a', areas: [{ key: 'left', items: [{ contentKey: 'b' }] }] },
+          { key: 'mine', contentKey: 'c' },
+        ],
+      },
+    }
+    expect((withBlocksExposed(value, BOTH, varies) as typeof value).layout).toEqual({
+      'Umbraco.BlockGrid': [
+        {
+          key: 'a',
+          contentKey: 'a',
+          areas: [{ key: 'left', items: [{ key: 'b', contentKey: 'b' }] }],
+        },
+        { key: 'mine', contentKey: 'c' },
+      ],
+    } as unknown as typeof value.layout)
+  })
+
+  test('names its blocks in the editor’s order: no language first, then by language and block', () => {
+    const value = list(
+      [own('b', ...BOTH), own('a', ...BOTH), shared('c')],
+      [
+        ['b', 'es-ES'],
+        ['b', 'en-US'],
+        ['c', null],
+        ['a', 'es-ES'],
+        ['a', 'en-US'],
+      ],
+    )
+    expect(shown(withBlocksExposed(value, BOTH, varies))).toEqual([
+      ['c', null],
+      ['a', 'en-US'],
+      ['b', 'en-US'],
+      ['a', 'es-ES'],
+      ['b', 'es-ES'],
+    ])
   })
 
   test('reaches rich text’s blocks, and blocks within blocks', () => {

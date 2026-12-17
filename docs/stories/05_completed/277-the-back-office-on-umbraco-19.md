@@ -142,6 +142,9 @@ indexes screen") and `docs/data-model.md`.
 - **Found on the way.** A person signing back in after a session ran out waited for ever: the plugin held
   the client's own question of who had signed in until it was answered. Two pickers of one kind on a
   group's screen opened each other's dialog. An editor left while it loaded threw.
+- **Found on the demo, after it was closed.** Every page with blocks stored before Umbraco 19 asked to
+  discard changes when it was left untouched, since the editor gives a layout its keys as it opens. The
+  server now answers with them (`untouched.browser.ts`).
 - **Not enforced, as before:** a group's start folder in the Library is not checked by the operations on
   Library items.
 - **Tested** on SQLite, Postgres and Typesense, with the integration suites on both databases and the whole

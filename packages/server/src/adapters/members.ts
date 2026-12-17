@@ -109,8 +109,9 @@ export function createMemberPort(db: Db, options: MemberPortOptions = {}): Membe
     member: MemberCredentials,
     viewer: Principal,
   ): Promise<MemberResponse | undefined> => {
-    const content = await members.content.byKey(member.key)
-    if (!content) return undefined
+    const stored = await members.content.byKey(member.key)
+    if (!stored) return undefined
+    const content = await members.content.forEditor(stored)
     const withheld = hasAccessToSensitiveData(viewer.groups ?? [])
       ? new Set<string>()
       : await sensitiveAliases(member.contentTypeKey)

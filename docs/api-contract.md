@@ -126,6 +126,11 @@ The Management API answers a page, media item, Library item or blueprint with `e
 filled in by that rule, so the editor saves it whole. A save that only fills it in is no
 change: no version is written, and no other language is marked as changed.
 
+It also gives each layout entry the `key` Umbraco 19 stores (its content's, where it has none) and
+orders `expose` by culture, segment and block. The editor does both as it opens a page, so a value
+answered without them counts as changed, and leaving the page untouched asks whether to discard it.
+Members' values are answered the same way.
+
 **Where it applies.** Validate (both endpoints), and every save and publish. A save of
 a draft may still leave a top-level field empty, as before — that stays a publish
 rule — but it is refused for any block problem, so a draft never holds blocks Umbraco
