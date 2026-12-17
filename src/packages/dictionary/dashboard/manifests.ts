@@ -7,8 +7,10 @@ export const manifests: Array<UmbExtensionManifest> = [
 		alias: 'Umb.Dashboard.Dictionary.Overview',
 		name: 'Dictionary Overview Dashboard',
 		element: () => import('./dictionary-overview-dashboard.element.js'),
+		weight: 1000,
 		meta: {
-			label: '#dictionaryItem_overviewTitle',
+			// Crombolo: the first tab of Translation, called Content.
+			label: '#sections_content',
 			pathname: 'dictionary-overview',
 		},
 		conditions: [
