@@ -3,7 +3,7 @@
  * a property of the type or its compositions, and `image` is a media picker's,
  * or a media item's key.
  */
-import { seoTokens } from '@crombolo/core'
+import { MEDIA_PICKER_EDITORS, seoTokens } from '@crombolo/core'
 import { effectiveProperties } from './compositions.ts'
 import { dataTypeOf } from './generate.ts'
 import type { SchemaContentType, SchemaSet } from './model.ts'
@@ -18,7 +18,7 @@ export function seoMappingProperties(
   return effectiveProperties(set, type).map((p) => ({
     alias: p.alias,
     name: p.name,
-    mediaPicker: dataTypeOf(set, p.type).editor === 'Umbraco.MediaPicker3',
+    mediaPicker: MEDIA_PICKER_EDITORS.has(dataTypeOf(set, p.type).editor ?? ''),
   }))
 }
 
@@ -48,7 +48,7 @@ export function seoMappingProblems(
         path: 'seo.image',
         message: `"${type.alias}" has no property "${seo.image}"`,
       })
-    else if (dataTypeOf(set, property.type).editor !== 'Umbraco.MediaPicker3')
+    else if (!MEDIA_PICKER_EDITORS.has(dataTypeOf(set, property.type).editor ?? ''))
       problems.push({
         path: 'seo.image',
         message: `"${seo.image}" is not a media picker, so it cannot be the sharing image`,

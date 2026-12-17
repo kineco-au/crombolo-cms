@@ -91,6 +91,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `599` | A version restored after its type changed | should | L | done | 592 |
 | `628` | A page stays live when its type starts varying by language | must | M | done | 599 |
 | `629` | Site search has its own settings, and shows how a reload is going | should | M | done | 588, 603 |
+| `630` | Data type settings as Umbraco 19 has them | should | L | done | 235 |
 
 ### Epic D — Members and identity
 

@@ -6,6 +6,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { join } from 'node:path'
+import { currentDataType, dataTypeFor18 } from '@crombolo/core'
 import {
   DATA_TYPE_PRESETS,
   EDITOR_SCHEMAS,
@@ -41,15 +42,17 @@ describe('the editor table', () => {
         expect(EDITOR_SCHEMAS[preset.editor], name).toBeDefined()
       const built = presetDataType('x', name)
       if (!built.ok) throw new Error(`${name}: ${built.reason}`)
+      const defaults = currentDataType({
+        editor: preset.editor,
+        config: editorDefaults(preset.editor, preset.editorUi),
+      })
       const shown = editorSettings(preset.editor, preset.editorUi)
       expect(
-        Object.keys(built.dataType.config).filter((setting) => !shown.has(setting)),
+        Object.keys(dataTypeFor18(built.dataType).config).filter((setting) => !shown.has(setting)),
         name,
       ).toEqual([])
       expect(
-        Object.keys(editorDefaults(preset.editor, preset.editorUi)).filter(
-          (setting) => !(setting in built.dataType.config),
-        ),
+        Object.keys(defaults.config).filter((setting) => !(setting in built.dataType.config)),
         name,
       ).toEqual([])
     }

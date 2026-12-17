@@ -9,6 +9,7 @@ import {
   type ConversionReport,
   pagesOnTemplates,
   planConversion,
+  planSettings,
 } from '../../support/upgrade-definitions.ts'
 import {
   applyLayout,
@@ -47,6 +48,7 @@ export default class UpgradeDefinitions extends BaseCommand {
     'Run it before starting 0.94 on a site from before it: it moves every definition into components/, and the imports that name them, in the site and in its open workspaces.',
     'Each open workspace is converted with the site, so it merges afterwards with only its own changes. One that cannot be converted stops the command before anything is written; --discard-workspace discards it instead. Run again on a site whose workspaces were left behind, it converts them.',
     'It names the database whose workspaces it reads and writes. On a copy of a site, pass --no-workspaces: the files are converted and the database is never opened for writing; run the command on the site itself once the files are back.',
+    'A data type in the format before 0.103 is written with the editors and settings Umbraco 19 has. Files not converted are still read.',
     'It reports before it writes, and writes nothing when the converted site would not load as the same schema.',
   ].join('\n\n')
   static override examples = [
@@ -108,8 +110,10 @@ export default class UpgradeDefinitions extends BaseCommand {
       if (error instanceof ConversionError) throw new CliError('refused', error.message)
       throw error
     }
-    if (plan.writes.size === 0 && plan.removes.length === 0)
-      return this.moveLayout(config, { dryRun, discarding, leave, pages }, plan.report)
+    if (plan.writes.size === 0 && plan.removes.length === 0) {
+      const moved = await this.moveLayout(config, { dryRun, discarding, leave, pages }, plan.report)
+      return moved.written ? this.settingsAfter(config, moved, { leave, pages }) : moved
+    }
     this.tell(plan.report)
     // Story 529: every open workspace planned before anything is written, then all at once.
     const done = await this.withWorkspaces(config, {
@@ -129,6 +133,29 @@ export default class UpgradeDefinitions extends BaseCommand {
     const typed = await this.typed(config)
     if (typed.length > 0) this.say('These templates are written as converted; fix them by hand.')
     return { written: true, report: plan.report, types: typed, ...this.named(done) }
+  }
+
+  /** The data types' settings once the files are where this release keeps them (story 630). */
+  private async settingsAfter<T extends { report: ConversionReport; workspaces: string[] }>(
+    config: CromboloConfig,
+    moved: T,
+    options: { leave: boolean; pages: Pages },
+  ): Promise<T> {
+    const plan = planSettings(config)
+    if (plan.writes.size === 0) return moved
+    this.tell(plan.report)
+    const done = await this.withWorkspaces(config, {
+      ...options,
+      dryRun: false,
+      discarding: [],
+      which: 'left behind',
+      apply: () => applyConversion(plan),
+    })
+    return {
+      ...moved,
+      report: plan.report,
+      workspaces: [...new Set([...moved.workspaces, ...done.converted])],
+    }
   }
 
   private named(done: WorkspacesDone) {
@@ -393,6 +420,8 @@ export default class UpgradeDefinitions extends BaseCommand {
       this.say(
         '  schema/schema.ts: upgradedFrom says these are the definitions the database holds, so a production upgrade takes them without a new version',
       )
+    if (report.settings > 0)
+      this.say(`  ${report.settings} data type(s) written with the settings Umbraco 19 has`)
     for (const file of report.writes) this.say(`  write    ${file}`)
     for (const file of report.removes) this.say(`  remove   ${file}`)
   }

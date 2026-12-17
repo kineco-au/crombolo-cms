@@ -9,6 +9,7 @@
 import {
   BLOCK_EDITORS,
   dateFromText,
+  MEDIA_PICKER_EDITORS,
   ObjectTypes,
   STORAGE_COLUMN,
   type StartNodes,
@@ -256,8 +257,9 @@ export class ContentQueryRefused extends Error {}
 /** Editors whose value is JSON or markup: only `exists` and `empty` apply; `text` searches them. */
 const STRUCTURED_EDITORS = new Set([
   ...BLOCK_EDITORS,
-  'Umbraco.MediaPicker3',
+  ...MEDIA_PICKER_EDITORS,
   'Umbraco.MultiUrlPicker',
+  'Umbraco.UrlPicker.Single',
   'Umbraco.MultiNodeTreePicker',
   'Umbraco.ElementPicker',
   'Umbraco.ImageCropper',

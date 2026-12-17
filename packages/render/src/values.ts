@@ -13,10 +13,12 @@ import {
   COMMERCE_PRODUCTS_EDITOR,
   type CollectionReference,
   type CollectionWithProducts,
+  editorAlias18,
   everyBlock,
   isBlockValue,
   keyFromReference,
   MARKDOWN_EDITOR_ALIAS,
+  MEDIA_PICKER_EDITORS,
   markdownToHtml,
   type Product,
   type ProductReference,
@@ -27,6 +29,7 @@ import {
   resolveDictionaryWordsInMarkup,
   type SchemaForm,
   SINGLE_BLOCK_EDITOR_ALIAS,
+  SINGLE_MEDIA_PICKER_EDITOR_ALIAS,
 } from '@crombolo/core'
 import type { PropertiesFor } from './definitions.ts'
 import { RawHtml } from './html.ts'
@@ -313,7 +316,8 @@ function elementFrom(data: BlockData | undefined, context?: ValueContext): Publi
       contentTypeAlias: context?.contentTypeAlias?.(data.contentTypeKey) ?? null,
       properties: valuesIn(data.values ?? [], context?.culture).map((v) => ({
         alias: v.alias,
-        editorAlias: v.editorAlias ?? '',
+        // Stored under 18.2's names, with no settings beside them (story 630).
+        editorAlias: editorAlias18(v.editorAlias ?? ''),
         culture: v.culture ?? null,
         segment: v.segment ?? null,
         // A page's own values arrive published (`toPublishedValue`); a block's as stored.
@@ -486,9 +490,10 @@ const wordsInMarkup = (markup: string, context: ValueContext | undefined): strin
 
 /** The editors whose values are read asynchronously, because they can name media (story 197). */
 export const ASYNC_EDITORS: ReadonlySet<string> = new Set([
-  'Umbraco.MediaPicker3',
+  ...MEDIA_PICKER_EDITORS,
   'Umbraco.MultiNodeTreePicker',
   'Umbraco.MultiUrlPicker',
+  'Umbraco.UrlPicker.Single',
   COMMERCE_PRODUCTS_EDITOR,
   COMMERCE_COLLECTION_EDITOR,
 ])
@@ -525,6 +530,7 @@ export function convertValue(
   if (value === null || value === undefined) return value
   switch (editorAlias) {
     case 'Umbraco.MediaPicker3':
+    case SINGLE_MEDIA_PICKER_EDITOR_ALIAS:
       return Promise.all(
         (Array.isArray(value) ? value : []).map(async (raw) => {
           const pick = raw as Record<string, unknown>
@@ -534,7 +540,7 @@ export function convertValue(
         }),
       ).then((found) => {
         const picks = found.filter((pick): pick is MediaWithCrops => pick !== undefined)
-        return config.multiple === false ? (picks[0] ?? null) : picks
+        return editorAlias === SINGLE_MEDIA_PICKER_EDITOR_ALIAS ? (picks[0] ?? null) : picks
       })
     case 'Umbraco.TextBox':
     case 'Umbraco.TextArea':
@@ -608,6 +614,7 @@ export function convertValue(
         }),
       ).then((found) => found.filter((item) => item !== undefined && item !== null))
     case 'Umbraco.MultiUrlPicker':
+    case 'Umbraco.UrlPicker.Single':
       return Promise.all(
         (Array.isArray(value) ? value : []).map(async (raw): Promise<Link | undefined> => {
           const link = raw as Record<string, unknown>

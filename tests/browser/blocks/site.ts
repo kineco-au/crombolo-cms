@@ -118,7 +118,7 @@ export function writeBlockSite(root: string): void {
                 alias: 'left',
                 columnSpan: 6,
                 rowSpan: 1,
-                maxAllowed: 1,
+                validationLimit: { max: 1 },
                 specifiedAllowance: [{ elementTypeKey: k.quote }],
               },
               { key: k.right, alias: 'right', columnSpan: 6, rowSpan: 1 },

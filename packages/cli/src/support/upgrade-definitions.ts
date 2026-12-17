@@ -15,7 +15,7 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
-import { libraryFormTypeAlias } from '@crombolo/core'
+import { libraryFormTypeAlias, MEMBER_TYPES_MESSAGE, OLD_LAYOUT_MESSAGE } from '@crombolo/core'
 import { type CoreTables, connect, queryFor } from '@crombolo/data'
 import {
   builtInDefinitions,
@@ -23,6 +23,7 @@ import {
   type ContentFileKind,
   type ContentPlaces,
   type DefinedKind,
+  definitionEdits,
   hashSchemaSet,
   hashSchemaSet092,
   loadSchemaDirectory,
@@ -31,6 +32,7 @@ import {
   type SchemaUpgradedFrom,
   type SetupWebhook,
   SiteFilesError,
+  setupText,
   siteFiles,
 } from '@crombolo/schema'
 import { type CromboloConfig, setupWebhookOf } from '@crombolo/server'
@@ -77,9 +79,24 @@ export interface ConversionReport {
   kept: string[]
   /** The hash 0.92 stored for the definitions and theirs now, when the two differ (story 539). */
   upgradedFrom?: SchemaUpgradedFrom
+  /** How many data types were written with Umbraco 19's settings (story 630). */
+  settings: number
   writes: string[]
   removes: string[]
 }
+
+const emptyReport = (pagesRead: boolean): ConversionReport => ({
+  severalTemplates: [],
+  sharedTemplates: [],
+  pages: [],
+  pagesRead,
+  untyped: [],
+  commentsLeft: [],
+  kept: [],
+  settings: 0,
+  writes: [],
+  removes: [],
+})
 
 export interface ConversionPlan {
   writes: Map<string, string>
@@ -373,6 +390,57 @@ function loadWritten(dirs: ConversionDirs, writes: ReadonlyMap<string, string>, 
 }
 
 /**
+ * The data types still in the format before Umbraco 19's, each file changed in place
+ * (story 630). Nothing where there are none, or where the files are yet to be moved into
+ * this release's layout. `record` as for `planConversion`.
+ */
+export function planSettings(dirs: ConversionDirs, record = true): ConversionPlan {
+  const report = emptyReport(true)
+  const loaded = loadSchemaDirectory(dirs.schemaDir, { componentsDir: dirs.componentsDir })
+  const writes = new Map<string, string>()
+  const hash = hashSchemaSet(loaded.set)
+  const plan = { writes, removes: [], report, hash: { before: hash, after: hash } }
+  const was = loaded.hashAsWritten
+  const toMove = loaded.problems.some((p) =>
+    [OLD_LAYOUT_MESSAGE, MEMBER_TYPES_MESSAGE].includes(p.message),
+  )
+  if (was === undefined || toMove) return plan
+  for (const model of loaded.set.dataTypes)
+    for (const edit of definitionEdits(loaded, loaded.dirs, { kind: 'data', model }) ?? [])
+      if (edit.next !== null) writes.set(edit.file, edit.next)
+  report.settings = writes.size
+  if (record) {
+    const { version, urls, environments } = loaded.set
+    const upgradedFrom = { hash: was, to: hash }
+    const file = join(dirs.schemaDir, 'schema.ts')
+    const text = existsSync(file) ? readFileSync(file, 'utf8') : undefined
+    const settings = {
+      version,
+      ...(urls ? { urls } : {}),
+      ...(environments ? { environments } : {}),
+      upgradedFrom,
+    }
+    writes.set(
+      file,
+      setupText(file, text, { kind: 'site', settings }, { schemaDir: dirs.schemaDir }),
+    )
+    report.upgradedFrom = upgradedFrom
+  }
+  const after = loadWritten(dirs, writes, [])
+  plan.hash.after = hashSchemaSet(after.set)
+  if (
+    after.problems.length > loaded.problems.length ||
+    after.hashAsWritten ||
+    plan.hash.after !== hash
+  )
+    throw new ConversionError(
+      "The data types' settings could not be converted to the same schema, so nothing was written.",
+    )
+  report.writes = [...writes.keys()].map((f) => relative(dirs.siteDir, f)).sort()
+  return plan
+}
+
+/**
  * What converting the site would write and remove, checked: nothing is written by
  * this. Refused when the written files would not load as the same schema.
  */
@@ -385,24 +453,14 @@ export function planConversion(
   /** Whether schema.ts records the hash 0.92 took: the site's own database holds it, a workspace's copy does not. */
   record092 = true,
 ): ConversionPlan {
-  const report: ConversionReport = {
-    severalTemplates: [],
-    sharedTemplates: [],
-    pages: [],
-    pagesRead: pages.read,
-    untyped: [],
-    commentsLeft: [],
-    kept: [],
-    writes: [],
-    removes: [],
-  }
+  const report = emptyReport(pages.read)
   const content = join(dirs.siteDir, 'content')
   if (
     tomlFilesIn(dirs.schemaDir).length === 0 &&
     tomlFilesIn(content).length === 0 &&
     !existsSync(join(dirs.siteDir, 'domains.toml'))
   )
-    return { writes: new Map(), removes: [], report, hash: { before: '', after: '' } }
+    return planSettings(dirs, record092)
   const { loaded, lines, sources } = readStripped(dirs)
   if (loaded.problems.length > 0)
     throw new ConversionError(
@@ -413,7 +471,7 @@ export function planConversion(
   const set = loaded.set
   // 0.92 hashed the template lines and a form's [[workflow]], which the database
   // keeps until its next sync: schema.ts says both, so production takes them as one.
-  const was = hashSchemaSet092(set, lines)
+  const was = hashSchemaSet092({ ...set, dataTypes: loaded.dataTypesAsWritten }, lines)
   const now = hashSchemaSet(set)
   if (record092 && was !== now) {
     set.upgradedFrom = { hash: was, to: now }

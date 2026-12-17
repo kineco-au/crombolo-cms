@@ -47,7 +47,7 @@ import { compileBlocks } from './blocks.ts'
 import { BUILTIN_DATA_TYPES, storageTypeFor } from './builtin.ts'
 import { type ReferenceKind, resolveConfig } from './config-references.ts'
 import { dataTypeKeyFor, propertyKeyFor, shippedPropertyKeys, typeKeyFor } from './keys.ts'
-import { hashSchemaSet, type LoadedSchema, storedBy092 } from './load.ts'
+import { hashSchemaSet, type LoadedSchema, storedByEarlier } from './load.ts'
 import {
   allProperties,
   type SchemaContentType,
@@ -225,12 +225,12 @@ export async function syncSchema(
             })
           if (cmp === 0 && !neverSynced && !cutOver) {
             if (hash === current.hash) return emptySyncReport('skipped-same')
-            // The hash 0.92 stored for these very definitions (story 539): the state
-            // takes this release's, as nothing in it changed.
-            if (storedBy092(current.hash, set, hash)) {
+            // The hash an earlier release stored for these very definitions (stories 539, 630):
+            // the state takes this release's, as nothing in it changed.
+            if (storedByEarlier(current.hash, loaded, hash)) {
               if (!options.dryRun) await updateSchemaStateHash(tx, current.id, hash)
               return emptySyncReport('skipped-same', {
-                reason: 'the definitions are those 0.92 stored, converted by `upgrade definitions`',
+                reason: 'the definitions are those an earlier release stored',
                 rehashed: true,
               })
             }
@@ -385,7 +385,8 @@ export async function syncSchema(
               alias: d.alias,
               name: d.name,
               editorAlias: d.editor,
-              editorUiAlias: d.editorUi ?? builtin?.editorUi ?? null,
+              editorUiAlias:
+                d.editorUi ?? (builtin?.editor === d.editor ? builtin.editorUi : undefined) ?? null,
               dbType: existing?.dbType ?? storageTypeFor(d.editor),
               values: Object.entries(config).map(([alias, value]) => ({ alias, value })),
               parentKey: existing?.parentKey ?? (await folderKey(dataTypeFolders, d.folder)),

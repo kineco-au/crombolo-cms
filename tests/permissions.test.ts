@@ -245,6 +245,7 @@ describe('the media verbs (story 088)', () => {
       'AddCommerceIdTokens',
       'AddSiteSearchPhrases',
       'AddDefaultLanguagePages',
+      'ConvertDataTypeSettings',
     ])
     const held = async (key: string) =>
       (

@@ -316,11 +316,13 @@ export interface EditorValues {
   'Umbraco.ContentPicker': PublishedContent | null
   'Umbraco.MultiNodeTreePicker': Promise<PublishedContent[]>
   'Umbraco.MultiUrlPicker': Promise<Link[]>
+  'Umbraco.UrlPicker.Single': Promise<Link[]>
   'Umbraco.RichText': string | Promise<string>
   'Umbraco.ElementPicker': Array<PublishedElement>
   'Umbraco.Tags': string[]
   'Umbraco.CheckBoxList': string[]
   'Umbraco.DropDown.Flexible': string[]
+  'Umbraco.DropDown.Single': string[]
   'Umbraco.MultipleTextstring': string[]
   'Umbraco.UploadField': string
   'Umbraco.MarkdownEditor': string
@@ -331,6 +333,8 @@ export interface EditorValues {
   'Umbraco.MemberPicker': string
   'Umbraco.Decimal': number
   'Umbraco.Slider': { from: number; to: number }
+  'Umbraco.Slider.Range': { from: number; to: number }
+  'Umbraco.MediaPicker.Single': Promise<MediaWithCrops | null>
   'Umbraco.ColorPicker': { value: string; label: string } | null
   'Umbraco.ImageCropper': ImageCropperValue
   'Umbraco.TextBox': string
@@ -390,19 +394,23 @@ export interface WrittenEditors {
   'Umbraco.Integer': number
   'Umbraco.Decimal': number
   'Umbraco.Slider': number
+  'Umbraco.Slider.Range': number
   'Umbraco.DateTime': string
   'Umbraco.DateTimeWithTimeZone': string
   'Umbraco.Tags': string | readonly string[]
   'Umbraco.CheckBoxList': readonly string[]
   'Umbraco.DropDown.Flexible': readonly string[]
+  'Umbraco.DropDown.Single': readonly string[]
   'Umbraco.ContentPicker': string
   'Umbraco.MediaPicker3': string | readonly string[] | Stored | readonly Stored[]
+  'Umbraco.MediaPicker.Single': string | readonly string[] | Stored | readonly Stored[]
   'Umbraco.ElementPicker': string | readonly string[]
   'Crombolo.FormPicker': string
   /** Handles, or `{ handle, id }` as stored. */
   'Crombolo.Commerce.Products': string | readonly (string | Stored)[]
   'Crombolo.Commerce.Collection': string | Stored
   'Umbraco.MultiUrlPicker': WrittenLink | readonly (WrittenLink | Stored)[]
+  'Umbraco.UrlPicker.Single': WrittenLink | readonly (WrittenLink | Stored)[]
 }
 
 type ElementOf<B> = B extends { readonly element: infer E } ? E : never
@@ -508,7 +516,7 @@ export const richtext = builtIn<string | Promise<string>, 'Umbraco.RichText'>()
 export const numeric = builtIn<number, 'Umbraco.Integer'>()
 export const trueFalse = builtIn<boolean, 'Umbraco.TrueFalse'>()
 export const checkboxList = builtIn<string[], 'Umbraco.CheckBoxList'>()
-export const dropdown = builtIn<string[], 'Umbraco.DropDown.Flexible'>()
+export const dropdown = builtIn<string[], 'Umbraco.DropDown.Single'>()
 export const datePicker = builtIn<string, 'Umbraco.DateTime'>()
 export const radiobox = builtIn<string, 'Umbraco.RadioButtonList'>()
 export const dropdownMultiple = builtIn<string[], 'Umbraco.DropDown.Flexible'>()
@@ -521,14 +529,14 @@ export const imageCropper = builtIn<ImageCropperValue>()
 export const contentPicker = builtIn<PublishedContent | null, 'Umbraco.ContentPicker'>()
 export const memberPicker = builtIn<string>()
 export const multiUrlPicker = builtIn<Promise<Link[]>, 'Umbraco.MultiUrlPicker'>()
-export const mediaPicker = builtIn<Media, 'Umbraco.MediaPicker3'>()
+export const mediaPicker = builtIn<Media, 'Umbraco.MediaPicker.Single'>()
 export const multipleMediaPicker = builtIn<MediaList, 'Umbraco.MediaPicker3'>()
-export const imageMediaPicker = builtIn<Media, 'Umbraco.MediaPicker3'>()
+export const imageMediaPicker = builtIn<Media, 'Umbraco.MediaPicker.Single'>()
 export const multipleImageMediaPicker = builtIn<MediaList, 'Umbraco.MediaPicker3'>()
 export const dateTimeWithTimeZone = builtIn<unknown, 'Umbraco.DateTimeWithTimeZone'>()
 export const menuItems = builtIn<MenuItems>()
-export const menuLink = builtIn<Promise<Link[]>, 'Umbraco.MultiUrlPicker'>()
-export const keepCopiesFor = builtIn<string[], 'Umbraco.DropDown.Flexible'>()
+export const menuLink = builtIn<Promise<Link[]>, 'Umbraco.UrlPicker.Single'>()
+export const keepCopiesFor = builtIn<string[], 'Umbraco.DropDown.Single'>()
 /** A form's definition: the value converter resolves the stored key (story 507 found it typed as text). */
 export const formPicker = builtIn<SchemaForm | null, 'Crombolo.FormPicker'>()
 export const fileBody = builtIn()

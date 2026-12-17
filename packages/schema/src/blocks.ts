@@ -49,8 +49,10 @@ export function compileBlocks(
       columnSpan: a.columnSpan,
       rowSpan: a.rowSpan,
       createLabel: a.createLabel,
-      minAllowed: a.min,
-      maxAllowed: a.max,
+      validationLimit:
+        a.min === undefined && a.max === undefined
+          ? undefined
+          : defined({ min: a.min, max: a.max }),
       specifiedAllowance: a.allow?.map((entry, index) =>
         allowance(entry, `${path}.allow[${index}]`),
       ),
@@ -104,8 +106,7 @@ const AREA_FIELDS = new Set([
   'columnSpan',
   'rowSpan',
   'createLabel',
-  'minAllowed',
-  'maxAllowed',
+  'validationLimit',
   'specifiedAllowance',
 ])
 
@@ -161,8 +162,8 @@ export function decompileBlocks(
           columnSpan: num(a.columnSpan),
           rowSpan: num(a.rowSpan),
           createLabel: str(a.createLabel),
-          min: num(a.minAllowed),
-          max: num(a.maxAllowed),
+          min: isRecord(a.validationLimit) ? num(a.validationLimit.min) : undefined,
+          max: isRecord(a.validationLimit) ? num(a.validationLimit.max) : undefined,
           allow: allow.length > 0 ? allow : undefined,
         }) as SchemaBlockArea,
       )

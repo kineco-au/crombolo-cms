@@ -24,6 +24,14 @@ point at `docs/stories/`.
 
 ### Changed
 
+- **Breaking: data types have the editors and settings of Umbraco 19 (story 630).** A minimum and a
+  maximum are one range, and a dropdown, media picker or link picker of one, a slider with two ends and
+  a label that is not text have an editor of their own. The upgrade converts every data type, in
+  workspaces too. Pages, templates and the Delivery API's answers stay as they are. Type files,
+  bundles, changes and extensions in the old format are still read. `docs/data-model.md` has the
+  table.
+- **A block editor's minimum counts once a block is added (story 630),** as in Umbraco 19. A property
+  with a minimum can be published empty unless it is required.
 - **SEO & sharing is an item of its own in Settings (story 629),** beside Search. Its values are as they
   were. The page for addresses that do not exist is in Settings → Content settings → URLs.
 - **`crombolo index list -o json` has `siteSearch` beside `items` (story 629).**
@@ -61,9 +69,20 @@ point at `docs/stories/`.
   to every group that has Content.
 - 130 `AddDefaultLanguagePages`: a page with no language, of a type that varies by language, is given
   the default one.
+- 131 `ConvertDataTypeSettings`: every data type's editor and settings in Umbraco 19's format. It is a
+  contract, which makes this release breaking.
 
 ### Upgrade notes
 
+- **Back up, and stop every server of the release before, before upgrading (story 630).** They cannot
+  read the data types this release writes. Going back to an earlier release needs the backup.
+- **Look at the block properties the upgrade names (story 630).** `crombolo upgrade check` and
+  `crombolo upgrade` list each Block List and Block Grid with a minimum that is not required, as it can now be
+  published empty. Require the ones that must have something in them.
+- **Run `crombolo upgrade definitions` when it suits you (story 630)** to write your type files in the new
+  format. They work without it.
+- **A script that reads `crombolo types show`, `types editors` or a stored data type (story 630)** finds
+  the new editor names and settings. The back office's own API still answers with the old ones.
 - **If you made a page type vary by language before this release, look through its pages (story 628).**
   A page with no language is put right. One that lost the default language when another was published
   has its name back as a draft: check it and publish it.

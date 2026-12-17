@@ -29,6 +29,7 @@ export const CONFIG_REFERENCES: Readonly<Record<string, readonly FieldReference[
   'Umbraco.ContentPicker': [{ path: ['allowedContentTypes'], many: true, kind: 'document' }],
   'Umbraco.ElementPicker': [{ path: ['allowedContentTypes'], many: true, kind: 'element' }],
   'Umbraco.MediaPicker3': [{ path: ['filter'], many: true, kind: 'media' }],
+  'Umbraco.MediaPicker.Single': [{ path: ['filter'], many: true, kind: 'media' }],
   'Umbraco.MultiNodeTreePicker': [{ path: ['filter'], many: true, kind: 'startNode' }],
   // Every block editor's blocks are element types; a grid's areas name more.
   ...Object.fromEntries([...BLOCK_EDITORS].map((editor) => [editor, BLOCK_FIELDS])),

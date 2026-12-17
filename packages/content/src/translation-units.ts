@@ -40,7 +40,7 @@ const TEXT_EDITORS: ReadonlySet<string> = new Set([
   'Umbraco.MarkdownEditor',
 ])
 const LINES_EDITOR = 'Umbraco.MultipleTextstring'
-const LINKS_EDITOR = 'Umbraco.MultiUrlPicker'
+const LINKS_EDITORS = new Set(['Umbraco.MultiUrlPicker', 'Umbraco.UrlPicker.Single'])
 
 interface InnerValue {
   alias: string
@@ -183,7 +183,7 @@ export function translationUnits(
     else if (scope.shared) return
     else if (TEXT_EDITORS.has(editorAlias)) add(id, label, 'text', value)
     else if (editorAlias === LINES_EDITOR) add(id, label, 'text', linesOf(value))
-    else if (editorAlias === LINKS_EDITOR)
+    else if (LINKS_EDITORS.has(editorAlias))
       for (const [i, link] of linksOf(value).entries())
         add(`${id}/link-${i + 1}`, label, 'text', link.name)
   }
@@ -257,7 +257,7 @@ export function applyTranslation(
     const { editorAlias } = property
     if (TEXT_EDITORS.has(editorAlias)) return given(id, 'text') ?? to
     if (editorAlias === LINES_EDITOR) return given(id, 'text')?.split('\n') ?? to
-    if (editorAlias === LINKS_EDITOR) {
+    if (LINKS_EDITORS.has(editorAlias)) {
       const links = linksOf(from)
       const names = links.map((_, i) => given(`${id}/link-${i + 1}`, 'text'))
       const had = linksOf(to)

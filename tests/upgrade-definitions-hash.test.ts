@@ -8,7 +8,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { currentSchemaState, updateSchemaStateHash } from '@crombolo/data'
-import { hashSchemaSet, loadSchemaDirectory, setupText, storedBy092 } from '@crombolo/schema'
+import { hashSchemaSet, loadSchemaDirectory, setupText, storedByEarlier } from '@crombolo/schema'
 import { bootstrapDatabase, syncSchemaDirectory } from '@crombolo/server'
 import { planConversion } from '../packages/cli/src/support/upgrade-definitions.ts'
 import { cli, localSite } from './support/local-site.ts'
@@ -112,8 +112,8 @@ describe('the hash 0.92 took, recorded at conversion (story 539)', () => {
     expect(loaded.problems).toEqual([])
     expect(loaded.set.upgradedFrom).toEqual({ hash: WAS, to: NOW })
     expect(hashSchemaSet(loaded.set)).toBe(NOW)
-    expect(storedBy092(WAS, loaded.set)).toBe(true)
-    expect(storedBy092(NOW, loaded.set)).toBe(false)
+    expect(storedByEarlier(WAS, loaded)).toBe(true)
+    expect(storedByEarlier(NOW, loaded)).toBe(false)
 
     const file = join(dirs.schemaDir, 'schema.ts')
     writeFileSync(file, readFileSync(file, 'utf8').replace(WAS, 'not-a-hash'))

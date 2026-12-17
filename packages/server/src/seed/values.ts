@@ -11,6 +11,7 @@ import {
   COMMERCE_PRODUCTS_EDITOR,
   type ContentTypeAggregate,
   dateFromText,
+  editorAlias18,
   isBlockValue,
   normaliseUuid,
   ObjectTypes,
@@ -328,7 +329,8 @@ export function valueWriter(lookup: SchemaLookup, refs: ValueRefs) {
       if (!property) return fail(`"${type.alias}" has no property "${alias}"`)
       const converted = await convert(property.editor, value, owner, `${where}/${alias}`)
       if (!converted.ok) return fail(`${alias}: ${converted.message}`)
-      out.push({ alias, editorAlias: property.editor, value: converted.value })
+      // A block keeps 18.2's names for its editors, as the back office saves them (story 630).
+      out.push({ alias, editorAlias: editorAlias18(property.editor), value: converted.value })
     }
     return { ok: true, value: out }
   }
@@ -358,6 +360,7 @@ export function valueWriter(lookup: SchemaLookup, refs: ValueRefs) {
       case 'Umbraco.Integer':
       case 'Umbraco.Decimal':
       case 'Umbraco.Slider':
+      case 'Umbraco.Slider.Range':
         return typeof raw === 'number' ? { ok: true, value: raw } : fail('a number is a number')
       case 'Umbraco.DateTime':
       case 'Umbraco.DateTimeWithTimeZone': {
@@ -383,7 +386,8 @@ export function valueWriter(lookup: SchemaLookup, refs: ValueRefs) {
           ? { ok: true, value: `umb://document/${key.replaceAll('-', '')}` }
           : fail(`"${raw}" is not a page in the content files or on the site`)
       }
-      case 'Umbraco.MediaPicker3': {
+      case 'Umbraco.MediaPicker3':
+      case 'Umbraco.MediaPicker.Single': {
         if (isRecord(raw) || (Array.isArray(raw) && raw.some(isRecord)))
           return { ok: true, value: raw }
         const picks: unknown[] = []
@@ -434,7 +438,8 @@ export function valueWriter(lookup: SchemaLookup, refs: ValueRefs) {
           )
         return { ok: true, value: key }
       }
-      case 'Umbraco.MultiUrlPicker': {
+      case 'Umbraco.MultiUrlPicker':
+      case 'Umbraco.UrlPicker.Single': {
         const links: unknown[] = []
         for (const entry of list(raw)) {
           const link = typeof entry === 'string' ? { path: entry } : entry
@@ -517,7 +522,8 @@ export function shorthandReader(
         const path = await where(key, 'content')
         return path ? `/${path}` : key
       }
-      case 'Umbraco.MediaPicker3': {
+      case 'Umbraco.MediaPicker3':
+      case 'Umbraco.MediaPicker.Single': {
         if (!Array.isArray(value)) return value
         const paths = await Promise.all(
           value.map((pick) =>
@@ -547,7 +553,8 @@ export function shorthandReader(
         if (typeof value !== 'string') return value
         return (await where(value, 'library')) ?? value
       }
-      case 'Umbraco.MultiUrlPicker': {
+      case 'Umbraco.MultiUrlPicker':
+      case 'Umbraco.UrlPicker.Single': {
         if (!Array.isArray(value)) return value
         const out: unknown[] = []
         for (const link of value) out.push(await linkShorthand(link))

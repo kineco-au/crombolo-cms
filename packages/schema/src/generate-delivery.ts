@@ -83,8 +83,10 @@ export function generateDeliveryTypes(set: SchemaSet, options: DeliveryTypesOpti
         return `Array<${content} | MediaReference>`
       }
       case 'Umbraco.MediaPicker3':
+      case 'Umbraco.MediaPicker.Single':
         return 'Array<MediaWithCrops>'
       case 'Umbraco.MultiUrlPicker':
+      case 'Umbraco.UrlPicker.Single':
         return 'ApiLink[]'
       case 'Umbraco.BlockList': {
         const { content, settings } = blockElements(set, config, blocks)
@@ -102,8 +104,10 @@ export function generateDeliveryTypes(set: SchemaSet, options: DeliveryTypesOpti
       case 'Umbraco.ElementPicker': {
         return `Array<${elementUnion([...new Set(keyAliases(set, config.allowedContentTypes))])}>`
       }
+      case 'Umbraco.DropDown.Single':
+        return 'string'
       case 'Umbraco.DropDown.Flexible':
-        return config.multiple === true ? 'string[]' : 'string'
+        return 'string[]'
       case 'Umbraco.CheckBoxList':
       case 'Umbraco.MultipleTextstring':
       case 'Umbraco.Tags':

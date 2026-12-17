@@ -12,9 +12,12 @@ import { basename, join, resolve } from 'node:path'
 import { createMediaOperations, systemActor } from '@crombolo/content'
 import {
   type AuditCategory,
+  blockMinimumMessage,
+  blockMinimums,
   connect,
   cromboloPlan,
   type Db,
+  dataTypeSettingsMigration,
   describeRefFailure,
   type NodeRow,
   ownerTablesIn,
@@ -675,6 +678,8 @@ export type UpgradeRunResult =
       frameworkApplied: string[]
       /** Each bundle's steps that ran, after core's. */
       bundlesApplied: { id: string; applied: string[] }[]
+      /** Block properties whose minimum no longer stops them being published empty (story 630). */
+      blockMinimums: string[]
       schema: { action: string; version: string | null; revision: string | null } | null
     }
 
@@ -694,6 +699,9 @@ export async function upgradeRun(
     const corePending = (await pendingMigrations(db, cromboloPlan)).map((step) => step.name)
     const bundlesPending = await pendingTablesSteps(db, chains)
     await installDatabase(db, config, chains)
+    const minimums = corePending.includes(dataTypeSettingsMigration.name)
+      ? (await blockMinimums(db)).map(blockMinimumMessage)
+      : []
     const bundlesApplied = bundlesPending
       .filter((bundle) => bundle.pending.length > 0)
       .map((bundle) => ({ id: bundle.id, applied: bundle.pending.map((step) => step.name) }))
@@ -717,6 +725,7 @@ export async function upgradeRun(
       backup,
       frameworkApplied,
       bundlesApplied,
+      blockMinimums: minimums,
       schema: result.sync
         ? {
             action: result.sync.action,

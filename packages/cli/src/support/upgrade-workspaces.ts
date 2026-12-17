@@ -23,6 +23,7 @@ import {
   ConversionError,
   type PageOnTemplate,
   planConversion,
+  planSettings,
 } from './upgrade-definitions.ts'
 import { applyLayout, planLayout } from './upgrade-layout.ts'
 
@@ -127,7 +128,8 @@ function filesIn(root: string, dir = root, out = new Map<string, string>()): Map
 
 /**
  * A site of these files, written in a folder of its own and converted as the site is:
- * TOML to TypeScript, then the layout before 0.94 to this one. Its files after, by key.
+ * TOML to TypeScript, the layout before 0.94 to this one, then its data types' settings.
+ * Its files after, by key.
  */
 function convertedSite(
   scratch: string,
@@ -149,6 +151,7 @@ function convertedSite(
   mkdirSync(dirs.componentsDir, { recursive: true })
   applyConversion(planConversion(dirs, pages, false))
   applyLayout(planLayout(dirs))
+  applyConversion(planSettings(dirs, false))
   return new Map([...filesIn(dir)].filter(([key]) => converted(key)))
 }
 
@@ -213,6 +216,15 @@ function convertWorkspace(
   return { rows: out, changed }
 }
 
+/** Whether a conversion left every text as it was. */
+function sameTexts(before: readonly Row[], after: readonly Row[]): boolean {
+  const was = new Map(before.map((row) => [row.path, row]))
+  return after.every((row) => {
+    const own = was.get(row.path)
+    return own !== undefined && own.base === row.base && own.now === row.now
+  })
+}
+
 /**
  * What converting each open workspace would write, planned with nothing written. `which`
  * picks the workspaces to convert; the others are left as they are.
@@ -236,8 +248,9 @@ export async function planWorkspaces(
   try {
     for (const workspace of open) {
       const own = rows.get(workspace.id) ?? []
-      if (options.which === 'left behind' && !own.some((row) => isOldLayoutKey(row.path))) continue
+      const optional = options.which === 'left behind' && !own.some((r) => isOldLayoutKey(r.path))
       const done = convertWorkspace(scratch, own, options.pages)
+      if (optional && ('problem' in done || sameTexts(own, done.rows))) continue
       if ('problem' in done) plan.refused.push({ ...workspace, problem: done.problem })
       else plan.conversions.push({ ...workspace, ...done })
     }

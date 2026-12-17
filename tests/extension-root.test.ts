@@ -20,6 +20,7 @@ import { route } from '@crombolo/common'
 import {
   ContentTypeRepository,
   currentSchemaState,
+  DataTypeRepository,
   type Db,
   DocumentRepository,
   ExtensionItemRepository,
@@ -592,6 +593,29 @@ describe(`an extension's page types (${dialectUnderTest}, story 509)`, () => {
     const types = new ContentTypeRepository(db)
     expect((await types.byAlias('product'))?.properties.map((p) => p.alias)).toEqual(['blurb'])
     expect(await types.byAlias('shopRoot')).toBeDefined()
+  }, 120_000)
+
+  test('a data type written for an earlier release comes in converted (story 630)', async () => {
+    const { db, install } = await site({ pages: home })
+    const rating = {
+      path: 'components/data-types/shopRating.type.ts',
+      text: `import { dataType } from '@crombolo/crombolo/schema'
+
+export const shopRating = dataType({
+  name: 'Shop rating',
+  editor: 'Umbraco.Slider',
+  editorUi: 'Umb.PropertyEditorUi.Slider',
+  config: { enableRange: true, minVal: 1, maxVal: 5 },
+})
+`,
+    }
+    const outcome = await install({ ...SHOP, writtenWith: [...SCHEMA, rating] })
+    expect(outcome.ok, outcome.message).toBe(true)
+    expect(await new DataTypeRepository(db).byAlias('shopRating')).toMatchObject({
+      editorAlias: 'Umbraco.Slider.Range',
+      editorUiAlias: 'Umb.PropertyEditorUi.Slider.Range',
+      values: [{ alias: 'validationRange', value: { min: 1, max: 5 } }],
+    })
   }, 120_000)
 
   test('is refused when it lists a file under components/ that is not a .type.ts', async () => {

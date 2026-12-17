@@ -9,6 +9,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, relative, resolve, sep } from 'node:path'
 import {
+  currentDataType,
   type FormTypes,
   MEMBER_TYPES_BEFORE,
   MEMBER_TYPES_MESSAGE,
@@ -76,6 +77,11 @@ export interface LoadedSchema {
   definitions: Map<string, DefinitionFile>
   /** Where it was read from. */
   dirs: { schemaDir: string; componentsDir: string }
+  /**
+   * The hash of the definitions as their files say them, where a data type is in the format
+   * before Umbraco 19's and was converted as it was read (story 630).
+   */
+  hashAsWritten?: string
 }
 
 /** A set-up folder's TypeScript files (story 502). */
@@ -213,6 +219,7 @@ export function loadSchemaDirectory(
   const files = new Map<string, string>()
   const contentTypes: SchemaContentType[] = []
   const dataTypes: SchemaDataType[] = []
+  const dataTypesAsWritten: SchemaDataType[] = []
   let languages: SchemaLanguage[] = []
   let version = '0'
   let urls: SchemaUrls | undefined
@@ -314,8 +321,11 @@ export function loadSchemaDirectory(
     const built = definitionModel(def, index)
     problems.push(...built.problems)
     if (!built.value) continue
-    if (def.kind === 'data') dataTypes.push(built.value as SchemaDataType)
-    else if (def.kind === 'media') mediaTypes.push(built.value as SchemaContentType)
+    if (def.kind === 'data') {
+      const written = built.value as SchemaDataType
+      dataTypesAsWritten.push(written)
+      dataTypes.push(currentDataType(written))
+    } else if (def.kind === 'media') mediaTypes.push(built.value as SchemaContentType)
     else if (def.kind === 'member') memberTypes.push(built.value as SchemaContentType)
     else contentTypes.push(built.value as SchemaContentType)
   }
@@ -364,21 +374,26 @@ export function loadSchemaDirectory(
     problems.push(...parsed.problems)
     if (parsed.value) languages = parsed.value
   }
+  const set: SchemaSet = {
+    version,
+    contentTypes,
+    mediaTypes,
+    memberTypes,
+    dataTypes,
+    languages,
+    forms,
+    ...(workflows.length > 0 ? { workflows } : {}),
+    ...(userGroups.length > 0 ? { userGroups } : {}),
+    ...(urls ? { urls } : {}),
+    ...(environments ? { environments } : {}),
+    ...(upgradedFrom ? { upgradedFrom } : {}),
+  }
+  const converted = dataTypes.some((dataType, index) => dataType !== dataTypesAsWritten[index])
   return {
-    set: {
-      version,
-      contentTypes,
-      mediaTypes,
-      memberTypes,
-      dataTypes,
-      languages,
-      forms,
-      ...(workflows.length > 0 ? { workflows } : {}),
-      ...(userGroups.length > 0 ? { userGroups } : {}),
-      ...(urls ? { urls } : {}),
-      ...(environments ? { environments } : {}),
-      ...(upgradedFrom ? { upgradedFrom } : {}),
-    },
+    set,
+    ...(converted
+      ? { hashAsWritten: hashSchemaSet({ ...set, dataTypes: dataTypesAsWritten }) }
+      : {}),
     problems,
     files,
     definitions: index.byFile,
@@ -411,14 +426,20 @@ export function hashSchemaSet092(
   )
 }
 
-/** Whether `stored` is the hash 0.92 took of these definitions, as `upgradedFrom` records it. */
-export function storedBy092(
+/**
+ * Whether `stored` is the hash an earlier release took of these very definitions: of their
+ * files before they were converted as they are read, or the one `upgradedFrom` records.
+ */
+export function storedByEarlier(
   stored: string | null | undefined,
-  set: SchemaSet,
-  hash = hashSchemaSet(set),
+  loaded: LoadedSchema,
+  hash = hashSchemaSet(loaded.set),
 ): boolean {
-  const from = set.upgradedFrom
-  return from !== undefined && stored === from.hash && hash === from.to
+  if (!stored) return false
+  const { hashAsWritten } = loaded
+  if (stored === hashAsWritten) return true
+  const from = loaded.set.upgradedFrom
+  return from !== undefined && stored === from.hash && [hash, hashAsWritten].includes(from.to)
 }
 
 function hashOf(

@@ -6,12 +6,15 @@
 import type { ContentTypeAggregate, PropertyTypeModel } from '@crombolo/core'
 import { DEFAULT_BACKOFFICE_PATH, variesByCulture } from '@crombolo/core'
 import {
+  blockMinimumMessage,
+  blockMinimums,
   ContentTypeRepository,
   cromboloPlan,
   currentSchemaState,
   DataTypeRepository,
   type Db,
   DocumentRepository,
+  dataTypeSettingsMigration,
   type Finding,
   itemsLosingLanguages,
   LanguageRepository,
@@ -191,7 +194,21 @@ export async function runCheck(
 
   // A database behind the framework's own schema cannot be read for the site
   // part yet; `--fix` and `upgrade` run those steps first, then check again.
-  if (frameworkPending.length > 0)
+  if (frameworkPending.length > 0) {
+    if (frameworkPending.includes(dataTypeSettingsMigration.name))
+      // One too old to be read yet is listed by the upgrade itself.
+      for (const left of await blockMinimums(db).catch(() => []))
+        findings.push({
+          kind: 'auto',
+          code: 'block-minimum',
+          subjectType: 'property',
+          subjectKey: left.key,
+          subjectName: left.typeAlias,
+          propertyAlias: left.alias,
+          culture: null,
+          message: blockMinimumMessage(left),
+          link: null,
+        })
     return {
       findings,
       outstanding: [],
@@ -202,6 +219,7 @@ export async function runCheck(
       frameworkPending,
       siteChecked: false,
     }
+  }
 
   // ---- the files themselves, and what the sync would do
   const sync = await syncSchema(db, loaded, node, { ...options, dryRun: true, status: 'prepared' })

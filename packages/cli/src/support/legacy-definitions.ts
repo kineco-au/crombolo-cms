@@ -5,7 +5,7 @@
  */
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { FormTypes, SchemaWorkflow } from '@crombolo/core'
+import { currentDataType, type FormTypes, type SchemaWorkflow } from '@crombolo/core'
 import {
   contentTypeFromTable,
   dataTypeFromTable,
@@ -39,6 +39,8 @@ export interface LegacySchema {
   problems: SchemaProblem[]
   /** Each definition's file, keyed as `LoadedSchema.files` keys them. */
   files: Map<string, string>
+  /** The data types before their settings were converted, as 0.92 hashed them. */
+  dataTypesAsWritten: SchemaDataType[]
 }
 
 /** A file's tables, or its syntax error as a problem. */
@@ -114,10 +116,12 @@ export function readLegacySchema(schemaDir: string, formTypes?: FormTypes): Lega
   const mediaTypes = types('media-types', 'media')
   const memberTypes = types('member-types', 'member')
   const dataTypes: SchemaDataType[] = []
+  const dataTypesAsWritten: SchemaDataType[] = []
   for (const file of legacyFiles(join(schemaDir, 'data-types'))) {
     const dataType = read(file, dataTypeFromTable)
     if (!dataType) continue
-    dataTypes.push(dataType)
+    dataTypesAsWritten.push(dataType)
+    dataTypes.push(currentDataType(dataType))
     claim(`data-type:${dataType.alias}`, dataType.alias, file)
   }
   const forms: SchemaForm[] = []
@@ -160,6 +164,7 @@ export function readLegacySchema(schemaDir: string, formTypes?: FormTypes): Lega
     },
     problems,
     files,
+    dataTypesAsWritten,
   }
 }
 

@@ -14,7 +14,7 @@ import {
   readLedger,
   readState,
   STATE_CONTENT_APPLIED,
-  STATE_DEFAULT_LANGUAGE_PAGES,
+  STATE_DATA_TYPE_SETTINGS,
   seedIdentity,
 } from '@crombolo/data'
 import { summariseUpgrades, VERSION } from '@crombolo/server'
@@ -198,10 +198,11 @@ describe('upgrading from the previous release', () => {
       'AddCommerceIdTokens',
       'AddSiteSearchPhrases',
       'AddDefaultLanguagePages',
+      'ConvertDataTypeSettings',
     ])
-    expect(await readState(db)).toBe(STATE_DEFAULT_LANGUAGE_PAGES)
+    expect(await readState(db)).toBe(STATE_DATA_TYPE_SETTINGS)
     const summary = summariseUpgrades(await readLedger(db), VERSION)
-    expect(summary.lastUpgrade).toMatchObject({ release: '0.103.0', steps: 81 })
+    expect(summary.lastUpgrade).toMatchObject({ release: '0.103.0', steps: 82 })
   })
 
   test('the Changes dashboard reports the version, the install and the last upgrade', async () => {

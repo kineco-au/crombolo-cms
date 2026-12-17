@@ -18,7 +18,13 @@
 import type { ElementOperations } from '@crombolo/content'
 import { userActor } from '@crombolo/content/rules'
 import type { DocumentAggregate, ElementTreeItem } from '@crombolo/core'
-import { invalidSkipTake, notFound, problemDetails, problemResponse } from '@crombolo/core'
+import {
+  editorAlias18,
+  invalidSkipTake,
+  notFound,
+  problemDetails,
+  problemResponse,
+} from '@crombolo/core'
 import type { ElementPort, PortFailure, ReferencePort } from '../ports-content.ts'
 import type { ManagementApiRouter, RequestContext } from '../router.ts'
 import { created, paging, refOf, registerFolderHandlers } from './content-type.ts'
@@ -49,7 +55,7 @@ export function toElementResponse(element: DocumentAggregate) {
         culture: v.culture,
         segment: v.segment,
         value: v.value,
-        editorAlias: v.editorAlias ?? '',
+        editorAlias: editorAlias18(v.editorAlias ?? ''),
       })),
     variants: element.variants.map((v) => ({
       id: element.key,

@@ -1167,6 +1167,7 @@ describe(`the migration (${dialectUnderTest})`, () => {
       'AddCommerceIdTokens',
       'AddSiteSearchPhrases',
       'AddDefaultLanguagePages',
+      'ConvertDataTypeSettings',
     ])
     const found = await new MediaAccessRepository(db).byUrl(photo.src)
     expect(found?.key).toBe(photo.key)

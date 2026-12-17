@@ -7,6 +7,7 @@ import type { MediaOperations, Refusal } from '@crombolo/content'
 import { userActor } from '@crombolo/content/rules'
 import type { DocumentAggregate, DocumentTreeItem } from '@crombolo/core'
 import {
+  editorAlias18,
   invalidSkipTake,
   notFound,
   problemDetails,
@@ -43,7 +44,7 @@ export function toMediaResponse(media: DocumentAggregate) {
         culture: v.culture,
         segment: v.segment,
         value: v.value,
-        editorAlias: v.editorAlias ?? '',
+        editorAlias: editorAlias18(v.editorAlias ?? ''),
       })),
     variants: media.variants.map((v) => ({
       culture: v.culture,

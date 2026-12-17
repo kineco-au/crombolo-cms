@@ -2,7 +2,7 @@
   "name": "@crombolo/crombolo",
   "version": "0.103.0",
   "crombolo": {
-    "migrations": "compatible"
+    "migrations": "breaking"
   },
   "description": "A CMS on Bun with React-style TSX templates, edited through the Umbraco backoffice.",
   "license": "Apache-2.0",

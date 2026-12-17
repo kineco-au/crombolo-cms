@@ -422,11 +422,13 @@ export async function deliveryValue(
         })
       ).flat()
     case 'Umbraco.MediaPicker3':
+    case 'Umbraco.MediaPicker.Single':
       return inOrder(
         list<MediaWithCrops>(converted).filter((pick) => pick instanceof MediaWithCrops),
         async (pick) => closedMedia(pick.media, ctx) ?? (await mediaWithCrops(pick, expand)),
       )
     case 'Umbraco.MultiUrlPicker':
+    case 'Umbraco.UrlPicker.Single':
       return list<Link>(converted).flatMap((l) => {
         const built = link(l, ctx)
         return built ? [built] : []
@@ -451,6 +453,7 @@ export async function deliveryValue(
     }
     case 'Umbraco.ElementPicker':
       return inOrder(list<PublishedElement>(converted), (e) => apiElement(e, ctx, expand, include))
+    case 'Umbraco.DropDown.Single':
     case 'Umbraco.DropDown.Flexible': {
       const values = list<string>(converted)
       return config.multiple === true ? values : (values[0] ?? null)

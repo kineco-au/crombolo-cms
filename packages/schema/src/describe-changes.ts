@@ -7,7 +7,13 @@
  */
 
 import type { SchemaWorkflow } from '@crombolo/core'
-import { CHANGE_CLASSES, type ChangeClass, type ChangeKind, needsAcceptance } from '@crombolo/core'
+import {
+  CHANGE_CLASSES,
+  type ChangeClass,
+  type ChangeKind,
+  currentDataType,
+  needsAcceptance,
+} from '@crombolo/core'
 import { CONTENT_KINDS, type DefinedKind, definitionModel, readDefinition } from './definition.ts'
 import { DEFINITION_EXTENSION } from './definition-parse.ts'
 import type { SchemaForm } from './forms.ts'
@@ -98,7 +104,7 @@ export function saidOfText(path: string, text: string): DefinitionSaid | undefin
     const built = definitionModel(read, index).value
     if (!built) return undefined
     return read.kind === 'data'
-      ? { what: 'data-type', value: built as SchemaDataType }
+      ? { what: 'data-type', value: currentDataType(built as SchemaDataType) }
       : { what: 'type', value: built as SchemaContentType }
   }
   if (!path.endsWith('.ts')) return undefined

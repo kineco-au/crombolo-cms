@@ -4,7 +4,13 @@
  * the changed type, or the reason it cannot change. Whether the change is safe
  * for the site's content is the check's to say, not these.
  */
-import { BLOCK_EDITORS, type SiteSearchLevel } from '@crombolo/core'
+import {
+  BLOCK_EDITORS,
+  currentDataType,
+  dataTypeFor18,
+  SETTINGS_18,
+  type SiteSearchLevel,
+} from '@crombolo/core'
 import {
   allProperties,
   type SchemaContentType,
@@ -318,7 +324,21 @@ export function updateDataType(
 ): DataTypeEditResult {
   const named = presetSettings(dataType, changes.options ?? {})
   if (typeof named === 'string') return { ok: false, reason: named }
-  const config: Record<string, unknown> = { ...dataType.config, ...named, ...changes.set }
+  // The flags, and settings under 18.2's names, change the data type as 18.2 has it (story 630).
+  const set = Object.entries(changes.set ?? {})
+  const older = { ...named, ...Object.fromEntries(set.filter(([key]) => SETTINGS_18.has(key))) }
+  let changed = dataType
+  if (Object.keys(older).length > 0) {
+    const was = dataTypeFor18(dataType)
+    const config = { ...was.config, ...older }
+    if (older.multiple === true && was.config.multiple === false && !('validationLimit' in older))
+      delete config.validationLimit
+    changed = currentDataType({ ...was, config })
+  }
+  const config: Record<string, unknown> = {
+    ...changed.config,
+    ...Object.fromEntries(set.filter(([key]) => !SETTINGS_18.has(key))),
+  }
   for (const setting of changes.unset ?? []) {
     if (!(setting in config))
       return { ok: false, reason: `"${dataType.alias}" has no setting "${setting}"` }
@@ -359,5 +379,8 @@ export function updateDataType(
     }
     blocks = list
   }
-  return { ok: true, dataType: { ...dataType, config, ...(blocks ? { blocks } : {}) } }
+  return {
+    ok: true,
+    dataType: currentDataType({ ...changed, config, ...(blocks ? { blocks } : {}) }),
+  }
 }

@@ -49,7 +49,7 @@ tail of 1–3 each.
 - Server-side value storage, validation and conversion for the core property editors:
   TextBox, TextArea, RichText, Numeric, Toggle, DateTime, Dropdown, Radio/Checkbox
   list, ColorPicker, EyeDropper, Slider, Tags, Label, ContentPicker,
-  MultiNodeTreePicker, MediaPicker3, MemberPicker, MultiUrlPicker, ImageCropper,
+  MultiNodeTreePicker, MediaPicker3 and its single one, MemberPicker, MultiUrlPicker and its single one, ImageCropper,
   UploadField, MarkdownEditor, CodeEditor, EmailAddress, BlockList, BlockGrid
   (exact alias set confirmed against the client's manifests during story `004`)
 

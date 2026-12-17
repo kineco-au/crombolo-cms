@@ -101,10 +101,10 @@ Block Grid, Single Block and rich text's blocks (`blockValueProblems` in
 
 | Rule | Reported at | Message (Umbraco's wording) |
 | --- | --- | --- |
-| fewer blocks than `validationLimit.min` (no value at all counts as none) | the value | `Minimum %0% entries, requires %1% more.` |
+| fewer blocks than `validationLimit.min`, once there is one: whether it may be empty is the property's `mandatory` (story 630) | the value | `Minimum %0% entries, requires %1% more.` |
 | more than `validationLimit.max` | the value | `Maximum %0% entries, %1% too many.` |
 | a block, or its settings, of a type the configuration does not offer; a grid block at the root that `allowAtRoot` keeps out, or in an area its allowance or `allowInAreas` keeps out | that block's `contentData[n]` / `settingsData[n]` | `<type name> is not allowed at this spot.` |
-| a grid area's `minAllowed`/`maxAllowed`, or a `specifiedAllowance` entry's limits, broken | the block holding the area | `The content amount requirements are not met for one or more areas.` |
+| a grid area's `validationLimit`, or a `specifiedAllowance` entry's limits, broken | the block holding the area | `The content amount requirements are not met for one or more areas.` |
 | a property inside a block, in content or settings, at any depth: mandatory, pattern | that property | its own mandatory or pattern message, else `Value cannot be empty` / `Value is invalid, it does not match the correct pattern` |
 
 A block whose element type varies by culture is checked in each culture its value's

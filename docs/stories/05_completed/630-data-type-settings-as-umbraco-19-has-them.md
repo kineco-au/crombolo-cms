@@ -86,14 +86,43 @@ Taken 2026-12-17, each asked on its own:
 
 ## Acceptance criteria
 
-- [ ] After the upgrade every data type is in the new format, in Shared and in workspaces, and each page
+- [x] After the upgrade every data type is in the new format, in Shared and in workspaces, and each page
       renders, validates and saves as before, on SQLite and Postgres.
-- [ ] The Delivery API's answers and the types a component sees are unchanged.
-- [ ] A block property with a minimum may be published empty unless it is required, and the upgrade lists
+- [x] The Delivery API's answers and the types a component sees are unchanged.
+- [x] A block property with a minimum may be published empty unless it is required, and the upgrade lists
       each one this changes.
-- [ ] Type files in the old format still sync, with no change reported; `crombolo upgrade
+- [x] Type files in the old format still sync, with no change reported; `crombolo upgrade
       definitions` converts them, and `types show`, `list` and `check` give the new format, with `-o json`.
-- [ ] A bundle, a change file and an extension from an earlier release come in converted.
-- [ ] 18.2's back office opens and saves each of these data types.
-- [ ] The release declares itself breaking, and the upgrade notes say to back up and stop the old servers.
-- [ ] `docs/schema-as-code.md`, `docs/data-model.md` and the release notes say what changed.
+- [x] A bundle, a change file and an extension from an earlier release come in converted.
+- [x] 18.2's back office opens and saves each of these data types.
+- [x] The release declares itself breaking, and the upgrade notes say to back up and stop the old servers.
+- [x] `docs/schema-as-code.md`, `docs/data-model.md` and the release notes say what changed.
+
+## Built
+
+- **The table** is `packages/core/src/data-type-format.ts`: `currentDataType` to 19's format and
+  `dataTypeFor18` back, with the editors each family shares. `docs/data-model.md` lists it.
+- **Where it converts:** `loadSchemaDirectory`, through which type files, bundles, changes, extensions and
+  a workspace's files all come; `DataTypeRepository`'s saves; and migration 131,
+  `ConvertDataTypeSettings`.
+- **Old files sync as they are.** `LoadedSchema.hashAsWritten` is their hash before conversion, which is the
+  one the release before stored; `storedByEarlier` takes it, or the one `upgradedFrom` records.
+- **`crombolo upgrade definitions`** writes them in place, in the site and its open workspaces.
+- **The minimums:** `blockMinimums` lists them, for `crombolo upgrade check`, `crombolo upgrade` (with `-o json`
+  in `blockMinimums`) and the log of a server that migrates as it starts.
+- **18.2's client** is translated for in the Management API's handlers, and the fork lets an empty
+  Block List or Block Grid through. Story `277` removes both.
+- **Tested** on SQLite and Postgres, and in 18.2's back office by `tests/browser/data-types.browser.ts`,
+  which opens and saves 13 data types and finds each as it was.
+- **No second editors table.** `currentSettingName` names the settings `types editors` shows, from the
+  one generated from 18.2.
+
+**Different from Umbraco,** as a type file does not say which release wrote it:
+
+- **A dropdown of several keeps `multiple: true`.** Many dropdowns of one never said so, and 18.2 takes
+  one that does not as single. So `Umbraco.DropDown.Flexible` with no `multiple` is a dropdown of one.
+- **A `MediaPicker3` that does not say is a picker of several,** as templates have always had it.
+  Umbraco makes it single.
+
+**Left as it was:** a value inside a block names its editor as 18.2 does, and templates read it as
+before.

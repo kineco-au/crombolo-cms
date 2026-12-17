@@ -64,6 +64,12 @@ const num = (value: unknown): number | undefined => {
   return typeof n === 'number' && Number.isFinite(n) ? n : undefined
 }
 
+/** The least and most a `validationLimit` allows. */
+const limitsOf = (settings: { validationLimit?: unknown }) => {
+  const limit = isRecord(settings.validationLimit) ? settings.validationLimit : {}
+  return { min: num(limit.min), max: num(limit.max) }
+}
+
 /** Whether a value counts as empty for a mandatory rule: blocks with none, text blank. */
 export function isEmptyValue(editorAlias: string, value: unknown): boolean {
   if (value === null || value === undefined) return true
@@ -128,8 +134,7 @@ interface BlockConfig {
 
 interface AreaConfig {
   key?: unknown
-  minAllowed?: unknown
-  maxAllowed?: unknown
+  validationLimit?: unknown
   specifiedAllowance?: unknown
 }
 
@@ -154,14 +159,9 @@ export function blockValueProblems(
   if (!BLOCK_EDITORS.has(property.editorAlias)) return []
   const isRichText = property.editorAlias === RICH_TEXT_EDITOR_ALIAS
   const config = property.config ?? {}
-  const limit = isRecord(config.validationLimit) ? config.validationLimit : {}
-  const min = num(limit.min)
-  const max = num(limit.max)
+  const { min, max } = limitsOf(config)
   const block = blockValueOf(property.editorAlias, value)
-  if (!block)
-    return min !== undefined && min > 0 && !isRichText
-      ? [{ path: '', messages: [blockMessages.tooFew(min, 0)] }]
-      : []
+  if (!block) return []
   const base = isRichText ? '.blocks' : ''
   const problems: ValueProblem[] = []
   const add = (path: string, message: string) => {
@@ -183,7 +183,8 @@ export function blockValueProblems(
   const isGrid = property.editorAlias === BLOCK_GRID_EDITOR_ALIAS
   const roots = readBlocks(block)
 
-  if (min !== undefined && min > 0 && roots.length < min)
+  // Whether it may be empty is the property's own rule, as in Umbraco 19 (story 630).
+  if (min !== undefined && roots.length > 0 && roots.length < min)
     add(base, blockMessages.tooFew(min, roots.length))
   if (max !== undefined && max > 0 && roots.length > max)
     add(base, blockMessages.tooMany(max, roots.length))
@@ -279,8 +280,7 @@ export function blockValueProblems(
           const areaConfig = declared.find((a) => lower(a.key) === lower(inner.key)) ?? null
           if (areaConfig) {
             const count = inner.blocks.filter((b) => b.content).length
-            const areaMin = num(areaConfig.minAllowed)
-            const areaMax = num(areaConfig.maxAllowed)
+            const { min: areaMin, max: areaMax } = limitsOf(areaConfig)
             if (areaMin !== undefined && count < areaMin) mismatch = true
             if (areaMax !== undefined && areaMax > 0 && count > areaMax) mismatch = true
             for (const rule of allowance(areaConfig)) {
@@ -297,7 +297,7 @@ export function blockValueProblems(
         }
         for (const areaConfig of declared) {
           if (entry.areas.some((a) => lower(a.key) === lower(areaConfig.key))) continue
-          const areaMin = num(areaConfig.minAllowed)
+          const { min: areaMin } = limitsOf(areaConfig)
           const ruleMin = allowance(areaConfig).some((r) => (num(r.minAllowed) ?? 0) > 0)
           if ((areaMin ?? 0) > 0 || ruleMin) mismatch = true
         }

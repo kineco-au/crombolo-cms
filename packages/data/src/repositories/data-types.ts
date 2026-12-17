@@ -1,6 +1,9 @@
 /** Data types: the property editor plus its configuration. */
 import {
+  currentDataType,
   type DataTypeModel,
+  editorAlias18,
+  editorUiAlias18,
   normaliseUuid,
   ObjectTypes,
   type Page,
@@ -211,8 +214,13 @@ export class DataTypeRepository {
     const items = (await this.all()).filter(
       (d) =>
         (!name || d.name.toLowerCase().includes(name)) &&
-        (!criteria.editorAlias || d.editorAlias === criteria.editorAlias) &&
-        (!criteria.editorUiAlias || d.editorUiAlias === criteria.editorUiAlias),
+        // By its name in Umbraco 18.2 too, which the back office asks with (story 630).
+        (!criteria.editorAlias ||
+          [d.editorAlias, editorAlias18(d.editorAlias)].includes(criteria.editorAlias)) &&
+        (!criteria.editorUiAlias ||
+          [d.editorUiAlias, editorUiAlias18(d.editorUiAlias ?? '')].includes(
+            criteria.editorUiAlias,
+          )),
     )
     return { total: items.length, items: items.slice(paging.skip, paging.skip + paging.take) }
   }
@@ -364,17 +372,20 @@ export class DataTypeRepository {
     return this.#db.transaction(async (tx) => {
       const repo = new DataTypeRepository(tx)
       const existing = await repo.nodes.byKey(model.key)
-      const config = JSON.stringify(
-        Object.fromEntries(model.values.map((value) => [value.alias, value.value])),
-      )
+      const held = currentDataType({
+        editor: model.editorAlias,
+        editorUi: model.editorUiAlias ?? null,
+        config: Object.fromEntries(model.values.map((value) => [value.alias, value.value])),
+      })
+      const config = JSON.stringify(held.config)
       if (existing) {
         await repo.nodes.rename(existing.id, model.name)
         await tx.q
           .updateTable('data_type')
           .set({
             alias: model.alias ?? null,
-            editor_alias: model.editorAlias,
-            editor_ui_alias: model.editorUiAlias ?? null,
+            editor_alias: held.editor,
+            editor_ui_alias: held.editorUi,
             db_type: model.dbType,
             config,
           })
@@ -398,8 +409,8 @@ export class DataTypeRepository {
             workspace_id: copy?.workspaceId ?? null,
             origin_key: copy?.originKey ?? null,
             alias: model.alias ?? null,
-            editor_alias: model.editorAlias,
-            editor_ui_alias: model.editorUiAlias ?? null,
+            editor_alias: held.editor,
+            editor_ui_alias: held.editorUi,
             db_type: model.dbType,
             config,
           })

@@ -98,6 +98,8 @@ git push origin umbraco/crombolo   # before main: CI builds the pinned commit fr
   - **A tree root may say how many it holds** (story 532): a root model's `count` is drawn
     beside its name, and Document Blueprints' root takes its own icon and the `count` the
     server's root answer carries.
+  - **A block editor's minimum counts once something is added** (story 630), as in Umbraco 19 and on
+    the server. A grid area's counts always.
   - **A section's layout from a manifest:** `sectionLayout`, which Settings'
     landing page uses (see "Settings" below).
   - **What the theme reaches** (story 237): the header's hairline, its

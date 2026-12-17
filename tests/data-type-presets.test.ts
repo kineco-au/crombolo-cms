@@ -173,8 +173,8 @@ describe('every data type preset, from the command line', () => {
     })
 
   /** The `--set` pairs that make from the full name what the flags made. */
-  const setsFor = (preset: string, made: SchemaDataType) => {
-    const plain = presetDataType(made.alias, preset)
+  const setsFor = (made: SchemaDataType) => {
+    const plain = presetDataType(made.alias, made.editor)
     const defaults = plain.ok ? plain.dataType.config : {}
     return Object.entries(made.config)
       .filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(defaults[key]))
@@ -202,11 +202,13 @@ describe('every data type preset, from the command line', () => {
       for (const preset of mine) {
         const { name, full } = groupOf(preset)
         await make(name, preset, [preset, ...(FLAGS[preset] ?? [])])
-        const p = DATA_TYPE_PRESETS[preset]
         const parsed = dataTypeOf(name, aliasOf(preset))
-        if (!p || !parsed) throw new Error(`${preset}: no file`)
+        if (!parsed) throw new Error(`${preset}: no file`)
         const index = Object.keys(FLAGS).indexOf(preset)
-        const editor = [index % 2 === 0 ? p.editor : p.editorUi, ...setsFor(preset, parsed)]
+        const editor = [
+          (index % 2 === 0 ? parsed.editor : parsed.editorUi) as string,
+          ...setsFor(parsed),
+        ]
         fromFullNames = fromFullNames.then(() => make(full, preset, editor))
       }
       for (const preset of mine) {
@@ -230,13 +232,12 @@ describe('every data type preset, from the command line', () => {
   test('each is shown as written, read back from its file, and is the same from its full name', () => {
     expect(shown.size).toBe(Object.keys(FLAGS).length)
     for (const [preset, detail] of shown) {
-      const p = DATA_TYPE_PRESETS[preset]
       const text = byName(preset)
       const parsed = dataTypeOf(groupOf(preset).name, aliasOf(preset)) as SchemaDataType
       expect([preset, detail.editor, detail.editorUi, detail.preset]).toEqual([
         preset,
-        p?.editor,
-        p?.editorUi,
+        parsed.editor,
+        parsed.editorUi,
         preset,
       ])
       expect(

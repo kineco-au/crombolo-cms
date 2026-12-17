@@ -8737,6 +8737,7 @@ crombolo upgrade [--plan] [--force <force>] [--set <set>] [--backup-taken]
 - `backup` (string)
 - `frameworkApplied` (array of string)
 - `bundlesApplied` (array of object)
+- `blockMinimums` (array of string)
 - `schema` (object)
 - `plan` (object)
 

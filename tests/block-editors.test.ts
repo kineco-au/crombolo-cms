@@ -274,18 +274,29 @@ describe(`the block editors refuse what Umbraco's refuse (${dialectUnderTest})`,
       '$.values[0].value': ['Maximum 2 entries, 1 too many.'],
     })
     const key = await create([value('cards', list([card('A')], [theme('x')]))])
-    const empty = list([])
+    const dataTypes = new DataTypeRepository(h.server.db)
+    const cards = await dataTypes.byAlias('cards')
+    if (!cards) throw new Error('no cards data type')
+    await dataTypes.save({
+      ...cards,
+      values: [
+        ...cards.values.filter((v) => v.alias !== 'validationLimit'),
+        { alias: 'validationLimit', value: { min: 2, max: 2 } },
+      ],
+    })
+    const one = list([card('B')], [theme('x')])
+    const tooFew = { '$.values[0].value': ['Minimum 2 entries, requires 1 more.'] }
     expect(
-      await problem(await h.put(`${V1}/document/${key}`, body([value('cards', empty)]))),
-    ).toEqual({ '$.values[0].value': ['Minimum 1 entries, requires 1 more.'] })
-    expect(
-      await problem(
-        await h.put(`${V1.replace(/v1$/, 'v1.1')}/document/${key}/validate`, {
-          ...body([value('cards', empty)]),
-          cultures: null,
-        }),
-      ),
-    ).toEqual({ '$.values[0].value': ['Minimum 1 entries, requires 1 more.'] })
+      await problem(await h.put(`${V1}/document/${key}`, body([value('cards', one)]))),
+    ).toEqual(tooFew)
+    const validate = (blocks: unknown) =>
+      h.put(`${V1.replace(/v1$/, 'v1.1')}/document/${key}/validate`, {
+        ...body([value('cards', blocks)]),
+        cultures: null,
+      })
+    expect(await problem(await validate(one))).toEqual(tooFew)
+    // A minimum counts once something is added, as Umbraco 19 has it (story 630).
+    expect((await validate(list([]))).status).toBe(200)
     // Nothing was saved by the refusals.
     const doc = await h.json<{
       values: Array<{ alias: string; value: { contentData: unknown[] } }>

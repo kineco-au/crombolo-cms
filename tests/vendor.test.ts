@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { editorUiAlias18 } from '@crombolo/core'
 import { DEFAULT_DATA_TYPES } from '@crombolo/data'
 import { checkModuleGraph } from '../scripts/check-module-graph.ts'
 import {
@@ -157,9 +158,9 @@ describe.skipIf(!vendored)('what the server ships, against the vendored client',
     // A mismatch shows in the editor as "The configured property editor UI could
     // not be found"; this catches it here, and again after an upstream upgrade.
     const registered = registeredPropertyEditorUis()
-    const missing = DEFAULT_DATA_TYPES.filter((d) => !registered.has(d.editorUiAlias)).map(
-      (d) => `${d.alias}: ${d.editorUiAlias}`,
-    )
+    const missing = DEFAULT_DATA_TYPES.filter(
+      (d) => !registered.has(editorUiAlias18(d.editorUiAlias)),
+    ).map((d) => `${d.alias}: ${d.editorUiAlias}`)
     expect(missing).toEqual([])
     // Walks the whole vendored client, as the module-graph test below does:
     // over a Docker bind mount the default 5 s timeout is not enough.

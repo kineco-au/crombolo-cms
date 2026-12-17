@@ -19115,6 +19115,14 @@
           }
         },
         {
+          "name": "blockMinimums",
+          "type": "array",
+          "description": "block properties whose minimum no longer stops them being published empty",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
           "name": "schema",
           "type": "object",
           "nullable": true

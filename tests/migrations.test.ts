@@ -182,7 +182,7 @@ describe('migration plan lint', () => {
     }
     // The first, in 0.26: the assistant's tables, gone with it (story 179).
     expect(cromboloPlan.migrations.filter((m) => m.kind === 'contract').map((m) => m.name)).toEqual(
-      ['DropAssistantTables'],
+      ['DropAssistantTables', 'ConvertDataTypeSettings'],
     )
   })
 
@@ -226,7 +226,9 @@ describe(`migrations (${dialectUnderTest})`, () => {
     const d = await db()
     const steps = await planUpgrade(d, cromboloPlan)
     expect(steps.map((s) => s.name)).toEqual(cromboloPlan.migrations.map((m) => m.name))
-    expect(steps.every((s) => s.statements && s.statements.length > 0 && !s.unplannable)).toBe(true)
+    const unplanned = steps.filter((s) => !s.statements?.length || s.unplannable)
+    // Reads every data type to decide what to write (story 630).
+    expect(unplanned.map((s) => s.name)).toEqual(['ConvertDataTypeSettings'])
     expect(steps[2]?.statements?.some((sql) => /CREATE TABLE property_value/.test(sql))).toBe(true)
     // Nothing ran
     expect(await readState(d)).toBe(INITIAL_STATE)

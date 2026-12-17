@@ -144,13 +144,18 @@ test('the editor’s own limits and mandatory field, and the server’s refusal,
     await catalogue.getByRole('button', { name: 'Close', exact: true }).click()
   await expect(page.locator('umb-block-workspace-editor')).toHaveCount(0)
 
-  // The list's minimum, said by the editor below the list when its one card goes.
+  // The list's minimum of one counts once something is added (story 630): with its one
+  // card gone, it saves.
   const entries = list.locator('umb-block-list-entry')
   await entries.first().hover()
   await entries.first().getByTestId('block-action:Umb.BlockAction.Delete').click()
   await page.locator('umb-confirm-modal').getByRole('button', { name: 'Delete' }).click()
+  const emptied = page.waitForResponse(
+    (r) => r.url().endsWith(`/document/${made.key}`) && r.request().method() === 'PUT',
+  )
   await save(page)
-  await expect(list).toContainText('Minimum 1 entries')
+  expect((await emptied).status()).toBe(200)
+  await expect(list).not.toContainText('Minimum 1 entries')
 
   // A draft saved before the rules: its second card has no title. The server's answer
   // names that card, and the editor marks it and not the first.

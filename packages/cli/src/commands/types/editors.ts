@@ -1,3 +1,4 @@
+import { currentSettingName } from '@crombolo/core'
 import {
   closestNames,
   DATA_TYPE_PRESETS,
@@ -6,6 +7,7 @@ import {
   EDITOR_UIS,
   findPreset,
   optionFlag,
+  presetDataType,
   presetOf,
 } from '@crombolo/schema'
 import { Args, Flags } from '@oclif/core'
@@ -60,19 +62,24 @@ export default class TypesEditors extends BaseCommand {
 
   async run() {
     const { args, flags } = await this.parse(TypesEditors)
-    const all = Object.entries(DATA_TYPE_PRESETS).map(([editor, preset]) => ({
-      editor,
-      umbracoEditor: preset.editor,
-      editorUi: preset.editorUi,
-      label: EDITOR_UIS[preset.editorUi]?.label ?? EDITOR_SCHEMAS[preset.editor]?.name ?? editor,
-      flags: preset.takes.map(optionFlag),
-      settings: [
-        ...new Set([
-          ...Object.keys(EDITOR_SCHEMAS[preset.editor]?.settings ?? {}),
-          ...Object.keys(EDITOR_UIS[preset.editorUi]?.settings ?? {}),
-        ]),
-      ],
-    }))
+    const all = Object.entries(DATA_TYPE_PRESETS).map(([editor, preset]) => {
+      const made = presetDataType('x', editor)
+      return {
+        editor,
+        umbracoEditor: made.ok ? made.dataType.editor : preset.editor,
+        editorUi: (made.ok && made.dataType.editorUi) || preset.editorUi,
+        label: EDITOR_UIS[preset.editorUi]?.label ?? EDITOR_SCHEMAS[preset.editor]?.name ?? editor,
+        flags: preset.takes.map(optionFlag),
+        settings: [
+          ...new Set(
+            [
+              ...Object.keys(EDITOR_SCHEMAS[preset.editor]?.settings ?? {}),
+              ...Object.keys(EDITOR_UIS[preset.editorUi]?.settings ?? {}),
+            ].flatMap((setting) => currentSettingName(preset.editor, setting) ?? []),
+          ),
+        ],
+      }
+    })
     const offered = Object.entries(EDITOR_UIS).filter(([ui, entry]) => !presetOf(entry.schema, ui))
     const found = args.editor ? findPreset(args.editor) : undefined
     const items = args.editor ? all.filter((item) => item.editor === found?.[0]) : all

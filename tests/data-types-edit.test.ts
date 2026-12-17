@@ -66,12 +66,10 @@ describe('updateDataType', () => {
       config: { minVal: 0, maxVal: 100, step: 1 },
     }
     const stepped = updateDataType(slider, { options: { step: 0.5, max: 5, range: true } })
-    expect(stepped.ok && stepped.dataType.config).toEqual({
-      minVal: 0,
-      maxVal: 5,
-      step: 0.5,
-      enableRange: true,
-    })
+    expect(stepped.ok && [stepped.dataType.editor, stepped.dataType.config]).toEqual([
+      'Umbraco.Slider.Range',
+      { validationRange: { min: 0, max: 5 }, step: 0.5 },
+    ])
     const number: SchemaDataType = { alias: 'n', name: 'N', editor: 'Umbraco.Integer', config: {} }
     expect(updateDataType(number, { options: { step: 0.5 } })).toEqual({
       ok: false,
@@ -241,8 +239,8 @@ export default page(contentPage, { name: 'News', values: { title: 'News' } })
     const run = cli('types', 'update', 'rating', '--step', '0.5', '--max', '5', '--range')
     expect(run.code, run.out).toBe(0)
     expect(file('rating.type.ts')).toContain('step: 0.5')
-    expect(file('rating.type.ts')).toContain('maxVal: 5')
-    expect(file('rating.type.ts')).toContain('enableRange: true')
+    expect(file('rating.type.ts')).toContain('max: 5')
+    expect(file('rating.type.ts')).toContain("editor: 'Umbraco.Slider.Range'")
     const wrong = cli('types', 'update', 'shortText', '--range')
     expect(wrong.code).toBe(ERROR_KINDS.refused.exitCode)
     expect(wrong.out).toContain('--range does not apply to textstring')
@@ -306,7 +304,7 @@ export default page(contentPage, { name: 'News', values: { title: 'News' } })
     const one = cli('types', 'editors', 'Umbraco.Slider')
     expect(one.code, one.out).toBe(0)
     expect(one.out).toContain('Umb.PropertyEditorUi.Slider')
-    expect(one.out).toContain('minVal')
+    expect(one.out).toContain('validationRange')
     const all = cli('types', 'editors', '--all', '-o', 'json')
     const items = (JSON.parse(all.out) as { items: Array<{ editor: string; editorUi: string }> })
       .items

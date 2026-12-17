@@ -7,6 +7,7 @@
 import { marked } from 'marked'
 import { BLOCK_EDITORS, readBlocks } from './blocks.ts'
 import { COMMERCE_EDITORS } from './commerce-values.ts'
+import { MEDIA_PICKER_EDITORS } from './data-type-format.ts'
 import { FILE_BODY_EDITOR_ALIAS, fileUploadOf } from './files.ts'
 
 export const RICH_TEXT_EDITOR_ALIAS = 'Umbraco.RichText'
@@ -32,17 +33,20 @@ export const JSON_VALUE_EDITORS: ReadonlySet<string> = new Set([
   'Umbraco.DateTimeUnspecified',
   'Umbraco.DateTimeWithTimeZone',
   'Umbraco.DropDown.Flexible',
+  'Umbraco.DropDown.Single',
   // A `Guid[]` of the elements picked, not the `umb://…` references a content
   // picker stores.
   'Umbraco.ElementPicker',
   'Umbraco.EntityDataPicker',
   'Umbraco.ImageCropper',
-  'Umbraco.MediaPicker3',
+  ...MEDIA_PICKER_EDITORS,
   'Umbraco.MultipleTextstring',
   'Umbraco.MultiUrlPicker',
   'Umbraco.Slider',
+  'Umbraco.Slider.Range',
   'Umbraco.Tags',
   'Umbraco.TimeOnly',
+  'Umbraco.UrlPicker.Single',
 ])
 
 export interface RichTextValue {

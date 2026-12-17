@@ -79,11 +79,12 @@ function tsTypeFor(set: SchemaSet, dataTypeAlias: string): string {
     case 'Umbraco.MultiNodeTreePicker':
       return 'Promise<PublishedContent[]>'
     case 'Umbraco.MultiUrlPicker':
+    case 'Umbraco.UrlPicker.Single':
       return 'Promise<Link[]>'
     case 'Umbraco.MediaPicker3':
-      return config.multiple === false
-        ? 'Promise<MediaWithCrops | null>'
-        : 'Promise<MediaWithCrops[]>'
+      return 'Promise<MediaWithCrops[]>'
+    case 'Umbraco.MediaPicker.Single':
+      return 'Promise<MediaWithCrops | null>'
     case 'Umbraco.RichText':
       return 'string | Promise<string>'
     case 'Umbraco.ElementPicker': {
@@ -107,6 +108,7 @@ function tsTypeFor(set: SchemaSet, dataTypeAlias: string): string {
     case 'Umbraco.Tags':
     case 'Umbraco.CheckBoxList':
     case 'Umbraco.DropDown.Flexible':
+    case 'Umbraco.DropDown.Single':
     case 'Umbraco.MultipleTextstring':
       return 'string[]'
     case 'Umbraco.UploadField':
@@ -129,6 +131,7 @@ function tsTypeFor(set: SchemaSet, dataTypeAlias: string): string {
       return 'number'
     // Both ends, the same when the slider picks no range.
     case 'Umbraco.Slider':
+    case 'Umbraco.Slider.Range':
       return '{ from: number; to: number }'
     case 'Umbraco.ColorPicker':
       return '{ value: string; label: string } | null'

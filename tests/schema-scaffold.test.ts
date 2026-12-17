@@ -257,7 +257,7 @@ describe('data types by preset (story 161)', () => {
     const cases: Array<[string, Parameters<typeof presetDataType>[2], Record<string, unknown>]> = [
       ['textstring', { maxChars: 80 }, { maxChars: 80, autocomplete: 'off', inputType: 'text' }],
       ['textarea', { rows: 4 }, { rows: 4 }],
-      ['number', { min: 1, max: 9, step: 2 }, { min: 1, max: 9, step: 2 }],
+      ['number', { min: 1, max: 9, step: 2 }, { validationRange: { min: 1, max: 9 }, step: 2 }],
       [
         'toggle',
         { defaultOn: true, label: 'On' },
@@ -268,23 +268,15 @@ describe('data types by preset (story 161)', () => {
       [
         'content-picker',
         { allow: ['contentPage'] },
-        { startNode: { type: 'content' }, filter: ['contentPage'], minNumber: 0, maxNumber: 0 },
+        { startNode: { type: 'content' }, filter: ['contentPage'] },
       ],
       [
         'content-picker',
         { of: 'media', allow: ['Image'] },
-        { startNode: { type: 'media' }, filter: ['Image'], minNumber: 0, maxNumber: 0 },
+        { startNode: { type: 'media' }, filter: ['Image'] },
       ],
-      [
-        'content-picker',
-        { of: 'members' },
-        { startNode: { type: 'member' }, minNumber: 0, maxNumber: 0 },
-      ],
-      [
-        'media-picker',
-        { allow: ['Image'] },
-        { filter: ['Image'], multiple: false, validationLimit: { min: 0, max: 1 } },
-      ],
+      ['content-picker', { of: 'members' }, { startNode: { type: 'member' } }],
+      ['media-picker', { allow: ['Image'] }, { filter: ['Image'] }],
       ['element-picker', { allow: ['quote'] }, { allowedContentTypes: ['quote'] }],
       ['block-grid', { columns: 6 }, { gridColumns: 6 }],
       ['tags', {}, { group: 'default', storageType: 'Json' }],
@@ -307,23 +299,27 @@ describe('data types by preset (story 161)', () => {
       [
         'slider',
         {},
-        { minVal: 0, maxVal: 100, minimumRange: 0, initVal1: 0, initVal2: 0, step: 1 },
+        {
+          validationRange: { min: 0, max: 100 },
+          minimumRange: 0,
+          initVal1: 0,
+          initVal2: 0,
+          step: 1,
+        },
       ],
       [
         'slider',
         { min: 1, max: 5, step: 0.5, range: true },
         {
-          minVal: 1,
-          maxVal: 5,
+          validationRange: { min: 1, max: 5 },
           minimumRange: 0,
           initVal1: 0,
           initVal2: 0,
           step: 0.5,
-          enableRange: true,
         },
       ],
-      ['multi-url-picker', {}, { minNumber: 0, maxNumber: 0 }],
-      ['multi-url-picker', { min: 1, max: 3 }, { minNumber: 1, maxNumber: 3 }],
+      ['multi-url-picker', {}, {}],
+      ['multi-url-picker', { min: 1, max: 3 }, { validationLimit: { min: 1, max: 3 } }],
       ['upload', {}, {}],
       ['upload', { extension: ['.pdf', 'docx'] }, { fileExtensions: ['pdf', 'docx'] }],
       ['image-cropper', {}, {}],
@@ -352,11 +348,15 @@ describe('data types by preset (story 161)', () => {
       ['document-picker', {}, {}],
       ['document-picker', { allow: ['article'] }, { allowedContentTypes: ['article'] }],
       ['decimal', {}, { step: '0.01' }],
-      ['decimal', { min: 0.5, max: 9.5, step: 0.25 }, { min: 0.5, max: 9.5, step: 0.25 }],
-      ['label', {}, { umbracoDataValueType: 'STRING' }],
-      ['label', { valueType: 'big-integer' }, { umbracoDataValueType: 'BIGINT' }],
-      ['multiple-text', {}, { min: 0, max: 0 }],
-      ['multiple-text', { min: 1, max: 4 }, { min: 1, max: 4 }],
+      [
+        'decimal',
+        { min: 0.5, max: 9.5, step: 0.25 },
+        { validationRange: { min: 0.5, max: 9.5 }, step: 0.25 },
+      ],
+      ['label', {}, {}],
+      ['label', { valueType: 'big-integer' }, {}],
+      ['multiple-text', {}, {}],
+      ['multiple-text', { min: 1, max: 4 }, { validationLimit: { min: 1, max: 4 } }],
       ['date-with-zone', {}, { timeFormat: 'HH:mm', timeZones: { mode: 'all', timeZones: [] } }],
       ['date-only', {}, {}],
       ['time-only', {}, { timeFormat: 'HH:mm' }],
@@ -369,6 +369,35 @@ describe('data types by preset (story 161)', () => {
       const built = presetDataType('x', preset, options)
       if (!built.ok) throw new Error(`${preset}: ${built.reason}`)
       expect(built.dataType.config, preset).toEqual(config)
+    }
+  })
+
+  test('a setting that chose the kind of value chooses the editor (story 630)', () => {
+    const cases: Array<[string, Parameters<typeof presetDataType>[2], string, string]> = [
+      ['dropdown', { option: ['a'] }, 'DropDown.Single', 'Dropdown.Single'],
+      ['dropdown', { option: ['a'], multiple: true }, 'DropDown.Flexible', 'Dropdown'],
+      ['media-picker', {}, 'MediaPicker.Single', 'MediaPicker.Single'],
+      ['media-picker', { multiple: true }, 'MediaPicker3', 'MediaPicker'],
+      ['multi-url-picker', { max: 1 }, 'UrlPicker.Single', 'UrlPicker.Single'],
+      ['slider', { range: true }, 'Slider.Range', 'Slider.Range'],
+      ['label', { valueType: 'date' }, 'Label.DateTime', 'Label.DateTime'],
+      ['Umbraco.Slider.Range', {}, 'Slider.Range', 'Slider.Range'],
+      ['Umbraco.Label.Integer', {}, 'Label.Integer', 'Label.Integer'],
+      ['Umb.PropertyEditorUi.UrlPicker.Single', {}, 'UrlPicker.Single', 'UrlPicker.Single'],
+    ]
+    for (const [preset, options, editor, ui] of cases) {
+      const built = presetDataType('x', preset, options)
+      expect(built.ok && [built.dataType.editor, built.dataType.editorUi], preset).toEqual([
+        `Umbraco.${editor}`,
+        `Umb.PropertyEditorUi.${ui}`,
+      ])
+    }
+  })
+
+  test('a setting under either name goes over the default (story 630)', () => {
+    for (const settings of [{ minVal: 1, maxVal: 5 }, { validationRange: { min: 1, max: 5 } }]) {
+      const built = presetDataType('x', 'slider', {}, undefined, settings)
+      expect(built.ok && built.dataType.config.validationRange).toEqual({ min: 1, max: 5 })
     }
   })
 

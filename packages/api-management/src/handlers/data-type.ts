@@ -1,7 +1,14 @@
 /** Data types: the property editor behind each property, plus its configuration. */
 import type { ResponseOf } from '@crombolo/contracts'
 import type { DataTypeModel, TreeItem } from '@crombolo/core'
-import { invalidSkipTake, notFound, problemDetails, problemResponse } from '@crombolo/core'
+import {
+  dataTypeFor18,
+  editorUiAlias18,
+  invalidSkipTake,
+  notFound,
+  problemDetails,
+  problemResponse,
+} from '@crombolo/core'
 import { type DataTypePort, newTypePlace, type PortFailure } from '../ports-content.ts'
 import type { ManagementApiRouter, RequestContext } from '../router.ts'
 import {
@@ -22,7 +29,23 @@ const START_NODE_EDITORS = new Set([
   'Umbraco.ElementPicker',
 ])
 
-function toResponse(model: DataTypeModel): ResponseOf<'GetDataTypeById'> {
+/** A data type as 18.2's client reads it; what it saves is converted as it is stored (story 630). */
+function forClient(model: DataTypeModel): DataTypeModel {
+  const older = dataTypeFor18({
+    editor: model.editorAlias,
+    editorUi: model.editorUiAlias,
+    config: Object.fromEntries(model.values.map((value) => [value.alias, value.value])),
+  })
+  return {
+    ...model,
+    editorAlias: older.editor,
+    editorUiAlias: older.editorUi,
+    values: Object.entries(older.config).map(([alias, value]) => ({ alias, value })),
+  }
+}
+
+function toResponse(stored: DataTypeModel): ResponseOf<'GetDataTypeById'> {
+  const model = forClient(stored)
   return {
     id: model.key,
     name: model.name,
@@ -156,7 +179,7 @@ export function registerDataTypeHandlers(router: ManagementApiRouter, port: Data
   const foldersOnly = (ctx: RequestContext) => ctx.url.searchParams.get('foldersOnly') === 'true'
   const toDataTypeTreeItem = (item: TreeItem) => ({
     ...toTreeItemResponse(item),
-    editorUiAlias: item.editorUiAlias ?? null,
+    editorUiAlias: item.editorUiAlias ? editorUiAlias18(item.editorUiAlias) : null,
     isDeletable: true,
     noAccess: false,
   })
@@ -209,14 +232,17 @@ export function registerDataTypeHandlers(router: ManagementApiRouter, port: Data
     return Response.json({ ...window, items: window.items.map(toDataTypeTreeItem) })
   })
 
-  const toItem = (model: DataTypeModel) => ({
-    id: model.key,
-    name: model.name,
-    editorAlias: model.editorAlias,
-    editorUiAlias: model.editorUiAlias,
-    isDeletable: true,
-    flags: [],
-  })
+  const toItem = (stored: DataTypeModel) => {
+    const model = forClient(stored)
+    return {
+      id: model.key,
+      name: model.name,
+      editorAlias: model.editorAlias,
+      editorUiAlias: model.editorUiAlias,
+      isDeletable: true,
+      flags: [],
+    }
+  }
 
   router.handle('GetFilterDataType', async (ctx) => {
     const page = paging(ctx)
@@ -313,16 +339,7 @@ export function registerDataTypeHandlers(router: ManagementApiRouter, port: Data
   router.handle('GetItemDataType', async (ctx) => {
     const keys = ctx.url.searchParams.getAll('id')
     const models = await port.byKeys(keys)
-    return Response.json(
-      models.map((model) => ({
-        id: model.key,
-        name: model.name,
-        editorAlias: model.editorAlias,
-        editorUiAlias: model.editorUiAlias,
-        isDeletable: true,
-        flags: [],
-      })),
-    )
+    return Response.json(models.map(toItem))
   })
 }
 

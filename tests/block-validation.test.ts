@@ -114,10 +114,12 @@ describe('block counts', () => {
     expect(blockValueProblems(p, listValue(four.slice(0, 2)), lookup, [])).toEqual([])
   })
 
-  test('no value at all is fewer than a minimum', () => {
-    const p = list({ validationLimit: { min: 1 } })
-    expect(blockValueProblems(p, null, lookup, [])).toEqual([
-      { path: '', messages: [blockMessages.tooFew(1, 0)] },
+  test('a minimum counts only once something is added (story 630)', () => {
+    const p = list({ validationLimit: { min: 2 } })
+    expect(blockValueProblems(p, null, lookup, [])).toEqual([])
+    expect(blockValueProblems(p, listValue([]), lookup, [])).toEqual([])
+    expect(blockValueProblems(p, listValue([filled('c1')]), lookup, [])).toEqual([
+      { path: '', messages: [blockMessages.tooFew(2, 1)] },
     ])
   })
 
@@ -233,7 +235,7 @@ describe('grid areas', () => {
             {
               key: LEFT,
               alias: 'left',
-              maxAllowed: 1,
+              validationLimit: { max: 1 },
               specifiedAllowance: [{ elementTypeKey: QUOTE }],
             },
           ],

@@ -14,6 +14,7 @@ import type {
 import {
   applyJsonPatch,
   DocumentPermissions,
+  editorAlias18,
   invalidSkipTake,
   notFound,
   permissionsForPath,
@@ -77,7 +78,7 @@ export function toDocumentResponse(
     values: aggregate.values
       .filter((value) => !value.environment)
       .map((value) => ({
-        editorAlias: value.editorAlias ?? '',
+        editorAlias: editorAlias18(value.editorAlias ?? ''),
         culture: value.culture,
         segment: value.segment,
         alias: value.alias,

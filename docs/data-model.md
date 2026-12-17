@@ -745,6 +745,34 @@ three is `(node_id, property_type_id, language_id, segment, id DESC)`.
 - `schema_state.status = 'prepared'` is now written by `check --fix`; the
   cut-over marks that row `current` rather than appending a new one.
 
+## A data type's settings
+
+Since migration 131 (story 630) a data type's editor and settings are those of Umbraco 19, in Shared
+and in workspaces. `packages/core/src/data-type-format.ts` converts both ways: the migration, type
+files as they load and `DataTypeRepository`'s saves use it, so nothing in the format before is
+stored. What pages hold did not change.
+
+| Editor | Was | Is |
+| --- | --- | --- |
+| `Umbraco.Integer`, `Umbraco.Decimal` | `min`, `max` | `validationRange: { min, max }` |
+| `Umbraco.Slider` | `minVal`, `maxVal` | `validationRange` |
+| `Umbraco.MultipleTextstring` | `min`, `max` | `validationLimit: { min, max }` |
+| `Umbraco.MultiUrlPicker`, `Umbraco.MultiNodeTreePicker` | `minNumber`, `maxNumber` | `validationLimit` |
+| a `Umbraco.BlockGrid` area | `minAllowed`, `maxAllowed` | `validationLimit` |
+| `Umbraco.DropDown.Flexible` | `multiple` off, or left out | `Umbraco.DropDown.Single` |
+| `Umbraco.MediaPicker3` | `multiple: false` | `Umbraco.MediaPicker.Single` |
+| `Umbraco.MultiUrlPicker` | `maxNumber: 1` | `Umbraco.UrlPicker.Single` |
+| `Umbraco.Slider` | `enableRange: true` | `Umbraco.Slider.Range` |
+| `Umbraco.Label` | `umbracoDataValueType` | `Umbraco.Label.Integer`, `.BigInt`, `.Decimal`, `.DateTime`, `.Time`, `.Text`; `Umbraco.Label` for text |
+
+- **0 is no limit,** and is dropped, but for a slider's minimum and a grid area's, where it is kept.
+- **Two differences from Umbraco 19.** A dropdown of several keeps `multiple: true`, as one that
+  does not say so has always been a dropdown of one. A `MediaPicker3` that does not say is a picker
+  of several, as templates have always had it.
+- **An editor UI of the site's own is kept.** Only the editor's usual one changes with it.
+- **The back office is still 18.2's.** The Management API answers in the format before and converts
+  what it is sent (`dataTypeFor18`). Story `277` takes that out with the upgrade to 19.
+
 ## Data added by the backoffice stories (Epic C onward)
 
 - `document.original_parent_id` (migration 006) — where a trashed document

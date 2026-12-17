@@ -34,6 +34,12 @@ export default class Upgrade extends BaseCommand {
       { name: 'backup', type: 'string', nullable: true },
       { name: 'frameworkApplied', type: 'array', items: { type: 'string' } },
       { name: 'bundlesApplied', type: 'array', items: { type: 'object' } },
+      {
+        name: 'blockMinimums',
+        type: 'array',
+        items: { type: 'string' },
+        description: 'block properties whose minimum no longer stops them being published empty',
+      },
       { name: 'schema', type: 'object', nullable: true },
       { name: 'plan', type: 'object', nullable: true },
     ],
@@ -73,6 +79,7 @@ export default class Upgrade extends BaseCommand {
         backup: null,
         frameworkApplied: [],
         bundlesApplied: [],
+        blockMinimums: [],
         schema: null,
         plan,
       }
@@ -99,6 +106,7 @@ export default class Upgrade extends BaseCommand {
         backup: result.backup.path ?? null,
         frameworkApplied: [],
         bundlesApplied: [],
+        blockMinimums: [],
         schema: null,
         plan: null,
       }
@@ -106,6 +114,7 @@ export default class Upgrade extends BaseCommand {
     for (const name of result.frameworkApplied) this.say(`  applied  ${name}`)
     for (const bundle of result.bundlesApplied)
       for (const name of bundle.applied) this.say(`  applied  [${bundle.id}] ${name}`)
+    for (const message of result.blockMinimums) this.say(`  check    ${message}`)
     this.say(
       `  schema   ${result.schema?.action} ${result.schema?.version ?? ''}+${result.schema?.revision ?? ''}`,
     )
@@ -115,6 +124,7 @@ export default class Upgrade extends BaseCommand {
       backup: result.backup.path ?? null,
       frameworkApplied: result.frameworkApplied,
       bundlesApplied: result.bundlesApplied,
+      blockMinimums: result.blockMinimums,
       schema: result.schema ?? null,
       plan: null,
     }

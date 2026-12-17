@@ -5,6 +5,14 @@
  * editor the back office offers has one (story 357), and starts from the values
  * its data type editor fills in.
  */
+import {
+  currentDataType,
+  dataTypeFor18,
+  editorAlias18,
+  editorUiAlias18,
+  SETTINGS_18,
+  SPLIT_EDITORS,
+} from '@crombolo/core'
 import { RICH_TEXT_CONFIG } from '@crombolo/data'
 import { closestNames, EDITOR_SCHEMAS, EDITOR_UIS, editorDefaults } from './editors.ts'
 import type { SchemaBlock, SchemaDataType } from './model.ts'
@@ -406,6 +414,9 @@ export const PRESET_OPTIONS: readonly Option[] = [
 
 const letters = (name: string) => name.toLowerCase().replace(/[^a-z0-9]/g, '')
 
+/** 18.2's name for an editor or an editor UI, as the presets have them. */
+const name18 = (name: string) => editorUiAlias18(editorAlias18(name))
+
 /** The preset a name means: a preset's own name, or its editor's or editor UI's full name. */
 export function findPreset(name: string): [string, Preset] | undefined {
   const own = DATA_TYPE_PRESETS[name]
@@ -413,13 +424,15 @@ export function findPreset(name: string): [string, Preset] | undefined {
   const entries = Object.entries(DATA_TYPE_PRESETS)
   return (
     entries.find(([key]) => letters(key) === letters(name)) ??
-    entries.find(([, preset]) => preset.editorUi === name) ??
-    entries.find(([, preset]) => preset.editor === name)
+    entries.find(([, preset]) => preset.editorUi === name18(name)) ??
+    entries.find(([, preset]) => preset.editor === name18(name))
   )
 }
 
 /** The preset a data type's editor and UI are, when there is one. */
-export function presetOf(editor: string, editorUi?: string): [string, Preset] | undefined {
+export function presetOf(named: string, namedUi?: string): [string, Preset] | undefined {
+  const editor = editorAlias18(named)
+  const editorUi = namedUi && editorUiAlias18(namedUi)
   const entries = Object.entries(DATA_TYPE_PRESETS)
   return (
     entries.find(([, p]) => p.editor === editor && editorUi && p.editorUi === editorUi) ??
@@ -427,7 +440,10 @@ export function presetOf(editor: string, editorUi?: string): [string, Preset] | 
   )
 }
 
-/** Why a preset cannot take these options, or the config and blocks they give over its defaults. */
+/**
+ * Why a preset cannot take these options, or the config and blocks they give over its
+ * defaults, as 18.2 has them: `currentDataType` makes them 19's (story 630).
+ */
 export function presetConfig(name: string, preset: Preset, options: PresetOptions): Built | string {
   const given = (Object.keys(options) as Option[]).filter((o) => options[o] !== undefined)
   const extra = given.filter((option) => !preset.takes.includes(option))
@@ -451,7 +467,14 @@ export const EDITOR_NAMES: readonly string[] = [
   ...Object.keys(DATA_TYPE_PRESETS),
   ...Object.keys(EDITOR_SCHEMAS),
   ...Object.keys(EDITOR_UIS),
+  ...SPLIT_EDITORS.keys(),
 ]
+
+/** The media picker by its full names, which mean one of several; the preset picks one. */
+const SEVERAL_MEDIA: ReadonlySet<string> = new Set([
+  'Umbraco.MediaPicker3',
+  'Umb.PropertyEditorUi.MediaPicker',
+])
 
 /**
  * The data type a preset, or an editor's full name, and its options describe,
@@ -473,15 +496,24 @@ export function presetDataType(
   const [presetName, preset] = found
   const built = presetConfig(presetName, preset, options)
   if (typeof built === 'string') return { ok: false, reason: built }
-  return {
-    ok: true,
-    dataType: {
-      alias,
-      name: name ?? nameFor(alias),
-      editor: preset.editor,
-      editorUi: preset.editorUi,
-      config: { ...built.config, ...settings },
-      ...(built.blocks && built.blocks.length > 0 ? { blocks: built.blocks } : {}),
-    },
-  }
+  // An editor 19 split from another is chosen by a setting the preset has.
+  const chosen = SPLIT_EDITORS.get(editor)
+  const choosing = chosen
+    ? dataTypeFor18({ editor: chosen, config: {} }).config
+    : SEVERAL_MEDIA.has(editor)
+      ? { multiple: true }
+      : {}
+  // Settings under 18.2's names go in before the conversion, the others over what it gives.
+  const given = Object.entries(settings)
+  const older = Object.fromEntries(given.filter(([key]) => SETTINGS_18.has(key)))
+  const current = Object.fromEntries(given.filter(([key]) => !SETTINGS_18.has(key)))
+  const dataType = currentDataType({
+    alias,
+    name: name ?? nameFor(alias),
+    editor: preset.editor,
+    editorUi: preset.editorUi,
+    config: { ...built.config, ...choosing, ...older },
+    ...(built.blocks && built.blocks.length > 0 ? { blocks: built.blocks } : {}),
+  })
+  return { ok: true, dataType: { ...dataType, config: { ...dataType.config, ...current } } }
 }

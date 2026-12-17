@@ -139,9 +139,8 @@ describe('media values, read asynchronously', () => {
   test('a media picker gives each image with its crops, focal point and alt text', async () => {
     const { content, queries } = page({
       hero: {
-        editor: 'Umbraco.MediaPicker3',
+        editor: 'Umbraco.MediaPicker.Single',
         value: [{ key: 'p1', mediaKey: HERO, focalPoint: { left: 0.8, top: 0.5 }, crops: [] }],
-        config: { multiple: false },
       },
       gallery: {
         editor: 'Umbraco.MediaPicker3',

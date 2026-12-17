@@ -6,6 +6,7 @@
  */
 import { existsSync, readdirSync } from 'node:fs'
 import { basename, join } from 'node:path'
+import { editorAlias18 } from '@crombolo/core'
 
 export interface ValueMigrationContext {
   documentKey: string
@@ -106,7 +107,8 @@ export function registerConverter(converter: ValueConverter): void {
 }
 
 export function findConverter(from: string, to: string): ValueConverter | undefined {
-  if (from === to) return { from, to, convert: (v) => v }
+  // Editors 19 split from one store the same values (story 630).
+  if (editorAlias18(from) === editorAlias18(to)) return { from, to, convert: (v) => v }
   return converters.get(key(from, to))
 }
 

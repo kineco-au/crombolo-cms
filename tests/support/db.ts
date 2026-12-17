@@ -201,7 +201,9 @@ export const PAGE_TEMPLATES_DROPPED_UNDO = [
 export async function undoSiteSearchPhrases(db: Db): Promise<void> {
   await db.exec('DROP TABLE IF EXISTS site_search_phrase')
   await db.exec("DELETE FROM user_group_section WHERE app_alias = 'insights'")
-  await db.exec("DELETE FROM migration_history WHERE name = 'AddDefaultLanguagePages'")
+  await db.exec(
+    "DELETE FROM migration_history WHERE name IN ('AddDefaultLanguagePages', 'ConvertDataTypeSettings')",
+  )
   await db.exec("DELETE FROM migration_history WHERE name = 'AddSiteSearchPhrases'")
 }
 

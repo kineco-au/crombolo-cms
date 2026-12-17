@@ -159,7 +159,9 @@ describe('the first boot of a self-hosted site', () => {
       sqlite.exec('ALTER TABLE site_search_document DROP COLUMN published_at')
       sqlite.exec('DROP TABLE IF EXISTS site_search_phrase')
       sqlite.exec("DELETE FROM user_group_section WHERE app_alias = 'insights'")
-      sqlite.exec("DELETE FROM migration_history WHERE name = 'AddDefaultLanguagePages'")
+      sqlite.exec(
+        "DELETE FROM migration_history WHERE name IN ('AddDefaultLanguagePages', 'ConvertDataTypeSettings')",
+      )
       sqlite.exec("DELETE FROM migration_history WHERE name = 'AddSiteSearchPhrases'")
       sqlite.exec("DELETE FROM migration_history WHERE name = 'AddCommerceIdTokens'")
       sqlite.exec('ALTER TABLE property_type DROP COLUMN after_version_id')

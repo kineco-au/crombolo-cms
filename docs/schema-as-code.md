@@ -501,6 +501,18 @@ crombolo upgrade definitions --no-workspaces   # on the copy
 crombolo upgrade definitions                   # on the site, once the files are there
 ```
 
+### Data types in Umbraco 19's format (story 630)
+
+0.103 keeps a data type's editor and settings as Umbraco 19 has them
+([`data-model.md`](data-model.md), "A data type's settings", has the table). A type file in the
+format before is still read, converted as it loads, and so is one in a bundle, a change or an
+extension. It syncs with nothing changed: a database at the hash of the files as they are written
+is taken as holding these definitions.
+
+The same command writes the files in the new format, in place, with their comments kept, in the
+site and in its open workspaces. It is worth doing, as the old settings are no longer what any
+documentation shows, but nothing waits for it.
+
 ### Into this layout (story 521)
 
 0.94 reads every definition from `components/` (stories 520, 527). A site in TypeScript
@@ -583,7 +595,7 @@ converts a 0.92 site whose types had templates or whose forms had workflows (sto
 hash a 0.92 database holds is not the hash of the same definitions now. `hash` is the one
 0.92 took, `to` the converted files'. A production sync takes a database at `hash` as
 holding these definitions while the files still hash to `to`, and records `to` in its
-place. Any other change is still refused without a new version. A save at the same
+place. The conversion of data types to Umbraco 19's format writes one too (story 630). Any other change is still refused without a new version. A save at the same
 version keeps it; a new version leaves it behind, as it no longer has anything to do.
 Once every copy of the site has been upgraded it can be taken out. It is not part of the
 hash.
@@ -638,14 +650,14 @@ set the settings a person changes most:
 | `email` | `Umbraco.EmailAddress` | none |
 | `number` | `Umbraco.Integer` | `--min`, `--max`, `--step`, whole numbers |
 | `decimal` | `Umbraco.Decimal` | `--min`, `--max`, `--step` |
-| `slider` | `Umbraco.Slider` | `--min`, `--max`, `--step`, `--range` |
+| `slider` | `Umbraco.Slider`; `.Range` with `--range` | `--min`, `--max`, `--step`, `--range` |
 | `toggle` | `Umbraco.TrueFalse` | `--default-on`, `--label` |
 | `date` | `Umbraco.DateTime` / `DatePicker` | `--with-time` |
 | `date-with-zone` | `Umbraco.DateTimeWithTimeZone` | none |
 | `date-only` | `Umbraco.DateOnly` / `DateOnlyPicker` | none |
 | `time-only` | `Umbraco.TimeOnly` / `TimeOnlyPicker` | none |
 | `date-time` | `Umbraco.DateTimeUnspecified` / `DateTimePicker` | none |
-| `dropdown` | `Umbraco.DropDown.Flexible` | `--option <value>…`, `--multiple` |
+| `dropdown` | `Umbraco.DropDown.Single`; `.Flexible` with `--multiple` | `--option <value>…`, `--multiple` |
 | `checkbox-list` | `Umbraco.CheckBoxList` | `--option <value>…` |
 | `radio-list` | `Umbraco.RadioButtonList` | `--option <value>…` |
 | `tags` | `Umbraco.Tags` | `--group <name>` |
@@ -654,16 +666,16 @@ set the settings a person changes most:
 | `eye-dropper` | `Umbraco.ColorPicker.EyeDropper` | `--alpha`, `--palette` |
 | `content-picker` | `Umbraco.MultiNodeTreePicker` / `ContentPicker` | `--of pages\|media\|members`, `--allow <alias>…` |
 | `document-picker` | `Umbraco.ContentPicker` / `DocumentPicker` | `--allow <alias>…` |
-| `media-picker` | `Umbraco.MediaPicker3` | `--allow <media type alias>…`, `--multiple`, `--min`, `--max` |
+| `media-picker` | `Umbraco.MediaPicker.Single`; `MediaPicker3` with `--multiple` | `--allow <media type alias>…`, `--multiple`, `--min`, `--max` |
 | `member-picker` | `Umbraco.MemberPicker` | none |
 | `member-group-picker` | `Umbraco.MemberGroupPicker` | none |
 | `user-picker` | `Umbraco.UserPicker` | none |
 | `entity-data-picker` | `Umbraco.EntityDataPicker` | settings by `--set` |
-| `multi-url-picker` | `Umbraco.MultiUrlPicker` | `--min`, `--max` |
+| `multi-url-picker` | `Umbraco.MultiUrlPicker`; `UrlPicker.Single` with `--max 1` | `--min`, `--max` |
 | `element-picker` | `Umbraco.ElementPicker` | `--allow <element alias>…` |
 | `upload` | `Umbraco.UploadField` | `--extension <ext>…` |
 | `image-cropper` | `Umbraco.ImageCropper` | `--crop <alias>:<width>x<height>…` |
-| `label` | `Umbraco.Label` | `--value-type string\|long-string\|decimal\|integer\|big-integer\|date\|time` |
+| `label` | `Umbraco.Label`, or the one of its value type, as `Umbraco.Label.Integer` | `--value-type string\|long-string\|decimal\|integer\|big-integer\|date\|time` |
 | `block-list` | `Umbraco.BlockList` | `--block <alias>…`, `--min`, `--max` |
 | `single-block` | `Umbraco.SingleBlock` / `BlockSingle` | `--block <alias>…` |
 | `block-grid` | `Umbraco.BlockGrid` | `--block <alias>…`, `--columns` |
@@ -928,7 +940,7 @@ Nested values are objects (`validationLimit: { min: 1 }`), never JSON strings.
 | Editor | Field | Names |
 | --- | --- | --- |
 | `Umbraco.ElementPicker` | `allowedContentTypes` | element types |
-| `Umbraco.MediaPicker3` | `filter` | media types |
+| `Umbraco.MediaPicker3`, `Umbraco.MediaPicker.Single` | `filter` | media types |
 | `Umbraco.MultiNodeTreePicker` | `filter` | content, media or member types, by `startNode.type` |
 | `Umbraco.BlockList`, `Umbraco.BlockGrid`, `Umbraco.RichText` | the blocks' element and settings types | element types |
 | `Umbraco.BlockGrid` | an area's allowed element types | element types |

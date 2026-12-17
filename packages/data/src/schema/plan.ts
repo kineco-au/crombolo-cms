@@ -46,6 +46,7 @@ import { contentNotificationsMigration } from './content-notifications.ts'
 import { contentPlacesMigration } from './content-places.ts'
 import { contentTypeSeoMigration } from './content-type-seo.ts'
 import { createdPackagesMigration } from './created-packages.ts'
+import { dataTypeSettingsMigration } from './data-type-settings.ts'
 import { defaultLanguagePagesMigration } from './default-language-pages.ts'
 import { deliveryMemberTokensMigration } from './delivery-member-tokens.ts'
 import { diagnosticsMigration } from './diagnostics.ts'
@@ -275,4 +276,5 @@ export const cromboloPlan = new MigrationPlan([
   commerceIdTokensMigration,
   siteSearchPhrasesMigration,
   defaultLanguagePagesMigration,
+  dataTypeSettingsMigration,
 ])

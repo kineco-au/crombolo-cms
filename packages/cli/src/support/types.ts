@@ -8,7 +8,7 @@ import {
   loadSchemaDirectory,
   type SchemaSet,
   type SyncReport,
-  storedBy092,
+  storedByEarlier,
   type ValueMigration,
   validateSchemaSet,
 } from '@crombolo/schema'
@@ -182,7 +182,7 @@ export async function raiseVersionIfChanged(
     (await allSchemaStates(db)).find((s) => s.version === version && s.status === 'current'),
   )
   const hash = hashSchemaSet(loaded.set)
-  if (!first?.hash || first.hash === hash || storedBy092(first.hash, loaded.set, hash))
+  if (!first?.hash || first.hash === hash || storedByEarlier(first.hash, loaded, hash))
     return undefined
   const next = nextMinor(version)
   const edit = setupFileEdit(config, loaded, {
