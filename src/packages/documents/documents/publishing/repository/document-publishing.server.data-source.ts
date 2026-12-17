@@ -15,7 +15,7 @@ import type {
 import { DocumentService } from '@umbraco-cms/backoffice/external/backend-api';
 import type { UmbControllerHost } from '@umbraco-cms/backoffice/controller-api';
 import { tryExecute } from '@umbraco-cms/backoffice/resources';
-import type { UmbVariantId } from '@umbraco-cms/backoffice/variant';
+import { umbVariantIdsToCultures, type UmbVariantId } from '@umbraco-cms/backoffice/variant';
 import type { UmbDataSourceResponse } from '@umbraco-cms/backoffice/repository';
 
 /**
@@ -46,7 +46,7 @@ export class UmbDocumentPublishingServerDataSource {
 		model: UmbDocumentDetailModel,
 		variantIds: Array<UmbVariantId>,
 		parentUnique: string | null = null,
-	) {
+	): Promise<UmbDataSourceResponse<string>> {
 		if (!model) throw new Error('Document is missing');
 		if (!model.unique) throw new Error('Document unique is missing');
 
@@ -58,7 +58,11 @@ export class UmbDocumentPublishingServerDataSource {
 		// 201 Created returns only the key (no document body). The workspace reloads after this to refresh
 		// its state, so we deliberately do NOT re-read the full document here — that would be a redundant
 		// round-trip on top of the reload.
-		return tryExecute(this.#host, DocumentService.postDocumentCreateAndPublish({ body }));
+		const { data, error } = await tryExecute(this.#host, DocumentService.postDocumentCreateAndPublish({ body }));
+
+		// The generated response type is `unknown` (Swagger has no schema for the empty 201 body), but the
+		// Umb-Generated-Resource interceptor rewrites it to the created document's key at runtime.
+		return { data: data as string | undefined, error };
 	}
 
 	/**
@@ -92,7 +96,7 @@ export class UmbDocumentPublishingServerDataSource {
 	 * @returns {Array<string>} The distinct culture codes to publish
 	 */
 	#mapCulturesToPublish(variantIds: Array<UmbVariantId>): Array<string> {
-		return [...new Set(variantIds.filter((x) => !x.isCultureInvariant()).map((x) => x.toCultureString()))];
+		return umbVariantIdsToCultures(variantIds).filter((x): x is string => x !== null);
 	}
 
 	/**
@@ -153,7 +157,8 @@ export class UmbDocumentPublishingServerDataSource {
 	}
 
 	/**
-	 * Publish variants of a document and all its descendants
+	 * Publish variants of a document and all its descendants. The endpoint publishes by culture, so the
+	 * segments of a culture are covered by sending that culture once.
 	 * @param {string} unique - The unique of the Document
 	 * @param {Array<UmbVariantId>} variantIds - The variants to publish
 	 * @param {boolean} includeUnpublishedDescendants - Whether to include unpublished descendants
@@ -167,7 +172,7 @@ export class UmbDocumentPublishingServerDataSource {
 		if (!unique) throw new Error('Id is missing');
 
 		const body: PublishDocumentWithDescendantsRequestModel = {
-			cultures: variantIds.map((variant) => variant.toCultureString()),
+			cultures: [...new Set(variantIds.map((variant) => variant.toCultureString()))],
 			includeUnpublishedDescendants,
 		};
 
@@ -236,7 +241,6 @@ export class UmbDocumentPublishingServerDataSource {
 			variants: data.variants.map((variant) => {
 				return {
 					culture: variant.culture || null,
-					segment: variant.segment || null,
 					state: variant.state,
 					name: variant.name,
 					publishDate: variant.publishDate || null,

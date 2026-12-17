@@ -999,6 +999,8 @@ export default {
 		publishAll: 'Опубликовать документ %0% и все его дочерние документы',
 		publishHelp:
 			'Нажмите кнопку <em>Опубликовать</em> для публикации документа <strong>%0%</strong>.\n\t\tТем самым Вы сделаете содержимое документа доступным для просмотра.<br /><br />\n\t\tВы можете опубликовать этот документ и все его дочерние документы, отметив опцию <em>Опубликовать все дочерние документы</em>.\n\t\tЧтобы опубликовать ранее неопубликованные документы среди дочерних, отметьте опцию <em>Включая неопубликованные дочерние документы</em>.\n\t\t',
+		publishedNotificationTitle: 'Опубликовано',
+		publishedNotificationDescription: '%0% теперь общедоступен',
 	},
 	redirectUrls: {
 		disableUrlTracker: 'Остановить отслеживание URL',
@@ -1100,6 +1102,17 @@ export default {
 		sortHelp:
 			'Перетаскивайте элементы на нужное место вверх или вниз для определения необходимого Вам порядка сортировки. Также можно использовать заголовки столбцов, чтобы отсортировать все элементы сразу.',
 		sortPleaseWait: 'Пожалуйста, подождите... Страницы сортируются, это может занять некоторое время.',
+		sortByFieldHeadline: 'Сортировать по полю',
+		sortByFieldSentence: 'Сортировать все дочерние элементы по',
+		sortByFieldDirectionLabel: 'Направление',
+		sortByFieldAscending: 'По возрастанию',
+		sortByFieldDescending: 'По убыванию',
+		sortByFieldNameOption: 'Имя',
+		sortByFieldCreateDateOption: 'Создано',
+		sortByFieldUpdateDateOption: 'Последнее изменение',
+		sortIndividuallyHeadline: 'Сортировать по отдельности',
+		sortByFieldCultureSentence: 'на языке',
+		sortByFieldCultureLabel: 'Язык',
 	},
 	speechBubbles: {
 		contentPublishedFailedByEvent: 'Процесс публикации был отменен установленным пакетом дополнений.',
@@ -1119,6 +1132,7 @@ export default {
 		dictionaryItemSaved: 'Статья в словаре сохранена',
 		editContentPublishedFailedByParent: 'Публикация не завершена, так как родительский документ не опубликован',
 		editContentPublishedHeader: 'Документ опубликован',
+		editElementPublishedHeader: 'Элемент опубликован',
 		editContentPublishedText: 'и является видимым',
 		editContentSavedHeader: 'Документ сохранен',
 		editContentSavedText: 'Не забудьте опубликовать, чтобы сделать видимым',
@@ -1436,6 +1450,7 @@ export default {
 		updateDate: 'Время последнего изменения',
 		username: 'Имя пользователя',
 		usergroup: 'Группа пользователей',
+		type: 'Тип',
 		userInvited: ' был приглашен',
 		userInvitedSuccessHelp:
 			'Новому пользователю было отправлено приглашение, в котором содержатся инструкции для входа в панель Umbraco.',

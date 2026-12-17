@@ -523,6 +523,8 @@ export default {
 		publishAll: 'פרסם את העמוד %0% ואת כל תתי העמודים',
 		publishHelp:
 			'לחץ <em>ok</em> כדי לפרסם <strong>%0%</strong> ולהפוך תוכן זה זמין לציבור הרחב<br/><br />\n      הינך יכולה לפרסם את כל תתי העמודים על ידי סימון  <em>פרסם את העמוד את כל תתי העמודים</em> למטה.\n      ',
+		publishedNotificationTitle: 'פורסם',
+		publishedNotificationDescription: '%0% זמין כעת לציבור',
 	},
 	relatedlinks: {
 		addExternal: 'הוסף קישור חיצוני',
@@ -576,6 +578,17 @@ export default {
 		sortHelp:
 			'יש לגרור את הפריטים מעלה או מטה כדי להגדיר את סדר התוכן. או לחץ על כותרת העמודה כדי למיין את כל פריטי התוכן',
 		sortPleaseWait: 'פריטי התוכן ממיונים ברגע זה, תהליך זה לוקח זמן מה.',
+		sortByFieldHeadline: 'מיון לפי שדה',
+		sortByFieldSentence: 'מיין את כל פריטי הצאצא לפי',
+		sortByFieldDirectionLabel: 'כיוון',
+		sortByFieldAscending: 'עולה',
+		sortByFieldDescending: 'יורד',
+		sortByFieldNameOption: 'שם',
+		sortByFieldCreateDateOption: 'נוצר',
+		sortByFieldUpdateDateOption: 'עריכה אחרונה',
+		sortIndividuallyHeadline: 'מיון פרטני',
+		sortByFieldCultureSentence: 'בשפה',
+		sortByFieldCultureLabel: 'שפה',
 	},
 	speechBubbles: {
 		contentPublishedFailedByEvent: 'הפירסום בוטל על ידי תוסף צד שלישי',
@@ -594,6 +607,7 @@ export default {
 		dictionaryItemSaved: 'פריט במילון נשמר',
 		editContentPublishedFailedByParent: 'הפירסום נכשל, עמוד האב לא מפורסם',
 		editContentPublishedHeader: 'התוכן פורסם',
+		editElementPublishedHeader: 'האלמנט פורסם',
 		editContentPublishedText: 'ומוצג לצפיה באתר',
 		editContentSavedHeader: 'תוכן נשמר',
 		editContentSavedText: 'זכור לפרסם את התוכן על מנת שהשינויים יוצגו',

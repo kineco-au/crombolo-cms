@@ -20,6 +20,7 @@ export default {
 		browse: 'Gennemse elementer',
 		changeDocType: 'Skift dokumenttype',
 		changeDataType: 'Skift datatype',
+		clear: 'Ryd',
 		copy: 'Kopier',
 		copyTo: 'Kopier til',
 		create: 'Opret',
@@ -44,6 +45,7 @@ export default {
 		refreshNode: 'Genindlæs elementer',
 		remove: 'Fjern',
 		republish: 'Genudgiv hele sitet',
+		replace: 'Erstat',
 		rename: 'Omdøb',
 		restore: 'Gendan',
 		chooseWhereToCopy: 'Vælg hvor du vil kopiere',
@@ -78,6 +80,17 @@ export default {
 		trash: 'Papirkurv',
 		loadMore: 'Indlæs flere',
 		showMore: 'Vis flere',
+	},
+	actionGroups: {
+		clipboard: 'Udklipsholder',
+		create: 'Opret',
+		edit: 'Rediger',
+		importExport: 'Import og eksport',
+		notifications: 'Notificeringer',
+		other: 'Andet',
+		publishing: 'Udgivelse',
+		routing: 'Routing',
+		structure: 'Struktur',
 	},
 	actionCategories: {
 		content: 'Indhold',
@@ -284,6 +297,7 @@ export default {
 			'Klik <em>Udgiv med undersider</em> for at udgive <strong>de valgte sprog</strong> og de samme sprog for sider under og dermed gøre deres indhold offentligt tilgængelige.',
 		releaseDate: 'Udgivelsesdato',
 		unpublishDate: 'Afpubliceringsdato',
+		scheduleForAllLanguages: 'Planlæg for alle valgte sprog',
 		removeDate: 'Fjern dato',
 		setDate: 'Vælg dato',
 		sortDone: 'Sorteringsrækkefølgen er opdateret',
@@ -397,6 +411,8 @@ export default {
 		},
 	},
 	media: {
+		chooseMediaTypeHeadline: 'Vælg medietype',
+		chooseMediaTypeMoreFiles: (count: number) => (count === 1 ? '1 fil mere' : `${count} filer mere`),
 		clickToUpload: 'Klik for at uploade',
 		browseFilesAction: 'Gennemse filer',
 		dropFilesOr: 'Træk og slip medier her<br />eller',
@@ -678,38 +694,6 @@ export default {
 		changeKeyError: "Navnet '%0%' eksisterer allerede.",
 		overviewTitle: 'Ordbogsoversigt',
 	},
-	examineManagement: {
-		configuredSearchers: 'Konfigurerede søgere',
-		configuredSearchersDescription:
-			'Viser egenskaber og værktøjer til enhver konfigureret søger (dvs. som en multi-indekssøger)',
-		fieldValues: 'Feltværdier',
-		healthStatus: 'Sundhedstilstand',
-		healthStatusDescription: 'Indeksets sundhedstilstand, og hvis det kan læses',
-		indexers: 'Indeksører',
-		indexInfo: 'Indeksinfo',
-		indexInfoDescription: 'Viser indeksets egenskaber',
-		manageIndexes: 'Administrer Examine indekserne',
-		manageIndexesDescription:
-			'Giver dig mulighed for at se detaljerne for hvert indeks og giver nogle værktøjer til styring af indeksørerne',
-		rebuildIndex: 'Genopbyg indeks',
-		rebuildIndexWarning:
-			'Dette vil medføre, at indekset genopbygges.<br /> Afhængigt af hvor meget indhold der er på dit website, kan det tage et stykke tid.<br /> Det anbefales ikke at genopbygge et indeks i perioder med høj websitetrafik eller når redaktører redigerer indhold.',
-		searchers: 'Søgere',
-		searchDescription: 'Søg i indekset og se resultaterne',
-		tools: 'Værktøjer',
-		toolsDescription: 'Værktøjer til at administrere indekset',
-		fields: 'felter',
-		indexCannotRead: 'Indekset skal bygges igen, for at kunne læses',
-		processIsTakingLonger:
-			'Processen tager længere tid end forventet. Kontrollér Umbraco loggen for at se om der er sket fejl under operationen',
-		indexCannotRebuild: 'Dette index kan ikke genbygges for det ikke har nogen',
-		iIndexPopulator: 'IIndexPopulator',
-		contentInIndex: 'Indhold i indeks',
-		noResults: 'Ingen resultater blev fundet',
-		searchResultsFound: 'Viser %0% - %1% af %2% resultat(er) - Side %3% af %4%',
-		corruptStatus: 'Mulig korrupt indeks opdaget',
-		corruptErrorDescription: 'Fejl modtaget ved evaluering af indekset:',
-	},
 	placeholders: {
 		username: 'Indtast dit brugernavn',
 		password: 'Indtast dit kodeord',
@@ -847,6 +831,7 @@ export default {
 		close: 'Luk',
 		closewindow: 'Luk vindue',
 		closepane: 'Luk vindue',
+		clipboard: 'Udklipsholder',
 		comment: 'Kommentar',
 		confirm: 'Bekræft',
 		constrain: 'Proportioner',
@@ -1218,6 +1203,7 @@ export default {
 		userFailedLogin: 'Ups! Vi kunne ikke logge dig ind. Tjek at dit brugernavn og adgangskode er korrekt og prøv igen.',
 		userLockedOut: 'Din konto er blevet låst. Prøv igen senere.',
 		receivedErrorFromServer: 'Der skete en fejl på serveren',
+		passwordResetUnavailable: 'Beklager, nulstilling af adgangskode er ikke tilgængelig i øjeblikket. Prøv igen senere, eller kontakt din administrator.',
 		resetCodeExpired: 'Det link, du har klikket på, er ugyldigt eller udløbet',
 		userInviteWelcomeMessage:
 			'Hej og velkommen til Umbraco! På bare 1 minut vil du være klar til at komme i gang, vi skal bare have dig til at oprette en adgangskode.',
@@ -1377,6 +1363,9 @@ export default {
 		contentPublishedFailedByParent: '\n      %0% kan ikke udgives, fordi en overordnet side ikke er udgivet.\n    ',
 		contentPublishedFailedReqCultureValidationError:
 			"Validering mislykkedes for obligatorisk sprog '%0%'. Dette\n      sprog blev gemt, men ikke udgivet.\n    ",
+		publishedNotificationTitle: 'Publiceret',
+		publishedNotificationDescription: '%0% er nu offentligt tilgængeligt',
+		publishedVariantNotificationDescription: '%1% er nu offentligt tilgængeligt på %0%',
 	},
 	colorpicker: {
 		noColors: 'Du har ikke konfigureret nogen godkendte farver',
@@ -1528,6 +1517,17 @@ export default {
 			'Træk de forskellige sider op eller ned for at indstille hvordan de skal arrangeres, eller klik\n      på kolonnehovederne for at sortere hele rækken af sider\n    ',
 		sortPleaseWait: 'Vent venligst mens siderne sorteres. Det kan tage et stykke tid.',
 		sortEmptyState: 'Denne node har ingen under noder at sortere',
+		sortByFieldHeadline: 'Sortér efter felt',
+		sortByFieldSentence: 'Sortér alle underelementer efter',
+		sortByFieldDirectionLabel: 'Retning',
+		sortByFieldAscending: 'Stigende',
+		sortByFieldDescending: 'Faldende',
+		sortByFieldNameOption: 'Navn',
+		sortByFieldCreateDateOption: 'Oprettet',
+		sortByFieldUpdateDateOption: 'Sidst redigeret',
+		sortIndividuallyHeadline: 'Sortér individuelt',
+		sortByFieldCultureSentence: 'på',
+		sortByFieldCultureLabel: 'Sprog',
 	},
 	speechBubbles: {
 		editMultiContentPublishedPartialText: '%0% af %1% dokumenter udgivet.',
@@ -1556,6 +1556,7 @@ export default {
 		dictionaryItemSaved: 'Ordbogsnøgle gemt',
 		editContentPublishedFailedByParent: 'Udgivelse fejlede da overliggende side ikke er udgivet',
 		editContentPublishedHeader: 'Indhold publiceret',
+		editElementPublishedHeader: 'Element publiceret',
 		editContentPublishedText: 'og nu synligt for besøgende',
 		editMultiContentPublishedText: '%0% dokumenter udgivet og synlige for besøgende',
 		editMultiContentUnpublishedText: '%0% dokumenter afpubliceret og ikke længere synlige for besøgende',
@@ -1883,7 +1884,7 @@ export default {
 		allowVaryBySegment: 'Tillad segmentering',
 		elementType: 'Element-type',
 		elementHeading: 'Er en Element-type',
-		elementDescription: 'En Element-type er tiltænkt brug i andre Dokumenttyper, ikke i indholdstræet.\n    ',
+		elementDescription: 'Tiltænkt Block eller Genanvendeligt Element i Library sektionen.\n    ',
 		elementCannotToggle:
 			'En Dokumenttype kan ikke ændres til en Element-type efter den er blevet brugt til\n      at oprette en eller flere indholds elementer.\n    ',
 		elementDoesNotSupport: 'Dette benyttes ikke for en Element-type',
@@ -2193,6 +2194,8 @@ export default {
 		sectionsHelp: 'Tilføj sektioner for at give brugerne adgang',
 		allowAccessToAllLanguages: 'Tillad adgang til alle sprog',
 		allowAccessToAllDocuments: 'Tillad adgang til alle dokumenter',
+		allowAccessToInvariantForVariant: 'Tillad redigering af delt indhold',
+		invariantForVariantHelp: 'Tillader redigering af indhold delt på tværs af sprogvarianter. *Gælder ikke for indhold, der ikke varierer efter sprog.*',
 		allowAccessToAllMedia: 'Tillad adgang til alle medier',
 		selectUserGroup: (multiple: boolean) => {
 			return multiple ? 'Vælg brugergrupper' : 'Vælg brugergruppe';
@@ -2246,6 +2249,7 @@ export default {
 		stateApproved: 'Godkendt',
 		stateInvited: 'Inviteret',
 		stateInactive: 'Inaktiv',
+		type: 'Type',
 		sortNameAscending: 'Navn (A-Å)',
 		sortNameDescending: 'Navn (Å-A)',
 		sortCreateDateAscending: 'Nyeste',
@@ -2398,7 +2402,6 @@ export default {
 		contentRedirectManager: 'Redirects håndtering',
 		mediaFolderBrowser: 'Indhold',
 		settingsWelcome: 'Velkommen',
-		settingsExamine: 'Examine Management',
 		settingsPublishedStatus: 'Published Cache',
 		settingsModelsBuilder: 'Models Builder',
 		settingsHealthCheck: 'Health Check',
@@ -2509,10 +2512,12 @@ export default {
 		searchThisMessageWithGoogle: 'Søg efter denne besked på Google',
 		searchWithBing: 'Søg med Bing',
 		searchThisMessageWithBing: 'Søg efter denne besked på Bing',
-		searchOurUmbraco: 'Søg på Our Umbraco',
-		searchThisMessageOnOurUmbracoForumsAndDocs: 'Søg efter denne besked på Our Umbraco forum og dokumentation',
-		searchOurUmbracoWithGoogle: 'Søg på Our Umbraco med Google',
-		searchOurUmbracoForumsUsingGoogle: 'Søg på Our Umbraco forum med Google',
+		searchOurUmbraco: 'Søg på Umbraco forummet',
+		searchThisMessageOnOurUmbracoForumsAndDocs: 'Søg efter denne besked på Umbraco forummet',
+		searchOurUmbracoWithGoogle: 'Søg på Umbraco forummet med Google',
+		searchOurUmbracoForumsUsingGoogle: 'Søg på Umbraco forummet med Google',
+		searchUmbracoDocs: 'Søg i Umbraco dokumentationen',
+		searchThisMessageInUmbracoDocs: 'Søg efter denne besked i Umbraco dokumentationen',
 		searchUmbracoSource: 'Søg i Umbraco kildekoden',
 		searchWithinUmbracoSourceCodeOnGithub: 'Søg i Umbraco kildekoden på Github',
 		searchUmbracoIssues: 'Søg i Umbraco issues',
@@ -2559,7 +2564,12 @@ export default {
 		labelForCopyToClipboard: 'Kopier til udklipsholder',
 		confirmDeleteHeadline: 'Slet fra udklipsholderen',
 		confirmDeleteDescription: 'Er du sikker på at du vil slette <strong>{0}</strong> fra udklipsholderen?',
+		confirmClearDescription: 'Er du sikker på at du vil rydde udklipsholderen?',
+		confirmPasteHeadline: 'Indsæt fra udklipsholderen',
+		confirmPasteOverwriteMessage: (name: string) =>
+			`Egenskaben indeholder allerede en værdi. Indsæt fra egenskabsaktionen vil overskrive den nuværende værdi. Vil du erstatte den nuværende værdi med <strong>${name}</strong>?`,
 		copySuccessHeadline: 'Kopieret til udklipsholder',
+		noItemsMessage: 'Der er ingen elementer i udklipsholderen.',
 	},
 	propertyActions: {
 		tooltipForPropertyActionsMenu: 'Åbn egenskabshandlinger',
@@ -2574,19 +2584,19 @@ export default {
 		labelcreateNewElementType: 'Opret ny elementtype',
 		labelCustomStylesheet: 'Overskriv stylesheet',
 		addCustomStylesheet: 'Tilføj stylesheet',
-		headlineEditorAppearance: 'Redigerings udseende',
+		headlineEditorAppearance: 'Redigeringsudseende',
 		headlineDataModels: 'Data modeller',
-		headlineCatalogueAppearance: 'Katalog udseende',
+		headlineCatalogueAppearance: 'Katalogudseende',
 		labelBackgroundColor: 'Baggrundsfarve',
 		labelIconColor: 'Ikonfarve',
-		labelContentElementType: 'Indholds model',
+		labelContentElementType: 'Indholdsmodel',
 		labelLabelTemplate: 'Label',
 		labelCustomView: 'Speciel visning',
 		labelCustomViewInfoTitle: 'Vis speciel visning beskrivelsen',
 		labelCustomViewDescription:
 			'Overskrift hvordan denne blok præsenteres i backoffice interfacet. Vælg en\n      .html fil der indeholder din præsensation.\n    ',
 		labelSettingsElementType: 'Indstillingsmodel',
-		labelEditorSize: 'Rederings lagets størrelse',
+		labelEditorSize: 'Redigeringslagets størrelse',
 		addCustomView: 'Tilføj speciel visning',
 		addSettingsElementType: 'Tilføj indstillinger',
 		confirmDeleteBlockTitle: 'Slet %0%?',
@@ -2609,7 +2619,7 @@ export default {
 		headlineAdvanced: 'Avanceret',
 		headlineCustomView: 'Brugerdefineret visning',
 		forceHideContentEditor: 'Skjul indholdseditoren',
-		forceHideContentEditorHelp: 'Skjul indholds redigerings knappen samt indholdseditoren i Blok Redigerings vinduet',
+		forceHideContentEditorHelp: 'Skjul indholds redigeringsknappen samt indholdseditoren i Blok Redigerings vinduet',
 		gridInlineEditing: 'Direkte redigering',
 		gridInlineEditingHelp:
 			'Tilføjer direkte redigering af det første felt. Yderligere felter optræder kun i redigerings vinduet.',
@@ -2636,7 +2646,7 @@ export default {
 		confirmDeleteBlockAreaNotice: 'Alle blokke, der er oprettet i dette område, vil blive slettet.',
 		layoutOptions: 'Layout-opsætning',
 		structuralOptions: 'Struktur',
-		sizeOptions: 'Størrelses opsætning',
+		sizeOptions: 'Størrelsesopsætning',
 		sizeOptionsHelp: 'Definér en eller flere størrelsesmuligheder for at gøre blokken kan ændres i størrelse',
 		allowedBlockColumns: 'Tilgængelige kolonne-størrelser',
 		allowedBlockColumnsHelp:
@@ -2662,8 +2672,8 @@ export default {
 			'Dette alias skrives ud via GetBlockGridHTML(), brug aliaset til at fange det element der repræsentere dette område. F.eks.. .umb-block-grid__area[data-area-alias="MitOmraadeAlias"] { ... }',
 		scaleHandlerButtonTitle: 'Træk for at skalere',
 		areaCreateLabelTitle: 'Tilføj indhold label',
-		areaCreateLabelHelp: 'Overskriv labellen for tilføj indholds knappen i dette område.',
-		showSizeOptions: 'Tilføj skalerings muligheder',
+		areaCreateLabelHelp: 'Overskriv labellen for tilføj indholdsknappen i dette område.',
+		showSizeOptions: 'Tilføj skaleringsmuligheder',
 		addBlockType: 'Tilføj blok',
 		addBlockGroup: 'Tilføj gruppe',
 		pickSpecificAllowance: 'Tilføj gruppe eller blok',
@@ -2677,12 +2687,12 @@ export default {
 		tabAreas: 'Områder',
 		tabAdvanced: 'Avanceret',
 		headlineAllowance: 'Tilladelser',
-		getSampleHeadline: 'Installer demo konfiguration',
+		getSampleHeadline: 'Installer demokonfiguration',
 		getSampleDescription:
 			'Dette tilføjer basale og hjælper dig til at komme igang med Block Grid Editor.<br/>Dette indeholder blokke for Overskrift, Beriget-Tekst, Billede og To-Koloners-Layout.',
 		getSampleButton: 'Installer',
-		actionEnterSortMode: 'Sortings tilstand',
-		actionExitSortMode: 'Afslut sortings tilstand',
+		actionEnterSortMode: 'Sorteringstilstand',
+		actionExitSortMode: 'Afslut sorteringstilstand',
 		areaAliasIsNotUnique: 'Dette område alias skal være unikt sammenlignet med andre områder af denne blok.',
 		configureArea: 'Konfigurer område',
 		deleteArea: 'Slet område',
@@ -2696,9 +2706,18 @@ export default {
 		labelInlineMode: 'Indsæt på linje med tekst',
 		notExposedLabel: 'ikke oprettet',
 		notExposedDescription: 'Denne blok er endnu ikke oprettet for denne variant',
+		notPublishedLibraryElementDescription: 'Det bibliotekselement, som denne blok bruger, er ikke udgivet',
+		publishedPendingChangesLibraryElementDescription:
+			'Det bibliotekselement, som denne blok bruger, har ændringer, der endnu ikke er udgivet',
+		trashedLibraryElementDescription: 'Det bibliotekselement, som denne blok bruger, ligger i papirkurven',
 		unsupportedBlockName: 'Ugyldigt indhold',
 		unsupportedBlockDescription:
 			'Dette indhold er ikke længere understøttet. Hvis du mangler dette indhold bør du kontakte din administrator. Ellers bør du slette dette indhold.',
+		deletedLibraryElementName: 'Slettet bibliotekselement',
+		deletedLibraryElementDescription:
+			'Det bibliotekselement, som denne blok bruger, er slettet. Fjern denne blok.',
+		noAccessLibraryElementName: 'Utilgængeligt bibliotekselement',
+		noAccessLibraryElementDescription: 'Du har ikke adgang til det bibliotekselement, som denne blok bruger.',
 		blockVariantConfigurationNotSupported:
 			'En eller flere bloktyper i denne blokeditor bruger en elementtype, der er konfigureret til at variere efter kultur eller segment. Dette understøttes ikke på et indholdselement, som ikke varierer efter kultur eller segment.',
 		areaValidationEntriesNotAllowed: '<strong>%0%</strong> er ikke tilladt i dette område.',
@@ -2733,6 +2752,8 @@ export default {
 		connectionFailed:
 			'Kunne ikke etablere forbindelse til serveren, forhåndsvisning af liveopdateringer vil ikke fungere.',
 		connectionLost: 'Forbindelse til serveren mistet, forhåndsvisning af liveopdateringer vil ikke fungere.',
+		connectionReconnecting: 'Forbindelse til serveren mistet, forsøger at genoprette forbindelsen…',
+		connectionRestored: 'Forbindelse til serveren genoprettet, forhåndsvisning af liveopdateringer fungerer igen.',
 	},
 	permissions: {
 		FolderCreation: 'Mappeoprettelse',
@@ -2987,5 +3008,121 @@ export default {
 		browseTab: 'Gennemse',
 		searchTab: 'Søg',
 		selectedCount: (count: number) => `${count} ${count === 1 ? 'element' : 'elementer'} valgt`,
+	},
+	searchExamine: {
+	  showFields: 'Vis felter',
+	  headline: 'Søgedokumentfelter',
+	  filterPlaceholder: 'Filtrer felter efter navn eller v\u00E6rdi...',
+	  filterLabel: 'Filtrer felter efter navn eller v\u00E6rdi',
+	  fieldCount: (count: number) => {
+	    switch (count) {
+	      case 1:
+	        return '1 felt';
+	      default:
+	        return `${count} felter`;
+	    }
+	  },
+	  tableColumnName: 'Navn',
+	  tableColumnValue: 'V\u00E6rdi',
+	  copyValue: 'Kopi\u00E9r v\u00E6rdi',
+	  seeMore: 'Se mere',
+	  seeLess: 'Se mindre',
+	  noFieldsMatch: 'Ingen felter matcher dit filter.',
+	  noFields: 'Dette dokument har ingen indekserede felter.',
+	  loadError: 'Kunne ikke indl\u00E6se dokumentfelter. Pr\u00F8v venligst igen.',
+	  valueIndex: (index: number) => `V\u00E6rdi ${index}`,
+	  fieldType: (type: string) => {
+	    switch (type) {
+	      case 'keywords':
+	        return 'N\u00F8gleord (eksakt match)';
+	      case 'texts':
+	        return 'Fuldtekst';
+	      case 'textsr1':
+	        return 'Fuldtekst (Boost: H\u00F8j)';
+	      case 'textsr2':
+	        return 'Fuldtekst (Boost: Medium)';
+	      case 'textsr3':
+	        return 'Fuldtekst (Boost: Lav)';
+	      case 'integers':
+	        return 'Heltal';
+	      case 'decimals':
+	        return 'Decimal';
+	      case 'datetimeoffsets':
+	        return 'Dato/tid';
+	      default:
+	        return type;
+	    }
+	  },
+	},
+	searchManagement: {
+		treeHeader: 'Søgning',
+		tableColumnAlias: 'Alias',
+		tableColumnHealthStatus: 'Status',
+		tableColumnDocumentCount: 'Antal dokumenter',
+		healthStatus: (status: string) => {
+			switch (status) {
+				case 'Empty':
+					return 'Tom';
+				case 'Corrupted':
+					return 'Fejl: Korrupt';
+				case 'Rebuilding':
+					return 'Gen-indekserer';
+				case 'Healthy':
+					return 'God';
+				default:
+					return 'Fejl: Ukendt';
+			}
+		},
+		documentCount: (cnt: number | string) => {
+			switch (cnt) {
+				case 0:
+					return 'Tom';
+				case 1:
+					return '1 dokument';
+				default:
+					return `${cnt} dokumenter`;
+			}
+		},
+		collectionActionReload: 'Opdater',
+		entityActionRebuildIndex: 'Genopbyg',
+		rebuildConfirmHeadline: 'Genopbyg indeks',
+		rebuildConfirmMessage:
+			'<strong>{0}</strong> genopbygges fra bunden. Søgning i indekset kan give <i>ufuldstændige resultater</i>, indtil genopbygningen er færdig.',
+		rebuildConfirmLabel: 'Genopbyg',
+		rebuildStartedMessage: 'Genopbygger {0} i baggrunden.',
+		rebuildCompletedTitle: 'Genopbygning fuldført',
+		rebuildCompletedMessage: '{0} er færdig med at genopbygge.',
+		indexInfo: 'Indeksinformation',
+		indexAlias: 'Alias',
+		providerName: 'Udbyder',
+		searchBox: 'Søg',
+		searchPlaceholder: 'Søg',
+		searchButton: 'Søg',
+		noResults: 'Ingen resultater',
+		resultsCount: (count: number) => `Fandt ${count} resultat${count !== 1 ? 'er' : ''}`,
+		tableColumnName: 'Navn',
+		tableColumnEntityType: 'Type',
+		// Accessibility labels
+		searching: 'Søger...',
+		searchFailed: 'Søgning fejlede',
+		searchComplete: (count: number) => `Søgning færdig. Fandt ${count} resultat${count !== 1 ? 'er' : ''}`,
+		openEntity: (type: string, id: string) => `Åbn ${type} med ID ${id}`,
+		searchFormLabel: (indexAlias: string) => `Søg i ${indexAlias} indeks`,
+		searchInputLabel: 'Søgeforespørgsel',
+		searchInputAriaLabel: (indexAlias: string) => `Indtast søgeforespørgsel for ${indexAlias} indeks`,
+		searchButtonAriaLabel: 'Udfør søgning',
+		searchHint: 'Tryk Enter for at søge',
+		loading: 'Indlæser søgeresultater',
+		resultsRegion: 'Søgeresultater',
+		resultsTable: 'Tabel med søgeresultater',
+		paginationLabel: 'Sider med søgeresultater',
+		cultureSelectLabel: 'Kultur',
+		searchDisabled: 'Søgning utilgængelig. Indeksstatus:',
+		searchError: 'Søgningen fejlede. Prøv igen.',
+	},
+	elements: {
+		confirmPublishDescription: 'Udgivelse vil gøre dette offentligt tilgængeligt.',
+		confirmBulkPublishDescription: 'Udgivelse vil gøre de valgte emner offentligt tilgængelige.',
+		confirmBulkUnpublishDescription: 'De valgte emner vil ikke længere være offentligt tilgængelige.',
 	},
 } as UmbLocalizationDictionary;

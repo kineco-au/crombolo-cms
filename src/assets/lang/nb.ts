@@ -74,6 +74,17 @@ export default {
 		wasDeleted: 'ble slettet',
 		wasMovedTo: 'ble flyttet til',
 	},
+	actionGroups: {
+		clipboard: 'Utklippstavle',
+		create: 'Opprett',
+		edit: 'Rediger',
+		importExport: 'Import og eksport',
+		notifications: 'Varslinger',
+		other: 'Annet',
+		publishing: 'Publisering',
+		routing: 'Ruting',
+		structure: 'Struktur',
+	},
 	assignDomain: {
 		permissionDenied: 'Ingen tilgang.',
 		addNew: 'Legg til domene',
@@ -246,6 +257,7 @@ export default {
 		type: 'Type',
 		unpublish: 'Avpubliser',
 		unpublishDate: 'Dato for avpublisering',
+		scheduleForAllLanguages: 'Planlegg for alle valgte språk',
 		unpublished: 'Avpublisert',
 		updatedBy: 'Oppdatert av',
 		updateDate: 'Sist endret',
@@ -751,6 +763,7 @@ export default {
 		userFailedLogin: 'Oops! Vi kunne ikke logge deg inn. Vennligst sjekk legitimasjonen din og prøv igjen.',
 		userLockedOut: 'Kontoen din er låst. Vennligst prøv igjen senere.',
 		receivedErrorFromServer: 'Mottok en feil fra serveren',
+		passwordResetUnavailable: 'Beklager, tilbakestilling av passord er ikke tilgjengelig for øyeblikket. Prøv igjen senere, eller kontakt administratoren din.',
 		resetCodeExpired: 'Lenken du har klikket på er ugyldig eller har utløpt',
 		userInviteWelcomeMessage:
 			'Hei og velkommen til Umbraco! Om bare 1 minutt er du klar til å starte, vi trenger bare at du setter et passord.',
@@ -855,6 +868,8 @@ export default {
 		publishAll: 'Publiser alle undersider',
 		publishHelp:
 			'Klikk <em>ok</em> for å publisere <strong>%0%</strong> og dermed gjøre innholdet synlig for alle.<br/><br />Du kan publisere denne siden og alle dens undersider ved å krysse av <em>Publiser alle undersider</em> nedenfor.',
+		publishedNotificationTitle: 'Publisert',
+		publishedNotificationDescription: '%0% er nå offentlig tilgjengelig',
 	},
 	colorpicker: {
 		noColors: 'Du har ikke konfigurert noen godkjente farger',
@@ -917,6 +932,17 @@ export default {
 		sortHelp:
 			'Dra elementene opp eller ned for å arrangere dem. Du kan også klikke kolonneoverskriftene for å sortere alt på en gang.',
 		sortPleaseWait: 'Vennligst vent. Elementene blir sortert, dette kan ta litt tid.',
+		sortByFieldHeadline: 'Sorter etter felt',
+		sortByFieldSentence: 'Sorter alle underelementer etter',
+		sortByFieldDirectionLabel: 'Retning',
+		sortByFieldAscending: 'Stigende',
+		sortByFieldDescending: 'Synkende',
+		sortByFieldNameOption: 'Navn',
+		sortByFieldCreateDateOption: 'Opprettet',
+		sortByFieldUpdateDateOption: 'Sist endret',
+		sortIndividuallyHeadline: 'Sorter individuelt',
+		sortByFieldCultureSentence: 'på',
+		sortByFieldCultureLabel: 'Språk',
 	},
 	speechBubbles: {
 		editMultiContentPublishedPartialText: '%0% av %1% dokumenter publisert.',
@@ -941,6 +967,7 @@ export default {
 		dictionaryItemSaved: 'Ordbokelement lagret',
 		editContentPublishedFailedByParent: 'Publiseringen feilet fordi den overliggende siden ikke er publisert',
 		editContentPublishedHeader: 'Innhold publisert',
+		editElementPublishedHeader: 'Element publisert',
 		editContentPublishedText: 'og er nå synlig for besøkende',
 		editContentSavedHeader: 'Innhold lagret',
 		editContentSavedText: 'Husk å publisere for å gjøre endringene synlig for besøkende',
@@ -1159,7 +1186,6 @@ export default {
 		contentRedirectManager: 'URL-håndtering',
 		mediaFolderBrowser: 'Innhold',
 		settingsWelcome: 'Velkommen',
-		settingsExamine: 'Examine innstillinger',
 		settingsPublishedStatus: 'Publiseringsstatus',
 		settingsModelsBuilder: 'Models Builder',
 		settingsHealthCheck: 'Helsesjekk',
@@ -1196,10 +1222,6 @@ export default {
 		deselectAllLogLevelFilters: 'Opphev alle',
 	},
 	welcomeDashboard: {
-		ourUmbracoHeadline: 'Our Umbraco - Fellesskap for Umbraco',
-		ourUmbracoDescription:
-			"På 'Our Umbraco', den offisielle fellesskapssiden, finner du all informasjon relatert til Umbraco. Enten du trenger svar på et spørsmål, kule plugins eller en guide til hvordan du gjør noe i Umbraco, er verdens beste og vennligste fellesskap bare et klikk unna.",
-		ourUmbracoButton: 'Besøk Our Umbraco',
 		documentationHeadline: 'Dokumentasjon',
 		documentationDescription: 'Finn svarene på alle dine Umbraco-spørsmål',
 		communityHeadline: 'Fellesskap',
@@ -1337,5 +1359,10 @@ export default {
 		browseTab: 'Bla gjennom',
 		searchTab: 'Søk',
 		selectedCount: (count: number) => `${count} ${count === 1 ? 'element' : 'elementer'} valgt`,
+	},
+	elements: {
+		confirmPublishDescription: 'Publisering vil gjøre dette offentlig tilgjengelig.',
+		confirmBulkPublishDescription: 'Publisering vil gjøre de valgte elementene offentlig tilgjengelige.',
+		confirmBulkUnpublishDescription: 'De valgte elementene vil ikke lenger være offentlig tilgjengelige.',
 	},
 } as UmbLocalizationDictionary;
