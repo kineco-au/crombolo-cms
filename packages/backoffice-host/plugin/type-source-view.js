@@ -40,8 +40,6 @@ export default class CromboloTypeSourceViewElement extends UmbLitElement {
     :host {
       display: block;
       height: 100%;
-      padding: var(--uui-size-layout-1);
-      box-sizing: border-box;
     }
   `
 }

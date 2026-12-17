@@ -78,9 +78,6 @@ export default class CromboloTypeContentViewElement extends UmbLitElement {
       background: var(--uui-color-surface);
       box-sizing: border-box;
     }
-    crombolo-type-source-view {
-      padding: 0;
-    }
   `
 }
 
