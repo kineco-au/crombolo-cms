@@ -238,8 +238,8 @@ test('the pills narrow the list, the address holds what is chosen, and the tab c
   await expect(open).toContainText('Visitor 28')
   await page.reload()
   await expect(open).toContainText('Visitor 28', { timeout: 30_000 })
-  await page.goBack()
-  await page.goBack()
+  // Back past the item, the second page and the pill.
+  for (let step = 0; step < 3; step++) await page.goBack()
   await expect(pill('All 32')).toHaveAttribute('aria-pressed', 'true')
 
   await inbox.getByRole('button', { name: 'Done' }).click()
