@@ -26,7 +26,7 @@ and where it sits here:
 | --- | --- | --- | --- |
 | Content types, incl. element types | DB: `cmsContentType`, `cmsPropertyType`, `cmsPropertyTypeGroup`, compositions, allowed children, allowed templates | **Files** `components/content-types/` | first, in story `011`; beside their templates since story 500 |
 | Media types | DB, same tables | **Files** `components/media-types/` | with Media; code since story 527 |
-| Member types | DB, same tables plus `cmsMemberType` per-property flags | **Files** `schema/member-types/` | the site's settings, opened from Settings, never in a workspace (story 540) |
+| Member types | DB, same tables plus `cmsMemberType` per-property flags | **Files** `schema/member-types/` | the site's settings, opened from Members, never in a workspace (story 540) |
 | Data types | DB: `umbracoDataType` — editor, UI alias, storage type, config | **Files** `components/data-types/`; the core set is built in | story `011`; code since story 527 |
 | Version cleanup policy | DB: `umbracoContentVersionCleanupPolicy` per type | **Files**, as `cleanup.*` on the type | |
 | Templates | Both: `cmsTemplate` row and `~/Views/{alias}.cshtml`; the file wins | **Files** `components/content-types/**/<alias>.tsx`, beside the type; the row is derived | done |
@@ -247,7 +247,8 @@ content tree and its header, where the kind is written beside its name
   made there by moving a type into it; in a person's own a folder or a move is made
   in Shared.
 - **Media types and Data types are rows of Components** (story 525), and Member types
-  a card under Access in Settings (story 540), each closed until opened, with a count
+  a row of Members (story 633; with a live site named, when Members is that site's, a card under
+  Access in Settings), each closed until opened, with a count
   (`definition-type-tree.js`, one element registered for each, its manifest's `of` saying
   which, and `open` for the Settings page, which starts open). Each lists the site's own by
   name, the folders of its own directory after them (`components/media-types/`,

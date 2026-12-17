@@ -719,7 +719,8 @@ The members are the live site's: they sign up, change their details and sign in 
 - **This site holds no members or member groups.** Member sign-in, registration, reset,
   external sign-in and the Delivery API's member routes answer 404; `members export` and
   `members import` are refused with a sentence naming that site (story 477). Member types stay
-  schema, made here and moved with the rest.
+  schema, made here and moved with the rest: they are in Settings, under Access, on such a site, and
+  in Members on any other (story 633).
 - **The command line and the remote protocol** (story 448) work on the live site's
   members too, a `crombolo members …` run on this site's database with no server included:
   see docs/operations.md, "Members held by the live site". The sign-ins panel, a reset link

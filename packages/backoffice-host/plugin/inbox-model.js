@@ -163,5 +163,5 @@ export function nextAfter(items, id) {
 /** What an empty list says. */
 export const emptySays = (chosen) =>
   chosen.show === 'you' && !ENTRY_FILTERS.some((name) => chosen[name])
-    ? 'Nothing is waiting for you.'
+    ? 'No items to review'
     : 'Nothing to show.'

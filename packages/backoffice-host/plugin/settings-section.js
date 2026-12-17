@@ -38,6 +38,7 @@ import './settings-title.js'
 import { SPLIT_STYLES, savedPosition, savePosition } from './section-split.js'
 import './settings-card.js'
 import { needsAttention } from './email-settings-words.js'
+import { liveSiteState } from './live-site.js'
 
 const base = () =>
   (document.querySelector('base')?.getAttribute('href') ?? '/umbraco/').replace(/\/$/, '')
@@ -184,6 +185,20 @@ export class CromboloSettingsSectionElement extends UmbLitElement {
                   if (tree && this.#mode() === 'settings') {
                     moveTo(
                       location.pathname.replace(/\/section\/settings\//, `/${PLACE_PATHS[tree]}/`),
+                    )
+                    return
+                  }
+                  // A member type's editor is in Members (story 633), or Settings with a live site.
+                  const place = liveSiteState.get() ? 'settings' : 'member-management'
+                  if (
+                    entityType?.startsWith('member-type') &&
+                    (place !== 'settings' || this.#mode() !== 'settings')
+                  ) {
+                    moveTo(
+                      location.pathname.replace(
+                        /\/section\/(settings|content\/structure)\//,
+                        `/section/${place}/`,
+                      ),
                     )
                     return
                   }
@@ -363,6 +378,8 @@ export class CromboloSettingsSectionElement extends UmbLitElement {
       // Workflows were a Settings card, then beside forms (story 289): an address people have.
       moved('dashboard/workflows', `${PLACE_PATHS.structure}/workflows`),
       ...dashboards,
+      // Last, so that it is the screen's own address where a live site is named.
+      moved('dashboard/member-types', 'section/member-management'),
       ...this.#sectionRoutes,
       { path: '', pathMatch: 'full', ...landing },
       { path: '**', component: UmbRouteNotFoundElement },

@@ -1,5 +1,6 @@
 /**
- * Story 525: Media types, Member types or Data types, a row of Components, closed until
+ * Story 525: Media types or Data types, a row of Components, or Member types, one of Members
+ * (story 633), closed until
  * opened: the site's own by name, their folders on disk after them, then Built in, what
  * ships, which nothing moves into or out of. Its manifest's `of` says which row it is.
  */
@@ -84,7 +85,7 @@ export default class CromboloDefinitionTypeTreeElement extends UmbLitElement {
   async #load() {
     const { rows, editable, creatable } = await listTypes()
     this._row = definitionRowTree(rows?.[this.#of])
-    // A row shown as a page of its own, such as Member types in Settings (story 540), starts open.
+    // A row shown as a page of its own starts open: Member types in Settings, with a live site.
     if (this.manifest?.meta?.open) this.#open.add(ROOT)
     this._editable = editable
     this._creatable = creatable
@@ -196,7 +197,10 @@ export default class CromboloDefinitionTypeTreeElement extends UmbLitElement {
             label: `New ${noun}…`,
             icon: 'icon-add',
             run: () => {
-              const to = new URL(newRowItemHref(this.#of, path), document.baseURI)
+              const to = new URL(
+                newRowItemHref(this.#of, path, this.manifest?.meta?.editor),
+                document.baseURI,
+              )
               window.history.pushState(null, '', `${to.pathname}${to.search}`)
             },
           },
@@ -239,7 +243,7 @@ export default class CromboloDefinitionTypeTreeElement extends UmbLitElement {
   }
 
   #item(item, choices = this.#itemChoices(item)) {
-    const href = url(rowItemHref(this.#of, item.key))
+    const href = url(rowItemHref(this.#of, item.key, this.manifest?.meta?.editor))
     return html`<uui-menu-item
       label=${item.name}
       href=${href}

@@ -156,7 +156,7 @@ export default class Inbox extends BaseCommand {
       const found = await site.json<{ total: number; items: Item[] }>('GET', `inbox?${query}`)
       for (const item of found.items) this.say(itemLine(item, flags.show !== 'you'))
       if (found.items.length === 0)
-        this.say(flags.show === 'you' ? '  Nothing is waiting for you.' : '  Nothing to show.')
+        this.say(flags.show === 'you' ? '  No items to review' : '  Nothing to show.')
       return { where, total: found.total, items: found.items }
     } finally {
       await site.close()

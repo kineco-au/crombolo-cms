@@ -58,7 +58,7 @@ export const CARDS = {
     title: 'Users and groups',
     description: "Manage the site's users and user groups",
   },
-  // Story 540: the site's settings, never a workspace's.
+  // Here only where a live site is named; in Members otherwise (story 633).
   'Crombolo.Dashboard.MemberTypes': {
     group: 'Access',
     title: 'Member types',

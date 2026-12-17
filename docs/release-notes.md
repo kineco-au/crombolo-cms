@@ -74,6 +74,9 @@ through Typesense, with synonyms. Pages can be changed in a workspace from the c
   next. An approver sees what a page changes, before and after, and approves or sends it back
   there. The tree is gone; addresses from before open the same things. `crombolo inbox` takes `--show`,
   `--kind` and `--form`.
+- **Member types are in Members (story 633),** below Members and Member Groups, for whoever holds Members
+  and Structure. Old addresses open there. Where a site names its live site, Members is that site's, so
+  the types stay in Settings.
 - **The Library's elements fill the side,** with blueprints folded at its foot. Either folds by its heading.
 - **Translation opens on Items,** the dictionary's list, which was called Dictionary overview.
 - **The code editors fill the screen:** a form's Template and Source, shared components, stylesheets, scripts

@@ -69,7 +69,7 @@ describe('comments in a site folder (story 583)', () => {
     await as('kit@example.com')
     expect(run('inbox').out).toContain('Plan  sam@example.com mentioned you: Shorter?')
     expect(json<{ read: number }>(run('inbox', 'read', thread.id, '-o', 'json')).read).toBe(1)
-    expect(run('inbox').out).toContain('Nothing is waiting for you.')
+    expect(run('inbox').out).toContain('No items to review')
     expect(json<{ on: boolean }>(run('inbox', 'email', '-o', 'json')).on).toBe(false)
     expect(run('inbox', 'email', 'on').out).toContain('are on')
 

@@ -164,6 +164,13 @@ describe('the two sides as the fork asks for them', () => {
       '/crombolo/live/section/member-management/view/list?q=1',
     )
     expect(sides.forward('/crombolo/section/content', '')).toBeUndefined()
+    // Member types are this site's own, so their editor stays on this side (story 633).
+    expect(
+      sides.forward('/crombolo/section/member-management/workspace/member-type/edit/k', ''),
+    ).toBe('/crombolo/section/settings/workspace/member-type/edit/k')
+    expect(sides.forward('/crombolo/section/member-management/workspace/member/edit/k', '')).toBe(
+      '/crombolo/live/section/member-management/workspace/member/edit/k',
+    )
   })
 
   test('a live-side section opens only once the live site is known to answer', async () => {

@@ -58,7 +58,7 @@ export default class ApprovalsList extends BaseCommand {
           flags.history
             ? '  No request has been decided yet.'
             : flags['waiting-for-me']
-              ? '  Nothing is waiting for you.'
+              ? '  No items to review'
               : '  Nothing is waiting for approval.',
         )
       return { total: found.total, items: found.items }

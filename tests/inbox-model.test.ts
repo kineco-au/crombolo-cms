@@ -99,6 +99,6 @@ test('a comment is named with its thread, which is what opens', () => {
 test('an entry nobody reviews has no state to say', () => {
   expect(stateTag({ kind: 'entry', state: 'submitted', reviewed: false })).toBeUndefined()
   expect(stateTag({ kind: 'entry', state: 'submitted', reviewed: true })?.[1]).toBe('Waiting')
-  expect(emptySays({ show: 'you' })).toBe('Nothing is waiting for you.')
+  expect(emptySays({ show: 'you' })).toBe('No items to review')
   expect(emptySays({ show: 'you', search: 'x' })).toBe('Nothing to show.')
 })

@@ -13,6 +13,7 @@ import {
   WorkspaceRepository,
 } from '@crombolo/data'
 import { loadSchemaDirectory } from '@crombolo/schema'
+import { MEMBER_TYPES_SCREEN } from '../packages/backoffice-host/plugin/live-site.js'
 import { CARDS, treeFor } from '../packages/backoffice-host/plugin/settings-cards.js'
 import { newRowItemHref, rowItemHref } from '../packages/backoffice-host/plugin/type-tree-model.js'
 import { ConversionError } from '../packages/cli/src/support/upgrade-definitions.ts'
@@ -255,14 +256,22 @@ describe('a workspace reads Shared’s member types', () => {
 })
 
 describe('the back office', () => {
-  test('member types are a card under Access in Settings, and open there', () => {
+  test('member types open in Members, or in Settings where a live site is named (633)', () => {
     expect(CARDS['Crombolo.Dashboard.MemberTypes']).toMatchObject({
       group: 'Access',
       title: 'Member types',
     })
     expect(treeFor('member-type')).toBeUndefined()
-    expect(rowItemHref('member', 'k')).toBe('section/settings/workspace/member-type/edit/k')
-    expect(newRowItemHref('member')).toStartWith('section/settings/workspace/member-type/create/')
+    expect(MEMBER_TYPES_SCREEN.meta).toMatchObject({
+      of: 'member',
+      editor: 'section/settings/workspace',
+    })
+    expect(rowItemHref('member', 'k')).toBe(
+      'section/member-management/workspace/member-type/edit/k',
+    )
+    expect(newRowItemHref('member')).toStartWith(
+      'section/member-management/workspace/member-type/create/',
+    )
     expect(rowItemHref('media', 'k')).toStartWith('section/content/structure/')
   })
 })

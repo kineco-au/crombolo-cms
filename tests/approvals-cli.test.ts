@@ -120,7 +120,7 @@ describe('approvals in a site folder (story 240)', () => {
     ])
     expect(run('inbox').out).toContain('Privacy  to publish  Policy sign-off › Legal  sent by ')
     expect(run('approvals', 'approve', '/Privacy').code).toBe(0)
-    expect(run('inbox').out).toContain('Nothing is waiting for you.')
+    expect(run('inbox').out).toContain('No items to review')
 
     await as('brand@example.com')
     const why = run('approvals', 'send-back', '/Privacy')

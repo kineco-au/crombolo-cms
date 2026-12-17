@@ -43,7 +43,7 @@ test('the Inbox says when no workflow is set up, and where to make one', async (
   })
   // Said of approvals alone.
   await waiting.getByRole('button', { name: /^All/ }).click()
-  await expect(waiting).toContainText('Nothing is waiting for you.')
+  await expect(waiting).toContainText('No items to review')
   await expect(waiting).not.toContainText('You have no approval workflows')
   await page.goBack()
   await expect(tabs.filter({ hasText: 'Inbox' })).toHaveCount(1)

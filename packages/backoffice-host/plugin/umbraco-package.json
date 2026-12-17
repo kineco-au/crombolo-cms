@@ -267,20 +267,24 @@
       }
     },
     {
-      "type": "dashboard",
-      "alias": "Crombolo.Dashboard.MemberTypes",
-      "name": "Crombolo Member Types",
+      "type": "menuItem",
+      "alias": "Crombolo.MenuItem.MemberTypes",
+      "name": "Crombolo Member Types In Members",
+      "weight": 50,
       "element": "/crombolo-plugin/definition-type-tree.js",
       "meta": {
+        "menus": ["Umb.Menu.MemberManagement"],
         "label": "Member types",
-        "pathname": "member-types",
-        "of": "member",
-        "open": true
+        "of": "member"
       },
       "conditions": [
         {
-          "alias": "Umb.Condition.SectionAlias",
-          "match": "Umb.Section.Settings"
+          "alias": "Umb.Condition.SectionUserPermission",
+          "match": "Crombolo.Section.Structure"
+        },
+        {
+          "alias": "Crombolo.Condition.Side",
+          "match": "here"
         }
       ]
     },

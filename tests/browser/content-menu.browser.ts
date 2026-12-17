@@ -561,3 +561,28 @@ test('the tree beside each place keeps the one width the reader chose', async ({
       .toBe(360)
   }
 })
+
+test('member types are a row of Members, and their old addresses open there (633)', async ({
+  page,
+}) => {
+  await signIn(page)
+  await page.goto('/crombolo/section/settings/dashboard/member-types')
+  await expect(page).toHaveURL(/\/section\/member-management/, { timeout: 30_000 })
+  const row = page.locator('crombolo-definition-type-tree uui-menu-item[label="Member types"]')
+  await row.getByText('Member types', { exact: true }).click()
+  await row.getByText('Built in', { exact: true }).click()
+  await row.locator('uui-menu-item[label="Member"]').getByText('Member', { exact: true }).click()
+  const editor = /\/section\/member-management\/workspace\/member-type\/edit\/([0-9a-f-]+)/
+  await expect(page).toHaveURL(editor)
+  await expect(page.locator('umb-member-type-workspace-editor')).toBeVisible()
+  await expect(row).toBeVisible()
+  const key = editor.exec(page.url())?.[1]
+  for (const old of ['settings', 'content/structure']) {
+    await page.goto(`/crombolo/section/${old}/workspace/member-type/edit/${key}`)
+    await expect(page, old).toHaveURL(editor, { timeout: 30_000 })
+    await expect(page.locator('umb-member-type-workspace-editor')).toBeVisible()
+  }
+  await page.goto('/crombolo/section/settings')
+  await expect(page.locator('crombolo-settings-landing')).toContainText('Users and groups')
+  await expect(page.locator('crombolo-settings-landing')).not.toContainText('Member types')
+})

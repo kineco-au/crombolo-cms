@@ -105,7 +105,11 @@ export const sidesHooks = (extensions, backOffice, awayPage, check = checkLiveSi
   sidesOf: (section) => sidesOf(withSide(section, sideEntries(extensions()))),
   pathOf: sectionPath,
   forward(pathname, search) {
-    const to = forwardedPath(below(pathname, backOffice()), sidedSections(extensions()))
+    const path = below(pathname, backOffice())
+    const type = MEMBER_TYPE_EDITOR.exec(path ?? '')
+    const to = type
+      ? `section/settings${type[1]}`
+      : forwardedPath(path, sidedSections(extensions()))
     return to ? `${backOffice()}${to}${search ?? ''}` : undefined
   },
   async away(_section) {
@@ -165,6 +169,27 @@ export const APPROVALS_LAYOUT = {
   element: () => import('./approvals-section.js'),
 }
 
+/**
+ * Member types where a live site is named (story 633): Members is then that site's, and the
+ * types are this one's, so they are a screen of Settings.
+ */
+export const MEMBER_TYPES_SCREEN = {
+  type: 'dashboard',
+  alias: 'Crombolo.Dashboard.MemberTypes',
+  name: 'Crombolo Member Types',
+  element: () => import('./definition-type-tree.js'),
+  meta: {
+    label: 'Member types',
+    pathname: 'member-types',
+    of: 'member',
+    open: true,
+    editor: 'section/settings/workspace',
+  },
+  conditions: [{ alias: 'Umb.Condition.SectionAlias', match: 'Umb.Section.Settings' }],
+}
+
+const MEMBER_TYPE_EDITOR = /^section\/member-management(\/workspace\/member-type.*)$/
+
 /** The sections and their layouts, as registered, with Approvals' layout first. */
 export const liveSectionManifests = () => [
   APPROVALS_LAYOUT,
@@ -175,7 +200,7 @@ export const onInit = async (_host, extensionRegistry) => {
   const answer = await liveSiteAtStart()
   if (!answer) return
   liveSiteState.set(answer)
-  for (const manifest of liveSectionManifests())
+  for (const manifest of [...liveSectionManifests(), MEMBER_TYPES_SCREEN])
     if (!extensionRegistry.isRegistered(manifest.alias)) extensionRegistry.register(manifest)
   const [{ umbCromboloHooks }] = await Promise.all([
     import('@umbraco-cms/backoffice/extension-registry'),

@@ -121,13 +121,13 @@ export function folderChange(verb, path, name, kind = 'pages') {
  */
 export const DEFINITION_ROWS = {
   media: { label: 'Media types', noun: 'media type', icon: 'icon-picture', entity: 'media-type' },
-  // Story 540: the site's settings, opened from Settings and edited there.
+  // Story 633: in Members, beside the people they describe.
   member: {
     label: 'Member types',
     noun: 'member type',
     icon: 'icon-users',
     entity: 'member-type',
-    editor: 'section/settings/workspace',
+    editor: 'section/member-management/workspace',
   },
   data: { label: 'Data types', noun: 'data type', icon: 'icon-autofill', entity: 'data-type' },
 }
@@ -137,15 +137,16 @@ export const BUILT_IN = 'Built in'
 
 const ROW_EDITOR = 'section/content/structure/workspace'
 
-/** Where a row's type opens. */
-const editorOf = (of) => DEFINITION_ROWS[of].editor ?? ROW_EDITOR
+/** Where a row's type opens, unless the row's manifest says another place (`meta.editor`). */
+const editorOf = (of, editor) => editor ?? DEFINITION_ROWS[of].editor ?? ROW_EDITOR
 
-export const rowItemHref = (of, key) => `${editorOf(of)}/${DEFINITION_ROWS[of].entity}/edit/${key}`
+export const rowItemHref = (of, key, editor) =>
+  `${editorOf(of, editor)}/${DEFINITION_ROWS[of].entity}/edit/${key}`
 
 /** A new type of a row, made in `folder`, which its save carries to the server. */
-export function newRowItemHref(of, folder = '') {
+export function newRowItemHref(of, folder = '', editor = undefined) {
   const { entity } = DEFINITION_ROWS[of]
-  return `${editorOf(of)}/${entity}/create/parent/${entity}-root/null${
+  return `${editorOf(of, editor)}/${entity}/create/parent/${entity}-root/null${
     folder ? `?folder=${encodeURIComponent(folder)}` : ''
   }`
 }

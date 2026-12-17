@@ -115,7 +115,7 @@ describe(`changes dashboard (${dialectUnderTest})`, () => {
       'userProfileApp:Crombolo.UserProfileApp.SignedInDevices',
       'userProfileApp:Crombolo.UserProfileApp.CliTokens',
       'mfaLoginProvider:Crombolo.MfaLoginProvider.Authenticator',
-      'dashboard:Crombolo.Dashboard.MemberTypes',
+      'menuItem:Crombolo.MenuItem.MemberTypes',
       'dashboard:Crombolo.Dashboard.ServiceAccounts',
       'backofficeEntryPoint:Crombolo.EntryPoint.Comments',
       'workspaceContext:Crombolo.WorkspaceContext.Document.Comments',

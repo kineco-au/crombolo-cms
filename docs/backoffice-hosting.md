@@ -572,7 +572,7 @@ which would otherwise take it), and Settings' old Structure, Code, Forms, Workfl
 addresses in its layout.
 
 **Code is a row of Components, not a tab (story 524).** Components' tree is, in order,
-Content types, Forms, Shared code, Media types, Member types, Data types and Workflows
+Content types, Forms, Shared code, Media types, Data types and Workflows
 (menu-item weights on `Umb.Menu.StructureSettings`); the three type rows are ours since
 story 525, in place of Umbraco's trees (`schema-as-code.md`). Shared code (`shared-code.js`) is a
 row of ours that draws Umbraco's own menu `Umb.Menu.Templating` beneath it: Shared
