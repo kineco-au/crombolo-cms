@@ -74,6 +74,7 @@ through Typesense, with synonyms. Pages can be changed in a workspace from the c
   next. An approver sees what a page changes, before and after, and approves or sends it back
   there. The tree is gone; addresses from before open the same things. `crombolo inbox` takes `--show`,
   `--kind` and `--form`.
+- **The Library's two lists fold away** by their headings, blueprints folded at first.
 - **Translation opens on Content,** the dictionary's list, which was called Dictionary overview.
 - **The code editors fill the screen:** a form's Template and Source, shared components, stylesheets, scripts
   and a data type's Source, as a content type's do. Insert and Query builder sit below the file's name.

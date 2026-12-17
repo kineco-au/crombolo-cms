@@ -97,3 +97,22 @@ test('blueprints are in the Library, and their old address goes there', async ({
     page.locator('umb-section-sidebar, umb-section-main').getByText('Document Blueprints').first(),
   ).toBeVisible()
 })
+
+test('the Library’s two sections fold, its blueprints folded at first', async ({ page }) => {
+  await signIn(page)
+  await page.goto('/crombolo/section/content/library')
+  const section = (alias: string) =>
+    page.locator('umb-section-sidebar-menu-with-entity-actions').filter({
+      has: page.locator(`[data-mark="section-sidebar-app:${alias}"]`),
+    })
+  const items = section('Umb.SidebarMenu.Element')
+  const blueprints = section('Umb.SidebarMenu.DocumentBlueprint')
+  const toggle = (of: typeof items) => of.locator('#toggle')
+  await expect(toggle(items)).toHaveAttribute('aria-expanded', 'true', { timeout: 30_000 })
+  await expect(toggle(blueprints)).toHaveAttribute('aria-expanded', 'false')
+  await expect(blueprints.locator('umb-extension-slot').first()).toBeHidden()
+  await toggle(blueprints).click()
+  await expect(toggle(blueprints)).toHaveAttribute('aria-expanded', 'true')
+  await toggle(items).click()
+  await expect(items.locator('umb-extension-slot').first()).toBeHidden()
+})
