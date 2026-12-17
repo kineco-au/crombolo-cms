@@ -90,6 +90,8 @@ export class UmbSearchExamineShowFieldsModal extends UmbModalBaseElement<UmbExam
 	}
 
 	#renderDocuments() {
+		if (!this._cultureDocuments.length)
+			return html`<umb-search-examine-document-fields></umb-search-examine-document-fields>`;
 		return this._cultureDocuments.map(
 			(doc) => html`
 				<umb-search-examine-document-fields
