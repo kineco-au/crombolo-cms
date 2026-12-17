@@ -90,7 +90,7 @@ export function listQuery(chosen) {
 }
 
 /**
- * The pills a side has: each kind the reader may open, then All, with what each would list.
+ * The pills a side has: All and each kind the reader may open, with what each would list.
  * One kind alone has no All beside it.
  *
  * @param {'here' | 'live'} side
@@ -102,7 +102,7 @@ export function pillsFor(side, counts) {
   const pills = held.map((kind) => ({ kind, label: KINDS[kind].pill, count: counts[kind] }))
   if (side === 'live' || held.length < 2) return pills
   const all = held.reduce((sum, kind) => sum + counts[kind], 0)
-  return [...pills, { kind: '', label: 'All', count: all }]
+  return [{ kind: '', label: 'All', count: all }, ...pills]
 }
 
 const APPROVAL_STATES = {

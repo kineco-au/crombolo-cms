@@ -62,7 +62,7 @@ test('each place has no tab of its own, and its old address opens it where it is
       /\/section\/inbox\/view\/items\?kind=entry$/,
     ],
     // The Forms place is retired (story 542): its entries are in the Inbox.
-    ['/crombolo/section/content/forms/view/entries', /\/section\/inbox\/view\/entries/],
+    ['/crombolo/section/content/forms/view/entries', /\/view\/items\?kind=entry$/],
     ['/crombolo/section/settings/structure', /\/section\/content\/structure$/],
     // Code is a row of Components (story 524): its addresses open there.
     ['/crombolo/section/settings/code', /\/section\/content\/structure$/],
