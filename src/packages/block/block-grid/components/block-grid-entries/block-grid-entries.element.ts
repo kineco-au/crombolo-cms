@@ -316,7 +316,9 @@ export class UmbBlockGridEntriesElement extends UmbFormControlMixin(UmbLitElemen
 						(rangeLimit!.min ?? 0) - this._layoutEntries.length,
 					);
 				},
-				() => this._layoutEntries.length < (rangeLimit?.min ?? 0),
+				// Crombolo: at the root a minimum counts once something is added, as Umbraco 19 has it (story 630).
+				() =>
+					this._layoutEntries.length < (rangeLimit?.min ?? 0) && (!!this.areaKey || this._layoutEntries.length > 0),
 			);
 		}
 

@@ -283,7 +283,11 @@ export class UmbPropertyEditorUIBlockListElement
 					this._limitMin,
 					(this._limitMin ?? 0) - this.#entriesContext.getLength(),
 				),
-			() => !!this._limitMin && this.#entriesContext.getLength() < this._limitMin,
+			() =>
+				!!this._limitMin &&
+				// Crombolo: a minimum counts once something is added, as Umbraco 19 has it (story 630).
+				this.#entriesContext.getLength() > 0 &&
+				this.#entriesContext.getLength() < this._limitMin,
 		);
 
 		this.addValidator(
