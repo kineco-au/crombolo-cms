@@ -38,13 +38,7 @@ export class UmbScriptCodeEditorWorkspaceViewElement extends UmbLitElement imple
 	}
 
 	override render() {
-		return html`
-			<uui-box>
-				<!-- the div below in the header is to make the box display nicely with code editor -->
-				<div slot="header"></div>
-				${this.#renderCodeEditor()}
-			</uui-box>
-		`;
+		return this.#renderCodeEditor();
 	}
 
 	#renderCodeEditor() {
@@ -65,20 +59,16 @@ export class UmbScriptCodeEditorWorkspaceViewElement extends UmbLitElement imple
 	static override styles = [
 		css`
 			:host {
-				display: block;
+				display: flex;
+				flex-direction: column;
 				width: 100%;
+				height: 100%;
 			}
 
 			umb-code-editor {
-				--editor-height: calc(100dvh - 260px);
-			}
-
-			uui-box {
-				min-height: calc(100dvh - 260px);
-				margin: var(--uui-size-layout-1);
-				--uui-box-default-padding: 0;
-				/* remove header border bottom as code editor looks better in this box */
-				--uui-color-divider-standalone: transparent;
+				flex: 1;
+				min-height: 0;
+				--editor-height: 100%;
 			}
 		`,
 	];

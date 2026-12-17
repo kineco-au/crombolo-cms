@@ -72,26 +72,24 @@ export class UmbPartialViewCodeEditorWorkspaceViewElement extends UmbLitElement 
 
 	override render() {
 		return html`
-			<uui-box>
-				${this._isModule
-					? nothing
-					: html`<div slot="header" id="code-editor-menu-container">
-							<umb-templating-insert-menu
-								@insert=${this.#insertSnippet}
-								?disabled=${this._isReadOnly}
-								hidePartialViews></umb-templating-insert-menu>
-							<uui-button
-								look="secondary"
-								id="query-builder-button"
-								label=${this.localize.term('template_queryBuilder')}
-								?disabled=${this._isReadOnly}
-								@click=${this.#openQueryBuilder}>
-								<uui-icon name="icon-wand"></uui-icon>
-								<umb-localize key="template_queryBuilder">Query builder</umb-localize>
-							</uui-button>
-						</div>`}
-				${this.#renderCodeEditor()}
-			</uui-box>
+			${this._isModule
+				? nothing
+				: html`<div id="code-editor-menu-container">
+						<umb-templating-insert-menu
+							@insert=${this.#insertSnippet}
+							?disabled=${this._isReadOnly}
+							hidePartialViews></umb-templating-insert-menu>
+						<uui-button
+							look="secondary"
+							id="query-builder-button"
+							label=${this.localize.term('template_queryBuilder')}
+							?disabled=${this._isReadOnly}
+							@click=${this.#openQueryBuilder}>
+							<uui-icon name="icon-wand"></uui-icon>
+							<umb-localize key="template_queryBuilder">Query builder</umb-localize>
+						</uui-button>
+					</div>`}
+			${this.#renderCodeEditor()}
 		`;
 	}
 
@@ -113,20 +111,16 @@ export class UmbPartialViewCodeEditorWorkspaceViewElement extends UmbLitElement 
 	static override styles = [
 		css`
 			:host {
-				display: block;
+				display: flex;
+				flex-direction: column;
 				width: 100%;
+				height: 100%;
 			}
 
 			umb-code-editor {
-				--editor-height: calc(100dvh - 300px);
-			}
-
-			uui-box {
-				min-height: calc(100dvh - 300px);
-				margin: var(--uui-size-layout-1);
-				--uui-box-default-padding: 0;
-				/* remove header border bottom as code editor looks better in this box */
-				--uui-color-divider-standalone: transparent;
+				flex: 1;
+				min-height: 0;
+				--editor-height: 100%;
 			}
 
 			#code-editor-menu-container uui-icon:not([name='icon-delete']) {
@@ -135,9 +129,10 @@ export class UmbPartialViewCodeEditorWorkspaceViewElement extends UmbLitElement 
 
 			#code-editor-menu-container {
 				display: flex;
-				justify-content: flex-end;
 				gap: var(--uui-size-space-3);
-				width: 100%;
+				padding: var(--uui-size-space-3) var(--uui-size-layout-1);
+				border-bottom: 1px solid var(--uui-color-border);
+				background: var(--uui-color-surface);
 			}
 		`,
 	];
