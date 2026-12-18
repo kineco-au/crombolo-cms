@@ -1,8 +1,5 @@
 {
   "name": "crombolo-commerce-kit",
   "private": true,
-  "type": "module",
-  "imports": {
-    "#actions/*": "./common/actions/*"
-  }
+  "type": "module"
 }

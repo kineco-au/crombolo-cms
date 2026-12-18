@@ -835,10 +835,7 @@ console.log(`its web node on http://127.0.0.1:${port + 4}`)
 
 // Story 572: a site with the sample shop and the cart's parts; cart.browser.ts.
 const cartRoot = mkdtempSync(join(repo, 'output', 'browser-site-'))
-writeFileSync(
-  join(cartRoot, 'package.json'),
-  JSON.stringify({ name: 'cart-site', type: 'module', imports: { '#actions/*': './actions/*' } }),
-)
+writeFileSync(join(cartRoot, 'package.json'), JSON.stringify({ name: 'cart-site', type: 'module' }))
 cpSync(join(repo, 'apps/site/schema'), join(cartRoot, 'schema'), { recursive: true })
 // The schema's types import their data types from components/, as the other sites copy it.
 cpSync(join(repo, 'apps/site/components'), join(cartRoot, 'components'), { recursive: true })
@@ -886,7 +883,6 @@ const cartSite = await createServer(
       development: true,
       secureCookies: false,
       commerce: sampleCommerce(),
-      actions: { cart: await import(join(cartRoot, 'actions', 'cart.ts')) },
     },
     cartRoot,
   ),

@@ -2315,6 +2315,7 @@ crombolo components check
 - `typesNote` (string)
 - `strayTemplates` (array of string)
 - `gaps` (array of object)
+- `actionWarnings` (array of string)
 - `publicClashes` (array of object)
 - `fileClashes` (array of object)
 
@@ -9131,7 +9132,6 @@ crombolo commerce add [--react]
 - `files` (array of object)
   - `path` (string)
   - `state` (string)
-- `config` (string)
 
 **Fails with:** `usage`, `internal`.
 

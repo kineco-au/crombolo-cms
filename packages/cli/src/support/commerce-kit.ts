@@ -68,36 +68,3 @@ export function writeKit(
   writeFileSync(recordPath, `${JSON.stringify(record, null, 2)}\n`)
   return out
 }
-
-export const CART_IMPORT = "import * as cart from '#actions/cart.ts'"
-
-/**
- * The config with `cart` among its actions, or undefined when this cannot tell
- * where to put it; unchanged when it is there already. Pure.
- */
-export function withCartAction(config: string): string | undefined {
-  if (/\bactions\s*:\s*\{[^}]*\bcart\b/.test(config)) return config
-  const imported = config.includes(CART_IMPORT)
-    ? config
-    : config.replace(/^((?:import[^\n]*\n)+)/, `$1${CART_IMPORT}\n`)
-  if (imported === config && !config.includes(CART_IMPORT)) return undefined
-  if (/\bactions\s*:\s*\{/.test(imported))
-    return imported.replace(/\bactions\s*:\s*\{\s*/, (found) => `${found.trimEnd()} cart, `)
-  if (/defineConfig\(\s*\{\s*\}\s*\)/.test(imported))
-    return imported.replace(/defineConfig\(\s*\{\s*\}\s*\)/, 'defineConfig({ actions: { cart } })')
-  if (/defineConfig\(\s*\{/.test(imported))
-    return imported.replace(/defineConfig\(\s*\{/, (found) => `${found}\n  actions: { cart },`)
-  return undefined
-}
-
-/** Whether the site's package.json maps `#actions/*`, which the copied files import. */
-export function mapsActions(site: string): boolean {
-  try {
-    const pkg = JSON.parse(readFileSync(join(site, 'package.json'), 'utf8')) as {
-      imports?: Record<string, string>
-    }
-    return pkg.imports?.['#actions/*'] !== undefined
-  } catch {
-    return false
-  }
-}

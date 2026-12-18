@@ -118,7 +118,6 @@ export default defineConfig({
   routes: [route('/api/opening-hours', { GET: () => Response.json({ open: '07:00' }) })],
   routeTimeoutMs: 10_000, // CROMBOLO_ROUTE_TIMEOUT_MS
   routeRateLimitPerMinute: 60, // CROMBOLO_ROUTE_RATE_LIMIT_PER_MINUTE
-  actions: {},
   islands: { manifest: 'dist/islands/manifest.json' },
   pages: { notFound: '/not-found', unauthorized: '/sign-in', error: '/error' },
   errors: { showDetails: false }, // CROMBOLO_SHOW_ERROR_DETAILS

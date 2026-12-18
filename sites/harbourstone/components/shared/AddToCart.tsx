@@ -6,7 +6,7 @@
  */
 
 import { Island, type Product } from '@crombolo/crombolo'
-import * as cartActions from '#actions/cart.ts'
+import * as cartActions from '../actions/cart.ts'
 
 export default function AddToCart({ product }: { product: Product }) {
   const variants = product.variants.filter((variant) => variant.available)

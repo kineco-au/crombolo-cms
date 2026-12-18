@@ -1471,7 +1471,7 @@ workspaces included, which a whole-site file (`site export`) does not.
   write-ahead log is in it, with the site's and bundles' own SQLite files beside it; a
   `pg_dump` in its custom format on Postgres. Then the site's files (`crombolo.config.ts`,
   `package.json`, `domains.ts` and the files beside them; `schema/`, `components/`,
-  `content/`, `css/`, `scripts/`, `public/`, `actions/`, `extensions/` and `bundles/`,
+  `content/`, `css/`, `scripts/`, `public/`, `extensions/` and `bundles/`,
   without installs), and the media folder. Media kept in S3 or Azure is not copied: that
   storage keeps its own copies.
 - **The secret key stays in `.env`,** which a backup never holds and a restore never changes: a

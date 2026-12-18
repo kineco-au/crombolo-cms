@@ -16,7 +16,12 @@
     "noEmit": true,
     "types": ["bun"],
     "allowImportingTsExtensions": true,
-    "jsxImportSource": "@crombolo/crombolo"
+    "jsxImportSource": "@crombolo/crombolo",
+    "rootDirs": [
+      "./packages/cli/commerce/common",
+      "./packages/cli/commerce/plain",
+      "./packages/cli/commerce/react"
+    ]
   },
   "include": [
     "packages/*/src/**/*",

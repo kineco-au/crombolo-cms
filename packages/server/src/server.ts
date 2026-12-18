@@ -191,7 +191,7 @@ import { loadSchemaDirectory, type SyncReport, validateForms } from '@crombolo/s
 import { choicesFor } from '@crombolo/transfer'
 import type { Server } from 'bun'
 import { createNodeLookup } from './access.ts'
-import { ACTION_FLASH_COOKIE, actionRegistry, actionRoutes } from './actions.ts'
+import { ACTION_FLASH_COOKIE, actionRoutes } from './actions.ts'
 import { createAuditHost, createAuditSink, pluginAuditPlan, recordAudit } from './adapters/audit.ts'
 import {
   carriedSchemaPicks,
@@ -2087,11 +2087,8 @@ export async function createServer(
     remove: (owner) => siteRoutes.remove(owner),
   })
 
-  // Story 219: the site's server actions, a module at a time.
-  const { registry: actionList, problems: actionProblems } = actionRegistry(config.actions)
-  if (actionProblems.length > 0)
-    throw new Error(`The site's actions cannot be mounted:\n- ${actionProblems.join('\n- ')}`)
-  const siteActions = actionRoutes(actionList, formSecret, config.secureCookies)
+  // Story 219: the site's server actions; story 644: the serving generation's, from components/actions/.
+  const siteActions = actionRoutes(core.currentActions, formSecret, config.secureCookies)
 
   const notImplementedLog = logger('not-implemented')
   const notImplemented = new NotImplementedLog((line, entry) => {
@@ -7223,7 +7220,7 @@ export async function createServer(
           member,
           antiforgery: session?.antiforgery,
           submission,
-          actions: { idOf: actionList.idOf, flash: actionFlash },
+          actions: { flash: actionFlash },
           access: async (content) => {
             if ((await members.decide(content, undefined)).status !== 'allowed') personal = true
             return members.decide(content, member)
@@ -7637,6 +7634,7 @@ export async function createServer(
       typeWatch?.stop()
       live?.close()
       poller.stop()
+      await core.disposeActions()
       await closeTables(chains)
       await db.close()
       await stopTelemetry()

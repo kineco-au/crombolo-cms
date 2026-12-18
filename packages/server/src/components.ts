@@ -1,7 +1,8 @@
 import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join, relative, resolve, sep } from 'node:path'
-import { isClientModule } from '@crombolo/render'
+import { ACTIONS_DIR } from '@crombolo/common'
+import { isClientModule, loadActions } from '@crombolo/render'
 import {
   CONTENT_TYPES_DIR,
   DATA_TYPES_DIR,
@@ -10,7 +11,7 @@ import {
   MEDIA_TYPES_DIR,
   WORKFLOWS_DIR,
 } from '@crombolo/schema'
-import { isServerOnly } from './islands.ts'
+import { importsAction, isServerOnly } from './islands.ts'
 
 /**
  * A `.tsx` under the site's `components/` directory.
@@ -109,6 +110,17 @@ export interface ComponentCheckReport {
   types: { checked: boolean; problems: string[]; note?: string }
   /** The gaps marked in the templates: work left, never a problem. */
   gaps: ComponentGap[]
+  /** Something a server action module starts as it loads (story 644): warned of, never refused. */
+  actionWarnings: string[]
+}
+
+/** A problem with an action module, as `loadActions` words it: its file first. */
+function actionProblem(siteDir: string, componentsDir: string, text: string): ComponentProblem {
+  const found = /^components\/(\S+?\.[jt]sx?)(?::| did not load| and )/.exec(text)
+  const file = found
+    ? relative(siteDir, join(componentsDir, ...(found[1] as string).split('/')))
+    : relative(siteDir, join(componentsDir, ACTIONS_DIR))
+  return { file, message: text.replace(/^components\/\S+?\.[jt]sx?:?\s*/, '') }
 }
 
 /**
@@ -175,12 +187,18 @@ export async function checkComponents(options: {
     // Browser code (story 209): never imported here, where React or Vue would
     // load into the CMS, and held to the boundary instead.
     if (isClientModule(source) || component.alias.startsWith('client/')) {
-      for (const specifier of transpiler.scanImports(source))
+      for (const specifier of transpiler.scanImports(source)) {
         if (isServerOnly(specifier.path))
           problems.push({
             file: where,
             message: `imports ${specifier.path}, which only runs on the server. Code that runs in the browser cannot use it.`,
           })
+        if (importsAction(options.componentsDir, component.path, specifier.path))
+          problems.push({
+            file: where,
+            message: `imports ${specifier.path}, a server action. Code that runs in the browser is given an action as a prop instead.`,
+          })
+      }
       continue
     }
 
@@ -193,6 +211,16 @@ export async function checkComponents(options: {
       problems.push({ file: where, message: (error as Error).message.trim() })
     }
   }
+
+  // Story 644: the server actions, as a generation of the views loads them.
+  const actions = await loadActions(options.componentsDir)
+  for (const problem of actions.problems)
+    problems.push(actionProblem(options.siteDir, options.componentsDir, problem))
+  for (const folder of strayActionFolders(options.componentsDir))
+    problems.push({
+      file: relative(options.siteDir, folder),
+      message: `server actions live in ${relative(options.siteDir, join(options.componentsDir, ACTIONS_DIR))}/, and nowhere else under components/.`,
+    })
 
   const present = new Set(components.map((component) => component.alias))
   const declared = [...new Set(options.declaredComponents ?? [])]
@@ -217,7 +245,24 @@ export async function checkComponents(options: {
     problems,
     types: await checkTypes(options.siteDir),
     gaps: findGaps(options.componentsDir, options.siteDir),
+    actionWarnings: actions.warnings,
   }
+}
+
+/** Folders named `actions` anywhere but at the top of `components/` (story 644). */
+function strayActionFolders(root: string): string[] {
+  const out: string[] = []
+  const walk = (dir: string, depth: number) => {
+    if (!existsSync(dir)) return
+    for (const name of readdirSync(dir).sort()) {
+      const path = join(dir, name)
+      if (!statSync(path).isDirectory()) continue
+      if (name === ACTIONS_DIR && depth > 0) out.push(path)
+      else if (!(name === ACTIONS_DIR && depth === 0)) walk(path, depth + 1)
+    }
+  }
+  walk(root, 0)
+  return out
 }
 
 /** A `<Gap>` in a file. A reason or `was` worked out in code cannot be read, so is null. */

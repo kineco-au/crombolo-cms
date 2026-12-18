@@ -133,7 +133,6 @@ describe('staging a site as a template', () => {
     expect(readdirSync(dir).sort()).toEqual(['CREDITS.md', 'files', 'template.json'])
     expect(readdirSync(join(dir, 'files')).sort()).toEqual([
       'README.md',
-      'actions',
       'catalogue.ts',
       'components',
       'content',
@@ -174,9 +173,11 @@ describe('staging a site as a template', () => {
         sells ? `^${VERSION}` : undefined,
       ])
     }
-    // The template demo lists the cart's actions beside its own.
+    // Story 644: the template demo's actions travel with its components; its config lists none.
     const plain = findTemplate('demo/harbourstone', into)
-    expect(plain?.actions).toEqual(['bottlings.ts', 'cart.ts'])
+    const actions = join(plain?.dir as string, 'files', 'components', 'actions')
+    expect(existsSync(join(actions, 'cart.ts'))).toBe(true)
+    expect(existsSync(join(actions, 'bottlings.ts'))).toBe(true)
   })
 
   test('a site with a Next.js front end ships its web/, less what is installed, built or secret', () => {

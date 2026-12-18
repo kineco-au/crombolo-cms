@@ -115,6 +115,12 @@ export interface SnapshotOptions {
    * and the generation still serves.
    */
   beforeSwap?: (generation: { dir: string; hash: string; transformed: string[] }) => Promise<void>
+  /**
+   * What stops a generation from serving, read from it in place: its server
+   * actions (story 644). With any, it is not swapped in, the current one keeps
+   * serving, and each is reported.
+   */
+  check?: (generation: { dir: string; hash: string }) => Promise<string[]>
   now?: () => number
   /**
    * Whether an unchanged file is hard-linked from the current generation, or copied
@@ -189,6 +195,7 @@ export class ViewSnapshots {
   #onSwap: (hash: string, previous: string | undefined) => void
   #transform: SnapshotOptions['transform']
   #beforeSwap: SnapshotOptions['beforeSwap']
+  #accept: SnapshotOptions['check']
   #now: () => number
 
   #current: { hash: string; dir: string } | undefined
@@ -218,6 +225,7 @@ export class ViewSnapshots {
     this.#onSwap = options.onSwap ?? (() => {})
     this.#transform = options.transform
     this.#beforeSwap = options.beforeSwap
+    this.#accept = options.check
     this.#now = options.now ?? Date.now
     this.#copy = !(options.link ?? process.platform === 'linux')
     if (!relative(this.#sourceDir, this.#cacheDir).startsWith('..')) {
@@ -500,6 +508,17 @@ export class ViewSnapshots {
       const dir = join(this.#cacheDir, hash)
       if (existsSync(dir)) rmSync(partial, { recursive: true, force: true })
       else renameSync(partial, dir)
+      if (this.#accept && !this.#loaded.has(hash)) {
+        const problems = await this.#accept({ dir, hash }).catch((error: unknown) => [
+          String(error),
+        ])
+        if (problems.length > 0) {
+          this.#problem(
+            `${this.#current ? 'These views were not taken; the ones before keep serving' : 'These views cannot serve'}:\n- ${problems.join('\n- ')}`,
+          )
+          return
+        }
+      }
       if (this.#beforeSwap)
         await this.#beforeSwap({ dir, hash, transformed }).catch((error: unknown) =>
           this.#problem(`Could not build the islands for these views: ${String(error)}`),

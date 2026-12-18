@@ -4,7 +4,7 @@
  * first start. The same code a start runs: the views' generation, the site's own
  * back-office modules (story 431) and its Tailwind stylesheet (story 452).
  */
-import { ViewSnapshots } from '@crombolo/render'
+import { loadActions, ViewSnapshots } from '@crombolo/render'
 import type { CromboloConfig } from './config.ts'
 import { createSiteBackOfficeBuild } from './site-backoffice-build.ts'
 import { describeTailwindProblem, SiteTailwind } from './tailwind.ts'
@@ -17,6 +17,8 @@ export async function buildAhead(config: CromboloConfig): Promise<string[]> {
     cacheDir: config.componentsCacheDir,
     onProblem: (message) => problems.push(`The views: ${message}`),
     onSwap: () => {},
+    // Story 644: a server action that cannot serve fails the build, as it would the start.
+    check: async (generation) => (await loadActions(generation.dir)).problems,
   })
   await views.prepare()
   if (!views.directory()) problems.push('The views could not be built.')

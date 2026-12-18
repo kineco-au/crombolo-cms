@@ -38,7 +38,6 @@ const MANIFEST = 'site.json'
 
 /** What a template carries as `files/`; everything else in a site is its own. */
 const TEMPLATE_FILES = [
-  'actions',
   'components',
   'css',
   'schema',

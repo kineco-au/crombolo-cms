@@ -188,6 +188,11 @@ export function NewsletterForm({ topics }: { topics: string[] }) {
   `components/forms/<alias>.tsx`, typed from the form's file: `{fields.email}`
   places a field, and its `label`, `input` and `error` place it in parts
   ([`forms.md`](forms.md), "A form's component").
+- **A form that posts to the site's own code** posts to a server action: a function
+  exported from a module under `components/actions/`, imported by its relative path and
+  given as `<form action={newsletter.join}>`. It changes with the views that use it, keeps
+  nothing between calls, and starts nothing as it loads ([`rendering.md`](rendering.md),
+  "Server actions").
 
 ## Blocks
 
@@ -584,7 +589,7 @@ export default async function Photos({ member, searchParams }: PageProps) {
 | fetching in a server component | `site()`, the site's services as the visitor, returning `Result`s you `unwrap()` |
 | `middleware.ts` | `middleware` in the config, by stage; `fromNextMiddleware` runs a Next.js one ([`rendering.md`](rendering.md#middleware)) |
 | `app/api/…/route.ts` | `routes` in the config, `route(path, { GET, POST })` from `@crombolo/crombolo/routes`; `fromRouteModule` takes a `route.ts` as it is ([`rendering.md`](rendering.md#route-handlers)) |
-| server actions | the same: `'use server'` modules named in `actions` in the config ([`rendering.md`](rendering.md#server-actions)) |
+| server actions | modules under `components/actions/`, each export one, as a `'use server'` file's ([`rendering.md`](rendering.md#server-actions)) |
 
 A page that awaits `searchParams` or reads `cookies()` or `headers()` is never
 shared by a cache; one that reads none is kept as the site is configured.
@@ -700,8 +705,8 @@ export default function Page() {
 - **`load`**: `visible` (the default, as it scrolls into view), `idle`, or
   `load` for at once.
 - **The boundary:** browser code cannot import
-  `@crombolo/crombolo/server`, `/headers` or `/navigation`, `#actions/…`, or
-  anything else that runs only on the server. The build refuses it, naming both files, and
+  `@crombolo/crombolo/server`, `/headers` or `/navigation`, a module under
+  `components/actions/`, or anything else that runs only on the server. The build refuses it, naming both files, and
   `crombolo components check` says so too.
 
 **Other frameworks.** `<Island name="species-map" props={{ speciesId }} />`

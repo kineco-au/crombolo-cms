@@ -203,8 +203,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `371` | Pages served as Markdown | could | M | abandoned | superseded by 450 |
 | `449` | A site's public files edited in the back office | could | M | abandoned | superseded by 450 |
 | `617` | The site about Crombolo goes live | must | M | ready | 614 |
-| `644` | Server actions load with the components | should | L | ready | — |
-| `646` | Sites move their actions into components | should | S | backlog | 644 |
+| `646` | Sites move their actions into components | should | S | ready | 644 |
 
 ### Epic P — The command line
 
@@ -262,7 +261,7 @@ implementation; creating them does not settle those architectural choices.
 Every story in this epic is done: see [`completed.md`](completed.md).
 | `647` | Bun workers soak tested for running actions | could | S | backlog | — |
 | `648` | Server actions run in a worker, swapped when they change | could | L | backlog | 644, 647, 649 |
-| `649` | An action in a worker reaches the site through the server | could | L | backlog | 644 |
+| `649` | An action in a worker reaches the site through the server | could | L | ready | 644 |
 
 ### Epic S — Workspaces and changes
 
@@ -328,7 +327,7 @@ locked where the code is locked. The stories record decisions to settle before e
 
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
-| `645` | Server actions in the back office | should | M | backlog | 644 |
+| `645` | Server actions in the back office | should | M | ready | 644 |
 
 ### Epic V — Commerce
 

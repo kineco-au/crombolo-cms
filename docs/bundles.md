@@ -983,6 +983,9 @@ bundle is that artifact (story 192).
   site's `media/`, `logs/` and `.crombolo/`. A glob that matches nothing, or a
   site with no `bun.lock`, stops the build. A site that names no code builds
   the bundle it always did.
+- **Server actions are components,** in `components/actions/` (story 644), so every
+  bundle carries them with the views that post to them: a site using actions needs no
+  code glob for them, and its pages render wherever the bundle is installed.
 - **Where.** The code goes in `code/`, at its site paths. It is a section like
   `schema/` or `components/`: `bundle.json` lists it under `carries.code`, and
   the bundle's one hash covers it. It is read as bytes, because source is not
@@ -1219,9 +1222,9 @@ while it runs (`runtimeInstalls`) and whoever installs asked for code (over the
 remote API, `Crombolo.Remote.InstallCode`). `site apply --local`, the site's own
 content files built here, is unaffected.
 
-**Templates are code too** (story `336`): the server imports and runs each one.
-An install that would add or change one, in `components/`, is held to the same
-rule:
+**Templates are code too** (story `336`): the server imports and runs each one,
+and so is a server action under `components/actions/` (story `644`). An install
+that would add or change one, in `components/`, is held to the same rule:
 - the site must install code while it runs;
 - whoever installs must be allowed to install code. Over the remote API that is
   `Crombolo.Remote.InstallCode`; in the Transfer dashboard it is "Install code on

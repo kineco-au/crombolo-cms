@@ -1,6 +1,4 @@
 import { defineConfig, shopCustomers } from '@crombolo/crombolo'
-import * as bottlings from '#actions/bottlings.ts'
-import * as cart from '#actions/cart.ts'
 import { shop } from './shop.ts'
 
 const commerce = shop()
@@ -16,6 +14,4 @@ export default defineConfig({
   commerce,
   // Customers sign in with their accounts at the shop, where it has them (story 578).
   memberIdentityProviders: commerce.customerSignIn ? [shopCustomers()] : [],
-  // Server actions a page's forms post to (story 219): each export is one.
-  actions: { cart, bottlings },
 })

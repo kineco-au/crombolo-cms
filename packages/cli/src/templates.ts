@@ -74,8 +74,6 @@ export interface SiteTemplate {
    * PostCSS plugin: added to the `web/package.json` it writes.
    */
   webDevDependencies: Record<string, string>
-  /** Its server action modules, `files/actions/*.ts`, each listed in the config (story 219). */
-  actions: string[]
   /** It ships `files/shop.ts`, whose `shop()` the config names as `commerce` (story 576). */
   shop: boolean
 }
@@ -97,22 +95,9 @@ function read(dir: string, id: string): SiteTemplate | undefined {
     spa: raw.spa === true,
     dependencies: readDependencies(raw.dependencies),
     webDevDependencies: readDependencies(raw.webDevDependencies),
-    actions: actionModules(join(dir, 'files', 'actions')),
     shop: existsSync(join(dir, 'files', 'shop.ts')),
   }
 }
-
-/** The action modules a template ships, by file name. */
-function actionModules(dir: string): string[] {
-  if (!existsSync(dir)) return []
-  return readdirSync(dir)
-    .filter((name) => /^[a-z][\w-]*\.ts$/i.test(name))
-    .sort()
-}
-
-/** A module's key in `actions`: its file name, as an identifier. */
-const actionKey = (file: string) =>
-  file.replace(/\.ts$/, '').replace(/-([a-z0-9])/gi, (_, c: string) => c.toUpperCase())
 
 /** `dependencies` in `template.json`: package names to ranges, anything else dropped. */
 function readDependencies(raw: unknown): Record<string, string> {
@@ -303,13 +288,10 @@ function config(
   siteName: string,
   bundles: readonly TemplateServerBundle[],
   next = false,
-  actions: readonly string[] = [],
   spa = false,
   shop = false,
 ): string {
-  const imports =
-    actions.map((file) => `import * as ${actionKey(file)} from '#actions/${file}'\n`).join('') +
-    (shop ? "import { shop } from './shop.ts'\n" : '')
+  const imports = shop ? "import { shop } from './shop.ts'\n" : ''
   const commerce = shop
     ? '  // The shop (story 576): Shopify when its settings are in .env, the sample otherwise.\n  commerce: shop(),\n'
     : ''
@@ -317,10 +299,6 @@ function config(
   const extensions = `  extensions: {\n${bundles
     .map((bundle) => `    ${bundle.id}: { grant: [${bundle.grant.map(quote).join(', ')}] },\n`)
     .join('')}  },\n`
-  const listed =
-    actions.length > 0
-      ? `  // Server actions a page's forms post to (story 219): each export is one.\n  actions: { ${actions.map(actionKey).join(', ')} },\n`
-      : ''
   if (spa)
     return `${imports}import { defineConfig } from '@crombolo/crombolo'
 
@@ -346,7 +324,7 @@ ${bundles.length > 0 ? extensions : ''}${commerce}${NEXT_CONFIG}})
 
 export default defineConfig({
   siteName: ${quote(siteName)},
-${commerce}${listed}${SEO_EXAMPLE}})
+${commerce}${SEO_EXAMPLE}})
 `
   return `${imports}import { defineConfig } from '@crombolo/crombolo'
 
@@ -354,7 +332,7 @@ export default defineConfig({
   siteName: ${quote(siteName)},
   // An installed extension runs once granted: the site's code grants each exactly
   // what it asks for. Take one out to turn it off.
-${extensions}${commerce}${listed}${SEO_EXAMPLE}})
+${extensions}${commerce}${SEO_EXAMPLE}})
 `
 }
 
@@ -375,9 +353,6 @@ function packageJson(options: {
       private: true,
       type: 'module',
       ...(options.next || options.spa ? { workspaces: ['web'] } : {}),
-      // Views import server actions through this (story 219): they render from a
-      // copy of components/, where a relative path to actions/ would break.
-      ...(options.next || options.spa ? {} : { imports: { '#actions/*': './actions/*' } }),
       // `dev` starts the CMS as `start` does, so a new site's first run applies its
       // content and prints the sign-in rather than an empty site with a hidden password.
       scripts: options.spa
@@ -451,14 +426,7 @@ export function scaffoldFiles(options: ScaffoldOptions = {}): ScaffoldFile[] {
     },
     {
       path: 'crombolo.config.ts',
-      text: config(
-        siteName,
-        serverBundles,
-        next,
-        options.template?.actions ?? [],
-        spa,
-        options.template?.shop ?? false,
-      ),
+      text: config(siteName, serverBundles, next, spa, options.template?.shop ?? false),
     },
     // Each extension in a root of its own, which `crombolo install` installs and records
     // (stories 326, 535); one shipped with the CMS at this release exactly.
@@ -484,8 +452,8 @@ export default await crombolo(config)
     },
     // The media types a site owns as files rather than inheriting silently.
     ...Object.entries(siteMediaTypeFiles()).map(([path, text]) => ({ path, text })),
-    // Server actions (story 219), imported by views as `#actions/<file>.ts`.
-    ...(next || spa ? [] : [{ path: 'actions/.gitkeep', text: '' }]),
+    // Server actions (stories 219, 644), imported by views as any other component.
+    ...(next || spa ? [] : [{ path: 'components/actions/.gitkeep', text: '' }]),
     // Story 452: Tailwind's input, so a local editor's Tailwind extension switches on.
     // Not for `--empty`: a bundle started on it brings its own, and would be refused over it.
     ...(next || spa || options.empty

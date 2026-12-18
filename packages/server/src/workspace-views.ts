@@ -8,7 +8,7 @@
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { type Db, fileHash, WorkspaceFileRepository, type WorkspaceScope } from '@crombolo/data'
-import { type PublishedCache, Renderer, ViewSnapshots } from '@crombolo/render'
+import { loadActions, type PublishedCache, Renderer, ViewSnapshots } from '@crombolo/render'
 import type { CromboloConfig } from './config.ts'
 
 const PREFIX = 'components/'
@@ -61,7 +61,12 @@ export function createWorkspaceViews(options: {
       const root = join(base, workspace.key)
       const src = join(root, 'src')
       mkdirSync(src, { recursive: true })
-      const snapshots = new ViewSnapshots({ sourceDir: src, cacheDir: join(root, 'gen') })
+      const snapshots = new ViewSnapshots({
+        sourceDir: src,
+        cacheDir: join(root, 'gen'),
+        // Story 644: its pages' forms name their actions by id; a post goes to Main's.
+        check: async (generation) => (await loadActions(generation.dir)).problems,
+      })
       tree = {
         root,
         snapshots,
