@@ -4,6 +4,7 @@
  */
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
   answersByNode,
@@ -266,13 +267,20 @@ describe(`answering and importing from the dashboard (${dialectUnderTest})`, () 
     await act('answer', { nodeKey: key, handle: 'title', resolution: 'keep-local' })
     await act('answer', { nodeKey: key, handle: 'summary', resolution: 'take-bundle' })
 
-    let imported = await act('import')
+    let imported: Response
     if (dialectUnderTest === 'postgres') {
-      // No backup command is configured, so a person has to confirm one was taken.
+      // Neither pg_dump nor Docker to take a backup with, so a person has to confirm one was taken.
+      const path = process.env.PATH
+      process.env.PATH = join(mkdtempSync(join(tmpdir(), 'no-tools-')), 'nothing-here')
+      try {
+        imported = await act('import')
+      } finally {
+        process.env.PATH = path
+      }
       expect(imported.status).toBe(409)
       expect(await imported.json()).toMatchObject({ needsBackup: true })
       imported = await act('import', { backupTaken: true })
-    }
+    } else imported = await act('import')
     expect(imported.status).toBe(200)
     expect(await imported.json()).toMatchObject({ ok: true, counts: { update: 1 } })
     expect(await value('title')).toBe('Local title')

@@ -350,6 +350,9 @@ async function tryBeside(candidate: string, older: string, server: string): Prom
     await step(`${candidate} upgrades the database under the running nodes`, () =>
       after.crombolo('upgrade'),
     )
+    await step(`${candidate}'s copy of the site is brought up to it`, () =>
+      after.crombolo('upgrade', 'check', '--fix'),
+    )
 
     const published: Array<[string, string]> = [
       ['/before', 'Published before'],
