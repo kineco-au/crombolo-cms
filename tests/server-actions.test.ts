@@ -28,6 +28,7 @@ import {
   loadConfig,
   returnPath,
 } from '@crombolo/server'
+import { resetPostgresSchema } from './support/db.ts'
 import { type Harness, ORIGIN, signedInServer } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
@@ -209,6 +210,8 @@ export const later = () => setInterval(() => {}, 5)
       'schema/schema.ts': SCHEMA_TS,
       'components/actions/notes.ts': "export const label = 'Notes'\n",
     })
+    // An earlier file's pages, left on the shared Postgres database, would refuse the schema sync first.
+    await resetPostgresSchema()
     const refused = await createServer(
       loadConfig({
         siteDir: root,
