@@ -267,7 +267,7 @@ export interface ContentTypePortOptions extends ContentTypeRepositoryOptions {
   hasTemplate?: (typeAlias: string) => boolean
   /** Called before a type is written in a workspace: its own types are built first (story 376). */
   beforeWrite?: () => Promise<void>
-  /** Told after a type of Shared's is saved, as its pages may hold their text differently now. */
+  /** Told after a type of Main's is saved, as its pages may hold their text differently now. */
   onSaved?: () => void
 }
 
@@ -288,7 +288,7 @@ async function madeFromForms(db: Db, item: TreeItem): Promise<boolean> {
 const MEMBER_TYPE_IN_WORKSPACE: PortFailure = {
   ok: false,
   status: 409,
-  reason: "Member types are the site's settings, so they're changed in Shared, not in a workspace.",
+  reason: "Member types are the site's settings, so they're changed in Main, not in a workspace.",
 }
 
 export function createContentTypePort(
@@ -297,7 +297,7 @@ export function createContentTypePort(
   options: ContentTypePortOptions = {},
 ): ContentTypePort {
   const kind = options.kind ?? 'document'
-  // Story 540: member types are the site's settings: a workspace reads Shared's, and saves none.
+  // Story 540: member types are the site's settings: a workspace reads Main's, and saves none.
   const sharedOnly = kind === 'member' && options.workspace !== undefined
   const workspace = kind === 'member' ? undefined : options.workspace
   const scope = workspace ? { workspace } : {}
@@ -365,7 +365,7 @@ export function createContentTypePort(
         if (folder && !workspace)
           await repo.move(aggregate.key, await folders.ensurePath(folder.split('/')))
         await files?.write(aggregate, undefined, place)
-        // Story 381: a direct edit of Shared is a change, by its author.
+        // Story 381: a direct edit of Main is a change, by its author.
         if (!workspace) {
           const after = files?.fileOf(kind, aggregate.alias)
           if (after) await recordEdit(db, principal.id, after.path, null, after.text)

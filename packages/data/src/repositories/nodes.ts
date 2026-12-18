@@ -1,5 +1,5 @@
 /**
- * Shared access to `node`, the universal tree.
+ * Main access to `node`, the universal tree.
  *
  * Every tree in the backoffice — documents, content types, data types, templates —
  * is the same query with a different object type, so it lives here once.
@@ -27,7 +27,7 @@ export interface NodeRow {
   createDate: Date | undefined
   /** 0 for a media folder, which a tree lists before the files beside it (story 246); 1 otherwise. */
   treeGroup: number
-  /** The workspace a page made in one belongs to (story 375); null for Shared's. */
+  /** The workspace a page made in one belongs to (story 375); null for Main's. */
   workspaceId?: number | null
 }
 
@@ -86,8 +86,8 @@ const WORKSPACE_OBJECT_TYPES: Record<string, string> = {
 }
 
 /**
- * Story 436: which row a key answers when Shared and workspaces each hold one. In a
- * workspace, its own, then Shared's; with none, Shared's. Any other is last, as a key a
+ * Story 436: which row a key answers when Main and workspaces each hold one. In a
+ * workspace, its own, then Main's; with none, Main's. Any other is last, as a key a
  * workspace alone made was found before.
  */
 export interface NodeScope {
@@ -106,14 +106,14 @@ const rank = (row: { workspace_id: unknown }, workspace: number | undefined): nu
       ? 0
       : 2
 
-/** Whether a node is of a type: Shared's, or the given workspace's own of it. */
+/** Whether a node is of a type: Main's, or the given workspace's own of it. */
 export const isOfType = (node: NodeRow, objectType: string, workspace?: number): boolean =>
   node.objectType === objectType ||
   (workspace !== undefined &&
     node.workspaceId === workspace &&
     node.objectType === WORKSPACE_OBJECT_TYPES[objectType])
 
-/** Of these types: Shared's, or with a workspace its own and Shared's it has no copy of (story 436). */
+/** Of these types: Main's, or with a workspace its own and Main's it has no copy of (story 436). */
 const ofTypes =
   (objectTypes: readonly string[], workspaceId: number | undefined) =>
   (eb: ExpressionBuilder<CoreTables, 'node'>) => {
@@ -289,7 +289,7 @@ export class NodeRepository {
         workspaceId === undefined
           ? eb('node_object_type', '=', objectType)
           : eb.or([
-              // Story 436: Shared's, unless the workspace has its own under the key.
+              // Story 436: Main's, unless the workspace has its own under the key.
               eb.and([
                 eb('node_object_type', '=', objectType),
                 eb.not(

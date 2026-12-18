@@ -1,7 +1,7 @@
 /**
  * Story 544: a settings file read and written where the request works. In a workspace, its
- * own copy, read from Shared's until it first changes it, as the dictionary is (story 392).
- * In Shared, the rows, each save by someone recorded as their edit (`EDIT_WINDOW_MS`).
+ * own copy, read from Main's until it first changes it, as the dictionary is (story 392).
+ * In Main, the rows, each save by someone recorded as their edit (`EDIT_WINDOW_MS`).
  * docs/changes.md, "Settings in a change".
  */
 import { DATABASE_FILE_LIMIT, type Db, WorkspaceFileRepository } from '@crombolo/data'
@@ -16,12 +16,12 @@ export const tooLarge = (text: string | null) =>
     : undefined
 
 export interface SettingsPlace {
-  /** The workspace the request works in, or undefined for Shared. */
+  /** The workspace the request works in, or undefined for Main. */
   workspaceId: number | undefined
   /** The file as the place holds it. */
   read(): Promise<string | null>
   /**
-   * Makes the file `text`: in a workspace, its copy; in Shared, the rows, recorded as `by`'s
+   * Makes the file `text`: in a workspace, its copy; in Main, the rows, recorded as `by`'s
    * edit. A refusal's words, or undefined once saved.
    */
   write(text: string | null, by: string | undefined): Promise<string | undefined>
@@ -61,7 +61,7 @@ export function settingsPlace(db: Db, path: string): SettingsPlace {
 }
 
 /**
- * Records a save made straight to Shared's rows by a store's own code as `by`'s edit: the file
+ * Records a save made straight to Main's rows by a store's own code as `by`'s edit: the file
  * before and after. For stores whose writes keep their own checks (a media rule's node, a
  * redirect's match).
  */
@@ -85,7 +85,7 @@ export const SETTINGS_OPERATION = 'CromboloSettings'
 
 /**
  * Where a settings request works: a refusal, a workspace to run it in, or undefined for
- * Shared. A locked site's requests are always Shared's, each route deciding what it takes.
+ * Main. A locked site's requests are always Main's, each route deciding what it takes.
  */
 export type SettingsScope = (
   request: Request,

@@ -21,7 +21,7 @@ import { fileClass } from './adapters/change-recording.ts'
 import { databaseFilesNow, databaseFileText } from './database-files.ts'
 import { knowsTableOwners, tableRowsPaths } from './table-rows-files.ts'
 
-/** What reads Shared's files as they are: the workspace schema does. */
+/** What reads Main's files as they are: the workspace schema does. */
 export interface SiteFileSource {
   copiedNow(handle?: Db): Promise<Map<string, string>>
   textNow(key: string): Promise<string | null>

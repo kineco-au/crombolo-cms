@@ -2,7 +2,7 @@
  * `crombolo-item-marks`: what the workspace this tab is in holds of one item, drawn
  * after its name in every tree. A dot in the workspace's colour for an item it changed,
  * with a word where more is to be said (New, Moved, Deleted); a fainter dot for an item
- * that only holds a changed one below it; nothing for one that is as Shared has it.
+ * that only holds a changed one below it; nothing for one that is as Main has it.
  * Each tree gives it the item's `unique`, and it is the same element in all of them.
  */
 import { colourOf, MARK_WORDS, markOf } from './workspace-client.js'

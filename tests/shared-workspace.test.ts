@@ -1,5 +1,5 @@
 /**
- * Story 447: Shared answers the workspace routes under the key `shared`. It is read as
+ * Story 447: Main answers the workspace routes under the key `shared`. It is read as
  * the site serves it, listed first, and refused, with why, what only a workspace does.
  * `open` and links let a browser in at the site's own address, past a closed site's gate
  * (story 446): to look, unless an administrator lets it write, and never into the back
@@ -13,7 +13,7 @@ import { ok, route } from '@crombolo/common'
 import { DELIVERY_API_PREFIX } from '@crombolo/core'
 import {
   ContentTypeRepository,
-  SHARED_WORKSPACE_KEY,
+  MAIN_WORKSPACE_KEY,
   sharedLinksMigration,
   WorkspaceRepository,
 } from '@crombolo/data'
@@ -32,7 +32,7 @@ import {
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const WORKSPACES = `${BACKOFFICE}/crombolo/api/workspaces`
-const SHARED = `${WORKSPACES}/shared`
+const SHARED = `${WORKSPACES}/main`
 
 const PAGE_TYPE = `import { pageType } from '@crombolo/crombolo/schema'
 
@@ -68,7 +68,7 @@ const post = (body: unknown) => ({
   body: JSON.stringify(body),
 })
 
-describe(`Shared under the workspace routes (${dialectUnderTest})`, () => {
+describe(`Main under the workspace routes (${dialectUnderTest})`, () => {
   let root: string
   let h: Harness
   let writer: Harness
@@ -144,28 +144,29 @@ describe(`Shared under the workspace routes (${dialectUnderTest})`, () => {
     return b
   }
 
-  test('GET /shared describes it, and GET / lists it first', async () => {
+  test('GET /main describes it, and GET / lists it first', async () => {
     expect(await h.json(SHARED)).toMatchObject({
-      key: 'shared',
-      name: 'Shared',
-      shared: true,
+      key: 'main',
+      name: 'Main',
+      main: true,
       mine: false,
       ownerKey: null,
       memberKeys: [],
     })
     expect((await h.post(WORKSPACES, { name: 'Spring sale' })).status).toBe(201)
     for (const query of ['', '?all=true']) {
-      const { items } = await h.json<{ items: Array<{ key: string; shared?: boolean }> }>(
-        `${WORKSPACES}${query}`,
-      )
-      expect(items[0]).toMatchObject({ key: 'shared', shared: true })
-      expect(items.slice(1).some((w) => w.shared)).toBe(false)
+      const { items } = await h.json<{
+        items: Array<{ key: string; main?: boolean; shared?: boolean }>
+      }>(`${WORKSPACES}${query}`)
+      expect(items[0]).toMatchObject({ key: 'main', main: true })
+      expect(items.slice(1).some((w) => w.main)).toBe(false)
+      expect(items.some((w) => 'shared' in w)).toBe(false)
     }
     // Everyone who may use workspaces reads it.
     expect((await writer.call(SHARED)).status).toBe(200)
   })
 
-  test('render, pages, check and errors read Shared as the site serves it; diff is empty', async () => {
+  test('render, pages, check and errors read Main as the site serves it; diff is empty', async () => {
     const page = await h.json<{ status: string; html: string }>(`${SHARED}/render?path=/`)
     expect(page.status).toBe('ok')
     expect(page.html).toContain('Welcome')
@@ -180,7 +181,7 @@ describe(`Shared under the workspace routes (${dialectUnderTest})`, () => {
     const unknownChange = await h.call(`${SHARED}/check`, post({ since: crypto.randomUUID() }))
     expect(unknownChange.status).toBe(404)
 
-    // The failed render is one of Shared's errors, kept under its key.
+    // The failed render is one of Main's errors, kept under its key.
     const errors = await h.json<{ items: Array<{ page: string; says: string }> }>(
       `${SHARED}/errors`,
     )
@@ -188,7 +189,7 @@ describe(`Shared under the workspace routes (${dialectUnderTest})`, () => {
       expect.objectContaining({ page: '/nowhere', says: 'Nothing was found at its address.' }),
     ])
 
-    for (const against of ['base', 'shared'])
+    for (const against of ['base', 'main'])
       expect(await h.json<Record<string, unknown>>(`${SHARED}/diff?against=${against}`)).toEqual({
         against,
         pages: [],
@@ -205,7 +206,7 @@ describe(`Shared under the workspace routes (${dialectUnderTest})`, () => {
       ['POST', `${SHARED}/members`, { email: 'someone@example.com' }],
       ['GET', `${SHARED}/merge`],
       ['POST', `${SHARED}/merge`, {}],
-      ['POST', `${WORKSPACES}/merge`, { workspaces: ['shared'] }],
+      ['POST', `${WORKSPACES}/merge`, { workspaces: ['main'] }],
       ['POST', `${SHARED}/update`, {}],
       ['GET', `${SHARED}/conflicts`],
       ['POST', `${SHARED}/conflicts`, {}],
@@ -220,33 +221,33 @@ describe(`Shared under the workspace routes (${dialectUnderTest})`, () => {
       })
       expect(answer.status, `${method} ${path}`).toBe(400)
       const { message } = (await answer.json()) as { message: string }
-      expect(message, `${method} ${path}`).toStartWith('Shared')
+      expect(message, `${method} ${path}`).toStartWith('Main')
       expect(message.length).toBeGreaterThan(30)
     }
-    expect((await h.json<{ name: string }>(SHARED)).name).toBe('Shared')
+    expect((await h.json<{ name: string }>(SHARED)).name).toBe('Main')
   })
 
   test('no workspace can have the key', async () => {
     const opened = (await (await h.post(WORKSPACES, { name: 'shared' })).json()) as {
       key: string
     }
-    expect(opened.key).not.toBe(SHARED_WORKSPACE_KEY)
+    expect(opened.key).not.toBe(MAIN_WORKSPACE_KEY)
     expect(opened.key).toMatch(/^[0-9a-f-]{36}$/)
-    expect(await new WorkspaceRepository(h.server.db).byKey('shared')).toBeUndefined()
-    expect(await new WorkspaceRepository(h.server.db).byKey('SHARED')).toBeUndefined()
-    // Named so, it is still a workspace; the key still answers Shared.
+    expect(await new WorkspaceRepository(h.server.db).byKey('main')).toBeUndefined()
+    expect(await new WorkspaceRepository(h.server.db).byKey('MAIN')).toBeUndefined()
+    // Named so, it is still a workspace; the key still answers Main.
     expect(await h.json(`${WORKSPACES}/${opened.key}`)).toMatchObject({ name: 'shared' })
-    expect(await h.json(SHARED)).toMatchObject({ shared: true })
+    expect(await h.json(SHARED)).toMatchObject({ main: true })
   })
 
-  test('the header naming shared is the same as none', async () => {
+  test('the header naming main is the same as none', async () => {
     const named = (value: string) =>
       workspaceHeaderOf(new Request(ORIGIN, { headers: { 'crombolo-workspace': value } }))
-    expect(named('shared')).toBeUndefined()
-    expect(named(' Shared ')).toBeUndefined()
+    expect(named('main')).toBeUndefined()
+    expect(named(' Main ')).toBeUndefined()
     expect(named('mine')).toBe('mine')
     const asShared = await h.call(`${V1}/tree/document/root`, {
-      headers: { 'crombolo-workspace': 'shared' },
+      headers: { 'crombolo-workspace': 'main' },
     })
     expect(asShared.status).toBe(200)
     expect(await asShared.json()).toEqual(await h.json(`${V1}/tree/document/root`))
@@ -306,7 +307,7 @@ describe(`Shared under the workspace routes (${dialectUnderTest})`, () => {
     expect((await b.send(SHARED)).status).toBe(401)
     // Its use is audited, with its making.
     const audited = await h.server.db.query<{ action: string }>(
-      "SELECT action FROM audit_entry WHERE entity_key = 'shared' ORDER BY id",
+      "SELECT action FROM audit_entry WHERE entity_key = 'main' ORDER BY id",
     )
     expect(audited.map((row) => row.action)).toEqual(expect.arrayContaining(['Link', 'LinkUsed']))
   })

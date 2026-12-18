@@ -75,6 +75,7 @@ import { imageAltTextMigration } from './image-alt-text.ts'
 import { jobsMigration } from './jobs.ts'
 import { keysPerWorkspaceMigration } from './keys-per-workspace.ts'
 import { logViewerMigration } from './log-viewer.ts'
+import { mainWorkspaceMigration } from './main-workspace.ts'
 import { mediaAccessMigration } from './media-access.ts'
 import { mediaCacheMigration } from './media-cache.ts'
 import { mediaMemberGrantsMigration } from './media-member-grants.ts'
@@ -287,4 +288,5 @@ export const cromboloPlan = new MigrationPlan([
   groupSharedFieldsMigration,
   groupLibraryStartMigration,
   translationServiceMigration,
+  mainWorkspaceMigration,
 ])

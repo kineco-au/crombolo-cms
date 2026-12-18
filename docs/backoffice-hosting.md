@@ -549,7 +549,7 @@ Workflow set-up, which a group could hold alone between stories 296 and 322, is 
 **Content is what a workspace holds (story 419).** The places are Pages, Media, Library
 (`library`), Translation (`translation`), Structure, Code and Forms: the same set a workspace
 holds, a change carries and a locked site refuses. The Inbox (`workflow`) is no longer one: a
-request is made against Shared, so it is a section of its own with a header tab, after Content.
+request is made against Main, so it is a section of its own with a header tab, after Content.
 Languages are Translation's, beside the dictionary, and a language write needs `translation`
 where it needed `structure`. Migration 098 gives Content to each group holding Library or
 Translation without it, and Translation to each holding Structure without it, so nobody loses
@@ -575,7 +575,7 @@ addresses in its layout.
 Content types, Forms, Shared code, Media types, Data types and Workflows
 (menu-item weights on `Umb.Menu.StructureSettings`); the three type rows are ours since
 story 525, in place of Umbraco's trees (`schema-as-code.md`). Shared code (`shared-code.js`) is a
-row of ours that draws Umbraco's own menu `Umb.Menu.Templating` beneath it: Shared
+row of ours that draws Umbraco's own menu `Umb.Menu.Templating` beneath it: Main
 components, Stylesheets and Scripts, each opened, made, renamed and deleted as before. It
 is shown with Code (`Crombolo.Section.Components`), which stays the permission that changes
 code.
@@ -917,7 +917,7 @@ nothing below shows.
   - **`POST …/live/received/{id}/library` `{ folder }`** is the one write on the live side, and
     it writes this site only (lock class `content`). It needs Media and the right to make media
     in the folder, and goes where an upload by the person goes: in the workspace the request
-    names (`mine` where the site requires one, opened at their first change), else Shared. It
+    names (`mine` where the site requires one, opened at their first change), else Main. It
     reads the file `for=library`, so the live site audits who copied it, makes the media item
     (its type by the file's extension, as an upload's), audits "Added to Library from the live
     site" here naming the person, the live site, the source and the folder, and answers `{ key,

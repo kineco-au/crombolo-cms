@@ -5,7 +5,7 @@
  * versions, each a change that touched it, compared with the file now; and a
  * revert, which is a change of its own, refused where something later touched
  * the same file or page, and which can reopen the work as a workspace. `POST
- * /check { since?, all? }` checks Shared as a whole since a change (story 406).
+ * /check { since?, all? }` checks Main as a whole since a change (story 406).
  */
 import type { Principal } from '@crombolo/api-management/domain'
 import { MergeUndo } from '@crombolo/content'
@@ -73,7 +73,7 @@ export function createChangesApi(
     nodeState?: NodeSchemaState
     /** Told after a revert that changed what is served. */
     onReverted?: () => void | Promise<void>
-    /** Story 406: Shared checked as a whole since a change. */
+    /** Story 406: Main checked as a whole since a change. */
     check?: () => SharedCheck | undefined
     /** Story 543: asked before each write; refuses a content write on a locked site. */
     gate?: Gate

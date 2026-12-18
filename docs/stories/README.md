@@ -58,7 +58,7 @@ as it should be possible to add without breaking a site.
 | 1 | `277` — The back office on Umbraco 19 | Done |
 | 2 | `600` — Translation through a service | Done |
 | 2a | `581` — Media that varies by language | Changes shapes 1.0 promises, so before `618` |
-| 2b | `642` — Shared is named Main | A name 1.0 would hold, so before `618` |
+| 2b | `642` — Shared is named Main | Done |
 | 3 | `596` — Site search through Typesense | Done |
 | 4 | `602` — Analytics, Plausible first, then `625` and `626` | A feature of 1.0 |
 | 5 | `275` — Crombolo's own screens are accessible | After the new screens, so it covers them |
@@ -216,6 +216,7 @@ cannot, what is left out and why, and how the rest splits into stories.
 |---|---|---|---|---|---|
 | `154` | Redirects as data | could | S | ready | — |
 | `155` | Members out and in | could | M | abandoned | superseded by 477, 478 |
+| `643` | An MCP server for a person's own agent | should | M | ready | — |
 
 ### Epic Q — A site from the command line
 
@@ -289,7 +290,6 @@ it.
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
 | `454` | Extensions in a workspace | should | XL | abandoned | superseded by 459 |
-| `642` | Shared is named Main | should | S | ready | — |
 
 ### Epic T — Types and templates
 

@@ -65,7 +65,7 @@ export interface MediaAccessDeps {
   memberName?(key: string): Promise<string | undefined>
   /** Story 543: asked before each write; refuses a content write on a locked site. */
   gate?: Gate
-  /** Story 544: where a request reads and sets rules, Shared or the workspace it names. */
+  /** Story 544: where a request reads and sets rules, Main or the workspace it names. */
   settingsScope?: SettingsScope
 }
 

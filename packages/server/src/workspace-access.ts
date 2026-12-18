@@ -32,7 +32,7 @@ export type WorkspaceAccess =
 const hmac = (key: string, text: string) =>
   createHmac('sha256', key).update(text).digest('base64url')
 
-/** What a signed value is for: one is never accepted as another (story 447 adds Shared's). */
+/** What a signed value is for: one is never accepted as another (story 447 adds Main's). */
 export type SignedPurpose = 'handoff' | 'cookie' | 'shared-handoff' | 'shared-cookie'
 
 const keyFor = (secret: string, purpose: SignedPurpose) =>

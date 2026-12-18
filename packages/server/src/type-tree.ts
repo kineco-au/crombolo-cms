@@ -155,7 +155,7 @@ const rowBase = (files: SchemaFiles, kind: RowKind) =>
   kind === 'member' ? files.schemaDir : componentsDirOf(files)
 
 /** Story 540: a workspace holds no member type, nor a folder of them. */
-const MEMBER_TYPES_SHARED = "Member types are the site's settings, so they're arranged in Shared."
+const MEMBER_TYPES_SHARED = "Member types are the site's settings, so they're arranged in Main."
 
 export interface DefinitionRow {
   /** The site's own, each in the folder its file is in. */

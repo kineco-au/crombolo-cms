@@ -245,7 +245,7 @@ export const isMemberTypeKey = (key: string): boolean =>
   key.startsWith(`${SCHEMA_PREFIX}${MEMBER_TYPES_DIR}/`) && key.endsWith(DEFINITION_EXTENSION)
 
 /**
- * Story 540: a workspace's definitions with Shared's member types, read from the site's
+ * Story 540: a workspace's definitions with Main's member types, read from the site's
  * `schema/` now, in place of any copy of its own: member types are the site's settings,
  * which no workspace holds or changes.
  */
@@ -342,8 +342,8 @@ function readType(
 
 /**
  * A type written in TypeScript merged as a type (story 505): the three sides read
- * against `tree`, Shared's definitions now, merged as a type's model is (story 474), and
- * the result written into Shared's file in place, so its comments stay. Undefined
+ * against `tree`, Main's definitions now, merged as a type's model is (story 474), and
+ * the result written into Main's file in place, so its comments stay. Undefined
  * where a side does not read here, which is left to the line merge.
  */
 export function mergeTypeDefinition(

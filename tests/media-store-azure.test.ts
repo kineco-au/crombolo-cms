@@ -1,6 +1,6 @@
 /**
  * Azure Blob Storage as the media store, against a stand-in of the Blob service on a
- * local port. Shared Key requests are checked against a signature this test works out
+ * local port. Main Key requests are checked against a signature this test works out
  * from the request as the service received it, following Azure's rules for the string
  * to sign, so a header signed but not sent, or sent but not signed, is refused as Azure
  * would refuse it. A SAS token goes on the query and nothing is signed.

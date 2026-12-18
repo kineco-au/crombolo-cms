@@ -153,7 +153,7 @@ rather than the running server. Secret ones are never printed or logged.
 | `CROMBOLO_WORKSPACES` | `true` / `false` | `true` | Whether people may open workspaces, to change pages apart from what everyone else sees and look after them there. On unless set to false; off, every workspace route is refused, pages cannot be sent for translation, and nothing else changes. |
 | `CROMBOLO_PURGE_AFTER_DAYS` | number | `0` | The fewest days between removing a property from a type and deleting its values for good. A purge sooner than that is refused. |
 | `CROMBOLO_WORKSPACES_HOST` | string | — | Where a workspace is looked at before it is merged: a host with `{workspace}` in it, such as `{workspace}.preview.example.com`, and `{host}` for one of the site’s own hosts. Unset, a workspace is opened in a browser on the site’s own address. |
-| `CROMBOLO_LINK_MAX_DAYS` | number | `0` | The longest a link made for someone to look at a workspace or at Shared may last, in days. 0 makes no such links. |
+| `CROMBOLO_LINK_MAX_DAYS` | number | `0` | The longest a link made for someone to look at a workspace or at Main may last, in days. 0 makes no such links. |
 | `CROMBOLO_WORKSPACE_LINK_MAX_DAYS` | number | — | Replaced by CROMBOLO_LINK_MAX_DAYS, and read for this release only where that is unset, with a warning at start-up. |
 | `CROMBOLO_WORKSPACE_SITES` | number | `3` | How many workspaces one server keeps ready to be looked at at once. |
 | `CROMBOLO_WORKSPACE_SITE_IDLE_MINUTES` | number | `15` | How long a workspace is kept ready after the last time it was looked at. |
@@ -862,8 +862,8 @@ it is served elsewhere. `public`, the default, leaves the site as it was.
   checked against its webhook secret (story `580`), so a staging copy hears from its shop. A workspace's link or hand-off (stories `379`, `415`) and a preview
   link (`368`), each by its own token: a preview link opens its one page and what that
   page loads (its stylesheets, scripts, islands and media), and nothing else.
-- **A way to look at Shared** (story `447`, [`workspaces.md`](workspaces.md#shared-story-447)):
-  `open` for `shared`, or a link someone with the Content section made, swapped for a
+- **A way to look at Main** (story `447`, [`workspaces.md`](workspaces.md#main-story-447)):
+  `open` for `main`, or a link someone with the Content section made, swapped for a
   host-only `crombolo-shared` cookie at the site's own address. It lets its holder read
   the site, its pages, media, routes and the Delivery API, never the back office or the
   Management API; to write too only where an administrator opened it, or made the link

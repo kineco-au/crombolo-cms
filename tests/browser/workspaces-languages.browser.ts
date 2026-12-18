@@ -1,7 +1,7 @@
 /**
  * Story 470: workspaces on a site in two languages. The suite's site has Danish beside
  * English from boot. A page renamed in one language merges with nothing to settle; renamed
- * in the same language in Shared too, that language alone conflicts; a translation
+ * in the same language in Main too, that language alone conflicts; a translation
  * published in a workspace is published by its merge; a rollback brings back each
  * language's name; and the back office finds a page by its Danish name.
  */
@@ -26,7 +26,7 @@ interface Detail {
   template: { id: string } | null
 }
 
-/** A page of the two-language type, made and published in Shared through the API. */
+/** A page of the two-language type, made and published in Main through the API. */
 async function sharedPage(page: Page, names: Record<string, string>): Promise<string> {
   const types = (await (
     await page.request.get(`${API}/tree/document-type/root?take=100`)
@@ -58,11 +58,11 @@ async function sharedPage(page: Page, names: Record<string, string>): Promise<st
 const detail = async (page: Page, key: string) =>
   (await (await page.request.get(`${API}/document/${key}`)).json()) as Detail
 
-/** Each language's name in Shared. */
+/** Each language's name in Main. */
 const sharedNames = async (page: Page, key: string) =>
   Object.fromEntries((await detail(page, key)).variants.map((v) => [v.culture, v.name]))
 
-/** Renamed in Shared through the API, as someone else working there would. */
+/** Renamed in Main through the API, as someone else working there would. */
 async function renameInShared(page: Page, key: string, names: Record<string, string>) {
   const read = await page.request.get(`${API}/document/${key}`)
   const now = (await read.json()) as Detail
@@ -107,14 +107,14 @@ async function renameInEditor(page: Page, key: string, name: string) {
 /** The merge view, from the button in the bar. */
 async function mergeView(page: Page) {
   await settle(page)
-  await workspaceControl(page, 'Merge into Shared').click()
+  await workspaceControl(page, 'Merge into Main').click()
   await expect(page).toHaveURL(/view=merge/)
   return page.locator('crombolo-workspaces-page')
 }
 
 async function mergeIt(page: Page) {
   const place = page.locator('crombolo-workspaces-page')
-  await place.getByRole('button', { name: 'Merge into Shared', exact: true }).click()
+  await place.getByRole('button', { name: 'Merge into Main', exact: true }).click()
   await expect(page).toHaveURL(/view=merged&change=[0-9a-f-]+/, { timeout: 15_000 })
 }
 
@@ -139,7 +139,7 @@ test('a page renamed in one language merges with nothing to settle', async ({
     .toEqual({ 'en-US': `Summer home ${id}`, 'da-DK': `Hjem ${id}` })
 })
 
-test('renamed in the same language in Shared too, that language alone conflicts', async ({
+test('renamed in the same language in Main too, that language alone conflicts', async ({
   page,
   diagnostics,
 }) => {
@@ -187,7 +187,7 @@ test('a translation published in a workspace is published by its merge', async (
   )
   await page.locator('#name-input input').fill(`Hjem ${id}`)
   await saveAndPublish(page, 'Danish')
-  // Not in Shared until it merges.
+  // Not in Main until it merges.
   const states = async () =>
     Object.fromEntries((await detail(page, key)).variants.map((v) => [v.culture, v.state]))
   expect((await states())['da-DK']).not.toBe('Published')

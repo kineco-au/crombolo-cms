@@ -249,7 +249,7 @@ export const usersManaged = (config: { users?: UsersSetting }) =>
 /** Who defines the site's user groups (story 405): `managedAt` takes `{alias}` or `{key}`. */
 export type GroupsSetting = UsersSetting
 
-/** Links made for someone else to look at a workspace's site or Shared (story 447). */
+/** Links made for someone else to look at a workspace's site or Main (story 447). */
 export interface LinksSetting {
   /** The longest one may last, in days; 0 makes none. */
   maxDays: number
@@ -262,7 +262,7 @@ export interface LinksSetting {
 export function replacedLinkSetting(): string | undefined {
   if (setting('CROMBOLO_WORKSPACE_LINK_MAX_DAYS') === undefined) return undefined
   return setting('CROMBOLO_LINK_MAX_DAYS') === undefined
-    ? 'CROMBOLO_WORKSPACE_LINK_MAX_DAYS is read for this release only: set CROMBOLO_LINK_MAX_DAYS in its place, which caps links to Shared too.'
+    ? 'CROMBOLO_WORKSPACE_LINK_MAX_DAYS is read for this release only: set CROMBOLO_LINK_MAX_DAYS in its place, which caps links to Main too.'
     : 'CROMBOLO_WORKSPACE_LINK_MAX_DAYS is ignored, as CROMBOLO_LINK_MAX_DAYS is set: remove it.'
 }
 
@@ -606,12 +606,12 @@ export interface CromboloConfig {
   /** The most days a command-line token may last. `CROMBOLO_CLI_TOKEN_MAX_DAYS`, 90. */
   cliTokenMaxDays: number
   /**
-   * Whether people may open workspaces, to change pages apart from Shared
+   * Whether people may open workspaces, to change pages apart from Main
    * (story 375). `CROMBOLO_WORKSPACES`, on unless set to `false` (story 420).
    */
   workspaces: boolean
   /**
-   * Whether every change to a page is made in a workspace (story 380): Shared
+   * Whether every change to a page is made in a workspace (story 380): Main
    * takes it only by a merge. `CROMBOLO_WORKSPACES_REQUIRED`, off unless set; it
    * needs workspaces on.
    */
@@ -647,7 +647,7 @@ export interface CromboloConfig {
   workspacesHost: string | undefined
   /**
    * Links made for someone else to look (story 447): `maxDays`, the longest a link to a
-   * workspace's site or to Shared may last, in days; 0, the default, makes none.
+   * workspace's site or to Main may last, in days; 0, the default, makes none.
    * `CROMBOLO_LINK_MAX_DAYS`.
    */
   links: LinksSetting

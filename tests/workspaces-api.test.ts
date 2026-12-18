@@ -132,9 +132,9 @@ describe(`workspaces over HTTP (${dialectUnderTest})`, () => {
     const { h, send, opened } = await site()
     const sale = await opened(h, 'Spring sale')
     const listed = await h.json<{ items: Array<{ key: string; mine: boolean }> }>(WORKSPACES)
-    // Story 447: Shared first.
+    // Story 447: Main first.
     expect(listed.items).toEqual([
-      expect.objectContaining({ key: 'shared', shared: true }),
+      expect.objectContaining({ key: 'main', main: true }),
       expect.objectContaining({ key: sale.key, mine: true }),
     ])
     const renamed = await send(h, 'PATCH', `${WORKSPACES}/${sale.key}`, { name: 'Summer sale' })
@@ -163,7 +163,7 @@ describe(`workspaces over HTTP (${dialectUnderTest})`, () => {
     const writerKey = (await writer.json<{ id: string }>(`${V1}/user/current`)).id
     expect((await writer.call(`${WORKSPACES}/${sale.key}`)).status).toBe(404)
     expect((await writer.json<{ items: unknown[] }>(WORKSPACES)).items).toEqual([
-      expect.objectContaining({ key: 'shared', shared: true }),
+      expect.objectContaining({ key: 'main', main: true }),
     ])
     const shared = await send(h, 'POST', `${WORKSPACES}/${sale.key}/members`, {
       userKey: writerKey,
@@ -188,7 +188,7 @@ describe(`workspaces over HTTP (${dialectUnderTest})`, () => {
     expect((await send(h, 'POST', WORKSPACES, { name: '' })).status).toBe(400)
   })
 
-  test('Shared is never discarded: no address names it, and a discard takes only the workspace’s own', async () => {
+  test('Main is never discarded: no address names it, and a discard takes only the workspace’s own', async () => {
     const { h, db, send, page, opened, inside, titleOf, save } = await site()
     const home = await page('Home', 'Welcome')
     const sharedNodes = async () =>
@@ -203,14 +203,21 @@ describe(`workspaces over HTTP (${dialectUnderTest})`, () => {
         .sort()
     const before = await sharedNodes()
 
-    // Nothing at the workspaces' address reaches Shared.
-    for (const path of ['shared', 'Shared', 'null', '00000000-0000-0000-0000-000000000000', ''])
+    // Nothing at the workspaces' address reaches Main.
+    for (const path of [
+      'main',
+      'shared',
+      'Main',
+      'null',
+      '00000000-0000-0000-0000-000000000000',
+      '',
+    ])
       expect([path, (await send(h, 'DELETE', `${WORKSPACES}/${path}`)).status]).not.toContainEqual(
         204,
       )
     expect(await sharedNodes()).toEqual(before)
 
-    // A workspace that changed a Shared page and made one of its own takes only its own.
+    // A workspace that changed a Main page and made one of its own takes only its own.
     const sale = await opened(h, 'Spring sale')
     expect((await save(h, home, 'Sale', sale.key)).status).toBe(200)
     const made = await send(
@@ -232,7 +239,7 @@ describe(`workspaces over HTTP (${dialectUnderTest})`, () => {
     expect(await sharedNodes()).toEqual(before)
     expect(await titleOf(h, home)).toBe('Welcome')
 
-    // An administrator clearing every idle workspace clears no Shared page either.
+    // An administrator clearing every idle workspace clears no Main page either.
     const idle = await opened(h, 'Idle')
     expect((await save(h, home, 'Idle', idle.key)).status).toBe(200)
     const cleared = await send(h, 'POST', `${WORKSPACES}/pending/discard`, { olderThanDays: 0 })
@@ -247,13 +254,13 @@ describe(`workspaces over HTTP (${dialectUnderTest})`, () => {
     const theirs = await opened(writer, 'Their work')
     // Story 451: an administrator sees every workspace, whoever it is shared with.
     expect((await h.json<{ items: Array<{ key: string }> }>(WORKSPACES)).items).toEqual([
-      expect.objectContaining({ key: 'shared', shared: true }),
+      expect.objectContaining({ key: 'main', main: true }),
       expect.objectContaining({ key: theirs.key, member: false }),
     ])
     expect(
       (await h.json<{ items: Array<{ key: string }> }>(`${WORKSPACES}?all=true`)).items,
     ).toEqual([
-      expect.objectContaining({ key: 'shared', shared: true }),
+      expect.objectContaining({ key: 'main', main: true }),
       expect.objectContaining({ key: theirs.key }),
     ])
     expect((await writer.call(`${WORKSPACES}?all=true`)).status).toBe(403)
@@ -266,7 +273,7 @@ describe(`workspaces over HTTP (${dialectUnderTest})`, () => {
     expect((await writer.call(`${WORKSPACES}/${theirs.key}`)).status).toBe(404)
   })
 
-  test('the header reads and writes the workspace’s pages, and Shared hears nothing of it', async () => {
+  test('the header reads and writes the workspace’s pages, and Main hears nothing of it', async () => {
     const { h, send, page, opened, inside, read, titleOf, save, count } = await site()
     const home = await page('Home', 'Welcome')
     const sale = await opened(h, 'Spring sale')
@@ -307,7 +314,7 @@ describe(`workspaces over HTTP (${dialectUnderTest})`, () => {
         ?.state,
     ).toBe('Published')
 
-    // The site still serves Shared's page.
+    // The site still serves Main's page.
     const html = await (await h.server.fetch(new Request('http://localhost/'))).text()
     expect(html).not.toContain('Sale on')
     expect(await count('content_event')).toBe(before.events)
@@ -386,14 +393,14 @@ describe(`workspaces over HTTP (${dialectUnderTest})`, () => {
       { target: null, relateToOriginal: false, includeDescendants: false },
       inside(sale.key),
     )
-    // A copy is a page of the workspace's own, and Shared has none (story 627).
+    // A copy is a page of the workspace's own, and Main has none (story 627).
     expect(copy.status).toBe(201)
     const copied = copy.headers.get('umb-generated-resource') as string
     expect((await h.call(`${V1}/document/${copied}`, { headers: inside(sale.key) })).status).toBe(
       200,
     )
     expect((await h.call(`${V1}/document/${copied}`)).status).toBe(404)
-    // A save without the header is Shared's, as ever.
+    // A save without the header is Main's, as ever.
     expect((await save(h, home, 'Hello')).status).toBe(200)
   })
 

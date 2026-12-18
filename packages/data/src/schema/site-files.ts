@@ -1,6 +1,6 @@
 /**
  * Migration 116 — the site's files are listed by hash, as a workspace's are (story 493).
- * `site_file` is each file Shared holds now, by its path and the hash its text is kept
+ * `site_file` is each file Main holds now, by its path and the hash its text is kept
  * under in `file_blob`; `site_file_state` says the list has been taken, and which tree it
  * is. A tree is the whole list, kept once under a hash of its lines (`file_tree`,
  * `file_tree_entry`), and each change names the tree it left (`tree_hash`).

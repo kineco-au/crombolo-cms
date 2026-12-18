@@ -215,7 +215,7 @@ describe(`a change of many pages (${dialectUnderTest})`, () => {
     }
   }, 120_000)
 
-  test('pages read in a set are what each is read alone, in Shared and in a workspace', async () => {
+  test('pages read in a set are what each is read alone, in Main and in a workspace', async () => {
     const s = await site()
     await s.merged(await written(s, 6, 'made'))
     await s.docs().unpublish(keyOf(1), null)
@@ -266,7 +266,7 @@ describe(`a change of many pages (${dialectUnderTest})`, () => {
     )
   }, 30_000)
 
-  test('a merge that fails at its end leaves Shared, its records and the workspace as they were', async () => {
+  test('a merge that fails at its end leaves Main, its records and the workspace as they were', async () => {
     const s = await site()
     await s.merged(await written(s, 3, 'made'))
     const key = await written(s, 3, 'edited', true)

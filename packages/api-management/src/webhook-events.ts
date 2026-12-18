@@ -59,7 +59,7 @@ export const WEBHOOK_EVENTS: readonly WebhookEventInfo[] = [
   event('WorkspaceOpened', 'Workspace Opened', 'Content'),
   event('WorkspaceMerged', 'Workspace Merged', 'Content'),
   event('WorkspaceDiscarded', 'Workspace Discarded', 'Content'),
-  event('WorkspaceConflicted', 'Workspace In Conflict With Shared', 'Content'),
+  event('WorkspaceConflicted', 'Workspace In Conflict With Main', 'Content'),
   event('CommerceProductChanged', 'Shop Product Changed', 'Commerce'),
   // Story 636: after a step servers on the last release could not follow, for a CDN to drop its copies.
   event('SiteUpgraded', 'Site Upgraded', 'Site'),

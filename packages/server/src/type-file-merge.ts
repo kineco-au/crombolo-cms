@@ -1,13 +1,13 @@
 /**
- * A type's file merged three ways as a type rather than by line (story 474): Shared's is
- * the base, and what the workspace has that Shared lacks is laid over it.
+ * A type's file merged three ways as a type rather than by line (story 474): Main's is
+ * the base, and what the workspace has that Main lacks is laid over it.
  */
 import type { SchemaContentType, SchemaGroup, SchemaProperty, SchemaTab } from '@crombolo/schema'
 
 export type TypeFileMerge =
   | { text: string }
   | { conflict: 'contradiction' }
-  /** The two are different types under one alias: only updating from Shared can join them. */
+  /** The two are different types under one alias: only updating from Main can join them. */
   | { conflict: 'other-type' }
 
 const SCALARS = [
@@ -100,12 +100,12 @@ function remove(t: SchemaContentType, alias: string): void {
 }
 
 /**
- * A type's three sides merged as a model: `theirs` is Shared's, the base; `base` what the
+ * A type's three sides merged as a model: `theirs` is Main's, the base; `base` what the
  * workspace started from, undefined where it made the type. What the workspace has that
- * Shared lacks or left as it was is laid over it; a property or setting both changed
+ * Main lacks or left as it was is laid over it; a property or setting both changed
  * differently, or one removed on one side and changed on the other, is a contradiction.
  * Two types of different keys under one alias merge only when `otherType` allows, as
- * updating from Shared does.
+ * updating from Main does.
  */
 export function mergeTypeModels(
   b: SchemaContentType | undefined,
@@ -115,13 +115,13 @@ export function mergeTypeModels(
 ): { model: SchemaContentType } | Exclude<TypeFileMerge, { text: string }> {
   const otherType = !same(m.key, t.key)
   if (otherType && !options.otherType) return { conflict: 'other-type' }
-  // Merging two different types: the workspace's is new to Shared's, with nothing in common.
+  // Merging two different types: the workspace's is new to Main's, with nothing in common.
   const was = otherType ? undefined : b
 
   const out = structuredClone(t)
   for (const field of SCALARS) {
     if (same(m[field], t[field])) continue
-    // Two types joined have no common base: Shared's settings stand.
+    // Two types joined have no common base: Main's settings stand.
     if (!was) continue
     if (same(t[field], was[field])) (out as unknown as Record<string, unknown>)[field] = m[field]
     else if (!same(m[field], was[field])) return { conflict: 'contradiction' }
@@ -151,18 +151,18 @@ export function mergeTypeModels(
       return { conflict: 'contradiction' }
     }
     if (then) {
-      // Shared removed it: gone, unless the workspace changed it meanwhile.
+      // Main removed it: gone, unless the workspace changed it meanwhile.
       if (same(definition(then.p), definition(p))) continue
       return { conflict: 'contradiction' }
     }
-    // The workspace's own: on another type its key is Shared's type's to derive.
+    // The workspace's own: on another type its key is Main's type's to derive.
     listFor(out, at).push(otherType ? { ...p, key: undefined } : p)
   }
   for (const [alias, { p }] of shared) {
     if (ours.has(alias)) continue
     const then = earlier.get(alias)
     if (!then) continue
-    // The workspace removed it: gone, unless Shared changed it meanwhile.
+    // The workspace removed it: gone, unless Main changed it meanwhile.
     if (!same(definition(then.p), definition(p))) return { conflict: 'contradiction' }
     remove(out, alias)
   }

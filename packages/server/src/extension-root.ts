@@ -78,7 +78,7 @@ async function documentChildren(db: Db, parentId: number): Promise<NodeRow[]> {
 }
 
 /**
- * The page answering a path in Shared's tree, drafts included: `/` is the first page at
+ * The page answering a path in Main's tree, drafts included: `/` is the first page at
  * the top; below it, each segment a child's name gives, the top's other pages answering
  * their own segment, as Umbraco's default URLs have it. A page's URL name is not read.
  */
@@ -532,7 +532,7 @@ export interface RootSummary {
   key: string
   name: string
   path: string
-  /** The pages under it, in Shared and not in the recycle bin. */
+  /** The pages under it, in Main and not in the recycle bin. */
   pages: number
   /** What removing the extension does with them. */
   warning: string

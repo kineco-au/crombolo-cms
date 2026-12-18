@@ -1,6 +1,6 @@
 /**
  * Comments on a page (story 583): threads on it or one of its properties, each held by the
- * workspace it was written in, null for Shared. Who may do what is the caller's to decide.
+ * workspace it was written in, null for Main. Who may do what is the caller's to decide.
  * docs/comments.md.
  */
 import { normaliseUuid } from '@crombolo/core'
@@ -147,7 +147,7 @@ export class PageCommentRepository {
       .select('l.iso_code')
   }
 
-  /** A page's threads in one workspace, or Shared, oldest first. */
+  /** A page's threads in one workspace, or Main, oldest first. */
   async ofPage(nodeId: number, workspaceId: number | null): Promise<PageCommentThread[]> {
     const rows = await this.#threads()
       .where('t.node_id', '=', nodeId)

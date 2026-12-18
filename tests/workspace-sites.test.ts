@@ -197,7 +197,7 @@ describe(`a workspace's site (${dialectUnderTest})`, () => {
     // Used once: the same address again sets nothing.
     const again = await browser(h).get(opening.url)
     expect(again.headers.getSetCookie()).toEqual([])
-    // Shared is as it was.
+    // Main is as it was.
     expect(await (await h.server.fetch(new Request('http://localhost/'))).text()).toContain(
       'Welcome',
     )
@@ -276,8 +276,8 @@ describe(`a workspace's site (${dialectUnderTest})`, () => {
     const { send, opened } = await site({ linkDays: 0 })
     const sale = await opened('Spring sale')
     expect((await send('POST', `${WORKSPACES}/${sale.key}/links`, { days: 1 })).status).toBe(403)
-    // Story 447: nor one to Shared, under the same setting.
-    expect((await send('POST', `${WORKSPACES}/shared/links`, { days: 1 })).status).toBe(403)
+    // Story 447: nor one to Main, under the same setting.
+    expect((await send('POST', `${WORKSPACES}/main/links`, { days: 1 })).status).toBe(403)
   })
 
   test('its stylesheets are served changed at its address only', async () => {
@@ -328,12 +328,12 @@ describe(`a workspace's site (${dialectUnderTest})`, () => {
     expect(await sharedPage()).toContain('Hello')
   }, 20_000)
 
-  test('a page changed there but not published shows as Shared had it published when the workspace began', async () => {
+  test('a page changed there but not published shows as Main had it published when the workspace began', async () => {
     const { h, send, opened, home } = await site()
     const sale = await opened('Spring sale')
     await retitle(send, home, sale.key, 'Draft in sale', false)
-    // Shared publishes a newer version meanwhile.
-    await retitle(send, home, '', 'Newer in Shared')
+    // Main publishes a newer version meanwhile.
+    await retitle(send, home, '', 'Newer in Main')
     const made = (await (
       await send('POST', `${WORKSPACES}/${sale.key}/links`, { days: 1 })
     ).json()) as { url: string }

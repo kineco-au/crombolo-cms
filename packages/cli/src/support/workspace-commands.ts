@@ -22,8 +22,8 @@ export async function onSite<T>(
   const site = flags['include-private'] ? includingPrivate(opened) : opened
   try {
     const chosen = workspace ? await workspaceNamed(site, workspace) : undefined
-    // Story 447: Shared is named as the site itself is.
-    const where = site.where(chosen?.key === 'shared' ? undefined : chosen?.name)
+    // Story 447: Main is named as the site itself is.
+    const where = site.where(chosen?.key === 'main' ? undefined : chosen?.name)
     io.say(`  ${where}`)
     const result = await work(site, chosen)
     return { where, ...result }
@@ -62,7 +62,7 @@ export interface Merged {
   changedNothing: boolean
 }
 
-/** Merges workspaces into Shared, or only says what it would without `yes`; says each line. */
+/** Merges workspaces into Main, or only says what it would without `yes`; says each line. */
 export async function mergeWorkspaces(
   io: Io,
   site: WorkSite,

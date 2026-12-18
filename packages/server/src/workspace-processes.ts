@@ -198,7 +198,7 @@ export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
     /**
      * A renderer for the workspace's site that renders its pages in its process:
      * the node resolves the page and settles who may see it, as `Renderer` does,
-     * and the process renders it. Everything else is Shared's renderer's.
+     * and the process renders it. Everything else is Main's renderer's.
      */
     rendererFor(
       workspace: WorkspaceScope & { name: string },

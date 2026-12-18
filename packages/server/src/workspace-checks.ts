@@ -1,6 +1,6 @@
 /**
  * What a command line, or an agent, asks of a workspace before merging it (story
- * 386): how it differs from Shared or from where it began, by property for pages and
+ * 386): how it differs from Main or from where it began, by property for pages and
  * types and by line for files; each conflict with the other side's change, who made it
  * and what it is called; and the checks: each affected page rendered, every file's
  * problems, what cannot be known until the merge. docs/workspaces.md.
@@ -112,7 +112,7 @@ export interface AffectedPage {
 }
 
 /**
- * The pages of Shared that a set of changes affects: each page changed, and up to
+ * The pages of Main that a set of changes affects: each page changed, and up to
  * `sample` pages of each type and each view whose file changed. A type is named by
  * the alias its file says, a view by its file's path under `components/`.
  */
@@ -273,7 +273,7 @@ export function createWorkspaceChecks(options: WorkspaceCheckOptions) {
     return results
   }
 
-  /** The person and name of the change that last touched an item in Shared. */
+  /** The person and name of the change that last touched an item in Main. */
   async function lastChangeOf(item: { node?: string; path?: string }) {
     const changes = new ChangeRepository(db)
     let changeId: string | undefined
@@ -360,7 +360,7 @@ export function createWorkspaceChecks(options: WorkspaceCheckOptions) {
      * How the workspace differs: `shared`, what a merge would change; `base`, what it
      * changed since it opened. Pages by property, files by their texts.
      */
-    async diff(workspace: Workspace, against: 'shared' | 'base') {
+    async diff(workspace: Workspace, against: 'main' | 'base') {
       const merging = options.merge()
       const plan = merging ? await merging.preview(workspace) : undefined
       const files = await new WorkspaceFileRepository(db).changes(workspace.id)
@@ -370,7 +370,7 @@ export function createWorkspaceChecks(options: WorkspaceCheckOptions) {
         name: p.name,
         fields: p.page.fields
           .filter((f) =>
-            against === 'shared'
+            against === 'main'
               ? JSON.stringify(f.mine ?? null) !== JSON.stringify(f.theirs ?? null)
               : JSON.stringify(f.mine ?? null) !== JSON.stringify(f.base ?? null),
           )
@@ -386,7 +386,7 @@ export function createWorkspaceChecks(options: WorkspaceCheckOptions) {
         path: f.path,
         base: f.base,
         mine: f.now,
-        ...(against === 'shared' ? { merged: shared[f.path] ?? null } : {}),
+        ...(against === 'main' ? { merged: shared[f.path] ?? null } : {}),
       }))
       return {
         against,

@@ -328,7 +328,7 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
       'changes/*rest',
       taking(() => noRoute()),
     ),
-    // Story 406: Shared checked since a change, as the back office's route answers it.
+    // Story 406: Main checked since a change, as the back office's route answers it.
     write(
       'POST',
       'changes/check',
@@ -491,7 +491,7 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
               code: 'sent-back',
               title: 'A change sent back is staged into a workspace of its own',
               detail:
-                'It is worked in where it arrives, three ways against Shared: stage it without into.',
+                'It is worked in where it arrives, three ways against Main: stage it without into.',
             })
           const outcome = await transfer.stage([received], principal, into)
           // Story 386: a workspace pulled to work on, rather than a change to look at.

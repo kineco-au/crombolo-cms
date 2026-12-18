@@ -399,7 +399,7 @@ export interface ChangeTransferOptions {
     | {
         snapshot(workspaceId: number): Promise<void>
         build(workspace: WorkspaceScope, handle?: Db, deleting?: readonly string[]): Promise<void>
-        /** Story 399: a file as Shared has it now, and every file it has. */
+        /** Story 399: a file as Main has it now, and every file it has. */
         textNow?(key: string): Promise<string | null>
         copiedNow?(): Promise<Map<string, string>>
         /** Story 493: brings the list of the site's files to the disk before it is read. */
@@ -1241,7 +1241,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
 
       let typesChanged = false
       for (const file of change.files) {
-        // A workspace holds the dictionary only once it changes it: until then it is Shared's.
+        // A workspace holds the dictionary only once it changes it: until then it is Main's.
         const now =
           (await store.files(workspace.id, file.path)).get(file.path) ??
           (isDatabaseFile(file.path) ? await sharedText(file.path) : null)
@@ -1462,7 +1462,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     const typeRows = await db.q
       .selectFrom('content_type as t')
       .innerJoin('node as n', 'n.id', 't.node_id')
-      // A workspace's type is marked on its type row; its node row is Shared's (story 434).
+      // A workspace's type is marked on its type row; its node row is Main's (story 434).
       .select(['n.unique_id', 't.origin_key', 't.alias', 't.workspace_id'])
       .execute()
     const here = typeRows.filter(
@@ -1613,7 +1613,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     const rows = await db.q
       .selectFrom('content_type as t')
       .innerJoin('node as n', 'n.id', 't.node_id')
-      // A workspace's type is marked on its type row; its node row is Shared's (story 434).
+      // A workspace's type is marked on its type row; its node row is Main's (story 434).
       .select(['n.unique_id', 't.alias', 't.workspace_id'])
       .where((eb) =>
         eb.or([
@@ -1633,7 +1633,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     return found ? String(found.unique_id) : undefined
   }
 
-  /** Story 460: who may see a page in a workspace: as it set it, else as Shared has it. */
+  /** Story 460: who may see a page in a workspace: as it set it, else as Main has it. */
   async function accessHere(here: DocumentRepository, key: string): Promise<PageAccess | null> {
     const own = await here.workspaceAccess(key)
     return own !== undefined ? own : new PublicAccessRepository(db).ruleOf(key)
@@ -1658,7 +1658,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     const slot = (parentKey: string | null) => (parentKey ? normaliseUuid(parentKey) : '')
     /** The pages it made whose children it has all placed, so none needs reading. */
     const childless = new Set<string>()
-    /** Whether the workspace waits to bin a page, or Shared has. */
+    /** Whether the workspace waits to bin a page, or Main has. */
     const inBin = async (page: ChangeBundlePage) => {
       for (const here of [false, true]) {
         const node = await repo(page.kind, here ? workspace.id : undefined, reads).nodes.byKey(
@@ -1834,7 +1834,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     return 0
   }
 
-  /** Story 616: what a change puts in folders Shared lacks, kept for the merge to make them. */
+  /** Story 616: what a change puts in folders Main lacks, kept for the merge to make them. */
   function filingOf(change: ChangeBundle) {
     const carried = new Map((change.folders ?? []).map((f) => [normaliseUuid(f.key), f]))
     const here = new Map<string, Promise<boolean>>()
@@ -2261,7 +2261,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
           (row) => String(row.text),
         ),
       )) ?? []
-    // Story 436: Shared's, as the siblings it is compared with are.
+    // Story 436: Main's, as the siblings it is compared with are.
     const folder = parent?.objectType === (FOLDER_TYPES as Record<string, string>)[page.kind]
     const parentId = parent && (folder || shared.sees(parent)) ? parent.id : -1
     const clash = siblings.find(
@@ -2581,7 +2581,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     })
   }
 
-  /** A page as Shared has it now, as a site bundle would carry it. */
+  /** A page as Main has it now, as a site bundle would carry it. */
   async function pageNow(key: string): Promise<SitePage | null> {
     for (const kind of PAGE_KINDS) {
       const doc = await repo(kind).byKey(key)
@@ -2650,7 +2650,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     return (await options.schema()?.textNow?.(key)) ?? null
   }
 
-  /** Every page, media item, Library item and blueprint in Shared, by key. */
+  /** Every page, media item, Library item and blueprint in Main, by key. */
   async function sharedPageKeys(): Promise<string[]> {
     const rows = await db.q
       .selectFrom('node')

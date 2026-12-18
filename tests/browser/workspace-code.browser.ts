@@ -45,7 +45,7 @@ test('a section that follows the workspace reads it, chooses one and hears the s
   await page.goto('/crombolo/section/tasks')
   await settle(page)
   const screen = page.locator('site-tasks')
-  await expect(screen.locator('[data-mark="in"]')).toHaveText('In Shared')
+  await expect(screen.locator('[data-mark="in"]')).toHaveText('In Main')
   await expect(screen.locator('[data-mark="followed"]')).toHaveText('Followed 0')
   await mark(page)
 
@@ -63,9 +63,9 @@ test('a section that follows the workspace reads it, chooses one and hears the s
   await expect(screen.locator('[data-mark="said"]')).toHaveText('No open workspace has that key.')
   await expect(screen.locator('[data-mark="followed"]')).toHaveText('Followed 1')
 
-  await screen.getByLabel('Workspace key').fill('shared')
+  await screen.getByLabel('Workspace key').fill('main')
   await screen.getByRole('button', { name: 'Choose' }).click()
-  await expect(screen.locator('[data-mark="in"]')).toHaveText('In Shared')
+  await expect(screen.locator('[data-mark="in"]')).toHaveText('In Main')
   await expect(screen.locator('[data-mark="followed"]')).toHaveText('Followed 2')
 })
 
@@ -101,7 +101,7 @@ test('choosing in the switch moves the strip and later requests without a reload
   expect(await chosen(page)).toEqual([{ key, name }])
   expect(await stillKept(page)).toBe(true)
 
-  // The switch at the head of Content says so, and back to Shared from it.
+  // The switch at the head of Content says so, and back to Main from it.
   await page.goto('/crombolo/section/content')
   await settle(page)
   await expect(workspaceSwitch(page)).toContainText(name)
@@ -114,10 +114,10 @@ test('choosing in the switch moves the strip and later requests without a reload
   await workspaceSwitch(page).click()
   await page
     .locator('crombolo-workspace-switch')
-    .getByRole('menuitem', { name: 'Shared', exact: true })
+    .getByRole('menuitem', { name: 'Main', exact: true })
     .click()
-  await expect(workspaceSwitch(page)).toContainText('Shared')
-  expect(await chosen(page)).toEqual([{ key: 'shared', name: 'Shared' }])
+  await expect(workspaceSwitch(page)).toContainText('Main')
+  expect(await chosen(page)).toEqual([{ key: 'main', name: 'Main' }])
   await sent
   expect(await stillKept(page)).toBe(true)
 })
@@ -157,7 +157,7 @@ test('an editor with unsaved changes asks before switching; staying leaves every
   await expect(prompt).toBeVisible()
   await prompt.locator('uui-button#cancel').click()
   await expect(prompt).toHaveCount(0)
-  await expect(workspaceSwitch(page)).toContainText('Shared')
+  await expect(workspaceSwitch(page)).toContainText('Main')
   await expect(nameInput).toHaveValue('Changed, not saved')
   expect(await chosen(page)).toEqual([])
 

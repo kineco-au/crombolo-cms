@@ -1,7 +1,7 @@
 /**
  * Story 585: pages and dictionary items sent for translation, as the Translations screen and
  * the command line have them: what is behind, the jobs, their files, the workspace what comes
- * back is reviewed in, and what its merge records. Nothing reaches Shared before that merge.
+ * back is reviewed in, and what its merge records. Nothing reaches Main before that merge.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'

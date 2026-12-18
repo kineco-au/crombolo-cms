@@ -1,7 +1,7 @@
 /**
  * What the workspace this tab is in holds, read once and kept for every tree to mark its
  * items from, and read again whenever something is saved or a workspace changes. In
- * Shared it holds nothing, so nothing is marked.
+ * Main it holds nothing, so nothing is marked.
  */
 import { tabWorkspace, WORKSPACES_CHANGED, workspacesApi } from './workspace-client.js'
 
@@ -11,7 +11,7 @@ let state = { workspace: null, marks: NONE }
 let reading
 let again = false
 
-/** The workspace the marks are of, none in Shared, and the marks. */
+/** The workspace the marks are of, none in Main, and the marks. */
 export const marksNow = () => state
 
 /** Reads them again; calls made meanwhile are answered by one more read after it. */

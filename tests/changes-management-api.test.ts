@@ -811,9 +811,9 @@ export const writer = userGroup({
     expect(saved.status, await saved.clone().text()).toBe(200)
     expect(existsSync(join(sourceRoot, 'schema', 'user-groups'))).toBe(false)
     const workspaces = (await (await source.h.call(WORKSPACES)).json()) as {
-      items: Array<{ shared?: boolean }>
+      items: Array<{ main?: boolean }>
     }
-    expect(workspaces.items.filter((w) => !w.shared)).toEqual([])
+    expect(workspaces.items.filter((w) => !w.main)).toEqual([])
     expect(await changes()).toEqual(before)
 
     const change = await source.merged(await source.retitled('Spring sale'))

@@ -324,7 +324,7 @@ export interface WebhookFacts extends RaisedWebhookEvent {
   /** Who did it, for a workspace event: a person, or a tool acting for one. */
   by?: 'person' | 'tool'
   tool?: { id: string; name: string }
-  /** The items a workspace event names: those newly in conflict with Shared. */
+  /** The items a workspace event names: those newly in conflict with Main. */
   items?: Array<{ kind: string; key?: string; path?: string; name: string }>
 }
 
@@ -1047,7 +1047,7 @@ async function itemFacts(
         'd.original_parent_id as original_parent_id',
       ])
       .where('n.unique_id', 'in', keys)
-      // Story 436: Shared's item under the key first.
+      // Story 436: Main's item under the key first.
       .orderBy((eb) => eb.case().when('n.workspace_id', 'is', null).then(0).else(1).end())
       .execute()
     const first = new Map<string, (typeof found)[number]>()

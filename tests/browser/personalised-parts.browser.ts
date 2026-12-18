@@ -17,7 +17,7 @@ test("a page's Info tab says whether its copies are shared", async ({ page }) =>
   const detail = (await (await page.request.get(`${API}/document-type/${homeType.id}`)).json()) as {
     defaultTemplate: { id: string } | null
   }
-  const name = `Shared ${crypto.randomUUID().slice(0, 8)}`
+  const name = `Main ${crypto.randomUUID().slice(0, 8)}`
   const created = await page.request.post(`${API}/document`, {
     data: {
       documentType: { id: homeType.id },

@@ -2,9 +2,9 @@
  * Workspaces in the back office (story 384). Where workspaces are on: every
  * Management API call goes in this tab's workspace; every tree marks what it holds
  * (`item-marks.js`); a
- * page's Info shows how it differs from Shared, and that another workspace changed it;
+ * page's Info shows how it differs from Main, and that another workspace changed it;
  * and where a workspace is
- * required, Shared is looked at only. The switch at the head of Content is
+ * required, Main is looked at only. The switch at the head of Content is
  * `workspace-switch.js`; every switch goes through `workspace-choosing.js`, made here. With
  * workspaces off, none of this shows.
  */

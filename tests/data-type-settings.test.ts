@@ -115,7 +115,7 @@ async function oldDatabase() {
 }
 
 describe(`data types in the database (${dialectUnderTest})`, () => {
-  test('are converted in Shared and in a workspace, and once only', async () => {
+  test('are converted in Main and in a workspace, and once only', async () => {
     const db = await migratedDb()
     dbs.push(db)
     const shared = new DataTypeRepository(db)
@@ -320,6 +320,7 @@ describe('the upgrade of a site from before', () => {
       'AddGroupSharedFieldsAndBlueprints',
       'GiveLibraryGroupsTheirLibrary',
       'AddTranslationService',
+      'RenameWorkspacesCalledMain',
     ])
     expect(result.blockMinimums).toHaveLength(1)
     expect(result.blockMinimums[0]).toContain('asks for at least 2')

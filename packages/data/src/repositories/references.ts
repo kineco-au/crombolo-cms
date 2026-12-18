@@ -107,7 +107,7 @@ export class ReferenceRepository {
       .selectFrom('node')
       .select('id')
       .where('unique_id', '=', normaliseUuid(key))
-      // Story 436: Shared's item under the key first.
+      // Story 436: Main's item under the key first.
       .orderBy((eb) => eb.case().when('workspace_id', 'is', null).then(0).else(1).end())
       .execute()
     const selfId = self[0]?.id

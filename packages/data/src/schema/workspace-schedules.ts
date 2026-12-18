@@ -1,8 +1,8 @@
 /**
  * Migration 097 — a schedule set in a workspace goes with its change (story 414): which
- * pages a workspace set a schedule for, with Shared's as it was then, so its merge knows
- * a clear from no change and a schedule changed in Shared since; and which change set
- * each schedule Shared holds, named when it fires.
+ * pages a workspace set a schedule for, with Main's as it was then, so its merge knows
+ * a clear from no change and a schedule changed in Main since; and which change set
+ * each schedule Main holds, named when it fires.
  */
 import type { Db } from '../database.ts'
 import type { Migration } from '../migrations.ts'

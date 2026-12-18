@@ -209,7 +209,7 @@ calls the functions directly.
   `crombolo start`, signed in over HTTP as the back office is: a type, a page and a
   template changed in a workspace and rendered with its own views while the live site
   serves what it did, then merged into the live site and its files at once; a conflict
-  with Shared named, settled and merged; Shared's later change brought in; a discarded
+  with Main named, settled and merged; Main's later change brought in; a discarded
   workspace leaving nothing behind.
 - `change-transfer.integration.ts` — story `383` on two copies of a site, each run
   with `crombolo start`: a change made in a workspace on one is taken over the remote
@@ -724,7 +724,7 @@ packed file.
 | `blocks/single-block.browser.ts` | story 456: a Single Block's one block added, filled, saved, published and rendered, no second offered |
 | `blocks/rich-text-blocks.browser.ts` | story 456: a block inserted in rich text from the toolbar, deleted and brought back by the editor's undo, saved, published and rendered |
 | `blocks/variant-blocks.browser.ts` | story 456: a block that varies by culture edited in English and Danish, published in each, each rendered with its own text under its path-prefix hostname |
-| `extension-root.browser.ts` | story 459: an extension's root listed in Installed and under Home with its owner line; its Title changed in a workspace and merged into Shared; a write to its public route read back from the `web` node; removed in Installed, the dialog naming its root and the page under it, and the root restored from the recycle bin |
+| `extension-root.browser.ts` | story 459: an extension's root listed in Installed and under Home with its owner line; its Title changed in a workspace and merged into Main; a write to its public route read back from the `web` node; removed in Installed, the dialog naming its root and the page under it, and the root restored from the recycle bin |
 
 ### In the pipeline
 

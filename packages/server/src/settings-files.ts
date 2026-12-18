@@ -239,7 +239,7 @@ export const redirectOf = (item: KeyedItem): RedirectInput => ({
   sortOrder: Number(item.sortOrder ?? 0),
 })
 
-/** Shared's hand-made redirects, as the file holds them. */
+/** Main's hand-made redirects, as the file holds them. */
 export async function sharedRedirectLines(db: Db): Promise<string | null> {
   const rows = (await new RedirectRepository(db).all()).filter((row) => row.source === 'manual')
   return textOrNull(rows.map(redirectLine))

@@ -29,8 +29,8 @@ test('it asks in the workspace chosen, else the person’s own where one is requ
   expect(own.asked).toEqual(['mine-key/p'])
 })
 
-test('it asks nothing in Shared', async () => {
-  for (const chosen of [null, { key: 'shared' }]) {
+test('it asks nothing in Main', async () => {
+  for (const chosen of [null, { key: 'main' }]) {
     const api = apiOf(5)
     expect(await trashNote('p', api as never, chosen as never)).toBeUndefined()
     expect(api.asked).toEqual([])

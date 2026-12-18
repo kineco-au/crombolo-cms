@@ -3,7 +3,7 @@
  * whether it is open or merged, and when and by whom; each page's published
  * state, and each language's, when the workspace first changed it; and where a
  * page stood when a move, reorder or delete of it was recorded, so a merge can
- * tell what Shared did since. A marker a Shared delete leaves keeps the page's
+ * tell what Main did since. A marker a Main delete leaves keeps the page's
  * name, since its node is gone. A person's own workspace, which
  * `workspaces.required` opens for them, is marked as theirs.
  */

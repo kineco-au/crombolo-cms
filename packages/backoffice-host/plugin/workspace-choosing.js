@@ -12,9 +12,9 @@ import {
   CHOICE_WORDS,
   CHOOSE_WORKSPACE,
   CHOSEN_KEY,
+  MAIN,
   OWN_KEY,
   readStored,
-  SHARED,
   shownWorkspace,
   WORKSPACE_CHOSEN,
   writeStored,
@@ -26,13 +26,13 @@ const same = (a, b) => String(a ?? '').toLowerCase() === String(b ?? '').toLower
 export const ownOf = (mine) => (mine?.required && mine.workspace?.key ? mine.workspace : null)
 
 /**
- * What choosing `key` keeps in the tab, or why it may not be chosen: `'shared'` is Shared
+ * What choosing `key` keeps in the tab, or why it may not be chosen: `'main'` is Main
  * (looked at only, where a workspace is required), null is no choice (the person's own
  * where one is required), and any other an open workspace the person is in. Pure.
  */
 export function choiceFor(key, { mine, workspaces }) {
   if (key === null || key === undefined) return { kept: null }
-  if (same(key, SHARED.key)) return { kept: mine?.required ? { ...SHARED } : null }
+  if (same(key, MAIN.key)) return { kept: mine?.required ? { ...MAIN } : null }
   const found = (workspaces ?? []).find((w) => same(w.key, key) && w.state === 'open')
   if (!found) return { refused: CHOICE_WORDS.unknown }
   if (!found.member) return { refused: CHOICE_WORDS.lookOnly }
@@ -126,9 +126,7 @@ export function workspaceSwitcher({
     const known = await mine()
     if (!known?.enabled) throw new Error(CHOICE_WORDS.off)
     const workspaces =
-      key === null || key === undefined || same(key, SHARED.key)
-        ? []
-        : ((await list())?.items ?? [])
+      key === null || key === undefined || same(key, MAIN.key) ? [] : ((await list())?.items ?? [])
     const choice = choiceFor(key, { mine: known, workspaces })
     if (choice.refused) throw new Error(choice.refused)
     const own = ownOf(known)
@@ -182,7 +180,7 @@ export function installSwitcher(deps) {
 }
 
 /**
- * Switches the tab to a workspace by key, `'shared'`, or null for no choice. `force` skips
+ * Switches the tab to a workspace by key, `'main'`, or null for no choice. `force` skips
  * the unsaved-changes prompt, for a workspace that is gone; `reopen: false` leaves the
  * section open. Rejects in the switch's words.
  */

@@ -1,7 +1,7 @@
 /**
  * Story 380: the merge's plan, pure. Each language goes live or comes down as the
- * workspace left it; publishing what Shared took down since is a finding; and a
- * page whose parent Shared deleted, or that Shared moved, cannot go as it is.
+ * workspace left it; publishing what Main took down since is a finding; and a
+ * page whose parent Main deleted, or that Main moved, cannot go as it is.
  */
 import { describe, expect, test } from 'bun:test'
 import { fieldWords, mergeBlockers, planWorkspaceMerge } from '@crombolo/content'
@@ -60,7 +60,7 @@ describe('a merge plan', () => {
     })
   })
 
-  test('publishing a page Shared took down since is a finding to accept', () => {
+  test('publishing a page Main took down since is a finding to accept', () => {
     const plan = planWorkspaceMerge(
       [
         page({
@@ -75,22 +75,22 @@ describe('a merge plan', () => {
     expect(mergeBlockers(plan, ['unpublished-since:k1'])).toEqual([])
   })
 
-  test('a move cannot go where Shared moved the page, or under a parent it deleted', () => {
+  test('a move cannot go where Main moved the page, or under a parent it deleted', () => {
     const moved = planWorkspaceMerge([], [pending({})], new Map([[20, { parentId: 40, head: 5 }]]))
-    expect(mergeBlockers(moved, [])).toEqual(['"About" was moved in Shared since.'])
+    expect(mergeBlockers(moved, [])).toEqual(['"About" was moved in Main since.'])
     const orphaned = planWorkspaceMerge([], [pending({ kind: 'orphaned' })], new Map())
-    expect(orphaned.pending[0]?.conflict).toContain('Its parent was deleted in Shared')
+    expect(orphaned.pending[0]?.conflict).toContain('Its parent was deleted in Main')
     const fine = planWorkspaceMerge([], [pending({})], new Map([[20, { parentId: -1, head: 9 }]]))
     expect(mergeBlockers(fine, [])).toEqual([])
   })
 
-  test('a delete cannot go once Shared changed the page since', () => {
+  test('a delete cannot go once Main changed the page since', () => {
     const plan = planWorkspaceMerge(
       [],
       [pending({ kind: 'delete' })],
       new Map([[20, { parentId: -1, head: 6 }]]),
     )
-    expect(mergeBlockers(plan, [])).toEqual(['"About" was changed in Shared since.'])
+    expect(mergeBlockers(plan, [])).toEqual(['"About" was changed in Main since.'])
   })
 
   test('names fields in words', () => {

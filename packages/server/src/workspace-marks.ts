@@ -2,7 +2,7 @@
  * What a workspace holds, item by item, for the back office's trees to mark: each page,
  * media item, Library item, type, template, file and dictionary item it made, changed,
  * moved or deleted, by the name a tree knows it by, and the items above them. Everything
- * else is as Shared has it. docs/workspaces.md.
+ * else is as Main has it. docs/workspaces.md.
  */
 import { normaliseUuid, typeTemplateKey } from '@crombolo/core'
 import {

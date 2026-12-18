@@ -1,7 +1,7 @@
 /**
- * Story 436: an item's key is unique in Shared, and within each workspace, so a workspace
+ * Story 436: an item's key is unique in Main, and within each workspace, so a workspace
  * makes its own copy of a page whatever another holds. A lookup with no workspace answers
- * Shared's; a workspace's answers its own first. Every raw query by key is one someone has
+ * Main's; a workspace's answers its own first. Every raw query by key is one someone has
  * said which row it answers for: a new one fails here until it is.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
@@ -32,12 +32,12 @@ const REVIEWED: Record<string, { count: number; why: string }> = {
     count: 1,
     why: 'names an audit subject; either copy has the name',
   },
-  'packages/data/src/content-query.ts': { count: 1, why: "Shared's object types only" },
-  'packages/data/src/overview.ts': { count: 1, why: "Shared's document type only" },
+  'packages/data/src/content-query.ts': { count: 1, why: "Main's object types only" },
+  'packages/data/src/overview.ts': { count: 1, why: "Main's document type only" },
   'packages/data/src/repositories/changes.ts': { count: 1, why: 'filters workspace_id IS NULL' },
   'packages/data/src/repositories/commerce-references.ts': {
     count: 1,
-    why: "the types of Shared's pages: the document object type only, whose type is Shared's",
+    why: "the types of Main's pages: the document object type only, whose type is Main's",
   },
   'packages/data/src/repositories/workspaces.ts': {
     count: 1,
@@ -45,15 +45,15 @@ const REVIEWED: Record<string, { count: number; why: string }> = {
   },
   'packages/transfer/src/import.ts': {
     count: 1,
-    why: "where an import's pages stand: Shared's only, workspace_id IS NULL",
+    why: "where an import's pages stand: Main's only, workspace_id IS NULL",
   },
   'packages/server/src/remote-received.ts': {
     count: 1,
-    why: "a received media item: Shared's only, workspace_id IS NULL",
+    why: "a received media item: Main's only, workspace_id IS NULL",
   },
   'packages/server/src/remote-published.ts': {
     count: 1,
-    why: "a published page's type: Shared's only, workspace_id IS NULL",
+    why: "a published page's type: Main's only, workspace_id IS NULL",
   },
   'packages/data/src/repositories/content-types.ts': {
     count: 14,
@@ -62,29 +62,29 @@ const REVIEWED: Record<string, { count: number; why: string }> = {
   'packages/data/src/repositories/data-types.ts': { count: 3, why: 'data types' },
   'packages/data/src/repositories/document-listing.ts': {
     count: 2,
-    why: "Shared's document type; people by key name either copy's creator",
+    why: "Main's document type; people by key name either copy's creator",
   },
-  'packages/data/src/repositories/documents.ts': { count: 1, why: "Shared's object type only" },
-  'packages/data/src/repositories/dynamic-roots.ts': { count: 1, why: "Shared's document type" },
+  'packages/data/src/repositories/documents.ts': { count: 1, why: "Main's object type only" },
+  'packages/data/src/repositories/dynamic-roots.ts': { count: 1, why: "Main's document type" },
   'packages/data/src/repositories/media-access.ts': {
     count: 2,
-    why: "Shared's first (byNodeKey); Shared's media type (itemAccess)",
+    why: "Main's first (byNodeKey); Main's media type (itemAccess)",
   },
-  'packages/data/src/repositories/media-listing.ts': { count: 1, why: "Shared's media type" },
+  'packages/data/src/repositories/media-listing.ts': { count: 1, why: "Main's media type" },
   'packages/data/src/repositories/members.ts': {
     count: 2,
     why: 'members are never workspace-made',
   },
   'packages/data/src/repositories/nodes.ts': {
     count: 7,
-    why: 'byKey and byKeys rank by scope; children hide Shared copies; types by key',
+    why: 'byKey and byKeys rank by scope; children hide Main copies; types by key',
   },
-  'packages/data/src/repositories/public-access.ts': { count: 2, why: "Shared's first" },
-  'packages/data/src/repositories/references.ts': { count: 3, why: "Shared's first" },
+  'packages/data/src/repositories/public-access.ts': { count: 2, why: "Main's first" },
+  'packages/data/src/repositories/references.ts': { count: 3, why: "Main's first" },
   'packages/data/src/repositories/templates.ts': { count: 1, why: 'templates' },
   'packages/data/src/repositories/users.ts': {
     count: 3,
-    why: "Shared's last into a map, so it is kept; one filters workspace_id IS NULL",
+    why: "Main's last into a map, so it is kept; one filters workspace_id IS NULL",
   },
   'packages/data/src/schema/image-alt-text.ts': {
     count: 1,
@@ -93,7 +93,7 @@ const REVIEWED: Record<string, { count: number; why: string }> = {
   'packages/data/src/schema/media-tree-order.ts': { count: 1, why: 'a released migration' },
   'packages/data/src/schema/template-keys.ts': {
     count: 1,
-    why: "a template's derived key, which only a Shared template takes: a workspace makes none",
+    why: "a template's derived key, which only a Main template takes: a workspace makes none",
   },
   'packages/data/src/schema/pruned-permissions.ts': { count: 2, why: 'permission keys, not nodes' },
   'packages/data/src/search.ts': { count: 1, why: 'checks a hit still exists; either row will do' },
@@ -101,12 +101,12 @@ const REVIEWED: Record<string, { count: number; why: string }> = {
   'packages/schema/src/sync.ts': { count: 1, why: 'types' },
   'packages/server/src/access.ts': {
     count: 2,
-    why: "Shared's object types (byKeys); Shared's first (descendants)",
+    why: "Main's object types (byKeys); Main's first (descendants)",
   },
-  'packages/server/src/adapters/search-index.ts': { count: 1, why: "Shared's first" },
+  'packages/server/src/adapters/search-index.ts': { count: 1, why: "Main's first" },
   'packages/server/src/adapters/blueprints.ts': { count: 1, why: 'a content type' },
   'packages/server/src/adapters/content.ts': { count: 1, why: 'a type folder' },
-  'packages/server/src/adapters/elements.ts': { count: 1, why: "Shared's element type" },
+  'packages/server/src/adapters/elements.ts': { count: 1, why: "Main's element type" },
   'packages/server/src/approvals.ts': { count: 1, why: 'a content type' },
   'packages/server/src/change-transfer.ts': {
     count: 1,
@@ -118,9 +118,9 @@ const REVIEWED: Record<string, { count: number; why: string }> = {
   },
   'packages/server/src/member-admin.ts': { count: 1, why: 'members' },
   'packages/server/src/seed/compile.ts': { count: 2, why: 'a seed, written before any workspace' },
-  'packages/server/src/seed/export.ts': { count: 1, why: 'a seed, read from Shared' },
+  'packages/server/src/seed/export.ts': { count: 1, why: 'a seed, read from Main' },
   'packages/server/src/seed/values.ts': { count: 2, why: 'a seed, written before any workspace' },
-  'packages/server/src/webhooks.ts': { count: 1, why: "Shared's first; webhooks are Shared's" },
+  'packages/server/src/webhooks.ts': { count: 1, why: "Main's first; webhooks are Main's" },
   'packages/server/src/workspace-conflicts.ts': { count: 1, why: 'filters workspace_id IS NULL' },
   'packages/server/src/workspace-marks.ts': {
     count: 1,
@@ -164,7 +164,7 @@ test('every raw query by key says which row it answers', () => {
   ).toEqual([])
 })
 
-describe(`a key in Shared and in workspaces (${dialectUnderTest})`, () => {
+describe(`a key in Main and in workspaces (${dialectUnderTest})`, () => {
   async function twoCopies() {
     const db = await migratedDb()
     dbs.push(db)
@@ -177,7 +177,7 @@ describe(`a key in Shared and in workspaces (${dialectUnderTest})`, () => {
       key,
       parentId: SystemNodes.Root,
       objectType: ObjectTypes.Document,
-      text: 'Shared',
+      text: 'Main',
     })
     const mine = await nodes.create({
       key,
@@ -206,7 +206,7 @@ describe(`a key in Shared and in workspaces (${dialectUnderTest})`, () => {
     expect(
       (await new NodeRepository(db, { workspace: one.id }).byKeys([key])).map((n) => n.id),
     ).toEqual([mine.id])
-    // A workspace's children show its own copy, never Shared's beside it.
+    // A workspace's children show its own copy, never Main's beside it.
     const children = await new NodeRepository(db).children(
       SystemNodes.Root,
       ObjectTypes.Document,
@@ -219,7 +219,7 @@ describe(`a key in Shared and in workspaces (${dialectUnderTest})`, () => {
     expect(children.items.filter((n) => n.key === key).map((n) => n.id)).toEqual([mine.id])
   })
 
-  test('Shared never holds two under one key, nor a workspace two of its own', async () => {
+  test('Main never holds two under one key, nor a workspace two of its own', async () => {
     const { db, one, key } = await twoCopies()
     const nodes = new NodeRepository(db)
     await expect(

@@ -1,9 +1,9 @@
 /**
- * The sidebar at Workspaces: Shared, set apart, then every workspace the person can see,
+ * The sidebar at Workspaces: Main, set apart, then every workspace the person can see,
  * each name on its colour, a green dot by the one this tab is in, and the ones merged
  * lately below. A filter shows the person's own (Mine: theirs, or shared with them) or
  * All they can see, Mine at first, the choice kept in this browser; a box finds them by
- * any part of their name, and they are shown ten at a time, Shared always first. Each has
+ * any part of their name, and they are shown ten at a time, Main always first. Each has
  * a switch that moves this tab into it, off for the one the tab is in and for one the
  * person may only look at. Choosing a row shows that
  * workspace beside the list; the tab moves only when asked there.
@@ -113,7 +113,7 @@ export default class CromboloWorkspacesListElement extends UmbLitElement {
     if (this.#mine.enabled) {
       await this.#list()
       if (chosenWorkspace() === undefined && !(chosenView() === 'merged' && chosenChange()))
-        showWorkspace(here(this.#mine)?.key ?? 'shared', 'info', true)
+        showWorkspace(here(this.#mine)?.key ?? 'main', 'info', true)
       this.#merged = await this.#mergedLately()
     }
     this._ready = true
@@ -141,14 +141,14 @@ export default class CromboloWorkspacesListElement extends UmbLitElement {
     return changes.filter((c) => c.kind === 'merge')
   }
 
-  /** Moves this tab into a workspace, or Shared, and shows the screen there again. */
+  /** Moves this tab into a workspace, or Main, and shows the screen there again. */
   #switchTo(row) {
     switchWorkspace(row.key).catch(() => {})
   }
 
   #row(row) {
     const workspace = this.#workspaces.find((w) => w.key === row.key)
-    const mayEnter = row.key === 'shared' || workspace?.member === true
+    const mayEnter = row.key === 'main' || workspace?.member === true
     const why = row.here
       ? 'This tab is in it'
       : mayEnter
@@ -167,7 +167,7 @@ export default class CromboloWorkspacesListElement extends UmbLitElement {
         ></span>
         <span class="name">
           ${
-            row.key === 'shared'
+            row.key === 'main'
               ? row.name
               : html`<span
                   class="label"

@@ -140,7 +140,7 @@ describe(`a workspace's own process (${dialectUnderTest})`, () => {
     expect(h.server.workspaceProcesses?.size).toBe(0)
   })
 
-  test('an endless loop times out, naming the workspace, and Shared is served throughout', async () => {
+  test('an endless loop times out, naming the workspace, and Main is served throughout', async () => {
     const { h, opened, rendered, saveView, sharedPage } = await site({ workspaceRenderSeconds: 1 })
     const sale = await opened('Spring sale')
     await saveView('/parts/heading.tsx', 'export default () => { while (true) {} }\n', sale.key)
@@ -172,7 +172,7 @@ describe(`a workspace's own process (${dialectUnderTest})`, () => {
     const { h, send, opened, rendered, saveView } = await site()
     for (const close of ['merge', 'discard'] as const) {
       const sale = await opened(`Sale ${close}`)
-      // Each its own: the merge makes the first Shared's.
+      // Each its own: the merge makes the first Main's.
       await saveView('/parts/heading.tsx', `${PID_VIEW}// ${close}\n`, sale.key)
       const pid = pidIn((await rendered(sale.key)).html)
       expect(pid).not.toBe(process.pid)

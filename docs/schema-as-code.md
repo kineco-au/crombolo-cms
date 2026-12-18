@@ -245,7 +245,7 @@ content tree and its header, where the kind is written beside its name
   code locked, or someone without Code (a move writes a template). In a named
   workspace a move is the workspace's, until its merge (story 505), and a folder is
   made there by moving a type into it; in a person's own a folder or a move is made
-  in Shared.
+  in Main.
 - **Media types and Data types are rows of Components** (story 525), and Member types
   a row of Members (story 633; with a live site named, when Members is that site's, a card under
   Access in Settings), each closed until opened, with a count
@@ -481,7 +481,7 @@ definition and template, as it opened them and as it has them. For each one open
 command rebuilds those two sites in a folder of their own, converts each as it converts the
 site, and writes the workspace's copies from the two, in the same transaction as the site's
 own files. A merge afterwards compares the converted site as the workspace opened it with
-the site now, and finds only the workspace's own changes, however far Shared has moved on.
+the site now, and finds only the workspace's own changes, however far Main has moved on.
 `--dry-run` names each workspace and how many of its own files it keeps, and opens the
 database for reading only.
 
@@ -1159,7 +1159,7 @@ Every kind of change to the definitions and files has a class, by one table in
   cannot convert, a property made invariant, a purge, a page deleted.
 
 A merge lists each item of each file it changes (`describeFileChange`), with its class
-and, for a lossy change to a property, how many of Shared's pages hold a value for it.
+and, for a lossy change to a property, how many of Main's pages hold a value for it.
 Anything that loses data, removes or renames (`ACCEPTED_BY_NAME`) must be accepted by a
 person before the merge goes ahead: by its id (`property-retired:page.summary`) or by
 its kind (`property-retired`, `page-deleted`), which accepts every item of that kind and

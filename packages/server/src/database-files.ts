@@ -2,7 +2,7 @@
  * Story 544: files a change carries that the site keeps as rows, not on disk: the
  * dictionary (story 392), the settings and hand-made redirects, and the rows of the
  * tables made here (story 549). Each is a line per
- * item with its `key`, so a merge goes three ways by item. Shared's text is read from its
+ * item with its `key`, so a merge goes three ways by item. Main's text is read from its
  * rows, and a merge or an applied change brings the rows to the file. docs/changes.md,
  * "Settings in a change".
  */
@@ -29,12 +29,12 @@ export * from './keyed-lines.ts'
 export interface DatabaseFileKind {
   /** Whether this kind writes the file at `path`. */
   matches(path: string): boolean
-  /** Every such file Shared holds now. */
+  /** Every such file Main holds now. */
   paths(db: Db): Promise<string[]>
-  /** Shared's file, from its rows: null where it holds none. */
+  /** Main's file, from its rows: null where it holds none. */
   shared(db: Db, path: string): Promise<string | null>
   /**
-   * Brings Shared's rows from `before` to `after`, item by item: an item neither names is
+   * Brings Main's rows from `before` to `after`, item by item: an item neither names is
    * left as it is.
    */
   apply(tx: Db, path: string, after: string | null, before: string | null): Promise<void>
@@ -65,13 +65,13 @@ export function inApplyOrder<T extends readonly [string, ...unknown[]]>(db: Db, 
 export const databaseFileOf = (path: string): DatabaseFileKind | undefined =>
   isDatabaseFile(path) ? kinds.find((kind) => kind.matches(path)) : undefined
 
-/** Shared's text of a database file, or null when it holds none or no kind writes it. */
+/** Main's text of a database file, or null when it holds none or no kind writes it. */
 export async function databaseFileText(db: Db, path: string): Promise<string | null> {
   const kind = databaseFileOf(path)
   return kind ? kind.shared(db, path) : null
 }
 
-/** Every database file Shared holds now, by path. */
+/** Every database file Main holds now, by path. */
 export async function databaseFilesNow(db: Db): Promise<Map<string, string>> {
   const out = new Map<string, string>()
   for (const kind of kinds)
@@ -82,7 +82,7 @@ export async function databaseFilesNow(db: Db): Promise<Map<string, string>> {
   return out
 }
 
-/** Brings Shared's rows to a merged or applied file; false when no kind writes it. */
+/** Brings Main's rows to a merged or applied file; false when no kind writes it. */
 export async function applyDatabaseFile(
   tx: Db,
   path: string,

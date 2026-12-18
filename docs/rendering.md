@@ -1488,7 +1488,7 @@ and `byUrl`, all asynchronous, from a least-recently-used map of
   current values and its own access settings: `createMediaSource` over
   `DocumentRepository.loadCurrent({ keys })` or `({ urls })`. Nothing reads the
   library whole.
-- **Shared lookups.** Lookups made in the same tick are sent as one query, and
+- **Main lookups.** Lookups made in the same tick are sent as one query, and
   one already in flight for a key is shared rather than repeated. A miss is not
   remembered, so a new item is found at once.
 - **Within a budget.** Each item's size is estimated from the JSON of its
@@ -1719,7 +1719,7 @@ back-office sign-in, for a tool with a browser of its own:
   On a site open only to its back-office users the link is answered at the gate
   (story 486), so an address that merely carries the parameter opens nothing on
   the way. An address that would leave the site once cleaned, `//other.example/`,
-  is a `400` (story 487), as it is for a way into Shared or a workspace.
+  is a `400` (story 487), as it is for a way into Main or a workspace.
 - **The cookie** renders that page's draft as the person, with their read rights
   checked again on every request, and published content everywhere else.
   Locking them out, disabling them or changing their password ends it.

@@ -3,7 +3,7 @@
  * `content/dictionary.jsonl`, one item per line with its key, parent and translations,
  * in name order, so a merge goes three ways by line and an item both sides changed is a
  * conflict. Read and written here as the dictionary port, as the back office asks of it
- * in a workspace; until it is first changed there, it is Shared's. docs/workspaces.md.
+ * in a workspace; until it is first changed there, it is Main's. docs/workspaces.md.
  */
 
 import type {
@@ -46,7 +46,7 @@ export function readDictionaryLines(text: string): DictionaryItemModel[] {
   return out
 }
 
-/** Shared's dictionary, as a workspace's file holds it. */
+/** Main's dictionary, as a workspace's file holds it. */
 export async function sharedDictionaryLines(db: Db): Promise<string> {
   const items = await new DictionaryRepository(db).all()
   return writeDictionaryLines(
@@ -193,14 +193,14 @@ export function workspaceDictionaryPort(db: Db, workspaceId: number): Dictionary
       return {
         ok: false,
         status: 'Invalid',
-        reason: 'A dictionary file is imported in Shared, for now.',
+        reason: 'A dictionary file is imported in Main, for now.',
       }
     },
   }
 }
 
 /**
- * Makes Shared's dictionary the merged one (story 392), on the merge's transaction:
+ * Makes Main's dictionary the merged one (story 392), on the merge's transaction:
  * new items under their parents first, then each changed, moved, and those gone,
  * children before their parents.
  */
@@ -239,7 +239,7 @@ export async function applyDictionaryLines(tx: Db, text: string): Promise<void> 
   for (const item of gone.reverse()) await repo.delete(item.key).catch(() => 'NotFound')
 }
 
-/** The dictionary a workspace's site renders with (story 392): its own, else Shared's. */
+/** The dictionary a workspace's site renders with (story 392): its own, else Main's. */
 export async function workspaceDictionary(db: Db, workspaceId: number) {
   const text = (await new WorkspaceFileRepository(db).files(workspaceId, WORKSPACE_DICTIONARY)).get(
     WORKSPACE_DICTIONARY,
@@ -259,7 +259,7 @@ export async function workspaceDictionary(db: Db, workspaceId: number) {
 }
 
 /**
- * Shared's dictionary port, each write by someone recorded as their change (story 392):
+ * Main's dictionary port, each write by someone recorded as their change (story 392):
  * the dictionary as the file holds it, before and after.
  */
 export function recordingDictionaryPort(

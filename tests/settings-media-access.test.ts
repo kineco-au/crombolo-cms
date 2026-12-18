@@ -1,7 +1,7 @@
 /**
  * Story 544: media access settings travel in a change. A rule or an item's own policies saved
- * in Shared is recorded as the person's edit; in a workspace it lands in the workspace's copy
- * of the media access file, Shared's rows untouched; a locked site refuses a rule. An item a
+ * in Main is recorded as the person's edit; in a workspace it lands in the workspace's copy
+ * of the media access file, Main's rows untouched; a locked site refuses a rule. An item a
  * member uploaded keeps its policies on the site, never in the file.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
@@ -100,7 +100,7 @@ async function site(extra: Record<string, unknown> = {}) {
 }
 
 describe(`media access settings in a change (${dialectUnderTest})`, () => {
-  test('a rule saved in Shared is recorded as the person’s edit, its line in the file', async () => {
+  test('a rule saved in Main is recorded as the person’s edit, its line in the file', async () => {
     const s = await site()
     const folder = await s.folder('Private')
     expect((await s.h.put(`${API}/${folder}`, { rule: RULE })).status).toBe(200)
@@ -111,7 +111,7 @@ describe(`media access settings in a change (${dialectUnderTest})`, () => {
     expect(found[0]?.after).toContain('"Staff"')
   })
 
-  test('in a workspace a rule lands in its copy of the file; Shared’s is unchanged', async () => {
+  test('in a workspace a rule lands in its copy of the file; Main’s is unchanged', async () => {
     const s = await site({ workspaces: true })
     const folder = await s.folder('Private')
     expect((await s.h.put(`${API}/${folder}`, { rule: RULE })).status).toBe(200)

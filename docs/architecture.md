@@ -89,7 +89,7 @@ the rules do not depend on what started the change.
   the system is exempt, since it carries out what was already decided. Before
   this, only the backoffice's pickers held to it. The rule is one function,
   `ContentTypeRepository.placementRefusal`, which `crombolo content new` and a
-  workspace's merge (each page it makes or moves, against Shared's definitions
+  workspace's merge (each page it makes or moves, against Main's definitions
   as the merge leaves them) apply too. `site apply`, from a bundle or a site's
   content files, writes through the repository and is not checked.
 - **A refusal is a value**, not an exception: `notFound`, `forbidden`,
@@ -159,7 +159,7 @@ them (`contractPathFor`), so the table below is written in those terms.
 | 2 | `/umbraco/delivery/api/*` | `api-delivery`, wherever the site is served ([`delivery-api.md`](delivery-api.md)); on a closed site, its key or a user |
 | 3 | the remote protocol (story `107`) | where the back office is served |
 | 4 | `/umbraco/backoffice/*`, `/umbraco/login/*`, `/packages/*`, `/umbraco`, the Management API and `…/security/back-office/*` | `backoffice-host`, `api-management` and `auth`, on nodes that serve the back office |
-| 5 | a closed site's check (`siteAccess: 'users'`, story `446`) | refuses all but its users, a preview link and Shared's way in; the shop's signed notices pass (story `580`) |
+| 5 | a closed site's check (`siteAccess: 'users'`, story `446`) | refuses all but its users, a preview link and Main's way in; the shop's signed notices pass (story `580`) |
 | 6 | `*` | the site: members, server actions, the shop's notices, routes, then `render` |
 
 ## Contract-first handlers

@@ -631,7 +631,7 @@ describe(`a change to an extension's items and its version (${dialectUnderTest},
     expect(await a.blurbOf(WIDGET)).toBe('A widget, edited')
   }, 240_000)
 
-  test('a type a workspace changed before an upgrade is settled by updating it from Shared', async () => {
+  test('a type a workspace changed before an upgrade is settled by updating it from Main', async () => {
     const a = await site()
     await a.install(V1_PACKAGE())
     const name = await a.shop()
@@ -653,7 +653,7 @@ describe(`a change to an extension's items and its version (${dialectUnderTest},
       ).findings
     const found = (await findings()).find((f) => f.id === `extension-upgraded:${product}`)
     expect(found?.says).toStartWith(
-      `The type "product": made with ${name} 1.0.0; ${name} 2.0.0 is installed now. Update the workspace from Shared`,
+      `The type "product": made with ${name} 1.0.0; ${name} 2.0.0 is installed now. Update the workspace from Main`,
     )
     const updated = await a.send('POST', `${WORKSPACES}/${key}/update`, {})
     expect(updated.status, await updated.clone().text()).toBe(200)

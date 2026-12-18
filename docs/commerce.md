@@ -674,7 +674,7 @@ With no shop named, it says so and how to name one. With one:
 - **The hour's failures:** every call that failed or ran over, on any server, and the
   last one's words. `boundedCommerce` reports each to a recorder that writes at most every
   five seconds, each server to its own row for the minute.
-- **Pages with missing products:** every page in Shared, out of the recycle bin, holding
+- **Pages with missing products:** every page in Main, out of the recycle bin, holding
   a product or collection that is gone, a draft or not offered on the storefront, each
   linking to its editor. The pages are read from their current values and blocks, and the
   shop asked with `items()` in hundreds; the answer is kept five minutes, and "Check
@@ -741,7 +741,7 @@ crombolo commerce match --by sku --property sku --into products --dry-run
 crombolo commerce match --by sku --property sku --into products
 ```
 
-- **Which pages:** every page in Shared, published or not, whose type has both properties
+- **Which pages:** every page in Main, published or not, whose type has both properties
   (`--type` for one type only). `--into` must be a product picker.
 - **The SKUs:** the `--property` value as text, several separated by commas or lines; each
   product once, in order. The shop is asked fifty SKUs a call through `bySkus()`, which

@@ -7,7 +7,7 @@
  */
 import { currentSide } from './sides.js'
 
-/** `sessionStorage`: the workspace chosen in the tab, `{ key, name }`; `{ key: 'shared', name: 'Shared' }` for Shared where one is required; absent for none chosen. */
+/** `sessionStorage`: the workspace chosen in the tab, `{ key, name }`; `{ key: 'main', name: 'Main' }` for Main where one is required; absent for none chosen. */
 export const CHOSEN_KEY = 'crombolo.workspace'
 
 /** `sessionStorage`: where the site requires a workspace, the person's own, `{ key, name }`; absent elsewhere. */
@@ -22,7 +22,7 @@ export const WORKSPACE_CHOSEN = 'crombolo:workspace-chosen'
  */
 export const CHOOSE_WORKSPACE = 'crombolo:choose-workspace'
 
-export const SHARED = Object.freeze({ key: 'shared', name: 'Shared' })
+export const MAIN = Object.freeze({ key: 'main', name: 'Main' })
 
 /** Why a choice is refused, the same wherever it is made. */
 export const CHOICE_WORDS = {
@@ -36,6 +36,8 @@ export const CHOICE_WORDS = {
 const parsed = (raw) => {
   try {
     const value = raw ? JSON.parse(raw) : undefined
+    // A tab kept from before story 642 holds the old key.
+    if (value?.key === 'shared') return { key: 'main', name: 'Main' }
     return typeof value?.key === 'string' && value.key !== ''
       ? { key: value.key, name: String(value.name ?? '') }
       : undefined
@@ -63,18 +65,18 @@ export const writeStored = (key, workspace, storage = globalThis.sessionStorage)
 }
 
 /**
- * The workspace a tab works in, as the switch shows it: the one chosen, Shared, or with
- * none chosen, the person's own where one is required, else Shared. Pure.
+ * The workspace a tab works in, as the switch shows it: the one chosen, Main, or with
+ * none chosen, the person's own where one is required, else Main. Pure.
  */
 export const shownWorkspace = (chosen, own) => {
-  if (chosen?.key === SHARED.key) return { ...SHARED }
+  if (chosen?.key === MAIN.key) return { ...MAIN }
   if (chosen?.key) return { key: chosen.key, name: chosen.name }
   if (own?.key) return { key: own.key, name: own.name }
-  return { ...SHARED }
+  return { ...MAIN }
 }
 
 /**
- * The workspace the person is working in: `{ key, name }`, `{ key: 'shared', name: 'Shared' }`,
+ * The workspace the person is working in: `{ key, name }`, `{ key: 'main', name: 'Main' }`,
  * or undefined on the live side, which is in none.
  */
 export function currentWorkspace({
@@ -86,7 +88,7 @@ export function currentWorkspace({
 }
 
 /**
- * Puts the person in a workspace, by its key, or in Shared with `'shared'`, as the switch
+ * Puts the person in a workspace, by its key, or in Shared with `'main'`, as the switch
  * does. Resolves with `{ key, name }` once switched; rejects with the switch's words where
  * they may not use it, or stay on a page with unsaved changes.
  */

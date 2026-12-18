@@ -131,9 +131,9 @@ export function createPageComments({ db, repository, canSend }: PageCommentsOpti
     (!workspace || (workspace.state === 'open' && mayUse(workspace, principal))) &&
     (await mayReadPage(principal, key))
 
-  /** The workspace a header names: none for Shared, and for a person's own, which only they see. */
+  /** The workspace a header names: none for Main, and for a person's own, which only they see. */
   async function workspaceNamed(key: string | undefined): Promise<Workspace | undefined> {
-    if (!key || key.toLowerCase() === 'mine' || key.toLowerCase() === 'shared') return undefined
+    if (!key || key.toLowerCase() === 'mine' || key.toLowerCase() === 'main') return undefined
     const found = /^[0-9a-f-]{36}$/i.test(key) ? await workspaces.byKey(key) : undefined
     if (found?.state !== 'open') throw new CommentRefused(404, 'There is no such workspace.')
     return found.personal ? undefined : found

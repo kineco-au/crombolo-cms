@@ -1,8 +1,8 @@
 /**
  * Story 376: a workspace's types over HTTP. With the `Crombolo-Workspace` header a
  * type or data type is read and saved in the workspace's own copy, taken from
- * Shared's files as it opened; its pages use it; a merge brings its files into
- * Shared, three ways, before its pages; "update from Shared" brings Shared's
+ * Main's files as it opened; its pages use it; a merge brings its files into
+ * Main, three ways, before its pages; "update from Main" brings Main's
  * later changes in; and every type and data-type operation is classified.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
@@ -251,7 +251,7 @@ describe(`a workspace's types over HTTP (${dialectUnderTest})`, () => {
     expect(await valuesOf(home)).toMatchObject({ subtitle: 'Spring' })
   })
 
-  test('a type made in the workspace, with a page of it, arrives in Shared at merge', async () => {
+  test('a type made in the workspace, with a page of it, arrives in Main at merge', async () => {
     const { send, opened, readType, typeKey, root } = await site()
     const sale = await opened('Spring sale')
     const own = (await readType(typeKey, sale.key)) as TypeModel
@@ -330,7 +330,7 @@ describe(`a workspace's types over HTTP (${dialectUnderTest})`, () => {
     expect(left).toEqual([])
   })
 
-  test('the same lines changed in Shared are a conflict, answered in the workspace', async () => {
+  test('the same lines changed in Main are a conflict, answered in the workspace', async () => {
     const { db, send, opened, readType, typeKey, pageFile } = await site()
     const sale = await opened('Spring sale')
     const own = (await readType(typeKey, sale.key)) as TypeModel
@@ -343,7 +343,7 @@ describe(`a workspace's types over HTTP (${dialectUnderTest})`, () => {
       (await send('PUT', `${V1}/document-type/${typeKey}`, { ...shared, name: 'Plain page' }))
         .status,
     ).toBe(200)
-    // Story 400: the workspace hears that Shared has come into conflict with it.
+    // Story 400: the workspace hears that Main has come into conflict with it.
     const conflicted = await db.q
       .selectFrom('content_event')
       .select('facts')
@@ -359,7 +359,7 @@ describe(`a workspace's types over HTTP (${dialectUnderTest})`, () => {
     const refused = await send('POST', `${WORKSPACES}/${sale.key}/merge`, {})
     expect(refused.status).toBe(409)
     expect(((await refused.json()) as { blockers: string[] }).blockers).toEqual([
-      `The definition ${PAGE_FILE} was changed in both the workspace and Shared.`,
+      `The definition ${PAGE_FILE} was changed in both the workspace and Main.`,
     ])
     const answered = await send('POST', `${WORKSPACES}/${sale.key}/files/resolve`, {
       path: PAGE_FILE,
@@ -370,7 +370,7 @@ describe(`a workspace's types over HTTP (${dialectUnderTest})`, () => {
     expect(pageFile()).toContain("name: 'Sale page'")
   })
 
-  test('update from Shared brings Shared’s later change into the workspace', async () => {
+  test('update from Main brings Main’s later change into the workspace', async () => {
     const { send, opened, readType, withProperty, aliases, typeKey } = await site()
     const sale = await opened('Spring sale')
     // Its first change builds its types from its copy; from then on they are frozen.
@@ -391,7 +391,7 @@ describe(`a workspace's types over HTTP (${dialectUnderTest})`, () => {
     expect((await readType(typeKey, sale.key))?.icon).toBe('icon-star')
   })
 
-  test('discarding leaves Shared’s types and files as they were', async () => {
+  test('discarding leaves Main’s types and files as they were', async () => {
     const { send, opened, readType, withProperty, aliases, typeKey, pageFile } = await site()
     const fileBefore = pageFile()
     const sale = await opened('Spring sale')
@@ -490,7 +490,7 @@ describe(`a merge that removes or loses (${dialectUnderTest})`, () => {
     const blockers = ((await refused.json()) as { blockers: string[] }).blockers
     expect(blockers.join(' ')).toContain('2 page(s) hold a value for it.')
   })
-  test('a property Shared removed keeps the workspace’s values until accepted by name', async () => {
+  test('a property Main removed keeps the workspace’s values until accepted by name', async () => {
     const { send, opened, readType, typeKey, page, blockers, valuesOf } = await site()
     const home = await page('Home', { title: 'Welcome', summary: 'Hello' })
     const sale = await opened('Spring sale')
@@ -531,7 +531,7 @@ describe(`a merge that removes or loses (${dialectUnderTest})`, () => {
     expect(await valuesOf(home)).toMatchObject({ summary: 'Spring offers' })
   })
 
-  test('a property Shared removed that the workspace redefined is not merged', async () => {
+  test('a property Main removed that the workspace redefined is not merged', async () => {
     const { send, opened, readType, typeKey, blockers } = await site()
     const sale = await opened('Spring sale')
     const own = (await readType(typeKey, sale.key)) as TypeModel
@@ -556,12 +556,12 @@ describe(`a merge that removes or loses (${dialectUnderTest})`, () => {
     })
     expect(refused.status, await refused.clone().text()).toBe(409)
     expect(await blockers(refused)).toEqual([
-      `The definition ${PAGE_FILE} was changed in both the workspace and Shared.`,
+      `The definition ${PAGE_FILE} was changed in both the workspace and Main.`,
     ])
   })
 })
 
-describe(`a Shared delete of a type a workspace changed (${dialectUnderTest})`, () => {
+describe(`a Main delete of a type a workspace changed (${dialectUnderTest})`, () => {
   test('is refused, naming no workspace; forced, the workspace must settle it at merge', async () => {
     const { send, opened, readType, withProperty, typeKey } = await site()
     const sale = await opened('Spring sale')
@@ -582,7 +582,7 @@ describe(`a Shared delete of a type a workspace changed (${dialectUnderTest})`, 
     const merge = await send('POST', `${WORKSPACES}/${sale.key}/merge`, {})
     expect(merge.status).toBe(409)
     expect(((await merge.json()) as { blockers: string[] }).blockers).toEqual([
-      `The definition ${PAGE_FILE} was changed in both the workspace and Shared.`,
+      `The definition ${PAGE_FILE} was changed in both the workspace and Main.`,
     ])
   })
   test('is refused by another workspace’s merge, and never edited from the command line', async () => {
@@ -667,14 +667,14 @@ describe(`a Shared delete of a type a workspace changed (${dialectUnderTest})`, 
   })
 })
 
-describe(`a merge Shared's definitions refuse (${dialectUnderTest})`, () => {
+describe(`a merge Main's definitions refuse (${dialectUnderTest})`, () => {
   test('answers 409 naming why, rehearsed or not, and writes nothing', async () => {
     const { send, opened, makeType, readType, typeKey, blockers, root } = await site()
     const sale = await opened('Spring sale')
     const article = await makeType('article', sale.key, {
       allowedDocumentTypes: [{ documentType: { id: typeKey }, sortOrder: 0 }],
     })
-    // Shared removes the type the workspace's new type allows beneath it.
+    // Main removes the type the workspace's new type allows beneath it.
     expect((await send('DELETE', `${V1}/document-type/${typeKey}`)).status).toBe(200)
 
     const rehearsed = await send('POST', `${WORKSPACES}/${sale.key}/merge`, { rehearse: true })
@@ -694,8 +694,8 @@ describe(`a merge Shared's definitions refuse (${dialectUnderTest})`, () => {
   })
 })
 
-describe(`a Shared delete of a type pages are made of (${dialectUnderTest})`, () => {
-  test('is refused with a reason, whether its pages are in Shared or only in a workspace', async () => {
+describe(`a Main delete of a type pages are made of (${dialectUnderTest})`, () => {
+  test('is refused with a reason, whether its pages are in Main or only in a workspace', async () => {
     const { send, opened, makeType, page, readType } = await site()
     const article = await makeType('article')
     const sale = await opened('Spring sale')
@@ -719,7 +719,7 @@ describe(`a Shared delete of a type pages are made of (${dialectUnderTest})`, ()
 })
 
 describe(`a type deleted in a workspace (${dialectUnderTest})`, () => {
-  test('pages of it in Shared refuse its merge, naming them', async () => {
+  test('pages of it in Main refuse its merge, naming them', async () => {
     const { send, opened, typeKey, page, blockers, readType } = await site()
     await page('Home', { title: 'Welcome' })
     const rebrand = await opened('Rebrand')
@@ -755,7 +755,7 @@ describe(`a type deleted in a workspace (${dialectUnderTest})`, () => {
 })
 
 describe(`the same type made in two workspaces (${dialectUnderTest})`, () => {
-  test('the second merge asks for an update from Shared, which joins the two with every value kept', async () => {
+  test('the second merge asks for an update from Main, which joins the two with every value kept', async () => {
     const { send, opened, makeType, readType, typeKey, page, blockers, valuesOf } = await site()
     const template = (await readType(typeKey)) as TypeModel
     const property = (alias: string, sortOrder: number) => ({
@@ -787,7 +787,7 @@ describe(`the same type made in two workspaces (${dialectUnderTest})`, () => {
     const refused = await send('POST', `${WORKSPACES}/${rebrand.key}/merge`, {})
     expect(refused.status, await refused.clone().text()).toBe(409)
     expect(await blockers(refused)).toEqual([
-      'The definition components/content-types/article.type.ts is a type Shared also made, under the same alias. Update the workspace from Shared to join them, then merge.',
+      'The definition components/content-types/article.type.ts is a type Main also made, under the same alias. Update the workspace from Main to join them, then merge.',
     ])
 
     const updated = await send('POST', `${WORKSPACES}/${rebrand.key}/update`, {})

@@ -1,6 +1,6 @@
 /**
  * Story 392: forms and workflows in a workspace. Their designers, given the workspace,
- * read and write its copy of `components/` (story 527); Shared's files and its workflows are left
+ * read and write its copy of `components/` (story 527); Main's files and its workflows are left
  * alone until the merge brings them in.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
@@ -138,7 +138,7 @@ const JOBS = {
 }
 
 describe(`the designers in a workspace (${dialectUnderTest})`, () => {
-  test('a form saved there is the workspace’s until the merge writes it into Shared', async () => {
+  test('a form saved there is the workspace’s until the merge writes it into Main', async () => {
     const { send, opened, file } = await site()
     const sale = await opened('Spring sale')
     expect((await send('PUT', FORMS, JOBS, sale.key)).status).toBe(200)
@@ -159,7 +159,7 @@ describe(`the designers in a workspace (${dialectUnderTest})`, () => {
     )
   }, 20_000)
 
-  test('a form deleted there stays in Shared until the merge', async () => {
+  test('a form deleted there stays in Main until the merge', async () => {
     const { send, opened, file } = await site()
     const sale = await opened('Spring sale')
     const removed = await send(
@@ -179,7 +179,7 @@ describe(`the designers in a workspace (${dialectUnderTest})`, () => {
     expect(existsSync(file('forms', 'contactUs.form.ts'))).toBe(false)
   }, 20_000)
 
-  test('a workflow changed there leaves Shared’s, in its file and in force, until the merge', async () => {
+  test('a workflow changed there leaves Main’s, in its file and in force, until the merge', async () => {
     const { h, send, opened, file } = await site()
     const sale = await opened('Spring sale')
     const listed = (await (await send('GET', WORKFLOWS, undefined, sale.key)).json()) as {
@@ -247,7 +247,7 @@ describe(`blueprints in a workspace (${dialectUnderTest})`, () => {
     return { ...s, typeKey, names, made }
   }
 
-  test('one made there is the workspace’s until the merge brings it into Shared', async () => {
+  test('one made there is the workspace’s until the merge brings it into Main', async () => {
     const { send, opened, names, made } = await setUp()
     const sale = await opened('Spring sale')
     const key = await made('Sale page', sale.key)
@@ -262,7 +262,7 @@ describe(`blueprints in a workspace (${dialectUnderTest})`, () => {
     expect(await names()).toEqual(['Sale page'])
   }, 20_000)
 
-  test('Shared’s, changed or deleted there, stays as it was in Shared until the merge', async () => {
+  test('Main’s, changed or deleted there, stays as it was in Main until the merge', async () => {
     const { send, opened, names, made } = await setUp()
     const plain = await made('Plain page')
     const old = await made('Old page')
@@ -292,7 +292,7 @@ describe(`blueprints in a workspace (${dialectUnderTest})`, () => {
     expect(await names()).toEqual(['Sale page'])
   }, 20_000)
 
-  test('their folders are Shared’s', async () => {
+  test('their folders are Main’s', async () => {
     const { send, opened } = await setUp()
     const sale = await opened('Spring sale')
     const refused = await send(
@@ -446,7 +446,7 @@ describe(`removing what the site's data holds (${dialectUnderTest})`, () => {
 })
 
 describe(`a page that varies by language, saved in a workspace (${dialectUnderTest})`, () => {
-  test('is saved there again and again, one Shared has and one made there', async () => {
+  test('is saved there again and again, one Main has and one made there', async () => {
     const { h, send, opened } = await site()
     expect(
       (
@@ -505,7 +505,7 @@ describe(`a page that varies by language, saved in a workspace (${dialectUnderTe
   }, 30_000)
 })
 
-describe(`a direct edit in Shared (${dialectUnderTest})`, () => {
+describe(`a direct edit in Main (${dialectUnderTest})`, () => {
   test('to a form, a workflow, a language or a blueprint is recorded as the person’s change', async () => {
     const { h, send } = await site()
     expect((await send('PUT', FORMS, JOBS)).status).toBe(200)
@@ -592,7 +592,7 @@ describe('the back office’s designer calls', () => {
     setItem: () => {},
     removeItem: () => {},
   })
-  test('carry the tab’s workspace, and none in Shared', () => {
+  test('carry the tab’s workspace, and none in Main', () => {
     expect(workspaceHeaders(storage({ key: 'abc', name: 'Sale' }))).toEqual({
       'Crombolo-Workspace': 'abc',
     })

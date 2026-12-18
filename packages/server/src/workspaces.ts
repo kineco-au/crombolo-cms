@@ -5,7 +5,7 @@
  * it. Only the document port and operations read what is held, and pass it on
  * to the repository explicitly: nothing below them reads it. Opening, listing,
  * sharing and discarding are crombolo's own routes, at `<plugin>/api/workspaces`,
- * as is merging one into Shared (story 380).
+ * as is merging one into Main (story 380).
  */
 
 import { AsyncLocalStorage } from 'node:async_hooks'
@@ -34,9 +34,9 @@ import {
   DocumentRepository,
   inChunks,
   isWorkspaceMember,
+  MAIN_WORKSPACE_KEY,
   NodeRepository,
   type NodeSchemaState,
-  SHARED_WORKSPACE_KEY,
   UserGroupRepository,
   UserRepository,
   type Workspace,
@@ -69,7 +69,7 @@ export { WORKSPACE_HEADER, workspaceHeaderOf }
 
 const held = new AsyncLocalStorage<Workspace>()
 
-/** The workspace the request being answered works in; undefined for Shared. */
+/** The workspace the request being answered works in; undefined for Main. */
 export const currentWorkspace = (): Workspace | undefined => held.getStore()
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -125,7 +125,7 @@ const PAGE_IN_PATH = /\/document\/([0-9a-f-]{36})(?:\/|$)/i
 /** The settings a scope reads, each request. */
 export interface WorkspaceScopeOptions {
   enabled: () => boolean
-  /** Shared takes no direct edit of a page; a person edits in a workspace (story 380). */
+  /** Main takes no direct edit of a page; a person edits in a workspace (story 380). */
   required?: () => boolean
   /** Story 388: the site takes its content only by a change. */
   locked?: () => boolean
@@ -196,7 +196,7 @@ export function createWorkspaceScope(db: Db, settings: WorkspaceScopeOptions | (
     const refusal = WORKSPACE_REFUSALS.get(operation.operationId)
     if (!pages && !refusal) return undefined
     const own = key.toLowerCase() === OWN_WORKSPACE
-    // A person's own workspace holds their pages; what it cannot hold yet goes to Shared.
+    // A person's own workspace holds their pages; what it cannot hold yet goes to Main.
     if (own && (refusal || !principal)) return undefined
     let found: Workspace | undefined
     if (own && principal) {
@@ -243,7 +243,7 @@ export function createWorkspaceScope(db: Db, settings: WorkspaceScopeOptions | (
         : (inPath ?? null)
     return {
       run: async <T>(fn: () => Promise<T>): Promise<T> => {
-        // Story 558: the types it has not changed are read as Shared has them now.
+        // Story 558: the types it has not changed are read as Main has them now.
         await options.schema?.()?.follow({ id: workspace.id, key: workspace.key })
         const answered = await held.run(workspace, fn)
         const merging = options.merge?.()
@@ -272,7 +272,7 @@ export function usedElsewhereWords(
     .slice(0, 5)
     .map(
       (use) =>
-        `"${use.name}" (${use.type}) ${use.workspace === null ? 'in Shared' : `in the workspace "${use.workspace}"`}`,
+        `"${use.name}" (${use.type}) ${use.workspace === null ? 'in Main' : `in the workspace "${use.workspace}"`}`,
     )
   const more = uses.length > 5 ? `, and ${uses.length - 5} more` : ''
   return `"${workspace.name}" cannot be discarded: content types it made are used by ${shown.join(', ')}${more}. Change or remove those first.`
@@ -288,8 +288,8 @@ const DONE_WORDS: Record<OnlyKind, string> = {
 
 /**
  * A publish in a person's own workspace is the merge of that page alone, at once
- * (story 380); so are an unpublish, a move, a reorder and a delete of a page Shared has
- * (story 411). A page made in the workspace and never merged has nothing in Shared to
+ * (story 380); so are an unpublish, a move, a reorder and a delete of a page Main has
+ * (story 411). A page made in the workspace and never merged has nothing in Main to
  * change, so nothing goes. Where it cannot go, it stays there, and why is said.
  */
 async function mergeOwnPage<T>(
@@ -356,7 +356,7 @@ const userIdOf = async (db: Db, principal: Principal): Promise<{ userId?: number
 
 /**
  * An object whose every call goes to the workspace's own when the request
- * holds one: the document port and operations, so a handler written for Shared
+ * holds one: the document port and operations, so a handler written for Main
  * works in a workspace unchanged.
  */
 export function inWorkspaces<T extends object>(shared: T, make: (workspace: Workspace) => T): T {
@@ -388,7 +388,7 @@ export interface WorkspaceView {
   mine: boolean
   /** Story 398: a person's own unnamed workspace, rather than a named one. */
   personal: boolean
-  /** Story 407: whether it is in conflict with Shared, and over how many items, as last found. */
+  /** Story 407: whether it is in conflict with Main, and over how many items, as last found. */
   conflicted: boolean
   conflicts: number
   /** Story 416: a change from another site, staged to be looked at and applied. */
@@ -445,11 +445,11 @@ const viewOf = (workspace: Workspace, principal: Principal, conflicts = 0): Work
 
 type Client = { ipAddress: string | null; forwardedFor: string | null }
 
-/** Story 447: Shared as the workspace routes answer it, first in their list. */
-export const SHARED_VIEW = {
-  key: SHARED_WORKSPACE_KEY,
-  name: 'Shared',
-  shared: true,
+/** Story 447: Main as the workspace routes answer it, first in their list. */
+export const MAIN_VIEW = {
+  key: MAIN_WORKSPACE_KEY,
+  name: 'Main',
+  main: true,
   visibility: 'editors',
   description: 'What the site holds and serves.',
   colour: null,
@@ -468,24 +468,23 @@ export const SHARED_VIEW = {
   updatedAt: null,
 } as const
 
-/** Why Shared does not answer a workspace's route (story 447), by the route. */
+/** Why Main does not answer a workspace's route (story 447), by the route. */
 export const SHARED_REFUSALS: Record<string, string> = {
-  rename: 'Shared cannot be renamed: it is what the site holds.',
-  discard: 'Shared cannot be discarded or deleted: it is what the site holds.',
-  members: 'Shared has no members: everyone who may use workspaces may read it.',
-  merge: 'Shared is not merged: it is what workspaces are merged into.',
-  update: 'Shared is not brought up to date: it is what workspaces are brought up to.',
-  conflicts: 'Shared has no conflicts of its own: a conflict is a workspace’s, with Shared.',
-  pending: 'Shared has nothing waiting to go: what it holds is the site.',
+  rename: 'Main cannot be renamed: it is what the site holds.',
+  discard: 'Main cannot be discarded or deleted: it is what the site holds.',
+  members: 'Main has no members: everyone who may use workspaces may read it.',
+  merge: 'Main is not merged: it is what workspaces are merged into.',
+  update: 'Main is not brought up to date: it is what workspaces are brought up to.',
+  conflicts: 'Main has no conflicts of its own: a conflict is a workspace’s, with Main.',
+  pending: 'Main has nothing waiting to go: what it holds is the site.',
   'site-files':
-    'Shared’s own code is not carried here: change it in a workspace, and it arrives when that is merged.',
-  files:
-    'Shared’s files are not a workspace’s changes: `crombolo changes` lists what changed them.',
-  change: 'Shared is not taken as a change: stage a workspace, or apply a change made elsewhere.',
-  marks: 'Shared marks nothing: a mark is what a workspace changed of it.',
+    'Main’s own code is not carried here: change it in a workspace, and it arrives when that is merged.',
+  files: 'Main’s files are not a workspace’s changes: `crombolo changes` lists what changed them.',
+  change: 'Main is not taken as a change: stage a workspace, or apply a change made elsewhere.',
+  marks: 'Main marks nothing: a mark is what a workspace changed of it.',
 }
 
-/** A link to Shared as its routes answer it. */
+/** A link to Main as its routes answer it. */
 export interface SharedLinkView {
   id: number
   madeBy: string
@@ -495,11 +494,11 @@ export interface SharedLinkView {
   withdrawnAt: Date | null
 }
 
-/** What the workspace routes ask of Shared (story 447). */
+/** What the workspace routes ask of Main (story 447). */
 export interface SharedRoutes {
-  /** One of Shared's pages, as the site serves it. */
+  /** One of Main's pages, as the site serves it. */
   render(path: string): Promise<WorkspaceRendered>
-  /** Shared's own check (story 406). */
+  /** Main's own check (story 406). */
   check(since: string | undefined, all: boolean): Promise<SharedCheckResult | undefined>
   /** A single-use way in at the site's own address, for the person asking. */
   open(principal: Principal, path: string, request: Request): Promise<string | undefined>
@@ -518,6 +517,10 @@ export interface SharedRoutes {
 
 const json = (body: unknown, status = 200) => Response.json(body, { status })
 const refused = (message: string, status: number) => json({ message }, status)
+
+/** Story 642: the site's own workspace is Main, so no other may be called so. */
+const MAIN_NAME_TAKEN = "Main is the site's own workspace: choose another name."
+const isMainName = (name: string) => name.trim().toLowerCase() === 'main'
 
 /** Story 457: what a staged workspace offers instead of being settled where it is staged. */
 export const STAGED_WHOLE =
@@ -684,7 +687,7 @@ export const mayMerge = (principal: Principal): boolean =>
 
 /**
  * What someone not in a workspace may read of it (story 416): the pages they may read in
- * Shared, and the files of the sections they have.
+ * Main, and the files of the sections they have.
  */
 function readsOf(db: Db, principal: Principal) {
   const known = new Map<string, boolean>()
@@ -972,7 +975,7 @@ export function createWorkspacesApi(
       >
       withdraw(workspaceId: number, id: number): Promise<boolean>
     }
-    /** Story 447: Shared, answering the same routes under the key `shared`. */
+    /** Story 447: Main, answering the same routes under the key `shared`. */
     shared?: () => SharedRoutes | undefined
     /** Story 458: changes moved between sites, for a staged workspace's send-back. */
     changes?: () => Pick<ChangeTransfer, 'sendBack' | 'lastChanges'> | undefined
@@ -1058,7 +1061,7 @@ export function createWorkspacesApi(
           : {}),
       })
       .catch(async (error: unknown) => {
-        // Shared's definitions refused the merged ones as it ran: nothing was written.
+        // Main's definitions refused the merged ones as it ran: nothing was written.
         if (!(error instanceof FileMergeRefused)) throw error
         const plan = await merging.preview(chosen[0] as Workspace)
         return { ok: false as const, blockers: [error.message], plan }
@@ -1096,20 +1099,20 @@ export function createWorkspacesApi(
       (await workspaces.conflictCounts([workspace.id])).get(workspace.id) ?? 0,
     )
 
-  /** A page Shared rendered that failed, kept with its errors under the key `shared`. */
+  /** A page Main rendered that failed, kept with its errors under the key `shared`. */
   const noteShared = async (pages: readonly Pick<PageResult, 'ok' | 'url' | 'error'>[]) => {
     const checks = options.checks?.()
     for (const page of pages)
       if (!page.ok && page.url)
         await checks?.note(
-          { key: SHARED_WORKSPACE_KEY },
+          { key: MAIN_WORKSPACE_KEY },
           page.url,
           page.error ?? 'It did not render.',
         )
   }
 
   /**
-   * Story 447: Shared, under the key `shared`: read as the site serves it, looked at by
+   * Story 447: Main, under the key `shared`: read as the site serves it, looked at by
    * `open` and links, and refused, with why, whatever only a workspace does.
    */
   async function sharedRoute(
@@ -1126,7 +1129,7 @@ export function createWorkspacesApi(
     const no = (why: keyof typeof SHARED_REFUSALS | string) =>
       refused(SHARED_REFUSALS[why] ?? 'There is nothing here.', SHARED_REFUSALS[why] ? 400 : 404)
     if (!sub) {
-      if (method === 'GET') return json(SHARED_VIEW)
+      if (method === 'GET') return json(MAIN_VIEW)
       if (method === 'PATCH') return no('rename')
       if (method === 'DELETE') return no('discard')
       return new Response(null, { status: 405 })
@@ -1135,9 +1138,9 @@ export function createWorkspacesApi(
     if (!shared) return refused('There is nothing here.', 404)
     if (sub === 'changes' && !member && method === 'GET') return json({ items: [] })
     if (sub === 'diff' && !member && method === 'GET')
-      // Shared is its own base, and what a merge into it would change is nothing.
+      // Main is its own base, and what a merge into it would change is nothing.
       return json({
-        against: query.get('against') === 'base' ? 'base' : 'shared',
+        against: query.get('against') === 'base' ? 'base' : 'main',
         pages: [],
         pending: [],
         files: [],
@@ -1168,7 +1171,7 @@ export function createWorkspacesApi(
       const since = query.get('since') ? new Date(query.get('since') as string) : undefined
       const items = checks
         ? await checks.errors(
-            { key: SHARED_WORKSPACE_KEY },
+            { key: MAIN_WORKSPACE_KEY },
             since && !Number.isNaN(since.getTime()) ? since : undefined,
           )
         : []
@@ -1191,7 +1194,7 @@ export function createWorkspacesApi(
         expiresAt: l.expiresAt.toISOString(),
         withdrawn: l.withdrawnAt !== null,
       })
-      // An administrator sees and withdraws every link to Shared; anyone else, their own.
+      // An administrator sees and withdraws every link to Main; anyone else, their own.
       if (!member && method === 'GET')
         return json({
           items: (await links.list(principal.isAdmin ? undefined : principal.id)).map(viewed),
@@ -1215,8 +1218,8 @@ export function createWorkspacesApi(
         await audit(
           principal,
           'Link',
-          SHARED_VIEW,
-          `A link to Shared for ${days} day(s)${writes ? ', letting its holder write' : ', to look'}`,
+          MAIN_VIEW,
+          `A link to Main for ${days} day(s)${writes ? ', letting its holder write' : ', to look'}`,
           client,
         )
         return json(made, 201)
@@ -1226,7 +1229,7 @@ export function createWorkspacesApi(
         const mine = link && (principal.isAdmin || link.madeBy === normaliseUuid(principal.id))
         if (!link || !mine || !(await links.withdraw(link.id)))
           return refused('There is no such link.', 404)
-        await audit(principal, 'Unlink', SHARED_VIEW, 'Withdrew a link to Shared', client)
+        await audit(principal, 'Unlink', MAIN_VIEW, 'Withdrew a link to Main', client)
         return new Response(null, { status: 204 })
       }
     }
@@ -1278,7 +1281,7 @@ export function createWorkspacesApi(
     // Story 384: one its owner shows to every editor is read by them, and changed by its
     // members; story 416: every read, by someone with the Content section.
     const readable = found?.visibility === 'editors' && hasSection(principal, 'content') && aRead
-    // Story 416: an editor not in it sees only the pages and files they may in Shared.
+    // Story 416: an editor not in it sees only the pages and files they may in Main.
     const heldToAccess = !usable && !adminRead && readable
     const mayRead = readsOf(db, principal)
     const answer = async (value: unknown, status = 200) =>
@@ -1385,9 +1388,9 @@ export function createWorkspacesApi(
             )
         const listed = [...mine, ...shown]
         const counts = await workspaces.conflictCounts(listed.map((w) => w.id))
-        // Story 447: Shared first, so a list of places to work starts with it.
+        // Story 447: Main first, so a list of places to work starts with it.
         return json({
-          items: [SHARED_VIEW, ...listed.map((w) => viewOf(w, principal, counts.get(w.id) ?? 0))],
+          items: [MAIN_VIEW, ...listed.map((w) => viewOf(w, principal, counts.get(w.id) ?? 0))],
         })
       }),
     ),
@@ -1408,6 +1411,7 @@ export function createWorkspacesApi(
         const asked = await body()
         const name = nameOf(asked)
         if (!name) return refused('A workspace needs a name of up to 255 characters.', 400)
+        if (isMainName(name)) return refused(MAIN_NAME_TAKEN, 400)
         const opened = await workspaces.open({
           name,
           ownerKey: principal.id,
@@ -1444,7 +1448,7 @@ export function createWorkspacesApi(
         if (
           Array.isArray(asked.workspaces) &&
           asked.workspaces.some(
-            (k) => typeof k === 'string' && k.toLowerCase() === SHARED_WORKSPACE_KEY,
+            (k) => typeof k === 'string' && k.toLowerCase() === MAIN_WORKSPACE_KEY,
           )
         )
           return refused(SHARED_REFUSALS.merge as string, 400)
@@ -1534,13 +1538,13 @@ export function createWorkspacesApi(
       }),
     ),
 
-    // Story 447: Shared, which only reads, looks, and makes links to look at it.
+    // Story 447: Main, which only reads, looks, and makes links to look at it.
     any(
       ':shared/*rest',
       'allowed',
       guarded(({ request, principal, client, parts, body }) => {
         const [key, sub, member] = parts()
-        if (key?.toLowerCase() !== SHARED_WORKSPACE_KEY) return undefined
+        if (key?.toLowerCase() !== MAIN_WORKSPACE_KEY) return undefined
         return sharedRoute(request, principal, sub, member, body, client)
       }),
     ),
@@ -1599,6 +1603,7 @@ export function createWorkspacesApi(
             return json(await viewed((await workspaces.byKey(found.key)) as Workspace, principal))
           const name = nameOf(asked)
           if (!name) return refused('A workspace needs a name of up to 255 characters.', 400)
+          if (isMainName(name)) return refused(MAIN_NAME_TAKEN, 400)
           await workspaces.rename(found.id, name)
           await audit(principal, 'Rename', found, `Renamed "${found.name}" to "${name}"`, client)
           return json(await viewed((await workspaces.byKey(found.key)) as Workspace, principal))
@@ -1618,7 +1623,7 @@ export function createWorkspacesApi(
       ':key/marks',
       inOne(async (_call, { found, answer }) => answer(await workspaceMarks(db, found.id))),
     ),
-    // Story 384: "Drop this change": the page goes back to Shared's, here.
+    // Story 384: "Drop this change": the page goes back to Main's, here.
     write(
       'DELETE',
       ':key/changes/*member',
@@ -1626,7 +1631,7 @@ export function createWorkspacesApi(
       inOne(async (_call, { found, usable }, _sub, member) => {
         if (!member || !UUID.test(member)) return undefined
         if (!usable) return refused('Only its members change a workspace.', 403)
-        // Story 436: this workspace's own under the key, else Shared's.
+        // Story 436: this workspace's own under the key, else Main's.
         const node = await new NodeRepository(db, { workspace: found.id }).byKey(member)
         if (!node) return refused('There is no such page.', 404)
         await workspaces.dropPage(found.id, Number(node.id))
@@ -1641,8 +1646,10 @@ export function createWorkspacesApi(
         const checks = options.checks?.()
         if (!checks) return undefined
         const query = new URL(request.url).searchParams
-        const against = query.get('against') === 'base' ? 'base' : 'shared'
-        return answer(await checks.diff(found, against))
+        const asked = query.get('against') ?? 'main'
+        if (asked !== 'main' && asked !== 'base')
+          return refused('A workspace is compared against main or base.', 400)
+        return answer(await checks.diff(found, asked))
       }),
     ),
     read(
@@ -1708,7 +1715,7 @@ export function createWorkspacesApi(
       }),
     ),
 
-    // Story 376: its definition files, brought up to Shared's, and a file's conflict answered.
+    // Story 376: its definition files, brought up to Main's, and a file's conflict answered.
     read(
       ':key/files',
       inOne(async ({ principal }, { found, heldToAccess }) => {
@@ -1912,7 +1919,7 @@ export function createWorkspacesApi(
         if (!schema) return undefined
         if (found.state === 'merged') return refused('This workspace was merged already.', 409)
         const updated = await schema.updateFromShared({ id: found.id, key: found.key })
-        // Story 400: what Shared's changes settled is raised again if it conflicts later.
+        // Story 400: what Main's changes settled is raised again if it conflicts later.
         await workspaces.settled(found.id, {
           files: { keep: updated.conflicts.map((c) => c.path) },
         })

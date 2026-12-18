@@ -33,7 +33,7 @@ export const contentPage = pageType({
   },
   properties: {
     title: { type: textstring, name: 'Title' },
-    shared: { type: contentPicker, name: 'Shared' },
+    shared: { type: contentPicker, name: 'Main' },
   },
 })
 `

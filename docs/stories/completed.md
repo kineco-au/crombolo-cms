@@ -562,6 +562,8 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `598` | A locked site doesn't ask again for what was approved where it was made | must | S | done | 388, 423, 593 |
 | `594` | Reverting a change puts a live page back live | must | M | done | 592 |
 | `639` | The last import undone without its run id | could | S | done | — |
+| `642` | Shared is named Main | should | S | done | — |
+
 
 ### Epic T — Types and templates
 

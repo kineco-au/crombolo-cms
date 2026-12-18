@@ -151,7 +151,7 @@ const childKeys = async (docs: DocumentRepository, parentKey: string | null) =>
   (await docs.children(parentKey, 0, 10_000)).items.map((n) => normaliseUuid(n.key))
 
 /**
- * Story 411: an unpublish, move, reorder, restore or delete straight in Shared, put in the
+ * Story 411: an unpublish, move, reorder, restore or delete straight in Main, put in the
  * person's change with where the page stood; what to announce, or undefined for any other.
  */
 async function placeInChange(

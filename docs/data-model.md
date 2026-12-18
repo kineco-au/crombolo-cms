@@ -51,7 +51,7 @@ and their join tables are populated from the site's definition files at boot
 gating) and `retired_at` (a property removed from its file is retired, never
 deleted, so its values survive and return if it is reintroduced). The API no
 longer writes these tables directly. `key` in a schema file is `node.unique_id` (unique in
-Shared and within each workspace since migration 101, story 436), which is why
+Main and within each workspace since migration 101, story 436), which is why
 tooling pins it before content can reference it.
 
 ## Values are append-only, and versions are events
@@ -143,8 +143,8 @@ per-publish full copy, but a busy editor makes rows, and the cleanup policy is
 what keeps it bounded.
 
 **Workspaces** (story `375`) put their events and values in these same tables,
-carrying `workspace_id`, null for Shared. A workspace's rows are never current,
-and every read of history above is filtered to Shared's, so a query that forgets
+carrying `workspace_id`, null for Main. A workspace's rows are never current,
+and every read of history above is filtered to Main's, so a query that forgets
 the filter would show a workspace's work to everyone. [workspaces](workspaces.md)
 has the rest.
 
@@ -154,7 +154,7 @@ Story 599. A type can change under the values its items hold. `language-carry.ts
 rule for reading values written while a property varied by language otherwise, and the restore,
 the comparison, the live page, site search and a workspace's copy of a type all use it:
 
-- **Shared then, by language now:** each language has the shared text.
+- **Main then, by language now:** each language has the shared text.
 - **By language then, shared now:** the default language's value. A page or a draft falls back to
   the first language with one, so it never goes blank; a restore or a comparison doesn't.
 
@@ -300,7 +300,7 @@ its type does. This gates whether `property_value.language_id`/`segment` are
 populated and whether the culture-variation rows exist.
 
 **A type items are made of is not deleted.** A page, media item or member of it,
-in Shared, a workspace or the recycle bin, keeps it: the delete answers 409 `InUse`.
+in Main, a workspace or the recycle bin, keeps it: the delete answers 409 `InUse`.
 A sync can retire it deliberately instead, keeping them
 ([schema-as-code](schema-as-code.md), "Removal is retirement").
 
@@ -753,7 +753,7 @@ three is `(node_id, property_type_id, language_id, segment, id DESC)`.
 
 ## A data type's settings
 
-Since migration 131 (story 630) a data type's editor and settings are those of Umbraco 19, in Shared
+Since migration 131 (story 630) a data type's editor and settings are those of Umbraco 19, in Main
 and in workspaces. `packages/core/src/data-type-format.ts` converts both ways: the migration, type
 files as they load and `DataTypeRepository`'s saves use it, so nothing in the format before is
 stored. What pages hold did not change.

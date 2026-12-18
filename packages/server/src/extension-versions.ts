@@ -196,9 +196,9 @@ interface PlannedPage {
 }
 
 /**
- * Where a change is made: each extension item a workspace changed from what Shared had before
+ * Where a change is made: each extension item a workspace changed from what Main had before
  * the extension was upgraded, as a finding its merge needs accepted. An item it changed from
- * what Shared has now, as updating it from Shared or settling it leaves it, is none.
+ * what Main has now, as updating it from Main or settling it leaves it, is none.
  */
 export async function upgradedSince(
   db: Db,
@@ -247,7 +247,7 @@ export async function upgradedSince(
       id: `extension-upgraded:${key}`,
       key,
       name: item.name,
-      says: `${item.said}: made with ${owner.extensionName} ${known.before}; ${owner.extensionName} ${known.now} is installed now. ${item.file ? 'Update the workspace from Shared' : 'Settle its conflicts with Shared'}, or accept "extension-upgraded" to merge it as it is.`,
+      says: `${item.said}: made with ${owner.extensionName} ${known.before}; ${owner.extensionName} ${known.now} is installed now. ${item.file ? 'Update the workspace from Main' : 'Settle its conflicts with Main'}, or accept "extension-upgraded" to merge it as it is.`,
     })
   }
   return out

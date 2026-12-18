@@ -21,7 +21,7 @@ export function backOfficeCookieNames(names: CookieNames): string[] {
 }
 
 /**
- * The headers without the back office's cookies, or Shared's way in (story 447); the
+ * The headers without the back office's cookies, or Main's way in (story 447); the
  * same object when it carried none.
  */
 export function withoutBackOfficeCookies(headers: Headers, names: CookieNames): Headers {

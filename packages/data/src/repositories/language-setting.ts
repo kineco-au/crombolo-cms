@@ -147,7 +147,7 @@ export async function carryLanguageSetting(
 
 /**
  * Story 628: the items of a type that starts varying by language become the default
- * language's, in Shared and in each workspace that changed them: their name is its name, and
+ * language's, in Main and in each workspace that changed them: their name is its name, and
  * what is live is live in it. One that varied before keeps each language's, and the default
  * one takes what was renamed or published in between. Before the values, which are carried
  * by the languages an item is live in.
@@ -425,7 +425,7 @@ const latestOf = <T>(rows: readonly T[]) => rows.at(-1)
 const inLanguage = (rows: readonly Row[], languageId: number | null) =>
   rows.filter((r) => r.languageId === languageId)
 
-/** Shared until now: each of the item's languages takes the text. */
+/** Main until now: each of the item's languages takes the text. */
 function spread(
   rows: readonly Row[],
   served: Served,

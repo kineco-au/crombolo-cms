@@ -1,5 +1,5 @@
 /** The header naming the workspace a request works in, read alike by the API and extensions. */
-import { SHARED_WORKSPACE_KEY } from '@crombolo/data'
+import { MAIN_WORKSPACE_KEY } from '@crombolo/data'
 
 export const WORKSPACE_HEADER = 'crombolo-workspace'
 
@@ -12,5 +12,5 @@ export const OWN_WORKSPACE = 'mine'
  */
 export function workspaceHeaderOf(request: Request): string | undefined {
   const named = request.headers.get(WORKSPACE_HEADER)?.trim()
-  return named && named.toLowerCase() !== SHARED_WORKSPACE_KEY ? named : undefined
+  return named && named.toLowerCase() !== MAIN_WORKSPACE_KEY ? named : undefined
 }

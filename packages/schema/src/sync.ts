@@ -188,7 +188,7 @@ export async function syncSchema(
   const hash = hashSchemaSet(set)
   const fileState: NodeSchemaState = { version: set.version, revision: node.revision }
 
-  // Neither a workspace nor a prepared sync writes the items of a Shared type.
+  // Neither a workspace nor a prepared sync writes the items of a Main type.
   const changing =
     options.workspace || options.status === 'prepared'
       ? []
@@ -241,7 +241,7 @@ export async function syncSchema(
           }
 
           const report = emptySyncReport('applied')
-          // A workspace's copies are written under the state Shared is at: no new one.
+          // A workspace's copies are written under the state Main is at: no new one.
           const state = workspace
             ? current
             : cutOver
@@ -306,7 +306,7 @@ export async function syncSchema(
             {
               name: 'member' as const,
               types: set.memberTypes ?? [],
-              // Story 540: the site's settings, never a workspace's: its keys are Shared's.
+              // Story 540: the site's settings, never a workspace's: its keys are Main's.
               repo: new ContentTypeRepository(tx, { kind: 'member' }),
               folders: new FolderRepository(
                 tx,
@@ -457,7 +457,7 @@ export async function syncSchema(
             ),
           ])
           for (const kind of kinds) {
-            // A workspace holds no member type (story 540): it reads Shared's.
+            // A workspace holds no member type (story 540): it reads Main's.
             if (workspace && kind.name === 'member') continue
             // ---- types: resolve keys, then save in composition order, twice
             // (allowed children may reference types created later in the order)

@@ -189,7 +189,7 @@ describe('a change and a bundle', () => {
   })
 })
 
-describe('a workspace reads Shared’s member types', () => {
+describe('a workspace reads Main’s member types', () => {
   test('in place of any copy of its own', () => {
     const { dirs } = siteOf({ 'schema/member-types/customer.type.ts': CUSTOMER })
     const own = withSharedMemberTypes(
@@ -238,11 +238,11 @@ describe('a workspace reads Shared’s member types', () => {
       body: JSON.stringify({ ...model, name: 'Client' }),
     })
     expect(saved.status).toBe(409)
-    expect(await saved.text()).toContain('changed in Shared')
+    expect(await saved.text()).toContain('changed in Main')
     expect(readFileSync(join(dirs.schemaDir, 'member-types/customer.type.ts'), 'utf8')).toBe(
       CUSTOMER,
     )
-    // In Shared it is saved, into schema/.
+    // In Main it is saved, into schema/.
     const shared = await h.call(url, {
       method: 'PUT',
       headers: { 'content-type': 'application/json' },

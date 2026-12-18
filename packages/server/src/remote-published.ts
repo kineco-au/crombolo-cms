@@ -163,7 +163,7 @@ export function createPublishedRoutes(options: PublishedRouteOptions) {
       title: kind === 'content' ? 'There is no such page here' : 'There is no such media item here',
     })
 
-  /** The node a key names, of this kind, in Shared and out of the bin. */
+  /** The node a key names, of this kind, in Main and out of the bin. */
   const nodeOf = async (kind: Kind, key: string): Promise<NodeRow | undefined> => {
     if (!KEY.test(key)) return undefined
     const node = await nodes.byKey(normaliseUuid(key))

@@ -5,8 +5,8 @@
  * template changed, all in the workspace while the live site serves what it did;
  * the workspace's own views render its change; the merge brings all of it in at
  * once, into the live site and its files. A second workspace meets a change
- * Shared made to the same lines, is refused naming the file, settles it and
- * merges; a third brings Shared's later change in; a fourth is discarded and
+ * Main made to the same lines, is refused naming the file, settles it and
+ * merges; a third brings Main's later change in; a fourth is discarded and
  * leaves nothing behind.
  *
  * Named `*.integration.ts`, so `bun test` does not collect it: it spawns
@@ -339,7 +339,7 @@ describe('a workspace on a running site, end to end', () => {
     expect(shared.model.properties.map((p) => p.alias)).toContain('strapline')
   }, 120_000)
 
-  test('a change Shared made to the same lines is refused, named, settled, then merged', async () => {
+  test('a change Main made to the same lines is refused, named, settled, then merged', async () => {
     const rebrand = await open('Rebrand')
     const own = await pageType(rebrand.key)
     expect(
@@ -365,7 +365,7 @@ describe('a workspace on a running site, end to end', () => {
     const refused = await call('POST', `${WORKSPACES}/${rebrand.key}/merge`, {})
     expect(refused.status).toBe(409)
     expect(((await refused.json()) as { blockers: string[] }).blockers).toEqual([
-      'The definition components/content-types/textPage.type.ts was changed in both the workspace and Shared.',
+      'The definition components/content-types/textPage.type.ts was changed in both the workspace and Main.',
     ])
     await json(
       await call('POST', `${WORKSPACES}/${rebrand.key}/files/resolve`, {
@@ -379,7 +379,7 @@ describe('a workspace on a running site, end to end', () => {
     ).toContain("name: 'Landing page'")
   }, 120_000)
 
-  test('Shared’s later change comes into a workspace, and a discarded one leaves nothing', async () => {
+  test('Main’s later change comes into a workspace, and a discarded one leaves nothing', async () => {
     const later = await open('Later')
     // Its first schema change freezes its copy of the types.
     const own = await pageType(later.key)
@@ -427,7 +427,7 @@ describe('a workspace on a running site, end to end', () => {
     ).toBe(404)
   }, 120_000)
 
-  test('story 439: a page edited in the workspace and in Shared is refused, answered field by field, merged', async () => {
+  test('story 439: a page edited in the workspace and in Main is refused, answered field by field, merged', async () => {
     const home = await homeKey()
     const edit = async (values: Record<string, string>, workspace?: string) => {
       const document = await json<Record<string, unknown> & { values: Array<{ alias: string }> }>(
@@ -472,11 +472,11 @@ describe('a workspace on a running site, end to end', () => {
       copy.key,
     )
     await edit({
-      title: 'Shared’s own title',
-      strapline: 'Shared strapline',
+      title: 'Main’s own title',
+      strapline: 'Main strapline',
       footnote: 'Terms apply',
     })
-    await liveSays('Shared’s own title')
+    await liveSays('Main’s own title')
 
     // Both changed both fields: the merge is refused, naming each.
     const plan = await json<{
@@ -498,6 +498,6 @@ describe('a workspace on a running site, end to end', () => {
     const merged = await json<{ values: Array<{ alias: string; value: unknown }> }>(
       await call('GET', `${API}/document/${home}`),
     )
-    expect(merged.values.find((v) => v.alias === 'strapline')?.value).toBe('Shared strapline')
+    expect(merged.values.find((v) => v.alias === 'strapline')?.value).toBe('Main strapline')
   }, 120_000)
 })

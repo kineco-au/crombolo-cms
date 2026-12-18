@@ -1,8 +1,8 @@
 /**
  * Story 460: who may see a page is part of the page. Set, changed or removed in a
  * workspace it lands there, is served on the workspace's address, and its merge puts it
- * in Shared; changed on both sides it is a conflict on `@access`, settled either way; set
- * straight in Shared it closes the person's change and is announced, as a publish is.
+ * in Main; changed on both sides it is a conflict on `@access`, settled either way; set
+ * straight in Main it closes the person's change and is announced, as a publish is.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
@@ -125,7 +125,7 @@ async function site() {
 }
 
 describe(`who may see a page, in a workspace (${dialectUnderTest}, story 460)`, () => {
-  test('set, changed and removed in a workspace it lands there, and its merge puts it in Shared', async () => {
+  test('set, changed and removed in a workspace it lands there, and its merge puts it in Main', async () => {
     const s = await site()
     const work = await s.opened('Members only')
     const set = await s.send(
@@ -156,7 +156,7 @@ describe(`who may see a page, in a workspace (${dialectUnderTest}, story 460)`, 
     // A visitor signed out is shown the sign-in page in its place.
     expect(heading(await (await s.visit('http://localhost/')).text())).toBe('Login')
 
-    // Removed in another, Shared's rule stays until that one merges.
+    // Removed in another, Main's rule stays until that one merges.
     const again = await s.opened('Open again')
     expect(
       (await s.send('DELETE', `${V1}/document/${s.home}/public-access`, undefined, again)).status,
@@ -171,7 +171,7 @@ describe(`who may see a page, in a workspace (${dialectUnderTest}, story 460)`, 
     expect(heading(await (await s.visit('http://localhost/')).text())).toBe('Home')
   }, 30_000)
 
-  test('set straight in Shared, it closes the change and is announced, as a publish is', async () => {
+  test('set straight in Main, it closes the change and is announced, as a publish is', async () => {
     const s = await site()
     const announced = async () =>
       (
@@ -199,7 +199,7 @@ describe(`who may see a page, in a workspace (${dialectUnderTest}, story 460)`, 
     expect(new Set(twice.map((c) => c.key)).size).toBe(2)
   }, 30_000)
 
-  test("a workspace's address serves its rule; Shared's is as it was", async () => {
+  test("a workspace's address serves its rule; Main's is as it was", async () => {
     const s = await site()
     const work = await s.opened('Members only')
     expect(
@@ -223,7 +223,7 @@ describe(`who may see a page, in a workspace (${dialectUnderTest}, story 460)`, 
     expect(heading(await (await s.visit('http://localhost/')).text())).toBe('Home')
   }, 30_000)
 
-  test('a rule changed in the workspace and in Shared is a conflict on who may see it, settled either way', async () => {
+  test('a rule changed in the workspace and in Main is a conflict on who may see it, settled either way', async () => {
     for (const side of ['mine', 'theirs'] as const) {
       const s = await site()
       const work = await s.opened(`Settled ${side}`)

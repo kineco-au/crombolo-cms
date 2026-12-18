@@ -1,7 +1,7 @@
 /**
  * Stories 384 and 419: workspaces in the back office. The switch at the head of Content opens a
  * workspace and enters it; a page changed there is changed only there; and the switch
- * merges it into Shared, where the change then is. A fresh load straight into an
+ * merges it into Main, where the change then is. A fresh load straight into an
  * editor waits for the back office to know the workspace and the page's revision.
  */
 import type { Page, Route } from '@playwright/test'
@@ -19,7 +19,7 @@ const API = '/umbraco/management/api/v1'
 const menuItem = (page: Page, name: RegExp | string) =>
   page.locator('crombolo-workspace-switch').getByRole('menuitem', { name })
 
-/** A published page, made in Shared through the API: this spec is about the workspace. */
+/** A published page, made in Main through the API: this spec is about the workspace. */
 async function sharedPage(page: Page, name: string): Promise<string> {
   const types = (await (
     await page.request.get(`${API}/document-type/allowed-at-root?skip=0&take=10`)
@@ -51,7 +51,7 @@ const sharedName = async (page: Page, key: string) =>
     }
   ).variants[0]?.name
 
-test('a workspace opened from the switch takes a change apart from Shared, and merges it in', async ({
+test('a workspace opened from the switch takes a change apart from Main, and merges it in', async ({
   page,
   diagnostics,
 }) => {
@@ -62,9 +62,9 @@ test('a workspace opened from the switch takes a change apart from Shared, and m
   await goToSection(page, 'Content')
   await settle(page)
 
-  // The switch says Shared, at the head of the strip, which is in no colour of its own.
+  // The switch says Main, at the head of the strip, which is in no colour of its own.
   const stripNav = page.locator('crombolo-content-strip nav')
-  await expect(switchButton(page)).toContainText('Shared')
+  await expect(switchButton(page)).toContainText('Main')
   // The strip keeps the back office's own colour; the switch is its last item, after the buttons.
   await expect(stripNav).not.toHaveAttribute('style', /.+/)
   await expect(stripNav.locator(':scope > *').last()).toHaveJSProperty(
@@ -81,8 +81,8 @@ test('a workspace opened from the switch takes a change apart from Shared, and m
   await expect(menuItem(page, 'New workspace')).toHaveCount(0)
   await page.locator('crombolo-content-strip nav').click({ position: { x: 400, y: 5 } })
   await expect(page.locator('crombolo-workspace-switch ul[role="menu"]')).toHaveCount(0)
-  // In Shared there is nothing to merge, share or delete.
-  await expect(controlButton(page, 'Merge into Shared')).toBeDisabled()
+  // In Main there is nothing to merge, share or delete.
+  await expect(controlButton(page, 'Merge into Main')).toBeDisabled()
   await expect(controlButton(page, 'Share this workspace')).toBeDisabled()
   await expect(controlButton(page, 'Delete this workspace')).toBeDisabled()
   // Each button is an icon, its words shown beside it: a greyed one says why.
@@ -126,9 +126,9 @@ test('a workspace opened from the switch takes a change apart from Shared, and m
   const list = page.locator('umb-section-sidebar crombolo-workspaces-list')
   const all = page.locator('crombolo-workspaces-page')
   await expect(list.locator('.row[aria-current="true"]')).toContainText('Spring sale')
-  // The tab is in it, so its switch is off; Shared's is on.
+  // The tab is in it, so its switch is off; Main's is on.
   await expect(list.locator('.row[aria-current="true"] .switch')).toBeDisabled()
-  await expect(list.locator('.row', { hasText: 'Shared' }).first().locator('.switch')).toBeEnabled()
+  await expect(list.locator('.row', { hasText: 'Main' }).first().locator('.switch')).toBeEnabled()
   await expect(list.locator('.row[aria-current="true"] .here')).toHaveAttribute(
     'aria-label',
     'You are here',
@@ -151,9 +151,9 @@ test('a workspace opened from the switch takes a change apart from Shared, and m
   await all.locator('input.title').blur()
   await expect(switchButton(page)).toContainText('Spring offers')
   await expect(list.locator('.row[aria-current="true"]')).toContainText('Spring offers')
-  // Shared, chosen in the list, is shown and not entered.
-  await list.locator('.row', { hasText: 'Shared' }).first().click()
-  await expect(all.getByRole('button', { name: 'Switch to Shared' })).toBeVisible()
+  // Main, chosen in the list, is shown and not entered.
+  await list.locator('.row', { hasText: 'Main' }).first().click()
+  await expect(all.getByRole('button', { name: 'Switch to Main' })).toBeVisible()
   await expect(switchButton(page)).toContainText('Spring offers')
   await expect(stripNav.getByRole('link', { name: 'Workspaces', exact: true })).toHaveAttribute(
     'aria-current',
@@ -173,10 +173,10 @@ test('a workspace opened from the switch takes a change apart from Shared, and m
 
   // The merge is a view of its own, in the address, reached from the icon in the bar.
   await settle(page)
-  await controlButton(page, 'Merge into Shared').click()
+  await controlButton(page, 'Merge into Main').click()
   await expect(page).toHaveURL(/content\/workspaces\?workspace=[0-9a-f-]+&view=merge/)
   const merging = page.locator('crombolo-workspaces-page .merge')
-  await expect(merging.locator('h2')).toHaveText('Merge Spring offers into Shared')
+  await expect(merging.locator('h2')).toHaveText('Merge Spring offers into Main')
   // What it changes is a box for each page, opened to see its fields before and after.
   const item = merging.locator('details.item').first()
   await expect(item.locator('summary')).toContainText(`${NAME} sale`)
@@ -188,7 +188,7 @@ test('a workspace opened from the switch takes a change apart from Shared, and m
   await page.goBack()
   await expect(merging).toHaveCount(0)
   await page.goForward()
-  await expect(merging.locator('h2')).toHaveText('Merge Spring offers into Shared')
+  await expect(merging.locator('h2')).toHaveText('Merge Spring offers into Main')
   // Cancel shows the workspace again; its Merge button comes back here.
   const place = page.locator('crombolo-workspaces-page')
   await place.getByRole('button', { name: 'Cancel' }).click()
@@ -201,11 +201,11 @@ test('a workspace opened from the switch takes a change apart from Shared, and m
     `${NAME} sale`,
   )
   await expect(place.getByRole('button', { name: /Keep/ })).toHaveCount(0)
-  await place.getByRole('button', { name: 'Merge into Shared', exact: true }).click()
+  await place.getByRole('button', { name: 'Merge into Main', exact: true }).click()
   // Merged, it stays on the workspace: what it merged, each page with a link to it.
   await expect(page).toHaveURL(/view=merged&change=[0-9a-f-]+/, { timeout: 15_000 })
   const summary = page.locator('crombolo-workspaces-page .summary')
-  await expect(summary.locator('.merged-badge')).toHaveText('Merged into Shared')
+  await expect(summary.locator('.merged-badge')).toHaveText('Merged into Main')
   const merged = summary.locator('.merged-list li', { hasText: `${NAME} sale` })
   await expect(merged).toBeVisible()
   await expect(merged.getByRole('link', { name: 'Open' })).toHaveAttribute(
@@ -216,7 +216,7 @@ test('a workspace opened from the switch takes a change apart from Shared, and m
   await list.locator('.row.gone').first().click()
   await expect(summary.locator('.merged-badge')).toBeVisible()
   await expect.poll(() => sharedName(page, key), { timeout: 10_000 }).toBe(`${NAME} sale`)
-  await expect(switchButton(page)).toContainText('Shared', { timeout: 15_000 })
+  await expect(switchButton(page)).toContainText('Main', { timeout: 15_000 })
 })
 
 test('a fresh load straight into an editor reads and saves the page in the workspace, however slowly the back office starts', async ({

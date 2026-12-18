@@ -432,7 +432,7 @@ them is shown.
   `settings/synonyms.jsonl`, so a workspace holds its own until it is merged, a change carries them,
   and a site whose content is locked refuses them ([`changes.md`](changes.md#settings-in-a-change-story-544)).
   Two sides putting one word in different groups is a conflict.
-- **When they apply.** Shared's are sent to the provider within seconds of a change, by the node that
+- **When they apply.** Main's are sent to the provider within seconds of a change, by the node that
   runs the jobs; all of them again as it starts and every hour. Changes made while the service is
   down are sent when it is back. `crombolo synonyms check` says what the service holds that differs, and
   exits 20 when something does.

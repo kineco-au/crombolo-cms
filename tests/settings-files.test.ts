@@ -226,7 +226,7 @@ describe(`story 544: a locked site's settings in conflict (${dialectUnderTest})`
     const h = await signedInServer({ config: { workspaces: true } })
     open.push(h)
     const db = h.server.db
-    await writeKeyValue(db, 'Crombolo.Seo.Settings', JSON.stringify({ siteName: 'Shared name' }))
+    await writeKeyValue(db, 'Crombolo.Seo.Settings', JSON.stringify({ siteName: 'Main name' }))
     const workspace = await new WorkspaceRepository(db).open({
       name: 'Mine',
       ownerKey: crypto.randomUUID(),

@@ -265,7 +265,7 @@ export type DocumentOperations = ReturnType<typeof createDocumentOperations>
 export function createDocumentOperations(options: DocumentOperationsOptions) {
   const { db, events } = options
   const repo = new DocumentRepository(db, options.repository)
-  /** Set for a workspace's operations (story 375): nothing they write reaches Shared. */
+  /** Set for a workspace's operations (story 375): nothing they write reaches Main. */
   const workspace = options.repository?.workspace
   // Story 436: a key the workspace holds its own of answers its own.
   const nodes = new NodeRepository(db, { workspace })
@@ -1207,7 +1207,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
 
     async emptyBin(actor: Actor): Promise<Result<{ deleted: number }>> {
       if (workspace !== undefined)
-        return refuse('conflict', 409, 'The recycle bin is Shared’s: empty it there.')
+        return refuse('conflict', 409, 'The recycle bin is Main’s: empty it there.')
       if (!(await permits(actor, 'emptyBin', 'bin'))) return forbidden()
       // One change: each page deleted is announced as a delete from the bin is,
       // and the emptying itself is recorded once.
@@ -1463,7 +1463,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
 
     /**
      * Who may see a page. Story 460: in a workspace, its copy of the page holds the rule
-     * until its merge; in Shared, the event says the rule before and after for its change.
+     * until its merge; in Main, the event says the rule before and after for its change.
      */
     async setPublicAccess(
       actor: Actor,
@@ -1543,7 +1543,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
     return node !== undefined && repo.sees(node)
   }
 
-  /** Story 460: the rule on a page itself: the workspace's where it set one, else Shared's. */
+  /** Story 460: the rule on a page itself: the workspace's where it set one, else Main's. */
   async function ruleNow(key: string): Promise<PageAccess | null> {
     const own = workspace === undefined ? undefined : await repo.workspaceAccess(key)
     if (own !== undefined) return own

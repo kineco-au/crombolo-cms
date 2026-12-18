@@ -13,7 +13,7 @@ export const trashNoteFor = (pages) =>
 
 export async function trashNote(unique, api = workspacesApi, chosen = currentWorkspace()) {
   let key = headerFor(chosen, false)
-  if (!key && chosen?.key !== 'shared') {
+  if (!key && chosen?.key !== 'main') {
     const mine = await api.mine()
     if (mine.required) key = mine.workspace?.key
   }

@@ -848,14 +848,14 @@ describe(`a change moved between sites (${dialectUnderTest})`, () => {
       staged: boolean
     }
     expect(view.staged).toBe(true)
-    // Nothing is edited, updated from Shared or settled in it.
+    // Nothing is edited, updated from Main or settled in it.
     const document = await target.read(HOME, workspace)
     const edited = await target.send('PUT', `${V1}/document/${HOME}`, document, {
       'crombolo-workspace': workspace,
     })
     expect(edited.status).toBe(409)
     expect((await target.send('POST', `${WORKSPACES}/${workspace}/update`)).status).toBe(409)
-    // Rejected, it is gone whole: nothing of it reached Shared, and the change is not held.
+    // Rejected, it is gone whole: nothing of it reached Main, and the change is not held.
     expect((await target.send('DELETE', `${WORKSPACES}/${workspace}`)).status).toBeLessThan(300)
     expect(await target.fieldValue(HOME, 'title')).toBe('Ours')
     expect(await target.held([made.key])).toEqual([])
@@ -1140,7 +1140,7 @@ describe(`a staged change read by the site’s editors (${dialectUnderTest}, sto
     )
   }, 30_000)
 
-  test('a page the editor may not read in Shared is left out, and refused by render and open', async () => {
+  test('a page the editor may not read in Main is left out, and refused by render and open', async () => {
     const made = await madeThere((s, w) => s.edit(HOME, { title: 'Spring sale' }, w))
     const target = await site()
     const { workspace } = (await (
@@ -1338,7 +1338,7 @@ describe('story 434: workspaces that make the same page, and a type staged elsew
     }
   }
 
-  test('a page whose type is in neither Shared nor the workspace is a conflict, never another workspace’s type', async () => {
+  test('a page whose type is in neither Main nor the workspace is a conflict, never another workspace’s type', async () => {
     const { bundles, typeKey } = await typeThenPage()
     const target = await site()
     // The type's change carries its file under components/, which needs Install code (story 509).
@@ -1389,7 +1389,7 @@ describe('story 434: workspaces that make the same page, and a type staged elsew
     const again = await stage(target, bundles.page, second.workspace)
     expect(again.status, JSON.stringify(again)).toBe(200)
     await target.merge(first.workspace)
-    // The second holds the same change: it merges as a change to Shared's, with nothing to ask.
+    // The second holds the same change: it merges as a change to Main's, with nothing to ask.
     await target.merge(second.workspace)
     const left = await target.h.server.db.q
       .selectFrom('node')
@@ -1811,7 +1811,7 @@ const extra = async (s: Site) => {
   return found.status === 200 ? ((await found.json()) as { content: string }).content : null
 }
 
-/** A change made on a source site: `before` in Shared, then `work` in a workspace, merged. */
+/** A change made on a source site: `before` in Main, then `work` in a workspace, merged. */
 async function changeFrom(
   before: (s: Site) => Promise<void>,
   work: (s: Site, workspace: string) => Promise<void>,
@@ -1982,7 +1982,7 @@ function accessCarried(bundle: Bytes, key: string) {
 }
 
 describe(`who may see a page moves with its changes (${dialectUnderTest}, story 460)`, () => {
-  test('set straight in Shared, it is recorded as a change to the page', async () => {
+  test('set straight in Main, it is recorded as a change to the page', async () => {
     const source = await site()
     await membersArea(source)
     expect(await protect(source, ['Gold'])).toBe(201)

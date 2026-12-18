@@ -1,6 +1,6 @@
 /**
  * The workspace switch at the end of the strip under Content (story 384): where this
- * tab is, Shared or a workspace with its colour beside its name, and a list to switch
+ * tab is, Main or a workspace with its colour beside its name, and a list to switch
  * from, see its changes, go to its merge and open it at its address. Switching opens the
  * screen again in that workspace, in place (`workspace-choosing.js`). The controls before it (story 428) open a new one, and
  * merge, share and delete the one the tab is in. Every workspace is on the Workspaces
@@ -307,7 +307,7 @@ export const sharedFrom = (members) => ({
 /** The workspace a tab is in: the one chosen, or with one required, the person's own. */
 export const here = (mine) => tabWorkspace(mine)
 
-/** Switches the tab to a workspace, by key, or `'shared'`; staying on unsaved changes leaves it. */
+/** Switches the tab to a workspace, by key, or `'main'`; staying on unsaved changes leaves it. */
 const enter = (key, options) => switchWorkspace(key, options).catch(() => {})
 
 /** The dialog a new workspace is named and described in; opened, the tab enters it. */
@@ -514,7 +514,7 @@ export default class CromboloWorkspaceSwitchElement extends UmbLitElement {
   async #act(item) {
     this._open = false
     const current = this.#current()
-    if (item.action === 'shared') return enter('shared')
+    if (item.action === 'main') return enter('main')
     if (item.action === 'enter') return enter(item.workspace.key)
     if (item.action === 'changes') return changesPanel(current)
     if (item.action === 'merge') return showWorkspace(current.key, 'merge')
@@ -527,7 +527,7 @@ export default class CromboloWorkspaceSwitchElement extends UmbLitElement {
   render() {
     if (!this.#mine.enabled) return nothing
     const current = this.#current()
-    const label = current ? current.name : 'Shared'
+    const label = current ? current.name : 'Main'
     return html`<div class="switch">
       <button
         type="button"
@@ -653,7 +653,7 @@ customElements.define('crombolo-workspace-switch', CromboloWorkspaceSwitchElemen
 
 /**
  * Deletes a workspace once the person has said so, knowing how many changes go with it.
- * Answers whether it went; the one the tab is in leaves the tab in Shared.
+ * Answers whether it went; the one the tab is in leaves the tab in Main.
  */
 export async function deleteWorkspace(host, workspace, mine) {
   const changes = (
@@ -671,14 +671,14 @@ export async function deleteWorkspace(host, workspace, mine) {
     dialog(`Delete ${workspace.name}`, el('p', {}, error.message))
     return false
   }
-  if (here(mine)?.key === workspace.key) await enter('shared', { force: true })
+  if (here(mine)?.key === workspace.key) await enter('main', { force: true })
   return true
 }
 
 /**
  * The buttons before the switch, at the end of the strip (story 428), each an icon with its words as
  * a tooltip: a new workspace, and for the one the tab is in, merging it, sharing it and
- * deleting it. In Shared those three do nothing, and say why.
+ * deleting it. In Main those three do nothing, and say why.
  */
 export class CromboloWorkspaceControlsElement extends UmbLitElement {
   static properties = {
@@ -775,7 +775,7 @@ export class CromboloWorkspaceControlsElement extends UmbLitElement {
     return html`<div class="controls" @mouseenter=${this.#refresh} @focusin=${this.#refresh}>
       ${button('New workspace', 'icon-add', () => newWorkspace())}
       ${button(
-        'Merge into Shared',
+        'Merge into Main',
         'icon-merge',
         () => showWorkspace(current.key, 'merge'),
         merge.enabled,

@@ -1,5 +1,5 @@
 /**
- * A workspace coming into conflict with Shared, found as Shared is written (story
+ * A workspace coming into conflict with Main, found as Main is written (story
  * 400). Each write of a page, media or Library item, or a file, asks the open
  * workspaces holding it how their merge would go for it now, and each with a conflict
  * there it was not already told of raises `Crombolo.WorkspaceConflicted`, in the
@@ -23,7 +23,7 @@ const log = logger('Workspaces')
 type Repository = Parameters<typeof workspaceConflicts>[1]
 
 export interface ConflictWatch {
-  /** A page, media item, Library item or blueprint written in Shared, by its key. */
+  /** A page, media item, Library item or blueprint written in Main, by its key. */
   itemWritten(db: Db, key: string, by?: string | null): Promise<void>
   /** The same of several at once; `merging` are workspaces being merged, whose pages are settled by it. */
   itemsWritten(
@@ -32,7 +32,7 @@ export interface ConflictWatch {
     by?: string | null,
     merging?: readonly number[],
   ): Promise<void>
-  /** A definition or another of the site's files written in Shared, by its path. */
+  /** A definition or another of the site's files written in Main, by its path. */
   fileWritten(db: Db, path: string, by?: string | null): Promise<void>
 }
 
@@ -55,7 +55,7 @@ export function createConflictWatch(options: {
   repository?: Repository
   files?: () => FileConflicts | undefined
 }): ConflictWatch {
-  /** The Shared nodes of these that each open workspace holds: a version of its own, or a move waiting. */
+  /** The Main nodes of these that each open workspace holds: a version of its own, or a move waiting. */
   async function holding(db: Db, nodeIds: readonly number[]): Promise<Map<number, number[]>> {
     const open = db.q.selectFrom('workspace as w').where('w.state', '=', 'open')
     const rows = [
@@ -145,7 +145,7 @@ const scope = new AsyncLocalStorage<{ watch: ConflictWatch; files: Map<string, s
 
 /**
  * Runs a request's `work` with `watch`, then, once it has answered and what it wrote is
- * in place, tells the open workspaces of each Shared file it wrote.
+ * in place, tells the open workspaces of each Main file it wrote.
  */
 export async function withConflictWatch<T>(
   watch: ConflictWatch | undefined,
@@ -164,7 +164,7 @@ export async function withConflictWatch<T>(
   return answer
 }
 
-/** A Shared file written in this request, checked against the open workspaces once it ends. */
+/** A Main file written in this request, checked against the open workspaces once it ends. */
 export function noteFileWritten(path: string, by: string | null): void {
   scope.getStore()?.files.set(path, by)
 }

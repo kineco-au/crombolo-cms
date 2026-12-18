@@ -153,7 +153,7 @@ describe('the switch, in the browser', () => {
     expect(PALETTE as string[]).toContain(colourOf(key) as string)
   })
 
-  test('the tab keeps its choice, and sends it; Shared looked at sends nothing', () => {
+  test('the tab keeps its choice, and sends it; Main looked at sends nothing', () => {
     const storage = memory()
     expect(currentWorkspace(storage)).toBeNull()
     chooseWorkspace({ key: 'abc', name: 'Sale' }, storage)
@@ -178,7 +178,7 @@ describe('the switch, in the browser', () => {
     chooseWorkspace(null, storage)
     expect(headerFor(null, false)).toBeUndefined()
     expect(headerFor(null, true)).toBe('mine')
-    expect(headerFor({ key: 'shared' } as never, true)).toBeUndefined()
+    expect(headerFor({ key: 'main' } as never, true)).toBeUndefined()
   })
 
   test('a request waits for the server to say which workspace the tab works in', async () => {
@@ -223,9 +223,9 @@ describe('the switch, in the browser', () => {
           ...o,
         } as never) as Array<{ action: string }>
       ).map((i) => i.action)
-    expect(actions({})).toEqual(['shared', 'enter', 'enter'])
+    expect(actions({})).toEqual(['main', 'enter', 'enter'])
     expect(actions({ current: { key: 'a', name: 'Sale' }, changes: 2 })).toEqual([
-      'shared',
+      'main',
       'enter',
       'enter',
       'changes',
@@ -233,9 +233,9 @@ describe('the switch, in the browser', () => {
       'address',
     ])
     expect(actions({ current: { key: 'b', name: 'Footer' }, changes: 2, mayMerge: false })).toEqual(
-      ['shared', 'enter', 'enter', 'changes', 'address'],
+      ['main', 'enter', 'enter', 'changes', 'address'],
     )
-    // Shared is a section of its own, apart from the workspaces and from what to do.
+    // Main is a section of its own, apart from the workspaces and from what to do.
     const sections = (
       menuFor({
         current: { key: 'a', name: 'Sale' },
@@ -245,14 +245,7 @@ describe('the switch, in the browser', () => {
         required: false,
       } as never) as Array<{ section: string }>
     ).map((i) => i.section)
-    expect(sections).toEqual([
-      'shared',
-      'workspaces',
-      'workspaces',
-      'actions',
-      'actions',
-      'actions',
-    ])
+    expect(sections).toEqual(['main', 'workspaces', 'workspaces', 'actions', 'actions', 'actions'])
   })
 
   test('the buttons beside the menu: merging, sharing and deleting need a workspace, and say why not (story 428)', () => {
@@ -268,9 +261,9 @@ describe('the switch, in the browser', () => {
         workspaces,
         ...more,
       } as never) as Record<'merge' | 'share' | 'remove', Control>
-    // In Shared, none.
+    // In Main, none.
     for (const control of Object.values(at()))
-      expect(control).toEqual({ enabled: false, why: expect.stringContaining('Shared') })
+      expect(control).toEqual({ enabled: false, why: expect.stringContaining('Main') })
     // One's own, with changes, for someone who may merge: all three.
     expect(at('a')).toEqual({
       merge: { enabled: true },
@@ -307,7 +300,7 @@ describe('the marks beside a tree’s items', () => {
     expect(markOf(marks, 'aaaaaaaa-0000-4000-8000-000000000009')).toBe('below')
   })
 
-  test('one that is as Shared has it carries none, and nothing does with no marks', () => {
+  test('one that is as Main has it carries none, and nothing does with no marks', () => {
     expect(markOf(marks, 'aaaaaaaa-0000-4000-8000-000000000003')).toBeUndefined()
     expect(markOf(marks, undefined)).toBeUndefined()
     expect(markOf(undefined, '/site.css')).toBeUndefined()
@@ -327,7 +320,7 @@ describe('the Workspaces page', () => {
   const facts = (...args: unknown[]) =>
     (workspaceFacts as (...a: unknown[]) => Fact[])(...args).map((f) => [f.label, f.value, f.note])
 
-  test('lists Shared, then each open workspace, marking where the tab is and what stands out', () => {
+  test('lists Main, then each open workspace, marking where the tab is and what stands out', () => {
     const workspaces = [
       { key: 'a', name: 'Sale', state: 'open', member: true, conflicts: 2 },
       { key: 'b', name: 'Footer', state: 'open', member: true, conflicts: 0 },
@@ -335,7 +328,7 @@ describe('the Workspaces page', () => {
       { key: 'd', name: 'Autumn', state: 'merged', member: true, conflicts: 0 },
     ]
     expect(workspaceRows({ current: { key: 'b' }, workspaces } as never)).toEqual([
-      { key: 'shared', name: 'Shared', here: false, note: '' },
+      { key: 'main', name: 'Main', here: false, note: '' },
       { key: 'a', name: 'Sale', here: false, note: '2 conflicts' },
       { key: 'b', name: 'Footer', here: true, note: '' },
       { key: 'c', name: 'Theirs', here: false, note: 'to look at' },
@@ -354,7 +347,7 @@ describe('the Workspaces page', () => {
     ]
     expect(facts({ ...view, conflicts: 2 }, members, 3)).toEqual([
       ['Created by', 'Ada', '2026-11-25T03:00:00.000Z'],
-      ['Last changed', '2026-11-25T04:00:00.000Z', '3 changes, 2 conflicts with Shared'],
+      ['Last changed', '2026-11-25T04:00:00.000Z', '3 changes, 2 conflicts with Main'],
       ['Shared with', 'Grace, Linus', ''],
     ])
     expect(facts(view, [{ name: 'Ada', owner: true }], 0)).toEqual([
@@ -389,7 +382,7 @@ describe(`workspaces in the back office, on the server (${dialectUnderTest})`, (
     expect(await shown.json()).toMatchObject({ visibility: 'editors' })
     const listed = await writer.json<{ items: Array<{ key: string; member: boolean }> }>(WORKSPACES)
     expect(listed.items).toEqual([
-      expect.objectContaining({ key: 'shared', shared: true }),
+      expect.objectContaining({ key: 'main', main: true }),
       expect.objectContaining({ key: sale.key, member: false }),
     ])
     expect((await writer.call(`${WORKSPACES}/${sale.key}/changes`)).status).toBe(200)
@@ -433,7 +426,7 @@ describe(`workspaces in the back office, on the server (${dialectUnderTest})`, (
     expect((await h.json<{ items: unknown[] }>(`${WORKSPACES}/touched/${home}`)).items).toEqual([])
   })
 
-  test('a change is dropped, and the page reads as Shared’s there again', async () => {
+  test('a change is dropped, and the page reads as Main’s there again', async () => {
     const { h, send, opened, page, save, titleOf } = await site()
     const home = await page('Home', 'Welcome')
     const sale = await opened(h, 'Spring sale')
@@ -474,7 +467,7 @@ describe(`workspaces in the back office, on the server (${dialectUnderTest})`, (
     // About holds a new page below it, and is not changed itself.
     expect(held.below).toEqual([about])
 
-    // Moved to the recycle bin there, it is to be deleted; Shared still has it.
+    // Moved to the recycle bin there, it is to be deleted; Main still has it.
     const binned = await h.call(`${V1}/document/${home}/move-to-recycle-bin`, {
       method: 'PUT',
       headers: inside(sale.key),
@@ -508,7 +501,7 @@ describe(`workspaces in the back office, on the server (${dialectUnderTest})`, (
   })
 })
 
-describe("a workspace's colour and Shared's grid", () => {
+describe("a workspace's colour and Main's grid", () => {
   test('a name on its colour is always readable', () => {
     for (const colour of [...PALETTE, '#ffffff', '#f5d000', '#000000']) {
       expect(contrast(colour, inkOn(colour))).toBeGreaterThanOrEqual(4.5)
@@ -537,7 +530,7 @@ describe("a workspace's colour and Shared's grid", () => {
     )
     expect(rows.map((r: Row) => [r.name, r.status.icon, r.status.label, r.merge.enabled])).toEqual([
       ['Ready', 'icon-check', 'Ready to merge', true],
-      ['Clashing', 'icon-alert', '2 conflicts with Shared', false],
+      ['Clashing', 'icon-alert', '2 conflicts with Main', false],
       ['Imported', 'icon-download-alt', 'Staged from another site', true],
       ['Theirs', 'icon-eye', 'Yours to look at', true],
     ])

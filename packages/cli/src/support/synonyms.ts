@@ -53,7 +53,7 @@ export async function withSynonyms<T>(
         hint: `${site.site} has to be upgraded first.`,
       })
     const chosen = flags.workspace ? await workspaceNamed(site, flags.workspace) : undefined
-    const inOne = chosen && chosen.key !== 'shared' ? chosen : undefined
+    const inOne = chosen && chosen.key !== 'main' ? chosen : undefined
     const ask = async <A>(method: string, path = '', body?: unknown): Promise<A> =>
       jsonOf<A>(
         await site.call(

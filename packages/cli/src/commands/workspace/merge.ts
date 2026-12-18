@@ -5,7 +5,7 @@ import { mergeWorkspaces, onSite, siteFlags, whereField } from '../../support/wo
 
 export default class WorkspaceMerge extends BaseCommand {
   static override summary =
-    'merge workspaces into Shared, all or none: a dry run says what it would do and runs the checks'
+    'merge workspaces into Main, all or none: a dry run says what it would do and runs the checks'
   static override examples = [
     '<%= config.bin %> workspace merge "Spring sale" --dry-run',
     '<%= config.bin %> workspace merge "Spring sale" --yes --accept-lossy property-retired',

@@ -20,7 +20,7 @@ export const siteFlags = {
 
 export const workspaceArg = Args.string({
   required: true,
-  description: 'the workspace, by its name or key, or shared for what the site holds',
+  description: 'the workspace, by its name or key, or main for what the site holds',
 })
 
 /** The `where` every command's JSON carries. */

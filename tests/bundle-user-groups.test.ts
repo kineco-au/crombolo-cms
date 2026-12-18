@@ -177,7 +177,7 @@ describe(`a bundle's user groups (${dialectUnderTest})`, () => {
       key: item,
       parentId: SystemNodes.Root,
       objectType: ObjectTypes.Element,
-      text: 'Shared banner',
+      text: 'Main banner',
     })
     const withItems = {
       ...exported,

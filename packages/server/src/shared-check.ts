@@ -1,6 +1,6 @@
 /**
- * Shared checked as a whole (story 406): every page the changes since a given change
- * affect, rendered as Shared serves it, and the problems in Shared's views. What a
+ * Main checked as a whole (story 406): every page the changes since a given change
+ * affect, rendered as Main serves it, and the problems in Main's views. What a
  * workspace's check does for one workspace, for everything merged since.
  * docs/changes.md.
  */
@@ -21,13 +21,13 @@ export const SHARED_CHECK_PAGES = 500
 
 export interface SharedCheckOptions {
   db: Db
-  /** One of Shared's pages, by its address. */
+  /** One of Main's pages, by its address. */
   render: (path: string) => Promise<WorkspaceRendered>
   /** A published page's address and name; undefined for what is not a published page. */
   page: (key: string) => Promise<{ url: string; name: string } | undefined>
   /** Brings this node up to what was merged: a merge tells every node, and none has heard yet. */
   upToDate?: () => Promise<void>
-  /** What is wrong with Shared's views as they are. */
+  /** What is wrong with Main's views as they are. */
   problems: () => Promise<string[]>
   limit?: number
 }
@@ -47,7 +47,7 @@ export function createSharedCheck(options: SharedCheckOptions) {
   const { db } = options
   const limit = options.limit ?? SHARED_CHECK_PAGES
 
-  /** Every page Shared holds, for a check of all of them. */
+  /** Every page Main holds, for a check of all of them. */
   async function everyPage() {
     const rows = await db.q
       .selectFrom('node')
@@ -80,7 +80,7 @@ export function createSharedCheck(options: SharedCheckOptions) {
 
   return {
     /**
-     * Checks Shared: the pages affected by every change added to since `since`, or,
+     * Checks Main: the pages affected by every change added to since `since`, or,
      * with none named or `all`, every published page. Undefined where the site holds
      * no such change.
      */

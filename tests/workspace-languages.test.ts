@@ -117,7 +117,7 @@ describe(`languages merged from a workspace (${dialectUnderTest})`, () => {
     await s.unpublish(s.home, [DA])
     const { findings } = await previewWorkspaceMerge(s.db, undefined, s.spring)
     const since = findings.find((f) => f.id.startsWith('unpublished-since:'))
-    expect(since?.says).toContain(`unpublished in ${DA} in Shared since`)
+    expect(since?.says).toContain(`unpublished in ${DA} in Main since`)
     expect(await s.merge(s.spring)).toMatchObject({ ok: false })
     expect((await s.languages(s.home))[DA]?.[1]).toBe('Draft')
     expect(

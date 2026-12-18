@@ -120,7 +120,7 @@ async function site() {
       values: Array<{ alias: string; value: unknown }>
       variants: Array<{ name: string }>
     }
-  /** Sets a page's title or name in Shared and publishes it, as an editor would. */
+  /** Sets a page's title or name in Main and publishes it, as an editor would. */
   const edit = async (key: string, change: { title?: string; name?: string }) => {
     const copy = await h.call(`${V1}/document/${key}`)
     const document = (await copy.json()) as {
@@ -210,7 +210,7 @@ describe(`a site bundle staged as a change (${dialectUnderTest})`, () => {
     await s.merge(staged.body.workspace as string)
     expect(titleOf(await s.read(home))).toBe('Welcome')
 
-    // The checkout changes the title; meanwhile an editor renames the page in Shared.
+    // The checkout changes the title; meanwhile an editor renames the page in Main.
     await s.edit(home, { title: 'Checkout' })
     const second = await s.checkout()
     await s.edit(home, { title: 'Welcome' })
@@ -222,7 +222,7 @@ describe(`a site bundle staged as a change (${dialectUnderTest})`, () => {
     expect(titleOf(now)).toBe('Checkout')
     expect(now.variants[0]?.name).toBe('Start')
 
-    // Both changed the title since the base: a conflict, and Shared is left as it was.
+    // Both changed the title since the base: a conflict, and Main is left as it was.
     await s.edit(home, { title: 'Third' })
     const third = await s.checkout()
     await s.edit(home, { title: 'Editor' })
@@ -246,10 +246,10 @@ describe(`a site bundle staged as a change (${dialectUnderTest})`, () => {
     const pruned = await s.stage(bundle, 'source=ci&into=CI&base=now&check=true&prune=true')
     expect(pruned.body.pages).toContainEqual({ key: about, name: 'About', action: 'delete' })
     const listed = (await (await s.h.call(WORKSPACES)).json()) as {
-      items: Array<{ shared?: boolean }>
+      items: Array<{ main?: boolean }>
     }
-    // Story 447: Shared is listed first; no workspace was staged.
-    expect(listed.items.filter((w) => !w.shared)).toEqual([])
+    // Story 447: Main is listed first; no workspace was staged.
+    expect(listed.items.filter((w) => !w.main)).toEqual([])
   }, 60_000)
 
   test('carries who may see a page and when it comes down, set and taken away (story 604)', async () => {
@@ -467,10 +467,10 @@ describe(`a staged change needing what the site lacks (story 403, ${dialectUnder
       )
     }
     const listed = (await (await s.h.call(WORKSPACES)).json()) as {
-      items: Array<{ shared?: boolean }>
+      items: Array<{ main?: boolean }>
     }
-    // Story 447: Shared is listed first; no workspace was staged.
-    expect(listed.items.filter((w) => !w.shared)).toEqual([])
+    // Story 447: Main is listed first; no workspace was staged.
+    expect(listed.items.filter((w) => !w.main)).toEqual([])
   }, 60_000)
 
   test('a block element type the site lacks is refused too', async () => {

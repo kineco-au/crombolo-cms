@@ -82,6 +82,11 @@ point at `docs/stories/`.
 - `crombolo start` leaves no `.tsconfig.check-*.json` in the site when it stops during a type check,
   and the next check removes any an earlier run left (story 613).
 - `crombolo site import --replace` keeps the site's `.gitkeep` files rather than removing them (story 613).
+- **Shared is now Main.** The workspace that holds what the site serves is called Main, so it is
+  not mistaken for a workspace someone shared. Its key is `main` in the `crombolo-workspace` header,
+  the workspace routes and its own address; the workspace list marks it `main: true`;
+  `crombolo workspace diff --against main|base`; and `--workspace main` names it. No other workspace
+  may be called Main (story 642).
 
 **Migrations**
 
@@ -93,6 +98,11 @@ point at `docs/stories/`.
 
 **Upgrade notes**
 
+- `shared` no longer names Main anywhere: a script, extension or older `crombolo` that sends
+  `crombolo-workspace: shared`, calls `…/workspaces/shared`, passes `--workspace shared` or
+  `--against shared`, or reads `shared: true` from the workspace list must use `main` instead.
+  Back-office extensions import `MAIN` from `@crombolo/backoffice-host/workspace` in place of
+  `SHARED`; `MAIN_WORKSPACE_KEY` and `MAIN_VIEW` replace `SHARED_WORKSPACE_KEY` and `SHARED_VIEW`.
 - A group limited to a Library folder loses what is outside it. Check each group's Library folder in
   Users before upgrading.
 - Servers stepping aside need this release on both sides: servers still on 0.104 or earlier do not know

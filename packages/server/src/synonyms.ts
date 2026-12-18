@@ -77,7 +77,7 @@ export function createSynonyms(options: {
   gate?: Gate
   settingsScope: SettingsScope
   clientAddress(request: Request): Partial<Pick<AuditEntryInput, 'ipAddress' | 'forwardedFor'>>
-  /** Shared's synonyms changed, so what answers site search is to be told. */
+  /** Main's synonyms changed, so what answers site search is to be told. */
   changed?: () => void
 }): SynonymsHost {
   const { db, config } = options

@@ -1,7 +1,7 @@
 /**
  * Story 377: a workspace's components, stylesheets and scripts. With the header
  * they are read and written in the workspace's own copy, taken as it opened; a
- * page rendered with its views shows its changes, and Shared's pages do not; a
+ * page rendered with its views shows its changes, and Main's pages do not; a
  * file the site reads only as it starts is carried to the merge; and a merge
  * writes them where they live, refused where a component would break.
  */
@@ -109,10 +109,10 @@ async function site(options: { components?: number } = {}) {
 }
 
 describe(`a workspace's views (${dialectUnderTest})`, () => {
-  test('a changed component renders changed there, and Shared’s pages are as they were', async () => {
+  test('a changed component renders changed there, and Main’s pages are as they were', async () => {
     const { root, opened, sharedPage, rendered, saveView } = await site()
     const sale = await opened('Spring sale')
-    // Opening builds no tree; one that changed no view renders with Shared's.
+    // Opening builds no tree; one that changed no view renders with Main's.
     expect(existsSync(join(root, '.cache', 'components-workspaces', sale.key))).toBe(false)
     expect(await rendered(sale.key)).toMatchObject({ status: 'ok', views: 'shared' })
 
@@ -198,7 +198,7 @@ describe(`a workspace's views (${dialectUnderTest})`, () => {
     expect(readFileSync(join(root, 'package.json'), 'utf8')).toContain('private')
   })
 
-  test('a merge whose component would break against Shared’s is refused, saying where', async () => {
+  test('a merge whose component would break against Main’s is refused, saying where', async () => {
     const { send, opened, saveView } = await site()
     const sale = await opened('Spring sale')
     await saveView(

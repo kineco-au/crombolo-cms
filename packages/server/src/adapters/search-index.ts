@@ -63,7 +63,7 @@ export function createSearchIndexPort(db: Db, onQueued?: () => void): SearchInde
         'in',
         keys.map((key) => key.toLowerCase()),
       )
-      // The last of a key wins below: Shared's.
+      // The last of a key wins below: Main's.
       .orderBy((eb) => eb.case().when('n.workspace_id', 'is', null).then(1).else(0).end())
       .execute()
     const names = new Map<number, string>()

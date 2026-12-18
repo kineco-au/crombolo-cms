@@ -208,8 +208,8 @@ describe(`an extension's writes are the person's, in their workspace (${dialectU
     expect(await status(made.key as string, sale.key)).toBe(200)
     expect(await status(made.key as string)).toBe(404)
 
-    // With none named, as before, it is Shared's.
-    const shared = await make(h, 'Shared page')
+    // With none named, as before, it is Main's.
+    const shared = await make(h, 'Main page')
     expect(shared.status, shared.body).toBe(201)
     expect(await status(shared.key as string)).toBe(200)
   }, 90_000)
@@ -256,7 +256,7 @@ describe(`an extension's writes are the person's, in their workspace (${dialectU
 describe(`its public routes on a workspace's address (${dialectUnderTest})`, () => {
   test('read the workspace’s content and refuse a visitor’s write (409)', async () => {
     const { h, opened, pageBody } = await site()
-    const created = await h.post(`${V1}/document`, pageBody('Shared name'))
+    const created = await h.post(`${V1}/document`, pageBody('Main name'))
     expect(created.status).toBe(201)
     const key = created.headers.get('umb-generated-resource') as string
     const sale = await opened(h, 'Spring sale')
@@ -274,7 +274,7 @@ describe(`its public routes on a workspace's address (${dialectUnderTest})`, () 
     })
     expect(renamed.status, await renamed.clone().text()).toBe(200)
 
-    // On the site itself: Shared's content, and the write is taken.
+    // On the site itself: Main's content, and the write is taken.
     const visit = (path: string, init: RequestInit = {}, cookie = '') =>
       h.server.fetch(
         new Request(`http://localhost${path}`, {
@@ -285,7 +285,7 @@ describe(`its public routes on a workspace's address (${dialectUnderTest})`, () 
       )
     expect(await (await visit(`/shop/page/${key}`)).json()).toEqual({
       status: 200,
-      name: 'Shared name',
+      name: 'Main name',
     })
     expect((await visit('/shop/entries', { method: 'POST', body: 'real' })).status).toBe(200)
 

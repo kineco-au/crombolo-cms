@@ -134,13 +134,13 @@ describe(`a workspace open across a TOML conversion (${dialectUnderTest})`, () =
     expect(await files.leftBehind()).toEqual([])
   }, 60_000)
 
-  test('compares like with like where Shared moved on after it opened', async () => {
+  test('compares like with like where Main moved on after it opened', async () => {
     const { dirs, at } = tomlSite()
     const db = await migratedDb()
     dbs.push(db)
     const workspace = await workspaceOn(db, 'Spring sale')
     await changeIn(db, workspace.id)
-    // Shared changed the article type after the workspace opened.
+    // Main changed the article type after the workspace opened.
     writeFileSync(at(ARTICLE), type('article', templated('article'), ['title', 'byline']))
 
     const planned = await planWorkspaces(db, { siteDir: dirs.siteDir, pages: PAGES, which: 'all' })
@@ -148,7 +148,7 @@ describe(`a workspace open across a TOML conversion (${dialectUnderTest})`, () =
     applyConversion(planConversion(dirs, PAGES))
 
     const files = new WorkspaceFileRepository(db)
-    // The article is the workspace's as it opened it, unchanged by it: Shared's wins.
+    // The article is the workspace's as it opened it, unchanged by it: Main's wins.
     expect((await files.changes(workspace.id)).map((c) => c.path)).toEqual([
       CONVERTED_TEMPLATE,
       CONVERTED_TYPE,

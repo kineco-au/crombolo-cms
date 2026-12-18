@@ -306,7 +306,7 @@ describe('a template', () => {
     expect(await (await visit()).text()).toContain('Saved: Hello')
   })
 
-  test('Shared’s components refuse a file that does not compile, as a workspace does', async () => {
+  test('Main’s components refuse a file that does not compile, as a workspace does', async () => {
     const { h, at } = await site()
     const made = await h.post(`${V1}/partial-view`, {
       name: 'broken.tsx',

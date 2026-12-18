@@ -1203,7 +1203,7 @@
           "name": "workspace",
           "type": "string",
           "required": true,
-          "description": "the workspace, by its name or key, or shared for what the site holds"
+          "description": "the workspace, by its name or key, or main for what the site holds"
         },
         {
           "name": "--profile",
@@ -1479,7 +1479,7 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key; shared for what the site holds"
+          "description": "in this workspace, by its name or key; main for what the site holds"
         },
         {
           "name": "--dry-run",
@@ -2283,7 +2283,7 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key; shared for what the site holds"
+          "description": "in this workspace, by its name or key; main for what the site holds"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -2375,7 +2375,7 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key; shared for what the site holds"
+          "description": "in this workspace, by its name or key; main for what the site holds"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -2447,7 +2447,7 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key; shared for what the site holds"
+          "description": "in this workspace, by its name or key; main for what the site holds"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -2539,7 +2539,7 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key; shared for what the site holds"
+          "description": "in this workspace, by its name or key; main for what the site holds"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -3642,7 +3642,7 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key; shared for what the site holds"
+          "description": "in this workspace, by its name or key; main for what the site holds"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -3700,7 +3700,7 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key; shared for what the site holds"
+          "description": "in this workspace, by its name or key; main for what the site holds"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -4687,7 +4687,7 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key; shared for what the site holds"
+          "description": "in this workspace, by its name or key; main for what the site holds"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -4775,7 +4775,7 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key; shared for what the site holds"
+          "description": "in this workspace, by its name or key; main for what the site holds"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -4875,7 +4875,7 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key; shared for what the site holds"
+          "description": "in this workspace, by its name or key; main for what the site holds"
         },
         {
           "name": "--profile",
@@ -5068,7 +5068,7 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key; shared for what the site holds"
+          "description": "in this workspace, by its name or key; main for what the site holds"
         },
         {
           "name": "--profile",
@@ -5153,7 +5153,7 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key; shared for what the site holds"
+          "description": "in this workspace, by its name or key; main for what the site holds"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -5253,7 +5253,7 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key; shared for what the site holds"
+          "description": "in this workspace, by its name or key; main for what the site holds"
         },
         {
           "name": "--profile",
@@ -5363,7 +5363,7 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key; shared for what the site holds"
+          "description": "in this workspace, by its name or key; main for what the site holds"
         },
         {
           "name": "--profile",
@@ -5447,7 +5447,7 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key; shared for what the site holds"
+          "description": "in this workspace, by its name or key; main for what the site holds"
         },
         {
           "name": "--unset",
@@ -17683,7 +17683,7 @@
     },
     {
       "name": "translation merge",
-      "description": "merge a job’s translation into Shared: a dry run says what it would do and runs the checks",
+      "description": "merge a job’s translation into Main: a dry run says what it would do and runs the checks",
       "effects": "non_idempotent",
       "cardinality": "single",
       "output_fields": [
@@ -23714,7 +23714,7 @@
           "name": "workspace",
           "type": "string",
           "required": true,
-          "description": "the workspace, by its name or key, or shared for what the site holds"
+          "description": "the workspace, by its name or key, or main for what the site holds"
         },
         {
           "name": "--profile",
@@ -23782,7 +23782,7 @@
           "name": "workspace",
           "type": "string",
           "required": true,
-          "description": "the workspace, by its name or key, or shared for what the site holds"
+          "description": "the workspace, by its name or key, or main for what the site holds"
         },
         {
           "name": "--profile",
@@ -23831,7 +23831,7 @@
           "name": "workspace",
           "type": "string",
           "required": true,
-          "description": "the workspace, by its name or key, or shared for what the site holds"
+          "description": "the workspace, by its name or key, or main for what the site holds"
         },
         {
           "name": "--profile",
@@ -23854,7 +23854,7 @@
     },
     {
       "name": "workspace diff",
-      "description": "how a workspace differs: from Shared (what a merge changes), from where it began, or from another environment",
+      "description": "how a workspace differs: from Main (what a merge changes), from where it began, or from another environment",
       "effects": "read_only",
       "cardinality": "single",
       "output_fields": [
@@ -23893,7 +23893,7 @@
           "name": "workspace",
           "type": "string",
           "required": true,
-          "description": "the workspace, by its name or key, or shared for what the site holds"
+          "description": "the workspace, by its name or key, or main for what the site holds"
         },
         {
           "name": "--profile",
@@ -23913,8 +23913,8 @@
         {
           "name": "--against",
           "type": "string",
-          "default": "shared",
-          "description": "shared, base, or an environment of the site --to names"
+          "default": "main",
+          "description": "main, base, or an environment of the site --to names"
         },
         {
           "name": "--to",
@@ -23945,7 +23945,7 @@
           "name": "workspace",
           "type": "string",
           "required": true,
-          "description": "the workspace, by its name or key, or shared for what the site holds"
+          "description": "the workspace, by its name or key, or main for what the site holds"
         },
         {
           "name": "--profile",
@@ -23993,7 +23993,7 @@
           "name": "workspace",
           "type": "string",
           "required": true,
-          "description": "the workspace, by its name or key, or shared for what the site holds"
+          "description": "the workspace, by its name or key, or main for what the site holds"
         },
         {
           "name": "--profile",
@@ -24062,7 +24062,7 @@
     },
     {
       "name": "workspace merge",
-      "description": "merge workspaces into Shared, all or none: a dry run says what it would do and runs the checks",
+      "description": "merge workspaces into Main, all or none: a dry run says what it would do and runs the checks",
       "effects": "non_idempotent",
       "cardinality": "single",
       "output_fields": [
@@ -24131,7 +24131,7 @@
     },
     {
       "name": "workspace open",
-      "description": "open a workspace, to change pages, types and files apart from Shared",
+      "description": "open a workspace, to change pages, types and files apart from Main",
       "effects": "non_idempotent",
       "cardinality": "single",
       "output_fields": [
@@ -24196,7 +24196,7 @@
           "name": "workspace",
           "type": "string",
           "required": true,
-          "description": "the workspace, by its name or key, or shared for what the site holds"
+          "description": "the workspace, by its name or key, or main for what the site holds"
         },
         {
           "name": "--profile",
@@ -24335,7 +24335,7 @@
           "name": "workspace",
           "type": "string",
           "required": true,
-          "description": "the workspace, by its name or key, or shared for what the site holds"
+          "description": "the workspace, by its name or key, or main for what the site holds"
         },
         {
           "name": "--profile",
@@ -24402,7 +24402,7 @@
           "name": "workspace",
           "type": "string",
           "required": true,
-          "description": "the workspace, by its name or key, or shared for what the site holds"
+          "description": "the workspace, by its name or key, or main for what the site holds"
         },
         {
           "name": "path",
@@ -24458,7 +24458,7 @@
           "name": "workspace",
           "type": "string",
           "required": true,
-          "description": "the workspace, by its name or key, or shared for what the site holds"
+          "description": "the workspace, by its name or key, or main for what the site holds"
         },
         {
           "name": "item",
@@ -24489,7 +24489,7 @@
         {
           "name": "--theirs",
           "type": "boolean",
-          "description": "take Shared’s"
+          "description": "take Main’s"
         },
         {
           "name": "--file",
@@ -24527,7 +24527,7 @@
           "name": "workspace",
           "type": "string",
           "required": true,
-          "description": "the workspace, by its name or key, or shared for what the site holds"
+          "description": "the workspace, by its name or key, or main for what the site holds"
         },
         {
           "name": "people",
@@ -24591,7 +24591,7 @@
           "name": "workspace",
           "type": "string",
           "required": true,
-          "description": "the workspace, by its name or key, or shared for what the site holds"
+          "description": "the workspace, by its name or key, or main for what the site holds"
         },
         {
           "name": "--profile",
@@ -24613,7 +24613,7 @@
     },
     {
       "name": "workspace sync",
-      "description": "bring Shared’s latest into a workspace: what merges is merged, the rest is a conflict",
+      "description": "bring Main’s latest into a workspace: what merges is merged, the rest is a conflict",
       "effects": "idempotent",
       "cardinality": "single",
       "output_fields": [
@@ -24634,7 +24634,7 @@
           "name": "workspace",
           "type": "string",
           "required": true,
-          "description": "the workspace, by its name or key, or shared for what the site holds"
+          "description": "the workspace, by its name or key, or main for what the site holds"
         },
         {
           "name": "--profile",
@@ -24677,7 +24677,7 @@
           "name": "workspace",
           "type": "string",
           "required": true,
-          "description": "the workspace, by its name or key, or shared for what the site holds"
+          "description": "the workspace, by its name or key, or main for what the site holds"
         },
         {
           "name": "people",

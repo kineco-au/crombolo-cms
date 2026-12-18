@@ -656,7 +656,7 @@ export class ChangeRepository {
   }
 
   /**
-   * A page a person saved straight in Shared (story 388): in their open change, as it
+   * A page a person saved straight in Main (story 388): in their open change, as it
    * stood before their first save there and as it is now.
    */
   async pageSavedBy(
@@ -671,7 +671,7 @@ export class ChangeRepository {
   }
 
   /**
-   * A page's schedule a person set or cleared straight in Shared (story 395): in their
+   * A page's schedule a person set or cleared straight in Main (story 395): in their
    * open change with the page, kept as an item of its own, as the change carries it.
    */
   async scheduleOf(
@@ -702,7 +702,7 @@ export class ChangeRepository {
   }
 
   /**
-   * A page a person moved, restored or unpublished straight in Shared (story 411): in
+   * A page a person moved, restored or unpublished straight in Main (story 411): in
    * their open change, with where it stood before their first such change and now.
    */
   async placed(
@@ -721,7 +721,7 @@ export class ChangeRepository {
   }
 
   /**
-   * Story 460: who may see a page, set, changed or removed by a person straight in Shared:
+   * Story 460: who may see a page, set, changed or removed by a person straight in Main:
    * in their open change with the page, its rule before their first such change and now.
    */
   async accessOf(
@@ -740,7 +740,7 @@ export class ChangeRepository {
   }
 
   /**
-   * Story 425: a page a person made or moved straight in Shared, with its parent's children
+   * Story 425: a page a person made or moved straight in Main, with its parent's children
    * in order then, so it takes the same place where the change is taken.
    */
   async amongSiblings(
@@ -754,7 +754,7 @@ export class ChangeRepository {
     await this.#touch(id, now)
   }
 
-  /** A parent's children a person reordered straight in Shared (story 411), before and now. */
+  /** A parent's children a person reordered straight in Main (story 411), before and now. */
   async ordered(
     madeBy: string,
     parentKey: string | null,
@@ -768,7 +768,7 @@ export class ChangeRepository {
   }
 
   /**
-   * A page a person deleted straight in Shared, to the recycle bin or for good (story
+   * A page a person deleted straight in Main, to the recycle bin or for good (story
    * 411): in their open change as a removal, keeping the page as it stood.
    */
   async removedBy(
@@ -962,7 +962,7 @@ export class ChangeRepository {
   }
 
   /**
-   * A page a person published straight in Shared (story 388): in their open change as
+   * A page a person published straight in Main (story 388): in their open change as
    * it is now, and the change closed, so it is finished and can be passed on. Their
    * next edit starts another.
    */

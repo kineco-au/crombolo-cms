@@ -1,7 +1,7 @@
 /**
  * Story 544: an extension's settings travel in a change. Those not declared secret are saved
- * in a workspace's copy of `settings/extensions/<id>.jsonl`, or in Shared recorded as the
- * person's edit; secrets stay sealed in Shared. A locked site takes secret settings only,
+ * in a workspace's copy of `settings/extensions/<id>.jsonl`, or in Main recorded as the
+ * person's edit; secrets stay sealed in Main. A locked site takes secret settings only,
  * which its host sets over bundle-manage's `PUT installed/{name}/settings`.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
@@ -122,7 +122,7 @@ const ACTOR: BundleActor = {
   isAdmin: true,
   source: 'request',
 }
-/** A back-office request in the person's own workspace, or in Shared. */
+/** A back-office request in the person's own workspace, or in Main. */
 const from = (workspace?: 'mine') => ({
   request: new Request('https://site.test/x', {
     method: 'POST',
@@ -137,7 +137,7 @@ const lines = (text: string | null | undefined) =>
     .map((line) => JSON.parse(line))
 
 describe(`an extension's settings saved where the request works (${dialectUnderTest})`, () => {
-  test('in a workspace, a plain setting goes in its copy of the file and a secret to Shared, sealed', async () => {
+  test('in a workspace, a plain setting goes in its copy of the file and a secret to Main, sealed', async () => {
     const { h, root } = await server()
     const bundles = admin(h, root)
     const saved = await bundles.setSettings(
@@ -157,7 +157,7 @@ describe(`an extension's settings saved where the request works (${dialectUnderT
     expect(lines(copy?.text)).toEqual([{ key: 'region', value: 'eu' }])
     expect(copy?.text).not.toContain('s3cret')
 
-    // The workspace reads its own copy; Shared does not see it, and a secret is masked in both.
+    // The workspace reads its own copy; Main does not see it, and a secret is masked in both.
     const settingsIn = async (place?: 'mine') =>
       (await bundles.installed(from(place))).items[0]?.settings ?? []
     const mine = await settingsIn('mine')
@@ -171,7 +171,7 @@ describe(`an extension's settings saved where the request works (${dialectUnderT
     expect(lines(after?.text)).toEqual([])
   })
 
-  test('in Shared, a plain setting is saved as before and recorded as the person’s edit', async () => {
+  test('in Main, a plain setting is saved as before and recorded as the person’s edit', async () => {
     const { h, root } = await server()
     const bundles = admin(h, root)
     expect(await bundles.setSettings(ACTOR, 'acme-crm', { region: 'us' }, from())).toMatchObject({
@@ -232,7 +232,7 @@ describe(`bundle-manage's PUT installed/{name}/settings (${dialectUnderTest})`, 
     expect(((await refused.json()) as { code: string }).code).toBe('forbidden-code')
   })
 
-  test('sets any setting on an unlocked site, in Shared', async () => {
+  test('sets any setting on an unlocked site, in Main', async () => {
     const { h } = await server()
     await giveAdminsInstallCode(h)
     const saved = await put(h, { region: 'eu', apiKey: 's3cret' })

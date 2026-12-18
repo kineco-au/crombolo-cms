@@ -1,6 +1,6 @@
 /**
- * Planning a workspace's merge into Shared (story 380). Pure: from each page as
- * it began, as the workspace has it and as Shared has it now, and from what
+ * Planning a workspace's merge into Main (story 380). Pure: from each page as
+ * it began, as the workspace has it and as Main has it now, and from what
  * waits for the merge, it says what the merge takes, publishes and does, what
  * conflicts, and what must be accepted by name before it goes ahead.
  */
@@ -12,7 +12,7 @@ import {
   type WorkspacePending,
 } from '@crombolo/data'
 
-/** A field both the workspace and Shared changed, differently. */
+/** A field both the workspace and Main changed, differently. */
 export interface MergeConflict {
   key: string
   name: string
@@ -22,7 +22,7 @@ export interface MergeConflict {
   theirs: unknown
 }
 
-/** Something the merge will do that Shared did not expect, named so it can be accepted. */
+/** Something the merge will do that Main did not expect, named so it can be accepted. */
 export interface MergeFinding {
   id: string
   key: string | null
@@ -38,7 +38,7 @@ export interface PageMergePlan {
   name: string
   /** The fields the workspace's version is taken for. */
   take: MergeField[]
-  /** Publish or unpublish in Shared, with the languages; null for an invariant page. */
+  /** Publish or unpublish in Main, with the languages; null for an invariant page. */
   publish: { cultures: string[] | null } | null
   unpublish: { cultures: string[] | null } | null
 }
@@ -75,7 +75,7 @@ function planPage(stored: WorkspacePageMerge, conflicts: MergeConflict[]): PageM
       take.push(field)
       continue
     }
-    // Shared is the site the change comes into; the workspace is what comes in.
+    // Main is the site the change comes into; the workspace is what comes in.
     const outcome = threeWay(field.theirs, field.mine, { value: field.base })
     if (outcome === 'take') take.push(field)
     else if (outcome === 'ask') {
@@ -116,7 +116,7 @@ function planPage(stored: WorkspacePageMerge, conflicts: MergeConflict[]): PageM
   return { page, name, take, publish, unpublish }
 }
 
-/** A pending move, reorder or delete, against where Shared has the page now. */
+/** A pending move, reorder or delete, against where Main has the page now. */
 function planPending(
   pending: WorkspacePending,
   shared: ReadonlyMap<number, { parentId: number; head: number | null }>,
@@ -125,27 +125,27 @@ function planPending(
   if (pending.kind === 'orphaned')
     return {
       pending,
-      conflict: `Its parent was deleted in Shared: move "${pending.name}" somewhere in the workspace first.`,
+      conflict: `Its parent was deleted in Main: move "${pending.name}" somewhere in the workspace first.`,
     }
   const now = shared.get(pending.nodeId)
-  if (!now) return { pending, conflict: `"${pending.name}" is no longer in Shared.` }
+  if (!now) return { pending, conflict: `"${pending.name}" is no longer in Main.` }
   if (
     pending.kind === 'move' &&
     pending.baseParentId !== null &&
     now.parentId !== pending.baseParentId
   )
-    return { pending, conflict: `"${pending.name}" was moved in Shared since.` }
+    return { pending, conflict: `"${pending.name}" was moved in Main since.` }
   if (
     (pending.kind === 'trash' || pending.kind === 'delete') &&
     pending.baseEventId !== null &&
     now.head !== pending.baseEventId
   )
-    return { pending, conflict: `"${pending.name}" was changed in Shared since.` }
+    return { pending, conflict: `"${pending.name}" was changed in Main since.` }
   return { pending }
 }
 
 /**
- * The merge's plan. `shared` is where each pending page is in Shared now: its
+ * The merge's plan. `shared` is where each pending page is in Main now: its
  * parent and its latest event.
  */
 export function planWorkspaceMerge(
@@ -165,14 +165,14 @@ export function planWorkspaceMerge(
         id: `publishes-shared-draft:${page.key}`,
         key: page.key,
         name: plan.name,
-        says: `Publishing "${plan.name}" also publishes changes made to it in Shared that were not published.`,
+        says: `Publishing "${plan.name}" also publishes changes made to it in Main that were not published.`,
       })
     if (plan.publish && page.published.base === true && !page.published.theirs)
       findings.push({
         id: `unpublished-since:${page.key}`,
         key: page.key,
         name: plan.name,
-        says: `"${plan.name}" was unpublished in Shared since; the merge publishes it again.`,
+        says: `"${plan.name}" was unpublished in Main since; the merge publishes it again.`,
       })
     else
       for (const c of page.cultures)
@@ -181,7 +181,7 @@ export function planWorkspaceMerge(
             id: `unpublished-since:${page.key}:${c.iso}`,
             key: page.key,
             name: plan.name,
-            says: `"${plan.name}" was unpublished in ${c.iso} in Shared since; the merge publishes it again.`,
+            says: `"${plan.name}" was unpublished in ${c.iso} in Main since; the merge publishes it again.`,
           })
   }
   const pendingPlans = pending.map((p) => planPending(p, shared))
@@ -200,7 +200,7 @@ export function planWorkspaceMerge(
         id: `gone:${p.pending.nodeId}`,
         key: null,
         name: p.pending.name,
-        says: `"${p.pending.name}" was deleted in Shared; the workspace's changes to it are not merged.`,
+        says: `"${p.pending.name}" was deleted in Main; the workspace's changes to it are not merged.`,
       })
   return { pages: planned, pending: pendingPlans, conflicts, findings }
 }
@@ -220,7 +220,7 @@ export function fieldWords(field: string): string {
 export function mergeBlockers(plan: MergePlan, accepted: readonly string[]): string[] {
   const reasons = [
     ...plan.conflicts.map(
-      (c) => `"${c.name}": ${fieldWords(c.field)} was changed in both the workspace and Shared.`,
+      (c) => `"${c.name}": ${fieldWords(c.field)} was changed in both the workspace and Main.`,
     ),
     ...plan.pending.flatMap((p) => (p.conflict ? [p.conflict] : [])),
     ...plan.findings

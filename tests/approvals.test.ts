@@ -1094,7 +1094,7 @@ describe(`an approved publish is passed on (${dialectUnderTest}, story 413)`, ()
     const { people, page, send, act } = await site(TIMED)
     people.admin.server.config.workspaces = true
     const key = await page('Own')
-    // Live in Shared first, through the workflow.
+    // Live in Main first, through the workflow.
     await act((await send(key)).key, 'approve', people.legal)
     const fresh = announcements(people.admin)
     await fresh()

@@ -2,7 +2,7 @@
  * Where a workspace or change command acts (story 386): this folder's site, reached in
  * this process through the remote protocol's own routes, or a hosted site's
  * environment, by `--profile` and `--env`. Either way the same paths answer, and every
- * command first names where it acts: `<site> › <env> (shared)` or `… › workspace <name>`.
+ * command first names where it acts: `<site> › <env> (main)` or `… › workspace <name>`.
  */
 
 import type { Principal } from '@crombolo/api-management/domain'
@@ -20,7 +20,7 @@ export interface WorkSite {
   /** What the site calls itself, and the environment acted on. */
   site: string
   environment: string
-  /** `riverside › production (shared)`, or `… › workspace Spring sale`. */
+  /** `riverside › production (main)`, or `… › workspace Spring sale`. */
   where(workspace?: string): string
   /** A request to the environment's routes, by their path under it: `workspaces`. */
   call(
@@ -44,11 +44,11 @@ export interface WorkSiteOptions {
   needsPerson?: string
 }
 
-/** Shared's key, which the workspace routes answer it by and no workspace has. */
-export const SHARED = 'shared'
+/** Main's key, which the workspace routes answer it by and no workspace has. */
+export const MAIN = 'main'
 
 const whereOf = (site: string, environment: string) => (workspace?: string) =>
-  `${site} › ${environment} ${workspace ? `› workspace ${workspace}` : '(shared)'}`
+  `${site} › ${environment} ${workspace ? `› workspace ${workspace}` : '(main)'}`
 
 /** A route's answer as JSON, or the site's refusal as an error. */
 export async function jsonOf<T>(response: Response): Promise<T> {
@@ -226,19 +226,19 @@ export async function workSite(
 }
 
 /**
- * A workspace by its name or key, among those this person may use there; `shared`, Shared
+ * A workspace by its name or key, among those this person may use there; `shared`, Main
  * itself, whose routes answer under that key (story 447).
  */
 export async function workspaceNamed(
   site: WorkSite,
   name: string,
 ): Promise<{ key: string; name: string }> {
-  if (name.toLowerCase() === SHARED) return { key: SHARED, name: 'Shared' }
+  if (name.toLowerCase() === MAIN) return { key: MAIN, name: 'Main' }
   const { items } = await site.json<{ items: Array<{ key: string; name: string; state: string }> }>(
     'GET',
     'workspaces',
   )
-  const open = items.filter((w) => w.state === 'open' && w.key !== SHARED)
+  const open = items.filter((w) => w.state === 'open' && w.key !== MAIN)
   const found =
     open.find((w) => w.key === name.toLowerCase()) ??
     open.find((w) => w.name.toLowerCase() === name.toLowerCase())

@@ -372,7 +372,7 @@ describe('where nothing may change, the tree lists and offers nothing', () => {
     expect((await send(await signInAsGroup(h, 'readers'), 'GET', '')).status).toBe(403)
   })
 
-  test('in a workspace a move is its own, until the merge; a person’s own goes to Shared', async () => {
+  test('in a workspace a move is its own, until the merge; a person’s own goes to Main', async () => {
     const { h, send, listed, at, problems } = await site({ workspaces: true })
     const made = await h.post(`${BACKOFFICE}/crombolo/api/workspaces`, { name: 'Sale' })
     const workspace = ((await made.json()) as { key: string }).key

@@ -1,7 +1,7 @@
 /**
  * Story 544: hand-made redirects made through an extension's `redirects` capability. In a
  * workspace they are its copy of `content/redirects.jsonl`, which its site renders with; in
- * Shared they are the rows, each write by a person recorded as their edit, a rule keeping its
+ * Main they are the rows, each write by a person recorded as their edit, a rule keeping its
  * key when it is changed; a locked site takes none.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
@@ -69,7 +69,7 @@ async function site() {
   return { db, capability }
 }
 
-describe(`story 544: hand-made redirects in Shared (${dialectUnderTest})`, () => {
+describe(`story 544: hand-made redirects in Main (${dialectUnderTest})`, () => {
   test('are saved, changed under their key and removed, each recorded as the person', async () => {
     const { db, capability } = await site()
     const redirects = capability()
@@ -103,7 +103,7 @@ describe(`story 544: hand-made redirects in Shared (${dialectUnderTest})`, () =>
 })
 
 describe(`story 544: hand-made redirects in a workspace (${dialectUnderTest})`, () => {
-  test("are the workspace's copy, beside Shared's configured rules, and its site renders them", async () => {
+  test("are the workspace's copy, beside Main's configured rules, and its site renders them", async () => {
     const { db, capability } = await site()
     const shared = capability()
     const before = await shared.save(rule('/kept', '/shared'))
@@ -122,7 +122,7 @@ describe(`story 544: hand-made redirects in a workspace (${dialectUnderTest})`, 
     expect((await redirects.byKey(before.rule.key))?.target).toBe('/workspace')
     expect((await redirects.byKey(saved.rule.key))?.editable).toBe(true)
 
-    // Shared's rows are as they were.
+    // Main's rows are as they were.
     const rows = await new RedirectRepository(db).all()
     expect(rows.find((r) => r.key === before.rule.key)?.target).toBe('/shared')
     expect(rows.some((r) => r.pattern === '/sale')).toBe(false)

@@ -1,5 +1,5 @@
 /**
- * Story 406: Shared checked as a whole since a change. Two merged workspaces that
+ * Story 406: Main checked as a whole since a change. Two merged workspaces that
  * break a page between them are found by a check from the change before both, though
  * each passed its own; a page nothing since affects is not rendered; a problem in a
  * view is a failure of its own; `all` renders every published page; no more than the
@@ -188,7 +188,7 @@ export const members = pageType({ name: 'Members', allowAtRoot: true })
   return { h, db, root, home, about, base, merged, saveView, rename, check, send, made }
 }
 
-describe(`Shared checked since a change (${dialectUnderTest})`, () => {
+describe(`Main checked since a change (${dialectUnderTest})`, () => {
   test('two merges that break a page between them are found, though each passed its own check', async () => {
     const { home, about, base, merged, saveView, check } = await site()
     const from = await base()

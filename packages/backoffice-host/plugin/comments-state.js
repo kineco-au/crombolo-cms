@@ -125,7 +125,7 @@ class CommentsState extends EventTarget {
   async openThread(id) {
     const { page, workspace, thread } = await commentsApi('GET', `/threads/${id}`)
     const here = currentWorkspace()
-    const inNamed = here && here.key !== 'shared'
+    const inNamed = here && here.key !== 'main'
     const path = `${backOffice()}/section/content/workspace/document/edit/${page.key}${
       thread.culture ? `/${encodeURIComponent(thread.culture)}` : ''
     }`

@@ -7,7 +7,7 @@ export const conflictPaths = (conflicts: ReadonlyArray<{ path: string }> = []): 
 
 export default class WorkspaceSync extends BaseCommand {
   static override summary =
-    'bring Shared’s latest into a workspace: what merges is merged, the rest is a conflict'
+    'bring Main’s latest into a workspace: what merges is merged, the rest is a conflict'
   static override examples = ['<%= config.bin %> workspace sync "Spring sale"']
   static override args = { workspace: workspaceArg }
   static override flags = { ...siteFlags }

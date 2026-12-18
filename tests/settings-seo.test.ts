@@ -1,6 +1,6 @@
 /**
  * Story 544: the search and sharing settings a change carries (site name, title suffix,
- * default image, not-found page) are saved in a workspace's own file there, and in Shared as
+ * default image, not-found page) are saved in a workspace's own file there, and in Main as
  * the person's edit; the sitemap, indexing and robots.txt stay with the site, also when locked.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
@@ -64,7 +64,7 @@ async function site(extra: Record<string, unknown> = {}) {
 }
 
 describe('the settings file', () => {
-  test('carried values are written to it and read back over Shared’s', () => {
+  test('carried values are written to it and read back over Main’s', () => {
     const text = seoFileWith(null, { siteName: 'Spring', sitemap: false })
     expect(text).toBe('{"key":"siteName","value":"Spring"}\n')
     expect(withSeoFile({ siteName: 'Acme', robotsTxt: 'x' }, text)).toEqual({
@@ -77,7 +77,7 @@ describe('the settings file', () => {
 })
 
 describe(`search and sharing settings travel in a change (${dialectUnderTest})`, () => {
-  test('a site name saved in Shared is the person’s edit, held in the file', async () => {
+  test('a site name saved in Main is the person’s edit, held in the file', async () => {
     const { h, send, edits } = await site()
     expect((await send('PUT', SETTINGS, { siteName: 'Acme Spring' })).status).toBe(200)
     expect(await databaseFileText(h.server.db, SETTINGS_SEO_FILE)).toContain('Acme Spring')
@@ -87,7 +87,7 @@ describe(`search and sharing settings travel in a change (${dialectUnderTest})`,
     expect(found[0]?.madeBy).toBe(me.id)
   })
 
-  test('the sitemap is saved in Shared and is not in the file', async () => {
+  test('the sitemap is saved in Main and is not in the file', async () => {
     const { h, send, saved, edits } = await site()
     expect((await send('PUT', SETTINGS, { sitemap: false })).status).toBe(200)
     expect((await saved()).sitemap).toBe(false)
@@ -95,7 +95,7 @@ describe(`search and sharing settings travel in a change (${dialectUnderTest})`,
     expect(await edits()).toEqual([])
   })
 
-  test('in a workspace a site name is saved in its own file, Shared unchanged', async () => {
+  test('in a workspace a site name is saved in its own file, Main unchanged', async () => {
     const { h, send, effective, saved, edits } = await site()
     const opened = await send('POST', WORKSPACES, { name: 'Spring sale' })
     expect(opened.status).toBe(201)

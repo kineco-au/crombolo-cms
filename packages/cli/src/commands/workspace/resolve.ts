@@ -25,7 +25,7 @@ export default class WorkspaceResolve extends BaseCommand {
       summary: 'keep the workspace’s',
       exclusive: ['theirs', 'file', 'value'],
     }),
-    theirs: Flags.boolean({ summary: 'take Shared’s', exclusive: ['mine', 'file', 'value'] }),
+    theirs: Flags.boolean({ summary: 'take Main’s', exclusive: ['mine', 'file', 'value'] }),
     file: Flags.string({ summary: 'a file’s merged text, from this file', helpValue: '<path>' }),
     value: Flags.string({ summary: 'a file’s merged text, given here', helpValue: '<text>' }),
   }

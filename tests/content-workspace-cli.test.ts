@@ -1,6 +1,6 @@
 /**
  * Story 627: pages changed in a named workspace by the `content` commands. Each writes
- * into the workspace and leaves Shared as it was, finds the workspace's own pages by path,
+ * into the workspace and leaves Main as it was, finds the workspace's own pages by path,
  * and says where it acted; a workspace that cannot be used is refused with its reason.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
@@ -113,7 +113,7 @@ describe('content commands in a named workspace', () => {
     expect(title(there)).toBe('Spring sale')
     expect(there.workspace).toBe('Spring')
     expect(title(show('/Home'))).toBe('Welcome')
-    expect(show('/Home', '--workspace', 'shared').workspace).toBeNull()
+    expect(show('/Home', '--workspace', 'main').workspace).toBeNull()
   }, 120_000)
 
   test('a page made there is found by its path there, takes pages under it, and is nowhere else', () => {
@@ -162,7 +162,7 @@ describe('content commands in a named workspace', () => {
     )
     expect(moved.workspace).toBe('Spring')
     expect(show('/Home/Two').path).toBe('/Home/Two')
-    // Moved back, it is where Shared has it, and the merge moves nothing.
+    // Moved back, it is where Main has it, and the merge moves nothing.
     const back = json<{ changed: boolean }>(
       ...['content', 'move', '/Home/Two', '--to', '/Home', ...IN],
     )
@@ -223,7 +223,7 @@ describe('content commands in a named workspace', () => {
       expect((await workspaceHere(db, config, spring.key))?.id).toBe(spring.id)
       actAs(undefined)
       await expect(
-        workspaceHere(db, { ...config, workspacesRequired: true }, 'shared'),
+        workspaceHere(db, { ...config, workspacesRequired: true }, 'main'),
       ).rejects.toThrow('changed in a workspace')
 
       await workspaces.setStaged(spring.id, [], true)

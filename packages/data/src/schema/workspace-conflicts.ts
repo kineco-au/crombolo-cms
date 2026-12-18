@@ -1,5 +1,5 @@
 /**
- * Migration 093 — the conflicts with Shared each workspace has been told of (story
+ * Migration 093 — the conflicts with Main each workspace has been told of (story
  * 400), so `Crombolo.WorkspaceConflicted` names an item once until it is settled.
  */
 import type { Db } from '../database.ts'

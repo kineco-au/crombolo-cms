@@ -92,7 +92,7 @@ export const inkOn = (background) =>
   contrast(background, LIGHT_INK) >= contrast(background, DARK_INK) ? LIGHT_INK : DARK_INK
 
 /**
- * The grid of workspaces on Shared's page: each one's status, as an icon and words, and
+ * The grid of workspaces on Main's page: each one's status, as an icon and words, and
  * whether it may be merged from there. A conflicted one is settled in the workspace
  * itself, so it links there instead. Pure.
  */
@@ -105,7 +105,7 @@ export function mergeRows(workspaces, mayMerge = false) {
           ? {
               icon: 'icon-alert',
               tone: 'danger',
-              label: `${w.conflicts} conflict${w.conflicts === 1 ? '' : 's'} with Shared`,
+              label: `${w.conflicts} conflict${w.conflicts === 1 ? '' : 's'} with Main`,
             }
           : w.staged
             ? { icon: 'icon-download-alt', tone: 'warning', label: 'Staged from another site' }
@@ -117,12 +117,12 @@ export function mergeRows(workspaces, mayMerge = false) {
           ? { enabled: false, why: 'Settle its conflicts in the workspace first.' }
           : !mayMerge
             ? { enabled: false, why: 'You may not merge workspaces.' }
-            : { enabled: true, why: `Merge ${w.name} into Shared` }
+            : { enabled: true, why: `Merge ${w.name} into Main` }
       return { key: w.key, name: w.name, colour: colourOf(w.key), status, merge }
     })
 }
 
-/** The workspace this tab is in, or null for Shared. */
+/** The workspace this tab is in, or null for Main. */
 export const currentWorkspace = (storage = globalThis.sessionStorage) =>
   readStored(CHOSEN_KEY, storage) ?? null
 
@@ -135,11 +135,11 @@ export const chooseWorkspace = (workspace, storage = globalThis.sessionStorage) 
 
 /**
  * The header a Management API call goes with: the tab's workspace, or with a workspace
- * required and none chosen, the person's own. Shared, chosen where one is required, is
+ * required and none chosen, the person's own. Main, chosen where one is required, is
  * looked at only. Pure.
  */
 export function headerFor(chosen, required) {
-  if (chosen?.key === 'shared') return undefined
+  if (chosen?.key === 'main') return undefined
   if (chosen?.key) return chosen.key
   return required ? 'mine' : undefined
 }
@@ -187,7 +187,7 @@ export const inWorkspace =
 /**
  * A request sent once the server has said which workspace this tab works in (`asked`,
  * the answer to `mine`), so none goes out before it: a fresh load straight into an
- * editor would otherwise read Shared's copy of the page.
+ * editor would otherwise read Main's copy of the page.
  */
 export const onceKnown = (asked, storage) => async (request) => {
   const mine = await asked
@@ -201,11 +201,11 @@ export const onceKnown = (asked, storage) => async (request) => {
  */
 export function menuFor({ current, workspaces, mayMerge, changes, required }) {
   const items = []
-  // Three sections, each divided from the one before: Shared, the workspaces, what to do.
+  // Three sections, each divided from the one before: Main, the workspaces, what to do.
   items.push({
-    action: 'shared',
-    section: 'shared',
-    label: required ? 'Shared (to look at)' : 'Shared',
+    action: 'main',
+    section: 'main',
+    label: required ? 'Main (to look at)' : 'Main',
     current: !current,
   })
   for (const w of workspaces)
@@ -223,7 +223,7 @@ export function menuFor({ current, workspaces, mayMerge, changes, required }) {
       items.push({
         action: 'merge',
         section: 'actions',
-        label: `Merge into Shared (${changes})`,
+        label: `Merge into Main (${changes})`,
       })
     items.push({ action: 'address', section: 'actions', label: 'Open at its address' })
   }
@@ -232,11 +232,11 @@ export function menuFor({ current, workspaces, mayMerge, changes, required }) {
 
 /**
  * Story 428: which of the buttons beside the Content menu work where the tab is, and why
- * one does not. `current` is the workspace the tab is in, none in Shared.
+ * one does not. `current` is the workspace the tab is in, none in Main.
  */
 export function controlsFor({ current, workspaces, mayMerge = false, changes = 0 }) {
   const view = current ? workspaces.find((w) => w.key === current.key) : undefined
-  const inShared = 'Shared is everyone’s: open a workspace first.'
+  const inShared = 'Main is everyone’s: open a workspace first.'
   return {
     merge: !current
       ? { enabled: false, why: inShared }
@@ -270,7 +270,7 @@ export const tellWorkspacesChanged = () =>
 /** The workspace a tab is in: the one chosen, or with one required, the person's own. Pure but for the tab's choice. */
 export const tabWorkspace = (mine, storage) => {
   const chosen = currentWorkspace(storage)
-  if (chosen?.key === 'shared') return null
+  if (chosen?.key === 'main') return null
   if (chosen) return chosen
   return mine?.required && mine.workspace ? mine.workspace : null
 }
@@ -287,7 +287,7 @@ export const MARK_WORDS = {
 /**
  * The mark an item carries, from what the workspace holds: by its key, or its path as a
  * tree names a file (`%2Fsite%dot%css` is `/site.css`). `below` for one that only holds a
- * marked item beneath it; nothing for one that is as Shared has it. Pure.
+ * marked item beneath it; nothing for one that is as Main has it. Pure.
  */
 export function markOf(marks, unique) {
   if (!marks || unique === undefined || unique === null) return undefined
@@ -405,13 +405,13 @@ export function pageOf(items, page, size = WORKSPACES_PER_PAGE) {
 }
 
 /**
- * The Workspaces page's list, in order: Shared, then each open workspace the person can
+ * The Workspaces page's list, in order: Main, then each open workspace the person can
  * see, the one the tab is in marked `here`. `note` says what stands out: conflicts, or
  * that it is someone else's to look at. Pure.
  */
 export function workspaceRows({ current, workspaces }) {
   return [
-    { key: 'shared', name: 'Shared', here: !current, note: '' },
+    { key: 'main', name: 'Main', here: !current, note: '' },
     ...workspaces
       .filter((w) => w.state === 'open')
       .map((w) => ({
@@ -439,7 +439,7 @@ export function workspaceFacts(view, members = [], changes = 0, when = (iso) => 
   ]
   const conflicts =
     view.conflicts > 0
-      ? `${view.conflicts} conflict${view.conflicts === 1 ? '' : 's'} with Shared`
+      ? `${view.conflicts} conflict${view.conflicts === 1 ? '' : 's'} with Main`
       : 'no conflicts'
   return [
     { label: 'Created by', value: owner?.name ?? 'Its owner', note: when(view.createdAt) },
@@ -481,10 +481,10 @@ async function call(path, init = {}) {
 
 export const workspacesApi = {
   mine: () => call('/mine'),
-  // Shared is listed first for tools (story 447); the back office shows only workspaces.
+  // Main is listed first for tools (story 447); the back office shows only workspaces.
   list: () =>
     call('').then((body) => {
-      const items = (body.items ?? []).filter((w) => !w.shared)
+      const items = (body.items ?? []).filter((w) => !w.main)
       rememberColours(items)
       return { ...body, items }
     }),

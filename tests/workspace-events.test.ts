@@ -1,7 +1,7 @@
 /**
  * Story 400: a workspace's life raised as webhook events. Opened, merged, discarded,
- * and in conflict with Shared, each written to the outbox as it happens, carrying the
- * workspace (`personal` included) and who did it. A conflict is found as Shared is
+ * and in conflict with Main, each written to the outbox as it happens, carrying the
+ * workspace (`personal` included) and who did it. A conflict is found as Main is
  * written, raised once until it is settled.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
@@ -188,7 +188,7 @@ describe(`a workspace's life, raised (${dialectUnderTest})`, () => {
     expect(await s.of('Crombolo.WorkspaceOpened')).toHaveLength(1)
   }, 30_000)
 
-  test("a Shared change to a type's file that conflicts raises it, naming the file (story 509)", async () => {
+  test("a Main change to a type's file that conflicts raises it, naming the file (story 509)", async () => {
     const s = await site()
     const url = `${V1}/document-type/${s.typeKey}`
     const described = async (description: string, ws?: string) => {
@@ -211,12 +211,12 @@ describe(`a workspace's life, raised (${dialectUnderTest})`, () => {
     ])
   }, 30_000)
 
-  test('a Shared write that conflicts raises it once, naming the page, until it is answered', async () => {
+  test('a Main write that conflicts raises it once, naming the page, until it is answered', async () => {
     const s = await site()
     const home = await s.page('Home', 'Welcome')
     const sale = await s.opened('Spring sale')
     await s.save(home, { title: 'Sale on' }, sale.key)
-    // A change Shared makes that merges cleanly is no conflict.
+    // A change Main makes that merges cleanly is no conflict.
     await s.save(home, { name: 'Start' })
     expect(await s.of('Crombolo.WorkspaceConflicted')).toEqual([])
 
@@ -239,7 +239,7 @@ describe(`a workspace's life, raised (${dialectUnderTest})`, () => {
     expect(await s.of('Crombolo.WorkspaceConflicted')).toHaveLength(2)
   }, 30_000)
 
-  test("Shared's rule against a workspace's raises it once, naming the page, until it is answered (story 464)", async () => {
+  test("Main's rule against a workspace's raises it once, naming the page, until it is answered (story 464)", async () => {
     const s = await site()
     for (const name of ['Gold', 'Staff'])
       expect((await s.send('POST', `${V1}/member-group`, { name })).status).toBe(201)

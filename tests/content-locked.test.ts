@@ -602,7 +602,7 @@ const stateOf = async (s: Awaited<ReturnType<typeof site>>, key: string, workspa
   ((await s.read(key, workspace)).variants as Array<{ state: string }>)[0]?.state
 
 describe(`an unpublish, a move, a reorder and a delete are passed on (${dialectUnderTest}, story 411)`, () => {
-  test('straight in Shared, each closes the change and is announced once, saying what it did', async () => {
+  test('straight in Main, each closes the change and is announced once, saying what it did', async () => {
     const s = await site()
     await threePages(s)
     const told = announcements(s)
@@ -714,7 +714,7 @@ describe(`an unpublish, a move, a reorder and a delete are passed on (${dialectU
     expect(await childrenOf(served, HOME)).toEqual([BETA, ALPHA, GAMMA])
   }, 60_000)
 
-  test('in a person’s own workspace, done to a page Shared has, each merges at once and is announced', async () => {
+  test('in a person’s own workspace, done to a page Main has, each merges at once and is announced', async () => {
     const s = await site()
     await threePages(s)
     const told = announcements(s)
@@ -871,7 +871,7 @@ describe(`a schedule set in a workspace goes with its change (${dialectUnderTest
     const id = (await source.changes()).find((c) => c.key === announced?.key)?.id
     const bundle = await source.take(`changes/${id}/bundle`)
 
-    // Cleared there, it is cleared in Shared, and that change carries the clearing.
+    // Cleared there, it is cleared in Main, and that change carries the clearing.
     expect((await schedule(source, ALPHA, null, mine)).status).toBe(200)
     expect(await entriesOf(source, ALPHA)).toEqual([])
     const [cleared] = await told.fresh()
@@ -931,7 +931,7 @@ describe(`a schedule set in a workspace goes with its change (${dialectUnderTest
     expect(await stateOf(s, key)).toBe('Published')
   }, 30_000)
 
-  test('a named workspace’s merge carries its schedules, and one Shared changed since is a conflict', async () => {
+  test('a named workspace’s merge carries its schedules, and one Main changed since is a conflict', async () => {
     const s = await site()
     await threePages(s)
     const named = await s.opened('Spring')
@@ -939,7 +939,7 @@ describe(`a schedule set in a workspace goes with its change (${dialectUnderTest
     const at = inAnHour()
     expect((await schedule(s, BETA, { unpublishTime: at.toISOString() }, within)).status).toBe(200)
     expect(await entriesOf(s, BETA)).toEqual([])
-    // Shared sets its own meanwhile.
+    // Main sets its own meanwhile.
     const other = new Date(at.getTime() + 3_600_000)
     expect((await schedule(s, BETA, { unpublishTime: other.toISOString() })).status).toBe(200)
     const refused = await s.send('POST', `${WORKSPACES}/${named.key}/merge`, { accept: [] })

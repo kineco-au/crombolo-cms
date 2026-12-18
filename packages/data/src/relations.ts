@@ -225,7 +225,7 @@ export async function loadReferences(db: Db): Promise<ReferenceEdge[]> {
   const byKey = new Map<string, KnownNode>()
   for (const node of nodes) {
     const key = normaliseUuid(String(node.unique_id))
-    // Story 436: Shared's item under a key, never a workspace's copy beside it.
+    // Story 436: Main's item under a key, never a workspace's copy beside it.
     if (wanted.has(key) && (node.workspace_id === null || !byKey.has(key)))
       byKey.set(key, {
         id: Number(node.id),

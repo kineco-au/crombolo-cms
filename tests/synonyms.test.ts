@@ -215,7 +215,7 @@ describe(`on a site (${dialectUnderTest})`, () => {
     expect((await listed()).items).toHaveLength(2)
   })
 
-  test('one made in a workspace is held there, sent nowhere, and merged into Shared', async () => {
+  test('one made in a workspace is held there, sent nowhere, and merged into Main', async () => {
     const { h, provider, listed, added } = await site()
     await added(['delivery', 'shipping'])
     const opened = await h.post(WORKSPACES, { name: 'Gifts' })

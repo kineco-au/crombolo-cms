@@ -1004,7 +1004,7 @@ describe(`an extension installed elsewhere, its root placed after (${dialectUnde
 })
 
 describe(`what it ships, read in a workspace (${dialectUnderTest})`, () => {
-  test('names its owner as it does in Shared', async () => {
+  test('names its owner as it does in Main', async () => {
     const { h, db, install } = await site({ pages: home, workspaces: true })
     expect((await install(SHOP)).ok).toBe(true)
     const opened = await h.call(`${BACKOFFICE}/crombolo/api/workspaces`, {

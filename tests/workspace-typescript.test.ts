@@ -142,7 +142,7 @@ describe('a type in TypeScript merged as a type (story 505)', () => {
     )
   const KEY = 'components/content-types/blogPost.type.ts'
 
-  test('each side’s change is kept, written into Shared’s file with its comments', () => {
+  test('each side’s change is kept, written into Main’s file with its comments', () => {
     const theirs = withSummary(BLOG_POST)
     const shared = tree(theirs)
     try {
@@ -272,13 +272,13 @@ async function site(config: Partial<CromboloConfig> = {}) {
 }
 
 describe(`a workspace with its definitions in TypeScript (story 505)`, () => {
-  test('a type changed there and in Shared merges as a type, Shared’s comments kept', async () => {
+  test('a type changed there and in Main merges as a type, Main’s comments kept', async () => {
     const { at, opened, saveType, merge } = await site()
     const sale = await opened('Sale')
     const saved = await saveType('blogPost', { name: 'Sale Post' }, sale.key)
     expect(saved.status, await saved.clone().text()).toBe(200)
     expect(readFileSync(at('components/content-types/blogPost.type.ts'), 'utf8')).toBe(BLOG_POST)
-    // Meanwhile Shared's file gains a property, by hand.
+    // Meanwhile Main's file gains a property, by hand.
     writeFileSync(at('components/content-types/blogPost.type.ts'), withSummary(BLOG_POST))
 
     const merged = await merge(sale.key)
@@ -291,7 +291,7 @@ describe(`a workspace with its definitions in TypeScript (story 505)`, () => {
     expect(readFileSync(at('schema/schema.ts'), 'utf8')).not.toContain("version: '1.0.0'")
   }, 30_000)
 
-  test('a data type both sides changed on one line is a conflict, Shared’s left as it is', async () => {
+  test('a data type both sides changed on one line is a conflict, Main’s left as it is', async () => {
     const { h, at, opened, merge } = await site()
     const sale = await opened('Sale')
     const store = new WorkspaceFileRepository(h.server.db)
