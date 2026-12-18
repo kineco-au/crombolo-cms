@@ -1,7 +1,7 @@
 # 622 — Security tested before 1.0
 
 **Epic:** I — Hardening · **Priority:** must · **Size:** L · **Release:** 1.0
-**Depends on:** 277, 581, 596, 600, 602, 621, 625, 626
+**Depends on:** 277, 581, 596, 600, 602, 621, 625, 626, 643
 
 ## Story
 
