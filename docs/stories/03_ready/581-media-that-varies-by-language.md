@@ -1,6 +1,6 @@
 # 581 — Media that varies by language
 
-**Epic:** C — The backoffice, end to end · **Priority:** should · **Size:** L
+**Epic:** C — The backoffice, end to end · **Priority:** should · **Size:** XL · **Release:** 1.0
 **Depends on:** 277
 
 ## Story
@@ -63,16 +63,35 @@ client would.
 
 ## Decisions
 
-Open, to be asked one at a time before building:
+Taken 2026-12-18, each asked on its own. In 1.0 because it changes shapes 1.0 promises: the
+Delivery API's media answers, `site()` and typed templates' media, and the bundle and remote
+protocol's media files.
 
-1. **The editing UI.** Wait for Umbraco 20's client, a second client move after `277`, or
-   build media's language switcher in our fork now, as a change kept on Umbraco's code.
-2. **Segments.** Media that varies by segment as well as by language, as Umbraco does, or
-   by language alone, since segments are inert here (`roadmap.md`, "Segments").
-3. **A language with no file.** Following Umbraco, an item not available in a language is
-   left out of pickers and rich text in that language, never shown in another language.
-   Or fall back to the default language's file, which a site may prefer for photos with
-   no text.
+1. **Our own editing UI now:** media's language switcher, an upload with its languages and
+   read-only languages are built in our client, drawn on a design board first, rather than waiting
+   for Umbraco 20's (June 2027).
+2. **By language alone:** a media type or property that varies by segment is refused, naming why.
+   Segments may be added later as an optional widening.
+3. **A language with no file, chosen per media type:** each media type says whether an item not
+   available in a language falls back to the default language's file, alt text and crops (photos),
+   or is left out there (documents, screenshots), as Umbraco leaves it out. A rich text image left
+   out has an empty source; the Delivery API answers 404.
+4. **Our own Delivery API shape, as content's:** a media item answers in the language asked for
+   (`Accept-Language`), with `cultures` naming the languages it is available in. If Umbraco 20
+   differs, theirs is mapped when the client moves.
+5. **Old bundles read as one file for every language:** a bundle, export or remote from before
+   581 has its file taken as the item's only file, in the default language for a type that now
+   varies, so pulling from a site on the release before still works.
+6. **Off unless a media type opts in:** media does not vary by language unless its type says so
+   (`variesByCulture`), and then only the properties marked to; Crombolo's own Image, File and
+   Folder types, and every type a site has today, stay as they are. The fallback choice
+   (decision 3) is offered only on a type that varies.
+7. **Where each language's file goes.** In a transfer bundle nothing moves: each file stays at
+   `media/<key>`, its store key, already its own for each language's upload, and its entry in
+   `media.json` gains `culture`; an entry without one is the item's only file. In a site's content
+   files the language goes in the file's name, beside the default and its `.ts`:
+   `bottle-the-cove.jpg`, `bottle-the-cove.de-DE.jpg`, `bottle-the-cove.jpg.ts`; a type that does
+   not vary is written as today.
 
 ## Acceptance criteria
 

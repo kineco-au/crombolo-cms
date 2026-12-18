@@ -6,6 +6,23 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- Translation jobs can go to a translation service instead of out as a file, and come back into a
+  workspace by themselves for review. A site names one in `crombolo.config.ts` as `translation`;
+  `@crombolo/deepl` is the first, machine translation through DeepL with rich text's formatting
+  kept, and `@crombolo/translation-sample` marks each text, for trying it out. A language the service
+  does not offer is refused when the job is sent; a service that fails is tried again after 1, 5
+  and 30 minutes, then hourly, and after a day stops and says so until Try now. The connector,
+  `TranslationConnector`, takes a service that answers at once or one that takes days.
+  `crombolo translation send --via service`, `translation collect`, `translation connector` and
+  `translation set`, which writes `DEEPL_API_KEY` into `.env` (story 600).
+- **New translation job** replaces Send for translation, on the Translations list, a page's
+  Translation box and the actions menu: a view of its own with Options (send to, languages, share
+  with, what to send) and Pages, a tree to tick pages in. A job is shared as it is sent with people
+  and user groups, members of its workspace from the start, each language's last choice offered next
+  time, and `translation send --share`. A job back for review is in the Inbox of its sender and whom
+  it is shared with, under a Translations pill and `crombolo inbox --kind translation`, until merged,
+  discarded or cancelled. On the list, "In review" opens the job's workspace, "Done, from DeepL" says
+  where it came from, and a job waiting for a service can still take an uploaded file (story 600).
 - `crombolo backup`, `backup list` and `restore` back up and bring back a whole site: its database, with
   pages, history, users, members and settings, its files and its media, in one file in `backups/`, the
   newest ten kept. A restore backs up the site first, so `restore --last` undoes it (story 637).
@@ -70,6 +87,9 @@ point at `docs/stories/`.
 
 - 135 `GiveLibraryGroupsTheirLibrary`: every group with the Library and no Library folder is given the
   whole Library, which it could already reach.
+- 136 `AddTranslationService`: a translation job records the service it went to, the service's id
+  for it, why it waits, its tries and next try, since when it has failed, and when it stopped; and,
+  for any job, whom it is shared with and when it last came back for review.
 
 **Upgrade notes**
 

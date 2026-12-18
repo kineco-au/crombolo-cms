@@ -292,7 +292,7 @@ Design documents, in reading order; planned work is in the stories:
 | [extension threat model](extension-threat-model.md) | what an installed extension could reach, what stops it, and the stories that confine it (306–313) |
 | [extensions](extensions.md) | each installed extension in a Deno process of its own: what it may read and reach, the channel, its tables, failures |
 | [comments](comments.md) | comments on a page: threads, mentions, who may write them and when they go |
-| [translation](translation.md) | pages and dictionary items sent for translation: what is behind, the files, and the review |
+| [translation](translation.md) | pages and dictionary items sent for translation: what is behind, the files, a translation service and its connector, and the review |
 | [forms](forms.md) | form building in core: the definition file, entries, workflows, and the e-mail port; approval before publishing, as graphs of stages, in [workflows](workflows.md) |
 | [audit-log](audit-log.md) | who did what, when and from where: what writes an entry, the Info tab and the dashboard, retention |
 | [commerce](commerce.md) | selling through a commerce platform: the connector a site names, the bound on every call, the conformance checks and the sample platform |
@@ -350,6 +350,8 @@ crombolo/
 │   ├── remote-conformance/        # opt-in: checks a server against the remote protocol (docs/remote-protocol.md)
 │   ├── commerce-sample/           # opt-in: a commerce platform held in memory, for tests and trying a shop out (docs/commerce.md)
 │   ├── shopify/                   # opt-in: Shopify as a commerce platform; test/recorded/ holds its answers for the suite to replay
+│   ├── deepl/                     # opt-in: DeepL as a translation service (docs/translation.md); tested against a stand-in
+│   ├── translation-sample/        # opt-in: a translation service that marks each text, for tests and trying one out
 │   ├── typesense/                 # opt-in: site search by a Typesense server (docs/search.md); test/checks.ts runs against a stand-in and the real one
 │   ├── entra/                     # opt-in bundle: an Entra sign-in's settings edited in the back office (story 033)
 │   ├── simple-redirects/          # opt-in bundle: manage redirects in Settings; the reference example

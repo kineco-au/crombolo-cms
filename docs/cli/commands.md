@@ -3797,7 +3797,7 @@ crombolo approvals withdraw <page> [--profile <profile>] [--env <env>]
 
 ### `crombolo inbox`
 
-What is waiting for you: approvals, form entries and comments. Changes nothing.
+What is waiting for you: approvals, form entries, comments and translations to review. Changes nothing.
 
 ```
 crombolo inbox [--profile <profile>] [--env <env>] [--kind <kind>] [--show <show>] [--form <form>] [--skip <skip>] [--take <take>]
@@ -3807,7 +3807,7 @@ crombolo inbox [--profile <profile>] [--env <env>] [--kind <kind>] [--show <show
 | --- | --- | --- |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
-| `--kind` | string | Only approvals, form entries or comments. One of `approval`, `entry`, `comment`. |
+| `--kind` | string | Only approvals, form entries, comments or translations. One of `approval`, `entry`, `comment`, `translation`. |
 | `--show` | string | What waits for you, everything you may read, or what is done. One of `you`, `everything`, `done`. Default `you`. |
 | `--form` | string | Only the entries of this form, by its alias or key. |
 | `--skip` | integer | Items to pass over. Default `0`. |
@@ -4395,6 +4395,18 @@ crombolo translation cancel <job> [--profile <profile>] [--env <env>] [--to <to>
   - `workspace` (object)
     - `key` (string)
     - `name` (string)
+  - `service` (object)
+    - `name` (string)
+    - `says` (string)
+    - `tries` (integer)
+    - `nextTry` (string)
+    - `failingSince` (string)
+    - `stopped` (string)
+  - `sharedWith` (array of object)
+    - `kind` (string)
+    - `key` (string)
+    - `name` (string)
+  - `returnedAt` (string)
   - `items` (array of object)
     - `kind` (string)
     - `key` (string)
@@ -4407,6 +4419,95 @@ crombolo translation cancel <job> [--profile <profile>] [--env <env>] [--to <to>
       - `says` (string)
 
 **Fails with:** `usage`, `internal`, `auth`, `not_found`, `conflict`, `refused`, `unavailable`.
+
+### `crombolo translation collect`
+
+Ask the translation service for a job now. Each run acts again.
+
+```
+crombolo translation collect <job> [--profile <profile>] [--env <env>] [--to <to>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `job` | string | The job: its id, or a page (a path or a uuid) with --to. Required. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+| `--to` | string | The language of the job, when it is named by its page. |
+
+**Output** (single, with `-o json`):
+
+- `where` (string)
+- `job` (object)
+  - `id` (string)
+  - `name` (string)
+  - `source` (string)
+  - `language` (string)
+  - `languageName` (string)
+  - `state` (string)
+  - `sentBy` (object)
+    - `key` (string)
+    - `name` (string)
+  - `sentAt` (string)
+  - `closedAt` (string)
+  - `workspace` (object)
+    - `key` (string)
+    - `name` (string)
+  - `service` (object)
+    - `name` (string)
+    - `says` (string)
+    - `tries` (integer)
+    - `nextTry` (string)
+    - `failingSince` (string)
+    - `stopped` (string)
+  - `sharedWith` (array of object)
+    - `kind` (string)
+    - `key` (string)
+    - `name` (string)
+  - `returnedAt` (string)
+  - `items` (array of object)
+    - `kind` (string)
+    - `key` (string)
+    - `name` (string)
+    - `texts` (integer)
+    - `returned` (integer)
+    - `sourceChanged` (boolean)
+    - `problems` (array of object)
+      - `label` (string)
+      - `says` (string)
+
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `conflict`, `refused`, `unavailable`.
+
+### `crombolo translation connector`
+
+The translation service jobs can be sent to, and its languages. Changes nothing.
+
+```
+crombolo translation connector [--profile <profile>] [--env <env>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+
+**Output** (single, with `-o json`):
+
+- `where` (string)
+- `service` (object)
+  - `name` (string)
+  - `languages` (object)
+    - `from` (array of string)
+    - `to` (array of string)
+  - `to` (array of string)
+  - `problem` (string)
+- `site` (array of object)
+  - `isoCode` (string)
+  - `name` (string)
+  - `from` (boolean)
+  - `to` (boolean)
+
+**Fails with:** `usage`, `internal`, `auth`, `refused`, `unavailable`.
 
 ### `crombolo translation export`
 
@@ -4465,6 +4566,18 @@ crombolo translation import [<job>] [<file>] [--profile <profile>] [--env <env>]
   - `workspace` (object)
     - `key` (string)
     - `name` (string)
+  - `service` (object)
+    - `name` (string)
+    - `says` (string)
+    - `tries` (integer)
+    - `nextTry` (string)
+    - `failingSince` (string)
+    - `stopped` (string)
+  - `sharedWith` (array of object)
+    - `kind` (string)
+    - `key` (string)
+    - `name` (string)
+  - `returnedAt` (string)
   - `items` (array of object)
     - `kind` (string)
     - `key` (string)
@@ -4510,6 +4623,18 @@ crombolo translation list [--profile <profile>] [--env <env>] [--open]
   - `workspace` (object)
     - `key` (string)
     - `name` (string)
+  - `service` (object)
+    - `name` (string)
+    - `says` (string)
+    - `tries` (integer)
+    - `nextTry` (string)
+    - `failingSince` (string)
+    - `stopped` (string)
+  - `sharedWith` (array of object)
+    - `kind` (string)
+    - `key` (string)
+    - `name` (string)
+  - `returnedAt` (string)
   - `items` (array of object)
     - `kind` (string)
     - `key` (string)
@@ -4592,7 +4717,7 @@ crombolo translation merge <job> [--profile <profile>] [--env <env>] [--to <to>]
 Send pages or dictionary items to be translated, as a job for each language. Each run acts again.
 
 ```
-crombolo translation send [<page>] [--profile <profile>] [--env <env>] --to <to> [--from <from>] [--descendants] [--dictionary <dictionary>] [--all-dictionary] [--all] [--name <name>] [--out <out>]
+crombolo translation send [<page>] [--profile <profile>] [--env <env>] --to <to> [--from <from>] [--descendants] [--dictionary <dictionary>] [--all-dictionary] [--all] [--name <name>] [--out <out>] [--via <via>] [--share <share>]
 ```
 
 | Argument | Type | What it is |
@@ -4608,6 +4733,8 @@ crombolo translation send [<page>] [--profile <profile>] [--env <env>] --to <to>
 | `--all` | boolean | Every text, not only those new or changed since they were last translated. |
 | `--name` | string | What to call the job. |
 | `--out` | string | Write the job as an XLIFF file at once; for one language. |
+| `--via` | string | How it goes: as a file, or to the translation service the site names. One of `file`, `service`. Default `file`. |
+| `--share` | string[] | A person (e-mail, username or name) or user group (alias) to share it with; left out, those it was last shared with in its language. |
 
 **Output** (bounded, with `-o json`):
 
@@ -4627,6 +4754,18 @@ crombolo translation send [<page>] [--profile <profile>] [--env <env>] --to <to>
   - `workspace` (object)
     - `key` (string)
     - `name` (string)
+  - `service` (object)
+    - `name` (string)
+    - `says` (string)
+    - `tries` (integer)
+    - `nextTry` (string)
+    - `failingSince` (string)
+    - `stopped` (string)
+  - `sharedWith` (array of object)
+    - `kind` (string)
+    - `key` (string)
+    - `name` (string)
+  - `returnedAt` (string)
   - `items` (array of object)
     - `kind` (string)
     - `key` (string)
@@ -4638,6 +4777,27 @@ crombolo translation send [<page>] [--profile <profile>] [--env <env>] --to <to>
   - `says` (string)
 
 **Fails with:** `usage`, `internal`, `auth`, `not_found`, `conflict`, `refused`, `unavailable`.
+
+### `crombolo translation set`
+
+Write a DeepL key into the site's .env. Safe to run again: a second run changes nothing more.
+
+```
+crombolo translation set [--key <key>] [--stdin]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `--key` | string | The DeepL API key. |
+| `--stdin` | boolean | Read the key from stdin. |
+
+**Output** (single, with `-o json`):
+
+- `file` (string)
+- `set` (array of string)
+- `replaced` (array of string)
+
+**Fails with:** `usage`, `internal`, `refused`.
 
 ### `crombolo translation show`
 
@@ -4672,6 +4832,18 @@ crombolo translation show <job> [--profile <profile>] [--env <env>] [--to <to>]
   - `workspace` (object)
     - `key` (string)
     - `name` (string)
+  - `service` (object)
+    - `name` (string)
+    - `says` (string)
+    - `tries` (integer)
+    - `nextTry` (string)
+    - `failingSince` (string)
+    - `stopped` (string)
+  - `sharedWith` (array of object)
+    - `kind` (string)
+    - `key` (string)
+    - `name` (string)
+  - `returnedAt` (string)
   - `items` (array of object)
     - `kind` (string)
     - `key` (string)

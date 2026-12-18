@@ -25,5 +25,6 @@ export const readJobs = () => call('GET', 'jobs')
 export const readJob = (id) => call('GET', job(id))
 export const sendJobs = (order) => call('POST', 'jobs', order)
 export const cancelJob = (id) => call('POST', `${job(id)}/cancel`)
+export const collectJob = (id) => call('POST', `${job(id)}/collect`)
 export const giveFile = (id, file) => call('POST', `${job(id)}/file`, { file })
 export const fileAddress = (id) => `${base()}/${job(id)}/file`

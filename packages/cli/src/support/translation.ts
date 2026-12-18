@@ -23,6 +23,20 @@ export interface Job {
   closedAt: string | null
   workspace: { key: string; name: string } | null
   items: Array<{ kind: 'page' | 'dictionary'; key: string; name: string }>
+  /** Story 600: where a job sent to a service stands with it; null for a file's. */
+  service?: ServiceState | null
+  /** Story 600: who, beside its sender, are members of its workspace from the start. */
+  sharedWith?: Array<{ kind: 'user' | 'group'; key: string; name: string }>
+  returnedAt?: string | null
+}
+
+export interface ServiceState {
+  name: string
+  says: string
+  tries: number
+  nextTry: string | null
+  failingSince: string | null
+  stopped: string | null
 }
 
 export interface JobDetail extends Omit<Job, 'items'> {
@@ -75,6 +89,47 @@ const aboutJob = [
     nullable: true,
     description: 'where what came back is reviewed and merged',
     fields: named,
+  },
+  {
+    name: 'service',
+    type: 'object',
+    nullable: true,
+    description: 'where a job sent to the translation service stands; null for a file',
+    fields: [
+      { name: 'name', type: 'string', description: 'the service' },
+      { name: 'says', type: 'string', description: 'why it waits' },
+      { name: 'tries', type: 'integer' },
+      { name: 'nextTry', type: 'string', nullable: true },
+      {
+        name: 'failingSince',
+        type: 'string',
+        nullable: true,
+        description: 'since when every try has failed',
+      },
+      {
+        name: 'stopped',
+        type: 'string',
+        nullable: true,
+        description: 'when it stopped being tried, after failing for a day',
+      },
+    ],
+  },
+  {
+    name: 'sharedWith',
+    type: 'array',
+    optional: true,
+    description: 'the people and user groups its workspace is shared with from the start',
+    items: {
+      type: 'object',
+      fields: [{ name: 'kind', type: 'string', description: '`user` or `group`' }, ...named],
+    },
+  },
+  {
+    name: 'returnedAt',
+    type: 'string',
+    nullable: true,
+    optional: true,
+    description: 'when its translation last came back to review',
   },
 ] as const
 
@@ -288,12 +343,42 @@ const STATES = {
   cancelled: 'cancelled',
 } as const
 
+function stateOf(job: Job | JobDetail): string {
+  const service = job.service
+  if ((job.state === 'review' || job.state === 'done') && service)
+    return `${STATES[job.state]}, from ${service.name}`
+  if (job.state !== 'sent' || !service) return STATES[job.state]
+  const says = service.says === `Waiting for ${service.name}.` ? '' : `: ${service.says}`
+  const next =
+    !service.stopped && service.nextTry && service.tries > 0
+      ? ` Tried ${service.tries} time(s); next at ${service.nextTry}.`
+      : ''
+  return `waiting for ${service.name}${says}${next}`
+}
+
 export const jobLine = (job: Job | JobDetail): string =>
-  `  ${job.id}  ${job.name}  ${STATES[job.state]}${job.state === 'review' && job.workspace ? ` in the workspace "${job.workspace.name}"` : ''}`
+  `  ${job.id}  ${job.name}  ${stateOf(job)}${job.state === 'review' && job.workspace ? ` in the workspace "${job.workspace.name}"` : ''}`
+
+/** Story 600: what a site offers of a translation service, or the refusal when it is older. */
+export function needsService(site: WorkSite, to = 'send to a translation service'): void {
+  if (!site.offers('translation-service'))
+    throw new CliError('refused', `This site needs a newer crombolo to ${to}.`, {
+      hint: `${site.site} has to be upgraded first.`,
+    })
+}
+
+/** Whom a job is shared with, in words. */
+export const sharedLine = (job: Job | JobDetail): string[] =>
+  job.sharedWith?.length
+    ? [
+        `    shared with ${job.sharedWith.map((s) => (s.kind === 'group' ? `${s.name} (group)` : s.name)).join(', ')}`,
+      ]
+    : []
 
 export function jobLines(job: JobDetail): string[] {
   return [
     jobLine(job),
+    ...sharedLine(job),
     ...job.items.flatMap((item) => [
       `    ${item.name}: ${item.texts} text(s)${job.state === 'review' || job.state === 'done' ? `, ${item.returned} taken` : ''}${item.sourceChanged ? ', its source has changed since' : ''}`,
       ...item.problems.map((p) => `      ${p.label}: ${p.says}`),

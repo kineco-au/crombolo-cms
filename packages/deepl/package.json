@@ -1,0 +1,39 @@
+{
+  "name": "@crombolo/deepl",
+  "version": "0.104.0",
+  "description": "DeepL for Crombolo: machine translation of the jobs a site sends, through DeepL's API, keeping rich text's formatting.",
+  "license": "Apache-2.0",
+  "author": "Crombolo",
+  "homepage": "https://github.com/kineco-au/crombolo-cms#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/kineco-au/crombolo-cms.git",
+    "directory": "packages/deepl"
+  },
+  "bugs": {
+    "url": "https://github.com/kineco-au/crombolo-cms/issues"
+  },
+  "keywords": [
+    "crombolo",
+    "translation",
+    "deepl",
+    "cms"
+  ],
+  "engines": {
+    "bun": ">=1.3.0"
+  },
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "files": [
+    "NOTICE",
+    "src"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "dependencies": {
+    "@crombolo/core": "workspace:*"
+  }
+}

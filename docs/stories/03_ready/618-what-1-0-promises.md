@@ -32,6 +32,7 @@ Read 2026-12-16:
 2. **Whether the new connectors are part of it.** Recommended: commerce, analytics and translation
    connectors are marked "may change in a minor" until a second real service has been built on each.
    A site that only uses `@crombolo/shopify` is not affected.
+   The translation connector is held to it from 1.0 (decided with `600`, 2026-12-18).
 3. **How a name is dropped.** Recommended: deprecated in a minor, removed only in the next major.
 4. **The Management API.** It follows Umbraco's contract, which moves with the client. Recommended:
    promise the Delivery API and the remote protocol, and say the Management API may change when the

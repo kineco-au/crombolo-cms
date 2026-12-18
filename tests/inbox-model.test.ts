@@ -10,7 +10,10 @@ import {
   listQuery,
   nextAfter,
   pillsFor,
+  rowOf,
   stateTag,
+  translationAbout,
+  translationSays,
 } from '../packages/backoffice-host/plugin/inbox-model.js'
 
 const at = (path: string, side: 'here' | 'live' = 'here') => {
@@ -101,4 +104,69 @@ test('an entry nobody reviews has no state to say', () => {
   expect(stateTag({ kind: 'entry', state: 'submitted', reviewed: true })?.[1]).toBe('Waiting')
   expect(emptySays({ show: 'you' })).toBe('No items to review')
   expect(emptySays({ show: 'you', search: 'x' })).toBe('Nothing to show.')
+})
+
+describe('a translation back for review (story 600)', () => {
+  const back = {
+    kind: 'translation',
+    key: 'j1',
+    name: 'Bakery pages, German (Germany)',
+    service: 'DeepL',
+    state: 'review',
+    sentBy: { key: 'a', name: 'Ada Lovelace' },
+    pages: 3,
+    dictionary: 0,
+    problems: 1,
+    at: '2026-12-18T14:36:00Z',
+  }
+
+  test('has its own pill, after the others', () => {
+    expect(
+      pillsFor('here', { approval: 1, entry: 2, comment: 1, translation: 1 }).map((p) => [
+        p.label,
+        p.count,
+      ]),
+    ).toEqual([
+      ['All', 5],
+      ['Comments', 1],
+      ['Form entries', 2],
+      ['Approvals', 1],
+      ['Translations', 1],
+    ])
+    expect(at('section/inbox/view/items?kind=translation').kind).toBe('translation')
+    expect(at('section/inbox/view/items?kind=translation', 'live').kind).toBe('entry')
+  })
+
+  test('says where it came back from and what it holds', () => {
+    expect(rowOf(back)).toEqual({
+      title: 'Bakery pages, German (Germany)',
+      says: 'Back from DeepL to review: 3 pages, 1 text that did not fit',
+      who: 'Ada Lovelace',
+    })
+    expect(translationSays({ ...back, service: null, pages: 1, dictionary: 2, problems: 0 })).toBe(
+      'Back to review: 1 page, 2 dictionary items',
+    )
+    expect(itemNamed(itemId(back))).toEqual({ kind: 'translation', key: 'j1' })
+    expect(stateTag(back)?.[1]).toBe('In review')
+    expect(stateTag({ ...back, state: 'done' })?.[1]).toBe('Merged')
+    expect(stateTag({ ...back, state: 'sent' })?.[1]).toBe('Discarded')
+  })
+
+  test('opened, says when, who sent it and whom it is shared with', () => {
+    const job = {
+      returnedAt: '2026-12-18T14:36:00Z',
+      service: { name: 'DeepL' },
+      sentBy: { name: 'Ada Lovelace' },
+      sharedWith: [
+        { kind: 'group', key: 'g', name: 'German editors' },
+        { kind: 'user', key: 'u', name: 'Grace Hopper' },
+      ],
+    }
+    expect(translationAbout(job, () => 'today, 14:36')).toBe(
+      'Back from DeepL today, 14:36. Sent by Ada Lovelace, shared with German editors and Grace Hopper.',
+    )
+    expect(translationAbout({ ...job, service: null, sharedWith: [] }, () => 'today, 14:36')).toBe(
+      'Back today, 14:36. Sent by Ada Lovelace.',
+    )
+  })
 })

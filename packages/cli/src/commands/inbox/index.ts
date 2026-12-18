@@ -38,6 +38,18 @@ type Item =
       at: string
       state?: string
     }
+  | {
+      kind: 'translation'
+      key: string
+      name: string
+      service: string | null
+      state: string
+      sentBy: { key: string; name: string }
+      pages: number
+      dictionary: number
+      problems: number
+      at: string
+    }
 
 const STATES: Record<string, string> = {
   'sent-back': 'sent back',
@@ -47,6 +59,17 @@ const STATES: Record<string, string> = {
 
 const when = (at: string) => at.slice(0, 16).replace('T', ' ')
 
+const counted = (n: number, one: string, many: string) =>
+  n === 0 ? [] : [`${n} ${n === 1 ? one : many}`]
+
+/** A translation back for review, in the Inbox's words (story 600). */
+const translationBack = (item: Extract<Item, { kind: 'translation' }>): string =>
+  `${item.service ? `Back from ${item.service} to review` : 'Back to review'}: ${[
+    ...counted(item.pages, 'page', 'pages'),
+    ...counted(item.dictionary, 'dictionary item', 'dictionary items'),
+    ...counted(item.problems, 'text that did not fit', 'texts that did not fit'),
+  ].join(', ')}`
+
 /** One thing waiting, as a line. */
 function itemLine(item: Item, states = false): string {
   const state = states && item.state ? `  (${STATES[item.state] ?? item.state})` : ''
@@ -54,6 +77,13 @@ function itemLine(item: Item, states = false): string {
     const review = !item.state || (item.state === 'submitted' && item.reviewed)
     const says = item.says ? `  ${item.says}` : ''
     return `  ${item.form.name}  a form entry${review ? ' to review' : ''}, ${when(item.at)}${says}${review ? '' : item.state === 'submitted' ? '' : state}`
+  }
+  if (item.kind === 'translation') {
+    const closed =
+      states && item.state !== 'review'
+        ? `  (${item.state === 'sent' ? 'discarded' : item.state})`
+        : ''
+    return `  ${item.name}  ${translationBack(item)}  sent by ${item.sentBy.name}, ${when(item.at)}  [${item.key}]${closed}`
   }
   if (item.kind === 'comment') {
     const did = item.reason === 'mention' ? 'mentioned you' : 'replied'
@@ -66,9 +96,10 @@ function itemLine(item: Item, states = false): string {
 
 /** What waits on the person signed in (story 595). */
 export default class Inbox extends BaseCommand {
-  static override summary = 'what is waiting for you: approvals, form entries and comments'
+  static override summary =
+    'what is waiting for you: approvals, form entries, comments and translations to review'
   static override description =
-    'The page approvals at a stage you can decide, the form entries you can review, and the mentions and replies you have not read, newest first, as the Inbox lists them under For you. `inbox read` marks comments read. --show lists everything you may read, or what is done, instead; --kind and --form narrow it.'
+    'The page approvals at a stage you can decide, the form entries you can review, the mentions and replies you have not read, and the translations back for you to review, newest first, as the Inbox lists them under For you. `inbox read` marks comments read. --show lists everything you may read, or what is done, instead; --kind and --form narrow it.'
   static override examples = [
     '<%= config.bin %> inbox',
     '<%= config.bin %> inbox --kind entry --form contact --show everything',
@@ -77,8 +108,8 @@ export default class Inbox extends BaseCommand {
   static override flags = {
     ...profileFlags,
     kind: Flags.string({
-      summary: 'only approvals, form entries or comments',
-      options: ['approval', 'entry', 'comment'],
+      summary: 'only approvals, form entries, comments or translations',
+      options: ['approval', 'entry', 'comment', 'translation'],
     }),
     show: Flags.string({
       summary: 'what waits for you, everything you may read, or what is done',
@@ -106,7 +137,11 @@ export default class Inbox extends BaseCommand {
         items: {
           type: 'object',
           fields: [
-            { name: 'kind', type: 'string', enum: ['approval', 'entry', 'comment'] },
+            {
+              name: 'kind',
+              type: 'string',
+              enum: ['approval', 'entry', 'comment', 'translation'],
+            },
             { name: 'key', type: 'string' },
             { name: 'at', type: 'string' },
             { name: 'state', type: 'string', optional: true },
@@ -134,6 +169,12 @@ export default class Inbox extends BaseCommand {
         throw new CliError(
           'refused',
           'This site needs a newer crombolo to narrow its inbox from the command line.',
+          { hint: `${site.site} has to be upgraded first.` },
+        )
+      if (flags.kind === 'translation' && !site.offers('inbox-translations'))
+        throw new CliError(
+          'refused',
+          'This site needs a newer crombolo to list translations in its inbox.',
           { hint: `${site.site} has to be upgraded first.` },
         )
       if (flags.form !== undefined && flags.kind !== undefined && flags.kind !== 'entry')

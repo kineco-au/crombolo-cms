@@ -1,0 +1,38 @@
+{
+  "name": "@crombolo/translation-sample",
+  "version": "0.104.0",
+  "description": "A sample translation service for Crombolo: marks each text with its language, to try sending translation to a service and to test it.",
+  "license": "Apache-2.0",
+  "author": "Crombolo",
+  "homepage": "https://github.com/kineco-au/crombolo-cms#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/kineco-au/crombolo-cms.git",
+    "directory": "packages/translation-sample"
+  },
+  "bugs": {
+    "url": "https://github.com/kineco-au/crombolo-cms/issues"
+  },
+  "keywords": [
+    "crombolo",
+    "translation",
+    "cms"
+  ],
+  "engines": {
+    "bun": ">=1.3.0"
+  },
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "files": [
+    "NOTICE",
+    "src"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "dependencies": {
+    "@crombolo/core": "workspace:*"
+  }
+}

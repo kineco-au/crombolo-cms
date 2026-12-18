@@ -1,17 +1,15 @@
 /**
- * Pages sent for translation (story 585): each language's state on a page's Info tab, sending
- * from a page, a list or the dictionary, and the Translations screen. On a site with one
- * language none of it is there. docs/translation.md.
+ * Pages sent for translation (story 585): each language's state on a page's Info tab, New
+ * translation job from a page, a list or the dictionary (story 600), and the Translations
+ * screen. On a site with one language none of it is there. docs/translation.md.
  */
 import { readJobs } from './translation-client.js'
-
-export const SEND_MODAL = 'Crombolo.Modal.Translation.Send'
 
 const screen = (section) => ({
   type: 'dashboard',
   alias: `Crombolo.Dashboard.Translations.${section}`,
   name: 'Crombolo Translations',
-  element: () => import('./translation-dashboard.js'),
+  element: () => import('./translation-screen.js'),
   weight: 5,
   meta: { label: 'Translations', pathname: 'translations' },
   conditions: [{ alias: 'Umb.Condition.SectionAlias', match: `Umb.Section.${section}` }],
@@ -28,15 +26,9 @@ export const TRANSLATION_INFO = {
 
 export const TRANSLATION_SCREENS = [screen('Content'), screen('Translation')]
 
-const meta = { icon: 'icon-globe', label: 'Send for translation' }
+const meta = { icon: 'icon-globe', label: 'New translation job' }
 
 export const TRANSLATION_SENDING = [
-  {
-    type: 'modal',
-    alias: SEND_MODAL,
-    name: 'Crombolo Send For Translation',
-    element: () => import('./translation-send-modal.js'),
-  },
   {
     type: 'entityAction',
     kind: 'default',

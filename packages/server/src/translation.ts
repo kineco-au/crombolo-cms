@@ -27,11 +27,18 @@ import {
   type DocumentAggregate,
   normaliseUuid,
   ObjectTypes,
+  offeredTag,
+  offersPair,
+  type TranslatedText,
+  type TranslationConnector,
+  type TranslationLanguages,
+  type TranslationOrder,
 } from '@crombolo/core'
 import {
   ContentTypeRepository,
   DataTypeRepository,
   type Db,
+  DbDate,
   DictionaryRepository,
   DocumentRepository,
   type DocumentRepositoryOptions,
@@ -44,16 +51,47 @@ import {
   type TranslationJobItem,
   type TranslationProblem,
   TranslationRepository,
+  type TranslationShare,
+  UserGroupRepository,
+  UserRepository,
   WORDS_UNIT,
   type Workspace,
   WorkspaceRepository,
 } from '@crombolo/data'
-import { readXliff, writeXliff, XliffRefused, xliffJobs } from '@crombolo/transfer'
+import {
+  readXliff,
+  writeXliff,
+  XliffRefused,
+  type XliffReturn,
+  xliffJobs,
+} from '@crombolo/transfer'
 import { createNodeLookup } from './access.ts'
 import { recordAudit } from './adapters/audit.ts'
 import { translateWorkspaceDictionary } from './adapters/workspace-dictionary.ts'
+import { logger } from './logging.ts'
+
+/** Story 600: someone to share a job with, by key, e-mail, username or name, or a group by alias. */
+export type ShareRef = string | { user: string } | { group: string }
+
+/** Where the last choice of whom a language's jobs are shared with is kept, site-wide. */
+export const SHARE_KEY_PREFIX = 'crombolo:translation:share:'
 
 const MAX_ITEMS = 2000
+
+/** How long after each try a service's job is tried again (story 600): 1, 5, 30 minutes, then hourly. */
+export const SERVICE_RETRY_MINUTES = [1, 5, 30, 60] as const
+
+/** How long a service may go on failing before its job stops being tried. */
+export const SERVICE_FAILING_DAY_MS = 24 * 60 * 60_000
+
+/** When a service's job is tried again after its `tries`th try. */
+export function serviceRetryDelayMs(tries: number): number {
+  const at = Math.min(Math.max(tries, 1), SERVICE_RETRY_MINUTES.length) - 1
+  return (SERVICE_RETRY_MINUTES[at] as number) * 60_000
+}
+
+/** The background job that tries a service's job, on the node that runs them. */
+export const TRANSLATION_SERVICE_JOB = 'translation.service'
 
 export class TranslationRefusal extends Error {
   readonly status: number
@@ -95,6 +133,10 @@ export interface JobList {
   maySend: boolean
   /** What can be translated into, and whether the person asking works in it. */
   languages: Array<{ isoCode: string; name: string; mayEdit: boolean }>
+  /** The translation service jobs may be sent to; null when the site names none. */
+  service: ServiceOffer | null
+  /** Whom each language's jobs were last shared with, by language: offered next time. */
+  sharing: Record<string, TranslationShare[]>
   items: JobView[]
 }
 
@@ -110,6 +152,39 @@ export interface JobView {
   closedAt: string | null
   workspace: { key: string; name: string } | null
   items: Array<{ kind: TranslationItemKind; key: string; name: string }>
+  /** Where a job sent to a service stands with it; null for one that went out as a file. */
+  service: ServiceView | null
+  /** Who, beside its sender, are members of its workspace from the start. */
+  sharedWith: TranslationShare[]
+  /** When its translation last came back to review. */
+  returnedAt: string | null
+}
+
+export interface ServiceView {
+  name: string
+  /** Why it waits, in words for a person. */
+  says: string
+  tries: number
+  nextTry: string | null
+  /** Since when every try has failed; null while the last one did not. */
+  failingSince: string | null
+  /** When it stopped being tried, until it is tried again. */
+  stopped: string | null
+}
+
+/** The service a site names, and the languages it offers among the site's. */
+export interface ServiceOffer {
+  name: string
+  /** The site's languages it translates into from the default one. */
+  to: string[]
+  /** Why its languages could not be read, when they could not. */
+  problem?: string
+}
+
+export interface ServiceLanguages {
+  service: (ServiceOffer & { languages: TranslationLanguages | null }) | null
+  /** Each of the site's languages, and whether the service takes it from and into the source. */
+  site: Array<{ isoCode: string; name: string; from: boolean; to: boolean }>
 }
 
 export interface JobDetail extends Omit<JobView, 'items'> {
@@ -134,6 +209,31 @@ export interface SendRequest {
   from?: string
   all: boolean
   name?: string
+  /** How it leaves: as a file, the default, or through the site's translation service. */
+  via?: 'file' | 'service'
+  /** Whom it is shared with; left out, each language's last choice. */
+  share?: ShareRef[]
+}
+
+/** A job back for review, as the Inbox lists it (story 600). */
+export interface InboxTranslation {
+  kind: 'translation'
+  key: string
+  name: string
+  language: string
+  languageName: string
+  /** The service it came back from; null for a file. */
+  service: string | null
+  /** `review` until it is merged, discarded or cancelled. */
+  state: TranslationJob['state']
+  sentBy: { key: string; name: string }
+  sharedWith: TranslationShare[]
+  pages: number
+  dictionary: number
+  /** How many texts did not fit. */
+  problems: number
+  workspace: { key: string; name: string } | null
+  at: string
 }
 
 export interface Sent {
@@ -150,6 +250,17 @@ export interface TranslationOptions {
   documentsIn: (workspace: Workspace) => DocumentOperations
   /** Copies the schema files a workspace starts from. */
   snapshot: (workspaceId: number) => Promise<unknown>
+  /** The site's translation service (story 600); absent when it names none. */
+  service?: TranslationServiceOptions
+}
+
+export interface TranslationServiceOptions {
+  /** Bounded: see `boundedTranslation`. */
+  connector: TranslationConnector
+  /** Queues the background job that tries a job's `tries`th try at `at`. */
+  queue(job: string, tries: number, at: Date): Promise<void>
+  /** Who sent a job, as they would be signed in; undefined when they no longer can be. */
+  principal(key: string): Promise<Principal | undefined>
 }
 
 export type Translations = ReturnType<typeof createTranslations>
@@ -307,13 +418,28 @@ export function createTranslations(options: TranslationOptions) {
       detail,
     })
 
-  /** Someone who could have sent a job may open it; so may who sent it, and an administrator. */
+  /** Whether a job is someone's: they sent it, or it is shared with them or a group of theirs. */
+  function isFor(principal: Principal, job: TranslationJob): boolean {
+    const me = normaliseUuid(principal.id)
+    const groups = new Set(principal.groupKeys.map(normaliseUuid))
+    return (
+      job.sentBy.key === me ||
+      job.sharedWith.some((s) =>
+        s.kind === 'user' ? normaliseUuid(s.key) === me : groups.has(normaliseUuid(s.key)),
+      )
+    )
+  }
+
+  /**
+   * Someone who could have sent a job may open it; so may who sent it, whom it is shared with,
+   * and an administrator.
+   */
   async function mayOpen(
     principal: Principal,
     job: TranslationJob,
     items: ReadonlyArray<{ kind: TranslationItemKind; key: string }>,
   ): Promise<boolean> {
-    if (principal.isAdmin || normaliseUuid(principal.id) === job.sentBy.key) return true
+    if (principal.isAdmin || isFor(principal, job)) return true
     if (!hasCultureAccess(principal, [job.language])) return false
     if (items.some((i) => i.kind === 'dictionary') && !mayWords(principal)) return false
     const pages = items.filter((i) => i.kind === 'page')
@@ -347,9 +473,202 @@ export function createTranslations(options: TranslationOptions) {
           closedAt: job.closedAt?.toISOString() ?? null,
           workspace: held ? { key: held.key, name: held.name } : null,
           items: items.get(job.id) ?? [],
+          service: serviceView(job),
+          sharedWith: job.sharedWith,
+          returnedAt: iso(job.returnedAt),
         }
       }),
     )
+  }
+
+  const iso = (date: Date | null) => date?.toISOString() ?? null
+
+  function serviceView(job: TranslationJob): ServiceView | null {
+    const service = job.service
+    if (!service) return null
+    return {
+      name: service.name,
+      says: service.waiting ?? `Waiting for ${service.name}.`,
+      tries: service.tries,
+      nextTry: iso(service.nextTryAt),
+      failingSince: iso(service.failingSince),
+      stopped: iso(service.stoppedAt),
+    }
+  }
+
+  /** What the service translates between, or why that could not be read. */
+  async function serviceLanguages(): Promise<
+    | { languages: TranslationLanguages; problem?: undefined }
+    | { problem: string; languages?: undefined }
+  > {
+    const connector = options.service?.connector
+    if (!connector) return { problem: 'No translation service is named on this site.' }
+    try {
+      return { languages: await connector.languages({ signal: new AbortController().signal }) }
+    } catch (error) {
+      return { problem: error instanceof Error ? error.message : String(error) }
+    }
+  }
+
+  /** The site's service, and which of its languages it takes from the default one. */
+  async function serviceOffer(): Promise<ServiceOffer | null> {
+    const connector = options.service?.connector
+    if (!connector) return null
+    const [{ languages, problem }, { languages: site, source }] = await Promise.all([
+      serviceLanguages(),
+      sourceLanguage(undefined),
+    ])
+    return {
+      name: connector.name,
+      to: languages
+        ? site
+            .filter((l) => l !== source && offersPair(languages, source.isoCode, l.isoCode))
+            .map((l) => l.isoCode)
+        : [],
+      ...(problem ? { problem } : {}),
+    }
+  }
+
+  /** Story 600: which service the site names, and the languages it offers. */
+  async function service(principal: Principal): Promise<ServiceLanguages> {
+    if (!hasSection(principal, 'content') && !mayWords(principal))
+      throw refuse(403, 'Translation needs access to Content or Translation.')
+    const { languages: site, source } = await sourceLanguage(undefined)
+    const connector = options.service?.connector
+    if (!connector) return { service: null, site: [] }
+    const { languages, problem } = await serviceLanguages()
+    return {
+      service: {
+        name: connector.name,
+        languages: languages ?? null,
+        to: languages
+          ? site
+              .filter((l) => l !== source && offersPair(languages, source.isoCode, l.isoCode))
+              .map((l) => l.isoCode)
+          : [],
+        ...(problem ? { problem } : {}),
+      },
+      site: site.map((l) => ({
+        isoCode: l.isoCode,
+        name: l.cultureName,
+        from: !!languages && !!offeredTag(languages.from, l.isoCode),
+        to: !!languages && !!offeredTag(languages.to, l.isoCode),
+      })),
+    }
+  }
+
+  /** Each ref as the person or group it names; refuses one that names none, or several. */
+  async function sharesOf(refs: readonly ShareRef[]): Promise<TranslationShare[]> {
+    const users = new UserRepository(db)
+    const groups = new UserGroupRepository(db)
+    let everyone: Awaited<ReturnType<UserRepository['all']>> | undefined
+    let teams: Awaited<ReturnType<UserGroupRepository['all']>> | undefined
+    const out = new Map<string, TranslationShare>()
+    const person = (u: { key: string; name: string }): TranslationShare => ({
+      kind: 'user',
+      key: normaliseUuid(u.key),
+      name: u.name,
+    })
+    const group = (g: { key: string; name: string }): TranslationShare => ({
+      kind: 'group',
+      key: normaliseUuid(g.key),
+      name: g.name,
+    })
+    for (const ref of refs) {
+      let found: TranslationShare[]
+      if (typeof ref !== 'string') {
+        const asked = 'user' in ref ? ref.user : ref.group
+        const one = /^[0-9a-f-]{36}$/i.test(asked)
+          ? 'user' in ref
+            ? await users.byKey(asked)
+            : await groups.byKey(asked)
+          : undefined
+        if (!one)
+          throw refuse(404, `There is no ${'user' in ref ? 'user' : 'user group'} "${asked}".`)
+        found = ['user' in ref ? person(one) : group(one)]
+      } else {
+        const text = lower(ref.trim())
+        everyone ??= await users.all()
+        teams ??= await groups.all()
+        found = [
+          ...everyone
+            .filter((u) => [u.key, u.email, u.userName, u.name].some((v) => v && lower(v) === text))
+            .map(person),
+          ...teams
+            .filter((g) => [g.key, g.alias, g.name].some((v) => v && lower(v) === text))
+            .map(group),
+        ]
+        if (found.length === 0) throw refuse(404, `There is no user or user group "${ref}".`)
+        if (found.length > 1)
+          throw refuse(
+            400,
+            `"${ref}" names more than one: ${found.map((f) => `${f.name} (${f.kind === 'user' ? 'user' : 'user group'})`).join(', ')}. Name one by its e-mail, alias or key.`,
+          )
+      }
+      for (const share of found) out.set(`${share.kind}:${share.key}`, share)
+    }
+    return [...out.values()]
+  }
+
+  /** Whom each language's jobs were last shared with, those still there, by their names now. */
+  async function remembered(
+    languages: readonly string[],
+  ): Promise<Record<string, TranslationShare[]>> {
+    if (languages.length === 0) return {}
+    const rows = await db.q
+      .selectFrom('key_value')
+      .select(['key', 'value'])
+      .where(
+        'key',
+        'in',
+        languages.map((l) => `${SHARE_KEY_PREFIX}${lower(l)}`),
+      )
+      .execute()
+    const stored = new Map<string, TranslationShare[]>()
+    for (const row of rows) {
+      try {
+        const shares = JSON.parse(String(row.value ?? '[]'))
+        if (Array.isArray(shares)) stored.set(String(row.key), shares as TranslationShare[])
+      } catch {}
+    }
+    const all = [...stored.values()].flat()
+    const keysOf = (kind: TranslationShare['kind']) => [
+      ...new Set(all.filter((s) => s.kind === kind).map((s) => s.key)),
+    ]
+    const users = keysOf('user')
+    const groups = keysOf('group')
+    const names = new Map<string, string>([
+      ...(users.length ? await new UserRepository(db).byKeys(users) : []).map(
+        (u) => [`user:${normaliseUuid(u.key)}`, u.name] as const,
+      ),
+      ...(groups.length ? await new UserGroupRepository(db).byKeys(groups) : []).map(
+        (g) => [`group:${normaliseUuid(g.key)}`, g.name] as const,
+      ),
+    ])
+    const out: Record<string, TranslationShare[]> = {}
+    for (const language of languages) {
+      const shares = stored.get(`${SHARE_KEY_PREFIX}${lower(language)}`)
+      if (!shares) continue
+      out[language] = shares.flatMap((s) => {
+        const name = names.get(`${s.kind}:${normaliseUuid(s.key)}`)
+        return name === undefined ? [] : [{ kind: s.kind, key: normaliseUuid(s.key), name }]
+      })
+    }
+    return out
+  }
+
+  /** Keeps whom a language's job was shared with, to offer next time. */
+  async function remember(language: string, shares: readonly TranslationShare[]): Promise<void> {
+    const key = `${SHARE_KEY_PREFIX}${lower(language)}`
+    const value = JSON.stringify(shares)
+    const update_date = DbDate.toDb(new Date())
+    const updated = await db.q
+      .updateTable('key_value')
+      .set({ value, update_date })
+      .where('key', '=', key)
+      .executeTakeFirst()
+    if (Number(updated.numUpdatedRows) === 0)
+      await db.q.insertInto('key_value').values({ key, value, update_date }).execute()
   }
 
   async function list(principal: Principal): Promise<JobList> {
@@ -369,6 +688,8 @@ export function createTranslations(options: TranslationOptions) {
           name: l.cultureName,
           mayEdit: hasCultureAccess(principal, [l.isoCode]),
         })),
+      service: await serviceOffer(),
+      sharing: await remembered(languages.filter((l) => l !== source).map((l) => l.isoCode)),
       items: await views(mine),
     }
   }
@@ -490,6 +811,25 @@ export function createTranslations(options: TranslationOptions) {
         throw refuse(403, `You do not work in ${language.cultureName}.`)
       return language
     })
+    const connector = asked.via === 'service' ? options.service?.connector : undefined
+    if (asked.via === 'service') {
+      if (!connector) throw refuse(409, 'No translation service is named on this site.')
+      const { languages: offered, problem } = await serviceLanguages()
+      if (!offered) throw refuse(503, problem)
+      for (const target of targets)
+        if (!offersPair(offered, source.isoCode, target.isoCode))
+          throw refuse(
+            400,
+            offeredTag(offered.from, source.isoCode)
+              ? `${connector.name} does not translate into ${target.cultureName}.`
+              : `${connector.name} does not translate from ${source.cultureName}.`,
+          )
+    }
+
+    const chosenShares = asked.share ? await sharesOf(asked.share) : undefined
+    const lastShares = chosenShares
+      ? {}
+      : await remembered(targets.map((language) => language.isoCode))
 
     const pages = new Map<string, DocumentAggregate>()
     for (const ref of asked.pages) {
@@ -595,6 +935,9 @@ export function createTranslations(options: TranslationOptions) {
     for (const { language, items } of planned) {
       const [first] = items
       if (!first) continue
+      const sharedWith = (chosenShares ?? lastShares[language.isoCode] ?? []).filter(
+        (s) => !(s.kind === 'user' && s.key === normaliseUuid(principal.id)),
+      )
       const what =
         asked.name?.trim() ||
         (items.length === 1 ? first.name : `${first.name} and ${items.length - 1} more`)
@@ -604,16 +947,21 @@ export function createTranslations(options: TranslationOptions) {
           sourceLanguage: source.isoCode,
           language: language.isoCode,
           sentBy: { key: principal.id, name: principal.name },
+          sharedWith,
+          ...(connector ? { service: connector.name } : {}),
         },
         items,
       )
       made.push(job)
+      if (chosenShares) await remember(language.isoCode, chosenShares)
       await audit(
         principal,
         'Send',
         job,
-        `Sent ${items.length} item(s) to translate into ${language.cultureName}`,
+        `Sent ${items.length} item(s) to translate into ${language.cultureName}${connector ? ` through ${connector.name}` : ''}`,
       )
+      // Story 600: the request never waits on the service; a background job asks it.
+      if (connector) await options.service?.queue(job.id, 0, new Date())
     }
     if (made.length === 0) {
       const reasons = [...new Set(skipped.map((s) => s.says))]
@@ -727,11 +1075,8 @@ export function createTranslations(options: TranslationOptions) {
     if (job.state === 'review')
       throw refuse(409, 'Its translation is already in a workspace: discard that to take another.')
     if (job.state !== 'sent') throw refuse(409, 'This job is already closed.')
-    if (!hasCultureAccess(principal, [job.language]))
-      throw refuse(403, 'You do not work in this job’s language.')
-    if (items.some((i) => i.kind === 'dictionary') && !mayWords(principal))
-      throw refuse(403, 'Changing the dictionary needs access to Translation.')
-    let back: ReturnType<typeof readXliff>
+    mayTake(principal, job, items)
+    let back: XliffReturn
     try {
       back = readXliff(fileFor(job, items), source)
     } catch (error) {
@@ -740,7 +1085,37 @@ export function createTranslations(options: TranslationOptions) {
     }
     if (!back.items.some((units) => units.some((u) => u && 'text' in u)))
       throw refuse(400, 'The file has no translated text in it that can be used.')
+    await place(principal, job, items, back, {
+      source: 'request',
+      missing: 'It is not translated in the file.',
+      from: 'the file',
+    })
+    return show(principal, id)
+  }
 
+  function mayTake(
+    principal: Principal,
+    job: TranslationJob,
+    items: readonly TranslationJobItem[],
+  ) {
+    if (!hasCultureAccess(principal, [job.language]))
+      throw refuse(403, 'You do not work in this job’s language.')
+    if (items.some((i) => i.kind === 'dictionary') && !mayWords(principal))
+      throw refuse(403, 'Changing the dictionary needs access to Translation.')
+  }
+
+  /**
+   * What came back, from a file or a service, put into a new workspace for the job: each page's
+   * language as a draft there, the dictionary's words in its dictionary, and what did not fit
+   * named on the job. Refuses, leaving the job waiting, when none of it could be used.
+   */
+  async function place(
+    principal: Principal,
+    job: TranslationJob,
+    items: readonly TranslationJobItem[],
+    back: XliffReturn,
+    how: { source: 'request' | 'job'; missing: string; from: string },
+  ): Promise<void> {
     const workspace = await workspaces.open({
       name: `Translation: ${job.name}`.slice(0, 255),
       ownerKey: job.sentBy.key,
@@ -748,6 +1123,11 @@ export function createTranslations(options: TranslationOptions) {
     try {
       if (normaliseUuid(principal.id) !== job.sentBy.key)
         await workspaces.addMember(workspace.id, principal.id)
+      // Story 600: whom it is shared with review it from the start.
+      for (const share of job.sharedWith)
+        if (share.kind === 'group') await workspaces.addGroup(workspace.id, share.key)
+        else if (normaliseUuid(share.key) !== job.sentBy.key)
+          await workspaces.addMember(workspace.id, share.key)
       await options.snapshot(workspace.id)
       if (!(await store.move(job.id, 'sent', 'review', workspace.id)))
         throw refuse(409, 'This job has just been taken or cancelled by someone else.')
@@ -774,7 +1154,7 @@ export function createTranslations(options: TranslationOptions) {
           else
             problems.push({
               label: unit.label,
-              says: found ? found.problem : 'It is not translated in the file.',
+              says: found ? found.problem : how.missing,
             })
         }
         let placed: string[] = []
@@ -805,8 +1185,212 @@ export function createTranslations(options: TranslationOptions) {
       await workspaces.discard(workspace.id, principal.id, { quiet: true })
       throw error
     }
-    await audit(principal, 'Import', job, `Took the translation into "${workspace.name}"`)
+    await recordAudit(db, {
+      category: 'content',
+      action: 'Import',
+      source: how.source,
+      userKey: principal.id,
+      userName: principal.name,
+      entityType: 'Translation',
+      entityKey: job.id,
+      entityName: job.name,
+      detail: `Took the translation from ${how.from} into "${workspace.name}"`,
+    })
+    await store.cameBack(job.id)
+  }
+
+  /** A job as a service is given it: every text, each named by its item and unit. */
+  function orderOf(job: TranslationJob, items: readonly TranslationJobItem[]): TranslationOrder {
+    return {
+      id: job.id,
+      name: job.name,
+      from: job.sourceLanguage,
+      to: job.language,
+      texts: items.flatMap((item) =>
+        item.units.map((unit) => ({
+          id: `${item.position}/${unit.id}`,
+          kind: unit.kind,
+          text: unit.text,
+          context: `${item.name} › ${unit.label}`,
+        })),
+      ),
+    }
+  }
+
+  /** What a service gave back, laid out as a file's is: by item, then by unit. */
+  function returnOf(
+    items: readonly TranslationJobItem[],
+    texts: readonly TranslatedText[],
+  ): XliffReturn {
+    const given = new Map(texts.map((t) => [t.id, t.text]))
+    return {
+      items: items.map((item) =>
+        item.units.map((unit) => {
+          const text = given.get(`${item.position}/${unit.id}`)
+          return typeof text === 'string' && text.trim() ? { text } : undefined
+        }),
+      ),
+    }
+  }
+
+  /**
+   * One try at a service's job (story 600), run by the background job: it translates, or
+   * submits then collects, and takes what comes back as a file's is taken, as whoever sent the
+   * job. A failure is tried again after 1, 5 and 30 minutes, then hourly, until it has failed
+   * for a day; a slow service's "not yet" is asked again on the same schedule, and never stops.
+   */
+  async function attempt(id: string, tries: number, now = new Date()): Promise<void> {
+    const job = await store.byId(id)
+    if (!job?.service || job.state !== 'sent') return
+    if (!(await store.claimTry(id, tries))) return
+    const after = tries + 1
+    const name = job.service.name
+    const stop = (waiting: string) =>
+      store.serviceSaid(id, { waiting, nextTryAt: null, stoppedAt: now })
+    const again = async (update: Parameters<typeof store.serviceSaid>[1]) => {
+      const at = new Date(now.getTime() + serviceRetryDelayMs(after))
+      await store.serviceSaid(id, { ...update, nextTryAt: at })
+      await options.service?.queue(id, after, at)
+    }
+    const service = options.service
+    if (!service) return stop('No translation service is named on this site now.')
+    const connector = service.connector
+    if (connector.name !== name)
+      return stop(`${name} is no longer this site’s translation service.`)
+    if (options.locked() || !options.enabled())
+      return stop('This site takes no translation back now.')
+    const principal = await service.principal(job.sentBy.key)
+    if (!principal)
+      return stop(`${job.sentBy.name} can no longer sign in, so nothing can be taken back.`)
+    const items = await store.items(id)
+    const call = { signal: new AbortController().signal }
+    let texts: TranslatedText[]
+    try {
+      if (connector.translate) texts = (await connector.translate(orderOf(job, items), call)).texts
+      else if (!job.service.id) {
+        const submitted = await (connector.submit as NonNullable<TranslationConnector['submit']>)(
+          orderOf(job, items),
+          call,
+        )
+        return again({ serviceId: submitted.id, waiting: `With ${name}.`, failingSince: null })
+      } else {
+        const got = await (connector.collect as NonNullable<TranslationConnector['collect']>)(
+          job.service.id,
+          call,
+        )
+        if (!got.ready)
+          return again({
+            waiting: got.says || `${name} has not finished it yet.`,
+            failingSince: null,
+          })
+        texts = got.texts
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      const since = job.service.failingSince ?? now
+      logger('translation').warning('{service} failed for the job {job}: {error}', {
+        service: name,
+        job: id,
+        error: message,
+      })
+      if (now.getTime() - since.getTime() >= SERVICE_FAILING_DAY_MS)
+        return store.serviceSaid(id, {
+          waiting: `${message} It has failed for a day, so it is no longer tried.`,
+          failingSince: since,
+          nextTryAt: null,
+          stoppedAt: now,
+        })
+      return again({ waiting: message, failingSince: since })
+    }
+    const back = returnOf(items, Array.isArray(texts) ? texts : [])
+    try {
+      mayTake(principal, job, items)
+      if (!back.items.some((units) => units.some((u) => u && 'text' in u)))
+        throw refuse(409, `Nothing came back from ${name} that can be used.`)
+      await place(principal, job, items, back, {
+        source: 'job',
+        missing: `It did not come back from ${name}.`,
+        from: name,
+      })
+    } catch (error) {
+      if (!(error instanceof TranslationRefusal)) {
+        await again({ waiting: error instanceof Error ? error.message : String(error) })
+        throw error
+      }
+      await stop(error.message)
+    }
+  }
+
+  /**
+   * Story 600: asks the service for a job now. The back office's "Try now" queues the try, so its
+   * request never waits on the service; the command line, with `wait`, makes it and answers.
+   */
+  async function collect(
+    principal: Principal,
+    id: string,
+    { wait = false }: { wait?: boolean } = {},
+  ): Promise<JobDetail> {
+    takesJobs()
+    const { job } = await jobNamed(principal, id)
+    if (!job.service) throw refuse(409, 'This job went out as a file: upload what comes back.')
+    if (job.state === 'review') throw refuse(409, 'Its translation is already in a workspace.')
+    if (job.state !== 'sent') throw refuse(409, 'This job is already closed.')
+    if (!options.service) throw refuse(409, 'No translation service is named on this site.')
+    const tries = await store.tryNow(job.id)
+    if (tries === undefined) throw refuse(409, 'This job is already closed.')
+    if (wait) await attempt(job.id, tries)
+    else await options.service.queue(job.id, tries, new Date())
     return show(principal, id)
+  }
+
+  /**
+   * Story 600: the jobs that came back for review, as the Inbox lists them. `you`: those in review
+   * that were sent by this person or shared with them; `done`: theirs that have left review;
+   * `everything`: every one they may open.
+   */
+  async function inbox(
+    principal: Principal,
+    show: 'you' | 'everything' | 'done',
+  ): Promise<Array<{ key: string; at: Date; item: () => Promise<InboxTranslation> }>> {
+    const back = (await store.all()).filter(
+      (job): job is TranslationJob & { returnedAt: Date } =>
+        job.returnedAt !== null &&
+        (show === 'you'
+          ? job.state === 'review' && isFor(principal, job)
+          : show === 'done'
+            ? job.state !== 'review' && isFor(principal, job)
+            : true),
+    )
+    const shown: typeof back = []
+    if (show === 'everything') {
+      const outlines = await store.outline(back.map((j) => j.id))
+      for (const job of back)
+        if (await mayOpen(principal, job, outlines.get(job.id) ?? [])) shown.push(job)
+    } else shown.push(...back)
+    return shown.map((job) => ({
+      key: job.id,
+      at: job.returnedAt,
+      item: async () => {
+        const [view] = await views([job])
+        const items = await store.items(job.id)
+        return {
+          kind: 'translation',
+          key: job.id,
+          name: job.name,
+          language: job.language,
+          languageName: view?.languageName ?? job.language,
+          service: job.service?.name ?? null,
+          state: job.state,
+          sentBy: job.sentBy,
+          sharedWith: job.sharedWith,
+          pages: items.filter((i) => i.kind === 'page').length,
+          dictionary: items.filter((i) => i.kind === 'dictionary').length,
+          problems: items.reduce((n, i) => n + i.problems.length, 0),
+          workspace: view?.workspace ?? null,
+          at: job.returnedAt.toISOString(),
+        }
+      },
+    }))
   }
 
   /** Says a language is a translation of the page as its source now is. */
@@ -854,5 +1438,8 @@ export function createTranslations(options: TranslationOptions) {
     return status(principal, page.key)
   }
 
-  return { status, list, show, showFor, jobFor, send, file, cancel, take, takeFile, mark }
+  return {
+    ...{ status, list, show, showFor, jobFor, send, file, cancel, take, takeFile, mark },
+    ...{ service, collect, attempt, inbox },
+  }
 }

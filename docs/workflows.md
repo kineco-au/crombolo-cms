@@ -226,10 +226,12 @@ A site that is edited itself still sends what a merge brings for approval.
 
 - **The Inbox** (story 632) — a section of its own at `section/inbox`, with a header tab after Site:
   a request is made against Shared, so it is not under Content. It is one list, newest first, with
-  the chosen item open beside it. Pills narrow it to *Comments*, *Form entries* or *Approvals*,
-  each with how many it lists, and beside them are *For you* (what waits on the reader),
-  *Everything* (all they may read) and *Done* (decided, or read). Comments are only the reader's
-  own ([`comments.md`](comments.md)). A list holds 25 at a time, and its address holds what is
+  the chosen item open beside it. Pills narrow it to *Comments*, *Form entries*, *Approvals* or
+  *Translations*, each with how many it lists, and beside them are *For you* (what waits on the
+  reader), *Everything* (all they may read) and *Done* (decided, or read). Comments are only the
+  reader's own ([`comments.md`](comments.md)). Translations are jobs back for review, for whoever
+  sent them and whom they are shared with until merged, discarded or cancelled (story 600,
+  [`translation.md`](translation.md), "In the Inbox"). A list holds 25 at a time, and its address holds what is
   chosen: `view/items?kind&show&page&item`.
 - **A request beside the list** shows who sent it, their note, and each field it changes, before
   and after, against what is published, in the languages it is for: the comparison the page's
@@ -250,12 +252,13 @@ A site that is edited itself still sends what a merge brings for approval.
 - **A page's *Workflow* tab** shows only while there is a workflow
   (`Crombolo.Condition.ApprovalsActive`, which asks `approvals/active`); saving the first one
   brings it in without a reload.
-- **The count on the Inbox's tab** (story 595) — how many approvals, form entries and
-  unread comments wait on the reader, from any screen; on the live side, how many entries its site last said wait.
+- **The count on the Inbox's tab** (story 595) — how many approvals, form entries, unread
+  comments and translations to review wait on the reader, from any screen; on the live side, how many entries its site last said wait.
   `packages/server/src/inbox.ts` answers it, the list and `crombolo inbox`, at
   `<backoffice>/crombolo/api/inbox[?skip&take]` (`take=0` only counts; `show`, `kind` and
   `form` narrow the list, with a count for each kind). Each step of a request
-  and each entry sent, decided or deleted appends an `inbox` cache instruction, so every node
+  and each entry sent, decided or deleted, and each translation that comes back or leaves review,
+  appends an `inbox` cache instruction, so every node
   tells its open back offices (`Crombolo:Inbox`), which read again at most once a second.
 - **Components → Workflows** — below Forms, for whoever has Workflow setup: the
   workflows' tree, with folders, and the list and designer beside it. The
@@ -286,9 +289,10 @@ step is in the audit log.
 
 ## From the command line (story 240)
 
-`crombolo inbox` lists what waits on the person signed in, approvals, form entries and
-unread comments, as *For you* does (story 595). `--show everything` or `--show done`, `--kind
-approval|entry|comment` and `--form <form>` narrow it as the Inbox's pills do (story 632).
+`crombolo inbox` lists what waits on the person signed in, approvals, form entries, unread
+comments and translations to review, as *For you* does (story 595). `--show everything` or `--show
+done`, `--kind approval|entry|comment|translation` and `--form <form>` narrow it as the Inbox's
+pills do (story 632); `--kind translation` needs a site that offers `inbox-translations` (story 600).
 
 The command line does what the Inbox does, with the same rules, as the person
 signed in (`crombolo login`):

@@ -367,12 +367,13 @@ test('an upgrade keeps what each group could do', async () => {
     await add('designers', ['content', 'structure'], true)
     await add('danes', ['content'], false)
     await undoGroupSharedFields(db)
-    const { groupLibraryStartMigration, groupSharedFieldsMigration } = await import(
-      '@crombolo/data'
-    )
-    await db.exec('UPDATE key_value SET value = ? WHERE value = ?', [
+    const { groupLibraryStartMigration, groupSharedFieldsMigration, translationServiceMigration } =
+      await import('@crombolo/data')
+    // Undoing 134 undoes what came after it too.
+    await db.exec('UPDATE key_value SET value = ? WHERE value IN (?, ?)', [
       groupSharedFieldsMigration.from,
       groupLibraryStartMigration.to,
+      translationServiceMigration.to,
     ])
     await migrate(db, cromboloPlan, { by: 'test' })
     expect(await groups.byAlias('designers')).toMatchObject({

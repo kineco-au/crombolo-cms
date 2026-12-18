@@ -1,15 +1,29 @@
 /**
- * The Translations screen (story 585): each job, what it holds, its file down and up, and the
- * workspace what came back is reviewed in.
+ * The Translations list (story 585): each job, what it holds, its file down and up, and the
+ * workspace what came back is reviewed in, opened from its state (story 600).
  */
 import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
-import { umbOpenModal } from '@umbraco-cms/backoffice/modal'
 import { ask } from './ask.js'
 import { downloadFile } from './download.js'
-import { SEND_MODAL } from './translation.js'
-import { cancelJob, fileAddress, giveFile, readJob, readJobs } from './translation-client.js'
-import { jobActions, jobHolds, jobState } from './translation-model.js'
+import {
+  cancelJob,
+  collectJob,
+  fileAddress,
+  giveFile,
+  readJob,
+  readJobs,
+} from './translation-client.js'
+import {
+  jobActions,
+  jobHolds,
+  jobState,
+  opensWorkspace,
+  serviceSays,
+  sharedWithWords,
+  skippedLines,
+} from './translation-model.js'
+import { openNewJob, takeNotSent } from './translation-nav.js'
 import { tellWorkspacesChanged } from './workspace-client.js'
 import { showWorkspace } from './workspaces-state.js'
 
@@ -19,7 +33,10 @@ export default class CromboloTranslationsElement extends UmbLitElement {
     _job: { state: true },
     _busy: { state: true },
     _message: { state: true },
+    _notSent: { state: true },
   }
+
+  #section = /\/section\/([^/]+)/.exec(location.pathname)?.[1] ?? 'content'
 
   constructor() {
     super()
@@ -27,11 +44,17 @@ export default class CromboloTranslationsElement extends UmbLitElement {
     this._job = undefined
     this._busy = false
     this._message = ''
+    this._notSent = []
   }
 
   connectedCallback() {
     super.connectedCallback()
-    this.#run(() => this.#load())
+    this._notSent = takeNotSent()
+    const opened = new URLSearchParams(location.search).get('job')
+    this.#run(async () => {
+      await this.#load()
+      if (opened) this._job = await readJob(opened)
+    })
   }
 
   async #run(work) {
@@ -60,14 +83,6 @@ export default class CromboloTranslationsElement extends UmbLitElement {
     })
   }
 
-  async #send() {
-    const sent = await umbOpenModal(this, SEND_MODAL, {
-      modal: { type: 'sidebar', size: 'small' },
-      data: {},
-    }).catch(() => undefined)
-    if (sent) await this.#run(() => this.#load())
-  }
-
   async #upload(id, input) {
     const [file] = input.files ?? []
     if (!file) return
@@ -77,6 +92,13 @@ export default class CromboloTranslationsElement extends UmbLitElement {
       await this.#load()
     })
     input.value = ''
+  }
+
+  async #tryNow(job) {
+    await this.#run(async () => {
+      this._job = await collectJob(job.id)
+      await this.#load()
+    })
   }
 
   async #cancel(job) {
@@ -94,7 +116,13 @@ export default class CromboloTranslationsElement extends UmbLitElement {
 
   #detail(job) {
     const may = jobActions(job)
+    const waits = serviceSays(job, (iso) =>
+      this.localize.date(iso, { dateStyle: 'medium', timeStyle: 'short' }),
+    )
+    const shared = sharedWithWords(job.sharedWith)
     return html`<div class="detail">
+      ${waits ? html`<p>${waits}</p>` : nothing}
+      ${shared ? html`<p>Shared with ${shared}</p>` : nothing}
       <ul>
         ${job.items.map(
           (item) => html`<li>
@@ -112,11 +140,12 @@ export default class CromboloTranslationsElement extends UmbLitElement {
       </ul>
       <div class="actions">
         ${
-          may.review
+          may.tryNow
             ? html`<uui-button
-                look="primary"
-                label="Review"
-                @click=${() => showWorkspace(job.workspace.key)}></uui-button>`
+                look="secondary"
+                label="Try now"
+                ?disabled=${this._busy}
+                @click=${() => this.#tryNow(job)}></uui-button>`
             : nothing
         }
         ${
@@ -163,12 +192,20 @@ export default class CromboloTranslationsElement extends UmbLitElement {
   #row(job) {
     const open = this._job?.id === job.id
     return html`<li class="job">
-      <button type="button" aria-expanded=${open} @click=${() => this.#open(job.id)}>
-        <strong>${job.name}</strong>
-        <span>${jobHolds(job)}</span>
-        <span>${job.sentBy.name}, ${this.localize.date(job.sentAt)}</span>
-        <span>${jobState(job)}</span>
-      </button>
+      <div class="head">
+        <button type="button" aria-expanded=${open} @click=${() => this.#open(job.id)}>
+          <strong>${job.name}</strong>
+          <span>${jobHolds(job)}</span>
+          <span>${job.sentBy.name}, ${this.localize.date(job.sentAt)}</span>
+        </button>
+        ${
+          opensWorkspace(job)
+            ? html`<button type="button" class="state link" @click=${() => showWorkspace(job.workspace.key)}>
+                ${jobState(job)}
+              </button>`
+            : html`<span class="state">${jobState(job)}</span>`
+        }
+      </div>
       ${open ? this.#detail(this._job) : nothing}
     </li>`
   }
@@ -181,11 +218,20 @@ export default class CromboloTranslationsElement extends UmbLitElement {
           ? html`<uui-button
               slot="header-actions"
               look="primary"
-              label="Send for translation"
-              @click=${() => this.#send()}></uui-button>`
+              label="New translation job"
+              @click=${() => openNewJob({}, this.#section)}></uui-button>`
           : nothing
       }
       ${this._message ? html`<p class="problem" role="alert">${this._message}</p>` : nothing}
+      ${
+        this._notSent.length > 0
+          ? html`<uui-box headline="Not sent">
+              <ul>
+                ${skippedLines(this._notSent).map((line) => html`<li>${line}</li>`)}
+              </ul>
+            </uui-box>`
+          : nothing
+      }
       ${
         !found
           ? this._message
@@ -213,9 +259,15 @@ export default class CromboloTranslationsElement extends UmbLitElement {
     .job {
       border-bottom: 1px solid var(--uui-color-divider);
     }
-    .job > button {
+    .head {
       display: grid;
-      grid-template-columns: 2fr 1fr 1.5fr 1fr;
+      grid-template-columns: 1fr minmax(8rem, auto);
+      align-items: center;
+      gap: var(--uui-size-space-4, 12px);
+    }
+    .head > button:first-child {
+      display: grid;
+      grid-template-columns: 2fr 1fr 1.5fr;
       gap: var(--uui-size-space-4, 12px);
       width: 100%;
       padding: var(--uui-size-space-4, 12px) 0;
@@ -228,6 +280,19 @@ export default class CromboloTranslationsElement extends UmbLitElement {
     }
     .job span {
       color: var(--uui-color-text-alt);
+    }
+    .state.link {
+      padding: 0;
+      border: 0;
+      background: none;
+      font: inherit;
+      text-align: left;
+      color: var(--uui-color-interactive);
+      text-decoration: underline;
+      cursor: pointer;
+    }
+    uui-box[headline='Not sent'] {
+      margin-bottom: var(--uui-size-space-5, 18px);
     }
     .detail {
       padding: 0 0 var(--uui-size-space-5, 18px);

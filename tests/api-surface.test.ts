@@ -122,6 +122,9 @@ const ALLOWED = new Set([
   '@crombolo/shopify',
   // Site search by a Typesense server (story 596).
   '@crombolo/typesense',
+  // A site's translation service (story 600): DeepL, and the sample.
+  '@crombolo/deepl',
+  '@crombolo/translation-sample',
 ])
 
 /** The code held to the boundary: first-party bundles, the sites, and the outside consumer. */

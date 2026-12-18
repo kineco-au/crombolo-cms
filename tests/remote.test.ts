@@ -237,11 +237,15 @@ describe(`discovery (${dialectUnderTest})`, () => {
         'inbox',
         // Story 632: its kinds, what it shows, and one form's entries.
         'inbox-filters',
+        // Story 600: translation jobs back for review in the Inbox.
+        'inbox-translations',
         'comments',
         // Story 585: pages sent for translation.
         'translation',
         // Story 640: a job named by its page and language, and a file by the job it names.
         'translation-named',
+        // Story 600: jobs sent to a translation service, and collected.
+        'translation-service',
         // Story 354: members, and who may see a page.
         'members',
         'public-access',

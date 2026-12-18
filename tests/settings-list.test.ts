@@ -17,6 +17,8 @@ const NOT_SETTINGS: Record<string, string> = {
   CROMBOLO_DATA_TYPES: 'a constant: the data types crombolo seeds',
   CROMBOLO_BACKUP_STAMP: 'given to the backup command, not read',
   CROMBOLO_BACKUP_REASON: 'given to the backup command, not read',
+  DEEPL_API_KEY:
+    "a site's own: its crombolo.config.ts reads it and gives it to deepl(), named in a comment",
   PATH: "the system's own search path, where a backup looks for pg_dump and Docker",
   CROMBOLO_PORT: "the container stack's published port, read by compose.yaml",
   CROMBOLO_EMAIL_SES_: 'the family of SES variables, named in a comment',

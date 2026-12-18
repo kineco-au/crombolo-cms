@@ -17,6 +17,7 @@ import {
 import { mediaJobHandlers } from '@crombolo/content'
 import {
   boundedCommerce,
+  boundedTranslation,
   COMMERCE_EDITORS,
   ObjectTypes,
   PRODUCT_CATALOGUE_TYPE_ALIAS,
@@ -28,6 +29,7 @@ import {
   DataTypeRepository,
   type Db,
   ExtensionSettingRepository,
+  JobRepository,
   type JobWake,
   notifyJobs,
   OwnerSetupNeededError,
@@ -157,6 +159,7 @@ import { removeOldSearches } from './site-searches.ts'
 import { createSiteServices } from './site-services.ts'
 import { useTableOwners } from './table-rows-files.ts'
 import { recordCacheLookup, startTelemetry, tracedDb, tracedEmail } from './telemetry.ts'
+import { TRANSLATION_SERVICE_JOB } from './translation.ts'
 import { redirectAfterUrlChange, type UrlChangeContext } from './url-settings.ts'
 import { assertViewRuntime } from './view-runtime.ts'
 import { bundleEventProblems, createWebhookService } from './webhooks.ts'
@@ -699,6 +702,26 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     backOfficeUrl: backOfficeUrl(config),
     background: (queuedBy) => jobRunner.jobsFor(CORE_JOB_OWNER, queuedBy),
     takeViews: () => snapshots.refresh(),
+    // Story 600: each try at the service is a core job, on the node that runs them.
+    ...(config.translation
+      ? {
+          translationService: {
+            connector: boundedTranslation(config.translation),
+            principal: (key: string) => userPrincipalByKey(db, key),
+            async queue(job: string, tries: number, at: Date) {
+              await new JobRepository(db).enqueue({
+                owner: CORE_JOB_OWNER,
+                name: TRANSLATION_SERVICE_JOB,
+                payload: JSON.stringify({ job, tries }),
+                maxAttempts: 1,
+                queuedBy: `translation ${job}`,
+                runAt: at,
+              })
+              if (at.getTime() <= Date.now()) wake('jobs')
+            },
+          },
+        }
+      : {}),
   })
 
   /**
@@ -1322,7 +1345,14 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     // Core's own queued work: a large media branch's trash, move or delete (story 246).
     {
       id: CORE_JOB_OWNER,
-      handlers: mediaJobHandlers(operations.media) as Map<string, JobHandler>,
+      handlers: new Map<string, JobHandler>([
+        ...(mediaJobHandlers(operations.media) as Map<string, JobHandler>),
+        [
+          TRANSLATION_SERVICE_JOB,
+          (payload: { job: string; tries: number }) =>
+            operations.translations.attempt(payload.job, payload.tries),
+        ],
+      ]),
       schedules: [],
       context: () => ({}),
       on: () => true,

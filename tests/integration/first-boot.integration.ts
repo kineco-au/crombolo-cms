@@ -11,7 +11,11 @@ import { Database } from 'bun:sqlite'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { FORM_HANDLER_NAMES_UNDO, PAGE_TEMPLATES_DROPPED_UNDO } from '../support/db.ts'
+import {
+  FORM_HANDLER_NAMES_UNDO,
+  PAGE_TEMPLATES_DROPPED_UNDO,
+  TRANSLATION_SERVICE_COLUMNS,
+} from '../support/db.ts'
 import {
   dropSiteDatabases,
   onPostgres,
@@ -160,6 +164,9 @@ describe('the first boot of a self-hosted site', () => {
       sqlite.exec('DROP TABLE IF EXISTS site_search_phrase')
       for (const column of ['changes_shared_fields', 'start_blueprint_id', 'start_blueprint_key'])
         sqlite.exec(`ALTER TABLE user_group DROP COLUMN ${column}`)
+      for (const column of TRANSLATION_SERVICE_COLUMNS)
+        sqlite.exec(`ALTER TABLE translation_job DROP COLUMN ${column}`)
+      sqlite.exec("DELETE FROM migration_history WHERE name = 'AddTranslationService'")
       sqlite.exec("DELETE FROM migration_history WHERE name = 'GiveLibraryGroupsTheirLibrary'")
       sqlite.exec("DELETE FROM migration_history WHERE name = 'AddGroupSharedFieldsAndBlueprints'")
       sqlite.exec('DROP TABLE IF EXISTS search_synonym')

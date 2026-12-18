@@ -2,13 +2,21 @@
 import type { Principal } from '@crombolo/api-management/domain'
 import type { RemoteContext } from './remote-context.ts'
 import { read, routeTable, write } from './route-table.ts'
-import { type SendRequest, TranslationRefusal, type Translations } from './translation.ts'
+import {
+  type SendRequest,
+  type ShareRef,
+  TranslationRefusal,
+  type Translations,
+} from './translation.ts'
 
 /** The capability a site offers translation under, over the remote protocol. */
 export const TRANSLATION = 'translation'
 
 /** Story 640: a job found by its page and language, and a file taken back by the job it names. */
 export const TRANSLATION_NAMED = 'translation-named'
+
+/** Story 600: jobs sent through a translation service, collected now, and the service's languages. */
+export const TRANSLATION_SERVICE = 'translation-service'
 
 export interface TranslationRouteOptions {
   translations: Translations
@@ -22,6 +30,7 @@ const CODES: Record<number, string> = {
   403: 'forbidden',
   404: 'not-found',
   409: 'conflict',
+  503: 'unavailable',
 }
 
 type Body = Record<string, unknown>
@@ -31,6 +40,21 @@ const strings = (value: unknown, what: string): string[] => {
   if (!Array.isArray(value) || value.some((v) => typeof v !== 'string' || !v.trim()))
     throw new TranslationRefusal(400, `${what} must be a list.`)
   return value as string[]
+}
+
+const shares = (value: unknown): ShareRef[] => {
+  const one = (v: unknown): ShareRef => {
+    if (typeof v === 'string' && v.trim()) return v
+    if (v && typeof v === 'object' && !Array.isArray(v)) {
+      const { user, group } = v as Record<string, unknown>
+      if (typeof user === 'string' && user.trim() && group === undefined) return { user }
+      if (typeof group === 'string' && group.trim() && user === undefined) return { group }
+    }
+    throw new TranslationRefusal(400, 'share must be a list of people and user groups.')
+  }
+  if (!Array.isArray(value))
+    throw new TranslationRefusal(400, 'share must be a list of people and user groups.')
+  return value.map(one)
 }
 
 function sendRequest(body: Body): SendRequest {
@@ -43,6 +67,8 @@ function sendRequest(body: Body): SendRequest {
     all: body.all === true,
     ...(typeof body.from === 'string' ? { from: body.from } : {}),
     ...(typeof body.name === 'string' ? { name: body.name } : {}),
+    ...(body.via === 'service' || body.via === 'file' ? { via: body.via } : {}),
+    ...(body.share !== undefined ? { share: shares(body.share) } : {}),
   }
 }
 
@@ -105,6 +131,10 @@ export function createTranslationRoutes({
       }, true),
     ),
     read(
+      'translation/service',
+      answer((principal) => translations.service(principal)),
+    ),
+    read(
       'translation/jobs',
       answer((principal) => translations.list(principal)),
     ),
@@ -162,6 +192,16 @@ export function createTranslationRoutes({
       answer(
         async (principal, { request }, id) =>
           translations.take(principal, id, named((await bodyOf(request)).file, 'file')),
+        true,
+      ),
+    ),
+    write(
+      'POST',
+      'translation/jobs/:id/collect',
+      'content',
+      answer(
+        async (principal, { request }, id) =>
+          translations.collect(principal, id, { wait: (await bodyOf(request)).wait === true }),
         true,
       ),
     ),

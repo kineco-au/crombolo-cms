@@ -1,7 +1,8 @@
 /**
  * What waits on a person (story 595): the page approvals at a stage they may decide, the form
- * entries they may review and the comments they have yet to read (story 583), newest first. One answer for the Inbox, the count on its tab
- * and `crombolo inbox`. docs/workflows.md, "The Inbox".
+ * entries they may review, the comments they have yet to read (story 583) and the translations
+ * back for them to review (story 600), newest first. One answer for the Inbox, the count on its
+ * tab and `crombolo inbox`. docs/workflows.md, "The Inbox".
  */
 import { hasSection, type Principal } from '@crombolo/api-management/domain'
 import { normaliseUuid, type SchemaForm } from '@crombolo/core'
@@ -20,6 +21,7 @@ import { entriesShown, reviewed, saysOf } from './form-entries-routes.ts'
 import { formsByKey } from './forms.ts'
 import { ENTRY_FILTERS, type EntryFilters, entryFiltersOf } from './inbox-query.ts'
 import type { PageComments, UnreadView } from './page-comments.ts'
+import type { InboxTranslation, Translations } from './translation.ts'
 
 /** The event a signed-in back office hears when what waits on people changes. */
 export const INBOX_CHANGED_EVENT = {
@@ -34,7 +36,10 @@ export const INBOX = 'inbox'
 /** Offered beside it where the list can be chosen from (story 632). */
 export const INBOX_FILTERS = 'inbox-filters'
 
-export const INBOX_KINDS = ['approval', 'entry', 'comment'] as const
+/** Offered where the Inbox lists translations back for review (story 600). */
+export const INBOX_TRANSLATIONS = 'inbox-translations'
+
+export const INBOX_KINDS = ['approval', 'entry', 'comment', 'translation'] as const
 export type InboxKind = (typeof INBOX_KINDS)[number]
 
 export interface InboxApproval {
@@ -72,6 +77,9 @@ export type InboxListed =
   | InboxApproval
   | InboxEntryListed
   | (InboxComment & { state: 'read' | 'unread' })
+  | InboxTranslation
+
+export type { InboxTranslation }
 
 /** What a list is narrowed to; all but `show` of the filters are of form entries alone. */
 export interface InboxQuery extends EntryFilters {
@@ -94,7 +102,7 @@ export interface InboxComment extends UnreadView {
   kind: 'comment'
 }
 
-export type InboxItem = InboxApproval | InboxEntry | InboxComment
+export type InboxItem = InboxApproval | InboxEntry | InboxComment | InboxTranslation
 
 export interface InboxPage {
   total: number
@@ -105,6 +113,7 @@ export interface InboxOptions {
   db: Db
   approvals?: Approvals
   comments?: Pick<PageComments, 'unread'>
+  translations?: Pick<Translations, 'inbox'>
   forms(): readonly SchemaForm[]
 }
 
@@ -115,7 +124,7 @@ export interface Inbox {
   waitingFor(principal: Principal, skip?: number, take?: number): Promise<InboxPage>
 }
 
-export function createInbox({ db, approvals, comments, forms }: InboxOptions): Inbox {
+export function createInbox({ db, approvals, comments, translations, forms }: InboxOptions): Inbox {
   async function approvalsFor(principal: Principal): Promise<RequestView[]> {
     if (!approvals || !hasSection(principal, 'workflow')) return []
     return (await approvals.waitingFor(principal)).filter((r) => r.state === 'waiting')
@@ -254,6 +263,16 @@ export function createInbox({ db, approvals, comments, forms }: InboxOptions): I
     }
   }
 
+  async function translationsShown(principal: Principal, show: EntryFilters['show']) {
+    const found = (await translations?.inbox(principal, show)) ?? []
+    return {
+      total: found.length,
+      found: found.map(
+        (back): Found => ({ key: back.key, at: back.at.getTime(), item: back.item }),
+      ),
+    }
+  }
+
   return {
     async list(principal, query) {
       const limit = query.skip + query.take
@@ -262,13 +281,16 @@ export function createInbox({ db, approvals, comments, forms }: InboxOptions): I
         approval: approvals !== undefined && hasSection(principal, 'workflow'),
         entry: entryAccess(principal).read,
         comment: comments !== undefined && hasSection(principal, 'content'),
+        translation: translations !== undefined,
       }
       const read = (kind: InboxKind, take: number, filters: InboxQuery) =>
         kind === 'approval'
           ? requestsShown(principal, query.show, take)
           : kind === 'entry'
             ? entriesListed(principal, filters, take)
-            : commentsShown(principal, query.show)
+            : kind === 'comment'
+              ? commentsShown(principal, query.show)
+              : translationsShown(principal, query.show)
       const plain: InboxQuery = { show: query.show, skip: 0, take: 0 }
       const counts: InboxList['counts'] = {}
       const found: Found[] = []
@@ -300,10 +322,12 @@ export function createInbox({ db, approvals, comments, forms }: InboxOptions): I
       const requests = await approvalsFor(principal)
       const entries = await entriesFor(principal, take === 0 ? 0 : skip + take)
       const unread = (await comments?.unread(principal)) ?? []
-      const total = requests.length + entries.total + unread.length
+      const back = (await translations?.inbox(principal, 'you')) ?? []
+      const total = requests.length + entries.total + unread.length + back.length
       if (take === 0) return { total, items: [] }
       const items: InboxItem[] = [
         ...(await named(requests)),
+        ...(await Promise.all(back.map((each) => each.item()))),
         ...unread.map((item): InboxComment => ({ kind: 'comment', ...item })),
         ...entries.found.map(
           ({ entry, form }): InboxEntry => ({

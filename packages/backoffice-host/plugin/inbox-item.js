@@ -1,6 +1,7 @@
 /**
  * The Inbox's chosen item (story 632): a request with what it changes, a form entry with its
- * answers, or a comment with its thread, and what the reader may do about it. Says
+ * answers, a comment with its thread, or a translation back for review with its pages (story
+ * 600), and what the reader may do about it. Says
  * `crombolo-decided`, with what was done, once something is.
  */
 import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
@@ -15,9 +16,10 @@ import { entryShown } from './form-entries-words.js'
 import { compareGroups } from './history-model.js'
 import { readItem } from './inbox-client.js'
 import { inboxChanged } from './inbox-count.js'
-import { itemId, itemNamed, kindWord, stateTag } from './inbox-model.js'
+import { itemId, itemNamed, kindWord, stateTag, translationAbout } from './inbox-model.js'
 import { decide } from './workflow-client.js'
 import { describeWhen } from './workflow-time.js'
+import { showWorkspace } from './workspaces-state.js'
 
 const when = (at) =>
   new Date(at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
@@ -111,6 +113,7 @@ export class CromboloInboxItemElement extends UmbLitElement {
 
   #full() {
     const full = this._full
+    if (full.kind === 'translation') return this.#translation(full)
     if (full.kind === 'entry') return this.#entry(full)
     return full.kind === 'comment' ? this.#comment(full) : this.#approval(full)
   }
@@ -126,6 +129,7 @@ export class CromboloInboxItemElement extends UmbLitElement {
 
   #actions() {
     const full = this._full
+    if (full.kind === 'translation') return this.#translationActions(full)
     if (full.kind === 'entry') return this.#entryActions(full)
     return full.kind === 'comment' ? this.#commentActions(full) : this.#approvalActions(full)
   }
@@ -270,6 +274,40 @@ export class CromboloInboxItemElement extends UmbLitElement {
       )}`
   }
 
+  #translation(job) {
+    return html`${this.#head(
+      'translation',
+      job.name,
+      translationAbout(job, when),
+      this.item?.state && this.item.state !== 'review' ? stateTag(this.item) : undefined,
+    )}
+      <ul class="pages">
+        ${job.items.map(
+          (item) => html`<li>
+            ${item.name}
+            ${item.sourceChanged ? html`<uui-tag look="secondary">Changed since</uui-tag>` : nothing}
+            ${
+              item.problems.length
+                ? html`<ul>
+                    ${item.problems.map((p) => html`<li>${p.label}: ${p.says}</li>`)}
+                  </ul>`
+                : nothing
+            }
+          </li>`,
+        )}
+      </ul>`
+  }
+
+  #translationActions(job) {
+    if (job.state !== 'review' || !job.workspace) return nothing
+    return html`<footer>
+      <uui-button
+        look="primary"
+        label="Review in its workspace"
+        @click=${() => showWorkspace(job.workspace.key)}></uui-button>
+    </footer>`
+  }
+
   #commentActions({ thread }) {
     return html`<footer>
       <uui-button
@@ -362,6 +400,10 @@ export class CromboloInboxItemElement extends UmbLitElement {
       }
       .problem {
         color: var(--uui-color-danger);
+      }
+      .pages {
+        margin: 0;
+        padding-left: var(--uui-size-space-5);
       }
       #back {
         display: none;
