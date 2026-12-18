@@ -7,6 +7,9 @@ import { type SendRequest, TranslationRefusal, type Translations } from './trans
 /** The capability a site offers translation under, over the remote protocol. */
 export const TRANSLATION = 'translation'
 
+/** Story 640: a job found by its page and language, and a file taken back by the job it names. */
+export const TRANSLATION_NAMED = 'translation-named'
+
 export interface TranslationRouteOptions {
   translations: Translations
   problem(status: number, body: { code: string; title: string }): Response
@@ -112,6 +115,26 @@ export function createTranslationRoutes({
       answer(
         async (principal, { request }) =>
           translations.send(principal, sendRequest(await bodyOf(request))),
+        true,
+      ),
+    ),
+    read(
+      'translation/job',
+      answer((principal, { url }) =>
+        translations.showFor(
+          principal,
+          named(url.searchParams.get('page'), 'page'),
+          named(url.searchParams.get('language'), 'language'),
+        ),
+      ),
+    ),
+    write(
+      'POST',
+      'translation/file',
+      'content',
+      answer(
+        async (principal, { request }) =>
+          translations.takeFile(principal, named((await bodyOf(request)).file, 'file')),
         true,
       ),
     ),

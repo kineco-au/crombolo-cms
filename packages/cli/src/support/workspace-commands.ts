@@ -51,3 +51,53 @@ export function includingPrivate(site: WorkSite): WorkSite {
     json: (method, path, body) => site.json(method, marked(path), body),
   }
 }
+
+export interface Merged {
+  merged: boolean
+  blockers: string[]
+  changeId: string | null
+  /** Why nothing was merged, where something stood in the way. */
+  outcome?: 'conflicts_found' | 'lossy_unaccepted'
+  /** Whether nothing changed: a dry run, or a refusal. */
+  changedNothing: boolean
+}
+
+/** Merges workspaces into Shared, or only says what it would without `yes`; says each line. */
+export async function mergeWorkspaces(
+  io: Io,
+  site: WorkSite,
+  keys: string[],
+  flags: { 'dry-run'?: boolean; yes?: boolean; 'accept-lossy'?: string[] },
+): Promise<Merged> {
+  const rehearse = flags['dry-run'] || !flags.yes
+  const body = { accept: flags['accept-lossy'] ?? [], rehearse, workspaces: keys }
+  const response = await site.call(
+    'POST',
+    keys.length === 1 ? `workspaces/${keys[0]}/merge` : 'workspaces/merge',
+    body,
+  )
+  const answer = (await response.json().catch(() => ({}))) as {
+    items?: string[]
+    blockers?: string[]
+    title?: string
+    changeId?: string
+  }
+  if (!response.ok) {
+    const blockers = answer.items ??
+      answer.blockers ?? [answer.title ?? `refused (${response.status})`]
+    for (const b of blockers) io.say(`  ${b}`)
+    return {
+      merged: false,
+      blockers,
+      changeId: null,
+      outcome: blockers.some((b) => /accept/i.test(b)) ? 'lossy_unaccepted' : 'conflicts_found',
+      changedNothing: true,
+    }
+  }
+  if (rehearse) {
+    io.say(`  it would merge${flags.yes ? '' : ': --yes merges it'}`)
+    return { merged: false, blockers: [], changeId: null, changedNothing: true }
+  }
+  io.say('  merged')
+  return { merged: true, blockers: [], changeId: answer.changeId ?? null, changedNothing: false }
+}

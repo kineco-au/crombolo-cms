@@ -17,6 +17,7 @@ const NOT_SETTINGS: Record<string, string> = {
   CROMBOLO_DATA_TYPES: 'a constant: the data types crombolo seeds',
   CROMBOLO_BACKUP_STAMP: 'given to the backup command, not read',
   CROMBOLO_BACKUP_REASON: 'given to the backup command, not read',
+  PATH: "the system's own search path, where a backup looks for pg_dump and Docker",
   CROMBOLO_PORT: "the container stack's published port, read by compose.yaml",
   CROMBOLO_EMAIL_SES_: 'the family of SES variables, named in a comment',
   CROMBOLO_URL: "a Next.js front end's: the CMS's address (story 208)",

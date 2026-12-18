@@ -2,6 +2,9 @@
  * Translation from the command line (story 585): where it is asked for, what a job's output
  * declares, and how one prints. Each goes through the routes the Translations screen uses.
  */
+import { mkdir, writeFile } from 'node:fs/promises'
+import { dirname, resolve } from 'node:path'
+import { Args, Flags } from '@oclif/core'
 import { CliError } from '../errors.ts'
 import { profileFlags } from './remote.ts'
 import type { Io } from './site.ts'
@@ -181,6 +184,78 @@ export const statusFields = [
 ] as const
 
 export const translationFlags = { ...profileFlags }
+
+/** Story 640: a job named by its id, or by a page and the language it is translated into. */
+const JOB = 'the job: its id, or a page (a path or a uuid) with --to'
+export const jobArg = () => Args.string({ required: true, description: JOB })
+export const optionalJobArg = () => Args.string({ description: JOB })
+
+export const jobFlags = {
+  to: Flags.string({
+    summary: 'the language of the job, when it is named by its page',
+    helpValue: '<iso>',
+  }),
+}
+
+const NAMED = 'translation-named'
+
+const looksLikeId = (job: string) => /^[0-9a-f-]{36}$/i.test(job)
+
+/** The job named: by its id, or the one open job for a page in a language. */
+export async function jobNamed(
+  site: WorkSite,
+  job: string,
+  to: string | undefined,
+): Promise<{ id: string; detail?: JobDetail }> {
+  if (!to) {
+    if (!looksLikeId(job))
+      throw new CliError('usage', `Name the job by its id, or say its language with --to.`, {
+        hint: `\`--to <iso>\` names the job for the page ${job} in that language.`,
+      })
+    return { id: job }
+  }
+  if (!site.offers(NAMED))
+    throw new CliError('refused', 'This site needs a newer crombolo to name a job by its page.', {
+      hint: 'Name the job by its id, from `crombolo translation list`.',
+    })
+  const detail = await site.json<JobDetail>(
+    'GET',
+    `translation/job?page=${encodeURIComponent(job)}&language=${encodeURIComponent(to)}`,
+  )
+  return { id: detail.id, detail }
+}
+
+/** Takes a file back into the job it names, the site reading which from the file. */
+export async function takeFile(site: WorkSite, file: string): Promise<JobDetail> {
+  if (!site.offers(NAMED))
+    throw new CliError(
+      'refused',
+      'This site needs a newer crombolo to read the job from the file.',
+      {
+        hint: 'Name the job before the file.',
+      },
+    )
+  return site.json<JobDetail>('POST', 'translation/file', { file })
+}
+
+/** Writes a job's XLIFF file; says and answers where. */
+export async function writeJobFile(
+  io: Io,
+  site: WorkSite,
+  id: string,
+  out: string,
+): Promise<string> {
+  const [{ jsonOf }, { here }] = await Promise.all([
+    import('./work-site.ts'),
+    import('./describe.ts'),
+  ])
+  const answer = await site.call('GET', `translation/jobs/${encodeURIComponent(id)}/file`)
+  if (!answer.ok) await jsonOf(answer)
+  await mkdir(dirname(resolve(out)), { recursive: true })
+  await writeFile(out, await answer.text())
+  io.say(`  wrote    ${here(out)}`)
+  return here(out)
+}
 
 /** Runs `work` on the site, as the person signed in. */
 export async function onTranslation<T extends object>(

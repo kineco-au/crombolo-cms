@@ -52,7 +52,7 @@ Setting `NODE_ENV=production` turns off the conveniences that make sense only on
 
 ## Choosing a database
 
-**SQLite** is a single file and needs no database server. It suits a site that runs as one process on one machine with a disk that lasts: a small server, or a container with a persistent volume. Backups before risky changes are taken for you, as a copy beside the file.
+**SQLite** is a single file and needs no database server. It suits a site that runs as one process on one machine with a disk that lasts: a small server, or a container with a persistent volume. Backups before risky changes are taken for you, into the site's `backups/` folder.
 
 **Postgres** suits everything else: several processes behind a load balancer, containers that start afresh, a managed database you already run. It is also required to split a site into separate roles (below).
 
@@ -62,7 +62,7 @@ CROMBOLO_POSTGRES_URL=postgres://crombolo:secret@db.internal:5432/my-site
 CROMBOLO_PG_DUMP='pg_dump "$CROMBOLO_POSTGRES_URL" -f "/backups/$CROMBOLO_BACKUP_STAMP.sql"'
 ```
 
-`CROMBOLO_PG_DUMP` is the command crombolo runs to back up the database before an upgrade, an import or a purge ([Operations](/docs/guides/operations/)).
+`CROMBOLO_PG_DUMP` is the command crombolo runs to back up the database before an upgrade, an import or a purge, in place of its own backup into `backups/`, which a container that starts afresh would lose ([Operations](/docs/guides/operations/)).
 
 ## The settings a production site needs
 

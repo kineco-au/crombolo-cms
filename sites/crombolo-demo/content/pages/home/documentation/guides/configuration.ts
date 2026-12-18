@@ -72,7 +72,7 @@ export default defineConfig({
 CROMBOLO_POSTGRES_URL=postgres://crombolo:secret@db.internal:5432/my-site
 </code></pre>
 <p><code>DATABASE_URL</code> is used if <code>CROMBOLO_POSTGRES_URL</code> is not set, which suits platforms that provide one. To keep SQLite somewhere else, set <code>CROMBOLO_SQLITE_FILE</code>.</p>
-<p>On Postgres, anything that changes the database in bulk takes a backup first, and it needs to know how. Set <code>CROMBOLO_PG_DUMP</code> to a command that takes one, or pass <code>--backup-taken</code> to say you already have. <a href="/documentation/guides/operations">Operations</a> has the detail.</p>
+<p>Anything that changes the database in bulk takes a backup first, into <code>backups/</code>. On Postgres it runs <code>pg_dump</code> from your machine or in Docker; set <code>CROMBOLO_PG_DUMP</code> to take one your own way instead. <a href="/documentation/guides/operations">Operations</a> has the detail.</p>
 <h3 id="the-secret-key">The secret key</h3>
 <pre><code class="language-sh">CROMBOLO_SECRET_KEY=a-long-random-value-of-at-least-32-characters
 </code></pre>
@@ -179,7 +179,7 @@ export default defineConfig({
 CROMBOLO_POSTGRES_URL=postgres://crombolo:secret@db.internal:5432/my-site
 </code></pre>
 <p><code>DATABASE_URL</code> is used if <code>CROMBOLO_POSTGRES_URL</code> is not set, which suits platforms that provide one. To keep SQLite somewhere else, set <code>CROMBOLO_SQLITE_FILE</code>.</p>
-<p>On Postgres, anything that changes the database in bulk takes a backup first, and it needs to know how. Set <code>CROMBOLO_PG_DUMP</code> to a command that takes one, or pass <code>--backup-taken</code> to say you already have. <a href="/es/documentacion/guias/operations">Operations</a> has the detail.</p>
+<p>Anything that changes the database in bulk takes a backup first, into <code>backups/</code>. On Postgres it runs <code>pg_dump</code> from your machine or in Docker; set <code>CROMBOLO_PG_DUMP</code> to take one your own way instead. <a href="/es/documentacion/guias/operations">Operations</a> has the detail.</p>
 <h3 id="the-secret-key">The secret key</h3>
 <pre><code class="language-sh">CROMBOLO_SECRET_KEY=a-long-random-value-of-at-least-32-characters
 </code></pre>

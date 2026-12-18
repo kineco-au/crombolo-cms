@@ -20,15 +20,7 @@
  * `bun run test:integration` runs it, and CI always does.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import {
-  copyFileSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { ERROR_KINDS, OUTCOMES } from '../../packages/cli/src/errors.ts'
 
@@ -204,7 +196,7 @@ describe('the upgrade, end to end through the CLI', () => {
       return readdirSync(dir).find(
         (name) => name.startsWith(`${database}-fix-`) && name.endsWith('.dump'),
       )
-    const backup = /backup\s+(\S+\.bak)/.exec(out)?.[1]
+    const backup = /backup\s+(\S+\.tgz)/.exec(out)?.[1]
     return backup && existsSync(backup) ? backup : undefined
   }
 
@@ -587,16 +579,14 @@ describe('the upgrade, end to end through the CLI', () => {
     expect(await homePage('dev', 2)).toContain('<p id="intro">Intro: one</p>')
   })
 
-  // Story 085: a SQLite backup is a file to copy back; a Postgres one is the operator's dump,
-  // restored with their own tools.
+  // Story 085: on Postgres the backup here is the operator's dump, restored with their own tools.
   test.skipIf(onPostgres)(
     'restoring the backup puts the database back before the upgrade',
     async () => {
-      // Last, because it throws away everything `prod` did. A restore is the file
-      // and nothing else: the write-ahead log beside it belongs to the newer state.
-      const database = join(dir, 'prod.sqlite')
-      for (const suffix of ['-wal', '-shm']) rmSync(`${database}${suffix}`, { force: true })
-      copyFileSync(prodBackup, database)
+      // Last, because it throws away everything `prod` did (story 637).
+      const restored = await cli('prod', 2, 'restore', prodBackup, '--yes')
+      expect(restored.code, restored.out).toBe(0)
+      expect(restored.out).toContain('Restored')
 
       expect(await stateOf('prod')).toEqual({ version: '1.0.0', revision: '1' })
       // The ledger went back with it, so the migration is pending again.

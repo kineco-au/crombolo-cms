@@ -336,6 +336,8 @@ export interface CommerceConnector {
   readonly customerSignIn?: CustomerSignIn
   /** The platform's name, in errors and on the Settings screen: "Shopify". */
   readonly name: string
+  /** The store sold from, by its address: `my-shop.myshopify.com`; unset for one with none. */
+  readonly store?: string
   /** How long a call may take before it is given up; three seconds when unset. */
   readonly timeoutMs?: number
   /** Where its images are served from, so the back office may show them. */
@@ -588,6 +590,7 @@ export function boundedCommerce(
     }
   const wrapped: Record<string, unknown> = {
     name: connector.name,
+    ...(connector.store ? { store: connector.store } : {}),
     timeoutMs: ms,
     ...(connector.imageOrigins ? { imageOrigins: connector.imageOrigins } : {}),
   }

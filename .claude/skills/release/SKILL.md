@@ -99,7 +99,7 @@ A browser failure leaves `browser-report` as an artifact. Each failure's
    test that fails in a full run but passes alone, timing out under load, is
    rerun alone before anything is changed.
 2. **Before the tag** (CI on `main`): fix it with a new commit, verify it
-   locally (a Postgres failure with `bun run docker:test:postgres <file>`), and
+   locally (a Postgres failure with `docker compose run --rm cms-test bun run test <file>`), and
    push `main` again with `--release`: the tag needs the browser suite and the load
    tests to have passed on the commit it goes on. The version is not spent, so it does
    not change. A load test that failed on a flaky runner can be rerun on the same run

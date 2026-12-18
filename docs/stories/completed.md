@@ -95,6 +95,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `630` | Data type settings as Umbraco 19 has them | should | L | done | 235 |
 | `277` | The back office on Umbraco 19 | should | XL | done | 235, 596, 630 |
 | `632` | The Inbox is one list, with filters and the chosen item beside it | should | L | done | 542, 583, 592, 595 |
+| `640` | A translation job named without its id | should | S | done | — |
 
 ### Epic D — Members and identity
 
@@ -417,6 +418,8 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `577` | Users listed and shown on another site | should | M | done | 352, 356 |
 | `591` | Schedules and dictionary items from the command line | should | S | done | — |
 | `627` | A page changed in a named workspace from the command line | should | M | done | — |
+| `637` | A backup that brings the whole site back | should | M | done | — |
+| `638` | A site moved to Postgres in place | should | M | done | — |
 
 ### Epic Q — A site from the command line
 
@@ -555,6 +558,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `593` | An approved page from a person's own workspace arrives published | must | M | done | 397, 413 |
 | `598` | A locked site doesn't ask again for what was approved where it was made | must | S | done | 388, 423, 593 |
 | `594` | Reverting a change puts a live page back live | must | M | done | 592 |
+| `639` | The last import undone without its run id | could | S | done | — |
 
 ### Epic T — Types and templates
 
@@ -610,3 +614,4 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `576` | The shop is documented, and in the demo | should | L | done | 570, 571, 572 |
 | `580` | A site open only to its users still takes its shop's notices | should | S | done | 446, 568 |
 | `578` | Harbourstone sells from a real Shopify store | should | L | done | 576 |
+| `641` | A shop set up from the command line | should | S | done | — |

@@ -240,6 +240,8 @@ describe(`discovery (${dialectUnderTest})`, () => {
         'comments',
         // Story 585: pages sent for translation.
         'translation',
+        // Story 640: a job named by its page and language, and a file by the job it names.
+        'translation-named',
         // Story 354: members, and who may see a page.
         'members',
         'public-access',

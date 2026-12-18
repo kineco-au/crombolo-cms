@@ -132,7 +132,7 @@ import { createSiteTablesRoutes, type TablesSource } from './site-tables.ts'
 import { SYNONYMS, type SynonymsHost } from './synonyms.ts'
 import { extractTarball } from './tar.ts'
 import type { Translations } from './translation.ts'
-import { createTranslationRoutes, TRANSLATION } from './translation-routes.ts'
+import { createTranslationRoutes, TRANSLATION, TRANSLATION_NAMED } from './translation-routes.ts'
 import type { UserPorts } from './user-admin.ts'
 import { lockedRefusal } from './workspaces.ts'
 
@@ -370,7 +370,7 @@ export function createRemote(options: RemoteOptions): Remote {
       INBOX,
       INBOX_FILTERS,
       ...(commentRoutes ? [COMMENTS] : []),
-      ...(translationRoutes ? [TRANSLATION] : []),
+      ...(translationRoutes ? [TRANSLATION, TRANSLATION_NAMED] : []),
       ...memberRoutes.capabilities,
       ...(membersHeldRoutes?.capabilities ?? []),
       ...membersFileRoutes.capabilities,

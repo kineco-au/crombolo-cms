@@ -29,5 +29,18 @@ back office shows which shop the site sells from and whether it answers.
 
 ## Acceptance criteria
 
-- [ ] A store is set up and checked without editing a file or opening the back office.
-- [ ] Connect Shopify uses them, and its test runs up to the store's own answer.
+- [x] A store is set up and checked without editing a file or opening the back office.
+- [x] Connect Shopify uses them, and its test runs up to the store's own answer.
+
+## Where it is
+
+**Built (2026-12-18).** `crombolo commerce set` writes the four Shopify settings into `.env`, keeping
+every other line; `--stdin` takes the token and the secret. It never prints a value, its errors
+included, and refuses one `.env` would read back changed. `crombolo commerce show` names the shop,
+whether it answers (exit 20 with the reason when not, as `status`) and its products.
+
+- The connector gained an optional `store`, the store's address, so `show` can name it (kept, 2026-12-18).
+- Shopify only: the help says another platform takes its own settings. Local only, as `.env` is.
+
+Tests: `tests/commerce-set-show.test.ts`. The walkthrough's test runs `commerce set` and stops at
+`commerce show`, which needs a real store.

@@ -64,7 +64,7 @@ CROMBOLO_POSTGRES_URL=postgres://crombolo:secret@db.internal:5432/my-site
 
 `DATABASE_URL` is used if `CROMBOLO_POSTGRES_URL` is not set, which suits platforms that provide one. To keep SQLite somewhere else, set `CROMBOLO_SQLITE_FILE`.
 
-On Postgres, anything that changes the database in bulk takes a backup first, and it needs to know how. Set `CROMBOLO_PG_DUMP` to a command that takes one, or pass `--backup-taken` to say you already have. [Operations](/docs/guides/operations/) has the detail.
+Anything that changes the database in bulk takes a backup first, into `backups/`. On Postgres it runs `pg_dump` from your machine or in Docker; set `CROMBOLO_PG_DUMP` to take one your own way instead. [Operations](/docs/guides/operations/) has the detail.
 
 ### The secret key
 

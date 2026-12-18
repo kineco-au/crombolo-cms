@@ -68,7 +68,9 @@ page type, menu item or screen, except Settings, Commerce, which says how to nam
 
 A connector may also name `imageOrigins`, the addresses its images are served from: the back
 office shows images from nowhere it was not told of
-([Content security policy](backoffice-hosting.md#content-security-policy)).
+([Content security policy](backoffice-hosting.md#content-security-policy)); and `store`, the
+store it sells from by its address (Shopify's `my-shop.myshopify.com`), which `crombolo
+commerce show` names.
 
 Every call but the webhook's takes a `context`: the page's `culture` and the visitor's
 `country`, as prices and availability vary by market. Every call takes a `signal`.
@@ -458,6 +460,13 @@ and the starter have no commerce.
   `SHOPIFY_STOREFRONT_TOKEN`, `SHOPIFY_CLIENT_ID` and `SHOPIFY_CLIENT_SECRET` are set,
   and otherwise the sample, given Harbourstone's catalogue: twelve bottlings, a tasting set
   and a glass, in Single malts and Gifts. A store selling the same handles works unchanged.
+  `crombolo commerce set --store <name> --storefront-token <token> --client-id <id>
+  --client-secret <secret>` (story 641) writes the four into the site's `.env`, replacing
+  them if there and keeping every other line; `--stdin` reads the token and the secret, one
+  per line, to keep them out of the shell's history. They are the Shopify connector's
+  settings, read by a site's own config as Harbourstone's `shop.ts` does, so the command is
+  Shopify's alone, and it writes the local `.env`: a hosted site's settings are its host's.
+  `crombolo commerce show` then says the site sells from the store, and whether it answers.
 - **Each bottling's page** holds its product in a picker, so it shows its price and Add to
   cart. The bottlings stay under Bottlings, so their pages are not the catalogue's: a page
   takes its product's address only directly beneath a catalogue
@@ -652,6 +661,9 @@ it is not among the recordings, as recording it would write into the store.
 **Settings, Commerce** (Health) shows on every site, the one part of commerce that does.
 With no shop named, it says so and how to name one. With one:
 
+- **From the command line** (story 641), `crombolo commerce show` names the shop, asks it for
+  its products and counts them, and says why when it does not answer (exit 20), as a call
+  bounded by the connector's time; no secret is printed.
 - **The connection:** whether the shop answers, the version it is read with and the day
   that version stops being supported, said as a warning in its last three months, and
   plainly when the shop no longer offers it.
@@ -691,6 +703,8 @@ public demo sells the sample.
 3. **The settings** are in the environment: `SHOPIFY_STORE`, `SHOPIFY_STOREFRONT_TOKEN`,
    `SHOPIFY_CLIENT_ID` and `SHOPIFY_CLIENT_SECRET`, and for stocking `SHOPIFY_WRITE_CLIENT_ID`
    and `SHOPIFY_WRITE_CLIENT_SECRET`. Keep them in a secrets manager, not the repository.
+   For a site of your own, `crombolo commerce set` writes the first four into its `.env`
+   ([Harbourstone's shop](#harbourstones-shop)).
 4. **Stock it:** `crombolo commerce stock catalogue.ts --dry-run`, then without `--dry-run`.
 5. **Run the demo:** `bun run site demo/harbourstone`, which runs a copy of the site.
 6. **The checkout** opens the store's password page first. The password is under Online Store,

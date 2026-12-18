@@ -175,7 +175,16 @@ const DECLARED = [
     kind: 'string',
     section: 'Database',
     description:
-      'A shell command that backs up Postgres before a repair, an upgrade or a purge. It is given `CROMBOLO_BACKUP_STAMP` and `CROMBOLO_BACKUP_REASON`; without it those commands need `--backup-taken`.',
+      'A shell command that backs up Postgres before a repair, an upgrade, an import or a purge, in place of the backup written to the backups folder. It is given `CROMBOLO_BACKUP_STAMP` and `CROMBOLO_BACKUP_REASON`.',
+    appliesTo: 'both',
+  },
+  {
+    env: 'CROMBOLO_BACKUPS_DIR',
+    kind: 'string',
+    default: 'backups',
+    section: 'Database',
+    description:
+      'Where `crombolo backup`, and the backup taken before an upgrade, an import or a purge, are written; the newest ten are kept.',
     appliesTo: 'both',
   },
   {

@@ -55,9 +55,9 @@ as it should be possible to add without breaking a site.
 
 | Order | Story | Why here |
 |---|---|---|
-| 1 | `277` — The back office on Umbraco 19 | It moves the contract and how block values are saved, which the rest build on |
+| 1 | `277` — The back office on Umbraco 19 | Done |
 | 2 | `600` — Translation through a service | A feature of 1.0, and the smallest |
-| 3 | `596` — Site search through Typesense | A feature of 1.0 |
+| 3 | `596` — Site search through Typesense | Done |
 | 4 | `602` — Analytics, Plausible first, then `625` and `626` | A feature of 1.0 |
 | 5 | `275` — Crombolo's own screens are accessible | After the new screens, so it covers them |
 | 6 | `618` — What 1.0 promises | What the rest is held to |
@@ -98,7 +98,6 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `581` | Media that varies by language | should | L | ready | 277 |
 | `582` | Click a part of the preview to edit it | should | L | ready | 466 |
 | `600` | Translation through a service, DeepL first | should | M | ready | 585 |
-| `640` | A translation job named without its id | should | S | ready | — |
 
 ### Epic D — Members and identity
 
@@ -217,8 +216,6 @@ cannot, what is left out and why, and how the rest splits into stories.
 |---|---|---|---|---|---|
 | `154` | Redirects as data | could | S | ready | — |
 | `155` | Members out and in | could | M | abandoned | superseded by 477, 478 |
-| `637` | A backup that brings the whole site back | should | M | ready | — |
-| `638` | A site moved to Postgres in place | should | M | ready | — |
 
 ### Epic Q — A site from the command line
 
@@ -292,7 +289,6 @@ it.
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
 | `454` | Extensions in a workspace | should | XL | abandoned | superseded by 459 |
-| `639` | The last import undone without its run id | could | S | ready | — |
 
 ### Epic T — Types and templates
 
@@ -355,4 +351,3 @@ settle before each starts.
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
 | `610` | A front end built apart shows a customer's account | should | M | ready | 573, 576, 578 |
-| `641` | A shop set up from the command line | should | S | ready | — |

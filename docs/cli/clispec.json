@@ -781,6 +781,105 @@
       "errors": ["usage", "internal", "not_found", "refused"]
     },
     {
+      "name": "backup",
+      "description": "back up this site: its database, users and settings, files and media",
+      "effects": "non_idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "name",
+          "type": "string"
+        },
+        {
+          "name": "path",
+          "type": "string"
+        },
+        {
+          "name": "note",
+          "type": "string"
+        },
+        {
+          "name": "createdAt",
+          "type": "string"
+        },
+        {
+          "name": "bytes",
+          "type": "integer"
+        },
+        {
+          "name": "files",
+          "type": "integer"
+        },
+        {
+          "name": "media",
+          "type": "string",
+          "enum": ["copied", "elsewhere"]
+        },
+        {
+          "name": "mediaFiles",
+          "type": "integer"
+        },
+        {
+          "name": "removed",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "--note",
+          "type": "string",
+          "description": "what it is for, as `backup list` shows it"
+        },
+        {
+          "name": "--keep",
+          "type": "string",
+          "description": "how many backups to keep, this one included (10)"
+        }
+      ],
+      "errors": ["usage", "internal", "refused"]
+    },
+    {
+      "name": "backup list",
+      "description": "this site's backups, newest first",
+      "effects": "read_only",
+      "cardinality": "bounded",
+      "output_fields": [
+        {
+          "name": "name",
+          "type": "string"
+        },
+        {
+          "name": "path",
+          "type": "string"
+        },
+        {
+          "name": "createdAt",
+          "type": "string"
+        },
+        {
+          "name": "note",
+          "type": "string"
+        },
+        {
+          "name": "bytes",
+          "type": "integer"
+        },
+        {
+          "name": "dialect",
+          "type": "string",
+          "enum": ["sqlite", "postgres"]
+        },
+        {
+          "name": "cromboloVersion",
+          "type": "string"
+        }
+      ],
+      "errors": ["usage", "internal"]
+    },
+    {
       "name": "bundle digest",
       "description": "print the digest a bundle's signature covers",
       "effects": "read_only",
@@ -1389,6 +1488,103 @@
         }
       ],
       "errors": ["usage", "internal", "refused", "not_found", "unavailable"]
+    },
+    {
+      "name": "commerce set",
+      "description": "write a Shopify store's settings into the site's .env",
+      "effects": "idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "file",
+          "type": "string",
+          "description": "the .env written"
+        },
+        {
+          "name": "set",
+          "type": "array",
+          "description": "the settings set",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "replaced",
+          "type": "array",
+          "description": "those already in the file, now replaced",
+          "items": {
+            "type": "string"
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "--store",
+          "type": "string",
+          "required": true,
+          "description": "the store, by its name or its .myshopify.com address"
+        },
+        {
+          "name": "--storefront-token",
+          "type": "string",
+          "description": "the Headless storefront's private token"
+        },
+        {
+          "name": "--client-id",
+          "type": "string",
+          "required": true,
+          "description": "the reading app's client ID"
+        },
+        {
+          "name": "--client-secret",
+          "type": "string",
+          "description": "the reading app's client secret"
+        },
+        {
+          "name": "--stdin",
+          "type": "boolean",
+          "description": "read the storefront token, then the client secret, from stdin, one per line"
+        }
+      ],
+      "errors": ["usage", "internal", "refused"]
+    },
+    {
+      "name": "commerce show",
+      "description": "the shop this site sells from, and whether it answers",
+      "effects": "read_only",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "named",
+          "type": "boolean",
+          "description": "whether the site names a shop"
+        },
+        {
+          "name": "platform",
+          "type": "string",
+          "description": "the connector: Shopify, Sample"
+        },
+        {
+          "name": "store",
+          "type": "string",
+          "description": "the store, by its address"
+        },
+        {
+          "name": "answering",
+          "type": "boolean"
+        },
+        {
+          "name": "products",
+          "type": "integer"
+        },
+        {
+          "name": "problem",
+          "type": "string",
+          "description": "why it did not answer"
+        }
+      ],
+      "errors": ["usage", "internal"],
+      "outcomes": ["problems_found"]
     },
     {
       "name": "commerce stock",
@@ -5265,6 +5461,84 @@
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
+    },
+    {
+      "name": "database move",
+      "description": "move the site from SQLite onto an empty Postgres database",
+      "effects": "non_idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "to",
+          "type": "string",
+          "description": "the database, without its password"
+        },
+        {
+          "name": "tables",
+          "type": "array",
+          "description": "each table copied, or to copy: its owner (crombolo, site or a bundle), name and rows",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "owner",
+                "type": "string"
+              },
+              {
+                "name": "table",
+                "type": "string"
+              },
+              {
+                "name": "rows",
+                "type": "integer"
+              }
+            ]
+          }
+        },
+        {
+          "name": "rows",
+          "type": "integer",
+          "description": "every row, in every table"
+        },
+        {
+          "name": "moved",
+          "type": "array",
+          "description": "the files renamed",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "changed",
+          "type": "boolean"
+        }
+      ],
+      "confirmation_bypass_arg": "--yes",
+      "args": [
+        {
+          "name": "--to",
+          "type": "string",
+          "required": true,
+          "enum": ["postgres"],
+          "description": "the database to move to"
+        },
+        {
+          "name": "--url",
+          "type": "string",
+          "description": "the Postgres database's address; CROMBOLO_POSTGRES_URL when not given"
+        },
+        {
+          "name": "--dry-run",
+          "type": "boolean",
+          "description": "say what it would do, and change nothing"
+        },
+        {
+          "name": "--yes",
+          "type": "boolean",
+          "description": "don't ask: move it"
+        }
+      ],
+      "errors": ["usage", "internal", "refused", "confirmation_required", "unavailable"]
     },
     {
       "name": "dictionary export",
@@ -13458,6 +13732,64 @@
       "errors": ["usage", "internal", "refused", "unavailable", "auth", "not_found"]
     },
     {
+      "name": "restore",
+      "description": "put a backup back: the database, users and settings, files and media",
+      "effects": "non_idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "restored",
+          "type": "string"
+        },
+        {
+          "name": "before",
+          "type": "string",
+          "description": "the backup of the site as it was"
+        },
+        {
+          "name": "files",
+          "type": "integer"
+        },
+        {
+          "name": "media",
+          "type": "string",
+          "enum": ["copied", "elsewhere"]
+        },
+        {
+          "name": "mediaFiles",
+          "type": "integer"
+        },
+        {
+          "name": "secretKeyChanged",
+          "type": "boolean"
+        }
+      ],
+      "confirmation_bypass_arg": "--yes",
+      "args": [
+        {
+          "name": "backup",
+          "type": "string",
+          "description": "the backup: `crombolo backup list` lists them"
+        },
+        {
+          "name": "--last",
+          "type": "boolean",
+          "description": "the newest backup"
+        },
+        {
+          "name": "--yes",
+          "type": "boolean",
+          "description": "don't ask: replace the site"
+        },
+        {
+          "name": "--keep",
+          "type": "string",
+          "description": "how many backups to keep, the one taken first included"
+        }
+      ],
+      "errors": ["usage", "internal", "refused", "not_found", "confirmation_required"]
+    },
+    {
       "name": "revert",
       "description": "undo a change as a change of its own, or reopen its work as a workspace to carry on with",
       "effects": "non_idempotent",
@@ -15027,11 +15359,13 @@
       "output_fields": [
         {
           "name": "runId",
-          "type": "string"
+          "type": "string",
+          "nullable": true
         },
         {
           "name": "reverted",
-          "type": "string"
+          "type": "string",
+          "nullable": true
         },
         {
           "name": "restored",
@@ -15061,8 +15395,12 @@
         {
           "name": "run",
           "type": "string",
-          "required": true,
           "description": "the run id: `crombolo site runs` lists them"
+        },
+        {
+          "name": "--last",
+          "type": "boolean",
+          "description": "revert the newest import not yet reverted"
         },
         {
           "name": "--resolve",
@@ -16309,7 +16647,7 @@
           "name": "job",
           "type": "string",
           "required": true,
-          "description": "the job, by its id"
+          "description": "the job: its id, or a page (a path or a uuid) with --to"
         },
         {
           "name": "--profile",
@@ -16320,6 +16658,11 @@
           "name": "--env",
           "type": "string",
           "description": "a hosted site's environment"
+        },
+        {
+          "name": "--to",
+          "type": "string",
+          "description": "the language of the job, when it is named by its page"
         }
       ],
       "errors": ["usage", "internal", "auth", "not_found", "conflict", "refused", "unavailable"]
@@ -16344,7 +16687,7 @@
           "name": "job",
           "type": "string",
           "required": true,
-          "description": "the job, by its id"
+          "description": "the job: its id, or a page (a path or a uuid) with --to"
         },
         {
           "name": "--profile",
@@ -16355,6 +16698,11 @@
           "name": "--env",
           "type": "string",
           "description": "a hosted site's environment"
+        },
+        {
+          "name": "--to",
+          "type": "string",
+          "description": "the language of the job, when it is named by its page"
         },
         {
           "name": "--out",
@@ -16507,13 +16855,11 @@
         {
           "name": "job",
           "type": "string",
-          "required": true,
-          "description": "the job, by its id"
+          "description": "the job: its id, or a page (a path or a uuid) with --to"
         },
         {
           "name": "file",
           "type": "string",
-          "required": true,
           "description": "the translated XLIFF file"
         },
         {
@@ -16525,6 +16871,11 @@
           "name": "--env",
           "type": "string",
           "description": "a hosted site's environment"
+        },
+        {
+          "name": "--to",
+          "type": "string",
+          "description": "the language of the job, when it is named by its page"
         }
       ],
       "errors": ["usage", "internal", "auth", "not_found", "conflict", "refused", "unavailable"]
@@ -16797,6 +17148,83 @@
       "errors": ["usage", "internal", "auth", "not_found", "conflict", "refused", "unavailable"]
     },
     {
+      "name": "translation merge",
+      "description": "merge a job’s translation into Shared: a dry run says what it would do and runs the checks",
+      "effects": "non_idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "merged",
+          "type": "boolean"
+        },
+        {
+          "name": "blockers",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "changeId",
+          "type": "string",
+          "nullable": true
+        }
+      ],
+      "confirmation_bypass_arg": "--yes",
+      "args": [
+        {
+          "name": "job",
+          "type": "string",
+          "required": true,
+          "description": "the job: its id, or a page (a path or a uuid) with --to"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        },
+        {
+          "name": "--to",
+          "type": "string",
+          "description": "the language of the job, when it is named by its page"
+        },
+        {
+          "name": "--dry-run",
+          "type": "boolean",
+          "description": "say what it would do, changing nothing"
+        },
+        {
+          "name": "--yes",
+          "type": "boolean",
+          "description": "merge, rather than only saying what would"
+        },
+        {
+          "name": "--accept-lossy",
+          "type": "string[]",
+          "description": "a change that loses data, removes or renames, by its id or kind; repeatable"
+        }
+      ],
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "conflict",
+        "refused",
+        "confirmation_required"
+      ],
+      "outcomes": ["conflicts_found", "lossy_unaccepted"]
+    },
+    {
       "name": "translation send",
       "description": "send pages or dictionary items to be translated, as a job for each language",
       "effects": "non_idempotent",
@@ -16904,6 +17332,12 @@
           }
         },
         {
+          "name": "wrote",
+          "type": "string",
+          "nullable": true,
+          "description": "the file, with --out"
+        },
+        {
           "name": "skipped",
           "type": "array",
           "description": "what was not sent, and why",
@@ -16977,6 +17411,11 @@
           "name": "--name",
           "type": "string",
           "description": "what to call the job"
+        },
+        {
+          "name": "--out",
+          "type": "string",
+          "description": "write the job as an XLIFF file at once; for one language"
         }
       ],
       "errors": ["usage", "internal", "auth", "not_found", "conflict", "refused", "unavailable"]
@@ -17124,7 +17563,7 @@
           "name": "job",
           "type": "string",
           "required": true,
-          "description": "the job, by its id"
+          "description": "the job: its id, or a page (a path or a uuid) with --to"
         },
         {
           "name": "--profile",
@@ -17135,9 +17574,14 @@
           "name": "--env",
           "type": "string",
           "description": "a hosted site's environment"
+        },
+        {
+          "name": "--to",
+          "type": "string",
+          "description": "the language of the job, when it is named by its page"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found", "refused", "unavailable"]
+      "errors": ["usage", "internal", "auth", "not_found", "conflict", "refused", "unavailable"]
     },
     {
       "name": "translation status",

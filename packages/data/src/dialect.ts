@@ -76,6 +76,26 @@ export interface Dialect {
   readonly columnsOf: string
   /** The names of the tables in the database, as rows of `name`. */
   readonly tableNames: string
+  /** Every table of the database's own, whatever its schema, as rows of `schema` and `name`. */
+  readonly allTables: string
+  /** The engine's version, as one row of `version`: Postgres's `server_version_num`. */
+  readonly serverVersion: string
+  /** Postgres only: what a site moved onto it table by table needs (story 638). */
+  readonly bulkLoad?: BulkLoad
+}
+
+/** The current schema's catalogue, and the statements that set its foreign keys aside and back. */
+export interface BulkLoad {
+  /** Every column, as rows of `table_name`, `name`, `type` and `generated` (`ALWAYS` or `NEVER`). */
+  readonly columns: string
+  /** Every foreign key, as rows of `table_name`, `name` and `definition`. */
+  readonly foreignKeys: string
+  dropForeignKey(table: string, name: string): string
+  addForeignKey(table: string, name: string, definition: string): string
+  /** Every column a sequence numbers, as rows of `table_name` and `name`. */
+  readonly identityColumns: string
+  /** Moves a column's sequence on, so the next value it gives is after `last`. */
+  setIdentity(table: string, column: string, last: number): { sql: string; params: unknown[] }
 }
 
 const RESERVED_RENDER = /\?/g
@@ -135,6 +155,8 @@ export const sqliteDialect: Dialect = {
   }),
   columnsOf: 'SELECT name FROM pragma_table_info(?)',
   tableNames: "SELECT name FROM sqlite_master WHERE type = 'table'",
+  allTables: "SELECT 'main' AS schema, name FROM sqlite_master WHERE type = 'table'",
+  serverVersion: 'SELECT sqlite_version() AS version',
 }
 
 export const postgresDialect: Dialect = {
@@ -181,12 +203,36 @@ export const postgresDialect: Dialect = {
     'SELECT column_name AS name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = ?',
   tableNames:
     "SELECT table_name AS name FROM information_schema.tables WHERE table_schema = current_schema() AND table_type = 'BASE TABLE'",
+  allTables:
+    "SELECT table_schema AS schema, table_name AS name FROM information_schema.tables WHERE table_type = 'BASE TABLE' AND table_schema NOT IN ('pg_catalog', 'information_schema')",
+  serverVersion: "SELECT current_setting('server_version_num') AS version",
   reserveIds: (table, count) => ({
     sql: 'SELECT nextval(pg_get_serial_sequence(?, ?))::int AS id FROM generate_series(1, ?::int)',
     params: [table, 'id', count],
   }),
   syncIdentity: (table) =>
     `SELECT setval(pg_get_serial_sequence('${table}', 'id'), (SELECT COALESCE(MAX(id), 1) FROM ${table}))`,
+  bulkLoad: {
+    columns: `SELECT table_name, column_name AS name, data_type AS type, is_generated AS generated
+      FROM information_schema.columns WHERE table_schema = current_schema()`,
+    foreignKeys: `SELECT cl.relname AS table_name, c.conname AS name, pg_get_constraintdef(c.oid) AS definition
+      FROM pg_constraint c JOIN pg_class cl ON cl.oid = c.conrelid
+      WHERE c.contype = 'f' AND c.connamespace = current_schema()::regnamespace`,
+    dropForeignKey: (table, name) =>
+      `ALTER TABLE ${quoteId(table)} DROP CONSTRAINT ${quoteId(name)}`,
+    addForeignKey: (table, name, definition) =>
+      `ALTER TABLE ${quoteId(table)} ADD CONSTRAINT ${quoteId(name)} ${definition}`,
+    identityColumns: `SELECT table_name, column_name AS name FROM information_schema.columns
+      WHERE table_schema = current_schema() AND (is_identity = 'YES' OR column_default LIKE 'nextval(%')`,
+    setIdentity: (table, column, last) => ({
+      sql: 'SELECT setval(pg_get_serial_sequence(?, ?), ?::bigint)',
+      params: [quoteId(table), column, last],
+    }),
+  },
+}
+
+function quoteId(id: string): string {
+  return `"${id.replaceAll('"', '""')}"`
 }
 
 export function dialectFor(name: DialectName): Dialect {

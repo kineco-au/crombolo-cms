@@ -67,13 +67,13 @@ bunx crombolo push --to staging
 </tr>
 </tbody></table>
 <h2 id="choosing-a-database">Choosing a database</h2>
-<p><strong>SQLite</strong> is a single file and needs no database server. It suits a site that runs as one process on one machine with a disk that lasts: a small server, or a container with a persistent volume. Backups before risky changes are taken for you, as a copy beside the file.</p>
+<p><strong>SQLite</strong> is a single file and needs no database server. It suits a site that runs as one process on one machine with a disk that lasts: a small server, or a container with a persistent volume. Backups before risky changes are taken for you, into the site&#39;s <code>backups/</code> folder.</p>
 <p><strong>Postgres</strong> suits everything else: several processes behind a load balancer, containers that start afresh, a managed database you already run. It is also required to split a site into separate roles (below).</p>
 <pre><code class="language-sh">CROMBOLO_DB=postgres
 CROMBOLO_POSTGRES_URL=postgres://crombolo:secret@db.internal:5432/my-site
 CROMBOLO_PG_DUMP=&#39;pg_dump &quot;$CROMBOLO_POSTGRES_URL&quot; -f &quot;/backups/$CROMBOLO_BACKUP_STAMP.sql&quot;&#39;
 </code></pre>
-<p><code>CROMBOLO_PG_DUMP</code> is the command crombolo runs to back up the database before an upgrade, an import or a purge (<a href="/documentation/guides/operations">Operations</a>).</p>
+<p><code>CROMBOLO_PG_DUMP</code> is the command crombolo runs to back up the database before an upgrade, an import or a purge, in place of its own backup into <code>backups/</code>, which a container that starts afresh would lose (<a href="/documentation/guides/operations">Operations</a>).</p>
 <h2 id="the-settings-a-production-site-needs">The settings a production site needs</h2>
 <pre><code class="language-sh">NODE_ENV=production
 CROMBOLO_APPLICATION_URL=https://www.example.com
@@ -235,13 +235,13 @@ bunx crombolo push --to staging
 </tr>
 </tbody></table>
 <h2 id="choosing-a-database">Choosing a database</h2>
-<p><strong>SQLite</strong> is a single file and needs no database server. It suits a site that runs as one process on one machine with a disk that lasts: a small server, or a container with a persistent volume. Backups before risky changes are taken for you, as a copy beside the file.</p>
+<p><strong>SQLite</strong> is a single file and needs no database server. It suits a site that runs as one process on one machine with a disk that lasts: a small server, or a container with a persistent volume. Backups before risky changes are taken for you, into the site&#39;s <code>backups/</code> folder.</p>
 <p><strong>Postgres</strong> suits everything else: several processes behind a load balancer, containers that start afresh, a managed database you already run. It is also required to split a site into separate roles (below).</p>
 <pre><code class="language-sh">CROMBOLO_DB=postgres
 CROMBOLO_POSTGRES_URL=postgres://crombolo:secret@db.internal:5432/my-site
 CROMBOLO_PG_DUMP=&#39;pg_dump &quot;$CROMBOLO_POSTGRES_URL&quot; -f &quot;/backups/$CROMBOLO_BACKUP_STAMP.sql&quot;&#39;
 </code></pre>
-<p><code>CROMBOLO_PG_DUMP</code> is the command crombolo runs to back up the database before an upgrade, an import or a purge (<a href="/es/documentacion/guias/operations">Operations</a>).</p>
+<p><code>CROMBOLO_PG_DUMP</code> is the command crombolo runs to back up the database before an upgrade, an import or a purge, in place of its own backup into <code>backups/</code>, which a container that starts afresh would lose (<a href="/es/documentacion/guias/operations">Operations</a>).</p>
 <h2 id="the-settings-a-production-site-needs">The settings a production site needs</h2>
 <pre><code class="language-sh">NODE_ENV=production
 CROMBOLO_APPLICATION_URL=https://www.example.com

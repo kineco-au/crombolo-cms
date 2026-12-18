@@ -54,16 +54,27 @@ Make a second app, with the scopes `write_products`, `write_inventory` and `writ
 
 ### Tell the site about the store
 
-Open `.env` in the site's folder and add these lines, with your store's name, the storefront's private token and the reading app's client ID and secret.
+Write the store's name, the storefront's private token and the reading app's client ID and secret into the site's `.env`.
 
-```text
-SHOPIFY_STORE=your-store
-SHOPIFY_STOREFRONT_TOKEN=your-storefront-private-token
-SHOPIFY_CLIENT_ID=your-reading-app-client-id
-SHOPIFY_CLIENT_SECRET=your-reading-app-client-secret
+```sh
+bunx crombolo commerce set --store your-store \
+  --storefront-token your-storefront-private-token \
+  --client-id your-reading-app-client-id --client-secret your-reading-app-client-secret
 ```
 
-> With all four set, the site sells from your store; with any missing, from the sample. Keep `.env` out of git: it holds the site's secrets.
+> You'll see `Set SHOPIFY_STORE, SHOPIFY_STOREFRONT_TOKEN, SHOPIFY_CLIENT_ID and SHOPIFY_CLIENT_SECRET in .env.` Every other line of `.env` is kept. Keep `.env` out of git: it holds the site's secrets.
+
+> **Rather keep the secrets out of your terminal's history?** Leave out `--storefront-token` and `--client-secret`, add `--stdin`, and give the token and the secret on two lines.
+
+### See what it sells from
+
+Ask the store for its products, through the site's settings.
+
+```sh
+bunx crombolo commerce show
+```
+
+> You'll see `Shopify your-store.myshopify.com`, answering, with no products until you stock it: the site now sells from your store. One not answering says why: check the four settings.
 
 ### Check what it will add
 

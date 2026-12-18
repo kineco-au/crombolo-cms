@@ -6,15 +6,7 @@
 
 import { Database } from 'bun:sqlite'
 import { afterEach, beforeAll, describe, expect, test } from 'bun:test'
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   cromboloPlan,
@@ -40,6 +32,8 @@ import {
 import {
   BackupRequiredError,
   backupBefore,
+  extractTarball,
+  listBackups,
   loadConfig,
   UpgradePendingError,
   VERSION,
@@ -501,19 +495,30 @@ describe('boot and backup rules', () => {
     await expect(attachDatabase(prod)).rejects.toBeInstanceOf(UpgradeStateError)
   })
 
-  test('a SQLite backup is a timestamped copy beside the file; Postgres needs a dump command or a promise', async () => {
+  test('a backup before a write goes to the backups folder; Postgres runs a dump command, a promise, or refuses with no tools', async () => {
     const dir = mkdtempSync(join(process.cwd(), 'output', 'backup-'))
     dirs.push(dir)
     const file = join(dir, 'site.sqlite')
     new Database(file, { create: true }).close()
-    const sqlite = loadConfig({ sqliteFile: file, dialect: 'sqlite' })
+    const sqlite = loadConfig({ sqliteFile: file, dialect: 'sqlite', siteDir: dir })
     const copy = await backupBefore(sqlite, { reason: 'test' })
-    expect(copy.kind).toBe('sqlite-copy')
+    expect(copy.kind).toBe('backup')
     expect(existsSync(copy.path as string)).toBe(true)
-    expect(readdirSync(dir).filter((f) => f.endsWith('.test.bak'))).toHaveLength(1)
+    expect((await listBackups(join(dir, 'backups'))).map((entry) => entry.note)).toEqual([
+      'before test',
+    ])
 
-    const pg = loadConfig({ dialect: 'postgres', pgDump: undefined })
-    await expect(backupBefore(pg, { reason: 'test' })).rejects.toBeInstanceOf(BackupRequiredError)
+    const pg = loadConfig({ dialect: 'postgres', pgDump: undefined, siteDir: dir })
+    // Neither pg_dump nor Docker to take one with: refused, saying what to install.
+    const path = process.env.PATH
+    process.env.PATH = join(dir, 'nothing-here')
+    try {
+      const refused = await backupBefore(pg, { reason: 'test' }).catch((error) => error)
+      expect(refused).toBeInstanceOf(BackupRequiredError)
+      expect((refused as Error).message).toContain('pg_dump')
+    } finally {
+      process.env.PATH = path
+    }
     expect((await backupBefore(pg, { reason: 'test', backupTaken: true })).kind).toBe('operator')
     const dumped = await backupBefore({ ...pg, pgDump: 'true' }, { reason: 'test' })
     expect(dumped.kind).toBe('pg-dump')
@@ -533,10 +538,12 @@ describe('boot and backup rules', () => {
       writer.exec('CREATE TABLE kept (value TEXT)')
       writer.run("INSERT INTO kept VALUES ('written')")
       expect(statSync(`${file}-wal`).size).toBeGreaterThan(0)
-      const copy = await backupBefore(loadConfig({ sqliteFile: file, dialect: 'sqlite' }), {
-        reason: 'test',
-      })
-      const backup = new Database(copy.path as string)
+      const copy = await backupBefore(
+        loadConfig({ sqliteFile: file, dialect: 'sqlite', siteDir: dir }),
+        { reason: 'test' },
+      )
+      await extractTarball(copy.path as string, join(dir, 'unpacked'))
+      const backup = new Database(join(dir, 'unpacked', 'database', 'site.sqlite'))
       try {
         expect(backup.query('SELECT value FROM kept').all()).toEqual([{ value: 'written' }])
       } finally {

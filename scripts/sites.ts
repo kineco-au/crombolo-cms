@@ -26,7 +26,7 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs'
-import { basename, dirname, join, relative, sep } from 'node:path'
+import { dirname, join, relative, sep } from 'node:path'
 import { siteMediaTypeFiles } from '@crombolo/schema'
 import { VERSION } from '@crombolo/server'
 import { type BundlePackageInfo, bundleIdFor } from '@crombolo/transfer'
@@ -264,17 +264,17 @@ export function runState(dir: string): string[] {
     .map((name) => join(dir, name))
 }
 
-const RUN_STATE = new Set(['media', 'logs', '.crombolo'])
+const RUN_STATE = new Set(['media', 'logs', 'backups', '.crombolo'])
 
 /**
- * A site's files without what running it leaves behind: its database, media,
- * logs and view cache, and the workspace link in `node_modules` — the copy
+ * A site's files without what running it leaves behind: its database, backups,
+ * media, logs and view cache, and the workspace link in `node_modules` — the copy
  * resolves the packages from the repository's own, as a scaffold does.
  */
 export function copySite(from: string, into: string): void {
   const leftBehind = new Set([...runState(from), join(from, 'node_modules')])
   cpSync(from, into, {
     recursive: true,
-    filter: (path) => !leftBehind.has(path) && !basename(path).endsWith('.content-import.bak'),
+    filter: (path) => !leftBehind.has(path),
   })
 }

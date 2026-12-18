@@ -30,5 +30,23 @@ Its workspace's name must also be typed back to merge it.
 
 ## Acceptance criteria
 
-- [ ] No translation command needs a job's id.
-- [ ] Send pages for translation uses no placeholder, and its test fills nothing in.
+- [x] No translation command needs a job's id.
+- [x] Send pages for translation uses no placeholder, and its test fills nothing in.
+
+## Where it is
+
+**Built (2026-12-18).** `translation export`, `import`, `show`, `cancel` and the new `merge` take a job's
+id or a page with `--to <iso>`, as `send` does. The server finds the open job (`GET translation/job`,
+capability `translation-named`); none, or two (named by id), is refused.
+
+- `translation import <file>` reads the job from the file (`POST translation/file`), refusing a job done
+  or cancelled.
+- `translation send … --out <file>` writes the file at once; with several languages it is refused, rather
+  than make up names.
+- `translation merge` merges a job's workspace, through the same code as `workspace merge`.
+
+Send pages for translation became part of A site in several languages (613). No command in it needs an
+id; the translated file shown still has `JOB-ID` where the reader's own file has its id, which the test
+fills in.
+
+Tests: `tests/translation-cli.test.ts`, `tests/translation.test.ts`, `tests/remote.test.ts`.

@@ -80,7 +80,7 @@ bunx crombolo site apply bundles/campaign --dry-run --resolve-all take-bundle --
 <h2 id="importing">Importing</h2>
 <pre><code class="language-sh">bunx crombolo site apply bundles/campaign
 </code></pre>
-<p>The import checks again, takes a backup, and writes everything in one transaction, so a failure leaves nothing behind. On Postgres it needs <code>CROMBOLO_PG_DUMP</code> or <code>--backup-taken</code>; see <a href="/documentation/guides/operations">Operations</a>.</p>
+<p>The import checks again, takes a backup, and writes everything in one transaction, so a failure leaves nothing behind. <code>crombolo restore</code> puts that backup back; see <a href="/documentation/guides/operations">Operations</a>.</p>
 <p>Pages arrive as drafts, for someone to review and publish. Media is live as soon as it lands. To publish what was live where the bundle came from:</p>
 <pre><code class="language-sh">bunx crombolo site apply bundles/campaign --publish --label &quot;autumn campaign&quot;
 </code></pre>
@@ -94,6 +94,7 @@ bunx crombolo content publish &quot;/Campaigns/Autumn&quot; --at 2026-11-01T09:0
 <pre><code class="language-sh">bunx crombolo site runs
 bunx crombolo site revert 5192ca80-…
 </code></pre>
+<p><code>site revert --last</code> undoes the newest import that still stands, naming it first.</p>
 <p>A revert puts the site back to what it served: each page serves again what it served in each language, a draft it had comes back unpublished, and pages the import created are unpublished and moved to the recycle bin, never deleted. If someone has edited a page since, the revert asks first; <code>--resolve-all discard</code> goes ahead. A revert is a run too, so it can itself be reverted.</p>
 <h2 id="the-dictionary">The dictionary</h2>
 <p>The dictionary stays in each environment&#39;s database, because translators work on the live site. Move it on its own:</p>
@@ -185,7 +186,7 @@ bunx crombolo site apply bundles/campaign --dry-run --resolve-all take-bundle --
 <h2 id="importing">Importing</h2>
 <pre><code class="language-sh">bunx crombolo site apply bundles/campaign
 </code></pre>
-<p>The import checks again, takes a backup, and writes everything in one transaction, so a failure leaves nothing behind. On Postgres it needs <code>CROMBOLO_PG_DUMP</code> or <code>--backup-taken</code>; see <a href="/es/documentacion/guias/operations">Operations</a>.</p>
+<p>The import checks again, takes a backup, and writes everything in one transaction, so a failure leaves nothing behind. <code>crombolo restore</code> puts that backup back; see <a href="/es/documentacion/guias/operations">Operations</a>.</p>
 <p>Pages arrive as drafts, for someone to review and publish. Media is live as soon as it lands. To publish what was live where the bundle came from:</p>
 <pre><code class="language-sh">bunx crombolo site apply bundles/campaign --publish --label &quot;autumn campaign&quot;
 </code></pre>
@@ -199,6 +200,7 @@ bunx crombolo content publish &quot;/Campaigns/Autumn&quot; --at 2026-11-01T09:0
 <pre><code class="language-sh">bunx crombolo site runs
 bunx crombolo site revert 5192ca80-…
 </code></pre>
+<p><code>site revert --last</code> undoes the newest import that still stands, naming it first.</p>
 <p>A revert puts the site back to what it served: each page serves again what it served in each language, a draft it had comes back unpublished, and pages the import created are unpublished and moved to the recycle bin, never deleted. If someone has edited a page since, the revert asks first; <code>--resolve-all discard</code> goes ahead. A revert is a run too, so it can itself be reverted.</p>
 <h2 id="the-dictionary">The dictionary</h2>
 <p>The dictionary stays in each environment&#39;s database, because translators work on the live site. Move it on its own:</p>

@@ -11,20 +11,20 @@ export default page(walkthroughPage, {
     start: '/home/walkthroughs/your-first-site',
     'en-US': {
       title: 'Back up and restore',
-      intro: 'Take a copy of the site, change it, then bring the copy back.',
-      body: html`<p>You will copy the whole site into one file, change the home page, then restore the copy and see the change gone. The copy holds the site&#39;s types, views, pages and media; users, members and settings stay behind.</p>
-<h2 id="take-a-copy">Take a copy</h2>
+      intro: 'Take a backup of the site, change it, then bring the backup back.',
+      body: html`<p>You will back up the whole site, change the home page, restore the backup and see the change gone, then undo the restore. A backup holds the database, with its pages, users, members and settings, and the site&#39;s files and media.</p>
+<h2 id="take-a-backup">Take a backup</h2>
 <h3 id="stop-the-site">Stop the site</h3>
 <p>Press Ctrl+C in the terminal running the site, so the next commands can change it.</p>
 <blockquote>
 <p>You&#39;ll see the site stop, and the prompt return.</p>
 </blockquote>
-<h3 id="copy-the-site-into-a-file">Copy the site into a file</h3>
-<p>Write the whole site into one file, with its media files and any pages not yet published.</p>
-<pre><code class="language-sh">bunx crombolo site export --out ../riverside-backup.tgz --with-media --drafts
+<h3 id="back-up-the-site">Back up the site</h3>
+<p>Write the whole site into one file, with a note saying what it is for.</p>
+<pre><code class="language-sh">bunx crombolo backup --note &quot;before the holidays&quot;
 </code></pre>
 <blockquote>
-<p>You&#39;ll see <code>wrote ../riverside-backup.tgz</code>, then <code>content 1 document</code>. Keep the file somewhere safe: it is readable by anyone who has it.</p>
+<p>You&#39;ll see <code>wrote backups/</code>, then the file&#39;s name. It is in <code>backups/</code>, which git ignores: it holds your users&#39; passwords, scrambled, so keep any copy of it somewhere only you can read.</p>
 </blockquote>
 <h2 id="change-something">Change something</h2>
 <h3 id="change-the-home-page">Change the home page</h3>
@@ -43,23 +43,23 @@ export default page(walkthroughPage, {
 </blockquote>
 <h2 id="bring-it-back">Bring it back</h2>
 <h3 id="stop-the-site-again">Stop the site again</h3>
-<p>Press Ctrl+C in the terminal running the site.</p>
+<p>Press Ctrl+C in the terminal running the site: a restore waits until nothing serves the site.</p>
 <blockquote>
 <p>You&#39;ll see the site stop, and the prompt return.</p>
 </blockquote>
-<h3 id="restore-the-copy-sqlite">Restore the copy [SQLite]</h3>
-<p>Put the site back as the file has it.</p>
-<pre><code class="language-sh">bunx crombolo site import ../riverside-backup.tgz --replace
+<h3 id="see-the-backups">See the backups</h3>
+<p>List the site&#39;s backups, newest first.</p>
+<pre><code class="language-sh">bunx crombolo backup list
 </code></pre>
 <blockquote>
-<p>You&#39;ll see <code>1 changed</code>, then <code>published 1 page(s)</code>. Before it changed anything it saved the database beside it, named under <code>backup</code>. Pages made since the copy go to the recycle bin.</p>
+<p>You&#39;ll see one, ending <code>before the holidays</code>.</p>
 </blockquote>
-<h3 id="restore-the-copy-postgres">Restore the copy [Postgres]</h3>
-<p>Put the site back as the file has it. The file is the backup here, which <code>--backup-taken</code> says.</p>
-<pre><code class="language-sh">bunx crombolo site import ../riverside-backup.tgz --replace --backup-taken
+<h3 id="restore-the-backup">Restore the backup</h3>
+<p>Put the newest backup back. It asks before replacing the site, and <code>--yes</code> answers.</p>
+<pre><code class="language-sh">bunx crombolo restore --last --yes
 </code></pre>
 <blockquote>
-<p>You&#39;ll see <code>1 changed</code>, then <code>published 1 page(s)</code>. Pages made since the copy go to the recycle bin.</p>
+<p>You&#39;ll see <code>Restoring</code>, then <code>Restored</code>. Before it changed anything it backed up the site as it was, named under <code>backup</code>. Users, members and settings are back as they were too.</p>
 </blockquote>
 <h3 id="see-it-back">See it back</h3>
 <p>Start the site again.</p>
@@ -68,26 +68,46 @@ export default page(walkthroughPage, {
 <blockquote>
 <p>You&#39;ll see <code>Crombolo is running</code>, and the home page says Home again.</p>
 </blockquote>
+<h2 id="undo-the-restore">Undo the restore</h2>
+<h3 id="stop-the-site-once-more">Stop the site once more</h3>
+<p>Press Ctrl+C in the terminal running the site.</p>
+<blockquote>
+<p>You&#39;ll see the site stop, and the prompt return.</p>
+</blockquote>
+<h3 id="put-the-change-back">Put the change back</h3>
+<p>Restore the newest backup again, which is now the one the restore took of the site as it was.</p>
+<pre><code class="language-sh">bunx crombolo restore --last --yes
+</code></pre>
+<blockquote>
+<p>You&#39;ll see <code>before restore</code>, then <code>Restored</code>.</p>
+</blockquote>
+<h3 id="see-the-change-again">See the change again</h3>
+<p>Start the site.</p>
+<pre><code class="language-sh">bun start
+</code></pre>
+<blockquote>
+<p>You&#39;ll see <code>Crombolo is running</code>, and the home page says Closed for the holidays again.</p>
+</blockquote>
 <h3 id="where-next">Where next</h3>
-<p><a href="/documentation/guides/operations">Operations</a> covers backing up the database itself, which keeps users and settings too.</p>`,
-      walkthrough: `{"intro":"<p>You will copy the whole site into one file, change the home page, then restore the copy and see the change gone. The copy holds the site&#39;s types, views, pages and media; users, members and settings stay behind.</p>","choice":{"name":"Database","options":["SQLite","Postgres"]},"stages":[{"id":"take-a-copy","title":"Take a copy","steps":[{"id":"stop-the-site","title":"Stop the site","text":"<p>Press Ctrl+C in the terminal running the site, so the next commands can change it.</p>","code":[],"see":"<p>You&#39;ll see the site stop, and the prompt return.</p>"},{"id":"copy-the-site-into-a-file","title":"Copy the site into a file","text":"<p>Write the whole site into one file, with its media files and any pages not yet published.</p>","code":[{"lang":"sh","text":"bunx crombolo site export --out ../riverside-backup.tgz --with-media --drafts"}],"see":"<p>You&#39;ll see <code>wrote ../riverside-backup.tgz</code>, then <code>content 1 document</code>. Keep the file somewhere safe: it is readable by anyone who has it.</p>"}]},{"id":"change-something","title":"Change something","steps":[{"id":"change-the-home-page","title":"Change the home page","text":"<p>Give the home page a new title, and publish it.</p>","code":[{"lang":"sh","text":"bunx crombolo content update /Home --set \\"title=Closed for the holidays\\" --publish"}],"see":"<p>You&#39;ll see <code>saved /Home</code>, then <code>published</code>.</p>"},{"id":"see-the-change","title":"See the change","text":"<p>Start the site, and look at the home page.</p>","code":[{"lang":"sh","text":"bun start"}],"see":"<p>You&#39;ll see <code>Crombolo is running</code>, and the home page now says Closed for the holidays.</p>"}]},{"id":"bring-it-back","title":"Bring it back","steps":[{"id":"stop-the-site-again","title":"Stop the site again","text":"<p>Press Ctrl+C in the terminal running the site.</p>","code":[],"see":"<p>You&#39;ll see the site stop, and the prompt return.</p>"},{"id":"restore-the-copy-sqlite","title":"Restore the copy","only":"SQLite","text":"<p>Put the site back as the file has it.</p>","code":[{"lang":"sh","text":"bunx crombolo site import ../riverside-backup.tgz --replace"}],"see":"<p>You&#39;ll see <code>1 changed</code>, then <code>published 1 page(s)</code>. Before it changed anything it saved the database beside it, named under <code>backup</code>. Pages made since the copy go to the recycle bin.</p>"},{"id":"restore-the-copy-postgres","title":"Restore the copy","only":"Postgres","text":"<p>Put the site back as the file has it. The file is the backup here, which <code>--backup-taken</code> says.</p>","code":[{"lang":"sh","text":"bunx crombolo site import ../riverside-backup.tgz --replace --backup-taken"}],"see":"<p>You&#39;ll see <code>1 changed</code>, then <code>published 1 page(s)</code>. Pages made since the copy go to the recycle bin.</p>"},{"id":"see-it-back","title":"See it back","text":"<p>Start the site again.</p>","code":[{"lang":"sh","text":"bun start"}],"see":"<p>You&#39;ll see <code>Crombolo is running</code>, and the home page says Home again.</p>"},{"id":"where-next","title":"Where next","text":"<p><a href=\\"/documentation/guides/operations\\">Operations</a> covers backing up the database itself, which keeps users and settings too.</p>","code":[]}]}]}`,
+<p><a href="/documentation/guides/operations">Operations</a> covers where backups are kept and how many, and backing up a site on Postgres.</p>`,
+      walkthrough: `{"intro":"<p>You will back up the whole site, change the home page, restore the backup and see the change gone, then undo the restore. A backup holds the database, with its pages, users, members and settings, and the site&#39;s files and media.</p>","stages":[{"id":"take-a-backup","title":"Take a backup","steps":[{"id":"stop-the-site","title":"Stop the site","text":"<p>Press Ctrl+C in the terminal running the site, so the next commands can change it.</p>","code":[],"see":"<p>You&#39;ll see the site stop, and the prompt return.</p>"},{"id":"back-up-the-site","title":"Back up the site","text":"<p>Write the whole site into one file, with a note saying what it is for.</p>","code":[{"lang":"sh","text":"bunx crombolo backup --note \\"before the holidays\\""}],"see":"<p>You&#39;ll see <code>wrote backups/</code>, then the file&#39;s name. It is in <code>backups/</code>, which git ignores: it holds your users&#39; passwords, scrambled, so keep any copy of it somewhere only you can read.</p>"}]},{"id":"change-something","title":"Change something","steps":[{"id":"change-the-home-page","title":"Change the home page","text":"<p>Give the home page a new title, and publish it.</p>","code":[{"lang":"sh","text":"bunx crombolo content update /Home --set \\"title=Closed for the holidays\\" --publish"}],"see":"<p>You&#39;ll see <code>saved /Home</code>, then <code>published</code>.</p>"},{"id":"see-the-change","title":"See the change","text":"<p>Start the site, and look at the home page.</p>","code":[{"lang":"sh","text":"bun start"}],"see":"<p>You&#39;ll see <code>Crombolo is running</code>, and the home page now says Closed for the holidays.</p>"}]},{"id":"bring-it-back","title":"Bring it back","steps":[{"id":"stop-the-site-again","title":"Stop the site again","text":"<p>Press Ctrl+C in the terminal running the site: a restore waits until nothing serves the site.</p>","code":[],"see":"<p>You&#39;ll see the site stop, and the prompt return.</p>"},{"id":"see-the-backups","title":"See the backups","text":"<p>List the site&#39;s backups, newest first.</p>","code":[{"lang":"sh","text":"bunx crombolo backup list"}],"see":"<p>You&#39;ll see one, ending <code>before the holidays</code>.</p>"},{"id":"restore-the-backup","title":"Restore the backup","text":"<p>Put the newest backup back. It asks before replacing the site, and <code>--yes</code> answers.</p>","code":[{"lang":"sh","text":"bunx crombolo restore --last --yes"}],"see":"<p>You&#39;ll see <code>Restoring</code>, then <code>Restored</code>. Before it changed anything it backed up the site as it was, named under <code>backup</code>. Users, members and settings are back as they were too.</p>"},{"id":"see-it-back","title":"See it back","text":"<p>Start the site again.</p>","code":[{"lang":"sh","text":"bun start"}],"see":"<p>You&#39;ll see <code>Crombolo is running</code>, and the home page says Home again.</p>"}]},{"id":"undo-the-restore","title":"Undo the restore","steps":[{"id":"stop-the-site-once-more","title":"Stop the site once more","text":"<p>Press Ctrl+C in the terminal running the site.</p>","code":[],"see":"<p>You&#39;ll see the site stop, and the prompt return.</p>"},{"id":"put-the-change-back","title":"Put the change back","text":"<p>Restore the newest backup again, which is now the one the restore took of the site as it was.</p>","code":[{"lang":"sh","text":"bunx crombolo restore --last --yes"}],"see":"<p>You&#39;ll see <code>before restore</code>, then <code>Restored</code>.</p>"},{"id":"see-the-change-again","title":"See the change again","text":"<p>Start the site.</p>","code":[{"lang":"sh","text":"bun start"}],"see":"<p>You&#39;ll see <code>Crombolo is running</code>, and the home page says Closed for the holidays again.</p>"},{"id":"where-next","title":"Where next","text":"<p><a href=\\"/documentation/guides/operations\\">Operations</a> covers where backups are kept and how many, and backing up a site on Postgres.</p>","code":[]}]}]}`,
     },
     'es-ES': {
       title: 'Copia de seguridad y restauración',
-      intro: 'Take a copy of the site, change it, then bring the copy back.',
-      body: html`<p>You will copy the whole site into one file, change the home page, then restore the copy and see the change gone. The copy holds the site&#39;s types, views, pages and media; users, members and settings stay behind.</p>
-<h2 id="take-a-copy">Take a copy</h2>
+      intro: 'Take a backup of the site, change it, then bring the backup back.',
+      body: html`<p>You will back up the whole site, change the home page, restore the backup and see the change gone, then undo the restore. A backup holds the database, with its pages, users, members and settings, and the site&#39;s files and media.</p>
+<h2 id="take-a-backup">Take a backup</h2>
 <h3 id="stop-the-site">Stop the site</h3>
 <p>Press Ctrl+C in the terminal running the site, so the next commands can change it.</p>
 <blockquote>
 <p>You&#39;ll see the site stop, and the prompt return.</p>
 </blockquote>
-<h3 id="copy-the-site-into-a-file">Copy the site into a file</h3>
-<p>Write the whole site into one file, with its media files and any pages not yet published.</p>
-<pre><code class="language-sh">bunx crombolo site export --out ../riverside-backup.tgz --with-media --drafts
+<h3 id="back-up-the-site">Back up the site</h3>
+<p>Write the whole site into one file, with a note saying what it is for.</p>
+<pre><code class="language-sh">bunx crombolo backup --note &quot;before the holidays&quot;
 </code></pre>
 <blockquote>
-<p>You&#39;ll see <code>wrote ../riverside-backup.tgz</code>, then <code>content 1 document</code>. Keep the file somewhere safe: it is readable by anyone who has it.</p>
+<p>You&#39;ll see <code>wrote backups/</code>, then the file&#39;s name. It is in <code>backups/</code>, which git ignores: it holds your users&#39; passwords, scrambled, so keep any copy of it somewhere only you can read.</p>
 </blockquote>
 <h2 id="change-something">Change something</h2>
 <h3 id="change-the-home-page">Change the home page</h3>
@@ -106,23 +126,23 @@ export default page(walkthroughPage, {
 </blockquote>
 <h2 id="bring-it-back">Bring it back</h2>
 <h3 id="stop-the-site-again">Stop the site again</h3>
-<p>Press Ctrl+C in the terminal running the site.</p>
+<p>Press Ctrl+C in the terminal running the site: a restore waits until nothing serves the site.</p>
 <blockquote>
 <p>You&#39;ll see the site stop, and the prompt return.</p>
 </blockquote>
-<h3 id="restore-the-copy-sqlite">Restore the copy [SQLite]</h3>
-<p>Put the site back as the file has it.</p>
-<pre><code class="language-sh">bunx crombolo site import ../riverside-backup.tgz --replace
+<h3 id="see-the-backups">See the backups</h3>
+<p>List the site&#39;s backups, newest first.</p>
+<pre><code class="language-sh">bunx crombolo backup list
 </code></pre>
 <blockquote>
-<p>You&#39;ll see <code>1 changed</code>, then <code>published 1 page(s)</code>. Before it changed anything it saved the database beside it, named under <code>backup</code>. Pages made since the copy go to the recycle bin.</p>
+<p>You&#39;ll see one, ending <code>before the holidays</code>.</p>
 </blockquote>
-<h3 id="restore-the-copy-postgres">Restore the copy [Postgres]</h3>
-<p>Put the site back as the file has it. The file is the backup here, which <code>--backup-taken</code> says.</p>
-<pre><code class="language-sh">bunx crombolo site import ../riverside-backup.tgz --replace --backup-taken
+<h3 id="restore-the-backup">Restore the backup</h3>
+<p>Put the newest backup back. It asks before replacing the site, and <code>--yes</code> answers.</p>
+<pre><code class="language-sh">bunx crombolo restore --last --yes
 </code></pre>
 <blockquote>
-<p>You&#39;ll see <code>1 changed</code>, then <code>published 1 page(s)</code>. Pages made since the copy go to the recycle bin.</p>
+<p>You&#39;ll see <code>Restoring</code>, then <code>Restored</code>. Before it changed anything it backed up the site as it was, named under <code>backup</code>. Users, members and settings are back as they were too.</p>
 </blockquote>
 <h3 id="see-it-back">See it back</h3>
 <p>Start the site again.</p>
@@ -131,9 +151,29 @@ export default page(walkthroughPage, {
 <blockquote>
 <p>You&#39;ll see <code>Crombolo is running</code>, and the home page says Home again.</p>
 </blockquote>
+<h2 id="undo-the-restore">Undo the restore</h2>
+<h3 id="stop-the-site-once-more">Stop the site once more</h3>
+<p>Press Ctrl+C in the terminal running the site.</p>
+<blockquote>
+<p>You&#39;ll see the site stop, and the prompt return.</p>
+</blockquote>
+<h3 id="put-the-change-back">Put the change back</h3>
+<p>Restore the newest backup again, which is now the one the restore took of the site as it was.</p>
+<pre><code class="language-sh">bunx crombolo restore --last --yes
+</code></pre>
+<blockquote>
+<p>You&#39;ll see <code>before restore</code>, then <code>Restored</code>.</p>
+</blockquote>
+<h3 id="see-the-change-again">See the change again</h3>
+<p>Start the site.</p>
+<pre><code class="language-sh">bun start
+</code></pre>
+<blockquote>
+<p>You&#39;ll see <code>Crombolo is running</code>, and the home page says Closed for the holidays again.</p>
+</blockquote>
 <h3 id="where-next">Where next</h3>
-<p><a href="/es/documentacion/guias/operations">Operations</a> covers backing up the database itself, which keeps users and settings too.</p>`,
-      walkthrough: `{"intro":"<p>You will copy the whole site into one file, change the home page, then restore the copy and see the change gone. The copy holds the site&#39;s types, views, pages and media; users, members and settings stay behind.</p>","choice":{"name":"Database","options":["SQLite","Postgres"]},"stages":[{"id":"take-a-copy","title":"Take a copy","steps":[{"id":"stop-the-site","title":"Stop the site","text":"<p>Press Ctrl+C in the terminal running the site, so the next commands can change it.</p>","code":[],"see":"<p>You&#39;ll see the site stop, and the prompt return.</p>"},{"id":"copy-the-site-into-a-file","title":"Copy the site into a file","text":"<p>Write the whole site into one file, with its media files and any pages not yet published.</p>","code":[{"lang":"sh","text":"bunx crombolo site export --out ../riverside-backup.tgz --with-media --drafts"}],"see":"<p>You&#39;ll see <code>wrote ../riverside-backup.tgz</code>, then <code>content 1 document</code>. Keep the file somewhere safe: it is readable by anyone who has it.</p>"}]},{"id":"change-something","title":"Change something","steps":[{"id":"change-the-home-page","title":"Change the home page","text":"<p>Give the home page a new title, and publish it.</p>","code":[{"lang":"sh","text":"bunx crombolo content update /Home --set \\"title=Closed for the holidays\\" --publish"}],"see":"<p>You&#39;ll see <code>saved /Home</code>, then <code>published</code>.</p>"},{"id":"see-the-change","title":"See the change","text":"<p>Start the site, and look at the home page.</p>","code":[{"lang":"sh","text":"bun start"}],"see":"<p>You&#39;ll see <code>Crombolo is running</code>, and the home page now says Closed for the holidays.</p>"}]},{"id":"bring-it-back","title":"Bring it back","steps":[{"id":"stop-the-site-again","title":"Stop the site again","text":"<p>Press Ctrl+C in the terminal running the site.</p>","code":[],"see":"<p>You&#39;ll see the site stop, and the prompt return.</p>"},{"id":"restore-the-copy-sqlite","title":"Restore the copy","only":"SQLite","text":"<p>Put the site back as the file has it.</p>","code":[{"lang":"sh","text":"bunx crombolo site import ../riverside-backup.tgz --replace"}],"see":"<p>You&#39;ll see <code>1 changed</code>, then <code>published 1 page(s)</code>. Before it changed anything it saved the database beside it, named under <code>backup</code>. Pages made since the copy go to the recycle bin.</p>"},{"id":"restore-the-copy-postgres","title":"Restore the copy","only":"Postgres","text":"<p>Put the site back as the file has it. The file is the backup here, which <code>--backup-taken</code> says.</p>","code":[{"lang":"sh","text":"bunx crombolo site import ../riverside-backup.tgz --replace --backup-taken"}],"see":"<p>You&#39;ll see <code>1 changed</code>, then <code>published 1 page(s)</code>. Pages made since the copy go to the recycle bin.</p>"},{"id":"see-it-back","title":"See it back","text":"<p>Start the site again.</p>","code":[{"lang":"sh","text":"bun start"}],"see":"<p>You&#39;ll see <code>Crombolo is running</code>, and the home page says Home again.</p>"},{"id":"where-next","title":"Where next","text":"<p><a href=\\"/es/documentacion/guias/operations\\">Operations</a> covers backing up the database itself, which keeps users and settings too.</p>","code":[]}]}]}`,
+<p><a href="/es/documentacion/guias/operations">Operations</a> covers where backups are kept and how many, and backing up a site on Postgres.</p>`,
+      walkthrough: `{"intro":"<p>You will back up the whole site, change the home page, restore the backup and see the change gone, then undo the restore. A backup holds the database, with its pages, users, members and settings, and the site&#39;s files and media.</p>","stages":[{"id":"take-a-backup","title":"Take a backup","steps":[{"id":"stop-the-site","title":"Stop the site","text":"<p>Press Ctrl+C in the terminal running the site, so the next commands can change it.</p>","code":[],"see":"<p>You&#39;ll see the site stop, and the prompt return.</p>"},{"id":"back-up-the-site","title":"Back up the site","text":"<p>Write the whole site into one file, with a note saying what it is for.</p>","code":[{"lang":"sh","text":"bunx crombolo backup --note \\"before the holidays\\""}],"see":"<p>You&#39;ll see <code>wrote backups/</code>, then the file&#39;s name. It is in <code>backups/</code>, which git ignores: it holds your users&#39; passwords, scrambled, so keep any copy of it somewhere only you can read.</p>"}]},{"id":"change-something","title":"Change something","steps":[{"id":"change-the-home-page","title":"Change the home page","text":"<p>Give the home page a new title, and publish it.</p>","code":[{"lang":"sh","text":"bunx crombolo content update /Home --set \\"title=Closed for the holidays\\" --publish"}],"see":"<p>You&#39;ll see <code>saved /Home</code>, then <code>published</code>.</p>"},{"id":"see-the-change","title":"See the change","text":"<p>Start the site, and look at the home page.</p>","code":[{"lang":"sh","text":"bun start"}],"see":"<p>You&#39;ll see <code>Crombolo is running</code>, and the home page now says Closed for the holidays.</p>"}]},{"id":"bring-it-back","title":"Bring it back","steps":[{"id":"stop-the-site-again","title":"Stop the site again","text":"<p>Press Ctrl+C in the terminal running the site: a restore waits until nothing serves the site.</p>","code":[],"see":"<p>You&#39;ll see the site stop, and the prompt return.</p>"},{"id":"see-the-backups","title":"See the backups","text":"<p>List the site&#39;s backups, newest first.</p>","code":[{"lang":"sh","text":"bunx crombolo backup list"}],"see":"<p>You&#39;ll see one, ending <code>before the holidays</code>.</p>"},{"id":"restore-the-backup","title":"Restore the backup","text":"<p>Put the newest backup back. It asks before replacing the site, and <code>--yes</code> answers.</p>","code":[{"lang":"sh","text":"bunx crombolo restore --last --yes"}],"see":"<p>You&#39;ll see <code>Restoring</code>, then <code>Restored</code>. Before it changed anything it backed up the site as it was, named under <code>backup</code>. Users, members and settings are back as they were too.</p>"},{"id":"see-it-back","title":"See it back","text":"<p>Start the site again.</p>","code":[{"lang":"sh","text":"bun start"}],"see":"<p>You&#39;ll see <code>Crombolo is running</code>, and the home page says Home again.</p>"}]},{"id":"undo-the-restore","title":"Undo the restore","steps":[{"id":"stop-the-site-once-more","title":"Stop the site once more","text":"<p>Press Ctrl+C in the terminal running the site.</p>","code":[],"see":"<p>You&#39;ll see the site stop, and the prompt return.</p>"},{"id":"put-the-change-back","title":"Put the change back","text":"<p>Restore the newest backup again, which is now the one the restore took of the site as it was.</p>","code":[{"lang":"sh","text":"bunx crombolo restore --last --yes"}],"see":"<p>You&#39;ll see <code>before restore</code>, then <code>Restored</code>.</p>"},{"id":"see-the-change-again","title":"See the change again","text":"<p>Start the site.</p>","code":[{"lang":"sh","text":"bun start"}],"see":"<p>You&#39;ll see <code>Crombolo is running</code>, and the home page says Closed for the holidays again.</p>"},{"id":"where-next","title":"Where next","text":"<p><a href=\\"/es/documentacion/guias/operations\\">Operations</a> covers where backups are kept and how many, and backing up a site on Postgres.</p>","code":[]}]}]}`,
     },
   },
 })

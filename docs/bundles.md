@@ -2893,9 +2893,9 @@ plan does not make true.
   `UpgradePendingError` naming the owner. Development applies them.
 - A database ahead of a bundle's code refuses with `UpgradeStateError`, naming
   the bundle and both states.
-- The pre-upgrade backup covers bundle tables: SQLite copies each owner's file
-  beside crombolo's; on Postgres `CROMBOLO_PG_DUMP` dumps the database, schemas
-  included. Roles belong to the server, not the database, so a dump does not
+- The pre-upgrade backup covers bundle tables: on SQLite it holds each owner's file
+  beside crombolo's; on Postgres its `pg_dump` holds the database, schemas
+  included (story 637). Roles belong to the server, not the database, so a dump does not
   carry them: a restore onto another server re-creates them at its first boot.
 - Only a node that owns the database — one serving the backoffice — migrates a
   bundle's tables or creates its role. A `web` node reads nothing of a bundle's.

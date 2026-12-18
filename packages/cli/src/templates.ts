@@ -495,7 +495,7 @@ export default await crombolo(config)
       path: '.gitignore',
       // `.crombolo/` holds the view snapshots: pure cache, rebuilt from `components/`
       // at every boot, and per node.
-      text: '*.sqlite\n*.sqlite-*\nnode_modules/\n.env\n.crombolo/\nmedia/\nlogs/\n',
+      text: '*.sqlite\n*.sqlite-*\nnode_modules/\n.env\n.crombolo/\nmedia/\nlogs/\nbackups/\n',
     },
   ]
 
@@ -522,8 +522,8 @@ CROMBOLO_REVALIDATE_SECRET=${secrets.revalidate}
       text: `${nextEnv}CROMBOLO_DB=postgres
 CROMBOLO_POSTGRES_URL=postgres://crombolo:crombolo@localhost:5432/${packageNameFor(siteName)}
 
-# Postgres has no file to copy, so anything that writes needs a backup first:
-# a command that takes one, or --backup-taken to vouch that you have.
+# Backups go to backups/ with pg_dump, from this machine or run in Docker. To take
+# them another way before a write instead, a command that takes one:
 # CROMBOLO_PG_DUMP=pg_dump "$CROMBOLO_POSTGRES_URL" -f "backup-$CROMBOLO_BACKUP_STAMP.sql"
 `,
     })

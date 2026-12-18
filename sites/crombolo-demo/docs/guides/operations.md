@@ -65,22 +65,32 @@ The pause takes effect on every node at once. Editors who try to save are told t
 
 ## Backups
 
+### Back up and restore
+
+```sh
+bunx crombolo backup --note "before the redesign"
+bunx crombolo backup list
+bunx crombolo restore --last
+```
+
+A backup is one file in the site's `backups/` folder: the database, with its pages, history, users, members and settings, the site's files, and the media library. `restore` puts one back, the newest with `--last` or one named from the list, after asking. Stop the site first: it is refused while `crombolo start` serves it. A restore backs up the site as it was before it changes anything, so running `restore --last` again undoes it.
+
+- **The newest ten are kept.** `--keep <n>` keeps another number, and `CROMBOLO_BACKUPS_DIR` puts them somewhere else.
+- **Keep copies safe.** `backups/` is left out of git, and only you can read its files: they hold your users' passwords, scrambled, and sealed settings.
+- **The secret key stays in `.env`.** A backup never holds it, so keep `.env` somewhere safe as well. If the key has changed since a backup, a restore says so: put the old one back for sealed settings to read.
+- **Media in S3 or Azure** is not copied. That storage keeps its own copies.
+- **On Postgres** a backup runs `pg_dump`, and a restore `pg_restore`, from your machine when they are as new as the server, or in Docker when it is running. With neither, it says what to install.
+- **A hosted site** is backed up by its host: these commands work on the site in the folder you run them in.
+
 ### Taken for you
 
-Anything that changes the database in bulk takes a backup first: `upgrade`, `upgrade check --fix`, `site apply`, `site revert`, `import`, `pull` into an existing site, `types purge` and `bundle purge`.
+Anything that changes the database in bulk takes a backup first, into the same folder and counted in the ten: `upgrade`, `upgrade check --fix`, `site apply`, `site revert`, `import`, `pull` into an existing site, `types purge` and `bundle purge`. Each is named by what it came before, such as "before upgrade to 0.105.0", and `crombolo restore` puts it back like any other.
 
-- **On SQLite** the backup is a copy of the database file beside it, named with the time and the reason.
-- **On Postgres** crombolo runs the command in `CROMBOLO_PG_DUMP`. It is given `CROMBOLO_BACKUP_STAMP` and `CROMBOLO_BACKUP_REASON` to name the file with. Without the setting, these commands refuse unless you pass `--backup-taken` to say you have taken one another way.
+On Postgres you can take these yourself instead: set `CROMBOLO_PG_DUMP` to a command that takes one. It is given `CROMBOLO_BACKUP_STAMP` and `CROMBOLO_BACKUP_REASON` to name the file with. Where neither that nor the tools are there, pass `--backup-taken` to say you have taken one another way.
 
 ```sh
 CROMBOLO_PG_DUMP='pg_dump "$CROMBOLO_POSTGRES_URL" -f "/backups/$CROMBOLO_BACKUP_STAMP-$CROMBOLO_BACKUP_REASON.sql"'
 ```
-
-### Routine backups
-
-Those backups protect a single change. For routine backups, use the tools you would use for any database of its kind: your provider's snapshots or `pg_dump` for Postgres, and `sqlite3 crombolo.sqlite ".backup backup.sqlite"` for SQLite, which is safe while the site is running.
-
-The database is not the whole site. Back up the media library too: the `media/` folder, or the bucket if you use one. Your schema, templates and config are in your repository.
 
 ### A portable copy
 
@@ -88,7 +98,7 @@ The database is not the whole site. Back up the media library too: the `media/` 
 bunx crombolo site export --out site-2026-10-17.tgz
 ```
 
-A whole-site file holds the schema, templates, styles, every page and media item and the media files, in one file that `crombolo start --from` or `crombolo site import` can bring back anywhere. It leaves out domains, the secret key and settings, and leaves out members and users unless you add `--with-members` or `--with-users`. It is a good way to move a site, and a useful extra copy, but it is not a replacement for a database backup.
+A whole-site file holds the schema, templates, styles, every page and media item and the media files, in one file that `crombolo start --from` or `crombolo site import` can bring back anywhere, on either database. It leaves out history, domains, the secret key and settings, and leaves out members and users unless you add `--with-members` or `--with-users`. It is a good way to move a site; to bring a site back as it was, use a backup.
 
 ## Rebuilding the cache
 

@@ -117,6 +117,23 @@ describe('failures and outcomes', () => {
     expect(result.envelope()).toMatchObject({ kind: 'usage', exit_code: 2 })
   })
 
+  test('site revert takes a run or --last, not both', () => {
+    const result = run(['site', 'revert', 'some-run', '--last'])
+    expect(result.code).toBe(2)
+    expect(result.envelope()).toMatchObject({ kind: 'usage' })
+  })
+
+  test('site revert --last with nothing imported says so and changes nothing', () => {
+    writeFiles(dir, { 'schema/schema.ts': SCHEMA_TS })
+    const result = run(['site', 'revert', '--last'], undefined, {
+      CROMBOLO_DB: 'sqlite',
+      CROMBOLO_SQLITE_FILE: join(dir, 'site.db'),
+    })
+    expect(result.code, result.err).toBe(0)
+    expect(result.out).toContain('Nothing to revert.')
+    expect(existsSync(join(dir, 'backups'))).toBe(false)
+  })
+
   test('an unknown command fails the same way, before any command runs', () => {
     const result = run(['__nonexistent_command__'])
     expect(result.code).toBe(2)

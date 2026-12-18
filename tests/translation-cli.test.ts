@@ -1,6 +1,7 @@
 /**
  * Story 585: translation from the command line, in a site folder: a job sent, its file out and
- * back, its workspace merged, and what each command refuses, with its exit code.
+ * back, its workspace merged, and what each command refuses, with its exit code. Story 640: a
+ * job named by its page and language, and a file taken back by the job it names.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -97,6 +98,66 @@ describe('translation in a site folder (story 585)', () => {
       'published Port',
     )
   }, 120_000)
+
+  test('a job named by its page and language, its file read back alone (story 640)', () => {
+    const { usage, not_found, conflict } = ERROR_KINDS
+    const made = run('content', 'new', '/Dock', '--type', 'note', '--set', 'title=Dock')
+    expect(made.code, made.err).toBe(0)
+    expect(translation('show', '/Dock', '--to', 'fr-FR').code).toBe(not_found.exitCode)
+    expect(translation('show', '/Dock').code).toBe(usage.exitCode)
+    expect(
+      translation('send', '/Dock', '--to', 'fr-FR', '--to', 'de-DE', '--out', 'x.xlf').code,
+    ).toBe(usage.exitCode)
+
+    const file = join(here.dir, 'dock.xlf')
+    const sent = json<{ jobs: Job[]; wrote: string }>(
+      translation('send', '/Dock', '--to', 'fr-FR', '--out', file, '-o', 'json'),
+    )
+    const id = sent.jobs[0]?.id as string
+    expect(readFileSync(file, 'utf8')).toContain(`original="crombolo:${id}/`)
+    const shown = json<{ job: JobDetail }>(
+      translation('show', '/Dock', '--to', 'fr-FR', '-o', 'json'),
+    )
+    expect(shown.job.id).toBe(id)
+    const again = join(here.dir, 'dock-again.xlf')
+    expect(translation('export', '/Dock', '--to', 'fr-FR', '--out', again).code).toBe(0)
+    expect(readFileSync(again, 'utf8')).toBe(readFileSync(file, 'utf8'))
+    expect(translation('merge', '/Dock', '--to', 'fr-FR').code).toBe(conflict.exitCode)
+
+    writeFileSync(
+      file,
+      readFileSync(file, 'utf8').replace(
+        /<source[^>]*>([\s\S]*?)<\/source>/g,
+        '$&<target>FR $1</target>',
+      ),
+    )
+    const { job } = json<{ job: JobDetail }>(translation('import', file, '-o', 'json'))
+    expect(job).toMatchObject({ id, state: 'review', items: [{ texts: 2, returned: 2 }] })
+    expect(translation('import', file).code).toBe(conflict.exitCode)
+    expect(translation('merge', '/Dock', '--to', 'fr-FR').out).toContain('--yes merges it')
+    expect(translation('show', id).out).toContain('in review')
+    const merged = json<{ merged: boolean }>(
+      translation('merge', '/Dock', '--to', 'fr-FR', '--yes', '-o', 'json'),
+    )
+    expect(merged.merged).toBe(true)
+    expect(translation('show', id).out).toContain('done')
+    expect(translation('status', '/Dock').out).toContain('fr-FR  up to date')
+    const closed = translation('import', file)
+    expect(closed.code).toBe(conflict.exitCode)
+    expect(closed.err).toContain('which is done')
+    expect(translation('merge', id).code).toBe(conflict.exitCode)
+
+    const { jobs } = json<{ jobs: Job[] }>(
+      translation('send', '/Dock', '--to', 'fr-FR', '--all', '-o', 'json'),
+    )
+    expect(translation('import', '/Dock', file, '--to', 'fr-FR').code).toBe(
+      ERROR_KINDS.refused.exitCode,
+    )
+    const cancelled = json<{ job: JobDetail }>(
+      translation('cancel', '/Dock', '--to', 'fr-FR', '-o', 'json'),
+    )
+    expect(cancelled.job).toMatchObject({ id: jobs[0]?.id, state: 'cancelled' })
+  }, 180_000)
 
   test('refuses what it cannot do, with its exit code', () => {
     const { usage, not_found, conflict } = ERROR_KINDS

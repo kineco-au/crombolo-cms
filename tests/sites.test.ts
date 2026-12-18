@@ -363,7 +363,7 @@ describe('what a site writes as it runs', () => {
     const names = [
       'crombolo.sqlite',
       'crombolo.sqlite-wal',
-      'crombolo.sqlite.2026-10-14T00-45-07-199Z.content-import.bak',
+      'backups',
       'media',
       'logs',
       '.crombolo',
@@ -383,7 +383,7 @@ describe('what a site writes as it runs', () => {
     for (const rule of [
       '*.sqlite',
       '*.sqlite-*',
-      '*.content-import.bak',
+      'backups/',
       'sites/*/media/',
       'logs/',
       '.crombolo/',

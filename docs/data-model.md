@@ -632,8 +632,8 @@ bundles are trusted in-process code (story 173), not sandboxed.
 
 ### Backups, exports and copies
 
-- **The pre-upgrade backup** copies each owner's SQLite file beside
-  crombolo's (`backupBefore`, `owners`). On Postgres `CROMBOLO_PG_DUMP` dumps
+- **The pre-upgrade backup** holds each owner's SQLite file beside
+  crombolo's (`backupBefore`, story 637). On Postgres its `pg_dump` holds
   the database, schemas included; roles are the server's, not the database's,
   so a restore onto another server re-creates them at its first boot.
 - **`crombolo export`** carries custom tables only with `--with-site-data`,

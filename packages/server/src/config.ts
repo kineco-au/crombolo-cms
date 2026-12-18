@@ -657,8 +657,10 @@ export interface CromboloConfig {
   syncSchemaAtBoot: boolean
   /** Which database engine; from CROMBOLO_DB. */
   dialect: 'sqlite' | 'postgres'
-  /** A shell command that backs up Postgres; `--fix` and `upgrade` run it first. */
+  /** A shell command that backs up Postgres before a write, in place of a backup in `backupsDir`. */
   pgDump: string | undefined
+  /** Where backups are written (story 637), against the site's folder. `CROMBOLO_BACKUPS_DIR`. */
+  backupsDir: string
   /** Whether findings that need a person gate an upgrade: strict in production. */
   upgradePolicy: 'strict' | 'pending-allowed'
   /**
@@ -1085,6 +1087,7 @@ export const DEFAULTS = {
   mediaCacheMegabytes: 64,
   stylesheetsDir: 'css',
   logsDir: 'logs',
+  backupsDir: 'backups',
   scriptsDir: 'scripts',
   publicDir: 'public',
   marketplaceUrl: 'https://www.npmjs.com/search?q=keywords%3Acrombolo-extension',
@@ -1348,6 +1351,7 @@ export function loadConfig(
     workspaceRenderSeconds: positiveNumber(setting('CROMBOLO_WORKSPACE_RENDER_SECONDS'), 30),
     dialect: setting('CROMBOLO_DB') === 'postgres' ? 'postgres' : 'sqlite',
     pgDump: setting('CROMBOLO_PG_DUMP'),
+    backupsDir: setting('CROMBOLO_BACKUPS_DIR') ?? DEFAULTS.backupsDir,
     upgradePolicy:
       setting('CROMBOLO_UPGRADE_POLICY') === 'pending-allowed' ||
       (setting('CROMBOLO_UPGRADE_POLICY') === undefined && setting('NODE_ENV') !== 'production')
@@ -1721,6 +1725,7 @@ export function loadConfig(
   merged.schemaDir = resolve(cwd, merged.schemaDir)
   merged.mediaDir = resolve(cwd, merged.mediaDir)
   merged.logsDir = resolve(cwd, merged.logsDir)
+  merged.backupsDir = resolve(merged.siteDir, merged.backupsDir)
   merged.stylesheetsDir = resolve(cwd, merged.stylesheetsDir)
   merged.scriptsDir = resolve(cwd, merged.scriptsDir)
   merged.publicDir = resolve(cwd, merged.publicDir)

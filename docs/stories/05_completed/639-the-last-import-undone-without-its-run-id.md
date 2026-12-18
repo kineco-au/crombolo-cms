@@ -26,5 +26,19 @@ an id that differs each time, so the walkthrough leaves undoing out.
 
 ## Acceptance criteria
 
-- [ ] `crombolo site revert --last` reverts the newest import, saying which.
-- [ ] Back up and restore ends with undoing the restore, and its test passes.
+- [x] `crombolo site revert --last` reverts the newest import, saying which.
+- [x] Back up and restore ends with undoing the restore, and its test passes.
+
+## Where it is
+
+**Built (2026-12-18).** `crombolo site revert --last` reverts the newest import still standing, naming it
+first; a second goes back one more; with none it says `Nothing to revert.` `site import` ends with it
+when its run is the newest. With a profile it reads the remote's runs.
+
+A revert is refused while a later run touches the same pages, and the first revert is such a run: two
+imports of the same page are undone one at a time only with their ids.
+
+Back up and restore ended with `site revert --last` until 637 changed it to restore a backup, which ends
+with `restore --last`.
+
+Tests: `tests/content-revert.test.ts`, `tests/cli.test.ts`.

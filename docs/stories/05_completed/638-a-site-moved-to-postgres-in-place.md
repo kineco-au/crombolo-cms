@@ -40,6 +40,24 @@ Taken 2026-12-18:
 
 ## Acceptance criteria
 
-- [ ] `crombolo database move --to postgres` moves a site in its own folder, people and history
+- [x] `crombolo database move --to postgres` moves a site in its own folder, people and history
       included.
-- [ ] The Run on Postgres walkthrough uses it, and its test passes.
+- [x] The Run on Postgres walkthrough uses it, and its test passes.
+
+## Where it is
+
+**Built (2026-12-18).** `crombolo database move --to postgres [--url] [--dry-run] [--yes]`.
+
+- **Refused, changing nothing:** a site already on Postgres or running, upgrade steps pending, a target
+  holding any table, an installed extension's own tables (which a move cannot make without running it),
+  or a `.moved` file already there.
+- **The copy** (`packages/data/src/table-copy.ts`): the target migrated as a new Postgres site, then each
+  table cleared and filled in batches through Kysely, its foreign keys dropped and added back so every
+  row is checked, each identity moved past the highest id, values converted by the target column's type.
+  The dialect's `bulkLoad` holds the catalogue queries.
+- **The counts** of every table are compared; on a mismatch or error it drops what it made and the site
+  stays on SQLite, so a retry is not blocked by leftovers.
+- **On success** `.env` gets `CROMBOLO_DB` and `CROMBOLO_POSTGRES_URL`, every other line kept, and the
+  SQLite files are renamed `*.moved`. It writes no audit entry, which would make a new SQLite file.
+
+Tests: `tests/database-move.test.ts`, the moves on Postgres only (`docs/testing.md`).

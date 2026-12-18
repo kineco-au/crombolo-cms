@@ -90,7 +90,7 @@ bunx crombolo site apply bundles/campaign --dry-run --resolve-all take-bundle --
 bunx crombolo site apply bundles/campaign
 ```
 
-The import checks again, takes a backup, and writes everything in one transaction, so a failure leaves nothing behind. On Postgres it needs `CROMBOLO_PG_DUMP` or `--backup-taken`; see [Operations](/docs/guides/operations/).
+The import checks again, takes a backup, and writes everything in one transaction, so a failure leaves nothing behind. `crombolo restore` puts that backup back; see [Operations](/docs/guides/operations/).
 
 Pages arrive as drafts, for someone to review and publish. Media is live as soon as it lands. To publish what was live where the bundle came from:
 
@@ -115,6 +115,8 @@ Every import is recorded as a run, and every run can be undone:
 bunx crombolo site runs
 bunx crombolo site revert 5192ca80-…
 ```
+
+`site revert --last` undoes the newest import that still stands, naming it first.
 
 A revert puts the site back to what it served: each page serves again what it served in each language, a draft it had comes back unpublished, and pages the import created are unpublished and moved to the recycle bin, never deleted. If someone has edited a page since, the revert asks first; `--resolve-all discard` goes ahead. A revert is a run too, so it can itself be reverted.
 

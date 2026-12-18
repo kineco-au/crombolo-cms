@@ -42,7 +42,7 @@ it is named with the reason, as is one with nothing to send.
 
 ## What comes back
 
-Uploading the file, or `crombolo translation import <job> <file>`, opens a workspace owned by
+Uploading the file, or `crombolo translation import <file>`, opens a workspace owned by
 whoever sent the job, with whoever uploaded it as a member. Each page has the language as a
 draft there, and the dictionary items are in the workspace's dictionary.
 
@@ -80,15 +80,22 @@ screen under Content and under Translation.
 
 ## From the command line
 
-`crombolo translation status`, `send`, `list`, `show`, `cancel`, `export`, `import` and `mark`,
-in a site folder or with `--profile` ([`cli/commands.md`](cli/commands.md)). Review and merge
-are `crombolo workspace`'s own commands.
+`crombolo translation status`, `send`, `list`, `show`, `cancel`, `export`, `import`, `merge`
+and `mark`, in a site folder or with `--profile` ([`cli/commands.md`](cli/commands.md)). Review
+is `crombolo workspace`'s own commands; `translation merge` merges a job's workspace as
+`workspace merge` does.
+
+A job is named by its id, or by a page and `--to <iso>`: the one open job holding that page in
+that language. Two such jobs are refused, naming both, so one is named by its id (story `640`).
+`translation import <file>` reads the job from the file's `original="crombolo:<job>/<page>"`,
+and refuses a file whose job is done or cancelled; a job named before the file must be the one
+it names. `translation send --out <file>` writes the job's file at once, for one language: with
+several, each is written by `export`, so no file name is made up.
 
 ```bash
-crombolo translation send /news --descendants --to fr-FR
-crombolo translation export <job> --out news-fr.xlf
-crombolo translation import <job> news-fr.xlf
-crombolo workspace merge <workspace> --yes
+crombolo translation send /news --to fr-FR --out news-fr.xlf
+crombolo translation import news-fr.xlf
+crombolo translation merge /news --to fr-FR --yes
 ```
 
 ## How it is built

@@ -100,16 +100,12 @@ describe('a site in sites/', () => {
   test('copies the files but not what running it left behind', () => {
     const dir = repoSite()
     mkdirSync(join(dir, 'node_modules', 'crombolo'), { recursive: true })
-    writeFileSync(join(dir, 'crombolo.sqlite.content-import.bak'), '')
+    mkdirSync(join(dir, 'backups'))
+    writeFileSync(join(dir, 'backups', '2026-12-18-101500-before-site-import.tgz'), '')
     copySite(dir, copy)
     for (const kept of ['site.json', 'components/home.tsx', 'content/pages/home.ts'])
       expect(existsSync(join(copy, kept))).toBe(true)
-    for (const left of [
-      'crombolo.sqlite',
-      'media',
-      'node_modules',
-      'crombolo.sqlite.content-import.bak',
-    ])
+    for (const left of ['crombolo.sqlite', 'media', 'node_modules', 'backups'])
       expect(existsSync(join(copy, left))).toBe(false)
   })
 

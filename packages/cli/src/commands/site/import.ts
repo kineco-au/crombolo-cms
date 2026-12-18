@@ -1,4 +1,6 @@
 import { basename } from 'node:path'
+import { TransferRunRepository } from '@crombolo/data'
+import { bootstrapDatabase } from '@crombolo/server'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import * as ops from '../../operations/commands.ts'
@@ -23,7 +25,7 @@ export default class SiteImport extends BaseCommand {
   static override summary = 'replace this site with a whole-site package; says what first'
   static override description = [
     "Changes nothing without a mode. --replace recycles the content and media the file lacks; --replace-all deletes them (typed confirmation, or --yes). Neither touches this site's members or users: they move with `members import` and `users import`.",
-    'Domains, the secret key and settings always stay. Undone with `site revert <run>`.',
+    'Domains, the secret key and settings always stay. Undone with `site revert --last`.',
   ].join('\n\n')
   static override examples = [
     '<%= config.bin %> site import site.tgz',
@@ -190,10 +192,13 @@ export default class SiteImport extends BaseCommand {
       for (const skipped of imported.siteData.skipped)
         this.warning(`  skipped  ${skipped}: this site has no place for it`)
     }
+    const { db } = await bootstrapDatabase(config)
+    const newest = await new TransferRunRepository(db).lastStanding().finally(() => db.close())
+    const undo = `\`crombolo site revert ${newest?.id === imported.runId ? '--last' : imported.runId}\``
     this.say(
       replace === 'replace-all'
-        ? `\nDone. \`crombolo site revert ${imported.runId}\` puts the files and the pages it changed back; what was deleted is in the backup.`
-        : `\nDone. \`crombolo site revert ${imported.runId}\` puts it back.`,
+        ? `\nDone. ${undo} puts the files and the pages it changed back; what was deleted is in the backup.`
+        : `\nDone. ${undo} puts it back.`,
     )
     return {
       ...result,

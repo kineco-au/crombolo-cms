@@ -63,6 +63,8 @@ interface Following {
   until?: string
   /** A placeholder in the steps, filled from the first output that matches. */
   vars?: Record<string, RegExp>
+  /** The reader's choice, where it is not the run's database. */
+  option?: 'SQLite' | 'Postgres'
 }
 
 interface Serving {
@@ -206,7 +208,13 @@ describe('a site built from the command line, and shipped as a bundle', () => {
     slug: string,
     from: string,
     served: Array<Record<string, string[]>>,
-    { by = {}, skip = [], until, vars = {} }: Following = {},
+    {
+      by = {},
+      skip = [],
+      until,
+      vars = {},
+      option = onPostgres ? 'Postgres' : 'SQLite',
+    }: Following = {},
   ) {
     const walk = docsSections().walkthroughs.children.find((p) => p.slug === slug)?.walkthrough
     if (!walk) throw new Error(`no walkthrough ${slug}`)
@@ -221,13 +229,13 @@ describe('a site built from the command line, and shipped as a bundle', () => {
       await server.stop()
       return server.banner
     }
-    const option = onPostgres ? 'Postgres' : 'SQLite'
     const steps = walk.stages.flatMap((stage) => stage.steps)
     const left = new Set([...Object.keys(by), ...skip, ...(until ? [until] : [])])
     const filled = new Map<string, string>()
     const fill = (text: string) =>
       [...filled].reduce((done, [name, value]) => done.replaceAll(name, value), text)
-    // A database the reader starts is for the folder they make next.
+    // A database the reader starts is for the folder they make next, or the one a command
+    // names by its address: that address is the run's own database instead.
     let database: SiteDatabase | undefined
     for (const step of steps.filter((step) => !step.only || step.only === option)) {
       if (step.title === until) {
@@ -262,7 +270,14 @@ describe('a site built from the command line, and shipped as a bundle', () => {
             } else if (first === 'cd') at = relative(dir, join(dir, at, rest[0] as string))
             else if (first === 'bun' && rest[0] === 'start') out += await start()
             else if (first === 'bunx') {
-              const args = rest.slice(1)
+              const named = database
+              const args = rest
+                .slice(1)
+                .map((arg) => (named && /^postgres:\/\//.test(arg) ? named.where : arg))
+              if (named && args.includes(named.where)) {
+                databases.set(at, named)
+                database = undefined
+              }
               if (args[0] === 'start') out += await start(...args.slice(1))
               else out += (await ok(at, ...args)).out
             } else if (!(first === 'bun' && rest[0] === 'install') && first !== undefined)
@@ -384,19 +399,26 @@ describe('a site built from the command line, and shipped as a bundle', () => {
     ])
   }, 300_000)
 
-  // From SQLite onto Postgres: the run on Postgres has the server to move it to.
+  // From SQLite onto Postgres: the run on Postgres has the server to move it to, and its
+  // bakery is on Postgres already, so the reader's SQLite one is made for it.
   test.skipIf(!onPostgres)(
-    'Run on Postgres: the new site serves the same page',
+    'Run on Postgres: the site moved in place serves the same page',
     async () => {
-      await follow('run-on-postgres', await bakery('postgres'), [home])
+      mkdirSync(join(dir, 'postgres'))
+      await follow(FIRST, 'postgres', [home], { option: 'SQLite' })
+      const site = join('postgres', SITE)
+      await follow('run-on-postgres', site, [home])
+      expect(existsSync(join(siteDir(site), 'crombolo.sqlite'))).toBe(false)
+      expect(readFileSync(join(siteDir(site), '.env'), 'utf8')).toContain('CROMBOLO_DB=postgres\n')
     },
     300_000,
   )
 
-  test('Back up and restore: the change shows, then is gone', async () => {
+  test('Back up and restore: the change shows, is gone, then is back', async () => {
     await follow('back-up-and-restore', await bakery('backup'), [
       { '/': ['<h1>Closed for the holidays</h1>'] },
       home,
+      { '/': ['<h1>Closed for the holidays</h1>'] },
     ])
   }, 300_000)
 
@@ -441,9 +463,18 @@ describe('a site built from the command line, and shipped as a bundle', () => {
     await started.stop()
   }, 300_000)
 
-  test('Connect Shopify: the catalogue against the sample shop, up to the store', async () => {
+  test('Connect Shopify: the catalogue against the sample shop, and the store set, up to its answer', async () => {
     const site = await copyOf(await harbourstoneSite(), 'shopify')
-    await follow('connect-shopify', site, [], { until: 'Tell the site about the store' })
+    await follow('connect-shopify', site, [], { until: 'See what it sells from' })
+    const env = readFileSync(join(siteDir(site), '.env'), 'utf8')
+    expect(env).toMatch(/^CROMBOLO_SECRET_KEY=\S+$/m)
+    for (const line of [
+      'SHOPIFY_STORE=your-store',
+      'SHOPIFY_STOREFRONT_TOKEN=your-storefront-private-token',
+      'SHOPIFY_CLIENT_ID=your-reading-app-client-id',
+      'SHOPIFY_CLIENT_SECRET=your-reading-app-client-secret',
+    ])
+      expect(env).toContain(`${line}\n`)
   }, 300_000)
 
   test('every walkthrough is followed here', () => {

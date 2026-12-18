@@ -4367,14 +4367,15 @@ crombolo dictionary set <key> <value> --culture <culture> [--parent <parent>] [-
 Cancel a job that has not come back. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo translation cancel <job> [--profile <profile>] [--env <env>]
+crombolo translation cancel <job> [--profile <profile>] [--env <env>] [--to <to>]
 ```
 
 | Argument | Type | What it is |
 | --- | --- | --- |
-| `job` | string | The job, by its id. Required. |
+| `job` | string | The job: its id, or a page (a path or a uuid) with --to. Required. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
+| `--to` | string | The language of the job, when it is named by its page. |
 
 **Output** (single, with `-o json`):
 
@@ -4412,14 +4413,15 @@ crombolo translation cancel <job> [--profile <profile>] [--env <env>]
 A job as an XLIFF file, for a translator or their tool. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo translation export <job> [--profile <profile>] [--env <env>] --out <out>
+crombolo translation export <job> [--profile <profile>] [--env <env>] [--to <to>] --out <out>
 ```
 
 | Argument | Type | What it is |
 | --- | --- | --- |
-| `job` | string | The job, by its id. Required. |
+| `job` | string | The job: its id, or a page (a path or a uuid) with --to. Required. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
+| `--to` | string | The language of the job, when it is named by its page. |
 | `--out` | string | The file to write. Required. |
 
 **Output** (single, with `-o json`):
@@ -4434,15 +4436,16 @@ crombolo translation export <job> [--profile <profile>] [--env <env>] --out <out
 Take a translated file back, into a workspace for review. Each run acts again.
 
 ```
-crombolo translation import <job> <file> [--profile <profile>] [--env <env>]
+crombolo translation import [<job>] [<file>] [--profile <profile>] [--env <env>] [--to <to>]
 ```
 
 | Argument | Type | What it is |
 | --- | --- | --- |
-| `job` | string | The job, by its id. Required. |
-| `file` | string | The translated XLIFF file. Required. |
+| `job` | string | The job: its id, or a page (a path or a uuid) with --to. |
+| `file` | string | The translated XLIFF file. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
+| `--to` | string | The language of the job, when it is named by its page. |
 
 **Output** (single, with `-o json`):
 
@@ -4555,12 +4558,41 @@ crombolo translation mark <page> [--profile <profile>] [--env <env>] --language 
 
 **Fails with:** `usage`, `internal`, `auth`, `not_found`, `conflict`, `refused`, `unavailable`.
 
+### `crombolo translation merge`
+
+Merge a job’s translation into Shared: a dry run says what it would do and runs the checks. Each run acts again.
+
+```
+crombolo translation merge <job> [--profile <profile>] [--env <env>] [--to <to>] [--dry-run] [--yes] [--accept-lossy <accept-lossy>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `job` | string | The job: its id, or a page (a path or a uuid) with --to. Required. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+| `--to` | string | The language of the job, when it is named by its page. |
+| `--dry-run` | boolean | Say what it would do, changing nothing. |
+| `--yes` | boolean | Merge, rather than only saying what would. |
+| `--accept-lossy` | string[] | A change that loses data, removes or renames, by its id or kind; repeatable. |
+
+**Output** (single, with `-o json`):
+
+- `where` (string)
+- `merged` (boolean)
+- `blockers` (array of string)
+- `changeId` (string)
+
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `conflict`, `refused`, `confirmation_required`.
+
+**Outcomes:** `conflicts_found`, `lossy_unaccepted`.
+
 ### `crombolo translation send`
 
 Send pages or dictionary items to be translated, as a job for each language. Each run acts again.
 
 ```
-crombolo translation send [<page>] [--profile <profile>] [--env <env>] --to <to> [--from <from>] [--descendants] [--dictionary <dictionary>] [--all-dictionary] [--all] [--name <name>]
+crombolo translation send [<page>] [--profile <profile>] [--env <env>] --to <to> [--from <from>] [--descendants] [--dictionary <dictionary>] [--all-dictionary] [--all] [--name <name>] [--out <out>]
 ```
 
 | Argument | Type | What it is |
@@ -4575,6 +4607,7 @@ crombolo translation send [<page>] [--profile <profile>] [--env <env>] --to <to>
 | `--all-dictionary` | boolean | Every dictionary item. |
 | `--all` | boolean | Every text, not only those new or changed since they were last translated. |
 | `--name` | string | What to call the job. |
+| `--out` | string | Write the job as an XLIFF file at once; for one language. |
 
 **Output** (bounded, with `-o json`):
 
@@ -4598,6 +4631,7 @@ crombolo translation send [<page>] [--profile <profile>] [--env <env>] --to <to>
     - `kind` (string)
     - `key` (string)
     - `name` (string)
+- `wrote` (string)
 - `skipped` (array of object)
   - `name` (string)
   - `language` (string)
@@ -4610,14 +4644,15 @@ crombolo translation send [<page>] [--profile <profile>] [--env <env>] --to <to>
 A translation job, and what came back. Changes nothing.
 
 ```
-crombolo translation show <job> [--profile <profile>] [--env <env>]
+crombolo translation show <job> [--profile <profile>] [--env <env>] [--to <to>]
 ```
 
 | Argument | Type | What it is |
 | --- | --- | --- |
-| `job` | string | The job, by its id. Required. |
+| `job` | string | The job: its id, or a page (a path or a uuid) with --to. Required. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
+| `--to` | string | The language of the job, when it is named by its page. |
 
 **Output** (single, with `-o json`):
 
@@ -4648,7 +4683,7 @@ crombolo translation show <job> [--profile <profile>] [--env <env>]
       - `label` (string)
       - `says` (string)
 
-**Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `unavailable`.
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `conflict`, `refused`, `unavailable`.
 
 ### `crombolo translation status`
 
@@ -5430,12 +5465,13 @@ crombolo site key
 Put an import back, restoring what the site served. Each run acts again.
 
 ```
-crombolo site revert <run> [--resolve <resolve>] [--resolve-all <resolve-all>] [--force] [--backup-taken] [--profile <profile>] [--env <env>]
+crombolo site revert [<run>] [--last] [--resolve <resolve>] [--resolve-all <resolve-all>] [--force] [--backup-taken] [--profile <profile>] [--env <env>]
 ```
 
 | Argument | Type | What it is |
 | --- | --- | --- |
-| `run` | string | The run id: `crombolo site runs` lists them. Required. |
+| `run` | string | The run id: `crombolo site runs` lists them. |
+| `--last` | boolean | Revert the newest import not yet reverted. |
 | `--resolve` | string[] | Answer a finding: <key>=discard\|skip. |
 | `--resolve-all` | string | Answer every finding the same way. One of `discard`, `skip`. |
 | `--force` | boolean | Revert over changes made since the run. |
@@ -8475,7 +8511,108 @@ crombolo audit stream [--since <since>] [--until <until>] [--user <user>] [--cat
 
 ## Operations
 
-Caches, the search index, background jobs, maintenance pauses, outgoing changes, the shop, upgrades and restarts.
+Backups, moving the database, caches, the search index, background jobs, maintenance pauses, outgoing changes, the shop, upgrades and restarts.
+
+### `crombolo backup`
+
+Back up this site: its database, users and settings, files and media. Each run acts again.
+
+```
+crombolo backup [--note <note>] [--keep <keep>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `--note` | string | What it is for, as `backup list` shows it. |
+| `--keep` | string | How many backups to keep, this one included (10). |
+
+**Output** (single, with `-o json`):
+
+- `name` (string)
+- `path` (string)
+- `note` (string)
+- `createdAt` (string)
+- `bytes` (integer)
+- `files` (integer)
+- `media` (string)
+- `mediaFiles` (integer)
+- `removed` (array of string)
+
+**Fails with:** `usage`, `internal`, `refused`.
+
+### `crombolo backup list`
+
+This site's backups, newest first. Changes nothing.
+
+```
+crombolo backup list
+```
+
+**Output** (bounded, with `-o json`):
+
+- `name` (string)
+- `path` (string)
+- `createdAt` (string)
+- `note` (string)
+- `bytes` (integer)
+- `dialect` (string)
+- `cromboloVersion` (string)
+
+**Fails with:** `usage`, `internal`.
+
+### `crombolo restore`
+
+Put a backup back: the database, users and settings, files and media. Each run acts again.
+
+```
+crombolo restore [<backup>] [--last] [--yes] [--keep <keep>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `backup` | string | The backup: `crombolo backup list` lists them. |
+| `--last` | boolean | The newest backup. |
+| `--yes` | boolean | Don't ask: replace the site. |
+| `--keep` | string | How many backups to keep, the one taken first included. |
+
+**Output** (single, with `-o json`):
+
+- `restored` (string)
+- `before` (string)
+- `files` (integer)
+- `media` (string)
+- `mediaFiles` (integer)
+- `secretKeyChanged` (boolean)
+
+**Fails with:** `usage`, `internal`, `refused`, `not_found`, `confirmation_required`.
+
+### `crombolo database move`
+
+Move the site from SQLite onto an empty Postgres database. Each run acts again.
+
+```
+crombolo database move --to <to> [--url <url>] [--dry-run] [--yes]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `--to` | string | The database to move to. One of `postgres`. Required. |
+| `--url` | string | The Postgres database's address; CROMBOLO_POSTGRES_URL when not given. |
+| `--dry-run` | boolean | Say what it would do, and change nothing. |
+| `--yes` | boolean | Don't ask: move it. |
+
+**Output** (single, with `-o json`):
+
+- `to` (string)
+- `tables` (array of object)
+  - `owner` (string)
+  - `table` (string)
+  - `rows` (integer)
+- `rows` (integer)
+- `moved` (array of string)
+- `changed` (boolean)
+
+**Fails with:** `usage`, `internal`, `refused`, `confirmation_required`, `unavailable`.
 
 ### `crombolo cache rebuild`
 
@@ -8856,6 +8993,51 @@ crombolo commerce match --by <by> --property <property> --into <into> [--type <t
 - `ambiguous` (array of object)
 
 **Fails with:** `usage`, `internal`, `refused`, `not_found`, `unavailable`.
+
+### `crombolo commerce set`
+
+Write a Shopify store's settings into the site's .env. Safe to run again: a second run changes nothing more.
+
+```
+crombolo commerce set --store <store> [--storefront-token <storefront-token>] --client-id <client-id> [--client-secret <client-secret>] [--stdin]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `--store` | string | The store, by its name or its .myshopify.com address. Required. |
+| `--storefront-token` | string | The Headless storefront's private token. |
+| `--client-id` | string | The reading app's client ID. Required. |
+| `--client-secret` | string | The reading app's client secret. |
+| `--stdin` | boolean | Read the storefront token, then the client secret, from stdin, one per line. |
+
+**Output** (single, with `-o json`):
+
+- `file` (string)
+- `set` (array of string)
+- `replaced` (array of string)
+
+**Fails with:** `usage`, `internal`, `refused`.
+
+### `crombolo commerce show`
+
+The shop this site sells from, and whether it answers. Changes nothing.
+
+```
+crombolo commerce show
+```
+
+**Output** (single, with `-o json`):
+
+- `named` (boolean)
+- `platform` (string)
+- `store` (string)
+- `answering` (boolean)
+- `products` (integer)
+- `problem` (string)
+
+**Fails with:** `usage`, `internal`.
+
+**Outcomes:** `problems_found`.
 
 ### `crombolo commerce stock`
 
