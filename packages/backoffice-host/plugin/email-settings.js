@@ -238,7 +238,7 @@ export default class CromboloEmailSettingsElement extends UmbLitElement {
       margin-top: var(--uui-size-space-5);
     }
     .problem {
-      color: var(--uui-color-danger);
+      color: var(--uui-color-danger-standalone);
     }
     .done {
       color: var(--uui-color-positive);

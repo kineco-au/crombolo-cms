@@ -120,6 +120,8 @@
   --uui-color-surface-emphasis: #fffaf2;
 
   --uui-color-focus: var(--crombolo-orange-deep);
+  /* An unpublished page's name in a tree, dimmer than a published one's (the fork reads it). */
+  --umb-document-tree-item-draft-color: #7a5a48;
 
   /* Hover text and links: the accent itself, 5.0:1 on cream and 5.3:1 on white. */
   --uui-color-interactive-emphasis: var(--crombolo-terracotta);

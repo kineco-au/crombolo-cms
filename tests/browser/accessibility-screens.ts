@@ -1,0 +1,741 @@
+/**
+ * Story 275: every one of Crombolo's own screens, as the accessibility sweep opens it.
+ * `covers` names the extension aliases each visit shows, which
+ * `tests/accessibility-screens.test.ts` holds against what the plugin registers.
+ */
+import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import type { Page } from '@playwright/test'
+import { expect, settle } from './fixtures.ts'
+
+export const API = '/umbraco/management/api/v1'
+
+export interface Screen {
+  name: string
+  covers: string[]
+  /** Opens the screen; answers the selector of the element it shows. */
+  open: (page: Page, find: Lookups) => Promise<string>
+  /** Opened in a context with nobody signed in. */
+  signedOut?: boolean
+  /** Undoes what `open` set up for the screen alone. */
+  close?: (page: Page) => Promise<void>
+}
+
+/** Entities a screen needs, found or made once per run. */
+export class Lookups {
+  readonly #cache = new Map<string, Promise<string>>()
+  constructor(private readonly page: Page) {}
+
+  #once(key: string, make: () => Promise<string>): Promise<string> {
+    let found = this.#cache.get(key)
+    if (!found) {
+      found = make()
+      this.#cache.set(key, found)
+    }
+    return found
+  }
+
+  async #json<T>(path: string): Promise<T> {
+    const response = await this.page.request.get(`${API}${path}`)
+    if (!response.ok()) throw new Error(`${path}: ${response.status()}`)
+    return (await response.json()) as T
+  }
+
+  async #made(path: string, data: unknown): Promise<string> {
+    const response = await this.page.request.post(`${API}${path}`, { data })
+    if (response.status() !== 201)
+      throw new Error(`${path}: ${response.status()} ${await response.text()}`)
+    return response.headers()['umb-generated-resource'] as string
+  }
+
+  document(): Promise<string> {
+    return this.#once('document', async () => {
+      const tree = await this.#json<{ items: Array<{ id: string }> }>('/tree/document/root?take=1')
+      return tree.items[0]?.id as string
+    })
+  }
+
+  /** A type the suite's site defines in code, so it has every tab a type can. */
+  documentType(): Promise<string> {
+    return this.#once('document-type', async () => {
+      const tree = await this.#json<{ items: Array<{ id: string; name: string }> }>(
+        '/tree/document-type/root?take=100',
+      )
+      return tree.items.find((t) => t.name === 'Every editor')?.id as string
+    })
+  }
+
+  /** The administrators' group, as it is before the sweep changes it. */
+  adminGroup(): Promise<string> {
+    return this.#once('admin-group', async () => {
+      const groups = await this.#json<{ items: Array<{ id: string; alias: string }> }>(
+        '/user-group?skip=0&take=100',
+      )
+      return groups.items.find((g) => g.alias === 'admin')?.id as string
+    })
+  }
+
+  /** Gives the administrators a section for one screen, or takes it away again. */
+  async section(alias: string, given: boolean): Promise<void> {
+    const id = await this.adminGroup()
+    const group = await this.#json<{ sections: string[] }>(`/user-group/${id}`)
+    const sections = given
+      ? [...new Set([...group.sections, alias])]
+      : group.sections.filter((s) => s !== alias)
+    const saved = await this.page.request.put(`${API}/user-group/${id}`, {
+      data: { ...group, sections },
+    })
+    if (!saved.ok()) throw new Error(`user group: ${saved.status()} ${await saved.text()}`)
+  }
+
+  /** A workflow over the sweep's page alone, so its Workflow tab shows; taken away after. */
+  async workflow(given: boolean): Promise<void> {
+    const alias = 'accessibilitySweep'
+    const path = `/crombolo/crombolo/api/approvals/workflows/${alias}`
+    if (!given) {
+      await this.page.request.delete(path)
+      return
+    }
+    const saved = await this.page.request.put(path, {
+      data: {
+        workflow: {
+          alias,
+          name: 'Sweep review',
+          appliesTo: { branches: [await this.document()], contentTypes: [] },
+          publishersMaySkip: true,
+          onEdit: 'withdraw',
+          selfApproval: 'allowed',
+          comments: 'optional',
+          unpublish: true,
+          onChange: 'keep',
+          stages: [
+            {
+              alias: 'review',
+              name: 'Review',
+              approvers: ['admin'],
+              required: 'one',
+              next: [],
+              sendBack: 'editor',
+              position: { x: 0, y: 0 },
+            },
+          ],
+        },
+      },
+    })
+    if (!saved.ok()) throw new Error(`workflow: ${saved.status()} ${await saved.text()}`)
+  }
+
+  media(): Promise<string> {
+    return this.#once('media', async () => {
+      const tree = await this.#json<{ items: Array<{ id: string; name: string }> }>(
+        '/tree/media/root?skip=0&take=100',
+      )
+      const kept = tree.items.find((m) => m.name === 'Sweep photo')
+      if (kept) return kept.id
+      const id = crypto.randomUUID()
+      const upload = await this.page.request.post(`${API}/temporary-file`, {
+        multipart: {
+          Id: id,
+          File: {
+            name: 'pixel.png',
+            mimeType: 'image/png',
+            buffer: readFileSync(join(process.cwd(), 'tests/fixtures/pixel.png')),
+          },
+        },
+      })
+      if (upload.status() !== 201) throw new Error(`temporary file: ${upload.status()}`)
+      const types = await this.#json<{ items: Array<{ id: string; name: string }> }>(
+        '/tree/media-type/root?take=100',
+      )
+      const image = types.items.find((t) => t.name === 'Image')?.id
+      return this.#made('/media', {
+        mediaType: { id: image },
+        parent: null,
+        values: [
+          {
+            alias: 'umbracoFile',
+            culture: null,
+            segment: null,
+            value: { src: '', temporaryFileId: id, crops: [], focalPoint: null },
+          },
+        ],
+        variants: [{ culture: null, segment: null, name: 'Sweep photo' }],
+      })
+    })
+  }
+
+  userGroup(): Promise<string> {
+    return this.#once('user-group', async () => {
+      const groups = await this.#json<{ items: Array<{ id: string; alias: string }> }>(
+        '/user-group?skip=0&take=100',
+      )
+      return (groups.items.find((g) => g.alias === 'editor') ?? groups.items[0])?.id as string
+    })
+  }
+
+  user(): Promise<string> {
+    return this.#once('user', async () => {
+      const users = await this.#json<{ items: Array<{ id: string }> }>('/user?skip=0&take=1')
+      return users.items[0]?.id as string
+    })
+  }
+
+  memberGroup(): Promise<string> {
+    return this.#once('member-group', async () => {
+      const groups = await this.#json<{ items: Array<{ id: string; name: string }> }>(
+        '/member-group?skip=0&take=100',
+      )
+      return (
+        groups.items.find((g) => g.name === 'Sweep readers')?.id ??
+        this.#made('/member-group', { name: 'Sweep readers' })
+      )
+    })
+  }
+
+  member(): Promise<string> {
+    return this.#once('member', async () => {
+      const found = await this.#json<{ items: Array<{ id: string }> }>(
+        '/filter/member?filter=sweep%40example.com&skip=0&take=1',
+      )
+      if (found.items[0]) return found.items[0].id
+      const types = await this.#json<{ items: Array<{ id: string }> }>(
+        '/tree/member-type/root?skip=0&take=10',
+      )
+      return this.#made('/member', {
+        email: 'sweep@example.com',
+        username: 'sweep@example.com',
+        password: 'a-long-sweep-password-1',
+        memberType: { id: types.items[0]?.id },
+        isApproved: true,
+        values: [],
+        variants: [{ culture: null, segment: null, name: 'Sweep member' }],
+      })
+    })
+  }
+
+  webhook(): Promise<string> {
+    return this.#once('webhook', async () => {
+      const found = await this.#json<{ items: Array<{ id: string }> }>('/webhook?skip=0&take=1')
+      if (found.items[0]) return found.items[0].id
+      return this.#made('/webhook', {
+        url: 'https://example.com/hook',
+        events: ['Crombolo.ContentPublish'],
+        contentTypeKeys: [],
+        headers: {},
+        enabled: true,
+      })
+    })
+  }
+
+  /** What an agent asks for before the person sees its page (story 643): that page. */
+  agentRequest(): Promise<string> {
+    return this.#once('agent', async () => {
+      const back = 'http://localhost:33419/callback'
+      const registered = await this.page.request.post('/crombolo/mcp/register', {
+        data: { client_name: 'Claude', redirect_uris: [back] },
+      })
+      const { client_id } = (await registered.json()) as { client_id: string }
+      const challenge = createHash('sha256')
+        .update('a-sweep-verifier-long-enough-for-pkce-43-chars-min')
+        .digest('base64url')
+      const asked = await this.page.request.get(
+        `/crombolo/mcp/authorize?${new URLSearchParams({
+          response_type: 'code',
+          client_id,
+          redirect_uri: back,
+          state: 'sweep',
+          code_challenge: challenge,
+          code_challenge_method: 'S256',
+        })}`,
+        { maxRedirects: 0 },
+      )
+      return asked.headers().location as string
+    })
+  }
+}
+
+/**
+ * Opens every shadow root as it is made, so the sweeps reach inside the few Umbraco closes
+ * (the profile panel among them) as a person's keyboard and screen reader do. For the sweeps
+ * alone: `page.addInitScript(openShadowRoots)`.
+ */
+export function openShadowRoots(): void {
+  const attach = Element.prototype.attachShadow
+  Element.prototype.attachShadow = function (this: Element, init: ShadowRootInit) {
+    return attach.call(this, { ...init, mode: 'open' })
+  }
+}
+
+async function at(page: Page, path: string, selector: string): Promise<string> {
+  await page.goto(path)
+  return selector
+}
+
+const SETTINGS = '/crombolo/section/settings/dashboard'
+const DOCUMENT = '/crombolo/section/content/workspace/document/edit'
+const TYPE = '/crombolo/section/content/structure/workspace/document-type/edit'
+
+export const SCREENS: Screen[] = [
+  {
+    name: 'Home',
+    covers: [
+      'Crombolo.HomeView.Overview',
+      'Crombolo.HeaderApp.Settings',
+      'Crombolo.HeaderApp.ReadOnly',
+      'Crombolo.HeaderApp.BundlesChanged',
+      'Crombolo.HeaderApp.MediaJobs',
+    ],
+    open: (page) => at(page, '/crombolo', 'crombolo-overview-dashboard'),
+  },
+  {
+    name: 'Settings',
+    covers: ['Crombolo.SectionLayout.Settings'],
+    open: (page) => at(page, '/crombolo/section/settings', 'crombolo-settings-landing'),
+  },
+  ...(
+    [
+      [
+        'Service accounts',
+        'service-accounts',
+        'crombolo-service-accounts',
+        'Crombolo.Dashboard.ServiceAccounts',
+      ],
+      ['Deployment pipelines', 'ci-access', 'crombolo-ci-access', 'Crombolo.Dashboard.CiAccess'],
+      ['E-mail', 'email', 'crombolo-email-settings', 'Crombolo.Dashboard.Email'],
+      ['Schema', 'schema', 'crombolo-schema-transfer', 'Crombolo.Dashboard.Schema'],
+      [
+        'Trusted signers',
+        'trusted-signers',
+        'crombolo-trusted-signers',
+        'Crombolo.Dashboard.TrustedSigners',
+      ],
+      ['Extensions', 'extensions', 'crombolo-bundles-tool', 'Crombolo.Dashboard.Bundles'],
+      [
+        'Content settings',
+        'content-settings',
+        'crombolo-content-settings-dashboard',
+        'Crombolo.Dashboard.ContentSettings',
+      ],
+      [
+        'Page addresses',
+        'addresses',
+        'crombolo-addresses-dashboard',
+        'Crombolo.Dashboard.Addresses',
+      ],
+      ['Changes', 'changes', 'crombolo-changes-dashboard', 'Crombolo.Dashboard.Changes'],
+      ['Commerce', 'commerce', 'crombolo-commerce-dashboard', 'Crombolo.Dashboard.Commerce'],
+      [
+        'Background jobs',
+        'background-jobs',
+        'crombolo-jobs-dashboard',
+        'Crombolo.Dashboard.BackgroundJobs',
+      ],
+      ['Audit log', 'audit-log', 'crombolo-audit-dashboard', 'Crombolo.Dashboard.AuditLog'],
+      [
+        'Member types',
+        'member-types',
+        'crombolo-definition-type-tree',
+        'Crombolo.Dashboard.MemberTypes',
+      ],
+    ] as const
+  ).map(
+    ([name, pathname, element, alias]): Screen => ({
+      name,
+      covers: [alias],
+      open: (page) => at(page, `${SETTINGS}/${pathname}`, element),
+    }),
+  ),
+  {
+    name: 'Site',
+    covers: ['Crombolo.Section.LiveContent', 'Crombolo.Dashboard.ContentHome'],
+    // The home dashboard shows where the site has no page to open first.
+    open: async (page) => {
+      await page.route('**/management/api/v1/tree/document/root*', (route) =>
+        route.fulfill({ json: { total: 0, items: [] } }),
+      )
+      return at(page, '/crombolo/section/content', 'crombolo-content-home-dashboard')
+    },
+    close: (page) => page.unroute('**/management/api/v1/tree/document/root*'),
+  },
+  {
+    name: 'Components',
+    covers: [
+      'Crombolo.Section.Structure',
+      'Crombolo.SectionLayout.Structure',
+      'Crombolo.SectionSidebarMenu.Structure',
+      'Crombolo.MenuItem.Types',
+      'Crombolo.MenuItem.MediaTypes',
+      'Crombolo.MenuItem.DataTypes',
+      'Crombolo.MenuItem.SharedCode',
+      'Crombolo.MenuItem.Forms',
+      'Crombolo.MenuItem.Workflows',
+    ],
+    open: (page) => at(page, '/crombolo/section/content/structure', 'crombolo-type-tree'),
+  },
+  {
+    name: 'Code',
+    covers: [
+      'Crombolo.Section.Components',
+      'Crombolo.SectionLayout.Components',
+      'Crombolo.SectionSidebarMenu.Code',
+    ],
+    open: (page) => at(page, '/crombolo/section/content/code', 'crombolo-settings-section'),
+  },
+  {
+    name: 'Workspaces',
+    covers: ['Crombolo.Section.Workspaces', 'Crombolo.SectionLayout.Workspaces'],
+    open: (page) => at(page, '/crombolo/section/content/workspaces', 'crombolo-workspaces-page'),
+  },
+  {
+    name: 'Media',
+    covers: ['Crombolo.Section.LiveMedia'],
+    open: (page) => at(page, '/crombolo/section/content/media', 'crombolo-content-strip'),
+  },
+  {
+    name: 'Translations',
+    covers: ['Crombolo.Dashboard.Translations.*'],
+    open: (page) =>
+      at(
+        page,
+        '/crombolo/section/content/translation/dashboard/translations',
+        'crombolo-translations',
+      ),
+  },
+  {
+    name: 'Forms',
+    covers: [],
+    open: (page) => at(page, '/crombolo/section/content/forms', 'crombolo-forms-overview'),
+  },
+  {
+    name: 'Form designer',
+    covers: [],
+    open: async (page) => {
+      await page.goto('/crombolo/section/content/forms')
+      await page
+        .locator('crombolo-forms-overview')
+        .getByRole('button', { name: 'Edit' })
+        .first()
+        .click()
+      return 'crombolo-forms-overview'
+    },
+  },
+  {
+    name: 'Workflow designer',
+    covers: [],
+    open: (page) =>
+      at(page, '/crombolo/section/content/structure/workflows', 'crombolo-workflow-designer'),
+  },
+  {
+    name: 'Inbox',
+    covers: [
+      'Crombolo.Section.Workflow',
+      'Crombolo.SectionLayout.Workflow',
+      'Crombolo.SectionView.Inbox',
+      'Crombolo.SectionView.Inbox.Approvals',
+      'Crombolo.SectionView.Inbox.Entries',
+      'Crombolo.SectionView.Inbox.Received',
+    ],
+    open: (page) => at(page, '/crombolo/section/inbox/view/items', 'crombolo-inbox'),
+  },
+  {
+    name: 'Insights',
+    covers: [
+      'Crombolo.Section.Insights',
+      'Crombolo.SectionSidebarApp.Insights',
+      'Crombolo.SectionView.Insights.Searches',
+    ],
+    open: (page) => at(page, '/crombolo/section/insights', 'crombolo-insights-tree'),
+  },
+  {
+    name: 'Data',
+    covers: ['Crombolo.Section.Data', 'Crombolo.SectionLayout.Data'],
+    // A section no group in the suite's site is given: the administrators have it for this alone.
+    open: async (page, find) => {
+      await find.section('Crombolo.Section.Data', true)
+      return at(page, '/crombolo/section/data', 'crombolo-data-section')
+    },
+    close: async (page) => {
+      await new Lookups(page).section('Crombolo.Section.Data', false)
+    },
+  },
+  {
+    name: 'Members',
+    covers: [
+      'Crombolo.SectionSidebarApp.MembersSource',
+      'Crombolo.CollectionView.Member.Table',
+      'Crombolo.MenuItem.MemberTypes',
+    ],
+    open: async (page, find) => {
+      await find.member()
+      await page.goto('/crombolo/section/member-management')
+      await page
+        .locator('umb-section-sidebar')
+        .getByRole('link', { name: 'Members', exact: true })
+        .click()
+      return 'crombolo-member-table'
+    },
+  },
+  {
+    name: 'A member',
+    covers: [
+      'Crombolo.WorkspaceFooterApp.MemberManaged',
+      'Crombolo.WorkspaceInfoApp.Member.SignIns',
+    ],
+    open: async (page, find) =>
+      at(
+        page,
+        `/crombolo/section/member-management/workspace/member/edit/${await find.member()}`,
+        'umb-workspace-editor',
+      ),
+  },
+  {
+    name: 'A member group',
+    covers: ['Crombolo.WorkspaceView.MemberGroup.Info'],
+    open: async (page, find) =>
+      at(
+        page,
+        `/crombolo/section/member-management/workspace/member-group/edit/${await find.memberGroup()}/view/info`,
+        'crombolo-member-group-info',
+      ),
+  },
+  {
+    name: 'A page',
+    covers: [
+      'Crombolo.WorkspaceInfoApp.Document.Sharing',
+      'Crombolo.WorkspaceInfoApp.Document.Translation',
+      'Crombolo.WorkspaceInfoApp.Workspace',
+      'Crombolo.WorkspaceInfoApp.ContentLocked',
+      'Crombolo.WorkspaceFooterApp.EditConflict',
+      'Crombolo.PropertyEditorUi.FormPicker',
+    ],
+    open: async (page, find) =>
+      at(page, `${DOCUMENT}/${await find.document()}/invariant/view/info`, 'umb-workspace-editor'),
+  },
+  {
+    name: "A page's history",
+    covers: ['Crombolo.WorkspaceView.Document.History', 'Crombolo.WorkspaceView.Element.History'],
+    open: async (page, find) =>
+      at(
+        page,
+        `${DOCUMENT}/${await find.document()}/invariant/view/history`,
+        'crombolo-history-tab',
+      ),
+  },
+  {
+    name: "A page's workflow",
+    covers: ['Crombolo.WorkspaceView.Document.Workflow'],
+    open: async (page, find) => {
+      await find.workflow(true)
+      return at(
+        page,
+        `${DOCUMENT}/${await find.document()}/invariant/view/workflow`,
+        'crombolo-workflow-tab',
+      )
+    },
+    close: (page) => new Lookups(page).workflow(false),
+  },
+  {
+    name: 'Comments',
+    covers: ['Crombolo.SidePanel.Comments'],
+    open: async (page, find) => {
+      await page.goto(`${DOCUMENT}/${await find.document()}`)
+      await page.locator('umb-workspace-editor').waitFor()
+      await page.getByRole('button', { name: 'Comments' }).first().click()
+      return 'crombolo-comments-panel'
+    },
+  },
+  {
+    name: 'A page type',
+    covers: [
+      'Crombolo.WorkspaceView.*.Content',
+      'Crombolo.WorkspaceFooterApp.ElementTypeHint',
+      'Crombolo.WorkspaceFooterApp.ExtensionOwner',
+    ],
+    open: async (page, find) =>
+      at(page, `${TYPE}/${await find.documentType()}/view/design`, 'crombolo-type-content-view'),
+  },
+  {
+    name: "A page type's template",
+    covers: ['Crombolo.WorkspaceView.DocumentType.Template'],
+    open: async (page, find) =>
+      at(page, `${TYPE}/${await find.documentType()}/view/template`, 'crombolo-type-template-view'),
+  },
+  {
+    name: "A page type's source",
+    covers: ['Crombolo.WorkspaceView.DocumentType.Source'],
+    open: async (page, find) => {
+      await page.goto(`${TYPE}/${await find.documentType()}/view/design`)
+      await page.getByRole('button', { name: 'Source', exact: true }).click()
+      return 'crombolo-type-source-view'
+    },
+  },
+  {
+    name: 'A picture',
+    covers: ['Crombolo.WorkspaceInfoApp.Media.Access'],
+    open: async (page, find) => {
+      await page.goto(`/crombolo/section/content/media/workspace/media/edit/${await find.media()}`)
+      await page.getByRole('tab', { name: 'Info' }).click()
+      return 'crombolo-media-access-info'
+    },
+  },
+  {
+    name: "A picture's permissions",
+    covers: ['Crombolo.Modal.MediaAccess'],
+    open: async (page, find) => {
+      await page.goto(`/crombolo/section/content/media/workspace/media/edit/${await find.media()}`)
+      await settle(page)
+      const permissions = page.getByText('Permissions', { exact: true }).filter({ visible: true })
+      await expect(async () => {
+        await page.getByRole('button', { name: 'Actions', exact: true }).click()
+        await expect(permissions).toBeVisible({ timeout: 2_000 })
+      }).toPass({ timeout: 15_000 })
+      await permissions.click()
+      return 'crombolo-media-access-modal'
+    },
+  },
+  {
+    name: 'A user group',
+    covers: ['Crombolo.WorkspaceView.UserGroup.Editor'],
+    open: async (page, find) =>
+      at(
+        page,
+        `/crombolo/section/settings/users/workspace/user-group/edit/${await find.userGroup()}/view/details`,
+        'crombolo-group-editor',
+      ),
+  },
+  {
+    name: "A user's tokens",
+    covers: ['Crombolo.WorkspaceView.User.CliTokens'],
+    open: async (page, find) =>
+      at(
+        page,
+        `/crombolo/section/settings/users/workspace/user/edit/${await find.user()}/view/tokens`,
+        'crombolo-cli-tokens-user',
+      ),
+  },
+  {
+    name: 'A webhook',
+    covers: ['Crombolo.WorkspaceView.Webhook.Storage', 'Crombolo.WorkspaceView.Webhook.Workflows'],
+    open: async (page, find) =>
+      at(
+        page,
+        `/crombolo/section/settings/workspace/webhook/edit/${await find.webhook()}/view/where-kept`,
+        'crombolo-webhook-storage',
+      ),
+  },
+  {
+    name: 'A new extension',
+    covers: [
+      'Crombolo.Workspace.BundleEditor',
+      'Crombolo.WorkspaceView.BundleEditor.Content',
+      'Crombolo.WorkspaceView.BundleEditor.Types',
+      'Crombolo.WorkspaceView.BundleEditor.Code',
+      'Crombolo.WorkspaceView.BundleEditor.Language',
+      'Crombolo.WorkspaceView.BundleEditor.Forms',
+      'Crombolo.WorkspaceView.BundleEditor.Workflows',
+      'Crombolo.WorkspaceView.BundleEditor.UserGroups',
+    ],
+    open: (page) =>
+      at(page, `${SETTINGS}/bundles/created/package-builder/create`, 'crombolo-bundle-editor'),
+  },
+  {
+    name: "An extension's pages",
+    covers: [
+      'Crombolo.Workspace.ExtensionRoot',
+      'Crombolo.WorkspaceFooterApp.FormTypeNote',
+      'Crombolo.PropertyEditorUi.FileBody',
+    ],
+    open: (page) => at(page, `${SETTINGS}/extensions/installed`, 'crombolo-bundles-installed'),
+  },
+  {
+    name: 'Site search',
+    covers: [],
+    open: (page) => at(page, `${SETTINGS}/search/site-search`, 'crombolo-site-searches-settings'),
+  },
+  {
+    name: 'Synonyms',
+    covers: ['Crombolo.Modal.Synonyms'],
+    // The synonyms answer from the site's search engine, which the suite's site has none of.
+    open: async (page) => {
+      await page.route('**/crombolo/api/synonyms**', (route) =>
+        route.fulfill({
+          json: { takes: true, answering: true, locked: false, languages: ['en-US'], items: [] },
+        }),
+      )
+      await page.goto(`${SETTINGS}/search/synonyms`)
+      await page.locator('crombolo-synonyms').getByRole('button', { name: 'Add synonyms' }).click()
+      return 'crombolo-synonyms-modal'
+    },
+    close: (page) => page.unroute('**/crombolo/api/synonyms**'),
+  },
+  {
+    name: 'View as a group',
+    covers: ['Crombolo.Modal.ViewAs'],
+    open: async (page) => {
+      await page.goto('/crombolo')
+      await settle(page)
+      await page.locator('umb-current-user-header-app uui-button').click()
+      await page.getByRole('button', { name: 'View as a group…' }).click()
+      return 'crombolo-view-as-modal'
+    },
+  },
+  {
+    name: 'Your profile',
+    covers: [
+      'Crombolo.UserProfileApp.SignedInDevices',
+      'Crombolo.UserProfileApp.CliTokens',
+      'Crombolo.UserProfileApp.Comments',
+    ],
+    open: async (page) => {
+      await page.goto('/crombolo')
+      // The address moves on to a section once loaded, which would close the panel.
+      await settle(page)
+      await page.locator('umb-current-user-header-app uui-button').click()
+      await page.locator('crombolo-signed-in-devices').waitFor()
+      return 'umb-current-user-modal'
+    },
+  },
+  {
+    name: 'A personalised part',
+    covers: ['Crombolo.Modal.PersonalisedPart'],
+    open: async (page) => {
+      await page.goto(
+        '/crombolo/section/content/code/workspace/partial-view/create/parent/partial-view-root/null',
+      )
+      await page.locator('umb-code-editor').waitFor()
+      await page.locator('#insert-button').click()
+      await page.getByText('A personalised part', { exact: true }).filter({ visible: true }).click()
+      return 'crombolo-personalised-part-modal'
+    },
+  },
+  {
+    name: "A terminal's sign-in",
+    covers: [],
+    open: (page) => at(page, '/crombolo/device', 'crombolo-device'),
+  },
+  {
+    name: "An agent's sign-in",
+    covers: [],
+    open: async (page, find) => at(page, await find.agentRequest(), 'crombolo-agent'),
+  },
+  {
+    name: "A push's approval",
+    covers: [],
+    open: (page) => at(page, '/crombolo/remote-approval?job=none', 'crombolo-remote-approval'),
+  },
+  {
+    name: 'Sign-in',
+    covers: [],
+    signedOut: true,
+    open: (page) => at(page, '/crombolo/login', 'crombolo-login, umb-auth-app, form'),
+  },
+]
+
+/** The pages outside the back office, by their script in `packages/backoffice-host/assets`. */
+export const OUTSIDE = {
+  'login.js': 'Sign-in',
+  'device.js': "A terminal's sign-in",
+  'agent.js': "An agent's sign-in",
+  'remote-approval.js': "A push's approval",
+} as const

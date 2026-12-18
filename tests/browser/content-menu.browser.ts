@@ -5,7 +5,7 @@
  * (workflow-section.browser.ts). And the tree beside forms and workflows, with folders.
  */
 import type { Page } from '@playwright/test'
-import { expect, goToSection, openSharedCode, settle, signIn, test } from './fixtures.ts'
+import { expect, goToSection, openSharedCode, settle, signIn, test, treeRow } from './fixtures.ts'
 
 const strip = (page: Page) => page.locator('crombolo-content-strip')
 const marked = (page: Page) => page.locator('umb-backoffice-header-sections uui-tab[active]')
@@ -123,14 +123,14 @@ test('Forms is a node in Components, below Content types', async ({ page, diagno
   // Its tree sits under Components', and stays beside a form when one opens.
   // A node of Components' own menu, after Data Types; Languages are Translation's (story 419).
   const tree = page.locator('crombolo-definition-tree').first()
-  await expect(tree.locator('uui-menu-item[label="Forms"]')).toBeVisible()
+  await expect(tree.locator(treeRow('Forms'))).toBeVisible()
   const names = await page
     .locator('umb-section-sidebar uui-menu-item[label]')
-    .evaluateAll((items) => items.map((item) => item.getAttribute('label')))
+    .evaluateAll((items) => items.map((item) => item.getAttribute('label')?.replace(/ \d+$/, '')))
   const at = (label: string) => names.indexOf(label)
   expect(at('Forms')).toBeGreaterThan(at('Data Types'))
   expect(at('Languages')).toBe(-1)
-  await tree.getByRole('link', { name: 'Forms', exact: true }).click()
+  await tree.getByRole('link', { name: /^Forms( \d+)?$/ }).click()
   await expect(page).toHaveURL(/\/section\/content\/structure\/forms$/)
   await expect(tree).toBeVisible()
   await expect(strip(page).getByRole('link', { name: 'Components' })).toHaveAttribute(
@@ -140,7 +140,7 @@ test('Forms is a node in Components, below Content types', async ({ page, diagno
 
   // Story 522: page types, block types and compositions in one row, closed to begin with.
   const types = page.locator('crombolo-type-tree')
-  await expect(types.locator('uui-menu-item[label="Content types"]')).toBeVisible()
+  await expect(types.locator(treeRow('Content types'))).toBeVisible()
   await expect(types.getByRole('heading')).toHaveCount(0)
   await expect(types.locator('uui-menu-item[label="Home Page"]')).toBeHidden()
   await expect(page.getByText('Content Types', { exact: true })).toHaveCount(0)
@@ -173,13 +173,13 @@ test('a folder is made, holds any kind, and is deleted in the tree', async ({ pa
   await signIn(page)
   await page.goto('/crombolo/section/content/structure')
   const types = page.locator('crombolo-type-tree')
-  const root = types.locator('uui-menu-item[label="Content types"]')
+  const root = types.locator(treeRow('Content types'))
   await root.hover()
   await root.getByRole('button', { name: 'Actions for Content types' }).first().click()
   await types.getByText('New folder…', { exact: true }).click()
   await types.getByLabel('Folder name').fill(name)
   await types.getByRole('button', { name: 'Add' }).click()
-  const folder = types.locator(`uui-menu-item[label="${name}"]`)
+  const folder = types.locator(treeRow(name))
   await expect(folder).toBeVisible()
   await expect(types.locator('section[data-kind]')).toHaveCount(0)
   await folder.hover()
@@ -203,14 +203,14 @@ test('Shared code is a row of Components, after Forms, holding the Code tab’s 
   const order = await sidebar
     .locator(
       [
-        'crombolo-type-tree uui-menu-item[label="Content types"]',
-        'uui-menu-item[label="Forms"]',
-        'crombolo-shared-code uui-menu-item[label="Shared code"]',
+        `crombolo-type-tree ${treeRow('Content types')}`,
+        treeRow('Forms'),
+        `crombolo-shared-code ${treeRow('Shared code')}`,
         'crombolo-definition-type-tree > uui-menu-item-list > uui-menu-item',
-        'uui-menu-item[label="Workflows"]',
+        treeRow('Workflows'),
       ].join(', '),
     )
-    .evaluateAll((rows) => rows.map((row) => row.getAttribute('label')))
+    .evaluateAll((rows) => rows.map((row) => row.getAttribute('label')?.replace(/ \d+$/, '')))
   expect(order).toEqual([
     'Content types',
     'Forms',
@@ -238,23 +238,23 @@ test('media, member and data types are rows, what ships in Built in, a new one m
   for (const old of ['Media Types', 'Member Types', 'Data Types'])
     await expect(page.locator(`uui-menu-item[label="${old}"]`)).toHaveCount(0)
   const media = page.locator('crombolo-definition-type-tree').filter({ hasText: 'Media types' })
-  const row = media.locator('uui-menu-item[label="Media types"]')
+  const row = media.locator(treeRow('Media types'))
   await expect(row.locator('.count')).toHaveText(/\d+/)
   await row.getByText('Media types', { exact: true }).click()
-  const shipped = media.locator('uui-menu-item[label="Built in"]')
+  const shipped = media.locator(treeRow('Built in'))
   await expect(shipped).toBeVisible()
   await expect(shipped.locator('uui-menu-item[label="Image"]')).toBeHidden()
   await shipped.getByText('Built in', { exact: true }).click()
   await expect(shipped.locator('uui-menu-item[label="Image"]')).toBeVisible()
 
   const data = page.locator('crombolo-definition-type-tree').filter({ hasText: 'Data types' })
-  const dataRow = data.locator('uui-menu-item[label="Data types"]')
+  const dataRow = data.locator(treeRow('Data types'))
   await dataRow.hover()
   await dataRow.getByRole('button', { name: 'Actions for Data types' }).first().click()
   await data.getByText('New folder…', { exact: true }).locator('visible=true').click()
   await data.getByLabel('Folder name').fill(name)
   await data.getByRole('button', { name: 'Add' }).click()
-  const folder = data.locator(`uui-menu-item[label="${name}"]`)
+  const folder = data.locator(treeRow(name))
   await expect(folder).toBeVisible()
   const actions = async () => {
     await folder.hover()
@@ -270,10 +270,7 @@ test('media, member and data types are rows, what ships in Built in, a new one m
   )
 
   await page.goto('/crombolo/section/content/structure')
-  await data
-    .locator('uui-menu-item[label="Data types"]')
-    .getByText('Data types', { exact: true })
-    .click()
+  await data.locator(treeRow('Data types')).getByText('Data types', { exact: true }).click()
   await actions()
   await data.getByText('Delete', { exact: true }).locator('visible=true').click()
   await expect(folder).toHaveCount(0)
@@ -286,13 +283,13 @@ test('a new content type asks for its kind first, and opens where it was asked f
   await signIn(page)
   await page.goto('/crombolo/section/content/structure')
   const types = page.locator('crombolo-type-tree')
-  const root = types.locator('uui-menu-item[label="Content types"]')
+  const root = types.locator(treeRow('Content types'))
   await root.hover()
   await root.getByRole('button', { name: 'Actions for Content types' }).first().click()
   await types.getByText('New folder…', { exact: true }).click()
   await types.getByLabel('Folder name').fill(name)
   await types.getByRole('button', { name: 'Add' }).click()
-  const folder = types.locator(`uui-menu-item[label="${name}"]`)
+  const folder = types.locator(treeRow(name))
   await expect(folder).toBeVisible()
 
   const ask = async () => {
@@ -366,18 +363,21 @@ test('forms sit in folders in the tree, and the root lists every entry', async (
   await signIn(page)
   await page.goto('/crombolo/section/content/forms')
   const tree = page.locator('crombolo-definition-tree')
-  await expect(tree.locator('uui-menu-item[label="Forms"]')).toBeVisible()
+  await expect(tree.locator(treeRow('Forms'))).toBeVisible()
 
   // The "…" beside a row, as every tree in the back office has it.
   const folder = `Folder ${Math.random().toString(36).slice(2, 7)}`
   // The "…" shows while its own row is hovered, as in every tree.
-  await tree.locator('uui-menu-item[label="Forms"] #menu-item').first().hover()
+  await tree
+    .locator(`${treeRow('Forms')} #menu-item`)
+    .first()
+    .hover()
   await expect(tree.getByRole('button', { name: 'New form' }).first()).toBeVisible()
   await tree.getByRole('button', { name: 'Actions for Forms' }).click()
   await tree.locator('uui-menu-item[label="New folder…"]').filter({ visible: true }).click()
   await tree.getByLabel('Folder name').fill(folder)
   await tree.getByRole('button', { name: 'Add' }).click()
-  const row = tree.locator(`uui-menu-item[label="${folder}"]`)
+  const row = tree.locator(treeRow(folder))
   await expect(row).toBeVisible()
 
   await row.locator('#menu-item').first().hover()
@@ -385,7 +385,7 @@ test('forms sit in folders in the tree, and the root lists every entry', async (
   await tree.locator('uui-menu-item[label="Delete"]').click()
   await expect(row).toHaveCount(0)
 
-  await tree.getByRole('link', { name: 'Forms', exact: true }).click()
+  await tree.getByRole('link', { name: /^Forms( \d+)?$/ }).click()
   await expect(page).toHaveURL(/\/structure\/forms$/)
 })
 
@@ -400,21 +400,21 @@ test('Workflows is a node in Structure, below Forms, started from its tree', asy
   )
   await signIn(page)
   await page.goto('/crombolo/section/content/structure')
-  await expect(
-    page.locator('umb-section-sidebar uui-menu-item[label="Workflows"]').first(),
-  ).toBeVisible({ timeout: 30_000 })
+  await expect(page.locator(`umb-section-sidebar ${treeRow('Workflows')}`).first()).toBeVisible({
+    timeout: 30_000,
+  })
   const names = await page
     .locator('umb-section-sidebar uui-menu-item[label]')
-    .evaluateAll((items) => items.map((item) => item.getAttribute('label')))
+    .evaluateAll((items) => items.map((item) => item.getAttribute('label')?.replace(/ \d+$/, '')))
   const at = (label: string) => names.indexOf(label)
   expect(at('Workflows')).toBeGreaterThan(at('Forms'))
   expect(at('Languages')).toBe(-1)
   const tree = page
     .locator('crombolo-definition-tree')
-    .filter({ has: page.locator('uui-menu-item[label="Workflows"]') })
+    .filter({ has: page.locator(treeRow('Workflows')) })
   await expect(tree.locator('uui-menu-item[label="Approvals"]')).toHaveCount(0)
 
-  await tree.getByRole('link', { name: 'Workflows', exact: true }).click()
+  await tree.getByRole('link', { name: /^Workflows( \d+)?$/ }).click()
   await expect(page).toHaveURL(/\/section\/content\/structure\/workflows$/)
   await expect(page.locator('crombolo-workflow-designer')).toBeVisible()
   await expect(strip(page).getByRole('link', { name: 'Components' })).toHaveAttribute(
@@ -424,7 +424,10 @@ test('Workflows is a node in Structure, below Forms, started from its tree', asy
 
   // A workflow is started from the tree, as a form or a content type is, not from the list.
   await expect(page.locator('crombolo-workflow-designer .create')).toHaveCount(0)
-  await tree.locator('uui-menu-item[label="Workflows"] #menu-item').first().hover()
+  await tree
+    .locator(`${treeRow('Workflows')} #menu-item`)
+    .first()
+    .hover()
   // "+" beside "…", as every tree has it for a new item.
   await tree.getByRole('button', { name: 'New workflow' }).click()
   await expect(page).toHaveURL(/structure\/workflows\?new=/)
@@ -568,7 +571,7 @@ test('member types are a row of Members, and their old addresses open there (633
   await signIn(page)
   await page.goto('/crombolo/section/settings/dashboard/member-types')
   await expect(page).toHaveURL(/\/section\/member-management/, { timeout: 30_000 })
-  const row = page.locator('crombolo-definition-type-tree uui-menu-item[label="Member types"]')
+  const row = page.locator(`crombolo-definition-type-tree ${treeRow('Member types')}`)
   await row.getByText('Member types', { exact: true }).click()
   await row.getByText('Built in', { exact: true }).click()
   await row.locator('uui-menu-item[label="Member"]').getByText('Member', { exact: true }).click()

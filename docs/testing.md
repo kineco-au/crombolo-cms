@@ -21,6 +21,7 @@
 | `bun run test:bench` / `docker:test:bench` | a generated 25,000-page site, and a library of a million media items, timed against their budgets; CI on a release commit only, or run small |
 | `bun run test:live` / `docker:test:live` | against real outside services, on demand only: a page sent through DeepL and back (story 600). Needs `DEEPL_API_KEY` in `.env`, and spends characters from its allowance; no CI run |
 | `bun run docker:test:browser` | the browser suite in its own Playwright image, against Chromium |
+| `bun run test:accessibility` / `docker:test:accessibility` | axe over every one of Crombolo's own screens in Light, Dark and High contrast, and Tab through each (story 275), on demand only: once per major release; `--grep Dark` for one theme. Not in the browser suite or CI |
 | `bun run coverage:api` | implemented vs. total OpenAPI operations |
 | `bun run vendor:backoffice` | rebuild `packages/backoffice-dist/dist/` from npm (not committed) |
 | `bun run vendor:refresh-static` | re-seed `packages/backoffice-dist/upstream-static/` from `$UMBRACO_SRC` |
@@ -727,6 +728,7 @@ packed file.
 | `blocks/single-block.browser.ts` | story 456: a Single Block's one block added, filled, saved, published and rendered, no second offered |
 | `blocks/rich-text-blocks.browser.ts` | story 456: a block inserted in rich text from the toolbar, deleted and brought back by the editor's undo, saved, published and rendered |
 | `blocks/variant-blocks.browser.ts` | story 456: a block that varies by culture edited in English and Danish, published in each, each rendered with its own text under its path-prefix hostname |
+| `keyboard.browser.ts` | story 275: a workflow stage moved with the arrow keys and connected with Enter, a form's field and page moved with Alt and the arrows, each announced and keeping the focus; a refused save announced with the focus on why, a save announced with the focus on the saved form, and a dialog taking the focus and giving it back |
 | `extension-root.browser.ts` | story 459: an extension's root listed in Installed and under Home with its owner line; its Title changed in a workspace and merged into Main; a write to its public route read back from the `web` node; removed in Installed, the dialog naming its root and the page under it, and the root restored from the recycle bin |
 
 ### In the pipeline
@@ -907,6 +909,42 @@ is still shown; it fails with the events turned off.
 `tests/vendor.test.ts` pins both for upgrades, without a browser: every
 built-in data type names a UI the vendored client registers, the theme
 fonts are present, and ProseMirror is vendored exactly once.
+
+## The accessibility sweep
+
+`tests/browser/accessibility.sweep.ts` opens each of Crombolo's own screens and runs axe
+(`@axe-core/playwright`) against WCAG 2.2 AA, in Light, Dark and High contrast (story 275). The
+screens, and how each is reached, are listed in `tests/browser/accessibility-screens.ts`. A serious
+or critical finding fails it, as does a screen that does not open. A finding inside Umbraco's or
+UUI's own components is let through only if it is in the sweep's `KNOWN` list, which
+`docs/backoffice-hosting.md` ("Accessibility") also lists, with why.
+
+Beside it, `tests/browser/keyboard.sweep.ts` goes through the same screens with Tab alone. It lists
+every control a screen shows, presses Tab round the whole page, and fails on a control that is never
+reached or that looks no different while it has the focus. It compares the control's outline, shadow,
+border and colours, and those of the few elements around it, before and while it is focused. It names
+each control by its host, tag and words in `output/keyboard.json`.
+
+Both sweeps open every shadow root as it is made (`openShadowRoots`), so they reach the few Umbraco
+closes, as a screen reader does.
+
+Both are on demand and kept out of the browser suite. Their files are `*.sweep.ts`, not
+`*.browser.ts`, with a config of their own, `tests/browser/accessibility.config.ts`. They make a
+member, a member group, a photo and a workflow in the shared site, and give the administrators a
+section for a moment, which other tests there could trip over. Together they take about nine minutes.
+
+    bun run docker:test:accessibility                            # both, every theme
+    bun run docker:test:accessibility --grep Dark                # axe in one theme: Light, Dark or "High contrast"
+    bun run docker:test:accessibility tests/browser/keyboard.sweep.ts   # the keyboard pass alone
+
+Run it once per major release: for 1.0, and next when 2.0 is prepared. It is not run before each
+ordinary release. Each run writes `output/accessibility-<theme>.json`, with every finding of every
+impact and the screens that did not open. A screenshot of each screen that did not open goes to
+`output/accessibility-unreached/`.
+
+The sweep's list cannot fall behind: `tests/accessibility-screens.test.ts`, in the ordinary unit
+suite and with no browser, reads every screen the plugin registers and fails on one the list does
+not cover. A new screen therefore gets a line in `SCREENS` with the commit that adds it.
 
 ## Manual checklists
 

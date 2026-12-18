@@ -399,7 +399,7 @@ export class CromboloInboxItemElement extends UmbLitElement {
         --uui-textarea-min-height: 40px;
       }
       .problem {
-        color: var(--uui-color-danger);
+        color: var(--uui-color-danger-standalone);
       }
       .pages {
         margin: 0;

@@ -114,6 +114,7 @@ export default class CromboloFormsOverviewElement extends UmbLitElement {
     _secrets: { state: true },
     _because: { state: true },
     _tab: { state: true },
+    _said: { state: true },
     _templateEditable: { state: true },
     _source: { state: true },
     _code: { state: true },
@@ -469,9 +470,77 @@ export default class CromboloFormsOverviewElement extends UmbLitElement {
     this._editing = operation(this._editing, ...args)
   }
 
+  /** A move by button or key: said, and the focus kept on what moved (story 275). */
+  async #moved(said, selector) {
+    this._said = said
+    await this.updateComplete
+    this.shadowRoot?.querySelector(selector)?.focus()
+  }
+
+  /** Alt and the up or down arrow move the page or field the focus is in, outside a text box. */
+  #moveKey(event, move) {
+    if (!event.altKey || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return
+    const at = event.composedPath()[0]
+    if (
+      at instanceof HTMLElement &&
+      (at.tagName === 'INPUT' || at.tagName === 'TEXTAREA' || at.isContentEditable)
+    )
+      return
+    event.preventDefault()
+    event.stopPropagation()
+    move(event.key === 'ArrowUp' ? -1 : 1)
+  }
+
+  #movePage(p, step) {
+    const to = p + step
+    if (to < 0 || to >= this._editing.pages.length) return
+    const name = this._editing.pages[p].caption || `Page ${p + 1}`
+    this.#apply(movePage, p, to)
+    // At either end that way's button is disabled, so the focus goes to the other.
+    const end = to === 0 || to === this._editing.pages.length - 1
+    const way = step < 0 !== end ? 'up' : 'down'
+    this.#moved(
+      `${name} moved ${step < 0 ? 'up' : 'down'}`,
+      `section.page[data-at="${to}"] uui-button[label="Move page ${way}"]`,
+    )
+  }
+
+  #moveField(at, step) {
+    const field = this._editing.pages[at.page].groups[at.group].fields[at.index]
+    const before = this._editing
+    this.#apply(nudgeField, at, step)
+    if (this._editing === before) return
+    const place = this.#placeOf(field)
+    if (!place) return
+    this.#moved(
+      `${field.caption || 'Field'} moved ${step < 0 ? 'up' : 'down'}`,
+      `uui-table-row[data-at="${place.page}-${place.group}-${place.index}"] uui-button[label="Move field ${step < 0 ? 'up' : 'down'}"]`,
+    )
+  }
+
+  #placeOf(field) {
+    for (const [p, page] of this._editing.pages.entries())
+      for (const [g, group] of page.groups.entries()) {
+        const index = group.fields.findIndex(
+          (f) => f.alias === field.alias && f.caption === field.caption,
+        )
+        if (index >= 0) return { page: p, group: g, index }
+      }
+    return undefined
+  }
+
   #page(page, p) {
     const pages = this._editing.pages
-    return html`<section class="page" aria-label=${page.caption || `Page ${p + 1}`}>
+    return html`<section class="page" data-at=${p} aria-label=${page.caption || `Page ${p + 1}`}
+      @keydown=${(event) => {
+        if (
+          event
+            .composedPath()
+            .some((el) => el instanceof HTMLElement && el.tagName === 'UUI-TABLE-ROW')
+        )
+          return
+        this.#moveKey(event, (step) => this.#movePage(p, step))
+      }}>
       <div class="bar">
         <crombolo-form-word-input
           label="Page title"
@@ -482,9 +551,9 @@ export default class CromboloFormsOverviewElement extends UmbLitElement {
           @change=${(event) => this.#apply(setPageCaption, p, event.target.value)}
         ></crombolo-form-word-input>
         <uui-button compact look="secondary" label="Move page up" ?disabled=${p === 0}
-          @click=${() => this.#apply(movePage, p, p - 1)}>↑</uui-button>
+          @click=${() => this.#movePage(p, -1)}>↑</uui-button>
         <uui-button compact look="secondary" label="Move page down" ?disabled=${p === pages.length - 1}
-          @click=${() => this.#apply(movePage, p, p + 1)}>↓</uui-button>
+          @click=${() => this.#movePage(p, 1)}>↓</uui-button>
         <uui-button compact look="secondary" color="danger" label="Remove page" ?disabled=${pages.length === 1}
           @click=${async () => {
             if (
@@ -599,6 +668,8 @@ export default class CromboloFormsOverviewElement extends UmbLitElement {
             (_field, index) => index,
             (field, index) => html`
               <uui-table-row
+                data-at=${`${p}-${g}-${index}`}
+                @keydown=${(event) => this.#moveKey(event, (step) => this.#moveField({ page: p, group: g, index }, step))}
                 draggable="true"
                 @dragstart=${(event) =>
                   event.dataTransfer?.setData(
@@ -610,9 +681,9 @@ export default class CromboloFormsOverviewElement extends UmbLitElement {
               >
                 <uui-table-cell>
                   <uui-button compact look="secondary" label="Move field up"
-                    @click=${() => this.#apply(nudgeField, { page: p, group: g, index }, -1)}>↑</uui-button>
+                    @click=${() => this.#moveField({ page: p, group: g, index }, -1)}>↑</uui-button>
                   <uui-button compact look="secondary" label="Move field down"
-                    @click=${() => this.#apply(nudgeField, { page: p, group: g, index }, 1)}>↓</uui-button>
+                    @click=${() => this.#moveField({ page: p, group: g, index }, 1)}>↓</uui-button>
                 </uui-table-cell>
                 <uui-table-cell>
                   <crombolo-form-word-input
@@ -926,6 +997,7 @@ export default class CromboloFormsOverviewElement extends UmbLitElement {
     this._busy = true
     this._problems = []
     this._notice = ''
+    const saved = this._editing.alias
     try {
       const result = await saveForm(this._editing, this.#folder)
       if (result.ok) {
@@ -936,6 +1008,10 @@ export default class CromboloFormsOverviewElement extends UmbLitElement {
         this._editing = undefined
         this.#changed()
         await this.#load()
+        await this.updateComplete
+        this.shadowRoot
+          ?.querySelector(`uui-table-row[data-alias="${saved}"] uui-button[label="Edit"]`)
+          ?.focus()
       } else {
         this._problems = result.body.problems ?? []
       }
@@ -943,6 +1019,10 @@ export default class CromboloFormsOverviewElement extends UmbLitElement {
       this._problems = [{ path: '', message: error.message }]
     } finally {
       this._busy = false
+    }
+    if (this._problems.length > 0) {
+      await this.updateComplete
+      this.shadowRoot?.querySelector('.problems')?.focus()
     }
   }
 
@@ -1005,7 +1085,7 @@ export default class CromboloFormsOverviewElement extends UmbLitElement {
     if (this._editing) return this.#editor()
     return html`<div class="list">
       ${this.#readOnly()}
-      ${this._notice ? html`<uui-box><p>${this._notice}</p></uui-box>` : nothing}
+      ${this._notice ? html`<uui-box><p role="status">${this._notice}</p></uui-box>` : nothing}
       ${this.#list()}
     </div>`
   }
@@ -1038,7 +1118,7 @@ export default class CromboloFormsOverviewElement extends UmbLitElement {
                     this._forms,
                     (form) => form.key,
                     (form) => html`
-                      <uui-table-row>
+                      <uui-table-row data-alias=${form.alias}>
                         <uui-table-cell>${form.name}</uui-table-cell>
                         <uui-table-cell><code>${form.alias}</code></uui-table-cell>
                         <uui-table-cell>${form.fieldCount}</uui-table-cell>
@@ -1121,6 +1201,7 @@ export default class CromboloFormsOverviewElement extends UmbLitElement {
 
         <h4>Layout</h4>
         ${this._editing.pages.map((page, p) => this.#page(page, p))}
+        <p class="said" role="status">${this._said ?? ''}</p>
         <div class="actions">
           <uui-button look="secondary" label="Add a page" @click=${() => this.#apply(addPage)}></uui-button>
         </div>
@@ -1128,7 +1209,7 @@ export default class CromboloFormsOverviewElement extends UmbLitElement {
       ${this.#handlers()}
       ${
         this._problems.length > 0
-          ? html`<crombolo-callout class="problems" headline="Not saved">
+          ? html`<crombolo-callout class="problems" headline="Not saved" role="alert" tabindex="-1">
               <ul>
                 ${this._problems.map((problem) => {
                   const where = describeProblemPath(form, problem.path, this._handlerTypes)
@@ -1247,6 +1328,15 @@ export default class CromboloFormsOverviewElement extends UmbLitElement {
   }
 
   static styles = css`
+    .said {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+      margin: 0;
+    }
     .field-details { margin-top: var(--uui-size-space-2); }
     .field-details summary { cursor: pointer; color: var(--uui-color-text-alt); font-size: var(--uui-type-small-size); }
     .field-details label { display: block; margin-top: var(--uui-size-space-2); }
@@ -1352,7 +1442,7 @@ export default class CromboloFormsOverviewElement extends UmbLitElement {
       margin-bottom: var(--uui-size-space-5, 18px);
     }
     .not-saved {
-      color: var(--uui-color-danger, #d42054);
+      color: var(--uui-color-danger-standalone, #d42054);
     }
     p,
     ul {

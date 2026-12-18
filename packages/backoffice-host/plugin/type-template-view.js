@@ -39,7 +39,9 @@ export default class CromboloTypeTemplateViewElement extends UmbLitElement {
   render() {
     if (!this._files) return nothing
     if (this._template === null) return this.#empty()
+    // Properties comes first, as the code editor keeps Tab for indenting; it is drawn after it.
     return html`<div id="layout">
+      ${this.#properties()}
       <crombolo-type-file-editor
       label="Template"
       .typeName=${this._files.name}
@@ -49,7 +51,6 @@ export default class CromboloTypeTemplateViewElement extends UmbLitElement {
       ?readonly=${!this._files.editable?.template}
       .problem=${this._problem?.at === 'template' ? this._problem : undefined}
       @crombolo-edit=${(event) => this.#context?.setTemplate(event.detail)}></crombolo-type-file-editor>
-      ${this.#properties()}
     </div>`
   }
 
@@ -126,6 +127,7 @@ export default class CromboloTypeTemplateViewElement extends UmbLitElement {
       isolation: isolate;
     }
     #rail {
+      order: 1;
       writing-mode: vertical-rl;
       padding: var(--uui-size-space-3) var(--uui-size-space-1);
       border: 0;

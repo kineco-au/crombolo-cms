@@ -161,6 +161,7 @@ export default class CromboloWorkflowDesignerElement extends UmbLitElement {
     _problems: { state: true },
     _affected: { state: true },
     _message: { state: true },
+    _said: { state: true },
     _tab: { state: true },
     _source: { state: true },
     _code: { state: true },
@@ -387,6 +388,34 @@ export default class CromboloWorkflowDesignerElement extends UmbLitElement {
       target.sendBack !== 'editor'
     )
       target.sendBack = 'editor'
+    this.#touch()
+  }
+
+  /** Enter or Space chooses a stage, or connects it; the arrow keys move it (Shift: further). */
+  #stageKey(alias, event, editable) {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault()
+      const connecting = this._connecting
+      const nameOf = (a) => this.#stage(a)?.name || a
+      this.#onStage(alias)
+      if (connecting === true) this._said = `Drawing from ${nameOf(alias)}`
+      else if (connecting)
+        this._said = this._message ?? `Arrow drawn from ${nameOf(connecting)} to ${nameOf(alias)}`
+      return
+    }
+    const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[
+      event.key
+    ]
+    if (!step || !editable || this._connecting) return
+    event.preventDefault()
+    const stage = this.#stage(alias)
+    const by = event.shiftKey ? 50 : 10
+    const from = stage.position ?? layout(this._editing.stages).get(alias) ?? { x: 0, y: 0 }
+    stage.position = {
+      x: Math.max(0, from.x + step[0] * by),
+      y: Math.max(0, from.y + step[1] * by),
+    }
+    this._said = `${stage.name || alias} moved`
     this.#touch()
   }
 
@@ -640,17 +669,23 @@ export default class CromboloWorkflowDesignerElement extends UmbLitElement {
 
   #renderStages(w, editable) {
     const stage = this.#stage(this._selected)
+    const connectWords =
+      this._connecting === true
+        ? 'Click the stage to draw from'
+        : this._connecting
+          ? 'Now click the stage it leads to'
+          : 'Connect stages'
     // One box, two columns: the graph, and the stage selected in it.
     return html`<uui-box headline="Stages">
         ${
           editable
             ? html`<div slot="header-actions" class="toolbar">
                 <uui-button look="secondary" compact label="Add a stage" @click=${() => this.#addStage()}>Add a stage</uui-button>
-                <uui-button look=${this._connecting ? 'primary' : 'secondary'} compact label="Connect stages"
+                <uui-button look=${this._connecting ? 'primary' : 'secondary'} compact label=${connectWords}
                   @click=${() => {
                     this._connecting = this._connecting ? undefined : true
                   }}
-                >${this._connecting === true ? 'Click the stage to draw from' : this._connecting ? 'Now click the stage it leads to' : 'Connect stages'}</uui-button>
+                >${connectWords}</uui-button>
               </div>`
             : nothing
         }
@@ -664,7 +699,9 @@ export default class CromboloWorkflowDesignerElement extends UmbLitElement {
             onStage: (alias) => this.#onStage(alias),
             onArrow: (from, to) => editable && this.#onArrow(from, to),
             onPointerDown: (alias, event) => editable && this.#pointerDown(alias, event),
+            onStageKey: (alias, event) => this.#stageKey(alias, event, editable),
           })}
+          <p class="said" role="status">${this._said ?? ''}</p>
         </div>
       </div>
       <div class="stage">
@@ -918,7 +955,7 @@ export default class CromboloWorkflowDesignerElement extends UmbLitElement {
 
   static styles = css`
     .missing {
-      color: var(--uui-color-danger);
+      color: var(--uui-color-danger-standalone);
     }
     :host { display: block; height: 100%; container-type: inline-size; }
     .list { padding: var(--uui-size-layout-1); }
@@ -941,9 +978,18 @@ export default class CromboloWorkflowDesignerElement extends UmbLitElement {
     uui-input.count { margin-top: var(--uui-size-space-3); max-width: 8em; }
     .checks { display: flex; flex-direction: column; gap: var(--uui-size-space-2); }
     .hint { margin-top: 0; color: var(--uui-color-text-alt); }
+    .said {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+      margin: 0;
+    }
     .message { margin: 0; color: var(--uui-color-warning-emphasis, #9e7300); }
-    .field-problem { color: var(--uui-color-danger); margin: var(--uui-size-space-2) 0 0; }
-    .not-saved { color: var(--uui-color-danger); }
+    .field-problem { color: var(--uui-color-danger-standalone); margin: var(--uui-size-space-2) 0 0; }
+    .not-saved { color: var(--uui-color-danger-standalone); }
     .affected { border: 1px solid var(--uui-color-warning); }
     ${unsafeCSS(GRAPH_STYLES)}
   `

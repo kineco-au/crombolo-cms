@@ -1,7 +1,7 @@
 # 624 — Release 1.0
 
 **Epic:** B — Packaging and upgrades · **Priority:** must · **Size:** M · **Release:** 1.0
-**Depends on:** 227, 275, 277, 581, 596, 600, 602, 613, 617, 618, 619, 620, 621, 622, 623, 625, 626, 636, 642, 643
+**Depends on:** 275, 277, 581, 596, 600, 602, 613, 617, 618, 619, 620, 621, 622, 623, 625, 626, 636, 642, 643, 644, 645, 646
 
 ## Story
 
@@ -50,4 +50,7 @@ Read 2026-12-16:
 - [ ] An upgrade from 0.102, and going back by restoring the backup, worked on both databases.
 - [ ] 1.0's migrations are declared `compatible`, and it was tried beside the candidate.
 - [ ] No high or medium security finding is open.
+- [ ] The accessibility sweep (`bun run docker:test:accessibility`, story `275`) was run on the
+      candidate in all three themes, with no serious or critical finding. It runs once per major
+      release: this time for 1.0, next when 2.0 is prepared.
 - [ ] 1.0.0 is on npm and as an image, and the site about Crombolo runs it.

@@ -30,6 +30,6 @@ export const signatureStyles = css`
   .signature .refusal {
     flex-basis: 100%;
     margin: 0;
-    color: var(--uui-color-danger, #d42054);
+    color: var(--uui-color-danger-standalone, #d42054);
   }
 `

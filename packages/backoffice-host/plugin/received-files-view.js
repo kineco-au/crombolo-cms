@@ -242,7 +242,7 @@ export default class CromboloReceivedFilesElement extends UmbLitElement {
       gap: var(--uui-size-space-3);
     }
     [role='alert'] {
-      color: var(--uui-color-danger);
+      color: var(--uui-color-danger-standalone);
     }
   `
 }

@@ -1131,7 +1131,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
       gap: var(--uui-size-space-2, 6px);
     }
     .status.danger uui-icon {
-      color: var(--uui-color-danger);
+      color: var(--uui-color-danger-standalone);
     }
     .status.warning uui-icon {
       color: var(--uui-color-warning-standalone);

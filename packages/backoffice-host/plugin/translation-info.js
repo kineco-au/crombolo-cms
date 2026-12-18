@@ -110,7 +110,7 @@ export default class CromboloTranslationInfoElement extends UmbLitElement {
     p {
       margin: 0;
       padding: 0 var(--uui-size-space-5, 18px) var(--uui-size-space-4, 12px);
-      color: var(--uui-color-danger);
+      color: var(--uui-color-danger-standalone);
     }
   `
 }

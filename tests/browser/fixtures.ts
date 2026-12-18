@@ -187,7 +187,7 @@ export async function openSharedCode(page: Page) {
   const row = page.locator('crombolo-shared-code')
   await expect(row).toBeVisible({ timeout: 30_000 })
   if ((await row.locator('umb-menu').count()) === 0)
-    await row.locator('uui-menu-item[label="Shared code"]').getByText('Shared code').click()
+    await row.locator(treeRow('Shared code')).getByText('Shared code').click()
   await expect(row.getByText('Shared components', { exact: true }).first()).toBeVisible()
   return row
 }
@@ -288,3 +288,7 @@ export const workspaceSwitch = (page: Page) =>
 /** One of the workspace's buttons beside the switch, by its words. */
 export const workspaceControl = (page: Page, name: string) =>
   page.locator('crombolo-workspace-controls').getByRole('button', { name, exact: true })
+
+/** A tree row by its name: one that holds things is named with their count after it (story 275). */
+export const treeRow = (name: string): string =>
+  `uui-menu-item:is([label="${name}"], [label^="${name} "])`

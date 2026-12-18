@@ -86,6 +86,20 @@ describe('the dark palette', () => {
     ['--uui-menu-item-color-active', '--uui-menu-item-background-color-active', 4.5],
     ['--uui-color-border-standalone', '--uui-color-surface', 3],
     ['--crombolo-card-header-text', '--crombolo-card-header-background', 4.5],
+    ['--uui-color-positive-contrast', '--uui-color-positive', 4.5],
+    ['--uui-color-positive-contrast', '--uui-color-positive-emphasis', 4.5],
+    ['--uui-color-danger-contrast', '--uui-color-danger', 4.5],
+    ['--uui-color-danger-contrast', '--uui-color-danger-emphasis', 4.5],
+    ['--uui-color-warning-contrast', '--uui-color-warning', 4.5],
+    ['--uui-color-warning-contrast', '--uui-color-warning-emphasis', 4.5],
+    ['--uui-color-positive-standalone', '--uui-color-surface', 4.5],
+    ['--uui-color-danger-standalone', '--uui-color-surface', 4.5],
+    ['--uui-color-danger-standalone', '--uui-color-surface-alt', 4.5],
+    ['--uui-color-danger-standalone', '--crombolo-card-header-background', 4.5],
+    ['--uui-color-warning-standalone', '--uui-color-surface', 4.5],
+    ['--uui-color-disabled-contrast', '--uui-color-disabled', 4.5],
+    ['--umb-document-tree-item-draft-color', '--uui-color-surface', 4.5],
+    ['--umb-document-tree-item-draft-color', '--uui-menu-item-background-color-active', 4.5],
   ])('%s on %s clears %p:1', (foreground, background, minimum) => {
     const fg = dark[foreground] as string
     const bg = dark[background] as string
@@ -119,6 +133,9 @@ describe('the light palette', () => {
     ['--crombolo-header-current', '--uui-color-header-surface', 3],
     ['--uui-color-focus', '--uui-color-surface', 3],
     ['--crombolo-card-header-text', '--crombolo-card-header-background', 4.5],
+    ['--umb-document-tree-item-draft-color', '--uui-color-surface', 4.5],
+    ['--umb-document-tree-item-draft-color', '--uui-menu-item-background-color-active', 4.5],
+    ['--umb-document-tree-item-draft-color', '--uui-menu-item-background-color-active-hover', 4.5],
   ])('%s on %s clears %p:1', (foreground, background, minimum) => {
     const hex = (value: string) => (value === '#fff' ? '#ffffff' : value)
     const fg = hex(light[foreground] as string)

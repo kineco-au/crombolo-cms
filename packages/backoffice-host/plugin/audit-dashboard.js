@@ -347,6 +347,11 @@ export default class CromboloAuditDashboardElement extends UmbLitElement {
       background: var(--uui-color-surface);
       color: var(--uui-color-text);
     }
+    select:focus-visible,
+    input[type='date']:focus-within {
+      outline: 2px solid var(--uui-color-focus);
+      outline-offset: 1px;
+    }
     uui-table-cell small {
       display: block;
       color: var(--uui-color-text-alt);
@@ -363,7 +368,7 @@ export default class CromboloAuditDashboardElement extends UmbLitElement {
       color: var(--uui-color-text-alt);
     }
     .error {
-      color: var(--uui-color-danger);
+      color: var(--uui-color-danger-standalone);
     }
   `
 }

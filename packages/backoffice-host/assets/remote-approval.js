@@ -100,6 +100,7 @@ class CromboloRemoteApprovalElement extends LitElement {
       display: block;
       min-height: 100vh;
       background: var(--uui-color-surface-alt, #f4f4f4);
+      color: var(--uui-color-text);
     }
     #layout {
       display: flex;
@@ -126,7 +127,7 @@ class CromboloRemoteApprovalElement extends LitElement {
       gap: var(--uui-size-space-3, 9px);
     }
     #error {
-      color: var(--uui-color-danger, #d42054);
+      color: var(--uui-color-danger-standalone, #d42054);
     }
   `
 }

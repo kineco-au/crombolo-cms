@@ -1,6 +1,6 @@
 # Server actions: kept with the site's components, and in the back office
 
-**Status:** proposed · **Date:** 2026-12-18
+**Status:** accepted, stories `644`–`646` · **Date:** 2026-12-18
 
 Keep a site's server actions in `components/`, beside the templates that use them, loaded with each
 views snapshot rather than once at boot from the config, so that they show in the back office, can be
@@ -110,9 +110,24 @@ live.
 ## Open decisions
 
 1. **Folder:** `components/actions/`, or actions allowed anywhere under `components/` with a marker?
+   Decided 2026-12-18: `components/actions/` (story `644`).
 2. **Changing actions in the back office:** allowed with the Code permission, as templates are, or read
    only there, with changes coming only from the repository or a bundle?
 3. **Move window:** removed outright in 1.0, or `actions/` still read, with a warning, until 2.0?
+4. **No state at module level:** every generation imports every module again under a new path, and
+   the old one stays loaded until the process exits, so code at the top of an action module runs
+   again whenever any template is saved, beside the copy before it. A connection pool, a timer or an
+   in-memory counter there leaks or resets. Say that an action module starts nothing when imported
+   and keeps nothing between calls, with anything long-lived in `lib/` outside `components/`
+   (imported once); and whether the snapshot check warns of the plain cases, such as a timer or a
+   connection made at the top of the file. [`actions-in-workers.md`](actions-in-workers.md) proposes
+   running actions in a worker, which would make old code really go. Decided 2026-12-18 (story
+   `644`): no shared place outside `components/` in 1.0; the snapshot check warns of the plain cases,
+   and a module may export `dispose()`.
+5. **Workspaces hold no actions of their own:** templates are copied into a workspace (story `505`),
+   but a draft action posted to from a workspace's preview would write to the site's real data,
+   send its emails and take its payments. Either actions are never copied into a workspace, so they
+   change in Main or from the repository, or a workspace's preview always posts to Main's actions.
 
 ## Outline of the work
 

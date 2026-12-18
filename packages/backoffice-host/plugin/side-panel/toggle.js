@@ -56,7 +56,6 @@ export default class CromboloSidePanelToggleElement extends UmbElementMixin(LitE
       label=${label}
       title=${label}
       aria-expanded=${open ? 'true' : 'false'}
-      aria-controls="panel"
       @click=${this.#toggle}>
       <uui-icon name=${this.manifest?.meta?.icon ?? 'icon-layout'}></uui-icon>
     </uui-button>`

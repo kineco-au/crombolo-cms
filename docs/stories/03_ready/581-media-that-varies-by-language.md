@@ -85,7 +85,10 @@ protocol's media files.
 6. **Off unless a media type opts in:** media does not vary by language unless its type says so
    (`variesByCulture`), and then only the properties marked to; Crombolo's own Image, File and
    Folder types, and every type a site has today, stay as they are. The fallback choice
-   (decision 3) is offered only on a type that varies.
+   (decision 3) is offered only on a type that varies. Within such a type a property is All
+   languages unless it is marked to vary: one value for every language, said so beside it. The
+   file and the words that describe it, such as alternative text, are what usually vary; a credit,
+   tags or a date usually do not. The design board shows it so (2026-12-18).
 7. **Where each language's file goes.** In a transfer bundle nothing moves: each file stays at
    `media/<key>`, its store key, already its own for each language's upload, and its entry in
    `media.json` gains `culture`; an entry without one is the item's only file. In a site's content

@@ -3,6 +3,11 @@
 **Epic:** B — Packaging and upgrades · **Priority:** should · **Size:** S · **Release:** 1.0
 **Depends on:** 192, 219
 
+## Abandoned
+
+Superseded on 2026-12-18 by story `644`: actions live in `components/`, which every bundle
+carries, from the proposal [`actions-in-components.md`](../../proposals/actions-in-components.md).
+
 ## Story
 
 As a host running a customer's site from its bundle, I want the site's server

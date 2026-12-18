@@ -190,7 +190,7 @@ export default class CromboloCliTokensElement extends UmbLitElement {
       color: var(--uui-color-text-alt);
     }
     .error {
-      color: var(--uui-color-danger);
+      color: var(--uui-color-danger-standalone);
     }
   `
 }

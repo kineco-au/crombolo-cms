@@ -110,6 +110,13 @@ git push origin umbraco/crombolo   # before main: CI builds the pinned commit fr
   - **What the theme reaches** (story 237): the header's hairline, its
     current tab's text, and the sidebar's ground read `--crombolo-*` tokens.
     Buttons in the header draw in the header's ink.
+  - **Accessibility** (story 275), each to offer upstream:
+    - an unpublished page's name takes `--umb-document-tree-item-draft-color` in place of 60%
+      opacity, which the themes set;
+    - a property's editor settings link is named with the editor it shows;
+    - the member type filter is named with the type it shows;
+    - the image cropper's focal point is a slider, with its place as its value;
+    - an entity's actions sit above a card's own open button, where checkers took them for covered.
   - **Umbraco's own deprecations stay silent** in production wherever the
     client is served. Umbraco recognised its own code only under
     `/umbraco/backoffice/`, so under `/crombolo/backoffice/` each of its internal
@@ -941,6 +948,42 @@ nothing below shows.
     `Crombolo-Sensitive: true` only for someone who may see hidden columns here (*See hidden
     columns*, the Sensitive data group, or an administrator), and this site's name for the live
     site's audit.
+
+## Accessibility
+
+Crombolo's own screens are checked by axe in every theme (story 275; how to run it in
+`docs/testing.md`, "The accessibility sweep"). They meet WCAG 2.2 AA there, with no serious or
+critical finding. The last run, for 1.0, also found no moderate or minor ones.
+
+- **Names:** a tree row that holds things is named with its count, `Forms 1`, as it is seen. A
+  choice of two or three, such as a picture's permissions or the Markdown preview's view, is a set
+  of radio buttons (`choice-buttons.js`) rather than buttons inside buttons.
+- **Colour:** Dark sets its own status colours (`theme-dark.css`): white on deeper fills, and text
+  light enough on the night surfaces. Error text uses `--uui-color-danger-standalone`, the token
+  meant for text, in every theme. `tests/theme.test.ts` checks each pair.
+- **Keyboard:**
+  - In the workflow designer, a focused stage moves with the arrow keys, 10px a step or 50px with
+    Shift. Enter or Space chooses a stage, and draws from and to one once Connect stages is pressed.
+    A focused arrow is removed with Enter, Space or Delete.
+  - In the form designer, Alt and the up or down arrow move the focused field or page, except in a
+    text box. The focus goes with what moved.
+  - Each move is said through a visually hidden `role="status"` line.
+- **Saving:** a refused save names its problems in an alert, and the focus goes to it. A saved form
+  is said by Umbraco's own announcer, and the focus goes to the form's row.
+
+- **Every control is reached with Tab** and shows its focus, on every screen
+  (`tests/browser/keyboard.sweep.ts`). A code editor keeps Tab for indenting, so a control
+  beside one comes before it in the page, though drawn after it: the template's Properties.
+
+### Findings not fixed
+
+Two, neither in Crombolo's code nor the fork's. The sweep lets them through by rule and place
+(`KNOWN` in `tests/browser/accessibility.sweep.ts`):
+
+| Rule | Where | Why it is not fixed here | Fix to offer upstream |
+| --- | --- | --- | --- |
+| `color-contrast` | `uui-input-lock`, a locked alias | drawn at 55% opacity by UUI's own input, from npm, not the fork: 4.48:1 in Light | to UUI |
+| `color-contrast` | `umb-code-editor`, High contrast only | the code editor's own colours for markup, 3.99:1 | to Umbraco |
 
 ## Boot sequence the server must satisfy
 

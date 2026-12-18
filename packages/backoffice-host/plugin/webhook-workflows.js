@@ -95,7 +95,7 @@ export default class CromboloWebhookWorkflowsElement extends UmbLitElement {
       color: var(--uui-color-text-alt, #555);
     }
     .problem {
-      color: var(--uui-color-danger, #b00);
+      color: var(--uui-color-danger-standalone, #b00);
     }
   `
 }

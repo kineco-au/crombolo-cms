@@ -97,7 +97,7 @@ export default class CromboloPersonalisedPartModalElement extends UmbModalBaseEl
       width: 100%;
     }
     .problem {
-      color: var(--uui-color-danger);
+      color: var(--uui-color-danger-standalone);
     }
   `
 }

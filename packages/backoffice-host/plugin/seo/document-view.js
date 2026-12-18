@@ -333,7 +333,7 @@ export default class CromboloSeoDocumentViewElement extends UmbLitElement {
       font-size: 14px;
     }
     .warning {
-      color: var(--uui-color-danger);
+      color: var(--uui-color-danger-standalone);
     }
     h4 {
       margin: var(--uui-size-layout-1) 0 var(--uui-size-space-3);

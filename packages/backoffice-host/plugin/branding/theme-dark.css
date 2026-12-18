@@ -79,6 +79,28 @@
   /* The SEO view's search-result preview, in Google's dark-mode link blue. */
   --crombolo-snippet-title: #8ab4f8;
 
+  /*
+   * The vendored dark's status colours put light grey on mid tones (4.4:1 and less): here white
+   * sits on deeper fills, and the standalone ones, which are text, are light enough to read.
+   */
+  --uui-color-positive: #3f6b3a;
+  --uui-color-positive-emphasis: #4c7f46;
+  --uui-color-positive-standalone: #7fbf78;
+  --uui-color-positive-contrast: #ffffff;
+  --uui-color-danger: #b3362c;
+  --uui-color-danger-emphasis: #c2402f;
+  --uui-color-danger-standalone: #f08a7e;
+  --uui-color-danger-contrast: #ffffff;
+  --uui-color-warning: #e0b85a;
+  --uui-color-warning-emphasis: #e8c672;
+  --uui-color-warning-standalone: #e0b85a;
+  --uui-color-warning-contrast: #1f1813;
+  --umb-document-tree-item-draft-color: var(--crombolo-ink-dimmed);
+  /* A read-only field, warm like the rest and with its text still legible. */
+  --uui-color-disabled: #3a2e26;
+  --uui-color-disabled-standalone: #5a4638;
+  --uui-color-disabled-contrast: var(--crombolo-ink-dimmed);
+
   --uui-color-border: #4a3b31;
   --uui-color-border-standalone: #8b7564;
   --uui-color-border-emphasis: #a38c7a;

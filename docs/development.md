@@ -189,7 +189,8 @@ CI's format job would refuse is refused first, even when the push skips its hook
 The pre-push hook runs the host gate (contract types, `check`, then the SQLite
 suite), so a push that would fail CI's first jobs fails locally instead.
 [`docs/testing.md`](testing.md) has the layers, the containers, the
-browser suite and the pipeline.
+browser suite and the pipeline. The accessibility sweep (`@axe-core/playwright`,
+`bun run docker:test:accessibility`) is run on demand, once per major release.
 
 ### Route tables
 
