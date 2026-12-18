@@ -1,7 +1,7 @@
 import { umbOrderActionsByGroup } from '@umbraco-cms/backoffice/action';
 import type { ManifestActionGroupBase } from '@umbraco-cms/backoffice/action';
 import { UmbEntityContext, UMB_ENTITY_CONTEXT } from '@umbraco-cms/backoffice/entity';
-import { customElement, html, ifDefined, nothing, property, state } from '@umbraco-cms/backoffice/external/lit';
+import { css, customElement, html, ifDefined, nothing, property, state } from '@umbraco-cms/backoffice/external/lit';
 import { umbExtensionsRegistry } from '@umbraco-cms/backoffice/extension-registry';
 import { UmbExtensionsManifestInitializer, createExtensionApi } from '@umbraco-cms/backoffice/extension-api';
 import type { UmbExtensionManifestInitializer } from '@umbraco-cms/backoffice/extension-api';
@@ -201,6 +201,15 @@ export class UmbEntityActionsBundleElement extends UmbLitElement {
 			</umb-entity-actions-dropdown>
 		`;
 	}
+
+	// Above the card's own open button, which fills the card, so a pointer and a checker both
+	// find the actions on top rather than covered.
+	static override styles = css`
+		:host {
+			position: relative;
+			z-index: 2;
+		}
+	`;
 
 	#renderFirstAction() {
 		if (!this._firstActionApi || !this._firstActionManifest) return nothing;
