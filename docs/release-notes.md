@@ -6,6 +6,14 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+## v0.104.0 — 2026-12-18
+
+Tried beside 0.103.0.
+
+Server actions live with the components and are edited in the back office, and merging a workspace
+asks what making each change directly asks. Translation can go through DeepL, an agent can sign in
+to a site over MCP, Shared is called Main, and a group can be kept to one Library folder.
+
 - One node serving the back office is what is supported. Two `api` or `all` nodes live together
   for longer than ten minutes are named in a warning: once in the log, in the Servers health check
   in Settings, and in `crombolo status`, whose JSON gives them as `backOffice` with since when.
