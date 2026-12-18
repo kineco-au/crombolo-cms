@@ -26,12 +26,14 @@ const packages = publishablePackages()
 /** Published, but installed only by a site that wants it. */
 const OPT_IN = new Set([
   '@crombolo/commerce-sample',
+  '@crombolo/deepl',
   '@crombolo/delivery-client',
   '@crombolo/entra',
   '@crombolo/next-integration',
   '@crombolo/remote-conformance',
   '@crombolo/shopify',
   '@crombolo/simple-redirects',
+  '@crombolo/translation-sample',
   '@crombolo/typesense',
 ])
 
@@ -83,6 +85,7 @@ describe('the published package set', () => {
       '@crombolo/core',
       '@crombolo/crombolo',
       '@crombolo/data',
+      '@crombolo/deepl',
       '@crombolo/delivery-client',
       '@crombolo/entra',
       '@crombolo/extension',
@@ -94,6 +97,7 @@ describe('the published package set', () => {
       '@crombolo/shopify',
       '@crombolo/simple-redirects',
       '@crombolo/transfer',
+      '@crombolo/translation-sample',
       '@crombolo/typesense',
     ])
   })

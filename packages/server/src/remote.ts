@@ -88,7 +88,7 @@ import {
 } from './form-entries-routes.ts'
 import { GROUPS_NEED_ADMINISTRATOR, mayChangeGroups } from './group-files.ts'
 import type { HoldingCopy } from './holding-page.ts'
-import { answerInbox, createInbox, INBOX, INBOX_FILTERS } from './inbox.ts'
+import { answerInbox, createInbox, INBOX, INBOX_FILTERS, INBOX_TRANSLATIONS } from './inbox.ts'
 import { MediaFileStore, mediaStoreFor } from './media-files.ts'
 import { type MediaStore, streamOf } from './media-store.ts'
 import { siteMemberPorts } from './member-admin.ts'
@@ -132,7 +132,12 @@ import { createSiteTablesRoutes, type TablesSource } from './site-tables.ts'
 import { SYNONYMS, type SynonymsHost } from './synonyms.ts'
 import { extractTarball } from './tar.ts'
 import type { Translations } from './translation.ts'
-import { createTranslationRoutes, TRANSLATION, TRANSLATION_NAMED } from './translation-routes.ts'
+import {
+  createTranslationRoutes,
+  TRANSLATION,
+  TRANSLATION_NAMED,
+  TRANSLATION_SERVICE,
+} from './translation-routes.ts'
 import type { UserPorts } from './user-admin.ts'
 import { lockedRefusal } from './workspaces.ts'
 
@@ -369,8 +374,9 @@ export function createRemote(options: RemoteOptions): Remote {
       ...(entriesHeldRoutes ? [FORM_ENTRIES_HELD] : []),
       INBOX,
       INBOX_FILTERS,
+      INBOX_TRANSLATIONS,
       ...(commentRoutes ? [COMMENTS] : []),
-      ...(translationRoutes ? [TRANSLATION, TRANSLATION_NAMED] : []),
+      ...(translationRoutes ? [TRANSLATION, TRANSLATION_NAMED, TRANSLATION_SERVICE] : []),
       ...memberRoutes.capabilities,
       ...(membersHeldRoutes?.capabilities ?? []),
       ...membersFileRoutes.capabilities,
@@ -477,6 +483,7 @@ export function createRemote(options: RemoteOptions): Remote {
     db,
     approvals: options.operations?.approvals,
     comments: options.operations?.comments,
+    translations: options.operations?.translations,
     forms: () => options.formEntries?.forms() ?? [],
   })
 

@@ -8972,7 +8972,7 @@
     },
     {
       "name": "inbox",
-      "description": "what is waiting for you: approvals, form entries and comments",
+      "description": "what is waiting for you: approvals, form entries, comments and translations to review",
       "effects": "read_only",
       "cardinality": "bounded",
       "output_fields": [
@@ -8993,7 +8993,7 @@
               {
                 "name": "kind",
                 "type": "string",
-                "enum": ["approval", "entry", "comment"]
+                "enum": ["approval", "entry", "comment", "translation"]
               },
               {
                 "name": "key",
@@ -9025,8 +9025,8 @@
         {
           "name": "--kind",
           "type": "string",
-          "enum": ["approval", "entry", "comment"],
-          "description": "only approvals, form entries or comments"
+          "enum": ["approval", "entry", "comment", "translation"],
+          "description": "only approvals, form entries, comments or translations"
         },
         {
           "name": "--show",
@@ -16585,6 +16585,74 @@
               ]
             },
             {
+              "name": "service",
+              "type": "object",
+              "nullable": true,
+              "description": "where a job sent to the translation service stands; null for a file",
+              "fields": [
+                {
+                  "name": "name",
+                  "type": "string",
+                  "description": "the service"
+                },
+                {
+                  "name": "says",
+                  "type": "string",
+                  "description": "why it waits"
+                },
+                {
+                  "name": "tries",
+                  "type": "integer"
+                },
+                {
+                  "name": "nextTry",
+                  "type": "string",
+                  "nullable": true
+                },
+                {
+                  "name": "failingSince",
+                  "type": "string",
+                  "nullable": true,
+                  "description": "since when every try has failed"
+                },
+                {
+                  "name": "stopped",
+                  "type": "string",
+                  "nullable": true,
+                  "description": "when it stopped being tried, after failing for a day"
+                }
+              ]
+            },
+            {
+              "name": "sharedWith",
+              "type": "array",
+              "description": "the people and user groups its workspace is shared with from the start",
+              "items": {
+                "type": "object",
+                "fields": [
+                  {
+                    "name": "kind",
+                    "type": "string",
+                    "description": "`user` or `group`"
+                  },
+                  {
+                    "name": "key",
+                    "type": "string"
+                  },
+                  {
+                    "name": "name",
+                    "type": "string"
+                  }
+                ]
+              }
+            },
+            {
+              "name": "returnedAt",
+              "type": "string",
+              "nullable": true,
+              "description": "when its translation last came back to review"
+            },
+            {
               "name": "items",
               "type": "array",
               "items": {
@@ -16666,6 +16734,336 @@
         }
       ],
       "errors": ["usage", "internal", "auth", "not_found", "conflict", "refused", "unavailable"]
+    },
+    {
+      "name": "translation collect",
+      "description": "ask the translation service for a job now",
+      "effects": "non_idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "job",
+          "type": "object",
+          "fields": [
+            {
+              "name": "id",
+              "type": "string"
+            },
+            {
+              "name": "name",
+              "type": "string"
+            },
+            {
+              "name": "source",
+              "type": "string",
+              "description": "the language it is translated from"
+            },
+            {
+              "name": "language",
+              "type": "string",
+              "description": "the language it is translated into"
+            },
+            {
+              "name": "languageName",
+              "type": "string"
+            },
+            {
+              "name": "state",
+              "type": "string",
+              "description": "`sent`, `review`, `done` or `cancelled`"
+            },
+            {
+              "name": "sentBy",
+              "type": "object",
+              "fields": [
+                {
+                  "name": "key",
+                  "type": "string"
+                },
+                {
+                  "name": "name",
+                  "type": "string"
+                }
+              ]
+            },
+            {
+              "name": "sentAt",
+              "type": "string"
+            },
+            {
+              "name": "closedAt",
+              "type": "string",
+              "nullable": true
+            },
+            {
+              "name": "workspace",
+              "type": "object",
+              "nullable": true,
+              "description": "where what came back is reviewed and merged",
+              "fields": [
+                {
+                  "name": "key",
+                  "type": "string"
+                },
+                {
+                  "name": "name",
+                  "type": "string"
+                }
+              ]
+            },
+            {
+              "name": "service",
+              "type": "object",
+              "nullable": true,
+              "description": "where a job sent to the translation service stands; null for a file",
+              "fields": [
+                {
+                  "name": "name",
+                  "type": "string",
+                  "description": "the service"
+                },
+                {
+                  "name": "says",
+                  "type": "string",
+                  "description": "why it waits"
+                },
+                {
+                  "name": "tries",
+                  "type": "integer"
+                },
+                {
+                  "name": "nextTry",
+                  "type": "string",
+                  "nullable": true
+                },
+                {
+                  "name": "failingSince",
+                  "type": "string",
+                  "nullable": true,
+                  "description": "since when every try has failed"
+                },
+                {
+                  "name": "stopped",
+                  "type": "string",
+                  "nullable": true,
+                  "description": "when it stopped being tried, after failing for a day"
+                }
+              ]
+            },
+            {
+              "name": "sharedWith",
+              "type": "array",
+              "description": "the people and user groups its workspace is shared with from the start",
+              "items": {
+                "type": "object",
+                "fields": [
+                  {
+                    "name": "kind",
+                    "type": "string",
+                    "description": "`user` or `group`"
+                  },
+                  {
+                    "name": "key",
+                    "type": "string"
+                  },
+                  {
+                    "name": "name",
+                    "type": "string"
+                  }
+                ]
+              }
+            },
+            {
+              "name": "returnedAt",
+              "type": "string",
+              "nullable": true,
+              "description": "when its translation last came back to review"
+            },
+            {
+              "name": "items",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "fields": [
+                  {
+                    "name": "kind",
+                    "type": "string",
+                    "description": "`page` or `dictionary`"
+                  },
+                  {
+                    "name": "key",
+                    "type": "string"
+                  },
+                  {
+                    "name": "name",
+                    "type": "string"
+                  },
+                  {
+                    "name": "texts",
+                    "type": "integer",
+                    "description": "how many texts were sent"
+                  },
+                  {
+                    "name": "returned",
+                    "type": "integer",
+                    "description": "how many came back and were taken"
+                  },
+                  {
+                    "name": "sourceChanged",
+                    "type": "boolean",
+                    "description": "whether the source was changed since it was sent"
+                  },
+                  {
+                    "name": "problems",
+                    "type": "array",
+                    "description": "each text not taken, and what is wrong with one that was",
+                    "items": {
+                      "type": "object",
+                      "fields": [
+                        {
+                          "name": "label",
+                          "type": "string"
+                        },
+                        {
+                          "name": "says",
+                          "type": "string"
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "args": [
+        {
+          "name": "job",
+          "type": "string",
+          "required": true,
+          "description": "the job: its id, or a page (a path or a uuid) with --to"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        },
+        {
+          "name": "--to",
+          "type": "string",
+          "description": "the language of the job, when it is named by its page"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "not_found", "conflict", "refused", "unavailable"]
+    },
+    {
+      "name": "translation connector",
+      "description": "the translation service jobs can be sent to, and its languages",
+      "effects": "read_only",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "service",
+          "type": "object",
+          "nullable": true,
+          "description": "the service named; null when the site names none",
+          "fields": [
+            {
+              "name": "name",
+              "type": "string"
+            },
+            {
+              "name": "languages",
+              "type": "object",
+              "nullable": true,
+              "description": "what it translates between, as it says; null when it could not be asked",
+              "fields": [
+                {
+                  "name": "from",
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "name": "to",
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ]
+            },
+            {
+              "name": "to",
+              "type": "array",
+              "description": "the site’s languages it translates into from the default one",
+              "items": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "problem",
+              "type": "string",
+              "nullable": true,
+              "description": "why its languages could not be read"
+            }
+          ]
+        },
+        {
+          "name": "site",
+          "type": "array",
+          "description": "each of the site’s languages, and whether the service takes it",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "isoCode",
+                "type": "string"
+              },
+              {
+                "name": "name",
+                "type": "string"
+              },
+              {
+                "name": "from",
+                "type": "boolean"
+              },
+              {
+                "name": "to",
+                "type": "boolean"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "refused", "unavailable"]
     },
     {
       "name": "translation export",
@@ -16792,6 +17190,74 @@
                   "type": "string"
                 }
               ]
+            },
+            {
+              "name": "service",
+              "type": "object",
+              "nullable": true,
+              "description": "where a job sent to the translation service stands; null for a file",
+              "fields": [
+                {
+                  "name": "name",
+                  "type": "string",
+                  "description": "the service"
+                },
+                {
+                  "name": "says",
+                  "type": "string",
+                  "description": "why it waits"
+                },
+                {
+                  "name": "tries",
+                  "type": "integer"
+                },
+                {
+                  "name": "nextTry",
+                  "type": "string",
+                  "nullable": true
+                },
+                {
+                  "name": "failingSince",
+                  "type": "string",
+                  "nullable": true,
+                  "description": "since when every try has failed"
+                },
+                {
+                  "name": "stopped",
+                  "type": "string",
+                  "nullable": true,
+                  "description": "when it stopped being tried, after failing for a day"
+                }
+              ]
+            },
+            {
+              "name": "sharedWith",
+              "type": "array",
+              "description": "the people and user groups its workspace is shared with from the start",
+              "items": {
+                "type": "object",
+                "fields": [
+                  {
+                    "name": "kind",
+                    "type": "string",
+                    "description": "`user` or `group`"
+                  },
+                  {
+                    "name": "key",
+                    "type": "string"
+                  },
+                  {
+                    "name": "name",
+                    "type": "string"
+                  }
+                ]
+              }
+            },
+            {
+              "name": "returnedAt",
+              "type": "string",
+              "nullable": true,
+              "description": "when its translation last came back to review"
             },
             {
               "name": "items",
@@ -16961,6 +17427,74 @@
                     "type": "string"
                   }
                 ]
+              },
+              {
+                "name": "service",
+                "type": "object",
+                "nullable": true,
+                "description": "where a job sent to the translation service stands; null for a file",
+                "fields": [
+                  {
+                    "name": "name",
+                    "type": "string",
+                    "description": "the service"
+                  },
+                  {
+                    "name": "says",
+                    "type": "string",
+                    "description": "why it waits"
+                  },
+                  {
+                    "name": "tries",
+                    "type": "integer"
+                  },
+                  {
+                    "name": "nextTry",
+                    "type": "string",
+                    "nullable": true
+                  },
+                  {
+                    "name": "failingSince",
+                    "type": "string",
+                    "nullable": true,
+                    "description": "since when every try has failed"
+                  },
+                  {
+                    "name": "stopped",
+                    "type": "string",
+                    "nullable": true,
+                    "description": "when it stopped being tried, after failing for a day"
+                  }
+                ]
+              },
+              {
+                "name": "sharedWith",
+                "type": "array",
+                "description": "the people and user groups its workspace is shared with from the start",
+                "items": {
+                  "type": "object",
+                  "fields": [
+                    {
+                      "name": "kind",
+                      "type": "string",
+                      "description": "`user` or `group`"
+                    },
+                    {
+                      "name": "key",
+                      "type": "string"
+                    },
+                    {
+                      "name": "name",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "returnedAt",
+                "type": "string",
+                "nullable": true,
+                "description": "when its translation last came back to review"
               },
               {
                 "name": "items",
@@ -17307,6 +17841,74 @@
                 ]
               },
               {
+                "name": "service",
+                "type": "object",
+                "nullable": true,
+                "description": "where a job sent to the translation service stands; null for a file",
+                "fields": [
+                  {
+                    "name": "name",
+                    "type": "string",
+                    "description": "the service"
+                  },
+                  {
+                    "name": "says",
+                    "type": "string",
+                    "description": "why it waits"
+                  },
+                  {
+                    "name": "tries",
+                    "type": "integer"
+                  },
+                  {
+                    "name": "nextTry",
+                    "type": "string",
+                    "nullable": true
+                  },
+                  {
+                    "name": "failingSince",
+                    "type": "string",
+                    "nullable": true,
+                    "description": "since when every try has failed"
+                  },
+                  {
+                    "name": "stopped",
+                    "type": "string",
+                    "nullable": true,
+                    "description": "when it stopped being tried, after failing for a day"
+                  }
+                ]
+              },
+              {
+                "name": "sharedWith",
+                "type": "array",
+                "description": "the people and user groups its workspace is shared with from the start",
+                "items": {
+                  "type": "object",
+                  "fields": [
+                    {
+                      "name": "kind",
+                      "type": "string",
+                      "description": "`user` or `group`"
+                    },
+                    {
+                      "name": "key",
+                      "type": "string"
+                    },
+                    {
+                      "name": "name",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "returnedAt",
+                "type": "string",
+                "nullable": true,
+                "description": "when its translation last came back to review"
+              },
+              {
                 "name": "items",
                 "type": "array",
                 "items": {
@@ -17416,9 +18018,63 @@
           "name": "--out",
           "type": "string",
           "description": "write the job as an XLIFF file at once; for one language"
+        },
+        {
+          "name": "--via",
+          "type": "string",
+          "default": "file",
+          "enum": ["file", "service"],
+          "description": "how it goes: as a file, or to the translation service the site names"
+        },
+        {
+          "name": "--share",
+          "type": "string[]",
+          "description": "a person (e-mail, username or name) or user group (alias) to share it with; left out, those it was last shared with in its language"
         }
       ],
       "errors": ["usage", "internal", "auth", "not_found", "conflict", "refused", "unavailable"]
+    },
+    {
+      "name": "translation set",
+      "description": "write a DeepL key into the site's .env",
+      "effects": "idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "file",
+          "type": "string",
+          "description": "the .env written"
+        },
+        {
+          "name": "set",
+          "type": "array",
+          "description": "the settings set",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "replaced",
+          "type": "array",
+          "description": "those already in the file, now replaced",
+          "items": {
+            "type": "string"
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "--key",
+          "type": "string",
+          "description": "the DeepL API key"
+        },
+        {
+          "name": "--stdin",
+          "type": "boolean",
+          "description": "read the key from stdin"
+        }
+      ],
+      "errors": ["usage", "internal", "refused"]
     },
     {
       "name": "translation show",
@@ -17499,6 +18155,74 @@
                   "type": "string"
                 }
               ]
+            },
+            {
+              "name": "service",
+              "type": "object",
+              "nullable": true,
+              "description": "where a job sent to the translation service stands; null for a file",
+              "fields": [
+                {
+                  "name": "name",
+                  "type": "string",
+                  "description": "the service"
+                },
+                {
+                  "name": "says",
+                  "type": "string",
+                  "description": "why it waits"
+                },
+                {
+                  "name": "tries",
+                  "type": "integer"
+                },
+                {
+                  "name": "nextTry",
+                  "type": "string",
+                  "nullable": true
+                },
+                {
+                  "name": "failingSince",
+                  "type": "string",
+                  "nullable": true,
+                  "description": "since when every try has failed"
+                },
+                {
+                  "name": "stopped",
+                  "type": "string",
+                  "nullable": true,
+                  "description": "when it stopped being tried, after failing for a day"
+                }
+              ]
+            },
+            {
+              "name": "sharedWith",
+              "type": "array",
+              "description": "the people and user groups its workspace is shared with from the start",
+              "items": {
+                "type": "object",
+                "fields": [
+                  {
+                    "name": "kind",
+                    "type": "string",
+                    "description": "`user` or `group`"
+                  },
+                  {
+                    "name": "key",
+                    "type": "string"
+                  },
+                  {
+                    "name": "name",
+                    "type": "string"
+                  }
+                ]
+              }
+            },
+            {
+              "name": "returnedAt",
+              "type": "string",
+              "nullable": true,
+              "description": "when its translation last came back to review"
             },
             {
               "name": "items",

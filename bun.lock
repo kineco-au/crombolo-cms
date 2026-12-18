@@ -59,6 +59,7 @@
         "@crombolo/core": "workspace:*",
         "@crombolo/crombolo": "workspace:*",
         "@crombolo/data": "workspace:*",
+        "@crombolo/deepl": "workspace:*",
         "@crombolo/delivery-client": "workspace:*",
         "@crombolo/entra": "workspace:*",
         "@crombolo/next-integration": "workspace:*",
@@ -69,6 +70,7 @@
         "@crombolo/shopify": "workspace:*",
         "@crombolo/simple-redirects": "workspace:*",
         "@crombolo/transfer": "workspace:*",
+        "@crombolo/translation-sample": "workspace:*",
         "@crombolo/typesense": "workspace:*",
         "@playwright/test": "^1.63.0",
         "@types/bun": "^1.4.2",
@@ -225,6 +227,13 @@
         "kysely": "0.29.6",
       },
     },
+    "packages/deepl": {
+      "name": "@crombolo/deepl",
+      "version": "0.104.0",
+      "dependencies": {
+        "@crombolo/core": "workspace:*",
+      },
+    },
     "packages/delivery-client": {
       "name": "@crombolo/delivery-client",
       "version": "0.104.0",
@@ -360,6 +369,13 @@
       "dependencies": {
         "@crombolo/core": "workspace:*",
         "@crombolo/data": "workspace:*",
+      },
+    },
+    "packages/translation-sample": {
+      "name": "@crombolo/translation-sample",
+      "version": "0.104.0",
+      "dependencies": {
+        "@crombolo/core": "workspace:*",
       },
     },
     "packages/typesense": {
@@ -510,6 +526,8 @@
 
     "@crombolo/data": ["@crombolo/data@workspace:packages/data"],
 
+    "@crombolo/deepl": ["@crombolo/deepl@workspace:packages/deepl"],
+
     "@crombolo/delivery-client": ["@crombolo/delivery-client@workspace:packages/delivery-client"],
 
     "@crombolo/entra": ["@crombolo/entra@workspace:packages/entra"],
@@ -549,6 +567,8 @@
     "@crombolo/site-starter": ["@crombolo/site-starter@workspace:sites/starter"],
 
     "@crombolo/transfer": ["@crombolo/transfer@workspace:packages/transfer"],
+
+    "@crombolo/translation-sample": ["@crombolo/translation-sample@workspace:packages/translation-sample"],
 
     "@crombolo/typesense": ["@crombolo/typesense@workspace:packages/typesense"],
 

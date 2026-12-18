@@ -1,15 +1,11 @@
-/** Opens Send for translation for a page or a dictionary item (story 585). */
+/** Opens New translation job for a page or a dictionary item (stories 585, 600). */
 import { UmbEntityActionBase } from '@umbraco-cms/backoffice/entity-action'
-import { umbOpenModal } from '@umbraco-cms/backoffice/modal'
-import { SEND_MODAL } from './translation.js'
+import { openNewJob } from './translation-nav.js'
 
 export class CromboloTranslateAction extends UmbEntityActionBase {
   async execute() {
     const chosen = [this.args.unique]
-    await umbOpenModal(this, SEND_MODAL, {
-      modal: { type: 'sidebar', size: 'small' },
-      data: this.args.entityType === 'dictionary' ? { dictionary: chosen } : { pages: chosen },
-    }).catch(() => undefined)
+    openNewJob(this.args.entityType === 'dictionary' ? { dictionary: chosen } : { pages: chosen })
   }
 }
 

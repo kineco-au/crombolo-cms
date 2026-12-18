@@ -4,6 +4,7 @@
  */
 import { asksFor } from './approvals-words.js'
 import { commentSays } from './comments-model.js'
+import { sharedWithWords } from './translation-model.js'
 import { describeWhen } from './workflow-time.js'
 
 /** Items a page of the list holds. */
@@ -22,6 +23,7 @@ const KINDS = {
   approval: { pill: 'Approvals', one: 'Approval' },
   entry: { pill: 'Form entries', one: 'Form entry' },
   comment: { pill: 'Comments', one: 'Comment' },
+  translation: { pill: 'Translations', one: 'Translation' },
   received: { pill: 'Received files' },
 }
 
@@ -48,7 +50,8 @@ export function chosenIn(pathname, search, side = 'here') {
       ? { kind: 'entry', show: 'everything', form, page: 1 }
       : { kind: 'entry', show: 'you', page: 1 }
   const asked = query.get('kind') ?? ''
-  const allowed = side === 'live' ? ['entry', 'received'] : ['approval', 'entry', 'comment']
+  const allowed =
+    side === 'live' ? ['entry', 'received'] : ['approval', 'entry', 'comment', 'translation']
   const kind = allowed.includes(asked) ? asked : side === 'live' ? 'entry' : ''
   const show = SHOWS.some(([id]) => id === query.get('show')) ? query.get('show') : 'you'
   const chosen = { kind, show, page: Math.max(1, Number(query.get('page')) || 1) }
@@ -97,7 +100,8 @@ export function listQuery(chosen) {
  * @param {Record<string, number>} counts by kind, only those the reader may open
  */
 export function pillsFor(side, counts) {
-  const kinds = side === 'live' ? ['entry', 'received'] : ['comment', 'entry', 'approval']
+  const kinds =
+    side === 'live' ? ['entry', 'received'] : ['comment', 'entry', 'approval', 'translation']
   const held = kinds.filter((kind) => kind === 'received' || counts[kind] !== undefined)
   const pills = held.map((kind) => ({ kind, label: KINDS[kind].pill, count: counts[kind] }))
   if (side === 'live' || held.length < 2) return pills
@@ -119,8 +123,35 @@ const ENTRY_STATES = {
   rejected: ['danger', 'Rejected'],
 }
 
+const TRANSLATION_STATES = {
+  review: ['warning', 'In review'],
+  done: ['positive', 'Merged'],
+  sent: ['default', 'Discarded'],
+  cancelled: ['default', 'Cancelled'],
+}
+
+const counted = (n, one, many) => (n > 0 ? [`${n} ${n === 1 ? one : many}`] : [])
+
+/** What a translation back for review says (story 600): where from, and what it holds. */
+export const translationSays = (item) =>
+  `${item.service ? `Back from ${item.service} to review` : 'Back to review'}: ${[
+    ...counted(item.pages, 'page', 'pages'),
+    ...counted(item.dictionary, 'dictionary item', 'dictionary items'),
+    ...counted(item.problems, 'text that did not fit', 'texts that did not fit'),
+  ].join(', ')}`
+
+/** Where a translation came back from and when, who sent it and whom it is shared with. */
+export const translationAbout = (job, at = (iso) => iso) => {
+  const shared = sharedWithWords(job.sharedWith)
+  const back = job.returnedAt
+    ? `Back${job.service ? ` from ${job.service.name}` : ''} ${at(job.returnedAt)}. `
+    : ''
+  return `${back}Sent by ${job.sentBy.name}${shared ? `, shared with ${shared}` : ''}.`
+}
+
 /** An item's state as its tag says it: a colour and words; undefined where there is nothing to say. */
 export function stateTag(item) {
+  if (item.kind === 'translation') return TRANSLATION_STATES[item.state]
   if (item.kind === 'approval') return APPROVAL_STATES[item.state] ?? ['default', item.state]
   if (item.kind === 'comment')
     return item.state === 'read' ? ['default', 'Read'] : ['warning', 'Unread']
@@ -135,6 +166,8 @@ export function rowOf(item) {
     return { title: item.form.name, says: item.says || 'A form entry', who: '' }
   if (item.kind === 'comment')
     return { title: item.page.name, says: commentSays(item), who: item.by.name }
+  if (item.kind === 'translation')
+    return { title: item.name, says: translationSays(item), who: item.sentBy.name }
   return {
     title: item.page.name,
     says: asksFor(item, describeWhen(item.action, item.schedule)),
@@ -148,7 +181,7 @@ export const itemId = (item) =>
 
 /** What an address's item is, and the key it is read by; undefined when it names none. */
 export function itemNamed(id) {
-  const found = /^(approval|entry|comment):([^/]+)/.exec(id ?? '')
+  const found = /^(approval|entry|comment|translation):([^/]+)/.exec(id ?? '')
   return found ? { kind: found[1], key: found[2] } : undefined
 }
 

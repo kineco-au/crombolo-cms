@@ -1,14 +1,10 @@
-/** Opens Send for translation for the pages chosen in a list (story 585). */
+/** Opens New translation job for the pages chosen in a list (stories 585, 600). */
 import { UmbEntityBulkActionBase } from '@umbraco-cms/backoffice/entity-bulk-action'
-import { umbOpenModal } from '@umbraco-cms/backoffice/modal'
-import { SEND_MODAL } from './translation.js'
+import { openNewJob } from './translation-nav.js'
 
 export class CromboloTranslateBulkAction extends UmbEntityBulkActionBase {
   async execute() {
-    await umbOpenModal(this, SEND_MODAL, {
-      modal: { type: 'sidebar', size: 'small' },
-      data: { pages: [...this.selection] },
-    }).catch(() => undefined)
+    openNewJob({ pages: [...this.selection] })
   }
 }
 

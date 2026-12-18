@@ -5977,6 +5977,7 @@ export async function createServer(
     db,
     approvals: core.operations.approvals,
     comments: core.operations.comments,
+    translations: core.operations.translations,
     forms: entryDeps.forms,
   })
   // Story 595: what waits on this person, for the Inbox and the count on its tab.

@@ -96,6 +96,8 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `277` | The back office on Umbraco 19 | should | XL | done | 235, 596, 630 |
 | `632` | The Inbox is one list, with filters and the chosen item beside it | should | L | done | 542, 583, 592, 595 |
 | `640` | A translation job named without its id | should | S | done | — |
+| `600` | Translation through a service, DeepL first | should | M | done | 585 |
+
 
 ### Epic D — Members and identity
 

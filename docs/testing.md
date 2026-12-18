@@ -19,6 +19,7 @@
 | `bun run smoke:spa [--keep]` | the single-page Harbourstone (story 347): the delivery client packed as it publishes, `demo/harbourstone-spa` scaffolded under `output/`, its static build served beside its CMS, and Chromium following links, going back and forward, opening an address directly, sending the contact form, signing a member in and out and opening a draft by preview token; CI runs it. Needs Node.js and Playwright's Chromium |
 | `bun run test:load` / `docker:test:load` | concurrent edits on overlapping branches and an invariant pass; CI on a release commit only (`--release` in the last commit's message), and the tag publishes only a commit whose run had it; `--skip-load-tests` beside `--release` skips it |
 | `bun run test:bench` / `docker:test:bench` | a generated 25,000-page site, and a library of a million media items, timed against their budgets; CI on a release commit only, or run small |
+| `bun run test:live` / `docker:test:live` | against real outside services, on demand only: a page sent through DeepL and back (story 600). Needs `DEEPL_API_KEY` in `.env`, and spends characters from its allowance; no CI run |
 | `bun run docker:test:browser` | the browser suite in its own Playwright image, against Chromium |
 | `bun run coverage:api` | implemented vs. total OpenAPI operations |
 | `bun run vendor:backoffice` | rebuild `packages/backoffice-dist/dist/` from npm (not committed) |
@@ -648,6 +649,14 @@ the island that shows those steps one at a time.
 
 `tests/shopify.test.ts` replays answers recorded from a real development store, with nothing of a
 person's in them. How to record them again is in [`commerce.md`](commerce.md#its-tests).
+
+### DeepL
+
+`tests/deepl.test.ts` checks the connector against recorded answers. `tests/live/translation-deepl.live.ts`
+sends a page through DeepL itself with the key in `.env`: it comes back into a workspace in German, its
+rich text keeps its tags, and it merges; a wrong key is refused at send with DeepL's reason. `bun test`
+does not collect `*.live.ts`, so it runs only when asked: `bun run docker:test:live`. Run it before a
+release that touches translation or `@crombolo/deepl`.
 
 ### Typesense
 

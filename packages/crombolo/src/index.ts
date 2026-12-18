@@ -31,6 +31,7 @@ export type {
 } from '@crombolo/core'
 // Story 273: what a site's own search provider implements, and the checks it is held to.
 // Story 565: what a commerce platform's connector implements, and the checks it is held to.
+// Story 600: what a translation service's connector implements, and the checks it is held to.
 export {
   allFormFields,
   type BackofficeIndexName,
@@ -38,6 +39,7 @@ export {
   type BackofficeSearchHit,
   type BackofficeSearchProvider,
   boundedCommerce,
+  boundedTranslation,
   type Catalogue,
   type CatalogueCollection,
   type CatalogueProduct,
@@ -79,6 +81,8 @@ export {
   formFieldType,
   type Money,
   marketOf,
+  offeredTag,
+  offersPair,
   openTo,
   type Product,
   type ProductOption,
@@ -106,6 +110,18 @@ export {
   searchTerms,
   searchWords,
   storingFormFields,
+  TRANSLATION_TIMEOUT_MS,
+  type TranslatedText,
+  type TranslationCall,
+  type TranslationCollected,
+  type TranslationConnector,
+  TranslationError,
+  type TranslationLanguages,
+  type TranslationOrder,
+  type TranslationResult,
+  type TranslationSubmitted,
+  type TranslationText,
+  translationConnectorProblems,
   type Variant,
 } from '@crombolo/core'
 // Story 189: the site's own tables, declared in its config.

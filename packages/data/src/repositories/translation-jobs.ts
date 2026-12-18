@@ -3,6 +3,7 @@
  * sent, and what came back. Who may do what is the caller's to decide. docs/translation.md.
  */
 import { normaliseUuid } from '@crombolo/core'
+import { inboxChanged } from '../cluster.ts'
 import type { Db } from '../database.ts'
 import { DbDate } from '../dialect.ts'
 import { DictionaryRepository } from './dictionary.ts'
@@ -37,6 +38,30 @@ export interface TranslationJobItem {
   problems: TranslationProblem[]
 }
 
+/** Where a job sent to a translation service stands with it (story 600). */
+export interface TranslationJobService {
+  /** The service's name, as its connector gives it. */
+  name: string
+  /** The id a slow service gave the job, once it was submitted. */
+  id: string | null
+  /** Why it waits, once something has been said. */
+  waiting: string | null
+  tries: number
+  /** When it is tried next; null while it is being tried, or once it stopped. */
+  nextTryAt: Date | null
+  /** Since when every try has failed; null while the last one did not. */
+  failingSince: Date | null
+  /** When it stopped being tried, until someone tries it again. */
+  stoppedAt: Date | null
+}
+
+/** Someone a job is shared with (story 600): a person or a user group, by key, with its name. */
+export interface TranslationShare {
+  kind: 'user' | 'group'
+  key: string
+  name: string
+}
+
 export interface TranslationJob {
   id: string
   name: string
@@ -47,7 +72,20 @@ export interface TranslationJob {
   sentAt: Date
   workspaceId: number | null
   closedAt: Date | null
+  /** Null for a job that went out as a file. */
+  service: TranslationJobService | null
+  /** Who are members of its workspace from the start, beside who sent it. */
+  sharedWith: TranslationShare[]
+  /** When its translation last came back to review; null until it has. */
+  returnedAt: Date | null
 }
+
+/** What a try at a service changes of a job. */
+export type ServiceUpdate = Partial<
+  Pick<TranslationJobService, 'waiting' | 'nextTryAt' | 'failingSince' | 'stoppedAt'> & {
+    serviceId: string
+  }
+>
 
 export interface TranslationSource {
   sourceLanguage: string
@@ -108,8 +146,12 @@ export class TranslationRepository {
       .execute()
   }
 
+  /** A new job, waiting; one for a service is due to be tried at once. */
   async create(
-    job: Pick<TranslationJob, 'name' | 'sourceLanguage' | 'language' | 'sentBy'>,
+    job: Pick<TranslationJob, 'name' | 'sourceLanguage' | 'language' | 'sentBy'> & {
+      service?: string
+      sharedWith?: readonly TranslationShare[]
+    },
     items: ReadonlyArray<Pick<TranslationJobItem, 'kind' | 'key' | 'name' | 'units'>>,
   ): Promise<TranslationJob> {
     const id = crypto.randomUUID()
@@ -125,6 +167,10 @@ export class TranslationRepository {
           sent_by: normaliseUuid(job.sentBy.key),
           sent_by_name: job.sentBy.name.slice(0, 255),
           sent_at: DbDate.toDb(new Date()),
+          ...(job.sharedWith?.length ? { shared_with: JSON.stringify(job.sharedWith) } : {}),
+          ...(job.service
+            ? { service: job.service.slice(0, 100), next_try_at: DbDate.toDb(new Date()) }
+            : {}),
         })
         .execute()
       for (const [position, item] of items.entries())
@@ -154,7 +200,84 @@ export class TranslationRepository {
       sentAt: DbDate.fromDb(row.sent_at) ?? new Date(0),
       workspaceId: row.workspace_id === null ? null : Number(row.workspace_id),
       closedAt: DbDate.fromDb(row.closed_at) ?? null,
+      service:
+        row.service === null || row.service === undefined
+          ? null
+          : {
+              name: String(row.service),
+              id: row.service_id === null ? null : String(row.service_id),
+              waiting: row.waiting === null ? null : String(row.waiting),
+              tries: Number(row.tries ?? 0),
+              nextTryAt: DbDate.fromDb(row.next_try_at) ?? null,
+              failingSince: DbDate.fromDb(row.failing_since) ?? null,
+              stoppedAt: DbDate.fromDb(row.stopped_at) ?? null,
+            },
+      sharedWith: read<TranslationShare[]>(row.shared_with, []),
+      returnedAt: DbDate.fromDb(row.returned_at) ?? null,
     }
+  }
+
+  /** Its translation is back for review: in the Inbox of who sent it and who it is shared with. */
+  async cameBack(id: string): Promise<void> {
+    await this.#db.q
+      .updateTable('translation_job')
+      .set({ returned_at: DbDate.toDb(new Date()) })
+      .where('id', '=', id)
+      .execute()
+    await inboxChanged(this.#db)
+  }
+
+  /**
+   * Takes a service's try at a job: only one of the background jobs naming the same try lands,
+   * and only while the job waits for one.
+   */
+  async claimTry(id: string, tries: number): Promise<boolean> {
+    const result = await this.#db.q
+      .updateTable('translation_job')
+      .set({ tries: tries + 1, next_try_at: null })
+      .where('id', '=', id)
+      .where('state', '=', 'sent')
+      .where('service', 'is not', null)
+      .where('tries', '=', tries)
+      .where('next_try_at', 'is not', null)
+      .executeTakeFirst()
+    return Number(result.numUpdatedRows) > 0
+  }
+
+  /** Records what a try said, while the job still waits. */
+  async serviceSaid(id: string, update: ServiceUpdate): Promise<void> {
+    const date = (value: Date | null | undefined) =>
+      value === undefined ? undefined : value === null ? null : DbDate.toDb(value)
+    const set = Object.fromEntries(
+      Object.entries({
+        waiting:
+          update.waiting === undefined ? undefined : (update.waiting?.slice(0, 4000) ?? null),
+        service_id: update.serviceId,
+        next_try_at: date(update.nextTryAt),
+        failing_since: date(update.failingSince),
+        stopped_at: date(update.stoppedAt),
+      }).filter(([, value]) => value !== undefined),
+    )
+    if (Object.keys(set).length === 0) return
+    await this.#db.q
+      .updateTable('translation_job')
+      .set(set)
+      .where('id', '=', id)
+      .where('state', '=', 'sent')
+      .execute()
+  }
+
+  /** A waiting service job due at once, its day started again; the try it is due as, or undefined. */
+  async tryNow(id: string): Promise<number | undefined> {
+    const result = await this.#db.q
+      .updateTable('translation_job')
+      .set({ next_try_at: DbDate.toDb(new Date()), stopped_at: null, failing_since: null })
+      .where('id', '=', id)
+      .where('state', '=', 'sent')
+      .where('service', 'is not', null)
+      .executeTakeFirst()
+    if (Number(result.numUpdatedRows) === 0) return undefined
+    return (await this.byId(id))?.service?.tries
   }
 
   /** Every job, newest first. */
@@ -256,7 +379,10 @@ export class TranslationRepository {
       .where('id', '=', id)
       .where('state', '=', from)
       .executeTakeFirst()
-    return Number(result.numUpdatedRows) > 0
+    const moved = Number(result.numUpdatedRows) > 0
+    // Leaving review takes it out of the Inbox; coming into it is told once it is all there.
+    if (moved && from === 'review') await inboxChanged(this.#db)
+    return moved
   }
 
   /** What came back for one item. */
@@ -346,5 +472,13 @@ export async function reopenTranslationJob(tx: Db, workspaceId: number): Promise
     .set({ returned: null, problems: null })
     .where('job_id', '=', id)
     .execute()
-  await new TranslationRepository(tx).move(id, 'review', 'sent')
+  const jobs = new TranslationRepository(tx)
+  await jobs.move(id, 'review', 'sent')
+  // A service's job is not asked again by itself: someone tries it again, or uploads a file.
+  if ((await jobs.byId(id))?.service)
+    await jobs.serviceSaid(id, {
+      waiting: 'What came back was discarded.',
+      nextTryAt: null,
+      stoppedAt: new Date(),
+    })
 }

@@ -29,3 +29,4 @@ until a proposal is accepted.
 | [Commerce: products from a commerce platform, Shopify first](commerce-shopify.md) | accepted, stories `565`–`576` | 2026-12-13 |
 | [Upgrades: most releases safe to run beside the last](upgrades-beside-the-last-release.md) | proposed | 2026-12-18 |
 | [Server actions: kept with the site's components, and in the back office](actions-in-components.md) | proposed | 2026-12-18 |
+| [An MCP server: the site's operations for a person's own agent](mcp-server.md) | proposed | 2026-12-18 |

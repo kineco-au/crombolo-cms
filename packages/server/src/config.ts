@@ -10,6 +10,8 @@ import {
   DEFAULT_PASSWORD_CONFIGURATION,
   isValidPassword,
   type SiteSearchProvider,
+  type TranslationConnector,
+  translationConnectorProblems,
 } from '@crombolo/core'
 import type { Db } from '@crombolo/data'
 import {
@@ -759,6 +761,12 @@ export interface CromboloConfig {
    */
   commerce: CommerceConnector | undefined
   /**
+   * The translation service jobs can be sent to (story 600), beside a file. Unset, nothing of
+   * a service is offered. Every call to it is bounded: see `boundedTranslation` and
+   * docs/translation.md.
+   */
+  translation: TranslationConnector | undefined
+  /**
    * How long a product read from the shop is used before it is asked again, and
    * how many answers each node keeps (story 568). A change the shop announces
    * drops it at once. `CROMBOLO_COMMERCE_CACHE_SECONDS`.
@@ -1404,6 +1412,7 @@ export function loadConfig(
     sendUserLink: undefined,
     email: undefined,
     commerce: undefined,
+    translation: undefined,
     commerceCache: {
       seconds: numberSetting('CROMBOLO_COMMERCE_CACHE_SECONDS') ?? 60,
       entries: 10_000,
@@ -1558,6 +1567,13 @@ export function loadConfig(
     if (problems.length > 0)
       throw new Error(
         `commerce in crombolo.config.ts is not a commerce connector: ${problems.join(', ')} (docs/commerce.md).`,
+      )
+  }
+  if (merged.translation !== undefined) {
+    const problems = translationConnectorProblems(merged.translation)
+    if (problems.length > 0)
+      throw new Error(
+        `translation in crombolo.config.ts is not a translation connector: ${problems.join(', ')} (docs/translation.md).`,
       )
   }
   merged.cliAccess ??= merged.development ? 'open' : 'sign-in'

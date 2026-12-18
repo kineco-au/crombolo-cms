@@ -58,7 +58,7 @@ these packages. All four are fixed:
 | `@crombolo/next-integration` | a Next.js App Router front end, built to JavaScript, Next.js and React as peers (`delivery-api.md`, "A Next.js front end") | **Next.js apps**, in a site's `web/` |
 
 The CLI, the extension SDK and the opt-in packages (`entra`, `simple-redirects`,
-`remote-conformance`, `shopify`, `commerce-sample`) are in [`api.md`](api.md), "These
+`remote-conformance`, `shopify`, `commerce-sample`, `deepl`, `translation-sample`) are in [`api.md`](api.md), "These
 packages are supported in their own right".
 
 **Why the built backoffice is its own package.** It changes only when the pinned

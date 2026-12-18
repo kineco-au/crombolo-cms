@@ -1,14 +1,13 @@
 /**
  * Each language of a page on its Info tab: up to date, behind and by what, or never
- * translated, with Send for translation (story 585). Registered by `translation.js`.
+ * translated, with New translation job (stories 585, 600). Registered by `translation.js`.
  */
 import { UMB_DOCUMENT_WORKSPACE_CONTEXT } from '@umbraco-cms/backoffice/document'
 import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
-import { umbOpenModal } from '@umbraco-cms/backoffice/modal'
-import { SEND_MODAL } from './translation.js'
 import { markPage, readPage } from './translation-client.js'
 import { languageSays, mayMark, maySend } from './translation-model.js'
+import { openNewJob } from './translation-nav.js'
 
 export default class CromboloTranslationInfoElement extends UmbLitElement {
   static properties = {
@@ -33,14 +32,6 @@ export default class CromboloTranslationInfoElement extends UmbLitElement {
 
   async #load() {
     this._status = await readPage(this.#unique).catch(() => undefined)
-  }
-
-  async #send() {
-    const sent = await umbOpenModal(this, SEND_MODAL, {
-      modal: { type: 'sidebar', size: 'small' },
-      data: { pages: [this.#unique] },
-    }).catch(() => undefined)
-    if (sent) await this.#load()
   }
 
   async #mark(language) {
@@ -88,8 +79,8 @@ export default class CromboloTranslationInfoElement extends UmbLitElement {
           ? html`<uui-button
               slot="header-actions"
               look="secondary"
-              label="Send for translation"
-              @click=${() => this.#send()}></uui-button>`
+              label="New translation job"
+              @click=${() => openNewJob({ pages: [this.#unique] })}></uui-button>`
           : nothing
       }
       <ul>

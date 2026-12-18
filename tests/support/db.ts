@@ -196,8 +196,29 @@ export const PAGE_TEMPLATES_DROPPED_UNDO = [
   'ALTER TABLE document_version ADD COLUMN template_id INTEGER REFERENCES template (node_id)',
 ]
 
+/** The columns 136 (story 600) adds to a translation job. */
+export const TRANSLATION_SERVICE_COLUMNS = [
+  'service',
+  'service_id',
+  'waiting',
+  'tries',
+  'next_try_at',
+  'failing_since',
+  'stopped_at',
+  'shared_with',
+  'returned_at',
+]
+
+/** Undoes 136 (story 600): a job sent to a translation service. */
+export async function undoTranslationService(db: Db): Promise<void> {
+  for (const column of TRANSLATION_SERVICE_COLUMNS)
+    await db.exec(`ALTER TABLE translation_job DROP COLUMN ${column}`)
+  await db.exec("DELETE FROM migration_history WHERE name = 'AddTranslationService'")
+}
+
 /** Undoes 135 (story 635): its rows keep the whole Library they were given. */
 export async function undoGroupLibraryStart(db: Db): Promise<void> {
+  await undoTranslationService(db)
   await db.exec("DELETE FROM migration_history WHERE name = 'GiveLibraryGroupsTheirLibrary'")
 }
 

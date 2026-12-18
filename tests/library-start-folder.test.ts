@@ -274,10 +274,14 @@ describe('groups with the Library and no folder', () => {
         startNodes: { element: { root: false } },
       })
       await undoGroupLibraryStart(db)
-      const { groupLibraryStartMigration } = await import('@crombolo/data')
-      await db.exec('UPDATE key_value SET value = ? WHERE value = ?', [
+      const { groupLibraryStartMigration, translationServiceMigration } = await import(
+        '@crombolo/data'
+      )
+      // Undoing 135 undoes what came after it too.
+      await db.exec('UPDATE key_value SET value = ? WHERE value IN (?, ?)', [
         groupLibraryStartMigration.from,
         groupLibraryStartMigration.to,
+        translationServiceMigration.to,
       ])
       await migrate(db, cromboloPlan, { by: 'test' })
       expect(await groups.byAlias('shelvers')).toMatchObject({

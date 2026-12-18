@@ -71,7 +71,11 @@ import { createFileItemCheck, type FileWinners } from './file-items.ts'
 import type { MediaFileStore } from './media-files.ts'
 import { createPageComments, type PageComments } from './page-comments.ts'
 import { createRedirectTracker, NO_REDIRECT_TRACKING, type RedirectTracker } from './redirects.ts'
-import { createTranslations, type Translations } from './translation.ts'
+import {
+  createTranslations,
+  type TranslationServiceOptions,
+  type Translations,
+} from './translation.ts'
 import type { WebhookService } from './webhooks.ts'
 import { type ConflictWatch, createConflictWatch } from './workspace-conflicts.ts'
 import { createWorkspaceSchema, type FileMergePlan } from './workspace-schema.ts'
@@ -145,6 +149,8 @@ export interface NodeOperationsOptions {
   background?: (queuedBy: string) => { enqueue(name: string, payload: unknown): Promise<string> }
   /** Takes this server's views as they are on disk now, and answers their hash (story 609). */
   takeViews?: () => Promise<string | undefined>
+  /** The site's translation service (story 600), bounded, and where its tries are queued. */
+  translationService?: TranslationServiceOptions
 }
 
 /** What accepts every page with open comments in a merge (story 583). */
@@ -465,6 +471,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
     locked: () => contentLocked(options.config),
     documentsIn,
     snapshot: async (id) => workspaceSchema?.snapshot(id),
+    ...(options.translationService ? { service: options.translationService } : {}),
   })
   const merge: WorkspaceMerging = {
     async preview(workspace) {

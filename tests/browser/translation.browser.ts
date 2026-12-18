@@ -1,6 +1,7 @@
 /**
- * Story 585: a page sent for translation from its Info tab, its file taken down and the
- * translated one given back on the Translations screen, which opens the workspace it is in.
+ * Story 585: a page sent for translation from its Info tab, through New translation job (story
+ * 600), its file taken down and the translated one given back on the Translations screen, whose
+ * In review opens the workspace it is in.
  */
 import { readFile } from 'node:fs/promises'
 import { expect, settle, signIn, test } from './fixtures.ts'
@@ -31,19 +32,19 @@ test('a page is sent, and its translation taken back for review', async ({ page,
   await page.getByRole('tab', { name: 'Info' }).click()
   const info = page.locator('crombolo-translation-info')
   await expect(info).toContainText('Not translated', { timeout: 20_000 })
-  await info.getByRole('button', { name: 'Send for translation' }).click()
-  const modal = page.locator('crombolo-translation-send')
-  const danish = modal.getByRole('checkbox', { name: 'Danish' })
+  await info.getByRole('button', { name: 'New translation job' }).click()
+  const view = page.locator('crombolo-translation-new-job')
+  await expect(view.getByRole('heading', { name: 'New translation job' })).toBeVisible()
+  const danish = view.getByRole('checkbox', { name: 'Danish' })
   // Chosen already where it is the only other language.
-  if (!(await danish.isChecked())) await modal.locator('uui-checkbox[label="Danish"]').click()
+  if (!(await danish.isChecked())) await view.locator('uui-checkbox[label="Danish"]').click()
   await page.screenshot({ path: 'output/translation-send.png' })
-  await modal.getByRole('button', { name: 'Send', exact: true }).click()
-  await expect(info).toContainText('Sent for translation')
-  await page.screenshot({ path: 'output/translation-info.png' })
+  await view.getByRole('button', { name: 'Send', exact: true }).click()
 
-  await page.goto('/crombolo/section/content/dashboard/translations')
+  // Send goes to the list, with the job made open.
+  await expect(page).toHaveURL(/dashboard\/translations\?job=/)
   const screen = page.locator('crombolo-translations')
-  await screen.getByRole('button', { name: new RegExp(name) }).click()
+  await expect(screen).toContainText(name)
   const downloading = page.waitForEvent('download')
   await screen.getByRole('button', { name: 'Download file' }).click()
   const file = await readFile(await (await downloading).path(), 'utf8')
@@ -57,7 +58,7 @@ test('a page is sent, and its translation taken back for review', async ({ page,
   })
   await expect(screen).toContainText('In review')
   await page.screenshot({ path: 'output/translations.png' })
-  await screen.getByRole('button', { name: 'Review', exact: true }).click()
+  await screen.getByRole('button', { name: 'In review', exact: true }).click()
   await expect(page).toHaveURL(/section\/content\/workspaces\?workspace=/)
   await expect(page.getByText(`Translation: ${name}`).first()).toBeVisible()
 })

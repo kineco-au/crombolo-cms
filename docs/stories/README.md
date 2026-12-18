@@ -56,7 +56,9 @@ as it should be possible to add without breaking a site.
 | Order | Story | Why here |
 |---|---|---|
 | 1 | `277` — The back office on Umbraco 19 | Done |
-| 2 | `600` — Translation through a service | A feature of 1.0, and the smallest |
+| 2 | `600` — Translation through a service | Done |
+| 2a | `581` — Media that varies by language | Changes shapes 1.0 promises, so before `618` |
+| 2b | `642` — Shared is named Main | A name 1.0 would hold, so before `618` |
 | 3 | `596` — Site search through Typesense | Done |
 | 4 | `602` — Analytics, Plausible first, then `625` and `626` | A feature of 1.0 |
 | 5 | `275` — Crombolo's own screens are accessible | After the new screens, so it covers them |
@@ -86,7 +88,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `618` | What 1.0 promises | must | M | ready | — |
 | `619` | What is left from before 1.0 is removed | must | M | ready | — |
 | `620` | Later releases read what 1.0 wrote | must | M | backlog | 277, 618, 619 |
-| `624` | Release 1.0 | must | M | backlog | 227, 275, 277, 596, 600, 602, 613, 617, 618, 619, 620, 621, 622, 623, 625, 626, 636 |
+| `624` | Release 1.0 | must | M | backlog | 227, 275, 277, 581, 596, 600, 602, 613, 617, 618, 619, 620, 621, 622, 623, 625, 626, 636, 642 |
 
 ### Epic C — The backoffice, end to end
 
@@ -95,9 +97,8 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `272` | Shared Library elements inside block editors | should | L | ready | 027, 277, 345 |
 | `274` | Who else is editing a page | could | L | ready | 172 |
 | `275` | Crombolo's own back-office screens are accessible | should | M | ready | 235 |
-| `581` | Media that varies by language | should | L | ready | 277 |
+| `581` | Media that varies by language | should | XL | ready | 277 |
 | `582` | Click a part of the preview to edit it | should | L | ready | 466 |
-| `600` | Translation through a service, DeepL first | should | M | ready | 585 |
 
 ### Epic D — Members and identity
 
@@ -154,7 +155,7 @@ requests, only server-side and build-time front ends can call it.
 | `307` | An extension writes none of the site's code | must | S | abandoned | merged into 306, 312 |
 | `315` | A typed SDK for extensions | could | L | ready | 308 |
 | `331` | An extension intercepts the paths it names | could | L | ready | 311, 327 |
-| `622` | Security tested before 1.0 | must | L | backlog | 277, 596, 600, 602, 621, 625, 626 |
+| `622` | Security tested before 1.0 | must | L | backlog | 277, 581, 596, 600, 602, 621, 625, 626 |
 
 ### Epic J — Forms
 
@@ -288,6 +289,7 @@ it.
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
 | `454` | Extensions in a workspace | should | XL | abandoned | superseded by 459 |
+| `642` | Shared is named Main | should | S | ready | — |
 
 ### Epic T — Types and templates
 

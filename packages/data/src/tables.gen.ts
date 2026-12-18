@@ -1009,14 +1009,23 @@ export interface CoreTables {
   }
   translation_job: {
     closed_at: Timestamp | null
+    failing_since: Timestamp | null
     id: string
     language: string
     name: string
+    next_try_at: Timestamp | null
+    returned_at: Timestamp | null
     sent_at: Timestamp
     sent_by: string
     sent_by_name: string
+    service: string | null
+    service_id: string | null
+    shared_with: string | null
     source_language: string
     state: string
+    stopped_at: Timestamp | null
+    tries: Generated<number>
+    waiting: string | null
     workspace_id: number | null
   }
   translation_job_item: {

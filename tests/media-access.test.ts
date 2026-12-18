@@ -1172,6 +1172,7 @@ describe(`the migration (${dialectUnderTest})`, () => {
       'AddSearchSynonyms',
       'AddGroupSharedFieldsAndBlueprints',
       'GiveLibraryGroupsTheirLibrary',
+      'AddTranslationService',
     ])
     const found = await new MediaAccessRepository(db).byUrl(photo.src)
     expect(found?.key).toBe(photo.key)
