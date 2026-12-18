@@ -134,6 +134,7 @@ describe(`migration 117 (${dialectUnderTest})`, () => {
       'AddSearchQueueOutside',
       'AddSearchSynonyms',
       'AddGroupSharedFieldsAndBlueprints',
+      'GiveLibraryGroupsTheirLibrary',
     ])
 
     const [due] = await new FormHandlerRepository(db).due(new Date())

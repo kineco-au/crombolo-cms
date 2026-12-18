@@ -13,6 +13,7 @@ import {
   maySharedFields,
   permissionsForPath,
   propertyValuePermissions,
+  ROOT_ACCESS,
   sectionKey,
 } from '@crombolo/core'
 import type { ContentPrincipal } from './actor.ts'
@@ -77,6 +78,21 @@ export const mayInLibrary = (
 ): boolean => {
   const granted = fallbackPermissions(principal.groups)
   return ELEMENT_VERBS[kind].every((verb) => granted.has(verb))
+}
+
+/**
+ * Whether the user's Library folder holds `place` (an item's Library ancestors'
+ * keys, then its own), or the top level or the recycle bin, which need the
+ * whole Library (story 635). Pure.
+ */
+export function withinLibrary(
+  principal: Pick<ContentPrincipal, 'startNodes'>,
+  place: readonly string[] | 'root' | 'bin',
+  trashed = false,
+): boolean {
+  const start = principal.startNodes.element ?? ROOT_ACCESS
+  if (place === 'root' || place === 'bin') return start.root
+  return hasPathAccess(start, place, trashed)
 }
 
 /** Whether the user holds a section, named in either vocabulary. Pure. */

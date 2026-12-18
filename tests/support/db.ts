@@ -196,8 +196,14 @@ export const PAGE_TEMPLATES_DROPPED_UNDO = [
   'ALTER TABLE document_version ADD COLUMN template_id INTEGER REFERENCES template (node_id)',
 ]
 
+/** Undoes 135 (story 635): its rows keep the whole Library they were given. */
+export async function undoGroupLibraryStart(db: Db): Promise<void> {
+  await db.exec("DELETE FROM migration_history WHERE name = 'GiveLibraryGroupsTheirLibrary'")
+}
+
 /** Undoes 134 (story 277): a group's shared fields and where its blueprints start. */
 export async function undoGroupSharedFields(db: Db): Promise<void> {
+  await undoGroupLibraryStart(db)
   for (const column of ['changes_shared_fields', 'start_blueprint_id', 'start_blueprint_key'])
     await db.exec(`ALTER TABLE user_group DROP COLUMN ${column}`)
   await db.exec("DELETE FROM migration_history WHERE name = 'AddGroupSharedFieldsAndBlueprints'")

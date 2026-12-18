@@ -182,6 +182,7 @@ describe('per-node rules on documents', () => {
       new Map(keys.map((k) => [k.toLowerCase(), { chain: [k], trashed: false }])),
     media: async () => new Map(),
     blueprints: async () => new Map(),
+    elements: async () => new Map(),
     documentDescendants: async () => [],
     versionDocument: async () => 'doc-1',
   }
@@ -319,6 +320,7 @@ function asking(sections: string[]) {
     media: async (keys) =>
       new Map(keys.map((k) => [k.toLowerCase(), { chain: [k], trashed: false }])),
     blueprints: async () => new Map(),
+    elements: async () => new Map(),
     documentDescendants: async () => [],
     versionDocument: async () => undefined,
   }

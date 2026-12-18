@@ -64,6 +64,8 @@ export interface NodeLookup {
   media(keys: readonly string[]): Promise<Map<string, NodeChain>>
   /** Blueprints and the folders that hold them. */
   blueprints(keys: readonly string[]): Promise<Map<string, NodeChain>>
+  /** Library elements and the folders that hold them (story 635). */
+  elements(keys: readonly string[]): Promise<Map<string, NodeChain>>
   /** Every document below `key`. */
   documentDescendants(key: string): Promise<NodeChain[]>
   /** The document a version belongs to. */
@@ -246,6 +248,8 @@ type NodeRef =
   | { query: string; orRoot?: true }
   | { body: readonly string[] }
   | { version: string }
+  /** Every value of a repeated query parameter. */
+  | { queries: string }
   | 'root'
   | 'bin'
 
@@ -321,16 +325,16 @@ const DOCUMENT_RULES: Record<string, readonly DocumentRule[]> = {
 }
 
 /**
- * Media verbs are the groups' fallback ones (media has no per-node permissions),
+ * Media and Library verbs are the groups' fallback ones (neither has per-node permissions),
  * on top of the start-node path checks on the nodes a rule names. Trees and
  * items stay open to pickers, as for documents.
  */
-interface MediaRule {
+interface TreeRule {
   verbs: readonly string[]
   nodes: readonly NodeRef[]
 }
 
-const MEDIA_RULES: Record<string, MediaRule> = {
+const MEDIA_RULES: Record<string, TreeRule> = {
   GetMediaById: { verbs: [M.Read], nodes: [id] },
   // As for documents above. `id` is a query parameter here and omitting it means
   // the root, so the rule says so rather than leaving the absent case unchecked.
@@ -357,41 +361,47 @@ const MEDIA_RULES: Record<string, MediaRule> = {
 
 /**
  * The element and element folder verbs each Library operation needs, held in
- * the groups' fallback permissions: the Library operations' own table (story 361).
+ * the groups' fallback permissions: the Library operations' own table (story 361);
+ * and the places it names, each within the caller's Library folder (story 635).
  */
-const ELEMENT_RULES: Record<string, readonly string[]> = {
-  GetElementById: L.read,
-  GetElementByIdPublished: L.read,
-  GetElementByIdAuditLog: L.read,
-  GetElementVersion: L.read,
-  GetElementVersionById: L.read,
-  GetRecycleBinElementByIdOriginalParent: L.read,
-  PostElement: L.create,
-  PostElementValidate: L.create,
-  PutElementById: L.save,
-  PutElementByIdValidate: L.save,
-  PutElementVersionByIdPreventCleanup: L.save,
-  PostElementCreateAndPublish: L.createAndPublish,
-  PutElementByIdUpdateAndPublish: L.saveAndPublish,
-  PutElementByIdPublish: L.publish,
-  PutElementByIdUnpublish: L.unpublish,
-  DeleteElementById: L.delete,
-  PutElementByIdMoveToRecycleBin: L.trash,
-  PutElementByIdMove: L.move,
-  PostElementByIdCopy: L.copy,
-  PostElementVersionByIdRollback: L.rollback,
-  DeleteRecycleBinElementById: L.delete,
-  PutRecycleBinElementByIdRestore: L.restore,
-  DeleteRecycleBinElement: L.emptyBin,
-  GetElementFolderById: L.read,
-  GetRecycleBinElementFolderByIdOriginalParent: L.read,
-  PostElementFolder: L.createFolder,
-  PutElementFolderById: L.renameFolder,
-  DeleteElementFolderById: L.deleteFolder,
-  PutElementFolderByIdMoveToRecycleBin: L.trashFolder,
-  DeleteRecycleBinElementFolderById: L.delete,
-  PutElementFolderByIdMove: L.moveFolder,
-  PutRecycleBinElementFolderByIdRestore: L.restore,
+const parent: NodeRef = { body: ['parent', 'id'] }
+const target: NodeRef = { body: ['target', 'id'] }
+const ELEMENT_RULES: Record<string, TreeRule> = {
+  GetElementById: { verbs: L.read, nodes: [id] },
+  GetElementBatch: { verbs: L.read, nodes: [{ queries: 'id' }] },
+  GetElementByIdPublished: { verbs: L.read, nodes: [id] },
+  GetElementByIdAuditLog: { verbs: L.read, nodes: [id] },
+  GetElementByIdReferencedBy: { verbs: L.read, nodes: [id] },
+  GetElementVersion: { verbs: L.read, nodes: [{ query: 'elementId' }] },
+  GetElementVersionById: { verbs: L.read, nodes: [{ version: 'id' }] },
+  GetRecycleBinElementByIdOriginalParent: { verbs: L.read, nodes: ['bin'] },
+  PostElement: { verbs: L.create, nodes: [parent] },
+  PostElementValidate: { verbs: L.create, nodes: [parent] },
+  PutElementById: { verbs: L.save, nodes: [id] },
+  PutElementByIdValidate: { verbs: L.save, nodes: [id] },
+  PutElementVersionByIdPreventCleanup: { verbs: L.save, nodes: [{ version: 'id' }] },
+  PostElementCreateAndPublish: { verbs: L.createAndPublish, nodes: [parent] },
+  PutElementByIdUpdateAndPublish: { verbs: L.saveAndPublish, nodes: [id] },
+  PutElementByIdPublish: { verbs: L.publish, nodes: [id] },
+  PutElementByIdUnpublish: { verbs: L.unpublish, nodes: [id] },
+  DeleteElementById: { verbs: L.delete, nodes: [id] },
+  PutElementByIdMoveToRecycleBin: { verbs: L.trash, nodes: [id] },
+  PutElementByIdMove: { verbs: L.move, nodes: [id, target] },
+  PostElementByIdCopy: { verbs: L.copy, nodes: [id, target] },
+  PostElementVersionByIdRollback: { verbs: L.rollback, nodes: [{ version: 'id' }] },
+  DeleteRecycleBinElementById: { verbs: L.delete, nodes: ['bin'] },
+  PutRecycleBinElementByIdRestore: { verbs: L.restore, nodes: ['bin'] },
+  DeleteRecycleBinElement: { verbs: L.emptyBin, nodes: ['bin'] },
+  GetElementFolderById: { verbs: L.read, nodes: [id] },
+  GetElementFolderByIdReferencedDescendants: { verbs: L.read, nodes: [id] },
+  GetRecycleBinElementFolderByIdOriginalParent: { verbs: L.read, nodes: ['bin'] },
+  PostElementFolder: { verbs: L.createFolder, nodes: [parent] },
+  PutElementFolderById: { verbs: L.renameFolder, nodes: [id] },
+  DeleteElementFolderById: { verbs: L.deleteFolder, nodes: [id] },
+  PutElementFolderByIdMoveToRecycleBin: { verbs: L.trashFolder, nodes: [id] },
+  DeleteRecycleBinElementFolderById: { verbs: L.delete, nodes: ['bin'] },
+  PutElementFolderByIdMove: { verbs: L.moveFolder, nodes: [id, target] },
+  PutRecycleBinElementFolderByIdRestore: { verbs: L.restore, nodes: ['bin'] },
 }
 
 /** Values at `path` in `body`; `*` walks every element of an array. A missing or null step means the root. */
@@ -471,6 +481,7 @@ async function resolveKeys(
     // than nothing to check — otherwise omitting it is how the check is skipped.
     return ref.orRoot ? ['root'] : []
   }
+  if ('queries' in ref) return url.searchParams.getAll(ref.queries)
   if ('version' in ref) {
     const document = params[ref.version]
       ? await nodes.versionDocument(params[ref.version] as string)
@@ -598,8 +609,33 @@ export async function authorize(
   }
 
   const fallback = fallbackPermissions(principal.groups)
-  const elementVerbs = ELEMENT_RULES[operation.operationId]
-  if (elementVerbs && !elementVerbs.every((v) => fallback.has(v))) return false
+  /** Whether every node a rule names is within `start`; the root and the bin need all of it. */
+  const within = async (
+    start: StartNodes,
+    refs: readonly NodeRef[],
+    lookup: (keys: readonly string[]) => Promise<Map<string, NodeChain>>,
+  ) => {
+    for (const ref of refs) {
+      const keys = await resolveKeys(ref, params, url, body, nodes)
+      const found = await lookup(keys.filter((k): k is string => k !== 'root' && k !== 'bin'))
+      for (const key of keys) {
+        if (key === 'root' || key === 'bin') {
+          if (!start.root) return false
+          continue
+        }
+        const node = found.get(key.toLowerCase())
+        if (node && !hasPathAccess(start, node.chain, node.trashed)) return false
+      }
+    }
+    return true
+  }
+
+  const element = ELEMENT_RULES[operation.operationId]
+  if (element) {
+    if (!element.verbs.every((v) => fallback.has(v))) return false
+    if (!(await within(principal.startNodes.element, element.nodes, (k) => nodes.elements(k))))
+      return false
+  }
 
   for (const ref of BLUEPRINT_RULES[operation.operationId] ?? []) {
     const start = principal.startNodes.blueprint ?? NO_START
@@ -615,19 +651,8 @@ export async function authorize(
   const media = MEDIA_RULES[operation.operationId]
   if (media) {
     if (!media.verbs.every((v) => fallback.has(v))) return false
-    const start = principal.startNodes.media
-    for (const ref of media.nodes) {
-      const keys = await resolveKeys(ref, params, url, body, nodes)
-      const found = await nodes.media(keys.filter((k): k is string => k !== 'root' && k !== 'bin'))
-      for (const key of keys) {
-        if (key === 'root' || key === 'bin') {
-          if (!start.root) return false
-          continue
-        }
-        const node = found.get(key.toLowerCase())
-        if (node && !hasPathAccess(start, node.chain, node.trashed)) return false
-      }
-    }
+    if (!(await within(principal.startNodes.media, media.nodes, (k) => nodes.media(k))))
+      return false
   }
   return true
 }

@@ -6,16 +6,24 @@
  * entry and the cache instruction.
  *
  * The storage beneath is the elements adapter, which keeps the menu alias rule
- * and appends the cache instruction. The Library has no approvals and no start
- * nodes, so what is decided here is who may, and what is recorded.
+ * and appends the cache instruction. The Library has no approvals, so what is
+ * decided here is who may, within their Library folder (story 635), and what is
+ * recorded.
  */
 import {
   type DocumentAggregate,
   type DocumentValidationError,
   maySharedFields,
+  ObjectTypes,
   type RollbackPlan,
 } from '@crombolo/core'
-import { type Db, Locks, type RollbackScope, UnknownPropertyError } from '@crombolo/data'
+import {
+  type Db,
+  Locks,
+  NodeRepository,
+  type RollbackScope,
+  UnknownPropertyError,
+} from '@crombolo/data'
 import { type Actor, actorUserKey } from './actor.ts'
 import type { ElementEvent, ElementEventSink } from './events.ts'
 import type { DocumentInput, Refusal, Result, ScheduleEntry } from './operations.ts'
@@ -26,6 +34,7 @@ import {
   mayUseCultures,
   rollbackRefusal,
   SHARED_REFUSAL,
+  withinLibrary,
 } from './policy.ts'
 
 /** An element as a save sends it; it has no template, whatever `componentKey` says. */
@@ -114,6 +123,11 @@ export type ElementOperations = ReturnType<typeof createElementOperations>
 
 const FORBIDDEN = 'You may not do that in the Library.'
 
+/** Where a write acts: an item or folder by key, the top level (`null`), or the bin. */
+type Place = string | null | 'bin'
+
+const LIBRARY_TYPES: readonly string[] = [ObjectTypes.Element, ObjectTypes.ElementContainer]
+
 /** A storage failure as a refusal, its status kept for the transport. */
 function refusalOf(failure: StoreFailure): Refusal {
   const status = failure.status ?? 400
@@ -152,6 +166,31 @@ export function createElementOperations(options: ElementOperationsOptions) {
   const permits = (actor: Actor, kind: ElementWriteKind): boolean =>
     actor.kind !== 'user' || mayInLibrary(actor.principal, kind)
 
+  /** Whether every place is in the user's Library folder; one not found is left to the write's 404. */
+  const within = async (actor: Actor, places: readonly Place[]): Promise<boolean> => {
+    if (actor.kind !== 'user') return true
+    const nodes = new NodeRepository(db)
+    for (const place of places) {
+      if (place === null || place === 'bin') {
+        if (!withinLibrary(actor.principal, place ?? 'root')) return false
+        continue
+      }
+      const node = await nodes.byKey(place)
+      if (!node || !LIBRARY_TYPES.includes(node.objectType ?? '')) continue
+      const ids = node.path
+        .split(',')
+        .map(Number)
+        .filter((id) => id > 0)
+      const byId = new Map((await nodes.byIds(ids)).map((row) => [row.id, row]))
+      const chain = ids.flatMap((id) => {
+        const row = byId.get(id)
+        return row && LIBRARY_TYPES.includes(row.objectType ?? '') ? [row.key] : []
+      })
+      if (!withinLibrary(actor.principal, chain, node.trashed)) return false
+    }
+    return true
+  }
+
   const authorOf = (actor: Actor): ElementAuthor => {
     const key = actorUserKey(actor)
     return key ? { id: key } : null
@@ -167,8 +206,9 @@ export function createElementOperations(options: ElementOperationsOptions) {
     kind: ElementWriteKind,
     write: (store: ElementStore) => Promise<({ ok: true } & T) | StoreFailure>,
     announce: (done: { ok: true } & T) => ElementEvent,
+    places: readonly Place[],
   ): Promise<Result<T>> => {
-    if (!permits(actor, kind))
+    if (!permits(actor, kind) || !(await within(actor, places)))
       return { ok: false, kind: 'forbidden', status: 403, reason: FORBIDDEN }
     let event: ElementEvent | undefined
     try {
@@ -229,6 +269,7 @@ export function createElementOperations(options: ElementOperationsOptions) {
         'create',
         (store) => store.create(input, authorOf(actor)),
         (done) => ({ type: 'created', key: done.key }),
+        [input.parentKey ?? null],
       ),
 
     save: (actor: Actor, key: string, input: ElementInput) =>
@@ -239,6 +280,7 @@ export function createElementOperations(options: ElementOperationsOptions) {
           (await sharedRefusal(store, actor, key, input)) ??
           store.update(key, input, authorOf(actor)),
         () => ({ type: 'saved', key }),
+        [key],
       ),
 
     createAndPublish: (actor: Actor, input: ElementInput, cultures: string[] | null) =>
@@ -247,6 +289,7 @@ export function createElementOperations(options: ElementOperationsOptions) {
         'createAndPublish',
         (store) => store.createAndPublish(input, cultures, authorOf(actor)),
         (done) => ({ type: 'createdAndPublished', key: done.key }),
+        [input.parentKey ?? null],
       ),
 
     saveAndPublish: (actor: Actor, key: string, input: ElementInput, cultures: string[] | null) =>
@@ -257,6 +300,7 @@ export function createElementOperations(options: ElementOperationsOptions) {
           (await sharedRefusal(store, actor, key, input)) ??
           store.updateAndPublish(key, input, cultures, authorOf(actor)),
         () => ({ type: 'savedAndPublished', key }),
+        [key],
       ),
 
     /** Publishes now, or schedules: a publish time still to come schedules that culture. */
@@ -271,6 +315,7 @@ export function createElementOperations(options: ElementOperationsOptions) {
         'publish',
         (store) => store.publish(key, cultures, schedules),
         () => ({ type: 'published', key }),
+        [key],
       ),
 
     unpublish: (actor: Actor, key: string, cultures: string[] | null) =>
@@ -279,6 +324,7 @@ export function createElementOperations(options: ElementOperationsOptions) {
         'unpublish',
         (store) => store.unpublish(key, cultures),
         () => ({ type: 'unpublished', key }),
+        [key],
       ),
 
     copy: (
@@ -292,6 +338,7 @@ export function createElementOperations(options: ElementOperationsOptions) {
         'copy',
         (store) => store.copy(key, targetKey, copyOptions, authorOf(actor)),
         (done) => ({ type: 'copied', key, copyKey: done.key }),
+        [key, targetKey],
       ),
 
     move: (actor: Actor, key: string, targetKey: string | null) =>
@@ -300,6 +347,7 @@ export function createElementOperations(options: ElementOperationsOptions) {
         'move',
         (store) => store.move(key, targetKey),
         () => ({ type: 'moved', key }),
+        [key, targetKey],
       ),
 
     trash: (actor: Actor, key: string) =>
@@ -309,6 +357,7 @@ export function createElementOperations(options: ElementOperationsOptions) {
         async (store) =>
           found(await store.moveToRecycleBin(key), 'The element could not be found.'),
         () => ({ type: 'trashed', key }),
+        [key],
       ),
 
     /** Story 440: an element or folder deleted for good, from the bin. */
@@ -318,6 +367,7 @@ export function createElementOperations(options: ElementOperationsOptions) {
         'delete',
         async (store) => found(await store.remove(key), 'The item could not be found.'),
         () => ({ type: 'deleted', key }),
+        ['bin'],
       ),
 
     restore: (actor: Actor, key: string, targetKey: string | null | undefined) =>
@@ -326,6 +376,7 @@ export function createElementOperations(options: ElementOperationsOptions) {
         'restore',
         (store) => store.restore(key, targetKey),
         () => ({ type: 'restored', key }),
+        ['bin'],
       ),
 
     /** Story 440: every item in the bin deleted, said once with all their keys. */
@@ -335,6 +386,7 @@ export function createElementOperations(options: ElementOperationsOptions) {
         'emptyBin',
         async (store) => ({ ok: true as const, keys: (await store.emptyRecycleBin()) ?? [] }),
         (done) => ({ type: 'binEmptied', keys: done.keys }),
+        ['bin'],
       ),
 
     /** What `rollback` would do, for whoever may do it (story 599). */
@@ -353,6 +405,8 @@ export function createElementOperations(options: ElementOperationsOptions) {
           status: 404,
           reason: 'The version could not be found.',
         }
+      if (!(await within(actor, [plan.key])))
+        return { ok: false, kind: 'forbidden', status: 403, reason: FORBIDDEN }
       const barred =
         actor.kind === 'user'
           ? plan.cultures.filter((c) => !mayUseCultures(actor.principal, [c]))
@@ -381,6 +435,8 @@ export function createElementOperations(options: ElementOperationsOptions) {
               status: 403,
               reason: rollbackRefusal(barred, scope),
             }
+          if (plan && !(await within(actor, [plan.key])))
+            return { ok: false as const, status: 403, reason: FORBIDDEN }
           if (await sharedRestore(store, actor, plan))
             return { ok: false as const, status: 403, reason: SHARED_REFUSAL }
           const key = await store.rollbackElement(versionId, scope)
@@ -389,6 +445,7 @@ export function createElementOperations(options: ElementOperationsOptions) {
             : { ok: false as const, reason: 'The version could not be found.', status: 404 }
         },
         (done) => ({ type: 'rolledBack', key: done.key }),
+        [],
       ),
 
     createFolder: (actor: Actor, input: { key?: string; name: string; parentKey: string | null }) =>
@@ -397,6 +454,7 @@ export function createElementOperations(options: ElementOperationsOptions) {
         'createFolder',
         async (store) => ({ ok: true as const, ...(await store.folders.createFolder(input)) }),
         (done) => ({ type: 'folderCreated', key: done.key }),
+        [input.parentKey],
       ),
 
     renameFolder: (actor: Actor, key: string, name: string) =>
@@ -406,6 +464,7 @@ export function createElementOperations(options: ElementOperationsOptions) {
         async (store) =>
           found(await store.folders.renameFolder(key, name), 'The folder could not be found.'),
         () => ({ type: 'folderRenamed', key }),
+        [key],
       ),
 
     moveFolder: (actor: Actor, key: string, targetKey: string | null) =>
@@ -414,6 +473,7 @@ export function createElementOperations(options: ElementOperationsOptions) {
         'moveFolder',
         (store) => store.moveFolder(key, targetKey),
         () => ({ type: 'folderMoved', key }),
+        [key, targetKey],
       ),
 
     trashFolder: (actor: Actor, key: string) =>
@@ -423,6 +483,7 @@ export function createElementOperations(options: ElementOperationsOptions) {
         async (store) =>
           found(await store.folderToRecycleBin(key), 'The folder could not be found.'),
         () => ({ type: 'folderTrashed', key }),
+        [key],
       ),
   }
 }

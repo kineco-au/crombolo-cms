@@ -1077,6 +1077,16 @@ export class UserGroupRepository {
           else starts[tree] = ids.get(normaliseUuid(start.key)) ?? null
         }
       }
+      const key = normaliseUuid(input.key)
+      const existing = await new UserGroupRepository(tx).byKey(key)
+      // Story 635: a group given the Library with no Library folder is given all of it.
+      if (
+        input.sections.includes('library') &&
+        !existing?.sections.includes('library') &&
+        starts.element === null &&
+        held.element === null
+      )
+        starts.element = ROOT_ID
       const languageIds: number[] = []
       if (input.languages.length > 0) {
         const rows = await tx.q
@@ -1087,7 +1097,6 @@ export class UserGroupRepository {
         if (rows.length !== new Set(input.languages).size) return 'missing-language'
         languageIds.push(...rows.map((r) => Number(r.id)))
       }
-      const key = normaliseUuid(input.key)
       const now = DbDate.toDb(new Date())
       const values = {
         alias: input.alias,
@@ -1107,7 +1116,6 @@ export class UserGroupRepository {
         start_blueprint_key: held.blueprint,
         changes_shared_fields: tx.dialect.boolValue(input.sharedFields) as boolean,
       }
-      const existing = await new UserGroupRepository(tx).byKey(key)
       if (existing)
         await tx.q
           .updateTable('user_group')

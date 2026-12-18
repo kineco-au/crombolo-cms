@@ -1054,6 +1054,10 @@ policies:
   both under Media, and the media library hides its changes from a user without
   Update (`plugin/media-permissions.js`). Every group that had the Media
   section was given both on upgrade (migration 045).
+- **A Library folder** (story 635): a group given one sees, in the tree, its siblings and search, that
+  folder, what is in it and the way down to it, and reads and changes nothing else; the recycle bin needs
+  the whole Library, as Media's does. A group given the Library with no folder has all of it, when made
+  and on upgrade (migration 135). A picker whose data type ignores start nodes still sees it all.
 - **Blueprints** are in the Library, and need it. A group sees and changes those in its start folder
   and below alone (`start_blueprint_id`); one with none works with no blueprint, nor makes one from a
   page, though anyone who makes pages may start one from any blueprint.
