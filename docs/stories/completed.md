@@ -275,6 +275,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `609` | A merge serves its templates at once | must | S | done | 377, 528 |
 | `635` | A group limited to a Library folder works in that folder alone | must | M | done | — |
 | `621` | A way to report a security flaw | must | S | done | — |
+| `650` | One set of permissions, directly and at a merge | must | L | done | — |
 
 ### Epic J — Forms
 

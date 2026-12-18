@@ -16,6 +16,8 @@ import {
   levelVerbs,
   type PermissionKind,
   PRUNED_PERMISSIONS,
+  RemotePermissions,
+  WorkspacePermissions,
   withLevel,
   withoutPrunedPermissions,
 } from '@crombolo/core'
@@ -35,6 +37,7 @@ import {
   SYSTEM_GROUPS,
   shownLevel,
   systemGroupNote,
+  TRANSFER,
   withLevel as wordsWithLevel,
 } from '../packages/backoffice-host/plugin/group-editor-words.js'
 import { migratedDb } from './support/db.ts'
@@ -312,5 +315,19 @@ describe('migration 075 rewrites what groups hold', () => {
     expect(of(page)).toEqual(['Umb.Document.Create'])
     // A field that only held Read is now an explicit "nothing", not a fall back to the defaults
     expect(of(field)).toEqual([''])
+  })
+})
+
+describe('Data Transfer (story 650)', () => {
+  test('Import members is offered under Members, and the merge permission nowhere', () => {
+    const entry = TRANSFER.find((t) => t.verb === RemotePermissions.ImportMembers)
+    expect(entry).toMatchObject({
+      group: 'Members',
+      label: 'Import members to this site',
+      line: 'A members file: adds and changes the people who sign in to the site, their passwords included.',
+    })
+    expect(OWNED_VERBS.has(RemotePermissions.ImportMembers)).toBe(true)
+    expect(TRANSFER.some((t) => t.verb === WorkspacePermissions.Merge)).toBe(false)
+    expect(OWNED_VERBS.has(WorkspacePermissions.Merge)).toBe(false)
   })
 })

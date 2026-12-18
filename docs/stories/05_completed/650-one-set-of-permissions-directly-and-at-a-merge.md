@@ -78,40 +78,73 @@ Taken 2026-12-18, each asked on its own.
 
 ## Acceptance criteria
 
-- [ ] One check per kind, used by the direct write and by the merge: pages, who may see a page,
+- [x] One check per kind, used by the direct write and by the merge: pages, who may see a page,
       media, Library items and folders, blueprints, types and data types, languages, the dictionary,
       templates and shared code, forms and workflows, settings, the site's own tables, the site's own
       code, and a schedule.
-- [ ] A merge is refused, naming each change, where the person could not make it directly: the
+- [x] A merge is refused, naming each change, where the person could not make it directly: the
       table's right-hand column matches its middle one. The preview lists the same refusals.
-- [ ] Media is checked against Media and the media start place; a Library item or folder against the
+- [x] Media is checked against Media and the media start place; a Library item or folder against the
       Library's permissions and start folder; neither against Content.
-- [ ] `Crombolo.Workspace.Merge` is not checked anywhere and is marked deprecated; `crombolo upgrade
+- [x] `Crombolo.Workspace.Merge` is not checked anywhere and is marked deprecated; `crombolo upgrade
       check` names the groups that hold it. Story `619` removes it.
-- [ ] A workspace is merged by its owner, a member or an administrator (decision 2), and by nobody
+- [x] A workspace is merged by its owner, a member or an administrator (decision 2), and by nobody
       it is only shown to. `mayMerge` is answered per workspace, and the site-wide one is gone.
-- [ ] A staged change is applied, sent back and opened to work in with Apply changes (decision 3).
-- [ ] Rows of the site's own tables merge with Apply changes in a staged change, and otherwise only
+- [x] A staged change is applied, sent back and opened to work in with Apply changes (decision 3).
+- [x] Rows of the site's own tables merge with Apply changes in a staged change, and otherwise only
       for an administrator (decision 4).
-- [ ] A person's own workspace merges a page as before, on the same checks.
-- [ ] A page a workflow covers still goes for approval; nothing here skips one (stories `367`, `369`,
+- [x] A person's own workspace merges a page as before, on the same checks.
+- [x] A page a workflow covers still goes for approval; nothing here skips one (stories `367`, `369`,
       `488`).
-- [ ] The command line (`crombolo workspace merge`, and its preview) answers as the back office
+- [x] The command line (`crombolo workspace merge`, and its preview) answers as the back office
       does, refused with the same names; `crombolo groups` shows a group's permissions by the names
       the doc uses.
-- [ ] Data Transfer in the group editor has "Members" with "Import members to this site"
+- [x] Data Transfer in the group editor has "Members" with "Import members to this site"
       (decision 6), and passes the accessibility sweep.
-- [ ] `docs/permissions.md`: every area, level and permission, what each allows, which ones an
+- [x] `docs/permissions.md`: every area, level and permission, what each allows, which ones an
       administrator holds only when a group names them, and the table above as it stands after this
       story. `docs/workspaces.md` ("Merging") and `docs/remote-protocol.md` point at it.
-- [ ] Tests: for each kind, a person with its permission merges it and one without is refused by
+- [x] Tests: for each kind, a person with its permission merges it and one without is refused by
       name, directly and at a merge, from the same table of cases; media and Library start places;
       the deprecated permission granting nothing; a member, an owner and someone only shown the
       workspace; staged changes; table rows; the person's own workspace. On
       SQLite and Postgres.
-- [ ] Release notes, with an upgrade note: who may merge changes, the permission to merge is
+- [x] Release notes, with an upgrade note: who may merge changes, the permission to merge is
       deprecated and goes in 1.0, `mayMerge` moves to each workspace, and a merge that passed before may be refused where the person lacks the permission
       for a kind (types now need Code too, languages need Translation).
+
+## Where it is
+
+Built 2026-12-18, uncommitted on `story-650`.
+
+- **One check per kind.** `mayChangeAt(principal, kind, place, acts)` for pages, media, Library
+  items and blueprints, and `mayChangeArea(principal, area)` over `CHANGE_NEEDS` for everything
+  kept as files or settings (`packages/api-management/src/authorization.ts`). The direct writes'
+  section and start-place checks read the same tables (`sectionRequirements`, `startOf`,
+  `grantedOn`); `areaOfFile` (`packages/server/src/change-areas.ts`) names the area of each file
+  a workspace carries. `mergeRefusals` and `fileRefusals` (`workspaces.ts`) ask them, each
+  refusal naming the change; the preview lists the same.
+- **Schedules** (the open row): a schedule set in a workspace, or carried by a staged change,
+  needs Publish at the page and its languages, as `PutDocumentByIdPublish` with a schedule does.
+- **Staged folders** (story 616): making a Library or blueprint folder a staged change files an
+  item in needs Create where it is made.
+- **Who may merge:** `mayMerge(workspace, principal)`: owner, member, shared group or
+  administrator; a staged change needs Apply changes too. Each workspace answers `mayMerge`;
+  `GET …/mine` no longer does. An administrator not in a workspace may now `POST …/merge` it.
+  Send back and open to work in ask Apply changes (`mayApplyChanges`, as the remote has it).
+- **Deprecated:** `Crombolo.Workspace.Merge` is checked nowhere, marked `@deprecated`, listed in
+  `DEPRECATED_PERMISSIONS` and left out of `LISTED_PERMISSION_NAMES`; `crombolo upgrade check`
+  prints and answers (`deprecated`) each group naming it.
+- **Group editor:** Data Transfer, Members, "Import members to this site". The sweeps open it as
+  a screen of their own ("A user group's Data Transfer"); axe found "Install code on this site"
+  unreadable in Dark (its warning box kept the page's light text), now drawn in the theme's
+  warning text colour. axe in all three themes and the keyboard pass are clean.
+- **Docs:** `docs/permissions.md`; `workspaces.md`, `remote-protocol.md`, `changes.md`,
+  `development.md` and the release notes point at it.
+- **Tests:** `tests/one-set-of-permissions.test.ts` (one table of cases, directly and at a merge,
+  with and without, start places, who may merge, staged, table rows, the deprecated permission),
+  `tests/merge-permissions.test.ts` (media, Library and schedules at a real merge),
+  `workspace-merge-api`, `workspace-admin-read`, `workspace-backoffice`, `permission-levels`.
 
 ## Notes
 

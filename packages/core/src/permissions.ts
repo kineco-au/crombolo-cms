@@ -89,12 +89,19 @@ export const CliTokenPermissions = {
 } as const
 
 /**
- * Workspaces (story 380): merging one into Main, apart from editing. Group-wide,
- * held in the groups' fallback permissions; an administrator holds it.
+ * Workspaces (story 380): merging one into Main, apart from editing.
+ *
+ * @deprecated Story 650: no longer checked. Whoever may work in a workspace merges it,
+ * when they could make each change in it directly; story 619 removes it before 1.0.
  */
 export const WorkspacePermissions = {
   Merge: 'Crombolo.Workspace.Merge',
 } as const
+
+/** Permissions a group may still name that nothing checks, each going in a release. */
+export const DEPRECATED_PERMISSIONS: ReadonlyMap<string, string> = new Map([
+  [WorkspacePermissions.Merge, '1.0'],
+])
 
 /**
  * Permissions an administrator does not hold by being one (story 241): only a

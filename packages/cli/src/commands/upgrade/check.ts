@@ -30,6 +30,18 @@ export default class UpgradeCheck extends BaseCommand {
       { name: 'blocking', type: 'boolean' },
       { name: 'applied', type: 'array', items: { type: 'string' } },
       { name: 'backup', type: 'string', nullable: true },
+      {
+        name: 'deprecated',
+        type: 'array',
+        items: {
+          type: 'object',
+          fields: [
+            { name: 'group', type: 'string' },
+            { name: 'permission', type: 'string' },
+            { name: 'goesIn', type: 'string' },
+          ],
+        },
+      },
     ],
     outcomes: ['blocked'],
   } as const
@@ -48,6 +60,7 @@ export default class UpgradeCheck extends BaseCommand {
         blocking: report.blocking,
         applied: [],
         backup: null,
+        deprecated: report.deprecated,
       }
     }
     const fix = await ops.upgradeFix(config, { set, backupTaken: flags['backup-taken'] })
@@ -65,6 +78,7 @@ export default class UpgradeCheck extends BaseCommand {
       blocking: fix.findings.some((f) => f.kind === 'blocking'),
       applied: fix.applied,
       backup: fix.backup.path ?? null,
+      deprecated: [],
     }
   }
 }

@@ -446,7 +446,7 @@ export default class CromboloWorkspaceSwitchElement extends UmbLitElement {
     _changes: { state: true },
   }
 
-  #mine = { enabled: false, required: false, mayMerge: false }
+  #mine = { enabled: false, required: false }
   #workspaces = []
 
   constructor() {
@@ -501,7 +501,6 @@ export default class CromboloWorkspaceSwitchElement extends UmbLitElement {
     this._items = menuFor({
       current,
       workspaces: this.#workspaces,
-      mayMerge: this.#mine.mayMerge,
       changes: this._changes,
       required: this.#mine.required,
     })
@@ -739,7 +738,6 @@ export class CromboloWorkspaceControlsElement extends UmbLitElement {
     const { merge, share, remove } = controlsFor({
       current,
       workspaces: this.#workspaces,
-      mayMerge: this.#mine.mayMerge === true,
       changes: this.#changes,
     })
     const view = current ? this.#workspaces.find((w) => w.key === current.key) : undefined

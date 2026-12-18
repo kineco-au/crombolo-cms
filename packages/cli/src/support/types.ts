@@ -150,6 +150,10 @@ export async function upgradeCheck(io: Io, config: CromboloConfig, set: Record<s
         `  bundle   ${bundle.id}: ${bundle.pending.map((step) => `${step.name} (${step.kind})`).join(', ')}`,
       )
   printFindings(io, report)
+  for (const held of report.deprecated)
+    io.say(
+      `  deprecated  the group "${held.group}" names ${held.permission}, which nothing checks; it goes in ${held.goesIn}`,
+    )
   if (!report.siteChecked)
     io.say(
       'The site schema is checked once the framework migrations have run (`crombolo upgrade`).',

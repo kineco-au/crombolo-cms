@@ -124,6 +124,19 @@ point at `docs/stories/`.
   importing an action is refused by the islands' build and `crombolo components check`.
   `crombolo commerce add` writes `components/actions/cart.ts` and leaves the config alone, and new
   sites get `components/actions/` (story 644).
+- One set of permissions, directly and at a merge (story 650). Whoever may work in a workspace, its
+  owner, a member or someone in a group it is shared with, merges it, and an administrator merges
+  any; an editor it is only shown to does not. Each change in it needs what making it directly
+  needs: media is checked against Media and its start place, and Library items against the
+  Library's permissions and folder, no longer against pages'; types, data types, forms and workflows
+  need Components and Code; languages and the dictionary need Translation; settings need Settings; a
+  schedule needs Publish; a site's own table rows need an administrator, or Apply changes in a staged
+  change. A refused merge names each change, in the back office, the preview and
+  `crombolo workspace merge`. A staged change is applied, sent back and opened to work in with
+  "Apply changes from another copy of the site". `docs/permissions.md` lists every area, level and
+  permission and what each change asks.
+- Data Transfer in the group editor has Members: "Import members to this site" (story 650).
+- `crombolo upgrade check` names each group that still holds the merge permission (story 650).
 
 **Migrations**
 
@@ -165,6 +178,15 @@ point at `docs/stories/`.
   `.gitignore` by its first `crombolo backup`; add it yourself if an upgrade comes first.
 - On Postgres that backup needs `pg_dump` at least the server's version, or Docker; without either a
   write is refused, as before, unless `CROMBOLO_PG_DUMP` is set or `--backup-taken` is passed.
+- Who may merge a workspace has changed (story 650): whoever may work in it, and any administrator.
+  `Crombolo.Workspace.Merge` (`workspaces:merge`) is no longer checked, and goes in 1.0; run
+  `crombolo upgrade check` to see which groups name it, and nothing needs doing to them now. Each
+  workspace answers `mayMerge` for the person asking, and `GET …/workspaces/mine` no longer does: a
+  script or extension reading it there reads it from the workspace instead. Merges that passed before
+  may now be refused: a workspace changing types, data types, forms or workflows needs both
+  Components and Code, one changing languages needs Translation, and one with media or Library items
+  needs Media or the Library. Give those groups what they need, or merge as an
+  administrator.
 
 ## v0.103.0 — 2026-12-17
 

@@ -584,7 +584,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
   }
 
   #grid() {
-    const rows = mergeRows(this.#workspaces, this.#mine.mayMerge === true)
+    const rows = mergeRows(this.#workspaces)
     if (rows.length === 0) return html`<p class="hint">No workspaces are open.</p>`
     return html`<uui-table aria-label="Workspaces">
       <uui-table-head>
@@ -725,7 +725,6 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
     const { merge, remove } = controlsFor({
       current: view,
       workspaces: this.#workspaces,
-      mayMerge: this.#mine.mayMerge === true,
       changes: changes.length,
     })
     return html`<section class="detail"><div class="head">

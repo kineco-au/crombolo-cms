@@ -89,7 +89,7 @@ async function site() {
 }
 
 describe(`an administrator reading a workspace they are not in (${dialectUnderTest})`, () => {
-  test('reads every read route, asking or not, and writes stay refused', async () => {
+  test('reads every read route, asking or not, and writes but its merge stay refused', async () => {
     const s = await site()
     const writer = await signInAsGroup(s.h, 'writer')
     const opened = await s.send(writer, 'POST', WORKSPACES, { name: 'Spring sale' })
@@ -110,8 +110,9 @@ describe(`an administrator reading a workspace they are not in (${dialectUnderTe
     for (const path of ['/changes', '/merge', '/members'])
       expect((await s.send(s.h, 'GET', asked(path))).status, path).toBe(200)
 
-    // Writes stay with its owner and members.
-    expect((await s.send(s.h, 'POST', asked('/merge'), {})).status).toBe(404)
+    // Writes stay with its owner and members, but for its merge: an administrator merges any
+    // (story 650).
+    expect((await s.send(s.h, 'POST', asked('/merge'), { rehearse: true })).status).toBe(200)
     expect((await s.send(s.h, 'PATCH', asked(), { name: 'Mine now' })).status).toBe(404)
 
     // An administrator reading it is not one of its members.

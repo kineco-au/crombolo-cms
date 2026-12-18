@@ -465,7 +465,7 @@ The routes are crombolo's own, at `<backoffice>/crombolo/api/workspaces`
 | `POST /merge` `{ workspaces, accept? }` | merges several as one |
 | `POST /{key}/conflicts` `{ page, answers }` | answers a page's conflicts in the workspace, `mine` or `theirs` per field; refused (409) in a staged workspace not opened to work in (story 457) |
 | `POST /{key}/editable` | opens a staged workspace to work in, for good, for someone who may merge: it is then settled and edited like any other, and nothing more is staged into it (story 457) |
-| `POST /{key}/send-back` | rejects a staged workspace not opened to work in and answers this site's changes behind its conflicts as one change bundle (`application/gzip`, `Crombolo-Sha256`), naming them in `includes`, for its owner or an administrator who may merge; 409 when there is nothing to send back, the workspace kept (story 458, [changes](changes.md#a-conflict-sent-back-story-458)) |
+| `POST /{key}/send-back` | rejects a staged workspace not opened to work in and answers this site's changes behind its conflicts as one change bundle (`application/gzip`, `Crombolo-Sha256`), naming them in `includes`, for its owner or an administrator, holding *Apply changes* (story 650); 409 when there is nothing to send back, the workspace kept (story 458, [changes](changes.md#a-conflict-sent-back-story-458)) |
 | `DELETE /{key}/pending/{id}` | drops a pending move, reorder or delete, or a `gone` marker, so it does not go |
 | `GET /{key}/beneath/{page}` | `{ pages }`: how many pages go with one made in the workspace when it is deleted, null for any other page (story 606) |
 | `GET /mine` | whether the site requires a workspace, and the caller's own |
@@ -479,7 +479,8 @@ The routes are crombolo's own, at `<backoffice>/crombolo/api/workspaces`
 
 Each workspace answers its key, name, owner, members (`memberKeys`) and groups
 (`groupKeys`), its privacy, its state, `mine`
-(the caller owns it) and `personal` (story `398`): `true` for a person's own unnamed
+(the caller owns it), `mayMerge` (whether the caller may merge it, story `650`) and
+`personal` (story `398`): `true` for a person's own unnamed
 workspace, `false` for one opened by name, so a host listing them can leave out the
 editors' own changes. The remote protocol's workspace routes answer the same.
 
@@ -516,7 +517,8 @@ they ask to (story `401`): with `includePrivate=true` (the command line's
 `--include-private`) they read the workspace, a person's own included, and its
 `changes`, `merge` preview, `conflicts`, `diff`, `errors`, `pages`, `files`, `members`,
 `render` and `POST check`, and open its site, honoured while they remain an
-administrator. Writes stay with its owner and members, and `member` stays false.
+administrator. Writes stay with its owner and members, but for merging it, which an
+administrator may do to any (story `650`), and `member` stays false.
 
 ### Main (story 447)
 
@@ -648,10 +650,15 @@ tree's lock:
   allowed there) and a block whose element type its property no longer offers (story
   456's rules, for the values the workspace changed) are named, and the merge is undone,
   rehearsed or not.
-- **It needs `Crombolo.Workspace.Merge`,** which an administrator holds, and each
-  change's own verbs at its place: Update or Create, Publish, Unpublish, Move (and
-  Create where it goes), Sort or Delete, with the person's start nodes and languages,
-  so a merge never does what they could not do directly.
+- **Whoever may work in it merges it** (story `650`): its owner, a member, or someone in
+  a group it is shared with; an administrator merges any, and an editor it is only shown
+  to none. A staged change needs *Apply changes* as well. Each change needs what making
+  it directly would, by its kind: a page its verbs at its place, start place and
+  languages; media Media and its start place; a Library item the Library's; a type
+  Components and Code; a language Translation; and so on, as
+  [permissions](permissions.md#each-change-directly-and-at-a-merge) lists them. So a
+  merge never does what they could not do directly, and is refused naming each change.
+  Each workspace answers `mayMerge` for the person asking.
 - **A page a workflow covers** is saved in Main as a draft, and its publish or
   unpublish is sent for approval once the merge commits.
 - **What follows a Main write follows the merge, once:** each page's event goes

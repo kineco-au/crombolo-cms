@@ -10,6 +10,7 @@ import { rm } from 'node:fs/promises'
 import { userInfo } from 'node:os'
 import { basename, join, resolve } from 'node:path'
 import { createMediaOperations, systemActor } from '@crombolo/content'
+import { DEPRECATED_PERMISSIONS, permissionName } from '@crombolo/core'
 import {
   type AuditCategory,
   blockMinimumMessage,
@@ -32,6 +33,7 @@ import {
   resolveNodeRef,
   resumeWrites,
   tablesStateKey,
+  UserGroupRepository,
   type WritesPaused,
   writeReport,
 } from '@crombolo/data'
@@ -624,6 +626,7 @@ export async function upgradeCheck(
     if (report.siteChecked) await writeReport(db, report.findings, { source: 'upgrade' })
     const bundles = await pendingTablesSteps(db, chains)
     return {
+      deprecated: await deprecatedPermissionsHeld(db),
       bundles: bundles.map((bundle) => ({
         id: bundle.id,
         name: bundle.name,
@@ -638,6 +641,22 @@ export async function upgradeCheck(
   } finally {
     await db.close()
   }
+}
+
+/**
+ * Story 650: each group naming a permission nothing checks any more, with the release it
+ * goes in. None where the groups cannot be read yet, before the first migration.
+ */
+async function deprecatedPermissionsHeld(
+  db: Db,
+): Promise<Array<{ group: string; permission: string; goesIn: string }>> {
+  const groups = await new UserGroupRepository(db).all().catch(() => [])
+  return groups.flatMap((group) =>
+    group.permissions.flatMap((verb) => {
+      const goesIn = DEPRECATED_PERMISSIONS.get(verb)
+      return goesIn ? [{ group: group.name, permission: permissionName(verb), goesIn }] : []
+    }),
+  )
 }
 
 /** Back up, then apply the additive part of an upgrade and every conversion, early. */
