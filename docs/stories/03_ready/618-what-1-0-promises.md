@@ -55,5 +55,8 @@ Read 2026-12-16:
       output and exit codes, extensions, and the database.
 - [ ] It says how long 1.x gets fixes, and what a minor, a patch and a major may do.
 - [ ] Every export in the snapshot has a level, and a test fails on one without.
+- [ ] What is promised includes the error answers: a test checks every error the Delivery API and the
+      remote protocol return against the shape they declare (the Management API's are story `084`, after
+      1.0).
 - [ ] `docs/api.md` no longer describes the time before 1.0 as the rule in force once 1.0 is out.
 - [ ] The maintainer has read and agreed every line of it.

@@ -56,17 +56,16 @@ as it should be possible to add without breaking a site.
 | Order | Story | Why here |
 |---|---|---|
 | 1 | `277` — The back office on Umbraco 19 | It moves the contract and how block values are saved, which the rest build on |
-| 2 | `084` — Problem-details parity | Error shapes settle before anyone is promised them |
-| 3 | `600` — Translation through a service | A feature of 1.0, and the smallest |
-| 4 | `596` — Site search through Typesense | A feature of 1.0 |
-| 5 | `602` — Analytics, Plausible first, then `625` and `626` | A feature of 1.0 |
-| 6 | `275` — Crombolo's own screens are accessible | After the new screens, so it covers them |
-| 7 | `618` — What 1.0 promises | What the rest is held to |
-| 8 | `619` — What is left from before 1.0 is removed | The last chance before 2.0 for the database |
-| 9 | `620` — Later releases read what 1.0 wrote | Once what 1.0 writes has settled |
-| 10 | `636` — Servers on an older release step aside during an upgrade | Done, built ahead of `618` |
-| 11 | `622` — Security tested before 1.0 | Tests what will ship; book the tester early |
-| 12 | `624` — Release 1.0 | The candidate stands, then ships |
+| 2 | `600` — Translation through a service | A feature of 1.0, and the smallest |
+| 3 | `596` — Site search through Typesense | A feature of 1.0 |
+| 4 | `602` — Analytics, Plausible first, then `625` and `626` | A feature of 1.0 |
+| 5 | `275` — Crombolo's own screens are accessible | After the new screens, so it covers them |
+| 6 | `618` — What 1.0 promises | What the rest is held to |
+| 7 | `619` — What is left from before 1.0 is removed | The last chance before 2.0 for the database |
+| 8 | `620` — Later releases read what 1.0 wrote | Once what 1.0 writes has settled |
+| 9 | `636` — Servers on an older release step aside during an upgrade | Done, built ahead of `618` |
+| 10 | `622` — Security tested before 1.0 | Tests what will ship; book the tester early |
+| 11 | `624` — Release 1.0 | The candidate stands, then ships |
 
 At any time beside those: `617` (the site about Crombolo goes live), `621` (a way to report a security
 flaw), `613` (walkthroughs), `227` (a site's bundle carries
@@ -87,7 +86,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `618` | What 1.0 promises | must | M | ready | — |
 | `619` | What is left from before 1.0 is removed | must | M | ready | — |
 | `620` | Later releases read what 1.0 wrote | must | M | backlog | 277, 618, 619 |
-| `624` | Release 1.0 | must | M | backlog | 084, 227, 275, 277, 596, 600, 602, 613, 617, 618, 619, 620, 621, 622, 623, 625, 626, 636 |
+| `624` | Release 1.0 | must | M | backlog | 227, 275, 277, 596, 600, 602, 613, 617, 618, 619, 620, 621, 622, 623, 625, 626, 636 |
 
 ### Epic C — The backoffice, end to end
 
@@ -156,7 +155,7 @@ requests, only server-side and build-time front ends can call it.
 | `315` | A typed SDK for extensions | could | L | ready | 308 |
 | `331` | An extension intercepts the paths it names | could | L | ready | 311, 327 |
 | `621` | A way to report a security flaw | must | S | in progress | — |
-| `622` | Security tested before 1.0 | must | L | backlog | 084, 277, 596, 600, 602, 621, 625, 626 |
+| `622` | Security tested before 1.0 | must | L | backlog | 277, 596, 600, 602, 621, 625, 626 |
 
 ### Epic J — Forms
 
