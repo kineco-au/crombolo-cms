@@ -19,10 +19,22 @@ until it restarts, and live updates and some progress are seen only on the node 
 the old, so two are running for a while on every deploy. Each node already records itself in
 `server` (`liveNodes`, `packages/data/src/cluster.ts`).
 
-## Decision to make before starting
+## Decisions
 
-- **Warn or refuse.** Recommended: warn, once two have been live together longer than a deploy takes,
-  ten minutes to begin with. Refusing at start would stop deploys that replace a node.
+Taken 2026-12-18.
+
+1. **Warn, never refuse:** once two `api` or `all` nodes have been live together longer than ten
+   minutes, longer than a deploy takes. A deploy that starts the new node before stopping the old warns
+   nobody, and `/health` stays 200.
+2. **The words,** approved 2026-12-18, with the nodes and how long named:
+   - the Settings health check, Servers, and `crombolo status`: "Multiple API servers are running:
+     api-1 and api-2, for 25 minutes. Running multiple API servers at once is not supported. Stop all
+     but one."
+   - the log, once: "Multiple API servers are running: api-1 and api-2. Running multiple API servers
+     at once is not supported (docs/operations.md)."
+   - `crombolo status --json`: a `backOffice` entry naming the nodes and since when.
+
+No design board: the warning is a line in the existing Servers check.
 
 ## Acceptance criteria
 

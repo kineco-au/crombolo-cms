@@ -61,6 +61,7 @@ as it should be possible to add without breaking a site.
 | 2b | `642` — Shared is named Main | Done |
 | 2c | `643` — An MCP server for a person's own agent | Done |
 | 2d | `644`–`646` — Server actions with the components | Where a site's files live is promised, so before `618` |
+| 2e | `650` — One set of permissions, directly and at a merge | Who may merge is promised, so before `618` |
 | 3 | `596` — Site search through Typesense | Done |
 | 4 | `602` — Analytics, Plausible first, then `625` and `626` | A feature of 1.0 |
 | 5 | `275` — Crombolo's own screens are accessible | Done |
@@ -87,9 +88,9 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `227` | A site's bundle carries its server actions | should | S | abandoned | superseded by 644 |
 | `589` | A site started on a host in one click | could | M | ready | 087 |
 | `618` | What 1.0 promises | must | M | ready | — |
-| `619` | What is left from before 1.0 is removed | must | M | ready | — |
+| `619` | What is left from before 1.0 is removed | must | M | backlog | 650 |
 | `620` | Later releases read what 1.0 wrote | must | M | backlog | 277, 618, 619 |
-| `624` | Release 1.0 | must | M | backlog | 275, 277, 581, 596, 600, 602, 613, 617, 618, 619, 620, 621, 622, 623, 625, 626, 636, 642, 643, 644, 645, 646 |
+| `624` | Release 1.0 | must | M | backlog | 275, 277, 581, 596, 600, 602, 613, 617, 618, 619, 620, 621, 622, 623, 625, 626, 636, 642, 643, 644, 645, 646, 650 |
 
 ### Epic C — The backoffice, end to end
 
@@ -156,6 +157,7 @@ requests, only server-side and build-time front ends can call it.
 | `315` | A typed SDK for extensions | could | L | ready | 308 |
 | `331` | An extension intercepts the paths it names | could | L | ready | 311, 327 |
 | `622` | Security tested before 1.0 | must | L | backlog | 277, 581, 596, 600, 602, 621, 625, 626, 643 |
+| `650` | One set of permissions, directly and at a merge | must | L | ready | — |
 
 ### Epic J — Forms
 

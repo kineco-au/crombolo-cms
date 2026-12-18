@@ -149,7 +149,7 @@ point at `docs/stories/`.
   `dispose()` (story 644).
 - A group limited to a Library folder loses what is outside it. Check each group's Library folder in
   Users before upgrading.
-- Servers stepping aside need this release on both sides: servers still on 0.104 or earlier do not know
+- Servers stepping aside need this release on both sides: servers still on 0.103 or earlier do not know
   to, and are named as not answering. For a site on several servers, see `docs/operations.md`,
   "Upgrading a site on several servers".
 - The backup taken before an upgrade, an import or a purge is now a file in `backups/`, restored with

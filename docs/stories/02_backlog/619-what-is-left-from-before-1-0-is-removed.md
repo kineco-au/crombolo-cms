@@ -1,7 +1,7 @@
 # 619 — What is left from before 1.0 is removed
 
 **Epic:** B — Packaging and upgrades · **Priority:** must · **Size:** M · **Release:** 1.0
-**Depends on:** —
+**Depends on:** 650
 
 ## Story
 
@@ -42,6 +42,9 @@ allows. Found 2026-12-16, not a full list:
 
 - [ ] No export is marked `@deprecated`, and no command has a deprecated alias.
 - [ ] A removed command, flag or setting is refused naming its replacement.
+- [ ] The permission to merge, `Crombolo.Workspace.Merge`, deprecated by story `650`, is gone: a
+      migration takes it out of every group, and a group, import or extension naming it is refused,
+      saying a workspace is merged by whoever could make its changes.
 - [ ] Every table and column in the database is read by something, or listed with why it stays.
 - [ ] A site on the release before upgrades with nothing lost, on SQLite and Postgres.
 - [ ] The migration goes in every test rewind.

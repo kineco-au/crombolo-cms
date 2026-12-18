@@ -36,6 +36,7 @@ request.
 
 ## Acceptance criteria
 
+- [ ] The token comes from the environment, `MATOMO_TOKEN`, read in the config, never typed into the back office or kept in the database; Settings shows it as set there or not set, and the Analytics card carries the warning while it is not set (story `602`, changed 2026-12-18).
 - [ ] Matomo is connected, changed and cleared in Settings as Plausible is, and for one website alone.
 - [ ] It passes the provider conformance check from `602`.
 - [ ] Nothing is fetched from or sent to it until the site's banner says yes, checked in a browser,
