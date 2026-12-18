@@ -19,16 +19,17 @@ carries one, should say so.
 
 ## Decisions
 
-Open, to be asked one at a time before building (the proposal's open decisions 2 and 5):
+Taken 2026-12-18, each asked on its own.
 
-1. **Changing actions in the back office:** allowed with the Code permission, as templates are, or
-   read only there, with changes from the repository or a bundle only?
-2. **Workspaces hold no actions of their own:** a draft action posted to from a workspace's preview
-   would write to the site's real data, send its emails and take its payments. Either actions are
-   never copied into a workspace, so they change in Main or from the repository, or a workspace's
-   preview always posts to Main's actions.
+1. **Changed in the back office with the Code permission,** as templates are, never while
+   `CROMBOLO_CODE=locked`. A change made there is in the audit log, and a change set that adds or
+   changes an action lists it, for whoever approves, as an endpoint anyone can post to.
+2. **Never copied into a workspace.** Actions change in Main or from the repository. In a workspace
+   they still show in the components tree, greyed; opening one shows its code in the editor with
+   Save disabled and a message that it is changed in Main. A workspace's preview posts to Main's
+   actions, so no draft server code runs.
 
-The screens are new interface, so they go on a design board, approved before building.
+3. **The design board:** https://claude.ai/artifact/RpLqH6Hy5e7nebncCjUi3Q, approved 2026-12-18, with the approval screen's line "Anyone can send to these from the site."
 
 ## Acceptance criteria
 
@@ -37,7 +38,8 @@ The screens are new interface, so they go on a design board, approved before bui
 - [ ] An action module opens in the code editor; it is changed there per decision 1, with the Code
       permission, and never while `CROMBOLO_CODE=locked`.
 - [ ] A template's editor links each action it uses to its module.
-- [ ] Per decision 2, a workspace neither holds nor runs a draft action.
+- [ ] In a workspace, actions show greyed in the tree; one opens read only, Save disabled, saying it
+      is changed in Main; a workspace holds no copy of an action, and its preview posts to Main's.
 - [ ] A change's check, and its approval, list the actions it adds or changes apart from its
       templates, as endpoints anyone can post to.
 - [ ] The screens as the approved design board draws them.
