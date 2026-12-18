@@ -211,6 +211,23 @@ function textOf(unit: XliffUnit, target: Array<XmlElement | string>): string | u
   return fits && used.size === codes.size ? text : undefined
 }
 
+/** The jobs a file says it is for, by its files' `original`; refuses one that cannot be read. */
+export function xliffJobs(source: string): string[] {
+  let root: XmlElement
+  try {
+    root = parseXml(source)
+  } catch (error) {
+    if (error instanceof XmlError)
+      throw new XliffRefused(`The file could not be read. ${error.message}`)
+    throw error
+  }
+  if (root.name !== 'xliff') throw new XliffRefused('The file is not XLIFF 2.')
+  const jobs = childrenNamed(root, 'file').map(
+    (f) => /^crombolo:([^/]+)\//.exec(f.attributes.original ?? '')?.[1],
+  )
+  return [...new Set(jobs.filter((j): j is string => !!j))]
+}
+
 /** Reads a job's file back; refuses one that is not this job's. */
 export function readXliff(job: XliffJob, source: string): XliffReturn {
   let root: XmlElement

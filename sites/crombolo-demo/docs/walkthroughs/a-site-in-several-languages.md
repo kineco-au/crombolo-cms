@@ -80,21 +80,21 @@ Send the page to be translated into German, as a job.
 bunx crombolo translation send /Home --to de-DE
 ```
 
-> You'll see the job's id, then `Home, German (Germany)` and `waiting for its translation`. Note the id: the next steps name the job by it.
+> You'll see the job's id, then `Home, German (Germany)` and `waiting for its translation`.
 
 ### Write it out for the translator
 
-Write the job as an XLIFF file, the format translators' tools read. Put the id from the step before in place of `JOB-ID`.
+Write the job as an XLIFF file, the format translators' tools read, naming it by its page and language.
 
 ```sh
-bunx crombolo translation export JOB-ID --out home-de.xlf
+bunx crombolo translation export /Home --to de-DE --out home-de.xlf
 ```
 
 > You'll see `wrote    home-de.xlf`. Send that file to your translator.
 
-### Save the translated file
+### Add the translation
 
-The translator adds the German after each English text, as a `<target>`. Save the file they send back over `home-de.xlf`.
+The translator adds the German after each English text, as a `<target>`. Do as they would: add the two `<target>`s to `home-de.xlf`. Your file has the job's id where this one shows `JOB-ID`.
 
 ```xml home-de.xlf
 <?xml version="1.0" encoding="UTF-8"?>
@@ -115,10 +115,10 @@ The translator adds the German after each English text, as a `<target>`. Save th
 
 ### Take it back
 
-Take the translation back into a workspace of its own, where it waits for review.
+Take the translation back into a workspace of its own, where it waits for review. The file says which job it is for.
 
 ```sh
-bunx crombolo translation import JOB-ID home-de.xlf
+bunx crombolo translation import home-de.xlf
 ```
 
 > You'll see `Home: 2 text(s), 2 taken`, and the job `in review in the workspace "Translation: Home, German (Germany)"`. Nothing on the site has changed yet.
@@ -138,7 +138,7 @@ bunx crombolo workspace diff "Translation: Home, German (Germany)"
 Bring the translation into the site, and publish the German.
 
 ```sh
-bunx crombolo workspace merge "Translation: Home, German (Germany)" --yes
+bunx crombolo translation merge /Home --to de-DE --yes
 bunx crombolo content publish /Home --culture de-DE
 ```
 

@@ -10,8 +10,23 @@ export default page(contentPage, {
     umbracoUrlAlias: 'docs/reference/command-line/operations',
     'en-US': {
       title: 'Operations',
-      intro: `Caches, the search index, background jobs, maintenance pauses, outgoing changes, the shop, upgrades and restarts.`,
-      body: html`<h2 id="cache-rebuild"><code>crombolo cache rebuild</code></h2>
+      intro: `Backups, moving the database, caches, the search index, background jobs, maintenance pauses, outgoing changes, the shop, upgrades and restarts.`,
+      body: html`<h2 id="backup"><code>crombolo backup</code></h2>
+<p>Back up this site: its database, users and settings, files and media. Each run acts again.</p>
+<pre><code>crombolo backup [--note &lt;note&gt;] [--keep &lt;keep&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--note</code></td><td>What it is for, as \`backup list\` shows it.</td></tr><tr><td><code>--keep</code></td><td>How many backups to keep, this one included (10).</td></tr></tbody></table>
+<h2 id="backup-list"><code>crombolo backup list</code></h2>
+<p>This site's backups, newest first. Changes nothing.</p>
+<pre><code>crombolo backup list</code></pre>
+<h2 id="restore"><code>crombolo restore</code></h2>
+<p>Put a backup back: the database, users and settings, files and media. Each run acts again.</p>
+<pre><code>crombolo restore [&lt;backup&gt;] [--last] [--yes] [--keep &lt;keep&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>backup</code></td><td>The backup: \`crombolo backup list\` lists them.</td></tr><tr><td><code>--last</code></td><td>The newest backup.</td></tr><tr><td><code>--yes</code></td><td>Don't ask: replace the site.</td></tr><tr><td><code>--keep</code></td><td>How many backups to keep, the one taken first included.</td></tr></tbody></table>
+<h2 id="database-move"><code>crombolo database move</code></h2>
+<p>Move the site from SQLite onto an empty Postgres database. Each run acts again.</p>
+<pre><code>crombolo database move --to &lt;to&gt; [--url &lt;url&gt;] [--dry-run] [--yes]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--to</code></td><td>The database to move to. One of <code>postgres</code>. Required.</td></tr><tr><td><code>--url</code></td><td>The Postgres database's address; CROMBOLO_POSTGRES_URL when not given.</td></tr><tr><td><code>--dry-run</code></td><td>Say what it would do, and change nothing.</td></tr><tr><td><code>--yes</code></td><td>Don't ask: move it.</td></tr></tbody></table>
+<h2 id="cache-rebuild"><code>crombolo cache rebuild</code></h2>
 <p>Rebuild the published cache on every node of the site. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo cache rebuild [--wait &lt;wait&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--wait</code></td><td>Seconds to wait for every node to rebuild; 0 does not wait. Default <code>30</code>.</td></tr></tbody></table>
@@ -72,6 +87,13 @@ export default page(contentPage, {
 <p>Set each page's products from the SKUs it holds. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo commerce match --by &lt;by&gt; --property &lt;property&gt; --into &lt;into&gt; [--type &lt;type&gt;] [--replace] [--workspace &lt;workspace&gt;] [--dry-run]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--by</code></td><td>What pages and products are matched by. One of <code>sku</code>. Required.</td></tr><tr><td><code>--property</code></td><td>The property holding the SKUs. Required.</td></tr><tr><td><code>--into</code></td><td>The product picker to set. Required.</td></tr><tr><td><code>--type</code></td><td>Only pages of this type.</td></tr><tr><td><code>--replace</code></td><td>Set a picker already holding other products too.</td></tr><tr><td><code>--workspace</code></td><td>In this workspace, by its name or key; shared for what the site holds.</td></tr><tr><td><code>--dry-run</code></td><td>Say what would change, and change nothing.</td></tr></tbody></table>
+<h2 id="commerce-set"><code>crombolo commerce set</code></h2>
+<p>Write a Shopify store's settings into the site's .env. Safe to run again: a second run changes nothing more.</p>
+<pre><code>crombolo commerce set --store &lt;store&gt; [--storefront-token &lt;storefront-token&gt;] --client-id &lt;client-id&gt; [--client-secret &lt;client-secret&gt;] [--stdin]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--store</code></td><td>The store, by its name or its .myshopify.com address. Required.</td></tr><tr><td><code>--storefront-token</code></td><td>The Headless storefront's private token.</td></tr><tr><td><code>--client-id</code></td><td>The reading app's client ID. Required.</td></tr><tr><td><code>--client-secret</code></td><td>The reading app's client secret.</td></tr><tr><td><code>--stdin</code></td><td>Read the storefront token, then the client secret, from stdin, one per line.</td></tr></tbody></table>
+<h2 id="commerce-show"><code>crombolo commerce show</code></h2>
+<p>The shop this site sells from, and whether it answers. Changes nothing.</p>
+<pre><code>crombolo commerce show</code></pre>
 <h2 id="commerce-stock"><code>crombolo commerce stock</code></h2>
 <p>Write a catalogue file's products into the shop. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo commerce stock &lt;file&gt; [--dry-run] [--reset-stock] [--token &lt;token&gt;] [--client-id &lt;client-id&gt;] [--client-secret &lt;client-secret&gt;]</code></pre>
@@ -103,8 +125,23 @@ export default page(contentPage, {
     },
     'es-ES': {
       title: 'Operations',
-      intro: `Caches, the search index, background jobs, maintenance pauses, outgoing changes, the shop, upgrades and restarts.`,
-      body: html`<h2 id="cache-rebuild"><code>crombolo cache rebuild</code></h2>
+      intro: `Backups, moving the database, caches, the search index, background jobs, maintenance pauses, outgoing changes, the shop, upgrades and restarts.`,
+      body: html`<h2 id="backup"><code>crombolo backup</code></h2>
+<p>Back up this site: its database, users and settings, files and media. Each run acts again.</p>
+<pre><code>crombolo backup [--note &lt;note&gt;] [--keep &lt;keep&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--note</code></td><td>What it is for, as \`backup list\` shows it.</td></tr><tr><td><code>--keep</code></td><td>How many backups to keep, this one included (10).</td></tr></tbody></table>
+<h2 id="backup-list"><code>crombolo backup list</code></h2>
+<p>This site's backups, newest first. Changes nothing.</p>
+<pre><code>crombolo backup list</code></pre>
+<h2 id="restore"><code>crombolo restore</code></h2>
+<p>Put a backup back: the database, users and settings, files and media. Each run acts again.</p>
+<pre><code>crombolo restore [&lt;backup&gt;] [--last] [--yes] [--keep &lt;keep&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>backup</code></td><td>The backup: \`crombolo backup list\` lists them.</td></tr><tr><td><code>--last</code></td><td>The newest backup.</td></tr><tr><td><code>--yes</code></td><td>Don't ask: replace the site.</td></tr><tr><td><code>--keep</code></td><td>How many backups to keep, the one taken first included.</td></tr></tbody></table>
+<h2 id="database-move"><code>crombolo database move</code></h2>
+<p>Move the site from SQLite onto an empty Postgres database. Each run acts again.</p>
+<pre><code>crombolo database move --to &lt;to&gt; [--url &lt;url&gt;] [--dry-run] [--yes]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--to</code></td><td>The database to move to. One of <code>postgres</code>. Required.</td></tr><tr><td><code>--url</code></td><td>The Postgres database's address; CROMBOLO_POSTGRES_URL when not given.</td></tr><tr><td><code>--dry-run</code></td><td>Say what it would do, and change nothing.</td></tr><tr><td><code>--yes</code></td><td>Don't ask: move it.</td></tr></tbody></table>
+<h2 id="cache-rebuild"><code>crombolo cache rebuild</code></h2>
 <p>Rebuild the published cache on every node of the site. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo cache rebuild [--wait &lt;wait&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--wait</code></td><td>Seconds to wait for every node to rebuild; 0 does not wait. Default <code>30</code>.</td></tr></tbody></table>
@@ -165,6 +202,13 @@ export default page(contentPage, {
 <p>Set each page's products from the SKUs it holds. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo commerce match --by &lt;by&gt; --property &lt;property&gt; --into &lt;into&gt; [--type &lt;type&gt;] [--replace] [--workspace &lt;workspace&gt;] [--dry-run]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--by</code></td><td>What pages and products are matched by. One of <code>sku</code>. Required.</td></tr><tr><td><code>--property</code></td><td>The property holding the SKUs. Required.</td></tr><tr><td><code>--into</code></td><td>The product picker to set. Required.</td></tr><tr><td><code>--type</code></td><td>Only pages of this type.</td></tr><tr><td><code>--replace</code></td><td>Set a picker already holding other products too.</td></tr><tr><td><code>--workspace</code></td><td>In this workspace, by its name or key; shared for what the site holds.</td></tr><tr><td><code>--dry-run</code></td><td>Say what would change, and change nothing.</td></tr></tbody></table>
+<h2 id="commerce-set"><code>crombolo commerce set</code></h2>
+<p>Write a Shopify store's settings into the site's .env. Safe to run again: a second run changes nothing more.</p>
+<pre><code>crombolo commerce set --store &lt;store&gt; [--storefront-token &lt;storefront-token&gt;] --client-id &lt;client-id&gt; [--client-secret &lt;client-secret&gt;] [--stdin]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--store</code></td><td>The store, by its name or its .myshopify.com address. Required.</td></tr><tr><td><code>--storefront-token</code></td><td>The Headless storefront's private token.</td></tr><tr><td><code>--client-id</code></td><td>The reading app's client ID. Required.</td></tr><tr><td><code>--client-secret</code></td><td>The reading app's client secret.</td></tr><tr><td><code>--stdin</code></td><td>Read the storefront token, then the client secret, from stdin, one per line.</td></tr></tbody></table>
+<h2 id="commerce-show"><code>crombolo commerce show</code></h2>
+<p>The shop this site sells from, and whether it answers. Changes nothing.</p>
+<pre><code>crombolo commerce show</code></pre>
 <h2 id="commerce-stock"><code>crombolo commerce stock</code></h2>
 <p>Write a catalogue file's products into the shop. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo commerce stock &lt;file&gt; [--dry-run] [--reset-stock] [--token &lt;token&gt;] [--client-id &lt;client-id&gt;] [--client-secret &lt;client-secret&gt;]</code></pre>

@@ -10,6 +10,8 @@ output/
 # What a site in sites/ writes as it runs; its source and bundle are committed.
 sites/*/media/
 *.content-import.bak
+# Backups a site takes (story 637), which hold its users and settings
+backups/
 # Sites staged as templates while packing; see scripts/sites.ts
 packages/cli/templates/*
 !packages/cli/templates/basic/

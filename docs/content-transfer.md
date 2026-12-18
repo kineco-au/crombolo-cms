@@ -561,9 +561,10 @@ Umbraco client's version list, so provenance lives in
 
 ### Backups
 
-`backupBefore` runs first, exactly as `upgrade` does: SQLite is copied beside
-the file, and Postgres refuses without `--backup-taken` or a configured
-`CROMBOLO_PG_DUMP`. That is the coarse layer underneath the fine-grained revert,
+`backupBefore` runs first, exactly as `upgrade` does: a backup into `backups/`
+named "before site import", which `crombolo restore` puts back (story 637); on
+Postgres without `pg_dump` here or in Docker, a refusal without `--backup-taken`
+or a configured `CROMBOLO_PG_DUMP`. That is the coarse layer underneath the fine-grained revert,
 for the case where somebody wants the whole database back rather than one run
 undone.
 

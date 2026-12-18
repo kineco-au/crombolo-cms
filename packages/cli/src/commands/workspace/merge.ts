@@ -1,7 +1,7 @@
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { workspaceNamed } from '../../support/work-site.ts'
-import { onSite, siteFlags, whereField } from '../../support/workspace-commands.ts'
+import { mergeWorkspaces, onSite, siteFlags, whereField } from '../../support/workspace-commands.ts'
 
 export default class WorkspaceMerge extends BaseCommand {
   static override summary =
@@ -61,37 +61,10 @@ export default class WorkspaceMerge extends BaseCommand {
           ? [whole.key]
           : await Promise.all(names.map(async (n) => (await workspaceNamed(site, n)).key))
       if (!chosen && !whole) this.say(`  merging ${names.join(', ')} as one`)
-      const rehearse = flags['dry-run'] || !flags.yes
-      const body = { accept: flags['accept-lossy'] ?? [], rehearse, workspaces: keys }
-      const response = await site.call(
-        'POST',
-        keys.length === 1 ? `workspaces/${keys[0]}/merge` : 'workspaces/merge',
-        body,
-      )
-      const answer = (await response.json().catch(() => ({}))) as {
-        items?: string[]
-        blockers?: string[]
-        title?: string
-        changeId?: string
-        merged?: unknown[]
-      }
-      if (!response.ok) {
-        const blockers = answer.items ??
-          answer.blockers ?? [answer.title ?? `refused (${response.status})`]
-        for (const b of blockers) this.say(`  ${b}`)
-        this.outcome = blockers.some((b) => /accept/i.test(b))
-          ? 'lossy_unaccepted'
-          : 'conflicts_found'
-        this.changedNothing = true
-        return { merged: false, blockers, changeId: null }
-      }
-      if (rehearse) {
-        this.say(`  it would merge${flags.yes ? '' : ': --yes merges it'}`)
-        this.changedNothing = true
-        return { merged: false, blockers: [], changeId: null }
-      }
-      this.say('  merged')
-      return { merged: true, blockers: [], changeId: answer.changeId ?? null }
+      const { outcome, changedNothing, ...merged } = await mergeWorkspaces(this, site, keys, flags)
+      if (outcome) this.outcome = outcome
+      if (changedNothing) this.changedNothing = true
+      return merged
     })
   }
 }

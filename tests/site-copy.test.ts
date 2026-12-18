@@ -400,11 +400,12 @@ describe('copying', () => {
     expect(copied.runId).toBeTruthy()
     expect(said.lines.join('\n')).toContain('replaced two with one')
     expect(await nameIn(w.configs.get(two.dir) as CromboloConfig, home as string)).toBe('Home')
-    expect(readdirSync(two.dir).some((name) => /^site\.sqlite\..+\.bak$/.test(name))).toBe(true)
+    expect(readdirSync(join(two.dir, 'backups'))).toHaveLength(1)
 
     const back = await copySite(io(), two, one, { yes: true }, w.deps)
     expect(back.runId).toBeTruthy()
-    expect(readdirSync(one.dir).some((name) => /^site\.sqlite\..+\.bak$/.test(name))).toBe(true)
+    // One taken before the pull into it, one before this copy back.
+    expect(readdirSync(join(one.dir, 'backups'))).toHaveLength(2)
   }, 120_000)
 
   test('a folder to a hosted site, and hosted to hosted, under the receiving side’s protection', async () => {

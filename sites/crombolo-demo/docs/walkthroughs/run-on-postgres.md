@@ -1,35 +1,23 @@
 ---
 title: Run on Postgres
-summary: Move the site from SQLite onto a Postgres database, its pages and all.
+summary: Move the site from SQLite onto a Postgres database, in its own folder, its pages and people and all.
 order: 10
 start: your-first-site
 ---
 
-You will copy the whole site into one file, start a Postgres database, and bring the copy into a new site that keeps its content there.
-
-## Copy it out
-
-### Stop the site
-
-Press Ctrl+C in the terminal running the site, so the next commands can change it.
-
-> You'll see the site stop, and the prompt return.
-
-### Copy the site into a file
-
-Write the whole site into one file: its types, views, every page, and its media files.
-
-```sh
-bunx crombolo site export --out ../bakery.tgz --with-media
-```
-
-> You'll see `wrote ../bakery.tgz`, then `content 1 document`. Users and members aren't in it: they move on their own.
+You will start a Postgres database and move the site onto it where it is: the same folder, and the same git repository.
 
 ## Move it
 
+### Stop the site
+
+Press Ctrl+C in the terminal running the site, so nothing changes it while it moves.
+
+> You'll see the site stop, and the prompt return.
+
 ### Start a Postgres database
 
-Start Postgres in Docker, or use your own server with a database made for the site.
+Start Postgres in Docker, or use your own server with an empty database made for the site.
 
 ```sh
 docker run -d --name riverside-db -p 5432:5432 \
@@ -39,38 +27,27 @@ docker run -d --name riverside-db -p 5432:5432 \
 
 > You'll see a long id, as Docker starts the database in the background.
 
-### Make the new site
+### Move the site onto it
 
-Make a folder beside the old one, and set up a site in it that keeps its content in Postgres.
-
-```sh
-mkdir ../riverside-postgres && cd ../riverside-postgres
-bunx @crombolo/cli@latest init --name "Riverside Bakery" --postgres --empty
-bun install
-```
-
-> You'll see `A site called "Riverside Bakery", on Postgres.` The database's address is in `.env`; change `CROMBOLO_POSTGRES_URL` there if yours is somewhere else.
-
-### Bring the content across
-
-Fill the new site from the file. Its database is still empty, so there is nothing to back up first, which `--backup-taken` says.
+Copy everything onto the new database: pages, media, history, users and members. `--yes` goes ahead without asking; `--dry-run` instead says what it would copy.
 
 ```sh
-bunx crombolo site import ../bakery.tgz --replace --backup-taken
+bunx crombolo database move --to postgres \
+  --url postgres://crombolo:crombolo@localhost:5432/riverside-bakery --yes
 ```
 
-> You'll see `1 created`, then `published 1 page(s)`.
+> You'll see `every count matches`, then `Set CROMBOLO_DB and CROMBOLO_POSTGRES_URL in .env.` The SQLite file stays, renamed `crombolo.sqlite.moved`, until you remove it.
 
 ### Start it
 
-Start the site from its new home.
+Start the site, now on Postgres.
 
 ```sh
 bun start
 ```
 
-> You'll see `Crombolo is running`, with `database postgres` below the addresses, and a new username and password under `Sign in with`. The home page is just as it was. The old folder still holds the SQLite site, untouched, until you remove it.
+> You'll see `Crombolo is running`, with `database postgres` below the addresses, and a new password under `Sign in with`. The home page is just as it was, and everyone who could sign in still can.
 
 ### Where next
 
-[Configuration](/docs/guides/configuration/) covers the database settings, and [Operations](/docs/guides/operations/) how backups work on Postgres.
+To go back to SQLite, rename `crombolo.sqlite.moved` to `crombolo.sqlite` and take the two lines out of `.env`. [Configuration](/docs/guides/configuration/) covers the database settings, and [Operations](/docs/guides/operations/) how backups work on Postgres.

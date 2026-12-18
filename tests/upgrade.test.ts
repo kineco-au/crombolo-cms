@@ -6,7 +6,7 @@
  * reads throughout and going 503 after the cut-over.
  */
 import { afterEach, beforeAll, describe, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { hashPassword, passwordConfigJson } from '@crombolo/auth'
 import {
@@ -700,13 +700,16 @@ describe('an old instance through an upgrade (sqlite)', () => {
       })
       expect(write.status).toBe(409)
 
-      // The backup the CLI would take sits beside the database
-      const { backupBefore, loadConfig } = await import('@crombolo/server')
-      const backup = await backupBefore(loadConfig({ sqliteFile, dialect: 'sqlite' }), {
-        reason: 'upgrade',
-      })
+      // The backup the CLI would take is in the site's backups folder, named by what it came before
+      const { backupBefore, listBackups, loadConfig, VERSION } = await import('@crombolo/server')
+      const backup = await backupBefore(
+        loadConfig({ sqliteFile, dialect: 'sqlite', siteDir: root }),
+        { reason: 'upgrade' },
+      )
       expect(existsSync(backup.path as string)).toBe(true)
-      expect(readdirSync(root).some((f) => f.endsWith('.upgrade.bak'))).toBe(true)
+      expect((await listBackups(join(root, 'backups'))).map((entry) => entry.note)).toEqual([
+        `before upgrade to ${VERSION}`,
+      ])
     },
   )
 })

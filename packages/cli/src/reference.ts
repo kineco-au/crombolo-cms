@@ -123,8 +123,20 @@ export const CLI_PAGES: readonly CliPageSpec[] = [
     slug: 'operations',
     title: 'Operations',
     summary:
-      'Caches, the search index, background jobs, maintenance pauses, outgoing changes, the shop, upgrades and restarts.',
-    topics: ['cache', 'index', 'jobs', 'maintenance', 'events', 'commerce', 'upgrade', 'restart'],
+      'Backups, moving the database, caches, the search index, background jobs, maintenance pauses, outgoing changes, the shop, upgrades and restarts.',
+    topics: [
+      'backup',
+      'restore',
+      'database',
+      'cache',
+      'index',
+      'jobs',
+      'maintenance',
+      'events',
+      'commerce',
+      'upgrade',
+      'restart',
+    ],
   },
 ]
 

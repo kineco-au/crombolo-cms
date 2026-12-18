@@ -321,6 +321,41 @@ describe(`reverting an import (${dialectUnderTest})`, () => {
   })
 })
 
+describe(`site revert --last (${dialectUnderTest})`, () => {
+  test('finds the newest import, then the one before once that is reverted', async () => {
+    if (!(await canConnect())) throw new Error(`no ${dialectUnderTest} to test against`)
+    const target = await site()
+    const db = target.h.server.db
+    const first = await make(target.h, target.typeKey, 'First', null, 'First')
+    const second = await make(target.h, target.typeKey, 'Second', null, 'Second')
+    const importOver = async (key: string) =>
+      (
+        await importBundle(
+          db,
+          bundleOver(await exportFrom(target.h, [await nodeOf(target.h, key)], true), 'Imported'),
+          { resolveAll: 'take-bundle' },
+        )
+      ).runId as string
+    const older = await importOver(first)
+    const newer = await importOver(second)
+    const runs = new TransferRunRepository(db)
+
+    expect((await runs.lastStanding())?.id).toBe(newer)
+    await revertRun(db, newer)
+    expect(await titleOf(target.h, second)).toBe('Second')
+    expect((await runs.lastStanding())?.id).toBe(older)
+    await revertRun(db, older)
+    expect(await titleOf(target.h, first)).toBe('First')
+    expect(await runs.lastStanding()).toBeUndefined()
+  })
+
+  test('with no import here there is nothing to revert', async () => {
+    if (!(await canConnect())) throw new Error(`no ${dialectUnderTest} to test against`)
+    const target = await site()
+    expect(await new TransferRunRepository(target.h.server.db).lastStanding()).toBeUndefined()
+  })
+})
+
 async function titleOf(h: Harness, key: string): Promise<unknown> {
   const doc = await docs(h).byKey(key)
   return doc?.values.find((v) => v.alias === 'title')?.value

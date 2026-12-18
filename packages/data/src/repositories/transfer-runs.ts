@@ -228,6 +228,12 @@ export class TransferRunRepository {
       .limit(1)
   }
 
+  /** Story 639: the newest import `site runs` lists that has not been reverted. */
+  async lastStanding(): Promise<TransferRun | undefined> {
+    const row = await this.#standing().where('change_kind', 'in', BUNDLE_KINDS).executeTakeFirst()
+    return row ? mapRun(row) : undefined
+  }
+
   /** Runs, newest first. */
   /** The bundles applied here and their reverts: not merges, edits or reverted changes (stories 381, 388). */
   async recent(limit = 20, offset = 0): Promise<TransferRun[]> {

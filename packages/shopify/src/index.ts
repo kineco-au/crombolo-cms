@@ -427,6 +427,7 @@ export function shopify(options: ShopifyOptions): CommerceConnector {
 
   return {
     name: PLATFORM,
+    store: storeDomain(options.store),
     imageOrigins: ['https://cdn.shopify.com'],
     ...(options.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}),
     ...(customerSignIn ? { customerSignIn } : {}),

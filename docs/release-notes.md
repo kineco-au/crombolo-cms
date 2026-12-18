@@ -6,6 +6,17 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- `crombolo backup`, `backup list` and `restore` back up and bring back a whole site: its database, with
+  pages, history, users, members and settings, its files and its media, in one file in `backups/`, the
+  newest ten kept. A restore backs up the site first, so `restore --last` undoes it (story 637).
+- `crombolo database move --to postgres` moves a SQLite site onto an empty Postgres database in its own
+  folder, everything in it, checking every table's count and renaming the SQLite file `.moved` (story 638).
+- `crombolo site revert --last` undoes the newest import without its run id (story 639).
+- Translation jobs are named by page and language, `translation export /Home --to de-DE`;
+  `translation import <file>` finds the job from the file, `send --out` writes it at once, and
+  `translation merge` brings it in (story 640).
+- `crombolo commerce set` writes a Shopify store's settings into `.env`, printing no secret, and
+  `crombolo commerce show` says which shop the site sells from and whether it answers (story 641).
 - Walkthroughs a developer picks by topic: fifteen on the product site, grouped by the site each
   starts from, Riverside Bakery or Harbourstone, each linked from the features it sets up and each
   followed by a test before a release (story 613).
@@ -67,6 +78,11 @@ point at `docs/stories/`.
 - Servers stepping aside need this release on both sides: servers still on 0.104 or earlier do not know
   to, and are named as not answering. For a site on several servers, see `docs/operations.md`,
   "Upgrading a site on several servers".
+- The backup taken before an upgrade, an import or a purge is now a file in `backups/`, restored with
+  `crombolo restore`, and no `.bak` file is written. A site made before this has `backups/` added to its
+  `.gitignore` by its first `crombolo backup`; add it yourself if an upgrade comes first.
+- On Postgres that backup needs `pg_dump` at least the server's version, or Docker; without either a
+  write is refused, as before, unless `CROMBOLO_PG_DUMP` is set or `--backup-taken` is passed.
 
 ## v0.103.0 — 2026-12-17
 

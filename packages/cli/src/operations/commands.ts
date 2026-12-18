@@ -876,13 +876,15 @@ export async function mediaAdd(
   return { key: created.key, name, mediaType: type.name }
 }
 
-/** Takes the backup a write would take first: a copy of SQLite, or `CROMBOLO_PG_DUMP` on Postgres. */
+/** Takes the backup a write would take first, into the backups folder; `CROMBOLO_PG_DUMP` on Postgres when set. */
 export async function backup(
   config: CromboloConfig,
-  input: { reason?: string; backupTaken?: boolean } = {},
+  input: { reason?: string; note?: string; keep?: number; backupTaken?: boolean } = {},
 ): Promise<BackupResult> {
   return backupBefore(config, {
     reason: input.reason ?? 'backup',
+    note: input.note ?? input.reason,
+    keep: input.keep,
     backupTaken: input.backupTaken,
   })
 }

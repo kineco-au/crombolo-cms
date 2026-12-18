@@ -119,7 +119,7 @@ When a site's media library is large, you choose how its files come down:
 
 After a lazy pull, `crombolo media fetch` downloads everything that is still missing.
 
-Pulling into a Postgres site replaces its database, so it needs a backup first: `CROMBOLO_PG_DUMP`, or `--backup-taken`.
+Pulling into a site replaces its database, so it takes a backup first, which `crombolo restore` puts back.
 
 ## Pushing
 

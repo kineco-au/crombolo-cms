@@ -120,7 +120,6 @@ export default class Upgrade extends BaseCommand {
       bytes: server.held?.bytes ?? null,
       fallback: server.held?.fallback ?? null,
     }))
-    for (const copy of result.backup.owners ?? []) this.progress(`  backup   ${copy}`)
     if (result.action === 'refused')
       this.fail(
         'refused',

@@ -24,11 +24,11 @@ export default class SiteRevert extends BaseCommand {
   ].join('\n\n')
   static override args = {
     run: Args.string({
-      required: true,
       description: 'the run id: `crombolo site runs` lists them',
     }),
   }
   static override flags = {
+    last: Flags.boolean({ summary: 'revert the newest import not yet reverted' }),
     resolve: many(`answer a finding: <key>=${REVERT_RESOLUTIONS.join('|')}`, '<answer>'),
     'resolve-all': Flags.string({
       summary: 'answer every finding the same way',
@@ -45,8 +45,8 @@ export default class SiteRevert extends BaseCommand {
     effects: 'non_idempotent',
     cardinality: 'single',
     outputFields: [
-      { name: 'runId', type: 'string' },
-      { name: 'reverted', type: 'string' },
+      { name: 'runId', type: 'string', nullable: true },
+      { name: 'reverted', type: 'string', nullable: true },
       { name: 'restored', type: 'array', items: { type: 'string' } },
       { name: 'recycled', type: 'array', items: { type: 'string' } },
       { name: 'files', type: 'object' },
@@ -57,12 +57,28 @@ export default class SiteRevert extends BaseCommand {
 
   async run() {
     const { args, flags } = await this.parse(SiteRevert)
-    const runId = args.run
-    this.auditKey = runId
+    if (args.run && flags.last) this.fail('usage', 'Name a run or pass --last, not both.')
+    if (!args.run && !flags.last)
+      this.fail(
+        'usage',
+        'Which run? Name one, or pass --last for the newest.',
+        '`crombolo site runs` lists them. Pass --help to see what it takes.',
+      )
     const remote = hostedOrHere(flags)
     if (remote) {
       const { site, client, discovery, environment } = await connectSite(remote)
       const env = needEnvironment(environment, discovery)
+      let runId = args.run as string
+      if (flags.last) {
+        const { items } = await client.json<{
+          items: Array<{ id: string; direction: string; status: string }>
+        }>(`environments/${env}/runs?limit=100&offset=0`)
+        const last = items.find((run) => run.direction === 'import' && run.status === 'applied')
+        if (!last) return this.nothingToRevert()
+        runId = last.id
+        this.say(`Reverting run ${runId}.`)
+      }
+      this.auditKey = runId
       const result = await client.post<{
         runId: string
         reverted: string
@@ -84,10 +100,20 @@ export default class SiteRevert extends BaseCommand {
       resolutions[pair.slice(0, eq)] = choice
     }
     const config = await siteConfig()
+    let runId = args.run as string
     {
       // An extension's content is put back by uninstalling it (story 306).
       const { db } = await bootstrapDatabase(config)
-      const run = await new TransferRunRepository(db).byId(runId).finally(() => db.close())
+      const repository = new TransferRunRepository(db)
+      const run = await (flags.last ? repository.lastStanding() : repository.byId(runId)).finally(
+        () => db.close(),
+      )
+      if (flags.last) {
+        if (!run) return this.nothingToRevert()
+        runId = run.id
+        this.say(`Reverting run ${runId}${run.bundleLabel ? ` (${run.bundleLabel})` : ''}.`)
+      }
+      this.auditKey = runId
       if (run?.changeKind === 'members' || run?.changeKind === 'users')
         this.fail(
           'refused',
@@ -172,5 +198,10 @@ export default class SiteRevert extends BaseCommand {
     } finally {
       await db.close()
     }
+  }
+
+  private nothingToRevert() {
+    this.say('Nothing to revert.')
+    return { runId: null, reverted: null, restored: [], recycled: [], files: {}, backup: null }
   }
 }

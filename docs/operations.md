@@ -117,6 +117,34 @@ and named, with what to do. The next run carries on from that step and never
 repeats one that landed. The Changes dashboard shows the version, when the site
 was installed, and its last upgrade.
 
+## Moving to Postgres
+
+A site begun on SQLite moves onto Postgres in its own folder (story 638):
+
+```sh
+crombolo database move --to postgres --url postgres://user:password@host:5432/site [--dry-run] [--yes]
+```
+
+- **What it copies:** every table, crombolo's and the site's and wired bundles' own
+  ([custom tables](data-model.md#custom-tables)), so pages, media, history, workspaces, users
+  and members all come along. `--url` is the target, else `CROMBOLO_POSTGRES_URL`.
+- **Refused, changing nothing,** while the site runs (its `crombolo start` is found by
+  `.crombolo/supervisor.json`), when it has upgrade steps pending, when an installed extension
+  keeps tables a move cannot make, and when the target holds crombolo's tables or an owner's.
+- **How:** the target gets the migrations a new Postgres site runs, then each place is copied in
+  one transaction through the query builder, a thousand rows at a time: foreign keys set aside and
+  put back, so they check every row, and sequences moved past the rows copied
+  (`copyTables`, `packages/data/src/table-copy.ts`; the statements are the dialect's
+  `bulkLoad`). Values are converted by the target column's type: SQLite's 0 and 1 to booleans,
+  its zoneless times to UTC. SQLite's full-text tables are left: Postgres keeps those terms in a
+  generated column.
+- **Checked:** each table's rows are counted on both sides. On a mismatch or any failure, the
+  tables and owner schemas it made are dropped again, so the same command can run once the cause
+  is fixed, and the site stays on SQLite. Owner roles are kept: the next attempt takes them up.
+- **Then** `CROMBOLO_DB=postgres` and `CROMBOLO_POSTGRES_URL` are set in `.env`, every other line
+  kept, and the SQLite files, the owners' beside them, are renamed `*.moved`. Moving back is
+  renaming them and resetting `.env`.
+
 ## Media storage
 
 Where uploaded bytes live is one interface — `MediaStore` in
@@ -1425,6 +1453,47 @@ sending exited 2, and an unknown command exited 0. A script that tested for 1
 should test for non-zero, or for the kind it means. Schema-as-code moved from
 `crombolo schema …` to `crombolo types …`; the old names still run, with a
 deprecation notice, until the next minor release.
+
+## Backing up and restoring
+
+```
+crombolo backup --note "before the redesign"     # --keep <n>: how many to keep, ten unless given
+crombolo backup list                              # newest first
+crombolo restore --last --yes                     # or a name from the list; asks first without --yes
+```
+
+Story 637. A backup is one file in `backups/` in the site (`CROMBOLO_BACKUPS_DIR` moves
+it), git-ignored and readable by its owner alone, since it holds users' password hashes and
+sealed settings. It brings the site back on the same kind of database, history and
+workspaces included, which a whole-site file (`site export`) does not.
+
+- **What it holds:** the database, made with `VACUUM INTO` on SQLite, so a write still in the
+  write-ahead log is in it, with the site's and bundles' own SQLite files beside it; a
+  `pg_dump` in its custom format on Postgres. Then the site's files (`crombolo.config.ts`,
+  `package.json`, `domains.ts` and the files beside them; `schema/`, `components/`,
+  `content/`, `css/`, `scripts/`, `public/`, `actions/`, `extensions/` and `bundles/`,
+  without installs), and the media folder. Media kept in S3 or Azure is not copied: that
+  storage keeps its own copies.
+- **The secret key stays in `.env`,** which a backup never holds and a restore never changes: a
+  file holding both the database and the key would open every sealed setting to whoever
+  has it. The backup records a fingerprint of the key, and a restore says when `.env`'s is
+  another, as sealed settings would not read.
+- **The ten newest are kept,** counting the backups a write takes first: before an upgrade or
+  `upgrade check --fix`, an import, a revert, a purge, and a restore, each named by what it
+  came before ("before upgrade to 0.105.0", "before site import"). A restore never prunes
+  the backup it is putting back.
+- **A restore backs up the site as it is first,** so `restore --last` undoes it. It puts the
+  database back whole (on Postgres, tables made since are dropped, then `pg_restore
+  --clean`), and makes the site's folders and media hold what the backup holds. It is
+  refused while `crombolo start` serves the site, and asks first unless `--yes`; a server
+  started another way has to be stopped by hand.
+- **Postgres tools:** `pg_dump` and `pg_restore` from the `PATH` when they are as new as the
+  server; otherwise, when Docker runs, the same tools in a `postgres:<server major>` image
+  (on the host's network on Linux, through `host.docker.internal` elsewhere); otherwise
+  refused, naming what to install. `CROMBOLO_PG_DUMP`, when set, takes the backup before a
+  write instead, as the operator's own, and `--backup-taken` vouches for one.
+- **The site in this folder only:** there is no `--profile`. A backup is the database and the
+  files on the machine that has them, so a hosted site is backed up by its host.
 
 ## Is every node serving the latest content?
 

@@ -116,9 +116,12 @@ describe.skipIf(dialectUnderTest !== 'sqlite')('nodes while the database moves (
     await resumeEditing(config)
     expect(await editingPaused(config)).toBeUndefined()
 
-    const taken = await backup(config, { reason: 'before-swap' })
-    expect(taken.kind).toBe('sqlite-copy')
-    expect(taken.path).toContain('before-swap')
+    const taken = await backup(
+      { ...config, backupsDir: join(dir, 'backups') },
+      { note: 'before the swap' },
+    )
+    expect(taken.kind).toBe('backup')
+    expect(taken.path).toContain('before-the-swap')
     rmSync(taken.path as string, { force: true })
   })
 

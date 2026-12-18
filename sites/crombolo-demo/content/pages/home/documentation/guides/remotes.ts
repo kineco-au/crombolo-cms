@@ -176,7 +176,7 @@ bunx crombolo logout --profile staging    # sign out, here and at the site
 </tr>
 </tbody></table>
 <p>After a lazy pull, <code>crombolo media fetch</code> downloads everything that is still missing.</p>
-<p>Pulling into a Postgres site replaces its database, so it needs a backup first: <code>CROMBOLO_PG_DUMP</code>, or <code>--backup-taken</code>.</p>
+<p>Pulling into a site replaces its database, so it takes a backup first, which <code>crombolo restore</code> puts back.</p>
 <h2 id="pushing">Pushing</h2>
 <pre><code class="language-sh">bunx crombolo push --to staging --dry-run
 bunx crombolo push --to staging
@@ -451,7 +451,7 @@ bunx crombolo logout --profile staging    # sign out, here and at the site
 </tr>
 </tbody></table>
 <p>After a lazy pull, <code>crombolo media fetch</code> downloads everything that is still missing.</p>
-<p>Pulling into a Postgres site replaces its database, so it needs a backup first: <code>CROMBOLO_PG_DUMP</code>, or <code>--backup-taken</code>.</p>
+<p>Pulling into a site replaces its database, so it takes a backup first, which <code>crombolo restore</code> puts back.</p>
 <h2 id="pushing">Pushing</h2>
 <pre><code class="language-sh">bunx crombolo push --to staging --dry-run
 bunx crombolo push --to staging

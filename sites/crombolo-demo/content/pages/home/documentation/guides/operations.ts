@@ -47,21 +47,29 @@ bunx crombolo maintenance resume
 </code></pre>
 <p>The pause takes effect on every node at once. Editors who try to save are told the reason. Visitors are not affected, no node is taken out of service, and content imports still run, which is what lets a restore go ahead while editors wait.</p>
 <h2 id="backups">Backups</h2>
-<h3 id="taken-for-you">Taken for you</h3>
-<p>Anything that changes the database in bulk takes a backup first: <code>upgrade</code>, <code>upgrade check --fix</code>, <code>site apply</code>, <code>site revert</code>, <code>import</code>, <code>pull</code> into an existing site, <code>types purge</code> and <code>bundle purge</code>.</p>
+<h3 id="back-up-and-restore">Back up and restore</h3>
+<pre><code class="language-sh">bunx crombolo backup --note &quot;before the redesign&quot;
+bunx crombolo backup list
+bunx crombolo restore --last
+</code></pre>
+<p>A backup is one file in the site&#39;s <code>backups/</code> folder: the database, with its pages, history, users, members and settings, the site&#39;s files, and the media library. <code>restore</code> puts one back, the newest with <code>--last</code> or one named from the list, after asking. Stop the site first: it is refused while <code>crombolo start</code> serves it. A restore backs up the site as it was before it changes anything, so running <code>restore --last</code> again undoes it.</p>
 <ul>
-<li><strong>On SQLite</strong> the backup is a copy of the database file beside it, named with the time and the reason.</li>
-<li><strong>On Postgres</strong> crombolo runs the command in <code>CROMBOLO_PG_DUMP</code>. It is given <code>CROMBOLO_BACKUP_STAMP</code> and <code>CROMBOLO_BACKUP_REASON</code> to name the file with. Without the setting, these commands refuse unless you pass <code>--backup-taken</code> to say you have taken one another way.</li>
+<li><strong>The newest ten are kept.</strong> <code>--keep &lt;n&gt;</code> keeps another number, and <code>CROMBOLO_BACKUPS_DIR</code> puts them somewhere else.</li>
+<li><strong>Keep copies safe.</strong> <code>backups/</code> is left out of git, and only you can read its files: they hold your users&#39; passwords, scrambled, and sealed settings.</li>
+<li><strong>The secret key stays in <code>.env</code>.</strong> A backup never holds it, so keep <code>.env</code> somewhere safe as well. If the key has changed since a backup, a restore says so: put the old one back for sealed settings to read.</li>
+<li><strong>Media in S3 or Azure</strong> is not copied. That storage keeps its own copies.</li>
+<li><strong>On Postgres</strong> a backup runs <code>pg_dump</code>, and a restore <code>pg_restore</code>, from your machine when they are as new as the server, or in Docker when it is running. With neither, it says what to install.</li>
+<li><strong>A hosted site</strong> is backed up by its host: these commands work on the site in the folder you run them in.</li>
 </ul>
+<h3 id="taken-for-you">Taken for you</h3>
+<p>Anything that changes the database in bulk takes a backup first, into the same folder and counted in the ten: <code>upgrade</code>, <code>upgrade check --fix</code>, <code>site apply</code>, <code>site revert</code>, <code>import</code>, <code>pull</code> into an existing site, <code>types purge</code> and <code>bundle purge</code>. Each is named by what it came before, such as &quot;before upgrade to 0.105.0&quot;, and <code>crombolo restore</code> puts it back like any other.</p>
+<p>On Postgres you can take these yourself instead: set <code>CROMBOLO_PG_DUMP</code> to a command that takes one. It is given <code>CROMBOLO_BACKUP_STAMP</code> and <code>CROMBOLO_BACKUP_REASON</code> to name the file with. Where neither that nor the tools are there, pass <code>--backup-taken</code> to say you have taken one another way.</p>
 <pre><code class="language-sh">CROMBOLO_PG_DUMP=&#39;pg_dump &quot;$CROMBOLO_POSTGRES_URL&quot; -f &quot;/backups/$CROMBOLO_BACKUP_STAMP-$CROMBOLO_BACKUP_REASON.sql&quot;&#39;
 </code></pre>
-<h3 id="routine-backups">Routine backups</h3>
-<p>Those backups protect a single change. For routine backups, use the tools you would use for any database of its kind: your provider&#39;s snapshots or <code>pg_dump</code> for Postgres, and <code>sqlite3 crombolo.sqlite &quot;.backup backup.sqlite&quot;</code> for SQLite, which is safe while the site is running.</p>
-<p>The database is not the whole site. Back up the media library too: the <code>media/</code> folder, or the bucket if you use one. Your schema, templates and config are in your repository.</p>
 <h3 id="a-portable-copy">A portable copy</h3>
 <pre><code class="language-sh">bunx crombolo site export --out site-2026-10-17.tgz
 </code></pre>
-<p>A whole-site file holds the schema, templates, styles, every page and media item and the media files, in one file that <code>crombolo start --from</code> or <code>crombolo site import</code> can bring back anywhere. It leaves out domains, the secret key and settings, and leaves out members and users unless you add <code>--with-members</code> or <code>--with-users</code>. It is a good way to move a site, and a useful extra copy, but it is not a replacement for a database backup.</p>
+<p>A whole-site file holds the schema, templates, styles, every page and media item and the media files, in one file that <code>crombolo start --from</code> or <code>crombolo site import</code> can bring back anywhere, on either database. It leaves out history, domains, the secret key and settings, and leaves out members and users unless you add <code>--with-members</code> or <code>--with-users</code>. It is a good way to move a site; to bring a site back as it was, use a backup.</p>
 <h2 id="rebuilding-the-cache">Rebuilding the cache</h2>
 <p>Each node keeps the published site in memory and refreshes it when content changes. If a node ever seems to be serving something stale, ask every node to rebuild:</p>
 <pre><code class="language-sh">bunx crombolo cache rebuild
@@ -198,21 +206,29 @@ bunx crombolo maintenance resume
 </code></pre>
 <p>The pause takes effect on every node at once. Editors who try to save are told the reason. Visitors are not affected, no node is taken out of service, and content imports still run, which is what lets a restore go ahead while editors wait.</p>
 <h2 id="backups">Backups</h2>
-<h3 id="taken-for-you">Taken for you</h3>
-<p>Anything that changes the database in bulk takes a backup first: <code>upgrade</code>, <code>upgrade check --fix</code>, <code>site apply</code>, <code>site revert</code>, <code>import</code>, <code>pull</code> into an existing site, <code>types purge</code> and <code>bundle purge</code>.</p>
+<h3 id="back-up-and-restore">Back up and restore</h3>
+<pre><code class="language-sh">bunx crombolo backup --note &quot;before the redesign&quot;
+bunx crombolo backup list
+bunx crombolo restore --last
+</code></pre>
+<p>A backup is one file in the site&#39;s <code>backups/</code> folder: the database, with its pages, history, users, members and settings, the site&#39;s files, and the media library. <code>restore</code> puts one back, the newest with <code>--last</code> or one named from the list, after asking. Stop the site first: it is refused while <code>crombolo start</code> serves it. A restore backs up the site as it was before it changes anything, so running <code>restore --last</code> again undoes it.</p>
 <ul>
-<li><strong>On SQLite</strong> the backup is a copy of the database file beside it, named with the time and the reason.</li>
-<li><strong>On Postgres</strong> crombolo runs the command in <code>CROMBOLO_PG_DUMP</code>. It is given <code>CROMBOLO_BACKUP_STAMP</code> and <code>CROMBOLO_BACKUP_REASON</code> to name the file with. Without the setting, these commands refuse unless you pass <code>--backup-taken</code> to say you have taken one another way.</li>
+<li><strong>The newest ten are kept.</strong> <code>--keep &lt;n&gt;</code> keeps another number, and <code>CROMBOLO_BACKUPS_DIR</code> puts them somewhere else.</li>
+<li><strong>Keep copies safe.</strong> <code>backups/</code> is left out of git, and only you can read its files: they hold your users&#39; passwords, scrambled, and sealed settings.</li>
+<li><strong>The secret key stays in <code>.env</code>.</strong> A backup never holds it, so keep <code>.env</code> somewhere safe as well. If the key has changed since a backup, a restore says so: put the old one back for sealed settings to read.</li>
+<li><strong>Media in S3 or Azure</strong> is not copied. That storage keeps its own copies.</li>
+<li><strong>On Postgres</strong> a backup runs <code>pg_dump</code>, and a restore <code>pg_restore</code>, from your machine when they are as new as the server, or in Docker when it is running. With neither, it says what to install.</li>
+<li><strong>A hosted site</strong> is backed up by its host: these commands work on the site in the folder you run them in.</li>
 </ul>
+<h3 id="taken-for-you">Taken for you</h3>
+<p>Anything that changes the database in bulk takes a backup first, into the same folder and counted in the ten: <code>upgrade</code>, <code>upgrade check --fix</code>, <code>site apply</code>, <code>site revert</code>, <code>import</code>, <code>pull</code> into an existing site, <code>types purge</code> and <code>bundle purge</code>. Each is named by what it came before, such as &quot;before upgrade to 0.105.0&quot;, and <code>crombolo restore</code> puts it back like any other.</p>
+<p>On Postgres you can take these yourself instead: set <code>CROMBOLO_PG_DUMP</code> to a command that takes one. It is given <code>CROMBOLO_BACKUP_STAMP</code> and <code>CROMBOLO_BACKUP_REASON</code> to name the file with. Where neither that nor the tools are there, pass <code>--backup-taken</code> to say you have taken one another way.</p>
 <pre><code class="language-sh">CROMBOLO_PG_DUMP=&#39;pg_dump &quot;$CROMBOLO_POSTGRES_URL&quot; -f &quot;/backups/$CROMBOLO_BACKUP_STAMP-$CROMBOLO_BACKUP_REASON.sql&quot;&#39;
 </code></pre>
-<h3 id="routine-backups">Routine backups</h3>
-<p>Those backups protect a single change. For routine backups, use the tools you would use for any database of its kind: your provider&#39;s snapshots or <code>pg_dump</code> for Postgres, and <code>sqlite3 crombolo.sqlite &quot;.backup backup.sqlite&quot;</code> for SQLite, which is safe while the site is running.</p>
-<p>The database is not the whole site. Back up the media library too: the <code>media/</code> folder, or the bucket if you use one. Your schema, templates and config are in your repository.</p>
 <h3 id="a-portable-copy">A portable copy</h3>
 <pre><code class="language-sh">bunx crombolo site export --out site-2026-10-17.tgz
 </code></pre>
-<p>A whole-site file holds the schema, templates, styles, every page and media item and the media files, in one file that <code>crombolo start --from</code> or <code>crombolo site import</code> can bring back anywhere. It leaves out domains, the secret key and settings, and leaves out members and users unless you add <code>--with-members</code> or <code>--with-users</code>. It is a good way to move a site, and a useful extra copy, but it is not a replacement for a database backup.</p>
+<p>A whole-site file holds the schema, templates, styles, every page and media item and the media files, in one file that <code>crombolo start --from</code> or <code>crombolo site import</code> can bring back anywhere, on either database. It leaves out history, domains, the secret key and settings, and leaves out members and users unless you add <code>--with-members</code> or <code>--with-users</code>. It is a good way to move a site; to bring a site back as it was, use a backup.</p>
 <h2 id="rebuilding-the-cache">Rebuilding the cache</h2>
 <p>Each node keeps the published site in memory and refreshes it when content changes. If a node ever seems to be serving something stale, ask every node to rebuild:</p>
 <pre><code class="language-sh">bunx crombolo cache rebuild

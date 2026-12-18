@@ -26,6 +26,7 @@ const SITE_FOLDERS = new Set([
   'content',
   'media',
   'logs',
+  'backups',
   '.crombolo',
 ])
 

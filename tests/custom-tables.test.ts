@@ -6,8 +6,8 @@
  * both dialects.
  */
 import { afterEach, beforeAll, describe, expect, test } from 'bun:test'
-import { existsSync, mkdtempSync, rmSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import {
   applyStepsUnledgered,
   type BundleStep,
@@ -49,6 +49,7 @@ import {
   bootstrapDatabase,
   closeTables,
   databaseFor,
+  extractTarball,
   installDatabase,
   loadConfig,
   openTables,
@@ -703,7 +704,7 @@ describe('boot and backup', () => {
   })
 
   test.skipIf(dialectUnderTest !== 'sqlite')(
-    'the files sit beside crombolo’s, and the pre-upgrade backup copies them',
+    'the files sit beside crombolo’s, and the pre-upgrade backup holds them',
     async () => {
       const config = site()
       const v1 = chains(config, '1.1.0')
@@ -718,10 +719,16 @@ describe('boot and backup', () => {
       )
 
       const backup = await backupBefore(config, { reason: 'upgrade' })
-      expect(backup.owners).toHaveLength(2)
+      const unpacked = join(dirname(config.sqliteFile), 'unpacked')
+      await extractTarball(backup.path as string, unpacked)
+      expect(readdirSync(join(unpacked, 'database')).sort()).toEqual([
+        `crombolo.bundle.${TASKS_ID}.sqlite`,
+        'crombolo.site.sqlite',
+        'crombolo.sqlite',
+      ])
       const copy = await connect({
         dialect: 'sqlite',
-        file: (backup.owners ?? []).find((file) => file.includes('.site.sqlite')) as string,
+        file: join(unpacked, 'database', 'crombolo.site.sqlite'),
       })
       open.push(copy)
       expect(await copy.query('SELECT name FROM species')).toEqual([{ name: 'Wren' }])

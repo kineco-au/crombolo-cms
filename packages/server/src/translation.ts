@@ -48,7 +48,7 @@ import {
   type Workspace,
   WorkspaceRepository,
 } from '@crombolo/data'
-import { readXliff, writeXliff, XliffRefused } from '@crombolo/transfer'
+import { readXliff, writeXliff, XliffRefused, xliffJobs } from '@crombolo/transfer'
 import { createNodeLookup } from './access.ts'
 import { recordAudit } from './adapters/audit.ts'
 import { translateWorkspaceDictionary } from './adapters/workspace-dictionary.ts'
@@ -379,6 +379,58 @@ export function createTranslations(options: TranslationOptions) {
     if (!job || !(await mayOpen(principal, job, items)))
       throw refuse(404, 'There is no such translation job.')
     return { job, items }
+  }
+
+  /** The one open job holding a page in a language (story 640); refuses none, or several. */
+  async function jobFor(principal: Principal, ref: string, language: string) {
+    const page = await pageNamed(principal, ref)
+    const languages = await languagesNow()
+    const target = languages.find((l) => lower(l.isoCode) === lower(language))
+    if (!target) throw refuse(400, `There is no language "${language}" on this site.`)
+    const open = (await store.all()).filter(
+      (j) => (j.state === 'sent' || j.state === 'review') && lower(j.language) === lower(language),
+    )
+    const outlines = await store.outline(open.map((j) => j.id))
+    const found: TranslationJob[] = []
+    for (const job of open) {
+      const items = outlines.get(job.id) ?? []
+      if (
+        items.some((i) => i.key === normaliseUuid(page.key)) &&
+        (await mayOpen(principal, job, items))
+      )
+        found.push(job)
+    }
+    const source = languages.find((l) => l.isDefault)?.isoCode ?? target.isoCode
+    const name = `"${nameIn(page, source)}" in ${target.cultureName}`
+    const [only, ...more] = found
+    if (!only) throw refuse(404, `There is no open translation job for ${name}.`)
+    if (more.length > 0)
+      throw refuse(
+        409,
+        `More than one open job holds ${name}: ${found.map((j) => `${j.id} "${j.name}"`).join(', ')}. Name one by its id.`,
+      )
+    return only.id
+  }
+
+  const showFor = async (principal: Principal, ref: string, language: string) =>
+    show(principal, await jobFor(principal, ref, language))
+
+  /** Takes a file back into the job its `original` names (story 640). */
+  async function takeFile(principal: Principal, source: string): Promise<JobDetail> {
+    let jobs: string[]
+    try {
+      jobs = xliffJobs(source)
+    } catch (error) {
+      if (error instanceof XliffRefused) throw refuse(400, error.message)
+      throw error
+    }
+    const [only, ...more] = jobs
+    if (!only) throw refuse(400, 'The file does not say which job it is for: name the job.')
+    if (more.length > 0) throw refuse(400, 'The file is for more than one job: name the job.')
+    const { job } = await jobNamed(principal, only)
+    if (job.state === 'done' || job.state === 'cancelled')
+      throw refuse(409, `The file is for "${job.name}", which is ${job.state}.`)
+    return take(principal, job.id, source)
   }
 
   /** Each item's texts in the source language as Shared has them now. */
@@ -802,5 +854,5 @@ export function createTranslations(options: TranslationOptions) {
     return status(principal, page.key)
   }
 
-  return { status, list, show, send, file, cancel, take, mark }
+  return { status, list, show, showFor, jobFor, send, file, cancel, take, takeFile, mark }
 }

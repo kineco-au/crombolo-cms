@@ -11,24 +11,16 @@ export default page(walkthroughPage, {
     start: '/home/walkthroughs/your-first-site',
     'en-US': {
       title: 'Run on Postgres',
-      intro: 'Move the site from SQLite onto a Postgres database, its pages and all.',
-      body: html`<p>You will copy the whole site into one file, start a Postgres database, and bring the copy into a new site that keeps its content there.</p>
-<h2 id="copy-it-out">Copy it out</h2>
+      intro: `Move the site from SQLite onto a Postgres database, in its own folder, its pages and people and all.`,
+      body: html`<p>You will start a Postgres database and move the site onto it where it is: the same folder, and the same git repository.</p>
+<h2 id="move-it">Move it</h2>
 <h3 id="stop-the-site">Stop the site</h3>
-<p>Press Ctrl+C in the terminal running the site, so the next commands can change it.</p>
+<p>Press Ctrl+C in the terminal running the site, so nothing changes it while it moves.</p>
 <blockquote>
 <p>You&#39;ll see the site stop, and the prompt return.</p>
 </blockquote>
-<h3 id="copy-the-site-into-a-file">Copy the site into a file</h3>
-<p>Write the whole site into one file: its types, views, every page, and its media files.</p>
-<pre><code class="language-sh">bunx crombolo site export --out ../bakery.tgz --with-media
-</code></pre>
-<blockquote>
-<p>You&#39;ll see <code>wrote ../bakery.tgz</code>, then <code>content 1 document</code>. Users and members aren&#39;t in it: they move on their own.</p>
-</blockquote>
-<h2 id="move-it">Move it</h2>
 <h3 id="start-a-postgres-database">Start a Postgres database</h3>
-<p>Start Postgres in Docker, or use your own server with a database made for the site.</p>
+<p>Start Postgres in Docker, or use your own server with an empty database made for the site.</p>
 <pre><code class="language-sh">docker run -d --name riverside-db -p 5432:5432 \\
   -e POSTGRES_USER=crombolo -e POSTGRES_PASSWORD=crombolo \\
   -e POSTGRES_DB=riverside-bakery postgres:18-alpine
@@ -36,53 +28,37 @@ export default page(walkthroughPage, {
 <blockquote>
 <p>You&#39;ll see a long id, as Docker starts the database in the background.</p>
 </blockquote>
-<h3 id="make-the-new-site">Make the new site</h3>
-<p>Make a folder beside the old one, and set up a site in it that keeps its content in Postgres.</p>
-<pre><code class="language-sh">mkdir ../riverside-postgres &amp;&amp; cd ../riverside-postgres
-bunx @crombolo/cli@latest init --name &quot;Riverside Bakery&quot; --postgres --empty
-bun install
+<h3 id="move-the-site-onto-it">Move the site onto it</h3>
+<p>Copy everything onto the new database: pages, media, history, users and members. <code>--yes</code> goes ahead without asking; <code>--dry-run</code> instead says what it would copy.</p>
+<pre><code class="language-sh">bunx crombolo database move --to postgres \\
+  --url postgres://crombolo:crombolo@localhost:5432/riverside-bakery --yes
 </code></pre>
 <blockquote>
-<p>You&#39;ll see <code>A site called &quot;Riverside Bakery&quot;, on Postgres.</code> The database&#39;s address is in <code>.env</code>; change <code>CROMBOLO_POSTGRES_URL</code> there if yours is somewhere else.</p>
-</blockquote>
-<h3 id="bring-the-content-across">Bring the content across</h3>
-<p>Fill the new site from the file. Its database is still empty, so there is nothing to back up first, which <code>--backup-taken</code> says.</p>
-<pre><code class="language-sh">bunx crombolo site import ../bakery.tgz --replace --backup-taken
-</code></pre>
-<blockquote>
-<p>You&#39;ll see <code>1 created</code>, then <code>published 1 page(s)</code>.</p>
+<p>You&#39;ll see <code>every count matches</code>, then <code>Set CROMBOLO_DB and CROMBOLO_POSTGRES_URL in .env.</code> The SQLite file stays, renamed <code>crombolo.sqlite.moved</code>, until you remove it.</p>
 </blockquote>
 <h3 id="start-it">Start it</h3>
-<p>Start the site from its new home.</p>
+<p>Start the site, now on Postgres.</p>
 <pre><code class="language-sh">bun start
 </code></pre>
 <blockquote>
-<p>You&#39;ll see <code>Crombolo is running</code>, with <code>database postgres</code> below the addresses, and a new username and password under <code>Sign in with</code>. The home page is just as it was. The old folder still holds the SQLite site, untouched, until you remove it.</p>
+<p>You&#39;ll see <code>Crombolo is running</code>, with <code>database postgres</code> below the addresses, and a new password under <code>Sign in with</code>. The home page is just as it was, and everyone who could sign in still can.</p>
 </blockquote>
 <h3 id="where-next">Where next</h3>
-<p><a href="/documentation/guides/configuration">Configuration</a> covers the database settings, and <a href="/documentation/guides/operations">Operations</a> how backups work on Postgres.</p>`,
-      walkthrough: `{"intro":"<p>You will copy the whole site into one file, start a Postgres database, and bring the copy into a new site that keeps its content there.</p>","stages":[{"id":"copy-it-out","title":"Copy it out","steps":[{"id":"stop-the-site","title":"Stop the site","text":"<p>Press Ctrl+C in the terminal running the site, so the next commands can change it.</p>","code":[],"see":"<p>You&#39;ll see the site stop, and the prompt return.</p>"},{"id":"copy-the-site-into-a-file","title":"Copy the site into a file","text":"<p>Write the whole site into one file: its types, views, every page, and its media files.</p>","code":[{"lang":"sh","text":"bunx crombolo site export --out ../bakery.tgz --with-media"}],"see":"<p>You&#39;ll see <code>wrote ../bakery.tgz</code>, then <code>content 1 document</code>. Users and members aren&#39;t in it: they move on their own.</p>"}]},{"id":"move-it","title":"Move it","steps":[{"id":"start-a-postgres-database","title":"Start a Postgres database","text":"<p>Start Postgres in Docker, or use your own server with a database made for the site.</p>","code":[{"lang":"sh","text":"docker run -d --name riverside-db -p 5432:5432 \\\\\\n  -e POSTGRES_USER=crombolo -e POSTGRES_PASSWORD=crombolo \\\\\\n  -e POSTGRES_DB=riverside-bakery postgres:18-alpine"}],"see":"<p>You&#39;ll see a long id, as Docker starts the database in the background.</p>"},{"id":"make-the-new-site","title":"Make the new site","text":"<p>Make a folder beside the old one, and set up a site in it that keeps its content in Postgres.</p>","code":[{"lang":"sh","text":"mkdir ../riverside-postgres && cd ../riverside-postgres\\nbunx @crombolo/cli@latest init --name \\"Riverside Bakery\\" --postgres --empty\\nbun install"}],"see":"<p>You&#39;ll see <code>A site called &quot;Riverside Bakery&quot;, on Postgres.</code> The database&#39;s address is in <code>.env</code>; change <code>CROMBOLO_POSTGRES_URL</code> there if yours is somewhere else.</p>"},{"id":"bring-the-content-across","title":"Bring the content across","text":"<p>Fill the new site from the file. Its database is still empty, so there is nothing to back up first, which <code>--backup-taken</code> says.</p>","code":[{"lang":"sh","text":"bunx crombolo site import ../bakery.tgz --replace --backup-taken"}],"see":"<p>You&#39;ll see <code>1 created</code>, then <code>published 1 page(s)</code>.</p>"},{"id":"start-it","title":"Start it","text":"<p>Start the site from its new home.</p>","code":[{"lang":"sh","text":"bun start"}],"see":"<p>You&#39;ll see <code>Crombolo is running</code>, with <code>database postgres</code> below the addresses, and a new username and password under <code>Sign in with</code>. The home page is just as it was. The old folder still holds the SQLite site, untouched, until you remove it.</p>"},{"id":"where-next","title":"Where next","text":"<p><a href=\\"/documentation/guides/configuration\\">Configuration</a> covers the database settings, and <a href=\\"/documentation/guides/operations\\">Operations</a> how backups work on Postgres.</p>","code":[]}]}]}`,
+<p>To go back to SQLite, rename <code>crombolo.sqlite.moved</code> to <code>crombolo.sqlite</code> and take the two lines out of <code>.env</code>. <a href="/documentation/guides/configuration">Configuration</a> covers the database settings, and <a href="/documentation/guides/operations">Operations</a> how backups work on Postgres.</p>`,
+      walkthrough: `{"intro":"<p>You will start a Postgres database and move the site onto it where it is: the same folder, and the same git repository.</p>","stages":[{"id":"move-it","title":"Move it","steps":[{"id":"stop-the-site","title":"Stop the site","text":"<p>Press Ctrl+C in the terminal running the site, so nothing changes it while it moves.</p>","code":[],"see":"<p>You&#39;ll see the site stop, and the prompt return.</p>"},{"id":"start-a-postgres-database","title":"Start a Postgres database","text":"<p>Start Postgres in Docker, or use your own server with an empty database made for the site.</p>","code":[{"lang":"sh","text":"docker run -d --name riverside-db -p 5432:5432 \\\\\\n  -e POSTGRES_USER=crombolo -e POSTGRES_PASSWORD=crombolo \\\\\\n  -e POSTGRES_DB=riverside-bakery postgres:18-alpine"}],"see":"<p>You&#39;ll see a long id, as Docker starts the database in the background.</p>"},{"id":"move-the-site-onto-it","title":"Move the site onto it","text":"<p>Copy everything onto the new database: pages, media, history, users and members. <code>--yes</code> goes ahead without asking; <code>--dry-run</code> instead says what it would copy.</p>","code":[{"lang":"sh","text":"bunx crombolo database move --to postgres \\\\\\n  --url postgres://crombolo:crombolo@localhost:5432/riverside-bakery --yes"}],"see":"<p>You&#39;ll see <code>every count matches</code>, then <code>Set CROMBOLO_DB and CROMBOLO_POSTGRES_URL in .env.</code> The SQLite file stays, renamed <code>crombolo.sqlite.moved</code>, until you remove it.</p>"},{"id":"start-it","title":"Start it","text":"<p>Start the site, now on Postgres.</p>","code":[{"lang":"sh","text":"bun start"}],"see":"<p>You&#39;ll see <code>Crombolo is running</code>, with <code>database postgres</code> below the addresses, and a new password under <code>Sign in with</code>. The home page is just as it was, and everyone who could sign in still can.</p>"},{"id":"where-next","title":"Where next","text":"<p>To go back to SQLite, rename <code>crombolo.sqlite.moved</code> to <code>crombolo.sqlite</code> and take the two lines out of <code>.env</code>. <a href=\\"/documentation/guides/configuration\\">Configuration</a> covers the database settings, and <a href=\\"/documentation/guides/operations\\">Operations</a> how backups work on Postgres.</p>","code":[]}]}]}`,
     },
     'es-ES': {
       title: 'Pasar a Postgres',
-      intro: 'Move the site from SQLite onto a Postgres database, its pages and all.',
-      body: html`<p>You will copy the whole site into one file, start a Postgres database, and bring the copy into a new site that keeps its content there.</p>
-<h2 id="copy-it-out">Copy it out</h2>
+      intro: `Move the site from SQLite onto a Postgres database, in its own folder, its pages and people and all.`,
+      body: html`<p>You will start a Postgres database and move the site onto it where it is: the same folder, and the same git repository.</p>
+<h2 id="move-it">Move it</h2>
 <h3 id="stop-the-site">Stop the site</h3>
-<p>Press Ctrl+C in the terminal running the site, so the next commands can change it.</p>
+<p>Press Ctrl+C in the terminal running the site, so nothing changes it while it moves.</p>
 <blockquote>
 <p>You&#39;ll see the site stop, and the prompt return.</p>
 </blockquote>
-<h3 id="copy-the-site-into-a-file">Copy the site into a file</h3>
-<p>Write the whole site into one file: its types, views, every page, and its media files.</p>
-<pre><code class="language-sh">bunx crombolo site export --out ../bakery.tgz --with-media
-</code></pre>
-<blockquote>
-<p>You&#39;ll see <code>wrote ../bakery.tgz</code>, then <code>content 1 document</code>. Users and members aren&#39;t in it: they move on their own.</p>
-</blockquote>
-<h2 id="move-it">Move it</h2>
 <h3 id="start-a-postgres-database">Start a Postgres database</h3>
-<p>Start Postgres in Docker, or use your own server with a database made for the site.</p>
+<p>Start Postgres in Docker, or use your own server with an empty database made for the site.</p>
 <pre><code class="language-sh">docker run -d --name riverside-db -p 5432:5432 \\
   -e POSTGRES_USER=crombolo -e POSTGRES_PASSWORD=crombolo \\
   -e POSTGRES_DB=riverside-bakery postgres:18-alpine
@@ -90,32 +66,24 @@ bun install
 <blockquote>
 <p>You&#39;ll see a long id, as Docker starts the database in the background.</p>
 </blockquote>
-<h3 id="make-the-new-site">Make the new site</h3>
-<p>Make a folder beside the old one, and set up a site in it that keeps its content in Postgres.</p>
-<pre><code class="language-sh">mkdir ../riverside-postgres &amp;&amp; cd ../riverside-postgres
-bunx @crombolo/cli@latest init --name &quot;Riverside Bakery&quot; --postgres --empty
-bun install
+<h3 id="move-the-site-onto-it">Move the site onto it</h3>
+<p>Copy everything onto the new database: pages, media, history, users and members. <code>--yes</code> goes ahead without asking; <code>--dry-run</code> instead says what it would copy.</p>
+<pre><code class="language-sh">bunx crombolo database move --to postgres \\
+  --url postgres://crombolo:crombolo@localhost:5432/riverside-bakery --yes
 </code></pre>
 <blockquote>
-<p>You&#39;ll see <code>A site called &quot;Riverside Bakery&quot;, on Postgres.</code> The database&#39;s address is in <code>.env</code>; change <code>CROMBOLO_POSTGRES_URL</code> there if yours is somewhere else.</p>
-</blockquote>
-<h3 id="bring-the-content-across">Bring the content across</h3>
-<p>Fill the new site from the file. Its database is still empty, so there is nothing to back up first, which <code>--backup-taken</code> says.</p>
-<pre><code class="language-sh">bunx crombolo site import ../bakery.tgz --replace --backup-taken
-</code></pre>
-<blockquote>
-<p>You&#39;ll see <code>1 created</code>, then <code>published 1 page(s)</code>.</p>
+<p>You&#39;ll see <code>every count matches</code>, then <code>Set CROMBOLO_DB and CROMBOLO_POSTGRES_URL in .env.</code> The SQLite file stays, renamed <code>crombolo.sqlite.moved</code>, until you remove it.</p>
 </blockquote>
 <h3 id="start-it">Start it</h3>
-<p>Start the site from its new home.</p>
+<p>Start the site, now on Postgres.</p>
 <pre><code class="language-sh">bun start
 </code></pre>
 <blockquote>
-<p>You&#39;ll see <code>Crombolo is running</code>, with <code>database postgres</code> below the addresses, and a new username and password under <code>Sign in with</code>. The home page is just as it was. The old folder still holds the SQLite site, untouched, until you remove it.</p>
+<p>You&#39;ll see <code>Crombolo is running</code>, with <code>database postgres</code> below the addresses, and a new password under <code>Sign in with</code>. The home page is just as it was, and everyone who could sign in still can.</p>
 </blockquote>
 <h3 id="where-next">Where next</h3>
-<p><a href="/es/documentacion/guias/configuration">Configuration</a> covers the database settings, and <a href="/es/documentacion/guias/operations">Operations</a> how backups work on Postgres.</p>`,
-      walkthrough: `{"intro":"<p>You will copy the whole site into one file, start a Postgres database, and bring the copy into a new site that keeps its content there.</p>","stages":[{"id":"copy-it-out","title":"Copy it out","steps":[{"id":"stop-the-site","title":"Stop the site","text":"<p>Press Ctrl+C in the terminal running the site, so the next commands can change it.</p>","code":[],"see":"<p>You&#39;ll see the site stop, and the prompt return.</p>"},{"id":"copy-the-site-into-a-file","title":"Copy the site into a file","text":"<p>Write the whole site into one file: its types, views, every page, and its media files.</p>","code":[{"lang":"sh","text":"bunx crombolo site export --out ../bakery.tgz --with-media"}],"see":"<p>You&#39;ll see <code>wrote ../bakery.tgz</code>, then <code>content 1 document</code>. Users and members aren&#39;t in it: they move on their own.</p>"}]},{"id":"move-it","title":"Move it","steps":[{"id":"start-a-postgres-database","title":"Start a Postgres database","text":"<p>Start Postgres in Docker, or use your own server with a database made for the site.</p>","code":[{"lang":"sh","text":"docker run -d --name riverside-db -p 5432:5432 \\\\\\n  -e POSTGRES_USER=crombolo -e POSTGRES_PASSWORD=crombolo \\\\\\n  -e POSTGRES_DB=riverside-bakery postgres:18-alpine"}],"see":"<p>You&#39;ll see a long id, as Docker starts the database in the background.</p>"},{"id":"make-the-new-site","title":"Make the new site","text":"<p>Make a folder beside the old one, and set up a site in it that keeps its content in Postgres.</p>","code":[{"lang":"sh","text":"mkdir ../riverside-postgres && cd ../riverside-postgres\\nbunx @crombolo/cli@latest init --name \\"Riverside Bakery\\" --postgres --empty\\nbun install"}],"see":"<p>You&#39;ll see <code>A site called &quot;Riverside Bakery&quot;, on Postgres.</code> The database&#39;s address is in <code>.env</code>; change <code>CROMBOLO_POSTGRES_URL</code> there if yours is somewhere else.</p>"},{"id":"bring-the-content-across","title":"Bring the content across","text":"<p>Fill the new site from the file. Its database is still empty, so there is nothing to back up first, which <code>--backup-taken</code> says.</p>","code":[{"lang":"sh","text":"bunx crombolo site import ../bakery.tgz --replace --backup-taken"}],"see":"<p>You&#39;ll see <code>1 created</code>, then <code>published 1 page(s)</code>.</p>"},{"id":"start-it","title":"Start it","text":"<p>Start the site from its new home.</p>","code":[{"lang":"sh","text":"bun start"}],"see":"<p>You&#39;ll see <code>Crombolo is running</code>, with <code>database postgres</code> below the addresses, and a new username and password under <code>Sign in with</code>. The home page is just as it was. The old folder still holds the SQLite site, untouched, until you remove it.</p>"},{"id":"where-next","title":"Where next","text":"<p><a href=\\"/es/documentacion/guias/configuration\\">Configuration</a> covers the database settings, and <a href=\\"/es/documentacion/guias/operations\\">Operations</a> how backups work on Postgres.</p>","code":[]}]}]}`,
+<p>To go back to SQLite, rename <code>crombolo.sqlite.moved</code> to <code>crombolo.sqlite</code> and take the two lines out of <code>.env</code>. <a href="/es/documentacion/guias/configuration">Configuration</a> covers the database settings, and <a href="/es/documentacion/guias/operations">Operations</a> how backups work on Postgres.</p>`,
+      walkthrough: `{"intro":"<p>You will start a Postgres database and move the site onto it where it is: the same folder, and the same git repository.</p>","stages":[{"id":"move-it","title":"Move it","steps":[{"id":"stop-the-site","title":"Stop the site","text":"<p>Press Ctrl+C in the terminal running the site, so nothing changes it while it moves.</p>","code":[],"see":"<p>You&#39;ll see the site stop, and the prompt return.</p>"},{"id":"start-a-postgres-database","title":"Start a Postgres database","text":"<p>Start Postgres in Docker, or use your own server with an empty database made for the site.</p>","code":[{"lang":"sh","text":"docker run -d --name riverside-db -p 5432:5432 \\\\\\n  -e POSTGRES_USER=crombolo -e POSTGRES_PASSWORD=crombolo \\\\\\n  -e POSTGRES_DB=riverside-bakery postgres:18-alpine"}],"see":"<p>You&#39;ll see a long id, as Docker starts the database in the background.</p>"},{"id":"move-the-site-onto-it","title":"Move the site onto it","text":"<p>Copy everything onto the new database: pages, media, history, users and members. <code>--yes</code> goes ahead without asking; <code>--dry-run</code> instead says what it would copy.</p>","code":[{"lang":"sh","text":"bunx crombolo database move --to postgres \\\\\\n  --url postgres://crombolo:crombolo@localhost:5432/riverside-bakery --yes"}],"see":"<p>You&#39;ll see <code>every count matches</code>, then <code>Set CROMBOLO_DB and CROMBOLO_POSTGRES_URL in .env.</code> The SQLite file stays, renamed <code>crombolo.sqlite.moved</code>, until you remove it.</p>"},{"id":"start-it","title":"Start it","text":"<p>Start the site, now on Postgres.</p>","code":[{"lang":"sh","text":"bun start"}],"see":"<p>You&#39;ll see <code>Crombolo is running</code>, with <code>database postgres</code> below the addresses, and a new password under <code>Sign in with</code>. The home page is just as it was, and everyone who could sign in still can.</p>"},{"id":"where-next","title":"Where next","text":"<p>To go back to SQLite, rename <code>crombolo.sqlite.moved</code> to <code>crombolo.sqlite</code> and take the two lines out of <code>.env</code>. <a href=\\"/es/documentacion/guias/configuration\\">Configuration</a> covers the database settings, and <a href=\\"/es/documentacion/guias/operations\\">Operations</a> how backups work on Postgres.</p>","code":[]}]}]}`,
     },
   },
 })

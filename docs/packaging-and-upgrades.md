@@ -470,9 +470,9 @@ lets whatever version is live surface whatever the next version needs.
 - Content editing never stops during steps 1–4; editors are doing the fixing,
   in the tool they use, on the live site. Schema editing is already off in
   production.
-- Production Postgres backups are the operator's; `--fix` and `upgrade` refuse
-  without `--backup-taken` or a configured `pg_dump` command. SQLite, which is
-  single-node and rarely production, is copied automatically.
+- `--fix` and `upgrade` back the site up first, into `backups/` (story 637); on
+  Postgres with `pg_dump` here or in Docker, else refused without `--backup-taken`
+  or a configured `CROMBOLO_PG_DUMP`.
 - Every step is recorded in the ledger with who, when and from which node.
 
 ### Two rules that follow
@@ -484,9 +484,10 @@ person. Production requires an explicit `upgrade`; a boot with an upgrade pendin
 refuses with a message naming the versions and the command.
 
 **Rollback is a backup.** In-place conversion is not reversible, so both `check
---fix` and `upgrade` take a backup before writing: for SQLite a timestamped copy
-of the file next to the database; for Postgres, a refusal unless `--backup-taken`
-is given or a `pg_dump` command is configured. Expand/contract on *schema* still
+--fix` and `upgrade` take a backup before writing: the same backup as `crombolo backup`, in the site's
+`backups/` and named "before upgrade to <version>", which `crombolo restore` puts back
+([operations](operations.md#backing-up-and-restoring)); on Postgres without the tools to
+take one, a refusal unless `--backup-taken` is given or `CROMBOLO_PG_DUMP` is configured. Expand/contract on *schema* still
 means the previous version's code runs against the upgraded database, so a
 release that carried no value conversion rolls back cleanly — most releases.
 
@@ -585,10 +586,10 @@ These refine Part 2 rather than change it; stories `012`–`015` are the slices.
   installed npm extension.
 - **`/health`** answers 503 once the poll sees the database ahead of the node,
   and the document API answers 409 to its writes.
-- **Backups**: SQLite is copied beside the file before `check --fix`,
-  `upgrade` and `types purge`, with `VACUUM INTO` so what is still in the
-  write-ahead log is in the copy; Postgres runs `CROMBOLO_PG_DUMP` or refuses
-  without `--backup-taken`.
+- **Backups** (story 637): before `check --fix`, `upgrade` and `types purge`, a backup
+  into `backups/`, counting toward the ten kept: SQLite with `VACUUM INTO`, so what is
+  still in the write-ahead log is in it; Postgres with `pg_dump`, from the `PATH` or in
+  Docker. `CROMBOLO_PG_DUMP` takes it instead when set; with neither, `--backup-taken`.
 - **`types purge --older-than <days>`** is the only thing that deletes
   values; it is ledgered as a contract step.
 - **The framework's steps run before the site check** in `check --fix` and

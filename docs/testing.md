@@ -1180,12 +1180,16 @@ files, where the database plays no part.
 | `tests/upgrade.test.ts` | serves reads throughout, then reports 503 and refuses writes after the cut-over | sqlite | the server and the command line share one SQLite file, and its backup is the file's copy; on Postgres the cut-over under a serving node is `schema-boot.test.ts`'s two nodes |
 | `tests/webhooks.test.ts` | two nodes draining the queue at once deliver each event once | postgres | two nodes need one shared database, and the suite's SQLite is in memory |
 | `tests/worker.test.ts` | an api node and a worker (postgres) | postgres | an api node and a worker need one shared database, and the suite's SQLite is in memory |
-| `tests/custom-tables.test.ts` | the files sit beside crombolo’s, and the pre-upgrade backup copies them | sqlite | a site's and a bundle's tables are SQLite files of their own; on Postgres they are schemas in the one database, which the file proves on both |
+| `tests/custom-tables.test.ts` | the files sit beside crombolo’s, and the pre-upgrade backup holds them | sqlite | a site's and a bundle's tables are SQLite files of their own; on Postgres they are schemas in the one database, which the file proves on both |
+| `tests/database-move.test.ts` | a site with pages, media, history, people, a workspace and tables of its own moves, every row with it | postgres | a move copies a SQLite site onto a Postgres server, which only the Postgres run has; what is refused before one is reached runs on both |
+| `tests/database-move.test.ts` | a database that is not empty is refused, changing nothing on either side | postgres | a move copies a SQLite site onto a Postgres server, which only the Postgres run has; what is refused before one is reached runs on both |
+| `tests/database-move.test.ts` | a dry run says what it would copy, and the command asks first; neither changes anything | postgres | a move copies a SQLite site onto a Postgres server, which only the Postgres run has; what is refused before one is reached runs on both |
+| `tests/database-move.test.ts` | a copy that fails drops what it made, and the site stays on SQLite | postgres | a move copies a SQLite site onto a Postgres server, which only the Postgres run has; what is refused before one is reached runs on both |
 | `tests/integration/first-boot.integration.ts` | a database the previous release left is upgraded by `crombolo upgrade`, and then starts | sqlite | the rewind to the last release edits SQLite's file; on Postgres the same upgrade is `tests/upgrade-from-release.test.ts`, from a real release's database |
 | `tests/integration/server-roles.integration.ts` | a worker is refused on a database it cannot share | sqlite | the refusal is SQLite's: a worker needs a database other processes share, which on Postgres it has, as the row below shows |
 | `tests/integration/server-roles.integration.ts` | a worker applies no bundle, starts with no site, and answers health alone | postgres | a worker needs Postgres, and is refused on SQLite, as the row above shows |
 | `tests/integration/upgrade.integration.ts` | restoring the backup puts the database back before the upgrade | sqlite | a SQLite backup is a file to copy back; a Postgres one is the operator's own dump, restored with their own tools |
-| `tests/integration/cli-site.integration.ts` | Run on Postgres: the new site serves the same page | postgres | the walkthrough moves a SQLite site onto a Postgres server, which only the Postgres run has to move it to |
+| `tests/integration/cli-site.integration.ts` | Run on Postgres: the site moved in place serves the same page | postgres | the walkthrough moves a SQLite site onto a Postgres server, which only the Postgres run has to move it to |
 
 ## Running the tests
 

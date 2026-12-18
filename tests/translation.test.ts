@@ -6,7 +6,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { ContentTypeRepository, UserGroupRepository } from '@crombolo/data'
+import { ContentTypeRepository, TranslationRepository, UserGroupRepository } from '@crombolo/data'
 import type { JobDetail, JobView, PageTranslations, Sent } from '@crombolo/server'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { ROOT } from '../scripts/packages.ts'
@@ -299,6 +299,48 @@ describe(`a page sent for translation (${dialectUnderTest})`, () => {
     expect((await s.status(key, 'de-DE')).state).toBe('current')
   }, 60_000)
 
+  test('a job found by its page and language, and a file by the job it names (story 640)', async () => {
+    const s = await site()
+    const key = await s.page('Ferries', 'Harbour')
+    const find = (language: string, page = '/Ferries') =>
+      s.send('GET', `${API}/translation/job?page=${encodeURIComponent(page)}&language=${language}`)
+    expect(await s.says(404, find('fr-FR'))).toBe(
+      'There is no open translation job for "Ferries" in French.',
+    )
+    expect(await s.says(400, find('xx-XX'))).toContain('There is no language "xx-XX"')
+    expect(await s.says(404, find('fr-FR', '/Nowhere'))).toContain('There is no page')
+
+    const job = await s.job({ pages: [key], to: ['fr-FR', 'de-DE'] })
+    expect((await s.ok<JobDetail>(find('fr-FR'))).id).toBe(job.id)
+    expect((await s.ok<JobDetail>(find('FR-fr', key))).id).toBe(job.id)
+
+    const file = translated(await s.file(job.id), 'FR')
+    const take = (text: string) => s.send('POST', `${API}/translation/file`, { file: text })
+    expect(await s.says(400, take('not xml'))).toContain('could not be read')
+    expect(await s.says(400, take(file.replaceAll(`crombolo:${job.id}/`, 'elsewhere/')))).toBe(
+      'The file does not say which job it is for: name the job.',
+    )
+    const came = await s.ok<JobDetail>(take(file))
+    expect(came).toMatchObject({ id: job.id, state: 'review' })
+    expect((await s.ok<JobDetail>(find('fr-FR'))).id).toBe(job.id)
+    await s.ok(s.merge(came.workspace?.key as string))
+    expect(await s.says(409, take(file))).toBe('The file is for "Ferries, French", which is done.')
+    expect(await s.says(404, find('fr-FR'))).toContain('There is no open translation job')
+
+    // Two open jobs for one page and language are not made by sending, but are named if found.
+    const store = new TranslationRepository(s.h.server.db)
+    const twin = () =>
+      store.create(
+        { name: 'Twin', sourceLanguage: 'en-US', language: 'fr-FR', sentBy: job.sentBy },
+        [{ kind: 'page', key, name: 'Ferries', units: [] }],
+      )
+    const [a, b] = [await twin(), await twin()]
+    const two = await s.says(409, find('fr-FR'))
+    expect(two).toContain(a.id)
+    expect(two).toContain(b.id)
+    expect(two).toContain('Name one by its id.')
+  }, 60_000)
+
   test('a source changed since it was sent is flagged, and stays behind after the merge', async () => {
     const s = await site()
     const key = await s.page('Ferries', 'Harbour')
@@ -556,11 +598,11 @@ describe(`translation on a hosted site, with --profile (${dialectUnderTest})`, (
       expect((await json('show', fr)).job.items[0].texts).toBe(4)
       expect((await json('cancel', de)).job.state).toBe('cancelled')
       const file = join(dir, 'fr.xlf')
-      await json('export', fr, '--out', file)
+      await json('export', key, '--to', 'fr-FR', '--out', file)
       writeFileSync(file, translated(readFileSync(file, 'utf8'), 'FR'))
-      const { job } = await json('import', fr, file)
-      expect(job).toMatchObject({ state: 'review', items: [{ returned: 4 }] })
-      await s.ok(s.merge(job.workspace.key))
+      const { job } = await json('import', file)
+      expect(job).toMatchObject({ id: fr, state: 'review', items: [{ returned: 4 }] })
+      expect((await json('merge', key, '--to', 'fr-FR', '--yes')).merged).toBe(true)
       const { languages } = await json('status', key)
       expect(languages.find((l: { language: string }) => l.language === 'fr-FR').state).toBe(
         'current',

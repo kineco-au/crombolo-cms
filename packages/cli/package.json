@@ -77,6 +77,9 @@
       "audit": {
         "description": "who did what, and when: the audit log, to read or to ship elsewhere"
       },
+      "backup": {
+        "description": "backups of the whole site, in backups/: taken, listed, put back with restore"
+      },
       "bundle": {
         "description": "the bundle format: sign, verify and digest a bundle"
       },
@@ -97,6 +100,9 @@
       },
       "content:menu": {
         "description": "a menu's items, by its alias: show, add, move and remove them"
+      },
+      "database": {
+        "description": "the site's database: move it from SQLite to Postgres"
       },
       "dictionary": {
         "description": "the dictionary, as a TypeScript file or Umbraco .udt files"

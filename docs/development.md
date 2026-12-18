@@ -55,7 +55,9 @@ footer and a two-column layout to restyle), `next` and
 - [Writing components](writing-components.md) is the cookbook for
   templates, and [rendering](rendering.md) the reference.
 - To run on Postgres, scaffold with `crombolo init --postgres`, and
-  point `CROMBOLO_POSTGRES_URL` in the `.env` it writes at your database.
+  point `CROMBOLO_POSTGRES_URL` in the `.env` it writes at your database; a site
+  begun on SQLite moves with `crombolo database move --to postgres`
+  ([moving to Postgres](operations.md#moving-to-postgres)).
 - To move a site between machines or environments, `crombolo site export`
   and `crombolo site import`, or `crombolo pull` and `push` against a running
   site ([content transfer](content-transfer.md)).

@@ -66,6 +66,7 @@ export default defineConfig({
   publicDir: 'public', // CROMBOLO_PUBLIC_DIR
   mediaDir: 'media', // CROMBOLO_MEDIA_DIR
   logsDir: 'logs', // CROMBOLO_LOGS_DIR
+  backupsDir: 'backups', // CROMBOLO_BACKUPS_DIR
 
   // ── Server ──────────────────────────────────────────────────────────────────
   port: 8080, // PORT

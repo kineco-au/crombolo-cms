@@ -3,7 +3,14 @@
  * code and the envelope follow from one table.
  */
 import { MigrationStepError, UpgradeStateError } from '@crombolo/data'
-import { BackupRequiredError, CommandError, PassphraseError, setting } from '@crombolo/server'
+import {
+  BackupRefusedError,
+  BackupRequiredError,
+  CommandError,
+  PassphraseError,
+  PgToolsMissingError,
+  setting,
+} from '@crombolo/server'
 import { CliError, ERROR_KINDS, type ErrorKind } from './errors.ts'
 import { RemoteError, TimedOut } from './remote/client.ts'
 
@@ -77,9 +84,15 @@ export function classify(error: unknown): CliError {
       details: error.problems.length > 0 ? error.problems : undefined,
     })
   if (error instanceof BackupRequiredError)
-    return new CliError('refused', 'Postgres needs a backup before this writes.', {
-      hint: 'Set CROMBOLO_PG_DUMP to a command that takes one, or take one yourself and pass --backup-taken.',
-    })
+    return new CliError(
+      'refused',
+      `Postgres needs a backup before this writes${error.detail ? `, and none could be taken: ${error.detail}` : '.'}`,
+      {
+        hint: 'Or set CROMBOLO_PG_DUMP to a command that takes one, or take one yourself and pass --backup-taken.',
+      },
+    )
+  if (error instanceof BackupRefusedError || error instanceof PgToolsMissingError)
+    return new CliError('refused', error.message)
   if (error instanceof UpgradeStateError) return new CliError('refused', error.message)
   if (error instanceof MigrationStepError) return new CliError('internal', error.message)
   // The parser's own errors: an unknown flag, a missing argument, a bad value;
