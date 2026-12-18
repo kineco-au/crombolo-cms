@@ -155,6 +155,7 @@ requests, only server-side and build-time front ends can call it.
 | `315` | A typed SDK for extensions | could | L | ready | 308 |
 | `331` | An extension intercepts the paths it names | could | L | ready | 311, 327 |
 | `621` | A way to report a security flaw | must | S | in progress | — |
+| `635` | A group limited to a Library folder works in that folder alone | must | M | in progress | — |
 | `622` | Security tested before 1.0 | must | L | backlog | 084, 277, 596, 600, 602, 621, 625, 626 |
 
 ### Epic J — Forms
