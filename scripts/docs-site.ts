@@ -35,6 +35,10 @@ export interface DocsPage {
   walkthrough?: Walkthrough
   /** The walkthrough that sets up the site this one builds on. */
   start?: string
+  /** A setup walkthrough's site, by name. */
+  site?: string
+  /** The features a walkthrough sets up, by their pages' slugs under Features. */
+  features?: string[]
   generatedFrom?: string
   editUrl?: string
   children: DocsPage[]
@@ -177,6 +181,10 @@ export interface Guide {
   order: number
   /** The walkthrough that sets up the site this one builds on. */
   start?: string
+  /** A setup walkthrough's site, by the name the list groups what builds on it under. */
+  site?: string
+  /** The features a walkthrough sets up, by their pages' slugs under Features. */
+  features?: string[]
   /** A walkthrough's one choice, as "Name: one, another". */
   choice?: string
   body: string
@@ -206,6 +214,10 @@ export function parseGuide(file: string, text: string): Guide {
     summary: need('summary'),
     order,
     ...(fields.has('start') ? { start: fields.get('start') } : {}),
+    ...(fields.has('site') ? { site: fields.get('site') } : {}),
+    ...(fields.has('feature')
+      ? { features: (fields.get('feature') as string).split(',').map((slug) => slug.trim()) }
+      : {}),
     ...(fields.has('choice') ? { choice: fields.get('choice') } : {}),
     body,
   }
@@ -229,6 +241,8 @@ const guidePage = (folder: string, guide: Guide): DocsPage => {
     standfirst: guide.summary,
     body: renderMarkdown(guide.body),
     ...(guide.start ? { start: guide.start } : {}),
+    ...(guide.site ? { site: guide.site } : {}),
+    ...(guide.features ? { features: guide.features } : {}),
     ...(folder === 'walkthroughs'
       ? { walkthrough: walkthroughOf(relative, guide.body, guide.choice) }
       : {}),
@@ -387,9 +401,16 @@ export function docsSections(
   const read = (folder: string) =>
     readGuides(join(dir, folder)).map((guide) => guidePage(folder, guide))
   const walkthroughs = read('walkthroughs')
-  for (const { slug, start } of walkthroughs)
+  for (const { slug, start, site, features } of walkthroughs) {
+    for (const feature of features ?? [])
+      if (!existsSync(join(DEMO_PAGES_DIR, 'features', `${feature}.ts`)))
+        throw new Error(
+          `walkthroughs/${slug}.md sets up the feature "${feature}", which is not there`,
+        )
     if (start && !walkthroughs.some((other) => other.slug === start && !other.start))
       throw new Error(`walkthroughs/${slug}.md starts from "${start}", which sets up no site`)
+    if (!start && !site) throw new Error(`walkthroughs/${slug}.md sets up a site, and names none`)
+  }
   return {
     guides: {
       path: 'guides',
@@ -529,6 +550,15 @@ export function demoLinks(html: string, culture: DemoCulture): string {
   })
 }
 
+/** The headings the list of walkthroughs is grouped under (story 613). */
+const WALKTHROUGH_GROUPS: Record<
+  DemoCulture,
+  { setUp: string; buildingOn: (site: string) => string }
+> = {
+  'en-US': { setUp: 'Set up a site', buildingOn: (site) => `Building on ${site}` },
+  'es-ES': { setUp: 'Prepara un sitio', buildingOn: (site) => `A partir de ${site}` },
+}
+
 /** The docs pages' Spanish titles, and introductions where they have one; the guides are in English. */
 const DOCS_IN_SPANISH: Record<string, { title: string; intro?: string }> = {
   walkthroughs: {
@@ -542,6 +572,14 @@ const DOCS_IN_SPANISH: Record<string, { title: string; intro?: string }> = {
   'walkthroughs/editors-and-approvals': { title: 'Editores y aprobaciones' },
   'walkthroughs/webhooks': { title: 'Webhooks' },
   'walkthroughs/ship-the-site': { title: 'Llevar el sitio a otro servidor' },
+  'walkthroughs/a-site-in-several-languages': { title: 'Un sitio en varios idiomas' },
+  'walkthroughs/members-only-pages': { title: 'Páginas solo para miembros' },
+  'walkthroughs/run-on-postgres': { title: 'Pasar a Postgres' },
+  'walkthroughs/back-up-and-restore': { title: 'Copia de seguridad y restauración' },
+  'walkthroughs/deploy-from-ci': { title: 'Desplegar desde CI' },
+  'walkthroughs/harbourstone': { title: 'Harbourstone' },
+  'walkthroughs/harbourstone-with-nextjs': { title: 'Harbourstone con Next.js' },
+  'walkthroughs/connect-shopify': { title: 'Conectar Shopify' },
   guides: {
     title: 'Guías',
     intro: 'Cómo encajan las piezas, desde el modelo de contenido hasta la puesta en producción.',
@@ -856,17 +894,37 @@ export function writeDemoDocs(manifest: Manifest, dir = DEMO_PAGES_DIR): string[
   writeSection(templates, 3, 'scripts/docs-site.ts', templates.children, (culture) =>
     demoLinks(templates.body ?? '', culture),
   )
-  const walkthroughsIn = (culture: DemoCulture) => ({
-    ...values(walkthroughs, culture),
-    body: {
-      html: `<ul>${walkthroughs.children
+  // Story 613: the sites to start from first, then what builds on each, under its name.
+  const walkthroughsIn = (culture: DemoCulture) => {
+    const list = (items: DocsPage[]) =>
+      `<ul>${items
         .map(
           (item) =>
             `<li><a href="${DEMO_PLACES[culture].walkthroughs}/${item.slug}">${escapeHtml(titleOf(item, culture))}</a>: ${escapeHtml(item.standfirst ?? '')}</li>`,
         )
-        .join('')}</ul>`,
-    },
-  })
+        .join('')}</ul>`
+    const setups = walkthroughs.children.filter((item) => !item.start)
+    const groups = setups
+      .map((setup) => ({
+        setup,
+        items: walkthroughs.children.filter((item) => item.start === setup.slug),
+      }))
+      .filter((group) => group.items.length > 0)
+    const words = WALKTHROUGH_GROUPS[culture]
+    return {
+      ...values(walkthroughs, culture),
+      body: {
+        html: [
+          `<h2>${escapeHtml(words.setUp)}</h2>`,
+          list(setups),
+          ...groups.flatMap(({ setup, items }) => [
+            `<h2>${escapeHtml(words.buildingOn(setup.site ?? titleOf(setup, culture)))}</h2>`,
+            list(items),
+          ]),
+        ].join(''),
+      },
+    }
+  }
   const steps = (item: DocsPage, culture: DemoCulture) => ({
     ...values(item, culture),
     walkthrough: JSON.stringify(item.walkthrough, (_, value) =>
@@ -892,6 +950,9 @@ export function writeDemoDocs(manifest: Manifest, dir = DEMO_PAGES_DIR): string[
       {
         editUrl: item.editUrl,
         ...(item.start ? { start: `/home/walkthroughs/${item.start}` } : {}),
+        ...(item.features
+          ? { features: item.features.map((slug) => `/home/features/${slug}`) }
+          : {}),
       },
       'walkthroughPage',
     )

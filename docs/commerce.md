@@ -64,7 +64,7 @@ page type, menu item or screen, except Settings, Commerce, which says how to nam
 | `about()`, optional | the version check at start, and Settings, Commerce | the API version asked for, the one served, and its last supported day |
 | `webhooks()`, optional | Settings, Commerce | the topics the site needs, and each one the platform sends with where it goes |
 | `bySkus(skus)`, optional | `crombolo commerce match` | for each SKU, the products holding it, drafts included |
-| `stock(catalogue, options)`, optional | `crombolo commerce stock` | each collection and product added, updated or unchanged, and each variant's stock ([Stocking the shop](#stocking-the-shop)) |
+| `stock(catalogue, options)`, optional | `crombolo commerce stock` | each collection and product created, updated or unchanged, each variant's stock, and the store written to (`shop`) or that it was held in memory (`inMemory`) ([Stocking the shop](#stocking-the-shop)) |
 
 A connector may also name `imageOrigins`, the addresses its images are served from: the back
 office shows images from nowhere it was not told of
@@ -526,8 +526,8 @@ crombolo commerce stock catalogue.ts
   product in a collection not in the file, several variants with no `option`) is refused
   before anything is written, each mistake named by its product.
 - **The platform's own:** the command calls the connector's optional `stock()`; a platform
-  without it is refused. The sample connector writes into its memory, for trying a
-  catalogue out; it sells a catalogue file given as `catalogue`. A store brought from
+  without it is refused. The report's first line names the store written to. The sample
+  connector writes into its memory, for trying a catalogue out, and says nothing is kept; it sells a catalogue file given as `catalogue`. A store brought from
   elsewhere writes its products into a catalogue file, and `crombolo commerce match` then
   points its pages at them ([Coming from Umbraco Commerce](#coming-from-umbraco-commerce)).
 

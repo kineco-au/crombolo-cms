@@ -466,3 +466,17 @@ export async function connect(options: ConnectOptions = {}): Promise<Db> {
     options.file,
   )
 }
+
+/**
+ * A copy of a SQLite file as its readers see it, write-ahead log included: a plain
+ * file copy leaves out whatever is committed but not yet checkpointed.
+ */
+export function copySqliteFile(from: string, to: string): void {
+  const sqlite = new BunSqlite(from, { readwrite: true, create: false })
+  try {
+    sqlite.exec(`PRAGMA busy_timeout = ${resolveLockTimeoutMs()}`)
+    sqlite.run('VACUUM INTO ?', [to])
+  } finally {
+    sqlite.close()
+  }
+}

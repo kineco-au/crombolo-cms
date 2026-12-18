@@ -2502,8 +2502,8 @@ crombolo content access set <page> [--group <group>] [--member <member>] [--logi
 | `page` | string | The page: a path or a uuid; a uuid on a hosted site. Required. |
 | `--group` | string[] | A member group it is for. |
 | `--member` | string[] | A member it is for, by login or e-mail address. |
-| `--login-page` | string | Where someone not signed in is sent. |
-| `--no-access-page` | string | Where a member it is not for is sent. |
+| `--login-page` | string | Where someone not signed in is sent; needed unless the page has a rule already. |
+| `--no-access-page` | string | Where a member it is not for is sent; needed unless the page has a rule already. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
@@ -8039,7 +8039,7 @@ crombolo members lock <member> [--profile <profile>] [--env <env>]
 Make a member, with their type, groups and values. Each run acts again.
 
 ```
-crombolo members new <email> --type <type> [--login <login>] [--name <name>] [--group <group>] [--set <set>] [--set-file <set-file>] [--stdin] [--profile <profile>] [--env <env>]
+crombolo members new <email> --type <type> [--login <login>] [--name <name>] [--group <group>] [--set <set>] [--set-file <set-file>] [--password] [--stdin] [--profile <profile>] [--env <env>]
 ```
 
 | Argument | Type | What it is |
@@ -8051,6 +8051,7 @@ crombolo members new <email> --type <type> [--login <login>] [--name <name>] [--
 | `--group` | string[] | A member group they join. |
 | `--set` | string[] | A value, in the shorthand content files use; JSON for a toggle, number or list. |
 | `--set-file` | string[] | A value read from a file. |
+| `--password` | boolean | Make them a password, printed once. |
 | `--stdin` | boolean | Read their password from stdin. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
@@ -8068,6 +8069,7 @@ crombolo members new <email> --type <type> [--login <login>] [--name <name>] [--
 - `signsIn` (string)
 - `lastSignIn` (string)
 - `changed` (boolean)
+- `password` (string)
 
 **Fails with:** `usage`, `internal`, `not_found`, `conflict`, `refused`, `unavailable`.
 
@@ -8874,6 +8876,8 @@ crombolo commerce stock <file> [--dry-run] [--reset-stock] [--token <token>] [--
 
 **Output** (bounded, with `-o json`):
 
+- `shop` (string)
+- `inMemory` (boolean)
 - `products` (array of object)
 - `collections` (array of object)
 - `untouched` (array of object)

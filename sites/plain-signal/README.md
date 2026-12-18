@@ -15,7 +15,7 @@ A demonstration of a publication with an approval workflow. Plain Signal is fict
 ## Run it
 
 ```sh
-bun install
+crombolo install
 bun start
 ```
 

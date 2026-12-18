@@ -1,11 +1,11 @@
 /**
  * Rollback is a backup (docs/packaging-and-upgrades.md): SQLite is copied
- * beside the database; Postgres runs the operator's `CROMBOLO_PG_DUMP` command
+ * beside the database, its write-ahead log included; Postgres runs the operator's `CROMBOLO_PG_DUMP` command
  * or refuses unless the caller vouches with `--backup-taken`.
  */
-import { copyFileSync, existsSync, readdirSync } from 'node:fs'
+import { existsSync, readdirSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
-import { ownerFile } from '@crombolo/data'
+import { copySqliteFile, ownerFile } from '@crombolo/data'
 import type { CromboloConfig } from './config.ts'
 
 export interface BackupOptions {
@@ -53,10 +53,10 @@ export async function backupBefore(
   if (config.dialect === 'sqlite') {
     if (config.sqliteFile === ':memory:' || !existsSync(config.sqliteFile)) return { kind: 'none' }
     const path = `${config.sqliteFile}.${stamp}.${options.reason}.bak`
-    copyFileSync(config.sqliteFile, path)
+    copySqliteFile(config.sqliteFile, path)
     const owners = ownerFilesBeside(config.sqliteFile).map((file) => {
       const copy = `${file}.${stamp}.${options.reason}.bak`
-      copyFileSync(file, copy)
+      copySqliteFile(file, copy)
       return copy
     })
     return { kind: 'sqlite-copy', path, ...(owners.length > 0 ? { owners } : {}) }

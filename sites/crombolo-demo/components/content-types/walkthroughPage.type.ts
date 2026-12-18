@@ -6,6 +6,7 @@ import {
   textarea,
   textstring,
 } from '@crombolo/crombolo/schema'
+import { featuresPicker } from '../data-types/featuresPicker.type.ts'
 
 export const walkthroughPage = pageType({
   name: 'Walkthrough',
@@ -35,6 +36,11 @@ export const walkthroughPage = pageType({
           type: contentPicker,
           name: 'Starts from',
           description: 'The walkthrough that sets up the site this one builds on',
+        },
+        features: {
+          type: featuresPicker,
+          name: 'Sets up',
+          description: 'The features it sets up, which link back to it',
         },
         body: {
           type: richtext,

@@ -3,8 +3,18 @@
  * recorded plan, the newer-database refusal, production refusing to upgrade
  * at boot, and schema operations on the dialect seam. docs/10, "Schema migrations".
  */
+
+import { Database } from 'bun:sqlite'
 import { afterEach, beforeAll, describe, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs'
 import { join } from 'node:path'
 import {
   cromboloPlan,
@@ -495,7 +505,7 @@ describe('boot and backup rules', () => {
     const dir = mkdtempSync(join(process.cwd(), 'output', 'backup-'))
     dirs.push(dir)
     const file = join(dir, 'site.sqlite')
-    await Bun.write(file, 'not really a database')
+    new Database(file, { create: true }).close()
     const sqlite = loadConfig({ sqliteFile: file, dialect: 'sqlite' })
     const copy = await backupBefore(sqlite, { reason: 'test' })
     expect(copy.kind).toBe('sqlite-copy')
@@ -510,6 +520,31 @@ describe('boot and backup rules', () => {
     await expect(backupBefore({ ...pg, pgDump: 'false' }, { reason: 'test' })).rejects.toThrow(
       /exited with 1/,
     )
+  })
+
+  test('a SQLite backup holds what is committed but not yet checkpointed from the write-ahead log', async () => {
+    const dir = mkdtempSync(join(process.cwd(), 'output', 'backup-'))
+    dirs.push(dir)
+    const file = join(dir, 'site.sqlite')
+    const writer = new Database(file, { create: true })
+    try {
+      writer.exec('PRAGMA journal_mode = WAL')
+      writer.exec('PRAGMA wal_autocheckpoint = 0')
+      writer.exec('CREATE TABLE kept (value TEXT)')
+      writer.run("INSERT INTO kept VALUES ('written')")
+      expect(statSync(`${file}-wal`).size).toBeGreaterThan(0)
+      const copy = await backupBefore(loadConfig({ sqliteFile: file, dialect: 'sqlite' }), {
+        reason: 'test',
+      })
+      const backup = new Database(copy.path as string)
+      try {
+        expect(backup.query('SELECT value FROM kept').all()).toEqual([{ value: 'written' }])
+      } finally {
+        backup.close()
+      }
+    } finally {
+      writer.close()
+    }
   })
 })
 

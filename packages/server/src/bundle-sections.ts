@@ -713,6 +713,24 @@ function moveContents(from: string, to: string): void {
   }
 }
 
+/** What git needs to keep an empty folder: a site's, never carried in a file, so a replace keeps it. */
+export const FOLDER_KEEPER = '.gitkeep'
+
+/** Every folder keeper under `dir`, by its path within it. */
+function folderKeepers(dir: string): string[] {
+  if (!existsSync(dir)) return []
+  return [...new Bun.Glob(`**/${FOLDER_KEEPER}`).scanSync({ cwd: dir, onlyFiles: true, dot: true })]
+}
+
+function keepFolderKeepers(destination: string, next: string): void {
+  for (const path of folderKeepers(destination)) {
+    const target = join(next, path)
+    if (existsSync(target)) continue
+    mkdirSync(dirname(target), { recursive: true })
+    copyFileSync(join(destination, path), target)
+  }
+}
+
 /**
  * Stage, the first of an install's three phases (story 105): every carried
  * section written into a copy under the run's directory, the site untouched.
@@ -745,6 +763,7 @@ export function stageSections(
       copyFileSync(sourceOf(carried, path), target)
       staged.written.push(join(destination, inside))
     }
+    if (options.replace) keepFolderKeepers(destination, next)
     staged.next[section] = next
   }
   const components = destinationOf(config, 'components')

@@ -9,6 +9,7 @@ export default page(walkthroughPage, {
     umbracoUrlName: 'a-contact-form',
     editUrl: `https://github.com/kineco-au/crombolo-cms/edit/main/sites/crombolo-demo/docs/walkthroughs/a-contact-form.md`,
     start: '/home/walkthroughs/your-first-site',
+    features: ['/home/features/forms-and-workflows'],
     'en-US': {
       title: 'A contact form',
       intro: 'Build a form, put it on a page, and read what people send.',

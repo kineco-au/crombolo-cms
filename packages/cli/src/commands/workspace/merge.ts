@@ -51,10 +51,16 @@ export default class WorkspaceMerge extends BaseCommand {
       .filter(Boolean)
     const first = names.length === 1 ? names[0] : undefined
     return onSite(this, flags, first, async (site, chosen) => {
+      // A name with a comma in it, as a translation job's has, is one workspace.
+      const whole = chosen
+        ? undefined
+        : await workspaceNamed(site, args.workspaces.trim()).catch(() => undefined)
       const keys = chosen
         ? [chosen.key]
-        : await Promise.all(names.map(async (n) => (await workspaceNamed(site, n)).key))
-      if (!chosen) this.say(`  merging ${names.join(', ')} as one`)
+        : whole
+          ? [whole.key]
+          : await Promise.all(names.map(async (n) => (await workspaceNamed(site, n)).key))
+      if (!chosen && !whole) this.say(`  merging ${names.join(', ')} as one`)
       const rehearse = flags['dry-run'] || !flags.yes
       const body = { accept: flags['accept-lossy'] ?? [], rehearse, workspaces: keys }
       const response = await site.call(

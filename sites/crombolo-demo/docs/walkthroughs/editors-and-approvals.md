@@ -3,6 +3,7 @@ title: Editors and approvals
 summary: Make a group for the site's editors, and have one of them approve each page before it is published.
 order: 5
 start: your-first-site
+feature: publishing-and-approvals
 ---
 
 You will make a group of editors, then a workflow that holds each page until one of them approves it.

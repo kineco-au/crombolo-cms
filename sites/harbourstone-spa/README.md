@@ -16,7 +16,7 @@ A demonstration of an app that reads a Crombolo site in the browser. Harbourston
 ## Run it
 
 ```sh
-bun install
+crombolo install
 bun run dev
 ```
 
@@ -57,7 +57,7 @@ To host the app, `cd web && bun run build` writes it to `web/out`, for any stati
 ├── members.ts          makes the Members page members-only
 ├── package.json        packages and scripts
 ├── serve.ts            serves the built app
-├── server.ts           starts the site for development
+├── server.ts           starts the site where a host runs it
 ├── shop.ts             the shop it sells from
 ├── catalogue.ts        what it sells, for the sample or `crombolo commerce stock`
 └── tsconfig.json       TypeScript settings

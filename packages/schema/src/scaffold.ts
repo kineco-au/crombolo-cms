@@ -271,9 +271,9 @@ export function viewScaffold(type: SchemaContentType, options: ViewScaffoldOptio
     .join('\n')
   return `import type { PageProps } from '@crombolo/crombolo'
 ${from}
-export default function ${nameFor(type.alias).replace(/\s+/g, '')}({ model }: ${props}) {
+export default function ${nameFor(type.alias).replace(/\s+/g, '')}({ model, culture }: ${props}) {
   return (
-    <html lang="en">
+    <html lang={culture ?? 'en'}>
       <body>
 ${body || `        <h1>{model.name}</h1>`}
       </body>

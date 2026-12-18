@@ -491,8 +491,10 @@ an anonymous visitor. `roles` are member group *names*, which is the currency
 public-access rules deal in, so a template can ask the same question a rule does:
 
 ```tsx
+import { SignInForm } from '@crombolo/crombolo'
+
 export default function Page({ model, member }: PageProps) {
-  if (!member) return <SignInForm returnUrl={model.url} />
+  if (!member) return <SignInForm />
   return member.roles.includes('Subscribers') ? <Full model={model} /> : <Teaser model={model} />
 }
 ```

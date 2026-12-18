@@ -1,3 +1,4 @@
+import { generatePassword } from '@crombolo/auth'
 import { Args, Flags } from '@oclif/core'
 import { CliError } from '../../errors.ts'
 import {
@@ -16,10 +17,11 @@ export default class MembersNew extends MemberCommand {
   static override summary = 'make a member, with their type, groups and values'
   static override description = [
     'Values are in the shorthand `content new` takes. Their login is their e-mail address unless --login gives another.',
-    'With no password from --stdin, they sign in only through an identity provider.',
+    '--password makes them a password and prints it once; --stdin gives the one to use. With neither, they sign in only through an identity provider.',
   ].join('\n\n')
   static override examples = [
     '<%= config.bin %> members new ana@example.com --type member --name "Ana Lee" --group Subscribers',
+    '<%= config.bin %> members new ana@example.com --type member --password',
     'printf %s "$PASSWORD" | <%= config.bin %> members new ana@example.com --type member --stdin',
   ]
   static override args = {
@@ -44,7 +46,8 @@ export default class MembersNew extends MemberCommand {
       helpValue: '<property>=<file>',
       multiple: true,
     }),
-    stdin: Flags.boolean({ summary: 'read their password from stdin' }),
+    password: Flags.boolean({ summary: 'make them a password, printed once' }),
+    stdin: Flags.boolean({ summary: 'read their password from stdin', exclusive: ['password'] }),
     ...profileFlags,
   }
   static override audit = { category: 'member', action: 'Create', entityType: 'Member' } as const
@@ -53,13 +56,25 @@ export default class MembersNew extends MemberCommand {
   static override spec = {
     effects: 'non_idempotent',
     cardinality: 'single',
-    outputFields: changedFields,
+    outputFields: [
+      ...changedFields,
+      {
+        name: 'password',
+        type: 'string',
+        nullable: true,
+        description: 'with --password, the one made; null otherwise',
+      },
+    ],
     errors: ['not_found', 'conflict', 'refused', 'usage', 'unavailable'],
   } as const
 
   async run() {
     const { args, flags } = await this.parse(MembersNew)
-    const password = flags.stdin ? await readStdin() : undefined
+    const password = flags.stdin
+      ? await readStdin()
+      : flags.password
+        ? generatePassword()
+        : undefined
     if (flags.stdin && !password)
       throw new CliError('usage', 'Nothing came on stdin to use as the password.')
     const sets = setsOf(flags.set, flags['set-file'])
@@ -76,11 +91,16 @@ export default class MembersNew extends MemberCommand {
       this.noted(site, member.key)
       this.say(`  made ${describeMember(member)}, a ${member.type}`)
       if (member.groups.length > 0) this.say(`  in   ${member.groups.join(', ')}`)
+      if (flags.password && password) this.say(`  password  ${password}  (shown once)`)
       if (member.signsIn === 'provider')
         this.say(
-          `\nThey sign in only through an identity provider: \`crombolo members reset-password ${member.login}\` sends them a link to set one, and \`--password --stdin\` gives them one.`,
+          '\nThey have no password, so sign in only through an identity provider. `--password` gives a new member one.',
         )
-      return { ...summaryOf(member), changed: true }
+      return {
+        ...summaryOf(member),
+        changed: true,
+        password: flags.password && password ? password : null,
+      }
     })
   }
 }

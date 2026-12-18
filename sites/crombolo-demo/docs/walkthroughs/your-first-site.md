@@ -2,6 +2,7 @@
 title: Your first site
 summary: From an empty folder to a running Crombolo site in a few minutes, signed in to the back office.
 order: 1
+site: Riverside Bakery
 choice: Database: SQLite, Postgres
 ---
 

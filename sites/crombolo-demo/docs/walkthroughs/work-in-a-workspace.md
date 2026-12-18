@@ -3,6 +3,7 @@ title: Work in a workspace
 summary: Change the site apart from everyone else, look at it, and bring it in when it is ready.
 order: 4
 start: your-first-site
+feature: workspaces
 ---
 
 A workspace is your own copy of the site to change. Visitors and other editors see none of it until it is merged.

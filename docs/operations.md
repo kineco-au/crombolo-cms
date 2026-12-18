@@ -386,10 +386,15 @@ export default function Page({ model, member }) {
     return member ? (
         <Article model={model} />
     ) : (
-        <SignInForm returnUrl={model.url} />
+        <SignInForm />
     );
 }
 ```
+
+`SignInForm`, from `@crombolo/crombolo`, posts to `/umbraco/members/login` and comes
+back to the address asked for, which is the protected page's, so a member lands where
+they meant to go. It says when a sign-in is refused (`memberLoginFailed=1`) and asks
+for the code next when two-factor sign-in is on.
 
 ## Signing in through an identity provider
 

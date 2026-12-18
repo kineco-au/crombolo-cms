@@ -248,6 +248,8 @@ describe('Shopify, stocked (documented store)', () => {
       ['nosing-glass', 'created', undefined],
     ])
     expect(first?.untouched.map((p) => p.handle)).toContain('linen-shirt')
+    expect(first?.shop).toBe('documented-shop.myshopify.com')
+    expect(first?.inMemory).toBeUndefined()
     expect(store.writes.length).toBeGreaterThan(0)
     expect(store.writes.every((w) => w.token === WRITE_TOKEN)).toBe(true)
     expect(store.uploads).toEqual(['tmp/harbour-malt.jpg'])
@@ -421,7 +423,10 @@ describe('crombolo commerce stock', () => {
     expect(run.out).toContain('created    collection whisky')
     expect(run.out).toContain('created    Harbour Malt')
     expect(run.out).toContain('HM-700: stock set to 12')
-    expect(run.out).toContain('2 products: 2 added, 0 updated, 0 unchanged.')
+    expect(run.out).toContain('2 products: 2 created, 0 updated, 0 unchanged.')
+    expect(run.out.split('\n')[0]).toBe(
+      'Sample, held in memory: nothing is kept once this command ends.',
+    )
     const json = cli(s, ['commerce', 'stock', 'catalogue.ts', '--dry-run', '-o', 'json'])
     expect(json.code, json.err).toBe(0)
     expect(
@@ -429,6 +434,25 @@ describe('crombolo commerce stock', () => {
         (p) => p.outcome,
       ),
     ).toEqual(['created', 'created'])
+    expect((JSON.parse(json.out) as { inMemory?: boolean }).inMemory).toBe(true)
+  })
+
+  test('names the store it wrote to', () => {
+    const s = site(
+      `import { sampleCommerce } from '@crombolo/commerce-sample'
+export default {
+  commerce: {
+    ...sampleCommerce(),
+    name: 'Shopify',
+    stock: async () => ({ shop: 'my-shop.myshopify.com', products: [], collections: [], untouched: [] }),
+  },
+}
+`,
+    )
+    const run = cli(s, ['commerce', 'stock', 'catalogue.ts'])
+    expect(run.code, run.err).toBe(0)
+    expect(run.out.split('\n')[0]).toBe('Shopify my-shop.myshopify.com:')
+    expect(run.out).not.toContain('held in memory')
   })
 
   test('refuses half an app to write with, and an app beside a token', () => {

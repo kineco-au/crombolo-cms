@@ -239,6 +239,8 @@ describe('a Next.js front end (story 208)', () => {
     const site = JSON.parse(at(files, 'package.json')?.text ?? '{}')
     expect(site.workspaces).toEqual(['web'])
     expect(site.scripts.dev).toBe('bun dev.ts')
+    // `bun run dev` starts the CMS as `bun start` does: content applied, the sign-in printed.
+    expect(site.scripts['dev:cms']).toBe(site.scripts.start)
 
     const config = at(files, 'crombolo.config.ts')?.text ?? ''
     expect(config).toContain(
@@ -289,6 +291,11 @@ describe('a Next.js front end (story 208)', () => {
     const template = byId('demo/harbourstone-next')
     expect(template.next).toBe(true)
     const files = scaffoldFiles({ template })
+    const manifest = JSON.parse(at(files, 'package.json')?.text ?? '{}')
+    expect(manifest.scripts['dev:cms']).toBe('crombolo start --bundle . --publish')
+    // The site in sites/ runs the same as the one it scaffolds.
+    const own = JSON.parse(readFileSync(join(ROOT, 'sites/harbourstone-next/package.json'), 'utf8'))
+    expect(own.scripts['dev:cms']).toBe(manifest.scripts['dev:cms'])
     const page = at(files, 'web/app/[[...slug]]/page.tsx')
     expect(page?.copyFrom).toContain(template.dir)
     expect(files.some((f) => f.path.includes('node_modules') || f.path.includes('/.next/'))).toBe(
@@ -342,9 +349,12 @@ describe('a single-page app (story 347)', () => {
     expect(site.scripts).toMatchObject({
       start: 'crombolo start --bundle . --publish',
       dev: 'bun dev.ts',
+      'dev:cms': 'crombolo start --bundle . --publish',
       members: 'bun members.ts',
       serve: 'bun serve.ts',
     })
+    const own = JSON.parse(readFileSync(join(ROOT, 'sites/harbourstone-spa/package.json'), 'utf8'))
+    expect(own.scripts['dev:cms']).toBe(site.scripts['dev:cms'])
     for (const script of ['dev.ts', 'serve.ts', 'members.ts'])
       expect(at(files, script)?.copyFrom).toContain(template.dir)
   })
@@ -697,6 +707,11 @@ describe('a template’s README', () => {
       const readme = files.find((file) => file.path === 'README.md')
       const text = readFileSync(readme?.copyFrom as string, 'utf8')
       expect(text).toContain('## What it is for')
+      // `crombolo install` installs the extensions too; `bun install` leaves them off.
+      if (byId(id).serverBundles.length > 0) {
+        expect(text).toContain('crombolo install')
+        expect(text).not.toMatch(/^bun install$/m)
+      }
       // Each line of the tree as a path: the folder it is under, then its name.
       const listed: string[] = []
       let under = ''

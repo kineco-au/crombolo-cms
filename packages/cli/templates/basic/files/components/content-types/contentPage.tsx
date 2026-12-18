@@ -3,10 +3,10 @@ import type { contentPage } from './contentPage.type.ts'
 
 /** A page's title, image and description; each is left out when the page has none. */
 export default async function ContentPage(props: PageProps<typeof contentPage>) {
-  const { model } = props
+  const { model, culture } = props
   const image = (await model.media('image'))[0]
   return (
-    <html lang="en">
+    <html lang={culture ?? 'en'}>
       <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />

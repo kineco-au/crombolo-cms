@@ -46,6 +46,7 @@ export default dictionary({
     'es-ES': 'Antes, prepara este sitio:',
   },
   'walkthrough.all': { 'en-US': 'All walkthroughs', 'es-ES': 'Todos los tutoriales' },
+  'walkthrough.feature': { 'en-US': 'What this sets up:', 'es-ES': 'Lo que esto prepara:' },
   'docs.onThisPage': { 'en-US': 'On this page', 'es-ES': 'En esta página' },
   'docs.suggest': {
     'en-US': 'Suggest a change to this page',

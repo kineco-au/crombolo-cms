@@ -2,7 +2,7 @@ import type { Link, PageProps } from '@crombolo/crombolo'
 import { Layout } from '../shared/layout.tsx'
 import { neighbours, pathOf, type Role, type Stage } from '../shared/paths.ts'
 import { Related } from '../shared/related.tsx'
-import { allFeatures, pathEnd, rolePage } from '../shared/role-links.ts'
+import { allFeatures, pathEnd, rolePage, walkthroughsFor } from '../shared/role-links.ts'
 import { StepButtons } from '../shared/step-links.tsx'
 import type { feature } from './feature.type.ts'
 
@@ -33,7 +33,10 @@ export default async function Feature(props: PageProps<typeof feature>) {
           <div class="prose-site mt-6">{model.html('body')}</div>
           <Related
             label={dictionary('feature.more')}
-            links={((await model.value('related')) ?? []) as Link[]}
+            links={[
+              ...(((await model.value('related')) ?? []) as Link[]),
+              ...(await walkthroughsFor(model, props.nav)),
+            ]}
           />
           <StepButtons
             labels={{ previous: dictionary('feature.back'), next: dictionary('feature.next') }}

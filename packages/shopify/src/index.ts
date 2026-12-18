@@ -71,7 +71,7 @@ import {
   webhookSubscribe,
 } from './queries.ts'
 import { stockShopify } from './stock.ts'
-import { PLATFORM } from './store.ts'
+import { PLATFORM, storeDomain } from './store.ts'
 import { type GraphqlCall, Transport } from './transport.ts'
 
 export { STOCK_SCOPES } from './stock.ts'
@@ -787,8 +787,14 @@ export function shopify(options: ShopifyOptions): CommerceConnector {
     },
 
     /** Story 578: the catalogue written with the write token, never the site's. */
-    stock(catalogue, stockOptions, call) {
-      return stockShopify({ transport, publication }, catalogue, stockOptions, call.signal)
+    async stock(catalogue, stockOptions, call) {
+      const report = await stockShopify(
+        { transport, publication },
+        catalogue,
+        stockOptions,
+        call.signal,
+      )
+      return { ...report, shop: storeDomain(options.store) }
     },
 
     /** Those the Admin API lists: webhooks declared in an app's own configuration are not among them. */

@@ -393,16 +393,59 @@ function ownProjects(siteDir: string): string[] {
     .map((entry) => entry.name)
 }
 
+/** A check's config, by the process running it; one without is an earlier release's. */
+const CHECK_CONFIG = /^\.tsconfig\.check-(?:(\d+)-)?\w+\.json$/
+const checkConfigs = new Set<string>()
+let removesOnExit = false
+
+function removeCheckConfig(file: string): void {
+  checkConfigs.delete(file)
+  rmSync(file, { force: true })
+}
+
+const running = (pid: number): boolean => {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'EPERM'
+  }
+}
+
+/** Configs a check left behind when its process was killed before it could remove them. */
+function removeStaleCheckConfigs(siteDir: string): void {
+  for (const name of readdirSync(siteDir)) {
+    const match = CHECK_CONFIG.exec(name)
+    if (!match) continue
+    const pid = Number(match[1])
+    const file = join(siteDir, name)
+    const stale = !pid || (pid === process.pid ? !checkConfigs.has(file) : !running(pid))
+    if (stale) rmSync(file, { force: true })
+  }
+}
+
 /**
  * A config beside the site's that compiles all it does but its content files, which the
  * CMS's own reader checks at any size (story 504), and the projects beside it, which
  * their own configs compile. Anything the site's config already leaves out stays out.
+ * It is removed after the check, and when the process exits while one runs.
  */
 function withoutContent(siteDir: string): string {
   const own = readFileSync(join(siteDir, 'tsconfig.json'), 'utf8')
   const listed = /"exclude"\s*:\s*\[([^\]]*)\]/.exec(own)?.[1] ?? '"node_modules"'
   const excluded = [...listed.matchAll(/"([^"]+)"/g)].map((m) => m[1] as string)
-  const file = join(siteDir, `.tsconfig.check-${crypto.randomUUID().slice(0, 8)}.json`)
+  removeStaleCheckConfigs(siteDir)
+  if (!removesOnExit) {
+    removesOnExit = true
+    process.on('exit', () => {
+      for (const file of checkConfigs) rmSync(file, { force: true })
+    })
+  }
+  const file = join(
+    siteDir,
+    `.tsconfig.check-${process.pid}-${crypto.randomUUID().slice(0, 8)}.json`,
+  )
+  checkConfigs.add(file)
   writeFileSync(
     file,
     JSON.stringify({
@@ -438,14 +481,21 @@ export async function checkTypes(
       stderr: 'pipe',
     })
     // A newer change has made this check's answer stale (story 214).
-    options.signal?.addEventListener('abort', () => proc.kill(), { once: true })
+    options.signal?.addEventListener(
+      'abort',
+      () => {
+        proc.kill()
+        removeCheckConfig(config)
+      },
+      { once: true },
+    )
     ;[out, err] = await Promise.all([
       new Response(proc.stdout).text(),
       new Response(proc.stderr).text(),
     ])
     await proc.exited
   } finally {
-    rmSync(config, { force: true })
+    removeCheckConfig(config)
   }
   const lines = `${out}${err}`
     .split('\n')

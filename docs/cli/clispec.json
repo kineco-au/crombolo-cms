@@ -1397,6 +1397,16 @@
       "cardinality": "bounded",
       "output_fields": [
         {
+          "name": "shop",
+          "type": "string",
+          "description": "the store written to, by its address"
+        },
+        {
+          "name": "inMemory",
+          "type": "boolean",
+          "description": "held in memory only: nothing written is kept"
+        },
+        {
           "name": "products",
           "type": "array",
           "items": {
@@ -1848,12 +1858,12 @@
         {
           "name": "--login-page",
           "type": "string",
-          "description": "where someone not signed in is sent"
+          "description": "where someone not signed in is sent; needed unless the page has a rule already"
         },
         {
           "name": "--no-access-page",
           "type": "string",
-          "description": "where a member it is not for is sent"
+          "description": "where a member it is not for is sent; needed unless the page has a rule already"
         },
         {
           "name": "--profile",
@@ -11717,6 +11727,12 @@
         {
           "name": "changed",
           "type": "boolean"
+        },
+        {
+          "name": "password",
+          "type": "string",
+          "nullable": true,
+          "description": "with --password, the one made; null otherwise"
         }
       ],
       "args": [
@@ -11756,6 +11772,11 @@
           "name": "--set-file",
           "type": "string[]",
           "description": "a value read from a file"
+        },
+        {
+          "name": "--password",
+          "type": "boolean",
+          "description": "make them a password, printed once"
         },
         {
           "name": "--stdin",

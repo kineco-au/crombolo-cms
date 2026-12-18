@@ -6,7 +6,7 @@
   "scripts": {
     "start": "crombolo start --bundle . --publish",
     "dev": "bun dev.ts",
-    "dev:cms": "bun --watch server.ts",
+    "dev:cms": "crombolo start --bundle . --publish",
     "members": "bun members.ts",
     "serve": "bun serve.ts"
   },

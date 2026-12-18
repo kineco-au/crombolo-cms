@@ -9,6 +9,7 @@ export default page(walkthroughPage, {
     umbracoUrlName: 'editors-and-approvals',
     editUrl: `https://github.com/kineco-au/crombolo-cms/edit/main/sites/crombolo-demo/docs/walkthroughs/editors-and-approvals.md`,
     start: '/home/walkthroughs/your-first-site',
+    features: ['/home/features/publishing-and-approvals'],
     'en-US': {
       title: 'Editors and approvals',
       intro: `Make a group for the site's editors, and have one of them approve each page before it is published.`,

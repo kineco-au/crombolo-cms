@@ -78,6 +78,14 @@ export default class Init extends BaseCommand {
     const template = id ? findTemplate(id) : undefined
     if (id && !template)
       this.fail('not_found', `No template "${id}".`, '`crombolo init --template list` prints them.')
+    // A template with a Next.js version of its own: --next would give it the generic app instead.
+    const ownNext = template && !template.next ? findTemplate(`${template.id}-next`) : undefined
+    if (flags.next && ownNext?.next)
+      this.fail(
+        'refused',
+        `"${template?.id}" has a Next.js version of its own; --next would add the generic Next.js app instead.`,
+        `Use \`crombolo init --template ${ownNext.id}\`.`,
+      )
 
     const here = occupying(cwd())
     if (here.length > 0 && !flags.force)
@@ -108,17 +116,23 @@ export default class Init extends BaseCommand {
       if (flags.verbose) this.say(`  wrote    ${AGENTS_FILE}`)
     }
 
-    const next = flags.next ?? template?.next ?? false
+    // As `scaffoldFiles` decides: a single-page app is a front end of its own.
+    const spa = template?.spa ?? false
+    const next = !spa && (flags.next ?? template?.next ?? false)
     const name = flags.name ?? DEFAULT_SITE_NAME
     this.say(
       `A site called "${name}", on ${flags.postgres ? 'Postgres' : 'SQLite'}` +
         `${flags.template && template ? `, from the template "${template.id}"` : template ? ', with a Content Page type and a welcome page' : ''}` +
-        `${next ? ', with a Next.js front end in web/' : ''}.`,
+        `${next ? ', with a Next.js front end in web/' : spa ? ', with a single-page app in web/' : ''}.`,
     )
     this.say("Its definitions are kept in schema/: commit it with the rest of the site's code.")
     if (next)
       this.say(
         '\nNext:\n  crombolo install\n  bun run dev     # the CMS on :8080, the Next.js app in web/ on :3000',
+      )
+    else if (spa)
+      this.say(
+        '\nNext:\n  crombolo install\n  bun run dev     # the CMS on :8080, the app in web/ on :3001',
       )
     else if (template) this.say('\nNext:\n  crombolo install\n  crombolo start')
     else

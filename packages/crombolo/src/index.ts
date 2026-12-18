@@ -196,6 +196,8 @@ export {
   ResetPasswordForm,
   redirect,
   SeoHead,
+  SignInForm,
+  type SignInFormProps,
   search,
   useContext,
   useId,

@@ -14,7 +14,7 @@ A starting point for a site of your own drawn by Next.js.
 ## Run it
 
 ```sh
-bun install
+crombolo install
 bun run dev
 ```
 
@@ -50,7 +50,7 @@ The back office is at <http://localhost:8080/crombolo>, and the start prints how
 ├── crombolo.config.ts  the site's settings
 ├── dev.ts              starts the site and the front end together
 ├── package.json        packages and scripts
-├── server.ts           starts the site for development
+├── server.ts           starts the site where a host runs it
 └── tsconfig.json       TypeScript settings
 ```
 
