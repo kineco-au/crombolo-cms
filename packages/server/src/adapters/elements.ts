@@ -489,10 +489,28 @@ export function createElementPort(
     },
   }
 
+  /** The folders and elements above a row, root first: where it sits for a Library folder (story 635). */
+  async function libraryAncestors(row: NodeRow): Promise<string[]> {
+    const ids = row.path
+      .split(',')
+      .map(Number)
+      .filter((id) => id > 0 && id !== row.id)
+    const byId = new Map((await nodes.byIds(ids)).map((above) => [above.id, above]))
+    return ids.flatMap((id) => {
+      const above = byId.get(id)
+      return above &&
+        (above.objectType === ObjectTypes.ElementContainer ||
+          above.objectType === ObjectTypes.Element)
+        ? [above.key]
+        : []
+    })
+  }
+
   /** Elements and folders as tree rows; a folder reports no type and no content. */
   async function shape(rows: readonly NodeRow[]): Promise<ElementTreeItem[]> {
     const items: ElementTreeItem[] = []
     for (const row of rows) {
+      const ancestorKeys = await libraryAncestors(row)
       const isFolder = row.objectType === ObjectTypes.ElementContainer
       const parent = row.parentId > 0 ? await nodes.byId(row.parentId) : undefined
       const parentKey =
@@ -513,14 +531,14 @@ export function createElementPort(
           icon: 'icon-folder',
           isTrashed: row.trashed,
           createDate: row.createDate ?? new Date(),
-          ancestorKeys: [],
+          ancestorKeys,
           variants: [{ culture: null, name: row.text ?? '', state: 'NotCreated' }],
           isFolder: true,
         })
         continue
       }
       const [item] = await repo.treeItems([row])
-      if (item) items.push({ ...item, parentKey, isFolder: false })
+      if (item) items.push({ ...item, parentKey, ancestorKeys, isFolder: false })
     }
     return items
   }

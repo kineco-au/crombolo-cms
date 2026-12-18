@@ -160,6 +160,7 @@ describe('the first boot of a self-hosted site', () => {
       sqlite.exec('DROP TABLE IF EXISTS site_search_phrase')
       for (const column of ['changes_shared_fields', 'start_blueprint_id', 'start_blueprint_key'])
         sqlite.exec(`ALTER TABLE user_group DROP COLUMN ${column}`)
+      sqlite.exec("DELETE FROM migration_history WHERE name = 'GiveLibraryGroupsTheirLibrary'")
       sqlite.exec("DELETE FROM migration_history WHERE name = 'AddGroupSharedFieldsAndBlueprints'")
       sqlite.exec('DROP TABLE IF EXISTS search_synonym')
       sqlite.exec("DELETE FROM migration_history WHERE name = 'AddSearchSynonyms'")

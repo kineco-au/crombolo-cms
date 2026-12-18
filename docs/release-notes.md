@@ -6,6 +6,20 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- A group given one Library folder now sees and changes only what is in it, in the back office and
+  from the command line; before, the folder was saved but not checked (story 635).
+- A group given the Library with no folder has the whole of it, when made and on upgrade (story 635).
+
+**Migrations**
+
+- 135 `GiveLibraryGroupsTheirLibrary`: every group with the Library and no Library folder is given the
+  whole Library, which it could already reach.
+
+**Upgrade notes**
+
+- A group limited to a Library folder loses what is outside it. Check each group's Library folder in
+  Users before upgrading.
+
 ## v0.103.0 — 2026-12-17
 
 Not tried beside 0.102.0: 0.103.0 declares breaking migrations.

@@ -122,6 +122,7 @@ describe('the media collection', () => {
     media: async (keys) =>
       new Map(keys.map((key) => [key.toLowerCase(), { chain: [key], trashed: false }])),
     blueprints: async () => new Map(),
+    elements: async () => new Map(),
     documentDescendants: async () => [],
     versionDocument: async () => undefined,
   }

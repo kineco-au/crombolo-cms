@@ -18,12 +18,25 @@
 import type { ElementOperations } from '@crombolo/content'
 import { userActor } from '@crombolo/content/rules'
 import type { DocumentAggregate, ElementTreeItem } from '@crombolo/core'
-import { invalidSkipTake, notFound, problemDetails, problemResponse } from '@crombolo/core'
+import {
+  invalidSkipTake,
+  notFound,
+  problemDetails,
+  problemResponse,
+  ROOT_ACCESS,
+} from '@crombolo/core'
 import type { ElementPort, PortFailure, ReferencePort } from '../ports-content.ts'
 import type { ManagementApiRouter, RequestContext } from '../router.ts'
 import { created, paging, refOf, registerFolderHandlers } from './content-type.ts'
 import { failureResponse, readBody, readSchedules, toSaveDocument } from './document.ts'
 import { itemFlags, variantFlags } from './flags.ts'
+import {
+  type TreeSource,
+  visibleChildren,
+  visibleRoot,
+  visibleSearch,
+  visibleSiblings,
+} from './start-node-trees.ts'
 
 const API = '/umbraco/management/api/v1'
 
@@ -138,6 +151,13 @@ export function registerElementHandlers(
     if (has(id)) router.handle(id, handler)
   }
   const foldersOnly = (ctx: RequestContext) => ctx.url.searchParams.get('foldersOnly') === 'true'
+  /** The caller's Library folder (story 635): the tree, siblings and search show what is in it. */
+  const libraryStart = (ctx: RequestContext) => ctx.principal?.startNodes.element ?? ROOT_ACCESS
+  const treeOf = (ctx: RequestContext): TreeSource<ElementTreeItem> => ({
+    treeRoot: (page) => port.treeRoot({ ...page, foldersOnly: foldersOnly(ctx) }),
+    treeChildren: (key, page) => port.treeChildren(key, { ...page, foldersOnly: foldersOnly(ctx) }),
+    items: (keys) => port.items(keys),
+  })
   const failed = (title: string, result: PortFailure) =>
     problemResponse(problemDetails({ title, status: result.status ?? 400, detail: result.reason }))
   const done = (ctx: RequestContext, message: string) => {
@@ -180,10 +200,10 @@ export function registerElementHandlers(
   handle('GetTreeElementRoot', async (ctx) => {
     const page = paging(ctx)
     if (!page) return problemResponse(invalidSkipTake())
-    const result = await port.treeRoot({ ...page, foldersOnly: foldersOnly(ctx) })
+    const result = await visibleRoot(libraryStart(ctx), treeOf(ctx), page)
     return Response.json({
       total: result.total,
-      items: result.items.map((i) => toElementTreeItem(i)),
+      items: result.items.map((v) => toElementTreeItem(v.item, v.noAccess)),
     })
   })
 
@@ -193,10 +213,10 @@ export function registerElementHandlers(
     const parentId = ctx.url.searchParams.get('parentId')
     if (!parentId)
       return problemResponse(problemDetails({ title: 'parentId is required', status: 400 }))
-    const result = await port.treeChildren(parentId, { ...page, foldersOnly: foldersOnly(ctx) })
+    const result = await visibleChildren(libraryStart(ctx), treeOf(ctx), parentId, page)
     return Response.json({
       total: result.total,
-      items: result.items.map((i) => toElementTreeItem(i)),
+      items: result.items.map((v) => toElementTreeItem(v.item, v.noAccess)),
     })
   })
 
@@ -214,10 +234,11 @@ export function registerElementHandlers(
     const after = Number(ctx.url.searchParams.get('after') ?? 0)
     const found = await port.treeSiblings(target, before, after)
     if (!found) return problemResponse(notFound('The element could not be found'))
+    const window = await visibleSiblings(libraryStart(ctx), treeOf(ctx), found)
     return Response.json({
-      totalBefore: found.totalBefore,
-      totalAfter: found.totalAfter,
-      items: found.items.map((i) => toElementTreeItem(i)),
+      totalBefore: window.totalBefore,
+      totalAfter: window.totalAfter,
+      items: window.items.map((v) => toElementTreeItem(v.item, v.noAccess)),
     })
   })
 
@@ -238,12 +259,18 @@ export function registerElementHandlers(
     if (!page) return problemResponse(invalidSkipTake())
     const query = ctx.url.searchParams.get('query') ?? ''
     const parentId = ctx.url.searchParams.get('parentId')
-    const result = await port.search(query, {
-      ...page,
-      trashed: ctx.url.searchParams.get('trashed') === 'true',
-      parentKey: parentId ?? undefined,
-      typeKeys: ctx.url.searchParams.getAll('allowedElementTypes'),
-    })
+    const result = await visibleSearch(
+      libraryStart(ctx),
+      undefined,
+      (window) =>
+        port.search(query, {
+          ...window,
+          trashed: ctx.url.searchParams.get('trashed') === 'true',
+          parentKey: parentId ?? undefined,
+          typeKeys: ctx.url.searchParams.getAll('allowedElementTypes'),
+        }),
+      page,
+    )
     return Response.json({ total: result.total, items: result.items.map(toElementItem) })
   })
 
@@ -427,6 +454,8 @@ export function registerElementHandlers(
   handle('GetRecycleBinElementRoot', async (ctx) => {
     const page = paging(ctx)
     if (!page) return problemResponse(invalidSkipTake())
+    // Only the whole Library reaches the recycle bin, as for media
+    if (!libraryStart(ctx).root) return Response.json({ total: 0, items: [] })
     const result = await port.recycleBin(null, page)
     return Response.json({
       total: result.total,
@@ -440,6 +469,7 @@ export function registerElementHandlers(
     const parentId = ctx.url.searchParams.get('parentId')
     if (!parentId)
       return problemResponse(problemDetails({ title: 'parentId is required', status: 400 }))
+    if (!libraryStart(ctx).root) return Response.json({ total: 0, items: [] })
     const result = await port.recycleBin(parentId, page)
     return Response.json({
       total: result.total,
@@ -451,6 +481,7 @@ export function registerElementHandlers(
     const target = ctx.url.searchParams.get('target')
     if (!target)
       return problemResponse(problemDetails({ title: 'target is required', status: 400 }))
+    if (!libraryStart(ctx).root) return Response.json({ totalBefore: 0, totalAfter: 0, items: [] })
     const found = await port.recycleBinSiblings(
       target,
       Number(ctx.url.searchParams.get('before') ?? 0),

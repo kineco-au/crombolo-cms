@@ -8,14 +8,14 @@
 import { type DocumentTreeItem, hasPathAccess, type Page, type StartNodes } from '@crombolo/core'
 import type { SkipTake } from '../ports-content.ts'
 
-export interface TreeSource {
-  treeRoot(paging: SkipTake): Promise<Page<DocumentTreeItem>>
-  treeChildren(parentKey: string, paging: SkipTake): Promise<Page<DocumentTreeItem>>
-  items(keys: readonly string[]): Promise<DocumentTreeItem[]>
+export interface TreeSource<T extends DocumentTreeItem = DocumentTreeItem> {
+  treeRoot(paging: SkipTake): Promise<Page<T>>
+  treeChildren(parentKey: string, paging: SkipTake): Promise<Page<T>>
+  items(keys: readonly string[]): Promise<T[]>
 }
 
-export interface VisibleItem {
-  item: DocumentTreeItem
+export interface VisibleItem<T extends DocumentTreeItem = DocumentTreeItem> {
+  item: T
   noAccess: boolean
 }
 
@@ -27,11 +27,11 @@ async function startChains(start: StartNodes, source: TreeSource): Promise<strin
 }
 
 /** Only what lies on the way to a start node; skip and take no longer apply. */
-async function onTheWay(
+async function onTheWay<T extends DocumentTreeItem>(
   start: StartNodes,
-  source: TreeSource,
-  items: readonly DocumentTreeItem[],
-): Promise<Page<VisibleItem>> {
+  source: TreeSource<T>,
+  items: readonly T[],
+): Promise<Page<VisibleItem<T>>> {
   const chains = await startChains(start, source)
   const visible = items
     .filter((item) => chains.some((chain) => chain.includes(item.key)))
@@ -39,26 +39,26 @@ async function onTheWay(
   return { total: visible.length, items: visible }
 }
 
-const all = (page: Page<DocumentTreeItem>): Page<VisibleItem> => ({
+const all = <T extends DocumentTreeItem>(page: Page<T>): Page<VisibleItem<T>> => ({
   total: page.total,
   items: page.items.map((item) => ({ item, noAccess: false })),
 })
 
-export async function visibleRoot(
+export async function visibleRoot<T extends DocumentTreeItem>(
   start: StartNodes,
-  source: TreeSource,
+  source: TreeSource<T>,
   paging: SkipTake,
-): Promise<Page<VisibleItem>> {
+): Promise<Page<VisibleItem<T>>> {
   if (start.root) return all(await source.treeRoot(paging))
   return onTheWay(start, source, (await source.treeRoot(EVERYTHING)).items)
 }
 
-export async function visibleChildren(
+export async function visibleChildren<T extends DocumentTreeItem>(
   start: StartNodes,
-  source: TreeSource,
+  source: TreeSource<T>,
   parentKey: string,
   paging: SkipTake,
-): Promise<Page<VisibleItem>> {
+): Promise<Page<VisibleItem<T>>> {
   if (start.root) return all(await source.treeChildren(parentKey, paging))
   const [parent] = await source.items([parentKey])
   if (parent && hasPathAccess(start, chainOf(parent), parent.isTrashed))
@@ -67,11 +67,11 @@ export async function visibleChildren(
 }
 
 /** A siblings window, cut down to the way to a start node when the parent is out of reach. */
-export async function visibleSiblings(
+export async function visibleSiblings<T extends DocumentTreeItem>(
   start: StartNodes,
-  source: TreeSource,
-  window: { items: DocumentTreeItem[]; totalBefore: number; totalAfter: number },
-): Promise<{ items: VisibleItem[]; totalBefore: number; totalAfter: number }> {
+  source: TreeSource<T>,
+  window: { items: T[]; totalBefore: number; totalAfter: number },
+): Promise<{ items: VisibleItem<T>[]; totalBefore: number; totalAfter: number }> {
   const whole = { ...window, items: window.items.map((item) => ({ item, noAccess: false })) }
   if (start.root) return whole
   const parentKey = window.items[0]?.parentKey
@@ -91,12 +91,12 @@ const SEARCH_WINDOW = 1_000
  * passing `allowed` (Browse, for documents). Unrestricted access pages in the
  * database; otherwise a window of the best matches is filtered, then paged.
  */
-export async function visibleSearch(
+export async function visibleSearch<T extends DocumentTreeItem>(
   start: StartNodes,
   allowed: ((chain: readonly string[]) => boolean) | undefined,
-  search: (paging: SkipTake) => Promise<Page<DocumentTreeItem>>,
+  search: (paging: SkipTake) => Promise<Page<T>>,
   paging: SkipTake,
-): Promise<Page<DocumentTreeItem>> {
+): Promise<Page<T>> {
   if (start.root && !allowed) return search(paging)
   const window = await search({ skip: 0, take: SEARCH_WINDOW })
   const visible = window.items.filter((item) => {

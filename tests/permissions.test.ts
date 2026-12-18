@@ -249,6 +249,7 @@ describe('the media verbs (story 088)', () => {
       'AddSearchQueueOutside',
       'AddSearchSynonyms',
       'AddGroupSharedFieldsAndBlueprints',
+      'GiveLibraryGroupsTheirLibrary',
     ])
     const held = async (key: string) =>
       (

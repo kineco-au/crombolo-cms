@@ -27,3 +27,4 @@ until a proposal is accepted.
 | [Types and templates: one template per type, definitions in TypeScript](types-and-templates.md) | accepted, stories `496`–`509` | 2026-12-04 |
 | [Design: one tree in place of Structure and Code, with content types in one list](structure-one-tree.md) | accepted, stories `520`–`527` | 2026-12-06 |
 | [Commerce: products from a commerce platform, Shopify first](commerce-shopify.md) | accepted, stories `565`–`576` | 2026-12-13 |
+| [Upgrades: most releases safe to run beside the last](upgrades-beside-the-last-release.md) | proposed | 2026-12-18 |

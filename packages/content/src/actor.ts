@@ -15,7 +15,8 @@ export interface ContentPrincipal {
   allowedSections: readonly string[]
   hasAccessToAllLanguages: boolean
   languages: readonly string[]
-  startNodes: { document: StartNodes; media: StartNodes }
+  /** `element` is the Library's (story 635); a principal without it reaches the whole Library. */
+  startNodes: { document: StartNodes; media: StartNodes; element?: StartNodes }
   groups: readonly GroupGrant[]
   /** Signed in by a token exchanged through a provider (story 364): never skips a workflow (367). */
   viaExchange?: { provider: string }

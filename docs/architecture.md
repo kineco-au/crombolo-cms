@@ -126,8 +126,11 @@ the rules do not depend on what started the change.
   create-and-publish, save-and-publish, publish, unpublish, copy, move and trash
   an element, and make, rename, move and trash a folder. A user needs the
   Library verbs each write names (`ELEMENT_VERBS` in `policy.ts`), held
-  group-wide in the groups' fallback permissions with no start nodes; the
-  Management API's `ELEMENT_RULES` reads the same table. The Library has no
+  group-wide in the groups' fallback permissions, within the user's Library
+  folder (`withinLibrary`, story 635): where the write acts and where it puts
+  things, the top level and the bin needing the whole Library. The
+  Management API's `ELEMENT_RULES` reads the same table, with the places each
+  operation names. The Library has no
   approvals. The tree lock, then one transaction holding the change, its audit
   entry (`content` / `Element` or `ElementFolder`, the back office's action
   names) and the cache instruction. The elements adapter

@@ -65,6 +65,7 @@ export function createNodeLookup(db: Db): NodeLookup {
     media: (keys) => byKeys([ObjectTypes.Media], keys),
     blueprints: (keys) =>
       byKeys([ObjectTypes.DocumentBlueprint, ObjectTypes.DocumentBlueprintContainer], keys),
+    elements: (keys) => byKeys([ObjectTypes.Element, ObjectTypes.ElementContainer], keys),
     async documentDescendants(key) {
       const node = await db.q
         .selectFrom('node')

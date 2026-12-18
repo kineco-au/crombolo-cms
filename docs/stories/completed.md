@@ -269,6 +269,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `607` | A large change moves without queries for every page | must | L | done | 381, 492 |
 | `608` | Undoing a merge finishes, or changes nothing | must | S | done | 381, 604 |
 | `609` | A merge serves its templates at once | must | S | done | 377, 528 |
+| `635` | A group limited to a Library folder works in that folder alone | must | M | done | — |
 
 ### Epic J — Forms
 
