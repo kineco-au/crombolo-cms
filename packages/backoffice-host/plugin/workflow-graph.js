@@ -3,7 +3,7 @@
  * page's Workflow tab, and the canvas the designer edits. The graph rules here
  * mirror `@crombolo/core`'s, which the server applies again on save.
  */
-import { svg } from '@umbraco-cms/backoffice/external/lit'
+import { nothing, svg } from '@umbraco-cms/backoffice/external/lit'
 
 export const BOX = { width: 160, height: 56 }
 
@@ -86,6 +86,7 @@ export const missingGroups = (stage, groups) =>
 export function drawGraph(stages, options = {}) {
   const positions = layout(stages)
   const at = (alias) => positions.get(alias) ?? { x: 0, y: 0 }
+  const nameOf = (alias) => stages.find((s) => s.alias === alias)?.name || alias
   const arrows = stages.flatMap((stage) =>
     stage.next.map((next) => {
       const a = at(stage.alias)
@@ -95,11 +96,20 @@ export function drawGraph(stages, options = {}) {
       const x2 = b.x
       const y2 = b.y + BOX.height / 2
       const mid = (x1 + x2) / 2
+      const removable = Boolean(options.onArrow)
       return svg`<path
         class="arrow"
         d="M ${x1} ${y1} C ${mid} ${y1}, ${mid} ${y2}, ${x2 - 6} ${y2}"
         marker-end="url(#crombolo-arrowhead)"
+        tabindex=${removable ? '0' : nothing}
+        role=${removable ? 'button' : nothing}
+        aria-label=${removable ? `Remove the arrow from ${nameOf(stage.alias)} to ${nameOf(next)}` : nothing}
         @click=${(event) => options.onArrow?.(stage.alias, next, event)}
+        @keydown=${(event) => {
+          if (!removable || !['Enter', ' ', 'Delete', 'Backspace'].includes(event.key)) return
+          event.preventDefault()
+          options.onArrow(stage.alias, next, event)
+        }}
       ><title>${stage.alias} → ${next}</title></path>`
     }),
   )
@@ -107,15 +117,23 @@ export function drawGraph(stages, options = {}) {
     const p = at(stage.alias)
     const state = options.states?.[stage.alias]
     const missing = options.groups ? missingGroups(stage, options.groups) : []
+    const chosen = Boolean(options.onStage)
+    const detail =
+      missing.length > 0 ? 'A group that is not here' : stage.approvers.join(', ') || 'no approvers'
     return svg`<g
       class="stage ${options.selected === stage.alias ? 'selected' : ''} ${missing.length > 0 ? 'missing' : ''}"
       transform="translate(${p.x}, ${p.y})"
+      tabindex=${chosen ? '0' : nothing}
+      role=${chosen ? 'button' : nothing}
+      aria-pressed=${chosen ? String(options.selected === stage.alias) : nothing}
+      aria-label=${chosen ? `${stage.name || stage.alias}: ${detail}` : nothing}
       @pointerdown=${(event) => options.onPointerDown?.(stage.alias, event)}
       @click=${(event) => options.onStage?.(stage.alias, event)}
+      @keydown=${(event) => options.onStageKey?.(stage.alias, event)}
     >
       <rect width=${BOX.width} height=${BOX.height} rx="6" fill=${STATE_FILL[state] ?? 'var(--uui-color-surface, #fff)'}></rect>
       <text x="10" y="22" class="name">${stage.name || stage.alias}</text>
-      <text x="10" y="42" class="detail">${missing.length > 0 ? 'A group that is not here' : stage.approvers.join(', ') || 'no approvers'}</text>
+      <text x="10" y="42" class="detail">${detail}</text>
     </g>`
   })
   const width = Math.max(...[...positions.values()].map((p) => p.x + BOX.width), 0) + 40
@@ -139,6 +157,10 @@ export const GRAPH_STYLES = `
   .graph .stage.selected rect { stroke: var(--uui-color-interactive, #3544b1); stroke-width: 2; }
   .graph .stage.missing rect { stroke: var(--uui-color-danger, #d42054); stroke-width: 2; }
   .graph .stage { cursor: grab; }
+  .graph .stage:focus { outline: none; }
+  .graph .stage:focus-visible rect { stroke: var(--uui-color-focus, #3879ff); stroke-width: 3; }
+  .graph .arrow:focus { outline: none; }
+  .graph .arrow:focus-visible { stroke: var(--uui-color-focus, #3879ff); stroke-width: 3; }
   .graph .name { font-weight: 700; font-size: 13px; }
   .graph .detail { font-size: 11px; opacity: 0.8; }
 `

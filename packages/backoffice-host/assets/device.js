@@ -102,7 +102,7 @@ class CromboloDeviceElement extends LitElement {
       <form @submit=${this.#submitCode}>
         <uui-form-layout-item>
           <uui-label for="code" slot="label" required>The code your terminal shows</uui-label>
-          <uui-input id="code" name="code" autocomplete="off" required .value=${this.userCode ?? ''}></uui-input>
+          <uui-input id="code" name="code" label="The code your terminal shows" autocomplete="off" required .value=${this.userCode ?? ''}></uui-input>
         </uui-form-layout-item>
         ${this._error ? html`<p id="error" role="alert">${this._error}</p>` : nothing}
         <uui-button type="submit" look="primary" label="Continue" .state=${this._busy ? 'waiting' : undefined}></uui-button>
@@ -126,6 +126,7 @@ class CromboloDeviceElement extends LitElement {
       display: block;
       min-height: 100vh;
       background: var(--uui-color-surface-alt, #f4f4f4);
+      color: var(--uui-color-text);
     }
     #layout {
       display: flex;
@@ -168,7 +169,7 @@ class CromboloDeviceElement extends LitElement {
     }
     #error {
       margin: 0;
-      color: var(--uui-color-danger, #d42054);
+      color: var(--uui-color-danger-standalone, #d42054);
     }
     #notice {
       margin: 0;

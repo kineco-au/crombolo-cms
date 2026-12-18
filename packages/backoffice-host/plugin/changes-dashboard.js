@@ -500,7 +500,7 @@ export default class CromboloChangesDashboardElement extends UmbLitElement {
     .empty { color: var(--uui-color-text-alt); }
     .choices, .actions { display: flex; flex-wrap: wrap; gap: var(--uui-size-space-2); }
     .done { color: var(--uui-color-positive); }
-    .problem { color: var(--uui-color-danger); }
+    .problem { color: var(--uui-color-danger-standalone); }
     .pending { margin: var(--uui-size-space-3) 0 var(--uui-size-space-5); }
     .pending ul { margin: 0 0 var(--uui-size-space-3); padding-left: var(--uui-size-space-5); }
     .state { display: flex; gap: var(--uui-size-space-3); align-items: center; }

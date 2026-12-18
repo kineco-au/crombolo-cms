@@ -276,7 +276,7 @@ export default class CromboloDefinitionTreeElement extends UmbLitElement {
   #folder(node, label, href, root = false) {
     const children = node.folders.length + node.items.length > 0
     return html`<uui-menu-item
-      label=${label}
+      label=${root ? `${label} ${countIn(node)}` : label}
       href=${href ?? nothing}
       .hasChildren=${children}
       .showChildren=${children && !this.#closed.has(node.path)}
@@ -286,6 +286,7 @@ export default class CromboloDefinitionTreeElement extends UmbLitElement {
       @click-label=${href ? nothing : () => this.#toggle(node.path, this.#closed.has(node.path))}
     >
       <umb-icon slot="icon" name=${root ? this.#config.icon : 'icon-folder'}></umb-icon>
+      <span slot="label">${label}</span>
       ${root ? html`<span slot="badge" class="count">${countIn(node)}</span>` : nothing}
       ${this.#menu(this.#idFor('folder', node.path || 'root'), label, this.#folderChoices(node.path))}
       ${repeat(
@@ -355,7 +356,7 @@ export default class CromboloDefinitionTreeElement extends UmbLitElement {
       color: var(--uui-color-text-alt);
     }
     .problem {
-      color: var(--uui-color-danger);
+      color: var(--uui-color-danger-standalone);
     }
   `
 }

@@ -147,7 +147,7 @@ export default class CromboloTwoFactorSetupElement extends UmbLitElement {
       list-style: none;
     }
     .error {
-      color: var(--uui-color-danger);
+      color: var(--uui-color-danger-standalone);
     }
   `
 }

@@ -151,6 +151,7 @@ class CromboloAgentElement extends LitElement {
       display: block;
       min-height: 100vh;
       background: var(--uui-color-surface-alt, #f4f4f4);
+      color: var(--uui-color-text);
     }
     #layout {
       display: flex;
@@ -221,7 +222,7 @@ class CromboloAgentElement extends LitElement {
       flex: 1;
     }
     #error {
-      color: var(--uui-color-danger, #d42054);
+      color: var(--uui-color-danger-standalone, #d42054);
     }
   `
 }

@@ -106,7 +106,7 @@ export default class CromboloSignedInDevicesElement extends UmbLitElement {
       background: var(--uui-color-surface-alt);
     }
     .error {
-      color: var(--uui-color-danger);
+      color: var(--uui-color-danger-standalone);
     }
   `
 }

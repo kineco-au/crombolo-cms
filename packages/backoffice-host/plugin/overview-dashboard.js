@@ -368,6 +368,7 @@ export default class CromboloOverviewDashboardElement extends UmbLitElement {
       text-decoration: none;
     }
     .link:hover { text-decoration: underline; }
+    .box-head .link { color: var(--uui-box-header-color, inherit); text-decoration: underline; }
     table { width: 100%; border-collapse: collapse; }
     th {
       text-align: left;
@@ -429,7 +430,7 @@ export default class CromboloOverviewDashboardElement extends UmbLitElement {
       padding-top: var(--uui-size-space-4);
     }
     .empty { color: var(--uui-color-text-alt); margin: 0; }
-    .error { color: var(--uui-color-danger); margin: 0; }
+    .error { color: var(--uui-color-danger-standalone); margin: 0; }
     .new {
       display: flex;
       justify-content: space-between;

@@ -6,6 +6,15 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- Crombolo's own back-office screens work from the keyboard and with a screen reader, in Light,
+  Dark and High contrast. A workflow stage moves with the arrow keys and connects with Enter; a
+  form's field or page moves with Alt and the up or down arrow; each move is announced. A refused
+  save is announced with the focus on why. Every control is reached with Tab and shows its focus. A
+  tree row is read with its count, and an unpublished page's name is dimmed by colour rather than
+  faded. Dark's status colours and error text now meet contrast. The sweeps that check this, axe and
+  a Tab through every screen, run on demand once per major release
+  (`bun run docker:test:accessibility`), and a unit test fails if a new screen is missing from them
+  (story 275).
 - Translation jobs can go to a translation service instead of out as a file, and come back into a
   workspace by themselves for review. A site names one in `crombolo.config.ts` as `translation`;
   `@crombolo/deepl` is the first, machine translation through DeepL with rich text's formatting

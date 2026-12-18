@@ -262,7 +262,7 @@ export class CromboloDataRowsElement extends UmbLitElement {
       margin-top: var(--uui-size-space-5);
     }
     [role='alert'] {
-      color: var(--uui-color-danger);
+      color: var(--uui-color-danger-standalone);
     }
   `
 }

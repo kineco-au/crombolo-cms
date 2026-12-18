@@ -60,9 +60,10 @@ as it should be possible to add without breaking a site.
 | 2a | `581` — Media that varies by language | Changes shapes 1.0 promises, so before `618` |
 | 2b | `642` — Shared is named Main | Done |
 | 2c | `643` — An MCP server for a person's own agent | Done |
+| 2d | `644`–`646` — Server actions with the components | Where a site's files live is promised, so before `618` |
 | 3 | `596` — Site search through Typesense | Done |
 | 4 | `602` — Analytics, Plausible first, then `625` and `626` | A feature of 1.0 |
-| 5 | `275` — Crombolo's own screens are accessible | After the new screens, so it covers them |
+| 5 | `275` — Crombolo's own screens are accessible | Done |
 | 6 | `618` — What 1.0 promises | What the rest is held to |
 | 7 | `619` — What is left from before 1.0 is removed | The last chance before 2.0 for the database |
 | 8 | `620` — Later releases read what 1.0 wrote | Once what 1.0 writes has settled |
@@ -71,8 +72,7 @@ as it should be possible to add without breaking a site.
 | 11 | `624` — Release 1.0 | The candidate stands, then ships |
 
 At any time beside those: `617` (the site about Crombolo goes live), `621` (a way to report a security
-flaw), `613` (walkthroughs), `227` (a site's bundle carries
-its server actions) and `623` (a second `api` node is noticed).
+flaw), `613` (walkthroughs) and `623` (a second `api` node is noticed).
 
 ## Stories
 
@@ -84,12 +84,12 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
-| `227` | A site's bundle carries its server actions | should | S | ready | 192, 219 |
+| `227` | A site's bundle carries its server actions | should | S | abandoned | superseded by 644 |
 | `589` | A site started on a host in one click | could | M | ready | 087 |
 | `618` | What 1.0 promises | must | M | ready | — |
 | `619` | What is left from before 1.0 is removed | must | M | ready | — |
 | `620` | Later releases read what 1.0 wrote | must | M | backlog | 277, 618, 619 |
-| `624` | Release 1.0 | must | M | backlog | 227, 275, 277, 581, 596, 600, 602, 613, 617, 618, 619, 620, 621, 622, 623, 625, 626, 636, 642, 643 |
+| `624` | Release 1.0 | must | M | backlog | 275, 277, 581, 596, 600, 602, 613, 617, 618, 619, 620, 621, 622, 623, 625, 626, 636, 642, 643, 644, 645, 646 |
 
 ### Epic C — The backoffice, end to end
 
@@ -97,7 +97,6 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 |---|---|---|---|---|---|
 | `272` | Shared Library elements inside block editors | should | L | ready | 027, 277, 345 |
 | `274` | Who else is editing a page | could | L | ready | 172 |
-| `275` | Crombolo's own back-office screens are accessible | should | L | ready | 235 |
 | `581` | Media that varies by language | should | XL | ready | 277 |
 | `582` | Click a part of the preview to edit it | should | L | ready | 466 |
 
@@ -204,6 +203,8 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `371` | Pages served as Markdown | could | M | abandoned | superseded by 450 |
 | `449` | A site's public files edited in the back office | could | M | abandoned | superseded by 450 |
 | `617` | The site about Crombolo goes live | must | M | ready | 614 |
+| `644` | Server actions load with the components | should | L | ready | — |
+| `646` | Sites move their actions into components | should | S | backlog | 644 |
 
 ### Epic P — The command line
 
@@ -259,6 +260,9 @@ The stories describe proposed outcomes and record decisions to resolve before
 implementation; creating them does not settle those architectural choices.
 
 Every story in this epic is done: see [`completed.md`](completed.md).
+| `647` | Bun workers soak tested for running actions | could | S | backlog | — |
+| `648` | Server actions run in a worker, swapped when they change | could | L | backlog | 644, 647, 649 |
+| `649` | An action in a worker reaches the site through the server | could | L | backlog | 644 |
 
 ### Epic S — Workspaces and changes
 
@@ -322,7 +326,9 @@ locked where the code is locked. The stories record decisions to settle before e
 
 ### Epic U — The Components tab
 
-Every story in this epic is done: see [`completed.md`](completed.md).
+| # | Story | Priority | Size | State | Depends on |
+|---|---|---|---|---|---|
+| `645` | Server actions in the back office | should | M | backlog | 644 |
 
 ### Epic V — Commerce
 

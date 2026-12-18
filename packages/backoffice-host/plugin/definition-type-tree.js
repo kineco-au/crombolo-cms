@@ -257,8 +257,9 @@ export default class CromboloDefinitionTypeTreeElement extends UmbLitElement {
   }
 
   #openable({ id, label, icon, choices, count, children, body }) {
+    // The count is read with the name, as it is seen beside it.
     return html`<uui-menu-item
-      label=${label}
+      label=${count === undefined ? label : `${label} ${count}`}
       .hasChildren=${children}
       .showChildren=${children && this.#open.has(id)}
       @show-children=${() => this.#toggle(id, true)}
@@ -266,6 +267,7 @@ export default class CromboloDefinitionTypeTreeElement extends UmbLitElement {
       @click-label=${() => this.#toggle(id, !this.#open.has(id))}
     >
       <umb-icon slot="icon" name=${icon}></umb-icon>
+      <span slot="label">${label}</span>
       ${count === undefined ? nothing : html`<span slot="badge" class="count">${count}</span>`}
       ${this.#menu(this.#id('folder', id), label, choices)} ${body}
     </uui-menu-item>`
@@ -348,7 +350,7 @@ export default class CromboloDefinitionTypeTreeElement extends UmbLitElement {
     }
     .problem {
       margin: var(--uui-size-space-2) var(--uui-size-space-4);
-      color: var(--uui-color-danger);
+      color: var(--uui-color-danger-standalone);
     }
   `
 }

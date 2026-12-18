@@ -219,7 +219,7 @@ export default class CromboloJobsDashboardElement extends UmbLitElement {
       color: var(--uui-color-warning-contrast, inherit);
     }
     .error {
-      color: var(--uui-color-danger);
+      color: var(--uui-color-danger-standalone);
       font-size: 0.9em;
       white-space: pre-wrap;
     }

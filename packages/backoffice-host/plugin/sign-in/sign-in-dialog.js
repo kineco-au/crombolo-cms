@@ -114,7 +114,7 @@ export class CromboloSignInDialogElement extends UmbModalBaseElement {
       margin: 0 0 var(--uui-size-space-5, 18px);
     }
     #error {
-      color: var(--uui-color-danger, #d42054);
+      color: var(--uui-color-danger-standalone, #d42054);
     }
     uui-button {
       width: 100%;

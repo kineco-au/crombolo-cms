@@ -21,7 +21,7 @@ const STYLE = `
     line-height: 16px;
     white-space: nowrap;
   }
-  .tag.deleted { border-color: var(--uui-color-danger, #a3271c); color: var(--uui-color-danger, #a3271c); }
+  .tag.deleted { border-color: var(--uui-color-danger, #a3271c); color: var(--uui-color-danger-standalone, #a3271c); }
   .dot { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--mark); }
   .dot.below { opacity: 0.35; }
 `

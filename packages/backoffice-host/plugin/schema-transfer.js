@@ -154,7 +154,7 @@ export default class CromboloSchemaTransferElement extends UmbLitElement {
       color: var(--uui-color-text-alt);
     }
     .problem {
-      color: var(--uui-color-danger);
+      color: var(--uui-color-danger-standalone);
     }
     .problems {
       display: block;

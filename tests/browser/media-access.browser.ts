@@ -95,13 +95,8 @@ test('Public Access inherits for child files and persists overrides for root fil
     const inherit = modal.getByRole('checkbox', { name: 'Inherit parent permissions' })
     await expect(read.getByRole('radio')).toHaveCount(3)
     await expect(write.getByRole('radio')).toHaveCount(2)
-    await expect(read.getByRole('radio', { name: 'Enabled', exact: true })).toHaveAttribute(
-      'aria-checked',
-      'true',
-    )
-    await expect(
-      write.getByRole('radio', { name: 'No Public Access', exact: true }),
-    ).toHaveAttribute('aria-checked', 'true')
+    await expect(read.getByRole('radio', { name: 'Enabled', exact: true })).toBeChecked()
+    await expect(write.getByRole('radio', { name: 'No Public Access', exact: true })).toBeChecked()
     if (at) {
       await expect(inherit).toBeChecked()
       await expect(modal.locator('.summary')).toContainText('Default permissions.')
@@ -128,10 +123,7 @@ test('Public Access inherits for child files and persists overrides for root fil
     expect(custom.own.groups).toContainEqual({ name: readers, read: true, write: false })
     expect(custom.own.members).toEqual([{ key: memberKey, read: false, write: true }])
     await openPermissions(page)
-    await expect(read.getByRole('radio', { name: 'Custom', exact: true })).toHaveAttribute(
-      'aria-checked',
-      'true',
-    )
+    await expect(read.getByRole('radio', { name: 'Custom', exact: true })).toBeChecked()
     await expect(writeSection.locator('umb-input-member')).toContainText(reader)
     if (at) {
       await expect(inherit).not.toBeChecked()

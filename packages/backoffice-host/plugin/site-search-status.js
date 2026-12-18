@@ -128,7 +128,7 @@ export default class CromboloSiteSearchStatusElement extends UmbLitElement {
       color: var(--uui-color-interactive-emphasis);
     }
     .down {
-      color: var(--uui-color-danger);
+      color: var(--uui-color-danger-standalone);
     }
     .line {
       color: var(--uui-color-text-alt);

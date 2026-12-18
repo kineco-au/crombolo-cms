@@ -297,7 +297,7 @@ export default class CromboloFileBodyElement extends UmbFormControlMixin(UmbLitE
       margin: 0;
     }
     .problem {
-      color: var(--uui-color-danger);
+      color: var(--uui-color-danger-standalone);
     }
   `
 }

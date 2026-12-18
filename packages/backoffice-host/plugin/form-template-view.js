@@ -253,7 +253,7 @@ export class CromboloFormTemplateViewElement extends UmbLitElement {
       margin: 0;
     }
     .problem {
-      color: var(--uui-color-danger);
+      color: var(--uui-color-danger-standalone);
     }
   `
 }

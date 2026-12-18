@@ -444,7 +444,7 @@ export default class CromboloInboxElement extends UmbLitElement {
     }
     .problem {
       margin: 0;
-      color: var(--uui-color-danger);
+      color: var(--uui-color-danger-standalone);
     }
     #split {
       flex: 1;

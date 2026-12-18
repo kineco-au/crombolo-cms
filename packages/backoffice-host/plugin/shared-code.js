@@ -59,7 +59,7 @@ export class CromboloSharedCodeElement extends UmbLitElement {
   render() {
     return html`<uui-menu-item-list
       ><uui-menu-item
-        label="Shared code"
+        label=${this._count === undefined ? 'Shared code' : `Shared code ${this._count}`}
         .hasChildren=${true}
         .showChildren=${this._open}
         @show-children=${() => {
@@ -71,7 +71,7 @@ export class CromboloSharedCodeElement extends UmbLitElement {
         @click-label=${() => {
           this._open = !this._open
         }}
-        ><umb-icon slot="icon" name="icon-code"></umb-icon>${
+        ><umb-icon slot="icon" name="icon-code"></umb-icon><span slot="label">Shared code</span>${
           this._count === undefined
             ? nothing
             : html`<span slot="badge" class="count">${this._count}</span>`

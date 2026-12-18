@@ -100,7 +100,7 @@ export default class CromboloViewAsModalElement extends UmbModalBaseElement {
       padding: var(--uui-size-space-2, 6px) 0;
     }
     .problem {
-      color: var(--uui-color-danger);
+      color: var(--uui-color-danger-standalone);
     }
   `
 }

@@ -469,11 +469,13 @@ export default class CromboloBundlesMarketplaceElement extends UmbLitElement {
       display: flex;
       gap: var(--uui-size-space-4, 12px);
       font-size: 0.9em;
-      opacity: 0.8;
+      color: var(--uui-color-text-alt);
     }
     small {
-      opacity: 0.7;
       font-weight: normal;
+    }
+    a {
+      color: var(--uui-color-interactive-emphasis);
     }
     .carries {
       display: flex;

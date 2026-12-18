@@ -397,7 +397,7 @@ export default class CromboloTrustedSignersElement extends UmbLitElement {
       justify-self: start;
     }
     .problem {
-      color: var(--uui-color-danger);
+      color: var(--uui-color-danger-standalone);
     }
     .notice {
       color: var(--uui-color-warning-standalone);

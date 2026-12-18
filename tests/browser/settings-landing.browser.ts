@@ -3,7 +3,7 @@
  * way back; Structure and Code each open their own tree, which shows beside
  * their editors and nowhere else; addresses from before still open.
  */
-import { expect, signIn, test } from './fixtures.ts'
+import { expect, signIn, test, treeRow } from './fixtures.ts'
 
 const SETTINGS = '/crombolo/section/settings'
 const STRUCTURE_TREE = 'section-sidebar:Crombolo.SectionSidebarMenu.Structure'
@@ -73,9 +73,7 @@ test('Settings opens on cards, and each tool or tree opens from one', async ({ p
   await expect(page.locator('umb-workspace')).toBeVisible()
   await menu.getByRole('link', { name: 'Components' }).click()
   await expect(page.getByTestId(STRUCTURE_TREE)).toBeVisible()
-  await expect(
-    page.locator('crombolo-type-tree uui-menu-item[label="Content types"]'),
-  ).toBeVisible()
+  await expect(page.locator(`crombolo-type-tree ${treeRow('Content types')}`)).toBeVisible()
   await expect(page.locator('crombolo-shared-code')).toBeVisible()
 
   // Extensions is a tool here (story 238), opening on its first tab.

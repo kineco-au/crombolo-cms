@@ -349,7 +349,7 @@ export default class CromboloTypeTreeElement extends UmbLitElement {
     const children = node.folders.length + node.items.length > 0
     const href = url(contentTypesHref(node.path))
     return html`<uui-menu-item
-      label=${label}
+      label=${count === undefined ? label : `${label} ${count}`}
       href=${href}
       .hasChildren=${children}
       .showChildren=${children && this.#open.has(id)}
@@ -358,6 +358,7 @@ export default class CromboloTypeTreeElement extends UmbLitElement {
       @hide-children=${() => this.#toggle(id, false)}
     >
       <umb-icon slot="icon" name=${icon}></umb-icon>
+      <span slot="label">${label}</span>
       ${count === undefined ? nothing : html`<span slot="badge" class="count">${count}</span>`}
       ${this.#menu(this.#id('folder', id), label, choices)}
       ${repeat(
@@ -425,7 +426,7 @@ export default class CromboloTypeTreeElement extends UmbLitElement {
       padding: var(--uui-size-space-2) var(--uui-size-space-4);
       font-size: var(--uui-type-small-size);
       line-height: 1.5;
-      color: var(--uui-color-danger);
+      color: var(--uui-color-danger-standalone);
     }
   `
 }

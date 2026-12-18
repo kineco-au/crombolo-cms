@@ -5,6 +5,7 @@
  */
 import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbModalBaseElement } from '@umbraco-cms/backoffice/modal'
+import { choiceButtonStyles, choiceButtons } from './choice-buttons.js'
 import { actionButtons } from './dialog-actions.js'
 import '@umbraco-cms/backoffice/member'
 import { readMediaAccess, saveMediaAccess } from './media-access.js'
@@ -113,19 +114,14 @@ export default class CromboloMediaAccessModalElement extends UmbModalBaseElement
   #toggle(label, modes, value, onPick) {
     const locked = this._form.inherit
     return html`<p class="label" id=${`${label}-label`}>${label}</p>
-      <uui-button-group role="radiogroup" aria-labelledby=${`${label}-label`}>
-        ${modes.map(
-          (mode) => html`<uui-button
-            role="radio"
-            aria-checked=${value === mode.value ? 'true' : 'false'}
-            label=${mode.label}
-            look=${value === mode.value ? 'primary' : 'outline'}
-            ?disabled=${locked}
-            @click=${() => onPick(mode.value)}
-            >${mode.label}</uui-button
-          >`,
-        )}
-      </uui-button-group>`
+      ${choiceButtons({
+        name: label,
+        labelledBy: `${label}-label`,
+        options: modes,
+        value,
+        onPick,
+        disabled: locked,
+      })}`
   }
 
   #access(action) {
@@ -224,7 +220,9 @@ export default class CromboloMediaAccessModalElement extends UmbModalBaseElement
     </umb-body-layout>`
   }
 
-  static styles = css`
+  static styles = [
+    choiceButtonStyles,
+    css`
     uui-box {
       margin-bottom: var(--uui-size-space-5, 18px);
     }
@@ -257,7 +255,7 @@ export default class CromboloMediaAccessModalElement extends UmbModalBaseElement
       font-weight: bold;
       margin-bottom: var(--uui-size-space-4, 12px);
     }
-    uui-button-group {
+    .choice-buttons {
       margin: var(--uui-size-space-2, 6px) 0;
     }
     .access + .access {
@@ -276,9 +274,10 @@ export default class CromboloMediaAccessModalElement extends UmbModalBaseElement
       color: var(--uui-color-warning-standalone, #8a5a00);
     }
     .problem {
-      color: var(--uui-color-danger, #b00);
+      color: var(--uui-color-danger-standalone, #b00);
     }
-  `
+  `,
+  ]
 }
 
 customElements.define('crombolo-media-access-modal', CromboloMediaAccessModalElement)

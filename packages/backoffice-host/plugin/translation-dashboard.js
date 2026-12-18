@@ -307,7 +307,7 @@ export default class CromboloTranslationsElement extends UmbLitElement {
       gap: var(--uui-size-space-3, 9px);
     }
     .problem {
-      color: var(--uui-color-danger);
+      color: var(--uui-color-danger-standalone);
     }
   `
 }

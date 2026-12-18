@@ -504,7 +504,7 @@ export default class CromboloTranslationNewJobElement extends UmbLitElement {
       font-weight: 700;
     }
     .problem {
-      color: var(--uui-color-danger);
+      color: var(--uui-color-danger-standalone);
     }
     .bar {
       position: sticky;

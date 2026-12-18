@@ -499,11 +499,11 @@ export default class CromboloExtensionScreenElement extends UmbLitElement {
       line-height: 1.5;
     }
     .field small.invalid {
-      color: var(--uui-color-danger, #d42054);
+      color: var(--uui-color-danger-standalone, #d42054);
       opacity: 1;
     }
     .required {
-      color: var(--uui-color-danger, #d42054);
+      color: var(--uui-color-danger-standalone, #d42054);
       margin-left: 2px;
     }
     .form-actions,

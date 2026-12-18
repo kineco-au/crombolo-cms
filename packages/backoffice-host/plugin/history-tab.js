@@ -434,7 +434,7 @@ export default class CromboloHistoryTabElement extends UmbElementMixin(LitElemen
       color: var(--uui-color-text-alt);
     }
     .refused {
-      color: var(--uui-color-danger);
+      color: var(--uui-color-danger-standalone);
     }
     @media (max-width: 1000px) {
       .tab {

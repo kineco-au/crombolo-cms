@@ -181,7 +181,7 @@ export default class CromboloSynonymsModalElement extends UmbModalBaseElement {
     }
     [role='alert'] {
       margin: var(--uui-size-space-2) 0 0;
-      color: var(--uui-color-danger);
+      color: var(--uui-color-danger-standalone);
     }
   `
 }

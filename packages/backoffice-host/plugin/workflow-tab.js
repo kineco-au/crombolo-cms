@@ -216,10 +216,11 @@ export default class CromboloWorkflowTabElement extends UmbElementMixin(LitEleme
     :host { display: block; padding: var(--uui-size-layout-1); }
     uui-box + uui-box { margin-top: var(--uui-size-space-5); }
     .lead { margin-top: 0; }
-    .message { color: var(--uui-color-danger); }
+    .message { color: var(--uui-color-danger-standalone); }
     .graph-wrap { overflow-x: auto; margin: var(--uui-size-space-4) 0; }
     .when { font-weight: 600; }
-    .nobody { color: var(--uui-color-danger); }
+    .nobody { color: var(--uui-color-danger-standalone); }
+    .design { color: var(--uui-box-header-color, inherit); text-decoration: underline; }
     .actions { display: flex; gap: var(--uui-size-space-3); margin: var(--uui-size-space-3) 0; }
     uui-textarea { width: 100%; }
     .history { padding-left: var(--uui-size-space-5); }

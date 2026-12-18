@@ -4,9 +4,10 @@
  * Markdown File's (`x-crombolo-markdown`); the choice is a cookie of the editor's
  * own, read by the server's preview. Registered by `file-names.js`.
  */
-import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
+import { css, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import { UMB_PREVIEW_CONTEXT } from '@umbraco-cms/backoffice/preview'
+import { choiceButtonStyles, choiceButtons } from './choice-buttons.js'
 import { MARKDOWN_VIEW_COOKIE, MARKDOWN_VIEW_HEADER, MARKDOWN_VIEWS } from './file-names.js'
 
 export default class CromboloMarkdownPreviewElement extends UmbLitElement {
@@ -50,20 +51,19 @@ export default class CromboloMarkdownPreviewElement extends UmbLitElement {
 
   render() {
     if (!this._view) return nothing
-    return html`<uui-button-group role="radiogroup" aria-label="Show the Markdown as">
-      ${MARKDOWN_VIEWS.map(
-        ({ value, label }) => html`<uui-button
-          look=${this._view === value ? 'primary' : 'default'}
-          compact
-          role="radio"
-          aria-checked=${this._view === value ? 'true' : 'false'}
-          label=${label}
-          @click=${() => this.#choose(value)}></uui-button>`,
-      )}
-    </uui-button-group>`
+    return choiceButtons({
+      name: 'markdown-view',
+      label: 'Show the Markdown as',
+      options: MARKDOWN_VIEWS,
+      value: this._view,
+      onPick: (value) => this.#choose(value),
+      compact: true,
+    })
   }
 
-  static styles = css`
+  static styles = [
+    choiceButtonStyles,
+    css`
     :host {
       display: flex;
       align-items: center;
@@ -71,7 +71,8 @@ export default class CromboloMarkdownPreviewElement extends UmbLitElement {
     :host([hidden]) {
       display: none;
     }
-  `
+  `,
+  ]
 }
 
 customElements.define('crombolo-markdown-preview', CromboloMarkdownPreviewElement)

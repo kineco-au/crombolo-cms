@@ -588,6 +588,7 @@ export default class CromboloWorkspaceSwitchElement extends UmbLitElement {
     }
     button {
       font: inherit;
+      color: inherit;
       cursor: pointer;
     }
     .switch > button {
