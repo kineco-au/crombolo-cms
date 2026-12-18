@@ -616,6 +616,19 @@ export const SCREENS: Screen[] = [
       ),
   },
   {
+    // Story 650: Data Transfer, with Members' Import members.
+    name: "A user group's Data Transfer",
+    covers: ['Crombolo.WorkspaceView.UserGroup.Editor'],
+    open: async (page, find) => {
+      await page.goto(
+        `/crombolo/section/settings/users/workspace/user-group/edit/${await find.userGroup()}/view/details`,
+      )
+      await page.getByRole('tab', { name: 'Data Transfer' }).click()
+      await page.getByText('Import members to this site').waitFor()
+      return 'crombolo-group-editor'
+    },
+  },
+  {
     name: "A user's tokens",
     covers: ['Crombolo.WorkspaceView.User.CliTokens'],
     open: async (page, find) =>

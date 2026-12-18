@@ -206,18 +206,17 @@ describe('the switch, in the browser', () => {
     expect(off.headers.has(WORKSPACE_HEADER)).toBe(false)
   })
 
-  test('the menu offers Merge only to who may merge; a new workspace, sharing and every workspace are not in it', () => {
+  test('the menu offers Merge only where its person may merge that workspace; a new workspace, sharing and every workspace are not in it', () => {
     const workspaces = [
-      { key: 'a', name: 'Sale', state: 'open', member: true, mine: true },
-      { key: 'b', name: 'Footer', state: 'open', member: true, mine: false },
-      { key: 'c', name: 'Theirs', state: 'open', member: false, mine: false },
+      { key: 'a', name: 'Sale', state: 'open', member: true, mine: true, mayMerge: true },
+      { key: 'b', name: 'Footer', state: 'open', member: true, mine: false, mayMerge: false },
+      { key: 'c', name: 'Theirs', state: 'open', member: false, mine: false, mayMerge: false },
     ]
     const actions = (o: Record<string, unknown>) =>
       (
         menuFor({
           current: null,
           workspaces,
-          mayMerge: true,
           changes: 0,
           required: false,
           ...o,
@@ -232,15 +231,19 @@ describe('the switch, in the browser', () => {
       'merge',
       'address',
     ])
-    expect(actions({ current: { key: 'b', name: 'Footer' }, changes: 2, mayMerge: false })).toEqual(
-      ['main', 'enter', 'enter', 'changes', 'address'],
-    )
+    // Story 650: each workspace says whether its person may merge it.
+    expect(actions({ current: { key: 'b', name: 'Footer' }, changes: 2 })).toEqual([
+      'main',
+      'enter',
+      'enter',
+      'changes',
+      'address',
+    ])
     // Main is a section of its own, apart from the workspaces and from what to do.
     const sections = (
       menuFor({
         current: { key: 'a', name: 'Sale' },
         workspaces,
-        mayMerge: true,
         changes: 1,
         required: false,
       } as never) as Array<{ section: string }>
@@ -250,12 +253,13 @@ describe('the switch, in the browser', () => {
 
   test('the buttons beside the menu: merging, sharing and deleting need a workspace, and say why not (story 428)', () => {
     const workspaces = [
-      { key: 'a', name: 'Sale', mine: true, personal: false },
-      { key: 'b', name: 'Footer', mine: false, personal: false },
-      { key: 'c', name: 'Mine', mine: true, personal: true },
+      { key: 'a', name: 'Sale', mine: true, personal: false, mayMerge: true },
+      { key: 'b', name: 'Footer', mine: false, personal: false, mayMerge: true },
+      { key: 'c', name: 'Mine', mine: true, personal: true, mayMerge: true },
+      { key: 'd', name: 'Shown', mine: false, personal: false, mayMerge: false },
     ]
     type Control = { enabled: boolean; why?: string }
-    const at = (key?: string, more: Record<string, unknown> = { mayMerge: true, changes: 2 }) =>
+    const at = (key?: string, more: Record<string, unknown> = { changes: 2 }) =>
       controlsFor({
         current: key ? { key, name: key } : null,
         workspaces,
@@ -271,8 +275,8 @@ describe('the switch, in the browser', () => {
       remove: { enabled: true },
     })
     // Nothing to merge, or not theirs to merge.
-    expect(at('a', { mayMerge: true, changes: 0 }).merge.why).toContain('no changes')
-    expect(at('a', { mayMerge: false, changes: 2 }).merge.why).toContain('may not merge')
+    expect(at('a', { changes: 0 }).merge.why).toContain('no changes')
+    expect(at('d', { changes: 2 }).merge.why).toContain('may not merge')
     // Someone else's: only its owner shares it; the site says who may delete it.
     expect(at('b').share).toEqual({ enabled: false, why: expect.stringContaining('owner') })
     expect(at('b').remove).toEqual({ enabled: true })
@@ -361,14 +365,13 @@ describe('the Workspaces page', () => {
 })
 
 describe(`workspaces in the back office, on the server (${dialectUnderTest})`, () => {
-  test('the switch is told whether workspaces are on and whether its person may merge', async () => {
+  test('the switch is told whether workspaces are on; whether its person may merge is each workspace’s (story 650)', async () => {
     const { h } = await site()
-    expect(await h.json(`${WORKSPACES}/mine`)).toMatchObject({ enabled: true, mayMerge: true })
+    const mine = await h.json<Record<string, unknown>>(`${WORKSPACES}/mine`)
+    expect(mine).toMatchObject({ enabled: true })
+    expect('mayMerge' in mine).toBe(false)
     const off = await site(false)
-    expect(await off.h.json(`${WORKSPACES}/mine`)).toMatchObject({
-      enabled: false,
-      mayMerge: false,
-    })
+    expect(await off.h.json(`${WORKSPACES}/mine`)).toMatchObject({ enabled: false })
   })
 
   test('its owner chooses who sees it: shown to every editor, it is read by them and changed by its members', async () => {
@@ -511,23 +514,20 @@ describe("a workspace's colour and Main's grid", () => {
   })
 
   test('shows each open workspace with its status, and merges only those without conflicts', () => {
-    const at = { state: 'open', member: true, conflicts: 0, staged: false }
+    const at = { state: 'open', member: true, conflicts: 0, staged: false, mayMerge: true }
     type Row = {
       name: string
       colour: string
       status: { icon: string; label: string }
       merge: { enabled: boolean; why: string }
     }
-    const rows: Row[] = mergeRows(
-      [
-        { ...at, key: 'a', name: 'Ready' },
-        { ...at, key: 'b', name: 'Clashing', conflicts: 2 },
-        { ...at, key: 'c', name: 'Imported', staged: true },
-        { ...at, key: 'd', name: 'Theirs', member: false },
-        { ...at, key: 'e', name: 'Gone', state: 'merged' },
-      ],
-      true,
-    )
+    const rows: Row[] = mergeRows([
+      { ...at, key: 'a', name: 'Ready' },
+      { ...at, key: 'b', name: 'Clashing', conflicts: 2 },
+      { ...at, key: 'c', name: 'Imported', staged: true },
+      { ...at, key: 'd', name: 'Theirs', member: false },
+      { ...at, key: 'e', name: 'Gone', state: 'merged' },
+    ])
     expect(rows.map((r: Row) => [r.name, r.status.icon, r.status.label, r.merge.enabled])).toEqual([
       ['Ready', 'icon-check', 'Ready to merge', true],
       ['Clashing', 'icon-alert', '2 conflicts with Main', false],
@@ -536,9 +536,9 @@ describe("a workspace's colour and Main's grid", () => {
     ])
     expect(rows[1]?.merge.why).toBe('Settle its conflicts in the workspace first.')
     expect(rows[0]?.colour).toBe(colourOf('a') as string)
-    expect(mergeRows([{ ...at, key: 'a', name: 'Ready' }], false)[0].merge).toEqual({
+    expect(mergeRows([{ ...at, key: 'a', name: 'Ready', mayMerge: false }])[0].merge).toEqual({
       enabled: false,
-      why: 'You may not merge workspaces.',
+      why: 'You may not merge this workspace.',
     })
   })
 })

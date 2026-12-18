@@ -24,6 +24,8 @@ export interface PermissionName {
   verb: string
   /** What it allows, in a line. */
   says: string
+  /** Story 650: still read where a group names it, but nothing checks it. */
+  deprecated?: true
 }
 
 const kebab = (text: string) =>
@@ -99,9 +101,14 @@ export const PERMISSION_NAMES: readonly PermissionName[] = [
     Create: 'Create tokens that let scripts run commands as you',
   }),
   ...area('workspaces', WorkspacePermissions, {
-    Merge: 'Merge a workspace into what everyone sees',
-  }),
+    Merge: 'No longer checked: whoever may work in a workspace merges it. Goes in 1.0',
+  }).map((p) => ({ ...p, deprecated: true as const })),
 ]
+
+/** The permissions a group may be given, as lists show them: none deprecated. */
+export const LISTED_PERMISSION_NAMES: readonly PermissionName[] = PERMISSION_NAMES.filter(
+  (p) => !p.deprecated,
+)
 
 export type PermissionLookup =
   | { ok: true; verb: string }

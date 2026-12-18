@@ -347,7 +347,7 @@ Management API's (above, "Moving a change without the remote").
 - **Staged** (`?stage=true`), it is a workspace on the target, read-only, its owner
   whoever staged it, applied whole by its merge or rejected whole by its discard (story
   `457`): nothing is edited, updated from Main or settled in it, a conflict included, until
-  someone who may merge opens it to work in (`POST <plugin>/api/workspaces/{key}/editable`, or
+  someone holding *Apply changes* opens it to work in (`POST <plugin>/api/workspaces/{key}/editable`, or
   `editable=true` when staging), after which it is an ordinary workspace and nothing more is
   staged into it. Each file is put in with the change's *before* as its base and its
   *after* as its text, so the merge goes three ways against the target's now; a file an

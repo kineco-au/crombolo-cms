@@ -9318,6 +9318,10 @@ crombolo upgrade check [--fix] [--set <set>] [--backup-taken]
 - `applied` (array of string)
 - `backup` (string)
 - `actions` (object)
+- `deprecated` (array of object)
+  - `group` (string)
+  - `permission` (string)
+  - `goesIn` (string)
 
 **Fails with:** `usage`, `internal`.
 

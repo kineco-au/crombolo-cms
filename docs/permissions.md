@@ -1,0 +1,169 @@
+# Permissions
+
+What a user group grants, and what each change asks of the person making it. There is
+one set: a change made directly and the same change merged from a workspace ask the
+same thing (story `650`). The rule for a merge is simple to say:
+
+> A person may merge a workspace when they may work in it and could make every change
+> in it directly.
+
+## Areas
+
+A group's areas are the places of the back office its people open. The group editor
+lists them on **Access**, by the names in the first column; the command line takes the
+names in the second (`crombolo users groups sections`).
+
+| Area | Name | Section alias | What it opens |
+| --- | --- | --- | --- |
+| Site | `content` | `Umb.Section.Content` | The places below, under one menu. Each needs this too |
+| Content | `pages` | `Crombolo.Section.Pages` | The site's pages |
+| Media | `media` | `Umb.Section.Media` | Images, documents and other files |
+| Library | `library` | `Umb.Section.Library` | Shared pieces pages are built from: blocks, menus, promos, and blueprints |
+| Translation | `translation` | `Umb.Section.Translation` | The dictionary and the languages |
+| Components | `structure` | `Crombolo.Section.Structure` | Content, media and member types, data types, forms and workflows |
+| Code | `components` | `Crombolo.Section.Components` | Templates, shared code, stylesheets and scripts |
+| Page approvals | `workflow` | `Crombolo.Section.Workflow` | Pages waiting for someone to approve them |
+| Insights | `insights` | `Crombolo.Section.Insights` | What visitors search the site for |
+| Members | `members` | `Umb.Section.Members` | The people who sign in to the site itself |
+| Data | `data` | `Crombolo.Section.Data` | The site's own tables and its extensions', to read |
+| Settings | `settings` | `Umb.Section.Settings` | Redirects, logs, webhooks, extensions and the site's other tools |
+| Users | `users` | `Umb.Section.Users` | The people who use the back office, and their groups |
+
+The group editor's Components and Code are the `structure` and `components` areas: the
+names on screen changed with story `385`, the stored ones did not.
+
+## Levels
+
+Pages, the Library, media and form entries are given by level on **Permissions**; a
+level is a named set of the permissions below, each adding to the one before. A group's
+permissions that match no level read back as *Custom*.
+
+| Kind | None | See | Edit | Edit and publish | Full control |
+| --- | --- | --- | --- | --- | --- |
+| Pages | nothing | `content:read` | and create, update, move, copy, sort, protected values | and publish, unpublish, roll back | and delete, restore, who may see it, hostnames, permissions |
+| Library | nothing | `library:read` | and create, update, move, copy | and publish, unpublish, roll back | and delete |
+| Media | nothing | `media:read` | *Upload and edit*: `media:update` | | |
+| Form entries | nothing | *Read*: `form-entries:view` | *Review*: and `form-entries:manage` | | |
+
+*Sensitive answers* (`form-entries:sensitive`) is a toggle beside the form entries level,
+and *See hidden columns* (`data:sensitive`) one beside Data. Pages and the Library may be
+given a different level below a place, on **Exceptions**.
+
+## Permissions
+
+Each by the plain name the command line takes (`crombolo users groups permissions`),
+the verb a group stores, and what it allows.
+
+| Name | Verb | Allows |
+| --- | --- | --- |
+| `content:read` | `Umb.Document.Read` | See pages |
+| `content:create` | `Umb.Document.Create` | Create pages, and move one into a page |
+| `content:update` | `Umb.Document.Update` | Change pages |
+| `content:delete` | `Umb.Document.Delete` | Delete pages, and empty the recycle bin |
+| `content:publish` | `Umb.Document.Publish` | Publish pages, and schedule them |
+| `content:unpublish` | `Umb.Document.Unpublish` | Unpublish pages |
+| `content:move` | `Umb.Document.Move` | Move pages, and restore them from the recycle bin |
+| `content:duplicate` | `Umb.Document.Duplicate` | Copy pages |
+| `content:sort` | `Umb.Document.Sort` | Change the order of pages |
+| `content:rollback` | `Umb.Document.Rollback` | Put back a page's earlier version |
+| `content:permissions` | `Umb.Document.Permissions` | Set who may do what on a page |
+| `content:culture-and-hostnames` | `Umb.Document.CultureAndHostnames` | Set a page's languages and hostnames |
+| `content:public-access` | `Umb.Document.PublicAccess` | Restrict a page to members |
+| `content:property-value-write` | `Umb.Document.PropertyValue.Write` | Change a page's protected values |
+| `content:recycle-bin-restore` | `Umb.DocumentRecycleBin.Restore` | Restore pages from the recycle bin |
+| `library:read` | `Umb.Element.Read` | See Library items |
+| `library:create` | `Umb.Element.Create` | Create Library items and folders |
+| `library:update` | `Umb.Element.Update` | Change Library items, rename folders, reorder |
+| `library:delete` | `Umb.Element.Delete` | Delete Library items and folders |
+| `library:move` | `Umb.Element.Move` | Move Library items and folders |
+| `library:duplicate` | `Umb.Element.Duplicate` | Copy Library items |
+| `library:publish` | `Umb.Element.Publish` | Publish Library items |
+| `library:unpublish` | `Umb.Element.Unpublish` | Unpublish Library items |
+| `library:rollback` | `Umb.Element.Rollback` | Put back a Library item's earlier version |
+| `media:read` | `Crombolo.Media.Read` | See media |
+| `media:update` | `Crombolo.Media.Update` | Add, change, move and remove media |
+| `form-entries:view` | `Crombolo.FormEntry.Read` | Read form entries |
+| `form-entries:manage` | `Crombolo.FormEntry.Manage` | Approve, reject and delete form entries |
+| `form-entries:sensitive` | `Crombolo.FormEntry.Sensitive` | See the answers a form marks sensitive |
+| `data:sensitive` | `Crombolo.Data.Sensitive` | See the columns Data hides |
+| `remote:pull` | `Crombolo.Remote.Pull` | Pull a site's content |
+| `remote:push` | `Crombolo.Remote.Push` | Push a site |
+| `remote:push-protected` | `Crombolo.Remote.PushProtected` | Push to a protected environment |
+| `remote:apply-structure` | `Crombolo.Remote.ApplyStructure` | Change a site's definitions, views, styles or code from a bundle or push |
+| `remote:install-code` | `Crombolo.Remote.InstallCode` | Install the code a bundle carries |
+| `remote:apply-changes` | `Crombolo.Remote.ApplyChanges` | Apply a change from another copy of the site: stage it, apply it, send it back, open it to work in |
+| `remote:import-members` | `Crombolo.Remote.ImportMembers` | Import members from a members file |
+| `tokens:create` | `Crombolo.CliTokens.Create` | Create tokens that let scripts run commands as you |
+
+The `remote:` and `tokens:` permissions are given on the group editor's **Data
+Transfer**, which only an administrator sees: *Content* (pull, push, protected push),
+*Structure and code* (apply structure, install code, apply changes), *Members* (import
+members) and *Command line* (tokens).
+
+### An administrator's
+
+An administrator holds every area and every permission, but two: `remote:install-code`
+and `tokens:create`, which they hold only while a group of theirs names them, so
+installing code or making a token is always a choice somebody made. A few things are an
+administrator's alone, whatever a group holds: a site's own code (`site/`), its
+`schema/schema.ts`, user groups declared in `schema/user-groups/`, and the rows of the
+site's own tables outside a staged change.
+
+### Deprecated
+
+| Name | Verb | Since | Goes in |
+| --- | --- | --- | --- |
+| `workspaces:merge` | `Crombolo.Workspace.Merge` | story `650` | 1.0, story `619` |
+
+Nothing checks it: who may merge a workspace is said below. A group naming it is still
+read, and `crombolo upgrade check` names each such group; story `619` takes it out of
+every group and refuses anything naming it afterwards. The group editor and
+`crombolo users groups permissions` do not list it.
+
+## Who may merge a workspace
+
+- **Whoever may work in it:** its owner, a person it is shared with, or someone in a
+  group it is shared with. An administrator may merge any. An editor it is only shown
+  to may not.
+- **A staged change** from another copy of the site needs *Apply changes from another
+  copy of the site* as well, to apply it, send it back or open it to work in.
+- **Each change it holds still needs its own permission,** as the table below says; a
+  merge with any change the person could not make is refused whole, naming each one.
+- Each workspace answers `mayMerge` for the person asking; the back office's Merge
+  button and the merge preview follow it, and the preview lists the same refusals a
+  merge would (`refusals`).
+
+## Each change, directly and at a merge
+
+What a workspace holds, what changing it directly needs, and what merging it needs: one
+function per kind, used both ways (`mayChangeAt` and `mayChangeArea`,
+`packages/api-management/src/authorization.ts`; a workspace's files by `areaOfFile`,
+`packages/server/src/change-areas.ts`).
+
+| What a workspace holds | Changed directly | At a merge |
+| --- | --- | --- |
+| Pages | Content, the page permission at its place, start place, languages | The same |
+| Who may see a page | `content:public-access` | The same |
+| Media | Media, `media:update`, media start place | The same |
+| Library items | Library, `library:*`, Library start folder | The same |
+| Library and blueprint folders a staged change makes | Library, `library:create`, start folder | The same, where the folder is made |
+| Blueprints | Components or Library, blueprint start place | The same |
+| Types and data types | Components and Code | The same |
+| Member types | Components | The same |
+| Languages | Translation | The same |
+| Dictionary | Translation | The same |
+| Templates, shared code, stylesheets, scripts | Code | The same |
+| Forms and workflows | Components and Code | The same |
+| Webhooks | Settings | The same |
+| Settings: SEO, synonyms, extensions' settings, hand-made redirects | Settings | The same |
+| Who may see media | Media | The same |
+| The site's own table rows (`data/`) | An administrator | Apply changes in a staged change; otherwise an administrator |
+| `site/` code, `schema/schema.ts`, user groups | An administrator | The same |
+| A schedule on a page | Publish at its place, in its languages | The same |
+
+A page a workflow covers is still saved as a draft and its publish sent for approval
+once the merge commits ([workspaces](workspaces.md#merging)). Publishing one page from a
+person's own workspace merges that page alone, by the same checks.
+
+On the command line, `crombolo workspace merge` and its `--dry-run` are refused with the
+same words, each change named.

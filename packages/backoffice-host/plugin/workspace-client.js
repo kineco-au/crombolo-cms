@@ -96,7 +96,7 @@ export const inkOn = (background) =>
  * whether it may be merged from there. A conflicted one is settled in the workspace
  * itself, so it links there instead. Pure.
  */
-export function mergeRows(workspaces, mayMerge = false) {
+export function mergeRows(workspaces) {
   return workspaces
     .filter((w) => w.state === 'open')
     .map((w) => {
@@ -115,8 +115,8 @@ export function mergeRows(workspaces, mayMerge = false) {
       const merge =
         w.conflicts > 0
           ? { enabled: false, why: 'Settle its conflicts in the workspace first.' }
-          : !mayMerge
-            ? { enabled: false, why: 'You may not merge workspaces.' }
+          : !w.mayMerge
+            ? { enabled: false, why: 'You may not merge this workspace.' }
             : { enabled: true, why: `Merge ${w.name} into Main` }
       return { key: w.key, name: w.name, colour: colourOf(w.key), status, merge }
     })
@@ -194,12 +194,17 @@ export const onceKnown = (asked, storage) => async (request) => {
   return mine?.enabled ? inWorkspace(mine.required === true, storage)(request) : request
 }
 
+/** Whether the person may merge the workspace the tab is in, as its own answer says. Pure. */
+const mayMergeHere = (current, workspaces) =>
+  Boolean(current) &&
+  (workspaces.find((w) => w.key === current.key)?.mayMerge ?? current.mayMerge) === true
+
 /**
- * What the switch offers, in order. Merge only where the person may merge and the
- * workspace has changes. Opening a new one and sharing are buttons beside the menu
+ * What the switch offers, in order. Merge only where the person may merge that
+ * workspace and it has changes. Opening a new one and sharing are buttons beside the menu
  * (story 428), and every workspace is on the Workspaces page. Pure.
  */
-export function menuFor({ current, workspaces, mayMerge, changes, required }) {
+export function menuFor({ current, workspaces, changes, required }) {
   const items = []
   // Three sections, each divided from the one before: Main, the workspaces, what to do.
   items.push({
@@ -219,7 +224,7 @@ export function menuFor({ current, workspaces, mayMerge, changes, required }) {
       })
   if (current) {
     items.push({ action: 'changes', section: 'actions', label: `Changes (${changes})` })
-    if (mayMerge && changes > 0)
+    if (mayMergeHere(current, workspaces) && changes > 0)
       items.push({
         action: 'merge',
         section: 'actions',
@@ -234,14 +239,14 @@ export function menuFor({ current, workspaces, mayMerge, changes, required }) {
  * Story 428: which of the buttons beside the Content menu work where the tab is, and why
  * one does not. `current` is the workspace the tab is in, none in Main.
  */
-export function controlsFor({ current, workspaces, mayMerge = false, changes = 0 }) {
+export function controlsFor({ current, workspaces, changes = 0 }) {
   const view = current ? workspaces.find((w) => w.key === current.key) : undefined
   const inShared = 'Main is everyone’s: open a workspace first.'
   return {
     merge: !current
       ? { enabled: false, why: inShared }
-      : !mayMerge
-        ? { enabled: false, why: 'You may not merge workspaces.' }
+      : !mayMergeHere(current, workspaces)
+        ? { enabled: false, why: 'You may not merge this workspace.' }
         : changes === 0
           ? { enabled: false, why: 'It holds no changes to merge.' }
           : { enabled: true },

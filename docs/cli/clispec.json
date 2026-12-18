@@ -20889,6 +20889,27 @@
           "name": "actions",
           "type": "object",
           "nullable": true
+        },
+        {
+          "name": "deprecated",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "group",
+                "type": "string"
+              },
+              {
+                "name": "permission",
+                "type": "string"
+              },
+              {
+                "name": "goesIn",
+                "type": "string"
+              }
+            ]
+          }
         }
       ],
       "args": [

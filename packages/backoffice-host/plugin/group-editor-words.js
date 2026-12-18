@@ -319,6 +319,12 @@ export const TRANSFER = [
     line: 'Pages, media, types and files changed on another copy of this site, staged to look at and then applied. A change that carries templates needs "Install code on this site" too.',
   },
   {
+    group: 'Members',
+    verb: 'Crombolo.Remote.ImportMembers',
+    label: 'Import members to this site',
+    line: 'A members file: adds and changes the people who sign in to the site, their passwords included.',
+  },
+  {
     group: 'Command line',
     verb: 'Crombolo.CliTokens.Create',
     label: PERMISSION_LABEL,

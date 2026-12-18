@@ -1295,9 +1295,10 @@ level is `content`:
 | `GET <api>/environments/{id}/workspaces/{key}/merge` | what the merge would do: `{ pages, pending, conflicts, findings, mayMerge, refusals }` |
 | `POST <api>/environments/{id}/workspaces/{key}/merge` `{ accept?, rehearse? }` | merges it, all or nothing: `{ merged, forApproval, done, rehearsed }` |
 
-- **By the same rules as the back office's:** the person must own or be a member of
-  the workspace (otherwise 404), hold `Crombolo.Workspace.Merge` and every change's own
-  permissions (403 `forbidden`, naming each in `items`).
+- **By the same rules as the back office's** (story 650): the person must own or be a
+  member of the workspace, or be an administrator (otherwise 404); a staged change needs
+  *Apply changes* as well; and they must hold what making each change directly needs
+  (403 `forbidden`, naming each in `items`), as [permissions](permissions.md) lists it.
 - **A conflict, a pending change that cannot go, or a finding not accepted** is 409
   `conflict`, each named in `items`; nothing is written. `accept` names findings by id.
 - **A workspace, as the remote's `workspaces` routes answer it,** is the back office's

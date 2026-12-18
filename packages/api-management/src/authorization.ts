@@ -12,6 +12,7 @@ import type { OperationInfo } from '@crombolo/contracts'
 import {
   type AppAlias,
   DocumentPermissions as D,
+  ElementPermissions as E,
   fallbackPermissions,
   hasPathAccess,
   MediaPermissions as M,
@@ -119,6 +120,40 @@ const TREES: Record<string, Sections> = {
   'member-group': MEMBERS,
 }
 
+/**
+ * What changing each kind of definition, setting or file needs, by area, every set by any
+ * one of its areas: what a direct write asks, and a workspace's merge (story 650).
+ * `admin` is an administrator's alone.
+ */
+export const CHANGE_NEEDS = {
+  /** Page, block and data types, and media types: a type is changed with its file. */
+  type: [STRUCTURE, CODE],
+  /** Member types are the site's settings, in `schema/` (story 540). */
+  memberType: [STRUCTURE],
+  /** Templates, shared code, stylesheets and scripts. */
+  code: [CODE],
+  form: [STRUCTURE, CODE],
+  workflow: [STRUCTURE, CODE],
+  language: [TRANSLATION],
+  dictionary: [TRANSLATION],
+  webhook: [SETTINGS],
+  /** SEO, synonyms and extensions' settings (story 544). */
+  settings: [SETTINGS],
+  /** Who may see each media folder. */
+  mediaAccess: [MEDIA],
+  /** User groups, the site's own settings file, the site's own code and its table rows. */
+  admin: 'admin',
+} as const satisfies Record<string, readonly Sections[] | 'admin'>
+
+export type ChangeArea = keyof typeof CHANGE_NEEDS
+
+/** Whether a person may change something of an area, as `CHANGE_NEEDS` says. Pure. */
+export function mayChangeArea(principal: Principal, area: ChangeArea): boolean {
+  const needs = CHANGE_NEEDS[area]
+  if (needs === 'admin') return principal.isAdmin
+  return needs.every((set) => set.some((s) => hasSection(principal, s)))
+}
+
 const SETTINGS_AREAS = new Set([
   'log-viewer',
   'health-check',
@@ -186,7 +221,7 @@ export function sectionRequirements(operation: OperationInfo): Array<Sections | 
       if (second === 'folder') return [STRUCTURE]
       if (third === 'blueprint') return [['content', 'library', 'structure'], CONTENT]
       // Story 501: a type is changed with its template and its file, so a write needs Code too.
-      if (write) return [['content', 'library', 'structure'], STRUCTURE, CODE]
+      if (write) return [['content', 'library', 'structure'], ...CHANGE_NEEDS.type]
       return typeAdmin
         ? [['content', 'library', 'structure'], STRUCTURE]
         : [['content', 'library', 'structure']]
@@ -196,7 +231,8 @@ export function sectionRequirements(operation: OperationInfo): Array<Sections | 
     case 'data-type':
       if (second === 'folder') return [STRUCTURE]
       // Story 527: a data or media type is kept in `components/`, so a write needs Code too.
-      if (write) return [['content', 'library', 'media', 'members', 'structure'], STRUCTURE, CODE]
+      if (write)
+        return [['content', 'library', 'media', 'members', 'structure'], ...CHANGE_NEEDS.type]
       return typeAdmin
         ? [['content', 'library', 'media', 'members', 'structure'], STRUCTURE]
         : [['content', 'library', 'media', 'members', 'structure']]
@@ -204,12 +240,12 @@ export function sectionRequirements(operation: OperationInfo): Array<Sections | 
       return [MEDIA]
     case 'media-type':
       if (second === 'folder') return [STRUCTURE]
-      if (write) return [['media', 'structure'], STRUCTURE, CODE]
+      if (write) return [['media', 'structure'], ...CHANGE_NEEDS.type]
       return typeAdmin ? [['media', 'structure'], STRUCTURE] : [['media', 'structure']]
     case 'member-type':
       if (second === 'folder') return [STRUCTURE]
       // Story 540: the site's settings, in `schema/`, opened from Settings: Structure, not Code.
-      if (write) return [['settings', 'structure', 'members'], STRUCTURE]
+      if (write) return [['settings', 'structure', 'members'], ...CHANGE_NEEDS.memberType]
       return typeAdmin
         ? [['settings', 'structure', 'members'], STRUCTURE]
         : [['settings', 'structure', 'members']]
@@ -217,12 +253,12 @@ export function sectionRequirements(operation: OperationInfo): Array<Sections | 
     case 'member-group':
       return [MEMBERS]
     case 'template':
-      return write ? [['components', 'content'], CODE] : [['components', 'content']]
+      return write ? [['components', 'content'], ...CHANGE_NEEDS.code] : [['components', 'content']]
     case 'language':
       // Story 419: languages are Translation's, beside the dictionary.
-      return write ? [TRANSLATION] : []
+      return write ? [...CHANGE_NEEDS.language] : []
     case 'dictionary':
-      return [TRANSLATION]
+      return [...CHANGE_NEEDS.dictionary]
     case 'user':
       return second === 'current' ? [] : [USERS]
     case 'user-group':
@@ -525,9 +561,106 @@ export function canReadDocumentAt(
   return permissionsForPath(principal.groups, chain).has(D.Read)
 }
 
+/** The kinds of node a person changes: pages, media, Library items and blueprints. */
+export type ChangeKind = 'document' | 'media' | 'element' | 'blueprint'
+
+/** What a change does to a node, in words every kind shares (story 650). */
+export type ChangeAct =
+  | 'create'
+  | 'update'
+  | 'publish'
+  | 'unpublish'
+  | 'move'
+  /** Where a moved node lands. */
+  | 'into'
+  | 'sort'
+  | 'delete'
+  /** Who may see a page. */
+  | 'access'
+
+/** The areas each kind needs, every set by any one of its areas: as `sectionRequirements` asks. */
+const KIND_SECTIONS: Record<ChangeKind, readonly Sections[]> = {
+  document: [PAGES],
+  media: [MEDIA],
+  element: [LIBRARY],
+  blueprint: [BLUEPRINTS],
+}
+
+/** The verbs each act needs, per kind: media has one, a blueprint none beyond its place. */
+const KIND_VERBS: Record<ChangeKind, Partial<Record<ChangeAct, readonly string[]>>> = {
+  document: {
+    create: [D.Create],
+    update: [D.Update],
+    publish: [D.Publish],
+    unpublish: [D.Unpublish],
+    move: [D.Move],
+    into: [D.Create],
+    sort: [D.Sort],
+    delete: [D.Delete],
+    access: [D.PublicAccess],
+  },
+  media: {
+    create: [M.Update],
+    update: [M.Update],
+    move: [M.Update],
+    into: [M.Update],
+    sort: [M.Update],
+    delete: [M.Update],
+  },
+  element: {
+    create: [E.Create],
+    update: [E.Update],
+    publish: [E.Publish],
+    unpublish: [E.Unpublish],
+    move: [E.Move],
+    into: [E.Move],
+    sort: [E.Update],
+    delete: [E.Delete],
+  },
+  blueprint: {},
+}
+
+/** Where a person's work of a kind starts. Pure. */
+export function startOf(principal: Principal, kind: ChangeKind): StartNodes {
+  if (kind === 'document') return principal.startNodes.document
+  if (kind === 'media') return principal.startNodes.media
+  if (kind === 'element') return principal.startNodes.element
+  return principal.startNodes.blueprint ?? NO_START
+}
+
+/** The verbs a person holds on a node of a kind: per place for pages, group-wide for the rest. Pure. */
+export function grantedOn(
+  principal: Principal,
+  kind: ChangeKind,
+  chain: readonly string[],
+): ReadonlySet<string> {
+  return kind === 'document'
+    ? permissionsForPath(principal.groups, chain)
+    : fallbackPermissions(principal.groups)
+}
+
+/**
+ * Whether a person may make a change to a node of a kind at a place, its ancestors' keys
+ * then its own: the kind's areas, its start place and the verbs each act needs. What a
+ * direct write and a workspace's merge both ask (story 650). Pure.
+ */
+export function mayChangeAt(
+  principal: Principal,
+  kind: ChangeKind,
+  chain: readonly string[],
+  acts: readonly ChangeAct[],
+  trashed = false,
+): boolean {
+  if (!KIND_SECTIONS[kind].every((set) => set.some((s) => hasSection(principal, s)))) return false
+  if (!hasPathAccess(startOf(principal, kind), chain, trashed)) return false
+  const granted = grantedOn(principal, kind, chain)
+  return acts.every((act) => (KIND_VERBS[kind][act] ?? []).every((v) => granted.has(v)))
+}
+
 /**
  * Whether the caller holds every verb on a document at a place, its ancestors'
- * keys then its own: what a workspace's merge checks for each change (story 380). Pure.
+ * keys then its own, with Content as well as Pages: what reading one in a workspace
+ * or a translation asks (story 380). Pure.
  */
 export function mayDocumentAt(
   principal: Principal,
@@ -535,8 +668,8 @@ export function mayDocumentAt(
   verbs: readonly string[],
 ): boolean {
   if (!hasSection(principal, 'content') || !hasSection(principal, 'pages')) return false
-  if (!hasPathAccess(principal.startNodes.document, chain, false)) return false
-  const granted = permissionsForPath(principal.groups, chain)
+  if (!hasPathAccess(startOf(principal, 'document'), chain, false)) return false
+  const granted = grantedOn(principal, 'document', chain)
   return verbs.every((v) => granted.has(v))
 }
 
@@ -586,7 +719,7 @@ export async function authorize(
   }
 
   for (const rule of DOCUMENT_RULES[operation.operationId] ?? []) {
-    const start = principal.startNodes.document
+    const start = startOf(principal, 'document')
     const keys = await resolveKeys(rule.node, params, url, body, nodes)
     const real = keys.filter((k): k is string => k !== 'root' && k !== 'bin')
     const found = await nodes.documents(real)
@@ -601,7 +734,7 @@ export async function authorize(
       const targets = rule.branch ? [node, ...(await nodes.documentDescendants(key))] : [node]
       for (const target of targets) {
         if (!hasPathAccess(start, target.chain, target.trashed)) return false
-        const granted = permissionsForPath(principal.groups, target.chain)
+        const granted = grantedOn(principal, 'document', target.chain)
         if (!rule.verbs.every((v) => granted.has(v))) return false
       }
     }
@@ -633,12 +766,12 @@ export async function authorize(
   const element = ELEMENT_RULES[operation.operationId]
   if (element) {
     if (!element.verbs.every((v) => fallback.has(v))) return false
-    if (!(await within(principal.startNodes.element, element.nodes, (k) => nodes.elements(k))))
+    if (!(await within(startOf(principal, 'element'), element.nodes, (k) => nodes.elements(k))))
       return false
   }
 
   for (const ref of BLUEPRINT_RULES[operation.operationId] ?? []) {
-    const start = principal.startNodes.blueprint ?? NO_START
+    const start = startOf(principal, 'blueprint')
     const keys = await resolveKeys(ref, params, url, body, nodes)
     const found = await nodes.blueprints(keys.filter((k) => k !== 'root'))
     for (const key of keys) {
@@ -651,7 +784,7 @@ export async function authorize(
   const media = MEDIA_RULES[operation.operationId]
   if (media) {
     if (!media.verbs.every((v) => fallback.has(v))) return false
-    if (!(await within(principal.startNodes.media, media.nodes, (k) => nodes.media(k))))
+    if (!(await within(startOf(principal, 'media'), media.nodes, (k) => nodes.media(k))))
       return false
   }
   return true
