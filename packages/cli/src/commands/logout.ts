@@ -45,7 +45,7 @@ export default class Logout extends BaseCommand {
   private async hosted(chosen: HostedSite) {
     const { site, discovery } = await connectSite(chosen)
     const signedIn = await readSignIn(keychain(), discovery.api)
-    // Ended at the site too, best effort: the device leaves "Signed-in devices".
+    // Ended at the site too, best effort: the device leaves "Signed in as you".
     if (signedIn)
       await fetch(signedIn.tokenUrl.replace(/\/token$/, '/revoke'), {
         method: 'POST',

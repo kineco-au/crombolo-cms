@@ -4,7 +4,7 @@ import { contentPage } from '../../../../../components/content-types/contentPage
 
 export default page(contentPage, {
   name: { 'en-US': 'Configuration', 'es-ES': 'Configuración' },
-  order: 10,
+  order: 11,
   values: {
     umbracoUrlName: 'configuration',
     umbracoUrlAlias: 'docs/guides/configuration',

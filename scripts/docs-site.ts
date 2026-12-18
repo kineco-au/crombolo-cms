@@ -597,6 +597,7 @@ const DOCS_IN_SPANISH: Record<string, { title: string; intro?: string }> = {
   'guides/operations': { title: 'Operaciones' },
   'guides/content-transfer': { title: 'Transferencia de contenido' },
   'guides/remotes': { title: 'Sitios remotos: traer y enviar' },
+  'guides/agents': { title: 'Agentes' },
   'guides/signing-bundles': { title: 'Firmar paquetes' },
   'guides/configuration': { title: 'Configuración' },
 }
@@ -640,7 +641,7 @@ export const GUIDE_STAGES: ReadonlyArray<{
   {
     heading: 'Run',
     es: 'Mantener en marcha',
-    guides: ['deploying', 'operations', 'content-transfer', 'remotes', 'signing-bundles'],
+    guides: ['deploying', 'operations', 'content-transfer', 'remotes', 'agents', 'signing-bundles'],
   },
   { heading: 'Look it up', es: 'Consultar', guides: ['configuration'] },
 ]

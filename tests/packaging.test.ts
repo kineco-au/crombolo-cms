@@ -89,6 +89,7 @@ describe('the published package set', () => {
       '@crombolo/delivery-client',
       '@crombolo/entra',
       '@crombolo/extension',
+      '@crombolo/mcp',
       '@crombolo/next-integration',
       '@crombolo/remote-conformance',
       '@crombolo/render',

@@ -512,6 +512,7 @@ export class UserRepository {
         'user_notification',
         'auth_code',
         'auth_token',
+        'agent_authorization',
         'user_login_session',
       ] as const)
         await tx.q.deleteFrom(table).where('user_id', '=', user.id).execute()

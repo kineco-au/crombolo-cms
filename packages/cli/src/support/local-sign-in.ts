@@ -13,6 +13,7 @@ import {
   type CliTokenRefusal,
   CliTokens,
   DEVICE_CODE_GRANT,
+  isCliToken,
   REMOTE_CLIENT_ID,
 } from '@crombolo/auth'
 import { managementApiPath } from '@crombolo/core'
@@ -104,8 +105,15 @@ export const withSiteDatabase = withSiteDb
 export async function resolveSiteToken(
   config: CromboloConfig,
   token: string,
-): Promise<{ person: Principal } | { refused: CliTokenRefusal }> {
+): Promise<{ person: Principal; agent?: string } | { refused: CliTokenRefusal }> {
   if (noDatabase(config)) return { refused: 'unknown' }
+  // Story 643: the site's MCP endpoint runs a call with the agent's own token.
+  if (!isCliToken(token))
+    return withSiteDb(config, async (db) => {
+      const identity = await new AuthService(new AuthStore(db)).resolveAgentToken(token)
+      if (!identity) return { refused: 'unknown' as const }
+      return { person: await principalOf(db, identity), agent: identity.agent.name }
+    })
   return withSiteDb(config, async (db) => {
     const tokens = siteCliTokens(config, db)
     const resolved = await tokens.resolve(token)

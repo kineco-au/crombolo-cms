@@ -285,6 +285,7 @@ Design documents, in reading order; planned work is in the stories:
 | [logging](logging.md) | the log files and what each line holds, the console as text or as JSON lines for a log collector, and why a container wants JSON |
 | [operations](operations.md) | media storage, redirects, git, security, members; running a cluster: a worker for the jobs, health during upgrades, pausing editing, the commands as functions; the backoffice's health checks and troubleshooting in [diagnostics](diagnostics.md); [webhooks](webhooks.md) |
 | [remote-protocol](remote-protocol.md) | a site as a remote: device sign-in for the command line, pulls and pushes of whole-site files, and the conformance suite |
+| [mcp](mcp.md) | a person's own agent on the site: `crombolo mcp` on stdio, the `/crombolo/mcp` endpoint and its OAuth sign-in, the sets of tools and their hints |
 | [next-integration](next-integration.md) | what `@crombolo/next-integration` offers a Next.js front end: reads, caching, preview, members, middleware, components and images |
 | [api](api.md) | the supported API: the entry points of `@crombolo/crombolo`, the compatibility promise, and how a snapshot and an import boundary hold it |
 | [cli](cli/commands.md) | the command line's spec: every command, its arguments, flags, outputs, errors and exit codes, with [clispec.json](cli/clispec.json) for a machine; generated from the commands by `bun run cli:spec`, and a test fails when it is stale |
@@ -347,6 +348,8 @@ crombolo/
 │   │                              #    `./registry` is the bundle discovery and paths alone, for the worker
 │   ├── schema/                    # schema-as-code: the model, the reader and writer of definitions in TypeScript, validator, sync, export, generate, check/fix/upgrade
 │   ├── transfer/                  # content transfer: the bundle format, canonical writer, reader, exporter
+│   ├── mcp/                       # the site's commands as MCP tools, the sets and hints, and the server over stdio
+│   │                              #    and HTTP (docs/mcp.md); loads neither the CLI nor the server, which both use it
 │   ├── remote-conformance/        # opt-in: checks a server against the remote protocol (docs/remote-protocol.md)
 │   ├── commerce-sample/           # opt-in: a commerce platform held in memory, for tests and trying a shop out (docs/commerce.md)
 │   ├── shopify/                   # opt-in: Shopify as a commerce platform; test/recorded/ holds its answers for the suite to replay

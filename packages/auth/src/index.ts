@@ -1,4 +1,6 @@
 export * from './admin.ts'
+export * from './agent-routes.ts'
+export * from './agents.ts'
 export * from './antiforgery.ts'
 export * from './cli-tokens.ts'
 export * from './cookies.ts'

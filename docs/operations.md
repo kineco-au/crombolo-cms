@@ -770,7 +770,7 @@ changes the site's files, needs "Install code on this site"
 (`Crombolo.Remote.InstallCode`) too, which administrators hold only when a
 group gives it to them (story 241): give it to a group of its own. The health
 check "Installing code" names who holds it. People
-see the terminals signed in as them under **Signed-in devices** in their
+see the terminals signed in as them under **Signed in as you** in their
 profile, and sign them out there. Each pull and push is a job, so a
 load-balanced set needs no stickiness: the job's state is in the database and
 its file in the media store. Run `bunx crombolo-remote-conformance <url>

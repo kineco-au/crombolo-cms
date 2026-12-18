@@ -59,7 +59,7 @@ as it should be possible to add without breaking a site.
 | 2 | `600` — Translation through a service | Done |
 | 2a | `581` — Media that varies by language | Changes shapes 1.0 promises, so before `618` |
 | 2b | `642` — Shared is named Main | Done |
-| 2c | `643` — An MCP server for a person's own agent | Its tools are promised, so before `618`; `622` tests its endpoint |
+| 2c | `643` — An MCP server for a person's own agent | Done |
 | 3 | `596` — Site search through Typesense | Done |
 | 4 | `602` — Analytics, Plausible first, then `625` and `626` | A feature of 1.0 |
 | 5 | `275` — Crombolo's own screens are accessible | After the new screens, so it covers them |
@@ -97,7 +97,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 |---|---|---|---|---|---|
 | `272` | Shared Library elements inside block editors | should | L | ready | 027, 277, 345 |
 | `274` | Who else is editing a page | could | L | ready | 172 |
-| `275` | Crombolo's own back-office screens are accessible | should | M | ready | 235 |
+| `275` | Crombolo's own back-office screens are accessible | should | L | ready | 235 |
 | `581` | Media that varies by language | should | XL | ready | 277 |
 | `582` | Click a part of the preview to edit it | should | L | ready | 466 |
 
@@ -217,7 +217,6 @@ cannot, what is left out and why, and how the rest splits into stories.
 |---|---|---|---|---|---|
 | `154` | Redirects as data | could | S | ready | — |
 | `155` | Members out and in | could | M | abandoned | superseded by 477, 478 |
-| `643` | An MCP server for a person's own agent | should | L | ready | — |
 
 ### Epic Q — A site from the command line
 

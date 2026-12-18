@@ -10,7 +10,7 @@ export default page(contentPage, {
     umbracoUrlAlias: 'docs/reference/command-line/users',
     'en-US': {
       title: 'Users and access',
-      intro: `Back office users, members and their groups, the administrator’s password, API clients, command-line tokens and the audit log.`,
+      intro: `Back office users, members and their groups, the administrator’s password, API clients, command-line tokens, your own agent over MCP and the audit log.`,
       body: html`<h2 id="users-disable"><code>crombolo users disable</code></h2>
 <p>Stop a user signing in, and end their sessions. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo users disable &lt;user&gt;</code></pre>
@@ -205,6 +205,10 @@ export default page(contentPage, {
 <p>Stop a command-line token working, by its name. Each run acts again.</p>
 <pre><code>crombolo tokens revoke &lt;name&gt; [--user &lt;user&gt;] [--profile &lt;profile&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>name</code></td><td>The name it was given. Required.</td></tr><tr><td><code>--user</code></td><td>Someone else's, by e-mail, login or key: for administrators.</td></tr><tr><td><code>--profile</code></td><td>The site this profile names, rather than this one; a hosted one as you, signed in.</td></tr></tbody></table>
+<h2 id="mcp"><code>crombolo mcp</code></h2>
+<p>Serve this site's commands to your own agent over MCP, on stdio. Each run acts again.</p>
+<pre><code>crombolo mcp [--tools &lt;tools&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--tools</code></td><td>What it offers: read, content (pages, media, translation and the like) or all. One of <code>read</code>, <code>content</code>, <code>all</code>. Default <code>content</code>.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
 <h2 id="audit-list"><code>crombolo audit list</code></h2>
 <p>The audit log, newest first, a page at a time. Changes nothing.</p>
 <pre><code>crombolo audit list [--since &lt;since&gt;] [--until &lt;until&gt;] [--user &lt;user&gt;] [--category &lt;category&gt;] [--action &lt;action&gt;] [--entity &lt;entity&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--limit &lt;limit&gt;] [--before &lt;before&gt;]</code></pre>
@@ -216,7 +220,7 @@ export default page(contentPage, {
     },
     'es-ES': {
       title: 'Users and access',
-      intro: `Back office users, members and their groups, the administrator’s password, API clients, command-line tokens and the audit log.`,
+      intro: `Back office users, members and their groups, the administrator’s password, API clients, command-line tokens, your own agent over MCP and the audit log.`,
       body: html`<h2 id="users-disable"><code>crombolo users disable</code></h2>
 <p>Stop a user signing in, and end their sessions. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo users disable &lt;user&gt;</code></pre>
@@ -411,6 +415,10 @@ export default page(contentPage, {
 <p>Stop a command-line token working, by its name. Each run acts again.</p>
 <pre><code>crombolo tokens revoke &lt;name&gt; [--user &lt;user&gt;] [--profile &lt;profile&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>name</code></td><td>The name it was given. Required.</td></tr><tr><td><code>--user</code></td><td>Someone else's, by e-mail, login or key: for administrators.</td></tr><tr><td><code>--profile</code></td><td>The site this profile names, rather than this one; a hosted one as you, signed in.</td></tr></tbody></table>
+<h2 id="mcp"><code>crombolo mcp</code></h2>
+<p>Serve this site's commands to your own agent over MCP, on stdio. Each run acts again.</p>
+<pre><code>crombolo mcp [--tools &lt;tools&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--tools</code></td><td>What it offers: read, content (pages, media, translation and the like) or all. One of <code>read</code>, <code>content</code>, <code>all</code>. Default <code>content</code>.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
 <h2 id="audit-list"><code>crombolo audit list</code></h2>
 <p>The audit log, newest first, a page at a time. Changes nothing.</p>
 <pre><code>crombolo audit list [--since &lt;since&gt;] [--until &lt;until&gt;] [--user &lt;user&gt;] [--category &lt;category&gt;] [--action &lt;action&gt;] [--entity &lt;entity&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--limit &lt;limit&gt;] [--before &lt;before&gt;]</code></pre>

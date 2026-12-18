@@ -137,6 +137,7 @@ describe(`migration 117 (${dialectUnderTest})`, () => {
       'GiveLibraryGroupsTheirLibrary',
       'AddTranslationService',
       'RenameWorkspacesCalledMain',
+      'AddAgentSignIn',
     ])
 
     const [due] = await new FormHandlerRepository(db).due(new Date())

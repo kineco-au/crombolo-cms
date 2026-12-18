@@ -682,7 +682,10 @@ until that run has passed.
 - A walkthrough with no test here fails the suite.
 
 Not run: `uname`, `bun --version`, `docker info` and `bun install`, which concern the
-reader's own machine.
+reader's own machine, and `claude`, which is the reader's own agent. In "Make a page with
+Claude" the test does what Claude Code would: it calls `content_new` and `content_publish`
+through a real MCP client on `bunx crombolo mcp`. Its `crombolo login` is approved in the back
+office over HTTP, signed in with the password the site printed.
 
 ## The browser suite
 

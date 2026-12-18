@@ -10247,6 +10247,32 @@
       "errors": ["usage", "internal"]
     },
     {
+      "name": "mcp",
+      "description": "serve this site's commands to your own agent over MCP, on stdio",
+      "effects": "non_idempotent",
+      "output_kind": "stream",
+      "args": [
+        {
+          "name": "--tools",
+          "type": "string",
+          "default": "content",
+          "enum": ["read", "content", "all"],
+          "description": "what it offers: read, content (pages, media, translation and the like) or all"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        }
+      ],
+      "errors": ["usage", "internal", "not_found"]
+    },
+    {
       "name": "media access set",
       "description": "set who can see and change a media folder or item",
       "effects": "idempotent",

@@ -7264,7 +7264,7 @@ crombolo revert <change> [--profile <profile>] [--env <env>] [--include-private]
 
 ## Users and access
 
-Back office users, members and their groups, the administrator’s password, API clients, command-line tokens and the audit log.
+Back office users, members and their groups, the administrator’s password, API clients, command-line tokens, your own agent over MCP and the audit log.
 
 ### `crombolo users disable`
 
@@ -8607,6 +8607,24 @@ crombolo tokens revoke <name> [--user <user>] [--profile <profile>]
 - `lastUsedAt` (string)
 
 **Fails with:** `usage`, `internal`, `auth`, `refused`, `not_found`.
+
+### `crombolo mcp`
+
+Serve this site's commands to your own agent over MCP, on stdio. Each run acts again.
+
+```
+crombolo mcp [--tools <tools>] [--profile <profile>] [--env <env>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `--tools` | string | What it offers: read, content (pages, media, translation and the like) or all. One of `read`, `content`, `all`. Default `content`. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+
+**Output:** stream.
+
+**Fails with:** `usage`, `internal`, `not_found`.
 
 ### `crombolo audit list`
 

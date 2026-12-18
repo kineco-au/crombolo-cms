@@ -281,7 +281,7 @@ rather than the running server. Secret ones are never printed or logged.
 
 | Setting | Takes | Default | Description |
 | --- | --- | --- | --- |
-| `CROMBOLO_REMOTE_ACCESS` | string | `off` | What `crombolo` may do to this site from elsewhere: `off`, `read` (pull), `content` (apply bundles of content) or `all` (whole-site pushes, and bundles that change content types, views or code). Who may do it is still up to their permissions. |
+| `CROMBOLO_REMOTE_ACCESS` | string | `off` | What `crombolo` may do to this site from elsewhere: `off`, `read` (pull), `content` (apply bundles of content) or `all` (whole-site pushes, and bundles that change content types, views or code). Who may do it is still up to their permissions. Above `off`, a person’s agent may sign in at `/crombolo/mcp` too, with no more than the level allows. |
 | `CROMBOLO_REMOTE_ENVIRONMENT` | string | the site's environment, CROMBOLO_ENVIRONMENT | The name this site goes by for pull and push: lower case letters, digits and dashes. |
 | `CROMBOLO_REMOTE_PROTECTED` | `true` / `false` | `true` | A push here needs the protected-push permission. |
 | `CROMBOLO_REMOTE_APPROVALS` | `true` / `false` | `false` | A push to a protected site waits for someone else to approve it. Needs `CROMBOLO_SECRET_KEY`. |

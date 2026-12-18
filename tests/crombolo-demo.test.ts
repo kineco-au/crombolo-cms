@@ -415,7 +415,7 @@ describe('the Crombolo demo, in English', () => {
       expect(heads.slice(1, 4)).toEqual([walkthroughs, `${base}/${guides}`, `${base}/${templates}`])
       expect(heads).toHaveLength(6)
       for (const [section, pages] of [
-        [guides, 11],
+        [guides, 12],
         [templates, templateInfos().length],
       ] as const) {
         const below = linksIn(index).filter((href) => href.startsWith(`${base}/${section}/`))
@@ -457,7 +457,7 @@ describe('the Crombolo demo, in English', () => {
       const { status, html } = await page(list)
       expect([list, status]).toEqual([list, 200])
       const topics = linksIn(mainOf(html)).filter((href) => href.startsWith(`${list}/`))
-      expect(topics).toHaveLength(15)
+      expect(topics).toHaveLength(16)
       for (const path of topics) {
         const topic = await page(path)
         expect([path, topic.status]).toEqual([path, 200])
@@ -525,7 +525,7 @@ describe('the Crombolo demo, in English', () => {
       '/docs/reference/command-line/',
       ...cliReferencePages(manifest).map((p) => `/docs/reference/command-line/${p.slug}/`),
     ]
-    expect(old).toHaveLength(39)
+    expect(old).toHaveLength(40)
     for (const path of old) {
       const response = await h.server.fetch(new Request(`${ORIGIN}${path}`))
       expect([path, response.status]).toEqual([path, 200])

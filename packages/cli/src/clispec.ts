@@ -68,7 +68,7 @@ function positional(name: string, arg: Command.Arg.Cached): Arg {
   }
 }
 
-function describeCommand(command: Command.Cached): Record<string, unknown> {
+export function describeCommand(command: Command.Cached): Record<string, unknown> {
   const spec = command.spec as CommandSpec | undefined
   if (!spec) throw new Error(`${command.id} declares no spec`)
   const kind = spec.outputKind ?? 'data'

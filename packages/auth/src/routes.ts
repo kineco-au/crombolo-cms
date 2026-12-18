@@ -6,6 +6,7 @@
  * contract-first router.
  */
 import { MANAGEMENT_API_PATH, problemDetails, problemResponse } from '@crombolo/core'
+import { AGENT_TOOL_SETS, type AgentToolSet, agentClientOf, setOfScope } from './agents.ts'
 import {
   type CookieOptions,
   cookieNames,
@@ -36,6 +37,8 @@ export interface AuthRouteOptions {
   applicationUrl?: string
   /** False refuses the password sign-in and its two-factor step, not merely hides the form. */
   allowLocalLogin?: boolean
+  /** The sets an agent may be allowed (story 643), as the remote's access allows; none, no agent. */
+  agentToolSets?: () => readonly AgentToolSet[]
   /** Told about every sign-in, failed sign-in and sign-out, for the audit log. */
   onAudit?: (event: AuthAuditEvent, request: Request) => Promise<void>
   /** Two-factor sign-in (story 032): who has a provider on, and whether a code is theirs. */
@@ -394,11 +397,53 @@ export function createAuthRoutes(options: AuthRouteOptions): AuthRoutes {
         ? new Response(null, { status: 204 })
         : problemResponse(problemDetails({ title: 'That code is not waiting', status: 404 }))
     }
+    if (action === 'agent/pending' && request.method === 'GET') {
+      const pending = await service.pendingAgent(url.searchParams.get('request') ?? '')
+      const sets = options.agentToolSets?.() ?? []
+      if (!pending || sets.length === 0)
+        return problemResponse(
+          problemDetails({
+            title: 'That sign-in is not waiting',
+            status: 404,
+            detail: 'It may have expired or been answered. Start again from your agent.',
+          }),
+        )
+      const person = await service.identityOf(userId)
+      return Response.json({
+        name: pending.name,
+        returnsTo: pending.returnsTo,
+        signedInAs: person?.user.userName ?? null,
+        toolSets: sets,
+        expiresAt: pending.expiresAt.toISOString(),
+      })
+    }
+    if (action === 'agent/decide' && request.method === 'POST') {
+      const body = (await request.json().catch(() => ({}))) as {
+        request?: unknown
+        allow?: unknown
+        toolSet?: unknown
+      }
+      const sets = options.agentToolSets?.() ?? []
+      const toolSet = body.toolSet as AgentToolSet
+      if (body.allow === true && !(AGENT_TOOL_SETS.includes(toolSet) && sets.includes(toolSet)))
+        return problemResponse(problemDetails({ title: 'Choose what it can do', status: 400 }))
+      const back = await service.decideAgent(
+        typeof body.request === 'string' ? body.request : '',
+        userId,
+        body.allow === true ? { allow: true, toolSet } : { allow: false },
+      )
+      return back
+        ? Response.json({ redirect: back })
+        : problemResponse(problemDetails({ title: 'That sign-in is not waiting', status: 404 }))
+    }
     if (action === 'devices' && request.method === 'GET') {
       const devices = await service.signedInDevices(userId)
       return Response.json(
         devices.map((device) => ({
           id: device.id,
+          ...(agentClientOf(device.clientId) !== undefined
+            ? { kind: 'agent', toolSet: setOfScope(device.scope) ?? null }
+            : { kind: 'terminal' }),
           name: device.clientName,
           signedInAt: device.signedInAt.toISOString(),
           lastUsedAt: device.lastUsedAt?.toISOString() ?? null,
@@ -444,7 +489,12 @@ export function createAuthRoutes(options: AuthRouteOptions): AuthRoutes {
         return handleVerifyTwoFactor(request)
       if (action === 'device' && request.method === 'POST')
         return handleDeviceAuthorization(request, url)
-      if (action.startsWith('device/') || action === 'devices' || action.startsWith('devices/'))
+      if (
+        action.startsWith('device/') ||
+        action.startsWith('agent/') ||
+        action === 'devices' ||
+        action.startsWith('devices/')
+      )
         return handleDevicePage(request, url, action)
       return undefined
     },

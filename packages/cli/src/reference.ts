@@ -116,8 +116,8 @@ export const CLI_PAGES: readonly CliPageSpec[] = [
     slug: 'users',
     title: 'Users and access',
     summary:
-      'Back office users, members and their groups, the administrator’s password, API clients, command-line tokens and the audit log.',
-    topics: ['users', 'members', 'admin', 'api-client', 'tokens', 'audit'],
+      'Back office users, members and their groups, the administrator’s password, API clients, command-line tokens, your own agent over MCP and the audit log.',
+    topics: ['users', 'members', 'admin', 'api-client', 'tokens', 'mcp', 'audit'],
   },
   {
     slug: 'operations',

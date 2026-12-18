@@ -15,6 +15,26 @@ type Default<C> = C extends ColumnType<infer S, infer I, infer U>
   : Generated<C>
 
 export interface CoreTables {
+  agent_authorization: {
+    client_id: string
+    code_challenge: string
+    code_hash: string | null
+    create_date: Timestamp
+    expires_at: Timestamp
+    id: Generated<number>
+    redirect_uri: string
+    request_id: string
+    state: string | null
+    status: string
+    tool_set: string | null
+    user_id: number | null
+  }
+  agent_client: {
+    client_id: string
+    client_name: string
+    create_date: Timestamp
+    redirect_uris: string
+  }
   applied_change: {
     applied_at: Timestamp
     change_key: string

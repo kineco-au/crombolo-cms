@@ -209,8 +209,16 @@ export const TRANSLATION_SERVICE_COLUMNS = [
   'returned_at',
 ]
 
+/** Undoes 138 (story 643): the agents and their sign-ins go. */
+export async function undoAgentSignIn(db: Db): Promise<void> {
+  await db.exec('DROP TABLE IF EXISTS agent_authorization')
+  await db.exec('DROP TABLE IF EXISTS agent_client')
+  await db.exec("DELETE FROM migration_history WHERE name = 'AddAgentSignIn'")
+}
+
 /** Undoes 137 (story 642): a workspace called Main keeps the name it was renamed to. */
 export async function undoMainWorkspace(db: Db): Promise<void> {
+  await undoAgentSignIn(db)
   await db.exec("DELETE FROM migration_history WHERE name = 'RenameWorkspacesCalledMain'")
 }
 
