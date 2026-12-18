@@ -1205,6 +1205,8 @@ export interface SeoConfig {
   defaultImage?: string
   /** A page key, or rules choosing one per hostname or language; `pages.notFound` wins. */
   notFoundPage?: string | NotFoundRule[]
+  /** Story 636: a page key, or rules choosing one per hostname or language, shown while the site is upgraded. */
+  holdingPage?: string | NotFoundRule[]
   /**
    * Where visitors see the site, when that is not here — an app on another host
    * (story 055): used for preferred addresses, the sitemap and `robots.txt`.

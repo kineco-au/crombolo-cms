@@ -1968,11 +1968,11 @@ crombolo jobs retry 1a2b3c4d --profile production
 `/health` is what a load balancer drains on, so what makes it fail is chosen
 carefully:
 
-| Node | Behind the database (an upgrade or a schema deploy cut over) | A contract has run past it | Editing paused |
+| Node | Behind the database (an upgrade or a schema deploy cut over) | A contract has run past it, or is about to | Editing paused |
 | --- | --- | --- | --- |
-| `web` | **200**, `readOnly: true` — its reads are still correct as-of its own state | 503 | 200 |
-| `api`, `all` | 503 — editors must land on a node that can save | 503 | 200 |
-| `worker` | 503 — it writes, as an `api` node does; its jobs wait for a node that is current | 503 | 200 |
+| `web` | **200**, `readOnly: true` — its reads are still correct as-of its own state | 503, holding | 200 |
+| `api`, `all` | 503 — editors must land on a node that can save | 503, holding | 200 |
+| `worker` | 503 — it writes, as an `api` node does; its jobs wait for a node that is current | 503, holding | 200 |
 
 The `web` row is what keeps an upgrade invisible to readers. A new node cannot
 boot until the upgrade has run, and every old node falls behind the moment it
@@ -1982,6 +1982,45 @@ since a contract may then only ship in a major (`packaging-and-upgrades.md`) —
 old node's reads correct, so it keeps serving until it is replaced. A
 contract (a framework contract, or `types purge`) is ledgered as one, and a
 `web` node that is behind drains as soon as it sees one ran after it booted.
+A node that is behind keeps the pages it has rather than rebuilding them on the
+newer schema's say-so (story 636).
+
+### Upgrading a site on several servers
+
+Story 636: a release whose steps the last one can follow (expands only) needs
+nothing special; the older servers keep serving, read-only, until they are
+replaced. A release with a step they cannot follow (a contract) is handled by
+`crombolo upgrade` itself, with no restart by hand:
+
+1. Run `crombolo upgrade` from the new release, as for one server. It names
+   every server seen in the last minute that runs an older release.
+2. Before the first contract it tells them, and each older server collects its
+   holding page (below), stops its background jobs, says so, and from then on
+   answers every request with that page: status 503 with `Retry-After`, nothing
+   read from the database, `/health` failing with `holding: true`. `upgrade`
+   waits until each has said so or stopped being seen (a poll and half a
+   minute), then runs the steps. A server too old to know this is named as not
+   answering: restart it on the new release.
+3. Start servers on the new release; a load balancer sends visitors to them as
+   the older ones fail `/health`. Without one, visitors see the holding page
+   until the new release runs.
+4. Every server on the new release reloads its pages, and the webhook event
+   `Crombolo.SiteUpgraded` is raised, for a CDN to drop its copies
+   ([`webhooks.md`](webhooks.md)).
+5. Stop the older servers. `crombolo status` and the Settings health check name
+   any still running.
+
+**The holding page** is an ordinary page of the site, chosen in Settings → Content
+settings → URLs or with `crombolo seo set holdingPage <page>`; like the not-found
+page it may be chosen per hostname or language (`seo.holdingPage` rules in
+`crombolo.config.ts`), the most specific winning. Each older server renders it
+and fetches through itself what it uses on this site (stylesheets and their
+imports, fonts, scripts, icons, public pictures), up to 20 MB a page and 100 MB in
+all; files on other sites stay links, and members-only files are left out. With
+none chosen, or one that fails to render, a built-in page answers.
+`crombolo upgrade holding-page` collects every one as an upgrade would, lists each
+with its size and what it left out, and `--to <folder>` writes the copies to open
+beforehand.
 
 ### `/health` on a site whose members another site holds
 

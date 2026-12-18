@@ -44,6 +44,7 @@ export const CARRIED_SEO_FIELDS = [
   'titleSuffix',
   'defaultImage',
   'notFoundPage',
+  'holdingPage',
 ] as const
 
 const textOrNull = (items: KeyedItem[]) => (items.length > 0 ? writeKeyedLines(items) : null)

@@ -19,6 +19,7 @@ import {
   type Db,
   dataTypeSettingsMigration,
   describeRefFailure,
+  diagnosticsMigration,
   type NodeRow,
   ownerTablesIn,
   type PlannedStep,
@@ -36,11 +37,13 @@ import {
 } from '@crombolo/data'
 import { loadSchemaDirectory, loadValueMigrations, runFix, runUpgrade } from '@crombolo/schema'
 import {
+  afterUpgrade,
   type BackupResult,
   BundleConfigurationError,
   backupBefore,
   bootSchema,
   bootstrapDatabase,
+  breakingSteps,
   CONTENT_OBJECT_TYPES,
   CommandError,
   type ContentCheckResult,
@@ -70,6 +73,8 @@ import {
   type MembersImportOptions,
   type MembersImportResult,
   mediaStoreFor,
+  type OlderServer,
+  olderServers,
   pendingTablesSteps,
   planTablesUpgrades,
   type ReplaceMode,
@@ -86,6 +91,7 @@ import {
   type SiteExportResult,
   setting,
   signedWithSiteKey,
+  stepAsideFirst,
   syncOptionsFor,
   type TablesChain,
   type TransferInput,
@@ -665,23 +671,28 @@ export async function upgradeFix(
   }
 }
 
-export type UpgradeRunResult =
-  | {
-      action: 'refused'
-      backup: BackupResult
-      reasons: { kind: string; message: string; link: string | null }[]
-    }
-  | { action: 'nothing'; backup: BackupResult }
-  | {
-      action: 'upgraded'
-      backup: BackupResult
-      frameworkApplied: string[]
-      /** Each bundle's steps that ran, after core's. */
-      bundlesApplied: { id: string; applied: string[] }[]
-      /** Block properties whose minimum no longer stops them being published empty (story 630). */
-      blockMinimums: string[]
-      schema: { action: string; version: string | null; revision: string | null } | null
-    }
+/** Story 636: the servers on an older release the upgrade found, and what became of each. */
+export type UpgradeOlderServers = { older: OlderServer[]; breaking: string[] }
+
+export type UpgradeRunResult = UpgradeOlderServers &
+  (
+    | {
+        action: 'refused'
+        backup: BackupResult
+        reasons: { kind: string; message: string; link: string | null }[]
+      }
+    | { action: 'nothing'; backup: BackupResult }
+    | {
+        action: 'upgraded'
+        backup: BackupResult
+        frameworkApplied: string[]
+        /** Each bundle's steps that ran, after core's. */
+        bundlesApplied: { id: string; applied: string[] }[]
+        /** Block properties whose minimum no longer stops them being published empty (story 630). */
+        blockMinimums: string[]
+        schema: { action: string; version: string | null; revision: string | null } | null
+      }
+  )
 
 /** Re-check, back up, apply framework steps, cut over, ledger. */
 export async function upgradeRun(
@@ -693,12 +704,28 @@ export async function upgradeRun(
     config,
     input.set ?? {},
   )
+  let servers: OlderServer[] = []
+  let ran: string[] = []
   try {
     // Read before anything runs: `installDatabase` applies core's steps and then
     // each bundle's, so this is what the upgrade itself applied.
-    const corePending = (await pendingMigrations(db, cromboloPlan)).map((step) => step.name)
+    const coreSteps = await pendingMigrations(db, cromboloPlan)
+    const corePending = coreSteps.map((step) => step.name)
     const bundlesPending = await pendingTablesSteps(db, chains)
+    // Story 636: servers on an older release step aside before a step they cannot follow.
+    const breaking = breakingSteps([...coreSteps, ...bundlesPending.flatMap((b) => b.pending)])
+    // A database from before servers recorded their release has none to name.
+    const named = !corePending.includes(diagnosticsMigration.name)
+    servers = !named
+      ? []
+      : breaking.length > 0
+        ? await stepAsideFirst(db, breaking, config.nodeId, {
+            pollMs: config.development ? 2_000 : 5_000,
+          })
+        : await olderServers(db)
+    const seen = { older: servers, breaking }
     await installDatabase(db, config, chains)
+    ran = breaking
     const minimums = corePending.includes(dataTypeSettingsMigration.name)
       ? (await blockMinimums(db)).map(blockMinimumMessage)
       : []
@@ -713,14 +740,16 @@ export async function upgradeRun(
     })
     if (result.action === 'refused')
       return {
+        ...seen,
         action: 'refused',
         backup,
         reasons: result.reasons.map((f) => ({ kind: f.kind, message: f.message, link: f.link })),
       }
     const frameworkApplied = [...corePending, ...result.frameworkApplied]
     if (result.action === 'nothing' && frameworkApplied.length === 0 && bundlesApplied.length === 0)
-      return { action: 'nothing', backup }
+      return { ...seen, action: 'nothing', backup }
     return {
+      ...seen,
       action: 'upgraded',
       backup,
       frameworkApplied,
@@ -735,6 +764,7 @@ export async function upgradeRun(
         : null,
     }
   } finally {
+    await afterUpgrade(db, { servers, steps: ran, ran: ran.length > 0 }).catch(() => {})
     await closeTables(chains)
     await db.close()
   }

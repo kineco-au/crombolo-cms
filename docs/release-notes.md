@@ -9,6 +9,16 @@ point at `docs/stories/`.
 - A group given one Library folder now sees and changes only what is in it, in the back office and
   from the command line; before, the folder was saved but not checked (story 635).
 - A group given the Library with no folder has the whole of it, when made and on upgrade (story 635).
+- An upgrade on several servers needs no restart by hand: `crombolo upgrade` names every server still on
+  the last release, and before a step they cannot follow, each answers a holding page until it is
+  replaced, and fails `/health` (story 636).
+- The holding page is the site's own, chosen per hostname or language in Settings or with
+  `crombolo seo set holdingPage`; without one, a built-in page answers. `crombolo upgrade holding-page`
+  collects it beforehand and says what it holds (story 636).
+- `crombolo status` and the Settings health check name each server on an older release; the webhook
+  event `Crombolo.SiteUpgraded` lets a CDN drop its copies after such an upgrade (story 636).
+- A server behind the database keeps the pages it has rather than rebuilding them from data a newer
+  release wrote (story 636).
 
 **Migrations**
 
@@ -19,6 +29,9 @@ point at `docs/stories/`.
 
 - A group limited to a Library folder loses what is outside it. Check each group's Library folder in
   Users before upgrading.
+- Servers stepping aside need this release on both sides: servers still on 0.104 or earlier do not know
+  to, and are named as not answering. For a site on several servers, see `docs/operations.md`,
+  "Upgrading a site on several servers".
 
 ## v0.103.0 — 2026-12-17
 

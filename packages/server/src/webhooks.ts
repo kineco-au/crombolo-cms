@@ -281,6 +281,8 @@ export interface WebhookFacts extends RaisedWebhookEvent {
   approval?: ApprovalWebhookFacts
   /** Story 568: a shop's item that changed, and the purge tags a CDN knows it by. */
   commerce?: CommerceEventFacts
+  /** Story 636: the release an upgrade brought, and the steps older servers could not follow. */
+  upgrade?: { release: string; steps: string[] }
   /** Story 440: a Library item's published pages, for Crombolo's payload, and how many more. */
   usedBy?: string[]
   usedByMore?: number
@@ -429,6 +431,11 @@ export function webhookPayload(
         Handle: facts.commerce.handle,
         Tags: facts.commerce.tags,
       },
+    }
+  if (facts.upgrade)
+    return {
+      Id: facts.key,
+      Upgrade: { Release: facts.upgrade.release, Steps: facts.upgrade.steps },
     }
   // Story 440: a bin emptied names every item it deleted.
   if (facts.keys) return { Keys: facts.keys }

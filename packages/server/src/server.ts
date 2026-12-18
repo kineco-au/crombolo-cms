@@ -109,6 +109,7 @@ import {
   ensureKeyValue,
   externalLoginProvider,
   FormHandlerSecretRepository,
+  type HoldingAnnouncement,
   inRequest,
   isWorkspaceMember,
   JobRepository,
@@ -409,6 +410,7 @@ import { createEnvironmentValuesApi } from './environment-values-api.ts'
 import { createExternalSignIn } from './external-sign-in.ts'
 import { formEntriesSourceFor, passToSource } from './form-entries-remote.ts'
 import { createFormEntryRoutes as createEntryRoutes } from './form-entries-routes.ts'
+import { collectHoldingPages, type HoldingCopy, holdingResponse } from './holding-page.ts'
 import { IdentityProviderOverrides } from './identity-provider-overrides.ts'
 import { exchangingProviders } from './identity-providers.ts'
 import {
@@ -665,6 +667,8 @@ export async function createServer(
   // and a template error says which components were rendering.
   const live = config.liveReload ? createLiveReload() : undefined
   let drafts: { cache: PublishedCache; version: number } | undefined
+  // Story 636: what this server answers while it stands aside for an upgrade.
+  let holdingCopy: HoldingCopy | undefined
   // Set once they exist: a Postgres notification can wake the poller before then,
   // and they read the disk as they start anyway.
   let siteFilesChanged: ((change: 'assets' | 'public') => void) | undefined
@@ -698,6 +702,13 @@ export async function createServer(
     buildIslands: true,
     pageStylesheet: () => pageStylesheet(),
     announce: (event) => announce(event),
+    // Declared further down; called only from a poll, once the server answers requests.
+    holding: {
+      start: (announcement) => stepAside(announcement),
+      stop: () => {
+        holdingCopy = undefined
+      },
+    },
     onDocumentChanged: (key) =>
       events.broadcast('notify', [
         { eventSource: 'Umbraco:CMS:Document', eventType: 'Updated', key },
@@ -1451,6 +1462,7 @@ export async function createServer(
   const remote = createRemote({
     db,
     config,
+    holdingPages: () => collectCurrentHoldingPages(),
     email: () => email,
     membersSource: core.membersSource,
     authenticate,
@@ -2328,6 +2340,41 @@ export async function createServer(
     },
   }
 
+  /**
+   * Story 636: the holding pages collected while the database is still as this server knows it,
+   * through the server itself; none when a step it cannot follow has run already.
+   */
+  async function stepAside(announcement: HoldingAnnouncement | undefined) {
+    holdingCopy = undefined
+    if (!announcement) return { pages: 0, bytes: 0, fallback: 'a step it cannot follow had run' }
+    try {
+      const copy = await collectCurrentHoldingPages()
+      holdingCopy = copy
+      return { pages: copy.pages.length, bytes: copy.bytes, fallback: copy.fallback }
+    } catch (error) {
+      log.warning('Could not collect the holding page: {error}', { error })
+      return { pages: 0, bytes: 0, fallback: 'the page could not be collected' }
+    }
+  }
+
+  async function collectCurrentHoldingPages(): Promise<HoldingCopy> {
+    const { effective } = await seo.settings()
+    const { domains } = await sharedCache.snapshot()
+    return collectHoldingPages({
+      rules: effective.holdingPage,
+      domains: domains.map((d) => ({ domainName: d.domainName, isoCode: d.isoCode ?? '' })),
+      urlOf: async (rule) => {
+        const urls = await sharedCache.urls(rule.document)
+        const chosen = rule.culture
+          ? urls.find((u) => u.culture?.toLowerCase() === rule.culture?.toLowerCase())
+          : undefined
+        return (chosen ?? urls[0])?.url
+      },
+      fetch: (request) => fetch(request),
+      defaultHost: new URL(config.applicationUrl).host,
+    })
+  }
+
   const health = () => {
     const paused = poller.paused
     const readOnly = schema.compatibilityMode || poller.behind || paused !== undefined
@@ -2338,7 +2385,9 @@ export async function createServer(
     // that serves the editor drains as soon as it is behind, so editors land on
     // a node that can save. A pause drains nothing: it is for editors to see.
     const serving =
-      !schema.compatibilityMode && (config.role === 'web' ? !poller.readsUnsafe : !poller.behind)
+      !schema.compatibilityMode &&
+      !poller.holding &&
+      (config.role === 'web' ? !poller.readsUnsafe : !poller.behind)
     return {
       // A frozen views snapshot deliberately does not make this false. Draining
       // every node because they are all serving a slightly old template would
@@ -2346,6 +2395,7 @@ export async function createServer(
       // so, and restarting the node clears it.
       ok: serving,
       readOnly,
+      holding: poller.holding,
       paused: paused ?? null,
       version: schema.nodeState.version,
       revision: schema.nodeState.revision,
@@ -2736,6 +2786,9 @@ export async function createServer(
   core.setBundleDispatch((request) => fetch(request))
 
   async function fetch(request: Request): Promise<Response> {
+    // Story 636: standing aside for an upgrade, it reads nothing from the database.
+    if (poller.holding && new URL(request.url).pathname !== '/health')
+      return holdingResponse(holdingCopy, request)
     // A request dispatched from inside another (an extension's call) shares its audit context.
     if (currentAuditContext()) return traced(request)
     // Story 400: the Shared files a request writes are checked against open workspaces as it ends.
@@ -2824,7 +2877,7 @@ export async function createServer(
 
     // Non-contract, unauthenticated: a load balancer drains a node that has fallen behind.
     if (pathname === '/health') {
-      await refreshFailing()
+      if (!poller.holding) await refreshFailing()
       const status = health()
       return Response.json(status, { status: status.ok ? 200 : 503 })
     }

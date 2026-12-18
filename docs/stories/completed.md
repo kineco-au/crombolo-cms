@@ -28,6 +28,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `193` | One manifest for the whole bundle | should | M | done | 192 |
 | `195` | A bundle's media directory, with its own manifest | should | M | done | 193 |
 | `480` | Crombolo under the Apache licence | should | S | done | — |
+| `636` | Servers on an older release step aside during an upgrade | must | M | done | 618 |
 
 ### Epic C — The backoffice, end to end
 

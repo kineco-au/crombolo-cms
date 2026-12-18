@@ -4,7 +4,7 @@
  * imported site's choices mean the same thing. docs/webhooks.md.
  */
 
-export type WebhookEventType = 'Content' | 'Media' | 'Element' | 'Commerce'
+export type WebhookEventType = 'Content' | 'Media' | 'Element' | 'Commerce' | 'Site'
 
 export interface WebhookEventInfo {
   alias: string
@@ -61,6 +61,8 @@ export const WEBHOOK_EVENTS: readonly WebhookEventInfo[] = [
   event('WorkspaceDiscarded', 'Workspace Discarded', 'Content'),
   event('WorkspaceConflicted', 'Workspace In Conflict With Shared', 'Content'),
   event('CommerceProductChanged', 'Shop Product Changed', 'Commerce'),
+  // Story 636: after a step servers on the last release could not follow, for a CDN to drop its copies.
+  event('SiteUpgraded', 'Site Upgraded', 'Site'),
   event('CommerceCollectionChanged', 'Shop Collection Changed', 'Commerce'),
 ]
 

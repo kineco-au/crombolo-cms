@@ -1,4 +1,7 @@
-/** The page shown for an address that does not exist, in Settings → Content settings → URLs. */
+/**
+ * The page shown for an address that does not exist, in Settings → Content settings → URLs; and,
+ * the same card for another field, the page shown while the site is upgraded (story 636).
+ */
 // For its side effect: it registers `umb-input-document`, which the shell otherwise loads lazily.
 import '@umbraco-cms/backoffice/document'
 import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
@@ -12,6 +15,10 @@ const SOURCES = {
 }
 
 export default class CromboloNotFoundPageElement extends UmbLitElement {
+  static field = 'notFoundPage'
+  static headline = 'Page for addresses that do not exist'
+  static says = 'Shown, with a "not found" status, when nothing else answers an address.'
+
   static properties = {
     _settings: { state: true },
     _draft: { state: true },
@@ -37,8 +44,12 @@ export default class CromboloNotFoundPageElement extends UmbLitElement {
     }
   }
 
-  #save(notFoundPage) {
-    return this.#run(() => saveSettings({ notFoundPage }), 'Saved.')
+  get #kind() {
+    return /** @type {typeof CromboloNotFoundPageElement} */ (this.constructor)
+  }
+
+  #save(rules) {
+    return this.#run(() => saveSettings({ [this.#kind.field]: rules }), 'Saved.')
   }
 
   #body() {
@@ -46,16 +57,16 @@ export default class CromboloNotFoundPageElement extends UmbLitElement {
       return this._message
         ? html`<p role="alert">${this._message}</p>`
         : html`<uui-loader></uui-loader>`
-    const rules = this._draft ?? this._settings.effective.notFoundPage ?? []
+    const rules = this._draft ?? this._settings.effective[this.#kind.field] ?? []
     const scoped = rules.some((rule) => rule.host || rule.culture)
-    const source = this._settings.sources.notFoundPage
+    const source = this._settings.sources[this.#kind.field]
     return html`
       <div class="row">
         <small>
           ${
             scoped
               ? 'The site configuration chooses a page per address or language. Choosing one here uses it everywhere.'
-              : 'Shown, with a "not found" status, when nothing else answers an address.'
+              : this.#kind.says
           }
         </small>
         <uui-tag look="secondary">${SOURCES[source]}</uui-tag>
@@ -91,7 +102,7 @@ export default class CromboloNotFoundPageElement extends UmbLitElement {
   }
 
   render() {
-    return html`<uui-box headline="Page for addresses that do not exist">${this.#body()}</uui-box>`
+    return html`<uui-box headline=${this.#kind.headline}>${this.#body()}</uui-box>`
   }
 
   static styles = css`
@@ -116,3 +127,11 @@ export default class CromboloNotFoundPageElement extends UmbLitElement {
 }
 
 customElements.define('crombolo-not-found-page', CromboloNotFoundPageElement)
+
+export class CromboloHoldingPageElement extends CromboloNotFoundPageElement {
+  static field = 'holdingPage'
+  static headline = 'Page shown while the site is upgraded'
+  static says = 'Shown to visitors while the site is upgraded.'
+}
+
+customElements.define('crombolo-holding-page', CromboloHoldingPageElement)

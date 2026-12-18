@@ -142,7 +142,7 @@ import {
 import { createRedirectTracker } from './redirects.ts'
 import { withRemoteMedia } from './remote-media.ts'
 import { lockGate } from './route-table.ts'
-import { bootSchema, CacheInstructionPoller } from './schema.ts'
+import { bootSchema, CacheInstructionPoller, type CachePollerOptions } from './schema.ts'
 import { publishSchema, type SchemaStore, useSchemaStore } from './schema-store.ts'
 import { usableSecretKey } from './secrets.ts'
 import type { SettingsScope } from './settings-edits.ts'
@@ -191,6 +191,8 @@ export interface CoreHooks {
   siteName?: () => Promise<string>
   /** What waits on people changed, on any node (story 595). */
   onInboxChanged?: () => void
+  /** Story 636: this server steps aside for an upgrade its release cannot follow, or stops doing so. */
+  holding?: CachePollerOptions['holding']
   /** An extension was started, stopped or unmounted on this node while it runs (story 346). */
   onExtensionsChanged?: () => void
 }
@@ -1166,12 +1168,28 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
         commerceCache?.expire(commerceItemsOf(payload))
         return
       }
+      // A server behind the database keeps what it serves rather than rebuilding it
+      // from data a newer release has written (story 636).
+      if (kind === 'schema' && poller.behind) return
       if (kind !== 'components') return cache.invalidate()
       // The hash only says when to stop looking eagerly; the snapshot is always
       // of the bytes this node reads, so a superseded one is harmless.
       snapshots.announce(typeof payload.hash === 'string' ? payload.hash : undefined)
       snapshots.look()
       hooks.onSiteFiles?.('assets')
+    },
+    holding: {
+      start: async (announcement) => {
+        const held = hooks.holding
+          ? await hooks.holding.start(announcement)
+          : { pages: 0, bytes: 0, fallback: 'this server shows no pages' }
+        await holdJobs(true)
+        return held
+      },
+      stop: () => {
+        hooks.holding?.stop()
+        void holdJobs(false)
+      },
     },
     onMissed: () => {
       snapshots.announce()
@@ -1382,6 +1400,22 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
   })
 
   let listening: (() => Promise<void>) | undefined
+
+  /** Story 636: no job runs here while this server stands aside, as each reads the database. */
+  async function holdJobs(hold: boolean) {
+    if (!runsJobs(config)) return
+    if (hold) {
+      await jobRunner.stop()
+      await jobs.stop()
+      commerceHandles?.stop()
+      customerSessions?.stop()
+    } else {
+      jobs.start()
+      commerceHandles?.start()
+      customerSessions?.start()
+      jobRunner.start()
+    }
+  }
   // Where jobs are left to a worker: whether one is running them (decision 4).
   const workerWatch = createWorkerWatch({ db, config })
   return {

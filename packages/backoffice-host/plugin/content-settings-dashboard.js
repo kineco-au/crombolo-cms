@@ -36,7 +36,8 @@ export default class CromboloContentSettingsDashboardElement extends UmbLitEleme
     if (this._tab === 'relations')
       return html`<div class="padded"><umb-collection alias=${RELATION_TYPES}></umb-collection></div>`
     return html`<crombolo-addresses-dashboard></crombolo-addresses-dashboard>
-      <crombolo-not-found-page></crombolo-not-found-page>`
+      <crombolo-not-found-page></crombolo-not-found-page>
+      <crombolo-holding-page></crombolo-holding-page>`
   }
 
   render() {
