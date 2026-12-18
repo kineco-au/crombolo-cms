@@ -444,7 +444,6 @@ is code rather than a value:
 | `routes` | the site's route handlers, `route(path, handlers, options)`, answered at their paths ahead of content finding; limits `CROMBOLO_ROUTE_TIMEOUT_MS` and `CROMBOLO_ROUTE_RATE_LIMIT_PER_MINUTE` ([`rendering.md`](rendering.md#route-handlers)) |
 | `liveReload` | open pages reload when the components, the schema or the content change, and show the background type check's findings; `CROMBOLO_LIVE_RELOAD`, on in development except under `bun test` ([`writing-components.md`](writing-components.md#the-development-loop)) |
 | `pages` | the pages in the content tree, by path, that answer `notFound`, `unauthorized` and `error` outcomes from a page's code, per hostname or language if need be ([`rendering.md`](rendering.md#status-pages)) |
-| `actions` | the site's server actions, a module at a time ([`rendering.md`](rendering.md#server-actions)) |
 | `events` | handlers for content events, by the names webhooks use, each run as a site job |
 | `commerceMarkets` | the country each culture's prices are in, where its name has no region: `{ en: 'AU' }` ([`commerce.md`](commerce.md#markets)) |
 | `search` | the search providers, `{ backoffice, site, matchLimit }`: each a factory given the database, the database's own search when unset ([`search.md`](search.md#providers)) |

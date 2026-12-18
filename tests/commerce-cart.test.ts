@@ -13,7 +13,6 @@ import { ContentTypeRepository, DocumentRepository } from '@crombolo/data'
 import {
   COMMERCE_FILES_RECORD,
   kitFiles,
-  withCartAction,
   writeKit,
 } from '../packages/cli/src/support/commerce-kit.ts'
 import { ROOT } from '../scripts/packages.ts'
@@ -46,10 +45,7 @@ function siteDir(prefix: string) {
 /** A site with the kit written into it, a shop that can go down, and a published Cart page. */
 async function cartSite(files: Record<string, string> = {}) {
   const root = siteDir('commerce-cart-')
-  writeFileSync(
-    join(root, 'package.json'),
-    JSON.stringify({ name: 'cart-site', type: 'module', imports: { '#actions/*': './actions/*' } }),
-  )
+  writeFileSync(join(root, 'package.json'), JSON.stringify({ name: 'cart-site', type: 'module' }))
   writeFiles(root, { 'schema/schema.ts': SCHEMA_TS })
   writeKit(root, 'plain')
   writeFiles(root, files)
@@ -67,14 +63,12 @@ async function cartSite(files: Record<string, string> = {}) {
       return base.createCart(lines, call)
     },
   }
-  const cart = await import(join(root, 'actions', 'cart.ts'))
   const h = await signedInServer({
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),
       componentsDir: join(root, 'components'),
       componentsCacheDir: join(root, '.crombolo'),
-      actions: { cart },
       commerce: connector,
       ...(dialectUnderTest === 'sqlite' ? { sqliteFile: join(root, 'site.sqlite') } : {}),
     },
@@ -308,11 +302,11 @@ describe('crombolo commerce add', () => {
     const kit = join(root, 'kit')
     for (const [path, text] of kitFiles('plain'))
       writeFiles(kit, { [`common/${path}`]: `${text}// newer\n` })
-    writeFileSync(join(root, 'actions', 'cart.ts'), '// mine\n')
+    writeFileSync(join(root, 'components', 'actions', 'cart.ts'), '// mine\n')
     const second = writeKit(root, 'plain', kit)
-    expect(second.find((f) => f.path === 'actions/cart.ts')?.state).toBe('kept')
+    expect(second.find((f) => f.path === 'components/actions/cart.ts')?.state).toBe('kept')
     expect(second.find((f) => f.path === 'components/shared/Cart.tsx')?.state).toBe('refreshed')
-    expect(readFileSync(join(root, 'actions', 'cart.ts'), 'utf8')).toBe('// mine\n')
+    expect(readFileSync(join(root, 'components', 'actions', 'cart.ts'), 'utf8')).toBe('// mine\n')
     expect(readFileSync(record, 'utf8')).toContain('components/shared/Cart.tsx')
   })
 
@@ -321,24 +315,6 @@ describe('crombolo commerce add', () => {
     expect(paths).toContain('components/shared/AddToCartForm.tsx')
     expect(paths).not.toContain('components/client/add-to-cart.ts')
     expect(kitFiles('react').get('components/shared/CartCount.tsx')).toContain("'use client'")
-  })
-
-  test("puts the cart among the config's actions, once", () => {
-    const plain = `import { defineConfig } from '@crombolo/crombolo'
-
-export default defineConfig({ siteName: 'Shop' })
-`
-    const added = withCartAction(plain) as string
-    expect(added).toContain("import * as cart from '#actions/cart.ts'")
-    expect(added).toContain('actions: { cart },')
-    expect(withCartAction(added)).toBe(added)
-    const listed = withCartAction(`import * as notes from '#actions/notes.ts'
-import { defineConfig } from '@crombolo/crombolo'
-
-export default defineConfig({ actions: { notes } })
-`) as string
-    expect(listed).toContain('actions: { cart, notes }')
-    expect(withCartAction('export default {}')).toBeUndefined()
   })
 
   test('runs from the command line, and says what it did', () => {
@@ -373,10 +349,10 @@ export default defineConfig({})
     )
     expect(done.exitCode, done.stderr.toString()).toBe(0)
     const answer = JSON.parse(done.stdout.toString())
-    expect(answer.config).toBe('updated')
-    expect(answer.files.map((f: { path: string }) => f.path)).toContain(
-      'components/shared/AddToCartForm.tsx',
-    )
-    expect(readFileSync(join(site, 'crombolo.config.ts'), 'utf8')).toContain('actions: { cart }')
+    const paths = answer.files.map((f: { path: string }) => f.path)
+    expect(paths).toContain('components/shared/AddToCartForm.tsx')
+    // Story 644: the cart's actions are a component like any other; the config is left alone.
+    expect(paths).toContain('components/actions/cart.ts')
+    expect(readFileSync(join(site, 'crombolo.config.ts'), 'utf8')).not.toContain('actions')
   })
 })

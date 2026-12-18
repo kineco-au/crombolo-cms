@@ -18,7 +18,7 @@ export default async function Cart() {
   }
   if (!current || current.lines.length === 0) return <p class="cart-empty">Your cart is empty.</p>
   // Read once the cart has lines: a site with no shop has no cart's actions.
-  const cartActions = await import('#actions/cart.ts')
+  const cartActions = await import('../actions/cart.ts')
   const problem = [cartActions.update, cartActions.remove, cartActions.discount]
     .map((action) => actionState(action))
     .find((state) => state && !state.ok)?.message

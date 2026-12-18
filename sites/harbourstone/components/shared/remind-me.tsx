@@ -1,5 +1,5 @@
 import { actionState } from '@crombolo/crombolo'
-import * as bottlings from '#actions/bottlings.ts'
+import * as bottlings from '../actions/bottlings.ts'
 
 /**
  * A server action from a page (story 219): it posts without JavaScript and the

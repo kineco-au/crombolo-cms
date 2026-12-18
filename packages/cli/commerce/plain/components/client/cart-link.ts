@@ -1,7 +1,7 @@
 /** <CartLink>'s browser part: the cart's count, asked for once the page has loaded. */
 
 import { type ClientAction, reviveActions } from '@crombolo/crombolo/client'
-import type * as cartActions from '#actions/cart.ts'
+import type * as cartActions from '../actions/cart.ts'
 
 export default function mount(element: HTMLElement, props: { count: unknown }) {
   const { count } = reviveActions(props) as { count: ClientAction<typeof cartActions.count> }

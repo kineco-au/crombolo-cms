@@ -41,6 +41,12 @@ export default class ComponentsCheck extends BaseCommand {
         description: 'the gaps marked in templates, which are never a problem',
       },
       {
+        name: 'actionWarnings',
+        type: 'array',
+        items: { type: 'string' },
+        description: 'what a server action module starts as it loads, which is never a problem',
+      },
+      {
         name: 'publicClashes',
         type: 'array',
         items: { type: 'object' },
@@ -97,6 +103,7 @@ export default class ComponentsCheck extends BaseCommand {
             .map((alias) => `components/${alias}.tsx`)
             .join(', '),
       )
+    for (const warning of report.actionWarnings) this.say(`  [warn]   ${warning}`)
     for (const gap of report.gaps) this.say(gapLine(gap))
     const clashes = publicClashes({
       publicDir: config.publicDir,
@@ -117,6 +124,7 @@ export default class ComponentsCheck extends BaseCommand {
       typesNote: report.types.note ?? null,
       strayTemplates,
       gaps: report.gaps,
+      actionWarnings: report.actionWarnings,
       publicClashes: clashes,
       fileClashes: files,
     }

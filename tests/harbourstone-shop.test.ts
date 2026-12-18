@@ -24,10 +24,8 @@ let root: string
 
 beforeAll(async () => {
   root = mkdtempSync(join(process.cwd(), 'output', 'harbourstone-shop-'))
-  for (const part of ['schema', 'components', 'css', 'content', 'actions', 'package.json'])
+  for (const part of ['schema', 'components', 'css', 'content', 'package.json'])
     cpSync(join(SITE, part), join(root, part), { recursive: true })
-  const cart = await import(join(root, 'actions', 'cart.ts'))
-  const bottlings = await import(join(root, 'actions', 'bottlings.ts'))
   h = await signedInServer({
     config: {
       siteDir: root,
@@ -37,7 +35,6 @@ beforeAll(async () => {
       stylesheetsDir: join(root, 'css'),
       mediaDir: join(root, 'media'),
       commerce: sampleCommerce({ catalogue, carts }),
-      actions: { cart, bottlings },
     },
   })
   const build = await compileSeed(h.server.db, h.server.config)

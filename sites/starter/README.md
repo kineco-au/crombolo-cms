@@ -23,8 +23,8 @@ The back office is at <http://localhost:8080/crombolo>, and the start prints how
 ## Folders
 
 ```text
-├── actions/            code the pages call on the server
 ├── components/         the types of page and block, and their views
+│   ├── actions/        code the pages call on the server
 │   ├── content-types/  each type of page and block, beside its view
 │   ├── data-types/     the editors fields use
 │   ├── forms/          forms and their fields, beside their views

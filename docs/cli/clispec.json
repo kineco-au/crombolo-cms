@@ -1356,11 +1356,6 @@
               }
             ]
           }
-        },
-        {
-          "name": "config",
-          "type": "string",
-          "description": "updated, unchanged, or by hand"
         }
       ],
       "args": [
@@ -1706,6 +1701,14 @@
           "description": "the gaps marked in templates, which are never a problem",
           "items": {
             "type": "object"
+          }
+        },
+        {
+          "name": "actionWarnings",
+          "type": "array",
+          "description": "what a server action module starts as it loads, which is never a problem",
+          "items": {
+            "type": "string"
           }
         },
         {

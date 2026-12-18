@@ -3,7 +3,7 @@
 import type { ClientAction } from '@crombolo/crombolo/client'
 import { useState } from 'react'
 /** <AddToCart> in the browser: adds without leaving the page, and tells <CartCount>. */
-import type * as cartActions from '#actions/cart.ts'
+import type * as cartActions from '../actions/cart.ts'
 
 export default function AddToCartForm({
   add,

@@ -53,6 +53,7 @@ import {
   ViewSnapshots,
 } from '@crombolo/render'
 import type { SyncReport } from '@crombolo/schema'
+import { actionGenerations } from './actions.ts'
 import { attributed, recordAudit } from './adapters/audit.ts'
 import { createMediaSource, createPublishedContentSource } from './adapters/documents.ts'
 import { backOfficeUrl, documentEditUrl } from './back-office-url.ts'
@@ -523,6 +524,12 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
   // node. `assertViewRuntime` first, because a cache directory the JSX runtime
   // cannot be resolved from fails every render rather than the boot.
   assertViewRuntime(config.componentsCacheDir)
+  // Story 644: the site's server actions, loaded with each generation of the views.
+  let bootRefused = false
+  const actions = actionGenerations({
+    warn: (message) => renderLog.warning('{message}', { message }),
+    error: (message) => renderLog.error('{message}', { message }),
+  })
   const snapshots = new ViewSnapshots({
     sourceDir: config.componentsDir,
     cacheDir: config.componentsCacheDir,
@@ -532,6 +539,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     // noise. The start banner names the one a node came up on.
     onSwap: (hash, previous) => {
       if (!previous) return
+      void actions.retire(join(config.componentsCacheDir, previous))
       renderLog.info('Views changed: generation {previous} to {hash}', {
         previous: previous.slice(0, 8),
         hash: hash.slice(0, 8),
@@ -542,6 +550,11 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     // code is built with the generation, unless a site's Vite build supplies it.
     // Story 263: a `'use deferred'` view is a placeholder in the page, its source kept beside it.
     transform: (key, bytes) => islandTransform(key, bytes) ?? deferredTransform(key, bytes),
+    check: async (generation) => {
+      const problems = await actions.check(generation)
+      if (problems.length > 0 && !snapshots.status().hash) bootRefused = true
+      return problems
+    },
     beforeSwap: async (generation) => {
       if (!hooks.buildIslands) return
       if (config.islands?.manifest || (config.development && config.islands?.devServer)) return
@@ -558,6 +571,9 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     },
   })
   await snapshots.prepare()
+  const views = snapshots.status()
+  // A first generation whose actions are broken stops the boot; one over the size limits does not.
+  if (bootRefused && !views.hash && views.refused) throw new Error(views.refused)
   // Before the poller, which tells it to look again on a `views` instruction
   // from another node: a closure over a `const` declared later would be a
   // temporal dead zone waiting for the first instruction to land.
@@ -1503,6 +1519,13 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     afterSync,
     urlChange,
     snapshots,
+    /** The server actions of the generation serving now (story 644). */
+    currentActions: () => actions.of(snapshots.directory()),
+    /** Stops what the serving generation's actions started, as the node stops. */
+    disposeActions: async () => {
+      const dir = snapshots.directory()
+      if (dir) await actions.retire(dir)
+    },
     renderer,
     mediaStore,
     email,

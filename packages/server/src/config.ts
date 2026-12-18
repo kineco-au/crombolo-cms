@@ -493,12 +493,6 @@ export interface CromboloConfig {
    * finding. docs/rendering.md, "Route handlers".
    */
   routes?: SiteRoute<SiteServices, RequestMember>[]
-  /**
-   * The site's server actions (story 219), a module at a time:
-   * `actions: { profile }` after `import * as profile from '#actions/profile.ts'`.
-   * Each export is an action, `profile.save`. docs/rendering.md, "Server actions".
-   */
-  actions?: Record<string, Record<string, unknown>>
   /** How long a route handler may take before it answers 504; 0 for no limit. */
   routeTimeoutMs: number
   /**

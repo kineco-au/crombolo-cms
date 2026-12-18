@@ -388,6 +388,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `612` | The guides are in the Crombolo demo | should | L | done | 611 |
 | `613` | Walkthroughs a developer picks by topic | should | XL | done | 612 |
 | `614` | One site about Crombolo | should | M | done | 612 |
+| `644` | Server actions load with the components | should | L | done | — |
 
 ### Epic P — The command line
 

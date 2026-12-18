@@ -91,11 +91,19 @@ export const gated = workflow({
 })
 `,
     })
-  const listings = {
-    async publish(form: FormData, { site }: { site: () => SiteServices }) {
-      return answer(await site().content.publish(String(form.get('key'))))
-    },
-  }
+  // Story 644: the action is a module under components/actions/, as a site keeps it.
+  writeFiles(root, {
+    'components/actions/listings.ts': `export async function publish(form, { site }) {
+  const result = await site().content.publish(String(form.get('key')))
+  return result.isOk()
+    ? Response.json({ ok: true, key: result.value.key })
+    : Response.json(
+        { ok: false, status: result.status, message: result.message, errors: result.errors },
+        { status: result.status },
+      )
+}
+`,
+  })
   const routes = [
     route('/listings', {
       async POST(request, { site }) {
@@ -127,7 +135,6 @@ export const gated = workflow({
       apiClient: CLIENT,
       ...(options.actAs === false ? {} : { content: { actAs: CLIENT.id } }),
       database: { tables },
-      actions: { listings } as never,
       routes: routes as never,
       ...(options.events ? { events: options.events as never } : {}),
     },

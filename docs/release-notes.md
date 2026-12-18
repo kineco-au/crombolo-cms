@@ -106,6 +106,16 @@ point at `docs/stories/`.
   person's, with "through Claude, over MCP" in the audit log, and an allowed agent is listed in the
   profile, now "Signed in as you", beside terminals, and signed out there.
 - The walkthrough "Make a page with Claude" and an Agents guide on the product site (story 643).
+- Server actions live in `components/actions/` and load with the views that use them, so a page and
+  the action it posts to change together, on every node, without a restart, and travel in every
+  bundle. Each export is an action, its id the module's path and the export's name, subfolders
+  included (`shop/cart.add`); nothing lists them in the config, and views import them by relative
+  path. A change whose actions cannot serve is not taken, and the views before it keep serving,
+  saying why. A timer, listener or connection started as a module loads is warned of, by file and
+  line, and a module may export `dispose()`, called when its views stop serving. A browser module
+  importing an action is refused by the islands' build and `crombolo components check`.
+  `crombolo commerce add` writes `components/actions/cart.ts` and leaves the config alone, and new
+  sites get `components/actions/` (story 644).
 
 **Migrations**
 
@@ -130,6 +140,13 @@ point at `docs/stories/`.
   `--against shared`, or reads `shared: true` from the workspace list must use `main` instead.
   Back-office extensions import `MAIN` from `@crombolo/backoffice-host/workspace` in place of
   `SHARED`; `MAIN_WORKSPACE_KEY` and `MAIN_VIEW` replace `SHARED_WORKSPACE_KEY` and `SHARED_VIEW`.
+- Server actions are no longer read from `actions/` or the config's `actions`. Move each module into
+  `components/actions/`, import it from views by relative path (`'../actions/cart.ts'` from
+  `components/shared/`) in place of `#actions/…`, and drop `actions` from `crombolo.config.ts` and
+  `"#actions/*"` from `package.json`'s `imports`. Until then a page with an action's form fails to
+  render. An action module that keeps a timer, a pool or a cache at its top level now runs that
+  code again with each change to the components: move it into the action, or stop it in
+  `dispose()` (story 644).
 - A group limited to a Library folder loses what is outside it. Check each group's Library folder in
   Users before upgrading.
 - Servers stepping aside need this release on both sides: servers still on 0.104 or earlier do not know

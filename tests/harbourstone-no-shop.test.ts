@@ -20,10 +20,8 @@ let shopFindings: string[] = []
 
 beforeAll(async () => {
   root = mkdtempSync(join(process.cwd(), 'output', 'harbourstone-no-shop-'))
-  for (const part of ['schema', 'components', 'css', 'actions', 'package.json'])
+  for (const part of ['schema', 'components', 'css', 'package.json'])
     cpSync(join(SITE, part), join(root, part), { recursive: true })
-  const cart = await import(join(root, 'actions', 'cart.ts'))
-  const bottlings = await import(join(root, 'actions', 'bottlings.ts'))
   h = await signedInServer({
     config: {
       siteDir: root,
@@ -32,7 +30,6 @@ beforeAll(async () => {
       componentsCacheDir: join(root, '.crombolo'),
       stylesheetsDir: join(root, 'css'),
       mediaDir: join(root, 'media'),
-      actions: { cart, bottlings },
     },
   })
   const built = await buildBundleFromDirectory(SITE)
