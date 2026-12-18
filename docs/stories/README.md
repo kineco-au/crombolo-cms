@@ -98,6 +98,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `581` | Media that varies by language | should | L | ready | 277 |
 | `582` | Click a part of the preview to edit it | should | L | ready | 466 |
 | `600` | Translation through a service, DeepL first | should | M | ready | 585 |
+| `640` | A translation job named without its id | should | S | ready | — |
 
 ### Epic D — Members and identity
 
@@ -202,7 +203,6 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `265` | Deferred parts put together by the CDN | could | S | on hold | 263 |
 | `371` | Pages served as Markdown | could | M | abandoned | superseded by 450 |
 | `449` | A site's public files edited in the back office | could | M | abandoned | superseded by 450 |
-| `613` | Walkthroughs a developer picks by topic | should | XL | in progress | 612 |
 | `617` | The site about Crombolo goes live | must | M | ready | 614 |
 
 ### Epic P — The command line
@@ -217,6 +217,8 @@ cannot, what is left out and why, and how the rest splits into stories.
 |---|---|---|---|---|---|
 | `154` | Redirects as data | could | S | ready | — |
 | `155` | Members out and in | could | M | abandoned | superseded by 477, 478 |
+| `637` | A backup that brings the whole site back | should | M | ready | — |
+| `638` | A site moved to Postgres in place | should | M | ready | — |
 
 ### Epic Q — A site from the command line
 
@@ -290,6 +292,7 @@ it.
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
 | `454` | Extensions in a workspace | should | XL | abandoned | superseded by 459 |
+| `639` | The last import undone without its run id | could | S | ready | — |
 
 ### Epic T — Types and templates
 
@@ -352,3 +355,4 @@ settle before each starts.
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
 | `610` | A front end built apart shows a customer's account | should | M | ready | 573, 576, 578 |
+| `641` | A shop set up from the command line | should | S | ready | — |

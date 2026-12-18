@@ -143,7 +143,7 @@ export function createChangesApi(
     const change = await changes.byId(id)
     if (!change) return refused('There is no such change.', 404)
     if (change.kind === 'bundle')
-      return refused('An applied bundle is reverted with `crombolo content revert`.', 409)
+      return refused('An applied bundle is reverted with `crombolo site revert`.', 409)
     if (change.status !== 'applied') return refused('This change was reverted already.', 409)
     const later = await changes.laterTouching(id)
     const laterPages = await new TransferRunRepository(db).laterRunsTouching(id)

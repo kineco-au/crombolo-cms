@@ -256,6 +256,53 @@ describe(`replacing a site (${dialectUnderTest})`, () => {
     ])
   }, 10_000)
 
+  test('a replace from the site’s own file keeps its empty folders’ .gitkeep files', async () => {
+    const a = await site({ types: ['contentPage'], css: 'site.css', pages: ['Home'] })
+    const keepers = ['scripts/.gitkeep', 'css/empty/.gitkeep', 'components/layouts/.gitkeep']
+    writeFiles(a.root, Object.fromEntries(keepers.map((path) => [path, ''])))
+    const out = join(temp('file'), 'site.tgz')
+    await exportSite(a.h.server.db, a.config, { out })
+    const { summary } = await siteReplaceCheck(a.config, { bundle: out, replace: 'replace' })
+    expect(summary.filesRemoved).toEqual([])
+    const result = await contentImport(a.config, {
+      bundle: out,
+      replace: 'replace',
+      backupTaken: true,
+    })
+    expect(result.problems).toEqual([])
+    for (const path of keepers) expect(existsSync(join(a.root, path)), path).toBe(true)
+    expect(existsSync(join(a.root, 'css', 'site.css'))).toBe(true)
+  }, 10_000)
+
+  test('a page changed since the file was last imported is put back each time (story 613)', async () => {
+    const a = await site({ types: ['contentPage'], css: 'site.css', pages: ['Home'] })
+    const key = a.keys[0] as string
+    const out = join(temp('file'), 'site.tgz')
+    await exportSite(a.h.server.db, a.config, { out, drafts: true })
+    const title = async () =>
+      (
+        (await (await a.h.call(`${V1}/document/${key}`)).json()) as {
+          values: Array<{ alias: string; value: unknown }>
+        }
+      ).values.find((v) => v.alias === 'title')?.value
+    for (const change of ['Closed', 'Closed again']) {
+      const edited = await a.h.put(`${V1}/document/${key}`, {
+        values: [{ alias: 'title', culture: null, segment: null, value: change }],
+        variants: [{ culture: null, segment: null, name: 'Home' }],
+      })
+      expect(edited.status).toBe(200)
+      expect(await title()).toBe(change)
+      const result = await contentImport(a.config, {
+        bundle: out,
+        replace: 'replace',
+        backupTaken: true,
+      })
+      expect([change, result.problems]).toEqual([change, []])
+      expect([change, result.check.counts.update]).toEqual([change, 1])
+      expect([change, await title()]).toEqual([change, 'Home title'])
+    }
+  })
+
   test('a replace takes back the pages its file carries that are in the recycle bin here', async () => {
     const a = await site({ types: ['contentPage'], css: 'site.css', pages: ['Home', 'About'] })
     const file = await exportAndClose(a.h)

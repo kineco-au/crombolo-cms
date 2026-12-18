@@ -140,6 +140,10 @@ export interface StockedProduct {
 }
 
 export interface StockReport {
+  /** The store written to, by its address: `my-shop.myshopify.com`. */
+  shop?: string
+  /** Held in the connector's memory only, so nothing written outlasts the process. */
+  inMemory?: boolean
   products: StockedProduct[]
   collections: Array<{ handle: string; outcome: 'created' | 'updated' | 'unchanged' }>
   /** Products the shop has and the catalogue does not name, left as they are. */

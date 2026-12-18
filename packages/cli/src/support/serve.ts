@@ -3,7 +3,7 @@
  * signals that stop it, and `start --from`, which makes a site out of a file.
  * `crombolo start` and `crombolo pull` both end here.
  */
-import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
@@ -620,6 +620,16 @@ export interface FromFileOptions {
  * imported as a replace so nothing of the scaffold's own starting point stays.
  * The new administrator's password is printed here, once.
  */
+/** Sets each `NAME=value` in an env file that the process has not set already. */
+function takeUpEnv(file: string): void {
+  if (!existsSync(file)) return
+  for (const line of readFileSync(file, 'utf8').split('\n')) {
+    const match = /^\s*([A-Z][A-Z0-9_]*)=(.*)$/.exec(line)
+    if (match && Bun.env[match[1] as string] === undefined)
+      Bun.env[match[1] as string] = (match[2] as string).trim()
+  }
+}
+
 export async function startFromFile(
   io: Io,
   from: string,
@@ -629,7 +639,7 @@ export async function startFromFile(
   if (!existsSync(file)) throw new CliError('not_found', `${from} does not exist.`)
   if (hasSite())
     throw new CliError('conflict', 'There is a site here already.', {
-      hint: '`crombolo import <file> --replace` replaces it; start --from starts a new one in an empty folder.',
+      hint: '`crombolo site import <file> --replace` replaces it; start --from starts a new one in an empty folder.',
     })
   const dir = await ops.unpackBundle(file, cwd())
   const manifest = ops.readBundle(dir, cwd()).set.manifest
@@ -658,6 +668,8 @@ export async function startFromFile(
     else await Bun.write(target, Bun.file(scaffolded.copyFrom))
   }
   io.progress(`  scaffolded a site for ${manifest.provenance.siteName || 'the file'}`)
+  // Bun read .env before it was written, so the database it names is taken up here.
+  takeUpEnv(join(cwd(), '.env'))
   if (options.install) {
     const install = Bun.spawnSync(['bun', 'install'], {
       cwd: cwd(),
@@ -666,7 +678,7 @@ export async function startFromFile(
     })
     if (install.exitCode !== 0)
       throw new CliError('internal', '`bun install` failed.', {
-        hint: 'Run it, then `crombolo import <file> --replace`.',
+        hint: 'Run it, then `crombolo site import <file> --replace`.',
       })
   }
 

@@ -16,7 +16,7 @@ A demonstration of a small business site. Harbourstone is fictitious: the compan
 ## Run it
 
 ```sh
-bun install
+crombolo install
 bun start
 ```
 

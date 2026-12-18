@@ -72,6 +72,32 @@ describe('translation in a site folder (story 585)', () => {
     expect(marked.languages.find((l) => l.language === 'fr-FR')?.state).toBe('current')
   }, 180_000)
 
+  test('a French draft made in a workspace is published there', () => {
+    const ok = (...args: string[]) => {
+      const done = run(...args)
+      expect(done.code, done.out + done.err).toBe(0)
+      return done.out
+    }
+    ok('content', 'new', '/Port', '--type', 'note', '--set', 'title=Port', '--publish')
+    ok('workspace', 'open', 'French')
+    const IN = ['--workspace', 'French']
+    ok(
+      'content',
+      'update',
+      '/Port',
+      '--culture',
+      'fr-FR',
+      '--name',
+      'Accueil',
+      '--set',
+      'title=Accueil',
+      ...IN,
+    )
+    expect(ok('content', 'publish', '/Port', '--culture', 'fr-FR', ...IN)).toContain(
+      'published Port',
+    )
+  }, 120_000)
+
   test('refuses what it cannot do, with its exit code', () => {
     const { usage, not_found, conflict } = ERROR_KINDS
     expect(translation('send', '--to', 'fr-FR').code).toBe(usage.exitCode)

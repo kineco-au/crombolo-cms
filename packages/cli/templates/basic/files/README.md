@@ -14,7 +14,7 @@ A starting point for a site of your own: what `crombolo init` makes when no temp
 ## Run it
 
 ```sh
-bun install
+crombolo install
 bun start
 ```
 

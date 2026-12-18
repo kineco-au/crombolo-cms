@@ -23,11 +23,11 @@ export default class SiteImport extends BaseCommand {
   static override summary = 'replace this site with a whole-site package; says what first'
   static override description = [
     "Changes nothing without a mode. --replace recycles the content and media the file lacks; --replace-all deletes them (typed confirmation, or --yes). Neither touches this site's members or users: they move with `members import` and `users import`.",
-    'Domains, the secret key and settings always stay. Undone with `content revert <run>`.',
+    'Domains, the secret key and settings always stay. Undone with `site revert <run>`.',
   ].join('\n\n')
   static override examples = [
-    '<%= config.bin %> import site.tgz',
-    '<%= config.bin %> import site.tgz --replace',
+    '<%= config.bin %> site import site.tgz',
+    '<%= config.bin %> site import site.tgz --replace',
   ]
   static override args = {
     file: Args.string({
@@ -192,8 +192,8 @@ export default class SiteImport extends BaseCommand {
     }
     this.say(
       replace === 'replace-all'
-        ? `\nDone. \`crombolo content revert ${imported.runId}\` puts the files and the pages it changed back; what was deleted is in the backup.`
-        : `\nDone. \`crombolo content revert ${imported.runId}\` puts it back.`,
+        ? `\nDone. \`crombolo site revert ${imported.runId}\` puts the files and the pages it changed back; what was deleted is in the backup.`
+        : `\nDone. \`crombolo site revert ${imported.runId}\` puts it back.`,
     )
     return {
       ...result,

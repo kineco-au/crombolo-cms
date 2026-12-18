@@ -1541,12 +1541,25 @@ export class DocumentRepository {
     return rows.map((row) => String(row.iso_code))
   }
 
+  /** A page's languages that are `which`, as this repository sees them, writing nothing. */
+  async #culturesAsSeen(nodeId: number, which: 'available' | 'published'): Promise<string[]> {
+    if (this.#workspace !== undefined) {
+      if (await this.#workspaceDocument(nodeId)) return this.#workspaceCultures(nodeId, which)
+      // Not yet written here, so its languages are still Shared's.
+      if (this.#held) return this.inWorkspace(undefined).#culturesAsSeen(nodeId, which)
+    }
+    return which === 'available' ? this.#availableCultures(nodeId) : this.#publishedCultures(nodeId)
+  }
+
   /** Whether every ancestor is published as the workspace sees it. */
-  async #ancestorsPublishedInWorkspace(node: NodeRow): Promise<boolean> {
+  async #ancestorsPublishedInWorkspace(
+    node: NodeRow,
+    alsoPublishing: ReadonlySet<number> = new Set(),
+  ): Promise<boolean> {
     const ids = node.path
       .split(',')
       .map(Number)
-      .filter((id) => id > 0 && id !== node.id)
+      .filter((id) => id > 0 && id !== node.id && !alsoPublishing.has(id))
     for (const id of ids) {
       const mine = await this.#workspaceDocument(id)
       if (mine) {
@@ -3715,21 +3728,25 @@ export class DocumentRepository {
     alsoPublishing: ReadonlySet<number> = new Set(),
   ): Promise<string[]> {
     const node = await this.#nodes.byKey(key)
-    if (!node) return ['there is no such document here']
-    if (node.trashed) return ['it is in the recycle bin']
+    if (!node || !this.sees(node)) return ['there is no such document here']
+    const inWorkspace = this.#workspace !== undefined
+    if (node.trashed && !(inWorkspace && (await this.#leavesBin(node))))
+      return ['it is in the recycle bin']
     const reasons: string[] = []
-    if (!(await this.#ancestorsPublished(node, alsoPublishing)))
-      reasons.push('an ancestor is not published')
+    const ancestorsPublished = inWorkspace
+      ? await this.#ancestorsPublishedInWorkspace(node, alsoPublishing)
+      : await this.#ancestorsPublished(node, alsoPublishing)
+    if (!ancestorsPublished) reasons.push('an ancestor is not published')
 
     const variant = await this.#variesByCulture(node.id)
-    const available = variant ? await this.#availableCultures(node.id) : []
+    const available = variant ? await this.#culturesAsSeen(node.id, 'available') : []
     const targets = variant ? (cultures && cultures.length > 0 ? [...cultures] : available) : null
     if (targets) {
       const missing = targets.filter(
         (c) => !available.some((a) => a.toLowerCase() === c.toLowerCase()),
       )
       if (missing.length > 0) reasons.push(`there is no ${missing.join(', ')} variant to publish`)
-      const published = await this.#publishedCultures(node.id)
+      const published = await this.#culturesAsSeen(node.id, 'published')
       const settled = new Set([...targets, ...published].map((c) => c.toLowerCase()))
       const mandatory = (await this.#languages()).filter(
         (l) => l.isMandatory && !settled.has(l.isoCode.toLowerCase()),

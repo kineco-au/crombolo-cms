@@ -586,7 +586,8 @@ These refine Part 2 rather than change it; stories `012`–`015` are the slices.
 - **`/health`** answers 503 once the poll sees the database ahead of the node,
   and the document API answers 409 to its writes.
 - **Backups**: SQLite is copied beside the file before `check --fix`,
-  `upgrade` and `types purge`; Postgres runs `CROMBOLO_PG_DUMP` or refuses
+  `upgrade` and `types purge`, with `VACUUM INTO` so what is still in the
+  write-ahead log is in the copy; Postgres runs `CROMBOLO_PG_DUMP` or refuses
   without `--backup-taken`.
 - **`types purge --older-than <days>`** is the only thing that deletes
   values; it is ledgered as a contract step.

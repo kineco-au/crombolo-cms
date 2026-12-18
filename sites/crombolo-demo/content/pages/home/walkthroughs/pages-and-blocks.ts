@@ -9,6 +9,7 @@ export default page(walkthroughPage, {
     umbracoUrlName: 'pages-and-blocks',
     editUrl: `https://github.com/kineco-au/crombolo-cms/edit/main/sites/crombolo-demo/docs/walkthroughs/pages-and-blocks.md`,
     start: '/home/walkthroughs/your-first-site',
+    features: ['/home/features/blocks'],
     'en-US': {
       title: 'Pages and blocks',
       intro: `Give a page a list of blocks editors can add to, and put a second page beneath the first.`,

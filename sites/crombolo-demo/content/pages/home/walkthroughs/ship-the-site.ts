@@ -9,6 +9,7 @@ export default page(walkthroughPage, {
     umbracoUrlName: 'ship-the-site',
     editUrl: `https://github.com/kineco-au/crombolo-cms/edit/main/sites/crombolo-demo/docs/walkthroughs/ship-the-site.md`,
     start: '/home/walkthroughs/your-first-site',
+    features: ['/home/features/from-staging-to-live'],
     'en-US': {
       title: 'Ship the site',
       intro: 'Package the whole site into a bundle, and start a second site from it.',

@@ -378,16 +378,18 @@ function packageJson(options: {
       // Views import server actions through this (story 219): they render from a
       // copy of components/, where a relative path to actions/ would break.
       ...(options.next || options.spa ? {} : { imports: { '#actions/*': './actions/*' } }),
+      // `dev` starts the CMS as `start` does, so a new site's first run applies its
+      // content and prints the sign-in rather than an empty site with a hidden password.
       scripts: options.spa
         ? {
             start: options.start,
             dev: 'bun dev.ts',
-            'dev:cms': 'bun --watch server.ts',
+            'dev:cms': options.start,
             members: 'bun members.ts',
             serve: 'bun serve.ts',
           }
         : options.next
-          ? { start: options.start, dev: 'bun dev.ts', 'dev:cms': 'bun --watch server.ts' }
+          ? { start: options.start, dev: 'bun dev.ts', 'dev:cms': options.start }
           : { start: options.start, dev: 'bun --watch server.ts' },
       ...(own.length > 0 ? { dependencies: Object.fromEntries(own) } : {}),
       // Peers, because a host that runs the site provides the CMS; `bun install`
@@ -466,8 +468,8 @@ export function scaffoldFiles(options: ScaffoldOptions = {}): ScaffoldFile[] {
     })),
     {
       path: 'server.ts',
-      // `crombolo start` reads the config itself; `server.ts` is what `dev` and
-      // a host run, and nothing else reads the file for them.
+      // `crombolo start` reads the config itself; `server.ts` is what a site with no
+      // front end of its own runs for `dev`, and a host runs, and nothing else reads it.
       text: `import { crombolo } from '@crombolo/crombolo'
 import config from './crombolo.config.ts'
 

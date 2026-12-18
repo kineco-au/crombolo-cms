@@ -1,4 +1,4 @@
-import type { PageProps, PublishedContent } from '@crombolo/crombolo'
+import type { Link, PageProps, PublishedContent } from '@crombolo/crombolo'
 import type { LabelledLink } from './link-list.tsx'
 import { pathOf, type Role } from './paths.ts'
 
@@ -33,6 +33,28 @@ export function walkthroughList(nav: PageProps['nav']): PublishedContent | undef
         nav.children(page).some((child) => child.contentType.alias === 'walkthroughPage'),
       )
   )
+}
+
+/** The walkthroughs that set a feature up, as links; none on a site without them. */
+export async function walkthroughsFor(
+  feature: PublishedContent,
+  nav: PageProps['nav'],
+): Promise<Link[]> {
+  const list = walkthroughList(nav)
+  if (!list) return []
+  const links: Link[] = []
+  for (const page of nav.children(list)) {
+    const sets = ((await page.value('features')) ?? []) as PublishedContent[]
+    if (sets.some((set) => set.key === feature.key))
+      links.push({
+        name: page.text('title') || page.name,
+        url: page.url,
+        target: null,
+        type: 'document',
+        key: page.key,
+      })
+  }
+  return links
 }
 
 const linkTo = (page: PublishedContent): LabelledLink => ({

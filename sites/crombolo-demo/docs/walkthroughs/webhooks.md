@@ -3,6 +3,7 @@ title: Webhooks
 summary: Tell another service whenever a page is published.
 order: 6
 start: your-first-site
+feature: webhooks
 ---
 
 A webhook calls an address of yours when something changes on the site.

@@ -9,6 +9,7 @@ export default page(walkthroughPage, {
     umbracoUrlName: 'work-in-a-workspace',
     editUrl: `https://github.com/kineco-au/crombolo-cms/edit/main/sites/crombolo-demo/docs/walkthroughs/work-in-a-workspace.md`,
     start: '/home/walkthroughs/your-first-site',
+    features: ['/home/features/workspaces'],
     'en-US': {
       title: 'Work in a workspace',
       intro: `Change the site apart from everyone else, look at it, and bring it in when it is ready.`,

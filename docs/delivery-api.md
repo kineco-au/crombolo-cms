@@ -658,7 +658,9 @@ boot, and the flow is off, as Umbraco turns it off.
 `crombolo init --template next` scaffolds an empty site with a Next.js App
 Router app in `web/`. `--next` adds the same app to any template, and
 `demo/harbourstone-next` is Harbourstone built that way. `bun run dev` starts
-the CMS on `:8080` and the app on `:3000`. Story 208;
+the CMS on `:8080` and the app on `:3000`. The CMS starts as `bun start` starts it, so
+the first run adds the template's content and every run prints the sign-in; a change to
+`crombolo.config.ts` takes a restart. Story 208;
 `packages/next-integration`, `packages/cli/next-app`. Everything the package
 offers, by entry point, is listed in [`next-integration.md`](next-integration.md).
 

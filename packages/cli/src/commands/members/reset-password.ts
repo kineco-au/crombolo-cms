@@ -13,7 +13,7 @@ export default class MembersResetPassword extends MemberCommand {
   static override description = [
     "By default the member is sent a link to the site's own page for setting a password (members.resetPasswordPage), where the site sends mail; where it cannot, the link is printed for you to pass on.",
     '--password gives them a new one directly and ends their sessions: one is made and printed once, unless --stdin gives it.',
-    'A member who signs in only through an identity provider has no password to reset; --password gives them one deliberately.',
+    'A member who signs in only through an identity provider has no password to reset.',
   ].join('\n\n')
   static override examples = [
     '<%= config.bin %> members reset-password ana@example.com',

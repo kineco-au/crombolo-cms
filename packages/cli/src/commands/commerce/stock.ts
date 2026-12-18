@@ -44,6 +44,12 @@ export default class CommerceStock extends BaseCommand {
     effects: 'idempotent',
     cardinality: 'bounded',
     outputFields: [
+      { name: 'shop', type: 'string', description: 'the store written to, by its address' },
+      {
+        name: 'inMemory',
+        type: 'boolean',
+        description: 'held in memory only: nothing written is kept',
+      },
       { name: 'products', type: 'array', items: { type: 'object' } },
       { name: 'collections', type: 'array', items: { type: 'object' } },
       { name: 'untouched', type: 'array', items: { type: 'object' } },
@@ -108,11 +114,16 @@ export default class CommerceStock extends BaseCommand {
       const message = error instanceof Error ? error.message : String(error)
       this.fail(/refused/.test(message) ? 'refused' : 'unavailable', message)
     }
-    this.#report(report, flags['dry-run'] === true)
+    this.#report(report, shop.name, flags['dry-run'] === true)
     return report
   }
 
-  #report(report: StockReport, dryRun: boolean) {
+  #report(report: StockReport, platform: string, dryRun: boolean) {
+    this.say(
+      report.inMemory
+        ? `${platform}, held in memory: nothing is kept once this command ends.`
+        : `${platform}${report.shop ? ` ${report.shop}` : ''}:`,
+    )
     for (const c of report.collections)
       if (c.outcome !== 'unchanged') this.say(`  ${c.outcome.padEnd(10)} collection ${c.handle}`)
     for (const p of report.products) {
@@ -125,7 +136,7 @@ export default class CommerceStock extends BaseCommand {
     }
     const count = (outcome: string) => report.products.filter((p) => p.outcome === outcome).length
     this.say(
-      `\n${report.products.length} products: ${count('created')} added, ${count('updated')} updated, ${count('unchanged')} unchanged.`,
+      `\n${report.products.length} products: ${count('created')} created, ${count('updated')} updated, ${count('unchanged')} unchanged.`,
     )
     if (report.untouched.length > 0)
       this.say(

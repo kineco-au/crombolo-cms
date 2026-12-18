@@ -35,11 +35,11 @@ export default class ContentAccessSet extends BaseCommand {
       exclusive: ['group'],
     }),
     'login-page': Flags.string({
-      summary: 'where someone not signed in is sent',
+      summary: 'where someone not signed in is sent; needed unless the page has a rule already',
       helpValue: '<page>',
     }),
     'no-access-page': Flags.string({
-      summary: 'where a member it is not for is sent',
+      summary: 'where a member it is not for is sent; needed unless the page has a rule already',
       helpValue: '<page>',
     }),
     ...profileFlags,

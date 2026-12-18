@@ -18,8 +18,9 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs'
-import { join, relative, resolve } from 'node:path'
+import { dirname, join, relative, resolve } from 'node:path'
 import { docsSections } from '../../scripts/docs-site.ts'
+import { listSites, stageTemplates } from '../../scripts/sites.ts'
 import { words } from '../support/doc-commands.ts'
 import {
   copySiteDatabase,
@@ -52,6 +53,18 @@ interface Run {
   out: string
 }
 
+/** How a test follows a walkthrough beyond running its commands. */
+interface Following {
+  /** Done by hand before the step of that title: what it asks for outside the terminal. */
+  by?: Record<string, (site: string) => Promise<void>>
+  /** Steps a reader takes that the run takes for them, or that need what the run has not. */
+  skip?: string[]
+  /** The step where an outside service comes in: followed up to it, and no further. */
+  until?: string
+  /** A placeholder in the steps, filled from the first output that matches. */
+  vars?: Record<string, RegExp>
+}
+
 interface Serving {
   url: string
   banner: string
@@ -65,6 +78,8 @@ describe('a site built from the command line, and shipped as a bundle', () => {
   /** Each Postgres site's database, by its folder. */
   const databases = new Map<string, SiteDatabase>()
   const siteDir = (name: string) => join(dir, name)
+  /** The templates `init` offers, staged when a walkthrough starts from one of the sites. */
+  let templates: string | undefined
 
   /** A reader's own environment: nothing of this run's set, and on Postgres their database. */
   function environment(site: string): Record<string, string> {
@@ -77,6 +92,7 @@ describe('a site built from the command line, and shipped as a bundle', () => {
       ...reader,
       CROMBOLO_LOGS_DIR: join(dir, 'logs', site),
       CROMBOLO_LOG_TO_CONSOLE: 'false',
+      ...(templates ? { CROMBOLO_TEMPLATES_DIR: templates } : {}),
       ...(databases.has(site)
         ? { CROMBOLO_POSTGRES_URL: databases.get(site)?.where as string }
         : {}),
@@ -190,7 +206,7 @@ describe('a site built from the command line, and shipped as a bundle', () => {
     slug: string,
     from: string,
     served: Array<Record<string, string[]>>,
-    by: Record<string, (site: string) => Promise<void>> = {},
+    { by = {}, skip = [], until, vars = {} }: Following = {},
   ) {
     const walk = docsSections().walkthroughs.children.find((p) => p.slug === slug)?.walkthrough
     if (!walk) throw new Error(`no walkthrough ${slug}`)
@@ -207,27 +223,43 @@ describe('a site built from the command line, and shipped as a bundle', () => {
     }
     const option = onPostgres ? 'Postgres' : 'SQLite'
     const steps = walk.stages.flatMap((stage) => stage.steps)
-    const left = new Set(Object.keys(by))
+    const left = new Set([...Object.keys(by), ...skip, ...(until ? [until] : [])])
+    const filled = new Map<string, string>()
+    const fill = (text: string) =>
+      [...filled].reduce((done, [name, value]) => done.replaceAll(name, value), text)
+    // A database the reader starts is for the folder they make next.
+    let database: SiteDatabase | undefined
     for (const step of steps.filter((step) => !step.only || step.only === option)) {
+      if (step.title === until) {
+        left.delete(step.title)
+        break
+      }
+      if (left.delete(step.title) && skip.includes(step.title)) continue
       let out = ''
-      if (left.delete(step.title)) await by[step.title]?.(at)
+      await by[step.title]?.(at)
       for (const code of step.code) {
         if (code.file) {
-          writeFileSync(join(siteDir(at), code.file), code.text)
+          mkdirSync(dirname(join(siteDir(at), code.file)), { recursive: true })
+          writeFileSync(join(siteDir(at), code.file), fill(code.text))
           continue
         }
         if (code.lang !== 'sh') continue
-        for (const line of code.text.replaceAll(/\\\n\s*/g, ' ').split('\n'))
+        for (const line of fill(code.text)
+          .replaceAll(/\\\n\s*/g, ' ')
+          .split('\n'))
           for (const segment of line.split('&&')) {
             const [first, ...rest] = words(segment)
             // Checks of the reader's own machine change nothing here
             if (first === 'uname' || (first === 'bun' && rest[0] === '--version')) continue
             if (first === 'docker' && rest[0] === 'info') continue
             // The run has a Postgres server already: the site gets a database on it.
-            if (first === 'docker' && rest[0] === 'run')
-              databases.set(join(at, SITE), await siteDatabase(dir, SITE))
-            else if (first === 'mkdir') mkdirSync(join(dir, at, rest[0] as string))
-            else if (first === 'cd') at = relative(dir, join(dir, at, rest[0] as string))
+            if (first === 'docker' && rest[0] === 'run') database = await siteDatabase(dir, slug)
+            else if (first === 'mkdir') {
+              const made = relative(dir, join(dir, at, rest[0] as string))
+              mkdirSync(join(dir, made))
+              if (database) databases.set(made, database)
+              database = undefined
+            } else if (first === 'cd') at = relative(dir, join(dir, at, rest[0] as string))
             else if (first === 'bun' && rest[0] === 'start') out += await start()
             else if (first === 'bunx') {
               const args = rest.slice(1)
@@ -237,20 +269,56 @@ describe('a site built from the command line, and shipped as a bundle', () => {
               throw new Error(`${slug}, ${step.title}: no way to run "${segment.trim()}"`)
           }
       }
-      if (out && step.see) await expectSeen(slug, step.title, step.see, at, out)
+      for (const [name, pattern] of Object.entries(vars))
+        if (!filled.has(name)) {
+          const found = pattern.exec(out)?.[1]
+          if (found) filled.set(name, found)
+        }
+      if (out && step.see) await expectSeen(slug, step.title, fill(step.see), at, out)
     }
+    expect([...filled.keys()].sort(), `${slug}: placeholders filled`).toEqual(
+      Object.keys(vars).sort(),
+    )
     expect(starts, slug).toBe(served.length)
     expect([...left], `${slug}: steps it no longer has`).toEqual([])
   }
 
-  /** A copy of the first site, its database with it, in a folder of the topic's own. */
-  async function bakery(topic: string): Promise<string> {
+  /** A copy of a site, its database with it, in a folder of the topic's own. */
+  async function copyOf(made: string, topic: string): Promise<string> {
     mkdirSync(join(dir, topic))
-    cpSync(join(dir, SITE), join(dir, topic, SITE), { recursive: true })
-    const site = join(topic, SITE)
-    const database = databases.get(SITE)
+    const name = made.split('/').pop() as string
+    cpSync(join(dir, made), join(dir, topic, name), { recursive: true })
+    const site = join(topic, name)
+    const database = databases.get(made)
     if (database) databases.set(site, await copySiteDatabase(database, topic))
     return site
+  }
+
+  /** A copy of the first site. */
+  const bakery = (topic: string) => copyOf(SITE, topic)
+
+  /** Harbourstone, made once by its own walkthrough, for those that build on it. */
+  let harbourstone: Promise<string> | undefined
+  const HARBOURSTONE_PAGES = {
+    '/': ['Harbourstone</h1>'],
+    '/shop': ['Shop</h1>', '$34.00'],
+    '/bottlings/haar': ['Haar</h1>', 'Add to cart'],
+    '/contact': ['Write to the cove.</h1>'],
+  }
+  /** Before a release is on npm its packages cannot be installed: `crombolo install` is skipped. */
+  const UNPUBLISHED = ['Install its extension']
+  function fromTemplates(): void {
+    if (templates) return
+    templates = join(dir, 'templates')
+    stageTemplates(templates, listSites())
+  }
+  const harbourstoneSite = () => {
+    harbourstone ??= (async () => {
+      fromTemplates()
+      await follow('harbourstone', '', [HARBOURSTONE_PAGES], { skip: UNPUBLISHED })
+      return 'harbourstone'
+    })()
+    return harbourstone
   }
 
   const shows = async (site: string) =>
@@ -307,6 +375,77 @@ describe('a site built from the command line, and shipped as a bundle', () => {
     await follow('ship-the-site', await bakery('ship'), [home])
   }, 300_000)
 
+  test('Members-only pages: someone not signed in gets the sign-in form at the page', async () => {
+    await follow('members-only-pages', await bakery('members'), [
+      {
+        '/': ['<h1>Home</h1>'],
+        '/members': ['<h1>Sign in</h1>', 'action="/umbraco/members/login"', 'value="/members"'],
+      },
+    ])
+  }, 300_000)
+
+  // From SQLite onto Postgres: the run on Postgres has the server to move it to.
+  test.skipIf(!onPostgres)(
+    'Run on Postgres: the new site serves the same page',
+    async () => {
+      await follow('run-on-postgres', await bakery('postgres'), [home])
+    },
+    300_000,
+  )
+
+  test('Back up and restore: the change shows, then is gone', async () => {
+    await follow('back-up-and-restore', await bakery('backup'), [
+      { '/': ['<h1>Closed for the holidays</h1>'] },
+      home,
+    ])
+  }, 300_000)
+
+  test('Deploy from CI: the pages are written, up to the hosted site', async () => {
+    const site = await bakery('ci')
+    await follow('deploy-from-ci', site, [], { until: 'Name the hosted site' })
+    expect(existsSync(join(dir, site, 'content/pages/home.ts'))).toBe(true)
+  }, 300_000)
+
+  test('A site in several languages: French written here, German from a translator', async () => {
+    const lang = (culture: string, title: string) => [
+      `<html lang="${culture}">`,
+      `<h1>${title}</h1>`,
+      '<a href="/fr/" hreflang="fr-FR" lang="fr-FR">Français</a>',
+      '<a href="/de/" hreflang="de-DE" lang="de-DE">Deutsch</a>',
+    ]
+    await follow(
+      'a-site-in-several-languages',
+      await bakery('languages'),
+      [
+        {
+          '/': lang('en-US', 'Home'),
+          '/fr/': lang('fr-FR', 'Accueil'),
+          '/de/': lang('de-DE', 'Willkommen'),
+        },
+      ],
+      { vars: { 'JOB-ID': /^\s*([0-9a-f]{8}-[0-9a-f-]{27})\s/m } },
+    )
+  }, 300_000)
+
+  test('Harbourstone: from its template to its pages and shop', async () => {
+    expect(await harbourstoneSite()).toBe('harbourstone')
+  }, 300_000)
+
+  test('Harbourstone with Next.js: its pages are added, as the app reads them', async () => {
+    fromTemplates()
+    mkdirSync(join(dir, 'next'))
+    // The app and the site start together with `bun run dev`: scripts/next-smoke.ts runs the app.
+    await follow('harbourstone-with-nextjs', 'next', [], { skip: [...UNPUBLISHED, 'Start both'] })
+    const started = await serve('next/harbourstone')
+    expect(await page(started, '/')).toContain('Harbourstone</h1>')
+    await started.stop()
+  }, 300_000)
+
+  test('Connect Shopify: the catalogue against the sample shop, up to the store', async () => {
+    const site = await copyOf(await harbourstoneSite(), 'shopify')
+    await follow('connect-shopify', site, [], { until: 'Tell the site about the store' })
+  }, 300_000)
+
   test('every walkthrough is followed here', () => {
     expect(docsSections().walkthroughs.children.map((p) => p.slug)).toEqual([
       FIRST,
@@ -316,6 +455,14 @@ describe('a site built from the command line, and shipped as a bundle', () => {
       'editors-and-approvals',
       'webhooks',
       'ship-the-site',
+      'a-site-in-several-languages',
+      'members-only-pages',
+      'run-on-postgres',
+      'back-up-and-restore',
+      'deploy-from-ci',
+      'harbourstone',
+      'harbourstone-with-nextjs',
+      'connect-shopify',
     ])
   })
 

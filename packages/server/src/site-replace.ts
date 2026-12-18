@@ -8,7 +8,7 @@
  */
 import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, sep } from 'node:path'
+import { basename, join, sep } from 'node:path'
 import { discoverBundles } from '@crombolo/backoffice-host/registry'
 import {
   currentSchemaState,
@@ -20,7 +20,12 @@ import {
 } from '@crombolo/data'
 import { loadSchemaDirectory, syncSchema } from '@crombolo/schema'
 import type { BundleManifest, ContentSet } from '@crombolo/transfer'
-import { type CarriedSections, stagedConfig, stageSections } from './bundle-sections.ts'
+import {
+  type CarriedSections,
+  FOLDER_KEEPER,
+  stagedConfig,
+  stageSections,
+} from './bundle-sections.ts'
 import type { CromboloConfig } from './config.ts'
 import { formTypesFor } from './form-types.ts'
 import { syncOptionsFor } from './schema.ts'
@@ -109,7 +114,7 @@ export async function pruneSite(
   return pruned
 }
 
-/** Records what a replace recycled on its run, so `content revert` brings it back. */
+/** Records what a replace recycled on its run, so `site revert` brings it back. */
 export async function recordPruned(tx: Db, runId: string, pruned: PrunedNode[]): Promise<void> {
   const runs = new TransferRunRepository(tx)
   for (const node of pruned)
@@ -215,6 +220,7 @@ export async function replaceSummary(
   for (const { section, dir } of folders) {
     if (!existsSync(dir)) continue
     for (const path of new Bun.Glob('**/*').scanSync({ cwd: dir, onlyFiles: true, dot: true })) {
+      if (basename(path) === FOLDER_KEEPER) continue
       const bundlePath = `${section}/${path.split(sep).join('/')}`
       if (!carriedPaths.has(bundlePath)) filesRemoved.push(join(dir, path))
     }

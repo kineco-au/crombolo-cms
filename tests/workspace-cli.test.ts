@@ -344,7 +344,20 @@ describe('workspaces from the command line', () => {
     expect(pulled.applied.length).toBeGreaterThan(0)
   }, 180_000)
 
+  test('a workspace named with a comma is merged by its name, as a translation job’s is (story 613)', () => {
+    ok(siteA(), 'workspace', 'open', 'Translation: Home, French (France)')
+    const merged = json<{ merged: boolean }>(
+      siteA(),
+      'workspace',
+      'merge',
+      'Translation: Home, French (France)',
+      '--yes',
+    )
+    expect(merged.merged).toBe(true)
+  }, 120_000)
+
   test('shared names Shared: listed first, read and checked, and refused what only a workspace does (story 447)', () => {
+    expect(ok(siteA(), 'workspaces').out).toContain('Shared')
     const listed = json<Listed>(siteA(), 'workspace', 'list')
     expect(listed.items[0]).toMatchObject({ key: 'shared', name: 'Shared' })
     const rendered = json<{ where: string; status: string; html: string }>(

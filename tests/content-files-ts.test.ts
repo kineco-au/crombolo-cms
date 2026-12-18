@@ -481,4 +481,36 @@ export default page(contentPage, { values: { subtitle: 'x' } })
     const plain = await checkTypes(folder({ 'tsconfig.json': tsconfig, 'web/app.ts': wrong }))
     expect(plain.problems.join('\n')).toContain("not assignable to type 'number'")
   }, 120_000)
+
+  test('leaves no config of its own behind: after a check, a check stopped, a process gone mid-check', async () => {
+    const root = folder({ 'tsconfig.json': tsconfig })
+    const configs = () => readdirSync(root).filter((name) => name.startsWith('.tsconfig.check-'))
+    await checkTypes(root)
+    expect(configs()).toEqual([])
+
+    const stop = new AbortController()
+    const stopped = checkTypes(root, { signal: stop.signal })
+    expect(configs()).toHaveLength(1)
+    stop.abort()
+    expect(configs()).toEqual([])
+    await stopped
+
+    const exits = Bun.spawnSync(
+      [
+        'bun',
+        '-e',
+        `import { checkTypes } from '@crombolo/server'
+void checkTypes(${JSON.stringify(root)})
+process.exit(0)`,
+      ],
+      { cwd: process.cwd() },
+    )
+    expect(exits.exitCode, exits.stderr.toString()).toBe(0)
+    expect(configs()).toEqual([])
+
+    writeFileSync(join(root, '.tsconfig.check-2147483646-left.json'), '{}')
+    writeFileSync(join(root, '.tsconfig.check-0a1b2c3d.json'), '{}')
+    await checkTypes(root)
+    expect(configs()).toEqual([])
+  }, 120_000)
 })

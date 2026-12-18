@@ -29,7 +29,7 @@ export default class Workspaces extends BaseCommand {
           key: string
           name: string
           state: string
-          updatedAt: string
+          updatedAt: string | null
           conflicts?: number
         }>
       }>('GET', `workspaces${flags.all ? '?all=true' : ''}`)
@@ -37,7 +37,7 @@ export default class Workspaces extends BaseCommand {
       if (open.length === 0) this.say('  No open workspaces.')
       for (const w of open)
         this.say(
-          `  ${w.name.padEnd(32)} last written ${w.updatedAt.slice(0, 16)}${w.conflicts ? `  ${w.conflicts} in conflict` : ''}`,
+          `  ${w.name.padEnd(32)}${w.updatedAt ? ` last written ${w.updatedAt.slice(0, 16)}` : ''}${w.conflicts ? `  ${w.conflicts} in conflict` : ''}`,
         )
       return { items: open }
     })

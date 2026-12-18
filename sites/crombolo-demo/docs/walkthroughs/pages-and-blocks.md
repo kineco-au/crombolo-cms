@@ -3,6 +3,7 @@ title: Pages and blocks
 summary: Give a page a list of blocks editors can add to, and put a second page beneath the first.
 order: 2
 start: your-first-site
+feature: blocks
 ---
 
 Blocks are the pieces a page is built from. You will make one, let a page hold a list of them, and write the views that show it.

@@ -9,6 +9,7 @@ export default page(walkthroughPage, {
     umbracoUrlName: 'webhooks',
     editUrl: `https://github.com/kineco-au/crombolo-cms/edit/main/sites/crombolo-demo/docs/walkthroughs/webhooks.md`,
     start: '/home/walkthroughs/your-first-site',
+    features: ['/home/features/webhooks'],
     'en-US': {
       title: 'Webhooks',
       intro: 'Tell another service whenever a page is published.',

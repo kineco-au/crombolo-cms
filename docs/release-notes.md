@@ -6,6 +6,26 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- Walkthroughs a developer picks by topic: fifteen on the product site, grouped by the site each
+  starts from, Riverside Bakery or Harbourstone, each linked from the features it sets up and each
+  followed by a test before a release (story 613).
+- Restoring a site from the same whole-site file a second time puts back every page changed since;
+  before, a page changed since the last restore was left with an empty title (story 613).
+- `crombolo start --from <file> --postgres` imports into the Postgres database it sets up; before, it
+  imported into SQLite and served an empty site (story 613).
+- `crombolo members new --password` makes the member a password and prints it once (story 613).
+- `crombolo workspace merge` takes a workspace whose name has a comma, as a translation's has, and
+  `crombolo workspaces` no longer fails; `site import` names `site revert` to undo it (story 613).
+- `bun run dev` on a new site with a Next.js front end or a single-page app, `demo/harbourstone-next`
+  and `demo/harbourstone-spa` among them, adds the template's content on the first start and prints
+  how to sign in, as `bun start` does; before, it started an empty site with a password never
+  shown (story 613).
+- The templates' READMEs say `crombolo install` rather than `bun install`, which left their
+  extensions, such as Harbourstone's redirects, not installed (story 613).
+- `crombolo init --template demo/harbourstone --next` is refused, naming `demo/harbourstone-next`;
+  before, it gave Harbourstone the generic Next.js app (story 613).
+- The view `crombolo types new content-type` writes, and the basic template's, set the page's
+  language from its culture rather than always English (story 613).
 - A group given one Library folder now sees and changes only what is in it, in the back office and
   from the command line; before, the folder was saved but not checked (story 635).
 - A group given the Library with no folder has the whole of it, when made and on upgrade (story 635).
@@ -19,6 +39,21 @@ point at `docs/stories/`.
   event `Crombolo.SiteUpgraded` lets a CDN drop its copies after such an upgrade (story 636).
 - A server behind the database keeps the pages it has rather than rebuilding them from data a newer
   release wrote (story 636).
+- `SignInForm` from `@crombolo/crombolo` signs a member in from a site's page, bringing them back to the
+  page they asked for, as the docs already showed (story 613).
+- `crombolo content publish --workspace` publishes a language drafted in the workspace, such as a
+  translation; before, it said there was no such variant (story 613).
+- `crombolo content access set` help says a sign-in page and a no-access page are needed for a page
+  without a rule of its own (story 613).
+- A command on Postgres that needs a backup first is refused, saying how to take one, rather than
+  failing as unexpected (story 613).
+- `crombolo commerce stock` names the store it wrote to, or says the sample keeps nothing once the
+  command ends, and its summary counts products `created`, as each line labels them (story 613).
+- The automatic SQLite backup before a write holds what is still in the write-ahead log; before, a
+  plain copy of the file could miss recent writes (story 613).
+- `crombolo start` leaves no `.tsconfig.check-*.json` in the site when it stops during a type check,
+  and the next check removes any an earlier run left (story 613).
+- `crombolo site import --replace` keeps the site's `.gitkeep` files rather than removing them (story 613).
 
 **Migrations**
 

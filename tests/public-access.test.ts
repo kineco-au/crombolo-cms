@@ -47,13 +47,13 @@ const VIEW = `export default function Page({ model, member }) {
 }
 `
 
-async function site(config: Partial<CromboloConfig> = {}) {
+async function site(config: Partial<CromboloConfig> = {}, view = VIEW) {
   const root = mkdtempSync(join(process.cwd(), 'output', 'public-access-'))
   dirs.push(root)
   writeFiles(root, {
     'schema/schema.ts': SCHEMA_TS,
     'components/content-types/contentPage.type.ts': PAGE,
-    'components/content-types/contentPage.tsx': VIEW,
+    'components/content-types/contentPage.tsx': view,
   })
   const h = await signedInServer({
     config: { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components'), ...config },
@@ -347,6 +347,51 @@ describe(`public access (${process.env.CROMBOLO_DB ?? 'sqlite'})`, () => {
     expect(heading((await get('/', ada.cookie)).body)).toBe('Area')
     const mallory = await signIn('mallory')
     expect(heading((await get('/deep', mallory.cookie)).body)).toBe('Denied')
+  })
+
+  test('a member signs in through <SignInForm> and comes back to the page they asked for', async () => {
+    const view = `import { SignInForm } from '@crombolo/crombolo'
+
+export default function Page({ model, member }) {
+  return member ? <h1>{model.name}</h1> : <main><h1>{model.name}</h1><SignInForm /></main>
+}
+`
+    const { h, page, member, visit, get } = await site({}, view)
+    const home = await page('Home')
+    const secret = await page('Secret', home)
+    const login = await page('Login', home)
+    await member('ada')
+    await h.post(`${V1}/document/${secret}/public-access`, {
+      memberUserNames: ['ada'],
+      memberGroupNames: [],
+      loginDocument: { id: login },
+      errorDocument: { id: login },
+    })
+
+    expect((await get('/login')).body).toContain('name="returnUrl" value="/login"')
+    const asked = (await get('/secret')).body
+    expect(heading(asked)).toBe('Login')
+    const action = /<form method="post" action="([^"]+)"/.exec(asked)?.[1] as string
+    const returnUrl = /name="returnUrl" value="([^"]+)"/.exec(asked)?.[1] as string
+    expect(returnUrl).toBe('/secret')
+    const post = (password: string) =>
+      visit(action, {
+        method: 'POST',
+        headers: { 'content-type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ username: 'ada', password, returnUrl }).toString(),
+      })
+
+    const refused = await post('wrong')
+    expect(refused.headers.get('location')).toBe('/secret?memberLoginFailed=1')
+    const again = (await get('/secret?memberLoginFailed=1')).body
+    expect(again).toContain('The username or password is not right.')
+    expect(again).toContain('name="returnUrl" value="/secret"')
+
+    const signedIn = await post('correct-horse-battery')
+    expect(signedIn.status).toBe(303)
+    expect(signedIn.headers.get('location')).toBe('/secret')
+    const cookie = (signedIn.headers.getSetCookie()[0] ?? '').split(';')[0] as string
+    expect(heading((await get('/secret', cookie)).body)).toBe('Secret')
   })
 
   test('a login page inside the branch it protects still renders', async () => {

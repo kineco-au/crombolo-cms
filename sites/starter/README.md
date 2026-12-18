@@ -14,7 +14,7 @@ A starting point for a site of your own rather than a demonstration. Its text is
 ## Run it
 
 ```sh
-bun install
+crombolo install
 bun start
 ```
 

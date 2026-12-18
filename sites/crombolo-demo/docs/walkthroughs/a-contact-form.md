@@ -3,6 +3,7 @@ title: A contact form
 summary: Build a form, put it on a page, and read what people send.
 order: 3
 start: your-first-site
+feature: forms-and-workflows
 ---
 
 A form is built with commands and picked on a page, and its answers are kept in the back office.

@@ -16,7 +16,7 @@ A demonstration of Crombolo feeding a Next.js front end. Harbourstone is fictiti
 ## Run it
 
 ```sh
-bun install
+crombolo install
 bun run dev
 ```
 
@@ -54,7 +54,7 @@ The back office is at <http://localhost:8080/crombolo>, and the start prints how
 ├── crombolo.config.ts  the site's settings
 ├── dev.ts              starts the site and the front end together
 ├── package.json        packages and scripts
-├── server.ts           starts the site for development
+├── server.ts           starts the site where a host runs it
 ├── shop.ts             the shop it sells from
 ├── catalogue.ts        what it sells, for the sample or `crombolo commerce stock`
 └── tsconfig.json       TypeScript settings

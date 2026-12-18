@@ -9,6 +9,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   symlinkSync,
@@ -17,7 +18,9 @@ import {
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { Writable } from 'node:stream'
+import { BackupRequiredError } from '@crombolo/server'
 import Ajv2020 from 'ajv/dist/2020'
+import { classify } from '../packages/cli/src/classify.ts'
 import { ERROR_KINDS, OUTCOMES } from '../packages/cli/src/errors.ts'
 import { drained } from '../packages/cli/src/main.ts'
 import { buildManifest } from '../packages/cli/src/manifest.ts'
@@ -186,6 +189,13 @@ describe('failures and outcomes', () => {
     expect(String(result.envelope().hint)).toContain('--yes')
   })
 
+  test('Postgres with no backup taken is refused, saying how to take one', () => {
+    const failure = classify(new BackupRequiredError())
+    expect(failure.kind).toBe('refused')
+    expect(failure.hint).toContain('--backup-taken')
+    expect(failure.hint).toContain('CROMBOLO_PG_DUMP')
+  })
+
   test('--dry-run on a purge says what it would drop and drops nothing', () => {
     const result = run(['extension', 'purge', 'demo', '--dry-run', '-o', 'json'])
     expect(result.code).toBe(0)
@@ -331,6 +341,31 @@ describe('init', () => {
     const forced = run(['init', '--name', 'Forced', '--force'])
     expect(forced.code, forced.err).toBe(0)
     expect(readFileSync(join(dir, 'package.json'), 'utf8')).not.toBe('{"name":"mine"}')
+  })
+
+  test('refuses --next for a template with a Next.js version of its own, naming it', () => {
+    const templates = mkdtempSync(join(tmpdir(), 'crombolo-templates-'))
+    try {
+      writeFiles(templates, {
+        'demo/harbourstone/template.json': '{"name":"Harbourstone"}',
+        'demo/harbourstone-next/template.json': '{"name":"Harbourstone (Next.js)","next":true}',
+      })
+      const refused = run(
+        ['init', '--template', 'demo/harbourstone', '--next', '--json'],
+        undefined,
+        { CROMBOLO_TEMPLATES_DIR: templates },
+      )
+      expect(refused.code).toBe(ERROR_KINDS.refused.exitCode)
+      expect(String(refused.envelope().message)).toContain(
+        '"demo/harbourstone" has a Next.js version',
+      )
+      expect(String(refused.envelope().hint)).toContain(
+        'crombolo init --template demo/harbourstone-next',
+      )
+      expect(readdirSync(dir)).toEqual([])
+    } finally {
+      rmSync(templates, { recursive: true, force: true })
+    }
   })
 
   test('lists the templates in any directory', () => {

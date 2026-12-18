@@ -449,6 +449,7 @@ describe('the Crombolo demo, in English', () => {
   })
 
   test('its walkthroughs are listed for developers, and each opens with the site it needs', async () => {
+    const SETUPS = ['your-first-site', 'harbourstone', 'harbourstone-with-nextjs']
     for (const [list, first, words] of [
       ['/walkthroughs', 'Your first site', 'Set this site up first:'],
       ['/es/tutoriales', 'Tu primer sitio', 'Antes, prepara este sitio:'],
@@ -456,11 +457,12 @@ describe('the Crombolo demo, in English', () => {
       const { status, html } = await page(list)
       expect([list, status]).toEqual([list, 200])
       const topics = linksIn(mainOf(html)).filter((href) => href.startsWith(`${list}/`))
-      expect(topics).toHaveLength(7)
+      expect(topics).toHaveLength(15)
       for (const path of topics) {
         const topic = await page(path)
         expect([path, topic.status]).toEqual([path, 200])
-        expect([path, topic.html.includes(words)]).toEqual([path, path !== topics[0]])
+        const setsUp = SETUPS.some((slug) => path.endsWith(`/${slug}`))
+        expect([path, topic.html.includes(words)]).toEqual([path, !setsUp])
         // Without scripts, every step is on the page.
         expect([path, /<h3 id="/.test(topic.html)]).toEqual([path, true])
         for (const href of linksIn(mainOf(topic.html)).filter((h) => h.startsWith('/')))
@@ -470,11 +472,36 @@ describe('the Crombolo demo, in English', () => {
             200,
           ])
       }
-      expect(mainOf((await page(topics[1] as string)).html)).toContain(first)
+      expect(mainOf((await page(`${list}/webhooks`)).html)).toContain(first)
     }
     for (const path of ['/', '/documentation', '/getting-started'])
       expect(linksIn((await page(path)).html)).toContain('/walkthroughs')
   }, 60_000)
+
+  test('its walkthroughs are grouped by the site they start from (story 613)', async () => {
+    for (const [list, headings] of [
+      ['/walkthroughs', ['Set up a site', 'Building on Riverside Bakery']],
+      ['/es/tutoriales', ['Prepara un sitio', 'A partir de Riverside Bakery']],
+    ] as const) {
+      const main = mainOf((await page(list)).html)
+      const found = [...main.matchAll(/<h2[^>]*>([^<]*)<\/h2>/g)].map((m) => m[1])
+      expect(found.slice(0, 2)).toEqual([...headings])
+      const [setups, rest] = main.split(headings[1])
+      expect(linksIn(setups ?? '')).toContain(`${list}/your-first-site`)
+      expect(linksIn(rest ?? '')).not.toContain(`${list}/your-first-site`)
+    }
+  })
+
+  test('a feature links to the walkthrough that sets it up, and back (story 613)', async () => {
+    const feature = mainOf((await page('/features/webhooks')).html)
+    expect(linksIn(feature)).toContain('/walkthroughs/webhooks')
+    const walk = mainOf((await page('/walkthroughs/webhooks')).html)
+    expect(walk).toContain('What this sets up:')
+    expect(linksIn(walk)).toContain('/features/webhooks')
+    expect(linksIn(mainOf((await page('/features/history')).html))).not.toContain(
+      '/walkthroughs/webhooks',
+    )
+  })
 
   test('every address the product site had still opens a page (story 614)', async () => {
     const guides = readdirSync(join(SITE, 'docs', 'guides')).map((f) => f.replace('.md', ''))

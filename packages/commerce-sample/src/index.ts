@@ -796,7 +796,7 @@ export function sampleCommerce(options: SampleCommerceOptions = {}): CommerceCon
 
     async stock(catalogue, stockOptions, { signal }) {
       ready('stock', signal)
-      return stockInto(CATALOGUE, COLLECTIONS, catalogue, stockOptions, now)
+      return { ...stockInto(CATALOGUE, COLLECTIONS, catalogue, stockOptions, now), inMemory: true }
     },
 
     async bySkus(skus, { context, signal }) {

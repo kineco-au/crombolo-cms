@@ -150,7 +150,22 @@ describe('in a site folder', () => {
     })
     const provider = ok('members', 'new', 'ext@example.com', '--type', 'customer', '--login', 'ext')
     expect(provider.out).toContain('only through an identity provider')
-    expect(provider.out).toContain('members reset-password ext')
+    expect(provider.out).toContain('`--password` gives a new member one')
+    // Story 613: a password made for them, printed once.
+    const given = json<Member & { password: string | null }>(
+      run('members', 'new', 'bo@example.com', '--type', 'customer', '--password', '-o', 'json'),
+    )
+    expect(given).toMatchObject({ login: 'bo@example.com', signsIn: 'password' })
+    expect(given.password?.length).toBeGreaterThan(10)
+    const shownOnce = ok('members', 'new', 'cy@example.com', '--type', 'customer', '--password')
+    expect(shownOnce.out).toMatch(/password {2}\S{10,} {2}\(shown once\)/)
+    expect(
+      json<Member & { password?: unknown }>(run('members', 'show', 'cy@example.com', '-o', 'json'))
+        .password,
+    ).toBeUndefined()
+    expect(
+      run('members', 'new', 'di@example.com', '--type', 'customer', '--password', '--stdin').code,
+    ).toBe(ERROR_KINDS.usage.exitCode)
     expect(run('members', 'new', 'ANA@example.com', '--type', 'customer').code).toBe(
       ERROR_KINDS.conflict.exitCode,
     )
@@ -159,7 +174,7 @@ describe('in a site folder', () => {
       run('members', 'list', '--group', 'Subscribers', '-o', 'json'),
     )
     expect(listed.items.map((m) => m.email)).toEqual(['ana@example.com'])
-    expect(json<{ total: number }>(run('members', 'list', '-o', 'json')).total).toBe(2)
+    expect(json<{ total: number }>(run('members', 'list', '-o', 'json')).total).toBe(4)
     expect(ok('members', 'list').out).toContain('signs in through a provider')
 
     const shown = json<Member>(run('members', 'show', 'ANA@EXAMPLE.COM', '-o', 'json'))
@@ -261,6 +276,13 @@ describe('in a site folder', () => {
     ok('content', 'new', '/Subscribe', '--type', 'contentPage')
     expect(run('content', 'access', 'set', '/Club', '--group', 'Staff').code).toBe(
       ERROR_KINDS.usage.exitCode,
+    )
+    const help = run('content', 'access', 'set', '--help').out.replace(/\s+/g, ' ')
+    expect(help).toContain(
+      '--login-page=<page> where someone not signed in is sent; needed unless the page has a rule already',
+    )
+    expect(help).toContain(
+      '--no-access-page=<page> where a member it is not for is sent; needed unless the page has a rule already',
     )
     expect(
       run(

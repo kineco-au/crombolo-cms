@@ -898,10 +898,12 @@ export async function checkBundle(
     const currentByKey = new Map(
       (current?.values ?? []).map((v) => [appliedValueKey(v.alias, v.culture, v.segment), v]),
     )
-    // An extension's own page takes the bundle's side of every difference (story 459).
-    const threeWay: typeof threeWayOf = options.takeBundle?.has(node.key)
-      ? (mine, theirs, base) => (threeWayOf(mine, theirs, base) === 'same' ? 'same' : 'take')
-      : threeWayOf
+    // An extension's own page takes the bundle's side of every difference (story 459), and
+    // so does every node in a whole-site replace, however often the file was imported before.
+    const threeWay: typeof threeWayOf =
+      options.replace === true || options.takeBundle?.has(node.key)
+        ? (mine, theirs, base) => (threeWayOf(mine, theirs, base) === 'same' ? 'same' : 'take')
+        : threeWayOf
     const keepLocal: string[] = []
     const keepNames: string[] = []
     const changing = new Set<string>()

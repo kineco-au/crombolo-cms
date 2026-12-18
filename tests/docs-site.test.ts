@@ -233,6 +233,14 @@ describe('a walkthrough', () => {
       ['editors-and-approvals', 'your-first-site'],
       ['webhooks', 'your-first-site'],
       ['ship-the-site', 'your-first-site'],
+      ['a-site-in-several-languages', 'your-first-site'],
+      ['members-only-pages', 'your-first-site'],
+      ['run-on-postgres', 'your-first-site'],
+      ['back-up-and-restore', 'your-first-site'],
+      ['deploy-from-ci', 'your-first-site'],
+      ['harbourstone', undefined],
+      ['harbourstone-with-nextjs', undefined],
+      ['connect-shopify', 'harbourstone'],
     ])
     for (const page of children)
       for (const step of page.walkthrough?.stages.flatMap((s) => s.steps) ?? [])
@@ -248,6 +256,34 @@ describe('a walkthrough', () => {
         '---\ntitle: A\nsummary: A.\norder: 1\nstart: gone\n---\n\n## One\n\n### Do\n\nIt.\n',
       )
       expect(() => docsSections(dir)).toThrow('starts from "gone", which sets up no site')
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  test('is refused when it sets up a site and names none, or a feature there is not (story 613)', () => {
+    const dir = mkdtempSync(join(ROOT, 'output', 'docs-sources-'))
+    const topic = (front: string) =>
+      writeFileSync(
+        join(dir, 'walkthroughs', 'a.md'),
+        `---\ntitle: A\nsummary: A.\norder: 1\n${front}---\n\n## One\n\n### Do\n\nIt.\n`,
+      )
+    try {
+      mkdirSync(join(dir, 'walkthroughs'))
+      topic('')
+      expect(() => docsSections(dir)).toThrow('sets up a site, and names none')
+      topic('site: A\nfeature: gone\n')
+      expect(() => docsSections(dir)).toThrow('sets up the feature "gone", which is not there')
+      topic('site: A\nfeature: webhooks\n')
+      expect(docsSections(dir).walkthroughs.children[0]).toMatchObject({
+        site: 'A',
+        features: ['webhooks'],
+      })
+      topic('site: A\nfeature: webhooks, languages\n')
+      expect(docsSections(dir).walkthroughs.children[0]?.features).toEqual([
+        'webhooks',
+        'languages',
+      ])
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
