@@ -389,6 +389,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `613` | Walkthroughs a developer picks by topic | should | XL | done | 612 |
 | `614` | One site about Crombolo | should | M | done | 612 |
 | `644` | Server actions load with the components | should | L | done | — |
+| `646` | Sites move their actions into components | should | S | done | 644 |
 
 ### Epic P — The command line
 

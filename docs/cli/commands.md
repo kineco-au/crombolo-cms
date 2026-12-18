@@ -9316,6 +9316,7 @@ crombolo upgrade check [--fix] [--set <set>] [--backup-taken]
 - `blocking` (boolean)
 - `applied` (array of string)
 - `backup` (string)
+- `actions` (object)
 
 **Fails with:** `usage`, `internal`.
 

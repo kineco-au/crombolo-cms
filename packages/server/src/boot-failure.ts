@@ -5,6 +5,7 @@
  * database only, never by its URL.
  */
 import { MigrationStepError } from '@crombolo/data'
+import { ActionsBeforeError, actionsBeforeParts } from './actions-before.ts'
 import { DatabaseNotReadyError, UpgradePendingError } from './database.ts'
 import { SchemaBootError } from './schema.ts'
 
@@ -19,6 +20,12 @@ const sqlState = (error: { code?: unknown; errno?: unknown }) =>
   typeof error.errno === 'string' ? error.errno : typeof error.code === 'string' ? error.code : ''
 
 export function describeBootFailure(error: unknown, database: string): BootFailure {
+  if (error instanceof ActionsBeforeError)
+    return {
+      title: "The site's server actions are in their old place",
+      detail: `Server actions are kept in components/actions/ now. This site still has ${actionsBeforeParts(error.found).join(', ')}.`,
+      remedy: 'Run `crombolo upgrade check --fix`, which moves them, then start the site again.',
+    }
   if (error instanceof UpgradePendingError)
     return {
       title: 'An upgrade is waiting',

@@ -124,6 +124,14 @@ point at `docs/stories/`.
   importing an action is refused by the islands' build and `crombolo components check`.
   `crombolo commerce add` writes `components/actions/cart.ts` and leaves the config alone, and new
   sites get `components/actions/` (story 644).
+- A site still keeping server actions in `actions/`, listing them as `actions` in
+  `crombolo.config.ts` or mapping `#actions/*` in `package.json` does not start, and says to run
+  `crombolo upgrade check --fix`. `crombolo upgrade check` names each module in `actions/` and each
+  file importing one; `--fix`, after its backup, moves each module to the same path under
+  `components/actions/`, rewrites the imports that reach it to relative ones, and takes `actions` out
+  of the config and `#actions/*` out of `package.json`. A module already in `components/actions/` at
+  the same path, or one that would then import from outside `components/`, moves nothing: it is
+  named, and the command exits 21 (story 646).
 
 **Migrations**
 
@@ -148,11 +156,13 @@ point at `docs/stories/`.
   `--against shared`, or reads `shared: true` from the workspace list must use `main` instead.
   Back-office extensions import `MAIN` from `@crombolo/backoffice-host/workspace` in place of
   `SHARED`; `MAIN_WORKSPACE_KEY` and `MAIN_VIEW` replace `SHARED_WORKSPACE_KEY` and `SHARED_VIEW`.
-- Server actions are no longer read from `actions/` or the config's `actions`. Move each module into
-  `components/actions/`, import it from views by relative path (`'../actions/cart.ts'` from
-  `components/shared/`) in place of `#actions/…`, and drop `actions` from `crombolo.config.ts` and
-  `"#actions/*"` from `package.json`'s `imports`. Until then a page with an action's form fails to
-  render. An action module that keeps a timer, a pool or a cache at its top level now runs that
+- Server actions are no longer read from `actions/` or the config's `actions`, and a site that still
+  has `actions/`, the config's `actions` or `"#actions/*"` in `package.json` does not start. Run
+  `crombolo upgrade check` to see what moves, then `crombolo upgrade check --fix` with this
+  release's CLI before starting it: it moves each module into `components/actions/`, rewrites the
+  `#actions/…` imports to relative ones and tidies the config and `package.json`. Where it names a
+  clash, rename or merge the module already in `components/actions/`, and run it again (story 646).
+  An action module that keeps a timer, a pool or a cache at its top level now runs that
   code again with each change to the components: move it into the action, or stop it in
   `dispose()` (story 644).
 - A group limited to a Library folder loses what is outside it. Check each group's Library folder in
