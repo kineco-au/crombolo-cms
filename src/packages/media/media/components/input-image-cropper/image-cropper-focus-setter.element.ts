@@ -270,7 +270,12 @@ export class UmbImageCropperFocusSetterElement extends UmbLitElement {
 					id="focal-point"
 					class=${classMap({ 'focal-point--dragging': this._isDraggingGridHandle, hidden: this.hideFocalPoint })}
 					tabindex=${ifDefined(this.disabled ? undefined : '0')}
+					role="slider"
 					aria-label=${this.localize.term('general_focalPoint')}
+					aria-valuemin="0"
+					aria-valuemax="100"
+					aria-valuenow=${Math.round((this.focalPoint?.left ?? 0.5) * 100)}
+					aria-valuetext=${`${Math.round((this.focalPoint?.left ?? 0.5) * 100)}% across, ${Math.round((this.focalPoint?.top ?? 0.5) * 100)}% down`}
 					@keydown=${this.#handleGridKeyDown}>
 				</span>
 			</div>
