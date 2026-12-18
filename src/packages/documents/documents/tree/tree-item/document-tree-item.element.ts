@@ -123,7 +123,7 @@ export class UmbDocumentTreeItemElement extends UmbTreeItemElementBase<
 			}
 
 			:host([draft]) #label {
-				opacity: 0.6;
+				color: var(--umb-document-tree-item-draft-color, inherit);
 			}
 			:host([draft]) umb-icon {
 				opacity: 0.6;
