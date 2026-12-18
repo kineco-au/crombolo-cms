@@ -1259,6 +1259,13 @@
           }
         },
         {
+          "name": "actions",
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
           "name": "conflicts",
           "type": "array",
           "items": {
@@ -1775,10 +1782,17 @@
         {
           "name": "kind",
           "type": "string",
-          "enum": ["template", "component"]
+          "enum": ["template", "component", "action"]
         },
         {
           "name": "declaredBy",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "actions",
           "type": "array",
           "items": {
             "type": "string"
@@ -23904,6 +23918,13 @@
         },
         {
           "name": "files",
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "actions",
           "type": "array",
           "items": {
             "type": "object"

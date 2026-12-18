@@ -370,6 +370,7 @@ export const SCREENS: Screen[] = [
       'Crombolo.MenuItem.SharedCode',
       'Crombolo.MenuItem.Forms',
       'Crombolo.MenuItem.Workflows',
+      'Crombolo.MenuItem.Actions',
     ],
     open: (page) => at(page, '/crombolo/section/content/structure', 'crombolo-type-tree'),
   },
@@ -425,6 +426,16 @@ export const SCREENS: Screen[] = [
     covers: [],
     open: (page) =>
       at(page, '/crombolo/section/content/structure/workflows', 'crombolo-workflow-designer'),
+  },
+  {
+    name: 'Action module',
+    covers: [],
+    open: (page) =>
+      at(
+        page,
+        '/crombolo/section/content/structure/actions?module=notes.ts',
+        'crombolo-action-module',
+      ),
   },
   {
     name: 'Inbox',

@@ -15,6 +15,13 @@ change's pages are recorded the way a bundle's are, and reverted the same way.
   with its text before and after, kept once by hash in `file_blob` with the workspaces'
   files. A file's versions are the changes that touched it, oldest first; nobody numbers
   anything.
+- **Its actions, apart (story 645).** A file under `components/actions/` is a server action
+  module: each of its exports is an endpoint anyone can post to. A change's detail in the
+  changes API, a workspace's diff, `PUT changes?check=true` and staging from another site
+  answer `actions`, each module the change adds, changes or removes with its actions' ids
+  (`changedActions`, `action-modules.ts`); the merge and apply view lists them first under
+  Actions, "Anyone can send to these from the site.", and `changes stage` and `workspace diff`
+  print them as `action` lines.
 - **Each page it touched,** as the run's `content_transfer_change` rows: the event the
   page was at before, the one it was serving, and the one the change wrote. What each
   language served is kept beside it in `change_published_before` (story 594), read before

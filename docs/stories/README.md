@@ -329,7 +329,6 @@ locked where the code is locked. The stories record decisions to settle before e
 
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
-| `645` | Server actions in the back office | should | M | ready | 644 |
 
 ### Epic V — Commerce
 

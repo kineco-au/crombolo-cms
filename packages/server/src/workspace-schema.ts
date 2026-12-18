@@ -61,6 +61,7 @@ import {
 } from '@crombolo/schema'
 import { isPlainFilePath } from '@crombolo/transfer'
 import { merge as mergeLines } from 'node-diff3'
+import { isActionPath } from './action-modules.ts'
 import { WORKSPACE_SCHEMA_PREFIX } from './adapters/schema-files.ts'
 import { applyDictionaryLines, WORKSPACE_DICTIONARY } from './adapters/workspace-dictionary.ts'
 import { WORKSPACE_FILE_LIMIT } from './adapters/workspace-file-port.ts'
@@ -129,6 +130,11 @@ export interface FileMergePlan {
   befores: Record<string, string | null>
   /** Story 604: the pages the merge deletes, by key. */
   leaving?: string[]
+  /**
+   * Story 645: the action modules the workspace holds changed that the merge leaves out:
+   * actions are changed in Main, so only a change staged from another site carries one.
+   */
+  actionsLeftOut?: string[]
 }
 
 /** An area of files a workspace holds, besides its definitions (story 377). */
@@ -743,11 +749,15 @@ export function createWorkspaceSchema(
         : await reconcile()
       if (kept) {
         const listed = await new SiteFileRepository(db).list()
-        for (const path of [...listed.keys()]) if (isDatabaseFile(path)) listed.delete(path)
+        for (const path of [...listed.keys()])
+          if (isDatabaseFile(path) || isActionPath(path)) listed.delete(path)
         await new WorkspaceFileRepository(db).snapshotListed(workspaceId, listed)
         return
       }
-      await new WorkspaceFileRepository(db).snapshot(workspaceId, await sharedCopied())
+      // Story 645: a workspace takes no copy of the actions; they are Main's only.
+      const copied = await sharedCopied()
+      for (const key of [...copied.keys()]) if (isActionPath(key)) copied.delete(key)
+      await new WorkspaceFileRepository(db).snapshot(workspaceId, copied)
     },
 
     /** Builds the workspace's rows the first time it changes its schema. */
@@ -802,7 +812,16 @@ export function createWorkspaceSchema(
 
     /** Each changed file merged with Main's now: what would be written, and what conflicts. */
     async plan(workspaceId: number, handle: Db = db): Promise<FileMergePlan> {
-      const changes = await new WorkspaceFileRepository(handle).changes(workspaceId)
+      const held = await new WorkspaceFileRepository(handle).changes(workspaceId)
+      // Story 645: an action a workspace changed itself, as one opened before it could, is
+      // never merged; one a staged change carries is the change's own, and is.
+      const staged = Boolean(
+        (await new WorkspaceRepository(handle).byId(workspaceId))?.stagedChanges,
+      )
+      const actionsLeftOut = staged
+        ? []
+        : held.filter((c) => isActionPath(c.path)).map((c) => c.path)
+      const changes = held.filter((c) => !actionsLeftOut.includes(c.path))
       const schema = await sharedFiles(handle)
       // Stories 392, 544: the dictionary and the settings are rows, read as the workspace's file holds them.
       const rows = new Map<string, string | null>()
@@ -942,6 +961,7 @@ export function createWorkspaceSchema(
         items: costed,
         befores,
         leaving: [...leaving],
+        actionsLeftOut,
       }
     },
 

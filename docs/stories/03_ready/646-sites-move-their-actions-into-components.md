@@ -17,17 +17,22 @@ is the cheap time for every such site to move once.
 
 ## Decisions
 
-Open, to be asked before building (the proposal's open decision 3):
+Taken 2026-12-18.
 
-1. **Move window:** `actions/` refused from 1.0, or still read, with a warning, until 2.0?
+1. **Refused from 1.0:** a site with an `actions` list in its config, an `actions/` folder or a
+   `#actions/*` import does not boot, and says to run `crombolo upgrade check --fix`. 1.0 has one place
+   for actions and no second loader to keep through 1.x. `upgrade check` reports it before the
+   upgrade is installed.
+
+Where the move would overwrite a module already in `components/actions/`, `--fix` moves nothing and
+names the clash, for the developer to settle.
 
 ## Acceptance criteria
 
 - [ ] `crombolo upgrade check` names each module in `actions/` and each view importing it.
 - [ ] `crombolo upgrade check --fix` moves the modules into `components/`, rewrites the imports, drops
       `actions` from the config and `#actions/*` from `package.json`.
-- [ ] Per decision 1: a site still using `actions/` is refused at boot naming the fix, or warned at
-      boot until 2.0.
-- [ ] Tests: the report, the move on a site with several actions and views, the boot's refusal or
-      warning, a site with no actions untouched.
+- [ ] A site still using `actions/`, the config's `actions` or `#actions/*` is refused at boot, naming
+      the fix; a clash with a module already in `components/actions/` moves nothing and is named.
+- [ ] Tests: the report, the move on a site with several actions and views, the boot's refusal, a clash, a site with no actions untouched.
 - [ ] `docs/packaging-and-upgrades.md` and the release notes' upgrade notes.

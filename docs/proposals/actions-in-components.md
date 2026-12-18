@@ -113,7 +113,8 @@ live.
    Decided 2026-12-18: `components/actions/` (story `644`).
 2. **Changing actions in the back office:** allowed with the Code permission, as templates are, or read
    only there, with changes coming only from the repository or a bundle?
-3. **Move window:** removed outright in 1.0, or `actions/` still read, with a warning, until 2.0?
+3. **Move window:** removed outright in 1.0, or `actions/` still read, with a warning, until 2.0? Decided
+   2026-12-18 (story `646`): refused from 1.0, moved by `crombolo upgrade check --fix`.
 4. **No state at module level:** every generation imports every module again under a new path, and
    the old one stays loaded until the process exits, so code at the top of an action module runs
    again whenever any template is saved, beside the copy before it. A connection pool, a timer or an

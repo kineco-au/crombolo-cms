@@ -51,6 +51,8 @@ export interface WorkspaceProcessOptions {
   /** The environment whose own values its pages show (story 387). */
   environment?: string
   componentsCacheDir: string
+  /** Main's components: a workspace renders with Main's actions (story 645). */
+  componentsDir: string
   /** The stylesheet the pages it renders link (story 452), which the node makes. */
   stylesheet?: () => string | undefined
   /** How many run at once on this node. */
@@ -148,6 +150,7 @@ export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
       nodeId: options.nodeId,
       ...(options.environment ? { environment: options.environment } : {}),
       componentsCacheDir: options.componentsCacheDir,
+      componentsDir: options.componentsDir,
       renderTimeoutMs: options.renderMs,
     }
     one.proc.send(init)

@@ -1147,6 +1147,24 @@
       ]
     },
     {
+      "type": "menuItem",
+      "alias": "Crombolo.MenuItem.Actions",
+      "name": "Crombolo Actions In Components",
+      "weight": 440,
+      "element": "/crombolo-plugin/actions-tree.js",
+      "meta": {
+        "menus": ["Umb.Menu.StructureSettings"],
+        "label": "Actions",
+        "icon": "icon-flash"
+      },
+      "conditions": [
+        {
+          "alias": "Umb.Condition.SectionUserPermission",
+          "match": "Crombolo.Section.Components"
+        }
+      ]
+    },
+    {
       "type": "propertyEditorSchema",
       "name": "Form Picker",
       "alias": "Crombolo.FormPicker",

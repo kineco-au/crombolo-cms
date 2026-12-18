@@ -6,6 +6,14 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- A site's server actions are in Components: an Actions row lists each module under
+  `components/actions/` with its count, and one opens in the code editor with its actions and
+  the templates and components that use each. It is saved with the Code permission, audited,
+  and never while code is locked. A type's Template tab lists the actions it uses, each linked
+  to its module. Actions are changed in Main only: a workspace takes no copy, shows them greyed
+  and opens one read-only, and its pages post to Main's. A change that adds, changes or removes
+  an action lists it apart, under Actions, "Anyone can send to these from the site.";
+  `crombolo components list`, `changes stage` and `workspace diff` report them (story 645).
 - Crombolo's own back-office screens work from the keyboard and with a screen reader, in Light,
   Dark and High contrast. A workflow stage moves with the arrow keys and connects with Enter; a
   form's field or page moves with Alt and the up or down arrow; each move is announced. A refused

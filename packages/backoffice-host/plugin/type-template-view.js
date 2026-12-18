@@ -4,6 +4,8 @@
  */
 import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
+import { listActions } from './actions-client.js'
+import { actionModuleHref, actionsUsedIn, actionUsesIn, moduleOfAction } from './actions-model.js'
 import { CROMBOLO_TYPE_FILES_CONTEXT } from './type-files-context.js'
 import { editorPath, propertiesFound, propertyRead } from './type-tabs.js'
 import './type-file-editor.js'
@@ -16,6 +18,7 @@ export default class CromboloTypeTemplateViewElement extends UmbLitElement {
     _making: { state: true },
     _panel: { state: true },
     _find: { state: true },
+    _actions: { state: true },
   }
 
   #context
@@ -36,12 +39,61 @@ export default class CromboloTypeTemplateViewElement extends UmbLitElement {
     this._making = false
   }
 
+  /** Story 645: the site's actions, read once the template is seen to use one. */
+  #actionsAsked = false
+
+  #uses() {
+    const file = this._files?.templatePath?.replace(/^components\//, '') ?? ''
+    const ids = actionsUsedIn(this._template ?? '', file)
+    if (ids.length > 0 && !this.#actionsAsked) {
+      this.#actionsAsked = true
+      listActions().then((list) => {
+        if (list.ok) this._actions = list
+      })
+    }
+    return ids
+  }
+
+  /** Each action the code names, linked to its module's screen. */
+  #codeLinks() {
+    if (this.#uses().length === 0) return []
+    const file = this._files?.templatePath?.replace(/^components\//, '') ?? ''
+    return actionUsesIn(this._template ?? '', file).flatMap((use) => {
+      const module = moduleOfAction(this._actions, use.id)
+      return module
+        ? [{ text: use.shown, url: new URL(actionModuleHref(module.path), document.baseURI).href }]
+        : []
+    })
+  }
+
+  #usesAside() {
+    const ids = this.#uses()
+    if (ids.length === 0) return nothing
+    const at = (path) => {
+      const url = new URL(path, document.baseURI)
+      return url.pathname + url.search
+    }
+    return html`<aside id="uses" aria-labelledby="uses-heading">
+      <h2 id="uses-heading">Actions it uses</h2>
+      <ul>
+        ${ids.map((id) => {
+          const module = moduleOfAction(this._actions, id)
+          return html`<li>
+            <uui-icon name="icon-flash"></uui-icon>
+            ${module ? html`<a href=${at(actionModuleHref(module.path))}>${id}</a>` : html`<code>${id}</code>`}
+          </li>`
+        })}
+      </ul>
+    </aside>`
+  }
+
   render() {
     if (!this._files) return nothing
     if (this._template === null) return this.#empty()
     // Properties comes first, as the code editor keeps Tab for indenting; it is drawn after it.
     return html`<div id="layout">
       ${this.#properties()}
+      ${this.#usesAside()}
       <crombolo-type-file-editor
       label="Template"
       .typeName=${this._files.name}
@@ -49,6 +101,7 @@ export default class CromboloTypeTemplateViewElement extends UmbLitElement {
       .path=${editorPath(this._files.templatePath)}
       .code=${this._template}
       ?readonly=${!this._files.editable?.template}
+      .links=${this.#codeLinks()}
       .problem=${this._problem?.at === 'template' ? this._problem : undefined}
       @crombolo-edit=${(event) => this.#context?.setTemplate(event.detail)}></crombolo-type-file-editor>
     </div>`
@@ -126,8 +179,33 @@ export default class CromboloTypeTemplateViewElement extends UmbLitElement {
       min-width: 0;
       isolation: isolate;
     }
-    #rail {
+    #uses {
       order: 1;
+      flex: 0 0 220px;
+      padding: var(--uui-size-space-4);
+      border-left: 1px solid var(--uui-color-border);
+      background: var(--uui-color-surface);
+      overflow: auto;
+    }
+    #uses h2 {
+      margin: 0 0 var(--uui-size-space-3);
+      font-size: var(--uui-type-default-size);
+    }
+    #uses ul {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: var(--uui-size-space-2);
+    }
+    #uses li {
+      display: flex;
+      align-items: center;
+      gap: var(--uui-size-space-2);
+    }
+    #rail {
+      order: 2;
       writing-mode: vertical-rl;
       padding: var(--uui-size-space-3) var(--uui-size-space-1);
       border: 0;

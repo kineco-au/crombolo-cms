@@ -60,7 +60,7 @@ function failure(area: FileArea, status: FileStatus, folder = false, detail?: st
     return problemResponse(
       problemDetails({
         title: "These files can't be changed here",
-        detail: CONTENT_FILES_READ_ONLY,
+        detail: detail ?? CONTENT_FILES_READ_ONLY,
         status: 403,
         operationStatus: status,
       }),

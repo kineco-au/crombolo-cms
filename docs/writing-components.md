@@ -594,6 +594,22 @@ export default async function Photos({ member, searchParams }: PageProps) {
 A page that awaits `searchParams` or reads `cookies()` or `headers()` is never
 shared by a cache; one that reads none is kept as the site is configured.
 
+### Actions in the back office
+
+The Actions row of Components lists each module under `components/actions/`, with its
+actions and the templates and components that use each (story 645). A module opens in the
+code editor and is saved with the Code permission, never while `CROMBOLO_CODE=locked`; the
+save is audited and recorded as a change, as a template's is. A type's Template tab lists
+"Actions it uses", each linked to its module, and the same names in the code are links
+(Ctrl or Cmd and click). The links follow the template's imports from `actions/`: a
+namespace import's `cart.add`, or a name imported by itself.
+
+Actions are changed in Main only. In a workspace they show greyed and open read-only, and a
+workspace's preview posts to Main's actions ([`workspaces.md`](workspaces.md)). A change that
+adds, changes or removes one lists it apart from its templates, as an endpoint anyone can
+post to ([`changes.md`](changes.md)). `crombolo components list` names each module as
+`action`, with its ids.
+
 ## An e-mail
 
 A form's Send email workflow can name a component as its e-mail design, with
