@@ -41,6 +41,13 @@ export default class Status extends BaseCommand {
           ],
         },
       },
+      {
+        name: 'backOffice',
+        type: 'object',
+        nullable: true,
+        description:
+          'more than one server serving the back office for longer than a deploy takes: which, since when, and the warning; null otherwise',
+      },
       { name: 'problems', type: 'array', items: { type: 'string' } },
     ],
     outcomes: ['problems_found'],
@@ -129,6 +136,8 @@ export default class Status extends BaseCommand {
         'server',
         `${server.nodeId}${server.role ? ` (${server.role})` : ''} on ${server.release ?? 'an earlier release'}`,
       )
+    // Story 623: said, never counted as a problem, so the exit is unchanged.
+    if (report.backOffice) this.say(`\n  ⚠ ${report.backOffice.warning}`)
     for (const problem of report.problems) this.say(`\n  ⚠ ${problem}`)
     this.say(
       '\n`crombolo site show` says what the site is: its languages, types, forms and groups.',

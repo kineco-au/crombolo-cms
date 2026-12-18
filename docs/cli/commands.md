@@ -170,6 +170,7 @@ crombolo status
   - `role` (string)
   - `release` (string)
   - `older` (boolean)
+- `backOffice` (object)
 - `problems` (array of string)
 
 **Fails with:** `usage`, `internal`.

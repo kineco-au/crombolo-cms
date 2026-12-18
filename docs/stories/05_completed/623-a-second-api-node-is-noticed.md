@@ -38,13 +38,32 @@ No design board: the warning is a line in the existing Servers check.
 
 ## Acceptance criteria
 
-- [ ] Two `api` or `all` nodes live together past the limit are named in a warning: once in the log,
+- [x] Two `api` or `all` nodes live together past the limit are named in a warning: once in the log,
       in the Settings health check, and in `crombolo status` and its JSON.
-- [ ] A node replaced by another within the limit warns nobody.
-- [ ] A node that crashed, and is still listed until it ages out, does not count as live.
-- [ ] `/health` stays 200: a warning must not make a load balancer drop both.
-- [ ] `web` and `worker` nodes do not count.
-- [ ] `docs/operations.md` says one `api` node is supported, what happens with two, and what to expect
+- [x] A node replaced by another within the limit warns nobody.
+- [x] A node that crashed, and is still listed until it ages out, does not count as live.
+- [x] `/health` stays 200: a warning must not make a load balancer drop both.
+- [x] `web` and `worker` nodes do not count.
+- [x] `docs/operations.md` says one `api` node is supported, what happens with two, and what to expect
       while that one is down: the public site answers from `web` nodes, and nobody can edit.
-- [ ] Unit tests on Postgres. On SQLite roles cannot be split, so `docs/testing.md` says why it is
+- [x] Unit tests on Postgres. On SQLite roles cannot be split, so `docs/testing.md` says why it is
       not tested there.
+
+## Where it is
+
+Built 2026-12-18.
+
+- `packages/server/src/back-office-nodes.ts`: each `api` or `all` node on Postgres checks every
+  minute (`createBackOfficeWatch`, started with the node's jobs in `core.ts`) and notes in
+  `key_value` (`Crombolo.Cluster.BackOffice`) when it first saw each other back-office node live
+  beside it. Two together past ten minutes, counted from when the second was first seen, are said
+  once in the log for each time they overlap. A node not seen for a minute is not live; `web`,
+  `worker` and rows with no role are not counted, and with one or none left the note is dropped.
+- The Servers health check (`adapters/health.ts`) and `siteStatus` (`status.ts`) read the note
+  against the nodes live now, so neither writes. `crombolo status` prints the warning and its JSON
+  carries `backOffice: { nodes, since, warning }`, null otherwise. It is not one of `problems`, so the
+  command's exit is unchanged; `/health` does not read it.
+- `tests/back-office-nodes.test.ts`: the counting and the words on both databases, without one; the
+  log, the health check, a replaced node, a crashed one, `crombolo status` and `/health` on Postgres,
+  listed in `docs/testing.md`, "One database only".
+- `docs/operations.md`, "One `api` node".

@@ -73,7 +73,7 @@ as it should be possible to add without breaking a site.
 | 11 | `624` — Release 1.0 | The candidate stands, then ships |
 
 At any time beside those: `617` (the site about Crombolo goes live), `621` (a way to report a security
-flaw), `613` (walkthroughs) and `623` (a second `api` node is noticed).
+flaw), `613` (walkthroughs) and `623` (a second `api` node is noticed), the last two done.
 
 ## Stories
 
@@ -182,7 +182,6 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 |---|---|---|---|---|---|
 | `121` | Reads from a Postgres replica | could | M | ready | 174 |
 | `185` | Several API nodes behind one load balancer | should | L | ready | 187 |
-| `623` | A second `api` node is noticed | should | S | ready | — |
 
 ### Epic N — The assistant (closed with 179)
 
