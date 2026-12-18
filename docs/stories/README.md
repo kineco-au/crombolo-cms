@@ -70,7 +70,7 @@ as it should be possible to add without breaking a site.
 
 At any time beside those: `617` (the site about Crombolo goes live), `621` (a way to report a security
 flaw), `613` (walkthroughs), `227` (a site's bundle carries
-its server actions), `082` (version cleanup at scale) and `623` (a second `api` node is noticed).
+its server actions) and `623` (a second `api` node is noticed).
 
 ## Stories
 
@@ -87,7 +87,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `618` | What 1.0 promises | must | M | ready | — |
 | `619` | What is left from before 1.0 is removed | must | M | ready | — |
 | `620` | Later releases read what 1.0 wrote | must | M | backlog | 277, 618, 619 |
-| `624` | Release 1.0 | must | M | backlog | 082, 084, 227, 275, 277, 596, 600, 602, 613, 617, 618, 619, 620, 621, 622, 623, 625, 626, 636 |
+| `624` | Release 1.0 | must | M | backlog | 084, 227, 275, 277, 596, 600, 602, 613, 617, 618, 619, 620, 621, 622, 623, 625, 626, 636 |
 
 ### Epic C — The backoffice, end to end
 

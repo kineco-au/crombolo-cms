@@ -1,6 +1,6 @@
 # 082 — Version cleanup at scale
 
-**Epic:** I — Hardening · **Priority:** could · **Size:** S · **Release:** 1.0
+**Epic:** I — Hardening · **Priority:** could · **Size:** S · **Release:** after 1.0
 **Depends on:** —
 
 ## Story
