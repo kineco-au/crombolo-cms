@@ -26,6 +26,7 @@ import {
   WorkspaceRepository,
 } from '@crombolo/data'
 import { revertRun } from '@crombolo/transfer'
+import { changedActions } from './action-modules.ts'
 import { recordAudit } from './adapters/audit.ts'
 import { openPageSaid } from './members-remote.ts'
 import { type Gate, read, routeTable, write } from './route-table.ts'
@@ -106,6 +107,8 @@ export function createChangesApi(
         before: i.before,
         after: i.after,
       })),
+      // Story 645: its action modules apart, each action an endpoint anyone can post to.
+      actions: changedActions(items),
       pageChanges: pages.map((p) => ({ key: p.nodeKey, action: p.action })),
       // Story 492: what an applied site file wrote that this change does not carry.
       leftOut: (await changes.itemsOf(id, { pages: true }))

@@ -20,7 +20,15 @@ export interface WorkspaceFileAreaOptions {
   compiles?: boolean
   /** The site keeps these files read-only (story 337): a workspace may not change them either. */
   readOnly?: boolean
+  /**
+   * Story 645: a folder of the area a workspace holds no copy of, `actions/`: changed in
+   * Main only, so the workspace neither lists nor writes anything under it.
+   */
+  mainOnly?: string
 }
+
+/** What a workspace is told when it tries to change an action (story 645). */
+export const MAIN_ONLY_DETAIL = 'Actions are changed in Main.'
 
 const INVALID = /[<>:"|?*\\/]/
 
@@ -78,9 +86,17 @@ export function createWorkspaceFilePort(
   const accepted = [options.extension, ...(options.also ?? [])].map((e) => e.toLowerCase())
   const keyOf = (path: string) => `${options.prefix}${path.replace(/^\/+/, '')}`
   const toPath = (key: string) => `/${key.slice(options.prefix.length)}`
+  const mainOnly = options.mainOnly ? `${options.prefix}${options.mainOnly}` : undefined
+  const inMainOnly = (path: string) => mainOnly !== undefined && keyOf(path).startsWith(mainOnly)
   const files = async () => {
     const all = await store.files(workspaceId, options.prefix)
-    return new Map([...all].filter(([key]) => accepted.some((e) => key.toLowerCase().endsWith(e))))
+    return new Map(
+      [...all].filter(
+        ([key]) =>
+          accepted.some((e) => key.toLowerCase().endsWith(e)) &&
+          !(mainOnly && key.startsWith(mainOnly)),
+      ),
+    )
   }
   const folderOf = (path: string) => {
     const parts = path.split('/').filter(Boolean)
@@ -96,6 +112,7 @@ export function createWorkspaceFilePort(
     return 'InvalidFileExtension'
   }
   const refusedRead: FileResult = { ok: false, status: 'ReadOnly' }
+  const refusedMainOnly: FileResult = { ok: false, status: 'ReadOnly', detail: MAIN_ONLY_DETAIL }
   const checked = (content: string): FileResult | undefined => {
     if (Buffer.byteLength(content) > WORKSPACE_FILE_LIMIT)
       return { ok: false, status: 'TooLarge', detail: 'A file of up to a megabyte is kept.' }
@@ -143,6 +160,7 @@ export function createWorkspaceFilePort(
     },
     async create(parentPath, name, content) {
       if (options.readOnly) return refusedRead
+      if (inMainOnly(`${parentPath ?? ''}/${name}`)) return refusedMainOnly
       const stored = nameOf(name)
       if (stored === 'InvalidName' || stored === 'InvalidFileExtension')
         return { ok: false, status: stored }
@@ -155,6 +173,7 @@ export function createWorkspaceFilePort(
     },
     async update(path, content) {
       if (options.readOnly) return refusedRead
+      if (inMainOnly(path)) return refusedMainOnly
       if (!(await files()).has(keyOf(path))) return { ok: false, status: 'NotFound' }
       const refused = checked(content)
       if (refused) return refused
@@ -163,6 +182,11 @@ export function createWorkspaceFilePort(
     },
     async rename(path, name) {
       if (options.readOnly) return refusedRead
+      if (
+        inMainOnly(path) ||
+        inMainOnly(`${folderOf(`/${path.replace(/^\/+/, '')}`) ?? ''}/${name}`)
+      )
+        return refusedMainOnly
       const all = await files()
       const content = all.get(keyOf(path))
       if (content === undefined) return { ok: false, status: 'NotFound' }
@@ -178,6 +202,7 @@ export function createWorkspaceFilePort(
     },
     async delete(path) {
       if (options.readOnly) return refusedRead
+      if (inMainOnly(path)) return refusedMainOnly
       if (!(await files()).has(keyOf(path))) return { ok: false, status: 'NotFound' }
       await store.write(workspaceId, keyOf(path), null, 'breaking')
       return { ok: true, path: `/${path.replace(/^\/+/, '')}` }

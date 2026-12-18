@@ -16,6 +16,7 @@ import {
   WorkspaceRepository,
 } from '@crombolo/data'
 import { CONTENT_TYPES_DIR } from '@crombolo/schema'
+import { changedActions } from './action-modules.ts'
 import { logger } from './logging.ts'
 import type { WorkspaceMerging } from './node-operations.ts'
 import type { WorkspaceSchema } from './workspace-schema.ts'
@@ -382,7 +383,10 @@ export function createWorkspaceChecks(options: WorkspaceCheckOptions) {
           })),
       }))
       const shared = (filePlan?.writes ?? {}) as Record<string, string | null>
-      const filesOut = files.map((f) => ({
+      // Story 645: an action the workspace changed itself is not merged, so not shown.
+      const leftOut = new Set(filePlan?.actionsLeftOut ?? [])
+      const merged = files.filter((f) => !leftOut.has(f.path))
+      const filesOut = merged.map((f) => ({
         path: f.path,
         base: f.base,
         mine: f.now,
@@ -397,6 +401,10 @@ export function createWorkspaceChecks(options: WorkspaceCheckOptions) {
           kind: p.pending.kind,
         })),
         files: filesOut,
+        // Story 645: the actions it adds, changes or removes, shown apart from the rest.
+        actions: changedActions(
+          merged.map((f) => ({ path: f.path, before: f.base, after: f.now })),
+        ),
       }
     },
 

@@ -52,6 +52,8 @@ export default class ChangesStage extends BaseCommand {
       { name: 'workspace', type: 'string', nullable: true },
       { name: 'pages', type: 'array', items: { type: 'object' } },
       { name: 'files', type: 'array', items: { type: 'object' } },
+      // Story 645: the action modules among the files, with their actions' ids.
+      { name: 'actions', type: 'array', items: { type: 'object' } },
       { name: 'conflicts', type: 'array', items: { type: 'object' } },
       { name: 'leftOut', type: 'array', items: { type: 'string' } },
       { name: 'notes', type: 'array', items: { type: 'object' } },
@@ -87,6 +89,7 @@ export default class ChangesStage extends BaseCommand {
         workspace?: string | null
         pages?: Array<{ name: string; action: string }>
         files?: Array<{ path: string; class: string }>
+        actions?: Array<{ path: string; change: string; actions: string[] }>
         conflicts?: Array<{ says: string; file?: string }>
         refused?: boolean
         leftOut?: string[]
@@ -111,6 +114,8 @@ export default class ChangesStage extends BaseCommand {
           ].join('\n'),
         )
       for (const p of body.pages ?? []) this.say(`  page  ${p.action.padEnd(7)} ${p.name}`)
+      for (const a of body.actions ?? [])
+        this.say(`  action  ${a.change.padEnd(7)} ${a.path}  ${a.actions.join(', ')}`)
       for (const f of body.files ?? []) this.say(`  file  ${f.path} (${f.class})`)
       for (const c of body.conflicts ?? []) this.say(`  conflict  ${c.says}`)
       for (const n of body.notes ?? []) this.say(`  note  ${n.says}`)
@@ -126,6 +131,7 @@ export default class ChangesStage extends BaseCommand {
         workspace: body.workspace ?? null,
         pages: body.pages ?? [],
         files: body.files ?? [],
+        actions: body.actions ?? [],
         conflicts: body.conflicts ?? [],
         leftOut: body.leftOut ?? [],
         notes: body.notes ?? [],

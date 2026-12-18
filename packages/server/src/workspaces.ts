@@ -44,6 +44,7 @@ import {
   WorkspaceRefusedError,
   WorkspaceRepository,
 } from '@crombolo/data'
+import { actionLeftOutSaid } from './action-modules.ts'
 import { recordAudit } from './adapters/audit.ts'
 import { vouchedWorkspaceOf } from './bundle-api.ts'
 import type { ChangeTransfer } from './change-transfer.ts'
@@ -1976,6 +1977,12 @@ export function createWorkspacesApi(
             ...(found.stagedChanges ?? []).flatMap((change) =>
               (change.openPages ?? []).map((page) => ({ ...page, says: openPageSaid(page.name) })),
             ),
+            // Story 645: an action this workspace changed itself is left out of the merge.
+            ...(files?.actionsLeftOut ?? []).map((path) => ({
+              key: path,
+              name: path,
+              says: actionLeftOutSaid(path),
+            })),
           ]
           // Story 462: a staged change waiting for this site to run the extension version it names.
           const waiting = found.stagedChanges ? ((await merging.waiting?.(found)) ?? []) : []

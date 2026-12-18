@@ -342,6 +342,8 @@ export class CromboloSettingsSectionElement extends UmbLitElement {
                 'crombolo-workflow-designer',
                 () => import('./workflow-designer.js'),
               ),
+              // Story 645: an action module, opened from the Actions row.
+              forms('actions', 'crombolo-action-module', () => import('./action-module.js')),
             ]
           : []),
         ...this.#sectionRoutes,

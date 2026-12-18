@@ -66,6 +66,7 @@ import {
   loadBundle,
   type PageSchedule,
 } from '@crombolo/transfer'
+import { type ChangedActions, changedActions, isActionPath } from './action-modules.ts'
 import { fileClass } from './adapters/change-recording.ts'
 import { WORKSPACE_SCHEMA_PREFIX } from './adapters/schema-files.ts'
 import {
@@ -162,6 +163,8 @@ export type SiteStageOutcome =
       conflicts: ChangeConflict[]
       pages: Array<{ key: string; name: string; action: string }>
       files: Array<{ path: string; class: string }>
+      /** Story 645: the action modules among its files, with their actions: endpoints anyone can post to. */
+      actions: ChangedActions[]
       /** What the bundle carries that this does not stage, by its path in the bundle. */
       leftOut: string[]
     }
@@ -910,16 +913,17 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
 
   /** An open workspace, as the change its merge will be: it keeps the workspace's key. */
   async function exportWorkspace(workspace: Workspace) {
-    const files: ChangeBundleFile[] = (
-      await new WorkspaceFileRepository(db).changes(workspace.id)
-    ).map((c) => ({
-      path: c.path,
-      kind: c.path.startsWith('schema/') ? 'definition' : 'file',
-      class: c.class ?? 'none',
-      before: c.base,
-      after: c.now,
-      lastChange: null,
-    }))
+    // Story 645: an action the workspace changed itself goes nowhere; a staged change's does.
+    const files: ChangeBundleFile[] = (await new WorkspaceFileRepository(db).changes(workspace.id))
+      .filter((c) => workspace.stagedChanges || !isActionPath(c.path))
+      .map((c) => ({
+        path: c.path,
+        kind: c.path.startsWith('schema/') ? 'definition' : 'file',
+        class: c.class ?? 'none',
+        before: c.base,
+        after: c.now,
+        lastChange: null,
+      }))
     const pages: ChangeBundlePage[] = []
     const made = (
       await Promise.all(PAGE_KINDS.map((kind) => repo(kind, workspace.id).workspaceMergePages()))
@@ -2906,6 +2910,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         action: p.action,
       })),
       files: change.files.map((f) => ({ path: f.path, class: f.class })),
+      actions: changedActions(change.files),
       leftOut,
     }
 

@@ -7,6 +7,7 @@
 import { DocumentService } from '@umbraco-cms/backoffice/external/backend-api'
 import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
+import { changedActionRows } from './actions-model.js'
 import { ask } from './ask.js'
 import { actionButtons } from './dialog-actions.js'
 import { switchWorkspace } from './workspace-choosing.js'
@@ -853,7 +854,11 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
       waiting > 0 ? `accept ${count(waiting, 'thing')} above` : '',
     ].filter(Boolean)
     const pending = plan.pending ?? []
-    const items = (plan.pages?.length ?? 0) + pending.length + (diff.files?.length ?? 0)
+    // Story 645: the actions it changes, apart from its other files.
+    const actionRows = changedActionRows(diff.actions)
+    const actionPaths = new Set((diff.actions ?? []).map((a) => a.path))
+    const otherFiles = (diff.files ?? []).filter((f) => !actionPaths.has(f.path))
+    const items = (plan.pages?.length ?? 0) + pending.length + otherFiles.length + actionRows.length
     // Story 457: a staged change is applied whole or rejected whole, never settled here.
     const staged = view.staged === true
     return html`<section class="detail"><div class="merge">
@@ -957,6 +962,20 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
             </div>`
           : nothing
       }
+      ${
+        actionRows.length > 0
+          ? html`<div class="field wide actions">
+              <h3>Actions</h3>
+              <p class="hint">Anyone can send to these from the site.</p>
+              <ul class="action-list">
+                ${actionRows.map(
+                  (a) =>
+                    html`<li class="card"><code>${a.id}</code><uui-tag look="secondary">${a.says}</uui-tag></li>`,
+                )}
+              </ul>
+            </div>`
+          : nothing
+      }
       <div class="field wide">
         <h3>What it changes <span class="hint">open one to see it before and after</span></h3>
         ${
@@ -1019,7 +1038,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
                       <p class="says">${PENDING_SAYS[p.kind] ?? ''} ${p.conflict ?? ''}</p>
                     </details>`,
                 )}
-                ${(diff.files ?? []).map(
+                ${otherFiles.map(
                   (f) =>
                     html`<details class="item">
                       <summary>
@@ -1425,6 +1444,20 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
     .value {
       overflow-wrap: anywhere;
       white-space: pre-wrap;
+    }
+    .action-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: var(--uui-size-space-2);
+    }
+    .action-list .card {
+      flex-direction: row;
+      align-items: center;
+      justify-content: space-between;
+      padding: var(--uui-size-space-3) var(--uui-size-space-4);
     }
     .accept {
       flex-direction: row;

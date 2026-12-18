@@ -257,6 +257,17 @@ not at all where the code is locked.
   workspace, as any other file of it (story 498). A component that does not compile is refused on save,
   saying the line. Where the site keeps these files read-only (story 337), a workspace
   may not change them either.
+- **No actions (story 645).** A workspace takes no copy of `components/actions/`: an action
+  is an endpoint anyone can post to, so it changes in Main or from the repository. With the
+  header the components' tree leaves `actions/` out, and a save, a new module, a rename or a
+  delete there is refused with "Actions are changed in Main.". The back office still lists
+  them in Components, greyed, and opens one read-only with Save disabled. A workspace's own
+  view tree is written with Main's action modules as they are now, so its forms name and post
+  to Main's and no draft server code runs. A workspace opened before this keeps the copy it
+  took; it is hidden and refused in the same way, and an action it changed is left out of its
+  merge, its diff and the change it is sent as: the preview says
+  "components/actions/<file> is not merged: actions are changed in Main." under To know, and
+  the rest merges. Only a change staged from another site merges an action, as the change's own.
 - **Its own views.** A workspace that changed a component renders with a tree of its
   own (`workspace-views.ts`): its whole copy of the components written into a folder
   under `<componentsCacheDir>-workspaces/<key>/`, with a snapshot over it, so an

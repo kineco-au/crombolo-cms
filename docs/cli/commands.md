@@ -2354,6 +2354,7 @@ crombolo components list
 - `path` (string)
 - `kind` (string)
 - `declaredBy` (array of string)
+- `actions` (array of string)
 
 **Fails with:** `usage`, `internal`.
 
@@ -6747,6 +6748,7 @@ crombolo workspace diff <workspace> [--profile <profile>] [--env <env>] [--inclu
 - `against` (string)
 - `pages` (array of object)
 - `files` (array of object)
+- `actions` (array of object)
 - `conflicts` (array of object)
 
 **Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`.
@@ -7230,6 +7232,7 @@ crombolo changes stage <path> [--profile <profile>] [--env <env>] [--include-pri
 - `workspace` (string)
 - `pages` (array of object)
 - `files` (array of object)
+- `actions` (array of object)
 - `conflicts` (array of object)
 - `leftOut` (array of string)
 - `notes` (array of object)

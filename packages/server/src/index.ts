@@ -1,5 +1,7 @@
+export { ACTIONS_DIR } from '@crombolo/common'
 export { duplicateTemplates, templatesIn } from '@crombolo/render'
 export { createNodeLookup } from './access.ts'
+export { type ActionModule, actionModules } from './action-modules.ts'
 export * from './actions.ts'
 export * from './adapters/audit.ts'
 export * from './adapters/blueprints.ts'

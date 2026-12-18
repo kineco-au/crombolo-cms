@@ -76,6 +76,22 @@ const pages = join(root, 'components', 'content-types')
 const blocks = join(root, 'components', 'content-types')
 mkdirSync(blocks, { recursive: true })
 
+// Story 645: an action module, for Components' Actions row and its screen.
+mkdirSync(join(root, 'components', 'actions'), { recursive: true })
+writeFileSync(
+  join(root, 'components', 'actions', 'notes.ts'),
+  `import { ok } from '@crombolo/common'
+
+export function save() {
+  return ok('saved')
+}
+
+export function remove() {
+  return ok('removed')
+}
+`,
+)
+
 // The demo's real contact form, for the page editor's form picker regression.
 mkdirSync(join(root, 'components', 'forms'), { recursive: true })
 mkdirSync(join(root, 'schema'), { recursive: true })

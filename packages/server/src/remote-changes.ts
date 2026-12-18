@@ -19,6 +19,7 @@ import {
   readChangeBundle,
   writeChangeBundle,
 } from '@crombolo/transfer'
+import { changedActions } from './action-modules.ts'
 import { codeFilesOf } from './change-code.ts'
 import { ChangeExportRefused, type ChangeTransfer, SENT_BACK } from './change-transfer.ts'
 import type { CromboloConfig } from './config.ts'
@@ -471,6 +472,8 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
               action: p.action,
             })),
             files: received.change.files.map((f) => ({ path: f.path, class: f.class })),
+            // Story 645: its action modules apart, each action an endpoint anyone can post to.
+            actions: changedActions(received.change.files),
             // Story 460: what it stages as it comes but should be known.
             ...(outcome.notes ? { notes: outcome.notes } : {}),
             // Story 462: staged, it would wait for this site to upgrade an extension.

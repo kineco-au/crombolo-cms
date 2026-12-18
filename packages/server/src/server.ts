@@ -192,6 +192,7 @@ import { choicesFor } from '@crombolo/transfer'
 import type { Server } from 'bun'
 import { createNodeLookup } from './access.ts'
 import { ACTION_FLASH_COOKIE, actionRoutes } from './actions.ts'
+import { actionModuleText, readActions } from './actions-api.ts'
 import { createAuditHost, createAuditSink, pluginAuditPlan, recordAudit } from './adapters/audit.ts'
 import {
   carriedSchemaPicks,
@@ -2538,6 +2539,7 @@ export async function createServer(
         nodeState: core.schema.nodeState,
         nodeId: core.schema.nodeId,
         componentsCacheDir: config.componentsCacheDir,
+        componentsDir: config.componentsDir,
         environment: config.environment,
         stylesheet: pageStylesheet,
         limit: config.workspaceProcesses,
@@ -5484,6 +5486,30 @@ export async function createServer(
     if (typeof read.toReview === 'number') core.liveSite.client.heardToReview(read.toReview)
     return Response.json({ ...read, access, pageApprovals: false }, { headers: noStore })
   }
+  // Story 645: the site's action modules, always Main's; their text goes through the components' API.
+  const apiActions: PluginApiHandler = async ({ request, url }) => {
+    const principal = await authenticate(request)
+    if (!principal) return new Response('Unauthorized', { status: 401 })
+    if (!principal.isAdmin && !hasSection(principal, 'components'))
+      return new Response('Forbidden', { status: 403 })
+    const named = workspaceHeaderOf(request)
+    const readOnlyBecause = contentFilesLocked(config)
+      ? ('locked' as const)
+      : named
+        ? ('workspace' as const)
+        : null
+    const headers = { 'cache-control': 'no-store' }
+    const module = url.searchParams.get('module')
+    if (module !== null) {
+      const content = actionModuleText(config.componentsDir, module)
+      if (content === undefined) return new Response('Not Found', { status: 404 })
+      return Response.json({ path: module, content, readOnlyBecause }, { headers })
+    }
+    return Response.json(
+      await readActions({ db, componentsDir: config.componentsDir, readOnlyBecause }),
+      { headers },
+    )
+  }
   const apiForms: PluginApiHandler = async ({ request, url, pathname }) => {
     if (pathname.startsWith(`${paths.pluginPath}/api/forms`)) {
       const principal = await authenticate(request)
@@ -6220,6 +6246,7 @@ export async function createServer(
     // classified inside git-routes
     any('git/*rest', 'allowed', apiGit),
     write('POST', 'csp-report', 'allowed', apiCspReport),
+    read('actions', apiActions),
     read('types/*rest', apiTypes),
     write('POST', 'types/:key/template/check', 'allowed', apiTypes),
     any('types/*rest', 'content', apiTypes),

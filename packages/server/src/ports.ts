@@ -32,6 +32,7 @@ import {
   type SectionSide,
   toResponseModels,
 } from '@crombolo/backoffice-host'
+import { ACTIONS_DIR } from '@crombolo/common'
 import type { EventSink } from '@crombolo/content'
 import {
   CORE_SECTION_ALIASES,
@@ -601,6 +602,7 @@ export function createDeps(options: DepsOptions): ManagementApiDeps {
       also: ['.ts'],
       rewrites: ['.cshtml'],
       compiles: true,
+      mainOnly: `${ACTIONS_DIR}/`,
     },
   )
   deps.componentSnippets = COMPONENT_SNIPPETS

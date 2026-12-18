@@ -181,6 +181,7 @@ describe(`changes dashboard (${dialectUnderTest})`, () => {
       'menuItem:Crombolo.MenuItem.SharedCode',
       'menuItem:Crombolo.MenuItem.Forms',
       'menuItem:Crombolo.MenuItem.Workflows',
+      'menuItem:Crombolo.MenuItem.Actions',
       'propertyEditorSchema:Crombolo.FormPicker',
       'propertyEditorUi:Crombolo.PropertyEditorUi.FormPicker',
       // A File's body (story 450).
