@@ -53,7 +53,9 @@ export interface DeviceAuthorizationRow {
 
 export interface SignedInDevice {
   id: number
+  clientId: string
   clientName: string | null
+  scope: string
   signedInAt: Date
   lastUsedAt: Date | undefined
 }
@@ -140,6 +142,8 @@ export class DeviceStore {
     expiresAt: Date
     /** The tool the token named as acting for the person (story 366). */
     actor?: { id: string; name: string | null }
+    /** An agent's tools (story 643). */
+    scope?: string
   }): Promise<void> {
     const now = new Date()
     for (let attempt = 0; ; attempt++) {
@@ -151,7 +155,7 @@ export class DeviceStore {
             user_code: userCode(),
             client_id: init.clientId,
             client_name: init.clientName,
-            scope: '',
+            scope: init.scope ?? '',
             status: 'issued',
             user_id: init.userId,
             session_id: init.sessionId,
@@ -240,7 +244,14 @@ export class DeviceStore {
     const rows = await this.#db.q
       .selectFrom('device_authorization as d')
       .innerJoin('user_login_session as s', 's.session_id', 'd.session_id')
-      .select(['d.id', 'd.client_name', 's.logged_in_utc', 's.last_validated_utc'])
+      .select([
+        'd.id',
+        'd.client_id',
+        'd.client_name',
+        'd.scope',
+        's.logged_in_utc',
+        's.last_validated_utc',
+      ])
       .where('d.user_id', '=', userId)
       .where('d.status', '=', 'issued')
       .where('s.logged_out_utc', 'is', null)
@@ -248,7 +259,9 @@ export class DeviceStore {
       .execute()
     return rows.map((row) => ({
       id: Number(row.id),
+      clientId: String(row.client_id),
       clientName: row.client_name === null ? null : String(row.client_name),
+      scope: String(row.scope),
       signedInAt: DbDate.fromDb(row.logged_in_utc) ?? new Date(0),
       lastUsedAt: DbDate.fromDb(row.last_validated_utc),
     }))

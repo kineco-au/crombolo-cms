@@ -57,6 +57,7 @@ import {
   type createBackOfficePaths,
   isSpaRoute,
   newNonce,
+  renderAgentShell,
   renderBackOfficeShell,
   renderDeviceShell,
   renderLoginShell,
@@ -227,6 +228,7 @@ import { createTranslationRoutes } from './translation-routes.ts'
 /** `/sitemap.xml`, and with a catalogue its pages' and products' files (story 570). */
 const SITEMAP_PATH = /^\/sitemap(-pages|-products-\d+)?\.xml$/
 
+import { setsAllowed } from '@crombolo/mcp'
 import { deliveryCommerce } from './commerce-site.ts'
 import { COMMERCE_WEBHOOK_PATH, handleCommerceWebhook } from './commerce-webhooks.ts'
 import { checkComponents, checkTypes, listEmailTemplates, siteLayouts } from './components.ts'
@@ -311,6 +313,7 @@ import { createLiveReload, createTypeWatch, watchDirectory } from './live-reload
 import { firstAnswers, liveSiteAnswersOf, liveSiteStatus, mayOpenLiveSide } from './live-site.ts'
 import { configureLogging, logger } from './logging.ts'
 import { createMarketplace } from './marketplace.ts'
+import { createMcpEndpoint, type McpRunner } from './mcp-endpoint.ts'
 import { createMediaAccess } from './media-access.ts'
 import { createMemberAuth, MEMBER_ROUTE_PREFIX } from './member-auth.ts'
 import { noNodesPage } from './no-nodes.ts'
@@ -643,6 +646,8 @@ export interface ServerOptions {
   watchSiteFiles?: boolean
   /** Opens the database in place of connecting to the configured one. */
   openDatabase?: () => Promise<Db>
+  /** Runs the MCP endpoint's `crombolo` calls (story 643); a test gives its own. */
+  mcpRunner?: McpRunner
 }
 
 export async function createServer(
@@ -952,9 +957,13 @@ export async function createServer(
     issuer: config.siteName,
   })
   let twoFactorKey: Promise<string> | undefined
+  /** The sets an agent may hold (story 643): what the remote's access allows, none when off. */
+  const agentToolSets = () =>
+    config.remote.enabled ? setsAllowed(config.remote.access ?? 'all') : []
   const authRoutes = createAuthRoutes({
     backOfficePath: paths.backOfficePath,
     service: auth,
+    agentToolSets,
     cookies,
     applicationUrl: config.applicationUrl || undefined,
     allowLocalLogin: config.allowLocalLogin,
@@ -982,6 +991,27 @@ export async function createServer(
         entityKey: event.user?.key ?? null,
         entityName: event.user?.userName ?? null,
         detail: event.detail ?? null,
+        ...clientAddress(request),
+      }),
+  })
+  const mcpEndpoint = createMcpEndpoint({
+    auth,
+    backOfficePath: paths.backOfficePath,
+    siteDir: config.siteDir,
+    version: VERSION,
+    toolSets: agentToolSets,
+    run: serverOptions.mcpRunner,
+    onSignIn: (user, agent, request) =>
+      recordAudit(db, {
+        category: 'sign-in',
+        action: 'SignIn',
+        source: 'request',
+        userKey: user.key,
+        userName: user.userName,
+        entityType: 'User',
+        entityKey: user.key,
+        entityName: user.userName,
+        detail: `Agent ${agent.name}, allowed ${agent.toolSet}`,
         ...clientAddress(request),
       }),
   })
@@ -2112,10 +2142,10 @@ export async function createServer(
    * inline scripts carry a nonce made for it, and it may reach the site and the
    * host's origin, which it vouches its user to (story 318).
    */
-  const backOfficePage = (body: string): Response => {
+  const backOfficePage = (body: string, reaches: readonly string[] = []): Response => {
     const nonce = newNonce()
     // No extension's code runs in the back office (story 431), so only the host is added.
-    const connect = config.host ? [config.host.origin] : []
+    const connect = [...(config.host ? [config.host.origin] : []), ...reaches]
     return new Response(body.replaceAll('<script', `<script nonce="${nonce}"`), {
       headers: {
         'content-type': 'text/html; charset=utf-8',
@@ -2909,6 +2939,12 @@ export async function createServer(
     // The remote protocol (story 107), where the backoffice is: it acts as a person.
     if (servesBackOffice) {
       const response = await remote.handle(request, url)
+      if (response) return response
+    }
+
+    // Story 643: a person's agent, signed in as them, wherever the remote is allowed.
+    if (servesBackOffice && config.remote.enabled) {
+      const response = await mcpEndpoint.handle(request, url)
       if (response) return response
     }
 
@@ -6381,6 +6417,30 @@ export async function createServer(
         db,
         pathname.slice(apiPrefix.length),
         await keepingSession(request, await api.dispatch(request)),
+      )
+    }
+
+    // Allowing an agent (story 643): signed in first, then back here.
+    if (
+      pathname === `${paths.backOfficePath}/agent` &&
+      request.method === 'GET' &&
+      config.remote.enabled
+    ) {
+      const sessionId = readCookie(request, names.session)
+      if (!sessionId || !(await auth.resolveActiveSession(sessionId)))
+        return new Response(null, {
+          status: 303,
+          headers: {
+            location: `${paths.backOfficePath}/login?returnUrl=${encodeURIComponent(`${pathname}${url.search}`)}`,
+          },
+        })
+      const { importmap } = collectManifests(paths, await readyExtensions())
+      const requestId = url.searchParams.get('request') ?? ''
+      // A declined agent is told so in the background, from this page.
+      const agent = await auth.agentOrigin(requestId)
+      return backOfficePage(
+        renderAgentShell(paths, importmap, { title: config.siteName, request: requestId }),
+        agent ? [agent] : [],
       )
     }
 

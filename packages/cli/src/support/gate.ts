@@ -80,9 +80,12 @@ export async function gate(command: BaseCommand, dirs: readonly string[]): Promi
         })
       check(declared, what, found.person)
       actAs(found.person)
-      setProcessAuditContext({
-        token: { userKey: normaliseUuid(found.person.id), name: found.person.viaToken?.name ?? '' },
-      })
+      const userKey = normaliseUuid(found.person.id)
+      setProcessAuditContext(
+        found.agent !== undefined
+          ? { agent: { userKey, name: found.agent } }
+          : { token: { userKey, name: found.person.viaToken?.name ?? '' } },
+      )
       continue
     }
     const stored = await readSiteSignIn(config)
@@ -103,6 +106,10 @@ export async function gate(command: BaseCommand, dirs: readonly string[]): Promi
       })
     check(declared, what, resolved.person)
     actAs(resolved.person)
+    // Story 643: a call `crombolo mcp` made for an agent, which named itself.
+    const agent = process.env.CROMBOLO_MCP_AGENT?.trim()
+    if (agent)
+      setProcessAuditContext({ agent: { userKey: normaliseUuid(resolved.person.id), name: agent } })
   }
 }
 

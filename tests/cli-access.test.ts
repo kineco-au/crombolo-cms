@@ -55,6 +55,7 @@ const NONE = [
   'keys:list',
   'login',
   'logout',
+  'mcp',
   'profile:add',
   'profile:list',
   'profile:remove',

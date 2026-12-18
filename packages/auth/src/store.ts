@@ -6,6 +6,7 @@
  */
 import { normaliseUuid } from '@crombolo/core'
 import { type Db, DbDate, fromDbBool, UserRepository } from '@crombolo/data'
+import { AgentStore } from './agents.ts'
 import { DeviceStore } from './device.ts'
 import { hashToken } from './pkce.ts'
 
@@ -135,10 +136,13 @@ export class AuthStore {
   #db: Db
   /** Device sign-ins (story 107), beside the sessions they become. */
   readonly devices: DeviceStore
+  /** Agents signing in to the MCP endpoint (story 643). */
+  readonly agents: AgentStore
 
   constructor(db: Db) {
     this.#db = db
     this.devices = new DeviceStore(db)
+    this.agents = new AgentStore(db)
   }
 
   async findUserByLogin(login: string): Promise<UserRow | undefined> {

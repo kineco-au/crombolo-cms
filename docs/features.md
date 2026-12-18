@@ -27,6 +27,7 @@ tail of 1–3 each.
 - Backoffice login/logout, token refresh and revocation, password reset, invite acceptance
 - `security/back-office/graphics/*` — logo/background images the login shell references
 - A site as a remote (story `107`, [`remote-protocol.md`](remote-protocol.md)): device sign-in for the CLI, pulls and pushes of whole-site files as jobs, approval of protected pushes, media by reference, and a conformance suite
+- A person's own agent on the site over MCP (story `643`, [`mcp.md`](mcp.md)): `crombolo mcp` on stdio, and `/crombolo/mcp` for agents on the web, signed in by OAuth with PKCE and allowed by the person with what it may do; the site's commands as tools, marked so the agent's app asks before what can't be undone
 - Two-factor sign-in with an authenticator app and recovery codes, for users and members; administrators can turn it off for someone (story `032`, [`operations.md`](operations.md#two-factor-sign-in))
 
 ### Users & user groups

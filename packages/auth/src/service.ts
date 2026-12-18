@@ -4,6 +4,14 @@
  */
 import { type ExtensionSectionAlias, type SectionAlias, toSectionAliases } from '@crombolo/core'
 import {
+  AGENT_CLIENT_PREFIX,
+  type AgentToolSet,
+  agentClientOf,
+  agentScope,
+  redirectAllowed,
+  setOfScope,
+} from './agents.ts'
+import {
   DEVICE_CODE_SECONDS,
   DEVICE_POLL_SECONDS,
   type DeviceAuthorizationRow,
@@ -12,7 +20,7 @@ import {
   type SignedInDevice,
 } from './device.ts'
 import { hashPassword, isNativeHash, passwordConfigJson, verifyPassword } from './password.ts'
-import { generateToken } from './pkce.ts'
+import { deriveChallenge, generateToken, timingSafeEqual } from './pkce.ts'
 import type { Authorization, AuthStore, SessionRow, UserRow } from './store.ts'
 
 export const DEFAULT_SCOPE = 'offline_access'
@@ -77,6 +85,13 @@ export const VIEW_AS_MS = 3_600_000
 export interface ViewingAs {
   groups: Array<{ key: string; name: string }>
   until: Date
+}
+
+/** An agent signed in to the MCP endpoint (story 643): its name and what it may do. */
+export interface ResolvedAgent {
+  clientId: string
+  name: string
+  toolSet: AgentToolSet
 }
 
 export interface ResolvedIdentity {
@@ -327,6 +342,8 @@ export class AuthService {
   ): Promise<ResolvedIdentity | undefined> {
     const token = await this.#store.findToken(accessToken, 'access')
     if (!token || token.revokedAt || token.expiresAt.getTime() < now.getTime()) return undefined
+    // An agent's token reaches its MCP endpoint and nothing else (story 643).
+    if (agentClientOf(token.clientId) !== undefined) return undefined
     const session = await this.#store.findSession(token.sessionId)
     const user = session && (await this.#activeUser(token.userId))
     if (!session || !user) return undefined
@@ -561,6 +578,169 @@ export class AuthService {
       expiresAt,
     })
     return { status: 'success', user, accessToken, expiresIn: seconds }
+  }
+
+  /** Registers an agent (RFC 7591): its name, and the addresses it may be sent back to. */
+  async registerAgent(
+    name: string,
+    redirectUris: readonly string[],
+  ): Promise<{ ok: true; clientId: string } | { ok: false; error: string; description: string }> {
+    const trimmed = name.trim().slice(0, 100)
+    if (!trimmed)
+      return { ok: false, error: 'invalid_client_metadata', description: 'Give a client_name.' }
+    if (
+      redirectUris.length === 0 ||
+      redirectUris.length > 10 ||
+      !redirectUris.every(redirectAllowed)
+    )
+      return {
+        ok: false,
+        error: 'invalid_redirect_uri',
+        description: 'Each redirect_uri is https, or http on localhost.',
+      }
+    const client = await this.#store.agents.register(trimmed, redirectUris)
+    return { ok: true, clientId: client.clientId }
+  }
+
+  /** An agent's request to sign in: the id the person's approval page reads, or why it is refused. */
+  async startAgentAuthorization(params: {
+    clientId: string
+    redirectUri: string
+    state: string | null
+    codeChallenge: string
+    codeChallengeMethod: string
+    responseType: string
+  }): Promise<
+    | { ok: true; requestId: string }
+    | { ok: false; error: string; description: string; redirect: boolean }
+  > {
+    const client = await this.#store.agents.client(params.clientId)
+    if (!client?.redirectUris.includes(params.redirectUri))
+      return {
+        ok: false,
+        error: 'invalid_request',
+        description: 'Unknown client, or an address it did not register.',
+        redirect: false,
+      }
+    const refuse = (error: string, description: string) => ({
+      ok: false as const,
+      error,
+      description,
+      redirect: true,
+    })
+    if (params.responseType !== 'code')
+      return refuse('unsupported_response_type', 'Only response_type=code.')
+    if (
+      params.codeChallengeMethod !== 'S256' ||
+      !/^[A-Za-z0-9_-]{43,128}$/.test(params.codeChallenge)
+    )
+      return refuse(
+        'invalid_request',
+        'A code_challenge with code_challenge_method=S256 is needed.',
+      )
+    const requestId = await this.#store.agents.request(params)
+    return { ok: true, requestId }
+  }
+
+  /** A sign-in waiting for the person: the agent's name and where it goes back to. */
+  async pendingAgent(
+    requestId: string,
+  ): Promise<{ name: string; returnsTo: string; expiresAt: Date } | undefined> {
+    const row = await this.#store.agents.byRequest(requestId)
+    if (row?.status !== 'pending' || row.expiresAt.getTime() < Date.now()) return undefined
+    const client = await this.#store.agents.client(row.clientId)
+    if (!client) return undefined
+    return { name: client.name, returnsTo: new URL(row.redirectUri).host, expiresAt: row.expiresAt }
+  }
+
+  /** Where a waiting sign-in's agent goes back to, which its approval page may reach. */
+  async agentOrigin(requestId: string): Promise<string | undefined> {
+    const row = await this.#store.agents.byRequest(requestId)
+    return row?.status === 'pending' ? new URL(row.redirectUri).origin : undefined
+  }
+
+  /**
+   * The person's answer: the address the agent goes back to, with its code when
+   * allowed or `access_denied` when not; undefined once it is not waiting.
+   */
+  async decideAgent(
+    requestId: string,
+    userId: number,
+    decision: { allow: true; toolSet: AgentToolSet } | { allow: false },
+  ): Promise<string | undefined> {
+    const row = await this.#store.agents.byRequest(requestId)
+    if (row?.status !== 'pending' || row.expiresAt.getTime() < Date.now()) return undefined
+    const code = await this.#store.agents.decide(row.id, userId, decision)
+    if (code === false) return undefined
+    const back = new URL(row.redirectUri)
+    if (code) back.searchParams.set('code', code)
+    else back.searchParams.set('error', 'access_denied')
+    if (row.state !== null) back.searchParams.set('state', row.state)
+    return back.toString()
+  }
+
+  /** An agent's code, its verifier shown, for tokens acting as the person who allowed it. */
+  async exchangeAgentCode(params: {
+    code: string
+    clientId: string
+    redirectUri: string
+    codeVerifier: string
+  }): Promise<TokenResult & { user?: UserRow; agent?: ResolvedAgent }> {
+    const bad = (description: string) => ({
+      ok: false as const,
+      error: 'invalid_grant' as const,
+      description,
+    })
+    const row = await this.#store.agents.byCode(params.code)
+    if (!row || row.clientId !== params.clientId || row.redirectUri !== params.redirectUri)
+      return bad('Unknown code.')
+    if (row.status !== 'approved' || row.expiresAt.getTime() < Date.now())
+      return bad('That code has been used or has expired.')
+    if (!timingSafeEqual(deriveChallenge(params.codeVerifier), row.codeChallenge))
+      return bad('The code_verifier does not match.')
+    const client = await this.#store.agents.client(row.clientId)
+    const user = row.userId === null ? undefined : await this.#store.findUserById(row.userId)
+    if (!client || !user || user.isLockedOut || !user.isApproved || !row.toolSet)
+      return { ok: false, error: 'access_denied', description: 'This account cannot sign in.' }
+    if (!(await this.#store.agents.issued(row.id))) return bad('That code has been used.')
+    const sessionId = crypto.randomUUID()
+    const clientId = `${AGENT_CLIENT_PREFIX}${row.clientId}`
+    const scope = agentScope(row.toolSet)
+    await this.#store.recordLoginSuccess(user.id, sessionId)
+    await this.#store.devices.signedInByExchange({
+      clientId,
+      clientName: client.name,
+      userId: user.id,
+      sessionId,
+      expiresAt: new Date(Date.now() + this.#settings.refreshTokenSeconds * 1000),
+      scope,
+    })
+    return {
+      ok: true,
+      grant: await this.#issue(user.id, sessionId, clientId, scope),
+      user,
+      agent: { clientId: row.clientId, name: client.name, toolSet: row.toolSet },
+    }
+  }
+
+  /** Who an agent's token acts as, and the agent; undefined for any other token. */
+  async resolveAgentToken(
+    accessToken: string,
+    now = new Date(),
+  ): Promise<(ResolvedIdentity & { agent: ResolvedAgent }) | undefined> {
+    const token = await this.#store.findToken(accessToken, 'access')
+    if (!token || token.revokedAt || token.expiresAt.getTime() < now.getTime()) return undefined
+    const registered = agentClientOf(token.clientId)
+    const toolSet = setOfScope(token.scope)
+    if (registered === undefined || !toolSet) return undefined
+    const session = await this.#store.findSession(token.sessionId)
+    const user = session && (await this.#activeUser(token.userId))
+    const client = await this.#store.agents.client(registered)
+    if (!session || !user || !client) return undefined
+    return {
+      ...(await this.#identityIn(session, user, token.sessionId, now)),
+      agent: { clientId: registered, name: client.name, toolSet },
+    }
   }
 
   /** The devices signed in as this user. */

@@ -192,6 +192,19 @@ export function renderDeviceShell(
   })
 }
 
+/** The page a person allows their agent on (story 643): the person is signed in already. */
+export function renderAgentShell(
+  paths: BackOfficePaths,
+  importmap: PackageManifestImportmap,
+  settings: { title: string; request: string },
+): string {
+  return renderStandaloneShell(paths, importmap, {
+    title: settings.title,
+    script: 'agent.js',
+    element: `<crombolo-agent request="${escapeHtml(settings.request)}" logo-image="${paths.managementApiPath}/security/back-office/graphics/login-logo-alternative"></crombolo-agent>`,
+  })
+}
+
 /** The page a push to a protected environment is approved or declined on. */
 export function renderRemoteApprovalShell(
   paths: BackOfficePaths,

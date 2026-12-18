@@ -1238,7 +1238,7 @@ const DECLARED = [
     default: 'off',
     section: 'Remote',
     description:
-      'What `crombolo` may do to this site from elsewhere: `off`, `read` (pull), `content` (apply bundles of content) or `all` (whole-site pushes, and bundles that change content types, views or code). Who may do it is still up to their permissions.',
+      'What `crombolo` may do to this site from elsewhere: `off`, `read` (pull), `content` (apply bundles of content) or `all` (whole-site pushes, and bundles that change content types, views or code). Who may do it is still up to their permissions. Above `off`, a person’s agent may sign in at `/crombolo/mcp` too, with no more than the level allows.',
   },
   {
     env: 'CROMBOLO_REMOTE_ENVIRONMENT',

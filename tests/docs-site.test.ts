@@ -241,6 +241,7 @@ describe('a walkthrough', () => {
       ['harbourstone', undefined],
       ['harbourstone-with-nextjs', undefined],
       ['connect-shopify', 'harbourstone'],
+      ['connect-claude', 'your-first-site'],
     ])
     for (const page of children)
       for (const step of page.walkthrough?.stages.flatMap((s) => s.steps) ?? [])

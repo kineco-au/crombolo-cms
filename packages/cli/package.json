@@ -45,6 +45,7 @@
     "@crombolo/content": "workspace:*",
     "@crombolo/core": "workspace:*",
     "@crombolo/data": "workspace:*",
+    "@crombolo/mcp": "workspace:*",
     "@crombolo/schema": "workspace:*",
     "@crombolo/server": "workspace:*",
     "@crombolo/transfer": "workspace:*",

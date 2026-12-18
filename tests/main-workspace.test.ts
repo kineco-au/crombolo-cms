@@ -5,6 +5,7 @@
  */
 import { afterEach, describe, expect, test } from 'bun:test'
 import {
+  agentSignInMigration,
   cromboloPlan,
   type Db,
   DbDate,
@@ -137,9 +138,11 @@ describe(`migration 137 (${dialectUnderTest})`, () => {
       .execute()
 
     await undoMainWorkspace(db)
-    await db.exec('UPDATE key_value SET value = ? WHERE value = ?', [
+    // Undoing 137 undoes what came after it too.
+    await db.exec('UPDATE key_value SET value = ? WHERE value IN (?, ?)', [
       mainWorkspaceMigration.from,
       mainWorkspaceMigration.to,
+      agentSignInMigration.to,
     ])
     await migrate(db, cromboloPlan, { by: 'test' })
 

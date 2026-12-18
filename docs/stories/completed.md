@@ -423,6 +423,8 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `627` | A page changed in a named workspace from the command line | should | M | done | — |
 | `637` | A backup that brings the whole site back | should | M | done | — |
 | `638` | A site moved to Postgres in place | should | M | done | — |
+| `643` | An MCP server for a person's own agent | should | L | done | — |
+
 
 ### Epic Q — A site from the command line
 

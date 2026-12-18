@@ -150,8 +150,17 @@ Every request below sends `Authorization: Bearer <access_token>`. Without one,
 or with one that has lapsed, the answer is 401 `sign-in-required`.
 
 In the reference server, the person approves at `<backoffice>/device`. Each
-sign-in becomes a session listed under **Signed-in devices** in their profile,
+sign-in becomes a session listed under **Signed in as you** in their profile,
 where they can sign it out.
+
+### Signing in an agent (story 643)
+
+A site that takes the remote also takes a person's own agent at `/crombolo/mcp`, signed in by
+OAuth 2.1's authorization code with PKCE: it finds the site's metadata (RFC 9728, RFC 8414),
+registers itself (RFC 7591), and the person allows it at `<backoffice>/agent`, choosing what it may
+do, no more than this site's `CROMBOLO_REMOTE_ACCESS` takes. Its tokens act as that person at the MCP
+endpoint only; this protocol refuses them. It is listed with the person's terminals under **Signed
+in as you**. [`mcp.md`](mcp.md) has the whole of it.
 
 ### Signing in from CI (`ci-sign-in`, optional)
 

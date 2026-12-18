@@ -87,6 +87,16 @@ point at `docs/stories/`.
   the workspace routes and its own address; the workspace list marks it `main: true`;
   `crombolo workspace diff --against main|base`; and `--workspace main` names it. No other workspace
   may be called Main (story 642).
+- Your own agent works on the site as you, through MCP (story 643). `crombolo mcp` serves the site's
+  commands as tools on stdio, for Claude Code and other agents that start a program; and where the
+  remote is allowed, the site answers at `/crombolo/mcp` for agents on the web, such as claude.ai,
+  which sign in as the person: the back office asks "Allow Claude to act as you?", with what it can
+  do, Pages and media, Look only or Everything you can do. Each tool is a command, with its inputs and
+  outputs, marked when it only reads or cannot be undone so the agent's app asks first; commands for
+  the machine itself, such as backup and restore, are never offered. What an agent changes is the
+  person's, with "through Claude, over MCP" in the audit log, and an allowed agent is listed in the
+  profile, now "Signed in as you", beside terminals, and signed out there.
+- The walkthrough "Make a page with Claude" and an Agents guide on the product site (story 643).
 
 **Migrations**
 
@@ -95,9 +105,17 @@ point at `docs/stories/`.
 - 136 `AddTranslationService`: a translation job records the service it went to, the service's id
   for it, why it waits, its tries and next try, since when it has failed, and when it stopped; and,
   for any job, whom it is shared with and when it last came back for review.
+- 137 `RenameWorkspacesCalledMain`: Main's page errors move to its key `main`, and a workspace someone
+  called Main is renamed "Main (2)", or the next number free.
+- 138 `AddAgentSignIn`: tables for the agents that registered to sign in to the MCP endpoint, and for
+  each sign-in a person is asked to allow.
 
 **Upgrade notes**
 
+- A site that allows the remote (`CROMBOLO_REMOTE_ACCESS` read, content or all) now also answers an
+  agent's sign-in and MCP calls at `/crombolo/mcp` and `/.well-known/oauth-*`, offering no more than
+  that level allows. An agent does nothing until a person signed in allows it. Turn the remote off to
+  have neither.
 - `shared` no longer names Main anywhere: a script, extension or older `crombolo` that sends
   `crombolo-workspace: shared`, calls `…/workspaces/shared`, passes `--workspace shared` or
   `--against shared`, or reads `shared: true` from the workspace list must use `main` instead.

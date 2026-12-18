@@ -19,9 +19,13 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
+import type { ServerHandle } from '@crombolo/server'
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { docsSections } from '../../scripts/docs-site.ts'
 import { listSites, stageTemplates } from '../../scripts/sites.ts'
 import { words } from '../support/doc-commands.ts'
+import { ORIGIN, signIn, V1 } from '../support/harness.ts'
 import {
   copySiteDatabase,
   dropSiteDatabases,
@@ -57,6 +61,8 @@ interface Run {
 interface Following {
   /** Done by hand before the step of that title: what it asks for outside the terminal. */
   by?: Record<string, (site: string) => Promise<void>>
+  /** Done in place of the step's commands, where one waits on the reader: what it printed. */
+  instead?: Record<string, (site: string) => Promise<string>>
   /** Steps a reader takes that the run takes for them, or that need what the run has not. */
   skip?: string[]
   /** The step where an outside service comes in: followed up to it, and no further. */
@@ -94,6 +100,9 @@ describe('a site built from the command line, and shipped as a bundle', () => {
       ...reader,
       CROMBOLO_LOGS_DIR: join(dir, 'logs', site),
       CROMBOLO_LOG_TO_CONSOLE: 'false',
+      // A sign-in is kept with the run, not in the machine's keychain.
+      CROMBOLO_CREDENTIALS: 'file',
+      CROMBOLO_CREDENTIALS_FILE: join(dir, 'credentials', site),
       ...(templates ? { CROMBOLO_TEMPLATES_DIR: templates } : {}),
       ...(databases.has(site)
         ? { CROMBOLO_POSTGRES_URL: databases.get(site)?.where as string }
@@ -210,6 +219,7 @@ describe('a site built from the command line, and shipped as a bundle', () => {
     served: Array<Record<string, string[]>>,
     {
       by = {},
+      instead = {},
       skip = [],
       until,
       vars = {},
@@ -230,7 +240,12 @@ describe('a site built from the command line, and shipped as a bundle', () => {
       return server.banner
     }
     const steps = walk.stages.flatMap((stage) => stage.steps)
-    const left = new Set([...Object.keys(by), ...skip, ...(until ? [until] : [])])
+    const left = new Set([
+      ...Object.keys(by),
+      ...Object.keys(instead),
+      ...skip,
+      ...(until ? [until] : []),
+    ])
     const filled = new Map<string, string>()
     const fill = (text: string) =>
       [...filled].reduce((done, [name, value]) => done.replaceAll(name, value), text)
@@ -245,7 +260,9 @@ describe('a site built from the command line, and shipped as a bundle', () => {
       if (left.delete(step.title) && skip.includes(step.title)) continue
       let out = ''
       await by[step.title]?.(at)
-      for (const code of step.code) {
+      const done = instead[step.title]
+      if (done) out += await done(at)
+      for (const code of done ? [] : step.code) {
         if (code.file) {
           mkdirSync(dirname(join(siteDir(at), code.file)), { recursive: true })
           writeFileSync(join(siteDir(at), code.file), fill(code.text))
@@ -260,6 +277,8 @@ describe('a site built from the command line, and shipped as a bundle', () => {
             // Checks of the reader's own machine change nothing here
             if (first === 'uname' || (first === 'bun' && rest[0] === '--version')) continue
             if (first === 'docker' && rest[0] === 'info') continue
+            // Claude Code is the reader's own: what it does is done by the test, as it does it
+            if (first === 'claude') continue
             // The run has a Postgres server already: the site gets a database on it.
             if (first === 'docker' && rest[0] === 'run') database = await siteDatabase(dir, slug)
             else if (first === 'mkdir') {
@@ -477,6 +496,106 @@ describe('a site built from the command line, and shipped as a bundle', () => {
       expect(env).toContain(`${line}\n`)
   }, 300_000)
 
+  test('Make a page with Claude: the page an agent made and published, as the person signed in', async () => {
+    const site = await bakery('claude')
+    let server: Serving | undefined
+    await follow('connect-claude', site, [], {
+      instead: {
+        // The approval is given in the back office over HTTP, signed in as the site printed.
+        'Sign in as yourself': async (at) => {
+          server = await serve(at)
+          const [, username = '', password = ''] =
+            /username (\S+) password (\S+)/.exec(plain(server.banner)) ?? []
+          const origin = server.url.replace(/\/$/, '')
+          const handle = {
+            fetch: (request: Request) =>
+              fetch(new Request(request.url.replace(ORIGIN, origin), request)),
+          } as unknown as ServerHandle
+          const office = await signIn(handle, { username, password })
+          const login = Bun.spawn(['bun', CLI, 'login'], {
+            cwd: siteDir(at),
+            env: environment(at),
+            stdout: 'pipe',
+            stderr: 'pipe',
+          })
+          const timer = setTimeout(() => login.kill(), 60_000)
+          let printed = ''
+          const decoder = new TextDecoder()
+          const read = async (stream: ReadableStream<Uint8Array>) => {
+            for await (const chunk of stream) printed += decoder.decode(chunk)
+          }
+          const reading = Promise.all([read(login.stdout), read(login.stderr)])
+          while (!/check it shows\s+(\S+)/.test(printed) && login.exitCode === null)
+            await Bun.sleep(100)
+          const userCode = /check it shows\s+(\S+)/.exec(printed)?.[1]
+          expect(userCode, printed).toBeDefined()
+          const decided = await office.post(`${V1}/security/back-office/device/decide`, {
+            userCode,
+            approve: true,
+          })
+          expect(decided.status).toBe(204)
+          await reading
+          clearTimeout(timer)
+          expect(await login.exited, printed).toBe(0)
+          return printed
+        },
+      },
+      by: {
+        // What Claude Code does with the prompt: Crombolo's tools, through `crombolo mcp`.
+        'Ask for it': async (at) => {
+          const claude = new Client({ name: 'claude-code', version: '2.0.0' })
+          await claude.connect(
+            new StdioClientTransport({
+              command: 'bun',
+              args: [CLI, 'mcp'],
+              cwd: siteDir(at),
+              env: environment(at),
+              stderr: 'ignore',
+            }),
+          )
+          try {
+            const { tools } = await claude.listTools()
+            const tool = (name: string) => tools.find((t) => t.name === name)
+            expect(tool('content_new')?.annotations?.readOnlyHint).toBe(false)
+            expect(tool('content_publish')).toBeDefined()
+            for (const [name, args] of [
+              [
+                'content_new',
+                { path: '/Home/Opening hours', type: 'contentPage', set: ['title=Opening hours'] },
+              ],
+              ['content_publish', { page: '/Home/Opening hours' }],
+            ] as const) {
+              const result = await claude.callTool({ name, arguments: args })
+              expect(result.isError, `${name}: ${JSON.stringify(result.content)}`).toBeFalsy()
+            }
+          } finally {
+            await claude.close()
+          }
+        },
+      },
+    })
+    // As the reader sees it, with the site still running: a start makes a new password,
+    // which ends the sign-in.
+    if (!server) throw new Error('the site was not started')
+    expect(await page(server, '/opening-hours')).toContain('<h1>Opening hours</h1>')
+    const shown = await ok(site, 'content', 'show', '/Home/Opening hours')
+    expect(shown.out).toContain('published')
+    const audit = JSON.parse((await ok(site, 'audit', 'list', '-o', 'json')).out) as {
+      items: Array<{
+        action: string
+        source: string
+        user: { name: string } | null
+        detail: string | null
+      }>
+    }
+    const made = audit.items.filter((entry) =>
+      /through claude-code, over MCP/i.test(entry.detail ?? ''),
+    )
+    expect(made.length, JSON.stringify(audit.items.slice(0, 5))).toBeGreaterThanOrEqual(2)
+    for (const entry of made) expect(entry.user?.name).toBe('Administrator')
+    await server.stop()
+  }, 300_000)
+
   test('every walkthrough is followed here', () => {
     expect(docsSections().walkthroughs.children.map((p) => p.slug)).toEqual([
       FIRST,
@@ -494,6 +613,7 @@ describe('a site built from the command line, and shipped as a bundle', () => {
       'harbourstone',
       'harbourstone-with-nextjs',
       'connect-shopify',
+      'connect-claude',
     ])
   })
 

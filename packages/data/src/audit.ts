@@ -203,6 +203,8 @@ export interface AuditContext {
   viewing?: { userKey: string; groups: string }
   /** A person acting through one of their command-line tokens (story 351), by its name. */
   token?: { userKey: string; name: string }
+  /** A person's own agent acting as them over MCP (story 643), by its name. */
+  agent?: { userKey: string; name: string }
   /** A person acting through a token exchanged at the remote (story 364), by the provider's name. */
   exchange?: { userKey: string; provider: string; actor?: AuditActor }
   /**
@@ -244,6 +246,7 @@ export function detailInContext(
   const notes = [
     context.viewing?.userKey === who ? `while viewing as ${context.viewing.groups}` : undefined,
     context.token?.userKey === who ? `through the token ${context.token.name}` : undefined,
+    context.agent?.userKey === who ? `through ${context.agent.name}, over MCP` : undefined,
     context.exchange?.userKey === who
       ? `signed in through ${context.exchange.provider}${byActor(context.exchange.actor)}`
       : undefined,
