@@ -219,6 +219,7 @@ describe(`discovery (${dialectUnderTest})`, () => {
         'content-query',
         // Story 588: the published site, searched as a visitor.
         'site-search',
+        'holding-pages',
         'site-searches',
         // Story 596: the words that mean the same, and the search indexes.
         'synonyms',

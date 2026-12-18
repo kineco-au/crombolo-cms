@@ -17,7 +17,7 @@ import {
 export default class SeoSet extends BaseCommand {
   static override summary = 'save a search and sharing value on this site'
   static override description = [
-    'indexable and sitemap take on or off. defaultImage takes a media item by its path or key, or an address beginning with / or http. notFoundPage takes a page by its path or key, used for every hostname and language. robotsTxt takes the rules, or --file to read them from a file.',
+    'indexable and sitemap take on or off. defaultImage takes a media item by its path or key, or an address beginning with / or http. notFoundPage takes a page by its path or key, used for every hostname and language, and so does holdingPage, the page visitors see while the site is upgraded. robotsTxt takes the rules, or --file to read them from a file.',
     "The value is saved in this site's database, and a running site uses it within ten seconds. A value every copy of the site should start with belongs in crombolo.config.ts.",
   ].join('\n\n')
   static override examples = [
@@ -25,6 +25,7 @@ export default class SeoSet extends BaseCommand {
     '<%= config.bin %> seo set indexable off',
     '<%= config.bin %> seo set default-image /Images/share.png',
     '<%= config.bin %> seo set notFoundPage /Home/Not-found',
+    '<%= config.bin %> seo set holdingPage /Home/Back-soon',
     '<%= config.bin %> seo set robotsTxt --file robots.txt',
   ]
   static override args = {
@@ -67,11 +68,12 @@ export default class SeoSet extends BaseCommand {
       )
     this.auditKey = field
     return withSeo(async (site) => {
-      const scoped = hasScopedRules(site.settings.effective.notFoundPage)
+      const rules = field === 'holdingPage' ? 'holdingPage' : 'notFoundPage'
+      const scoped = hasScopedRules(site.settings.effective[rules])
       const saved = await saveSeo(site, {
         [field]: await seoValue(site, field, value, this.warning),
       })
-      if (field === 'notFoundPage' && scoped)
+      if ((field === 'notFoundPage' || field === 'holdingPage') && scoped)
         this.warning(
           'The pages chosen per hostname or language are replaced: this page is now used everywhere.',
         )

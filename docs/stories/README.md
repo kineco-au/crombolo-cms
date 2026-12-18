@@ -64,12 +64,12 @@ as it should be possible to add without breaking a site.
 | 7 | `618` — What 1.0 promises | What the rest is held to |
 | 8 | `619` — What is left from before 1.0 is removed | The last chance before 2.0 for the database |
 | 9 | `620` — Later releases read what 1.0 wrote | Once what 1.0 writes has settled |
-| 10 | `636` — Servers on an older release step aside during an upgrade | Upgrades without restarts by hand, which 1.0 promises |
+| 10 | `636` — Servers on an older release step aside during an upgrade | Done, built ahead of `618` |
 | 11 | `622` — Security tested before 1.0 | Tests what will ship; book the tester early |
 | 12 | `624` — Release 1.0 | The candidate stands, then ships |
 
 At any time beside those: `617` (the site about Crombolo goes live), `621` (a way to report a security
-flaw), `613` (walkthroughs), `092` (form entries deleted on a schedule), `227` (a site's bundle carries
+flaw), `613` (walkthroughs), `227` (a site's bundle carries
 its server actions), `082` (version cleanup at scale) and `623` (a second `api` node is noticed).
 
 ## Stories
@@ -87,8 +87,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `618` | What 1.0 promises | must | M | ready | — |
 | `619` | What is left from before 1.0 is removed | must | M | ready | — |
 | `620` | Later releases read what 1.0 wrote | must | M | backlog | 277, 618, 619 |
-| `636` | Servers on an older release step aside during an upgrade | must | M | backlog | 618 |
-| `624` | Release 1.0 | must | M | backlog | 082, 084, 092, 227, 275, 277, 596, 600, 602, 613, 617, 618, 619, 620, 621, 622, 623, 625, 626, 636 |
+| `624` | Release 1.0 | must | M | backlog | 082, 084, 227, 275, 277, 596, 600, 602, 613, 617, 618, 619, 620, 621, 622, 623, 625, 626, 636 |
 
 ### Epic C — The backoffice, end to end
 

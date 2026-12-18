@@ -10,6 +10,7 @@
  * the media store so any node can serve the download. A node that stops leaves
  * its job's heartbeat to go stale, and the job is then reported failed.
  */
+
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { createHash } from 'node:crypto'
 import { createWriteStream } from 'node:fs'
@@ -86,6 +87,7 @@ import {
   type FormEntryRoutesOptions,
 } from './form-entries-routes.ts'
 import { GROUPS_NEED_ADMINISTRATOR, mayChangeGroups } from './group-files.ts'
+import type { HoldingCopy } from './holding-page.ts'
 import { answerInbox, createInbox, INBOX, INBOX_FILTERS } from './inbox.ts'
 import { MediaFileStore, mediaStoreFor } from './media-files.ts'
 import { type MediaStore, streamOf } from './media-store.ts'
@@ -152,6 +154,8 @@ export interface RemoteOptions {
   db: Db
   config: CromboloConfig
   authenticate(request: Request): Promise<Principal | undefined>
+  /** Story 636: the holding pages as this server would collect them for an upgrade. */
+  holdingPages?: () => Promise<HoldingCopy>
   /** Story 364: a back-office provider's token exchanged for a sign-in as the person it names. */
   people?: PeopleExchange
   /**
@@ -355,6 +359,7 @@ export function createRemote(options: RemoteOptions): Remote {
       'audit',
       'content-query',
       ...(options.siteSearch ? [SITE_SEARCH] : []),
+      ...(options.holdingPages ? ['holding-pages'] : []),
       ...(options.siteSearches ? [SITE_SEARCHES] : []),
       ...(options.synonyms ? [SYNONYMS] : []),
       ...searchIndexRoutes.capabilities,
@@ -1910,6 +1915,36 @@ export function createRemote(options: RemoteOptions): Remote {
         { headers: { 'cache-control': 'no-store' } },
       ),
     ),
+    // Story 636: what an upgrade would hold, before it runs; with ?files, each file's bytes.
+    read('holding-pages', async ({ url, principal }) => {
+      if (!options.holdingPages) return nothingHere()
+      if (!principal.isAdmin || principal.ci)
+        return problem(403, { code: 'forbidden', title: 'Only an administrator collects it.' })
+      const withFiles = url.searchParams.has('files')
+      const copy = await options.holdingPages()
+      return Response.json(
+        {
+          fallback: copy.fallback,
+          bytes: copy.bytes,
+          pages: copy.pages.map((page) => ({
+            document: page.rule.document,
+            host: page.rule.host ?? null,
+            culture: page.rule.culture ?? null,
+            url: page.url,
+            bytes: page.bytes,
+            ...(withFiles ? { html: page.html } : {}),
+            files: [...page.files].map(([path, file]) => ({
+              path,
+              type: file.type,
+              bytes: file.bytes.length,
+              ...(withFiles ? { data: Buffer.from(file.bytes).toString('base64') } : {}),
+            })),
+            left: page.left,
+          })),
+        },
+        { headers: { 'cache-control': 'no-store' } },
+      )
+    }),
     // Story 588: a visitor's search of the published pages, whoever asks.
     read(SITE_SEARCH, async ({ url, principal }) => {
       if (!options.siteSearch) return nothingHere()

@@ -60,6 +60,8 @@ export interface SeoSettings {
   titleSuffix: string
   defaultImage: string
   notFoundPage: NotFoundRule[]
+  /** Story 636: what a server on an older release answers while the site is upgraded. */
+  holdingPage: NotFoundRule[]
 }
 
 export type SeoSettingsOverrides = { [K in keyof SeoSettings]?: SeoSettings[K] | null }
@@ -76,6 +78,7 @@ const FIELDS = [
   'titleSuffix',
   'defaultImage',
   'notFoundPage',
+  'holdingPage',
 ] as const satisfies ReadonlyArray<keyof SeoSettings>
 
 /** How long a node trusts the settings it read; another node's save shows within this. */
@@ -151,10 +154,15 @@ export function parseSettingsBody(
           return { ok: false, message: `${field} must be true or false.` }
         out[field] = value
         break
-      case 'notFoundPage': {
+      case 'notFoundPage':
+      case 'holdingPage': {
         const rules = parseRules(value)
-        if (!rules) return { ok: false, message: 'Choose a page for each not-found rule.' }
-        out.notFoundPage = rules
+        if (!rules)
+          return {
+            ok: false,
+            message: `Choose a page for each ${field === 'notFoundPage' ? 'not-found' : 'holding page'} rule.`,
+          }
+        out[field] = rules
         break
       }
       default:
@@ -311,7 +319,8 @@ function resolveSettings(
   for (const field of FIELDS) {
     const value = config.seo?.[field]
     if (value === undefined) continue
-    if (field === 'notFoundPage') configured.notFoundPage = parseRules(value) ?? []
+    if (field === 'notFoundPage' || field === 'holdingPage')
+      configured[field] = parseRules(value) ?? []
     else (configured as Record<string, unknown>)[field] = value
   }
   const effective: SeoSettings = {
@@ -322,6 +331,7 @@ function resolveSettings(
     titleSuffix: '',
     defaultImage: '',
     notFoundPage: [],
+    holdingPage: [],
   }
   const sources = {} as Record<keyof SeoSettings, SettingSource>
   for (const field of FIELDS) {

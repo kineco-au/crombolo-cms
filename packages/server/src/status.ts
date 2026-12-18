@@ -19,6 +19,7 @@ import {
   currentSchemaState,
   type Db,
   INITIAL_STATE,
+  liveNodes,
   readLedger,
   readReport,
   readState,
@@ -82,6 +83,8 @@ export interface SiteStatus {
    */
   findings: { blocking: number; person: number; auto: number; resolved: number }
   versions: { crombolo: string; backoffice?: string; bun: string }
+  /** Story 636: each server seen running lately, and its release; null from before releases were recorded. */
+  servers: Array<{ nodeId: string; role: string | null; release: string | null; older: boolean }>
   /**
    * Whether e-mail can leave this site, and what is unavailable when it cannot.
    * Not a problem — no e-mail is a valid configuration — so it is reported
@@ -169,6 +172,7 @@ export async function siteStatus(config: CromboloConfig): Promise<SiteStatus> {
     content: { documents: 0, media: 0, elements: 0 },
     findings: { blocking: 0, person: 0, auto: 0, resolved: 0 },
     versions: { crombolo: VERSION, backoffice: backofficeVersion(), bun: Bun.version },
+    servers: [],
     email: emailAvailability(resolveEmailPort(config)),
     problems: [],
   }
@@ -206,6 +210,21 @@ export async function siteStatus(config: CromboloConfig): Promise<SiteStatus> {
     }
 
     status.framework = await frameworkStanding(db)
+    if (status.database.installed) {
+      for (const node of await liveNodes(db, { seenWithinMs: 60_000 }).catch(() => [])) {
+        const older = !node.cromboloVersion || compareVersions(node.cromboloVersion, VERSION) < 0
+        status.servers.push({
+          nodeId: node.nodeId,
+          role: node.role,
+          release: node.cromboloVersion,
+          older,
+        })
+        if (older)
+          status.problems.push(
+            `the server ${node.nodeId} runs ${node.cromboloVersion ?? 'an earlier release'}: replace it with one on ${VERSION}`,
+          )
+      }
+    }
     if (!status.database.installed) {
       status.problems.push('the database is not installed yet; `crombolo start` will install it')
       return status

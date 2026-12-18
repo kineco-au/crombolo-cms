@@ -7,6 +7,7 @@
 import { existsSync, watch } from 'node:fs'
 import { discoverBundles } from '@crombolo/backoffice-host/registry'
 import {
+  acknowledgeHolding,
   CACHE_INSTRUCTION_CHANNEL,
   type CacheInstructionKind,
   cacheInstructionsAfter,
@@ -18,6 +19,8 @@ import {
   ensureSystemContentTypes,
   ensureSystemMemberTypes,
   type Finding,
+  type HoldingAck,
+  type HoldingAnnouncement,
   instructionEffects,
   instructionsBetween,
   Locks,
@@ -27,7 +30,9 @@ import {
   type NodeSchemaState,
   oldestCacheInstructionId,
   pauseEnded,
+  readHoldingAnnouncement,
   readWritesPaused,
+  stepsAsideFor,
   touchServer,
   updateSchemaStateHash,
   type WritesPaused,
@@ -345,6 +350,19 @@ export interface CachePollerOptions {
     apply(change: { keys: string[]; moved: string[] }): void
     clear(): void
   }
+  /**
+   * Story 636: stepping aside for an upgrade this node's release cannot follow. `start` is
+   * told while the database is still as this node knows it, to collect its holding page, and
+   * answers what to say it holds; `stop` when an announced upgrade is withdrawn before it ran.
+   * Nothing else of the poll runs while it holds, so the node reads nothing a breaking step
+   * may have changed.
+   */
+  holding?: {
+    start(
+      announcement: HoldingAnnouncement | undefined,
+    ): Promise<Omit<HoldingAck, 'at' | 'release'>>
+    stop(): void
+  }
 }
 
 /** A rebuild asked for and not yet served is asked for again after this long. */
@@ -375,6 +393,7 @@ export class CacheInstructionPoller {
   #behind = false
   #bootLedgerId = 0
   #readsUnsafe = false
+  #holding = false
   #paused: WritesPaused | undefined
   /** The checkpoint this node last asked its cache to catch up to, and when. */
   #asked: { checkpoint: number; at: number } | undefined
@@ -403,6 +422,14 @@ export class CacheInstructionPoller {
    */
   get readsUnsafe(): boolean {
     return this.#readsUnsafe
+  }
+
+  /**
+   * Story 636: true while this node stands aside for an upgrade its release cannot follow,
+   * from the announcement, or from a breaking step that has passed it, until it is replaced.
+   */
+  get holding(): boolean {
+    return this.#holding
   }
 
   /** Set while an operator has paused editing cluster-wide, and its end has not passed (story 409). */
@@ -458,6 +485,7 @@ export class CacheInstructionPoller {
 
   async #pollOnce(): Promise<number> {
     const { db, nodeId, nodeState, onInstruction } = this.#options
+    if (await this.#holds()) return 0
     // Read first: every instruction numbered up to it has committed, and is visible below.
     const latest = await latestCheckpoint(db)
     // Pruning keeps the newest row, so the log only starts past this node when
@@ -497,7 +525,6 @@ export class CacheInstructionPoller {
     })
     const current = await currentSchemaState(db)
     const behind = compareStates(nodeState, current) < 0
-    if (behind && !this.#behind) onInstruction('schema', { stateId: current.id })
     this.#behind = behind
     // Sticky: once a contract has passed this node, no later poll makes its
     // reads trustworthy again — only a replacement node does.
@@ -505,6 +532,50 @@ export class CacheInstructionPoller {
       this.#readsUnsafe = (await contractsLedgeredAfter(db, this.#bootLedgerId)) > 0
     this.#paused = await readWritesPaused(db)
     return applied
+  }
+
+  /**
+   * Story 636: whether this node stands aside, read before anything else the poll does. A
+   * breaking step announced for a later release, or one that has passed it, and it collects
+   * its holding page (only while the database is still as it knows it), says so, and reads
+   * nothing more; an announcement withdrawn before any breaking step ran lets it go on.
+   */
+  async #holds(): Promise<boolean> {
+    const { db, nodeId, nodeState } = this.#options
+    const current = await currentSchemaState(db)
+    const behind = compareStates(nodeState, current) < 0
+    if (behind && !this.#readsUnsafe)
+      this.#readsUnsafe = (await contractsLedgeredAfter(db, this.#bootLedgerId)) > 0
+    const announced = await readHoldingAnnouncement(db)
+    const forMe = announced && stepsAsideFor(VERSION, announced) ? announced : undefined
+    if (!forMe && !this.#readsUnsafe) {
+      if (this.#holding) {
+        this.#holding = false
+        this.#options.holding?.stop()
+      }
+      return false
+    }
+    if (!this.#holding) {
+      // Collected while it still serves: the page is fetched through this server.
+      const held = this.#options.holding
+        ? await this.#options.holding.start(this.#readsUnsafe ? undefined : forMe)
+        : { pages: 0, bytes: 0, fallback: 'nothing to collect it' }
+      this.#holding = true
+      if (forMe)
+        await acknowledgeHolding(db, nodeId, {
+          ...held,
+          at: new Date().toISOString(),
+          release: VERSION,
+        })
+    }
+    this.#behind = behind
+    await touchServer(db, {
+      nodeId,
+      ...nodeState,
+      role: this.#options.role,
+      cromboloVersion: VERSION,
+    })
+    return true
   }
 
   /**

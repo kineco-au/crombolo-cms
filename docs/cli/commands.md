@@ -165,6 +165,11 @@ crombolo status
 - `findings` (object)
 - `email` (object)
 - `versions` (object)
+- `servers` (array of object)
+  - `nodeId` (string)
+  - `role` (string)
+  - `release` (string)
+  - `older` (boolean)
 - `problems` (array of string)
 
 **Fails with:** `usage`, `internal`.
@@ -4791,7 +4796,7 @@ crombolo seo set <field> [<value>] [--file <file>]
 
 | Argument | Type | What it is |
 | --- | --- | --- |
-| `field` | string | One of indexable, sitemap, siteName, titleSuffix, defaultImage, notFoundPage, robotsTxt; any case, or kebab-case. Required. |
+| `field` | string | One of indexable, sitemap, siteName, titleSuffix, defaultImage, notFoundPage, holdingPage, robotsTxt; any case, or kebab-case. Required. |
 | `value` | string | Its value. |
 | `--file` | string | Read the robots file from this file. |
 
@@ -4819,6 +4824,10 @@ crombolo seo show
     - `document` (string)
     - `host` (string)
     - `culture` (string)
+  - `holdingPage` (array of object)
+    - `document` (string)
+    - `host` (string)
+    - `culture` (string)
   - `robotsTxt` (string)
 - `saved` (object)
 - `sources` (object)
@@ -4835,7 +4844,7 @@ crombolo seo unset <field>
 
 | Argument | Type | What it is |
 | --- | --- | --- |
-| `field` | string | One of indexable, sitemap, siteName, titleSuffix, defaultImage, notFoundPage, robotsTxt; any case, or kebab-case. Required. |
+| `field` | string | One of indexable, sitemap, siteName, titleSuffix, defaultImage, notFoundPage, holdingPage, robotsTxt; any case, or kebab-case. Required. |
 
 **Output** (single, with `-o json`): a JSON document.
 
@@ -8896,6 +8905,14 @@ crombolo upgrade [--plan] [--force <force>] [--set <set>] [--backup-taken]
 - `blockMinimums` (array of string)
 - `schema` (object)
 - `plan` (object)
+- `olderServers` (array of object)
+  - `nodeId` (string)
+  - `role` (string)
+  - `release` (string)
+  - `state` (string)
+  - `pages` (number)
+  - `bytes` (number)
+  - `fallback` (string)
 
 **Fails with:** `usage`, `internal`, `refused`.
 
@@ -8953,6 +8970,37 @@ crombolo upgrade definitions [--dry-run] [--discard-workspace <discard-workspace
 **Fails with:** `usage`, `internal`, `refused`.
 
 **Outcomes:** `problems_found`.
+
+### `crombolo upgrade holding-page`
+
+Collect the pages shown while the site is upgraded, and say what they hold. Changes nothing.
+
+```
+crombolo upgrade holding-page [--profile <profile>] [--env <env>] [--to <to>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+| `--to` | string | Write each copy to this folder. |
+
+**Output** (single, with `-o json`):
+
+- `where` (string)
+- `fallback` (string)
+- `bytes` (number)
+- `pages` (array of object)
+  - `document` (string)
+  - `host` (string)
+  - `culture` (string)
+  - `url` (string)
+  - `bytes` (number)
+  - `files` (array of object)
+  - `left` (array of object)
+- `written` (string)
+
+**Fails with:** `usage`, `internal`, `refused`, `auth`.
 
 ### `crombolo upgrade ledger`
 

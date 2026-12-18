@@ -88,6 +88,10 @@ export default page(contentPage, {
 <p>Convert this site's definitions, content and templates to TypeScript, in this release's layout. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo upgrade definitions [--dry-run] [--discard-workspace &lt;discard-workspace&gt;] [--no-workspaces]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--dry-run</code></td><td>Say what would change, and write nothing.</td></tr><tr><td><code>--discard-workspace</code></td><td>Discard this open workspace, by its name, rather than convert it.</td></tr><tr><td><code>--no-workspaces</code></td><td>Convert the files only, leaving the database's workspaces as they are.</td></tr></tbody></table>
+<h2 id="upgrade-holding-page"><code>crombolo upgrade holding-page</code></h2>
+<p>Collect the pages shown while the site is upgraded, and say what they hold. Changes nothing.</p>
+<pre><code>crombolo upgrade holding-page [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--to &lt;to&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--to</code></td><td>Write each copy to this folder.</td></tr></tbody></table>
 <h2 id="upgrade-ledger"><code>crombolo upgrade ledger</code></h2>
 <p>Print migration_history: every migration, sync and import applied here. Changes nothing.</p>
 <pre><code>crombolo upgrade ledger [--limit &lt;limit&gt;] [--offset &lt;offset&gt;] [--fields &lt;fields&gt;]</code></pre>
@@ -177,6 +181,10 @@ export default page(contentPage, {
 <p>Convert this site's definitions, content and templates to TypeScript, in this release's layout. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo upgrade definitions [--dry-run] [--discard-workspace &lt;discard-workspace&gt;] [--no-workspaces]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--dry-run</code></td><td>Say what would change, and write nothing.</td></tr><tr><td><code>--discard-workspace</code></td><td>Discard this open workspace, by its name, rather than convert it.</td></tr><tr><td><code>--no-workspaces</code></td><td>Convert the files only, leaving the database's workspaces as they are.</td></tr></tbody></table>
+<h2 id="upgrade-holding-page"><code>crombolo upgrade holding-page</code></h2>
+<p>Collect the pages shown while the site is upgraded, and say what they hold. Changes nothing.</p>
+<pre><code>crombolo upgrade holding-page [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--to &lt;to&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--to</code></td><td>Write each copy to this folder.</td></tr></tbody></table>
 <h2 id="upgrade-ledger"><code>crombolo upgrade ledger</code></h2>
 <p>Print migration_history: every migration, sync and import applied here. Changes nothing.</p>
 <pre><code>crombolo upgrade ledger [--limit &lt;limit&gt;] [--offset &lt;offset&gt;] [--fields &lt;fields&gt;]</code></pre>

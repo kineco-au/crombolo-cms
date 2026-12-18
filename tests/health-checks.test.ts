@@ -155,7 +155,16 @@ describe(`health checks (${dialectUnderTest})`, () => {
     const [nodes] = (await port.run('Servers')) ?? []
     expect(nodes?.results?.[0]?.resultType).toBe('Warning')
     expect(nodes?.results?.[0]?.message).toContain('0.12.0, 0.11.0')
-    expect(nodes?.results?.slice(1).map((r) => r.message.split(' ')[0])).toEqual(['web-1', 'web-2'])
+    // Story 636: then each server on an earlier release than this one, by name.
+    expect(nodes?.results?.[1]?.message).toBe(
+      `web-1 (web) still runs Crombolo 0.12.0. Replace it with one on ${VERSION}.`,
+    )
+    expect(nodes?.results?.slice(1).map((r) => r.message.split(' ')[0])).toEqual([
+      'web-1',
+      'web-2',
+      'web-1',
+      'web-2',
+    ])
   })
 
   test('report a database that has upgrades still to run, and storage that cannot be written', async () => {

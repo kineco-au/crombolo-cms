@@ -44,6 +44,7 @@ describe('readSeoSettings', () => {
       titleSuffix: '',
       defaultImage: '',
       notFoundPage: [],
+      holdingPage: [],
     })
     expect(Object.values(read.sources).every((s) => s === 'default')).toBe(true)
     expect(read.overrides).toEqual({})

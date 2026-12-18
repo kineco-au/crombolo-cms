@@ -1,3 +1,4 @@
+import { describeOlderServer } from '@crombolo/server'
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import * as ops from '../../operations/commands.ts'
@@ -11,6 +12,7 @@ export default class Upgrade extends BaseCommand {
   static override description = [
     'Re-checks first, and refuses while a finding is outstanding; `upgrade check --fix` resolves what it can early.',
     '--plan prints the DDL each pending migration would run, and changes nothing.',
+    'Servers still running an older release are named. Before a step they cannot follow, each is told and answers the holding page (`seo set holdingPage`) until it is replaced; the upgrade waits only until each has said so or stopped.',
   ].join('\n\n')
   static override flags = {
     plan: Flags.boolean({
@@ -42,6 +44,23 @@ export default class Upgrade extends BaseCommand {
       },
       { name: 'schema', type: 'object', nullable: true },
       { name: 'plan', type: 'object', nullable: true },
+      {
+        name: 'olderServers',
+        type: 'array',
+        description: 'servers on an older release, and whether each stepped aside',
+        items: {
+          type: 'object',
+          fields: [
+            { name: 'nodeId', type: 'string' },
+            { name: 'role', type: 'string', nullable: true },
+            { name: 'release', type: 'string', nullable: true },
+            { name: 'state', type: 'string' },
+            { name: 'pages', type: 'number', nullable: true },
+            { name: 'bytes', type: 'number', nullable: true },
+            { name: 'fallback', type: 'string', nullable: true },
+          ],
+        },
+      },
     ],
     errors: ['refused'],
   } as const
@@ -82,6 +101,7 @@ export default class Upgrade extends BaseCommand {
         blockMinimums: [],
         schema: null,
         plan,
+        olderServers: [],
       }
     }
     const result = await ops.upgradeRun(config, {
@@ -90,6 +110,16 @@ export default class Upgrade extends BaseCommand {
       backupTaken: flags['backup-taken'],
     })
     if (result.backup.path) this.progress(`  backup   ${result.backup.path}`)
+    for (const server of result.older) this.say(`  server   ${describeOlderServer(server)}`)
+    const olderServers = result.older.map((server) => ({
+      nodeId: server.nodeId,
+      role: server.role,
+      release: server.release,
+      state: server.state,
+      pages: server.held?.pages ?? null,
+      bytes: server.held?.bytes ?? null,
+      fallback: server.held?.fallback ?? null,
+    }))
     for (const copy of result.backup.owners ?? []) this.progress(`  backup   ${copy}`)
     if (result.action === 'refused')
       this.fail(
@@ -109,6 +139,7 @@ export default class Upgrade extends BaseCommand {
         blockMinimums: [],
         schema: null,
         plan: null,
+        olderServers,
       }
     }
     for (const name of result.frameworkApplied) this.say(`  applied  ${name}`)
@@ -127,6 +158,7 @@ export default class Upgrade extends BaseCommand {
       blockMinimums: result.blockMinimums,
       schema: result.schema ?? null,
       plan: null,
+      olderServers,
     }
   }
 }

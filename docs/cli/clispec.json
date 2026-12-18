@@ -14111,7 +14111,7 @@
           "name": "field",
           "type": "string",
           "required": true,
-          "description": "one of indexable, sitemap, siteName, titleSuffix, defaultImage, notFoundPage, robotsTxt; any case, or kebab-case"
+          "description": "one of indexable, sitemap, siteName, titleSuffix, defaultImage, notFoundPage, holdingPage, robotsTxt; any case, or kebab-case"
         },
         {
           "name": "value",
@@ -14180,6 +14180,27 @@
               }
             },
             {
+              "name": "holdingPage",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "fields": [
+                  {
+                    "name": "document",
+                    "type": "string"
+                  },
+                  {
+                    "name": "host",
+                    "type": "string"
+                  },
+                  {
+                    "name": "culture",
+                    "type": "string"
+                  }
+                ]
+              }
+            },
+            {
               "name": "robotsTxt",
               "type": "string"
             }
@@ -14209,7 +14230,7 @@
           "name": "field",
           "type": "string",
           "required": true,
-          "description": "one of indexable, sitemap, siteName, titleSuffix, defaultImage, notFoundPage, robotsTxt; any case, or kebab-case"
+          "description": "one of indexable, sitemap, siteName, titleSuffix, defaultImage, notFoundPage, holdingPage, robotsTxt; any case, or kebab-case"
         }
       ],
       "errors": ["usage", "internal", "refused", "unavailable"]
@@ -15621,6 +15642,34 @@
         {
           "name": "versions",
           "type": "object"
+        },
+        {
+          "name": "servers",
+          "type": "array",
+          "description": "each server seen running lately, and its release",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "nodeId",
+                "type": "string"
+              },
+              {
+                "name": "role",
+                "type": "string",
+                "nullable": true
+              },
+              {
+                "name": "release",
+                "type": "string",
+                "nullable": true
+              },
+              {
+                "name": "older",
+                "type": "boolean"
+              }
+            ]
+          }
         },
         {
           "name": "problems",
@@ -19496,6 +19545,49 @@
           "name": "plan",
           "type": "object",
           "nullable": true
+        },
+        {
+          "name": "olderServers",
+          "type": "array",
+          "description": "servers on an older release, and whether each stepped aside",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "nodeId",
+                "type": "string"
+              },
+              {
+                "name": "role",
+                "type": "string",
+                "nullable": true
+              },
+              {
+                "name": "release",
+                "type": "string",
+                "nullable": true
+              },
+              {
+                "name": "state",
+                "type": "string"
+              },
+              {
+                "name": "pages",
+                "type": "number",
+                "nullable": true
+              },
+              {
+                "name": "bytes",
+                "type": "number",
+                "nullable": true
+              },
+              {
+                "name": "fallback",
+                "type": "string",
+                "nullable": true
+              }
+            ]
+          }
         }
       ],
       "args": [
@@ -19643,6 +19735,95 @@
       ],
       "errors": ["usage", "internal", "refused"],
       "outcomes": ["problems_found"]
+    },
+    {
+      "name": "upgrade holding-page",
+      "description": "collect the pages shown while the site is upgraded, and say what they hold",
+      "effects": "read_only",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "fallback",
+          "type": "string",
+          "nullable": true
+        },
+        {
+          "name": "bytes",
+          "type": "number"
+        },
+        {
+          "name": "pages",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "document",
+                "type": "string"
+              },
+              {
+                "name": "host",
+                "type": "string",
+                "nullable": true
+              },
+              {
+                "name": "culture",
+                "type": "string",
+                "nullable": true
+              },
+              {
+                "name": "url",
+                "type": "string"
+              },
+              {
+                "name": "bytes",
+                "type": "number"
+              },
+              {
+                "name": "files",
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              },
+              {
+                "name": "left",
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "written",
+          "type": "string",
+          "nullable": true
+        }
+      ],
+      "args": [
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        },
+        {
+          "name": "--to",
+          "type": "string",
+          "description": "write each copy to this folder"
+        }
+      ],
+      "errors": ["usage", "internal", "refused", "auth"]
     },
     {
       "name": "upgrade ledger",

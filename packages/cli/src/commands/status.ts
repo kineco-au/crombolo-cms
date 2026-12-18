@@ -27,6 +27,20 @@ export default class Status extends BaseCommand {
       { name: 'findings', type: 'object' },
       { name: 'email', type: 'object' },
       { name: 'versions', type: 'object' },
+      {
+        name: 'servers',
+        type: 'array',
+        description: 'each server seen running lately, and its release',
+        items: {
+          type: 'object',
+          fields: [
+            { name: 'nodeId', type: 'string' },
+            { name: 'role', type: 'string', nullable: true },
+            { name: 'release', type: 'string', nullable: true },
+            { name: 'older', type: 'boolean' },
+          ],
+        },
+      },
       { name: 'problems', type: 'array', items: { type: 'string' } },
     ],
     outcomes: ['problems_found'],
@@ -110,6 +124,11 @@ export default class Status extends BaseCommand {
       'versions',
       `crombolo ${report.versions.crombolo}${report.versions.backoffice ? `, backoffice ${report.versions.backoffice}` : ''}, bun ${report.versions.bun}`,
     )
+    for (const server of report.servers)
+      line(
+        'server',
+        `${server.nodeId}${server.role ? ` (${server.role})` : ''} on ${server.release ?? 'an earlier release'}`,
+      )
     for (const problem of report.problems) this.say(`\n  ⚠ ${problem}`)
     this.say(
       '\n`crombolo site show` says what the site is: its languages, types, forms and groups.',

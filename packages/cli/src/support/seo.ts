@@ -29,6 +29,7 @@ export const SEO_FIELDS: readonly SeoField[] = [
   'titleSuffix',
   'defaultImage',
   'notFoundPage',
+  'holdingPage',
   'robotsTxt',
 ]
 
@@ -104,7 +105,8 @@ export async function seoValue(
     }
     case 'defaultImage':
       return imageValue(site.db, value, warn)
-    case 'notFoundPage': {
+    case 'notFoundPage':
+    case 'holdingPage': {
       const resolved = await resolveNodeRef(site.db, [ObjectTypes.Document], value)
       if (!resolved.ok) throw new CliError('not_found', describeRefFailure(value, resolved))
       return [{ document: resolved.node.key }]
@@ -160,8 +162,9 @@ export async function fieldLines(site: SeoSite, field: SeoField): Promise<string
         ),
       ]
     }
-    case 'notFoundPage': {
-      const rules = effective.notFoundPage
+    case 'notFoundPage':
+    case 'holdingPage': {
+      const rules = effective[field]
       const lines =
         rules.length === 0
           ? [line('(none)')]
@@ -176,7 +179,8 @@ export async function fieldLines(site: SeoSite, field: SeoField): Promise<string
                   }),
                 )),
               ]
-      if (site.config.pages?.notFound !== undefined) lines.push(`  ${NOT_FOUND_CONFIGURED}`)
+      if (field === 'notFoundPage' && site.config.pages?.notFound !== undefined)
+        lines.push(`  ${NOT_FOUND_CONFIGURED}`)
       return lines
     }
     case 'robotsTxt':
@@ -211,18 +215,20 @@ const settingFields: OutputField[] = [
   { name: 'siteName', type: 'string' },
   { name: 'titleSuffix', type: 'string' },
   { name: 'defaultImage', type: 'string', description: "a media item's key, or an address" },
-  {
-    name: 'notFoundPage',
-    type: 'array',
-    items: {
-      type: 'object',
-      fields: [
-        { name: 'document', type: 'string' },
-        { name: 'host', type: 'string' },
-        { name: 'culture', type: 'string' },
-      ],
-    },
-  },
+  ...(['notFoundPage', 'holdingPage'] as const).map(
+    (name): OutputField => ({
+      name,
+      type: 'array',
+      items: {
+        type: 'object',
+        fields: [
+          { name: 'document', type: 'string' },
+          { name: 'host', type: 'string' },
+          { name: 'culture', type: 'string' },
+        ],
+      },
+    }),
+  ),
   { name: 'robotsTxt', type: 'string' },
 ]
 

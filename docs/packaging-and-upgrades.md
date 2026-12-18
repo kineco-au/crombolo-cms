@@ -431,6 +431,28 @@ nodes must equal the current state — behind means read-only, ahead means wait.
 *reads*, and old nodes read until they are stopped. The lint allows a contract
 only against an expand from an earlier `current` state.
 
+#### A breaking change on several servers
+
+The table above is a site's own schema change. A framework release's contract is
+one the servers still on the last release cannot follow at all: 0.103's migration
+131 changed how data type settings are stored, and a 0.102 server that reloaded its
+pages showed single pictures and links in their stored form. Serving what it had
+cached was not enough either: a request also reads redirects, members-only access,
+protected media, search, forms and dictionary words from the database.
+
+So, since story 636, `crombolo upgrade` announces a contract before it runs it
+(`Crombolo.Upgrade.Holding` in `key_value`, naming the release it brings), and a
+server on an earlier release that reads the announcement on its poll collects its
+holding page while the database is still as it knows it, says so under a key of its
+own, and from then on answers every request from that copy and fails `/health`
+(`packages/server/src/holding-page.ts`, `upgrade-holding.ts`). `upgrade` waits for
+each to say so or stop being seen, never refuses over them, and names them. After
+the contract the announcement stays, so an older server holds until it is replaced;
+an upgrade that runs no contract withdraws it. Every server on the new release is
+told to reload, and `Crombolo.SiteUpgraded` is raised for a CDN. A server from
+before 636 does not know to step aside; it is named as not answering. The operator's
+steps are in `operations.md`, "Upgrading a site on several servers".
+
 #### The upgrade dashboard ships in the first release
 
 Step 3 is where the process lives, and editors do not read terminals. `check`

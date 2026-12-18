@@ -14,6 +14,7 @@ import {
   ApprovalRepository,
   changedSince,
   compareStates,
+  compareVersions,
   currentSchemaState,
   type Db,
   type LiveNode,
@@ -380,24 +381,33 @@ export function createDiagnosticsPort(options: HealthCheckOptions): DiagnosticsP
       }
     const releases = new Set(live.map((node) => node.cromboloVersion ?? 'unknown'))
     const schemas = new Set(live.map((node) => `${node.version}/${node.revision}`))
-    if (releases.size > 1)
-      results.unshift(
+    // Story 636: by name, each still on an earlier release than this one.
+    const older = live.filter(
+      (node) => !node.cromboloVersion || compareVersions(node.cromboloVersion, VERSION) < 0,
+    )
+    const summary =
+      releases.size > 1
+        ? result(
+            'Warning',
+            `The servers run different releases (${[...releases].join(', ')}). That is expected only while an upgrade rolls out.`,
+          )
+        : older.length > 0
+          ? undefined
+          : schemas.size > 1
+            ? result(
+                'Warning',
+                'The servers deploy different schema files. That is expected only while a deploy rolls out.',
+              )
+            : result('Success', `${live.length} server(s) running Crombolo ${[...releases][0]}.`)
+    results.unshift(
+      ...(summary ? [summary] : []),
+      ...older.map((node) =>
         result(
           'Warning',
-          `The servers run different releases (${[...releases].join(', ')}). That is expected only while an upgrade rolls out.`,
+          `${node.nodeId}${node.role ? ` (${node.role})` : ''} still runs Crombolo ${node.cromboloVersion ?? 'of an earlier release'}. Replace it with one on ${VERSION}.`,
         ),
-      )
-    else if (schemas.size > 1)
-      results.unshift(
-        result(
-          'Warning',
-          'The servers deploy different schema files. That is expected only while a deploy rolls out.',
-        ),
-      )
-    else
-      results.unshift(
-        result('Success', `${live.length} server(s) running Crombolo ${[...releases][0]}.`),
-      )
+      ),
+    )
     results.unshift(...freshnessResults(live, latest, since, at))
     return results
   }

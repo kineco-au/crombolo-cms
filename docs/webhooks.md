@@ -51,6 +51,7 @@ through the Management API's webhook operations.
 | `Crombolo.WorkspaceConflicted` | a write to Shared that brought an item an open workspace holds into conflict with it, with `Items: [{ Kind, Key?, Path?, Name }]`: a page, media or Library item by key, a file by path. Each item is raised once until it is settled in the workspace |
 | `Crombolo.CommerceProductChanged` | the shop said a product changed, with `Commerce: { Kind, Id, Handle, Tags }`, `Tags` the purge tags of the pages that read it. Sent at once, and again about 30 seconds later, when the shop has settled: purge both times. Only on a site that names a shop (story 568, [`commerce.md`](commerce.md)) |
 | `Crombolo.CommerceCollectionChanged` | the same for a collection |
+| `Crombolo.SiteUpgraded` | `crombolo upgrade` ran a step servers on the last release could not follow, with `Upgrade: { Release, Steps }`: every page may have changed, so purge everything a CDN holds (story 636, [`operations.md`](operations.md), "Upgrading a site on several servers") |
 
 A workspace event's payload is `{ Id, Workspace: { Key, Name, Personal, Owner, State }, By, Tool? }`
 with what the event names, whichever payload the webhook asks for: `Personal` is `true`

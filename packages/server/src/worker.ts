@@ -21,6 +21,8 @@ export interface WorkerHealth {
   /** False once the database is ahead of this node, as on any node that writes. */
   ok: boolean
   readOnly: boolean
+  /** Story 636: standing aside for an upgrade its release cannot follow. */
+  holding: boolean
   paused: WritesPaused | null
   version: string
   revision: string
@@ -80,7 +82,8 @@ export async function createWorker(config: CromboloConfig): Promise<WorkerHandle
   const health = (): WorkerHealth => {
     const paused = poller.paused
     return {
-      ok: !schema.compatibilityMode && !poller.behind,
+      ok: !schema.compatibilityMode && !poller.behind && !poller.holding,
+      holding: poller.holding,
       readOnly: schema.compatibilityMode || poller.behind || paused !== undefined,
       paused: paused ?? null,
       version: schema.nodeState.version,
