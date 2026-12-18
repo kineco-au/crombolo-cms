@@ -7,7 +7,7 @@ export default class ChangesStage extends BaseCommand {
   static override summary =
     "stage a site bundle, or a site's checkout, into a workspace there as a change, measured from its source's last merge"
   static override description = [
-    "The site works out what changed since the source's base, what was merged from it last, and stages that into the workspace, three ways against Shared, to be looked at and merged there. It never merges.",
+    "The site works out what changed since the source's base, what was merged from it last, and stages that into the workspace, three ways against Main, to be looked at and merged there. It never merges.",
     'The first staging from a source names its base: --base now for the site as it is, or --base <change key> for the site as that change left it. Nothing is deleted unless --prune.',
   ].join('\n\n')
   static override examples = [

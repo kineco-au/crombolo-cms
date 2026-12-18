@@ -379,7 +379,7 @@ export async function saveSeoSettings(
 
 const CARRIED = new Set<string>(CARRIED_SEO_FIELDS)
 
-/** Story 544: Shared's saved values with the carried ones the file holds in their place. Pure. */
+/** Story 544: Main's saved values with the carried ones the file holds in their place. Pure. */
 export function withSeoFile(
   shared: SeoSettingsOverrides,
   text: string | null,
@@ -416,7 +416,7 @@ export function createSeoHost(options: SeoHostOptions): SeoHost {
     return state
   }
 
-  /** In a workspace, or on its site, its own carried settings over Shared's (story 544). */
+  /** In a workspace, or on its site, its own carried settings over Main's (story 544). */
   const settings: SeoHost['settings'] = async () => {
     const shared = await sharedSettings()
     const workspaceId = servingWorkspace()?.id ?? currentWorkspace()?.id
@@ -426,8 +426,8 @@ export function createSeoHost(options: SeoHostOptions): SeoHost {
   }
 
   /**
-   * `PUT seo/settings`: what stays with the site is saved to Shared; what a change carries is
-   * saved in the workspace's file, or in Shared as the person's edit, and refused when locked.
+   * `PUT seo/settings`: what stays with the site is saved to Main; what a change carries is
+   * saved in the workspace's file, or in Main as the person's edit, and refused when locked.
    */
   const saveSettings = async (request: Request, principal: Principal): Promise<Response> => {
     const parsed = parseSettingsBody(await request.json().catch(() => undefined))

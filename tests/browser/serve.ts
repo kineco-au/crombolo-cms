@@ -473,7 +473,7 @@ const server = await createServer(
       // re-vendors, so the hashed path is safe to cache.
       immutableAssets: true,
       allowPasswordReset: true,
-      // Story 384: the workspace switch, at the head of Content; Shared is as before until one is chosen.
+      // Story 384: the workspace switch, at the head of Content; Main is as before until one is chosen.
       workspaces: true,
       // Story 445: members this client creates are kept by it; members-managed.browser.ts makes it.
       // Story 444: the second site below says who acted; members-elsewhere.browser.ts makes its account.

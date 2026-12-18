@@ -89,7 +89,7 @@ export async function onComments<T>(
         { hint: `${site.site} has to be upgraded first.` },
       )
     const chosen = flags.workspace ? await workspaceNamed(site, flags.workspace) : undefined
-    const inOne = chosen && chosen.key !== 'shared' ? chosen : undefined
+    const inOne = chosen && chosen.key !== 'main' ? chosen : undefined
     const where = site.where(inOne?.name)
     io.say(`  ${where}`)
     const result = await work(async (method, path, body) =>

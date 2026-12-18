@@ -261,7 +261,7 @@ describe('a workspace from the command line, to a running site', () => {
       'production',
       '--yes',
     )) as { workspace: string; to: string }
-    expect(pushed.to).toBe('served › production (shared)')
+    expect(pushed.to).toBe('served › production (main)')
     expect(await served.live()).not.toContain('Spring sale')
 
     const merged = (await crombolo(

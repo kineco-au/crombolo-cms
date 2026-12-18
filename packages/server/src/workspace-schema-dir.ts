@@ -2,7 +2,7 @@
  * Story 392: the form and workflow designers in a workspace. Their routes read and
  * write definitions as files, in `schema/` and, since story 527, `components/`, so in a
  * workspace they are given a folder holding the workspace's copy; what a request changes
- * there becomes the workspace's files, for its merge. In Shared, what it changes is
+ * there becomes the workspace's files, for its merge. In Main, what it changes is
  * recorded as the person's. docs/workspaces.md.
  */
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
@@ -25,7 +25,7 @@ export interface SchemaPlace {
   /** Where forms, workflows and types are kept (story 527). */
   componentsDir: string
   writable: boolean
-  /** The workspace's copy, not Shared's: nothing is synced or published from it. */
+  /** The workspace's copy, not Main's: nothing is synced or published from it. */
   inWorkspace: boolean
 }
 
@@ -54,14 +54,14 @@ const definitionsAt = (place: { schemaDir: string; componentsDir: string }) =>
 
 /**
  * Runs `run` against the workspace the request is held in (story 375's scope has
- * already been entered), or against Shared's definitions where there is none.
+ * already been entered), or against Main's definitions where there is none.
  */
 export async function inSchemaPlace(
   db: Db,
   shared: Omit<SchemaPlace, 'inWorkspace'> & { siteDir: string },
   request: Request,
   run: (place: SchemaPlace) => Promise<Response>,
-  /** Who asks: a change to Shared's files is recorded as theirs (story 392). */
+  /** Who asks: a change to Main's files is recorded as theirs (story 392). */
   by?: string,
 ): Promise<Response> {
   const workspace = currentWorkspace()
@@ -94,7 +94,7 @@ export async function inSchemaPlace(
     const response = await run({ ...dirs, writable: true, inWorkspace: true })
     if (request.method === 'GET' || !response.ok) return response
     const after = definitionsAt(dirs)
-    // Member types are Shared's alone (story 540), laid in only to be read.
+    // Member types are Main's alone (story 540), laid in only to be read.
     for (const [key, text] of after)
       if (before.get(key) !== text && !isMemberTypeKey(key))
         await store.write(workspace.id, key, text, 'additive')

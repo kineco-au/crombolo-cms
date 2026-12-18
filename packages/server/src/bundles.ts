@@ -774,7 +774,7 @@ export function validateRedirectInput(
 
 /**
  * Where a capability's call works for its caller (story 544): a workspace to run it in, a
- * refusal's words, or undefined for Shared. `write` is whether the call changes anything.
+ * refusal's words, or undefined for Main. `write` is whether the call changes anything.
  */
 export type BundlePlace = (
   write: boolean,
@@ -782,7 +782,7 @@ export type BundlePlace = (
 
 /**
  * A back-office caller's place, in the workspace its request named, through the server's
- * settings scope (story 544). Anyone else works in Shared.
+ * settings scope (story 544). Anyone else works in Main.
  */
 export function bundleSettingsPlace(
   scope: () => SettingsScope | undefined,
@@ -833,7 +833,7 @@ const byPrecedence = (a: RedirectRow, b: RedirectRow) =>
 /**
  * The manual-redirect capability over the repository core already owns. In a workspace
  * (story 544) the hand-made rules are the workspace's copy of `content/redirects.jsonl`;
- * in Shared they are the rows, each write by a person recorded as their edit.
+ * in Main they are the rows, each write by a person recorded as their edit.
  */
 export function createBundleRedirects(options: {
   db: Db
@@ -842,7 +842,7 @@ export function createBundleRedirects(options: {
   locked?: () => string | undefined
   /** The person the extension acts for, whose edit a write is recorded as. */
   by?: string
-  /** Where each call works; Shared when absent. */
+  /** Where each call works; Main when absent. */
   place?: BundlePlace
 }): BundleRedirects {
   const { db, by } = options
@@ -874,7 +874,7 @@ export function createBundleRedirects(options: {
     throw new Error(outcome.refused)
   }
 
-  /** A workspace's rules: Shared's configured and tracked ones, and its own hand-made ones. */
+  /** A workspace's rules: Main's configured and tracked ones, and its own hand-made ones. */
   const rulesIn = async (file: SettingsPlace) => {
     const shared = await redirects.all()
     const created = new Map(shared.map((row) => [row.key, row.createDate]))

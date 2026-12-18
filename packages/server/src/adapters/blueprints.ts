@@ -57,7 +57,7 @@ export function createBlueprintPort(
     item.icon = blueprint?.contentTypeIcon ?? 'icon-blueprint'
     item.contentTypeKey = blueprint?.contentTypeKey ?? null
     item.variants = blueprint?.variants.map(({ culture, name }) => ({ culture, name }))
-    // In a workspace, the name it has there (story 392); the node's is Shared's.
+    // In a workspace, the name it has there (story 392); the node's is Main's.
     if (workspace !== undefined && blueprint?.variants[0]?.name)
       item.name = blueprint.variants[0].name
   }
@@ -79,7 +79,7 @@ export function createBlueprintPort(
   }
   const defaultCulture = async (): Promise<string | undefined> =>
     (await new LanguageRepository(db).all()).find((l) => l.isDefault)?.isoCode
-  /** A save in Shared, recorded in its maker's change as a page's is (story 392). */
+  /** A save in Main, recorded in its maker's change as a page's is (story 392). */
   const recorded = async (
     principal: Principal,
     key: string | undefined,

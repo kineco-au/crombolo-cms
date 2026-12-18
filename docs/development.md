@@ -275,7 +275,7 @@ Design documents, in reading order; planned work is in the stories:
 | [performance](performance.md) | the published cache as a site grows: what a change drops, the measured workloads and budgets, and when another topology is right |
 | [testing](testing.md) | the test layers, the containers, the browser suite |
 | [schema-as-code](schema-as-code.md) | definitions in TypeScript, converting an older site, sync, retirement, coherence across nodes |
-| [workspaces](workspaces.md) | work apart from Shared: pages, types, components, stylesheets and scripts in a workspace, how it is stored, merged and brought up to Shared |
+| [workspaces](workspaces.md) | work apart from Main: pages, types, components, stylesheets and scripts in a workspace, how it is stored, merged and brought up to Main |
 | [changes](changes.md) | every change recorded: merges, direct edits and reverts, each file's versions, and putting one back |
 | [environments](environments.md) | a property's value per environment: which copy a site is, the schema's list, editing, and moving them |
 | [packaging-and-upgrades](packaging-and-upgrades.md) | environments, the upgrade process, releasing to npm; what each release changed, and what to do on upgrading, in [release-notes](release-notes.md) |

@@ -369,7 +369,7 @@ export const article = pageType({
       const a = await boot(older, { nodeId: 'node-a', revision: '1' })
       const typeKey = (await new ContentTypeRepository(a.server.db).byAlias('article'))
         ?.key as string
-      const key = await createArticle(a, typeKey, 'Shared', { title: 'v1' })
+      const key = await createArticle(a, typeKey, 'Main', { title: 'v1' })
       expect(
         (await a.put(`${V1}/document/${key}/publish`, { publishSchedules: [{ culture: null }] }))
           .status,
@@ -387,7 +387,7 @@ export const article = pageType({
       expect((await a.call('/')).status).toBe(200)
       const rejected = await a.put(`${V1}/document/${key}`, {
         values: [{ alias: 'title', culture: null, segment: null, value: 'from a' }],
-        variants: [{ culture: null, segment: null, name: 'Shared' }],
+        variants: [{ culture: null, segment: null, name: 'Main' }],
       })
       expect(rejected.status).toBe(409)
 
@@ -398,7 +398,7 @@ export const article = pageType({
           { alias: 'title', culture: null, segment: null, value: 'v2' },
           { alias: 'summary', culture: null, segment: null, value: 'new field' },
         ],
-        variants: [{ culture: null, segment: null, name: 'Shared' }],
+        variants: [{ culture: null, segment: null, name: 'Main' }],
       })
       expect(updated.status).toBe(200)
       expect(

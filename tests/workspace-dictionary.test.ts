@@ -1,8 +1,8 @@
 /**
  * Story 392: the dictionary in a workspace. Read and changed there through the back
- * office's own calls, as a file of one item per line; Shared does not see it until the
+ * office's own calls, as a file of one item per line; Main does not see it until the
  * merge, which goes three ways by line, an item changed on both sides a conflict. A
- * change in Shared is recorded as the person's; with content locked it is refused.
+ * change in Main is recorded as the person's; with content locked it is refused.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
 import { ChangeRepository } from '@crombolo/data'
@@ -57,7 +57,7 @@ async function site(extra: Record<string, unknown> = {}) {
 }
 
 describe(`the dictionary in a workspace (${dialectUnderTest})`, () => {
-  test('an item made there is the workspace’s until the merge brings it into Shared', async () => {
+  test('an item made there is the workspace’s until the merge brings it into Main', async () => {
     const { send, opened, item, read } = await site()
     const sale = await opened('Spring sale')
     const greeting = item('Greeting', 'Hello')
@@ -143,14 +143,14 @@ describe(`the dictionary in a workspace (${dialectUnderTest})`, () => {
     expect(await read(child.id)).toBeUndefined()
   })
 
-  test('importing a dictionary file is done in Shared, saying so', async () => {
+  test('importing a dictionary file is done in Main, saying so', async () => {
     const { send, opened } = await site()
     const sale = await opened('Spring sale')
     const refused = await send('POST', `${V1}/dictionary/import`, {}, sale.key)
     expect(refused.status).toBe(409)
   })
 
-  test('a change in Shared is recorded as the person’s, the dictionary before and after', async () => {
+  test('a change in Main is recorded as the person’s, the dictionary before and after', async () => {
     const { h, send, item } = await site()
     expect((await send('POST', `${V1}/dictionary`, item('Greeting', 'Hello'))).status).toBe(201)
     const changes = new ChangeRepository(h.server.db)
@@ -170,7 +170,7 @@ describe(`the dictionary in a workspace (${dialectUnderTest})`, () => {
 })
 
 describe(`languages in a workspace (${dialectUnderTest})`, () => {
-  test('a language added there is the workspace’s until the merge brings it into Shared', async () => {
+  test('a language added there is the workspace’s until the merge brings it into Main', async () => {
     const { send, opened } = await site()
     const sale = await opened('Spring sale')
     const danish = {

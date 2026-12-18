@@ -10,10 +10,10 @@ import { Flags } from '@oclif/core'
 import { CliError } from '../errors.ts'
 import { signedInPerson } from './acting.ts'
 
-const SHARED = 'shared'
+const MAIN = 'main'
 
 export const workspaceFlag = Flags.string({
-  summary: 'in this workspace, by its name or key; shared for what the site holds',
+  summary: 'in this workspace, by its name or key; main for what the site holds',
   helpValue: '<name>',
 })
 
@@ -24,7 +24,7 @@ export const workspaceField = {
   description: 'the workspace it is in; null for what the site holds',
 } as const
 
-/** The open workspace a name or key names, or undefined for `shared`. */
+/** The open workspace a name or key names, or undefined for `main`. */
 export async function workspaceHere(
   db: Db,
   config: CromboloConfig,
@@ -33,7 +33,7 @@ export async function workspaceHere(
 ): Promise<Workspace | undefined> {
   if (!config.workspaces) throw new CliError('refused', 'This site has workspaces turned off.')
   const wanted = named.trim().toLowerCase()
-  if (wanted === SHARED) {
+  if (wanted === MAIN) {
     if (config.workspacesRequired && !options.reading)
       throw new CliError('refused', 'This site is changed in a workspace: name one, or none.')
     return undefined
@@ -73,7 +73,7 @@ export async function ownerHere(db: Db): Promise<{ key: string; name: string } |
 
 /**
  * The workspace a page command works in: the one named, or the person's own where the site
- * requires one, as the back office's does (stories 386, 627); none for Shared.
+ * requires one, as the back office's does (stories 386, 627); none for Main.
  */
 export async function workspaceForPages(
   db: Db,

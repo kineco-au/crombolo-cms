@@ -1,9 +1,9 @@
 /**
- * A way to look at Shared, the site as it serves itself (story 447): `open`'s single-use
+ * A way to look at Main, the site as it serves itself (story 447): `open`'s single-use
  * hand-off, or a link someone made, swapped on first use for a host-only cookie at the
  * site's own address. A closed site's gate (story 446) lets the cookie in to the site,
  * never to its back office or Management API, with the rights it carries.
- * docs/workspaces.md, "Shared".
+ * docs/workspaces.md, "Main".
  */
 import { readCookie } from '@crombolo/auth'
 import { problemResponse, unauthorized } from '@crombolo/core'
@@ -14,7 +14,7 @@ export const SHARED_LINK_PARAM = 'crombolo-shared-link'
 export const SHARED_COOKIE = 'crombolo-shared'
 export const SHARED_HANDOFF_ISSUER = 'crombolo:shared-handoff'
 
-/** What the cookie carries: the person who opened Shared, or a link. */
+/** What the cookie carries: the person who opened Main, or a link. */
 export type SharedAccess =
   | { workspace: 'shared'; user: number; stamp: string; expires: number }
   | { workspace: 'shared'; link: number; expires: number }
@@ -54,7 +54,7 @@ export function readSharedAccess(
   return undefined
 }
 
-/** The `Set-Cookie` value for Shared's access, host-only, or for clearing it. */
+/** The `Set-Cookie` value for Main's access, host-only, or for clearing it. */
 export function sharedCookie(value: string | null, secure: boolean): string {
   const age = value === null ? 0 : WORKSPACE_COOKIE_SECONDS
   return `${SHARED_COOKIE}=${value ?? ''}; Path=/; Max-Age=${age}; HttpOnly; SameSite=Lax${secure ? '; Secure' : ''}`

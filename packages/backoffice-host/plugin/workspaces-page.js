@@ -2,7 +2,7 @@
  * The workspace chosen in the list at Workspaces: what it is for, who sees it, who made
  * it and when, who it is shared with and what it changed. Its owner renames it, says
  * what it is for and who sees it; it is entered, merged, shared and deleted from here.
- * Shared, chosen there, says what Shared is.
+ * Main, chosen there, says what Main is.
  */
 import { DocumentService } from '@umbraco-cms/backoffice/external/backend-api'
 import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
@@ -91,12 +91,12 @@ const plainValue = (value) => {
 const PENDING_SAYS = {
   move: 'Moved to another place in the tree.',
   sort: 'Put in another order among the pages beside it.',
-  trash: 'Deleted: it goes to the recycle bin in Shared.',
+  trash: 'Deleted: it goes to the recycle bin in Main.',
   delete: 'Deleted for good.',
-  gone: 'It is no longer in Shared.',
+  gone: 'It is no longer in Main.',
 }
 
-/** What a merge does to a file of the site, from what the workspace and Shared hold of it. */
+/** What a merge does to a file of the site, from what the workspace and Main hold of it. */
 const fileSays = (file) =>
   file.mine === null || file.mine === undefined
     ? 'Removed.'
@@ -109,7 +109,7 @@ const PENDING_WORDS = {
   sort: 'Put in another order',
   trash: 'Deleted',
   delete: 'Deleted',
-  gone: 'Gone from Shared',
+  gone: 'Gone from Main',
 }
 
 /** What a merge does to a page, in words: its name and how many of its fields, never their aliases. */
@@ -155,7 +155,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
   constructor() {
     super()
     this._ready = false
-    this._chosen = 'shared'
+    this._chosen = 'main'
     this._status = ''
     this._detail = { members: [], changes: [] }
     this._merge = undefined
@@ -175,7 +175,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
       if (chosenWorkspace() !== undefined) await this.#choose(chosenWorkspace())
       // A merge's summary is shown where the address says, not moved to the tab's workspace.
       else if (!(chosenView() === 'merged' && chosenChange()))
-        showWorkspace(here(this.#mine)?.key ?? 'shared', 'info', true)
+        showWorkspace(here(this.#mine)?.key ?? 'main', 'info', true)
     }
     this._ready = true
   }
@@ -195,7 +195,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
 
   async #choose(key) {
     if (key !== this._chosen) this._status = ''
-    this._chosen = this.#workspaces.some((w) => w.key === key) ? key : 'shared'
+    this._chosen = this.#workspaces.some((w) => w.key === key) ? key : 'main'
     const view = this.#view()
     if (!view) {
       this._detail = { members: [], changes: [] }
@@ -264,7 +264,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
   async #reject(view) {
     const yes = await ask(this, {
       headline: `Reject ${view.name}?`,
-      content: 'The changes it holds are discarded, and nothing of them reaches Shared.',
+      content: 'The changes it holds are discarded, and nothing of them reaches Main.',
       confirmLabel: 'Reject',
     })
     if (!yes) return
@@ -276,7 +276,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
     }
     if (here(this.#mine)?.key === view.key) await this.#leaveClosed()
     workspacesChanged()
-    showWorkspace('shared')
+    showWorkspace('main')
   }
 
   /**
@@ -305,7 +305,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
     setTimeout(() => URL.revokeObjectURL(link.href), 60_000)
     if (here(this.#mine)?.key === view.key) await this.#leaveClosed()
     workspacesChanged()
-    showWorkspace('shared')
+    showWorkspace('main')
   }
 
   /** Story 457: a staged workspace opened to work in, so its conflicts are settled here. */
@@ -331,7 +331,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
     this._merge = { ...this._merge, says: 'Merging…' }
     try {
       const done = await workspacesApi.merge(view.key, [...this._merge.accepted])
-      // The workspace is closed: a tab that was in it is in Shared from here.
+      // The workspace is closed: a tab that was in it is in Main from here.
       if (here(this.#mine)?.key === view.key) await this.#leaveClosed()
       if (done.changeId) {
         // What went for approval is known only here: kept for the summary it reloads into.
@@ -344,9 +344,9 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
         location.assign(mergedAddress(done.changeId))
         return
       }
-      this._merge = { ...this._merge, done: true, says: 'Merged into Shared.' }
+      this._merge = { ...this._merge, done: true, says: 'Merged into Main.' }
       setTimeout(() => {
-        showWorkspace('shared', 'info', true)
+        showWorkspace('main', 'info', true)
         location.reload()
       }, 900)
     } catch (error) {
@@ -421,11 +421,11 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
     const edit = (key) =>
       new URL(`section/content/workspace/document/edit/${key}`, document.baseURI).pathname
     return html`<section class="detail"><div class="merge summary">
-        <button type="button" class="link back" @click=${() => showWorkspace('shared')}>← Workspaces</button>
+        <button type="button" class="link back" @click=${() => showWorkspace('main')}>← Workspaces</button>
         <div class="head">
           <span class="dot" style=${change.workspaceKey ? `background:${colourOf(change.workspaceKey)}` : ''}></span>
           <h2>${name}</h2>
-          <span class="merged-badge"><uui-icon name="icon-check"></uui-icon> Merged into Shared</span>
+          <span class="merged-badge"><uui-icon name="icon-check"></uui-icon> Merged into Main</span>
         </div>
         <p class="hint">Merged ${when(change.finishedAt ?? change.startedAt)}</p>
         <div class="chips">
@@ -434,7 +434,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
         </div>
         ${
           sections.length === 0
-            ? html`<p>It held no changes, so nothing in Shared changed.</p>`
+            ? html`<p>It held no changes, so nothing in Main changed.</p>`
             : sections.map(
                 (section) => html`<div class="field wide">
                   <h3>${section.title}</h3>
@@ -475,7 +475,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
           label: 'See it in History',
           href: new URL('section/settings/dashboard/changes', document.baseURI).pathname,
         },
-        { kind: 'primary', label: 'Back to Shared', onClick: () => showWorkspace('shared') },
+        { kind: 'primary', label: 'Back to Main', onClick: () => showWorkspace('main') },
       )}`
   }
 
@@ -490,7 +490,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
   }
 
   #enter(view) {
-    switchWorkspace(view?.key ?? 'shared').catch((error) => {
+    switchWorkspace(view?.key ?? 'main').catch((error) => {
       this._status = error.message
     })
   }
@@ -502,7 +502,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
 
   async #delete(view) {
     if (!(await deleteWorkspace(this, view, this.#mine))) return
-    showWorkspace('shared')
+    showWorkspace('main')
     workspacesChanged()
   }
 
@@ -556,11 +556,11 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
     return this.#save(() => workspacesApi.describe(view.key, String(description ?? '')))
   }
 
-  /** Merges a workspace with no conflicts from Shared's grid; what must be settled first opens its merge. */
+  /** Merges a workspace with no conflicts from Main's grid; what must be settled first opens its merge. */
   async #mergeFromGrid(row) {
     const yes = await ask(this, {
-      headline: `Merge ${row.name} into Shared?`,
-      content: 'Its changes go into Shared, and the workspace is closed.',
+      headline: `Merge ${row.name} into Main?`,
+      content: 'Its changes go into Main, and the workspace is closed.',
       confirmLabel: 'Merge',
       color: 'positive',
     })
@@ -571,8 +571,8 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
       const waiting = done.forApproval?.length ?? 0
       this._status =
         waiting > 0
-          ? `${row.name} merged into Shared; ${waiting} page${waiting === 1 ? '' : 's'} sent for approval.`
-          : `${row.name} merged into Shared.`
+          ? `${row.name} merged into Main; ${waiting} page${waiting === 1 ? '' : 's'} sent for approval.`
+          : `${row.name} merged into Main.`
       if (here(this.#mine)?.key === row.key) await this.#leaveClosed()
       workspacesChanged()
     } catch (error) {
@@ -622,7 +622,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
               look="primary"
               color="positive"
               compact
-              label=${`Merge ${row.name} into Shared`}
+              label=${`Merge ${row.name} into Main`}
               title=${row.merge.why}
               ?disabled=${!row.merge.enabled}
               @click=${() => this.#mergeFromGrid(row)}
@@ -643,17 +643,17 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
             aria-label=${inShared ? 'You are here' : nothing}
             role=${inShared ? 'img' : nothing}
           ></span>
-          <h2>Shared</h2>
+          <h2>Main</h2>
         </div>
         ${this.#grid()}
         ${this._status ? html`<p class="hint" role="status">${this._status}</p>` : nothing}
       </section>
       ${
         inShared
-          ? html`<span slot="footer-info" class="hint">This tab is in Shared.</span>`
+          ? html`<span slot="footer-info" class="hint">This tab is in Main.</span>`
           : actionButtons({
               kind: 'primary',
-              label: 'Switch to Shared',
+              label: 'Switch to Main',
               onClick: () => this.#enter(null),
             })
       }`
@@ -744,7 +744,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
       ${
         view.conflicts === 0 && changes.length > 0
           ? html`<div class="conflict clear" role="status">
-              <strong>No conflicts with Shared</strong>
+              <strong>No conflicts with Main</strong>
               <button type="button" class="link" @click=${() => showWorkspace(view.key, 'changes')}>View all changes</button>
             </div>`
           : nothing
@@ -752,7 +752,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
       ${
         view.conflicts > 0
           ? html`<div class="conflict" role="status">
-              <strong>${view.conflicts} conflict${view.conflicts === 1 ? '' : 's'} with Shared</strong>
+              <strong>${view.conflicts} conflict${view.conflicts === 1 ? '' : 's'} with Main</strong>
               ${merge.enabled ? html`<button type="button" class="link" @click=${() => showWorkspace(view.key, 'merge')}>Settle and merge</button>` : nothing}
             </div>`
           : nothing
@@ -818,8 +818,8 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
         },
         {
           kind: 'secondary',
-          label: 'Merge into Shared',
-          title: merge.why ?? 'Merge into Shared',
+          label: 'Merge into Main',
+          title: merge.why ?? 'Merge into Main',
           disabled: !merge.enabled,
           onClick: () => showWorkspace(view.key, 'merge'),
         },
@@ -862,7 +862,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
       </button>
       <div class="head">
         <span class="dot" style=${`background:${colourOf(view.key)}`}></span>
-        <h2>${readOnly ? `Changes in ${view.name}` : staged ? `Apply ${view.name}` : `Merge ${view.name} into Shared`}</h2>
+        <h2>${readOnly ? `Changes in ${view.name}` : staged ? `Apply ${view.name}` : `Merge ${view.name} into Main`}</h2>
       </div>
       <div class="chips">
         <span class="chip">${count(plan.pages?.length ?? 0, 'page')}</span>
@@ -897,7 +897,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
                         <span class="value">${mergeValue(c.mine)}</span>
                       </div>
                       <div class="side">
-                        <span class="side-label">In Shared</span>
+                        <span class="side-label">In Main</span>
                         <span class="value">${mergeValue(c.theirs)}</span>
                       </div>
                     </div>
@@ -906,7 +906,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
             </div>`
           : !readOnly && conflicts.length + settled.length > 0
             ? html`<div class="field wide">
-              <h3>Conflicts <span class="hint">changed here and in Shared: choose which to keep</span></h3>
+              <h3>Conflicts <span class="hint">changed here and in Main: choose which to keep</span></h3>
               ${conflicts.map(
                 (c) =>
                   html`<div class="card conflict-card">
@@ -918,9 +918,9 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
                         <uui-button look="primary" label="Keep the workspace's" @click=${() => this.#settle(view, c, 'mine')}>Keep the workspace's</uui-button>
                       </div>
                       <div class="side">
-                        <span class="side-label">In Shared</span>
+                        <span class="side-label">In Main</span>
                         <span class="value">${mergeValue(c.theirs)}</span>
-                        <uui-button look="outline" label="Keep Shared's" @click=${() => this.#settle(view, c, 'theirs')}>Keep Shared's</uui-button>
+                        <uui-button look="outline" label="Keep Main's" @click=${() => this.#settle(view, c, 'theirs')}>Keep Main's</uui-button>
                       </div>
                     </div>
                   </div>`,
@@ -929,7 +929,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
                 (c) =>
                   html`<div class="card settled">
                     <span><strong>${c.name ?? c.key}</strong> · ${c.words ?? mergeField(c.field)}</span>
-                    <span class="hint">Settled: ${c.side === 'mine' ? "kept the workspace's" : "kept Shared's"}.</span>
+                    <span class="hint">Settled: ${c.side === 'mine' ? "kept the workspace's" : "kept Main's"}.</span>
                   </div>`,
               )}
             </div>`
@@ -982,7 +982,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
                             <thead>
                               <tr>
                                 <th scope="col">Field</th>
-                                ${p.made ? nothing : html`<th scope="col">Before, in Shared</th>`}
+                                ${p.made ? nothing : html`<th scope="col">Before, in Main</th>`}
                                 <th scope="col">${p.made ? 'In this workspace' : 'After, from this workspace'}</th>
                               </tr>
                             </thead>
@@ -1044,19 +1044,19 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
                 ready
                   ? {
                       kind: 'primary',
-                      label: 'Merge into Shared',
+                      label: 'Merge into Main',
                       disabled: done,
                       onClick: () => this.#mergeNow(view),
                     }
                   : {
                       kind: 'primary',
-                      label: 'Merge into Shared…',
+                      label: 'Merge into Main…',
                       onClick: () => showWorkspace(view.key, 'merge'),
                     },
               )}`
           : staged
             ? html`<span slot="footer-info" class="hint" role="status">
-                  ${says || (ready ? 'Applied, its changes are in Shared and the workspace is closed.' : upgrade.length > 0 ? upgrade[0] : 'It cannot be applied as it is.')}
+                  ${says || (ready ? 'Applied, its changes are in Main and the workspace is closed.' : upgrade.length > 0 ? upgrade[0] : 'It cannot be applied as it is.')}
                 </span>
                 ${actionButtons(
                   { kind: 'danger', label: 'Reject', onClick: () => this.#reject(view) },
@@ -1082,13 +1082,13 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
                   },
                 )}`
             : html`<span slot="footer-info" class="hint" role="status">
-                ${says || (left.length > 0 ? `${left.join(' and ')} first.` : 'Once merged, the workspace is closed and its changes are in Shared.')}
+                ${says || (left.length > 0 ? `${left.join(' and ')} first.` : 'Once merged, the workspace is closed and its changes are in Main.')}
               </span>
               ${actionButtons(
                 { kind: 'secondary', label: 'Cancel', onClick: () => showWorkspace(view.key) },
                 {
                   kind: 'primary',
-                  label: 'Merge into Shared',
+                  label: 'Merge into Main',
                   disabled: !ready,
                   onClick: () => this.#mergeNow(view),
                 },

@@ -20,7 +20,7 @@ const NOT_IN_REVIEW = {
 
 export default class TranslationMerge extends BaseCommand {
   static override summary =
-    'merge a job’s translation into Shared: a dry run says what it would do and runs the checks'
+    'merge a job’s translation into Main: a dry run says what it would do and runs the checks'
   static override description = 'Merges the workspace the job’s translation came back into.'
   static override examples = [
     '<%= config.bin %> translation merge /about --to fr-FR',

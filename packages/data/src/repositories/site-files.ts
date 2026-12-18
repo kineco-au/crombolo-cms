@@ -1,5 +1,5 @@
 /**
- * The site's files by hash (story 493). `site_file` lists what Shared holds now; a tree is
+ * The site's files by hash (story 493). `site_file` lists what Main holds now; a tree is
  * that whole list kept once under a hash of its lines, and a change names the tree it
  * left. The files on disk stay the truth: this is the record beside them.
  */

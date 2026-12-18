@@ -141,7 +141,7 @@ const PICKER_OPERATIONS = new Set([
 ])
 
 /**
- * Where a request's work happens, when not in Shared (story 375): its handler
+ * Where a request's work happens, when not in Main (story 375): its handler
  * runs inside `run`, and what it changes is announced by the operations alone.
  */
 export interface RequestScope {
@@ -152,7 +152,7 @@ export interface RouterOptions {
   operations?: readonly OperationInfo[]
   /**
    * The scope a request asks for, decided once it is authorised: a refusal to
-   * answer with, a scope to run it in, or undefined for Shared.
+   * answer with, a scope to run it in, or undefined for Main.
    */
   scope?(
     request: Request,

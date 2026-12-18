@@ -332,7 +332,7 @@ describe(`the site-search index (${process.env.CROMBOLO_DB ?? 'sqlite'})`, () =>
       { 'bodyText@en-US': 'seagull', 'bodyText@da-DK': 'maage' },
     )
     await publish(story, ['en-US'])
-    const shared = await page('Shared', { bodyText: 'seagull maage' })
+    const shared = await page('Main', { bodyText: 'seagull maage' })
     await index()
     expect((await keys('seagull', { culture: 'en-us' })).sort()).toEqual([story, shared].sort())
     // Danish is saved but not published: only the invariant page answers.

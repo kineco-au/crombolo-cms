@@ -292,7 +292,7 @@ describe('story 532 Shared code counts', () => {
   })
 })
 
-describe('story 538 the Shared tree starts in components/shared', () => {
+describe('story 538 the Main tree starts in components/shared', () => {
   type Item = { name: string; path: string; parent: { path: string } | null; isFolder: boolean }
   const write = (root: string, path: string) => {
     mkdirSync(join(root, 'components', path, '..'), { recursive: true })

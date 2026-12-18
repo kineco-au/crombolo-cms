@@ -76,7 +76,7 @@ const page = (): TranslatablePage => ({
       'shared',
       null,
       list(
-        [card(TWO, [value('heading', 'en', 'Shared card'), value('code', null, 'C1')])],
+        [card(TWO, [value('heading', 'en', 'Main card'), value('code', null, 'C1')])],
         [{ contentKey: TWO, culture: 'en', segment: null }],
       ),
     ),
@@ -105,7 +105,7 @@ describe('the texts of a page', () => {
       ['links/link-1', 'Times'],
       ['lines', 'One\nTwo'],
       [`own/${ONE}/heading`, 'Own card'],
-      [`shared/${TWO}/heading`, 'Shared card'],
+      [`shared/${TWO}/heading`, 'Main card'],
     ])
     expect(translationUnits(page(), 'fr', types)).toEqual([])
   })
@@ -141,7 +141,7 @@ describe('the texts of a page', () => {
       expose: Array<{ culture: string }>
     }
     expect(shared.contentData[0]?.values).toEqual([
-      value('heading', 'en', 'Shared card'),
+      value('heading', 'en', 'Main card'),
       value('code', null, 'C1'),
       value('heading', 'fr', 'Carte partagée'),
     ])

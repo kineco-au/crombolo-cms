@@ -251,6 +251,7 @@ describe('the media verbs (story 088)', () => {
       'AddGroupSharedFieldsAndBlueprints',
       'GiveLibraryGroupsTheirLibrary',
       'AddTranslationService',
+      'RenameWorkspacesCalledMain',
     ])
     const held = async (key: string) =>
       (

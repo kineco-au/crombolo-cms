@@ -1,13 +1,13 @@
 /**
  * A workspace's files in the server (stories 376, 377). When a workspace opens,
- * it takes a copy of Shared's schema files, components, stylesheets and scripts,
+ * it takes a copy of Main's schema files, components, stylesheets and scripts,
  * kept by hash; its type rows are built from its schema copy at its first schema
  * save. At merge each file it changed is merged three ways (its copy at open, its
- * own, Shared's now): the schema files synced into Shared on the merge's own
+ * own, Main's now): the schema files synced into Main on the merge's own
  * transaction, every file then written where it lives, and put back if the merge
  * is undone. A file the site reads only as it starts (`site/`: its package, its
  * config, routes, jobs) is carried to the merge and takes effect there. "Update
- * from Shared" is the same merge the other way. docs/workspaces.md.
+ * from Main" is the same merge the other way. docs/workspaces.md.
  */
 
 import {
@@ -100,7 +100,7 @@ import { reconcileSiteFiles } from './site-files.ts'
 import { tableRowsLeftOut, tableRowsRefusal } from './table-rows-files.ts'
 import { withLosses } from './workspace-losses.ts'
 
-/** A file both the workspace and Shared changed, where the lines overlap. */
+/** A file both the workspace and Main changed, where the lines overlap. */
 export interface FileConflict {
   /** A definition by its path in the schema folder; any other file by its full path. */
   path: string
@@ -108,24 +108,24 @@ export interface FileConflict {
   base: string | null
   mine: string | null
   theirs: string | null
-  /** A type made under an alias Shared has for another: joined by updating from Shared (story 474). */
+  /** A type made under an alias Main has for another: joined by updating from Main (story 474). */
   otherType?: true
 }
 
-/** What merging a workspace's files into Shared would write, and what it cannot. */
+/** What merging a workspace's files into Main would write, and what it cannot. */
 export interface FileMergePlan {
   /** By full path in the workspace's list: the merged text, or null to remove it. */
   writes: Record<string, string | null>
   conflicts: FileConflict[]
   /** What the merged components would break (story 377), each saying where. */
   problems: string[]
-  /** Why Shared's definitions would refuse the merged ones, each problem named. */
+  /** Why Main's definitions would refuse the merged ones, each problem named. */
   refusals: string[]
   /** The greatest class of the workspace's changes to definitions, which the version moves by. */
   change: ChangeClass
-  /** Each item of the change against Shared now, with how many pages a lossy one touches (story 382). */
+  /** Each item of the change against Main now, with how many pages a lossy one touches (story 382). */
   items: Array<ChangeItem & { pages?: number }>
-  /** Shared's text of each written file before the merge, for the change it records (story 381). */
+  /** Main's text of each written file before the merge, for the change it records (story 381). */
   befores: Record<string, string | null>
   /** Story 604: the pages the merge deletes, by key. */
   leaving?: string[]
@@ -174,7 +174,7 @@ export const OLD_LAYOUT_PLACE =
 
 /** Story 540: member types are the site's settings, which a change never carries. */
 export const MEMBER_TYPE_PLACE =
-  "is a member type, which is the site's own setting and changed only in Shared, so a change does not carry it"
+  "is a member type, which is the site's own setting and changed only in Main, so a change does not carry it"
 
 /**
  * Why a change may not carry a file under this key, or undefined (story 481): written as
@@ -274,7 +274,7 @@ export function createWorkspaceSchema(
       ? path
       : `${WORKSPACE_SCHEMA_PREFIX}${path}`
 
-  /** Shared's schema files now: the folder's, or, where there is none, the database's. */
+  /** Main's schema files now: the folder's, or, where there is none, the database's. */
   async function sharedFiles(handle: Db = db): Promise<Map<string, string>> {
     if (existsSync(config.schemaDir)) return schemaFilesIn(config.schemaDir)
     const out = new Map<string, string>()
@@ -313,7 +313,7 @@ export function createWorkspaceSchema(
     }
   }
 
-  /** Shared's definitions now, by key: its schema files, and its types' files in `components/`. */
+  /** Main's definitions now, by key: its schema files, and its types' files in `components/`. */
   async function sharedDefinitions(handle: Db = db): Promise<Map<string, string>> {
     if (!existsSync(config.schemaDir)) return databaseDefinitions(handle)
     const out = new Map<string, string>()
@@ -324,7 +324,7 @@ export function createWorkspaceSchema(
   }
 
   /**
-   * Story 558: Shared's definitions now, by key, from the database: the site's list where
+   * Story 558: Main's definitions now, by key, from the database: the site's list where
    * it is kept, its rows where it has no schema folder. Only a site whose list is not yet
    * kept reads this node's disk. A text the list holds is named by its hash.
    */
@@ -343,7 +343,7 @@ export function createWorkspaceSchema(
     return out
   }
 
-  /** The definitions a workspace has not changed that Shared has since, each with Shared's now. */
+  /** The definitions a workspace has not changed that Main has since, each with Main's now. */
   async function behindShared(
     handle: Db,
     workspaceId: number,
@@ -362,7 +362,7 @@ export function createWorkspaceSchema(
     return out
   }
 
-  /** Shared's definitions as a tree, opened once when first asked for; `close` when done. */
+  /** Main's definitions as a tree, opened once when first asked for; `close` when done. */
   const lazyTree = (files: () => Promise<Map<string, string>>) => {
     let tree: DefinitionTree | undefined
     return {
@@ -376,7 +376,7 @@ export function createWorkspaceSchema(
 
   /**
    * Three ways for one file. The dictionary merges by item (story 392). A type written in
-   * TypeScript merges as a type against Shared's definitions (story 505); any other file by
+   * TypeScript merges as a type against Main's definitions (story 505); any other file by
    * line, and a definition the lines leave unreadable is a conflict; `update` joins two
    * types made under one alias, as a merge does not.
    */
@@ -410,7 +410,7 @@ export function createWorkspaceSchema(
     return lines
   }
 
-  /** Two types made under one alias, which only updating from Shared joins. */
+  /** Two types made under one alias, which only updating from Main joins. */
   const otherTypeOf = (
     key: string,
     base: string | null,
@@ -426,7 +426,7 @@ export function createWorkspaceSchema(
     return false
   }
 
-  /** Every file a workspace copies, as Shared has it now, by its key: no member type (story 540). */
+  /** Every file a workspace copies, as Main has it now, by its key: no member type (story 540). */
   async function sharedCopied(handle: Db = db): Promise<Map<string, string>> {
     const out = new Map<string, string>()
     for (const [path, text] of await sharedFiles(handle)) {
@@ -438,7 +438,7 @@ export function createWorkspaceSchema(
     return out
   }
 
-  /** One file as Shared has it now, by its key; null where there is none. */
+  /** One file as Main has it now, by its key; null where there is none. */
   const sharedText = (key: string, schema: ReadonlyMap<string, string>): string | null => {
     if (key.startsWith(WORKSPACE_SCHEMA_PREFIX))
       return schema.get(key.slice(WORKSPACE_SCHEMA_PREFIX.length)) ?? null
@@ -449,9 +449,9 @@ export function createWorkspaceSchema(
   }
 
   /**
-   * What Shared's components would be with the merge's laid over them: compiled
+   * What Main's components would be with the merge's laid over them: compiled
    * and imported, as a render does, so a component that no longer works with
-   * Shared's is found before anything is written (story 377).
+   * Main's is found before anything is written (story 377).
    */
   async function componentProblems(writes: Record<string, string | null>): Promise<string[]> {
     const area = areas.find((a) => a.prefix === 'components/') as FileArea
@@ -478,7 +478,7 @@ export function createWorkspaceSchema(
     }
   }
 
-  /** How many of Shared's pages hold a value for a type's property: what a lossy change costs. */
+  /** How many of Main's pages hold a value for a type's property: what a lossy change costs. */
   async function pagesHolding(handle: Db, type: string, property: string): Promise<number> {
     const rows = await handle.q
       .selectFrom('property_value as pv')
@@ -494,7 +494,7 @@ export function createWorkspaceSchema(
     return Number(rows[0]?.n ?? 0)
   }
 
-  /** The names of the pages, media or members of a Shared type, wherever they are. */
+  /** The names of the pages, media or members of a Main type, wherever they are. */
   async function itemsOfType(
     handle: Db,
     alias: string,
@@ -583,7 +583,7 @@ export function createWorkspaceSchema(
   }
 
   /**
-   * Shared's definitions with the merge's laid over them, by key, at the version it moves
+   * Main's definitions with the merge's laid over them, by key, at the version it moves
    * them to; `settings` is the key of the file that says it.
    */
   async function mergedDefinitions(
@@ -617,7 +617,7 @@ export function createWorkspaceSchema(
   }
 
   /**
-   * Each written file's change against Shared before it: a definition by what it says,
+   * Each written file's change against Main before it: a definition by what it says,
    * whichever form it is in (story 505), and any other file as a file.
    */
   async function describeWrites(
@@ -718,10 +718,10 @@ export function createWorkspaceSchema(
     sharedFiles,
     shown,
 
-    /** Story 399: every file a workspace copies, as Shared has it now, by its key. */
+    /** Story 399: every file a workspace copies, as Main has it now, by its key. */
     copiedNow: (handle: Db = db) => sharedCopied(handle),
 
-    /** A file as Shared has it now, by its full path: a definition's, or any other's. */
+    /** A file as Main has it now, by its full path: a definition's, or any other's. */
     textNow: sharedTextNow,
 
     /**
@@ -732,7 +732,7 @@ export function createWorkspaceSchema(
     reconcile,
 
     /**
-     * Takes Shared's files as the workspace's copy, as it opens: from the list, once it is
+     * Takes Main's files as the workspace's copy, as it opens: from the list, once it is
      * kept. A node behind the database has not taken the latest files yet, so its disk is
      * not brought into the list first (story 558).
      */
@@ -759,9 +759,9 @@ export function createWorkspaceSchema(
     build,
 
     /**
-     * Story 558: a workspace follows Shared's types. Each definition it has not changed is
-     * brought to Shared's now, and its rows built again if it has them; one it changed keeps
-     * its own until it is updated from Shared. Answers whether anything moved. Where Shared's
+     * Story 558: a workspace follows Main's types. Each definition it has not changed is
+     * brought to Main's now, and its rows built again if it has them; one it changed keeps
+     * its own until it is updated from Main. Answers whether anything moved. Where Main's
      * would not build with the workspace's changes, nothing moves and the workspace keeps
      * its types as they were.
      */
@@ -782,7 +782,7 @@ export function createWorkspaceSchema(
       } catch (error) {
         if (!(error instanceof DefinitionsRefused)) throw error
         logger('Workspaces').warning(
-          'The workspace {key} keeps its types: Shared’s do not build with its changes',
+          'The workspace {key} keeps its types: Main’s do not build with its changes',
           { key: workspace.key },
         )
         return false
@@ -800,7 +800,7 @@ export function createWorkspaceSchema(
       return true
     },
 
-    /** Each changed file merged with Shared's now: what would be written, and what conflicts. */
+    /** Each changed file merged with Main's now: what would be written, and what conflicts. */
     async plan(workspaceId: number, handle: Db = db): Promise<FileMergePlan> {
       const changes = await new WorkspaceFileRepository(handle).changes(workspaceId)
       const schema = await sharedFiles(handle)
@@ -861,7 +861,7 @@ export function createWorkspaceSchema(
       } finally {
         shared.close()
       }
-      // What each written file's change is, against Shared now, and what a lossy one costs.
+      // What each written file's change is, against Main now, and what a lossy one costs.
       const items: FileMergePlan['items'] = []
       for (const found of [...(await describeWrites(handle, writes, nowOf)).values()].flat())
         items.push(
@@ -892,7 +892,7 @@ export function createWorkspaceSchema(
         })
       for (const found of costed)
         if (RANK[found.class as ChangeClass] > RANK[change]) change = found.class as ChangeClass
-      // What Shared's definitions would refuse of the merged ones, found before anything is written.
+      // What Main's definitions would refuse of the merged ones, found before anything is written.
       const definitions = definitionWrites(writes)
       const refusals: string[] = misplaced.map(
         (path) =>
@@ -903,7 +903,7 @@ export function createWorkspaceSchema(
         const refused = text === null ? undefined : tableRowsRefusal(handle, key)
         if (refused) refusals.push(refused)
       }
-      // A definition removed that another open workspace changed, as a Shared delete is refused.
+      // A definition removed that another open workspace changed, as a Main delete is refused.
       const files = new WorkspaceFileRepository(handle)
       for (const [key, text] of definitions)
         if (text === null && (await files.changedInOpenWorkspace(key, workspaceId)))
@@ -946,7 +946,7 @@ export function createWorkspaceSchema(
     },
 
     /**
-     * Syncs the merged definitions into Shared on `tx`, the merge's transaction,
+     * Syncs the merged definitions into Main on `tx`, the merge's transaction,
      * then writes every merged file where it lives, through `undo`, which puts
      * them back when the merge is undone after.
      */
@@ -1004,7 +1004,7 @@ export function createWorkspaceSchema(
         })
         if (report.action !== 'applied')
           throw new FileMergeRefused(
-            `Shared's definitions would not take the workspace's: ${refusalWords(report).join(' ')}`,
+            `Main's definitions would not take the workspace's: ${refusalWords(report).join(' ')}`,
           )
         // This node runs the new state from here, or its own page writes are refused;
         // an undone merge puts it back.
@@ -1047,7 +1047,7 @@ export function createWorkspaceSchema(
           : []
       })
       if (others.length > 0) undo.keep(() => writeOut(others))
-      // Story 392: the dictionary goes into Shared's rows, with the merge; story 544: the
+      // Story 392: the dictionary goes into Main's rows, with the merge; story 544: the
       // settings once the pages are in, as they name media the workspace made.
       const dictionary = plan.writes[WORKSPACE_DICTIONARY]
       if (typeof dictionary === 'string') await applyDictionaryLines(tx, dictionary)
@@ -1085,8 +1085,8 @@ export function createWorkspaceSchema(
     },
 
     /**
-     * Shared's changes since the copy brought into the workspace (story 380's
-     * "update from Shared"): each file Shared changed is merged with the
+     * Main's changes since the copy brought into the workspace (story 380's
+     * "update from Main"): each file Main changed is merged with the
      * workspace's; where the two overlap the workspace keeps its own and the file
      * stays a conflict for its merge to answer. Its rows are built again.
      */
@@ -1141,7 +1141,7 @@ export function createWorkspaceSchema(
       return { updated, conflicts }
     },
 
-    /** Answers a file's conflict: the workspace's, Shared's, or a text written for it. */
+    /** Answers a file's conflict: the workspace's, Main's, or a text written for it. */
     async resolve(
       workspace: WorkspaceScope,
       path: string,
@@ -1165,7 +1165,7 @@ export function createWorkspaceSchema(
 
 export type WorkspaceSchema = ReturnType<typeof createWorkspaceSchema>
 
-/** Shared's definitions refused the workspace's: the merge is undone. */
+/** Main's definitions refused the workspace's: the merge is undone. */
 export class FileMergeRefused extends Error {}
 
 const typeKept = (type: string, names: readonly string[]) =>

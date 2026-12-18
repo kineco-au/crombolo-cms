@@ -1,6 +1,6 @@
 # An MCP server: the site's operations for a person's own agent
 
-**Status:** proposed · **Date:** 2026-12-18
+**Status:** accepted, story `643` · **Date:** 2026-12-18
 
 Offer the `crombolo` command line's operations as a Model Context Protocol server, so that an agent a
 person already runs (in their editor, their terminal or a desktop app) can read and change a site as

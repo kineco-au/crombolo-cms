@@ -54,7 +54,7 @@ export interface MediaLibraryRouteOptions {
   nodeId?: string
   /** Asked before a route that may write runs (story 543). */
   gate?: Gate
-  /** Story 544: where an item's permissions are read and set, Shared or the workspace named. */
+  /** Story 544: where an item's permissions are read and set, Main or the workspace named. */
   settingsScope?: SettingsScope
 }
 

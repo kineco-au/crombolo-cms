@@ -54,7 +54,7 @@ export class WorkspaceFileRepository {
     return out
   }
 
-  /** The workspace's list as Shared's files are at open: each file's base and its own. */
+  /** The workspace's list as Main's files are at open: each file's base and its own. */
   async snapshot(workspaceId: number, files: ReadonlyMap<string, string>): Promise<void> {
     for (const [path, text] of files) {
       const hash = await this.#put(text)
@@ -102,7 +102,7 @@ export class WorkspaceFileRepository {
   }
 
   /**
-   * Story 558: a file the workspace has not changed, brought to Shared's (null: no longer
+   * Story 558: a file the workspace has not changed, brought to Main's (null: no longer
    * there) by the hash of a text already kept, or by its text.
    */
   async follow(
@@ -190,7 +190,7 @@ export class WorkspaceFileRepository {
 
   /**
    * Story 544: the workspace's own copy of a file, removed (null) included, or undefined
-   * while it reads Shared's.
+   * while it reads Main's.
    */
   async held(workspaceId: number, path: string): Promise<{ text: string | null } | undefined> {
     const row = await this.#db.q
@@ -204,7 +204,7 @@ export class WorkspaceFileRepository {
     return { text: (await this.#texts([String(row.hash)])).get(String(row.hash)) ?? null }
   }
 
-  /** A file brought up to Shared's (story 380's "update from Shared"): a new base, and its text. */
+  /** A file brought up to Main's (story 380's "update from Main"): a new base, and its text. */
   async rebase(
     workspaceId: number,
     path: string,

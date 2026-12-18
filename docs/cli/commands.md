@@ -2585,7 +2585,7 @@ crombolo content block add <page> <property> --type <type> [--alias <alias>] [--
 | `--publish` | boolean | Publish it too, as `content publish` would. |
 | `--skip-approval` | boolean | With --publish: publish without the approval its workflow asks for; audited. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
-| `--workspace` | string | In this workspace, by its name or key; shared for what the site holds. |
+| `--workspace` | string | In this workspace, by its name or key; main for what the site holds. |
 
 **Output** (single, with `-o json`):
 
@@ -2617,7 +2617,7 @@ crombolo content block move <page> <property> <block> [--before <before>] [--aft
 | `--publish` | boolean | Publish it too, as `content publish` would. |
 | `--skip-approval` | boolean | With --publish: publish without the approval its workflow asks for; audited. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
-| `--workspace` | string | In this workspace, by its name or key; shared for what the site holds. |
+| `--workspace` | string | In this workspace, by its name or key; main for what the site holds. |
 
 **Output** (single, with `-o json`):
 
@@ -2645,7 +2645,7 @@ crombolo content block remove <page> <property> <block> [--culture <culture>] [-
 | `--publish` | boolean | Publish it too, as `content publish` would. |
 | `--skip-approval` | boolean | With --publish: publish without the approval its workflow asks for; audited. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
-| `--workspace` | string | In this workspace, by its name or key; shared for what the site holds. |
+| `--workspace` | string | In this workspace, by its name or key; main for what the site holds. |
 
 **Output** (single, with `-o json`):
 
@@ -2677,7 +2677,7 @@ crombolo content block update <page> <property> <block> [--set <set>] [--unset <
 | `--publish` | boolean | Publish it too, as `content publish` would. |
 | `--skip-approval` | boolean | With --publish: publish without the approval its workflow asks for; audited. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
-| `--workspace` | string | In this workspace, by its name or key; shared for what the site holds. |
+| `--workspace` | string | In this workspace, by its name or key; main for what the site holds. |
 
 **Output** (single, with `-o json`):
 
@@ -3039,7 +3039,7 @@ crombolo content copy <page> --to <to> [--descendants] [--dry-run] [--workspace 
 | `--to` | string | The page to copy it under; / for the top level. Required. |
 | `--descendants` | boolean | The pages below it too. |
 | `--dry-run` | boolean | Say what it would do, and change nothing. |
-| `--workspace` | string | In this workspace, by its name or key; shared for what the site holds. |
+| `--workspace` | string | In this workspace, by its name or key; main for what the site holds. |
 
 **Output** (single, with `-o json`):
 
@@ -3065,7 +3065,7 @@ crombolo content delete <page> [--dry-run] [--workspace <workspace>]
 | --- | --- | --- |
 | `page` | string | The page: a path or a uuid; name more after it. Required. |
 | `--dry-run` | boolean | Say what it would do, and change nothing. |
-| `--workspace` | string | In this workspace, by its name or key; shared for what the site holds. |
+| `--workspace` | string | In this workspace, by its name or key; main for what the site holds. |
 
 **Output** (bounded, with `-o json`):
 
@@ -3403,7 +3403,7 @@ crombolo content move <page> --to <to> [--dry-run] [--workspace <workspace>]
 | `page` | string | The page: a path or a uuid; name more after it. Required. |
 | `--to` | string | The page to move them under; / for the top level; a Library folder for Library items. Required. |
 | `--dry-run` | boolean | Say what it would do, and change nothing. |
-| `--workspace` | string | In this workspace, by its name or key; shared for what the site holds. |
+| `--workspace` | string | In this workspace, by its name or key; main for what the site holds. |
 
 **Output** (bounded, with `-o json`):
 
@@ -3438,7 +3438,7 @@ crombolo content new <path> [--type <type>] [--blueprint <blueprint>] [--set <se
 | `--publish` | boolean | Publish it too, as `content publish` would. |
 | `--skip-approval` | boolean | With --publish: publish without the approval its workflow asks for; audited. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
-| `--workspace` | string | In this workspace, by its name or key; shared for what the site holds. |
+| `--workspace` | string | In this workspace, by its name or key; main for what the site holds. |
 
 **Output** (single, with `-o json`):
 
@@ -3469,7 +3469,7 @@ crombolo content publish <page> [--descendants] [--culture <culture>] [--at <at>
 | `--skip-approval` | boolean | Go ahead without the approval a page needs; the audit log records it. |
 | `--for-approval` | boolean | Send it for approval through its workflow instead. |
 | `--comment` | string | What its approvers read, with --for-approval. |
-| `--workspace` | string | In this workspace, by its name or key; shared for what the site holds. |
+| `--workspace` | string | In this workspace, by its name or key; main for what the site holds. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
@@ -3538,7 +3538,7 @@ crombolo content show <page> [--references] [--skip <skip>] [--take <take>] [--w
 | `--references` | boolean | List what uses the page. |
 | `--skip` | integer | With --references: how many to skip. Default `0`. |
 | `--take` | integer | With --references: how many to show. Default `25`. |
-| `--workspace` | string | In this workspace, by its name or key; shared for what the site holds. |
+| `--workspace` | string | In this workspace, by its name or key; main for what the site holds. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
@@ -3559,7 +3559,7 @@ crombolo content sort <parent> <child> [--dry-run] [--workspace <workspace>]
 | `parent` | string | The page whose children to sort; / for the top level. Required. |
 | `child` | string | A page under it, by name, path or uuid; name more after it. Required. |
 | `--dry-run` | boolean | Say what it would do, and change nothing. |
-| `--workspace` | string | In this workspace, by its name or key; shared for what the site holds. |
+| `--workspace` | string | In this workspace, by its name or key; main for what the site holds. |
 
 **Output** (single, with `-o json`):
 
@@ -3592,7 +3592,7 @@ crombolo content unpublish <page> [--descendants] [--culture <culture>] [--at <a
 | `--skip-approval` | boolean | Go ahead without the approval a page needs; the audit log records it. |
 | `--for-approval` | boolean | Send it for approval through its workflow instead. |
 | `--comment` | string | What its approvers read, with --for-approval. |
-| `--workspace` | string | In this workspace, by its name or key; shared for what the site holds. |
+| `--workspace` | string | In this workspace, by its name or key; main for what the site holds. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
@@ -3625,7 +3625,7 @@ crombolo content unschedule <page> [--descendants] [--culture <culture>] [--only
 | `--only` | string | Clear only this one of the two times. One of `publish`, `unpublish`. |
 | `--skip-approval` | boolean | Go ahead without the approval a page needs; the audit log records it. |
 | `--dry-run` | boolean | Say what would be cleared, and change nothing. |
-| `--workspace` | string | In this workspace, by its name or key; shared for what the site holds. |
+| `--workspace` | string | In this workspace, by its name or key; main for what the site holds. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
@@ -3660,7 +3660,7 @@ crombolo content update <page> [--set <set>] [--set-file <set-file>] [--culture 
 | `--publish` | boolean | Publish it too, as `content publish` would. |
 | `--skip-approval` | boolean | With --publish: publish without the approval its workflow asks for; audited. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
-| `--workspace` | string | In this workspace, by its name or key; shared for what the site holds. |
+| `--workspace` | string | In this workspace, by its name or key; main for what the site holds. |
 | `--unset` | string[] | Take a value away. |
 | `--name` | string | The page's name. |
 
@@ -4685,7 +4685,7 @@ crombolo translation mark <page> [--profile <profile>] [--env <env>] --language 
 
 ### `crombolo translation merge`
 
-Merge a job’s translation into Shared: a dry run says what it would do and runs the checks. Each run acts again.
+Merge a job’s translation into Main: a dry run says what it would do and runs the checks. Each run acts again.
 
 ```
 crombolo translation merge <job> [--profile <profile>] [--env <env>] [--to <to>] [--dry-run] [--yes] [--accept-lossy <accept-lossy>]
@@ -6658,7 +6658,7 @@ crombolo workspace address <workspace> [--profile <profile>] [--env <env>] [--in
 
 | Argument | Type | What it is |
 | --- | --- | --- |
-| `workspace` | string | The workspace, by its name or key, or shared for what the site holds. Required. |
+| `workspace` | string | The workspace, by its name or key, or main for what the site holds. Required. |
 | `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
 | `--env` | string | The hosted site’s environment, named whenever --profile is. |
 | `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
@@ -6681,7 +6681,7 @@ crombolo workspace check <workspace> [--profile <profile>] [--env <env>] [--incl
 
 | Argument | Type | What it is |
 | --- | --- | --- |
-| `workspace` | string | The workspace, by its name or key, or shared for what the site holds. Required. |
+| `workspace` | string | The workspace, by its name or key, or main for what the site holds. Required. |
 | `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
 | `--env` | string | The hosted site’s environment, named whenever --profile is. |
 | `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
@@ -6709,7 +6709,7 @@ crombolo workspace conflicts <workspace> [--profile <profile>] [--env <env>] [--
 
 | Argument | Type | What it is |
 | --- | --- | --- |
-| `workspace` | string | The workspace, by its name or key, or shared for what the site holds. Required. |
+| `workspace` | string | The workspace, by its name or key, or main for what the site holds. Required. |
 | `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
 | `--env` | string | The hosted site’s environment, named whenever --profile is. |
 | `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
@@ -6725,7 +6725,7 @@ crombolo workspace conflicts <workspace> [--profile <profile>] [--env <env>] [--
 
 ### `crombolo workspace diff`
 
-How a workspace differs: from Shared (what a merge changes), from where it began, or from another environment. Changes nothing.
+How a workspace differs: from Main (what a merge changes), from where it began, or from another environment. Changes nothing.
 
 ```
 crombolo workspace diff <workspace> [--profile <profile>] [--env <env>] [--include-private] [--against <against>] [--to <to>]
@@ -6733,11 +6733,11 @@ crombolo workspace diff <workspace> [--profile <profile>] [--env <env>] [--inclu
 
 | Argument | Type | What it is |
 | --- | --- | --- |
-| `workspace` | string | The workspace, by its name or key, or shared for what the site holds. Required. |
+| `workspace` | string | The workspace, by its name or key, or main for what the site holds. Required. |
 | `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
 | `--env` | string | The hosted site’s environment, named whenever --profile is. |
 | `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
-| `--against` | string | Shared, base, or an environment of the site --to names. Default `shared`. |
+| `--against` | string | Main, base, or an environment of the site --to names. Default `main`. |
 | `--to` | string | The profile of the site --against <env> is on. |
 
 **Output** (single, with `-o json`):
@@ -6760,7 +6760,7 @@ crombolo workspace discard <workspace> [--profile <profile>] [--env <env>] [--in
 
 | Argument | Type | What it is |
 | --- | --- | --- |
-| `workspace` | string | The workspace, by its name or key, or shared for what the site holds. Required. |
+| `workspace` | string | The workspace, by its name or key, or main for what the site holds. Required. |
 | `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
 | `--env` | string | The hosted site’s environment, named whenever --profile is. |
 | `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
@@ -6783,7 +6783,7 @@ crombolo workspace errors <workspace> [--profile <profile>] [--env <env>] [--inc
 
 | Argument | Type | What it is |
 | --- | --- | --- |
-| `workspace` | string | The workspace, by its name or key, or shared for what the site holds. Required. |
+| `workspace` | string | The workspace, by its name or key, or main for what the site holds. Required. |
 | `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
 | `--env` | string | The hosted site’s environment, named whenever --profile is. |
 | `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
@@ -6820,7 +6820,7 @@ crombolo workspace list [--profile <profile>] [--env <env>] [--include-private] 
 
 ### `crombolo workspace merge`
 
-Merge workspaces into Shared, all or none: a dry run says what it would do and runs the checks. Each run acts again.
+Merge workspaces into Main, all or none: a dry run says what it would do and runs the checks. Each run acts again.
 
 ```
 crombolo workspace merge <workspaces> [--profile <profile>] [--env <env>] [--include-private] [--dry-run] [--yes] [--accept-lossy <accept-lossy>]
@@ -6849,7 +6849,7 @@ crombolo workspace merge <workspaces> [--profile <profile>] [--env <env>] [--inc
 
 ### `crombolo workspace open`
 
-Open a workspace, to change pages, types and files apart from Shared. Each run acts again.
+Open a workspace, to change pages, types and files apart from Main. Each run acts again.
 
 ```
 crombolo workspace open <name> [--profile <profile>] [--env <env>] [--include-private]
@@ -6880,7 +6880,7 @@ crombolo workspace pages <workspace> [--profile <profile>] [--env <env>] [--incl
 
 | Argument | Type | What it is |
 | --- | --- | --- |
-| `workspace` | string | The workspace, by its name or key, or shared for what the site holds. Required. |
+| `workspace` | string | The workspace, by its name or key, or main for what the site holds. Required. |
 | `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
 | `--env` | string | The hosted site’s environment, named whenever --profile is. |
 | `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
@@ -6934,7 +6934,7 @@ crombolo workspace push <workspace> [--profile <profile>] [--env <env>] [--inclu
 
 | Argument | Type | What it is |
 | --- | --- | --- |
-| `workspace` | string | The workspace, by its name or key, or shared for what the site holds. Required. |
+| `workspace` | string | The workspace, by its name or key, or main for what the site holds. Required. |
 | `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
 | `--env` | string | The hosted site’s environment, named whenever --profile is. |
 | `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
@@ -6963,7 +6963,7 @@ crombolo workspace render <workspace> <path> [--profile <profile>] [--env <env>]
 
 | Argument | Type | What it is |
 | --- | --- | --- |
-| `workspace` | string | The workspace, by its name or key, or shared for what the site holds. Required. |
+| `workspace` | string | The workspace, by its name or key, or main for what the site holds. Required. |
 | `path` | string | The page’s address on the site. Required. |
 | `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
 | `--env` | string | The hosted site’s environment, named whenever --profile is. |
@@ -6991,13 +6991,13 @@ crombolo workspace resolve <workspace> <item> [--profile <profile>] [--env <env>
 
 | Argument | Type | What it is |
 | --- | --- | --- |
-| `workspace` | string | The workspace, by its name or key, or shared for what the site holds. Required. |
+| `workspace` | string | The workspace, by its name or key, or main for what the site holds. Required. |
 | `item` | string | A page’s part as `conflicts` names it (<key>#<part>), or a file’s path. Required. |
 | `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
 | `--env` | string | The hosted site’s environment, named whenever --profile is. |
 | `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
 | `--mine` | boolean | Keep the workspace’s. |
-| `--theirs` | boolean | Take Shared’s. |
+| `--theirs` | boolean | Take Main’s. |
 | `--file` | string | A file’s merged text, from this file. |
 | `--value` | string | A file’s merged text, given here. |
 
@@ -7019,7 +7019,7 @@ crombolo workspace share <workspace> <people> [--profile <profile>] [--env <env>
 
 | Argument | Type | What it is |
 | --- | --- | --- |
-| `workspace` | string | The workspace, by its name or key, or shared for what the site holds. Required. |
+| `workspace` | string | The workspace, by its name or key, or main for what the site holds. Required. |
 | `people` | string | Their emails, separated by commas. Required. |
 | `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
 | `--env` | string | The hosted site’s environment, named whenever --profile is. |
@@ -7042,7 +7042,7 @@ crombolo workspace status <workspace> [--profile <profile>] [--env <env>] [--inc
 
 | Argument | Type | What it is |
 | --- | --- | --- |
-| `workspace` | string | The workspace, by its name or key, or shared for what the site holds. Required. |
+| `workspace` | string | The workspace, by its name or key, or main for what the site holds. Required. |
 | `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
 | `--env` | string | The hosted site’s environment, named whenever --profile is. |
 | `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
@@ -7059,7 +7059,7 @@ crombolo workspace status <workspace> [--profile <profile>] [--env <env>] [--inc
 
 ### `crombolo workspace sync`
 
-Bring Shared’s latest into a workspace: what merges is merged, the rest is a conflict. Safe to run again: a second run changes nothing more.
+Bring Main’s latest into a workspace: what merges is merged, the rest is a conflict. Safe to run again: a second run changes nothing more.
 
 ```
 crombolo workspace sync <workspace> [--profile <profile>] [--env <env>] [--include-private]
@@ -7067,7 +7067,7 @@ crombolo workspace sync <workspace> [--profile <profile>] [--env <env>] [--inclu
 
 | Argument | Type | What it is |
 | --- | --- | --- |
-| `workspace` | string | The workspace, by its name or key, or shared for what the site holds. Required. |
+| `workspace` | string | The workspace, by its name or key, or main for what the site holds. Required. |
 | `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
 | `--env` | string | The hosted site’s environment, named whenever --profile is. |
 | `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
@@ -7089,7 +7089,7 @@ crombolo workspace unshare <workspace> <people> [--profile <profile>] [--env <en
 
 | Argument | Type | What it is |
 | --- | --- | --- |
-| `workspace` | string | The workspace, by its name or key, or shared for what the site holds. Required. |
+| `workspace` | string | The workspace, by its name or key, or main for what the site holds. Required. |
 | `people` | string | Their emails, separated by commas. Required. |
 | `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
 | `--env` | string | The hosted site’s environment, named whenever --profile is. |
@@ -7189,7 +7189,7 @@ crombolo changes send-back <workspace> [--profile <profile>] [--env <env>] [--in
 
 | Argument | Type | What it is |
 | --- | --- | --- |
-| `workspace` | string | The workspace, by its name or key, or shared for what the site holds. Required. |
+| `workspace` | string | The workspace, by its name or key, or main for what the site holds. Required. |
 | `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
 | `--env` | string | The hosted site’s environment, named whenever --profile is. |
 | `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
@@ -9151,7 +9151,7 @@ crombolo commerce match --by <by> --property <property> --into <into> [--type <t
 | `--into` | string | The product picker to set. Required. |
 | `--type` | string | Only pages of this type. |
 | `--replace` | boolean | Set a picker already holding other products too. |
-| `--workspace` | string | In this workspace, by its name or key; shared for what the site holds. |
+| `--workspace` | string | In this workspace, by its name or key; main for what the site holds. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
 
 **Output** (bounded, with `-o json`):

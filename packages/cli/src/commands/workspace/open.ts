@@ -3,7 +3,7 @@ import { BaseCommand } from '../../base.ts'
 import { onSite, siteFlags, whereField } from '../../support/workspace-commands.ts'
 
 export default class WorkspaceOpen extends BaseCommand {
-  static override summary = 'open a workspace, to change pages, types and files apart from Shared'
+  static override summary = 'open a workspace, to change pages, types and files apart from Main'
   static override examples = [
     '<%= config.bin %> workspace open "Spring sale"',
     '<%= config.bin %> workspace open "Spring sale" --profile riverside --env production',

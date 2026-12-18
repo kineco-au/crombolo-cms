@@ -197,7 +197,7 @@ Times are kept in UTC and shown in the reader's own time, with the zone named;
 What an approval publishes, takes down or schedules is passed on as two changes, for a
 host that sends changes to a serving site as they are made ([`changes.md`](changes.md)).
 First the editor's newest change that holds the page (their own edits, or the merge of
-their own workspace that took the page into Shared), closed if it is still open; then,
+their own workspace that took the page into Main), closed if it is still open; then,
 from story `593`, a change of the approval's own, holding what the approval did to the
 page. Each is raised as `Crombolo.ChangePublished` in that order, so a host taking them
 in order ends with the page as the approval left it. The approval's carries
@@ -225,7 +225,7 @@ A site that is edited itself still sends what a merge brings for approval.
 ## In the backoffice
 
 - **The Inbox** (story 632) — a section of its own at `section/inbox`, with a header tab after Site:
-  a request is made against Shared, so it is not under Content. It is one list, newest first, with
+  a request is made against Main, so it is not under Content. It is one list, newest first, with
   the chosen item open beside it. Pills narrow it to *Comments*, *Form entries*, *Approvals* or
   *Translations*, each with how many it lists, and beside them are *For you* (what waits on the
   reader), *Everything* (all they may read) and *Done* (decided, or read). Comments are only the

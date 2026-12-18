@@ -245,7 +245,7 @@ export interface ContentTypePort extends TreePort {
   /**
    * 'in-workspace' when an open workspace has changed it (story 376): refused,
    * unless `force`, which only an administrator may ask. 'in-use' while items
-   * are made of it, in Shared, a workspace or the recycle bin: refused always. A failure
+   * are made of it, in Main, a workspace or the recycle bin: refused always. A failure
    * where its file cannot be changed, as where the site's code is locked (story 527).
    */
   remove(

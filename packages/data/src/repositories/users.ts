@@ -245,7 +245,7 @@ export class UserRepository {
       .selectFrom('node')
       .select(['id', 'unique_id'])
       .where('unique_id', 'in', wanted)
-      // Story 436: Shared's item under a key last, so the map keeps it.
+      // Story 436: Main's item under a key last, so the map keeps it.
       .orderBy((eb) => eb.case().when('workspace_id', 'is', null).then(1).else(0).end())
       .execute()
     const map = new Map(rows.map((r) => [normaliseUuid(String(r.unique_id)), Number(r.id)]))
@@ -724,7 +724,7 @@ export class UserRepository {
             .selectFrom('node')
             .select(NODE_COLUMNS)
             .where('unique_id', 'in', keys)
-            // Story 436: Shared's item under a key last, so the map keeps it.
+            // Story 436: Main's item under a key last, so the map keeps it.
             .orderBy((eb) => eb.case().when('workspace_id', 'is', null).then(1).else(0).end())
             .execute()
         : []

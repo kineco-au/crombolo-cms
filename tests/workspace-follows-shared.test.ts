@@ -1,8 +1,8 @@
 /**
  * Story 558: a save never drops a value without saying so. A workspace reads each type it
- * has not changed as Shared has it now, so a property Shared gained after it opened takes
+ * has not changed as Main has it now, so a property Main gained after it opened takes
  * a value there and keeps it through the merge; a value for a property the type has not is
- * refused, naming it, in Shared and in a workspace alike.
+ * refused, naming it, in Main and in a workspace alike.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -194,8 +194,8 @@ async function site() {
   }
 }
 
-describe(`a workspace follows Shared's types (${dialectUnderTest})`, () => {
-  test('a property Shared adds after a named workspace built its types takes a value there, kept through the merge', async () => {
+describe(`a workspace follows Main's types (${dialectUnderTest})`, () => {
+  test('a property Main adds after a named workspace built its types takes a value there, kept through the merge', async () => {
     const { opened, addProperty, aliases, page, save, read, merge, makeType } = await site()
     const sale = await opened('Spring sale')
     await makeType('article', sale.key)
@@ -236,12 +236,12 @@ describe(`a workspace follows Shared's types (${dialectUnderTest})`, () => {
     expect(published.status, await published.clone().text()).toBe(200)
     expect(await read(home)).toMatchObject({ title: 'Hello', enquiry: 'Contact us' })
 
-    // Its first type builds its copy of the others from Shared's as they are now.
+    // Its first type builds its copy of the others from Main's as they are now.
     await makeType('note', 'mine')
     expect(await aliases('mine')).toEqual(['title', 'enquiry'])
   })
 
-  test('a type changed in the workspace and in Shared refuses a value for Shared’s new property, until it is updated', async () => {
+  test('a type changed in the workspace and in Main refuses a value for Main’s new property, until it is updated', async () => {
     const { opened, addProperty, restyle, page, save, read, detail, send } = await site()
     const sale = await opened('Spring sale')
     await restyle(sale.key)
@@ -251,7 +251,7 @@ describe(`a workspace follows Shared's types (${dialectUnderTest})`, () => {
     const refused = await save(home, { title: 'Welcome', intro: 'Spring' }, sale.key)
     expect(refused.status).toBe(400)
     expect(await detail(refused)).toBe(
-      'This document\'s type has no property "intro" in this workspace. Update the workspace from Shared to use it.',
+      'This document\'s type has no property "intro" in this workspace. Update the workspace from Main to use it.',
     )
 
     expect((await send('POST', `${WORKSPACES}/${sale.key}/update`)).status).toBe(200)
@@ -288,7 +288,7 @@ describe(`a workspace follows Shared's types (${dialectUnderTest})`, () => {
 })
 
 describe(`a value for a property the type has not (${dialectUnderTest})`, () => {
-  test('is refused naming it, in Shared and in a workspace, and nothing is saved', async () => {
+  test('is refused naming it, in Main and in a workspace, and nothing is saved', async () => {
     const { opened, page, save, create, read, detail } = await site()
     const home = await page('Home', { title: 'Welcome' })
     const unknown = 'This document\'s type has no property "subtitle".'
@@ -311,7 +311,7 @@ describe(`a value for a property the type has not (${dialectUnderTest})`, () => 
     expect(await detail(madeThere)).toBe(unknown)
   })
 
-  test('on a blueprint is refused naming it, made or saved, in Shared and in a workspace', async () => {
+  test('on a blueprint is refused naming it, made or saved, in Main and in a workspace', async () => {
     const { send, detail, typeKey, opened } = await site()
     const unknown = 'This blueprint\'s type has no property "subtitle".'
     const body = (values: Array<{ alias: string; value: string }>) => ({

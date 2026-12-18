@@ -1,8 +1,8 @@
 /**
- * Story 380: a workspace merges into Shared all or nothing. Fields only one side
+ * Story 380: a workspace merges into Main all or nothing. Fields only one side
  * changed come from that side; a field both changed is a conflict, answered in
  * the workspace; what it published is published; its moves and deletes are done
- * where Shared has not moved on; and the workspace is closed, holding nothing.
+ * where Main has not moved on; and the workspace is closed, holding nothing.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
@@ -194,7 +194,7 @@ describe(`merging a workspace (${dialectUnderTest})`, () => {
     expect(await valuesOf(shared, home)).toEqual({ title: 'Sale on' })
   })
 
-  test('pages it made become Shared pages, parents first, published as it left them', async () => {
+  test('pages it made become Main pages, parents first, published as it left them', async () => {
     const { h, shared, input, valuesOf, workspace } = await site()
     const sale = await workspace()
     const parent = await sale.docs.create(input(crypto.randomUUID(), 'Sale', { title: 'Sale' }))
@@ -211,7 +211,7 @@ describe(`merging a workspace (${dialectUnderTest})`, () => {
     expect(await shared.byKeyPublished(child.key)).toBeUndefined()
   })
 
-  test('publishing what Shared left unpublished is accepted by name first', async () => {
+  test('publishing what Main left unpublished is accepted by name first', async () => {
     const { h, shared, input, page, workspace } = await site()
     const home = await page('Home', { title: 'Welcome', summary: 'Hello' })
     const sale = await workspace()
@@ -248,7 +248,7 @@ describe(`merging a workspace (${dialectUnderTest})`, () => {
     expect(live?.values.find((v) => v.alias === 'title')?.value).toBe('Welcome')
   })
 
-  test('its moves and deletes are done, unless Shared moved the page since', async () => {
+  test('its moves and deletes are done, unless Main moved the page since', async () => {
     const { h, shared, page, workspace } = await site()
     const a = await page('A', { title: 'A' })
     const b = await page('B', { title: 'B' })
@@ -270,10 +270,10 @@ describe(`merging a workspace (${dialectUnderTest})`, () => {
     await rebrand.docs.move(c, b)
     await shared.move(c, null)
     const refused = await merge(h, rebrand)
-    expect(refused).toMatchObject({ ok: false, blockers: ['"C" was moved in Shared since.'] })
+    expect(refused).toMatchObject({ ok: false, blockers: ['"C" was moved in Main since.'] })
   })
 
-  test('a page Shared deleted is a finding to accept, and its changes are not merged', async () => {
+  test('a page Main deleted is a finding to accept, and its changes are not merged', async () => {
     const { h, shared, input, page, workspace } = await site()
     const home = await page('Home', { title: 'Welcome' })
     const sale = await workspace()
@@ -341,7 +341,7 @@ const tags = (...labels: string[]) => {
   })
 }
 
-describe(`a workspace page Shared's definitions no longer fit (${dialectUnderTest})`, () => {
+describe(`a workspace page Main's definitions no longer fit (${dialectUnderTest})`, () => {
   test('a page made under a parent whose type no longer allows it there is named, and nothing merges', async () => {
     const { h, db, shared, input, page, workspace, typeKey } = await site()
     const sale = await page('Sale', { title: 'Sale' })
@@ -359,7 +359,7 @@ describe(`a workspace page Shared's definitions no longer fit (${dialectUnderTes
     expect(await shared.byKey(shoes.key)).toBeUndefined()
   })
 
-  test('a page made under a parent Shared sent to the recycle bin is named, and nothing merges', async () => {
+  test('a page made under a parent Main sent to the recycle bin is named, and nothing merges', async () => {
     const { h, shared, input, page, workspace } = await site()
     const sale = await page('Sale', { title: 'Sale' })
     const ws = await workspace()
@@ -377,7 +377,7 @@ describe(`a workspace page Shared's definitions no longer fit (${dialectUnderTes
     expect(await shared.byKey(shoes.key)).toBeUndefined()
   })
 
-  test('a block whose element type Shared took out of the allowed blocks is named at merge, not taken in silently', async () => {
+  test('a block whose element type Main took out of the allowed blocks is named at merge, not taken in silently', async () => {
     const { h, db, shared, input, page, valuesOf, workspace } = await site({
       'components/content-types/contentPage.type.ts': pageTypeTs({
         imports: "import { tags } from '../../components/data-types/tags.type.ts'\n",
@@ -454,7 +454,7 @@ async function bilingualSite() {
     Number(
       (await db.q.selectFrom('node').select('id').where('unique_id', '=', key).execute())[0]?.id,
     )
-  /** Each Shared version of the page: its kind and its names, oldest first. */
+  /** Each Main version of the page: its kind and its names, oldest first. */
   const versions = async (key: string) => {
     const id = await nodeId(key)
     const rows = await db.q
@@ -508,7 +508,7 @@ describe(`a page in two languages (${dialectUnderTest}, story 470)`, () => {
     expect(await names(shared, home)).toEqual({ 'en-US': 'Summer home', 'da-DK': 'Hjem' })
   })
 
-  test('renamed in the same language in Shared too, that language alone conflicts', async () => {
+  test('renamed in the same language in Main too, that language alone conflicts', async () => {
     const { h, shared, input, page, workspace } = await bilingualSite()
     const home = await page('Home', 'Hjem')
     const summer = await workspace()

@@ -172,7 +172,7 @@ export const localised = pageType({
     })
     ok('types', 'sync')
     expect(value(show(), 'title', null)).toBe('Hi')
-    ok('content', 'update', '/Home', '--set', 'title=Shared', '--set', 'summary=Since')
+    ok('content', 'update', '/Home', '--set', 'title=Main', '--set', 'summary=Since')
     const dry = json<Record<string, unknown>>(
       run('content', 'rollback', '/Home', now, '--dry-run', '-o', 'json'),
     )
@@ -182,7 +182,7 @@ export const localised = pageType({
       kept: [{ alias: 'summary', name: 'Summary', culture: null }],
       notRestored: [{ alias: 'title', culture: 'fr-FR', reason: 'shared-now' }],
     })
-    expect(value(show(), 'title', null)).toBe('Shared')
+    expect(value(show(), 'title', null)).toBe('Main')
     const done = ok('content', 'rollback', '/Home', now)
     expect(done.out).toContain('kept, as it was added later: Summary')
     expect(done.out).toContain(

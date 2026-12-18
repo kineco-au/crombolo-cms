@@ -258,7 +258,7 @@ function createLocalizationPort(db: Db | undefined, files?: SchemaFileWriter): L
 }
 
 /**
- * Story 392: in a workspace, the languages it holds; in Shared, each write by someone
+ * Story 392: in a workspace, the languages it holds; in Main, each write by someone
  * recorded as their change to `schema/languages.ts`.
  */
 function localizationIn(
@@ -583,7 +583,7 @@ export function createDeps(options: DepsOptions): ManagementApiDeps {
   // express a folder at all.
   const readOnly = contentFilesLocked(options.config)
   // Story 377: with the header, a workspace's own copy, kept in its file list.
-  // Story 381: Shared's own, each direct write recorded as its author's change.
+  // Story 381: Main's own, each direct write recorded as its author's change.
   const workspaceFiles = (
     shared: FileSystemPort,
     area: Omit<WorkspaceFileAreaOptions, 'readOnly'>,

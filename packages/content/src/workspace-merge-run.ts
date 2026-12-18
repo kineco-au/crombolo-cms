@@ -1,6 +1,6 @@
 /**
- * Running a workspace's merge into Shared (story 380): in one transaction under
- * the content tree's lock, each page the workspace changed is saved in Shared
+ * Running a workspace's merge into Main (story 380): in one transaction under
+ * the content tree's lock, each page the workspace changed is saved in Main
  * with the fields it takes, published as the workspace left it, and each move,
  * reorder and delete is done; then the workspace is closed. Anything refused
  * undoes all of it. A rehearsal runs the same and undoes it on purpose.
@@ -55,7 +55,7 @@ export interface WorkspaceMergeOptions {
   accepted?: readonly string[]
   /**
    * Why the merge may not publish a page itself: a workflow covers it. Such a
-   * page is saved in Shared and sent for approval once the merge commits.
+   * page is saved in Main and sent for approval once the merge commits.
    */
   publishRefusal?(key: string, action: 'publish' | 'unpublish'): Promise<string | undefined>
   /** The same of several pages, by key; one the merge may publish is absent. */
@@ -110,7 +110,7 @@ export interface WorkspaceFileMerging {
   ): Promise<{
     after(): Promise<void>
     items?: ChangeItemInput[]
-    /** On the same transaction, once the workspace's pages and media are in Shared. */
+    /** On the same transaction, once the workspace's pages and media are in Main. */
     afterPages?(): Promise<void>
   }>
 }
@@ -141,7 +141,7 @@ export type WorkspaceMergeOutcome =
   | {
       ok: true
       merged: Array<{ key: string; name: string; published: boolean; unpublished: boolean }>
-      /** Pages a workflow covers: saved in Shared, to be sent for approval. */
+      /** Pages a workflow covers: saved in Main, to be sent for approval. */
       forApproval: Array<{
         key: string
         name: string
@@ -259,7 +259,7 @@ interface PageChange {
 
 class Rehearsed extends Error {}
 
-/** Shared's definitions, the merge's files laid over them, refuse what the merge would write. */
+/** Main's definitions, the merge's files laid over them, refuse what the merge would write. */
 class Undone extends Error {}
 
 /** The plan for a workspace's merge as things stand, without writing anything. */
@@ -271,7 +271,7 @@ export async function previewWorkspaceMerge(
   return planFor(new DocumentRepository(db, repository), new WorkspaceRepository(db), workspace, db)
 }
 
-/** What a workspace's merge would ask about these of Shared's pages, as they stand now. */
+/** What a workspace's merge would ask about these of Main's pages, as they stand now. */
 export async function workspaceConflicts(
   db: Db,
   repository: DocumentRepositoryOptions | undefined,
@@ -349,7 +349,7 @@ async function planFor(
 }
 
 /**
- * What Shared changed under a workspace's pages since: a parent it sent to the recycle
+ * What Main changed under a workspace's pages since: a parent it sent to the recycle
  * bin, which blocks a page made beneath it, and a property it retired that the workspace
  * gave a value, which is accepted by name and kept on the retired property.
  */
@@ -370,7 +370,7 @@ async function sharedNoLongerFits(
           key: page.key,
           name,
           blocking: true,
-          says: `"${name}" is made under "${parent.text ?? page.parentKey}", which was moved to the recycle bin in Shared: move it somewhere else in the workspace first.`,
+          says: `"${name}" is made under "${parent.text ?? page.parentKey}", which was moved to the recycle bin in Main: move it somewhere else in the workspace first.`,
         })
     }
     const typeKey = normaliseUuid(page.contentTypeKey)
@@ -390,13 +390,13 @@ async function sharedNoLongerFits(
           id: `value-on-removed-property:${page.key}|${alias}`,
           key: page.key,
           name,
-          says: `"${name}": ${alias} was removed from its type in Shared. The workspace's value is kept with the removed property, and comes back if the property is restored. Accept "value-on-removed-property" to go ahead.`,
+          says: `"${name}": ${alias} was removed from its type in Main. The workspace's value is kept with the removed property, and comes back if the property is restored. Accept "value-on-removed-property" to go ahead.`,
         })
   }
   return out
 }
 
-/** The save a page's plan makes in Shared: the fields it takes, the rest as Shared has them. */
+/** The save a page's plan makes in Main: the fields it takes, the rest as Main has them. */
 function saveOf(plan: PageMergePlan, userId: number | undefined) {
   const { page } = plan
   const taken = new Set(plan.take.map((f) => f.field))
@@ -405,7 +405,7 @@ function saveOf(plan: PageMergePlan, userId: number | undefined) {
     if (!f) return undefined
     return taken.has(field) ? f.mine : f.theirs
   }
-  // A save sends every value: one it leaves out is cleared. One on a property Shared
+  // A save sends every value: one it leaves out is cleared. One on a property Main
   // retired was accepted by name before the merge went ahead, and is kept on it.
   const values: DocumentValue[] = page.fields.flatMap((f) =>
     f.value ? [{ ...f.value, value: (taken.has(f.field) ? f.mine : f.theirs) ?? null }] : [],
@@ -454,8 +454,8 @@ function betweenThem(plans: ReadonlyArray<{ workspace: Workspace; plan: MergePla
 }
 
 /**
- * Merges workspaces into Shared, all of them or none: each is planned against
- * Shared as the ones before it left it. With `only`, one page of one workspace
+ * Merges workspaces into Main, all of them or none: each is planned against
+ * Main as the ones before it left it. With `only`, one page of one workspace
  * goes (a person's own, story 380), and the workspace stays open.
  */
 export async function runWorkspaceMerge(
@@ -468,7 +468,7 @@ export async function runWorkspaceMerge(
   let outcome: WorkspaceMergeOutcome | undefined
   const written: Array<{ after(): Promise<void> }> = []
   const undo = new MergeUndo()
-  // Files sync Shared's schema, which takes the schema lock: taken first, as every
+  // Files sync Main's schema, which takes the schema lock: taken first, as every
   // schema write takes it before the content tree's.
   const files = options.only === undefined ? options.files : undefined
   // Media is written too (story 390), under its own tree's lock.
@@ -552,7 +552,7 @@ export async function runWorkspaceMerge(
                 fileBlockers.push(
                   `"${page.name}" is of a type made in the workspace: merge the workspace to bring both.`,
                 )
-        // Story 414: the schedules each workspace set, and any Shared changed since.
+        // Story 414: the schedules each workspace set, and any Main changed since.
         const schedules: ScheduledPage[][] = []
         const scheduleBlockers: string[] = []
         for (const workspace of list) {
@@ -567,13 +567,13 @@ export async function runWorkspaceMerge(
               !(options.accepted ?? []).includes('schedule-changed')
             )
               scheduleBlockers.push(
-                `"${row.name}": its schedule was changed in Shared since. Accept "schedule-changed" to set it as the workspace has it.`,
+                `"${row.name}": its schedule was changed in Main since. Accept "schedule-changed" to set it as the workspace has it.`,
               )
             planned.push({ nodeId: row.nodeId, key: row.key, name: row.name, entries })
           }
           schedules.push(planned)
         }
-        // Story 460: a rule a page takes names its sign-in and error pages, which Shared must have.
+        // Story 460: a rule a page takes names its sign-in and error pages, which Main must have.
         const accessBlockers: string[] = []
         const madeHere = new Set(
           first.flatMap(({ plan }) =>
@@ -590,7 +590,7 @@ export async function runWorkspaceMerge(
             ] as const)
               if (!madeHere.has(normaliseUuid(key)) && !(await shared.nodes.byKey(key)))
                 accessBlockers.push(
-                  `"${page.name}": who may see it names its ${what} page (${key}), which Shared does not have.`,
+                  `"${page.name}": who may see it names its ${what} page (${key}), which Main does not have.`,
                 )
           }
         const blockers = [
@@ -635,7 +635,7 @@ export async function runWorkspaceMerge(
         const items: ChangeItemInput[] = []
         const applying = new Set((options.appliedChanges ?? []).map((c) => c.key))
         /**
-         * A page's schedule set in Shared and held by the merge's change. Story 423: one a
+         * A page's schedule set in Main and held by the merge's change. Story 423: one a
          * workflow covers is not set: its times go with the approval its publish waits for.
          */
         const schedule = async (
@@ -711,7 +711,7 @@ export async function runWorkspaceMerge(
             items.push(...(applied.items ?? []))
             afterPages = applied.afterPages
           }
-          // Each after the first is planned again against Shared as the ones before left it.
+          // Each after the first is planned again against Main as the ones before left it.
           const plan =
             n === 0
               ? (first[0] as { plan: MergePlan }).plan
@@ -793,7 +793,7 @@ export async function runWorkspaceMerge(
                 await repo.scheduleSetBy(page.key, change.key)
             }
           }
-          // Story 414: its schedules set in Shared, and held by its change.
+          // Story 414: its schedules set in Main, and held by its change.
           for (const page of schedules[n] ?? []) {
             if (await schedule(shared, { ...page, kind: 'document' })) scheduled.push(page.key)
             if (options.only !== undefined) await workspaces.dropSchedule(workspace.id, page.nodeId)
@@ -807,7 +807,7 @@ export async function runWorkspaceMerge(
               await workspaces.dropPending(workspace.id, pending.nodeId)
           }
         }
-        // What Shared's definitions refuse of what was written: named, and all of it undone.
+        // What Main's definitions refuse of what was written: named, and all of it undone.
         if (refusals.length > 0) {
           outcome = { ok: false, blockers: refusals, plan: first[0]?.plan as MergePlan }
           throw new Undone()
@@ -889,7 +889,7 @@ const FOLDERS = {
 } as const
 
 /**
- * Story 616: makes the folders Shared lacks for what a staged change put in them, and files
+ * Story 616: makes the folders Main lacks for what a staged change put in them, and files
  * each item there, unless somebody has placed it elsewhere since.
  */
 async function fileInFolders(
@@ -916,13 +916,13 @@ async function fileInFolders(
   }
 }
 
-/** Story 460: the rule a page's plan takes, when it takes one: `null` removes Shared's. */
+/** Story 460: the rule a page's plan takes, when it takes one: `null` removes Main's. */
 function takenAccess(plan: PageMergePlan): PageAccess | null | undefined {
   const field = plan.take.find((f) => f.field === '@access')
   return field ? ((field.mine ?? null) as PageAccess | null) : undefined
 }
 
-/** One workspace's plan, written into Shared through its own save, publish, move and delete. */
+/** One workspace's plan, written into Main through its own save, publish, move and delete. */
 async function apply(
   sharedAll: DocumentRepository,
   tx: Db,
@@ -936,7 +936,7 @@ async function apply(
     later(event: DocumentEvent): Promise<void>
     /** The pages are written: what was recorded of them, and what is to be indexed, goes in. */
     written(): Promise<void>
-    /** What Shared's definitions refuse of a page as it is written: the merge is undone. */
+    /** What Main's definitions refuse of a page as it is written: the merge is undone. */
     refuse(says: string): void
     /** Story 492: whether a page standing where its type is not allowed was accepted there. */
     misplacedAccepted?(): boolean
@@ -1092,7 +1092,7 @@ async function apply(
       )
   }
 
-  // Story 460: who may see each page, once every page it may name is in Shared.
+  // Story 460: who may see each page, once every page it may name is in Main.
   const rules = new PublicAccessRepository(tx)
   let rulesChanged = false
   for (const pagePlan of plan.pages) {
@@ -1102,7 +1102,7 @@ async function apply(
     const before = await rules.ruleOf(key)
     if (JSON.stringify(before) === JSON.stringify(after)) continue
     if (!(await rules.put(key, after)))
-      throw new Error(`"${pagePlan.name}": who may see it names a page Shared does not have.`)
+      throw new Error(`"${pagePlan.name}": who may see it names a page Main does not have.`)
     rulesChanged = true
     await record({
       type: 'publicAccessChanged',
@@ -1238,7 +1238,7 @@ async function apply(
       )
     } else if (pending.kind === 'trash') {
       // One that went with its branch stays in it.
-      // By key: a page made in the workspace may have gone into Shared's copy of it.
+      // By key: a page made in the workspace may have gone into Main's copy of it.
       if (!(await shared.nodes.byKey(key))?.trashed) await shared.moveToRecycleBin(key)
       await record({ type: 'trashed', key })
     } else if (pending.kind === 'delete') {

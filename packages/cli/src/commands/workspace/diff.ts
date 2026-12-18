@@ -5,7 +5,7 @@ import { onSite, siteFlags, whereField, workspaceArg } from '../../support/works
 
 export default class WorkspaceDiff extends BaseCommand {
   static override summary =
-    'how a workspace differs: from Shared (what a merge changes), from where it began, or from another environment'
+    'how a workspace differs: from Main (what a merge changes), from where it began, or from another environment'
   static override examples = [
     '<%= config.bin %> workspace diff "Spring sale"',
     '<%= config.bin %> workspace diff "Spring sale" --against base',
@@ -15,9 +15,9 @@ export default class WorkspaceDiff extends BaseCommand {
   static override flags = {
     ...siteFlags,
     against: Flags.string({
-      summary: 'shared, base, or an environment of the site --to names',
-      default: 'shared',
-      helpValue: 'shared|base|<env>',
+      summary: 'main, base, or an environment of the site --to names',
+      default: 'main',
+      helpValue: 'main|base|<env>',
     }),
     to: Flags.string({
       summary: 'the profile of the site --against <env> is on',
@@ -42,7 +42,7 @@ export default class WorkspaceDiff extends BaseCommand {
   async run() {
     const { args, flags } = await this.parse(WorkspaceDiff)
     return onSite(this, flags, args.workspace, async (site, chosen) => {
-      if (flags.against === 'shared' || flags.against === 'base') {
+      if (flags.against === 'main' || flags.against === 'base') {
         const diff = await site.json<{
           pages: Array<{ name: string; fields: Array<{ field: string }> }>
           files: Array<{ path: string }>

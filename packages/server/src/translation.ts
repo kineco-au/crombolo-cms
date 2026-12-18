@@ -335,7 +335,7 @@ export function createTranslations(options: TranslationOptions) {
     if (!found.ok && found.reason === 'ambiguous') throw refuse(400, describeRefFailure(ref, found))
     const page = found.ok ? await documents.byKey(found.node.key) : undefined
     if (!page || !(await mayOnPage(principal, page.key, D.Read)))
-      throw refuse(404, `There is no page "${ref}" in Shared.`)
+      throw refuse(404, `There is no page "${ref}" in Main.`)
     return page
   }
 
@@ -754,7 +754,7 @@ export function createTranslations(options: TranslationOptions) {
     return take(principal, job.id, source)
   }
 
-  /** Each item's texts in the source language as Shared has them now. */
+  /** Each item's texts in the source language as Main has them now. */
   async function sourceNow(
     job: TranslationJob,
     items: readonly TranslationJobItem[],

@@ -2297,7 +2297,7 @@ root).
 ```
 
 - **Where it goes:** under the page answering the parent path, `/shop` under the page at
-  `/`, `/docs/api` under the page at `/docs`. The path is found in Shared's tree, drafts
+  `/`, `/docs/api` under the page at `/docs`. The path is found in Main's tree, drafts
   included, by each page's segment; `/` is the first top-level page. The root page takes
   the parent's domains and its languages where its type varies by culture, is named by the
   segment, uses its type's default template, and is published where it can be (a draft
@@ -2322,7 +2322,7 @@ root).
   Shop, which owns /shop: it cannot be moved or deleted while the extension is installed."
 - **What it ships is the site's to edit, with a warning.** The root, each page and each
   content, media and data type the install brings is recorded as the extension's
-  (`extension_item`, migration 111). Its editor, in a workspace or in Shared, shows one
+  (`extension_item`, migration 111). Its editor, in a workspace or in Main, shows one
   line: "This content belongs to the extension ⟨name⟩. Any changes here are lost if the
   extension is reinstalled or upgraded." ("This type belongs to …" for a type). Tools read
   it from `GET <backoffice>/crombolo/api/extensions/owner/{key}`, or the

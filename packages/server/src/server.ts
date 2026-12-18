@@ -115,6 +115,7 @@ import {
   JobRepository,
   latestContentVersionId,
   listLibraryForms,
+  MAIN_WORKSPACE_KEY,
   MediaAccessRepository,
   PublicAccessRepository,
   RedirectRepository,
@@ -123,7 +124,6 @@ import {
   readUrlOptions,
   readWorkflows,
   reloadSiteSearch,
-  SHARED_WORKSPACE_KEY,
   SharedLinkRepository,
   SITE_OWNER,
   SingleUseTokens,
@@ -2225,7 +2225,7 @@ export async function createServer(
     merge: () => core.operations.merge,
     schema: () => workspaceSchema,
   })
-  /** Story 544: a settings request, in the workspace it names; a locked site's are Shared's. */
+  /** Story 544: a settings request, in the workspace it names; a locked site's are Main's. */
   const settingsScope: SettingsScope = (request, principal) =>
     contentLocked(config)
       ? Promise.resolve(undefined)
@@ -2709,7 +2709,7 @@ export async function createServer(
     gate: pluginGate,
   })
   // Story 381: every change to the site, and its revert.
-  // Story 406: Shared's own pages and views, checked since a change.
+  // Story 406: Main's own pages and views, checked since a change.
   const sharedCheck = createSharedCheck({
     db,
     async upToDate() {
@@ -2791,7 +2791,7 @@ export async function createServer(
       return holdingResponse(holdingCopy, request)
     // A request dispatched from inside another (an extension's call) shares its audit context.
     if (currentAuditContext()) return traced(request)
-    // Story 400: the Shared files a request writes are checked against open workspaces as it ends.
+    // Story 400: the Main files a request writes are checked against open workspaces as it ends.
     return withAuditContext(() =>
       withConflictWatch(core.operations.conflicts, db, () => traced(request)),
     )
@@ -2898,7 +2898,7 @@ export async function createServer(
         !hasValidApiKey(deliverySettings, request) &&
         !(await signedInToSite(request))
       ) {
-        // Story 447: or Shared's cookie, with its rights.
+        // Story 447: or Main's cookie, with its rights.
         const refusal = await sharedRefusal(request, { api: true })
         if (refusal) return refusal
       }
@@ -2940,7 +2940,7 @@ export async function createServer(
       }
     }
 
-    // Story 447: a way into Shared in the address, swapped for its cookie.
+    // Story 447: a way into Main in the address, swapped for its cookie.
     if (!workspaceSiteScope.getStore() && carriesSharedWayIn(request, url))
       return swapForSharedCookie(request, url)
     // Story 580: a closed site takes its shop's notices, which carry their own signature;
@@ -3235,7 +3235,7 @@ export async function createServer(
     return (await stillAllowed(access)) ? access : undefined
   }
 
-  // ---------------------------------------------------------------- Shared's way in (story 447)
+  // ---------------------------------------------------------------- Main's way in (story 447)
 
   /** The person `open` was asked by, at the site's own address: a single-use hand-off. */
   async function sharedOpenUrl(
@@ -3251,13 +3251,13 @@ export async function createServer(
       id: crypto.randomUUID(),
       expires: Date.now() + WORKSPACE_HANDOFF_SECONDS * 1000,
     })
-    const url = onOrigin(path, workspaceOriginOf(SHARED_WORKSPACE_KEY, request, config))
+    const url = onOrigin(path, workspaceOriginOf(MAIN_WORKSPACE_KEY, request, config))
     if (!url) return undefined
     url.searchParams.set(SHARED_HANDOFF_PARAM, token)
     return url.toString()
   }
 
-  /** Whether someone may still make or keep a way into Shared: Content, approved and not locked out. */
+  /** Whether someone may still make or keep a way into Main: Content, approved and not locked out. */
   async function mayLookAtShared(userKey: string) {
     const principal = await userPrincipalByKey(db, userKey)
     return principal && hasSection(principal, 'content') ? principal : undefined
@@ -3277,7 +3277,7 @@ export async function createServer(
           writes,
           expiresAt: new Date(Date.now() + days * 86_400_000),
         })
-        const url = onOrigin('/', workspaceOriginOf(SHARED_WORKSPACE_KEY, request, config)) as URL
+        const url = onOrigin('/', workspaceOriginOf(MAIN_WORKSPACE_KEY, request, config)) as URL
         url.searchParams.set(SHARED_LINK_PARAM, secret)
         return {
           id: link.id,
@@ -3294,7 +3294,7 @@ export async function createServer(
   }
 
   /**
-   * What a Shared access lets its holder do while whoever it came from still may: write,
+   * What a Main access lets its holder do while whoever it came from still may: write,
    * for an administrator's, or a link one made so; look, for anyone else's.
    */
   async function sharedRights(access: SharedAccess): Promise<{ writes: boolean } | undefined> {
@@ -3362,7 +3362,7 @@ export async function createServer(
         ))
       )
         access = {
-          workspace: SHARED_WORKSPACE_KEY,
+          workspace: 'shared',
           user: claims.user,
           stamp: claims.stamp,
           expires: Date.now() + WORKSPACE_COOKIE_SECONDS * 1000,
@@ -3371,7 +3371,7 @@ export async function createServer(
       const link = await sharedLinks.bySecretHash(linkSecretHash(linked))
       if (link)
         access = {
-          workspace: SHARED_WORKSPACE_KEY,
+          workspace: 'shared',
           link: link.id,
           expires: Math.min(link.expiresAt.getTime(), Date.now() + WORKSPACE_COOKIE_SECONDS * 1000),
         }
@@ -3384,9 +3384,9 @@ export async function createServer(
           userKey: null,
           userName: null,
           entityType: 'Workspace',
-          entityKey: SHARED_WORKSPACE_KEY,
-          entityName: 'Shared',
-          detail: `A link to Shared made by ${maker?.name ?? link.madeBy} was used`,
+          entityKey: MAIN_WORKSPACE_KEY,
+          entityName: 'Main',
+          detail: `A link to Main made by ${maker?.name ?? link.madeBy} was used`,
           ...clientAddress(request),
         })
       }
@@ -3396,7 +3396,7 @@ export async function createServer(
         'set-cookie',
         sharedCookie(signSharedAccess(previewSecret, access), config.secureCookies),
       )
-      // On the site's own host, a workspace's cookie would answer in Shared's place.
+      // On the site's own host, a workspace's cookie would answer in Main's place.
       if (!workspaceHostsOf())
         headers.append('set-cookie', accessCookie(null, config.secureCookies))
     }
@@ -3404,7 +3404,7 @@ export async function createServer(
   }
 
   /**
-   * Story 447: what a closed site answers someone not signed in, given Shared's cookie:
+   * Story 447: what a closed site answers someone not signed in, given Main's cookie:
    * nothing, to let them in, or why not. Read only by the site's gate.
    */
   async function sharedRefusal(
@@ -3423,7 +3423,7 @@ export async function createServer(
     return undefined
   }
 
-  /** Whether an address carries a way into Shared to be swapped for its cookie. */
+  /** Whether an address carries a way into Main to be swapped for its cookie. */
   const carriesSharedWayIn = (request: Request, url: URL) =>
     onlyLooks(request.method) &&
     (url.searchParams.has(SHARED_HANDOFF_PARAM) || url.searchParams.has(SHARED_LINK_PARAM))
@@ -3451,7 +3451,7 @@ export async function createServer(
     const hosts = workspaceHostsOf()
     const named = hosts?.parse(url.host)
     if (hosts && !named) return next()
-    // Story 447: Shared's way in is swapped for its cookie at the site's own address.
+    // Story 447: Main's way in is swapped for its cookie at the site's own address.
     if (!named && carriesSharedWayIn(request, url)) return next()
     const handoff = url.searchParams.get(WORKSPACE_HANDOFF_PARAM)
     const linked = url.searchParams.get(WORKSPACE_LINK_PARAM)
@@ -3488,7 +3488,7 @@ export async function createServer(
         : undefined
     const workspace = access ? await stillAllowed(access) : undefined
     if (!workspace || (named && named.key !== workspace.key)) {
-      // On a workspace's host a stranger sees nothing; on the site's own, Shared.
+      // On a workspace's host a stranger sees nothing; on the site's own, Main.
       if (!named) return next()
       return new Response('There is no such workspace, or it is not yours to see.', {
         status: 404,
@@ -3523,7 +3523,7 @@ export async function createServer(
       }
       return next()
     })
-    // Never kept, never indexed, never the same as Shared's.
+    // Never kept, never indexed, never the same as Main's.
     const headers = new Headers(response.headers)
     headers.set('cache-control', PRIVATE_NO_STORE)
     headers.set('x-robots-tag', 'noindex, nofollow')
@@ -4180,7 +4180,7 @@ export async function createServer(
       const editable = creatable
       /**
        * Story 505: in a named workspace the tree and its moves are the workspace's own copy,
-       * its rows built again from what moved; in a person's own they are Shared's.
+       * its rows built again from what moved; in a person's own they are Main's.
        */
       const inOwnCopy = async (
         use: (own: SchemaFiles, workspace?: WorkspaceScope) => Promise<Response>,
@@ -4211,7 +4211,7 @@ export async function createServer(
               rows: await definitionRows(db, own, workspace),
               editable,
               creatable,
-              // Story 510: a kind is changed in Shared alone.
+              // Story 510: a kind is changed in Main alone.
               kindChangeable: editable && !named,
             },
             { headers: { 'cache-control': 'no-store' } },
@@ -6049,7 +6049,7 @@ export async function createServer(
                 }
               : undefined,
         })) ?? new Response('Not Found', { status: 404 })
-      // Story 392: setting up a workflow in a workspace changes its copy; deciding is Shared's.
+      // Story 392: setting up a workflow in a workspace changes its copy; deciding is Main's.
       const response = rest.startsWith('workflows')
         ? await inDesignerPlace(
             request,
@@ -6585,7 +6585,7 @@ export async function createServer(
     const urls = [`/media/${key}`, pathname]
     const owner = await owners.byUrl(urls)
     // Story 390: on a workspace's site, a file only its own media names is served too;
-    // on Shared's, an unmerged file is as missing as one that is not there.
+    // on Main's, an unmerged file is as missing as one that is not there.
     const site = workspaceSiteScope.getStore()
     if (
       !owner &&

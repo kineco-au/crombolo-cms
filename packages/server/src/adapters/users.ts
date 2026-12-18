@@ -1073,7 +1073,7 @@ function createUserGroupPort(
         const byKey = new Map((await groups.byKeys(keys)).map((g) => [g.key, g.alias]))
         owned.owners = keys.map((k) => byKey.get(normaliseUuid(k)) ?? group.alias)
       }
-      // Shared fields and blueprints likewise, when the file names them.
+      // Main fields and blueprints likewise, when the file names them.
       if (file?.sharedFields !== undefined)
         owned.sharedFields = input.hasAccessToInvariantForVariant
       if (file?.blueprints !== undefined)

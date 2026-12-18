@@ -73,7 +73,7 @@ export const accessOfEntry = (entry: PublicAccessEntry): PageAccess =>
     memberUserNames: entry.memberUserNames,
   })
 
-/** A workspace's stored rule: undefined where it set none, `null` where it removed Shared's. Pure. */
+/** A workspace's stored rule: undefined where it set none, `null` where it removed Main's. Pure. */
 export function storedAccess(text: string | null | undefined): PageAccess | null | undefined {
   if (text === null || text === undefined) return undefined
   const parsed = JSON.parse(text) as PageAccess | null
@@ -145,7 +145,7 @@ export class PublicAccessRepository {
   /**
    * Every protected node with who may see it, in two queries: what a request
    * checking many pages at once reads, rather than an entry per page. In a
-   * workspace (story 460), the rules it set over Shared's.
+   * workspace (story 460), the rules it set over Main's.
    */
   async allRules(
     workspace?: number,
@@ -216,24 +216,24 @@ export class PublicAccessRepository {
     }
   }
 
-  /** Story 460: the rule on a page itself as Shared has it: `null` for none. */
+  /** Story 460: the rule on a page itself as Main has it: `null` for none. */
   async ruleOf(nodeKey: string): Promise<PageAccess | null> {
     const entry = await this.byNodeKey(nodeKey)
     return entry ? accessOfEntry(entry) : null
   }
 
-  /** Story 460: the rule on Shared's page by its node, `null` for none. */
+  /** Story 460: the rule on Main's page by its node, `null` for none. */
   async ruleOfNode(nodeId: number): Promise<PageAccess | null> {
     return (await this.rulesOfNodes([nodeId])).get(nodeId) ?? null
   }
 
-  /** Who may see each of several pages as Shared has them, by key; one with no rule is absent. */
+  /** Who may see each of several pages as Main has them, by key; one with no rule is absent. */
   async rulesOf(nodeKeys: readonly string[]): Promise<Map<string, PageAccess>> {
     const out = new Map<string, PageAccess>()
     for (const keys of inChunks(new Set(nodeKeys.map(normaliseUuid)))) {
       const rows = await entries(this.#db)
         .where('n.unique_id', 'in', keys)
-        // Story 436: Shared's item under the key first.
+        // Story 436: Main's item under the key first.
         .orderBy((eb) => eb.case().when('n.workspace_id', 'is', null).then(0).else(1).end())
         .execute()
       for (const row of rows) {
@@ -244,7 +244,7 @@ export class PublicAccessRepository {
     return out
   }
 
-  /** The rules on several of Shared's pages by their nodes; one with none is absent. */
+  /** The rules on several of Main's pages by their nodes; one with none is absent. */
   async rulesOfNodes(nodeIds: readonly number[]): Promise<Map<number, PageAccess>> {
     if (nodeIds.length === 0) return new Map()
     const rows = await entries(this.#db)
@@ -255,7 +255,7 @@ export class PublicAccessRepository {
     return out
   }
 
-  /** Story 444: each Shared page's own entry whose rule names this member group. */
+  /** Story 444: each Main page's own entry whose rule names this member group. */
   async namingGroup(name: string): Promise<PublicAccessEntry[]> {
     const ids = await this.#db.q
       .selectFrom('public_access_rule')
@@ -288,7 +288,7 @@ export class PublicAccessRepository {
     }
     const row = await entries(this.#db)
       .where('n.unique_id', '=', normaliseUuid(nodeKey))
-      // Story 436: Shared's item under the key first.
+      // Story 436: Main's item under the key first.
       .orderBy((eb) => eb.case().when('n.workspace_id', 'is', null).then(0).else(1).end())
       .executeTakeFirst()
     return row ? this.#hydrate(row) : undefined
@@ -297,7 +297,7 @@ export class PublicAccessRepository {
   /**
    * The entry that governs a page: its own, else the nearest protected
    * ancestor's. `undefined` means the page is open to everyone. In a workspace
-   * (story 460), a rule it set or removed stands over Shared's on that page.
+   * (story 460), a rule it set or removed stands over Main's on that page.
    */
   async entryFor(nodeKey: string, workspace?: number): Promise<PublicAccessEntry | undefined> {
     const nodes =

@@ -302,9 +302,9 @@ describe(`comments on a page (${dialectUnderTest}, story 583)`, () => {
   test('each workspace has its own, for its members alone, and a merge asks before ending them', async () => {
     const s = await site()
     const spring = await s.workspace('sam@example.com')
-    await s.say(s.sam, { text: 'In Shared' })
+    await s.say(s.sam, { text: 'In Main' })
     const inside = await s.say(s.sam, { text: 'In the workspace' }, spring.key)
-    expect((await s.list(s.sam)).threads.map((t) => t.comments[0]?.text)).toEqual(['In Shared'])
+    expect((await s.list(s.sam)).threads.map((t) => t.comments[0]?.text)).toEqual(['In Main'])
     const theirs = await s.list(s.sam, spring.key)
     expect(theirs.workspace?.key).toBe(spring.key)
     expect(theirs.threads.map((t) => t.id)).toEqual([inside.id])

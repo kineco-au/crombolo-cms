@@ -58,7 +58,7 @@ export const writeLanguagesFile = (languages: readonly LanguageInput[], current?
 
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
 
-/** The localization port, in a workspace: its languages file, else Shared's languages. */
+/** The localization port, in a workspace: its languages file, else Main's languages. */
 export function workspaceLocalizationPort(
   db: Db,
   shared: LocalizationPort,
@@ -75,7 +75,7 @@ export function workspaceLocalizationPort(
   const save = async (languages: LanguageInput[]) => {
     const own = await languagesFileOf(store, workspaceId)
     const text = writeLanguagesFile(languages, own?.text)
-    // The workspace took every file Shared had as it opened: without one, Shared had none.
+    // The workspace took every file Main had as it opened: without one, Main had none.
     if (own !== undefined) await store.write(workspaceId, WORKSPACE_LANGUAGES, text)
     else await store.rebase(workspaceId, WORKSPACE_LANGUAGES, null, text)
   }

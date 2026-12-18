@@ -400,7 +400,7 @@ export async function workspaceSchemaProblems(
  * The writer for a workspace (story 376): a type or data type saved there is
  * written into the workspace's own copy of `schema/`, with the class of the
  * change. The version, languages and URL options are the site's and are left;
- * a site whose files are read-only refuses the save, as Shared's does.
+ * a site whose files are read-only refuses the save, as Main's does.
  */
 export function createWorkspaceSchemaFileWriter(
   db: Db,
@@ -444,7 +444,7 @@ export function createWorkspaceSchemaFileWriter(
         }),
     )
     if (!edits) return false
-    // A member type is Shared's alone (story 540): nothing a workspace saves changes one.
+    // A member type is Main's alone (story 540): nothing a workspace saves changes one.
     for (const edit of edits.filter((e) => !isMemberTypeKey(e.key)))
       await store.write(workspace.id, edit.key, edit.next, changeClassOf(edit.next))
     return true

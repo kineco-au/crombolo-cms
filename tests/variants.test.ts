@@ -101,7 +101,7 @@ async function site() {
     const response = await h.post(`${V1}/document`, {
       documentType: { id: typeKey },
       parent: parent ? { id: parent } : null,
-      ...body(names, titles, 'Shared footer'),
+      ...body(names, titles, 'Main footer'),
     })
     if (response.status !== 201)
       throw new Error(`create ${response.status}: ${await response.text()}`)
@@ -168,7 +168,7 @@ describe('culture variants', () => {
     expect(en.status).toBe(200)
     expect(text(en.html, 'h1')).toBe('Home')
     expect(text(en.html, 'p', 'title')).toBe('Welcome')
-    expect(text(en.html, 'p', 'footer')).toBe('Shared footer')
+    expect(text(en.html, 'p', 'footer')).toBe('Main footer')
     expect(text(en.html, 'i')).toBe('en-US')
     expect(text(en.html, 'b')).toBe('Hello')
     expect((await visit(`${DA}/`)).status).toBe(404)
@@ -207,7 +207,7 @@ describe('culture variants', () => {
           body(
             { 'en-US': 'Home', 'da-DK': 'Hjem' },
             { 'en-US': 'Welcome back', 'da-DK': 'Velkommen' },
-            'Shared footer',
+            'Main footer',
           ),
         )
       ).status,

@@ -1,6 +1,6 @@
 /**
  * Migration 131 — data types with the editors and settings Umbraco 19 has (story 630), in
- * Shared and in every workspace. A contract, as no release before reads what it writes.
+ * Main and in every workspace. A contract, as no release before reads what it writes.
  */
 import { currentDataType, ObjectTypes } from '@crombolo/core'
 import type { Db } from '../database.ts'
@@ -68,7 +68,7 @@ export interface BlockMinimum {
 export const blockMinimumMessage = (left: BlockMinimum): string =>
   `"${left.name}" (${left.typeAlias}.${left.alias}) asks for at least ${left.minimum} and is not required, so it can now be published empty: require it to keep it filled`
 
-/** Each, in Shared: the upgrade lists them and changes none. */
+/** Each, in Main: the upgrade lists them and changes none. */
 export async function blockMinimums(db: Db): Promise<BlockMinimum[]> {
   const rows = await db.q
     .selectFrom('property_type as p')

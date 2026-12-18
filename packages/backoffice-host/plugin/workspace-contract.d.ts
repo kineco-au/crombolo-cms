@@ -8,7 +8,7 @@ export const CHOSEN_KEY: string
 export const OWN_KEY: string
 export const WORKSPACE_CHOSEN: 'crombolo:workspace-chosen'
 export const CHOOSE_WORKSPACE: 'crombolo:choose-workspace'
-export const SHARED: Readonly<ChosenWorkspace>
+export const MAIN: Readonly<ChosenWorkspace>
 export const CHOICE_WORDS: Readonly<
   Record<'off' | 'live' | 'unknown' | 'lookOnly' | 'stayed', string>
 >

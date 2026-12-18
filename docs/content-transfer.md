@@ -642,7 +642,7 @@ calls too.
 
 ### Where translators work
 
-A translator works in Shared, as before, or in a workspace (story 392): there the
+A translator works in Main, as before, or in a workspace (story 392): there the
 dictionary is the workspace's own until its merge, and its site shows the translations
 it holds. An item translated on both sides is a conflict, settled by choosing one. On a
 site that takes its content by change (`CROMBOLO_CONTENT=locked`), the dictionary is

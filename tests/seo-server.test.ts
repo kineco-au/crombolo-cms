@@ -186,7 +186,7 @@ export const seoFields = composition({
       'components/content-types/shared.type.ts': `import { composition, textstring } from '@crombolo/crombolo/schema'
 
 export const shared = composition({
-  name: 'Shared',
+  name: 'Main',
   variesByCulture: true,
   properties: { tagline: { type: textstring, name: 'Tagline', variesByCulture: true } },
 })

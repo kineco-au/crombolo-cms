@@ -1,7 +1,7 @@
 /**
  * Story 381: every change to a site is recorded. A merged workspace is a change,
  * with each file's text before and after and its pages; a type, data type or
- * file edited straight in Shared is a change by its author, one per person until
+ * file edited straight in Main is a change by its author, one per person until
  * ten minutes pass; a file's versions are the changes that touched it, compared
  * with it now; and a revert is a change of its own, refused where something later
  * touched the same file, and able to reopen the work as a workspace.
@@ -176,7 +176,7 @@ describe(`changes (${dialectUnderTest})`, () => {
     expect(change.pageChanges).toEqual([{ key: home, action: 'update' }])
   })
 
-  test('a type, data type and file edited straight in Shared are a change by their author', async () => {
+  test('a type, data type and file edited straight in Main are a change by their author', async () => {
     const { h, send, typeKey, home } = await site()
     const me = (await h.json<{ id: string }>(`${V1}/user/current`)).id
     const type = (await (await send('GET', `${V1}/document-type/${typeKey}`)).json()) as Record<

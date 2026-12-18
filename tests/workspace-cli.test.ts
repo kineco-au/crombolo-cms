@@ -76,7 +76,7 @@ async function membersOf(site: string, key: string): Promise<string[]> {
   }
 }
 
-/** Shared's title changed straight in the database, as another person's edit would. */
+/** Main's title changed straight in the database, as another person's edit would. */
 async function sharedEdit(site: string, key: string, title: string) {
   const db = await connect({ dialect: 'sqlite', file: join(site, 'site.sqlite') })
   try {
@@ -129,7 +129,7 @@ export const contentPage = pageType({
   )
   const synced = cli(siteA(), ['types', 'sync'])
   expect(synced.code, synced.err).toBe(0)
-  // Shared's first page, before workspaces: made with them off, so it is in Shared.
+  // Main's first page, before workspaces: made with them off, so it is in Main.
   const made = cli(
     siteA(),
     ['content', 'new', '/Home', '--type', 'contentPage', '--set', 'title=Welcome', '--publish'],
@@ -222,7 +222,7 @@ describe('workspaces from the command line', () => {
     expect(conflictPaths(undefined)).toEqual([])
   })
 
-  test('sync brings Shared in with nothing in conflict, and refuses a workspace that is not open', () => {
+  test('sync brings Main in with nothing in conflict, and refuses a workspace that is not open', () => {
     const mine = own(siteA())
     const synced = ok(siteA(), 'workspace', 'sync', mine.key)
     expect(synced.out).toContain('brought in: nothing in conflict')
@@ -258,7 +258,7 @@ describe('workspaces from the command line', () => {
 
   test('a conflict is listed with the other change, settled with no prompt, and merged; a dry run changes nothing', async () => {
     const mine = own(siteA())
-    await sharedEdit(siteA(), HOME(), 'Edited in Shared')
+    await sharedEdit(siteA(), HOME(), 'Edited in Main')
     const conflicted = cli(siteA(), ['workspace', 'conflicts', mine.key, '-o', 'json'])
     expect(conflicted.code).toBe(OUTCOMES.conflicts_found.code)
     const items = (
@@ -270,7 +270,7 @@ describe('workspaces from the command line', () => {
       expect.objectContaining({
         item: `${HOME()}#title||`,
         mine: 'Spring sale',
-        theirs: 'Edited in Shared',
+        theirs: 'Edited in Main',
       }),
     ])
     ok(siteA(), 'workspace', 'resolve', mine.key, items[0]?.item as string, '--mine')
@@ -278,7 +278,7 @@ describe('workspaces from the command line', () => {
 
     const dry = json<{ merged: boolean }>(siteA(), 'workspace', 'merge', mine.key, '--dry-run')
     expect(dry.merged).toBe(false)
-    expect(await titleIn(siteA(), HOME())).toBe('Edited in Shared')
+    expect(await titleIn(siteA(), HOME())).toBe('Edited in Main')
     const merged = json<{ merged: boolean }>(siteA(), 'workspace', 'merge', mine.key, '--yes')
     expect(merged.merged).toBe(true)
     expect(await titleIn(siteA(), HOME())).toBe('Spring sale')
@@ -290,7 +290,7 @@ describe('workspaces from the command line', () => {
     expect(merge).toBeDefined()
     const reverted = json<{ reverted: boolean }>(siteA(), 'revert', merge.id, '--yes')
     expect(reverted.reverted).toBe(true)
-    expect(await titleIn(siteA(), HOME())).toBe('Edited in Shared')
+    expect(await titleIn(siteA(), HOME())).toBe('Edited in Main')
   }, 120_000)
 
   test('changes check renders what the site shares, and refuses a change it does not hold', () => {
@@ -336,7 +336,7 @@ describe('workspaces from the command line', () => {
       '--yes',
     )
     expect(pushed.workspace).toMatch(/^[0-9a-f-]{36}$/)
-    expect(await titleIn(siteB(), HOME())).toBe('Edited in Shared')
+    expect(await titleIn(siteB(), HOME())).toBe('Edited in Main')
     ok(siteB(), 'workspace', 'merge', pushed.workspace, '--yes')
     expect(await titleIn(siteB(), HOME())).toBe('Summer')
 
@@ -356,31 +356,31 @@ describe('workspaces from the command line', () => {
     expect(merged.merged).toBe(true)
   }, 120_000)
 
-  test('shared names Shared: listed first, read and checked, and refused what only a workspace does (story 447)', () => {
-    expect(ok(siteA(), 'workspaces').out).toContain('Shared')
+  test('main names Main: listed first, read and checked, and refused what only a workspace does (story 447)', () => {
+    expect(ok(siteA(), 'workspaces').out).toContain('Main')
     const listed = json<Listed>(siteA(), 'workspace', 'list')
-    expect(listed.items[0]).toMatchObject({ key: 'shared', name: 'Shared' })
+    expect(listed.items[0]).toMatchObject({ key: 'main', name: 'Main' })
     const rendered = json<{ where: string; status: string; html: string }>(
       siteA(),
       'workspace',
       'render',
-      'shared',
+      'main',
       '/',
       '--html',
     )
-    expect(rendered.where).toBe('Crombolo › local (shared)')
+    expect(rendered.where).toBe('Crombolo › local (main)')
     expect(rendered.status).toBe('ok')
     const checked = json<{ ok: boolean; pages: Array<{ url: string }> }>(
       siteA(),
       'workspace',
       'check',
-      'shared',
+      'main',
     )
     expect(checked.pages.map((p) => p.url)).toContain('/')
-    expect(json<{ items: unknown[] }>(siteA(), 'workspace', 'errors', 'shared').items).toEqual([])
-    const discarded = cli(siteA(), ['workspace', 'discard', 'shared', '--yes'])
+    expect(json<{ items: unknown[] }>(siteA(), 'workspace', 'errors', 'main').items).toEqual([])
+    const discarded = cli(siteA(), ['workspace', 'discard', 'main', '--yes'])
     expect(discarded.code).not.toBe(0)
-    expect(discarded.out + discarded.err).toContain('Shared cannot be discarded')
+    expect(discarded.out + discarded.err).toContain('Main cannot be discarded')
   }, 120_000)
 
   test('changes send-back rejects a staged workspace that conflicts and writes what goes back (story 458)', async () => {

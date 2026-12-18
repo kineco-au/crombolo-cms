@@ -78,7 +78,7 @@ export const ELEMENT_WRITE_OPERATIONS: ReadonlySet<string> = new Set([
 export const WORKSPACE_OPERATIONS: ReadonlySet<string> = new Set([
   // Story 544: Crombolo's settings screens, held as the dictionary is.
   'CromboloSettings',
-  // Story 392: blueprints, held as pages are; their folders are Shared's.
+  // Story 392: blueprints, held as pages are; their folders are Main's.
   'PostDocumentBlueprint',
   'GetDocumentBlueprintById',
   'PutDocumentBlueprintById',
@@ -259,12 +259,12 @@ export const WORKSPACE_OPERATIONS: ReadonlySet<string> = new Set([
 
 /**
  * Type and data-type operations that are the site's whatever the header says
- * (story 376): the trees, item lookups, search and configuration read Shared's.
+ * (story 376): the trees, item lookups, search and configuration read Main's.
  * A guard test holds every type and data-type operation to one of the lists.
  */
 export const WORKSPACE_SHARED_SCHEMA_READS: ReadonlySet<string> = new Set(
   [
-    // Story 392: a blueprint's folders and history are Shared's.
+    // Story 392: a blueprint's folders and history are Main's.
     'GetDocumentBlueprintFolderById',
     'GetItemDocumentBlueprintFolder',
     'GetDocumentTypeAllowedForBlueprint',
@@ -314,7 +314,7 @@ export const WORKSPACE_SHARED_SCHEMA_READS: ReadonlySet<string> = new Set(
 
 /**
  * What a workspace does not hold yet (story 375), refused with the header and
- * why, rather than done in Shared. Anything in neither list is the site's, as
+ * why, rather than done in Main. Anything in neither list is the site's, as
  * users and settings are, and the header does not change it.
  */
 export const WORKSPACE_REFUSALS: ReadonlyMap<string, string> = new Map([
@@ -324,9 +324,9 @@ export const WORKSPACE_REFUSALS: ReadonlyMap<string, string> = new Map([
     'DeleteDocumentBlueprintFolderById',
     'PutDocumentBlueprintFolderByIdMove',
     'PutDocumentBlueprintByIdMove',
-  ].map((id) => [id, 'Blueprint folders are the site’s, and are changed in Shared.'] as const),
-  ['GetDictionaryByIdExport', 'A dictionary file is exported from Shared, for now.'],
-  ['PostDictionaryImport', 'A dictionary file is imported into Shared, for now.'],
+  ].map((id) => [id, 'Blueprint folders are the site’s, and are changed in Main.'] as const),
+  ['GetDictionaryByIdExport', 'A dictionary file is exported from Main, for now.'],
+  ['PostDictionaryImport', 'A dictionary file is imported into Main, for now.'],
   // Story 390: media and the Library are held, but not their bins or the Library's folders.
   ...[
     'PutRecycleBinMediaByIdRestore',
@@ -337,70 +337,70 @@ export const WORKSPACE_REFUSALS: ReadonlyMap<string, string> = new Map([
     'DeleteRecycleBinElement',
     'PutRecycleBinElementFolderByIdRestore',
     'DeleteRecycleBinElementFolderById',
-  ].map((id) => [id, 'The recycle bin is Shared’s: change it there.'] as const),
+  ].map((id) => [id, 'The recycle bin is Main’s: change it there.'] as const),
   ...[
     'PostElementFolder',
     'PutElementFolderById',
     'PutElementFolderByIdMove',
     'PutElementFolderByIdMoveToRecycleBin',
     'DeleteElementFolderById',
-  ].map((id) => [id, 'The Library’s folders are the site’s, and are changed in Shared.'] as const),
-  ['PostElementByIdCopy', 'Copying a Library item is done in Shared only, for now.'],
+  ].map((id) => [id, 'The Library’s folders are the site’s, and are changed in Main.'] as const),
+  ['PostElementByIdCopy', 'Copying a Library item is done in Main only, for now.'],
   [
     'PostElementVersionByIdRollback',
-    'An earlier version can be brought back in Shared only, for now.',
+    'An earlier version can be brought back in Main only, for now.',
   ],
   [
     'PutDocumentByIdPublishWithDescendants',
-    'Publish each page in a workspace; a whole branch is published in Shared.',
+    'Publish each page in a workspace; a whole branch is published in Main.',
   ],
   [
     'PostDocumentVersionByIdRollback',
-    'An earlier version can be brought back in Shared only, for now.',
+    'An earlier version can be brought back in Main only, for now.',
   ],
-  ['PutRecycleBinDocumentByIdRestore', 'The recycle bin is Shared’s: restore a page there.'],
-  ['DeleteRecycleBinDocumentById', 'The recycle bin is Shared’s: empty it there.'],
-  ['DeleteRecycleBinDocument', 'The recycle bin is Shared’s: empty it there.'],
-  ['PutDocumentByIdDomains', 'A page’s hostnames are the site’s, and are set in Shared.'],
-  ['PutDocumentByIdNotifications', 'Notifications are the site’s, and are set in Shared.'],
-  ['PostPartialViewFolder', 'Folders are the site’s, and are changed in Shared.'],
-  ['DeletePartialViewFolderByPath', 'Folders are the site’s, and are changed in Shared.'],
-  ['PostScriptFolder', 'Folders are the site’s, and are changed in Shared.'],
-  ['DeleteScriptFolderByPath', 'Folders are the site’s, and are changed in Shared.'],
-  ['PostStylesheetFolder', 'Folders are the site’s, and are changed in Shared.'],
-  ['DeleteStylesheetFolderByPath', 'Folders are the site’s, and are changed in Shared.'],
-  ['PostDocumentTypeByIdCopy', 'Copying a definition is done in Shared only, for now.'],
-  ['PutDocumentTypeByIdMove', 'Moving a definition in its tree is done in Shared only, for now.'],
-  ['PutDocumentTypeByIdImport', 'Importing a definition is done in Shared only, for now.'],
-  ['PostDocumentTypeImport', 'Importing a definition is done in Shared only, for now.'],
-  ['PostDocumentTypeFolder', 'Folders are the site’s, and are changed in Shared.'],
-  ['PutDocumentTypeFolderById', 'Folders are the site’s, and are changed in Shared.'],
-  ['PutDocumentTypeFolderByIdMove', 'Folders are the site’s, and are changed in Shared.'],
-  ['DeleteDocumentTypeFolderById', 'Folders are the site’s, and are changed in Shared.'],
-  ['PostMediaTypeByIdCopy', 'Copying a definition is done in Shared only, for now.'],
-  ['PutMediaTypeByIdMove', 'Moving a definition in its tree is done in Shared only, for now.'],
-  ['PutMediaTypeByIdImport', 'Importing a definition is done in Shared only, for now.'],
-  ['PostMediaTypeImport', 'Importing a definition is done in Shared only, for now.'],
-  ['PostMediaTypeFolder', 'Folders are the site’s, and are changed in Shared.'],
-  ['PutMediaTypeFolderById', 'Folders are the site’s, and are changed in Shared.'],
-  ['PutMediaTypeFolderByIdMove', 'Folders are the site’s, and are changed in Shared.'],
-  ['DeleteMediaTypeFolderById', 'Folders are the site’s, and are changed in Shared.'],
-  ['PostMemberTypeByIdCopy', 'Copying a definition is done in Shared only, for now.'],
-  ['PutMemberTypeByIdMove', 'Moving a definition in its tree is done in Shared only, for now.'],
-  ['PutMemberTypeByIdImport', 'Importing a definition is done in Shared only, for now.'],
-  ['PostMemberTypeImport', 'Importing a definition is done in Shared only, for now.'],
-  ['PostMemberTypeFolder', 'Folders are the site’s, and are changed in Shared.'],
-  ['PutMemberTypeFolderById', 'Folders are the site’s, and are changed in Shared.'],
-  ['PutMemberTypeFolderByIdMove', 'Folders are the site’s, and are changed in Shared.'],
-  ['DeleteMemberTypeFolderById', 'Folders are the site’s, and are changed in Shared.'],
+  ['PutRecycleBinDocumentByIdRestore', 'The recycle bin is Main’s: restore a page there.'],
+  ['DeleteRecycleBinDocumentById', 'The recycle bin is Main’s: empty it there.'],
+  ['DeleteRecycleBinDocument', 'The recycle bin is Main’s: empty it there.'],
+  ['PutDocumentByIdDomains', 'A page’s hostnames are the site’s, and are set in Main.'],
+  ['PutDocumentByIdNotifications', 'Notifications are the site’s, and are set in Main.'],
+  ['PostPartialViewFolder', 'Folders are the site’s, and are changed in Main.'],
+  ['DeletePartialViewFolderByPath', 'Folders are the site’s, and are changed in Main.'],
+  ['PostScriptFolder', 'Folders are the site’s, and are changed in Main.'],
+  ['DeleteScriptFolderByPath', 'Folders are the site’s, and are changed in Main.'],
+  ['PostStylesheetFolder', 'Folders are the site’s, and are changed in Main.'],
+  ['DeleteStylesheetFolderByPath', 'Folders are the site’s, and are changed in Main.'],
+  ['PostDocumentTypeByIdCopy', 'Copying a definition is done in Main only, for now.'],
+  ['PutDocumentTypeByIdMove', 'Moving a definition in its tree is done in Main only, for now.'],
+  ['PutDocumentTypeByIdImport', 'Importing a definition is done in Main only, for now.'],
+  ['PostDocumentTypeImport', 'Importing a definition is done in Main only, for now.'],
+  ['PostDocumentTypeFolder', 'Folders are the site’s, and are changed in Main.'],
+  ['PutDocumentTypeFolderById', 'Folders are the site’s, and are changed in Main.'],
+  ['PutDocumentTypeFolderByIdMove', 'Folders are the site’s, and are changed in Main.'],
+  ['DeleteDocumentTypeFolderById', 'Folders are the site’s, and are changed in Main.'],
+  ['PostMediaTypeByIdCopy', 'Copying a definition is done in Main only, for now.'],
+  ['PutMediaTypeByIdMove', 'Moving a definition in its tree is done in Main only, for now.'],
+  ['PutMediaTypeByIdImport', 'Importing a definition is done in Main only, for now.'],
+  ['PostMediaTypeImport', 'Importing a definition is done in Main only, for now.'],
+  ['PostMediaTypeFolder', 'Folders are the site’s, and are changed in Main.'],
+  ['PutMediaTypeFolderById', 'Folders are the site’s, and are changed in Main.'],
+  ['PutMediaTypeFolderByIdMove', 'Folders are the site’s, and are changed in Main.'],
+  ['DeleteMediaTypeFolderById', 'Folders are the site’s, and are changed in Main.'],
+  ['PostMemberTypeByIdCopy', 'Copying a definition is done in Main only, for now.'],
+  ['PutMemberTypeByIdMove', 'Moving a definition in its tree is done in Main only, for now.'],
+  ['PutMemberTypeByIdImport', 'Importing a definition is done in Main only, for now.'],
+  ['PostMemberTypeImport', 'Importing a definition is done in Main only, for now.'],
+  ['PostMemberTypeFolder', 'Folders are the site’s, and are changed in Main.'],
+  ['PutMemberTypeFolderById', 'Folders are the site’s, and are changed in Main.'],
+  ['PutMemberTypeFolderByIdMove', 'Folders are the site’s, and are changed in Main.'],
+  ['DeleteMemberTypeFolderById', 'Folders are the site’s, and are changed in Main.'],
   [
     'PostDocumentTypeByIdTemplate',
-    'A template is made in Shared only, until a workspace holds its own (story 377).',
+    'A template is made in Main only, until a workspace holds its own (story 377).',
   ],
-  ['PostDataTypeByIdCopy', 'Copying a definition is done in Shared only, for now.'],
-  ['PutDataTypeByIdMove', 'Moving a definition in its tree is done in Shared only, for now.'],
-  ['PostDataTypeFolder', 'Folders are the site’s, and are changed in Shared.'],
-  ['PutDataTypeFolderById', 'Folders are the site’s, and are changed in Shared.'],
-  ['PutDataTypeFolderByIdMove', 'Folders are the site’s, and are changed in Shared.'],
-  ['DeleteDataTypeFolderById', 'Folders are the site’s, and are changed in Shared.'],
+  ['PostDataTypeByIdCopy', 'Copying a definition is done in Main only, for now.'],
+  ['PutDataTypeByIdMove', 'Moving a definition in its tree is done in Main only, for now.'],
+  ['PostDataTypeFolder', 'Folders are the site’s, and are changed in Main.'],
+  ['PutDataTypeFolderById', 'Folders are the site’s, and are changed in Main.'],
+  ['PutDataTypeFolderByIdMove', 'Folders are the site’s, and are changed in Main.'],
+  ['DeleteDataTypeFolderById', 'Folders are the site’s, and are changed in Main.'],
 ])

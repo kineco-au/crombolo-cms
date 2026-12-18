@@ -235,7 +235,7 @@ async function site(config: Partial<CromboloConfig> = {}, files: Record<string, 
   }
 }
 
-/** A new type and its template made straight in Shared, and Page changed with them. */
+/** A new type and its template made straight in Main, and Page changed with them. */
 async function madeEvent(s: Awaited<ReturnType<typeof site>>) {
   const type = await s.send('POST', `${V1}/document-type`, newType('event'))
   expect(type.status, await type.clone().text()).toBe(201)
@@ -324,7 +324,7 @@ describe(`what is live, where a site is made (${dialectUnderTest})`, () => {
       (await s.send('POST', `${V1}/document-type`, newType('news'), { 'crombolo-workspace': key }))
         .status,
     ).toBe(201)
-    // Pages are still written in Shared.
+    // Pages are still written in Main.
     await s.publish()
   }, 30_000)
 

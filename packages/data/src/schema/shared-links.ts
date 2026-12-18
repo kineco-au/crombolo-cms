@@ -1,5 +1,5 @@
 /**
- * Migration 106 — links to Shared (story 447): made by anyone who may use workspaces,
+ * Migration 106 — links to Main (story 447): made by anyone who may use workspaces,
  * each kept by the SHA-256 of its secret, reusable until it lapses or is withdrawn, and
  * no use once its maker loses the Content section. `writes`, which only an
  * administrator's link has, lets its holder do more than look.

@@ -109,13 +109,13 @@ async function site() {
   }
   const putChange = (change: ChangeBundle, query: string) =>
     sent(`${CHANGES}?${query}`, packChange(change, new Map()))
-  /** Every workspace but Shared. */
+  /** Every workspace but Main. */
   const workspaces = async () =>
     (
       (await (await h.call(WORKSPACES)).json()) as {
-        items: Array<{ key: string; shared?: boolean }>
+        items: Array<{ key: string; main?: boolean }>
       }
-    ).items.filter((w) => !w.shared)
+    ).items.filter((w) => !w.main)
   /** A workspace's files, by path, as its list holds them. */
   const filesOf = async (key: string) =>
     (

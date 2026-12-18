@@ -1,5 +1,5 @@
 /**
- * Workspaces (story 375): a named place to change pages apart from Shared,
+ * Workspaces (story 375): a named place to change pages apart from Main,
  * its owner's and shared with the people they choose. Opening one is a single
  * row; discarding one removes every row that carries it.
  */
@@ -26,8 +26,8 @@ import { WorkspaceFileRepository } from './workspace-files.ts'
 
 /** A change staged in a workspace (story 383), with the schedules its merge sets (story 395). */
 /** How lately a workspace changed a page for someone else opening it to be told. */
-/** Story 447: the key the workspace routes answer Shared by, which no workspace has. */
-export const SHARED_WORKSPACE_KEY = 'shared'
+/** Story 447: the key the workspace routes answer Main by, which no workspace has. */
+export const MAIN_WORKSPACE_KEY = 'main'
 
 export const TOUCHED_WITHIN_MS = 7 * 24 * 60 * 60 * 1000
 
@@ -51,7 +51,7 @@ export interface StagedChange {
   /** Story 604: pages only members see where it was made, whose rule it does not carry. */
   openPages?: Array<{ key: string; name: string }>
   /**
-   * Story 616: what goes in a folder Shared lacked when it was staged, with the folders above
+   * Story 616: what goes in a folder Main lacked when it was staged, with the folders above
    * it, outermost first. The merge makes them, and files what is still where staging left it.
    */
   filed?: Array<{
@@ -81,7 +81,7 @@ export interface Workspace {
   groupKeys: string[]
   /** A person's own, which `workspaces.required` opens for them (story 380). */
   personal: boolean
-  /** Open, or merged into Shared (story 380), when it takes nothing more. */
+  /** Open, or merged into Main (story 380), when it takes nothing more. */
   state: 'open' | 'merged'
   mergedAt: Date | null
   mergedBy: string | null
@@ -105,7 +105,7 @@ export interface Workspace {
 export interface WorkspacePending {
   /** Which kind it is, once the merge has looked (story 390). */
   objectKind?: ContentKind
-  /** Null for a page Shared has since deleted. */
+  /** Null for a page Main has since deleted. */
   key: string | null
   nodeId: number
   name: string
@@ -117,7 +117,7 @@ export interface WorkspacePending {
   baseEventId: number | null
 }
 
-/** What a workspace holds that Shared does not, page by page. */
+/** What a workspace holds that Main does not, page by page. */
 export interface WorkspaceChange {
   key: string
   name: string
@@ -173,7 +173,7 @@ export class WorkspaceRepository {
     quiet?: boolean
   }): Promise<Workspace> {
     const key = normaliseUuid(crypto.randomUUID())
-    if (key === SHARED_WORKSPACE_KEY) throw new Error('No workspace may have the key of Shared.')
+    if (key === MAIN_WORKSPACE_KEY) throw new Error('No workspace may have the key of Main.')
     const now = DbDate.toDb(new Date())
     await this.#db.q
       .insertInto('workspace')
@@ -215,7 +215,7 @@ export class WorkspaceRepository {
   }
 
   async byKey(key: string): Promise<Workspace | undefined> {
-    if (normaliseUuid(key) === SHARED_WORKSPACE_KEY) return undefined
+    if (normaliseUuid(key) === MAIN_WORKSPACE_KEY) return undefined
     const rows = await this.#db.q
       .selectFrom('workspace')
       .selectAll()
@@ -370,7 +370,7 @@ export class WorkspaceRepository {
         kind: (Number(row.created) ? 'made' : 'changed') as WorkspaceChange['kind'],
       })),
       ...pending.map((row) => ({
-        // A page Shared deleted since is named by what it was called.
+        // A page Main deleted since is named by what it was called.
         key: row.unique_id ? normaliseUuid(String(row.unique_id)) : `gone:${row.node_id}`,
         name: String(row.text ?? row.name ?? ''),
         kind: String(row.kind) as WorkspaceChange['kind'],
@@ -378,10 +378,10 @@ export class WorkspaceRepository {
     ]
   }
 
-  /** Removes the workspace and everything carrying it; Shared is as it was. `by` discarded it. */
+  /** Removes the workspace and everything carrying it; Main is as it was. `by` discarded it. */
   /**
    * Story 434: what outside this workspace is of a content type it made, by name, with the
-   * workspace that holds it, null for Shared. While any is, it cannot be discarded.
+   * workspace that holds it, null for Main. While any is, it cannot be discarded.
    */
   async typesUsedElsewhere(
     id: number,
@@ -693,7 +693,7 @@ export class WorkspaceRepository {
 
   /** Drops what waits for the merge for one page, or one marker: the change is not to go. */
   /**
-   * The pages a workspace set a schedule for (story 414), each with Shared's schedule as
+   * The pages a workspace set a schedule for (story 414), each with Main's schedule as
    * it was when it first did.
    */
   async scheduled(
@@ -779,7 +779,7 @@ export class WorkspaceRepository {
   async closeMerged(id: number, by: string): Promise<void> {
     // Story 585: before its rows go, which say the pages it still held.
     await settleTranslationJob(this.#db, id)
-    // Story 436: its own copies of items Shared had already went in as changes to Shared's.
+    // Story 436: its own copies of items Main had already went in as changes to Main's.
     const copies = (
       await this.#db.q
         .selectFrom('node')
@@ -836,7 +836,7 @@ export class WorkspaceRepository {
   }
 
   /**
-   * Story 400: the items now in conflict with Shared. Those not raised before raise
+   * Story 400: the items now in conflict with Main. Those not raised before raise
    * `WorkspaceConflicted` together, and are kept so they are raised once until settled.
    */
   async conflicted(id: number, items: readonly ConflictedItem[], by: string | null): Promise<void> {
@@ -988,7 +988,7 @@ export class WorkspaceRepository {
 /**
  * Removes a workspace's own schema (story 376): its copies of types and data types,
  * with their properties, groups and relations, then its file list and every text
- * nothing else keeps. Its pages must be gone, or moved to Shared's types, first.
+ * nothing else keeps. Its pages must be gone, or moved to Main's types, first.
  */
 export async function dropWorkspaceSchema(db: Db, id: number): Promise<void> {
   const types = (

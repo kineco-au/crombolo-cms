@@ -1,7 +1,7 @@
 /**
  * Story 376: a workspace's types, from its own copy of the schema files. A sync in
  * a workspace writes copies of its types and data types, under keys of their
- * own, which its pages read and write by; Shared's types, values and listings are
+ * own, which its pages read and write by; Main's types, values and listings are
  * untouched, and discarding the workspace leaves nothing behind.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
@@ -183,7 +183,7 @@ async function syncIn(
 }
 
 describe(`a workspace's types (${dialectUnderTest})`, () => {
-  test('a property added there is filled in on its pages, and is not in Shared', async () => {
+  test('a property added there is filled in on its pages, and is not in Main', async () => {
     const { h, db, root, shared, input, page, valuesOf, workspace } = await site()
     const home = await page('Home', { title: 'Welcome', summary: 'Hello' })
     const sale = await workspace()
@@ -208,7 +208,7 @@ describe(`a workspace's types (${dialectUnderTest})`, () => {
     expect(await valuesOf(shared, home)).toEqual({ title: 'Welcome', summary: 'Hello' })
   })
 
-  test('a property changed there reads changed there, with Shared and its values as they were', async () => {
+  test('a property changed there reads changed there, with Main and its values as they were', async () => {
     const { h, db, root, shared, page, valuesOf, workspace } = await site()
     const home = await page('Home', { title: 'Welcome', summary: 'Hello' })
     const sale = await workspace()
@@ -219,12 +219,12 @@ describe(`a workspace's types (${dialectUnderTest})`, () => {
       (await repo.byAlias('contentPage'))?.properties.find((p) => p.alias === 'title')?.name
     expect(await name(new ContentTypeRepository(db).inWorkspace(sale))).toBe('Headline')
     expect(await name(new ContentTypeRepository(db))).toBe('Title')
-    // The workspace reads Shared's values through its copy.
+    // The workspace reads Main's values through its copy.
     expect(await valuesOf(sale.docs, home)).toEqual({ title: 'Welcome', summary: 'Hello' })
     expect(await valuesOf(shared, home)).toEqual({ title: 'Welcome', summary: 'Hello' })
   })
 
-  test('a property varying by language only there reads Shared’s text in each language (story 599)', async () => {
+  test('a property varying by language only there reads Main’s text in each language (story 599)', async () => {
     const { h, db, root, shared, input, page, workspace } = await site()
     const home = await page('Home', { title: 'Welcome', summary: 'Hello' })
     const sale = await workspace()
@@ -316,7 +316,7 @@ describe(`a workspace's types (${dialectUnderTest})`, () => {
     ).toEqual(['contentPage'])
   })
 
-  test('discarding leaves no copy behind, and Shared as it was', async () => {
+  test('discarding leaves no copy behind, and Main as it was', async () => {
     const { h, db, root, workspaces, workspace } = await site()
     const sale = await workspace()
     await syncIn(h, root, sale, {

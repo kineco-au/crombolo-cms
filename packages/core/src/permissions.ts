@@ -89,7 +89,7 @@ export const CliTokenPermissions = {
 } as const
 
 /**
- * Workspaces (story 380): merging one into Shared, apart from editing. Group-wide,
+ * Workspaces (story 380): merging one into Main, apart from editing. Group-wide,
  * held in the groups' fallback permissions; an administrator holds it.
  */
 export const WorkspacePermissions = {

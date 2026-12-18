@@ -1,6 +1,6 @@
 /**
  * Migration 124 — comments on a page (story 583): threads on the page or one of its
- * properties, held by the workspace they were written in (null for Shared), their comments,
+ * properties, held by the workspace they were written in (null for Main), their comments,
  * who was told of each and when they read it, and who asked for an e-mail of theirs.
  */
 import type { Db } from '../database.ts'

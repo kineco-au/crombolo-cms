@@ -1,8 +1,8 @@
 /**
  * Story 390: a workspace holds media and its files, and Library items. An upload
  * or a replaced file there is placed as any is, and named only by the workspace's
- * version: Shared serves it as missing, the workspace's site serves it, and a
- * merge makes it Shared's. A file replaced on both sides is a conflict; a
+ * version: Main serves it as missing, the workspace's site serves it, and a
+ * merge makes it Main's. A file replaced on both sides is a conflict; a
  * discarded workspace's files go, unless something else names them.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
@@ -202,7 +202,7 @@ describe(`a workspace's media (${dialectUnderTest})`, () => {
     expect(await served(`http://localhost${banner.src}`)).toBe(200)
   })
 
-  test('a file replaced there leaves Shared serving the earlier one until the merge', async () => {
+  test('a file replaced there leaves Main serving the earlier one until the merge', async () => {
     const { send, opened, image, replace, srcOf, served } = await site()
     const logo = await image('Logo')
     const sale = await opened('Spring sale')
@@ -256,7 +256,7 @@ describe(`a workspace's media (${dialectUnderTest})`, () => {
     }
   }, 30_000)
 
-  test('moving and renaming a Shared media item there changes nothing in Shared until the merge', async () => {
+  test('moving and renaming a Main media item there changes nothing in Main until the merge', async () => {
     const { send, opened, image, srcOf } = await site()
     const logo = await image('Logo')
     const sale = await opened('Spring sale')
@@ -285,7 +285,7 @@ describe(`a workspace's media (${dialectUnderTest})`, () => {
     void srcOf
   })
 
-  test('discarding removes the workspace’s files, and leaves Shared’s alone', async () => {
+  test('discarding removes the workspace’s files, and leaves Main’s alone', async () => {
     const { root, send, opened, image } = await site()
     const kept = await image('Kept')
     const sale = await opened('Spring sale')

@@ -1,6 +1,6 @@
 /**
  * A page's Info, in workspaces (story 384): in a workspace, each field it changed set
- * against Shared's; and wherever it is opened, that another workspace has changed it
+ * against Main's; and wherever it is opened, that another workspace has changed it
  * too, and whose, before it becomes a conflict at the merge. Never what they changed.
  */
 import { UMB_DOCUMENT_WORKSPACE_CONTEXT } from '@umbraco-cms/backoffice/document'
@@ -37,7 +37,7 @@ export default class CromboloWorkspaceInfoElement extends UmbLitElement {
     const current = currentWorkspace()
     const touched = await workspacesApi.touched(this.#key).catch(() => ({ items: [] }))
     this._others = touched.items ?? []
-    if (current?.key && current.key !== 'shared') {
+    if (current?.key && current.key !== 'main') {
       const diff = await workspacesApi.diff(current.key).catch(() => ({ pages: [] }))
       this._fields = (diff.pages ?? []).find((p) => p.key === this.#key)?.fields ?? []
     }
@@ -54,7 +54,7 @@ export default class CromboloWorkspaceInfoElement extends UmbLitElement {
         ${
           this._fields.length > 0
             ? html`<table>
-              <thead><tr><th>Field</th><th>Shared</th><th>Here</th></tr></thead>
+              <thead><tr><th>Field</th><th>Main</th><th>Here</th></tr></thead>
               <tbody>
                 ${this._fields.map(
                   (f) => html`<tr>

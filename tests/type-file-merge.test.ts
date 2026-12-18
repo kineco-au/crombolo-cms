@@ -54,7 +54,7 @@ const merged = (
 }
 
 describe('a type file merged as a type (story 474)', () => {
-  test('a property each side added is in the merged type, Shared’s first', () => {
+  test('a property each side added is in the merged type, Main’s first', () => {
     const base = typeFile([prop('title')])
     const text = merged(
       base,
@@ -89,7 +89,7 @@ describe('a type file merged as a type (story 474)', () => {
     expect(aliases(text)).toEqual(['title', 'summary', 'venue'])
   })
 
-  test('a property the workspace removed goes, unless Shared changed it meanwhile', () => {
+  test('a property the workspace removed goes, unless Main changed it meanwhile', () => {
     const base = typeFile([prop('title'), prop('summary')])
     expect(
       aliases(
@@ -112,7 +112,7 @@ describe('a type file merged as a type (story 474)', () => {
     ).toEqual({ conflict: 'contradiction' })
   })
 
-  test('a property Shared removed stays gone, unless the workspace changed it meanwhile', () => {
+  test('a property Main removed stays gone, unless the workspace changed it meanwhile', () => {
     const base = typeFile([prop('title'), prop('summary')])
     expect(
       aliases(
@@ -162,7 +162,7 @@ describe('a type file merged as a type (story 474)', () => {
     ).toEqual({ conflict: 'contradiction' })
   })
 
-  test('two types made under one alias merge only when updating from Shared, on Shared’s key', () => {
+  test('two types made under one alias merge only when updating from Main, on Main’s key', () => {
     const mine = typeFile([prop('title'), prop('ticketUrl')], {
       key: '00000000-0000-4000-8000-00000000000b',
     })

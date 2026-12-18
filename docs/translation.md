@@ -61,7 +61,7 @@ a dictionary item); started from pages it is at `new/pages/<keys>`, and from a d
 to the list with the first open, what was not sent named above it. `crombolo translation send`
 does the same.
 
-### Shared as it is sent
+### Main as it is sent
 
 A job is shared with people and user groups as it is sent; they are members of its workspace
 from the start, whether what comes back is uploaded or comes from a service, so they see it in
@@ -93,7 +93,7 @@ Uploading the file, or `crombolo translation import <file>`, opens a workspace o
 whoever sent the job, with whoever uploaded it as a member. Each page has the language as a
 draft there, and the dictionary items are in the workspace's dictionary.
 
-- **Nothing is in Shared** until that workspace is merged, and nothing is live until it is
+- **Nothing is in Main** until that workspace is merged, and nothing is live until it is
   published. It is read, corrected, previewed and merged as any other is
   ([`workspaces.md`](workspaces.md)).
 - **A text that doesn't fit is named with its reason** and the rest are kept: its block has

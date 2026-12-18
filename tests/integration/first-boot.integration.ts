@@ -166,6 +166,7 @@ describe('the first boot of a self-hosted site', () => {
         sqlite.exec(`ALTER TABLE user_group DROP COLUMN ${column}`)
       for (const column of TRANSLATION_SERVICE_COLUMNS)
         sqlite.exec(`ALTER TABLE translation_job DROP COLUMN ${column}`)
+      sqlite.exec("DELETE FROM migration_history WHERE name = 'RenameWorkspacesCalledMain'")
       sqlite.exec("DELETE FROM migration_history WHERE name = 'AddTranslationService'")
       sqlite.exec("DELETE FROM migration_history WHERE name = 'GiveLibraryGroupsTheirLibrary'")
       sqlite.exec("DELETE FROM migration_history WHERE name = 'AddGroupSharedFieldsAndBlueprints'")

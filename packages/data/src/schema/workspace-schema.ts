@@ -4,7 +4,7 @@
  * list of path and hash (`workspace_file`), taken when it opens: the hash then is
  * each file's merge base. A workspace's copy of a type or data type is a row of
  * its own, under a node and keys of its own, carrying `workspace_id` and the key
- * it stands for (`origin_key`); Shared's alias index is over Shared's rows only.
+ * it stands for (`origin_key`); Main's alias index is over Main's rows only.
  *
  * The added columns have no foreign key: SQLite will not drop a column one names,
  * and every test rewind drops them.
@@ -93,7 +93,7 @@ export const workspaceSchemaMigration: Migration = {
       .columns(['workspace_id', 'origin_key'])
       .execute()
 
-    // An alias is Shared's to hold once; a workspace's copy holds it again, in its own.
+    // An alias is Main's to hold once; a workspace's copy holds it again, in its own.
     await db.q.schema.dropIndex('ux_content_type_alias').execute()
     await db.q.schema
       .createIndex('ux_content_type_alias')

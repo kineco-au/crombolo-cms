@@ -315,7 +315,7 @@ export interface DocumentRepositoryOptions {
    * transaction for the run, rather than one of each per node.
    */
   inTreeLock?: boolean
-  /** The workspace it reads and writes in (story 375); absent, Shared. */
+  /** The workspace it reads and writes in (story 375); absent, Main. */
   workspace?: number
   /** What a job going through many pages reads through (story 607); absent, each read is its own. */
   reads?: SharedReads
@@ -363,21 +363,21 @@ export interface WorkspacePageMerge {
   nodeId: number
   made: boolean
   /**
-   * Story 436: Shared's node under the same key, when the workspace made its own copy of
-   * an item Shared has since: it merges as a change to Shared's from a blank start.
+   * Story 436: Main's node under the same key, when the workspace made its own copy of
+   * an item Main has since: it merges as a change to Main's from a blank start.
    */
   twinNodeId?: number
   level: number
   contentTypeKey: string
   parentKey: string | null
-  /** Shared's latest event now, and the one the workspace began from. */
+  /** Main's latest event now, and the one the workspace began from. */
   sharedHead: number | null
   baseEvent: number | null
   fields: MergeField[]
   /**
    * Published state for the page, and per language: as begun, in the workspace, in
-   * Shared now. `here` says the workspace published its own version, of the page or in the
-   * language, which a merge publishes; `sharedEdited` says Shared has changes it has not published.
+   * Main now. `here` says the workspace published its own version, of the page or in the
+   * language, which a merge publishes; `sharedEdited` says Main has changes it has not published.
    */
   published: {
     base: boolean | null
@@ -408,7 +408,7 @@ const ITEM_NOUN: Record<ContentKind, string> = {
 
 /**
  * A save named a property its item's type has not (story 558): refused, never dropped.
- * `inShared`: the workspace's own version of the type lacks it, and Shared's has it.
+ * `inShared`: the workspace's own version of the type lacks it, and Main's has it.
  */
 export class UnknownPropertyError extends Error {
   constructor(
@@ -419,7 +419,7 @@ export class UnknownPropertyError extends Error {
     const noun = ITEM_NOUN[kind]
     super(
       inShared
-        ? `This ${noun}'s type has no property "${alias}" in this workspace. Update the workspace from Shared to use it.`
+        ? `This ${noun}'s type has no property "${alias}" in this workspace. Update the workspace from Main to use it.`
         : `This ${noun}'s type has no property "${alias}".`,
     )
   }
@@ -657,12 +657,12 @@ export class DocumentRepository {
     this.#workspace = options.workspace
   }
 
-  /** The workspace it reads and writes in (story 375); undefined for Shared. */
+  /** The workspace it reads and writes in (story 375); undefined for Main. */
   get workspace(): number | undefined {
     return this.#workspace
   }
 
-  /** The same repository, in a workspace (undefined: Shared). */
+  /** The same repository, in a workspace (undefined: Main). */
   inWorkspace(workspace: number | undefined): DocumentRepository {
     return new DocumentRepository(this.#db, {
       nodeState: this.#nodeState,
@@ -895,12 +895,12 @@ export class DocumentRepository {
 
   // ---------------------------------------------------------------- workspaces (story 375)
 
-  /** Whether an item may be beneath it: one seen here, or a folder, which is always Shared's. */
+  /** Whether an item may be beneath it: one seen here, or a folder, which is always Main's. */
   #mayHold(node: NodeRow): boolean {
     return this.sees(node) || node.objectType === KINDS[this.kind].container
   }
 
-  /** Whether a node is one this repository may see: Shared's, or its workspace's own. */
+  /** Whether a node is one this repository may see: Main's, or its workspace's own. */
   sees(node: NodeRow): boolean {
     if (node.objectType === this.objectType) return true
     return (
@@ -946,8 +946,8 @@ export class DocumentRepository {
   }
 
   /**
-   * The workspace's row for a Shared page, made the first time it writes one:
-   * the event it starts from, and Shared's published state and languages as
+   * The workspace's row for a Main page, made the first time it writes one:
+   * the event it starts from, and Main's published state and languages as
    * they stand, which it then keeps apart.
    */
   async #touch(node: NodeRow): Promise<WorkspaceDocumentRow> {
@@ -971,7 +971,7 @@ export class DocumentRepository {
       published: this.#db.dialect.boolValue(row.published) as boolean,
       published_event_id: row.publishedEventId,
       edited: this.#db.dialect.boolValue(row.edited) as boolean,
-      // What Shared had published when the workspace began, for the merge (story 380).
+      // What Main had published when the workspace began, for the merge (story 380).
       base_published: this.#db.dialect.boolValue(row.published) as boolean,
     }
     const held = this.#held
@@ -1046,7 +1046,7 @@ export class DocumentRepository {
   }
 
   /**
-   * Story 628: the default language's row for a page of Shared's in no language, where its
+   * Story 628: the default language's row for a page of Main's in no language, where its
    * type varies by language in this workspace alone.
    */
   async #startedVarying(
@@ -1102,7 +1102,7 @@ export class DocumentRepository {
     this.#hand?.start?.hold('id', `workspace-row:${this.#workspace}`, nodeId, row)
   }
 
-  /** An event of the workspace's: never current, never Shared's head. */
+  /** An event of the workspace's: never current, never Main's head. */
   async #insertWorkspaceEvent(
     nodeId: number,
     kind: EventKind,
@@ -1198,9 +1198,9 @@ export class DocumentRepository {
   }
 
   /**
-   * The page as the workspace sees it: Shared's values as of the event it
+   * The page as the workspace sees it: Main's values as of the event it
    * started from, newest per key, with the workspace's own laid over them. The
-   * workspace's row wins whatever its id, since an upgrade can append a Shared
+   * workspace's row wins whatever its id, since an upgrade can append a Main
    * twin under an old event after the workspace wrote.
    */
   async #workspaceView(
@@ -1287,7 +1287,7 @@ export class DocumentRepository {
         .execute()
       return new Map(rows.map((each) => [Number(each.node_id), each]))
     })
-    // Unpublished there and not saved there, it has no version of its own: Shared's it began from.
+    // Unpublished there and not saved there, it has no version of its own: Main's it began from.
     const head =
       (await this.#workspaceHead(node.id)) ?? (await this.#versionHead(wd.baseEventId ?? null))
     if (!row || !head) return undefined
@@ -1368,7 +1368,7 @@ export class DocumentRepository {
     }
   }
 
-  /** Names and languages a workspace save gives a page, kept apart from Shared's. */
+  /** Names and languages a workspace save gives a page, kept apart from Main's. */
   async #writeWorkspaceCultures(
     nodeId: number,
     eventId: number,
@@ -1443,7 +1443,7 @@ export class DocumentRepository {
       await this.#db.q.insertInto('content_version_culture_variation').values(rows).execute()
   }
 
-  /** A page's row for each of its languages: the workspace's of it, or Shared's. */
+  /** A page's row for each of its languages: the workspace's of it, or Main's. */
   async #pageLanguages(nodeId: number): Promise<PageLanguageRow[]> {
     const columns = [
       'node_id',
@@ -1545,7 +1545,7 @@ export class DocumentRepository {
   async #culturesAsSeen(nodeId: number, which: 'available' | 'published'): Promise<string[]> {
     if (this.#workspace !== undefined) {
       if (await this.#workspaceDocument(nodeId)) return this.#workspaceCultures(nodeId, which)
-      // Not yet written here, so its languages are still Shared's.
+      // Not yet written here, so its languages are still Main's.
       if (this.#held) return this.inWorkspace(undefined).#culturesAsSeen(nodeId, which)
     }
     return which === 'available' ? this.#availableCultures(nodeId) : this.#publishedCultures(nodeId)
@@ -1590,7 +1590,7 @@ export class DocumentRepository {
   }
 
   /**
-   * Publishes a page in the workspace only (story 375): Shared's published
+   * Publishes a page in the workspace only (story 375): Main's published
    * page, its flags and the published cache are untouched, and the usual rules
    * are checked against what the workspace sees.
    */
@@ -1711,7 +1711,7 @@ export class DocumentRepository {
 
   // ---------------------------------------------------------------- merging (story 380)
 
-  /** Each page the workspace changed or made, with every field as begun, in it, and in Shared now. */
+  /** Each page the workspace changed or made, with every field as begun, in it, and in Main now. */
   async workspaceMergePages(
     /** Only these, by their nodes. */
     only?: readonly number[],
@@ -1757,7 +1757,7 @@ export class DocumentRepository {
 
   async #mergePage(node: NodeRow, wd: WorkspaceDocumentRow): Promise<WorkspacePageMerge> {
     const workspace = this.#workspace as number
-    // Story 436: Shared's copy under the key this workspace made its own of, if Shared has one.
+    // Story 436: Main's copy under the key this workspace made its own of, if Main has one.
     const twinId = wd.created
       ? (
           await this.#read('key', 'twin', normaliseUuid(node.key), async (keys) => {
@@ -1846,7 +1846,7 @@ export class DocumentRepository {
       })
     }
 
-    // Names and the template: as begun, in the workspace, and in Shared now.
+    // Names and the template: as begun, in the workspace, and in Main now.
     const eventFacts = async (eventId: number | null | undefined) => {
       if (eventId === null || eventId === undefined) return undefined
       const found = await this.#versionHead(eventId)
@@ -1890,7 +1890,7 @@ export class DocumentRepository {
       },
     )
 
-    // Story 460: who may see it. A rule the workspace never touched is Shared's, shown through.
+    // Story 460: who may see it. A rule the workspace never touched is Main's, shown through.
     const held = await this.#workspaceRow(node.id)
     const own = storedAccess(held?.access)
     if (!fresh || own !== undefined) {
@@ -2048,8 +2048,8 @@ export class DocumentRepository {
   }
 
   /**
-   * Story 460: who may see a page, set in this workspace, or `null` to remove Shared's. The
-   * first time, Shared's rule then is kept as its merge base. False for a page it cannot see.
+   * Story 460: who may see a page, set in this workspace, or `null` to remove Main's. The
+   * first time, Main's rule then is kept as its merge base. False for a page it cannot see.
    */
   async setWorkspaceAccess(key: string, access: PageAccess | null): Promise<boolean> {
     const workspace = this.#workspace
@@ -2083,15 +2083,15 @@ export class DocumentRepository {
     return true
   }
 
-  /** Shared's latest event for a page, which a pending change is checked against (story 380). */
+  /** Main's latest event for a page, which a pending change is checked against (story 380). */
   async sharedHeadEvent(nodeId: number): Promise<number | null> {
     return (await this.#headEvent(nodeId))?.id ?? null
   }
 
   /**
    * Answers a page's conflicts in the workspace (story 380): it begins again from
-   * Shared's latest, keeping its own value where the answer is `mine` and taking
-   * Shared's where it is `theirs`, so a merge then finds nothing to ask.
+   * Main's latest, keeping its own value where the answer is `mine` and taking
+   * Main's where it is `theirs`, so a merge then finds nothing to ask.
    */
   async rebaseWorkspacePage(
     key: string,
@@ -2106,7 +2106,7 @@ export class DocumentRepository {
         const wd = node ? await repo.#workspaceDocument(node.id) : undefined
         if (!node || !wd || wd.created) return false
         const merge = await repo.#mergePage(node, wd)
-        // Story 463: what Shared changed and the workspace did not is Shared's, as the merge
+        // Story 463: what Main changed and the workspace did not is Main's, as the merge
         // would take it, before the base moves past it; the person's answers decide the rest.
         const answers: Record<string, 'mine' | 'theirs'> = {}
         for (const field of merge.fields)
@@ -2135,7 +2135,7 @@ export class DocumentRepository {
         for (const field of merge.fields) {
           const value = field.value
           if (answers[field.field] !== 'theirs' || !value) continue
-          // Taking Shared's: the workspace's own rows for the field go, so it reads Shared's.
+          // Taking Main's: the workspace's own rows for the field go, so it reads Main's.
           const type = types.get(value.alias)
           if (!type) continue
           const languageId = value.culture
@@ -2156,7 +2156,7 @@ export class DocumentRepository {
             )
             .execute()
         }
-        // A language's name taken from Shared is the workspace's for that language now.
+        // A language's name taken from Main is the workspace's for that language now.
         for (const field of merge.fields) {
           if (!field.field.startsWith('@name:') || answers[field.field] !== 'theirs') continue
           const language = languages.find(
@@ -2171,7 +2171,7 @@ export class DocumentRepository {
             .where('language_id', '=', language.id)
             .execute()
         }
-        // Story 460: Shared's rule taken is the workspace's no more; its own kept is based on Shared's now.
+        // Story 460: Main's rule taken is the workspace's no more; its own kept is based on Main's now.
         const held = (
           await tx.q
             .selectFrom('workspace_document')
@@ -2205,9 +2205,9 @@ export class DocumentRepository {
   }
 
   /**
-   * A page made in a workspace becomes Shared's (story 380): its node is a
+   * A page made in a workspace becomes Main's (story 380): its node is a
    * document of the site's again, and the workspace's own rows for it go, the
-   * merge writing it as a Shared save next. Called inside the merge.
+   * merge writing it as a Main save next. Called inside the merge.
    */
   /** Whether a page is of a type only its workspace has (story 376). */
   async madeOfWorkspaceType(nodeId: number): Promise<boolean> {
@@ -2225,7 +2225,7 @@ export class DocumentRepository {
   }
 
   async #adopt(nodeIds: number[]): Promise<void> {
-    // A page of a type made in the workspace takes Shared's type of that key, which
+    // A page of a type made in the workspace takes Main's type of that key, which
     // the merge's files have just made (story 376).
     const types = await this.#db.q
       .selectFrom('content as c')
@@ -2276,8 +2276,8 @@ export class DocumentRepository {
   }
 
   /**
-   * Records a move, reorder or delete of a Shared page, to be done at merge, with
-   * where the page stood then, so the merge can tell what Shared did since (story
+   * Records a move, reorder or delete of a Main page, to be done at merge, with
+   * where the page stood then, so the merge can tell what Main did since (story
    * 380). The latest of a kind stands for the page.
    */
   async #recordPending(
@@ -2304,7 +2304,7 @@ export class DocumentRepository {
         recorded_at: DbDate.toDb(new Date()),
         base_parent_id: node.parentId,
         base_sort_order: node.sortOrder,
-        // Shared has no version of a page made here to have moved on from.
+        // Main has no version of a page made here to have moved on from.
         base_event_id:
           node.workspaceId === workspace ? null : ((await this.#headEvent(node.id))?.id ?? null),
         name: node.text,
@@ -2750,9 +2750,9 @@ export class DocumentRepository {
   }
 
   /**
-   * The site as a workspace has it published (story 379): Shared's published
+   * The site as a workspace has it published (story 379): Main's published
    * pages, with each page the workspace changed as it has it. One it published is
-   * its own published version; one it changed but did not publish is as Shared
+   * its own published version; one it changed but did not publish is as Main
    * had it published when the workspace first changed it; one it took down, or
    * that was not published when it began, is not there; and one it made and
    * published is added. Its moves and deletes wait for the merge.
@@ -2776,7 +2776,7 @@ export class DocumentRepository {
       if (row) byId.set(node.id, row)
       else byId.delete(node.id)
     }
-    // Story 436: a key the workspace made its own of is its own, never Shared's beside it.
+    // Story 436: a key the workspace made its own of is its own, never Main's beside it.
     for (const row of shared)
       if (own.has(normaliseUuid(row.key)) && byId.get(row.id) === row) byId.delete(row.id)
     return [...byId.values()].sort(
@@ -2784,7 +2784,7 @@ export class DocumentRepository {
     )
   }
 
-  /** One page as the workspace has it published: its own version, or Shared's as it began. */
+  /** One page as the workspace has it published: its own version, or Main's as it began. */
   async #workspacePublishedRow(
     node: NodeRow,
     wd: WorkspaceDocumentRow,
@@ -3099,7 +3099,7 @@ export class DocumentRepository {
         if (parent?.trashed) throw new InvalidParentError('The parent is in the recycle bin.')
         const workspace = this.#workspace
         if (workspace !== undefined && !KINDS[this.kind].workspaceObjectType)
-          throw new WorkspaceRefusedError('This is made in Shared only.')
+          throw new WorkspaceRefusedError('This is made in Main only.')
         if (parent && workspace !== undefined && !repo.#mayHold(parent))
           throw new InvalidParentError('The parent could not be found.')
         const parentId = parent?.id ?? SystemNodes.Root
@@ -3226,7 +3226,7 @@ export class DocumentRepository {
     }))
   }
 
-  /** A type's pages (by its node id), the most recently edited first: Shared's, trashed ones excluded. */
+  /** A type's pages (by its node id), the most recently edited first: Main's, trashed ones excluded. */
   async recentDocumentsOfType(
     contentTypeNodeId: number,
     limit: number,
@@ -3548,7 +3548,7 @@ export class DocumentRepository {
 
       const name = input.variants[0]?.name ?? node.text ?? ''
       if (repo.#workspace !== undefined) {
-        // Shared's node, its tree name and its files are untouched until a merge.
+        // Main's node, its tree name and its files are untouched until a merge.
         await repo.#touch(node)
         const eventId = await repo.#insertWorkspaceEvent(node.id, 'save', name, input.userId)
         await repo.#appendValues(node.id, eventId, state, contentTypeNodeId, input.values, node.key)
@@ -3882,7 +3882,7 @@ export class DocumentRepository {
     versionId: string,
     options: { expectedRevision?: string; scope?: RollbackScope } = {},
   ): Promise<DocumentAggregate | undefined> {
-    this.#refuseInWorkspace('An earlier version can be brought back in Shared only, for now.')
+    this.#refuseInWorkspace('An earlier version can be brought back in Main only, for now.')
     return this.#withTree(() =>
       this.#rollback(versionId, options.expectedRevision, options.scope ?? {}),
     )
@@ -4456,7 +4456,7 @@ export class DocumentRepository {
   }
 
   /**
-   * A delete in a workspace: a page made there goes, with its branch; a Shared
+   * A delete in a workspace: a page made there goes, with its branch; a Main
    * page is recorded as going, and goes at merge (story 375).
    */
   async #removeInWorkspace(key: string, kind: 'trash' | 'delete'): Promise<boolean> {
@@ -4466,7 +4466,7 @@ export class DocumentRepository {
         const node = await repo.nodes.byKey(key)
         if (!node || !repo.sees(node)) return false
         if (node.workspaceId === this.#workspace) {
-          // A Shared page waiting to move in beneath it stays where Shared has it (story 606).
+          // A Main page waiting to move in beneath it stays where Main has it (story 606).
           await tx.q
             .deleteFrom('workspace_pending')
             .where('workspace_id', '=', node.workspaceId as number)
@@ -4559,7 +4559,7 @@ export class DocumentRepository {
    * Re-parents a node and its branch under `targetKey` (null: the root), last
    * among its new siblings. Refused when the target is the node or below it.
    */
-  /** Which of these Shared pages have a move waiting for the workspace's merge. */
+  /** Which of these Main pages have a move waiting for the workspace's merge. */
   async waitingToMove(nodeIds: readonly number[]): Promise<Set<number>> {
     if (this.#workspace === undefined || nodeIds.length === 0) return new Set()
     const rows = await this.#db.q
@@ -4584,10 +4584,10 @@ export class DocumentRepository {
           if (targetKey && (!target || !repo.#mayHold(target))) return 'notFound'
           if (target && (target.id === node.id || target.path.startsWith(`${node.path},`)))
             return 'invalid'
-          // A page made here moves; a Shared page's move waits for the merge.
+          // A page made here moves; a Main page's move waits for the merge.
           if (node.workspaceId === this.#workspace) {
             await repo.nodes.move(node.id, target?.id ?? SystemNodes.Root)
-            // Story 606: placed again, it no longer waits for a parent Shared deleted.
+            // Story 606: placed again, it no longer waits for a parent Main deleted.
             await tx.q
               .deleteFrom('workspace_pending')
               .where('workspace_id', '=', node.workspaceId as number)
@@ -4595,7 +4595,7 @@ export class DocumentRepository {
               .where('kind', '=', 'orphaned')
               .execute()
           } else if (!node.trashed && node.parentId === (target?.id ?? SystemNodes.Root))
-            // Back where Shared has it: the move that was waiting is taken away (story 627).
+            // Back where Main has it: the move that was waiting is taken away (story 627).
             await tx.q
               .deleteFrom('workspace_pending')
               .where('workspace_id', '=', this.#workspace)
@@ -4670,7 +4670,7 @@ export class DocumentRepository {
     options: { includeDescendants: boolean; userId?: number },
   ): Promise<string | undefined> {
     if (this.kind !== 'document')
-      this.#refuseInWorkspace('Copying this is done in Shared only, for now.')
+      this.#refuseInWorkspace('Copying this is done in Main only, for now.')
     const source = await this.byKey(key)
     if (!source) return undefined
     if (targetKey) {
@@ -4762,7 +4762,7 @@ export class DocumentRepository {
         for (const item of sorting) {
           const node = byKey.get(normaliseUuid(item.key)) as NodeRow
           if (this.#workspace !== undefined && node.workspaceId !== this.#workspace) {
-            // Shared's order is kept until the merge.
+            // Main's order is kept until the merge.
             waiting.push({ node, sortOrder: item.sortOrder })
             continue
           }
@@ -4813,7 +4813,7 @@ export class DocumentRepository {
     key: string,
     targetKey: string | null | undefined,
   ): Promise<'restored' | 'notFound' | 'invalid'> {
-    this.#refuseInWorkspace('The recycle bin is Shared’s: restore a page there.')
+    this.#refuseInWorkspace('The recycle bin is Main’s: restore a page there.')
     return this.#withTree(async () =>
       this.#db.transaction(async (tx) => {
         const repo = this.#child(tx)
@@ -4862,7 +4862,7 @@ export class DocumentRepository {
     includeUnpublished: boolean,
   ): Promise<{ published: string[]; failed: Array<{ key: string; reason: string }> } | undefined> {
     this.#refuseInWorkspace(
-      'Publish each page in a workspace; a whole branch is published in Shared.',
+      'Publish each page in a workspace; a whole branch is published in Main.',
     )
     return this.#withTree(() => this.#publishBranch(key, cultures, includeUnpublished))
   }
@@ -4996,7 +4996,7 @@ export class DocumentRepository {
     const languages = await this.#languages()
     const workspace = this.#workspace ?? null
     await this.#db.transaction(async (tx) => {
-      // Story 414: the first time a workspace sets one, Shared's as it was then; a publish
+      // Story 414: the first time a workspace sets one, Main's as it was then; a publish
       // that names no time, and finds none to clear, sets none.
       const timed = entries.some((e) => e.publishTime !== null || e.unpublishTime !== null)
       const clears =
@@ -5086,7 +5086,7 @@ export class DocumentRepository {
 
   /**
    * A page's schedule as a change carries it (story 414): per language, when it goes live
-   * and comes down, in this repository's view, Shared's or the workspace's.
+   * and comes down, in this repository's view, Main's or the workspace's.
    */
   async scheduleEntries(key: string): Promise<ScheduleEntryAt[]> {
     const node = await this.#nodes.byKey(key)
@@ -5094,7 +5094,7 @@ export class DocumentRepository {
     return scheduleEntriesOf(this.#db, node.id, this.#workspace ?? null)
   }
 
-  /** Story 414: the change that set the page's schedule in Shared, named when it fires. */
+  /** Story 414: the change that set the page's schedule in Main, named when it fires. */
   async scheduleSetBy(key: string, changeKey: string): Promise<void> {
     const node = await this.#nodes.byKey(key)
     if (!node) return
@@ -5236,7 +5236,7 @@ export class DocumentRepository {
         fromDbBool(row.prevent_cleanup) ||
         row.kind === 'publish',
     }))
-    // A workspace reads Shared as of the event it started from, so that event stays (story 375).
+    // A workspace reads Main as of the event it started from, so that event stays (story 375).
     const bases = new Set(
       (
         await this.#db.q
@@ -5595,7 +5595,7 @@ export class DocumentRepository {
     return undefined
   }
 
-  /** The refusal for an alias a type lacks: in a workspace, saying so where Shared's version has it. */
+  /** The refusal for an alias a type lacks: in a workspace, saying so where Main's version has it. */
   async #unknownProperty(contentTypeNodeId: number, alias: string): Promise<UnknownPropertyError> {
     if (
       this.#workspace === undefined ||
@@ -5685,9 +5685,9 @@ export class DocumentRepository {
       .selectFrom('property_type as p')
       .innerJoin('data_type as d', 'd.node_id', 'p.data_type_id')
       .leftJoin('schema_state as ss', 'ss.id', 'p.since_state_id')
-      // A workspace's copy of a property reads and writes Shared's values while
+      // A workspace's copy of a property reads and writes Main's values while
       // they are stored the same way; a changed storage reads empty (story 376). One that
-      // varies by language where Shared's does not is read across (story 599).
+      // varies by language where Main's does not is read across (story 599).
       .leftJoin('property_type as sp', 'sp.unique_id', 'p.origin_key')
       .leftJoin('data_type as sd', 'sd.node_id', 'sp.data_type_id')
       .select([
@@ -6228,7 +6228,7 @@ export class DocumentRepository {
     writes: readonly ValueWrite[],
   ): Promise<void> {
     if (writes.length === 0) return
-    // A workspace's value is never current: Shared's stays what everyone reads.
+    // A workspace's value is never current: Main's stays what everyone reads.
     const inWorkspace = this.#workspace !== undefined
     const superseded = inWorkspace ? [] : writes.flatMap((w) => w.supersedes ?? [])
     const rows = writes.map(({ propertyType, languageId, segment, environment, value }) => ({
@@ -6845,7 +6845,7 @@ export class DocumentRepository {
     })
   }
 
-  /** Whether a page is published and edited in Shared. */
+  /** Whether a page is published and edited in Main. */
   async #documentRow(nodeId: number) {
     return this.#read('id', 'document', nodeId, async (ids) => {
       const rows = await this.#db.q
@@ -6857,7 +6857,7 @@ export class DocumentRepository {
     })
   }
 
-  /** A page's languages in Shared: each one's name, and whether it is published and edited. */
+  /** A page's languages in Main: each one's name, and whether it is published and edited. */
   async #cultureRows(nodeId: number) {
     return (
       (await this.#read('id', 'cultures', nodeId, async (ids) =>
@@ -7495,14 +7495,14 @@ export async function deleteNodeRows(
           ? eb('id', 'in', [...among.ids])
           : eb.or([eb('id', '=', among.branch.id), eb('path', 'like', `${among.branch.path},%`)]),
       )
-  // A page made in a workspace beneath a Shared page that goes is that workspace's
+  // A page made in a workspace beneath a Main page that goes is that workspace's
   // work: it moves to the top, marked for the merge to resolve (story 375). Beneath a page
   // the workspace made, it goes with the branch (story 606).
   if (!('ids' in among) && among.branch.workspaceId === null)
     await keepWorkspacePages(tx, among.branch)
   const versions = () =>
     tx.q.selectFrom('content_version').select('id').where('node_id', 'in', nodes())
-  // A Shared page a workspace changed leaves a marker its merge must answer (story 380).
+  // A Main page a workspace changed leaves a marker its merge must answer (story 380).
   const gone = await tx.q
     .selectFrom('workspace_document as wd')
     .innerJoin('node as n', 'n.id', 'wd.node_id')
@@ -7614,7 +7614,7 @@ export interface ScheduleEntryAt {
   unpublishTime: string | null
 }
 
-/** A page's schedule rows as entries, in Shared (`workspace` null) or a workspace, by language. */
+/** A page's schedule rows as entries, in Main (`workspace` null) or a workspace, by language. */
 async function scheduleEntriesOf(
   db: Db,
   nodeId: number,

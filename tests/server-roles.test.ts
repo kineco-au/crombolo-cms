@@ -45,7 +45,7 @@ describe(`server roles (${dialectUnderTest})`, () => {
 
   beforeAll(async () => {
     dir = mkdtempSync(join(tmpdir(), 'crombolo-roles-'))
-    // Shared on SQLite, where ':memory:' would give each server its own database.
+    // Main on SQLite, where ':memory:' would give each server its own database.
     // Ignored on Postgres, where the schema is what the two share.
     shared = join(dir, 'roles.sqlite')
     await resetPostgresSchema()

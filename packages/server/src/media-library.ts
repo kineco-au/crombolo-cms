@@ -793,7 +793,7 @@ export async function mediaAccessRefusal(
 /**
  * A rule and an item's own policies saved as the dialog saves them; `rule` null takes the rule
  * off. In a workspace they go to its copy of the media access file, but for the policies of an
- * item a member uploaded, which are the site's own (story 544); in Shared, recorded as `by`'s
+ * item a member uploaded, which are the site's own (story 544); in Main, recorded as `by`'s
  * edit. The refusal's words, or undefined once saved.
  */
 export async function saveMediaAccess(

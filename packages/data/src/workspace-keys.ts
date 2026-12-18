@@ -1,7 +1,7 @@
 /**
  * Keys of a workspace's own rows (story 376). A workspace's copy of a type, a data
  * type, a group or a property is stored under a key derived from the workspace's
- * and the item's own, so it never clashes with Shared's, and keeps the item's own
+ * and the item's own, so it never clashes with Main's, and keeps the item's own
  * key beside it, which is the key the workspace reads and writes it by.
  */
 import { createHash } from 'node:crypto'

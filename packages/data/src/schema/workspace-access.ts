@@ -1,8 +1,8 @@
 /**
  * Migration 112 — who may see a page, in a workspace (story 460): the rule the workspace
- * set on its copy of a page, and Shared's rule when it first set one, its merge base. Each
+ * set on its copy of a page, and Main's rule when it first set one, its merge base. Each
  * is JSON: a rule, or `null` for none. `access` empty is a rule the workspace never
- * touched, so Shared's shows through.
+ * touched, so Main's shows through.
  */
 import type { Db } from '../database.ts'
 import type { Migration } from '../migrations.ts'

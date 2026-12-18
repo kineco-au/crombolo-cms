@@ -261,7 +261,7 @@ export class MediaAccessRepository {
     }))
   }
 
-  /** Story 544: Shared's rules, each with the folder or item it is set on. */
+  /** Story 544: Main's rules, each with the folder or item it is set on. */
   async entries(): Promise<MediaAccessEntry[]> {
     const rows = await entries(this.#db)
       .where('n.workspace_id', 'is', null)
@@ -271,7 +271,7 @@ export class MediaAccessRepository {
   }
 
   /**
-   * Story 544: Shared's items that set their own policies, but for those a member
+   * Story 544: Main's items that set their own policies, but for those a member
    * uploaded, which stay where they were made.
    */
   async carriedItemPolicies(): Promise<
@@ -307,7 +307,7 @@ export class MediaAccessRepository {
 
   /** The rule set on this folder or item itself, if any. */
   async byNodeKey(nodeKey: string): Promise<MediaAccessEntry | undefined> {
-    // Story 436: Shared's item under the key first.
+    // Story 436: Main's item under the key first.
     const rows = await entries(this.#db)
       .where('n.unique_id', '=', normaliseUuid(nodeKey))
       .orderBy((eb) => eb.case().when('n.workspace_id', 'is', null).then(0).else(1).end())

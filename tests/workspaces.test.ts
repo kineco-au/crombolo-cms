@@ -1,6 +1,6 @@
 /**
- * Story 375: a workspace's pages, changed apart from Shared. Opening one copies
- * nothing; what it changes it sees, and nothing else does: not Shared's reads,
+ * Story 375: a workspace's pages, changed apart from Main. Opening one copies
+ * nothing; what it changes it sees, and nothing else does: not Main's reads,
  * revision, published pages or clean-up, and not another workspace. Discarding
  * it leaves no row behind.
  */
@@ -119,7 +119,7 @@ describe(`a workspace (${dialectUnderTest})`, () => {
     ])
   })
 
-  test('a page changed there reads changed there, and unchanged in Shared and in another', async () => {
+  test('a page changed there reads changed there, and unchanged in Main and in another', async () => {
     const { shared, input, page, valuesOf, workspace } = await site()
     const home = await page('Home', { title: 'Welcome', summary: 'Hello' })
     const revision = (await shared.byKey(home))?.revision
@@ -136,7 +136,7 @@ describe(`a workspace (${dialectUnderTest})`, () => {
     expect((await shared.byKey(home))?.variants[0]?.name).toBe('Home')
     expect((await shared.nodes.byKey(home))?.text).toBe('Home')
 
-    // A Shared editor's copy is not made stale by it, nor does Shared publish take from it.
+    // A Main editor's copy is not made stale by it, nor does Main publish take from it.
     expect((await shared.byKey(home))?.revision).toBe(revision)
     await shared.update({
       ...input(home, 'Home', { title: 'Welcome back', summary: 'Hello' }),
@@ -154,11 +154,11 @@ describe(`a workspace (${dialectUnderTest})`, () => {
     expect(JSON.stringify(await shared.loadCurrent({ keys: [home] }))).not.toContain('Sale on')
     expect(JSON.stringify(await shared.loadDrafts())).not.toContain('Sale on')
 
-    // The workspace keeps its own copy of what it changed, over the Shared it started from.
+    // The workspace keeps its own copy of what it changed, over the Main it started from.
     expect(await valuesOf(sale.docs, home)).toEqual({ title: 'Sale on', summary: 'Hello' })
   })
 
-  test('an untouched page follows Shared, and two workspaces each hold a draft of one page', async () => {
+  test('an untouched page follows Main, and two workspaces each hold a draft of one page', async () => {
     const { shared, input, page, valuesOf, workspace } = await site()
     const home = await page('Home', { title: 'Welcome' })
     const about = await page('About', { title: 'About us' })
@@ -174,12 +174,12 @@ describe(`a workspace (${dialectUnderTest})`, () => {
     expect(await valuesOf(shared, home)).toEqual({ title: 'Welcome' })
   })
 
-  test("the workspace's own value wins, though a Shared row written later has a higher id", async () => {
+  test("the workspace's own value wins, though a Main row written later has a higher id", async () => {
     const { db, input, page, valuesOf, workspace } = await site()
     const home = await page('Home', { title: 'Welcome' })
     const sale = await workspace()
     await sale.docs.update(input(home, 'Home', { title: 'Sale' }))
-    // An upgrade's converted twin: the same Shared event as the base, appended after the workspace saved.
+    // An upgrade's converted twin: the same Main event as the base, appended after the workspace saved.
     const twin = await db.q
       .selectFrom('property_value')
       .selectAll()
@@ -242,7 +242,7 @@ describe(`a workspace (${dialectUnderTest})`, () => {
     expect(Number(published_[0]?.n)).toBe(1)
   })
 
-  test('moves, reorders and deletes of Shared pages wait for the merge', async () => {
+  test('moves, reorders and deletes of Main pages wait for the merge', async () => {
     const { shared, input, page, workspace, workspaces } = await site()
     const home = await page('Home', { title: 'Welcome' })
     const about = await page('About', { title: 'About' }, home)
@@ -299,7 +299,7 @@ describe(`a workspace (${dialectUnderTest})`, () => {
     const sale = await workspace()
     await sale.docs.update(input(home, 'Home', { title: 'Sale' }))
     await sale.docs.create(input(crypto.randomUUID(), 'Offers', { title: 'Offers' }, home))
-    // Shared moves on, and its old events are cleared away, all but the one the workspace started from.
+    // Main moves on, and its old events are cleared away, all but the one the workspace started from.
     for (const title of ['Second', 'Third']) await shared.update(input(home, 'Home', { title }))
     await shared.cleanupVersions(new Date(Date.now() + 400 * 86_400_000), {
       keepAllVersionsNewerThanDays: 0,
@@ -331,7 +331,7 @@ describe(`a workspace (${dialectUnderTest})`, () => {
     expect(await valuesOf(shared, home)).toEqual({ title: 'Third' })
   })
 
-  test("a Shared page deleted with a workspace's page beneath keeps that page, marked", async () => {
+  test("a Main page deleted with a workspace's page beneath keeps that page, marked", async () => {
     const { shared, input, page, workspace, workspaces } = await site()
     const home = await page('Home', { title: 'Welcome' })
     const sale = await workspace()
@@ -366,7 +366,7 @@ describe(`a workspace (${dialectUnderTest})`, () => {
     expect(left).toEqual([])
   })
 
-  test('a page whose parent Shared deleted is no longer marked once it is moved (story 606)', async () => {
+  test('a page whose parent Main deleted is no longer marked once it is moved (story 606)', async () => {
     const { shared, input, page, workspace, workspaces } = await site()
     const home = await page('Home', {})
     const about = await page('About', {})

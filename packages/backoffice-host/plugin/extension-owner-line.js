@@ -1,6 +1,6 @@
 /**
  * The line a page or type an extension ships shows in its workspace footer (story 459),
- * in a workspace and in Shared alike. Registered in `umbraco-package.json`.
+ * in a workspace and in Main alike. Registered in `umbraco-package.json`.
  */
 import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'

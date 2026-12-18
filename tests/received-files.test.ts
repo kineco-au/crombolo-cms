@@ -682,7 +682,7 @@ describe(`two sites: the live site's received files on its working copy (${diale
     )
     expect(there.items[0]?.actor?.name).toBe('Administrator')
 
-    // Added before, it says so; a second Add makes another copy, in Shared this time.
+    // Added before, it says so; a second Add makes another copy, in Main this time.
     const second = await add(copy.h, null)
     expect(second.status, await second.clone().text()).toBe(201)
     const again = (await second.json()) as { key: string; folder: { key: null; name: string } }

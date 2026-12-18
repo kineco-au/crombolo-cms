@@ -1,8 +1,8 @@
 /**
  * A workspace's components, stylesheets or scripts (story 377), as the Management
  * API sees them with the `Crombolo-Workspace` header: the workspace's own copy,
- * taken from Shared's files as it opened, read and written in its file list.
- * Folders are the paths' own; making or removing one is done in Shared.
+ * taken from Main's files as it opened, read and written in its file list.
+ * Folders are the paths' own; making or removing one is done in Main.
  */
 import type { FileEntry, FileResult, FileSystemPort } from '@crombolo/api-management/domain'
 import { type Db, WorkspaceFileRepository } from '@crombolo/data'
@@ -49,7 +49,7 @@ export const compileProblem = (source: string, loader: 'tsx' | 'ts' = 'tsx'): st
 
 const loaderFor = (name: string) => (name.toLowerCase().endsWith('.ts') ? 'ts' : 'tsx')
 
-/** Shared's components, refusing a file that does not compile as a workspace does (story 501). */
+/** Main's components, refusing a file that does not compile as a workspace does (story 501). */
 export function compilingFilePort(port: FileSystemPort): FileSystemPort {
   const refused = (name: string, content: string): FileResult | undefined => {
     const problem = compileProblem(content, loaderFor(name))

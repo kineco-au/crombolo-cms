@@ -23,7 +23,7 @@ export const ObjectTypes = {
   DocumentType: 'a2cb7800-f571-4787-9638-bc48539a0efb',
   /**
    * A workspace's copy of a content, media or member type, or a data type (story 376):
-   * crombolo's own, so Shared's node queries, which name their type, never return one.
+   * crombolo's own, so Main's node queries, which name their type, never return one.
    */
   WorkspaceDocumentType: '7c2e4a61-9b3d-4f08-a5e1-0376d0c7e376',
   WorkspaceMediaType: '8d3f5b72-ac4e-4019-b6f2-0376e1d8f376',

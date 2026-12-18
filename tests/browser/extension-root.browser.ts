@@ -1,7 +1,7 @@
 /**
  * Story 459 in a real browser: an extension that owns a root. Installed by the suite's
  * setup as the CLI installs one, its root page is under Home with the line that says whose
- * it is; a change to it in a workspace merges into Shared; a visitor's write to its public
+ * it is; a change to it in a workspace merges into Main; a visitor's write to its public
  * route is seen on a `web` node; removing it in Installed says the root and its page go to
  * the recycle bin, and the root is restored from there.
  */
@@ -118,7 +118,7 @@ test("an extension's root: edited in a workspace and merged, its route written o
   await expect(page).toHaveURL(new RegExp(`/document/edit/${key}`, 'i'))
   await expect(page.getByTestId('extension-owner')).toHaveText(OWNER_LINE)
 
-  // A workspace from the switch; the root's Title changed there, not in Shared.
+  // A workspace from the switch; the root's Title changed there, not in Main.
   await goToSection(page, 'Content')
   await settle(page)
   await controlButton(page, 'New workspace').click()
@@ -137,15 +137,15 @@ test("an extension's root: edited in a workspace and merged, its route written o
   await expect(page.locator('uui-toast-notification').filter({ hasText: /saved/i })).toBeVisible()
   expect(await titleOf(page, key)).not.toBe('Everything we sell')
 
-  // Merged from the switch, Shared has it.
+  // Merged from the switch, Main has it.
   await settle(page)
-  await controlButton(page, 'Merge into Shared').click()
+  await controlButton(page, 'Merge into Main').click()
   await expect(page).toHaveURL(/content\/workspaces\?workspace=[0-9a-f-]+&view=merge/)
   const place = page.locator('crombolo-workspaces-page')
   await expect(place.locator('.merge details.item').first().locator('summary')).toContainText(
     'shop',
   )
-  await place.getByRole('button', { name: 'Merge into Shared', exact: true }).click()
+  await place.getByRole('button', { name: 'Merge into Main', exact: true }).click()
   await expect(page).toHaveURL(/view=merged&change=[0-9a-f-]+/, { timeout: 15_000 })
   await expect.poll(() => titleOf(page, key), { timeout: 10_000 }).toBe('Everything we sell')
 

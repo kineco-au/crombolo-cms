@@ -1,6 +1,6 @@
 /**
  * A workspace's life as webhook events (story 400): opened, merged, discarded, and
- * in conflict with Shared. Each is written to the outbox in the transaction that did
+ * in conflict with Main. Each is written to the outbox in the transaction that did
  * it, carrying the workspace as it was then, so it goes out once that commits.
  */
 import { normaliseUuid } from '@crombolo/core'

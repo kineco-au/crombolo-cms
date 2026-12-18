@@ -43,7 +43,7 @@ export interface ApprovalsApiContext {
   schemaDir: string
   /** Where workflows are kept, in `workflows/` (story 527). */
   componentsDir: string
-  /** The site's code is locked, so no workflow is changed, in Shared or a workspace (story 527). */
+  /** The site's code is locked, so no workflow is changed, in Main or a workspace (story 527). */
   codeLocked?: boolean
   /** False on a deployed node with no schema store: a save would not last. */
   writable: boolean
@@ -69,7 +69,7 @@ export async function syncWorkflowFiles(db: Db, schemaDir: string, componentsDir
 const loadedOf = (ctx: ApprovalsApiContext) =>
   loadSchemaDirectory(ctx.schemaDir, { componentsDir: ctx.componentsDir })
 
-/** Shared's workflows synced from its files; a workspace's wait for its merge. */
+/** Main's workflows synced from its files; a workspace's wait for its merge. */
 const syncedFrom = (ctx: ApprovalsApiContext) =>
   ctx.inWorkspace
     ? Promise.resolve(null)

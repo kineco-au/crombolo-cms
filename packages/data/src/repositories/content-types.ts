@@ -140,7 +140,7 @@ export interface ContentTypeRepositoryOptions {
   kind?: ContentTypeKind
   /**
    * A workspace's view (story 376): its copies of types where it has them, and
-   * Shared's otherwise, each under the key it stands for.
+   * Main's otherwise, each under the key it stands for.
    */
   workspace?: WorkspaceScope
   /** Internal: rows written as this workspace's copies, under their stored keys. */
@@ -155,7 +155,7 @@ interface PlacementParent {
   readAs: string
 }
 
-/** A type's row as a workspace's listing merges it over Shared's. */
+/** A type's row as a workspace's listing merges it over Main's. */
 interface ListedType {
   key: string
   alias: string
@@ -189,7 +189,7 @@ export class ContentTypeRepository {
         : WORKSPACE_TYPE_OBJECT_TYPES[this.#kind]
   }
 
-  /** The same repository in a workspace's view (undefined: Shared's). */
+  /** The same repository in a workspace's view (undefined: Main's). */
   inWorkspace(workspace: WorkspaceScope | undefined): ContentTypeRepository {
     return new ContentTypeRepository(this.#db, {
       nodeState: this.#nodeState,
@@ -231,7 +231,7 @@ export class ContentTypeRepository {
 
   /**
    * The node a type is read from in the workspace: its copy where it has one, or
-   * Shared's. Takes a node id, which a page's `content_type_id` is.
+   * Main's. Takes a node id, which a page's `content_type_id` is.
    */
   async readNodeId(nodeId: number): Promise<number> {
     if (!this.#workspace) return nodeId
@@ -240,7 +240,7 @@ export class ContentTypeRepository {
     return (await this.#copyOf(node.key))?.nodeId ?? nodeId
   }
 
-  /** Every type the workspace sees: its live copies over Shared's, each by the key it stands for. */
+  /** Every type the workspace sees: its live copies over Main's, each by the key it stands for. */
   async #listed(): Promise<ListedType[]> {
     const workspace = this.#workspace as WorkspaceScope
     const columns = [
@@ -421,7 +421,7 @@ export class ContentTypeRepository {
       await this.#copies(tx).save(stored, options)
       const node = await new NodeRepository(tx).byKey(stored.key)
       if (!node) throw new Error(`The copy of "${aggregate.alias}" was not saved.`)
-      // Values the yielded type held on properties Shared's has not: on the copy's, which has them.
+      // Values the yielded type held on properties Main's has not: on the copy's, which has them.
       for (const [alias, rows] of held) {
         const property = await tx.q
           .selectFrom('property_type')
@@ -460,9 +460,9 @@ export class ContentTypeRepository {
   }
 
   /**
-   * A type the workspace made, whose alias its definitions now give Shared's type of
+   * A type the workspace made, whose alias its definitions now give Main's type of
    * another key (the same type made in two workspaces, the other merged first): its
-   * pages take Shared's, with the values of each property Shared's has too, and it goes.
+   * pages take Main's, with the values of each property Main's has too, and it goes.
    * The values of the rest are handed back by alias, for the copy being saved to take.
    */
   async #yieldAlias(
@@ -483,7 +483,7 @@ export class ContentTypeRepository {
       .execute()
     for (const row of own) {
       const nodeId = Number(row.node_id)
-      // Only a type of its own: a copy of one of Shared's stands for that type.
+      // Only a type of its own: a copy of one of Main's stands for that type.
       if (row.origin_key && (await this.#shared(tx).byKey(String(row.origin_key)))) continue
       const theirs = await tx.q
         .selectFrom('property_type')
@@ -577,7 +577,7 @@ export class ContentTypeRepository {
     if (this.#workspace) {
       const found = (await this.#listed()).find((t) => t.alias === alias)
       if (found) return this.byKey(found.key)
-      // A retired copy comes back by alias, as Shared's retired types do.
+      // A retired copy comes back by alias, as Main's retired types do.
       if (!options.includeRetired) return undefined
       const retired = await this.#db.q
         .selectFrom('content_type')
@@ -810,7 +810,7 @@ export class ContentTypeRepository {
     )
   }
 
-  /** The types a parent's allows beneath it: by key in a workspace's view, by node in Shared's. */
+  /** The types a parent's allows beneath it: by key in a workspace's view, by node in Main's. */
   async #childTypes(parent: PlacementParent): Promise<Set<string | number>> {
     if (this.#workspace)
       return new Set(
@@ -1518,7 +1518,7 @@ export class ContentTypeRepository {
       if (copy?.retired) return false
       const shared =
         (await this.#nodes.byKey(key))?.objectType === CONTENT_TYPE_OBJECT_TYPES[this.#kind].item
-      // A Shared type removed in the workspace is a retired copy, which hides Shared's.
+      // A Main type removed in the workspace is a retired copy, which hides Main's.
       if (shared) {
         if (!copy) {
           const type = await this.#shared().byKey(key)

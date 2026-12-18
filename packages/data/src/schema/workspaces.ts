@@ -1,8 +1,8 @@
 /**
- * Migration 082 — workspaces (story 375): pages changed apart from Shared. A
+ * Migration 082 — workspaces (story 375): pages changed apart from Main. A
  * workspace is a row with its owner and members; a page it changes keeps the
- * Shared event it started from, and its own events and values sit in the same
- * tables as Shared's, carrying `workspace_id` (null for Shared). A page made in
+ * Main event it started from, and its own events and values sit in the same
+ * tables as Main's, carrying `workspace_id` (null for Main). A page made in
  * one has a node carrying it. Moves, reorders and deletes wait as pending rows
  * until the workspace is merged (story 380).
  *
@@ -90,7 +90,7 @@ export const workspacesMigration: Migration = {
       .addPrimaryKeyConstraint('pk_workspace_document', ['workspace_id', 'node_id'])
       .execute()
 
-    // Each language of such a page, as `document_culture_variation` holds it for Shared.
+    // Each language of such a page, as `document_culture_variation` holds it for Main.
     await db.q.schema
       .createTable('workspace_document_culture')
       .addColumn('workspace_id', sql.raw(t.integer), (c) => c.notNull().references('workspace.id'))

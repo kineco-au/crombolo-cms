@@ -232,7 +232,11 @@ describe(`migrations (${dialectUnderTest})`, () => {
     expect(steps.map((s) => s.name)).toEqual(cromboloPlan.migrations.map((m) => m.name))
     const unplanned = steps.filter((s) => !s.statements?.length || s.unplannable)
     // Reads every data type to decide what to write (story 630).
-    expect(unplanned.map((s) => s.name)).toEqual(['ConvertDataTypeSettings'])
+    expect(unplanned.map((s) => s.name)).toEqual([
+      'ConvertDataTypeSettings',
+      // Reads the workspaces' names to number a renamed one (story 642).
+      'RenameWorkspacesCalledMain',
+    ])
     expect(steps[2]?.statements?.some((sql) => /CREATE TABLE property_value/.test(sql))).toBe(true)
     // Nothing ran
     expect(await readState(d)).toBe(INITIAL_STATE)

@@ -597,7 +597,7 @@ const DECLARED = [
     default: '0',
     section: 'Schema',
     description:
-      'The longest a link made for someone to look at a workspace or at Shared may last, in days. 0 makes no such links.',
+      'The longest a link made for someone to look at a workspace or at Main may last, in days. 0 makes no such links.',
   },
   {
     env: 'CROMBOLO_WORKSPACE_LINK_MAX_DAYS',

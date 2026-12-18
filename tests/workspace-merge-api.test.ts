@@ -3,8 +3,8 @@
  * says what a merge would do, `POST` does it, for someone holding the merge
  * permission and every change's own verbs; a conflict is answered in the
  * workspace, a pending change can be dropped, and a merged workspace takes no
- * more edits. What it merges is announced as Shared's own writes are. Story 463: answering a
- * page's conflicts keeps what Shared changed that the workspace did not.
+ * more edits. What it merges is announced as Main's own writes are. Story 463: answering a
+ * page's conflicts keeps what Main changed that the workspace did not.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
@@ -223,7 +223,7 @@ describe(`merging a workspace over HTTP (${dialectUnderTest})`, () => {
     const refused = await send(h, 'POST', `${WORKSPACES}/${sale.key}/merge`, {})
     expect(refused.status).toBe(409)
     expect(await refused.json()).toMatchObject({
-      blockers: ['"Home": title was changed in both the workspace and Shared.'],
+      blockers: ['"Home": title was changed in both the workspace and Main.'],
       conflicts: [{ key: home, words: 'title', mine: 'Sale on', theirs: 'Hello world' }],
     })
     const answered = await send(h, 'POST', `${WORKSPACES}/${sale.key}/conflicts`, {
@@ -334,8 +334,8 @@ describe(`a site that requires a workspace (${dialectUnderTest})`, () => {
       `${WORKSPACES}?all=true`,
     )
     const personal = Object.fromEntries(all.items.map((w) => [w.key, w.personal]))
-    // Story 447: Shared first, neither a person's own nor named.
-    expect(personal).toEqual({ shared: false, [own.workspace.key]: true, [sale.key]: false })
+    // Story 447: Main first, neither a person's own nor named.
+    expect(personal).toEqual({ main: false, [own.workspace.key]: true, [sale.key]: false })
     expect(await h.json<{ personal: boolean }>(`${WORKSPACES}/${sale.key}`)).toMatchObject({
       personal: false,
     })
@@ -384,7 +384,7 @@ describe(`a host merges a workspace through the remote (${dialectUnderTest})`, (
   })
 })
 
-// Story 463: a page with three fields, for what Shared changed alone.
+// Story 463: a page with three fields, for what Main changed alone.
 const THREE_FIELDS = `import { pageType, textstring } from '@crombolo/crombolo/schema'
 
 export const contentPage = pageType({
@@ -398,7 +398,7 @@ export const contentPage = pageType({
 })
 `
 
-describe(`answering a page's conflicts keeps what Shared changed without one (${dialectUnderTest}, story 463)`, () => {
+describe(`answering a page's conflicts keeps what Main changed without one (${dialectUnderTest}, story 463)`, () => {
   type Values = Partial<Record<'title' | 'summary' | 'intro', string>>
   async function twoSides() {
     const s = await site({}, THREE_FIELDS)
@@ -451,7 +451,7 @@ describe(`answering a page's conflicts keeps what Shared changed without one (${
     const work = await s.opened(s.h, 'Second')
     // The workspace changes the title and the intro, saving every field.
     await put(key, { values: { title: 'Mine', intro: 'Mine too' } }, work.key)
-    // Shared, meanwhile, renames it, and changes the title and summary.
+    // Main, meanwhile, renames it, and changes the title and summary.
     await put(key, {
       name: 'Home renamed',
       values: { title: 'Theirs', summary: 'Longer' },
@@ -475,7 +475,7 @@ describe(`answering a page's conflicts keeps what Shared changed without one (${
     return { s, key, work, home, merge, answer }
   }
 
-  test('answered mine: the workspace keeps its title and intro, and takes what Shared changed alone', async () => {
+  test('answered mine: the workspace keeps its title and intro, and takes what Main changed alone', async () => {
     const { key, work, home, merge, answer } = await twoSides()
     await answer('mine')
     const inWorkspace = await home(key, work.key)
@@ -487,7 +487,7 @@ describe(`answering a page's conflicts keeps what Shared changed without one (${
     expect(shared.values).toEqual({ title: 'Mine', summary: 'Longer', intro: 'Mine too' })
   }, 30_000)
 
-  test("answered theirs: Shared's title, and still the workspace's own intro", async () => {
+  test("answered theirs: Main's title, and still the workspace's own intro", async () => {
     const { key, home, merge, answer } = await twoSides()
     await answer('theirs')
     expect((await merge()).status).toBe(200)

@@ -57,7 +57,7 @@ export interface PageSite {
   reader: ReturnType<typeof shorthandReader>
   /** The site's languages: the default first. */
   languages: string[]
-  /** The workspace it reads and writes in; none for Shared. */
+  /** The workspace it reads and writes in; none for Main. */
   workspace?: Workspace
 }
 

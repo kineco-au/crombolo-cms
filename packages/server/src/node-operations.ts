@@ -93,13 +93,13 @@ export interface NodeOperations {
   media: MediaOperations
   /** Every Library write (story 361). */
   elements: ElementOperations
-  /** Merging a workspace into Shared (story 380). */
+  /** Merging a workspace into Main (story 380). */
   merge: WorkspaceMerging
   /** Comments on pages (story 583). */
   comments: PageComments
   /** Pages sent for translation (story 585). */
   translations: Translations
-  /** Story 400: what tells the open workspaces Shared has come into conflict with them. */
+  /** Story 400: what tells the open workspaces Main has come into conflict with them. */
   conflicts: ConflictWatch
   /** Story 450: tells a File's save what answers above Files, once the server knows. */
   fileWinners(winners: () => FileWinners | undefined): void
@@ -193,7 +193,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
   const checkItem = async (item: ItemCheck) => (await rootCheck(item)) ?? fileItemCheck(item)
   const protectedPage = (keys: readonly string[], action: ProtectedAction) =>
     protectedPageReason(db, keys, action)
-  // Story 400: each write to Shared asks the open workspaces holding its item how they merge now.
+  // Story 400: each write to Main asks the open workspaces holding its item how they merge now.
   const conflicts = createConflictWatch({ repository, files: () => workspaceSchema })
   const watched = <S extends { record(tx: Db, event: never, actor: never): Promise<void> }>(
     sink: S,
@@ -360,14 +360,12 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
         conflicts: [
           ...planned.conflicts.map((c) =>
             c.otherType
-              ? `The definition ${c.path} is a type Shared also made, under the same alias. Update the workspace from Shared to join them, then merge.`
-              : `The ${c.definition ? 'definition' : 'file'} ${c.path} was changed in both the workspace and Shared.`,
+              ? `The definition ${c.path} is a type Main also made, under the same alias. Update the workspace from Main to join them, then merge.`
+              : `The ${c.definition ? 'definition' : 'file'} ${c.path} was changed in both the workspace and Main.`,
           ),
-          // Story 377: a component that would not work with Shared's, saying where.
+          // Story 377: a component that would not work with Main's, saying where.
           ...planned.problems.map((p) => `A component would break: ${p}`),
-          ...planned.refusals.map(
-            (r) => `Shared's definitions would not take the workspace's: ${r}`,
-          ),
+          ...planned.refusals.map((r) => `Main's definitions would not take the workspace's: ${r}`),
         ],
         // Story 382: what loses data, removes or renames, each accepted by name or kind.
         findings: planned.items
@@ -385,7 +383,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
       const written = Object.keys((ready as FileMergePlan).writes)
       return {
         ...applied,
-        // Story 400: once Shared's files are in place, the workspaces still open hear of them.
+        // Story 400: once Main's files are in place, the workspaces still open hear of them.
         async after() {
           await applied.after()
           for (const path of written) await conflicts.fileWritten(db, path)

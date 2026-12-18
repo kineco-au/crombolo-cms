@@ -3,7 +3,7 @@
  * process (story 378). A workspace that changed a component has a tree of its
  * own: its full copy of the components, written from its file list into a folder
  * of its own, with a snapshot over it, so each save is read fresh at a new path,
- * as Shared's views are. One that changed none renders with Shared's, on the node.
+ * as Main's views are. One that changed none renders with Main's, on the node.
  */
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
@@ -47,7 +47,7 @@ export function createWorkspaceViews(options: {
   /**
    * The workspace's renderer, its tree brought up to its files; undefined when it
    * changed no view. `cache` is what it renders from: the workspace's site's own
-   * (story 379), or Shared's.
+   * (story 379), or Main's.
    */
   async function rendererFor(
     workspace: WorkspaceScope,

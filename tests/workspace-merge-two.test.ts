@@ -1,7 +1,7 @@
 /**
- * Story 564: two workspaces merged into one Shared. Each workspace's merge meets what
- * another merged before it as it meets a change made in Shared directly, whose pages began
- * from a Shared older than the first's merge.
+ * Story 564: two workspaces merged into one Main. Each workspace's merge meets what
+ * another merged before it as it meets a change made in Main directly, whose pages began
+ * from a Main older than the first's merge.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
@@ -79,7 +79,7 @@ async function site() {
     expect(response.status, await response.clone().text()).toBe(status)
     return response
   }
-  /** A page made in Shared, or in the workspace named, published there. */
+  /** A page made in Main, or in the workspace named, published there. */
   const page = async (
     name: string,
     values: Values,
@@ -165,7 +165,7 @@ async function site() {
     expect(response.status, await response.clone().text()).toBe(409)
     return (await response.json()) as Plan
   }
-  /** The names of a page's children in Shared, in order. */
+  /** The names of a page's children in Main, in order. */
   const childNames = async (parent: string | null) => {
     const shared = new DocumentRepository(db)
     const names: string[] = []
@@ -220,7 +220,7 @@ async function site() {
 }
 
 describe(`one page edited in two workspaces, merged one after the other (${dialectUnderTest})`, () => {
-  test('each changing a different field, Shared has both', async () => {
+  test('each changing a different field, Main has both', async () => {
     const s = await site()
     const home = await s.page('Home', { title: 'Welcome', summary: 'Hello' })
     const sale = await s.opened('Spring sale')
@@ -272,7 +272,7 @@ describe(`one page edited in two workspaces, merged one after the other (${diale
 })
 
 describe(`new pages of one name, made in two workspaces (${dialectUnderTest})`, () => {
-  test('both merge under one parent, as two made in Shared would', async () => {
+  test('both merge under one parent, as two made in Main would', async () => {
     const s = await site()
     const home = await s.page('Home', { title: 'Welcome' })
     await s.page('Twin', { title: 'Direct' }, { parent: home })
@@ -326,7 +326,7 @@ describe(`one merge undoing what the other planned (${dialectUnderTest})`, () =>
     await s.ok(await s.merge(sale))
 
     const plan = await s.refused(await s.merge(rebrand))
-    expect(plan.blockers).toEqual(['"C" was moved in Shared since.'])
+    expect(plan.blockers).toEqual(['"C" was moved in Main since.'])
     const move = (await s.preview(rebrand)).pending.find((p) => p.kind === 'move')
     await s.ok(await s.send('DELETE', `${WORKSPACES}/${rebrand}/pending/${move?.id}`), 204)
     await s.ok(await s.merge(rebrand))
@@ -434,7 +434,7 @@ describe(`publish state across two workspaces (${dialectUnderTest})`, () => {
     await s.ok(await s.merge(sale))
     expect((await s.read(about))?.state).toBe('Draft')
 
-    // Shared's draft is what it last published, so only the unpublish is named.
+    // Main's draft is what it last published, so only the unpublish is named.
     const plan = await s.preview(rebrand)
     expect(plan.findings.map((f) => f.id)).toEqual([`unpublished-since:${about}`])
     await s.refused(await s.merge(rebrand))
@@ -458,7 +458,7 @@ describe(`publish state across two workspaces (${dialectUnderTest})`, () => {
     await s.ok(await s.send('PUT', `${V1}/document/${about}/unpublish`, {}))
     await s.put(about, { title: 'About the new us' }, rebrand)
     await s.publish(about, rebrand)
-    // Begun after the unpublish, so only the change Shared never published is named.
+    // Begun after the unpublish, so only the change Main never published is named.
     expect((await s.preview(rebrand)).findings.map((f) => f.id)).toEqual([
       `publishes-shared-draft:${about}`,
     ])

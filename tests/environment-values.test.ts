@@ -325,8 +325,8 @@ describe(`a property with a value per environment (${dialectUnderTest})`, () => 
     ).toHaveLength(1)
 
     // Staging has none of its own: it serves the shared value; with its own, that.
-    await s.edit(HOME, { title: 'Shared title' })
-    expect(await served(s.h)).toContain('Shared title')
+    await s.edit(HOME, { title: 'Main title' })
+    expect(await served(s.h)).toContain('Main title')
     expect((await set('staging', 'Staging title')).status).toBe(200)
     await s.send('PUT', `${V1}/document/${HOME}/publish`, { publishSchedules: [{ culture: null }] })
     expect(await served(s.h)).toContain('Staging title')
@@ -334,7 +334,7 @@ describe(`a property with a value per environment (${dialectUnderTest})`, () => 
     // Cleared, it is the shared value again.
     expect((await set('staging', null)).status).toBe(200)
     await s.send('PUT', `${V1}/document/${HOME}/publish`, { publishSchedules: [{ culture: null }] })
-    expect(await served(s.h)).toContain('Shared title')
+    expect(await served(s.h)).toContain('Main title')
   }, 20_000)
 
   test("production's value set on staging is what production serves once the change is applied", async () => {
@@ -452,13 +452,13 @@ export const contentPage = pageType({
 
   test('the values an environment shows: its own over the shared, the others left out', () => {
     const values = [
-      { alias: 'title', culture: null, segment: null, value: 'Shared' },
+      { alias: 'title', culture: null, segment: null, value: 'Main' },
       { alias: 'title', culture: null, segment: null, environment: 'production', value: 'Live' },
       { alias: 'title', culture: null, segment: null, environment: 'qa', value: 'QA' },
       { alias: 'intro', culture: null, segment: null, value: 'Hello' },
     ]
     expect(forEnvironment(values, 'production').map((v) => v.value)).toEqual(['Live', 'Hello'])
-    expect(forEnvironment(values, 'staging').map((v) => v.value)).toEqual(['Shared', 'Hello'])
-    expect(forEnvironment(values, undefined).map((v) => v.value)).toEqual(['Shared', 'Hello'])
+    expect(forEnvironment(values, 'staging').map((v) => v.value)).toEqual(['Main', 'Hello'])
+    expect(forEnvironment(values, undefined).map((v) => v.value)).toEqual(['Main', 'Hello'])
   })
 })

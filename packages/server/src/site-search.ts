@@ -28,7 +28,7 @@ export function siteSearchFor(
   const render: OneRender = new Map()
   return async (query, options) => {
     const at = Date.now()
-    // Story 460: on a workspace's site, its rules over Shared's.
+    // Story 460: on a workspace's site, its rules over Main's.
     const rules = await new PublicAccessRepository(db).allRules(servingWorkspace()?.id)
     const access = branchAccess(
       rules,

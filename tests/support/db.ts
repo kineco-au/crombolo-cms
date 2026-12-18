@@ -209,8 +209,14 @@ export const TRANSLATION_SERVICE_COLUMNS = [
   'returned_at',
 ]
 
+/** Undoes 137 (story 642): a workspace called Main keeps the name it was renamed to. */
+export async function undoMainWorkspace(db: Db): Promise<void> {
+  await db.exec("DELETE FROM migration_history WHERE name = 'RenameWorkspacesCalledMain'")
+}
+
 /** Undoes 136 (story 600): a job sent to a translation service. */
 export async function undoTranslationService(db: Db): Promise<void> {
+  await undoMainWorkspace(db)
   for (const column of TRANSLATION_SERVICE_COLUMNS)
     await db.exec(`ALTER TABLE translation_job DROP COLUMN ${column}`)
   await db.exec("DELETE FROM migration_history WHERE name = 'AddTranslationService'")
@@ -404,7 +410,7 @@ export async function undoMediaMemberUploads(db: Db): Promise<void> {
   // 107, a workspace shared with user groups (story 451): a table of its own.
   await db.exec('DROP TABLE IF EXISTS workspace_group')
   await db.exec("DELETE FROM migration_history WHERE name = 'AddWorkspaceGroups'")
-  // 106, links to Shared (story 447): a table of its own.
+  // 106, links to Main (story 447): a table of its own.
   await db.exec('DROP TABLE IF EXISTS shared_link')
   await db.exec("DELETE FROM migration_history WHERE name = 'AddSharedLinks'")
   // 105, a member's manager (story 445): a column on a table that stays.
@@ -421,7 +427,7 @@ export async function undoMediaMemberUploads(db: Db): Promise<void> {
   for (const column of ['last_used_at', 'old_secret_hash', 'old_secret_until'])
     await db.exec(`ALTER TABLE user_client_credential DROP COLUMN ${column}`)
   await db.exec("DELETE FROM migration_history WHERE name = 'AddServiceAccountSecrets'")
-  // 101, a key once in Shared and once per workspace (story 436): its indexes, and the
+  // 101, a key once in Main and once per workspace (story 436): its indexes, and the
   // site-wide UNIQUE back, rebuilding SQLite's node with foreign keys off, as the step does.
   await undoKeysPerWorkspace(db)
   // 100, Users in Settings (story 429): grants only, which a replay adds once.

@@ -1,5 +1,5 @@
 /**
- * The pages in Shared holding a product or collection (story 574), read from their
+ * The pages in Main holding a product or collection (story 574), read from their
  * current values as `ReferenceRepository` reads, so nothing is kept to go stale: a
  * property whose data type is one of the commerce pickers, and a block value holding
  * one, found by the picker's editor alias it stores.
@@ -70,7 +70,7 @@ export class CommerceReferenceRepository {
     this.#db = db
   }
 
-  /** Every page in Shared, not in the recycle bin, holding a product or collection. */
+  /** Every page in Main, not in the recycle bin, holding a product or collection. */
   async holders(): Promise<CommerceHolder[]> {
     const rows = await this.#db.q
       .selectFrom('property_value as pv')
@@ -117,7 +117,7 @@ export class CommerceReferenceRepository {
     return [...holders.values()]
   }
 
-  /** The keys of every page in Shared, out of the recycle bin, of these types (story 575). */
+  /** The keys of every page in Main, out of the recycle bin, of these types (story 575). */
   async pagesOfTypes(typeKeys: readonly string[]): Promise<string[]> {
     if (typeKeys.length === 0) return []
     const rows = await this.#db.q

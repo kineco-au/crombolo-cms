@@ -103,7 +103,7 @@ export interface LiveReceivedOptions {
   reach: Pick<LiveSiteReach, 'client' | 'site'>
   /** This site's own name, which the live site's audit gives. */
   siteName: string
-  /** The workspace a request names, as a media upload is placed: undefined for Shared. */
+  /** The workspace a request names, as a media upload is placed: undefined for Main. */
   scope(
     request: Request,
     principal: Principal,

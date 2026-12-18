@@ -34,14 +34,14 @@ export class DataTypeRepository {
   #nodes: NodeRepository
   #workspace: WorkspaceScope | undefined
 
-  /** With `workspace`, its view (story 376): its copies where it has them, Shared's otherwise. */
+  /** With `workspace`, its view (story 376): its copies where it has them, Main's otherwise. */
   constructor(db: Db, options: { workspace?: WorkspaceScope } = {}) {
     this.#db = db
     this.#nodes = new NodeRepository(db)
     this.#workspace = options.workspace
   }
 
-  /** The same repository in a workspace's view (undefined: Shared's). */
+  /** The same repository in a workspace's view (undefined: Main's). */
   inWorkspace(workspace: WorkspaceScope | undefined): DataTypeRepository {
     return new DataTypeRepository(this.#db, workspace ? { workspace } : {})
   }
@@ -422,7 +422,7 @@ export class DataTypeRepository {
       if (copy?.retired) return false
       const shared = (await this.#nodes.byKey(key))?.objectType === ObjectTypes.DataType
       if (!shared) return copy ? new DataTypeRepository(this.#db).#remove(copy.nodeId) : false
-      // A Shared data type removed in the workspace is a retired copy, which hides Shared's.
+      // A Main data type removed in the workspace is a retired copy, which hides Main's.
       if (!copy) {
         const found = await this.inWorkspace(undefined).byKey(key)
         if (!found) return false

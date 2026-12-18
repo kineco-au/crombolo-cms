@@ -7,9 +7,9 @@ pull or change carries them to another site.
 
 ## Where a thread lives
 
-- **With the workspace it was written in.** Shared has a conversation of its own, and so has
+- **With the workspace it was written in.** Main has a conversation of its own, and so has
   each workspace. A person's own unnamed workspace has none, since nobody else could read
-  it: comments made while working there are Shared's.
+  it: comments made while working there are Main's.
 - **In one language, on a property that has a value in each.** The panel lists every
   language's threads; the mark on a field counts those of the language shown.
 - **Until its workspace ends.** A merge names each page with open threads

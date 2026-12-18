@@ -315,7 +315,7 @@ describe('content types', () => {
             container: null,
             sortOrder: 1,
             alias: 'shared',
-            name: 'Shared',
+            name: 'Main',
             dataType: { id: TEXTSTRING },
             variesByCulture: false,
             variesBySegment: false,

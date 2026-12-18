@@ -159,7 +159,7 @@ Three stores ship:
 | ------------------------- | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
 | **File system** (default) | `fileSystemMediaStore(dir)`                  | files under `mediaDir`, exactly where Umbraco puts them                                                          |
 | **S3**                    | `s3MediaStore({ bucket, … })`                | via Bun's own S3 client — no dependency; works with AWS, Cloudflare R2, DigitalOcean Spaces, MinIO, Backblaze B2 |
-| **Azure Blob Storage**    | `azureMediaStore({ account, container, … })` | the REST API with Shared Key or SAS auth — no SDK dependency                                                     |
+| **Azure Blob Storage**    | `azureMediaStore({ account, container, … })` | the REST API with Main Key or SAS auth — no SDK dependency                                                     |
 
 A site picks one in `crombolo.config.ts`:
 

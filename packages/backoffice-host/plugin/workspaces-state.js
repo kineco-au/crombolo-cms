@@ -13,7 +13,7 @@ const tell = (what) => {
   for (const listener of listeners) listener(what)
 }
 
-/** The key of the workspace the address names, `shared` for Shared; none until one is. */
+/** The key of the workspace the address names, `shared` for Main; none until one is. */
 export const chosenWorkspace = () =>
   new URLSearchParams(location.search).get('workspace') ?? undefined
 

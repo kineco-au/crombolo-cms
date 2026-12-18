@@ -1,7 +1,7 @@
 # Changes
 
 Every change to a site is recorded (story `381`): a merged workspace, a definition or a
-file edited straight in Shared, an applied bundle, a revert, and what changed on disk
+file edited straight in Main, an applied bundle, a revert, and what changed on disk
 outside the back office (story `493`). One history holds them
 all, as the runs an applied bundle has always written (`content_transfer_run`), so a
 change's pages are recorded the way a bundle's are, and reverted the same way.
@@ -23,10 +23,10 @@ change's pages are recorded the way a bundle's are, and reverted the same way.
 ## The site's files, listed by hash (story 493)
 
 The model is git's. The files on disk are the working tree: the site runs from them, and
-the back office opens and saves them in Shared. The database keeps every version of each
+the back office opens and saves them in Main. The database keeps every version of each
 by its hash (`file_blob`) and never shows them as files. Between the two is a list.
 
-- **`site_file`** is each file Shared holds now, by path and hash: what a workspace
+- **`site_file`** is each file Main holds now, by path and hash: what a workspace
   copies (definitions, `.tsx` and `.ts` under components, `.css` under stylesheets,
   `.js` under scripts, each up to 1 MB), the dictionary as a workspace holds it
   (`content/dictionary.jsonl`) and the settings a change carries (story 544, below), these
@@ -87,8 +87,8 @@ per item with its `key`, in key order.
   and access key id it was entered for), the sitemap, indexing and robots.txt, every
   secret, what the config or environment sets, and the policies of what members uploaded.
 - **Changed in a workspace** as the dictionary is: the workspace holds its own copy of a
-  file once it changes one, reading Shared's until then, and its site renders with its own
-  search and sharing and redirects. In Shared, each save by someone is their direct edit.
+  file once it changes one, reading Main's until then, and its site renders with its own
+  search and sharing and redirects. In Main, each save by someone is their direct edit.
   The settings screens and the `redirects` capability read and write where the request
   works (`settings-edits.ts`).
 - **Merged by item:** an item changed on one side comes through; one changed on both is a
@@ -142,7 +142,7 @@ on another site and merged there as a merge's change is.
 
 ## Direct edits
 
-A type, a data type, a component, a stylesheet or a script saved straight in Shared is
+A type, a data type, a component, a stylesheet or a script saved straight in Main is
 recorded as a change by its author, with the file's text before and after (a type as
 the schema writes its file). So are a language (`schema/languages.ts`), a form or a
 workflow (its file under `schema/`), and the dictionary, as the file a workspace holds
@@ -152,7 +152,7 @@ pass with none (`EDIT_WINDOW_MS`); then it closes and the next opens. Their page
 in that time are listed on it too (story 388): each page as it stood before their first
 save there and as they left it.
 
-With `CROMBOLO_WORKSPACES_REQUIRED`, Shared takes no direct edit of a page, a type, a
+With `CROMBOLO_WORKSPACES_REQUIRED`, Main takes no direct edit of a page, a type, a
 data type or a file: everyone works in a workspace, and what they may change there is
 what their permissions allow.
 
@@ -169,12 +169,12 @@ At `<backoffice>/crombolo/api/changes`, for people with Content:
 | `POST /{id}/revert` `{ toWorkspace? }` | puts it back, as a change of its own (an administrator) |
 | `POST /check` `{ since?, all? }` | checks what the site shares as a whole (below) |
 
-### Shared checked since a change (story 406)
+### Main checked since a change (story 406)
 
 A workspace's check covers that workspace. Once work is merged, two workspaces that
-each passed can break a page between them, so Shared has a check of its own:
+each passed can break a page between them, so Main has a check of its own:
 `POST /check { since }` renders every page affected by the changes after `since`, a
-change's id, as Shared serves it.
+change's id, as Main serves it.
 
 - **What is rendered:** each page those changes changed, and up to three pages of each
   type and each view whose file they changed, found as a workspace's affected pages
@@ -199,7 +199,7 @@ change's id, as Shared serves it.
   are) is not checked and does not fail; a page of a type with templates and none chosen
   fails, "It has no template chosen."; a page only members may see is rendered as a member
   of the groups it allows would see it. In a workspace's check that is the rule as the
-  workspace has it: one it set, changed or removed, not Shared's (story `464`). Each
+  workspace has it: one it set, changed or removed, not Main's (story `464`). Each
   failure says what went wrong in words.
 - **`notChecked` is a list of `{ kind, item, why, says }`** (story `418`; a list of
   sentences before 0.78.0): `kind` is `page`, `file` or `site`; `why` is `no-template`,
@@ -212,11 +212,11 @@ The remote protocol answers the same at `POST …/changes/check`, and the comman
 asks it: `crombolo changes check --since <change>`, or `--all`, exiting 20 when a check
 fails.
 
-The workspace routes answer it for Shared too (story `447`,
-[`workspaces.md`](workspaces.md#shared-story-447)): `POST <plugin>/api/workspaces/shared/check
-{ since?, all? }`, and `GET …/shared/pages`, the same pages alone. Each page that fails
-there, or in `GET …/shared/render`, is one of Shared's errors, read at `GET …/shared/errors`,
-so a tool checks Shared as it checks a workspace: `crombolo workspace check shared`.
+The workspace routes answer it for Main too (story `447`,
+[`workspaces.md`](workspaces.md#main-story-447)): `POST <plugin>/api/workspaces/main/check
+{ since?, all? }`, and `GET …/main/pages`, the same pages alone. Each page that fails
+there, or in `GET …/main/render`, is one of Main's errors, read at `GET …/main/errors`,
+so a tool checks Main as it checks a workspace: `crombolo workspace check shared`.
 
 ### Moving a change without the remote
 
@@ -339,7 +339,7 @@ Management API's (above, "Moving a change without the remote").
   change found it, naming the missing change.
 - **Staged** (`?stage=true`), it is a workspace on the target, read-only, its owner
   whoever staged it, applied whole by its merge or rejected whole by its discard (story
-  `457`): nothing is edited, updated from Shared or settled in it, a conflict included, until
+  `457`): nothing is edited, updated from Main or settled in it, a conflict included, until
   someone who may merge opens it to work in (`POST <plugin>/api/workspaces/{key}/editable`, or
   `editable=true` when staging), after which it is an ordinary workspace and nothing more is
   staged into it. Each file is put in with the change's *before* as its base and its
@@ -357,7 +357,7 @@ Management API's (above, "Moving a change without the remote").
   made here stays held once reverted, so it never comes back by another route. Several can be
   staged into one (`&into=`) and applied together. Each is staged over what the ones
   before it left (story `421`): a change staged there counts as held for a later one's
-  `depends`, a page is looked for in the workspace before Shared, so one an earlier change
+  `depends`, a page is looked for in the workspace before Main, so one an earlier change
   made is changed or deleted there rather than made twice, and staging a change already
   staged there skips it. A page that cannot be staged is a conflict naming it.
 - **What is here already as it leaves it is held** (story `459`): a file whose text is the
@@ -378,7 +378,7 @@ Management API's (above, "Moving a change without the remote").
   sync refuses the set, the change is refused (409, `refused: true`) and nothing of it
   stays. Each problem is a conflict, `{ change, item, says, file, path, message }`: `item`
   and `file` the definition's file, `says` its path and message. A file importing one the
-  workspace and Shared lack says so: "imports ../content-types/article.type.ts, which this
+  workspace and Main lack says so: "imports ../content-types/article.type.ts, which this
   site does not have". Staging, applying, `check` and `changes/from-site` alike.
 - **A field the target changed since** (story `439`) is staged with the change's value all
   the same, and the staged change keeps what the change found as that field's base
@@ -393,7 +393,7 @@ Management API's (above, "Moving a change without the remote").
   Absent, the change did not touch it, and the target's rule stays as it is, which is
   how a bundle written before 0.86.0 reads. A workspace's merge records the rule before
   and after among its change's items (`access/<page key>`), and so does a rule set
-  straight in Shared, with the page, closing the person's change as a publish does: it is
+  straight in Main, with the page, closing the person's change as a publish does: it is
   live once set, so it is announced at once, `Kind: access`. Staged, the rule goes on
   the staged copy of the page as a field, `@access`: one the target changed since is a
   conflict like any other (story `439`), locked in a staged workspace, sent back and
@@ -435,7 +435,7 @@ Management API's (above, "Moving a change without the remote").
   one merges under the staged change's key when it holds one.
 - **Applied** (`PUT changes`), it is staged and merged at once. A conflict leaves the
   workspace holding the change, staged and locked as any staged workspace is (story `457`),
-  and changes nothing in Shared; a finding
+  and changes nothing in Main; a finding
   (`382`) is counted against the target and refused until accepted there (`?accept=`).
 - **An open workspace** exports as the change its merge will be, under the workspace's
   key, since a whole workspace's merge takes its key as its change's.
@@ -479,12 +479,12 @@ made with, so it applies only where that version runs.
   its items are already as the change leaves them, so its merge writes nothing of them and
   records the change as applied.
 - **Where a change is made,** a workspace opened before an upgrade has a finding at its merge
-  for each extension item it changed from what Shared held before the upgrade: "\"Widget\":
+  for each extension item it changed from what Main held before the upgrade: "\"Widget\":
   made with Shop 1.0.0; Shop 2.0.0 is installed now." It is settled as a conflict is:
   answering the page's conflicts (`POST /{key}/conflicts`) or updating the workspace from
-  Shared (`POST /{key}/update`, for a type's file) bases the item on Shared as it is now, and
+  Main (`POST /{key}/update`, for a type's file) bases the item on Main as it is now, and
   accepting `extension-upgraded` merges it as it is. Either way the change the merge makes
-  names the version installed then. An item the workspace changed from Shared as it is now
+  names the version installed then. An item the workspace changed from Main as it is now
   is none: the version is the workspace's opening's, from the package's installs and
   upgrades (`content_transfer_run`), so nothing more is stored for it.
 
@@ -522,7 +522,7 @@ of the next change.
   to work in here.
 - **Staged where its changes were made,** a send-back always opens a workspace of its own,
   opened to work in: `into` is refused, and no workspace open there changes. It merges three
-  ways against that site's Shared like any workspace, so an item it changed too is a
+  ways against that site's Main like any workspace, so an item it changed too is a
   conflict settled there, and its merge is a change of its own that includes the send-back
   and the changes it carries. A send-back staged again after that merge is skipped as held.
 - **Staged back here,** an item in conflict only with a change the staged changes include is
@@ -559,7 +559,7 @@ the site. The site works out the change itself, measured from a base.
 - **The base is a source's last merge.** `source` names where it comes from. When a
   change staged from it merges, the site keeps the bundle's items as they were in it
   (`change_source`, migration 094), and the next staging from the source measures from
-  them: a later edit in Shared to an item the bundle left alone is kept, and one to an
+  them: a later edit in Main to an item the bundle left alone is kept, and one to an
   item it changed is a conflict. A staging discarded, or staged again before it merged,
   leaves the base as it was.
 - **The first staging from a source** names its base: `base=now`, the site as it is, or
@@ -580,7 +580,7 @@ the site. The site works out the change itself, measured from a base.
 
 ### Levelling a site first
 
-A site whose Shared holds schema or content made before workspaces were on has no change
+A site whose Main holds schema or content made before workspaces were on has no change
 that carries it, so changes moved from it later can refer to what never travelled. Bring
 the target level first with the whole site as one change: export it
 (`crombolo site export --out site.tgz`) and stage it on the target with
@@ -680,7 +680,7 @@ way, with `Change.Kind` saying which (story `411`):
   locked still answers a conflict.
 - **The recycle bin is the delete.** Emptying it announces nothing more; restoring from it
   is announced as a move.
-- **In a person's own workspace,** done to a page Shared has, each merges that page at
+- **In a person's own workspace,** done to a page Main has, each merges that page at
   once (a reorder, the parent's children) and is announced with `From: own-workspace`;
   done to a page made there and never merged, it stays there and nothing is announced.
 
@@ -745,15 +745,15 @@ which ones it applied (story `395`), so editors there are offered only what is l
   the Management API's publish publishes the page now, so it is told as a publish with an
   empty `Schedule`.
 - **A schedule set in a workspace goes with its change** (story `414`). A merge sets
-  each page's schedule in Shared as the workspace has it, a cleared one cleared, and its
-  change holds it as one set in Shared does. Set or cleared in a person's own workspace,
+  each page's schedule in Main as the workspace has it, a cleared one cleared, and its
+  change holds it as one set in Main does. Set or cleared in a person's own workspace,
   it merges that page at once and raises the event with `From: "own-workspace"`, though
   nothing is published yet; a page made there arrives unpublished, with its schedule. A
-  schedule Shared changed since the workspace set its own is a conflict, settled by
+  schedule Main changed since the workspace set its own is a conflict, settled by
   accepting `schedule-changed`, which keeps the workspace's.
 - **A staged change's schedule is set by the merge** (story `423`), however the workspace
   it was staged in is merged: `PUT changes` with no `stage`, `POST workspaces/{key}/merge`,
-  the back office or the command line. It replaces what Shared had for the page, names
+  the back office or the command line. It replaces what Main had for the page, names
   the change that carried it when it fires, and is held by the change the merge makes,
   so a site taking it from here has it too. A rehearsal sets nothing.
 - **A schedule never publishes a page a workflow covers** (story `423`). Where a merge
@@ -767,7 +767,7 @@ which ones it applied (story `395`), so editors there are offered only what is l
   `Crombolo.ChangePublished` naming the change that set it (`Kind: "unpublish"` for a
   page coming down). A host taking that change again finds it applied already.
 - **A publish in a person's own workspace** (story `397`), which merges that page alone
-  into Shared, raises the event for the merge's change, with `From: "own-workspace"`. A
+  into Main, raises the event for the merge's change, with `From: "own-workspace"`. A
   named workspace's merge raises none: it waits for a release.
 - **The event says who made the change:** `By: "person"`, or `"tool"` for a sign-in
   exchanged with an actor (story `364`), named in `Tool`.

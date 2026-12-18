@@ -17,7 +17,7 @@ export const fileTypeWordingMigration: Migration = {
   kind: 'expand',
   release: '0.85.0',
   async up(db: Db) {
-    // Every copy of the type, Shared's and a workspace's: the wording is the same.
+    // Every copy of the type, Main's and a workspace's: the wording is the same.
     await db.q
       .updateTable('content_type')
       .set({ description: 'A content file' })

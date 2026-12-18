@@ -70,7 +70,7 @@ export async function synonymsToSend(
 }
 
 /**
- * Gives Shared's synonyms to a provider that takes them, when they or the site's languages
+ * Gives Main's synonyms to a provider that takes them, when they or the site's languages
  * differ from what it was last given, or whatever it was given with `again`. Answers whether
  * it was asked; throws when it fails, and the next call sends them again.
  */

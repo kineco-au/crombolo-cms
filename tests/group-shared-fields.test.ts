@@ -128,14 +128,14 @@ describe('the fields every language shares', () => {
         documentType: { id: type },
         parent: null,
         template: null,
-        ...body('Welcome', 'Shared'),
+        ...body('Welcome', 'Main'),
       }),
     )
     const translator = await person('translator2', {})
     const save = (title: string, footer: string, as = translator) =>
       as.put(`${V1}/document/${home}`, body(title, footer))
 
-    expect((await save('Hello', 'Shared')).status).toBe(200)
+    expect((await save('Hello', 'Main')).status).toBe(200)
     const refused = await save('Hello', 'Changed')
     expect(refused.status).toBe(403)
     expect(await refused.text()).toContain('footer')
@@ -217,7 +217,7 @@ describe('blueprints', () => {
       as.post(`${V1}/document-blueprint`, {
         documentType: { id: type },
         parent: parent ? { id: parent } : null,
-        ...body('Draft', 'Shared'),
+        ...body('Draft', 'Main'),
       })
     const top = await folder('Marketing')
     const inner = await folder('Campaigns', top)
@@ -264,7 +264,7 @@ describe('blueprints', () => {
         documentType: { id: type },
         parent: null,
         template: null,
-        ...body('Welcome', 'Shared'),
+        ...body('Welcome', 'Main'),
       }),
     )
     const fromPage = (as: Harness, parent: string | null) =>
@@ -367,13 +367,18 @@ test('an upgrade keeps what each group could do', async () => {
     await add('designers', ['content', 'structure'], true)
     await add('danes', ['content'], false)
     await undoGroupSharedFields(db)
-    const { groupLibraryStartMigration, groupSharedFieldsMigration, translationServiceMigration } =
-      await import('@crombolo/data')
+    const {
+      groupLibraryStartMigration,
+      groupSharedFieldsMigration,
+      mainWorkspaceMigration,
+      translationServiceMigration,
+    } = await import('@crombolo/data')
     // Undoing 134 undoes what came after it too.
-    await db.exec('UPDATE key_value SET value = ? WHERE value IN (?, ?)', [
+    await db.exec('UPDATE key_value SET value = ? WHERE value IN (?, ?, ?)', [
       groupSharedFieldsMigration.from,
       groupLibraryStartMigration.to,
       translationServiceMigration.to,
+      mainWorkspaceMigration.to,
     ])
     await migrate(db, cromboloPlan, { by: 'test' })
     expect(await groups.byAlias('designers')).toMatchObject({

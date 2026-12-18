@@ -1,5 +1,5 @@
 /**
- * Links to Shared (story 447): each kept by the SHA-256 of its secret, with who made it,
+ * Links to Main (story 447): each kept by the SHA-256 of its secret, with who made it,
  * whether it lets its holder write, when it lapses, and whether it was withdrawn.
  */
 import { normaliseUuid } from '@crombolo/core'

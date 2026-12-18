@@ -41,16 +41,16 @@ const SALE = { key: 'a1', name: 'Sale' }
 const OWN = { key: 'o1', name: 'Ada’s workspace' }
 
 describe('what the tab keeps, as a section’s script reads it', () => {
-  test('the workspace chosen, Shared, the person’s own where one is required, nothing on the live side', () => {
+  test('the workspace chosen, Main, the person’s own where one is required, nothing on the live side', () => {
     const storage = memory()
-    // Nothing chosen and none required: Shared.
-    expect(currentWorkspace({ storage, side: 'here' })).toEqual({ key: 'shared', name: 'Shared' })
+    // Nothing chosen and none required: Main.
+    expect(currentWorkspace({ storage, side: 'here' })).toEqual({ key: 'main', name: 'Main' })
     // Required: the person's own, as the switch shows it.
     writeStored(OWN_KEY, OWN, storage)
     expect(currentWorkspace({ storage, side: 'here' })).toEqual(OWN)
-    // Shared chosen where one is required.
-    writeStored(CHOSEN_KEY, { key: 'shared', name: 'Shared' }, storage)
-    expect(currentWorkspace({ storage, side: 'here' })).toEqual({ key: 'shared', name: 'Shared' })
+    // Main chosen where one is required.
+    writeStored(CHOSEN_KEY, { key: 'main', name: 'Main' }, storage)
+    expect(currentWorkspace({ storage, side: 'here' })).toEqual({ key: 'main', name: 'Main' })
     writeStored(CHOSEN_KEY, SALE, storage)
     expect(currentWorkspace({ storage, side: 'here' })).toEqual(SALE)
     expect(currentWorkspace({ storage, side: 'live' })).toBeUndefined()
@@ -73,7 +73,7 @@ describe('what the tab keeps, as a section’s script reads it', () => {
       },
     } as unknown as Storage
     expect(readStored(CHOSEN_KEY, broken)).toBeUndefined()
-    expect(shownWorkspace(undefined, undefined)).toEqual({ key: 'shared', name: 'Shared' })
+    expect(shownWorkspace(undefined, undefined)).toEqual({ key: 'main', name: 'Main' })
   })
 
   test('the names in the contract stay as documented', () => {
@@ -110,11 +110,11 @@ describe('what may be chosen', () => {
     { key: 'b1', name: 'Theirs', state: 'open', member: false },
     { key: 'c1', name: 'Merged', state: 'merged', member: true },
   ]
-  test('an open workspace the person is in, whatever its key’s case; Shared; none', () => {
+  test('an open workspace the person is in, whatever its key’s case; Main; none', () => {
     expect(choiceFor('a1', { mine: {}, workspaces })).toEqual({ kept: { key: 'A1', name: 'Sale' } })
-    expect(choiceFor('shared', { mine: { required: false }, workspaces })).toEqual({ kept: null })
-    expect(choiceFor('shared', { mine: { required: true }, workspaces })).toEqual({
-      kept: { key: 'shared', name: 'Shared' },
+    expect(choiceFor('main', { mine: { required: false }, workspaces })).toEqual({ kept: null })
+    expect(choiceFor('main', { mine: { required: true }, workspaces })).toEqual({
+      kept: { key: 'main', name: 'Main' },
     })
     expect(choiceFor(null, { mine: { required: true }, workspaces })).toEqual({ kept: null })
   })
@@ -210,24 +210,24 @@ describe('switching in place', () => {
     expect(readStored(CHOSEN_KEY, storage)).toEqual(SALE)
     expect(chosen).toEqual([SALE])
     expect(did).toEqual({ reopened: 1, told: 1, asked: 1 })
-    // Back to Shared: nothing kept where none is required.
-    expect(await made.switchTo('shared')).toEqual({ key: 'shared', name: 'Shared' })
+    // Back to Main: nothing kept where none is required.
+    expect(await made.switchTo('main')).toEqual({ key: 'main', name: 'Main' })
     expect(storage.getItem(CHOSEN_KEY)).toBeNull()
-    expect(chosen).toEqual([SALE, { key: 'shared', name: 'Shared' }])
+    expect(chosen).toEqual([SALE, { key: 'main', name: 'Main' }])
   })
 
-  test('where one is required, the person’s own is kept for scripts to read, and Shared is chosen apart', async () => {
+  test('where one is required, the person’s own is kept for scripts to read, and Main is chosen apart', async () => {
     const { made, storage, chosen } = switcher({ required: true })
-    expect(await made.switchTo('shared')).toEqual({ key: 'shared', name: 'Shared' })
+    expect(await made.switchTo('main')).toEqual({ key: 'main', name: 'Main' })
     expect(readStored(OWN_KEY, storage)).toEqual(OWN)
-    expect(readStored(CHOSEN_KEY, storage)).toEqual({ key: 'shared', name: 'Shared' })
+    expect(readStored(CHOSEN_KEY, storage)).toEqual({ key: 'main', name: 'Main' })
     expect(await made.switchTo(null)).toEqual(OWN)
-    expect(chosen).toEqual([{ key: 'shared', name: 'Shared' }, OWN])
+    expect(chosen).toEqual([{ key: 'main', name: 'Main' }, OWN])
   })
 
   test('the workspace it is in already changes nothing and fires nothing', async () => {
     const { made, chosen, did } = switcher()
-    expect(await made.switchTo('shared')).toEqual({ key: 'shared', name: 'Shared' })
+    expect(await made.switchTo('main')).toEqual({ key: 'main', name: 'Main' })
     expect(chosen).toEqual([])
     expect(did).toEqual({ reopened: 0, told: 0, asked: 0 })
   })
@@ -235,7 +235,7 @@ describe('switching in place', () => {
   test('staying on unsaved changes leaves the workspace as it was, with no event', async () => {
     const { made, storage, chosen, did } = switcher({ leave: false })
     await expect(made.switchTo(SALE.key)).rejects.toThrow(CHOICE_WORDS.stayed)
-    await made.switchTo('shared').catch(() => {})
+    await made.switchTo('main').catch(() => {})
     expect(storage.getItem(CHOSEN_KEY)).toBeNull()
     expect(chosen).toEqual([])
     expect(did.reopened + did.told).toBe(0)

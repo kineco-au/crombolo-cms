@@ -198,7 +198,7 @@ export interface BundleAdmin {
   /**
    * Sets an extension's settings (story 310): those the config does not lock;
    * `null` takes one back to its default, and a secret's mask keeps what is stored.
-   * Secrets are kept here, sealed; the rest in the workspace `from` names, else in Shared,
+   * Secrets are kept here, sealed; the rest in the workspace `from` names, else in Main,
    * and a locked site takes secrets only (story 544).
    */
   setSettings(
@@ -261,7 +261,7 @@ export function createBundleAdmin(options: {
   changed?: (id: string) => Promise<{ running: boolean; reason?: string } | undefined>
   /** Story 543: the locked site's check; built from the config unless given, null for none. */
   extensionLock?: ExtensionLock | null
-  /** Story 544: where a settings request works, the workspace it names or Shared. */
+  /** Story 544: where a settings request works, the workspace it names or Main. */
   settingsScope?: SettingsScope
 }): BundleAdmin {
   const { db, config, marketplace, extensions, bundleGrants } = options
@@ -343,7 +343,7 @@ export function createBundleAdmin(options: {
 
   /**
    * An extension's stored settings where the request works: in a workspace, its copy of the
-   * settings file over the secrets Shared keeps (story 544).
+   * settings file over the secrets Main keeps (story 544).
    */
   const storedSettings = async (id: string): Promise<Record<string, unknown>> => {
     const shared = (await new ExtensionSettingRepository(db).of(id).catch(() => ({}))) as Record<
@@ -356,7 +356,7 @@ export function createBundleAdmin(options: {
     for (const [key, item] of readKeyedLines(text)) if (!isSealed(item.value)) own[key] = item.value
     return own
   }
-  /** Where a settings request works: a refusal, a workspace to run in, or undefined for Shared. */
+  /** Where a settings request works: a refusal, a workspace to run in, or undefined for Main. */
   const placeOf = (from: SettingsRequest | undefined) =>
     from && options.settingsScope
       ? options.settingsScope(from.request, from.principal as Parameters<SettingsScope>[1])
@@ -407,7 +407,7 @@ export function createBundleAdmin(options: {
 
     async installed(from) {
       const place = await placeOf(from)
-      // A read the workspace refuses lists Shared's settings.
+      // A read the workspace refuses lists Main's settings.
       if (place && !(place instanceof Response)) return place.run(() => this.installed())
       return {
         installs: config.runtimeInstalls,
@@ -506,7 +506,7 @@ export function createBundleAdmin(options: {
         const refused = workspace ? await here.write(text, actor.id ?? undefined) : tooLarge(text)
         if (refused) return { status: 413, ok: false, message: refused }
       }
-      // Secrets never leave this site: sealed in Shared, never in a workspace or a file.
+      // Secrets never leave this site: sealed in Main, never in a workspace or a file.
       await recordSettingsEdit(
         db,
         file,

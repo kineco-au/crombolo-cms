@@ -2,7 +2,7 @@
  * A type's two files as the type's editor opens them (story 501): its template,
  * and the file it is defined in. Read and saved by the type's
  * key. A template is written where the components are, so a workspace keeps its
- * own; a definition is Shared's, and the database follows what is saved.
+ * own; a definition is Main's, and the database follows what is saved.
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { relative, sep } from 'node:path'
@@ -219,7 +219,7 @@ async function propertiesOf(
   }))
 }
 
-/** A page type's most recently edited pages, by its Shared node. */
+/** A page type's most recently edited pages, by its Main node. */
 async function recentPages(db: Db, key: string) {
   const node = await new NodeRepository(db).byKey(key)
   return node ? new DocumentRepository(db).recentDocumentsOfType(node.id, RECENT_PAGES) : []
