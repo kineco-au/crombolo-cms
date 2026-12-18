@@ -658,6 +658,33 @@ its secret and needs only its client ID updated — but it will get
 `invalid_client` until it is. The backoffice's own `client_id` is unrelated and
 unchanged; see `docs/backoffice-hosting.md`.
 
+### Server actions in their old place
+
+Sites made since story `219` kept server actions in `actions/` beside `components/`, listed them
+as `actions` in `crombolo.config.ts`, and imported them as `#actions/…` through a subpath import
+in `package.json`. From story `644` they live in `components/actions/`, and from 1.0 (story `646`)
+a site still keeping any of the three does not start: `createServer` throws `ActionsBeforeError`
+(`actions-before.ts` in `@crombolo/server`), and `crombolo start`'s page says to run
+`crombolo upgrade check --fix`. There is no second loader, so 1.x has one place for actions.
+
+`crombolo upgrade check` names each file in `actions/`, each file that imports one (by the
+modules it reaches), the config's list and the `package.json` mapping, and changes nothing.
+`--fix`, after its backup, which carries `actions/`, the config and `package.json`:
+
+- moves each file to the same path under `components/actions/`, so `actions/shop/cart.ts`
+  becomes `components/actions/shop/cart.ts` and its actions `shop/cart.add`;
+- rewrites every `#actions/…` import, and every relative one into `actions/`, to a relative
+  import of the moved module, and a moved module's own relative imports to follow it;
+- takes `actions` out of the config, with the comment just above it and the imports that only
+  fed it, and `#actions/*` out of `package.json`'s `imports`, dropping `imports` when it is left
+  empty.
+
+It is all or nothing (`upgrade-actions.ts` in the CLI). Nothing is written, the clash is named and
+the command exits 21 when a file would land on one already in `components/actions/`, when a moved
+module would import something outside `components/` (a view is rendered from a snapshot of the
+tree, and nothing above it, `rendering.md`), or when the config's `actions` is not a plain
+`actions: { … }` to take out. A site with none of the three is left untouched.
+
 ## Templates
 
 A template is a `.tsx` file in the site's `components/`, executed by Bun with

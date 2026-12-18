@@ -3,14 +3,21 @@ import { BaseCommand } from '../../base.ts'
 import * as ops from '../../operations/commands.ts'
 import { findingsOf, printFindings } from '../../support/describe.ts'
 import { backupTaken, many } from '../../support/flags.ts'
-import { siteConfig } from '../../support/site.ts'
+import { type Io, siteConfig } from '../../support/site.ts'
 import { parseSet, upgradeCheck } from '../../support/types.ts'
+import {
+  type ActionsMovePlan,
+  actionsReport,
+  applyActionsMove,
+  planActionsMove,
+} from '../../support/upgrade-actions.ts'
 
 export default class UpgradeCheck extends BaseCommand {
   static override summary = "what the deployed definitions would do to this database's data"
   static override description = [
     'Exits 21 when a finding needs a person first.',
     '--fix backs up, then applies the additive part and every conversion early, so the cut-over is short.',
+    'A site keeping server actions in actions/ is named with each module and what imports it; --fix moves them into components/actions/, unless one is already there.',
   ].join('\n\n')
   static override flags = {
     fix: Flags.boolean({
@@ -30,6 +37,7 @@ export default class UpgradeCheck extends BaseCommand {
       { name: 'blocking', type: 'boolean' },
       { name: 'applied', type: 'array', items: { type: 'string' } },
       { name: 'backup', type: 'string', nullable: true },
+      { name: 'actions', type: 'object', nullable: true },
     ],
     outcomes: ['blocked'],
   } as const
@@ -38,16 +46,20 @@ export default class UpgradeCheck extends BaseCommand {
     const { flags } = await this.parse(UpgradeCheck)
     const config = await siteConfig()
     const set = parseSet(flags.set)
+    const actions = planActionsMove(config)
     if (!flags.fix) {
       this.changedNothing = true
+      printActions(this, actions)
       const report = await upgradeCheck(this, config, set)
-      if (report.blocking) this.outcome = 'blocked'
+      const blocking = report.blocking || actions.blocks.length > 0
+      if (blocking) this.outcome = 'blocked'
       return {
         classification: report.classification,
         findings: findingsOf(report.findings),
-        blocking: report.blocking,
+        blocking,
         applied: [],
         backup: null,
+        actions: actionsReport(actions),
       }
     }
     const fix = await ops.upgradeFix(config, { set, backupTaken: flags['backup-taken'] })
@@ -59,12 +71,46 @@ export default class UpgradeCheck extends BaseCommand {
     if (fix.skipped > 0)
       this.say(`  skipped  ${fix.skipped} value(s) a converter refused; see the findings`)
     printFindings(this, fix)
+    const moved = applyActionsMove(config, actions)
+    printActions(this, actions, moved)
+    const blocking = fix.findings.some((f) => f.kind === 'blocking') || actions.blocks.length > 0
+    if (actions.blocks.length > 0) this.outcome = 'blocked'
     return {
       classification: fix.classification,
       findings: findingsOf(fix.findings),
-      blocking: fix.findings.some((f) => f.kind === 'blocking'),
+      blocking,
       applied: fix.applied,
       backup: fix.backup.path ?? null,
+      actions: actionsReport(actions, moved),
     }
   }
+}
+
+/** Story 646: the site's actions still in `actions/`, and what became of them. */
+function printActions(io: Io, plan: ActionsMovePlan, moved?: boolean) {
+  const report = actionsReport(plan, moved)
+  if (!report) return
+  if (moved) {
+    for (const to of report.moved) io.say(`  moved    ${to}`)
+    for (const importer of report.importers) io.say(`  imports  ${importer.file} rewritten`)
+    if (report.config) io.say('  config   actions taken out of crombolo.config.ts')
+    if (report.packageImport) io.say('  package  #actions/* taken out of package.json')
+    return
+  }
+  io.say(
+    'Server actions are kept in components/actions/ now; this site still keeps them in their old place, and will not start until they move:',
+  )
+  for (const module of report.modules) io.say(`  action   ${module}`)
+  for (const importer of report.importers)
+    io.say(`  imports  ${importer.file}: ${importer.modules.join(', ')}`)
+  if (report.config) io.say('  config   crombolo.config.ts lists actions')
+  if (report.packageImport) io.say('  package  package.json maps #actions/*')
+  for (const block of report.blocks) io.say(`  stops    ${block.file} ${block.reason}`)
+  io.say(
+    report.blocks.length === 0
+      ? 'Run `crombolo upgrade check --fix` to move them.'
+      : moved === false
+        ? 'Nothing was moved: settle each of these, then run `crombolo upgrade check --fix` again.'
+        : '`--fix` moves nothing until each of these is settled.',
+  )
 }

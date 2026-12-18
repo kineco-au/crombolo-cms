@@ -60,7 +60,7 @@ as it should be possible to add without breaking a site.
 | 2a | `581` — Media that varies by language | Changes shapes 1.0 promises, so before `618` |
 | 2b | `642` — Shared is named Main | Done |
 | 2c | `643` — An MCP server for a person's own agent | Done |
-| 2d | `644`–`646` — Server actions with the components | Where a site's files live is promised, so before `618` |
+| 2d | `644`–`646` — Server actions with the components | Done |
 | 2e | `650` — One set of permissions, directly and at a merge | Who may merge is promised, so before `618` |
 | 3 | `596` — Site search through Typesense | Done |
 | 4 | `602` — Analytics, Plausible first, then `625` and `626` | A feature of 1.0 |
@@ -205,7 +205,6 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `371` | Pages served as Markdown | could | M | abandoned | superseded by 450 |
 | `449` | A site's public files edited in the back office | could | M | abandoned | superseded by 450 |
 | `617` | The site about Crombolo goes live | must | M | ready | 614 |
-| `646` | Sites move their actions into components | should | S | ready | 644 |
 
 ### Epic P — The command line
 

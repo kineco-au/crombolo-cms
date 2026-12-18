@@ -230,6 +230,7 @@ import { createTranslationRoutes } from './translation-routes.ts'
 const SITEMAP_PATH = /^\/sitemap(-pages|-products-\d+)?\.xml$/
 
 import { setsAllowed } from '@crombolo/mcp'
+import { refuseActionsBefore } from './actions-before.ts'
 import { deliveryCommerce } from './commerce-site.ts'
 import { COMMERCE_WEBHOOK_PATH, handleCommerceWebhook } from './commerce-webhooks.ts'
 import { checkComponents, checkTypes, listEmailTemplates, siteLayouts } from './components.ts'
@@ -657,6 +658,8 @@ export async function createServer(
 ): Promise<ServerHandle> {
   if (config.role === 'worker')
     throw new Error('A worker serves no site: start it with createWorker (story 223).')
+  // Story 646: actions kept where they were before 0.104 are moved by `upgrade check --fix`.
+  refuseActionsBefore(config)
   configureLogging({
     logsDir: config.logsDir,
     level: config.logLevel,
