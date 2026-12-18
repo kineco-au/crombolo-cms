@@ -2156,6 +2156,23 @@ proceed while editors wait.
 - **Audited** as `PauseEditing` and `ResumeEditing`, with the caller, the reason and when
   it ends. A pause ended by its time writes nothing: its own entry says when.
 
+### One `api` node
+
+One node serving the back office, `api` or `all`, is what is supported (story 623). Any
+number of `web` nodes and one `worker` may run beside it. A second one is not refused, but
+it is not tested either: story 185 lists what goes wrong when two run at once.
+
+- **Two at once.** Once two `api` or `all` nodes have been live together for longer than
+  ten minutes, they are named in a warning: once in the log, in the Servers health check in
+  Settings, and in `crombolo status`, whose JSON carries them as `backOffice`, with since
+  when. Nothing is refused, and `/health` stays 200.
+- **A deploy.** One that starts the new node before stopping the old runs two for a few
+  minutes, and warns nobody. A node that crashed stays listed in `server` until it ages
+  out, after a minute, and stops counting then.
+- **While the `api` node is down.** The public site goes on answering from the `web`
+  nodes, from what was last published. Nobody can edit, sign in to the back office or use
+  the Management API until it is back. Jobs left to a worker keep running.
+
 ### Reading the cluster back
 
 Every node records itself in `server` — its id, schema state and role — at boot

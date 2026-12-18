@@ -1210,6 +1210,10 @@ files, where the database plays no part.
 
 | File | Test | Runs on | Why |
 | --- | --- | --- | --- |
+| `tests/back-office-nodes.test.ts` | two api nodes past the limit are named once in the log and in the Servers check | postgres | roles split across processes sharing one database, which the suite's in-memory SQLite, one per process, cannot be; the words and the counting are proven on both, without a database |
+| `tests/back-office-nodes.test.ts` | a node replaced by another within the limit warns nobody | postgres | roles split across processes sharing one database, which the suite's in-memory SQLite, one per process, cannot be; the words and the counting are proven on both, without a database |
+| `tests/back-office-nodes.test.ts` | a node that crashed, and is still listed until it ages out, is not live | postgres | roles split across processes sharing one database, which the suite's in-memory SQLite, one per process, cannot be; the words and the counting are proven on both, without a database |
+| `tests/back-office-nodes.test.ts` | crombolo status names them, and /health stays 200 | postgres | roles split across processes sharing one database, which the suite's in-memory SQLite, one per process, cannot be; the words and the counting are proven on both, without a database |
 | `tests/cache-notify.test.ts` | SQLite (sqlite) | sqlite | SQLite has nothing to listen on: this proves appending notifies nobody, where Postgres's twin below proves it notifies |
 | `tests/cache-notify.test.ts` | two nodes over one database (postgres) | postgres | LISTEN/NOTIFY between two nodes is Postgres's; SQLite's nodes poll, which the row above covers |
 | `tests/concurrency.test.ts` | another node holding the lock times the wait out through Postgres itself | postgres | the wait is Postgres's `lock_timeout` on an advisory lock; SQLite's locks are in-process, proven by the rest of the file on both |

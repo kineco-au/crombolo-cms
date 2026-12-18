@@ -6,6 +6,12 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- One node serving the back office is what is supported. Two `api` or `all` nodes live together
+  for longer than ten minutes are named in a warning: once in the log, in the Servers health check
+  in Settings, and in `crombolo status`, whose JSON gives them as `backOffice` with since when.
+  Nothing is refused and `/health` stays 200, so a deploy that starts the new node before stopping
+  the old warns nobody. `docs/operations.md`, "One `api` node", says what to expect while that node
+  is down (story 623).
 - A site's server actions are in Components: an Actions row lists each module under
   `components/actions/` with its count, and one opens in the code editor with its actions and
   the templates and components that use each. It is saved with the Code permission, audited,

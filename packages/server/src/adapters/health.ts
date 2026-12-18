@@ -34,6 +34,7 @@ import {
   WorkspaceFileRepository,
 } from '@crombolo/data'
 import { nobodyWords, stagesNobodyCanApprove } from '../approvals.ts'
+import { backOfficeOverlap, overlapWarning, readBackOfficeSeen } from '../back-office-nodes.ts'
 import { type CromboloConfig, describeDatabase, groupsManaged, VERSION } from '../config.ts'
 import { BundleConfigurationError, pendingTablesSteps, tablesChainsFor } from '../custom-tables.ts'
 import { frameworkStanding } from '../database.ts'
@@ -409,6 +410,9 @@ export function createDiagnosticsPort(options: HealthCheckOptions): DiagnosticsP
       ),
     )
     results.unshift(...freshnessResults(live, latest, since, at))
+    // Story 623: two serving the back office together past a deploy's length, named; never an error.
+    const overlap = backOfficeOverlap(live, await readBackOfficeSeen(db).catch(() => undefined), at)
+    if (overlap) results.unshift(result('Warning', overlapWarning(overlap)))
     return results
   }
 

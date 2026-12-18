@@ -56,6 +56,7 @@ import type { SyncReport } from '@crombolo/schema'
 import { actionGenerations } from './actions.ts'
 import { attributed, recordAudit } from './adapters/audit.ts'
 import { createMediaSource, createPublishedContentSource } from './adapters/documents.ts'
+import { createBackOfficeWatch } from './back-office-nodes.ts'
 import { backOfficeUrl, documentEditUrl } from './back-office-url.ts'
 import { BACKOFFICE_EXTERNAL_PATH } from './backoffice-external.ts'
 import { createBundleApi, extensionPrincipal } from './bundle-api.ts'
@@ -1464,6 +1465,8 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
   }
   // Where jobs are left to a worker: whether one is running them (decision 4).
   const workerWatch = createWorkerWatch({ db, config })
+  // Story 623: two nodes serving the back office together too long are named.
+  const backOfficeWatch = createBackOfficeWatch({ db, config })
   return {
     /** What each extension does, recorded for the Activity view (story 327). */
     activity,
@@ -1555,6 +1558,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     jobs,
     wake,
     workerWatch,
+    backOfficeWatch,
     /** Whether this node runs the jobs: an owner unless told not to, and a worker always. */
     runsJobs: runsJobs(config),
     /**
@@ -1563,6 +1567,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
      * poll; Postgres only, as a worker is.
      */
     async startJobs(): Promise<void> {
+      backOfficeWatch.start()
       if (!runsJobs(config)) return workerWatch.start()
       jobs.start()
       commerceHandles?.start()
@@ -1578,6 +1583,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     /** Stops listening, the jobs and the runner, letting what is running finish or go back; then the extensions' processes. */
     async stopJobs(): Promise<void> {
       workerWatch.stop()
+      backOfficeWatch.stop()
       await listening?.()
       listening = undefined
       await jobRunner.stop()
