@@ -33,7 +33,14 @@ Taken 2026-12-19, planning this story.
 - **A target that already changed the item:** the ask says so, and the target's change is replaced.
 - **"Copy to workspace…"** beside *Undo change* in the Changes panel, an item's actions and its tree
   menu. It opens a dialog: pick the workspace, then *Copy* or *Move*. A board is approved before
-  building.
+  building. Approved 2026-12-19: artboard 14 of the approvals board, with the action beside
+  *Undo change* on artboards 12 and 13.
+- **Words, approved:** "Copy to workspace…", "Copy <item> to a workspace", "Workspace", "Copy",
+  "Move", "Cancel", "<Copy or Move> <item> to <workspace>?", "<item> comes too.",
+  "<workspace> already changed <item>. Its change will be replaced.", "<item> is in <workspace>.",
+  "Back to changes".
+- **The command line doesn't ask:** it refuses, listing what would come along or be replaced,
+  unless given `--yes`.
 
 ## Acceptance criteria
 
@@ -47,7 +54,7 @@ Taken 2026-12-19, planning this story.
       Main, code files where code is locked, and where the person may not change the item.
 - [ ] The target already holding a change to the item is said in the ask, and replaced.
 - [ ] Recorded in both workspaces' history, naming the other.
-- [ ] `crombolo workspace copy <from> <to> <page or path>` with `--json` and `--move`,
+- [ ] `crombolo workspace copy <from> <to> <page or path>` with `--json`, `--move` and `--yes`,
       and the same through the remote protocol; the MCP tools class the verb.
 - [ ] Tests on both databases: a changed page, a new page, a type, a template, a file; each
       refusal; a dependency; the target already changed; the command. A browser test of the action.
