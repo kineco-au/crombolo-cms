@@ -1,5 +1,5 @@
 /**
- * Story 677: `crombolo workspace revert` puts one page or file a workspace changed back as
+ * Story 677: `crombolo workspace undo` puts one page or file a workspace changed back as
  * Main has it, through the remote protocol's workspace routes, in text and as JSON.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
@@ -52,7 +52,7 @@ const changes = (key: string) =>
 
 beforeAll(() => {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
-  site = mkdtempSync(join(process.cwd(), 'output', 'workspace-revert-cli-'))
+  site = mkdtempSync(join(process.cwd(), 'output', 'workspace-undo-cli-'))
   writeFiles(site, {
     'schema/schema.ts': SCHEMA_TS,
     'components/content-types/contentPage.type.ts': `import { pageType, textstring } from '@crombolo/crombolo/schema'
@@ -76,12 +76,12 @@ export const contentPage = pageType({
 }, 120_000)
 afterAll(() => rmSync(site, { recursive: true, force: true }))
 
-describe('workspace revert', () => {
+describe('workspace undo', () => {
   test('puts a changed page back by its path, saying so', () => {
     ok('content', 'update', '/Home', '--set', 'title=Spring sale', '--publish')
     const mine = own()
     expect(changes(mine.key).map((c) => c.name)).toEqual(['Home'])
-    const run = ok('workspace', 'revert', mine.key, '/Home')
+    const run = ok('workspace', 'undo', mine.key, '/Home')
     expect(run.out).toContain('put back "Home" as Main has it')
     expect(changes(mine.key)).toEqual([])
   }, 120_000)
@@ -93,19 +93,19 @@ describe('workspace revert', () => {
     expect(made).toBeDefined()
     const answer = json<{ where: string; kind: string; item: string; name: string }>(
       'workspace',
-      'revert',
+      'undo',
       mine.key,
       made?.key as string,
     )
     expect(answer).toMatchObject({ kind: 'page', item: made?.key, name: 'Offers' })
     expect(answer.where).toContain(mine.name)
     expect(changes(mine.key)).toEqual([])
-    const again = cli(['workspace', 'revert', mine.key, made?.key as string])
+    const again = cli(['workspace', 'undo', mine.key, made?.key as string])
     expect(again.code).toBe(5)
   }, 120_000)
 
   test('names a file it has not changed as not found', () => {
-    const run = cli(['workspace', 'revert', own().key, 'stylesheets/none.css'])
+    const run = cli(['workspace', 'undo', own().key, 'stylesheets/none.css'])
     expect(run.code).toBe(5)
     expect(run.out + run.err).toContain('has not changed that file')
   }, 120_000)

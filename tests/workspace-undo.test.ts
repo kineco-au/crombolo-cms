@@ -317,11 +317,13 @@ describe(`putting back refused (${dialectUnderTest})`, () => {
     )
     expect(made.status).toBe(201)
     await s.page('News', '', sale.key, article)
+    await s.page('Events', '', sale.key, article)
 
     const refused = await s.undo(sale.key, { path: 'components/content-types/article.type.ts' })
     expect(refused.status).toBe(409)
-    const said = (await refused.json()) as { message: string }
-    expect(said.message).toContain('"News"')
+    expect(await refused.json()).toEqual({
+      message: "Article is used by News and Events, so its changes can't be undone.",
+    })
     expect(await s.readType(article, sale.key)).toBeDefined()
   })
 

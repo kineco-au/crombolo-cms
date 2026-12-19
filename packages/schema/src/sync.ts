@@ -132,6 +132,8 @@ export interface SyncReport {
   userGroups?: { created: string[]; updated: string[] }
   /** The state holds 0.92's hash of these definitions, which the sync replaces with theirs (story 539). */
   rehashed?: true
+  /** Story 677: refused in a workspace for a type it removes that items still use, by name. */
+  inUse?: { alias: string; name: string; items: string[] }
 }
 
 export const emptySyncReport = (
@@ -718,6 +720,7 @@ export async function syncSchema(
                 if (staying.count > 0 && !options.forceRetireTypes)
                   throw new SchemaSyncRefused(
                     `${kind.noun} "${listed.alias}" was removed but ${staying.count} ${kind.items} of it exist${staying.named}; keep it, or retire it once they have gone`,
+                    { alias: listed.alias, name: listed.name, items: staying.names },
                   )
                 await kind.repo.delete(key)
                 report.retiredTypes.push(listed.alias)
@@ -786,13 +789,23 @@ export async function syncSchema(
     )
     .catch((error: unknown) => {
       if (error instanceof SchemaSyncRefused)
-        return emptySyncReport('refused', { reason: error.message })
+        return emptySyncReport('refused', {
+          reason: error.message,
+          ...(error.inUse ? { inUse: error.inUse } : {}),
+        })
       if (error instanceof DryRun) return { ...error.report, action: 'would-apply' as const }
       throw error
     })
 }
 
-export class SchemaSyncRefused extends Error {}
+export class SchemaSyncRefused extends Error {
+  constructor(
+    message: string,
+    readonly inUse?: SyncReport['inUse'],
+  ) {
+    super(message)
+  }
+}
 
 /** How many items keep a type, and the first few of them by name when some are leaving. */
 async function itemsStaying(
@@ -800,14 +813,15 @@ async function itemsStaying(
   key: string,
   leaving: ReadonlySet<string> | undefined,
   named = false,
-): Promise<{ count: number; named: string }> {
+): Promise<{ count: number; named: string; names: string[] }> {
   if (!named && (!leaving || leaving.size === 0))
-    return { count: await repo.contentCount(key), named: '' }
+    return { count: await repo.contentCount(key), named: '', names: [] }
   const names = await repo.itemsStaying(key, leaving ?? new Set())
   const few = names.slice(0, 5).map((name) => JSON.stringify(name))
   const more = names.length - few.length
   return {
     count: names.length,
+    names,
     named: names.length > 0 ? ` (${few.join(', ')}${more > 0 ? ` and ${more} more` : ''})` : '',
   }
 }

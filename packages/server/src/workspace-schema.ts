@@ -558,6 +558,7 @@ export function createWorkspaceSchema(
       new Map([...all].filter(([key]) => isDefinitionKey(key))),
       config.schemaDir,
     )
+    let inUse: SyncReport['inUse']
     const refused = await inTree(definitions, async (tree) => {
       const report = await syncSchema(
         handle,
@@ -575,6 +576,7 @@ export function createWorkspaceSchema(
         },
       )
       if (report.action !== 'refused') return undefined
+      inUse = report.inUse
       const shown = (text: string) => shownProblems(tree, [text])[0] ?? text
       return report.problems.length > 0
         ? report.problems.map((p) => ({
@@ -584,7 +586,7 @@ export function createWorkspaceSchema(
           }))
         : [{ file: '', path: '', message: report.reason ?? 'the definitions cannot be used' }]
     })
-    if (refused) throw new DefinitionsRefused(refused)
+    if (refused) throw new DefinitionsRefused(refused, inUse)
     await new WorkspaceRepository(handle).setSchemaBuilt(workspace.id, true)
   }
 

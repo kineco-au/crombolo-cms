@@ -7038,31 +7038,6 @@ crombolo workspace resolve <workspace> <item> [--profile <profile>] [--env <env>
 
 **Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`.
 
-### `crombolo workspace revert`
-
-Put one page or file the workspace changed back as Main has it; one made there goes. Safe to run again: a second run changes nothing more.
-
-```
-crombolo workspace revert <workspace> <item> [--profile <profile>] [--env <env>] [--include-private]
-```
-
-| Argument | Type | What it is |
-| --- | --- | --- |
-| `workspace` | string | The workspace, by its name or key, or main for what the site holds. Required. |
-| `item` | string | A page by its key or its path (/Home/Visit), or a file by its path as `diff` shows it. Required. |
-| `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
-| `--env` | string | The hosted site’s environment, named whenever --profile is. |
-| `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
-
-**Output** (single, with `-o json`):
-
-- `where` (string)
-- `kind` (string)
-- `item` (string)
-- `name` (string)
-
-**Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `conflict`.
-
 ### `crombolo workspace share`
 
 Let people read and change a workspace, by their email. Safe to run again: a second run changes nothing more.
@@ -7132,6 +7107,31 @@ crombolo workspace sync <workspace> [--profile <profile>] [--env <env>] [--inclu
 - `conflicts` (array of string)
 
 **Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`.
+
+### `crombolo workspace undo`
+
+Put one page or file the workspace changed back as Main has it; one made there goes. Safe to run again: a second run changes nothing more.
+
+```
+crombolo workspace undo <workspace> <item> [--profile <profile>] [--env <env>] [--include-private]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `workspace` | string | The workspace, by its name or key, or main for what the site holds. Required. |
+| `item` | string | A page by its key or its path (/Home/Visit), or a file by its path as `diff` shows it. Required. |
+| `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
+| `--env` | string | The hosted site’s environment, named whenever --profile is. |
+| `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
+
+**Output** (single, with `-o json`):
+
+- `where` (string)
+- `kind` (string)
+- `item` (string)
+- `name` (string)
+
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `conflict`.
 
 ### `crombolo workspace unshare`
 

@@ -473,12 +473,14 @@ from it.
   not in) or without the right to change that item there (403: for a page, *Update* where it
   is; for a file, its area, as `fileRefusals` asks); while it holds a staged change not opened
   to work in, or was merged (409); a code file while the site's code is locked (409); and a
-  type made there that pages still use, naming them, as a discard is refused (story 434).
+  type made there that pages still use, as a discard is refused (story 434): "Article is
+  used by News and Events, so its changes can't be undone.", the type named as the workspace
+  has it (`DefinitionsRefused.inUse`, from the sync's `inUse`).
 - **Recorded** in the audit log under the workspace, `Undo`, "Undid the changes to <item>",
   with who did it.
 - **Not yet:** the rejected rows of a sent-back workspace (story 667) offer it once that is
   built; and a workspace sent for approval (story 664) is not yet read only.
-- **From the command line:** `crombolo workspace revert <workspace> <page or path>`, with
+- **From the command line:** `crombolo workspace undo <workspace> <page or path>`, with
   `-o json`; a page by its key or a path starting `/`, anything else a file's path.
 
 ## Over HTTP
@@ -770,7 +772,7 @@ transaction that does it, so a host follows workspaces without polling the list.
 The `workspace` commands work in a workspace on this folder's site, through the remote
 protocol's own routes in the command's process, or with `--profile <site> --env <env>` on a
 hosted site's environment: `open`, `list`, `status`, `discard`, `share`/`unshare` (by email),
-`diff` (`--against main|base|<env>`), `sync`, `conflicts`, `resolve`, `revert` (one page or
+`diff` (`--against main|base|<env>`), `sync`, `conflicts`, `resolve`, `undo` (one page or
 file put back as Main has it, story `677`), `check` (`--all`),
 `errors`, `pages`, `render`, `address`, `merge` (several names as one, `--dry-run`,
 `--accept-lossy`), `push --to` and `pull --from`; with `workspaces`, `changes` and `revert`. What is

@@ -4,12 +4,12 @@ import { onSite, siteFlags, whereField, workspaceArg } from '../../support/works
 
 const KEY = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-export default class WorkspaceRevert extends BaseCommand {
+export default class WorkspaceUndo extends BaseCommand {
   static override summary =
     'put one page or file the workspace changed back as Main has it; one made there goes'
   static override examples = [
-    '<%= config.bin %> workspace revert "Spring sale" /Home/Visit',
-    '<%= config.bin %> workspace revert "Spring sale" stylesheets/site.css --json',
+    '<%= config.bin %> workspace undo "Spring sale" /Home/Visit',
+    '<%= config.bin %> workspace undo "Spring sale" stylesheets/site.css --json',
   ]
   static override args = {
     workspace: workspaceArg,
@@ -35,7 +35,7 @@ export default class WorkspaceRevert extends BaseCommand {
   } as const
 
   async run() {
-    const { args, flags } = await this.parse(WorkspaceRevert)
+    const { args, flags } = await this.parse(WorkspaceUndo)
     return onSite(this, flags, args.workspace, async (site, chosen) => {
       const page = args.item.startsWith('/') || KEY.test(args.item)
       const { undone } = await site.json<{

@@ -976,6 +976,10 @@ export async function mergeRefusals(
   return out
 }
 
+/** Names joined as said: `A`, `A and B`, `A, B and C`. Pure. */
+const namesJoined = (names: readonly string[]): string =>
+  names.length <= 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
+
 /** Story 677: the tree each area of file is listed in, as a Changes row says where it is. */
 const FILE_PLACES: Partial<Record<ReturnType<typeof areaOfFile>, string>> = {
   type: 'Types',
@@ -1639,6 +1643,11 @@ export function createWorkspacesApi(
       await schema.putBack({ id: found.id, key: found.key }, path)
     } catch (error) {
       if (!(error instanceof DefinitionsRefused)) throw error
+      if (error.inUse)
+        return refused(
+          `${error.inUse.name} is used by ${namesJoined(error.inUse.items)}, so its changes can't be undone.`,
+          409,
+        )
       return json(
         {
           message: `The changes to ${schema.shown(key)} can't be undone: ${error.problems.map((p) => p.message).join('; ')}`,

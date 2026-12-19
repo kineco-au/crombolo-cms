@@ -1309,7 +1309,7 @@ level is `content`:
   `conflict`, each named in `items`; nothing is written. `accept` names findings by id.
 - **One change put back** (story 677): `DELETE <api>/environments/{id}/workspaces/{key}/changes`
   `{ page | path }`, the back office's route ([workspaces](workspaces.md#putting-one-change-back-story-677)),
-  at level `content`; `crombolo workspace revert` sends it. A refusal is `forbidden` (403),
+  at level `content`; `crombolo workspace undo` sends it. A refusal is `forbidden` (403),
   `conflict` (409) or `refused`, with the site's sentence as its title.
 - **A workspace, as the remote's `workspaces` routes answer it,** is the back office's
   view ([workspaces](workspaces.md#over-http)), `personal` included (story 398): `true`

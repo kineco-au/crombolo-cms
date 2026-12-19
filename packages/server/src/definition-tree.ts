@@ -228,7 +228,11 @@ export interface DefinitionProblem {
 
 /** A workspace's definitions the sync refuses, with each problem it found (story 550). */
 export class DefinitionsRefused extends Error {
-  constructor(readonly problems: readonly DefinitionProblem[]) {
+  constructor(
+    readonly problems: readonly DefinitionProblem[],
+    /** Story 677: a type the definitions remove that items still use, by name. */
+    readonly inUse?: { alias: string; name: string; items: string[] },
+  ) {
     super(
       `The workspace's definitions cannot be used: ${problems
         .map((p) => `${p.file ? `${p.file}: ` : ''}${p.path ? `${p.path}: ` : ''}${p.message}`)
