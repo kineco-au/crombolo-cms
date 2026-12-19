@@ -28,6 +28,17 @@ A value migration and a group file under another casing are refused for a reason
 file (code, or a group not held to its guard). A member type is refused only because a change does not
 carry one, which says to leave it out, as a change built in a workspace already does.
 
+## Decisions
+
+Taken 2026-12-19, planning this story.
+
+- **Every member type the export carries is named** as left out, whether or not it differs from
+  this site's: "<name> is a member type, which is changed in Main, so it wasn't staged." (wording
+  to approve at the build).
+- **A packed change** (from a workspace) still refuses a member type: one never carries it, so one
+  there is a broken bundle.
+- **Ships with the next minor release,** not as a 0.105.x patch.
+
 ## Acceptance criteria
 
 - [ ] Staging a site bundle leaves each member type out, staging the rest, and the answer names each one
@@ -35,8 +46,7 @@ carry one, which says to leave it out, as a change built in a workspace already 
       and the text output.
 - [ ] A value migration, a group file under any casing, and every other path `changeFileProblem`
       refuses still refuse the whole site, as story 657 has it.
-- [ ] A site whose member types differ from the target's is told so, without staging them: the note
-      says member types are changed in Main.
+- [ ] Each member type left out is named in the change's notes: member types are changed in Main.
 - [ ] Tests: a site export with its own member type stages, with the member type named as left out
       and nothing written under the target's member types; a bundle with `schema/migrations/x.ts` is
       still refused. The first fails on 0.105.0.
