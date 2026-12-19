@@ -295,7 +295,7 @@ it.
 | `454` | Extensions in a workspace | should | XL | abandoned | superseded by 459 |
 | `666` | A request in the Inbox, with each item marked | must | L | ready | 664 |
 | `667` | The workspace shows what was accepted and rejected | must | L | backlog | 666 |
-| `669` | A covered change is made in a workspace, never onto Main | must | L | ready | 664, 668 |
+| `669` | A covered change is made in a workspace, never onto Main | must | L | in progress | 664, 668 |
 | `670` | The workspace of one's own is removed | must | M | backlog | 669 |
 | `671` | Skipping a workflow is chosen each time | must | M | backlog | 668, 669 |
 | `672` | An administrator merges without approval, with a reason | must | M | backlog | 671 |
