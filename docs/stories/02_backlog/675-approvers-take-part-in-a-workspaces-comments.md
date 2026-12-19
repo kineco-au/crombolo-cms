@@ -34,8 +34,8 @@ Taken 2026-12-19, planning this story:
   until it is deleted for good, and a discarded workspace's go with it as today.
 - **They are read on the page's Info tab,** where each workspace merged into the page has a section
   of its own, newest first, with two tabs: *Changes* (each field, before and after, with *See
-  changes* opening the full comparison) and *Comments* (its threads, read only). Artboard 20.
-- **On the command line,** `crombolo content comments <page> --merged` lists them.
+  changes* opening the full comparison) and *Comments* (its threads, read only). Five workspaces a page, paged underneath. Artboard 20.
+- **On the command line,** `crombolo content comments <page> --merged` (paged as other lists are) lists them.
 
 ## Acceptance criteria
 
