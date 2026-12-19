@@ -162,12 +162,7 @@ requests, only server-side and build-time front ends can call it.
 | `654` | A workspace's files stay in the workspace's folder | must | S | ready | — |
 | `655` | Applying a change asks what merging it asks | should | M | ready | — |
 | `656` | A merge keeps to a page's approval | should | M | ready | — |
-| `657` | A staged site carries only the files a change may | should | M | ready | — |
-| `658` | A change is staged only into a workspace that is yours | should | S | ready | — |
 | `659` | A change's media waits for the merge | should | M | ready | — |
-| `660` | Pull exports only a workspace you may open | should | S | ready | — |
-| `661` | Exchange-only holds for merging a staged change | should | S | ready | — |
-| `662` | Main's render shows only the pages you may read | should | S | ready | — |
 
 ### Epic J — Forms
 

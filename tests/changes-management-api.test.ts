@@ -459,6 +459,89 @@ describe(`a change through the Management API (${dialectUnderTest})`, () => {
     expect(applied.status, await applied.clone().text()).toBe(200)
     expect(await target.title(HOME)).toBe('Spring sale')
   }, 30_000)
+  test('under applyChangesBy exchange, a staged change is merged, opened and sent back only by such a sign-in (story 661)', async () => {
+    const bundle = await madeThere()
+    const target = await site({
+      applyChangesBy: 'exchange',
+      backofficeIdentityProviders: [
+        oidc({
+          id: 'corp',
+          name: 'Corp',
+          issuer,
+          clientId: 'back-office-app',
+          claims: { identity: 'oid' },
+          remoteExchange: { audience: AUDIENCE, applyAudience: APPLY_AUDIENCE },
+        }),
+      ],
+    })
+    const groups = new UserGroupRepository(target.h.server.db)
+    const writer = await groups.byAlias('editor')
+    await groups.save({
+      ...(writer as NonNullable<typeof writer>),
+      permissions: [
+        ...(writer?.permissions ?? []),
+        RemotePermissions.ApplyChanges,
+        RemotePermissions.Pull,
+      ],
+    })
+    const created = await target.h.post(`${V1}/user`, {
+      kind: 'Default',
+      email: 'pat@example.com',
+      userName: 'pat@example.com',
+      name: 'Pat',
+      userGroupIds: [{ id: writer?.key }],
+    })
+    await new ExternalLoginRepository(target.h.server.db).link(
+      created.headers.get('umb-generated-resource') as string,
+      externalLoginProvider('user', 'corp'),
+      'sign-in-sub',
+      { value: 'oid-1', issuer },
+    )
+    const exchanged = async (audience: string) => {
+      const response = await target.h.server.fetch(
+        new Request(`${ORIGIN}${REMOTE_API_PATH}/token`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/x-www-form-urlencoded' },
+          body: new URLSearchParams({
+            grant_type: TOKEN_EXCHANGE_GRANT,
+            subject_token: await providerToken(audience),
+            subject_token_type: JWT_TOKEN_TYPE,
+          }),
+        }),
+      )
+      expect(response.status, await response.clone().text()).toBe(200)
+      return ((await response.json()) as { access_token: string }).access_token
+    }
+    const applying = await exchanged(APPLY_AUDIENCE)
+    const staged = await target.put(applying, bundle, '?stage=true')
+    expect(staged.status, await staged.clone().text()).toBe(200)
+    const { workspace } = (await staged.json()) as { workspace: string }
+
+    // The administrator's own sign-in, and Pat's not exchanged for applying, are refused.
+    const admin = await target.send('POST', `${WORKSPACES}/${workspace}/merge`, { accept: [] })
+    expect(admin.status).toBe(403)
+    expect(await admin.text()).toContain('Apply changes from another copy of the site')
+    const viewed = (await (await target.h.call(`${WORKSPACES}/${workspace}`)).json()) as {
+      mayMerge: boolean
+    }
+    expect(viewed.mayMerge).toBe(false)
+    const own = await exchanged(AUDIENCE)
+    const at = (token: string, path: string, body: unknown = {}) =>
+      target.bearer(token, `${WORKSPACES}/${workspace}${path}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      })
+    for (const path of ['/merge', '/editable', '/send-back']) {
+      const refused = await at(own, path)
+      expect(refused.status, path).toBe(403)
+      expect(await refused.text(), path).toContain('Apply changes from another copy of the site')
+    }
+
+    const merged = await at(applying, '/merge', { accept: [] })
+    expect(merged.status, await merged.clone().text()).toBe(200)
+    expect(await target.title(HOME)).toBe('Spring sale')
+  }, 30_000)
 })
 
 describe('the setting and the audience for applying', () => {

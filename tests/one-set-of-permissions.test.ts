@@ -29,7 +29,12 @@ import {
   WorkspacePermissions,
 } from '@crombolo/core'
 import type { Workspace } from '@crombolo/data'
-import { areaOfFile, fileRefusals, mayMerge } from '@crombolo/server'
+import {
+  areaOfFile,
+  fileRefusals,
+  holdsApplyChanges,
+  mayMerge as mayMergeAs,
+} from '@crombolo/server'
 
 const everywhere: StartNodes = { root: true, keys: [] }
 const group = (defaults: string[]): GroupGrant => ({
@@ -176,6 +181,8 @@ const ADMIN_FILES = [
   'site/routes/hello.ts',
   'schema/schema.ts',
   'schema/user-groups/editors.ts',
+  // Story 657: in any casing, as a disk that ignores case would write it.
+  'schema/User-Groups/editors.ts',
 ]
 
 describe('a file a workspace carries asks what changing it directly does (story 650)', () => {
@@ -347,6 +354,11 @@ const workspace = (over: Partial<Workspace> = {}): Workspace =>
   }) as Workspace
 
 describe('who may merge a workspace (story 650)', () => {
+  const mayMerge = (
+    w: Workspace,
+    principal: Principal,
+    mayApply: (principal: Principal) => boolean = holdsApplyChanges,
+  ) => mayMergeAs(w, principal, mayApply)
   const as = (id: string, more: Partial<Principal> = {}) =>
     person(['content', 'pages'], [], {}, { id, ...more })
 

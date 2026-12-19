@@ -11,12 +11,13 @@
 import { afterAll, afterEach, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { SYSTEM_MEDIA_TYPE_KEYS, typeTemplateKey } from '@crombolo/core'
+import { RemotePermissions, SYSTEM_MEDIA_TYPE_KEYS, typeTemplateKey } from '@crombolo/core'
 import {
   ContentTypeRepository,
   DataTypeRepository,
   NodeRepository,
   PublicAccessRepository,
+  UserGroupRepository,
 } from '@crombolo/data'
 import {
   checkBundleContent,
@@ -917,6 +918,38 @@ describe(`a change moved between sites (${dialectUnderTest})`, () => {
     expect((await target.put(bundle)).status).toBe(200)
     expect(await target.fieldValue(HOME, 'title')).toBe('Spring sale')
     expect(await target.held([workspace.key])).toEqual([workspace.key])
+  }, 20_000)
+
+  test('a workspace is taken only by someone it is shared with, or an administrator (story 660)', async () => {
+    const source = await site()
+    const workspace = await source.opened('Spring sale')
+    await source.edit(HOME, { title: 'Spring sale' }, workspace.key)
+    const groups = new UserGroupRepository(source.h.server.db)
+    const editors = await groups.byAlias('editor')
+    await groups.save({
+      ...(editors as NonNullable<typeof editors>),
+      permissions: [...(editors?.permissions ?? []), RemotePermissions.Pull],
+    })
+    const editor = await signInAsGroup(source.h, 'editor')
+    const pull = (as: Harness) =>
+      as.server.fetch(
+        new Request(
+          `${ORIGIN}${REMOTE_API_PATH}/environments/production/workspaces/${workspace.key}/change`,
+          { headers: { cookie: as.cookie() } },
+        ),
+      )
+    const outside = await pull(editor)
+    expect(outside.status).toBe(404)
+    expect(((await outside.json()) as { title: string }).title).toBe(
+      'There is no such open workspace here',
+    )
+    expect((await pull(source.h)).status).toBe(200)
+    const shared = await source.send('POST', `${WORKSPACES}/${workspace.key}/members`, {
+      email: 'editor@example.com',
+    })
+    expect(shared.status, await shared.clone().text()).toBeLessThan(300)
+    expect((await pull(editor)).status).toBe(200)
+    await source.close()
   }, 20_000)
 
   test('a new page arrives; one made separately at the same address is a conflict', async () => {
@@ -3108,4 +3141,52 @@ export const landing = pageType({ key: '${LANDING}', name: 'Landing', allowAtRoo
     expect(undone.status, await undone.clone().text()).toBe(200)
     expect(await s.state()).toMatchObject({ trashed: true, type: false, template: false })
   }, 60_000)
+})
+
+// Story 662: a page is rendered only for someone who may read it, on Main and in a workspace.
+describe(`a render held to what the person may read (${dialectUnderTest}, story 662)`, () => {
+  test('Main and a workspace shown to editors refuse a page outside their start place, members-only or not, however its path is written', async () => {
+    const target = await site()
+    await target.page('Offers', { title: 'Offers' }, { parent: HOME })
+    const corner = await target.page('Corner', { title: 'Corner' })
+    await membersArea(target)
+    expect(await protect(target, ['Gold'])).toBeLessThan(300)
+    const workspace = await target.opened('Spring sale')
+    await target.h.server.db.q
+      .updateTable('workspace')
+      .set({ visibility: 'editors' })
+      .where('key', '=', workspace.key)
+      .execute()
+    const asked = (h: Harness, path: string) => h.call(path, { method: 'GET' })
+    const mainAt = (path: string) => `${WORKSPACES}/main/render?path=${path}`
+    const ownAt = (path: string) => `${WORKSPACES}/${workspace.key}/render?path=${path}`
+    for (const path of ['/', '/offers', '/%256Fffers'])
+      expect((await asked(target.h, mainAt(path))).status, path).toBe(200)
+
+    const made = await target.h.post(`${V1}/user-group`, {
+      name: 'Corner',
+      alias: 'corner',
+      sections: ['Umb.Section.Content', 'Crombolo.Section.Pages'],
+      languages: [],
+      hasAccessToAllLanguages: true,
+      documentRootAccess: false,
+      documentStartNode: { id: corner },
+      mediaRootAccess: false,
+      mediaStartNode: null,
+      elementRootAccess: false,
+      elementStartNode: null,
+      fallbackPermissions: ['Umb.Document.Read', 'Umb.Document.Update'],
+      permissions: [],
+    })
+    expect(made.status, await made.clone().text()).toBe(201)
+    const held = await signInAsGroup(target.h, 'corner')
+    expect((await asked(held, mainAt('/corner'))).status).toBe(200)
+    for (const path of ['/', '/offers', '/%256Fffers']) {
+      expect((await asked(held, mainAt(path))).status, `main ${path}`).toBe(404)
+      expect((await asked(held, ownAt(path))).status, `workspace ${path}`).toBe(404)
+    }
+    const nowhere = (await (await asked(held, mainAt('/nowhere'))).json()) as { status: string }
+    expect(nowhere.status).toBe('notFound')
+    await target.close()
+  }, 30_000)
 })
