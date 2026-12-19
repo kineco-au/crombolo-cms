@@ -12,7 +12,7 @@ to carry its mark where I am working, so that neither of us works from a separat
 
 From the proposal [`approvals-per-workspace.md`](../../proposals/approvals-per-workspace.md), accepted 2026-12-19; every decision named here was taken then.
 
-Design board, approved 2026-12-19: <https://claude.ai/artifact/9x9PyZHA1QM4N7p1TKDVQ8>, artboards 7, 8 and 9.
+Design board, approved 2026-12-19: <https://claude.ai/artifact/9x9PyZHA1QM4N7p1TKDVQ8>, artboards 7, 8, 9 and 18.
 
 ## Decisions
 
@@ -31,9 +31,12 @@ Taken 2026-12-19, planning this story:
   rejected item is; `crombolo workspace undo` covers the command line.
 - **Marks in `workspace status`,** not a new `workspace show`: each change with its mark, note,
   workflow and *Changed since*, in text and `-o json`.
-- **The filters are drawn first** on 679's Changes list (artboard 12) and approved before building.
+- **The filters on 679's Changes list** are drawn as artboard 18, approved 2026-12-19: All,
+  Rejected, Accepted and Not marked above the list, each row with its workflow, mark and *Changed
+  since*, and a rejected item's box with who, when, the note and *Back to the request*. "None."
+  shows when a filter matches nothing.
 
-- **Words, approved:** "Not marked", "Changed since", "Back to the request", "Next", "Sent back", "Rejected", "Accepted".
+- **Words, approved:** "Not marked", "Changed since", "Back to the request", "Next", "Sent back", "Rejected", "Accepted", "None.".
 
 ## Acceptance criteria
 
