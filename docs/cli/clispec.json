@@ -24985,6 +24985,11 @@
           "description": "when what it publishes goes live, as an ISO date and time"
         },
         {
+          "name": "--dry-run",
+          "type": "boolean",
+          "description": "make the checks sending makes, sending nothing"
+        },
+        {
           "name": "--accept-lossy",
           "type": "string[]",
           "description": "a change that loses data, removes or renames, by its id or kind; repeatable"

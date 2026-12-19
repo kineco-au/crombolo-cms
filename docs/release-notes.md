@@ -65,6 +65,14 @@ point at `docs/stories/`.
   approval as a change of its own carrying its approvals, and the staged change it came from
   (and each change it includes) is recorded as applied, so staging it again skips it. While
   such a workspace waits, nothing is staged into it. No migration.
+- **Approval stands in for Publish when a workspace is sent (665).** Anyone working in a
+  workspace may send it, and needs each change's own permission except publishing and taking
+  down a page a covering workflow approves, schedules on it included: a writer without Publish
+  sends their own work. A page no workflow covers, or a take-down its workflow does not cover,
+  still needs Publish or Unpublish. It is checked as it is sent and again at the last approval;
+  a permission lost while it waited sends it back, naming each change. `crombolo workspace send
+  --dry-run` makes the same checks and sends nothing; the remote's send takes `check: true`.
+  Publishing a page inside a workspace still needs Publish. No migration.
 
 **Migrations**
 

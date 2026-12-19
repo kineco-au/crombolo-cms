@@ -852,7 +852,12 @@ straight away; what each workflow does with it is in
 - **Sending rehearses the merge** as whoever sends it, by the rules above: what they may
   not change, a conflict, a pending change that cannot go and a finding not accepted each
   refuse it, in the merge's words. A workspace no workflow covers is not sent: it is merged;
-  one a workflow covers is never merged directly.
+  one a workflow covers is never merged directly. Only someone working in it sends it.
+- **The approval stands in for Publish** (story 665): a page a covering workflow approves
+  needs no Publish of its sender, its schedules included, nor Unpublish where the workflow
+  covers take-downs ([permissions](permissions.md#sending-a-workspace-for-approval-story-665)).
+  `check: true` (`crombolo workspace send --dry-run`) makes every check sending makes and
+  sends nothing, answering `{ workflows }`.
 - **While it waits it is read only,** as a staged change is: every route that changes it is
   refused, *Waiting for approval, so it can't be changed.* Its own `state` stays `open`; the view's `sent` is
   `true`, and `mayMerge` is `false`. Looking at it, sharing it, copying out of it and
@@ -861,12 +866,13 @@ straight away; what each workflow does with it is in
 - **Its sender withdraws it,** and it opens again as it was.
 - **Sent back to its editor,** by any workflow covering it, it opens again with the note.
 - **The last approval merges it as its sender,** rehearsing again against Main as it is
-  then: a new conflict or finding sends it back naming it. Each publish or take-down goes
+  then: a new conflict or finding, or a change its sender may no longer make, sends it back
+  naming it. Each publish or take-down goes
   through Main's own writes in that merge, approved, so none is sent for approval again.
   The change it makes records each workflow and who approved it (`approvals`).
 - **A time on it** (`at`) schedules each publish and take-down for then, as a page's
   schedule (story 029); everything else is live at the merge.
-- **Routes:** `POST /{key}/send` `{ note?, at?, accept? }`, `POST /{key}/withdraw`,
+- **Routes:** `POST /{key}/send` `{ note?, at?, accept?, check? }`, `POST /{key}/withdraw`,
   `GET /{key}/request`; `crombolo workspace send|withdraw`.
 
 ## Requiring a workspace
@@ -927,8 +933,8 @@ hosted site's environment: `open`, `list`, `status`, `discard`, `share`/`unshare
 file put back as Main has it, story `677`), `copy` (story `678`), `update` (Main's changes
 brought into one page or file, story `679`), `check` (`--all`),
 `errors`, `pages`, `render`, `address`, `merge` (several names as one, `--dry-run`,
-`--accept-lossy`), `send` (`--note`, `--at`, `--accept-lossy`) and `withdraw` (for approval,
-story `664`), `push --to` and `pull --from`; with `workspaces`, `changes` and `revert`. What is
+`--accept-lossy`), `send` (`--note`, `--at`, `--accept-lossy`, `--dry-run`) and `withdraw`
+(for approval, stories `664`, `665`), `push --to` and `pull --from`; with `workspaces`, `changes` and `revert`. What is
 merged is checked together by `changes check --since <change>` (story `406`,
 [`changes.md`](changes.md#main-checked-since-a-change-story-406)).
 

@@ -28,13 +28,50 @@ published. A workspace sent for approval is merged by its last approval, not by 
 
 ## Acceptance criteria
 
-- [ ] `mergeRefusals` and `fileRefusals` (`packages/server/src/workspaces.ts`) are asked at send
+- [x] `mergeRefusals` and `fileRefusals` (`packages/server/src/workspaces.ts`) are asked at send
       for the sender, without Publish and Unpublish on covered pages; the refusal names each change.
-- [ ] The approved merge runs with those same checks for the sender; nothing is merged that the
+- [x] The approved merge runs with those same checks for the sender; nothing is merged that the
       sender could not have changed.
-- [ ] A schedule on a covered page is sent and set on approval without Publish.
-- [ ] Someone only shown a workspace cannot send it.
-- [ ] `crombolo workspace send --dry-run` answers the same refusals and sends nothing.
-- [ ] Tests on both databases: a writer without Publish sends and it merges on approval; the same
+- [x] A schedule on a covered page is sent and set on approval without Publish.
+- [x] Someone only shown a workspace cannot send it.
+- [x] `crombolo workspace send --dry-run` answers the same refusals and sends nothing.
+- [x] Tests on both databases: a writer without Publish sends and it merges on approval; the same
       writer is refused for a page no workflow covers; a change they may not make is named.
-- [ ] `docs/permissions.md` says so; release notes.
+- [x] `docs/permissions.md` says so; release notes.
+
+## Implementation notes
+
+- **`mergeRefusals(db, principal, plan, workspace?, { approved? })`** (`workspaces.ts`):
+  `approved` is an `ApprovedActs`, a map from page key to the acts its covering workflows
+  approve (`publish` always, `unpublish` where a covering workflow has `unpublish` on). For
+  those pages `publish`/`unpublish` are dropped from the acts asked, and a schedule (the
+  workspace's own and a staged change's) needs no Publish; the language checks and every
+  other act stay. `fileRefusals` is unchanged.
+- **`approvedActs(coverage)`** (`workspace-requests.ts`), pure, reads `workspaceCoverage`, so
+  the rule is the one that decides which workflows run: an item only taken down is covered by
+  a workflow only where it covers take-downs, and an item changed and taken down under one that
+  does not is approved its publish alone.
+- **Both checks as the sender:** `checkedMerge` (the send's rehearsal and the approved merge)
+  builds `approved` from the plan it merges; the ordinary merge route passes none.
+- **At the last approval** the merge callback answers `refusals` apart from `blockers`;
+  `mergeApproved` sends it back with *Approved, but whoever sent it may no longer make every
+  change it holds: …* naming each, and keeps *Main changed while it waited* for conflicts and
+  findings.
+- **Who sends:** the route's existing `mayUse` gate; someone only shown the workspace, or an
+  administrator not in it, is answered 404 by the workspace gate before the route's own 403.
+- **`check: true`** on `POST workspaces/{key}/send`: `createWorkspaceRequests().check` runs the
+  same `sendable` checks `send` does (state, waiting, staged, time, coverage, approvers, the
+  rehearsal) and answers `{ workflows: [{ alias, name }] }`. `crombolo workspace send
+  --dry-run` uses it: *`<workspace>`  would be sent to `<workflows>`*, or the refusal with the
+  same exit code as a send; `requestCall` now carries the items as the error's `details`, so
+  `-o json` lists them in the envelope (text mode prints them on stderr, as other refusals do).
+- **Not done here:** publishing, taking down or scheduling a page inside a workspace still asks
+  Publish/Unpublish (`PutDocumentByIdPublish` etc. in `authorization.ts`), so a writer without
+  Publish cannot mark a page to publish on their own; the tests have a member who may do it.
+  A page only scheduled in a workspace, with no other change, is not in the merge plan, so
+  coverage does not see it and its schedule still needs Publish.
+- **Tests:** `tests/workspace-requests.test.ts` (story 665 block: sent without Publish and
+  published on approval, with `check: true` sending nothing; a page no workflow covers and one
+  outside the start place named; take-downs with and without a workflow's `unpublish`; a
+  schedule; a permission lost while it waited; only shown), and `tests/workspace-requests-cli.test.ts`
+  (`--dry-run` in text and JSON, refused with the finding listed, nothing sent).
