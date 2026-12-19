@@ -98,6 +98,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `640` | A translation job named without its id | should | S | done | — |
 | `600` | Translation through a service, DeepL first | should | M | done | 585 |
 | `275` | Crombolo's own back-office screens are accessible | should | L | done | 235 |
+| `652` | Leaving a list before it loads raises no error | must | S | done | — |
 
 ### Epic D — Members and identity
 

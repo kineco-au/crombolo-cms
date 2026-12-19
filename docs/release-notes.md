@@ -12,6 +12,8 @@ point at `docs/stories/`.
   an earlier import. A move is now asked of the types as the import leaves them, as a new page's
   place already was, and of the site's own where the file brings no types. A move those types
   refuse is refused as before (story 651).
+- Leaving Media, or any list in the back office, before it has loaded no longer raises the error
+  "Missing repository": the list's waiting load is cancelled when it is left (story 652).
 
 ## v0.104.0 — 2026-12-18
 
