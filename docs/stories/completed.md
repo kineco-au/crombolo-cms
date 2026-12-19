@@ -320,6 +320,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `615` | A large change is saved in sets of pages | should | L | done | 607 |
 | `616` | Blueprints in folders move with the rest | must | M | done | 283, 392 |
 | `634` | Content exported before data types took Umbraco 19's settings can still be imported | must | S | done | 630 |
+| `651` | A replace moves a page where the bundle's types allow it | must | S | done | 613 |
 
 ### Epic L — Routing
 
