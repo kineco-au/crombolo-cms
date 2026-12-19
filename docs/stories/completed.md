@@ -593,6 +593,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `669` | A covered change is made in a workspace, never onto Main | must | L | done | 664, 668 |
 | `666` | A request in the Inbox, with each item marked | must | L | done | 664 |
 | `667` | The workspace shows what was accepted and rejected | must | L | done | 666 |
+| `675` | Approvers take part in a workspace's comments | must | M | done | 666, 667 |
 
 
 ### Epic T — Types and templates
