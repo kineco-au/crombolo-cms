@@ -24,7 +24,7 @@ Taken 2026-12-19:
   permissions, start pages or languages, disabling a user), every open workspace the person owns is
   listed, and the administrator searches for one person and gives them all of them at once
   (decided 2026-12-19, artboard 21). Only people who could make every change in all of them are
-  found. Saving hands each over: the owner, and for one waiting, the request's sender, whose rights
+  found. *Reassign workspaces* saves the change to their rights and hands each over at once: the owner, and for one waiting, the request's sender, whose rights
   its merge then uses. Audited, and the new owner is told.
 - **A new owner must be given** (decided 2026-12-19): the workspaces can't be left with their owner.
   Cancel keeps the rights as they were. An administrator can always be picked, so there is always
