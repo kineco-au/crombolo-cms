@@ -37,8 +37,11 @@ Taken 2026-12-19, planning this story:
   item to Main without asking.
 - **Bundles and imports:** covered pages are left out and listed, and the rest is written. An
   administrator may opt in explicitly to skip the workflows and write them to Main (on the command
-  line a flag; in the back office, where bundles and imports are run, a choice), audited each
-  time. Its words and where it shows are drawn and approved before building.
+  line `--skip-workflows` on `site apply` and `site import`, with no reason asked and allowed to
+  an administrator's unattended credential such as a CI deploy; in the back office, where bundles
+  and imports are run, a choice), audited each time. Without it, each covered page left out is a
+  line and `-o json` lists them in `leftOut`. The back office's words and place are drawn and
+  approved before building.
 - **Story `656`'s rule goes now,** with its tests, though per-page requests open at the upgrade
   still finish by the old rules.
 - **The prompt's name** starts as the page's name, ready to keep or change (artboard 10 updated).
