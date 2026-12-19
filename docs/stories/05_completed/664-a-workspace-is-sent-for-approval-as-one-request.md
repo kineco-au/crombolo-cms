@@ -47,6 +47,8 @@ approval.
 Approved 2026-12-19, after building: the new refusals, outcomes, notifications, history entries
 and command-line text as built, with one change: a change to a workspace waiting for approval is
 refused with the banner's own line, "Waiting for approval, so it can't be changed." (`668`).
+Also approved: read only is worked out from a waiting request rather than stored as a flag, and
+who approved a merged change is kept in a new `content_transfer_run.approvals` column.
 
 ## Acceptance criteria
 

@@ -586,6 +586,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `677` | A change in a workspace is put back as Main has it | must | M | done | — |
 | `678` | A change is copied from one workspace to another | should | L | done | 677 |
 | `679` | Main's changes are brought into an item a workspace changed | should | L | done | 677, 678 |
+| `664` | A workspace is sent for approval as one request | must | XL | done | 650, 656 |
 
 
 ### Epic T — Types and templates
