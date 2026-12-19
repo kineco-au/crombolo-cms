@@ -204,8 +204,11 @@ and exchanges it for a short-lived token by OAuth 2.0 token exchange
    plain HTTP: 400.
 
 **What the token may do.** It acts as the rule, not a person: it holds the
-rule's remote permissions and nothing more, and it is accepted on these routes
-only. It never approves a push (403 `ci-cannot-approve`). `GET me` says who a
+rule's remote permissions, and the areas, start places, languages and other
+permissions of the user groups the rule names (`groups`, story 655), never
+Administrators; it is accepted on these routes only. A change it applies asks
+what the same change merged by a person in those groups asks, so a rule naming
+no group may apply none. It never approves a push (403 `ci-cannot-approve`). `GET me` says who a
 token acts as: `{ name, kind: "person" | "ci", permissions }`, and for CI the
 rule and the run it came from.
 
@@ -215,6 +218,9 @@ repository, ref and run it came from.
 
 **Trust rules** are managed by an administrator, never by CI, at `GET|POST
 trust` and `PUT|DELETE trust/{key}` and `POST trust/{key}/disable|enable`.
+A rule's `groups` are user groups by alias or key, shown by alias; a `PUT`
+without them keeps the rule's own. `crombolo remote trust add --group`
+names them, and `crombolo remote trust groups` changes them.
 The reference server's Settings screen is **CI access**.
 
 [RFC 8693]: https://www.rfc-editor.org/rfc/rfc8693

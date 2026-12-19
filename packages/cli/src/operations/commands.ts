@@ -10,7 +10,7 @@ import { rm } from 'node:fs/promises'
 import { userInfo } from 'node:os'
 import { basename, join, resolve } from 'node:path'
 import { createMediaOperations, systemActor } from '@crombolo/content'
-import { DEPRECATED_PERMISSIONS, permissionName } from '@crombolo/core'
+import { DEPRECATED_PERMISSIONS, permissionName, RemotePermissions } from '@crombolo/core'
 import {
   type AuditCategory,
   blockMinimumMessage,
@@ -28,6 +28,7 @@ import {
   pendingMigrations,
   planUpgrade,
   purgeOwnerTables,
+  RemoteTrustRepository,
   readWritesPaused,
   recordedOwner,
   resolveNodeRef,
@@ -627,6 +628,7 @@ export async function upgradeCheck(
     const bundles = await pendingTablesSteps(db, chains)
     return {
       deprecated: await deprecatedPermissionsHeld(db),
+      ciWithoutGroup: await ciRulesWithoutGroup(db),
       bundles: bundles.map((bundle) => ({
         id: bundle.id,
         name: bundle.name,
@@ -657,6 +659,25 @@ async function deprecatedPermissionsHeld(
       return goesIn ? [{ group: group.name, permission: permissionName(verb), goesIn }] : []
     }),
   )
+}
+
+/**
+ * Story 655: each live CI rule that may apply changes and acts as no group. Applying asks
+ * what merging asks, so its deploys are refused until it is given one. None before the
+ * rules can be read.
+ */
+export async function ciRulesWithoutGroup(
+  db: Db,
+): Promise<Array<{ name: string; repository: string }>> {
+  const rules = await new RemoteTrustRepository(db).all().catch(() => [])
+  return rules
+    .filter(
+      (rule) =>
+        !rule.disabled &&
+        rule.permissions.includes(RemotePermissions.ApplyChanges) &&
+        rule.groups.length === 0,
+    )
+    .map((rule) => ({ name: rule.name, repository: rule.repository }))
 }
 
 /** Back up, then apply the additive part of an upgrade and every conversion, early. */

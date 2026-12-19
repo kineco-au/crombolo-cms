@@ -71,6 +71,7 @@ import { createFileItemCheck, type FileWinners } from './file-items.ts'
 import type { MediaFileStore } from './media-files.ts'
 import { createPageComments, type PageComments } from './page-comments.ts'
 import { createRedirectTracker, NO_REDIRECT_TRACKING, type RedirectTracker } from './redirects.ts'
+import { promoteStaged, stagedMediaRefusals, sweepStaged } from './staged-media.ts'
 import {
   createTranslations,
   type TranslationServiceOptions,
@@ -126,6 +127,16 @@ export interface WorkspaceMerging {
       appliedChanges?: ReadonlyArray<{ key: string; name: string | null }>
     },
   ): Promise<WorkspaceMergeOutcome>
+  /**
+   * What stands in the way of a merge by this person as things are, asked again as it runs:
+   * a page's open approval request its workflow's edit rule keeps (story 656), and a live
+   * media file a staged change's own would replace that they may not change (story 659).
+   */
+  stateRefusals?(
+    workspace: Workspace | readonly Workspace[],
+    plan: MergePlan,
+    principal: Principal,
+  ): Promise<string[]>
 }
 
 export interface NodeOperationsOptions {
@@ -471,7 +482,50 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
     snapshot: async (id) => workspaceSchema?.snapshot(id),
     ...(options.translationService ? { service: options.translationService } : {}),
   })
+  /** Story 656: a merge keeps to each page's open request as a direct save would. */
+  const approvalRefusals = async (
+    list: readonly Workspace[],
+    plan: MergePlan,
+    principal: Principal,
+    only?: { keys?: readonly string[]; kind?: string },
+  ): Promise<string[]> => {
+    const keys = only?.keys?.map(normaliseUuid)
+    const out: string[] = []
+    for (const pagePlan of plan.pages) {
+      const { page } = pagePlan
+      if (page.kind !== 'document' || page.made) continue
+      if (keys && !keys.includes(normaliseUuid(page.key))) continue
+      const changes = only?.kind === undefined && pagePlan.take.some((f) => f.field !== '@access')
+      const sendsFor = async (action: 'publish' | 'unpublish') =>
+        !(contentLocked(options.config) && decidedElsewhere(list, page.key, action)) &&
+        (await gate.publishRefusal(principal, page.key, action)) !== undefined
+      const sends =
+        (pagePlan.publish !== null &&
+          (only?.kind === undefined || only.kind === 'publish') &&
+          (await sendsFor('publish'))) ||
+        (pagePlan.unpublish !== null &&
+          (only?.kind === undefined || only.kind === 'unpublish') &&
+          (await sendsFor('unpublish')))
+      if (!changes && !sends) continue
+      const refused = await approvals.mergeRefusal(principal, page.key, { changes, sends })
+      if (refused) out.push(`"${pagePlan.name}": ${refused}`)
+    }
+    return out
+  }
   const merge: WorkspaceMerging = {
+    async stateRefusals(workspaces, plan, principal) {
+      const list: readonly Workspace[] = Array.isArray(workspaces)
+        ? workspaces
+        : [workspaces as Workspace]
+      return [
+        ...(await approvalRefusals(list, plan, principal)),
+        ...(
+          await Promise.all(
+            list.map((w) => stagedMediaRefusals(db, options.mediaFiles.store, w.key, principal)),
+          )
+        ).flat(),
+      ]
+    },
     async preview(workspace) {
       const { plan, found } = await planned(workspace)
       return found.length > 0 ? { ...plan, findings: [...plan.findings, ...found] } : plan
@@ -504,6 +558,31 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
           const { found } = await planned(workspace)
           if (found.length > 0) findings.set(workspace.id, found)
         }
+      // Story 656: a page's open request is kept to its workflow's edit rule, before anything is written.
+      const only =
+        run.only === undefined && run.onlyKind === undefined
+          ? undefined
+          : {
+              ...(run.only === undefined
+                ? {}
+                : { keys: typeof run.only === 'string' ? [run.only] : run.only }),
+              ...(run.onlyKind === undefined ? {} : { kind: run.onlyKind }),
+            }
+      const plans = await Promise.all(list.map((w) => previewWorkspaceMerge(db, repository, w)))
+      const kept = (
+        await Promise.all(
+          list.map(async (w, n) =>
+            [
+              ...(await approvalRefusals(list, plans[n] as MergePlan, principal, only)),
+              // Story 659: a live file a staged change's own replaces is a change to its media.
+              ...(only === undefined
+                ? await stagedMediaRefusals(db, options.mediaFiles.store, w.key, principal)
+                : []),
+            ].map((r) => (list.length > 1 ? `In "${w.name}": ${r}` : r)),
+          ),
+        )
+      ).flat()
+      if (kept.length > 0) return { ok: false, blockers: kept, plan: plans[0] as MergePlan }
       // Story 493: a save made on disk while the site ran is a change of its own, not this merge's.
       await workspaceSchema?.reconcile()
       const outcome = await runWorkspaceMerge(list, {
@@ -537,7 +616,23 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
         },
       })
       if (!outcome.ok || outcome.rehearsed) return outcome
+      // Story 659: what a staged change carried goes live with its merge, and only then.
+      if (only === undefined)
+        for (const w of list) await promoteStaged(options.mediaFiles.store, w.key)
+      await sweepStaged(db, options.mediaFiles.store)
       cache?.invalidate()
+      // Story 656: what the save does to each changed page's open request, as a direct save does.
+      for (const plan of plans)
+        for (const pagePlan of plan.pages) {
+          const { page } = pagePlan
+          if (page.kind !== 'document' || page.made || only?.kind !== undefined) continue
+          if (only?.keys && !only.keys.map(normaliseUuid).includes(normaliseUuid(page.key)))
+            continue
+          if (!pagePlan.take.some((f) => f.field !== '@access')) continue
+          if (!outcome.merged.some((m) => normaliseUuid(m.key) === normaliseUuid(page.key)))
+            continue
+          await approvals.afterSave(principal, page.key)
+        }
       // A page a workflow covers arrives as a draft, and its publish waits for approval.
       for (const page of outcome.forApproval) {
         const comment = `Merged from ${list.length > 1 ? 'the workspaces' : 'the workspace'} ${names}`

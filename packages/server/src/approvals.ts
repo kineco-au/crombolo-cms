@@ -224,6 +224,15 @@ export interface Approvals {
   beforeSave(principal: Principal | undefined, key: string): Promise<string | undefined>
   /** What the save does to a waiting request, once it has gone through. */
   afterSave(principal: Principal | undefined, key: string): Promise<void>
+  /**
+   * Story 656: why a merge may not change, or send for approval, a page with an open request,
+   * as a direct save would be refused by the workflow's edit rule; undefined when it may.
+   */
+  mergeRefusal(
+    principal: Principal | undefined,
+    key: string,
+    what: { changes: boolean; sends: boolean },
+  ): Promise<string | undefined>
   /** A direct publish, schedule or unpublish by someone allowed to: a scheduled request ends. */
   afterDirectPublish(principal: Principal | undefined, key: string, what: string): Promise<void>
   /** The schedule job fired one of a page's schedules: a scheduled request goes on or ends. */
@@ -1212,6 +1221,25 @@ export function createApprovals(options: ApprovalsOptions): Approvals {
           return 'This page has been approved by someone already, and cannot be changed until the request is decided.'
       }
       return undefined
+    },
+
+    async mergeRefusal(principal, key, what) {
+      const request = await requests().openFor(key)
+      if (!request) return undefined
+      if (what.changes) {
+        const refused = await this.beforeSave(principal, key)
+        if (refused) return refused
+      }
+      if (!what.sends) return undefined
+      // Changed under "withdraw", the request ends with the merge and a new one may be sent.
+      const withdrawn =
+        what.changes &&
+        request.workflow.onEdit === 'withdraw' &&
+        !(principal?.isAdmin && !unattended(principal))
+      if (withdrawn) return undefined
+      return request.state === 'scheduled'
+        ? `This page is already approved and will be ${describeSchedule(request.action, request.schedule ?? [])}. Withdraw that request to send it with another time.`
+        : 'This page is already waiting for approval.'
     },
 
     async afterSave(principal, key) {

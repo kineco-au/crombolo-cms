@@ -89,8 +89,10 @@ import { logger } from './logging.ts'
 import type { MediaFileStore } from './media-files.ts'
 import { groupLackingAt, groupsNotLookedUp, openPageSaid } from './members-remote.ts'
 import type { WorkspaceMerging } from './node-operations.ts'
+import { holdStaged, sweepStaged } from './staged-media.ts'
 import { readUdt, type UdtItem } from './udt.ts'
 import { changeFileProblem } from './workspace-schema.ts'
+import { fileRefusals, mergeRefusals } from './workspaces.ts'
 
 /** A content or media type's file, by its alias, at any depth in its folder (stories 509, 527). */
 const log = logger('Changes')
@@ -417,6 +419,8 @@ export interface ChangeTransferOptions {
           conflicts: ReadonlyArray<{ path: string; definition: boolean; base: string | null }>
           /** Story 544: what the merge finds, settings a locked site would see replaced among them. */
           items?: ReadonlyArray<{ kind: string; subject: string }>
+          /** Story 655: each file the merge writes, asked of the person applying it. */
+          writes?: Record<string, unknown>
         }>
       }
     | undefined
@@ -509,6 +513,12 @@ const FILE_OBJECT = /files\/[0-9a-f-]{36}\/\d+\/[^"'\s?#\\]+/g
 export const carriedFilesIn = (state: Pick<ChangePageState, 'values'> | null) => {
   const text = JSON.stringify(state?.values ?? [])
   return new Set([...(text.match(MEDIA_URL) ?? []), ...(text.match(FILE_OBJECT) ?? [])])
+}
+/** Story 659: the files a change's own items name, the only ones of its media it brings. Pure. */
+const namedByChange = (change: Pick<ChangeBundle, 'pages'>) => {
+  const named = new Set(change.pages.flatMap((page) => [...carriedFilesIn(page.after)]))
+  // A File's upload travels under media/ beside the media files, as its own key.
+  return { has: (url: string) => named.has(url) || named.has(url.replace(/^\/media\//, '')) }
 }
 /** The store key a carried file is kept under: a media URL's, or a File upload's own. */
 const carriedKey = (media: MediaFileStore, url: string) =>
@@ -1302,10 +1312,16 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
             })),
           }
         }
-      for (const [url, bytes] of media) {
-        const key = carriedKey(options.media, url)
-        if (key) await options.media.store.put(key, bytes)
-      }
+      // Story 659: held under the workspace's own key; nothing live changes until the merge,
+      // and a change staged only to see what it would do holds none.
+      await sweepStaged(db, options.media.store)
+      const carried = namedByChange(change)
+      if (!quiet)
+        for (const [url, bytes] of media) {
+          if (!carried.has(url)) continue
+          const key = carriedKey(options.media, url)
+          if (key) await holdStaged(options.media.store, workspace.key, key, bytes)
+        }
       // Story 430: a branch is binned whole, so a page it deletes goes before those below it.
       const deleted = new Map(
         change.pages.filter((p) => p.action === 'delete').map((p) => [normaliseUuid(p.key), p]),
@@ -1438,6 +1454,17 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
           says: `"${change.name ?? change.key}": ${openPageSaid(page.name)}`,
         })),
       ),
+      // Story 659: a file in its media that nothing it carries names is left out.
+      ...todo.flatMap(({ change, media }) => {
+        const named = namedByChange(change)
+        return [...media.keys()]
+          .filter((url) => !named.has(url))
+          .map((url) => ({
+            change: change.key,
+            item: url,
+            says: `"${change.name ?? change.key}": ${url} is named by nothing it carries, and was left out.`,
+          }))
+      }),
       // Story 492: what a site file wrote that its change does not carry.
       ...todo.flatMap(({ change }) =>
         (change.leftOut ?? []).map((item) => ({
@@ -2315,6 +2342,22 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     const merging = options.merge()
     if (!merging) throw new Error('Workspaces are not turned on for this site.')
     const staged = workspace.stagedChanges ?? []
+    // Story 655: what merging it asks, of everyone applying it, before anything is written.
+    const refusals = [
+      ...(await mergeRefusals(db, principal, await merging.preview(workspace), workspace)),
+      ...fileRefusals(
+        principal,
+        (await options.schema()?.plan?.(workspace.id))?.writes ?? {},
+        true,
+      ),
+    ]
+    if (refusals.length > 0)
+      return {
+        ok: false,
+        skipped,
+        conflicts: refusals.map((says) => ({ change: workspace.key, item: '', says })),
+        workspace: workspace.key,
+      }
     const outcome = await merging.run(workspace, principal, {
       ...(run.userId === undefined ? {} : { userId: run.userId }),
       ...(run.accepted ? { accepted: run.accepted } : {}),

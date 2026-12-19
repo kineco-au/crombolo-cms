@@ -12,11 +12,12 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { RemotePermissions, typeTemplateKey } from '@crombolo/core'
+import { DocumentPermissions, RemotePermissions, typeTemplateKey } from '@crombolo/core'
 import {
   ContentTypeRepository,
   ExternalLoginRepository,
   externalLoginProvider,
+  RemoteTrustRepository,
   UserGroupRepository,
   WorkspaceRepository,
 } from '@crombolo/data'
@@ -365,7 +366,12 @@ describe(`a change through the Management API (${dialectUnderTest})`, () => {
     const group = await groups.byAlias('writer')
     await groups.save({
       ...(group as NonNullable<typeof group>),
-      permissions: [...(group?.permissions ?? []), RemotePermissions.ApplyChanges],
+      // Story 655: the change publishes Home, which applying it asks of them as merging would.
+      permissions: [
+        ...(group?.permissions ?? []),
+        RemotePermissions.ApplyChanges,
+        DocumentPermissions.Publish,
+      ],
     })
     const file = join(dirs[0] as string, 'code.tgz')
     writeFileSync(file, bundle.bytes)
@@ -421,7 +427,12 @@ describe(`a change through the Management API (${dialectUnderTest})`, () => {
     const writer = await groups.byAlias('writer')
     await groups.save({
       ...(writer as NonNullable<typeof writer>),
-      permissions: [...(writer?.permissions ?? []), RemotePermissions.ApplyChanges],
+      // Story 655: the change publishes Home, which applying it asks of them as merging would.
+      permissions: [
+        ...(writer?.permissions ?? []),
+        RemotePermissions.ApplyChanges,
+        DocumentPermissions.Publish,
+      ],
     })
     const created = await target.h.post(`${V1}/user`, {
       kind: 'Default',
@@ -622,14 +633,25 @@ describe(`a large change, remote access off (${dialectUnderTest})`, () => {
     expect(off.h.server.serveOptions.maxRequestBodySize).toBe(SMALL)
   }, 30_000)
 
-  test('a change larger than the usual limit is staged, its media with it', async () => {
+  test('a change larger than the usual limit is staged, its media held with it', async () => {
     const made = await madeThere()
     const file = join(dirs[0] as string, `${made.sha}.tgz`)
     writeFileSync(file, made.bytes)
     const { change, media } = await unpackChange(file)
     const url = '/media/large-change/photo.bin'
     media.set(url, crypto.getRandomValues(new Uint8Array(8 * SMALL)))
-    const bytes = packChange({ ...change, media: [url] }, media)
+    // Story 659: a change brings only the files its own items name.
+    const pages = change.pages.map((page) =>
+      page.after
+        ? {
+            ...page,
+            after: JSON.parse(
+              JSON.stringify(page.after).replace('Spring sale', `Spring sale ${url}`),
+            ) as typeof page.after,
+          }
+        : page,
+    )
+    const bytes = packChange({ ...change, pages, media: [url] }, media)
     expect(bytes.length).toBeGreaterThan(SMALL)
 
     const target = await site({ maxRequestBodyBytes: SMALL })
@@ -643,9 +665,14 @@ describe(`a large change, remote access off (${dialectUnderTest})`, () => {
       },
     )
     expect(staged.status, await staged.clone().text()).toBe(200)
-    expect(((await staged.json()) as { workspace: string | null }).workspace).toBeString()
+    const workspace = ((await staged.json()) as { workspace: string | null }).workspace
+    expect(workspace).toBeString()
+    // Story 659: held under the workspace's own key until its merge, and not live.
     const root = target.h.server.config.mediaDir
-    expect(readFileSync(join(root, 'large-change', 'photo.bin')).length).toBe(8 * SMALL)
+    expect(
+      readFileSync(join(root, '.staged', String(workspace), 'large-change', 'photo.bin')).length,
+    ).toBe(8 * SMALL)
+    expect(existsSync(join(root, 'large-change', 'photo.bin'))).toBe(false)
   }, 60_000)
 
   test('a site staged as a change is let past the usual limit too, remote access on or off', async () => {
@@ -925,4 +952,173 @@ export const writer = userGroup({
     expect(applied.status, await applied.clone().text()).toBe(200)
     expect(await target.title(HOME)).toBe('Spring sale')
   }, 90_000)
+})
+
+describe(`applying a change asks what merging it asks (${dialectUnderTest}, story 655)`, () => {
+  /** The change with a data type and a settings file added, packed again. */
+  const widened = async (bundle: Bytes) => {
+    const file = join(dirs[0] as string, `widened-${randomUUID()}.tgz`)
+    writeFileSync(file, bundle.bytes)
+    const { change, media } = await unpackChange(file)
+    const add = (path: string, after: string) => ({
+      path,
+      kind: 'file',
+      class: 'additive',
+      before: null,
+      after,
+      lastChange: null,
+    })
+    const bytes = packChange(
+      {
+        ...change,
+        files: [
+          ...change.files,
+          add(
+            'components/data-types/plain.type.ts',
+            "import { dataType } from '@crombolo/crombolo/schema'\n\nexport const plain = dataType({ name: 'Plain', editor: 'Umbraco.TextBox', editorUi: 'Umb.PropertyEditorUi.TextBox' })\n",
+          ),
+          add('settings/synonyms.jsonl', ''),
+        ],
+      },
+      media,
+    )
+    return { bytes, sha: new Bun.CryptoHasher('sha256').update(bytes).digest('hex') }
+  }
+  /** Writers given Apply changes, starting at a page that is not Home. */
+  const elsewhere = async (target: Awaited<ReturnType<typeof site>>) => {
+    const made = await target.send('POST', `${V1}/document`, {
+      documentType: {
+        id: (await new ContentTypeRepository(target.h.server.db).byAlias('contentPage'))?.key,
+      },
+      template: null,
+      parent: null,
+      values: [{ alias: 'title', culture: null, segment: null, value: 'Other' }],
+      variants: [{ culture: null, segment: null, name: 'Other' }],
+    })
+    expect(made.status, await made.clone().text()).toBe(201)
+    const other = made.headers.get('umb-generated-resource') as string
+    const groups = new UserGroupRepository(target.h.server.db)
+    const writer = (await groups.byAlias('writer')) as NonNullable<
+      Awaited<ReturnType<typeof groups.byAlias>>
+    >
+    expect(
+      await groups.save({
+        ...writer,
+        // Install code takes a definition in at all; the merge then asks for its area.
+        permissions: [
+          ...writer.permissions,
+          RemotePermissions.ApplyChanges,
+          RemotePermissions.InstallCode,
+        ],
+        startNodes: { ...writer.startNodes, document: { root: false, key: other } },
+      }),
+    ).toBe('saved')
+    return writer
+  }
+  const refusalsOf = async (answer: Response) =>
+    ((await answer.json()) as { conflicts?: Array<{ says: string }> }).conflicts?.map(
+      (c) => c.says,
+    ) ?? []
+
+  test('a person with Apply changes is refused a page outside their start place, a data type and a settings file, on both routes', async () => {
+    const bundle = await widened(await madeThere())
+    const target = await site({
+      remote: {
+        enabled: true,
+        environment: 'production',
+        protected: false,
+        approvals: false,
+        maxUploadBytes: 16 * 1024 ** 2,
+        access: 'all',
+      },
+    })
+    await elsewhere(target)
+    const writer = await signInAsGroup(target.h, 'writer')
+    open.push(writer)
+    const token = await writer.bearer()
+    for (const path of [CHANGES, `${REMOTE_API_PATH}/environments/production/changes`]) {
+      const refused = await target.bearer(token, path, {
+        method: 'PUT',
+        body: bundle.bytes as Uint8Array<ArrayBuffer>,
+        headers: { 'crombolo-sha256': bundle.sha, 'content-type': 'application/gzip' },
+      })
+      expect(refused.status, `${path} ${await refused.clone().text()}`).toBe(409)
+      const says = (await refusalsOf(refused)).join('\n')
+      expect(says, path).toContain('You may not make these changes to the page "Home".')
+      expect(says, path).toContain('You may not change the site’s types.')
+      expect(says, path).toContain('You may not change the site’s settings.')
+      expect(await target.title(HOME), path).toBe('Welcome')
+    }
+  }, 60_000)
+
+  test('a CI job acts as the groups its rule names, and with none is refused what it changes', async () => {
+    const bundle = await madeThere()
+    const target = await site({
+      remote: {
+        enabled: true,
+        environment: 'production',
+        protected: false,
+        approvals: false,
+        maxUploadBytes: 16 * 1024 ** 2,
+        access: 'all',
+        oidcIssuers: [issuer],
+      },
+    })
+    const rules = new RemoteTrustRepository(target.h.server.db)
+    const rule = await rules.create(
+      {
+        name: 'Deploys',
+        issuer,
+        repository: 'acme/site',
+        refKind: 'branch',
+        refValue: 'main',
+        permissions: [RemotePermissions.ApplyChanges],
+      },
+      'test',
+    )
+    const ciToken = async () => {
+      const now = Math.floor(Date.now() / 1000)
+      const identity = await new SignJWT({
+        project_path: 'acme/site',
+        ref: 'main',
+        ref_type: 'branch',
+      })
+        .setProtectedHeader({ alg: 'RS256', kid: 'test' })
+        .setIssuer(issuer)
+        .setAudience(ORIGIN)
+        .setIssuedAt(now)
+        .setExpirationTime(now + 300)
+        .setJti(randomUUID())
+        .sign(privateKey)
+      const exchanged = await target.h.server.fetch(
+        new Request(`${ORIGIN}${REMOTE_API_PATH}/token`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/x-www-form-urlencoded' },
+          body: new URLSearchParams({
+            grant_type: TOKEN_EXCHANGE_GRANT,
+            subject_token: identity,
+            subject_token_type: JWT_TOKEN_TYPE,
+          }),
+        }),
+      )
+      expect(exchanged.status, await exchanged.clone().text()).toBe(200)
+      return ((await exchanged.json()) as { access_token: string }).access_token
+    }
+    const apply = async () =>
+      target.bearer(await ciToken(), `${REMOTE_API_PATH}/environments/production/changes`, {
+        method: 'PUT',
+        body: bundle.bytes as Uint8Array<ArrayBuffer>,
+        headers: { 'crombolo-sha256': bundle.sha, 'content-type': 'application/gzip' },
+      })
+    const refused = await apply()
+    expect(refused.status).toBe(409)
+    expect((await refusalsOf(refused)).join('\n')).toContain('Home')
+    expect(await target.title(HOME)).toBe('Welcome')
+
+    const editor = await new UserGroupRepository(target.h.server.db).byAlias('editor')
+    await rules.update(rule.key, { ...rule, groups: [editor?.key as string] })
+    const applied = await apply()
+    expect(applied.status, await applied.clone().text()).toBe(200)
+    expect(await target.title(HOME)).toBe('Spring sale')
+  }, 60_000)
 })

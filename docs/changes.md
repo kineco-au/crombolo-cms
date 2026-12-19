@@ -336,6 +336,14 @@ Management API's (above, "Moving a change without the remote").
   deleted is kept among its items as it stood, since a delete takes its history.
   Languages, forms, workflows and the dictionary travel as files, blueprints as pages
   (story 392); on the target the dictionary merges by item, against its rows.
+- **A change's media waits for its merge** (story 659). Staged, the files it carries
+  are held under the workspace's own key (`.staged/<workspace>/` in the media store,
+  which no address reaches) and served only on that workspace's own site; checking a
+  change holds none. The merge puts them live, and asks of each one that replaces a
+  file already there what changing that media item asks (`media:update` at its place,
+  the media start folder). A refused, discarded or merged workspace's are cleared at
+  the next staging. Only a file one of the change's items names is taken: any other
+  under `media/` is left out, and staging says which.
 - **The folders above a blueprint or Library item** travel with it (`folders`, story `616`).
   On a site without them it is staged at the top level, and the merge makes the folders, with
   their keys, and puts it there. Discarding the workspace leaves none. Folders already there
@@ -445,6 +453,11 @@ Management API's (above, "Moving a change without the remote").
   workspace holding the change, staged and locked as any staged workspace is (story `457`),
   and changes nothing in Main; a finding
   (`382`) is counted against the target and refused until accepted there (`?accept=`).
+  Before anything is written it asks what merging the same change staged asks (story `655`):
+  each change's own permission and each file's area, of everyone applying it, CI and
+  exchanged sign-ins too, and answers 409 naming each one refused, the workspace left
+  staged. A CI job has what the groups its trust rule names give it (`remote-protocol.md`,
+  "Signing in from CI").
 - **An open workspace** exports as the change its merge will be, under the workspace's
   key, since a whole workspace's merge takes its key as its change's.
 - **Page edits since a point** export as one change, each page as it stood then and now.

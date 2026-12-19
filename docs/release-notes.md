@@ -47,6 +47,26 @@ point at `docs/stories/`.
   area could read any published page through Main's render in the back office, members-
   only pages included, and someone a workspace is shown to could reach a page they may
   not read by writing its path another way. Both now check the page the path resolves to.
+- **A merge keeps to a page's approval (656).** Someone with Update on a page could change it
+  in a workspace and merge it after it was approved, so that the approved schedule published
+  words nobody approved. A merge now follows the workflow's `onEdit` as a save does: refused under
+  `lock`, ending the request under `withdraw`; and a merge that would send a page for approval
+  while one is open is refused before anything is written.
+- **A change's media waits for its merge (659).** Someone with Apply changes could replace a
+  published media file's bytes by staging, or only checking, a change. Its files are now held
+  apart and served only on the workspace's own site until the merge, which checks each
+  replacement as a change to that media item; a file none of the change's items names is left
+  out, and staging says which.
+- **Applying a change asks what merging it asks (655).** Someone or a CI job with Apply
+  changes could apply in one step what merging the same change would refuse them: pages
+  outside their start place or languages, types, languages, webhooks, settings and, with
+  Install code, the site's own code. Applying now asks each change's own permission first,
+  of everyone; a CI job has the areas, start places and languages of the user groups its
+  trust rule names, never Administrators (`crombolo remote trust add|groups --group`).
+
+**Migrations**
+
+- 139 `AddRemoteTrustRuleGroups`: a CI trust rule's user groups, none for each rule there.
 
 **Upgrade notes**
 
@@ -58,6 +78,17 @@ point at `docs/stories/`.
   workspace, administrators aside; under `CROMBOLO_APPLY_CHANGES_BY=exchange`, merging,
   opening and sending back a staged change need the exchanged sign-in; and
   `…/workspaces/main/render` is 404 for a page the caller may not read.
+- A merge that changes or publishes a page waiting for approval may now be refused where it
+  went through before: decide or withdraw the request, then merge (story 656).
+- A change staged before this release already wrote its files live; nothing to undo. Files of
+  changes staged from now on wait under `.staged/` in the media store until their merge: a
+  web server or CDN serving the media folder directly must not serve folders starting with
+  `.`, as for `.temp` already (story 659).
+- Give each CI trust rule that applies changes a user group before upgrading, or its deploys
+  are refused: make a group with the areas, start places and languages its changes need,
+  and give it with `crombolo remote trust groups <rule> --group <alias>`. `crombolo upgrade
+  check` names each rule that may apply changes and has none. A change to the site's own code
+  (`site/`) is applied only by an administrator, never by CI (story 655).
 
 ## v0.104.0 — 2026-12-18
 

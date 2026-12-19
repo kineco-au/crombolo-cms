@@ -24,9 +24,18 @@ A page has an approved request scheduled for later. An editor with Update change
 
 ## Acceptance criteria
 
-- [ ] The decision is recorded in `docs/workflows.md`.
-- [ ] A merge that changes a page with a `waiting` or `scheduled` request does what that option says, in the merge preview's refusals too, before anything is written.
-- [ ] A merge that publishes a page with an open request is refused before it commits, not after.
-- [ ] Tests that fail before the fix: a page with a scheduled, approved request is edited in a workspace and merged, and the schedule does not publish the edit; the `lock` case; the publish-with-open-request case.
-- [ ] No new command: nothing here is an operation; the commands that reach the route answer the same refusal.
-- [ ] `docs/release-notes.md` carries it under `### Security`.
+- [x] The decision is recorded in `docs/workflows.md`.
+- [x] A merge that changes a page with a `waiting` or `scheduled` request does what that option says, in the merge preview's refusals too, before anything is written.
+- [x] A merge that publishes a page with an open request is refused before it commits, not after.
+- [x] Tests that fail before the fix: a page with a scheduled, approved request is edited in a workspace and merged, and the schedule does not publish the edit; the `lock` case; the publish-with-open-request case.
+- [x] No new command: nothing here is an operation; the commands that reach the route answer the same refusal.
+- [x] `docs/release-notes.md` carries it under `### Security`.
+
+## Where it is
+
+Built 2026-12-19 on `sec-approvals`, not yet merged.
+
+- `approvals.mergeRefusal(principal, key, { changes, sends })` (`packages/server/src/approvals.ts`): a change is asked `beforeSave`, the same words a save is refused in; a publish or unpublish the merge would send for approval is refused while a request is open, unless the change itself withdraws that request under `withdraw`.
+- The merge's `run` (`packages/server/src/node-operations.ts`) asks it for every page of each workspace before anything is written, `only` and `onlyKind` respected, and answers the refusals as blockers; after a merge it calls `afterSave` for each page it changed, so `withdraw` ends the request and its schedule and `approve-latest` records the edit. `stateRefusals` puts the same in the merge preview's `refusals` (`workspaces.ts`).
+- `docs/workflows.md`, "The gate", says so.
+- Tests: `tests/merge-approvals.test.ts`, three, each failing before the fix: `lock` refuses and the schedule publishes the approved text; `withdraw` ends the request and nothing publishes; a publish beside a waiting request is refused and nothing is written.

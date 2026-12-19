@@ -13,8 +13,8 @@ import {
   migrate,
   readLedger,
   readState,
-  STATE_AGENT_SIGN_IN,
   STATE_CONTENT_APPLIED,
+  STATE_REMOTE_TRUST_GROUPS,
   seedIdentity,
 } from '@crombolo/data'
 import { summariseUpgrades, VERSION } from '@crombolo/server'
@@ -206,10 +206,11 @@ describe('upgrading from the previous release', () => {
       'AddTranslationService',
       'RenameWorkspacesCalledMain',
       'AddAgentSignIn',
+      'AddRemoteTrustRuleGroups',
     ])
-    expect(await readState(db)).toBe(STATE_AGENT_SIGN_IN)
+    expect(await readState(db)).toBe(STATE_REMOTE_TRUST_GROUPS)
     const summary = summariseUpgrades(await readLedger(db), VERSION)
-    expect(summary.lastUpgrade).toMatchObject({ release: '0.104.0', steps: 89 })
+    expect(summary.lastUpgrade).toMatchObject({ release: '0.105.0', steps: 90 })
   })
 
   test('the Changes dashboard reports the version, the install and the last upgrade', async () => {

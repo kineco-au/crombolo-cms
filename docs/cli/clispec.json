@@ -13540,6 +13540,13 @@
         {
           "name": "name",
           "type": "string"
+        },
+        {
+          "name": "groups",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         }
       ],
       "args": [
@@ -13591,9 +13598,15 @@
             "push-protected",
             "apply-structure",
             "install-code",
+            "apply-changes",
             "import-members"
           ],
           "description": "what it may do; repeat for each"
+        },
+        {
+          "name": "--group",
+          "type": "string[]",
+          "description": "a user group it acts as, by alias; repeat for each"
         }
       ],
       "errors": ["usage", "internal", "auth", "refused", "unavailable"]
@@ -13659,6 +13672,49 @@
       "errors": ["usage", "internal", "not_found", "auth", "refused", "unavailable"]
     },
     {
+      "name": "remote trust groups",
+      "description": "set the user groups a trusted CI job acts as",
+      "effects": "idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "key",
+          "type": "string"
+        },
+        {
+          "name": "name",
+          "type": "string"
+        },
+        {
+          "name": "groups",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "rule",
+          "type": "string",
+          "required": true,
+          "description": "the rule's key, or the start of it"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "the hosted site, by its profile; the default profile when left out"
+        },
+        {
+          "name": "--group",
+          "type": "string[]",
+          "required": true,
+          "description": "a user group it acts as, by alias; repeat for each"
+        }
+      ],
+      "errors": ["usage", "internal", "not_found", "auth", "refused", "unavailable"]
+    },
+    {
       "name": "remote trust list",
       "description": "the CI jobs a remote trusts: each rule, what it matches and what it may do",
       "effects": "read_only",
@@ -13690,6 +13746,13 @@
         },
         {
           "name": "permissions",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "groups",
           "type": "array",
           "items": {
             "type": "string"
@@ -20889,6 +20952,23 @@
           "name": "actions",
           "type": "object",
           "nullable": true
+        },
+        {
+          "name": "ciWithoutGroup",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "name",
+                "type": "string"
+              },
+              {
+                "name": "repository",
+                "type": "string"
+              }
+            ]
+          }
         },
         {
           "name": "deprecated",

@@ -39,6 +39,17 @@ export default class UpgradeCheck extends BaseCommand {
       { name: 'backup', type: 'string', nullable: true },
       { name: 'actions', type: 'object', nullable: true },
       {
+        name: 'ciWithoutGroup',
+        type: 'array',
+        items: {
+          type: 'object',
+          fields: [
+            { name: 'name', type: 'string' },
+            { name: 'repository', type: 'string' },
+          ],
+        },
+      },
+      {
         name: 'deprecated',
         type: 'array',
         items: {
@@ -73,6 +84,7 @@ export default class UpgradeCheck extends BaseCommand {
         backup: null,
         actions: actionsReport(actions),
         deprecated: report.deprecated,
+        ciWithoutGroup: report.ciWithoutGroup,
       }
     }
     const fix = await ops.upgradeFix(config, { set, backupTaken: flags['backup-taken'] })

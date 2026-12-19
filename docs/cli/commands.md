@@ -5947,7 +5947,7 @@ crombolo remote job <id> [--profile <profile>] [--timeout <timeout>]
 Trust a CI job: its repository and branch, tag or environment, and what it may do. Each run acts again.
 
 ```
-crombolo remote trust add [--profile <profile>] --name <name> --provider <provider> --repository <repository> [--branch <branch>] [--tag <tag>] [--environment <environment>] --may <may>
+crombolo remote trust add [--profile <profile>] --name <name> --provider <provider> --repository <repository> [--branch <branch>] [--tag <tag>] [--environment <environment>] --may <may> [--group <group>]
 ```
 
 | Argument | Type | What it is |
@@ -5959,12 +5959,14 @@ crombolo remote trust add [--profile <profile>] --name <name> --provider <provid
 | `--branch` | string | The branch the job must run on. |
 | `--tag` | string | The tag the job must run on. |
 | `--environment` | string | The CI environment the job must run in. |
-| `--may` | string[] | What it may do; repeat for each. One of `pull`, `push`, `push-protected`, `apply-structure`, `install-code`, `import-members`. Required. |
+| `--may` | string[] | What it may do; repeat for each. One of `pull`, `push`, `push-protected`, `apply-structure`, `install-code`, `apply-changes`, `import-members`. Required. |
+| `--group` | string[] | A user group it acts as, by alias; repeat for each. |
 
 **Output** (single, with `-o json`):
 
 - `key` (string)
 - `name` (string)
+- `groups` (array of string)
 
 **Fails with:** `usage`, `internal`, `auth`, `refused`, `unavailable`.
 
@@ -6008,6 +6010,28 @@ crombolo remote trust enable <rule> [--profile <profile>]
 
 **Fails with:** `usage`, `internal`, `not_found`, `auth`, `refused`, `unavailable`.
 
+### `crombolo remote trust groups`
+
+Set the user groups a trusted CI job acts as. Safe to run again: a second run changes nothing more.
+
+```
+crombolo remote trust groups <rule> [--profile <profile>] --group <group>
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `rule` | string | The rule's key, or the start of it. Required. |
+| `--profile` | string | The hosted site, by its profile; the default profile when left out. |
+| `--group` | string[] | A user group it acts as, by alias; repeat for each. Required. |
+
+**Output** (single, with `-o json`):
+
+- `key` (string)
+- `name` (string)
+- `groups` (array of string)
+
+**Fails with:** `usage`, `internal`, `not_found`, `auth`, `refused`, `unavailable`.
+
 ### `crombolo remote trust list`
 
 The CI jobs a remote trusts: each rule, what it matches and what it may do. Changes nothing.
@@ -6029,6 +6053,7 @@ crombolo remote trust list [--profile <profile>]
 - `refKind` (string)
 - `refValue` (string)
 - `permissions` (array of string)
+- `groups` (array of string)
 - `disabled` (boolean)
 - `lastUsedDate` (string)
 
@@ -9318,6 +9343,9 @@ crombolo upgrade check [--fix] [--set <set>] [--backup-taken]
 - `applied` (array of string)
 - `backup` (string)
 - `actions` (object)
+- `ciWithoutGroup` (array of object)
+  - `name` (string)
+  - `repository` (string)
 - `deprecated` (array of object)
   - `group` (string)
   - `permission` (string)

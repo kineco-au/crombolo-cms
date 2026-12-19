@@ -36,6 +36,8 @@ import {
   readWorkflows,
   TransferRunRepository,
   type TrustRule,
+  type TrustRuleInput,
+  UserGroupRepository,
 } from '@crombolo/data'
 import type { SiteSearchPort } from '@crombolo/render'
 import {
@@ -667,8 +669,8 @@ export function createRemote(options: RemoteOptions): Remote {
       }),
   })
 
-  /** A rule as the trust endpoints show it. */
-  const ruleView = (rule: TrustRule) => ({
+  /** A rule as the trust endpoints show it, its groups by alias. */
+  const ruleView = (rule: TrustRule, groupAliases: ReadonlyMap<string, string>) => ({
     key: rule.key,
     name: rule.name,
     issuer: rule.issuer,
@@ -676,11 +678,50 @@ export function createRemote(options: RemoteOptions): Remote {
     refKind: rule.refKind,
     refValue: rule.refValue,
     permissions: rule.permissions,
+    groups: rule.groups.map((key) => groupAliases.get(key) ?? key),
     disabled: rule.disabled,
     createdBy: rule.createdBy,
     createDate: rule.createDate.toISOString(),
     lastUsedDate: rule.lastUsedDate?.toISOString() ?? null,
   })
+
+  const viewsOf = async (rules: readonly TrustRule[]) => {
+    const aliases = new Map(
+      (await new UserGroupRepository(db).all()).map((g) => [g.key, g.alias] as const),
+    )
+    return rules.map((rule) => ruleView(rule, aliases))
+  }
+
+  /**
+   * Story 655: a rule's groups as named, by key or alias, kept by key. Administrators is
+   * refused: what only an administrator does stays a person's.
+   */
+  async function groupsNamed(
+    input: TrustRuleInput,
+  ): Promise<{ input: TrustRuleInput } | { refused: Response }> {
+    if (!input.groups) return { input }
+    const all = await new UserGroupRepository(db).all()
+    const keys: string[] = []
+    const problems: string[] = []
+    for (const named of input.groups) {
+      const group = all.find(
+        (g) => g.key.toLowerCase() === named.toLowerCase() || g.alias === named,
+      )
+      if (!group) problems.push(`There is no user group "${named}".`)
+      else if (group.alias === 'admin')
+        problems.push('A CI job cannot act as an administrator: choose a group of its own.')
+      else keys.push(group.key)
+    }
+    return problems.length > 0
+      ? {
+          refused: problem(400, {
+            code: 'invalid-rule',
+            title: 'That rule cannot be saved',
+            items: problems,
+          }),
+        }
+      : { input: { ...input, groups: keys } }
+  }
 
   /** The trust rules, for administrators: a person, never CI, and never over a cross-site write. */
   async function trustRoute(
@@ -706,7 +747,7 @@ export function createRemote(options: RemoteOptions): Remote {
           remoteEnabled: settings.enabled,
           issuers: ci.issuers,
           permissions: Object.values(RemotePermissions),
-          items: (await trust.all()).map(ruleView),
+          items: await viewsOf(await trust.all()),
         })
       if (request.method === 'POST') {
         const { input, problems } = readRuleInput(
@@ -719,9 +760,11 @@ export function createRemote(options: RemoteOptions): Remote {
             title: 'That rule cannot be saved',
             items: problems,
           })
-        const rule = await trust.create(input, principal.name)
+        const grouped = await groupsNamed(input)
+        if ('refused' in grouped) return grouped.refused
+        const rule = await trust.create(grouped.input, principal.name)
         await changed('RemoteTrustRuleAdded', rule)
-        return Response.json(ruleView(rule), { status: 201 })
+        return Response.json((await viewsOf([rule]))[0], { status: 201 })
       }
       return new Response(null, { status: 405 })
     }
@@ -736,7 +779,7 @@ export function createRemote(options: RemoteOptions): Remote {
         action === 'disable' ? 'RemoteTrustRuleDisabled' : 'RemoteTrustRuleEnabled',
         rule,
       )
-      return Response.json(ruleView(rule))
+      return Response.json((await viewsOf([rule]))[0])
     }
     if (!action && request.method === 'PUT') {
       const { input, problems } = readRuleInput(await request.json().catch(() => ({})), ci.issuers)
@@ -746,9 +789,11 @@ export function createRemote(options: RemoteOptions): Remote {
           title: 'That rule cannot be saved',
           items: problems,
         })
-      const rule = (await trust.update(key, input)) as TrustRule
+      const grouped = await groupsNamed(input)
+      if ('refused' in grouped) return grouped.refused
+      const rule = (await trust.update(key, grouped.input)) as TrustRule
       await changed('RemoteTrustRuleChanged', rule)
-      return Response.json(ruleView(rule))
+      return Response.json((await viewsOf([rule]))[0])
     }
     if (!action && request.method === 'DELETE') {
       await trust.remove(key)
