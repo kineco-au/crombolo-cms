@@ -293,7 +293,7 @@ it.
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
 | `454` | Extensions in a workspace | should | XL | abandoned | superseded by 459 |
-| `666` | A request in the Inbox, with each item marked | must | L | ready | 664 |
+| `666` | A request in the Inbox, with each item marked | must | L | in progress | 664 |
 | `667` | The workspace shows what was accepted and rejected | must | L | backlog | 666 |
 | `670` | The workspace of one's own is removed | must | M | ready | 669 |
 | `671` | Skipping a workflow is chosen each time | must | M | ready | 668, 669 |
