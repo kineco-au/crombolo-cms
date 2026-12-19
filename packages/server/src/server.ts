@@ -653,6 +653,11 @@ export interface ServerOptions {
   openDatabase?: () => Promise<Db>
   /** Runs the MCP endpoint's `crombolo` calls (story 643); a test gives its own. */
   mcpRunner?: McpRunner
+  /**
+   * Test only: Main is written, and a page sent for approval on its own, as before story 669,
+   * standing for the site an upgrade finds with such requests open. Never set by a site.
+   */
+  asBefore669?: boolean
 }
 
 export async function createServer(
@@ -695,6 +700,7 @@ export async function createServer(
   const pageStylesheet = () => tailwind?.current()?.address
   const core = await createCore(config, {
     openDatabase: serverOptions.openDatabase,
+    asBefore669: serverOptions.asBefore669,
     // Declared further down; read only as a request is answered.
     settingsScope: () => settingsScope,
     onSiteFiles: (change) => siteFilesChanged?.(change),
@@ -6179,6 +6185,7 @@ export async function createServer(
         config,
         user: principal.email,
         mayInstallCode: may(principal, RemotePermissions.InstallCode),
+        isAdmin: principal.isAdmin,
         gate: pluginGate,
         onApplied: () => {
           cache.invalidate()
@@ -6239,6 +6246,8 @@ export async function createServer(
         schemaImport: principal.isAdmin ? ((await schemaTransfer.pending()) ?? null) : null,
         mayImport,
         mayApplySchema: principal.isAdmin,
+        // Story 669: whether the import screen offers "Skip the workflows".
+        maySkipWorkflows: principal.isAdmin,
       })
     }
     return undefined

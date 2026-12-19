@@ -291,12 +291,13 @@ describe('site().content', () => {
     expect(((await refused.json()) as { message: string }).message).toContain('content.actAs')
   })
 
-  test('a publish an approval workflow gates answers that it needs approval', async () => {
-    const { create, publish } = await site({ workflow: true })
-    const { key } = (await (await create('Gated', { title: 'Gated' })).json()) as { key: string }
-    const held = await publish(key)
+  test('a page an approval workflow covers is not made in Main: the workflow is named (story 669)', async () => {
+    const { create } = await site({ workflow: true })
+    const held = await create('Gated', { title: 'Gated' })
     expect(held.status).toBe(400)
-    expect(((await held.json()) as { message: string }).message).toContain('needs approval')
+    expect(((await held.json()) as { message: string }).message).toBe(
+      'Gated covers "Gated": make the change in a workspace.',
+    )
   })
 })
 

@@ -5,9 +5,9 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { rmSync } from 'node:fs'
-import { UserGroupRepository } from '@crombolo/data'
+import { ContentTypeRepository, UserGroupRepository } from '@crombolo/data'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
-import { signInAsGroup } from './support/harness.ts'
+import { signInAsGroup, V1 } from './support/harness.ts'
 import {
   cli,
   keepSignIn,
@@ -58,10 +58,9 @@ describe('a workspace sent for approval from the command line (story 664)', () =
   const env = { CROMBOLO_CLI_ACCESS: 'sign-in', CROMBOLO_WORKSPACES: 'true' }
   const run = (...args: string[]) => cli(here, args, env)
   const as = async (login: string) => keepSignIn(here, await sessionFor(here, login))
-  /** A workspace with /<page> changed and published in it. */
+  /** A workspace with /<page>, a draft in Main, changed and published in it. */
   const changed = (workspace: string, page: string) => {
     for (const args of [
-      ['content', 'new', `/${page}`, '--type', 'policy', '--set', 'body=First'],
       ['workspace', 'open', workspace],
       ['content', 'update', `/${page}`, '--set', 'body=New', '--workspace', workspace, '--publish'],
     ]) {
@@ -80,8 +79,20 @@ describe('a workspace sent for approval from the command line (story 664)', () =
     })
     const synced = cli(here, ['types', 'sync'])
     expect(synced.code, synced.err).toBe(0)
-    const h = await serveSite(here, { workspaces: true })
+    // Story 669: its pages are drafts in Main from before a workflow covered them.
+    const h = await serveSite(here, { workspaces: true }, { asBefore669: true })
     try {
+      const type = (await new ContentTypeRepository(h.server.db).byAlias('policy'))?.key
+      for (const name of ['Privacy', 'Terms', 'Cookies', 'Refunds']) {
+        const made = await h.post(`${V1}/document`, {
+          documentType: { id: type },
+          template: null,
+          parent: null,
+          values: [{ alias: 'body', culture: null, segment: null, value: 'First' }],
+          variants: [{ culture: null, segment: null, name }],
+        })
+        expect(made.status, await made.clone().text()).toBe(201)
+      }
       const groups = new UserGroupRepository(h.server.db)
       const writer = (await groups.byAlias('writer')) as NonNullable<
         Awaited<ReturnType<typeof groups.byAlias>>

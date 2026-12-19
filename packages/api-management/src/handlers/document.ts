@@ -13,6 +13,7 @@ import type {
 } from '@crombolo/core'
 import {
   applyJsonPatch,
+  coveredProblem,
   DocumentPermissions,
   invalidSkipTake,
   notFound,
@@ -344,6 +345,7 @@ export function registerDocumentHandlers(
   ) => {
     if (result.kind === 'needsApproval')
       return needsApproval(options.approval ?? title, result.reason)
+    if (result.covered) return problemResponse(coveredProblem(result.covered, result.reason))
     if (result.kind === 'validation' && result.errors)
       return problemResponse(validationProblem(result.errors, options.sent ?? []))
     return problemResponse(
@@ -705,7 +707,11 @@ export function registerDocumentHandlers(
     return typeof id === 'string' && id ? id : null
   }
   const failed = (title: string, result: PortFailure | Refusal) =>
-    problemResponse(problemDetails({ title, status: result.status ?? 400, detail: result.reason }))
+    'covered' in result && result.covered
+      ? problemResponse(coveredProblem(result.covered, result.reason))
+      : problemResponse(
+          problemDetails({ title, status: result.status ?? 400, detail: result.reason }),
+        )
   const done = (ctx: RequestContext, message: string) => {
     ctx.notifications.push({ message, category: 'Content', type: 'Success' })
     return new Response(null, { status: 200 })

@@ -79,6 +79,7 @@ import {
   type OlderServer,
   olderServers,
   pendingTablesSteps,
+  perPageRequestsOpen,
   planTablesUpgrades,
   type ReplaceMode,
   type ReplaceSummary,
@@ -629,6 +630,7 @@ export async function upgradeCheck(
     return {
       deprecated: await deprecatedPermissionsHeld(db),
       ciWithoutGroup: await ciRulesWithoutGroup(db),
+      perPageRequests: await perPageRequestsOpen(db),
       bundles: bundles.map((bundle) => ({
         id: bundle.id,
         name: bundle.name,

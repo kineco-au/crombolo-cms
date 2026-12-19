@@ -9,8 +9,8 @@
 
 import type { Principal } from '@crombolo/api-management/domain'
 import { AuthService, AuthStore } from '@crombolo/auth'
-import type { MergePlan } from '@crombolo/content'
-import { normaliseUuid, type SchemaWorkflow, workflowFor } from '@crombolo/core'
+import type { CoveredBy, CoveredWrite, MergePlan } from '@crombolo/content'
+import { normaliseUuid, ObjectTypes, type SchemaWorkflow, workflowFor } from '@crombolo/core'
 import {
   ChangeRepository,
   type Db,
@@ -243,6 +243,139 @@ export async function workflowApproves(
     [act],
   )
   return covering.size > 0
+}
+
+/**
+ * Story 669: the workflow covering a write to Main, by `workspaceCoverage`'s rule for a page:
+ * the nearest branch root above it (where it stands and, moved, where it goes), else its type;
+ * a take-down only by a workflow covering unpublishing. Undefined where none does.
+ */
+export async function coveredInMain(
+  db: Db,
+  writes: readonly CoveredWrite[],
+  workflows?: readonly StoredWorkflow[],
+): Promise<CoveredBy | undefined> {
+  const stored = workflows ?? (await readWorkflows(db))
+  if (stored.length === 0) return undefined
+  const all = stored.map((s) => s.workflow)
+  const nodes = new NodeRepository(db)
+  const { chainOfNode, aliasOfType, aliasOfNode } = placesIn(db, nodes)
+  const parentChain = async (parentKey: string | null): Promise<string[]> => {
+    if (!parentKey) return []
+    const parent = await nodes.byKey(normaliseUuid(parentKey))
+    return parent ? chainOfNode(parent.id) : []
+  }
+  for (const write of writes) {
+    let chains: string[][]
+    let typeAlias: string | undefined
+    let page: string
+    let key: string | null = null
+    if (write.does === 'make') {
+      chains = [[...(await parentChain(write.parentKey)), '']]
+      typeAlias = await aliasOfType(write.contentTypeKey)
+      page = write.name
+    } else {
+      const node = await nodes.byKey(normaliseUuid(write.key))
+      if (!node) continue
+      chains = [await chainOfNode(node.id)]
+      if (write.to !== undefined) chains.push([...(await parentChain(write.to)), node.key])
+      typeAlias = await aliasOfNode(node.id)
+      page = node.text ?? node.key
+      key = node.key
+    }
+    const workflow = coveringPage(all, chains, typeAlias, [write.does]).values().next().value
+    if (workflow) return { workflow: workflow.name, page, key }
+  }
+  return undefined
+}
+
+/** Story 669: a page a bundle or an import carries that a workflow covers here. */
+export interface CoveredPage {
+  key: string
+  name: string
+  workflow: string
+}
+
+/**
+ * Story 669: the pages of a bundle or import a workflow covers here, by the rule a page uses,
+ * where each stands in Main and where the bundle puts it; with each new page below one of
+ * them, which cannot stand without it. With `pruned`, a whole site's replace, also each page
+ * here the file leaves out that a workflow covers taking away.
+ */
+export async function coveredInSet(
+  db: Db,
+  set: ReadonlyArray<{ key: string; name: string; parent: string | null; typeAlias: string }>,
+  options: { under?: string | null; pruned?: boolean } = {},
+): Promise<{ carried: CoveredPage[]; kept: CoveredPage[] }> {
+  const stored = await readWorkflows(db)
+  if (stored.length === 0) return { carried: [], kept: [] }
+  const all = stored.map((w) => w.workflow)
+  const nodes = new NodeRepository(db)
+  const { chainOfNode } = placesIn(db, nodes)
+  const byKey = new Map(set.map((n) => [normaliseUuid(n.key), n]))
+  const here = new Map<string, number>()
+  for (const n of set) {
+    const found = await nodes.byKey(normaliseUuid(n.key))
+    if (found) here.set(normaliseUuid(n.key), found.id)
+  }
+  const under = options.under ? await nodes.byKey(normaliseUuid(options.under)) : undefined
+  const placed = new Map<string, string[]>()
+  const placeOf = async (key: string): Promise<string[]> => {
+    const known = placed.get(key)
+    if (known) return known
+    const node = byKey.get(key)
+    const parent = node?.parent ? normaliseUuid(node.parent) : null
+    let above: string[]
+    if (parent && byKey.has(parent)) above = await placeOf(parent)
+    else if (parent) {
+      const there = await nodes.byKey(parent)
+      above = there ? await chainOfNode(there.id) : under ? await chainOfNode(under.id) : []
+    } else above = under ? await chainOfNode(under.id) : []
+    const chain = [...above, key]
+    placed.set(key, chain)
+    return chain
+  }
+  const carried: CoveredPage[] = []
+  const left = new Map<string, string>()
+  // Parents before children, so a new page below one left out goes with it.
+  const depths = new Map<string, number>()
+  for (const n of set)
+    depths.set(normaliseUuid(n.key), (await placeOf(normaliseUuid(n.key))).length)
+  const ordered = [...set].sort(
+    (a, b) => (depths.get(normaliseUuid(a.key)) ?? 0) - (depths.get(normaliseUuid(b.key)) ?? 0),
+  )
+  for (const n of ordered) {
+    const key = normaliseUuid(n.key)
+    const parent = n.parent ? normaliseUuid(n.parent) : null
+    const id = here.get(key)
+    const leftAbove = parent ? left.get(parent) : undefined
+    if (leftAbove && id === undefined) {
+      left.set(key, leftAbove)
+      carried.push({ key, name: n.name, workflow: leftAbove })
+      continue
+    }
+    const chains = [await placeOf(key), ...(id !== undefined ? [await chainOfNode(id)] : [])]
+    const workflow = coveringPage(all, chains, n.typeAlias, ['change']).values().next().value
+    if (!workflow) continue
+    left.set(key, workflow.name)
+    carried.push({ key, name: n.name, workflow: workflow.name })
+  }
+  const kept: CoveredPage[] = []
+  if (options.pruned) {
+    const rows = await db.q
+      .selectFrom('node')
+      .select(['unique_id', 'text'])
+      .where('node_object_type', '=', ObjectTypes.Document)
+      .where('trashed', '=', db.dialect.boolValue(false) as boolean)
+      .execute()
+    for (const row of rows) {
+      const key = normaliseUuid(String(row.unique_id))
+      if (byKey.has(key)) continue
+      const by = await coveredInMain(db, [{ key, does: 'delete' }], stored)
+      if (by) kept.push({ key, name: row.text ? String(row.text) : key, workflow: by.workflow })
+    }
+  }
+  return { carried, kept }
 }
 
 /** What a covering workflow approves of a page: its publish always, its take-down where it covers that. */
@@ -819,3 +952,43 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
 }
 
 export type WorkspaceRequests = ReturnType<typeof createWorkspaceRequests>
+
+/** Story 669: a request for one page, made before pages were sent in workspaces, still open. */
+export interface PerPageRequest {
+  key: string
+  page: string
+  workflow: string
+  action: string
+  state: string
+}
+
+/**
+ * Story 669: the requests for one page still open, which finish by the rules they were sent
+ * under; nothing new is sent that way. None before approvals can be read.
+ */
+export async function perPageRequestsOpen(db: Db): Promise<PerPageRequest[]> {
+  const rows = await db.q
+    .selectFrom('approval_request')
+    .leftJoin('node', 'node.unique_id', 'approval_request.node_key')
+    .select([
+      'approval_request.key as key',
+      'approval_request.workflow as workflow',
+      'approval_request.action as action',
+      'approval_request.state as state',
+      'approval_request.node_key as node_key',
+      'node.text as text',
+    ])
+    .where('approval_request.workspace_request_id', 'is', null)
+    .where('approval_request.node_key', 'is not', null)
+    .where('approval_request.state', 'in', ['waiting', 'scheduled'])
+    .orderBy('approval_request.requested_at')
+    .execute()
+    .catch(() => [])
+  return rows.map((row) => ({
+    key: String(row.key),
+    page: row.text ? String(row.text) : String(row.node_key),
+    workflow: String(row.workflow),
+    action: String(row.action),
+    state: String(row.state),
+  }))
+}

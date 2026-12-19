@@ -181,8 +181,9 @@ describe('crombolo commerce match', () => {
     const into = ok(match(site, ['--workspace', opened], required)).out
     expect(into).toContain(`Saved in the workspace "${opened}"`)
     expect(await names()).toEqual([opened])
-    const missing = match(site, ['--workspace', 'No such'], required)
-    expect(missing.code).toBe(ERROR_KINDS.not_found.exitCode)
+    // Story 669: a workspace named that is not there is opened.
+    ok(match(site, ['--workspace', 'Autumn'], required))
+    expect((await names()).sort()).toEqual(['Autumn', opened].sort())
   }, 120_000)
 
   test('a shop that cannot match by SKU, or --into naming another kind, is refused in words', () => {

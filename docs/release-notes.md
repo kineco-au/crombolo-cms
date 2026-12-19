@@ -87,11 +87,41 @@ point at `docs/stories/`.
   needs Update rather than Publish or Unpublish (a take-down only where the workflow covers
   take-downs), and a workspace holding only a schedule on such a page is sent for approval
   rather than merged. A page no workflow covers, and Main, are unchanged. No migration.
+- **A covered change is made in a workspace, never onto Main (669).** Making, saving,
+  publishing, scheduling, taking down, moving, copying, sorting, deleting, rolling back or
+  changing who may see a page a workflow covers is refused in Main, administrators included,
+  naming the workflow: from the back office, the Management API (`409`,
+  `operationStatus: "Covered"`), the remote protocol, site code and the command line alike.
+  In the back office, Save or Publish on such a page asks for a workspace, named as the page to
+  start with; *Create workspace* saves the change there and switches to it. On the command line
+  `--workspace <name>` opens the workspace when there is none, `content access set` and
+  `clear` included. A merge that would publish or
+  take down a covered page without its workspace's approval is refused, naming the workflow.
+  A bundle install or site import leaves the covered pages out and lists them (`leftOut` in
+  `-o json`); an administrator may choose *Skip the workflows* on the Changes dashboard, or
+  `--skip-workflows` on `crombolo site apply`, `crombolo site import` and `crombolo start
+  --bundle`, to write them to Main
+  without approval, recorded in the audit log each time. No page is sent for approval on its
+  own any more: the per-page send answers `410`, and *Send for approval* and *Request
+  unpublish* no longer show on a page. Story 656's rule, that a merge kept to a page's open
+  request, is gone. No migration.
 
 **Migrations**
 
 - 141 `AddWorkspaceRequests`: the `workspace_request` table; an approval request's page made
   optional, with `workspace_request_id`; a change's `approvals`.
+
+**Upgrade notes**
+
+- **`--for-approval` is retired (story 669).** `crombolo content publish|unpublish
+  --for-approval` now fails, saying what to use: make the change with `--workspace <name>`,
+  then send it with `crombolo workspace send <name>`. Scripts that use it need changing.
+  `--skip-approval` no longer gets a covered page into Main either.
+- Requests for a single page still waiting or scheduled at this upgrade finish as they were
+  sent, decided in the Inbox or with `crombolo approvals`; `crombolo upgrade check` lists them.
+  Story 619 will refuse the 1.0 upgrade while any is still open.
+- Scripts that write covered pages to Main through the Management API or the remote protocol
+  now get `409`: send the `Crombolo-Workspace` header naming a workspace.
 
 ## v0.105.0 — 2026-12-19
 

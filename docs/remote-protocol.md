@@ -637,7 +637,7 @@ under the same rules. `{page}` is a page's key, or its path URL-encoded.
 | | |
 | --- | --- |
 | `GET <api>/environments/{id}/approvals[?mine=true\|history=true][&skip&take]` | `{ total, items }`: the requests waiting or scheduled, oldest first; `mine`, those on a stage the reader may decide; `history`, the decided ones, newest first |
-| `POST <api>/environments/{id}/approvals/pages/{page}/send` `{ action?, cultures?, comment?, schedule? }` | sends the page through its workflow (`action` `publish` or `unpublish`); 201 with the request |
+| `POST <api>/environments/{id}/approvals/pages/{page}/send` | retired (story 669): `410`, a page is sent in a workspace; requests open at the upgrade are still decided here |
 | `POST <api>/environments/{id}/approvals/pages/{page}/approve` `{ stage?, comment? }` | approves the page's open request at a stage the reader may approve |
 | `POST <api>/environments/{id}/approvals/pages/{page}/send-back` `{ stage?, comment? }` | sends it back, to the stage the workflow names or its editor |
 | `POST <api>/environments/{id}/approvals/pages/{page}/withdraw` | takes it back: its sender, or an administrator |

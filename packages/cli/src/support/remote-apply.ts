@@ -5,6 +5,7 @@
  * built against its own schema; --structure sends its schema, views, styles
  * and code with it. Neither side needs the other's database.
  */
+
 import { createHash } from 'node:crypto'
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -22,18 +23,24 @@ import { type HostedSite, profileArg } from '../profiles/choose.ts'
 import { bundleFormatProblem, problemOf } from '../remote/client.ts'
 import { findingsOf, printMediaReplaced, printSitePackage } from './describe.ts'
 import { type TransferFlagValues, transferInput } from './flags.ts'
+import { type LeftOut, sayLeftOut } from './left-out.ts'
 import { connectSite, needEnvironment } from './remote.ts'
 import { writeSeedPackage } from './seed.ts'
 import type { Io } from './site.ts'
 
 type ApplyFlags = TransferFlagValues & {
   'dry-run'?: boolean
+  'skip-workflows'?: boolean
   structure?: boolean
   label?: string
 }
 
 interface RemoteReport {
   dryRun: boolean
+  /** Story 669: pages a workflow covers there, left out; written without approval when skipped. */
+  leftOut?: LeftOut[]
+  covered?: LeftOut[]
+  withoutApproval?: LeftOut[]
   structural: boolean
   provenance?: ProvenanceResult
   code?:
@@ -118,6 +125,7 @@ export async function applyToRemote(
         publish: flags.publish === true,
         replaceFiles: flags['replace-files'] === true,
         allowDowngrade: flags['allow-downgrade'] === true,
+        skipWorkflows: flags['skip-workflows'] === true,
         label: flags.label,
         resolutions: input.resolutions,
         resolveAll: input.resolveAll,
@@ -132,6 +140,16 @@ export async function applyToRemote(
   printMediaReplaced(io, report.mediaReplaced)
   if (report.provenance) io.say(`  signed   ${describeProvenance(report.provenance)}`)
   for (const finding of report.findings) io.say(`  [${finding.kind.padEnd(8)}] ${finding.message}`)
+  const skip = flags['skip-workflows'] === true
+  sayLeftOut(
+    io,
+    report.dryRun
+      ? (report.covered ?? [])
+      : skip
+        ? (report.withoutApproval ?? [])
+        : (report.leftOut ?? []),
+    skip,
+  )
   const c = report.counts
   if (report.dryRun) {
     io.say(
@@ -173,6 +191,7 @@ export async function applyToRemote(
     published: report.published ?? 0,
     saved: null,
     remote: site.name,
+    leftOut: report.leftOut ?? [],
   }
   return { result, dryRun: report.dryRun, blocked: report.dryRun && report.outstanding > 0 }
 }

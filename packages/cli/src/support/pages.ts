@@ -42,7 +42,7 @@ import { Flags } from '@oclif/core'
 import { CliError } from '../errors.ts'
 import { commandActor } from './acting.ts'
 import { shownValue } from './describe.ts'
-import { heldIn, workspaceFlag, workspaceForPages } from './in-workspace.ts'
+import { heldIn, refusalWords, workspaceFlag, workspaceForPages } from './in-workspace.ts'
 import { libraryHint, notALibraryPath } from './library.ts'
 import { type Io, siteConfig } from './site.ts'
 
@@ -246,7 +246,7 @@ export function refusedPage(result: Extract<Written, { ok: false }>): CliError {
     result.kind === 'notFound' ? 'not_found' : 'refused',
     result.kind === 'needsApproval'
       ? `${result.reason} To go ahead anyway, add --skip-approval; the audit log records that you did.`
-      : `Nothing was changed: ${result.reason}`,
+      : `Nothing was changed: ${refusalWords(result)}`,
     errors.length > 0
       ? {
           details: errors.map(

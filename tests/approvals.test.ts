@@ -128,6 +128,8 @@ async function site(workflow: string | null = WORKFLOW()) {
     'components/content-types/policy.tsx': 'export default () => <main />\n',
   })
   const admin = await signedInServer({
+    // Story 669: its pages are made in Main, as a site an upgrade finds has them.
+    server: { asBefore669: true },
     config: {
       schemaDir: join(root, 'schema'),
       componentsDir: join(root, 'components'),
@@ -1090,14 +1092,11 @@ describe(`an approved publish is passed on (${dialectUnderTest}, story 413)`, ()
     expect(await fresh()).toEqual([])
   })
 
-  test('from a person’s own workspace, the merge that took the page in is the change passed on', async () => {
+  test('from a person’s own workspace, a covered page is not published: the workflow is named (story 669)', async () => {
     const { people, page, send, act } = await site(TIMED)
     people.admin.server.config.workspaces = true
     const key = await page('Own')
-    // Live in Main first, through the workflow.
     await act((await send(key)).key, 'approve', people.legal)
-    const fresh = announcements(people.admin)
-    await fresh()
     const mine = { 'crombolo-workspace': 'mine', 'content-type': 'application/json' }
     const saved = await people.editor.call(`${V1}/document/${key}`, {
       method: 'PUT',
@@ -1114,18 +1113,9 @@ describe(`an approved publish is passed on (${dialectUnderTest}, story 413)`, ()
       headers: mine,
       body: JSON.stringify({ publishSchedules: [{ culture: null }] }),
     })
-    expect(pub.status, await pub.clone().text()).toBe(200)
-    const waiting = await people.legal.json<{ items: View[] }>(`${API}/waiting`)
-    const request = waiting.items[0]
-    expect(request, JSON.stringify(waiting)).toBeTruthy()
-    await act(request?.key as string, 'approve', people.legal)
-    const told = await fresh()
-    expect(told).toEqual([
-      expect.objectContaining({ from: 'own-workspace', workflow: 'Timed sign-off' }),
-      expect.objectContaining({ from: 'own-workspace', workflow: 'Timed sign-off' }),
-    ])
-    expect(told[0]?.approvedBy).toBeUndefined()
-    expect(told[1]?.approvedBy).toBeDefined()
+    expect(pub.status).toBe(409)
+    expect(await pub.text()).toContain('Timed sign-off covers \\"Own\\"')
+    expect((await people.legal.json<{ items: View[] }>(`${API}/waiting`)).items).toEqual([])
   })
 })
 
@@ -1277,68 +1267,6 @@ describe(`an approved page arrives as the approval left it (${dialectUnderTest},
     expect(await published(key)).toBe('PublishedPendingChanges')
   })
 
-  test('from a person’s own workspace it arrives published', async () => {
-    const { people, page, send, act } = await site(TIMED)
-    people.admin.server.config.workspaces = true
-    const key = await page('Own')
-    await act((await send(key)).key, 'approve', people.legal)
-    const before = await allAnnounced(people.admin)
-    const mine = { 'crombolo-workspace': 'mine', 'content-type': 'application/json' }
-    const saved = await people.editor.call(`${V1}/document/${key}`, {
-      method: 'PUT',
-      headers: mine,
-      body: JSON.stringify({
-        template: null,
-        values: [{ alias: 'body', culture: null, segment: null, value: 'Changed' }],
-        variants: [{ culture: null, segment: null, name: 'Own' }],
-      }),
-    })
-    expect(saved.status, await saved.clone().text()).toBe(200)
-    const pub = await people.editor.call(`${V1}/document/${key}/publish`, {
-      method: 'PUT',
-      headers: mine,
-      body: JSON.stringify({ publishSchedules: [{ culture: null }] }),
-    })
-    expect(pub.status, await pub.clone().text()).toBe(200)
-    // A host may take the merge from the list before anyone approves it.
-    const mergeKey = String(
-      (
-        await people.admin.server.db.q
-          .selectFrom('content_transfer_run')
-          .select('change_key')
-          .where('change_kind', '=', 'merge')
-          .executeTakeFirstOrThrow()
-      ).change_key,
-    )
-    const merged = await bundles(people.admin, [mergeKey])
-    const waiting = await people.legal.json<{ items: View[] }>(`${API}/waiting`)
-    await act(waiting.items[0]?.key as string, 'approve', people.legal)
-    const after = (await allAnnounced(people.admin)).slice(before.length)
-    expect(after).toHaveLength(2)
-    expect(after[0]).toBe(mergeKey)
-    const [live, approved] = [
-      await bundles(people.admin, before),
-      await bundles(people.admin, after.slice(1)),
-    ]
-    await closeSite(people)
-
-    const there = (await site(null)).people.admin
-    await apply(there, live)
-    // The merge alone leaves the change waiting as a draft; the approval's puts it live.
-    await apply(there, merged)
-    const body = async () =>
-      (
-        await there.json<{ values: Array<{ alias: string; value: unknown }> }>(
-          `${V1}/document/${key}`,
-        )
-      ).values.find((v) => v.alias === 'body')?.value
-    expect(await body()).toBe('Changed')
-    expect(await state(there, key)).toBe('PublishedPendingChanges')
-    await apply(there, approved)
-    expect(await state(there, key)).toBe('Published')
-    expect(await body()).toBe('Changed')
-  })
-
   test('where content is locked, the same workflow there does not ask again', async () => {
     const { people, page, send, act } = await site(TIMED)
     const [key, timed] = [await page('Policy'), await page('Launch')]
@@ -1369,7 +1297,7 @@ describe(`an approved page arrives as the approval left it (${dialectUnderTest},
     expect((await there.json<{ items: View[] }>(`${API}/waiting`)).items).toEqual([])
   })
 
-  test('where content is locked, a workspace taken before it is merged still asks', async () => {
+  test('where content is locked, a workspace taken before it is merged is refused', async () => {
     const { people } = await site(TIMED)
     people.admin.server.config.workspaces = true
     const opened = await people.editor.post(`${BACKOFFICE}/crombolo/api/workspaces`, {
@@ -1410,8 +1338,15 @@ describe(`an approved page arrives as the approval left it (${dialectUnderTest},
 
     const there = (await site(TIMED)).people.admin
     there.server.config.contentEditing = 'locked'
-    await apply(there, [out])
-    expect(await state(there, key)).toBe('Draft')
+    // Story 669: not approved where it was made, a covered publish is refused here.
+    const applied = await remote(there, 'changes', {
+      method: 'PUT',
+      body: out.bytes as Uint8Array<ArrayBuffer>,
+      headers: { 'crombolo-sha256': out.sha, 'content-type': 'application/gzip' },
+    })
+    expect(applied.status).toBe(409)
+    expect(await applied.text()).toContain('Timed sign-off covers')
+    expect((await there.call(`${V1}/document/${key}`)).status).toBe(404)
   })
 
   test('where content is locked, an approved change opened there to edit asks again', async () => {

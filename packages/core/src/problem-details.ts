@@ -14,6 +14,8 @@ export interface ProblemDetails {
   errors?: Record<string, string[]>
   invalidProperties?: string[]
   failedBranchItems?: Array<{ id: string; operationStatus: string }>
+  /** Story 669: the workflow covering the page a write to Main was refused for. */
+  covered?: { workflow: string; page: string; key: string | null }
 }
 
 export const PROBLEM_TYPE = 'Error'
@@ -30,6 +32,19 @@ export function problemResponse(problem: ProblemDetails, headers?: HeadersInit):
     headers: { ...headers, 'content-type': 'application/problem+json; charset=utf-8' },
   })
 }
+
+/** Story 669: a write to Main of a page a workflow covers, made in a workspace instead. */
+export const coveredProblem = (
+  covered: { workflow: string; page: string; key: string | null },
+  detail: string,
+) =>
+  problemDetails({
+    title: `${covered.workflow} covers this page`,
+    status: 409,
+    detail,
+    operationStatus: 'Covered',
+    covered,
+  })
 
 /** Contention that outlasted the wait: the caller may simply try again. */
 export const serviceBusy = (detail: string) =>

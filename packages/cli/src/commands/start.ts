@@ -2,6 +2,7 @@ import { resolve } from 'node:path'
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../base.ts'
 import { backupTaken, many, transferFlags } from '../support/flags.ts'
+import { skipWorkflowsFlag } from '../support/left-out.ts'
 import { serveSite, startFromFile } from '../support/serve.ts'
 import { cwd } from '../support/site.ts'
 import { isSupervisedChild, supervise } from '../support/supervise.ts'
@@ -39,6 +40,7 @@ export default class Start extends BaseCommand {
     label: Flags.string({ summary: "a label for a bundle's import run", helpValue: '<text>' }),
     'backup-taken': backupTaken,
     ...transferFlags,
+    'skip-workflows': skipWorkflowsFlag,
   }
   static override access = 'none' as const
   static override spec = {

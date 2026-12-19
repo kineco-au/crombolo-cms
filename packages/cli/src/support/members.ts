@@ -38,6 +38,7 @@ import { BaseCommand } from '../base.ts'
 import { CliError } from '../errors.ts'
 import { type HostedSite, hostedOrHere, type ProfileFlagValues } from '../profiles/choose.ts'
 import { commandActor, signedInPerson } from './acting.ts'
+import { workspaceForPages } from './in-workspace.ts'
 import { OPERATOR } from './people.ts'
 import { connectSite, needEnvironment } from './remote.ts'
 import { siteConfig } from './site.ts'
@@ -89,8 +90,8 @@ const cliError = (thrown: unknown): unknown => {
     : thrown
 }
 
-async function pageKey(db: Db, ref: string): Promise<string> {
-  const resolved = await resolveNodeRef(db, [ObjectTypes.Document], ref)
+async function pageKey(db: Db, ref: string, workspace?: number): Promise<string> {
+  const resolved = await resolveNodeRef(db, [ObjectTypes.Document], ref, workspace)
   if (!resolved.ok) throw new CliError('not_found', describeRefFailure(ref, resolved))
   if (resolved.node.objectType !== ObjectTypes.Document)
     throw new CliError('not_found', `"${ref}" is not a page.`)
@@ -99,19 +100,29 @@ async function pageKey(db: Db, ref: string): Promise<string> {
 
 /** Runs `work` on the site chosen: this one, a folder profile's, or a hosted one. */
 export async function withMembers<T>(
-  flags: ProfileFlagValues,
+  flags: ProfileFlagValues & { workspace?: string },
   needs: keyof typeof CAPABILITIES,
   work: (site: MemberSite) => Promise<T>,
 ): Promise<T> {
   const hosted = hostedOrHere(flags)
   try {
-    if (hosted) return await work(await hostedMembers(hosted, needs))
+    if (hosted) {
+      // Story 669: a hosted site's pages are changed in a workspace in its back office.
+      if (flags.workspace !== undefined)
+        throw new CliError('usage', '--workspace is for this site, not a hosted one.')
+      return await work(await hostedMembers(hosted, needs))
+    }
     const config = await siteConfig()
     const { db } = await bootstrapDatabase(config)
     try {
       const ports = await siteMemberPorts(db, config)
       const me = () => signedInPerson() ?? COMMAND_LINE
-      const operations = async () => (await siteDocumentOperations(db, config)).operations
+      const workspace =
+        flags.workspace === undefined
+          ? undefined
+          : await workspaceForPages(db, config, flags.workspace)
+      const operations = async () =>
+        (await siteDocumentOperations(db, config, { workspace })).operations
       return await work({
         hosted: false,
         list: (query) => listMembers(ports, me(), query),
@@ -127,8 +138,8 @@ export async function withMembers<T>(
         groups: () => groupsOf(ports),
         newGroup: (name) => newGroup(ports, name, me()),
         removeGroup: (name, confirmed) => removeGroup(ports, name, confirmed, me()),
-        page: (ref) => pageKey(db, ref),
-        access: (page) => pageAccess(ports, page),
+        page: (ref) => pageKey(db, ref, workspace?.id),
+        access: async (page) => pageAccess(ports, page, await operations()),
         setAccess: async (page, input) =>
           setPageAccess(ports, await operations(), commandActor(), page, input),
         clearAccess: async (page) =>

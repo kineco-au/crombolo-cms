@@ -8,7 +8,7 @@
  */
 import type { DocumentOperations } from '@crombolo/content'
 import { userActor } from '@crombolo/content/rules'
-import { notFound, problemDetails, problemResponse } from '@crombolo/core'
+import { coveredProblem, notFound, problemDetails, problemResponse } from '@crombolo/core'
 import type { PublicAccessPort, PublicAccessStatus } from '../ports-members.ts'
 import { publicAccessRuleBreak } from '../public-access-rules.ts'
 import type { ManagementApiRouter, RequestContext } from '../router.ts'
@@ -26,10 +26,17 @@ const names = (value: unknown): string[] =>
     : []
 
 /** Umbraco's `PublicAccessOperationStatus`, as the problem details the client reads. */
-function statusResponse(status: PublicAccessStatus | 'forbidden', ok: () => Response): Response {
+function statusResponse(
+  status: PublicAccessStatus | 'forbidden' | 'covered',
+  ok: () => Response,
+): Response {
   switch (status) {
     case 'ok':
       return ok()
+    case 'covered':
+      return problemResponse(
+        problemDetails({ title: 'Could not change public access', status: 409 }),
+      )
     case 'forbidden':
       return problemResponse(
         problemDetails({ title: 'Could not change public access', status: 403 }),
@@ -69,7 +76,20 @@ export function registerPublicAccessHandlers(
     return Response.json(result.entry)
   })
 
+  /** Story 669: a page a workflow covers is changed in a workspace, its access included. */
+  const covered = async (ctx: RequestContext) => {
+    const refusal = await operations?.coveredRefusal(actorOf(ctx), {
+      key: ctx.params.id as string,
+      does: 'change',
+    })
+    return refusal?.covered
+      ? problemResponse(coveredProblem(refusal.covered, refusal.reason))
+      : undefined
+  }
+
   const write = async (ctx: RequestContext, ok: () => Response, change: 'added' | 'set') => {
+    const refused = await covered(ctx)
+    if (refused) return refused
     const body = await readBody(ctx)
     const login = refId(body.loginDocument)
     const error = refId(body.errorDocument)
@@ -124,12 +144,15 @@ export function registerPublicAccessHandlers(
     write(ctx, () => new Response(null, { status: 200 }), 'set'),
   )
 
-  router.handle('DeleteDocumentByIdPublicAccess', async (ctx) =>
-    statusResponse(
-      operations
-        ? await operations.removePublicAccess(actorOf(ctx), ctx.params.id as string)
-        : await port.remove(ctx.params.id as string),
-      () => new Response(null, { status: 200 }),
-    ),
+  router.handle(
+    'DeleteDocumentByIdPublicAccess',
+    async (ctx) =>
+      (await covered(ctx)) ??
+      statusResponse(
+        operations
+          ? await operations.removePublicAccess(actorOf(ctx), ctx.params.id as string)
+          : await port.remove(ctx.params.id as string),
+        () => new Response(null, { status: 200 }),
+      ),
   )
 }

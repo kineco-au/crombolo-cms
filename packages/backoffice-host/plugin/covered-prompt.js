@@ -1,0 +1,86 @@
+/**
+ * Story 669: a change in Main to a page a workflow covers is made in a workspace. The
+ * refusal asks for a new workspace's name, starting as the page's; Create workspace opens
+ * it, sends the same request there, so nothing typed is lost, and switches to it. Cancel
+ * leaves the refusal as it came. Registered by `workspaces.js`.
+ */
+
+import { coveredPrompt, nameGiven, PROMPT_WORDS, promptModel } from './covered-prompt-model.js'
+import { actionElement } from './dialog-actions.js'
+import { useDialogStyles } from './dialog-styles.js'
+import { switchWorkspace } from './workspace-choosing.js'
+import { currentWorkspace, workspacesApi } from './workspace-client.js'
+
+/** The prompt, on the page: resolves to the name given, or undefined when cancelled. */
+export function askForWorkspace(covered, doc = document) {
+  const model = promptModel(covered)
+  return new Promise((resolve) => {
+    useDialogStyles()
+    const box = doc.createElement('dialog')
+    box.className = 'crombolo-dialog crombolo-workspace-dialog crombolo-covered-dialog'
+    box.setAttribute('aria-label', model.title)
+    const layout = doc.createElement('uui-dialog-layout')
+    layout.headline = model.title
+    const form = doc.createElement('form')
+    form.id = 'crombolo-covered-form'
+    const label = doc.createElement('label')
+    const span = doc.createElement('span')
+    span.textContent = PROMPT_WORDS.name
+    const input = doc.createElement('input')
+    input.type = 'text'
+    input.name = 'workspace'
+    input.maxLength = 255
+    input.value = model.name
+    label.append(span, input)
+    form.append(label)
+    let answered = false
+    const done = (name) => {
+      if (answered) return
+      answered = true
+      box.close()
+      box.remove()
+      resolve(name)
+    }
+    const create = actionElement({
+      kind: 'primary',
+      label: PROMPT_WORDS.create,
+      disabled: !nameGiven(model.name),
+      onClick: () => form.requestSubmit(),
+    })
+    input.addEventListener('input', () => {
+      create.disabled = !nameGiven(input.value)
+    })
+    form.addEventListener('submit', (event) => {
+      event.preventDefault()
+      const name = nameGiven(input.value)
+      if (name) done(name)
+    })
+    const cancel = actionElement({
+      kind: 'secondary',
+      label: PROMPT_WORDS.cancel,
+      onClick: () => done(undefined),
+    })
+    layout.append(form, cancel, create)
+    box.append(layout)
+    box.addEventListener('cancel', () => done(undefined))
+    doc.body.append(box)
+    box.showModal()
+    input.focus()
+    input.select()
+  })
+}
+
+/** Installs the prompt on the Management API's client. */
+export function installCoveredPrompt(client) {
+  const prompt = coveredPrompt({
+    ask: askForWorkspace,
+    open: (name) => workspacesApi.open(name),
+    send: (request) => fetch(request),
+    switchTo: (key) => switchWorkspace(key, { force: true }),
+    chosen: () => currentWorkspace(),
+    settle: () => new Promise((resolve) => setTimeout(resolve, 800)),
+  })
+  client.interceptors.request.use(prompt.onRequest)
+  client.interceptors.response.use(prompt.onResponse)
+  return prompt
+}

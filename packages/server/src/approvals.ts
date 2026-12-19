@@ -92,7 +92,16 @@ export interface ApprovalsOptions {
   notifier?: ContentNotifier
   /** Story 441: told an approval's webhook is waiting, so the outbox runs soon. */
   nudge?(): void
+  /**
+   * Story 669: a page is sent on its own only to make, in a test, a request as those open at
+   * the upgrade; nothing else sets it.
+   */
+  perPageSends?: boolean
 }
+
+/** Story 669: why a page is not sent for approval on its own any more. */
+export const PER_PAGE_RETIRED =
+  'A page is no longer sent for approval on its own: make the change in a workspace and send the workspace.'
 
 /** A refusal a person reads: why, and what to do instead. */
 export class ApprovalRefused extends Error {
@@ -228,15 +237,6 @@ export interface Approvals {
   afterSave(principal: Principal | undefined, key: string): Promise<void>
   /** Which of these pages have an open request, by normalised key: one read for all of them. */
   withOpenRequest(keys: readonly string[]): Promise<Set<string>>
-  /**
-   * Story 656: why a merge may not change, or send for approval, a page with an open request,
-   * as a direct save would be refused by the workflow's edit rule; undefined when it may.
-   */
-  mergeRefusal(
-    principal: Principal | undefined,
-    key: string,
-    what: { changes: boolean; sends: boolean },
-  ): Promise<string | undefined>
   /** A direct publish, schedule or unpublish by someone allowed to: a scheduled request ends. */
   afterDirectPublish(principal: Principal | undefined, key: string, what: string): Promise<void>
   /** The schedule job fired one of a page's schedules: a scheduled request goes on or ends. */
@@ -1421,25 +1421,6 @@ export function createApprovals(options: ApprovalsOptions): Approvals {
       return keys.length === 0 ? new Set() : requests().openAmong(keys)
     },
 
-    async mergeRefusal(principal, key, what) {
-      const request = await requests().openFor(key)
-      if (!request) return undefined
-      if (what.changes) {
-        const refused = await this.beforeSave(principal, key)
-        if (refused) return refused
-      }
-      if (!what.sends) return undefined
-      // Changed under "withdraw", the request ends with the merge and a new one may be sent.
-      const withdrawn =
-        what.changes &&
-        request.workflow.onEdit === 'withdraw' &&
-        !(principal?.isAdmin && !unattended(principal))
-      if (withdrawn) return undefined
-      return request.state === 'scheduled'
-        ? `This page is already approved and will be ${describeSchedule(request.action, request.schedule ?? [])}. Withdraw that request to send it with another time.`
-        : 'This page is already waiting for approval.'
-    },
-
     async afterSave(principal, key) {
       const repo = requests()
       const request = await repo.openFor(key)
@@ -1467,6 +1448,8 @@ export function createApprovals(options: ApprovalsOptions): Approvals {
     },
 
     async send(principal, key, action, cultures, comment, schedule) {
+      // Story 669: a covered change is made in a workspace, and the workspace is sent.
+      if (!options.perPageSends) throw new ApprovalRefused(PER_PAGE_RETIRED, 410)
       const facts = await page(key)
       if (!facts) throw new ApprovalRefused('The page could not be found.', 404)
       assertMayReach(principal, facts, [DocumentPermissions.Read, DocumentPermissions.Update])
@@ -1715,10 +1698,11 @@ export function createApprovals(options: ApprovalsOptions): Approvals {
             .slice(0, 10)
             .map((r) => view(principal, r)),
         ),
+        // Story 669: a page is no longer sent on its own; nor is a covered one published in Main.
         can: {
-          send: !waiting && covers(workflow, 'publish'),
-          requestUnpublish: !waiting && covers(workflow, 'unpublish'),
-          publishDirectly: refusalFor(principal, facts, workflow, 'publish') === undefined,
+          send: false,
+          requestUnpublish: false,
+          publishDirectly: workflow === undefined,
         },
       }
     },

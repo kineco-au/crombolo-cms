@@ -1059,7 +1059,7 @@ describe(`a staged change’s schedule is set however it is merged (${dialectUnd
     expect(await entriesOf(served, ALPHA)).toEqual([])
   }, 90_000)
 
-  test('a page a workflow covers is not scheduled: its time waits with its approval', async () => {
+  test('a page a workflow covers is not merged as it came: its workflow is named (story 669)', async () => {
     const NOTICE = pageTypeFile('notice', 'Notice')
     const WORKFLOW = `import { workflow } from '@crombolo/crombolo/schema'
 import { notice } from '../../components/content-types/notice.type.ts'
@@ -1086,19 +1086,12 @@ export const notices = workflow({
       'components/content-types/notice.type.ts': NOTICE,
       'components/workflows/notices.ts': WORKFLOW,
     })
-    await served.merge(await stagedAndMerged(served, made.bundle))
+    // Story 669: not approved where it was made, it is not merged as it came.
+    const workspace = await stagedAndMerged(served, made.bundle)
+    const merged = await served.send('POST', `${WORKSPACES}/${workspace}/merge`, { accept: [] })
+    expect(merged.status).toBe(409)
+    expect(await merged.text()).toContain('Notices covers \\"Coming soon\\"')
     expect(await entriesOf(served, key)).toEqual([])
-    const tab = (await (
-      await served.h.call(`${BACKOFFICE}/crombolo/api/approvals/page/${key}`)
-    ).json()) as { request?: { state: string; action: string; schedule: unknown } }
-    expect(tab.request).toMatchObject({
-      state: 'waiting',
-      action: 'publish',
-      schedule: [{ culture: null, publishTime: at.toISOString(), unpublishTime: null }],
-    })
-    // Its time passes with nobody having approved it: it stays as it arrived.
-    await served.h.server.jobs.runScheduledPublishing(new Date(at.getTime() + 1000))
-    expect(await stateOf(served, key)).toBe('Draft')
   }, 60_000)
 })
 

@@ -1421,7 +1421,7 @@ export function createWorkspacesApi(
           principal,
           'Merge',
           one,
-          `Merged "${one.name}"${together}: ${outcome.merged.length} page(s), ${outcome.done.length} move(s) or delete(s)${outcome.forApproval.length > 0 ? `, ${outcome.forApproval.length} sent for approval` : ''}`,
+          `Merged "${one.name}"${together}: ${outcome.merged.length} page(s), ${outcome.done.length} move(s) or delete(s)`,
           client,
         )
     }
@@ -1465,7 +1465,8 @@ export function createWorkspacesApi(
         rehearse: run.rehearse,
         ...(await userIdOf(db, principal)),
         ...(appliedChanges.length > 0 ? { appliedChanges } : {}),
-        ...(run.rehearse ? {} : { approved: { publishAt: run.publishAt ?? null } }),
+        // Rehearsed as it will be made: on its approval (story 669).
+        approved: { publishAt: run.publishAt ?? null },
       })
       .catch((error: unknown) => {
         if (!(error instanceof FileMergeRefused)) throw error

@@ -31,12 +31,14 @@ import {
   describeDatabase,
   describeProvenance,
   installBundleContent,
+  leaveOutCovered,
   listeningBodyLimit,
   mediaStoreFor,
   placeBlobs,
   provenanceProblem,
   type RestartOutcome,
   readSeed,
+  recordWorkflowsSkipped,
   type ServerHandle,
   setting,
   siteBundleTrust,
@@ -159,6 +161,8 @@ export interface StartOptions extends TransferFlagValues {
   seedIfNew?: boolean
   label?: string
   backupTaken: boolean
+  /** Story 669: write the pages a workflow covers too, without approval, on the record. */
+  'skip-workflows'?: boolean
 }
 
 /** What a started site answers on, and the sign-in a development start printed. */
@@ -438,8 +442,12 @@ async function importStartupBundles(
   options: StartOptions,
 ): Promise<{ lines: string[]; reboot: boolean }> {
   // A new site has no pages and nothing imported, so nothing a backup would keep.
-  if (!options.seed && options.seedIfNew && (await isNewSite(server, config)))
+  const isNew = Boolean(server.seededAdminPassword) || (await isNewSite(server, config))
+  if (!options.seed && options.seedIfNew && isNew)
     options = { ...options, seed: true, publish: true, backupTaken: true }
+  // Story 669: what a workflow covers is left out, unless asked; a site being made has nothing
+  // in Main for a workflow to keep, so its first content is written whole.
+  const skipWorkflows = options['skip-workflows'] === true || isNew
   if (options.bundles.length === 0 && !options.seed) return { lines: [], reboot: false }
   let reboot = false
 
@@ -519,6 +527,7 @@ async function importStartupBundles(
             publish: options.publish,
             label: options.label,
             backupTaken: options.backupTaken || Boolean(server.seededAdminPassword),
+            skipWorkflows,
           },
           local ? { vouchedBy: 'site' } : undefined,
         )
@@ -559,7 +568,8 @@ async function importStartupBundles(
       )
       for (const problem of prepared.problems) io.warning(`  ${problem}`)
       const started = performance.now()
-      const result = await importBundle(db, set, {
+      const covered = await leaveOutCovered(db, set, prepared.under)
+      const result = await importBundle(db, skipWorkflows ? set : covered.set, {
         ...prepared.options,
         publish: options.publish,
         nodeId: config.nodeId,
@@ -586,6 +596,20 @@ async function importStartupBundles(
       )
       if (placed) lines.push(`  blobs       ${placed}`)
       if (set.manifest.carries?.code) lines.push(CARRIES_CODE)
+      if (covered.leftOut.length > 0 && skipWorkflows && !isNew)
+        await recordWorkflowsSkipped(
+          db,
+          `${resolved.package.packageName}@${resolved.package.version}`,
+          covered.leftOut,
+          config.nodeId,
+          result.runId,
+        )
+      if (covered.leftOut.length > 0 && !skipWorkflows)
+        lines.push(
+          '  Workflows cover these pages',
+          ...covered.leftOut.map((page) => `    ${page.name}  ${page.workflow}`),
+          '  They are left out.',
+        )
       for (const failure of result.publishFailures)
         io.warning(`  not published  ${failure.key}: ${failure.reason}`)
       await recordInLedger(db, {
@@ -692,6 +716,8 @@ export async function startFromFile(
     allowMissingBlobs: options.allowMissingMedia,
     backupTaken: true,
     label: `start --from ${basename(file)}`,
+    // Story 669: a site being made from a file is written whole, workflows or not.
+    skipWorkflows: true,
   })
   for (const problem of result.problems) io.warning(`  ${problem}`)
   if (!result.runId) {

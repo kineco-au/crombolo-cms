@@ -283,6 +283,11 @@ export * from './worker-watch.ts'
 export {
   type CoveredDoing,
   type CoveredItem,
+  type CoveredPage,
+  coveredInMain,
+  coveredInSet,
+  type PerPageRequest,
+  perPageRequestsOpen,
   type WorkspaceCoverage,
   type WorkspaceRequestView,
   workspaceCoverage,

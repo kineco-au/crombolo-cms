@@ -133,6 +133,8 @@ async function site() {
     'components/workflows/leafletReview.ts': LEAFLETS,
   })
   const admin = await signedInServer({
+    // Story 669: its pages are made in Main, as a site an upgrade finds has them.
+    server: { asBefore669: true },
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),

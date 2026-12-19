@@ -169,6 +169,9 @@ export const onInit = async (host, extensionRegistry) => {
       }),
     reopen: reopenSection,
   })
+  // Story 669: a change in Main to a page a workflow covers is made in a new workspace.
+  const { installCoveredPrompt } = await import('./covered-prompt.js')
+  installCoveredPrompt(umbHttpClient)
   // Whatever was just saved may be a change in the workspace: its controls count again.
   umbHttpClient.interceptors.response.use((response, request) => {
     if (response?.ok && request?.method && request.method !== 'GET') tellWorkspacesChanged()

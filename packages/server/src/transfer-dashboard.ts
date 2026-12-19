@@ -87,6 +87,8 @@ export interface TransferActionContext {
   user: string
   /** They were given "Install code on this site", so a bundle's templates may come in (story 336). */
   mayInstallCode?: boolean
+  /** Story 669: an administrator, who may write the pages a workflow covers to Main too. */
+  isAdmin?: boolean
   /** After an import lands: the published cache was built before it. */
   onApplied(): void
   /** Story 543: asked before each write; refuses a content write on a locked site. */
@@ -218,6 +220,7 @@ async function transferAction(
       by: ctx.user,
       passphrase,
       installTemplates: ctx.mayInstallCode === true,
+      skipWorkflows: body.skipWorkflows === true && ctx.isAdmin === true,
     })
     if (result.runId) ctx.onApplied()
     const names = new Map(result.check.plan.map((entry) => [entry.key, entry.name] as const))
@@ -233,6 +236,8 @@ async function transferAction(
         })),
         outstanding: result.check.outstanding.length,
         problems: result.problems,
+        leftOut: result.leftOut,
+        withoutApproval: result.withoutApproval ?? [],
       },
       { status: result.runId ? 200 : 409 },
     )

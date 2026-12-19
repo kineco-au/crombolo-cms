@@ -153,31 +153,22 @@ const editor = (languages: string[] = []) =>
   })
 
 describe('the command line follows approvals', () => {
-  test('a page under a workflow is refused, unless the operator says to skip, which is recorded', async () => {
+  test('a page under a workflow is refused in Main, --skip-approval or not (story 669)', async () => {
     const { db, h, page, audit } = await site()
     const home = await page('Home', null)
     const policy = await page('Policy', home, 'policy', false)
     // As `crombolo content publish` builds them.
     const { operations } = await siteDocumentOperations(db, h.server.config)
-    const refused = await operations.publish(operatorActor('ci'), policy, { cultures: null })
-    expect(refused.ok).toBe(false)
-    if (!refused.ok) {
-      expect(refused.kind).toBe('needsApproval')
-      expect(refused.reason).toContain('needs approval through "Sign-off"')
+    for (const actor of [operatorActor('ci'), operatorActor('ci', { skipApproval: true })]) {
+      const refused = await operations.publish(actor, policy, { cultures: null })
+      expect(refused.ok).toBe(false)
+      if (!refused.ok) {
+        expect(refused.kind).toBe('covered')
+        expect(refused.reason).toBe('Sign-off covers "Policy": make the change in a workspace.')
+      }
     }
     expect((await new DocumentRepository(db).byKeyPublished(policy))?.key).toBeUndefined()
-
-    const skipped = await operations.publish(operatorActor('ci', { skipApproval: true }), policy, {
-      cultures: null,
-    })
-    expect(skipped.ok).toBe(true)
-    const entry = (await audit(policy)).find((e) => e.action === 'Publish')
-    expect(entry).toMatchObject({
-      source: 'cli',
-      userName: 'ci',
-      detail: 'Approval skipped from the command line',
-      entityName: 'Policy',
-    })
+    expect((await audit(policy)).find((e) => e.action === 'Publish')).toBeUndefined()
   })
 
   test('the system acts on what was decided, past the gate', async () => {

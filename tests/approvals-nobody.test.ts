@@ -85,6 +85,8 @@ async function site(workflow: string, config: Record<string, unknown> = {}) {
   })
   const email = capturing()
   const admin = await signedInServer({
+    // Story 669: its pages are made in Main, as a site an upgrade finds has them.
+    server: { asBefore669: true },
     config: {
       schemaDir: join(root, 'schema'),
       componentsDir: join(root, 'components'),

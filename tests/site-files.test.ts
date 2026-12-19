@@ -125,9 +125,9 @@ describe('a site written through the public package (story 508)', () => {
       })
     const home = await publish(HOME)
     expect(home.status, await home.clone().text()).toBe(200)
-    // The converted workflow holds the article for approval.
+    // The converted workflow covers the article: it is changed in a workspace (story 669).
     const article = await publish(ARTICLE)
-    expect(article.status).toBe(400)
+    expect(article.status).toBe(409)
     expect(await article.text()).toContain('Article approval')
 
     const page = await h.server.fetch(new Request('http://example.test/'))
