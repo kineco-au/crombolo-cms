@@ -28,6 +28,19 @@ new screen. Until `668` and `666` it is driven from the command line and the rem
   comes, and a new conflict or finding sends the workspace back naming it.
 - **A workspace no workflow covers** merges as it does now.
 
+Taken 2026-12-19, planning this story:
+
+- **Stored as a parent and its workflows.** A new `workspace_request` row per send holds the
+  workspace, sender, note, time, state and outcome; under it one `approval_request` per covering
+  workflow, linked by `workspace_request_id` with no `node_key`, so stages and history reuse
+  `approval_step`, `approval_history` and the code that decides a step.
+- **Read only by the existing read-only mode.** The workspace stays `open`, so preview, looking
+  round and comments keep working; sending sets the flag a staged change uses, and withdrawing or
+  sending back clears it. A banner says why it is read only and links to the request (`668`).
+- **A time publishes later, it does not delay the merge.** The last approval merges at once; the
+  pages it publishes or takes down land in Main as drafts scheduled for that time through the
+  existing page schedules (story `029`). Changes that are not pages go live at the merge.
+
 ## Acceptance criteria
 
 - [ ] A request names a workspace, not a page: a migration adds what that needs, undone in every
@@ -42,7 +55,8 @@ new screen. Until `668` and `666` it is driven from the command line and the rem
       workspace read only; sending back to the editor reopens it with the approver's note.
 - [ ] The last approval rehearses the merge again and merges; publishes and take-downs happen in
       that merge, through Main's writes. Nothing is left in Main as a draft.
-- [ ] A time on the request schedules the merge, by story `029`'s rules, per workspace.
+- [ ] A time on the request schedules each publish and take-down the merge makes, through the page
+      schedules of story `029`; the merge itself happens at the last approval.
 - [ ] Every decision is audited, and the change the merge makes records each workflow and who
       approved it.
 - [ ] Commands: `crombolo workspace send <workspace> [--note] [--at]`, `crombolo workspace
@@ -50,5 +64,5 @@ new screen. Until `668` and `666` it is driven from the command line and the rem
       [--note]`, and `crombolo approvals list` showing workspace requests. Each has a route in the
       remote protocol, documented in `docs/remote-protocol.md`.
 - [ ] Tests on both databases: two workflows side by side, one sending back; read only while sent;
-      withdraw; Main changing under a waiting request; the scheduled merge.
+      withdraw; Main changing under a waiting request; a time on the request publishing later.
 - [ ] `docs/workflows.md` and `docs/workspaces.md` describe the request; release notes.

@@ -62,7 +62,7 @@ as it should be possible to add without breaking a site.
 | 2c | `643` — An MCP server for a person's own agent | Done |
 | 2d | `644`–`646` — Server actions with the components | Done |
 | 2e | `650` — One set of permissions, directly and at a merge | Done |
-| 2f | `664`–`676` — Approvals per workspace | Workflows were not ready for 1.0; changes how every covered change reaches Main |
+| 2f | `664`–`677` — Approvals per workspace | Workflows were not ready for 1.0; changes how every covered change reaches Main |
 | 3 | `596` — Site search through Typesense | Done |
 | 4 | `602` — Analytics, Plausible first, then `625` and `626` | A feature of 1.0 |
 | 5 | `275` — Crombolo's own screens are accessible | Done |
@@ -91,7 +91,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `618` | What 1.0 promises | must | M | ready | — |
 | `619` | What is left from before 1.0 is removed | must | M | backlog | 650, 663, 669, 675 |
 | `620` | Later releases read what 1.0 wrote | must | M | backlog | 277, 618, 619 |
-| `624` | Release 1.0 | must | M | backlog | 275, 277, 581, 596, 600, 602, 613, 617, 618, 619, 620, 621, 622, 623, 625, 626, 636, 642, 643, 644, 645, 646, 650, 663, 664, 665, 666, 667, 668, 669, 670, 671, 672, 673, 674, 675, 676 |
+| `624` | Release 1.0 | must | M | backlog | 275, 277, 581, 596, 600, 602, 613, 617, 618, 619, 620, 621, 622, 623, 625, 626, 636, 642, 643, 644, 645, 646, 650, 663, 664, 665, 666, 667, 668, 669, 670, 671, 672, 673, 674, 675, 676, 677 |
 
 ### Epic C — The backoffice, end to end
 
@@ -306,6 +306,7 @@ it.
 | `674` | Workflows are set in Settings, in Main | must | M | ready | 663 |
 | `675` | Approvers take part in a workspace's comments | must | M | backlog | 666, 667 |
 | `676` | What carries over to approvals per workspace | must | M | backlog | 664, 669 |
+| `677` | A change in a workspace is put back as Main has it | must | M | in progress | — |
 
 ### Epic T — Types and templates
 

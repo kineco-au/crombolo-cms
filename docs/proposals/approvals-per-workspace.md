@@ -44,8 +44,9 @@ Main as a draft and sends its publish or take-down for approval once the merge c
 - **One request, one Inbox item.** The approver sees who sent it and their note, the workspace's
   own site to look round, and its difference from Main as the merge view shows it today: pages
   with their fields, media, components, types, settings, findings. Comments on its pages are in it.
-- **A time** on the request schedules the merge, not each page (story `029`'s rules, per
-  workspace).
+- **A time** on the request publishes later: the merge happens at the last approval, and the pages
+  it publishes or takes down are scheduled for that time (story `029`); changes that are not pages
+  go live at the merge. Decided 2026-12-19, planning story `664`.
 - **A workspace no workflow covers** merges as it does now.
 
 ### Every covering workflow approves (decision 1)

@@ -37,6 +37,8 @@ A workflow is a file in `components/workflows/`, and a workspace can change it l
       the workspace in `crombolo upgrade check`, so nothing is dropped silently.
 - [ ] The Workflows card is in Settings for everyone with Settings; the Components tab's node is
       gone, and old addresses lead to the card.
+- [ ] Workflows are no longer visible anywhere in the Components tab: no node, and none of
+      `components/workflows/` in its files, search or a workspace's list of changes there.
 - [ ] Saving needs Settings and Code, code not locked and the site writable; the read-only words
       are as above.
 - [ ] The findings a workflow change raised at a merge (`workflow-requests-withdrawn`) are raised

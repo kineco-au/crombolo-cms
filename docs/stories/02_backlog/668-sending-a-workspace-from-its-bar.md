@@ -33,7 +33,10 @@ Design board, approved 2026-12-19: <https://claude.ai/artifact/9x9PyZHA1QM4N7p1T
 - [ ] While sent, every editing control in the workspace is read only and the bar shows its state;
       Withdraw reopens it.
 - [ ] The waiting and sent-back panels show each workflow's state, who decided and when.
-- [ ] A time schedules the merge; the waiting panel says when it merges.
+- [ ] A time schedules the publishes the merge makes (`664`); the waiting panel says when they go
+      live.
+- [ ] While sent, a banner across the workspace says it is waiting for approval and links to the
+      request's summary.
 - [ ] No new command: `crombolo workspace send`, `withdraw` and `show` (`664`, `667`) cover each
       operation here.
 - [ ] Accessible as story `275` requires.

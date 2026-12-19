@@ -21,11 +21,11 @@ Design board, approved 2026-12-19: <https://claude.ai/artifact/9x9PyZHA1QM4N7p1T
 - **The trail:** the audit log and the change both say merged without approval, who and why; each
   skipped workflow's approvers are told, in their Inbox and by e-mail where they have it on.
 - **A site can turn it off.**
-- **Words, approved:** "Merge without approval", "Not approved", "Reason".
+- **Words, approved:** "Publish without approval", "Not approved", "Reason".
 
 ## Acceptance criteria
 
-- [ ] *Merge without approval* is shown to administrators only, on a waiting workspace and in
+- [ ] *Publish without approval* is shown to administrators only, on a waiting workspace and in
       Main's prompt; the dialog lists the workflows not yet approved and stays disabled until a
       reason is typed. The server refuses an empty reason and anyone who is not an administrator.
 - [ ] The merge rehearses as any other and is refused by a conflict or a finding not accepted.
