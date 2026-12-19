@@ -1,0 +1,68 @@
+import { Flags } from '@oclif/core'
+import { BaseCommand } from '../../base.ts'
+import { CliError } from '../../errors.ts'
+import { onSite, siteFlags, whereField, workspaceArg } from '../../support/workspace-commands.ts'
+import {
+  requestCall,
+  type ShownWorkspaceRequest,
+  workspaceRequestFields,
+  workspaceRequestLines,
+} from '../../support/workspace-requests.ts'
+
+/** Sends a workspace for approval as one request (story 664). */
+export default class WorkspaceSend extends BaseCommand {
+  static override summary = 'send a workspace for approval: the last approval merges it'
+  static override description =
+    'Every workflow covering anything in it approves it, side by side. It is checked as a merge would be first, and refused naming what to settle. Once sent it is read only until it is decided, sent back or withdrawn. --at publishes what it publishes at that time instead of at the merge. A workspace no workflow covers is merged instead.'
+  static override examples = [
+    '<%= config.bin %> workspace send "Spring sale" --note "Ready for launch"',
+    '<%= config.bin %> workspace send "Spring sale" --at 2027-03-01T09:00:00Z',
+  ]
+  static override args = { workspace: workspaceArg }
+  static override flags = {
+    ...siteFlags,
+    note: Flags.string({ summary: 'what you say to the approvers', helpValue: '<text>' }),
+    at: Flags.string({
+      summary: 'when what it publishes goes live, as an ISO date and time',
+      helpValue: '<time>',
+    }),
+    'accept-lossy': Flags.string({
+      summary: 'a change that loses data, removes or renames, by its id or kind; repeatable',
+      multiple: true,
+      helpValue: '<item>',
+    }),
+  }
+  static override access = 'site' as const
+  static override section = 'site' as const
+  static override spec = {
+    effects: 'non_idempotent',
+    cardinality: 'single',
+    outputFields: [whereField, ...workspaceRequestFields],
+    errors: ['usage', 'auth', 'not_found', 'conflict', 'refused', 'unavailable'],
+  } as const
+
+  async run() {
+    const { args, flags } = await this.parse(WorkspaceSend)
+    const at = flags.at ? new Date(flags.at) : undefined
+    if (at && Number.isNaN(at.getTime()))
+      throw new CliError(
+        'usage',
+        'Give --at as an ISO date and time, such as 2027-03-01T09:00:00Z.',
+      )
+    return onSite(this, flags, args.workspace, async (site, chosen) => {
+      const sent = await requestCall<ShownWorkspaceRequest>(
+        site,
+        (line) => this.say(line),
+        'POST',
+        `workspaces/${chosen?.key}/send`,
+        {
+          ...(flags.note ? { note: flags.note } : {}),
+          ...(at ? { at: at.toISOString() } : {}),
+          accept: flags['accept-lossy'] ?? [],
+        },
+      )
+      for (const line of workspaceRequestLines(sent)) this.say(line)
+      return sent
+    })
+  }
+}

@@ -154,7 +154,7 @@
     },
     {
       "name": "approvals approve",
-      "description": "approve a page's request, at a stage you can approve",
+      "description": "approve a page's request or a workspace's, at a stage you can approve",
       "effects": "non_idempotent",
       "cardinality": "single",
       "output_fields": [
@@ -196,6 +196,19 @@
         {
           "name": "sentAt",
           "type": "string"
+        },
+        {
+          "name": "workspace",
+          "type": "object",
+          "description": "for a workspace: its key and name"
+        },
+        {
+          "name": "workflows",
+          "type": "array",
+          "description": "for a workspace",
+          "items": {
+            "type": "object"
+          }
         }
       ],
       "args": [
@@ -203,7 +216,7 @@
           "name": "page",
           "type": "string",
           "required": true,
-          "description": "the page: a path or a uuid"
+          "description": "the page, by its path or uuid, or the workspace sent for approval, by its name"
         },
         {
           "name": "--profile",
@@ -224,13 +237,23 @@
           "name": "--comment",
           "type": "string",
           "description": "what you say with it"
+        },
+        {
+          "name": "--workflow",
+          "type": "string",
+          "description": "for a workspace, the workflow you decide it in, where you may decide several"
+        },
+        {
+          "name": "--note",
+          "type": "string",
+          "description": "what you say with it"
         }
       ],
       "errors": ["usage", "internal", "auth", "not_found", "conflict", "refused", "unavailable"]
     },
     {
       "name": "approvals list",
-      "description": "the pages waiting for approval",
+      "description": "the pages and workspaces waiting for approval",
       "effects": "read_only",
       "cardinality": "bounded",
       "output_fields": [
@@ -285,6 +308,53 @@
               }
             ]
           }
+        },
+        {
+          "name": "workspaces",
+          "type": "array",
+          "description": "the workspaces sent for approval (story 664)",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "key",
+                "type": "string"
+              },
+              {
+                "name": "workspace",
+                "type": "object"
+              },
+              {
+                "name": "state",
+                "type": "string"
+              },
+              {
+                "name": "sentBy",
+                "type": "object"
+              },
+              {
+                "name": "sentAt",
+                "type": "string"
+              },
+              {
+                "name": "publishAt",
+                "type": "string",
+                "nullable": true
+              },
+              {
+                "name": "outcome",
+                "type": "string",
+                "nullable": true
+              },
+              {
+                "name": "workflows",
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              }
+            ]
+          }
         }
       ],
       "args": [
@@ -325,7 +395,7 @@
     },
     {
       "name": "approvals send-back",
-      "description": "send a page back from approval, to an earlier stage or its editor",
+      "description": "send a page or a workspace back from approval, to an earlier stage or whoever sent it",
       "effects": "non_idempotent",
       "cardinality": "single",
       "output_fields": [
@@ -367,6 +437,19 @@
         {
           "name": "sentAt",
           "type": "string"
+        },
+        {
+          "name": "workspace",
+          "type": "object",
+          "description": "for a workspace: its key and name"
+        },
+        {
+          "name": "workflows",
+          "type": "array",
+          "description": "for a workspace",
+          "items": {
+            "type": "object"
+          }
         }
       ],
       "args": [
@@ -374,7 +457,7 @@
           "name": "page",
           "type": "string",
           "required": true,
-          "description": "the page: a path or a uuid"
+          "description": "the page, by its path or uuid, or the workspace sent for approval, by its name"
         },
         {
           "name": "--profile",
@@ -393,6 +476,16 @@
         },
         {
           "name": "--comment",
+          "type": "string",
+          "description": "what you say with it"
+        },
+        {
+          "name": "--workflow",
+          "type": "string",
+          "description": "for a workspace, the workflow you decide it in, where you may decide several"
+        },
+        {
+          "name": "--note",
           "type": "string",
           "description": "what you say with it"
         }
@@ -24812,6 +24905,94 @@
       "errors": ["usage", "internal", "auth", "not_found", "refused"]
     },
     {
+      "name": "workspace send",
+      "description": "send a workspace for approval: the last approval merges it",
+      "effects": "non_idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "key",
+          "type": "string"
+        },
+        {
+          "name": "workspace",
+          "type": "object"
+        },
+        {
+          "name": "state",
+          "type": "string"
+        },
+        {
+          "name": "sentBy",
+          "type": "object"
+        },
+        {
+          "name": "sentAt",
+          "type": "string"
+        },
+        {
+          "name": "publishAt",
+          "type": "string",
+          "nullable": true
+        },
+        {
+          "name": "outcome",
+          "type": "string",
+          "nullable": true
+        },
+        {
+          "name": "workflows",
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "workspace",
+          "type": "string",
+          "required": true,
+          "description": "the workspace, by its name or key, or main for what the site holds"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "a hosted site, by its profile, rather than this folder’s"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "the hosted site’s environment, named whenever --profile is"
+        },
+        {
+          "name": "--include-private",
+          "type": "boolean",
+          "description": "an administrator: read a workspace you are not in, a person’s own included"
+        },
+        {
+          "name": "--note",
+          "type": "string",
+          "description": "what you say to the approvers"
+        },
+        {
+          "name": "--at",
+          "type": "string",
+          "description": "when what it publishes goes live, as an ISO date and time"
+        },
+        {
+          "name": "--accept-lossy",
+          "type": "string[]",
+          "description": "a change that loses data, removes or renames, by its id or kind; repeatable"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "not_found", "conflict", "refused", "unavailable"]
+    },
+    {
       "name": "workspace share",
       "description": "let people read and change a workspace, by their email",
       "effects": "idempotent",
@@ -25140,6 +25321,79 @@
         }
       ],
       "errors": ["usage", "internal", "auth", "not_found", "refused", "conflict"]
+    },
+    {
+      "name": "workspace withdraw",
+      "description": "take back a workspace you sent for approval, to change it again",
+      "effects": "non_idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "key",
+          "type": "string"
+        },
+        {
+          "name": "workspace",
+          "type": "object"
+        },
+        {
+          "name": "state",
+          "type": "string"
+        },
+        {
+          "name": "sentBy",
+          "type": "object"
+        },
+        {
+          "name": "sentAt",
+          "type": "string"
+        },
+        {
+          "name": "publishAt",
+          "type": "string",
+          "nullable": true
+        },
+        {
+          "name": "outcome",
+          "type": "string",
+          "nullable": true
+        },
+        {
+          "name": "workflows",
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "workspace",
+          "type": "string",
+          "required": true,
+          "description": "the workspace, by its name or key, or main for what the site holds"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "a hosted site, by its profile, rather than this folder’s"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "the hosted site’s environment, named whenever --profile is"
+        },
+        {
+          "name": "--include-private",
+          "type": "boolean",
+          "description": "an administrator: read a workspace you are not in, a person’s own included"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "not_found", "conflict", "refused", "unavailable"]
     },
     {
       "name": "workspaces",

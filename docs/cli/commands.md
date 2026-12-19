@@ -3679,19 +3679,21 @@ crombolo content update <page> [--set <set>] [--set-file <set-file>] [--culture 
 
 ### `crombolo approvals approve`
 
-Approve a page's request, at a stage you can approve. Each run acts again.
+Approve a page's request or a workspace's, at a stage you can approve. Each run acts again.
 
 ```
-crombolo approvals approve <page> [--profile <profile>] [--env <env>] [--stage <stage>] [--comment <comment>]
+crombolo approvals approve <page> [--profile <profile>] [--env <env>] [--stage <stage>] [--comment <comment>] [--workflow <workflow>] [--note <note>]
 ```
 
 | Argument | Type | What it is |
 | --- | --- | --- |
-| `page` | string | The page: a path or a uuid. Required. |
+| `page` | string | The page, by its path or uuid, or the workspace sent for approval, by its name. Required. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 | `--stage` | string | The stage, where you can decide several. |
 | `--comment` | string | What you say with it. |
+| `--workflow` | string | For a workspace, the workflow you decide it in, where you may decide several. |
+| `--note` | string | What you say with it. |
 
 **Output** (single, with `-o json`):
 
@@ -3704,12 +3706,14 @@ crombolo approvals approve <page> [--profile <profile>] [--env <env>] [--stage <
 - `waitingOn` (array of string)
 - `sentBy` (object)
 - `sentAt` (string)
+- `workspace` (object)
+- `workflows` (array of object)
 
 **Fails with:** `usage`, `internal`, `auth`, `not_found`, `conflict`, `refused`, `unavailable`.
 
 ### `crombolo approvals list`
 
-The pages waiting for approval. Changes nothing.
+The pages and workspaces waiting for approval. Changes nothing.
 
 ```
 crombolo approvals list [--profile <profile>] [--env <env>] [--waiting-for-me] [--history] [--skip <skip>] [--take <take>]
@@ -3737,24 +3741,35 @@ crombolo approvals list [--profile <profile>] [--env <env>] [--waiting-for-me] [
   - `waitingOn` (array of string)
   - `sentBy` (object)
   - `sentAt` (string)
+- `workspaces` (array of object)
+  - `key` (string)
+  - `workspace` (object)
+  - `state` (string)
+  - `sentBy` (object)
+  - `sentAt` (string)
+  - `publishAt` (string)
+  - `outcome` (string)
+  - `workflows` (array of object)
 
 **Fails with:** `usage`, `internal`, `auth`, `refused`, `unavailable`.
 
 ### `crombolo approvals send-back`
 
-Send a page back from approval, to an earlier stage or its editor. Each run acts again.
+Send a page or a workspace back from approval, to an earlier stage or whoever sent it. Each run acts again.
 
 ```
-crombolo approvals send-back <page> [--profile <profile>] [--env <env>] [--stage <stage>] [--comment <comment>]
+crombolo approvals send-back <page> [--profile <profile>] [--env <env>] [--stage <stage>] [--comment <comment>] [--workflow <workflow>] [--note <note>]
 ```
 
 | Argument | Type | What it is |
 | --- | --- | --- |
-| `page` | string | The page: a path or a uuid. Required. |
+| `page` | string | The page, by its path or uuid, or the workspace sent for approval, by its name. Required. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 | `--stage` | string | The stage, where you can decide several. |
 | `--comment` | string | What you say with it. |
+| `--workflow` | string | For a workspace, the workflow you decide it in, where you may decide several. |
+| `--note` | string | What you say with it. |
 
 **Output** (single, with `-o json`):
 
@@ -3767,6 +3782,8 @@ crombolo approvals send-back <page> [--profile <profile>] [--env <env>] [--stage
 - `waitingOn` (array of string)
 - `sentBy` (object)
 - `sentAt` (string)
+- `workspace` (object)
+- `workflows` (array of object)
 
 **Fails with:** `usage`, `internal`, `auth`, `not_found`, `conflict`, `refused`, `unavailable`.
 
@@ -7071,6 +7088,38 @@ crombolo workspace resolve <workspace> <item> [--profile <profile>] [--env <env>
 
 **Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`.
 
+### `crombolo workspace send`
+
+Send a workspace for approval: the last approval merges it. Each run acts again.
+
+```
+crombolo workspace send <workspace> [--profile <profile>] [--env <env>] [--include-private] [--note <note>] [--at <at>] [--accept-lossy <accept-lossy>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `workspace` | string | The workspace, by its name or key, or main for what the site holds. Required. |
+| `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
+| `--env` | string | The hosted site’s environment, named whenever --profile is. |
+| `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
+| `--note` | string | What you say to the approvers. |
+| `--at` | string | When what it publishes goes live, as an ISO date and time. |
+| `--accept-lossy` | string[] | A change that loses data, removes or renames, by its id or kind; repeatable. |
+
+**Output** (single, with `-o json`):
+
+- `where` (string)
+- `key` (string)
+- `workspace` (object)
+- `state` (string)
+- `sentBy` (object)
+- `sentAt` (string)
+- `publishAt` (string)
+- `outcome` (string)
+- `workflows` (array of object)
+
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `conflict`, `refused`, `unavailable`.
+
 ### `crombolo workspace share`
 
 Let people read and change a workspace, by their email. Safe to run again: a second run changes nothing more.
@@ -7216,6 +7265,35 @@ crombolo workspace update <workspace> <item> [--profile <profile>] [--env <env>]
 - `kept` (string)
 
 **Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `conflict`.
+
+### `crombolo workspace withdraw`
+
+Take back a workspace you sent for approval, to change it again. Each run acts again.
+
+```
+crombolo workspace withdraw <workspace> [--profile <profile>] [--env <env>] [--include-private]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `workspace` | string | The workspace, by its name or key, or main for what the site holds. Required. |
+| `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
+| `--env` | string | The hosted site’s environment, named whenever --profile is. |
+| `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
+
+**Output** (single, with `-o json`):
+
+- `where` (string)
+- `key` (string)
+- `workspace` (object)
+- `state` (string)
+- `sentBy` (object)
+- `sentAt` (string)
+- `publishAt` (string)
+- `outcome` (string)
+- `workflows` (array of object)
+
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `conflict`, `refused`, `unavailable`.
 
 ### `crombolo workspaces`
 

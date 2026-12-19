@@ -8,12 +8,17 @@ import {
   type ShownRequest,
 } from '../../support/approvals.ts'
 import { whereField } from '../../support/site-flags.ts'
+import {
+  type ShownWorkspaceRequest,
+  workspaceRequestFields,
+  workspaceRequestLines,
+} from '../../support/workspace-requests.ts'
 
 /** The requests for approval on a site (story 240). */
 export default class ApprovalsList extends BaseCommand {
-  static override summary = 'the pages waiting for approval'
+  static override summary = 'the pages and workspaces waiting for approval'
   static override description =
-    'Every request still waiting or scheduled, oldest first: the page, its workflow and stage, who sent it and when. --waiting-for-me keeps those on a stage you can approve; --history lists the decided ones, newest first.'
+    'Every request still waiting or scheduled, oldest first: the page, its workflow and stage, who sent it and when; then each workspace sent for approval, with each workflow covering it. --waiting-for-me keeps those on a stage you can approve; --history lists the decided ones, newest first.'
   static override examples = [
     '<%= config.bin %> approvals list',
     '<%= config.bin %> approvals list --waiting-for-me',
@@ -38,6 +43,12 @@ export default class ApprovalsList extends BaseCommand {
       whereField,
       { name: 'total', type: 'integer' },
       { name: 'items', type: 'array', items: { type: 'object', fields: requestFields } },
+      {
+        name: 'workspaces',
+        type: 'array',
+        items: { type: 'object', fields: workspaceRequestFields },
+        description: 'the workspaces sent for approval (story 664)',
+      },
     ],
     errors: ['usage', 'auth', 'refused', 'unavailable'],
   } as const
@@ -48,12 +59,16 @@ export default class ApprovalsList extends BaseCommand {
       const query = new URLSearchParams({ skip: String(flags.skip), take: String(flags.take) })
       if (flags['waiting-for-me']) query.set('mine', 'true')
       if (flags.history) query.set('history', 'true')
-      const found = await site.json<{ total: number; items: ShownRequest[] }>(
-        'GET',
-        `approvals?${query}`,
-      )
+      const found = await site.json<{
+        total: number
+        items: ShownRequest[]
+        workspaces?: ShownWorkspaceRequest[]
+      }>('GET', `approvals?${query}`)
+      const workspaces = found.workspaces ?? []
       for (const request of found.items) this.say(requestLine(request))
-      if (found.items.length === 0)
+      for (const request of workspaces)
+        for (const line of workspaceRequestLines(request)) this.say(line)
+      if (found.items.length === 0 && workspaces.length === 0)
         this.say(
           flags.history
             ? '  No request has been decided yet.'
@@ -61,7 +76,7 @@ export default class ApprovalsList extends BaseCommand {
               ? '  No items to review'
               : '  Nothing is waiting for approval.',
         )
-      return { total: found.total, items: found.items }
+      return { total: found.total, items: found.items, workspaces }
     })
   }
 }
