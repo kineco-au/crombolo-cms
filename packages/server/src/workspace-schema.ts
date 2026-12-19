@@ -100,6 +100,12 @@ import { mergeSynonyms, settingsLabel } from './settings-files.ts'
 import { reconcileSiteFiles } from './site-files.ts'
 import { tableRowsLeftOut, tableRowsRefusal } from './table-rows-files.ts'
 import { withLosses } from './workspace-losses.ts'
+import {
+  fileAnswered,
+  fileClashes,
+  type UpdateAnswer,
+  type UpdateCard,
+} from './workspace-update.ts'
 
 /** A file both the workspace and Main changed, where the lines overlap. */
 export interface FileConflict {
@@ -711,6 +717,40 @@ export function createWorkspaceSchema(
     if (isDatabaseFile(key)) return databaseFileText(db, key)
     return sharedText(key, await sharedFiles())
   }
+  /** Story 679: see `fileAgainstMain` below. */
+  async function fileAgainstMain(
+    workspaceId: number,
+    path: string,
+  ): Promise<
+    | { key: string; base: string | null; mine: string | null; now: string | null; behind: boolean }
+    | undefined
+  > {
+    const key = keyFor(path)
+    if (key.startsWith('site/') || !isPlainFilePath(key)) return undefined
+    const change = (await new WorkspaceFileRepository(db).changes(workspaceId, key)).find(
+      (c) => c.path === key,
+    )
+    if (!change) return undefined
+    const now = await sharedTextNow(key)
+    return { key, base: change.base, mine: change.now, now, behind: now !== change.base }
+  }
+
+  /** Story 679: one file merged as *Update from Main* merges it; undefined where it does not. */
+  async function mergedForUpdate(found: {
+    key: string
+    base: string | null
+    mine: string | null
+    now: string | null
+  }): Promise<{ text: string | null } | undefined> {
+    const shared = lazyTree(() => sharedDefinitions())
+    try {
+      const tree = definedKindOfKey(found.key) ? await shared.get() : undefined
+      return mergeOf(found.key, found.base, found.mine, found.now, 'update', tree)
+    } finally {
+      shared.close()
+    }
+  }
+
   /** Whether the site keeps its list of files; when it does, it is brought to the disk first. */
   const reconcile = async (): Promise<boolean> => {
     if ((await new SiteFileRepository(db).currentTree()) === undefined) return false
@@ -1165,6 +1205,87 @@ export function createWorkspaceSchema(
       )
         await build(workspace)
       return { updated, conflicts }
+    },
+
+    /**
+     * Story 679: one file the workspace changed, against Main's now: as it began, as the
+     * workspace has it, as Main has it, and whether Main changed it since. Undefined for one
+     * it has not changed, and for a file carried to the merge, which follows no Main copy.
+     */
+    fileAgainstMain,
+
+    /** Story 679: the files the workspace changed that Main has changed since, by key. */
+    async behindMain(workspaceId: number): Promise<Set<string>> {
+      const out = new Set<string>()
+      const changes = await new WorkspaceFileRepository(db).changes(workspaceId)
+      if (changes.length === 0) return out
+      const schema = await sharedFiles()
+      for (const c of changes) {
+        if (c.path.startsWith('site/') || !isPlainFilePath(c.path)) continue
+        const now = isDatabaseFile(c.path)
+          ? await databaseFileText(db, c.path)
+          : sharedText(c.path, schema)
+        if (now !== c.base) out.add(c.path)
+      }
+      return out
+    },
+
+    /**
+     * Story 679: what bringing Main's changes into one file would ask: each block of lines
+     * both changed apart, none where it merges as *Update from Main* merges it. `whole` where
+     * the lines merge but the file would not be taken so: it is then asked as one.
+     */
+    async fileClashes(
+      workspaceId: number,
+      path: string,
+    ): Promise<{ clashes: UpdateCard[]; whole: boolean } | undefined> {
+      const found = await fileAgainstMain(workspaceId, path)
+      if (!found?.behind) return undefined
+      if (await mergedForUpdate(found)) return { clashes: [], whole: false }
+      const clashes = fileClashes(found.base, found.mine, found.now)
+      return clashes.length > 0
+        ? { clashes, whole: false }
+        : { clashes: fileClashes(found.base, found.mine, found.now, true), whole: true }
+    },
+
+    /**
+     * Story 679: Main's changes brought into one file the workspace changed, as *Update from
+     * Main* merges it; where both changed the same lines, `answers` say which to keep, by
+     * clash. Its base moves to Main's now and its rows are built again; where they would not
+     * build, nothing changes and `DefinitionsRefused` says why. Answers the clashes still
+     * unanswered, writing nothing while any is, or false when Main has not changed it.
+     */
+    async updateFile(
+      workspace: WorkspaceScope,
+      path: string,
+      answers: Readonly<Record<string, UpdateAnswer>>,
+    ): Promise<{ unanswered: UpdateCard[] } | boolean> {
+      const found = await fileAgainstMain(workspace.id, path)
+      if (!found?.behind) return false
+      let text = (await mergedForUpdate(found))?.text
+      if (text === undefined) {
+        let whole = false
+        let clashes = fileClashes(found.base, found.mine, found.now)
+        if (clashes.length === 0) {
+          whole = true
+          clashes = fileClashes(found.base, found.mine, found.now, true)
+        }
+        const unanswered = clashes.filter((c) => !(c.id in answers))
+        if (unanswered.length > 0) return { unanswered }
+        text = fileAnswered(found.base, found.mine, found.now, answers, whole)
+      }
+      const written = text
+      await db.locks.withLock(Locks.Schema, () =>
+        db.transaction(async (tx) => {
+          await new WorkspaceFileRepository(tx).rebase(workspace.id, found.key, found.now, written)
+          if (
+            isDefinitionKey(found.key) &&
+            (await new WorkspaceRepository(tx).schemaBuilt(workspace.id))
+          )
+            await build(workspace, tx)
+        }),
+      )
+      return true
     },
 
     /**

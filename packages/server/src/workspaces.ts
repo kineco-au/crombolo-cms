@@ -34,6 +34,7 @@ import {
 } from '@crombolo/core'
 import {
   appliedWith,
+  ContentTypeRepository,
   type Db,
   DocumentRepository,
   describeRefFailure,
@@ -83,6 +84,14 @@ import {
 import { OWN_WORKSPACE, WORKSPACE_HEADER, workspaceHeaderOf } from './workspace-header.ts'
 import { fileName, workspaceMarks } from './workspace-marks.ts'
 import { FileMergeRefused, type WorkspaceSchema } from './workspace-schema.ts'
+import {
+  answersOf,
+  fileCards,
+  pageCards,
+  pageClashes,
+  type UpdateAnswer,
+  type UpdateCard,
+} from './workspace-update.ts'
 
 export { WORKSPACE_HEADER, workspaceHeaderOf }
 
@@ -847,6 +856,16 @@ const KIND_WORDS: Record<ChangeKind, string> = {
   blueprint: 'blueprint',
 }
 
+/** Story 679: a page or a file a workspace changed, as *Update from Main* names it. */
+interface UpdatedPage {
+  page: string
+  kind: ChangeKind
+  nodeId: number
+  name: string
+}
+type UpdatedItem = UpdatedPage | { path: string; name: string }
+const isUpdatedPage = (item: UpdatedItem): item is UpdatedPage => 'page' in item
+
 const asKind = (kind: string | undefined): ChangeKind | undefined =>
   kind === 'document' || kind === 'media' || kind === 'element' || kind === 'blueprint'
     ? kind
@@ -1378,6 +1397,8 @@ export function createWorkspacesApi(
     if (!shared) return refused('There is nothing here.', 404)
     if (sub === 'changes' && !member && method === 'GET') return json({ items: [] })
     if (sub === 'changes' && member === 'copy') return refused(COPY_MAIN, 400)
+    // Story 679: Main is what an item is brought up to.
+    if (sub === 'changes' && member === 'update') return no('update')
     if (sub === 'diff' && !member && method === 'GET')
       // Main is its own base, and what a merge into it would change is nothing.
       return json({
@@ -1895,6 +1916,195 @@ export function createWorkspacesApi(
     })
   }
 
+  /** Story 679: the files the workspace changed that Main has changed since, by key. */
+  const filesBehind = async (found: Workspace): Promise<Set<string>> =>
+    (await options.schema?.()?.behindMain(found.id)) ?? new Set()
+
+  /** Story 679: the page or file a request names, as the workspace changed it, or why not. */
+  const changedItem = async (
+    found: Workspace,
+    asked: { page?: unknown; path?: unknown },
+  ): Promise<Response | UpdatedItem> => {
+    const page = typeof asked.page === 'string' ? asked.page.trim() : ''
+    const path = typeof asked.path === 'string' ? asked.path.trim() : ''
+    if (page) {
+      const resolved = await resolveNodeRef(db, [ObjectTypes.Document], page, found.id)
+      if (!resolved.ok) return refused(describeRefFailure(page, resolved), 404)
+      const node = resolved.node
+      const kind = node.objectType ? KIND_OF[node.objectType] : undefined
+      const key = normaliseUuid(node.key)
+      const listed = (await workspaces.changes(found.id)).filter((c) => c.key === key)
+      if (!kind || listed.length === 0)
+        return refused('The workspace has not changed that page.', 404)
+      return { page: key, kind, nodeId: Number(node.id), name: listed[0]?.name || key }
+    }
+    if (!path) return refused('Name the page or the file.', 400)
+    const schema = options.schema?.()
+    if (!schema) return refused('There is no such file here.', 404)
+    const key = schema.keyFor(path)
+    if (!isPlainKey(key)) return refused('That file is not in one place.', 400)
+    const change = (await new WorkspaceFileRepository(db).changes(found.id, key)).find(
+      (c) => c.path === key,
+    )
+    if (!change) return refused('The workspace has not changed that file.', 404)
+    return { path: key, name: fileName(change.now ?? change.base, key) }
+  }
+
+  /** Story 679: a page as the workspace's merge reads it, with its properties' names. */
+  const pageAgainstMain = async (found: Workspace, item: UpdatedPage) => {
+    const docs = new DocumentRepository(db, { nodeState: options.nodeState })
+      .ofKind(item.kind)
+      .inWorkspace(found.id)
+    const [merge] = await docs.workspaceMergePages([item.nodeId])
+    const names = new Map<string, string>()
+    if (merge)
+      for (const p of await new ContentTypeRepository(db, {
+        workspace: { id: found.id, key: found.key },
+      })
+        .resolveProperties(merge.contentTypeKey)
+        .catch(() => []))
+        names.set(p.alias, p.name)
+    const behind =
+      merge !== undefined &&
+      !merge.made &&
+      merge.sharedHead !== null &&
+      merge.baseEvent !== null &&
+      merge.sharedHead > merge.baseEvent
+    return { docs, merge, names, behind }
+  }
+
+  /**
+   * Story 679: what one item the workspace changed differs from Main's by, field by field
+   * or block by block, for the Changes view; and where Main changed it since, what both
+   * changed apart, for the update view to ask.
+   */
+  const changeDiff = async (found: Workspace, asked: URLSearchParams): Promise<Response> => {
+    const item = await changedItem(found, {
+      page: asked.get('page') ?? undefined,
+      path: asked.get('path') ?? undefined,
+    })
+    if (item instanceof Response) return item
+    if (isUpdatedPage(item)) {
+      const { merge, names, behind } = await pageAgainstMain(found, item)
+      return json({
+        item: { page: item.page, name: item.name },
+        code: false,
+        changedInMain: behind,
+        cards: merge ? pageCards(merge.fields, names) : [],
+        clashes: merge && behind ? pageClashes(merge.fields, names) : [],
+      })
+    }
+    const schema = options.schema?.() as WorkspaceSchema
+    const against = await schema.fileAgainstMain(found.id, item.path)
+    const asking = against?.behind ? await schema.fileClashes(found.id, item.path) : undefined
+    return json({
+      item: { path: schema.shown(item.path), name: item.name },
+      code: true,
+      changedInMain: against?.behind === true,
+      cards: against ? fileCards(against.now, against.mine) : [],
+      clashes: asking?.clashes ?? [],
+    })
+  }
+
+  /**
+   * Story 679: Main's changes brought into one item the workspace changed, by someone who
+   * may change it there: a file merged as *Update from Main* merges it, a page field by
+   * field, beginning again from Main's latest. Where both changed the same lines or field,
+   * each is answered (`answers`, by clash, or `keep` for all); unanswered, nothing changes
+   * and the clashes are named. Recorded in the audit log under the workspace.
+   */
+  const updateChange = async (
+    { found, usable }: Opened,
+    principal: Principal,
+    asked: Record<string, unknown>,
+    client: Client,
+  ): Promise<Response> => {
+    if (!usable) return refused('Only its members change a workspace.', 403)
+    if (found.state === 'merged') return refused('This workspace was merged already.', 409)
+    if (found.stagedReadOnly) return refused(STAGED_WHOLE, 409)
+    const keep = asked.keep === 'mine' ? 'mine' : asked.keep === 'main' ? 'theirs' : undefined
+    if (asked.keep !== undefined && !keep) return refused('Keep "mine" or "main".', 400)
+    const item = await changedItem(found, asked)
+    if (item instanceof Response) return item
+    const clashed = (clashes: readonly UpdateCard[]) =>
+      json(
+        {
+          message: `Main and this workspace both changed ${item.name}. Choose which to keep for each.`,
+          refusals: clashes.map((c) => c.field),
+          clashes,
+        },
+        409,
+      )
+    const upToDate = refused(`${item.name} is up to date with Main.`, 409)
+    if (isUpdatedPage(item)) {
+      const chain = (await chainsOf(db, [item.nodeId])).get(item.nodeId) ?? []
+      if (!mayChangeAt(principal, item.kind, chain, ['update']))
+        return refused(`You may not change the ${KIND_WORDS[item.kind]} "${item.name}".`, 403)
+      const { docs, merge, names, behind } = await pageAgainstMain(found, item)
+      if (!merge || !behind) return upToDate
+      const clashes = pageClashes(merge.fields, names)
+      const given = answersOf(asked.answers, false)
+      const answers: Record<string, 'mine' | 'theirs'> = {}
+      for (const c of clashes) {
+        const answer = keep ?? given[c.id]
+        if (answer === 'mine' || answer === 'theirs') answers[c.id] = answer
+      }
+      const unanswered = clashes.filter((c) => !(c.id in answers))
+      if (unanswered.length > 0) return clashed(unanswered)
+      try {
+        if (!(await docs.rebaseWorkspacePage(item.page, answers))) return upToDate
+      } catch (error) {
+        if (error instanceof WorkspaceRefusedError) return refused(error.message, 409)
+        throw error
+      }
+      await workspaces.settled(found.id, { key: item.page })
+    } else {
+      const schema = options.schema?.() as WorkspaceSchema
+      const own = fileRefusals(principal, { [item.path]: true }, !!found.stagedChanges)
+      if (own.length > 0) return json({ message: own[0], refusals: own }, 403)
+      if (schema.codeLocked() && CODE_FILE_AREAS.has(areaOfFile(item.path)))
+        return refused('The site’s code is locked, so this file is not changed here.', 409)
+      const asking = await schema.fileClashes(found.id, item.path)
+      if (!asking) return upToDate
+      const given = answersOf(asked.answers, true)
+      const answers: Record<string, UpdateAnswer> = {}
+      for (const c of asking.clashes) {
+        const answer = keep ?? given[c.id]
+        if (answer !== undefined) answers[c.id] = answer
+      }
+      if (
+        Object.values(answers).some(
+          (a) => typeof a === 'object' && /^(<{7}|={7}|>{7})/m.test(a.text),
+        )
+      )
+        return refused('The text still holds conflict markers.', 400)
+      let done: Awaited<ReturnType<WorkspaceSchema['updateFile']>>
+      try {
+        done = await schema.updateFile({ id: found.id, key: found.key }, item.path, answers)
+      } catch (error) {
+        if (!(error instanceof DefinitionsRefused)) throw error
+        return json(
+          {
+            message: `${item.name} can't be updated from Main: ${error.problems.map((p) => p.message).join('; ')}`,
+            refusals: error.problems.map((p) => p.message),
+          },
+          409,
+        )
+      }
+      if (done === false) return upToDate
+      if (done !== true) return clashed(done.unanswered)
+      const still = (await schema.plan(found.id)).conflicts.map((c) => c.path)
+      await workspaces.settled(found.id, { files: { keep: still } })
+    }
+    await audit(principal, 'Update', found, `Updated "${item.name}" from Main`, client)
+    const schema = options.schema?.()
+    return json({
+      updated: isUpdatedPage(item)
+        ? { page: item.page, name: item.name }
+        : { path: schema?.shown(item.path) ?? item.path, name: item.name },
+    })
+  }
+
   /** The names of the pages above each page, from the top, by key, as the workspace has them. */
   const placesOf = async (workspaceId: number, keys: readonly string[]) => {
     const out = new Map<string, string[]>()
@@ -2227,13 +2437,42 @@ export function createWorkspacesApi(
           found.id,
           items.flatMap((c) => (UUID.test(c.key) ? [c.key] : [])),
         )
-        return answer({ items: items.map((c) => ({ ...c, where: above.get(c.key) ?? [] })) })
+        // Story 679: a page Main has changed since the workspace's copy of it began.
+        const behind = await workspaces.pagesBehindMain(found.id)
+        return answer({
+          items: items.map((c) => ({
+            ...c,
+            where: above.get(c.key) ?? [],
+            ...(c.kind === 'changed' && behind.has(c.key) ? { changedInMain: true } : {}),
+          })),
+        })
       }),
     ),
     // What it holds, by the name each tree knows an item by, for the trees to mark.
     read(
       ':key/marks',
-      inOne(async (_call, { found, answer }) => answer(await workspaceMarks(db, found.id))),
+      inOne(async (_call, { found, answer }) =>
+        answer(
+          await workspaceMarks(db, found.id, {
+            behindFiles: await filesBehind(found),
+            readOnly: found.stagedReadOnly === true || found.state === 'merged',
+          }),
+        ),
+      ),
+    ),
+    // Story 679: what one change differs from Main's by, and what both changed since it began.
+    read(
+      ':key/changes/diff',
+      inOne(async ({ request }, w) => changeDiff(w.found, new URL(request.url).searchParams)),
+    ),
+    // Story 679: "Update from Main" for one item: `{ page | path, answers?, keep? }`.
+    write(
+      'POST',
+      ':key/changes/update',
+      'content',
+      inOne(async ({ principal, body, client }, w) =>
+        updateChange(w, principal, await body(), client),
+      ),
     ),
     // Story 678: one change copied, or moved, into another workspace: `{ to, page | path, move,
     // check, confirm }`.
@@ -2352,6 +2591,7 @@ export function createWorkspacesApi(
         const schema = options.schema?.()
         if (!schema) return undefined
         const planned = await schema.plan(found.id)
+        const behind = await schema.behindMain(found.id)
         return json({
           changes: (await new WorkspaceFileRepository(db).changes(found.id))
             .filter(
@@ -2367,6 +2607,8 @@ export function createWorkspacesApi(
               removed: c.now === null,
               // Read only as the site starts (story 377): it takes effect when merged.
               ...(c.path.startsWith('site/') ? { takesEffect: 'at merge' } : {}),
+              // Story 679: Main has changed it since the workspace's copy began.
+              ...(behind.has(c.path) ? { changedInMain: true } : {}),
             })),
           conflicts: planned.conflicts,
           problems: [...planned.problems, ...planned.refusals],

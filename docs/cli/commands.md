@@ -7116,6 +7116,7 @@ crombolo workspace status <workspace> [--profile <profile>] [--env <env>] [--inc
 - `conflicts` (integer)
 - `findings` (integer)
 - `notes` (array of string)
+- `changedInMain` (array of object)
 
 **Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`.
 
@@ -7188,6 +7189,33 @@ crombolo workspace unshare <workspace> <people> [--profile <profile>] [--env <en
 - `people` (array of string)
 
 **Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`.
+
+### `crombolo workspace update`
+
+Bring Main's changes into one page or file the workspace changed; where both changed the same field or lines, --keep says whose. Each run acts again.
+
+```
+crombolo workspace update <workspace> <item> [--profile <profile>] [--env <env>] [--include-private] [--keep <keep>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `workspace` | string | The workspace, by its name or key, or main for what the site holds. Required. |
+| `item` | string | A page by its key or its path (/Home/Visit), or a file by its path as `diff` shows it. Required. |
+| `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
+| `--env` | string | The hosted site’s environment, named whenever --profile is. |
+| `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
+| `--keep` | string | Where both changed the same field or lines, keep the workspace’s or Main’s, for all. One of `mine`, `main`. |
+
+**Output** (single, with `-o json`):
+
+- `where` (string)
+- `kind` (string)
+- `item` (string)
+- `name` (string)
+- `kept` (string)
+
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `conflict`.
 
 ### `crombolo workspaces`
 

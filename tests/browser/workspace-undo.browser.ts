@@ -1,6 +1,7 @@
 /**
  * Story 677: "Undo change" in a workspace's Changes panel asks first, then puts the page
- * back as Main has it, and the panel says nothing is left.
+ * back as Main has it, and the panel says nothing is left. Story 679: the panel is a list,
+ * and the change chosen in it.
  */
 import type { Page } from '@playwright/test'
 import {
@@ -60,10 +61,14 @@ test('the Changes panel’s Undo change asks, then puts the page back as Main ha
     .locator('crombolo-workspace-switch')
     .getByRole('menuitem', { name: /^Changes/ })
     .click()
-  const panel = page.locator('dialog.crombolo-workspace-dialog')
-  const row = panel.locator('li', { hasText: `${NAME} sale` })
+  const panel = page.locator('dialog.crombolo-changes-dialog')
+  await expect(panel).toHaveAttribute('aria-label', 'Undoing · Changes')
+  const row = panel.locator('nav button', { hasText: `${NAME} sale` })
   await expect(row).toContainText('Changed')
-  const undo = row.getByRole('button', { name: 'Undo change' })
+  await row.click()
+  const chosen = panel.locator('crombolo-workspace-changes main')
+  await expect(chosen.locator('h1')).toHaveText(`${NAME} sale`)
+  const undo = chosen.getByRole('button', { name: 'Undo change' })
 
   // Cancelled, nothing changes.
   await undo.click()

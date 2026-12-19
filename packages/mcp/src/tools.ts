@@ -209,11 +209,13 @@ export const verbOf = (command: string): string => command.split(' ').at(-1) ?? 
 /**
  * Commands destructive whatever their verb says. `workspace undo` deletes a page or file the
  * workspace made, where `domains undo` does not; `workspace copy` replaces the target's own
- * change, and with `--move` undoes it in the first workspace (story 678).
+ * change, and with `--move` undoes it in the first workspace (story 678); `workspace update`
+ * replaces the workspace's copy of an item with Main's, `--keep main` its own edits (story 679).
  */
 export const DESTRUCTIVE_COMMANDS: ReadonlySet<string> = new Set([
   'workspace undo',
   'workspace copy',
+  'workspace update',
 ])
 
 export function isDestructive(command: Pick<CommandInfo, 'name' | 'effects'>): boolean {

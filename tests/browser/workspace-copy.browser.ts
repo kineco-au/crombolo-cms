@@ -1,7 +1,7 @@
 /**
  * Story 678: "Copy to workspace…" in a workspace's Changes panel opens a dialog to pick the
  * workspace and Copy or Move; a move lands the page there, says so, and leaves the panel
- * with nothing in it.
+ * with nothing in it. Story 679: the panel is a list, and the change chosen in it.
  */
 import type { Page } from '@playwright/test'
 import {
@@ -66,9 +66,13 @@ test('Copy to workspace moves a page into another workspace, and says where it i
     .locator('crombolo-workspace-switch')
     .getByRole('menuitem', { name: /^Changes/ })
     .click()
-  const panel = page.locator('dialog.crombolo-workspace-dialog')
-  const row = panel.locator('li', { hasText: `${NAME} spring` })
-  await row.getByRole('button', { name: 'Copy to workspace…' }).click()
+  const panel = page.locator('dialog.crombolo-changes-dialog')
+  const row = panel.locator('nav button', { hasText: `${NAME} spring` })
+  await row.click()
+  await panel
+    .locator('crombolo-workspace-changes main')
+    .getByRole('button', { name: 'Copy to workspace…' })
+    .click()
 
   const dialog = page.locator('dialog.crombolo-copy-dialog')
   await expect(dialog).toHaveAttribute('aria-label', `Copy ${NAME} spring to a workspace`)

@@ -27,6 +27,20 @@ point at `docs/stories/`.
   along or be replaced. For MCP clients `workspace undo` and `workspace copy` are now marked
   destructive, as an undo deletes what a workspace made and a copy can replace or move work;
   `domains undo` is unchanged. No migration.
+- **Update from Main for one item (679).** A page or file a workspace changed is marked
+  *Changed in Main* once Main has changed it since, in the Changes panel and as a line at the top
+  of the item's own screen, and *Update from Main* there (and in the item's Actions) brings Main's
+  changes into just that item: what only Main changed comes in at once; where both changed a
+  field or the same lines, a view in the item's place asks each, *Keep mine* or *Keep Main's*,
+  and for a file's block *Edit* by hand, side by side or combined. Nothing else in the workspace
+  moves. The Changes panel is now a list of the changes beside the one chosen, with its actions
+  and a card per field or block of lines it changed, Main's and mine. A read-only workspace shows
+  the mark with the action disabled; a code file while the code is locked, and an item the
+  person may not change, are refused; each update is in the audit log. On the command line,
+  `crombolo workspace update <workspace> <page or path>` (`--keep mine|main`, `-o json`), through
+  the remote protocol's `POST workspaces/{key}/changes/update`; where both changed something it
+  refuses, naming each, unless `--keep` says whose. `workspace status` lists the items Main
+  changed. For MCP clients `workspace update` is marked destructive. No migration.
 
 ## v0.105.0 — 2026-12-19
 
