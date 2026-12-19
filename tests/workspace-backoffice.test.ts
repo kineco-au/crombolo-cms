@@ -130,6 +130,8 @@ import {
   onceKnown,
   PALETTE,
   pageOf,
+  undoOf,
+  undoRows,
   WORKSPACE_HEADER,
   whoSees,
   workspaceFacts,
@@ -282,6 +284,71 @@ describe('the switch, in the browser', () => {
     expect(at('b').remove).toEqual({ enabled: true })
     // The workspace every edit of theirs goes in stays.
     expect(at('c').remove.enabled).toBe(false)
+  })
+})
+
+describe('Undo change, as the Changes panel and the menus offer it (story 677)', () => {
+  test('each page once, by what says most of it, then each file, with where it is', () => {
+    const rows = undoRows(
+      [
+        { key: 'a', name: 'Summer opening hours', kind: 'changed', where: ['Home', 'Visit'] },
+        { key: 'a', name: 'Summer opening hours', kind: 'move', where: ['Home', 'Visit'] },
+        { key: 'b', name: 'Spring menu', kind: 'made', where: ['Home'] },
+        { key: 'c', name: 'Christmas menu', kind: 'trash', where: [] },
+      ],
+      [
+        { path: 'components/content-types/menu.type.ts', name: 'Menu page', where: 'Types' },
+        {
+          path: 'stylesheets/seasonal.css',
+          name: 'seasonal.css',
+          where: 'Stylesheets',
+          added: true,
+        },
+        { path: 'scripts/old.js', name: 'old.js', where: 'Scripts', removed: true },
+      ],
+    )
+    expect(rows.map((r) => [r.name, r.where, r.stateLabel])).toEqual([
+      ['Summer opening hours', 'Home › Visit', 'Changed'],
+      ['Spring menu', 'Home', 'Made here'],
+      ['Christmas menu', '', 'Removed'],
+      ['Menu page', 'Types', 'Changed'],
+      ['seasonal.css', 'Stylesheets', 'Made here'],
+      ['old.js', 'Scripts', 'Removed'],
+    ])
+    expect(rows.map((r) => r.item)).toEqual([
+      { page: 'a' },
+      { page: 'b' },
+      { page: 'c' },
+      { path: 'components/content-types/menu.type.ts' },
+      { path: 'stylesheets/seasonal.css' },
+      { path: 'scripts/old.js' },
+    ])
+    expect(undoRows([], [])).toEqual([])
+  })
+
+  test('a tree’s item finds what it puts back by its key or its path, and others find none', () => {
+    const marks = {
+      items: {},
+      below: [],
+      undo: {
+        'aaaaaaaa-0000-4000-8000-000000000001': {
+          page: 'aaaaaaaa-0000-4000-8000-000000000001',
+          name: 'Home',
+        },
+        '/site.css': { path: 'stylesheets/site.css', name: 'site.css' },
+      },
+    }
+    expect(undoOf(marks, 'AAAAAAAA-0000-4000-8000-000000000001')).toEqual({
+      page: 'aaaaaaaa-0000-4000-8000-000000000001',
+      name: 'Home',
+    })
+    expect(undoOf(marks, '%2Fsite%dot%css')).toEqual({
+      path: 'stylesheets/site.css',
+      name: 'site.css',
+    })
+    expect(undoOf(marks, 'aaaaaaaa-0000-4000-8000-000000000002')).toBeUndefined()
+    expect(undoOf({ items: {}, below: [] }, '/site.css')).toBeUndefined()
+    expect(undoOf(marks, null)).toBeUndefined()
   })
 })
 
@@ -448,8 +515,9 @@ describe(`workspaces in the back office, on the server (${dialectUnderTest})`, (
       (await (await send(h, 'GET', `${WORKSPACES}/${sale.key}/marks`)).json()) as {
         items: Record<string, string>
         below: string[]
+        undo: Record<string, unknown>
       }
-    expect(await marks()).toEqual({ items: {}, below: [] })
+    expect(await marks()).toEqual({ items: {}, below: [], undo: {} })
 
     await save(h, home, 'Sale on', sale.key)
     const made = await h.call(`${V1}/document`, {

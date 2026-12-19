@@ -305,6 +305,62 @@ export function markOf(marks, unique) {
   return (marks.below ?? []).includes(id.toLowerCase()) ? 'below' : undefined
 }
 
+/** Story 677: how the Changes panel says what each item is. */
+const UNDO_STATES = { changed: 'Changed', made: 'Made here', removed: 'Removed' }
+const UNDO_WEIGHT = { changed: 0, made: 1, removed: 2 }
+
+/** How a page's change is shown: removed, made here, or changed. Pure. */
+const pageState = (kind) =>
+  kind === 'made'
+    ? 'made'
+    : kind === 'trash' || kind === 'delete' || kind === 'gone'
+      ? 'removed'
+      : 'changed'
+
+/**
+ * One row for each item a workspace changed: its pages (`changes`) then its files (`files`),
+ * a page listed twice (changed and moved) once, by what says most of it. Pure.
+ *
+ * @param {Array<{ key: string, name: string, kind: string, where?: string[] }>} pages
+ * @param {Array<{ path: string, name?: string, where?: string, added?: boolean, removed?: boolean }>} files
+ */
+export function undoRows(pages = [], files = []) {
+  const byKey = new Map()
+  for (const page of pages) {
+    const state = pageState(page.kind)
+    const had = byKey.get(page.key)
+    if (had && UNDO_WEIGHT[had.state] >= UNDO_WEIGHT[state]) continue
+    byKey.set(page.key, {
+      name: page.name || page.key,
+      where: (page.where ?? []).join(' › '),
+      state,
+      item: { page: page.key },
+    })
+  }
+  return [
+    ...byKey.values(),
+    ...files.map((file) => ({
+      name: file.name || file.path,
+      where: file.where ?? '',
+      state: file.added ? 'made' : file.removed ? 'removed' : 'changed',
+      item: { path: file.path },
+    })),
+  ].map((row) => ({ ...row, stateLabel: UNDO_STATES[row.state] }))
+}
+
+/**
+ * Story 677: what "Undo change" puts back for an item a tree or screen names by its
+ * `unique`, read as `markOf` reads its mark; undefined for one with nothing to undo. Pure.
+ */
+export function undoOf(marks, unique) {
+  if (!marks?.undo || unique === undefined || unique === null) return undefined
+  let id = String(unique).replaceAll('%dot%', '.')
+  try {
+    id = decodeURIComponent(id)
+  } catch {}
+  return marks.undo[id] ?? marks.undo[id.toLowerCase()]
+}
+
 /** Who can see a workspace, as the back office words the two choices. */
 /**
  * Who sees a workspace, in words: always its owner and the administrators, every editor
@@ -505,6 +561,9 @@ export const workspacesApi = {
   beneath: (key, page) => call(`/${key}/beneath/${page}`),
   diff: (key) => call(`/${key}/diff?against=main`),
   drop: (key, page) => call(`/${key}/changes/${page}`, { method: 'DELETE' }),
+  /** Story 677: one page, `{ page }`, or file, `{ path }`, put back as Main has it. */
+  undo: (key, item) => call(`/${key}/changes`, { method: 'DELETE', body: item }),
+  files: (key) => call(`/${key}/files`),
   dropPending: (key, id) => call(`/${key}/pending/${id}`, { method: 'DELETE' }),
   plan: (key) => call(`/${key}/merge`),
   answer: (key, page, field, side) =>

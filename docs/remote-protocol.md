@@ -1307,6 +1307,10 @@ level is `content`:
   (403 `forbidden`, naming each in `items`), as [permissions](permissions.md) lists it.
 - **A conflict, a pending change that cannot go, or a finding not accepted** is 409
   `conflict`, each named in `items`; nothing is written. `accept` names findings by id.
+- **One change put back** (story 677): `DELETE <api>/environments/{id}/workspaces/{key}/changes`
+  `{ page | path }`, the back office's route ([workspaces](workspaces.md#putting-one-change-back-story-677)),
+  at level `content`; `crombolo workspace revert` sends it. A refusal is `forbidden` (403),
+  `conflict` (409) or `refused`, with the site's sentence as its title.
 - **A workspace, as the remote's `workspaces` routes answer it,** is the back office's
   view ([workspaces](workspaces.md#over-http)), `personal` included (story 398): `true`
   for a person's own unnamed workspace, `false` for a named one; and `conflicted` and

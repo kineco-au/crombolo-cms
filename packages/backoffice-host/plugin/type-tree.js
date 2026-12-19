@@ -23,6 +23,7 @@ import {
   typeHref,
 } from './type-tree-model.js'
 import { changeKind, kindChoices, listTypes, moveType, sendTypeFolder } from './types-client.js'
+import { undoChoices, watchUndo } from './workspace-undo.js'
 
 const url = (path) => new URL(path, document.baseURI).pathname
 
@@ -66,8 +67,11 @@ export default class CromboloTypeTreeElement extends UmbLitElement {
     })
   }
 
+  #stopUndo
+
   connectedCallback() {
     super.connectedCallback()
+    this.#stopUndo = watchUndo(this)
     this.#load()
     window.addEventListener('changestate', this.#moved)
     window.addEventListener('popstate', this.#moved)
@@ -75,6 +79,7 @@ export default class CromboloTypeTreeElement extends UmbLitElement {
 
   disconnectedCallback() {
     super.disconnectedCallback()
+    this.#stopUndo?.()
     window.removeEventListener('changestate', this.#moved)
     window.removeEventListener('popstate', this.#moved)
     for (const type of RELOADS) this.#events?.removeEventListener(type, this.#reload)
@@ -235,7 +240,7 @@ export default class CromboloTypeTreeElement extends UmbLitElement {
   }
 
   #itemChoices(item) {
-    if (!this._editable) return []
+    if (!this._editable) return undoChoices(this, item.key, (c) => this.#send(c))
     const moves = moveTargets(item, this._types.folders).map((folder) => ({
       label: folder ? `Move to ${folder}` : 'Move to the top',
       icon: 'icon-enter',
@@ -250,7 +255,7 @@ export default class CromboloTypeTreeElement extends UmbLitElement {
             run: () => this.#askKind(item, kind.kind),
           }))
         : []
-    return [...moves, ...kinds]
+    return [...moves, ...kinds, ...undoChoices(this, item.key, (c) => this.#send(c))]
   }
 
   /** What becoming `to` takes, asked before anything changes. */

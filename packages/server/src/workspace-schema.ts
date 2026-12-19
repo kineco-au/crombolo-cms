@@ -1165,6 +1165,41 @@ export function createWorkspaceSchema(
       return { updated, conflicts }
     },
 
+    /**
+     * Story 677: a file the workspace changed, made or removed, put back as Main has it
+     * now; one Main has not got goes from it. A file it copies takes Main's text; any other
+     * (the dictionary, the settings, a site file carried to the merge) is read from Main
+     * again once its own is gone. Its rows are built again; where they would not build,
+     * nothing changes and `DefinitionsRefused` says why. Answers false for a file it has
+     * not changed.
+     */
+    async putBack(workspace: WorkspaceScope, path: string): Promise<boolean> {
+      const key = keyFor(path)
+      const changed = (await new WorkspaceFileRepository(db).changes(workspace.id, key)).some(
+        (c) => c.path === key,
+      )
+      if (!changed) return false
+      const copied =
+        !isDatabaseFile(key) &&
+        !isMemberTypeKey(key) &&
+        !isActionPath(key) &&
+        (key.startsWith(WORKSPACE_SCHEMA_PREFIX) ||
+          areas.some((a) => a.copied && key.startsWith(a.prefix)))
+      const now = copied ? await sharedTextNow(key) : null
+      await db.locks.withLock(Locks.Schema, () =>
+        db.transaction(async (tx) => {
+          await new WorkspaceFileRepository(tx).follow(
+            workspace.id,
+            key,
+            now === null ? null : { text: now },
+          )
+          if (isDefinitionKey(key) && (await new WorkspaceRepository(tx).schemaBuilt(workspace.id)))
+            await build(workspace, tx)
+        }),
+      )
+      return true
+    },
+
     /** Answers a file's conflict: the workspace's, Main's, or a text written for it. */
     async resolve(
       workspace: WorkspaceScope,

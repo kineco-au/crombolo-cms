@@ -708,7 +708,13 @@ export async function syncSchema(
                 if (SYSTEM_MEDIA_TYPES.some((t) => t.key === key)) continue
                 if (key === SYSTEM_MEMBER_TYPE.key) continue
                 if (SYSTEM_CONTENT_TYPES.some((t) => t.key === key)) continue
-                const staying = await itemsStaying(kind.repo, key, options.leaving)
+                // Story 677: named, whatever is leaving, so a person knows which to change.
+                const staying = await itemsStaying(
+                  kind.repo,
+                  key,
+                  options.leaving ?? new Set(),
+                  true,
+                )
                 if (staying.count > 0 && !options.forceRetireTypes)
                   throw new SchemaSyncRefused(
                     `${kind.noun} "${listed.alias}" was removed but ${staying.count} ${kind.items} of it exist${staying.named}; keep it, or retire it once they have gone`,
@@ -793,9 +799,11 @@ async function itemsStaying(
   repo: ContentTypeRepository,
   key: string,
   leaving: ReadonlySet<string> | undefined,
+  named = false,
 ): Promise<{ count: number; named: string }> {
-  if (!leaving || leaving.size === 0) return { count: await repo.contentCount(key), named: '' }
-  const names = await repo.itemsStaying(key, leaving)
+  if (!named && (!leaving || leaving.size === 0))
+    return { count: await repo.contentCount(key), named: '' }
+  const names = await repo.itemsStaying(key, leaving ?? new Set())
   const few = names.slice(0, 5).map((name) => JSON.stringify(name))
   const more = names.length - few.length
   return {

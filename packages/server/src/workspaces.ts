@@ -36,12 +36,14 @@ import {
   appliedWith,
   type Db,
   DocumentRepository,
+  describeRefFailure,
   inChunks,
   isPlainKey,
   isWorkspaceMember,
   MAIN_WORKSPACE_KEY,
   NodeRepository,
   type NodeSchemaState,
+  resolveNodeRef,
   UserGroupRepository,
   UserRepository,
   type Workspace,
@@ -54,6 +56,7 @@ import { recordAudit } from './adapters/audit.ts'
 import { vouchedWorkspaceOf } from './bundle-api.ts'
 import { areaOfFile } from './change-areas.ts'
 import type { ChangeTransfer } from './change-transfer.ts'
+import { DefinitionsRefused } from './definition-tree.ts'
 import { lockedWrite } from './locked-writes.ts'
 import { GROUPS_DEFINED_OUTSIDE } from './managed-users.ts'
 import { groupLackingAt, groupsNotLookedUp, openPageSaid } from './members-remote.ts'
@@ -69,7 +72,7 @@ import {
   type WorkspaceRendered,
 } from './workspace-checks.ts'
 import { OWN_WORKSPACE, WORKSPACE_HEADER, workspaceHeaderOf } from './workspace-header.ts'
-import { workspaceMarks } from './workspace-marks.ts'
+import { fileName, workspaceMarks } from './workspace-marks.ts'
 import { FileMergeRefused, type WorkspaceSchema } from './workspace-schema.ts'
 
 export { WORKSPACE_HEADER, workspaceHeaderOf }
@@ -973,6 +976,29 @@ export async function mergeRefusals(
   return out
 }
 
+/** Story 677: the tree each area of file is listed in, as a Changes row says where it is. */
+const FILE_PLACES: Partial<Record<ReturnType<typeof areaOfFile>, string>> = {
+  type: 'Types',
+  form: 'Forms',
+  workflow: 'Workflows',
+  dictionary: 'Dictionary',
+  settings: 'Settings',
+  mediaAccess: 'Settings',
+  language: 'Languages',
+}
+
+/** Where a file is listed in the back office, by its key; empty where it is in no tree. Pure. */
+function filePlace(key: string): string {
+  const area = areaOfFile(key)
+  if (area === 'code')
+    return key.startsWith('stylesheets/')
+      ? 'Stylesheets'
+      : key.startsWith('scripts/')
+        ? 'Scripts'
+        : 'Templates'
+  return FILE_PLACES[area] ?? ''
+}
+
 /** The areas whose files are code, which a lock on the site's code keeps as they are (story 653). */
 const CODE_FILE_AREAS = new Set<ReturnType<typeof areaOfFile>>(['code', 'type', 'form', 'workflow'])
 
@@ -1528,6 +1554,142 @@ export function createWorkspacesApi(
   const stagedRefusal = (found: Workspace, request: Request) =>
     found.stagedReadOnly && request.method === 'POST' ? refused(STAGED_WHOLE, 409) : undefined
 
+  /**
+   * Story 677: one item the workspace changed put back as Main has it, by someone who may
+   * change it there; a page or file made there goes. Recorded in the audit log under the
+   * workspace, as its history.
+   */
+  const undoChange = async (
+    { found, usable }: Opened,
+    principal: Principal,
+    item: { page: string } | { path: string },
+    client: Client,
+  ): Promise<Response> => {
+    if (!usable) return refused('Only its members change a workspace.', 403)
+    if (found.state === 'merged') return refused('This workspace was merged already.', 409)
+    if (found.stagedReadOnly) return refused(STAGED_WHOLE, 409)
+    const undone =
+      'page' in item
+        ? await undoPage(found, principal, item.page)
+        : await undoFile(found, principal, item.path)
+    if (undone instanceof Response) return undone
+    await audit(principal, 'Undo', found, `Undid the changes to "${undone.name}"`, client)
+    return json({ undone })
+  }
+
+  const undoPage = async (
+    found: Workspace,
+    principal: Principal,
+    ref: string,
+  ): Promise<Response | { page: string; name: string }> => {
+    const changes = await workspaces.changes(found.id)
+    // A page Main deleted since is named by its node (`gone:<id>`), and only waits there.
+    const gone = /^gone:(\d+)$/.exec(ref)
+    if (gone) {
+      const change = changes.find((c) => c.key === ref)
+      if (!change) return refused('The workspace has not changed that page.', 404)
+      await workspaces.dropPending(found.id, Number(gone[1]))
+      return { page: ref, name: change.name }
+    }
+    // Paths name pages; a key names a page, a media item or a Library item.
+    const resolved = await resolveNodeRef(db, [ObjectTypes.Document], ref, found.id)
+    if (!resolved.ok) return refused(describeRefFailure(ref, resolved), 404)
+    const node = resolved.node
+    const kind = node.objectType ? KIND_OF[node.objectType] : undefined
+    const key = normaliseUuid(node.key)
+    const listed = changes.filter((c) => c.key === key)
+    if (!kind || listed.length === 0)
+      return refused('The workspace has not changed that page.', 404)
+    const name = listed[0]?.name || key
+    const chain = (await chainsOf(db, [Number(node.id)])).get(Number(node.id)) ?? []
+    if (!mayChangeAt(principal, kind, chain, ['update']))
+      return refused(`You may not change the ${KIND_WORDS[kind]} "${name}".`, 403)
+    if (node.workspaceId === found.id)
+      await new DocumentRepository(db, { nodeState: options.nodeState })
+        .ofKind(kind)
+        .inWorkspace(found.id)
+        .delete(key)
+    else {
+      await workspaces.dropPage(found.id, Number(node.id))
+      await workspaces.dropPending(found.id, Number(node.id))
+      await workspaces.dropSchedule(found.id, Number(node.id))
+    }
+    await workspaces.settled(found.id, { key })
+    return { page: key, name }
+  }
+
+  const undoFile = async (
+    found: Workspace,
+    principal: Principal,
+    path: string,
+  ): Promise<Response | { path: string; name: string }> => {
+    const schema = options.schema?.()
+    if (!schema) return refused('There is no such file here.', 404)
+    const key = schema.keyFor(path)
+    if (!isPlainKey(key)) return refused('That file is not in one place.', 400)
+    const change = (await new WorkspaceFileRepository(db).changes(found.id, key)).find(
+      (c) => c.path === key,
+    )
+    if (!change) return refused('The workspace has not changed that file.', 404)
+    const own = fileRefusals(principal, { [key]: true }, !!found.stagedChanges)
+    if (own.length > 0) return json({ message: own[0], refusals: own }, 403)
+    if (schema.codeLocked() && CODE_FILE_AREAS.has(areaOfFile(key)))
+      return refused('The site’s code is locked, so this file is not changed here.', 409)
+    try {
+      await schema.putBack({ id: found.id, key: found.key }, path)
+    } catch (error) {
+      if (!(error instanceof DefinitionsRefused)) throw error
+      return json(
+        {
+          message: `The changes to ${schema.shown(key)} can't be undone: ${error.problems.map((p) => p.message).join('; ')}`,
+          refusals: error.problems.map((p) => p.message),
+        },
+        409,
+      )
+    }
+    const still = (await schema.plan(found.id)).conflicts.map((c) => c.path)
+    await workspaces.settled(found.id, { files: { keep: still } })
+    return { path: schema.shown(key), name: fileName(change.now ?? change.base, key) }
+  }
+
+  /** The names of the pages above each page, from the top, by key, as the workspace has them. */
+  const placesOf = async (workspaceId: number, keys: readonly string[]) => {
+    const out = new Map<string, string[]>()
+    if (keys.length === 0) return out
+    const nodes = new NodeRepository(db, { workspace: workspaceId })
+    const found = await nodes.byKeys([...keys])
+    const ids = new Set(
+      found.flatMap((n) =>
+        String(n.path)
+          .split(',')
+          .map(Number)
+          .filter((id) => id > 0 && id !== Number(n.id)),
+      ),
+    )
+    const names = new Map<number, string>()
+    for (const some of inChunks(ids))
+      for (const row of await db.q
+        .selectFrom('node')
+        .select(['id', 'text'])
+        .where('id', 'in', some)
+        .execute())
+        names.set(Number(row.id), String(row.text ?? ''))
+    // A page's place is its pages above; any other kind's starts with the section it is in.
+    const SECTIONS: Partial<Record<ChangeKind, string>> = { media: 'Media', element: 'Library' }
+    for (const n of found) {
+      const section = SECTIONS[(n.objectType && KIND_OF[n.objectType]) || 'document']
+      out.set(normaliseUuid(n.key), [
+        ...(section ? [section] : []),
+        ...String(n.path)
+          .split(',')
+          .map(Number)
+          .filter((id) => id > 0 && id !== Number(n.id))
+          .map((id) => names.get(id) ?? ''),
+      ])
+    }
+    return out
+  }
+
   /** Merging, a page's conflict and a pending item all need a merge that can still happen. */
   const mergeable = async (found: Workspace) => {
     const merging = options.merge?.()
@@ -1815,28 +1977,42 @@ export function createWorkspacesApi(
 
     read(
       ':key/changes',
-      inOne(async (_call, { found, answer }) =>
-        answer({ items: await workspaces.changes(found.id) }),
-      ),
+      inOne(async (_call, { found, answer }) => {
+        const items = await workspaces.changes(found.id)
+        // Story 677: the pages above each, by name, as the Changes panel says where it is.
+        const above = await placesOf(
+          found.id,
+          items.flatMap((c) => (UUID.test(c.key) ? [c.key] : [])),
+        )
+        return answer({ items: items.map((c) => ({ ...c, where: above.get(c.key) ?? [] })) })
+      }),
     ),
     // What it holds, by the name each tree knows an item by, for the trees to mark.
     read(
       ':key/marks',
       inOne(async (_call, { found, answer }) => answer(await workspaceMarks(db, found.id))),
     ),
-    // Story 384: "Drop this change": the page goes back to Main's, here.
+    // Story 677: "Undo change": a page, `{ page }` by key or path, or a file, `{ path }`, put
+    // back as Main has it. Story 384's `changes/{page}` does the same for a page, answering 204.
     write(
       'DELETE',
       ':key/changes/*member',
       'content',
-      inOne(async (_call, { found, usable }, _sub, member) => {
-        if (!member || !UUID.test(member)) return undefined
-        if (!usable) return refused('Only its members change a workspace.', 403)
-        // Story 436: this workspace's own under the key, else Main's.
-        const node = await new NodeRepository(db, { workspace: found.id }).byKey(member)
-        if (!node) return refused('There is no such page.', 404)
-        await workspaces.dropPage(found.id, Number(node.id))
-        return new Response(null, { status: 204 })
+      inOne(async ({ principal, body, client }, w, _sub, member) => {
+        if (member) {
+          if (!UUID.test(member)) return undefined
+          const undone = await undoChange(w, principal, { page: member }, client)
+          return undone.ok ? new Response(null, { status: 204 }) : undone
+        }
+        const asked = await body()
+        const item =
+          typeof asked.page === 'string' && asked.page.trim()
+            ? { page: asked.page.trim() }
+            : typeof asked.path === 'string' && asked.path.trim()
+              ? { path: asked.path.trim() }
+              : undefined
+        if (!item) return refused('Name the page or the file to put back.', 400)
+        return undoChange(w, principal, item, client)
       }),
     ),
 
@@ -1930,6 +2106,9 @@ export function createWorkspacesApi(
             )
             .map((c) => ({
               path: schema.shown(c.path),
+              // Story 677: as the Changes panel names it, and the tree it is in.
+              name: fileName(c.now ?? c.base, c.path),
+              where: filePlace(c.path),
               class: c.class ?? 'none',
               added: c.base === null,
               removed: c.now === null,

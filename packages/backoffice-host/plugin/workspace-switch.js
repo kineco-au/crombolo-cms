@@ -19,9 +19,11 @@ import {
   currentWorkspace,
   menuFor,
   tabWorkspace,
+  undoRows,
   WORKSPACES_CHANGED,
   workspacesApi,
 } from './workspace-client.js'
+import { UNDO_LABEL, undoChange } from './workspace-undo.js'
 import { showWorkspace } from './workspaces-state.js'
 
 export const el = (tag, attrs = {}, ...children) => {
@@ -38,14 +40,6 @@ export const el = (tag, attrs = {}, ...children) => {
 const dialog = (title, ...body) => pageDialog(title, body, 'crombolo-workspace-dialog')
 /** One that makes something, dismissed with Cancel rather than Close. */
 const asking = (title, ...body) => pageDialog(title, body, 'crombolo-workspace-dialog', 'Cancel')
-
-const fieldLabel = (field) => field.split('|')[0].replace(/^@name/, 'Name')
-const shown = (value) =>
-  value === null || value === undefined
-    ? '(empty)'
-    : typeof value === 'string'
-      ? value
-      : JSON.stringify(value)
 
 /**
  * An autocomplete box: what is chosen as tags, each removable, and a box that offers the
@@ -389,53 +383,59 @@ export async function sharePanel(current, view) {
   )
 }
 
-/** What a workspace changed, each change dropped from there. */
-export async function changesPanel(current) {
-  const [{ items }, diff] = await Promise.all([
+/**
+ * What a workspace changed, page or file, each with "Undo change" (story 677), which asks
+ * first and puts it back as Main has it. `host` asks.
+ */
+export async function changesPanel(current, host) {
+  const [{ items }, files] = await Promise.all([
     workspacesApi.changes(current.key),
-    workspacesApi.diff(current.key).catch(() => ({ pages: [], files: [] })),
+    workspacesApi.files(current.key).catch(() => ({ changes: [] })),
   ])
-  const list = el('ul')
-  for (const change of items) {
-    const fields = (diff.pages ?? []).find((p) => p.key === change.key)?.fields ?? []
-    const row = el(
+  const rows = undoRows(items, files.changes ?? [])
+  const list = el('ul', { class: 'undo-rows' })
+  list.style.cssText = 'list-style:none;margin:0;padding:0;min-width:min(560px,80vw);'
+  const empty = () => {
+    const none = el('p', {}, "Nothing changed. It's as Main has it.")
+    none.style.cssText = 'margin:0;color:var(--uui-color-text-alt);'
+    return none
+  }
+  for (const row of rows) {
+    const said = el('p', { role: 'status' })
+    said.style.cssText = 'flex-basis:100%;margin:0;color:var(--uui-color-danger);'
+    const button = el('uui-button', { look: 'outline', label: UNDO_LABEL }, UNDO_LABEL)
+    const li = el(
       'li',
       {},
-      el('strong', {}, change.name),
-      ` ${change.kind === 'made' ? 'made here' : change.kind === 'changed' ? 'changed' : `to ${change.kind}`}`,
-      fields.length > 0
-        ? el(
-            'ul',
-            {},
-            fields.map((f) =>
-              el('li', {}, `${fieldLabel(f.field)}: ${shown(f.theirs)} → ${shown(f.mine)}`),
-            ),
-          )
-        : '',
       el(
-        'button',
-        {
-          type: 'button',
-          on: {
-            click: async () => {
-              await workspacesApi.drop(current.key, change.key).catch(() => {})
-              row.remove()
-            },
-          },
-        },
-        'Drop this change',
+        'div',
+        { class: 'undo-name' },
+        el('strong', {}, row.name),
+        row.where ? el('span', {}, row.where) : '',
       ),
+      el('span', { class: 'undo-state' }, row.stateLabel),
+      button,
+      said,
     )
-    list.append(row)
+    li.style.cssText =
+      'display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 20px;padding:var(--uui-size-space-3) 0;border-top:1px solid var(--uui-color-border);'
+    const name = li.firstChild
+    name.style.cssText = 'flex:1 1 240px;min-width:0;display:flex;flex-direction:column;gap:2px;'
+    if (row.where) name.lastChild.style.cssText = 'color:var(--uui-color-text-alt);'
+    li.children[1].style.cssText = 'flex:0 0 110px;color:var(--uui-color-text-alt);'
+    button.addEventListener('click', async () => {
+      said.textContent = ''
+      try {
+        if (!(await undoChange(host, current.key, row))) return
+        li.remove()
+        if (list.children.length === 0) list.replaceWith(empty())
+      } catch (error) {
+        said.textContent = error.message
+      }
+    })
+    list.append(li)
   }
-  for (const file of diff.files ?? [])
-    list.append(el('li', {}, el('strong', {}, file.path), ' changed'))
-  dialog(
-    `Changes in ${current.name}`,
-    items.length + (diff.files ?? []).length > 0
-      ? list
-      : el('p', {}, 'Nothing has changed here yet.'),
-  )
+  dialog(`Changes in ${current.name}`, rows.length > 0 ? list : empty())
 }
 
 export default class CromboloWorkspaceSwitchElement extends UmbLitElement {
@@ -515,7 +515,7 @@ export default class CromboloWorkspaceSwitchElement extends UmbLitElement {
     const current = this.#current()
     if (item.action === 'main') return enter('main')
     if (item.action === 'enter') return enter(item.workspace.key)
-    if (item.action === 'changes') return changesPanel(current)
+    if (item.action === 'changes') return changesPanel(current, this)
     if (item.action === 'merge') return showWorkspace(current.key, 'merge')
     if (item.action === 'address') {
       const opened = await workspacesApi.address(current.key).catch((e) => ({ error: e.message }))
