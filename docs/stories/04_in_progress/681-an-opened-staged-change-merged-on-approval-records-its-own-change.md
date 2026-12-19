@@ -18,11 +18,17 @@ last approval may then take the path a staged change applied as it came takes, r
 original staged change's key (`workspaces.ts` near the staged merge, `change-transfer.ts` near
 `mergeStaged`) instead of a change of its own.
 
+## Decisions
+
+Taken 2026-12-19, planning this story: `664`'s approved merge passes the staged changes it holds as
+applied, as the merge route does (story `383`), and the two places that choose a change's key from
+a staged workspace read the staged change's own flag, not the one a waiting request raises.
+
 ## Acceptance criteria
 
 - [ ] A staged change opened to work in, edited, sent and approved merges as a workspace: the
-      change recorded is its own, with the approvals `664` keeps, and names the staged change it
-      came from.
+      change recorded is its own, with the approvals `664` keeps, and the staged change it came
+      from is recorded as applied, so it is not applied again.
 - [ ] A staged change applied as it came is recorded as today.
 - [ ] Tests on both databases: the opened-and-sent case fails before the fix.
 - [ ] Release notes.

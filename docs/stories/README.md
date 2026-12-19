@@ -305,7 +305,7 @@ it.
 | `674` | Workflows are set in Settings, in Main | must | M | ready | 663 |
 | `675` | Approvers take part in a workspace's comments | must | M | backlog | 666, 667 |
 | `676` | What carries over to approvals per workspace | must | M | backlog | 664, 669 |
-| `681` | An opened staged change, merged on approval, records the change it became | should | S | ready | 664 |
+| `681` | An opened staged change, merged on approval, records the change it became | should | S | in progress | 664 |
 
 ### Epic T — Types and templates
 
