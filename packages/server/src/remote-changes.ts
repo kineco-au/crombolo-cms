@@ -502,7 +502,7 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
             found && isWorkspaceMember(found, principal.id, principal.groupKeys ?? [])
               ? found
               : undefined
-          if (intoKey && (!into?.stagedReadOnly || !into.stagedChanges || into.state !== 'open'))
+          if (intoKey && (!into?.stagedAsCame || !into.stagedChanges || into.state !== 'open'))
             return problem(404, { code: 'not-found', title: 'There is no such staged change here' })
           // Story 458: a change sent back is worked in where it arrives, in a workspace of its own.
           if (intoKey && received.change.kind === SENT_BACK)

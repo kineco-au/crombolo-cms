@@ -26,9 +26,32 @@ a staged workspace read the staged change's own flag, not the one a waiting requ
 
 ## Acceptance criteria
 
-- [ ] A staged change opened to work in, edited, sent and approved merges as a workspace: the
+- [x] A staged change opened to work in, edited, sent and approved merges as a workspace: the
       change recorded is its own, with the approvals `664` keeps, and the staged change it came
       from is recorded as applied, so it is not applied again.
-- [ ] A staged change applied as it came is recorded as today.
-- [ ] Tests on both databases: the opened-and-sent case fails before the fix.
-- [ ] Release notes.
+- [x] A staged change applied as it came is recorded as today.
+- [x] Tests on both databases: the opened-and-sent case fails before the fix.
+- [x] Release notes.
+
+## Implementation notes
+
+- **The approved merge** (`checkedMerge`, `packages/server/src/workspaces.ts`) passes
+  `appliedChanges: appliedWith(one.stagedChanges ?? [])`, as the merge route does, to the
+  rehearsal and the merge alike; the merge records them in `applied_change` (story `383`), one
+  already held left. No `changeKey`, so it merges under the workspace's own key.
+- **`Workspace.stagedAsCame`** (`packages/data/src/repositories/workspaces.ts`): the staged
+  change's own read-only flag, which a waiting request does not raise (`stagedReadOnly` still
+  folds `sent` in for every read-only guard). Read where a staged workspace's provenance matters,
+  not whether it may be written:
+  - the merge route's and `mergeStaged`'s choice of the staged change's key (`workspaces.ts`,
+    `change-transfer.ts`);
+  - remote staging `into=` a workspace (`remote-changes.ts`), which took a waiting opened one for
+    a locked staged change and staged into it (found by the test: 200 before, 404 now);
+  - story `598`'s `decidedElsewhere` (`node-operations.ts`), whether a staged change's workflows
+    were passed where it was made and it is unopened here.
+- **Tests** (`tests/change-transfer.test.ts`, both dialects through `siteBeside`): *an opened
+  staged change merged on approval* stages a change, opens it, edits, sends it through a workflow
+  and approves it, asserting the change's key is the workspace's, its approvals, the staged
+  change held, staging into it while it waits refused and applying it again skipped. Before the
+  fix it failed on the held check (`[]`) and on staging into it (200). *A staged change is looked
+  at in a workspace nobody edits* now also asserts the change recorded is the staged change's key.

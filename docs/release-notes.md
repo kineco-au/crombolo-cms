@@ -60,6 +60,11 @@ point at `docs/stories/`.
   for approval.* Remote protocol: `workspaces/{key}/send|withdraw|request` and
   `approvals/workspaces/{workspace}/approve|send-back` (`workspace-approvals`). The back office
   shows none of it yet (stories 666, 668).
+- **An opened staged change merged on approval is recorded as applied (681).** A change from
+  another site, staged, opened to work in and then sent for approval, merges at the last
+  approval as a change of its own carrying its approvals, and the staged change it came from
+  (and each change it includes) is recorded as applied, so staging it again skips it. While
+  such a workspace waits, nothing is staged into it. No migration.
 
 **Migrations**
 

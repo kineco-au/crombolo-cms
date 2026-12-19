@@ -2365,7 +2365,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       ...(run.userId === undefined ? {} : { userId: run.userId }),
       ...(run.accepted ? { accepted: run.accepted } : {}),
       // Story 458: one opened to work in is a change of its own, including those staged.
-      ...(staged.length === 1 && workspace.stagedReadOnly ? { changeKey: staged[0]?.key } : {}),
+      ...(staged.length === 1 && workspace.stagedAsCame ? { changeKey: staged[0]?.key } : {}),
       appliedChanges: appliedWith(staged),
     })
     if (!outcome.ok)

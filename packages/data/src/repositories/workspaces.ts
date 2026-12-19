@@ -94,6 +94,11 @@ export interface Workspace {
    * Story 664: set too while it waits for approval, which `sent` says.
    */
   stagedReadOnly: boolean
+  /**
+   * Story 681: the staged change's own flag, not raised by a waiting request: locked as it
+   * came, so its merge applies it under its own key. False once it is opened to work in.
+   */
+  stagedAsCame: boolean
   /** Story 664: sent for approval and waiting, so read only until it is decided. */
   sent?: boolean
   /** Who can see it (story 384): its members, or everyone who may edit, reading only. */
@@ -1102,9 +1107,10 @@ export function appliedWith(
 const readOnlyOf = (
   staged: Pick<Workspace, 'stagedChanges' | 'stagedReadOnly'>,
   sent: boolean,
-): Pick<Workspace, 'stagedChanges' | 'stagedReadOnly' | 'sent'> => ({
+): Pick<Workspace, 'stagedChanges' | 'stagedReadOnly' | 'stagedAsCame' | 'sent'> => ({
   ...staged,
   stagedReadOnly: staged.stagedReadOnly || sent,
+  stagedAsCame: !!staged.stagedChanges && staged.stagedReadOnly,
   ...(sent ? { sent } : {}),
 })
 
