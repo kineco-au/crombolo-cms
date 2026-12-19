@@ -306,8 +306,7 @@ it.
 | `674` | Workflows are set in Settings, in Main | must | M | ready | 663 |
 | `675` | Approvers take part in a workspace's comments | must | M | backlog | 666, 667 |
 | `676` | What carries over to approvals per workspace | must | M | backlog | 664, 669 |
-| `677` | A change in a workspace is put back as Main has it | must | M | in progress | — |
-| `678` | A change is copied from one workspace to another | should | L | backlog | 677 |
+| `678` | A change is copied from one workspace to another | should | L | ready | 677 |
 
 ### Epic T — Types and templates
 

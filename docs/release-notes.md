@@ -6,6 +6,14 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **Undo change (677).** Any page or file a workspace changed is put back as Main has it, from
+  the workspace's Changes panel, the Workspaces page, the item's own Actions or its tree menu,
+  after asking; a page or file made in the workspace goes from it. It replaces *Drop this
+  change*, which did pages only. Putting back a file clears its conflict with Main; a type
+  pages in the workspace still use is kept, naming them; each is in the audit log. On the
+  command line, `crombolo workspace undo <workspace> <page or path>` (`-o json`), through
+  the remote protocol's `DELETE workspaces/{key}/changes`. No migration.
+
 ## v0.105.0 — 2026-12-19
 
 Tried beside 0.104.0.

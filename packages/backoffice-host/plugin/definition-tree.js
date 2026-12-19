@@ -12,6 +12,7 @@ import { actionButtons } from './dialog-actions.js'
 import { formsTree, moveForm, sendFormFolder } from './forms-client.js'
 import { countIn } from './type-tree-model.js'
 import { listWorkflows, moveWorkflow, sendWorkflowFolder } from './workflow-client.js'
+import { undoChoices, watchUndo } from './workspace-undo.js'
 
 /** Structure, a place under Content (story 385). */
 const STRUCTURE = 'section/content/structure'
@@ -88,8 +89,11 @@ export default class CromboloDefinitionTreeElement extends UmbLitElement {
     if (changed.has('manifest')) this.#follow()
   }
 
+  #stopUndo
+
   connectedCallback() {
     super.connectedCallback()
+    this.#stopUndo = watchUndo(this)
     this.#follow()
     window.addEventListener('changestate', this.#follow)
     window.addEventListener('popstate', this.#follow)
@@ -98,6 +102,7 @@ export default class CromboloDefinitionTreeElement extends UmbLitElement {
 
   disconnectedCallback() {
     super.disconnectedCallback()
+    this.#stopUndo?.()
     window.removeEventListener('changestate', this.#follow)
     window.removeEventListener('popstate', this.#follow)
     window.removeEventListener('crombolo:definitions-changed', this.#reload)
@@ -258,14 +263,20 @@ export default class CromboloDefinitionTreeElement extends UmbLitElement {
 
   /** What an item offers: moving it to another folder. */
   #itemChoices(item) {
-    if (!this.#editable || (this._folders ?? []).length === 0) return []
-    return ['', ...this._folders]
-      .filter((folder) => folder !== (item.folder ?? ''))
-      .map((folder) => ({
-        label: folder ? `Move to ${folder}` : 'Move to the top',
-        icon: 'icon-enter',
-        run: () => this.#send(() => this.#config.move(item.alias, folder)),
-      }))
+    const undo = undoChoices(this, item.key ?? `${this.#config.itemNoun}:${item.alias}`, (c) =>
+      this.#send(c),
+    )
+    if (!this.#editable || (this._folders ?? []).length === 0) return undo
+    return [
+      ...['', ...this._folders]
+        .filter((folder) => folder !== (item.folder ?? ''))
+        .map((folder) => ({
+          label: folder ? `Move to ${folder}` : 'Move to the top',
+          icon: 'icon-enter',
+          run: () => this.#send(() => this.#config.move(item.alias, folder)),
+        })),
+      ...undo,
+    ]
   }
 
   #idFor(kind, key) {

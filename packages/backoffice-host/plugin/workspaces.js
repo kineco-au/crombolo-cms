@@ -38,6 +38,44 @@ export const SHARED_READ_ONLY = {
   ],
 }
 
+/** Story 677: an item the tab's workspace changed, which "Undo change" can put back. */
+export const CHANGED_IN_WORKSPACE = 'Crombolo.Condition.ChangedInWorkspace'
+
+/** Story 677: what "Undo change" is offered on, in its tree menu and its own Actions. */
+export const UNDO_ENTITY_TYPES = [
+  'document',
+  'media',
+  'element',
+  'document-blueprint',
+  'document-type',
+  'media-type',
+  'data-type',
+  'template',
+  'partial-view',
+  'stylesheet',
+  'script',
+]
+
+export const UNDO_CHANGE = [
+  {
+    type: 'condition',
+    alias: CHANGED_IN_WORKSPACE,
+    name: 'Crombolo Changed In Workspace',
+    api: () => import('./workspace-undo-condition.js'),
+  },
+  {
+    type: 'entityAction',
+    kind: 'default',
+    alias: 'Crombolo.EntityAction.UndoChange',
+    name: 'Crombolo Undo Change',
+    forEntityTypes: UNDO_ENTITY_TYPES,
+    weight: 50,
+    api: () => import('./workspace-undo-action.js'),
+    meta: { icon: 'icon-undo', label: 'Undo change' },
+    conditions: [{ alias: CHANGED_IN_WORKSPACE }],
+  },
+]
+
 /** Umbraco's leave-without-saving prompt, as its modal manager opens it. */
 const DISCARD_PROMPT = 'Umb.Modal.DiscardChanges'
 
@@ -103,5 +141,6 @@ export const onInit = async (host, extensionRegistry) => {
   // What the workspace holds is marked beside each item, in every tree, by one element.
   await import('./item-marks.js')
   extensionRegistry.register(WORKSPACE_INFO)
+  extensionRegistry.registerMany(UNDO_CHANGE)
   if (mine.required) extensionRegistry.register(SHARED_READ_ONLY)
 }

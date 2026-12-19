@@ -24844,6 +24844,62 @@
       "errors": ["usage", "internal", "auth", "not_found", "refused"]
     },
     {
+      "name": "workspace undo",
+      "description": "put one page or file the workspace changed back as Main has it; one made there goes",
+      "effects": "idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "kind",
+          "type": "string",
+          "description": "page or file"
+        },
+        {
+          "name": "item",
+          "type": "string",
+          "description": "the page’s key, or the file’s path"
+        },
+        {
+          "name": "name",
+          "type": "string"
+        }
+      ],
+      "args": [
+        {
+          "name": "workspace",
+          "type": "string",
+          "required": true,
+          "description": "the workspace, by its name or key, or main for what the site holds"
+        },
+        {
+          "name": "item",
+          "type": "string",
+          "required": true,
+          "description": "a page by its key or its path (/Home/Visit), or a file by its path as `diff` shows it"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "a hosted site, by its profile, rather than this folder’s"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "the hosted site’s environment, named whenever --profile is"
+        },
+        {
+          "name": "--include-private",
+          "type": "boolean",
+          "description": "an administrator: read a workspace you are not in, a person’s own included"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "not_found", "refused", "conflict"]
+    },
+    {
       "name": "workspace unshare",
       "description": "take people out of a workspace, by their email",
       "effects": "idempotent",

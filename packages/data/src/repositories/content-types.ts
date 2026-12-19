@@ -1492,13 +1492,17 @@ export class ContentTypeRepository {
 
   /** The names of a type's items that stay once `leaving`, and everything below them, has gone. */
   async itemsStaying(typeKey: string, leaving: ReadonlySet<string>): Promise<string[]> {
-    const node = await this.#nodes.byKey(typeKey)
-    if (!node) return []
+    // Story 677: in a workspace, its copy of the type is a node of its own, its pages' type.
+    const ids = [
+      (await this.#nodes.byKey(typeKey))?.id,
+      this.#workspace ? (await this.#copyOf(typeKey))?.nodeId : undefined,
+    ].filter((id): id is number => id !== undefined)
+    if (ids.length === 0) return []
     const rows = await this.#db.q
       .selectFrom('content as c')
       .innerJoin('node as n', 'n.id', 'c.node_id')
       .select(['n.path', 'n.text'])
-      .where('c.content_type_id', '=', node.id)
+      .where('c.content_type_id', 'in', ids)
       .orderBy('n.id')
       .execute()
     const gone = new Set((await this.#nodes.byKeys([...leaving])).map((n) => String(n.id)))

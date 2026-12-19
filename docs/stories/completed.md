@@ -582,6 +582,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `594` | Reverting a change puts a live page back live | must | M | done | 592 |
 | `639` | The last import undone without its run id | could | S | done | — |
 | `642` | Shared is named Main | should | S | done | — |
+| `677` | A change in a workspace is put back as Main has it | must | M | done | — |
 
 
 ### Epic T — Types and templates

@@ -558,6 +558,7 @@ export function createWorkspaceSchema(
       new Map([...all].filter(([key]) => isDefinitionKey(key))),
       config.schemaDir,
     )
+    let inUse: SyncReport['inUse']
     const refused = await inTree(definitions, async (tree) => {
       const report = await syncSchema(
         handle,
@@ -575,6 +576,7 @@ export function createWorkspaceSchema(
         },
       )
       if (report.action !== 'refused') return undefined
+      inUse = report.inUse
       const shown = (text: string) => shownProblems(tree, [text])[0] ?? text
       return report.problems.length > 0
         ? report.problems.map((p) => ({
@@ -584,7 +586,7 @@ export function createWorkspaceSchema(
           }))
         : [{ file: '', path: '', message: report.reason ?? 'the definitions cannot be used' }]
     })
-    if (refused) throw new DefinitionsRefused(refused)
+    if (refused) throw new DefinitionsRefused(refused, inUse)
     await new WorkspaceRepository(handle).setSchemaBuilt(workspace.id, true)
   }
 
@@ -1163,6 +1165,41 @@ export function createWorkspaceSchema(
       )
         await build(workspace)
       return { updated, conflicts }
+    },
+
+    /**
+     * Story 677: a file the workspace changed, made or removed, put back as Main has it
+     * now; one Main has not got goes from it. A file it copies takes Main's text; any other
+     * (the dictionary, the settings, a site file carried to the merge) is read from Main
+     * again once its own is gone. Its rows are built again; where they would not build,
+     * nothing changes and `DefinitionsRefused` says why. Answers false for a file it has
+     * not changed.
+     */
+    async putBack(workspace: WorkspaceScope, path: string): Promise<boolean> {
+      const key = keyFor(path)
+      const changed = (await new WorkspaceFileRepository(db).changes(workspace.id, key)).some(
+        (c) => c.path === key,
+      )
+      if (!changed) return false
+      const copied =
+        !isDatabaseFile(key) &&
+        !isMemberTypeKey(key) &&
+        !isActionPath(key) &&
+        (key.startsWith(WORKSPACE_SCHEMA_PREFIX) ||
+          areas.some((a) => a.copied && key.startsWith(a.prefix)))
+      const now = copied ? await sharedTextNow(key) : null
+      await db.locks.withLock(Locks.Schema, () =>
+        db.transaction(async (tx) => {
+          await new WorkspaceFileRepository(tx).follow(
+            workspace.id,
+            key,
+            now === null ? null : { text: now },
+          )
+          if (isDefinitionKey(key) && (await new WorkspaceRepository(tx).schemaBuilt(workspace.id)))
+            await build(workspace, tx)
+        }),
+      )
+      return true
     },
 
     /** Answers a file's conflict: the workspace's, Main's, or a text written for it. */

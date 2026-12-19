@@ -448,6 +448,41 @@ written there from any workspace. [`changes.md`](changes.md#settings-in-a-change
   they read through `api` is the workspace's. A visitor's write to one answers 409, "This
   is a workspace's preview", so a preview never writes the extension's tables.
 
+## Putting one change back (story 677)
+
+*Undo change* puts one item the workspace changed, a page or a file, back as Main has it,
+without editing it back or discarding the workspace. A page or file the workspace made goes
+from it.
+
+- **Offered** in the Changes panel, on the Workspaces page's list of changes, in the Actions
+  of a changed item's own screen and in the tree menu of an item marked as changed (an
+  entity action, `Crombolo.EntityAction.UndoChange`, shown by the condition
+  `Crombolo.Condition.ChangedInWorkspace`; the type, data-type, form and workflow trees add it
+  to their own menus). It asks first, with the back office's own confirmation: "Undo the
+  changes to <item>?", *Undo change* or *Cancel*. The command line does not ask.
+- **A page** loses the workspace's versions, values, languages, schedule and pending move,
+  reorder or delete (`dropPage`, `dropPending`, `dropSchedule`); one made there is deleted
+  there with what is below it, as a delete in the workspace does. A page's conflict is
+  settled with it.
+- **A file** is brought to Main's text now (`WorkspaceSchema.putBack`): one the workspace
+  copies (types, templates, stylesheets, scripts) takes Main's text, or goes where Main has
+  none; the dictionary, the settings and a site file carried to the merge lose the
+  workspace's own copy, so Main's is read again. Its rows are built again, and the conflicts
+  are worked out again, so its conflict and its mark in the trees go.
+- **Refused, naming why:** by anyone not in the workspace (404, as for any workspace they are
+  not in) or without the right to change that item there (403: for a page, *Update* where it
+  is; for a file, its area, as `fileRefusals` asks); while it holds a staged change not opened
+  to work in, or was merged (409); a code file while the site's code is locked (409); and a
+  type made there that pages still use, as a discard is refused (story 434): "Article is
+  used by News and Events, so its changes can't be undone.", the type named as the workspace
+  has it (`DefinitionsRefused.inUse`, from the sync's `inUse`).
+- **Recorded** in the audit log under the workspace, `Undo`, "Undid the changes to <item>",
+  with who did it.
+- **Not yet:** the rejected rows of a sent-back workspace (story 667) offer it once that is
+  built; and a workspace sent for approval (story 664) is not yet read only.
+- **From the command line:** `crombolo workspace undo <workspace> <page or path>`, with
+  `-o json`; a page by its key or a path starting `/`, anything else a file's path.
+
 ## Over HTTP
 
 The routes are crombolo's own, at `<backoffice>/crombolo/api/workspaces`
@@ -462,7 +497,8 @@ The routes are crombolo's own, at `<backoffice>/crombolo/api/workspaces`
 | `POST /{key}/groups` `{ groupKey }` · `DELETE /{key}/groups/{groupKey}` | shares it with a user group, and stops (its owner, story 451); an unknown group is 404 |
 | `GET /{key}/members` | its owner and people, `items: [{ key, name, email, owner }]`, and its groups, `groups: [{ key, name }]` |
 | `GET /share-options` | who it may be shared with: `{ users: [{ key, name, email }], groups: [{ key, name }] }`, every enabled back-office user and every user group, by name (story 451) |
-| `GET /{key}/changes` | each page it changed or made, and each pending move, reorder or delete |
+| `GET /{key}/changes` | each page it changed or made, and each pending move, reorder or delete, with `where`: the names of the pages above it, from the top, a media or Library item's beginning with its section (story 677) |
+| `DELETE /{key}/changes` `{ page \| path }` | puts one page (by key or path) or file (by its path as `files` shows it) back as Main has it; one made in the workspace goes. Answers `{ undone: { page \| path, name } }` (story 677, below). `DELETE /{key}/changes/{page}` does the same for a page and answers 204 |
 | `GET /{key}/merge` | what a merge would do: each page and the fields it takes, what it publishes, what waits, conflicts, findings, and what the caller may not do; in a staged workspace each conflict, a page's or a file's, names the change here that last changed it as `lastChange` (story 458) |
 | `POST /{key}/merge` `{ accept?, rehearse? }` | merges it (see below); `rehearse` runs it all and undoes it |
 | `POST /merge` `{ workspaces, accept? }` | merges several as one |
@@ -472,7 +508,7 @@ The routes are crombolo's own, at `<backoffice>/crombolo/api/workspaces`
 | `DELETE /{key}/pending/{id}` | drops a pending move, reorder or delete, or a `gone` marker, so it does not go |
 | `GET /{key}/beneath/{page}` | `{ pages }`: how many pages go with one made in the workspace when it is deleted, null for any other page (story 606) |
 | `GET /mine` | whether the site requires a workspace, and the caller's own |
-| `GET /{key}/files` | each definition file it changed, with its class, and what conflicts with Main |
+| `GET /{key}/files` | each definition file it changed, with its class, its `name` and the tree it is in (`where`), and what conflicts with Main |
 | `POST /{key}/update` | brings Main's later changes to the definitions in (story 376) |
 | `POST /{key}/files/resolve` `{ path, side \| text }` | answers a file's conflict |
 | `PUT /{key}/site-files` `{ path, text }` | carries a file the site reads only as it starts to the merge (an administrator) |
@@ -736,7 +772,8 @@ transaction that does it, so a host follows workspaces without polling the list.
 The `workspace` commands work in a workspace on this folder's site, through the remote
 protocol's own routes in the command's process, or with `--profile <site> --env <env>` on a
 hosted site's environment: `open`, `list`, `status`, `discard`, `share`/`unshare` (by email),
-`diff` (`--against main|base|<env>`), `sync`, `conflicts`, `resolve`, `check` (`--all`),
+`diff` (`--against main|base|<env>`), `sync`, `conflicts`, `resolve`, `undo` (one page or
+file put back as Main has it, story `677`), `check` (`--all`),
 `errors`, `pages`, `render`, `address`, `merge` (several names as one, `--dry-run`,
 `--accept-lossy`), `push --to` and `pull --from`; with `workspaces`, `changes` and `revert`. What is
 merged is checked together by `changes check --since <change>` (story `406`,
@@ -834,7 +871,9 @@ merged is checked together by `changes check --since <change>` (story `406`,
   it; in Main nothing is marked. The site answers what a
   workspace holds, by the name each tree knows an item by, at `GET /{key}/marks`
   (`workspace-marks.ts`): pages, media and Library items by key, types, forms, workflows
-  and dictionary items by key, templates by key and files by their path. The trees get
+  and dictionary items by key, templates by key and files by their path; `undo` names, for
+  each marked page or file, what *Undo change* puts back and the name it asks by (story 677;
+  a dictionary item has none, being one line of the dictionary's file). The trees get
   the element from the fork's tree row (`docs/backoffice-hosting.md`), which gives it each
   item's `unique`; the tree of forms and workflows, which the plugin draws, uses the same.
 - **The strip and the switch keep up:** a save through the Management API, or a workspace
@@ -857,8 +896,9 @@ merged is checked together by `changes check --since <change>` (story `406`,
   Each workspace answers `staged`: whether it holds a change staged from another site.
 - **In the trees,** an item the workspace changed carries the `Crombolo.Workspace.Changed`
   flag, drawn as a sign.
-- **The Changes panel** lists each change with what differs from Main, and drops one
-  (`DELETE /{key}/changes/{page}`); a page's Info sets its fields against Main's.
+- **The Changes panel** lists each page and file the workspace changed, where it is and
+  whether it was changed, made here or removed, each with *Undo change* (story 677); a page's
+  Info sets its fields against Main's.
 - **The merge screen:** what it brings, each conflict with Keep mine and Keep theirs, the
   lossy changes to accept, and the pages sent for approval where a workflow applies.
 - **Where a workspace is required,** Main opened from the switch is read only.

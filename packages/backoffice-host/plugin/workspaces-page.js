@@ -32,6 +32,7 @@ import {
   sharedFrom,
   workspaceTarget,
 } from './workspace-switch.js'
+import { UNDO_LABEL, undoChange } from './workspace-undo.js'
 import {
   chosenChange,
   chosenView,
@@ -490,6 +491,16 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
     }
   }
 
+  /** Story 677: one change put back as Main has it, once the person has said so. */
+  async #undo(view, change) {
+    try {
+      const item = { name: change.name, item: { page: change.key } }
+      if (await undoChange(this, view.key, item)) workspacesChanged()
+    } catch (error) {
+      this._status = error.message
+    }
+  }
+
   #enter(view) {
     switchWorkspace(view?.key ?? 'main').catch((error) => {
       this._status = error.message
@@ -796,9 +807,9 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
                           ? html`<button
                               type="button"
                               class="link"
-                              @click=${() => this.#save(() => workspacesApi.drop(view.key, change.key), 'Dropped.')}
+                              @click=${() => this.#undo(view, change)}
                             >
-                              Drop this change
+                              ${UNDO_LABEL}
                             </button>`
                           : nothing
                       }
