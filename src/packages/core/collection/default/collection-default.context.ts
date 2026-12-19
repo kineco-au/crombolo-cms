@@ -107,6 +107,7 @@ export class UmbDefaultCollectionContext<
 	#defaultFilter: Partial<FilterModelType>;
 	#pageNumberToRestore?: number;
 	#latestRequestId = 0;
+	#destroyed = false;
 
 	#initResolver?: () => void;
 	#initialized = false;
@@ -319,7 +320,8 @@ export class UmbDefaultCollectionContext<
 		await this._init;
 
 		if (!this._configured) this._configure();
-		if (!this._repository) throw new Error(`Missing repository for ${this._manifest}`);
+		// The view can be left while the load waited: its repository is then withdrawn.
+		if (this.#destroyed || !this._repository) return;
 
 		const requestId = ++this.#latestRequestId;
 		this._loading.setValue(true);
@@ -328,7 +330,7 @@ export class UmbDefaultCollectionContext<
 			const filter = this._filter.getValue();
 			const { data } = await this._repository.requestCollection(filter);
 
-			if (requestId !== this.#latestRequestId) return;
+			if (requestId !== this.#latestRequestId || this.#destroyed) return;
 
 			if (data) {
 				this._setCollectionData(data);
@@ -525,6 +527,8 @@ export class UmbDefaultCollectionContext<
 	};
 
 	override destroy(): void {
+		this.#destroyed = true;
+		this.loadCollection.cancel();
 		this.#actionEventContext?.removeEventListener(
 			UmbRequestReloadStructureForEntityEvent.TYPE,
 			this.#onReloadStructureRequest as unknown as EventListener,
