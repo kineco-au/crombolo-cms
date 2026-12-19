@@ -293,7 +293,7 @@ it.
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
 | `454` | Extensions in a workspace | should | XL | abandoned | superseded by 459 |
-| `667` | The workspace shows what was accepted and rejected | must | L | ready | 666 |
+| `667` | The workspace shows what was accepted and rejected | must | L | in progress | 666 |
 | `670` | The workspace of one's own is removed | must | M | ready | 669 |
 | `671` | Skipping a workflow is chosen each time | must | M | ready | 668, 669 |
 | `672` | An administrator merges without approval, with a reason | must | M | backlog | 671 |
