@@ -28,6 +28,14 @@ shown a workspace has no part in them. A merge names each page with open threads
   shows one field, which starts the thread; a thread on a field starts from the field.
 - **An open thread blocks nothing.** A merge closes the threads still open.
 
+Taken 2026-12-19, planning this story:
+
+- **Merged threads are kept, read only,** not deleted with the workspace: they stay with the page
+  until it is deleted for good, and a discarded workspace's go with it as today.
+- **They are read on the page's Info tab,** which lists the workspaces merged into the page, each
+  opening its threads read only. Drawn and approved before building.
+- **On the command line,** `crombolo content comments <page> --merged` lists them.
+
 ## Acceptance criteria
 
 - [ ] An approver of a sent or sent-back workspace reads, writes, answers, resolves and reopens
@@ -38,6 +46,8 @@ shown a workspace has no part in them. A merge names each page with open threads
 - [ ] The request and the workspace's list show each page's comment count, which opens the page.
 - [ ] A merge closes open threads and no longer raises `open-comments`; `--accept open-comments`
       is accepted and ignored until 1.0, and story `619` gains its removal.
+- [ ] A merge keeps the workspace's threads, read only, listed on the page's Info tab by
+      workspace, and by `crombolo content comments <page> --merged`; a discard deletes them.
 - [ ] `crombolo content comments|comment … --workspace` works for an approver by the same rule.
 - [ ] Tests on both databases: an approver's access before, during and after; a comment while read
       only; the merge closing threads; a browser test of the panel in review.
