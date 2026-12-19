@@ -6,6 +6,13 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- Replacing a site from a whole-site file no longer refuses to put a page or a media item back
+  under a parent that the file's own types allow, where the site's types before the replace did
+  not: `crombolo site import --replace` said `move-refused` beforehand, for a page moved or recycled since
+  an earlier import. A move is now asked of the types as the import leaves them, as a new page's
+  place already was, and of the site's own where the file brings no types. A move those types
+  refuse is refused as before (story 651).
+
 ## v0.104.0 — 2026-12-18
 
 Tried beside 0.103.0.
