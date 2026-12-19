@@ -16,6 +16,7 @@ import {
   FORM_HANDLER_NAMES_UNDO,
   PAGE_TEMPLATES_DROPPED_UNDO,
   TRANSLATION_SERVICE_COLUMNS,
+  WORKSPACE_MARKS_REWIND,
   WORKSPACE_REQUESTS_REWIND,
 } from '../support/db.ts'
 import {
@@ -168,6 +169,7 @@ describe('the first boot of a self-hosted site', () => {
         sqlite.exec(`ALTER TABLE user_group DROP COLUMN ${column}`)
       for (const column of TRANSLATION_SERVICE_COLUMNS)
         sqlite.exec(`ALTER TABLE translation_job DROP COLUMN ${column}`)
+      for (const statement of WORKSPACE_MARKS_REWIND) sqlite.exec(statement)
       for (const statement of WORKSPACE_REQUESTS_REWIND) sqlite.exec(statement)
       for (const statement of AREA_NAMES_REWIND) sqlite.exec(statement)
       sqlite.exec('ALTER TABLE remote_trust_rule DROP COLUMN group_keys')

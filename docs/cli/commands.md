@@ -3752,6 +3752,43 @@ crombolo approvals list [--profile <profile>] [--env <env>] [--waiting-for-me] [
 
 **Fails with:** `usage`, `internal`, `auth`, `refused`, `unavailable`.
 
+### `crombolo approvals mark`
+
+Accept or reject one item of a workspace waiting for approval. Safe to run again: a second run changes nothing more.
+
+```
+crombolo approvals mark <workspace> <item> [--profile <profile>] [--env <env>] [--accept] [--reject] [--note <note>] [--workflow <workflow>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `workspace` | string | The workspace sent for approval, by its name or key. Required. |
+| `item` | string | The item, by its name or key. Required. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+| `--accept` | boolean | Accept it. |
+| `--reject` | boolean | Reject it. |
+| `--note` | string | Why it is rejected. |
+| `--workflow` | string | The workflow you decide the item in, where you decide it in several. |
+
+**Output** (single, with `-o json`):
+
+- `where` (string)
+- `key` (string)
+- `workspace` (object)
+- `state` (string)
+- `sentBy` (object)
+- `sentAt` (string)
+- `publishAt` (string)
+- `outcome` (string)
+- `workflows` (array of object)
+- `note` (string)
+- `groups` (array of object)
+- `uncovered` (array of object)
+- `rejected` (integer)
+
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `conflict`, `refused`, `unavailable`.
+
 ### `crombolo approvals send-back`
 
 Send a page or a workspace back from approval, to an earlier stage or whoever sent it. Each run acts again.
@@ -3785,6 +3822,38 @@ crombolo approvals send-back <page> [--profile <profile>] [--env <env>] [--stage
 - `workflows` (array of object)
 
 **Fails with:** `usage`, `internal`, `auth`, `not_found`, `conflict`, `refused`, `unavailable`.
+
+### `crombolo approvals show`
+
+A workspace waiting for approval, with each item and its mark. Changes nothing.
+
+```
+crombolo approvals show <workspace> [--profile <profile>] [--env <env>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `workspace` | string | The workspace sent for approval, by its name or key. Required. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+
+**Output** (single, with `-o json`):
+
+- `where` (string)
+- `key` (string)
+- `workspace` (object)
+- `state` (string)
+- `sentBy` (object)
+- `sentAt` (string)
+- `publishAt` (string)
+- `outcome` (string)
+- `workflows` (array of object)
+- `note` (string)
+- `groups` (array of object)
+- `uncovered` (array of object)
+- `rejected` (integer)
+
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `unavailable`.
 
 ### `crombolo approvals withdraw`
 

@@ -18,6 +18,15 @@ type Item =
       state?: string
     }
   | {
+      kind: 'workspace'
+      key: string
+      workspace: { key: string; name: string }
+      workflows: Array<{ alias: string; name: string; state: string; stages: string[] }>
+      sentBy: { key: string; name: string }
+      at: string
+      state?: string
+    }
+  | {
       kind: 'entry'
       key: string
       form: { key: string; name: string }
@@ -55,6 +64,7 @@ const STATES: Record<string, string> = {
   'sent-back': 'sent back',
   scheduled: 'approved, waiting for its time',
   superseded: 'replaced by a direct publish',
+  merged: 'approved and merged',
 }
 
 const when = (at: string) => at.slice(0, 16).replace('T', ' ')
@@ -85,6 +95,13 @@ function itemLine(item: Item, states = false): string {
         : ''
     return `  ${item.name}  ${translationBack(item)}  sent by ${item.sentBy.name}, ${when(item.at)}  [${item.key}]${closed}`
   }
+  if (item.kind === 'workspace') {
+    // Story 666: one workspace sent for approval, however many of its workflows wait.
+    const waiting = item.workflows
+      .filter((w) => w.state === 'waiting')
+      .map((w) => [w.name, ...(w.stages.length > 0 ? [w.stages.join(', ')] : [])].join(' › '))
+    return `  ${item.workspace.name}  Workspace for approval  ${waiting.join('; ')}  sent by ${item.sentBy.name}, ${when(item.at)}${state}`
+  }
   if (item.kind === 'comment') {
     const did = item.reason === 'mention' ? 'mentioned you' : 'replied'
     const inside = item.workspace ? ` in ${item.workspace.name}` : ''
@@ -99,7 +116,7 @@ export default class Inbox extends BaseCommand {
   static override summary =
     'what is waiting for you: approvals, form entries, comments and translations to review'
   static override description =
-    'The page approvals at a stage you can decide, the form entries you can review, the mentions and replies you have not read, and the translations back for you to review, newest first, as the Inbox lists them under For you. `inbox read` marks comments read. --show lists everything you may read, or what is done, instead; --kind and --form narrow it.'
+    'The page approvals and the workspaces sent for approval at a stage you can decide, the form entries you can review, the mentions and replies you have not read, and the translations back for you to review, newest first, as the Inbox lists them under For you. `inbox read` marks comments read. --show lists everything you may read, or what is done, instead; --kind and --form narrow it.'
   static override examples = [
     '<%= config.bin %> inbox',
     '<%= config.bin %> inbox --kind entry --form contact --show everything',
@@ -140,7 +157,7 @@ export default class Inbox extends BaseCommand {
             {
               name: 'kind',
               type: 'string',
-              enum: ['approval', 'entry', 'comment', 'translation'],
+              enum: ['approval', 'workspace', 'entry', 'comment', 'translation'],
             },
             { name: 'key', type: 'string' },
             { name: 'at', type: 'string' },

@@ -21,6 +21,8 @@ export const SHOWS = [
 
 const KINDS = {
   approval: { pill: 'Approvals', one: 'Approval' },
+  // Story 666: a workspace's request, listed with the approvals.
+  workspace: { one: 'Approval' },
   entry: { pill: 'Form entries', one: 'Form entry' },
   comment: { pill: 'Comments', one: 'Comment' },
   translation: { pill: 'Translations', one: 'Translation' },
@@ -117,6 +119,13 @@ const APPROVAL_STATES = {
   withdrawn: ['default', 'Withdrawn'],
   superseded: ['default', 'Replaced by a direct publish'],
 }
+/** Story 666: a workspace's request, as its tag says it. */
+const WORKSPACE_STATES = {
+  waiting: ['warning', 'Waiting'],
+  merged: ['positive', 'Approved'],
+  'sent-back': ['danger', 'Sent back'],
+  withdrawn: ['default', 'Withdrawn'],
+}
 const ENTRY_STATES = {
   submitted: ['warning', 'Waiting'],
   approved: ['positive', 'Approved'],
@@ -153,6 +162,7 @@ export const translationAbout = (job, at = (iso) => iso) => {
 export function stateTag(item) {
   if (item.kind === 'translation') return TRANSLATION_STATES[item.state]
   if (item.kind === 'approval') return APPROVAL_STATES[item.state] ?? ['default', item.state]
+  if (item.kind === 'workspace') return WORKSPACE_STATES[item.state] ?? ['default', item.state]
   if (item.kind === 'comment')
     return item.state === 'read' ? ['default', 'Read'] : ['warning', 'Unread']
   // An entry of a form nobody reviews waits for nobody.
@@ -168,6 +178,8 @@ export function rowOf(item) {
     return { title: item.page.name, says: commentSays(item), who: item.by.name }
   if (item.kind === 'translation')
     return { title: item.name, says: translationSays(item), who: item.sentBy.name }
+  if (item.kind === 'workspace')
+    return { title: item.workspace.name, says: 'Workspace for approval', who: item.sentBy.name }
   return {
     title: item.page.name,
     says: asksFor(item, describeWhen(item.action, item.schedule)),
@@ -181,7 +193,7 @@ export const itemId = (item) =>
 
 /** What an address's item is, and the key it is read by; undefined when it names none. */
 export function itemNamed(id) {
-  const found = /^(approval|entry|comment|translation):([^/]+)/.exec(id ?? '')
+  const found = /^(approval|workspace|entry|comment|translation):([^/]+)/.exec(id ?? '')
   return found ? { kind: found[1], key: found[2] } : undefined
 }
 

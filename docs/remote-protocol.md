@@ -677,6 +677,20 @@ note, publishAt, outcome, changeKey, finishedAt, workflows, can }`: `state` is `
 404 `no-such-workspace` names none waiting by that key or name; 403 `forbidden` a stage that
 isn't the reader's.
 
+A site offering `workspace-marks` (story 666) also answers:
+
+| | |
+| --- | --- |
+| `GET <api>/environments/{id}/approvals/workspaces/{workspace}` | the waiting request with `groups` (each covering workflow's `items`, `mine` where the reader decides it), `uncovered` and `rejected` |
+| `POST <api>/environments/{id}/approvals/workspaces/{workspace}/mark` `{ item, mark, note?, workflow? }` | marks one item, by its key or name, `accepted`, `rejected` or `null` (taken away), at each stage of its workflow the reader decides; answers the request as above |
+
+An item is `{ kind, key, name, does, version, where, mark }`, `mark` being the reader's
+stage's `{ mark, note, by, at, changedSince }` or null. A mark is the stage's, the latest
+standing. While any item is rejected at a stage, approving it is refused, 409 `conflict`,
+*N rejected: the whole workspace goes back*. Each request also carries `marks`, every mark
+standing on the workspace. 403 `forbidden` an item under no workflow the reader decides; 404
+`not-found` an item the workspace does not change; 400 `invalid` a mark that is none of those.
+
 ## Inbox (`inbox`, optional)
 
 Story 595. What waits on the signed-in person, newest first.
@@ -688,6 +702,10 @@ Story 595. What waits on the signed-in person, newest first.
 An item is one of:
 - `kind: "approval"`: `key`, `page { key, name, variant }`, `action`, `schedule`,
   `workflow { alias, name }`, `stages` (the names it waits at), `sentBy { key, name }` and `at`;
+- `kind: "workspace"` (story 666): a workspace sent for approval, one item however many of its
+  workflows wait on the reader: `key` (the request's), `workspace { key, name }`, `workflows`
+  (`alias`, `name`, `state` and the names of the `stages` waiting), `state`, `sentBy`, `note`
+  and `at`; `kind=approval` lists and counts it;
 - `kind: "entry"`: `key`, `form { key, name }` and `at`;
 - `kind: "comment"` (story 583): `key`, `thread`, `reason` (`mention` or `reply`),
   `page { key, name }`, `workspace { key, name }` or null, `property`, `culture`,

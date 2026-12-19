@@ -159,6 +159,42 @@ export function partRow(part, now = new Date(), timeZone = undefined) {
   return { name: part.workflow?.name ?? '', state: tag?.says ?? '', color: tag?.color, detail }
 }
 
+/** Story 666: a mark's tag, as the sent-back view says it. */
+export const MARK_TAGS = {
+  rejected: { says: 'Rejected', color: 'danger' },
+  accepted: { says: 'Accepted', color: 'positive' },
+}
+
+/**
+ * Story 666: what each item was marked, carried back to whoever works in it: one row an
+ * item, rejected where any stage rejected it, with the notes that say why; rejected first.
+ */
+export function markedRows(marks = []) {
+  const by = new Map()
+  for (const m of marks) {
+    const id = `${m.item.kind}:${m.item.key}`
+    const held = by.get(id) ?? {
+      kind: m.item.kind,
+      key: m.item.key,
+      name: m.item.name,
+      rejected: false,
+      notes: [],
+    }
+    if (m.mark === 'rejected') {
+      held.rejected = true
+      if (m.note && !held.notes.includes(m.note)) held.notes.push(m.note)
+    }
+    by.set(id, held)
+  }
+  return [...by.values()]
+    .sort((a, b) => Number(b.rejected) - Number(a.rejected))
+    .map(({ notes, ...row }) => ({
+      ...row,
+      note: notes.join(' '),
+      tag: row.rejected ? MARK_TAGS.rejected : MARK_TAGS.accepted,
+    }))
+}
+
 /**
  * The waiting or sent-back view of a request: its heading, who sent it and when, when its
  * publishes go live, each workflow's row, and once sent back, who did, when and their note.
@@ -166,7 +202,7 @@ export function partRow(part, now = new Date(), timeZone = undefined) {
  * @param {any} request
  * @param {Date} [now]
  * @param {string} [timeZone]
- * @returns {{ heading: string, sent: string, publishes: string, rows: Array<{ name: string, state: string, color?: string, detail: string }>, sentBack?: { line: string, note: string }, mayWithdraw: boolean }}
+ * @returns {{ heading: string, sent: string, publishes: string, rows: Array<{ name: string, state: string, color?: string, detail: string }>, sentBack?: { line: string, note: string }, marked: ReturnType<typeof markedRows>, mayWithdraw: boolean }}
  */
 export function requestModel(request, now = new Date(), timeZone = undefined) {
   const back = request.state === 'sent-back'
@@ -186,6 +222,7 @@ export function requestModel(request, now = new Date(), timeZone = undefined) {
           note: by?.comment ?? '',
         }
       : undefined,
+    marked: back ? markedRows(request.marks) : [],
     mayWithdraw: request.state === 'waiting' && request.can?.withdraw === true,
   }
 }

@@ -6,6 +6,20 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **A workspace's request in the Inbox, with each item marked (666).** A workspace sent for
+  approval is one Inbox item for whoever decides one of its current stages, counted once. It
+  shows who sent it, when and their note, *Look round its site*, each covering workflow with
+  its stage and state, and the changes grouped under each workflow, with what happens to each
+  and *Compare*; what no workflow covers is *Under no workflow*. An approver marks each item of
+  their workflow *Accept* or *Reject*, a rejection with a note. A mark is the stage's: every
+  approver there sees it, the latest standing, and it is kept with the workspace, so it
+  survives leaving the page. Marks are optional; any rejection holds *Approve* back, which the
+  server refuses too, and *Send back* carries the marks and notes to the workspace's owner,
+  whose *Sent back* view lists them. An approver not in the workspace may look round it and
+  compare its changes while it waits. On the command line, `crombolo approvals show
+  <workspace>` and `crombolo approvals mark <workspace> <item> --accept|--reject [--note]`,
+  through the remote protocol's `approvals/workspaces/{workspace}` and `…/mark`
+  (`workspace-marks`); `crombolo inbox` lists the workspace (`kind: "workspace"`).
 - **Sending a workspace from its bar (668).** Where a workflow covers a workspace, its main
   button is *Send for approval* in Merge's place, opening a view that lists who is asked and
   what each covers there, takes a note, and publishes when approved or at a time; anything
@@ -110,6 +124,8 @@ point at `docs/stories/`.
 
 - 141 `AddWorkspaceRequests`: the `workspace_request` table; an approval request's page made
   optional, with `workspace_request_id`; a change's `approvals`.
+- 142 `AddWorkspaceMarks` (story 666): the `workspace_mark` table, each item of a workspace
+  sent for approval marked at a stage.
 
 **Upgrade notes**
 

@@ -1320,6 +1320,21 @@ export interface CoreTables {
     withdrawn_at: Timestamp | null
     workspace_id: number
   }
+  workspace_mark: {
+    id: Generated<number>
+    item_key: string
+    item_kind: string
+    item_name: string
+    mark: string
+    marked_at: Timestamp
+    marked_by: string
+    note: string | null
+    request_id: number | null
+    stage: string
+    version: string
+    workflow: string
+    workspace_id: number
+  }
   workspace_member: {
     added_at: Timestamp
     user_key: string

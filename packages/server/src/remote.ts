@@ -491,6 +491,7 @@ export function createRemote(options: RemoteOptions): Remote {
   const inbox = createInbox({
     db,
     approvals: options.operations?.approvals,
+    workspaceRequests: () => (workspacesOn(config) ? options.workspaces?.()?.requests : undefined),
     comments: options.operations?.comments,
     translations: options.operations?.translations,
     forms: () => options.formEntries?.forms() ?? [],

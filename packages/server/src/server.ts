@@ -6068,6 +6068,7 @@ export async function createServer(
   const inbox = createInbox({
     db,
     approvals: core.operations.approvals,
+    workspaceRequests: () => (workspacesOn(config) ? workspacesApi.requests : undefined),
     comments: core.operations.comments,
     translations: core.operations.translations,
     forms: entryDeps.forms,
@@ -6134,6 +6135,11 @@ export async function createServer(
           inWorkspace: place.inWorkspace,
           codeLocked: contentFilesLocked(config),
           gate: pluginGate,
+          workspaceRequests: workspacesOn(config) ? workspacesApi.requests : undefined,
+          lockedRefusal: (workspace) =>
+            contentLocked(config) && !workspace.stagedChanges
+              ? lockedRefusal(config.contentEditedAt ?? null)
+              : undefined,
           onChanged:
             config.schemaStore && !place.inWorkspace
               ? async () => {

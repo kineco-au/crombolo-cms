@@ -25,6 +25,17 @@ import {
 } from './workspace-request-model.js'
 import { showWorkspace, workspacesChanged } from './workspaces-state.js'
 
+const backOffice = () =>
+  (document.querySelector('base')?.getAttribute('href') ?? '/umbraco/').replace(/\/$/, '')
+
+/** Story 666: where a marked item opens, a page or a file; none for another kind. */
+const openHref = (row) =>
+  row.kind === 'page'
+    ? `${backOffice()}/section/content/workspace/document/edit/${row.key}`
+    : row.kind === 'media'
+      ? `${backOffice()}/section/media/workspace/media/edit/${row.key}`
+      : undefined
+
 /** Everything that shows where a workspace stands reads it again. */
 const changed = () => {
   workspacesChanged()
@@ -269,6 +280,20 @@ export class CromboloWorkspaceRequestElement extends UmbLitElement {
           ${shown.publishes ? html`<span>${shown.publishes}</span>` : nothing}
           ${back && shown.sentBack.note ? html`<p class="note">${shown.sentBack.note}</p>` : nothing}
         </div>
+        ${
+          shown.marked.length > 0
+            ? html`<ul class="rows">
+                ${shown.marked.map(
+                  (row) =>
+                    html`<li class="row">
+                      <span class="name"><strong>${row.name}</strong>${row.note ? html`<span>${row.note}</span>` : nothing}</span>
+                      <uui-tag look="secondary" color=${row.tag.color}>${row.tag.says}</uui-tag>
+                      ${openHref(row) ? html`<a href=${openHref(row)}>Open</a>` : nothing}
+                    </li>`,
+                )}
+              </ul>`
+            : nothing
+        }
         <ul class="rows">
           ${shown.rows.map(
             (row) =>

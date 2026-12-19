@@ -20,6 +20,8 @@ import {
   type StoredWorkflow,
   UserRepository,
   type Workspace,
+  type WorkspaceMark,
+  WorkspaceMarkRepository,
   WorkspaceRepository,
   type WorkspaceRequest,
   WorkspaceRequestRepository,
@@ -46,6 +48,8 @@ export interface CoveredItem {
   key: string
   name: string
   does: CoveredDoing[]
+  /** Story 666: the item as the workspace has it, so a mark knows whether it changed since. */
+  version: string
 }
 
 /** Which workflows a workspace's change asks, and what each covers. */
@@ -118,6 +122,10 @@ function coveringPage(
   return found
 }
 
+/** Story 666: a short fingerprint of what a workspace holds of an item. */
+const versionOf = (facts: readonly unknown[]): string =>
+  new Bun.CryptoHasher('sha1').update(JSON.stringify(facts)).digest('hex').slice(0, 16)
+
 /**
  * Story 664: every workflow covering anything a workspace makes, changes, publishes, takes
  * down, moves or deletes, by the rules a page uses: the nearest branch root above the page
@@ -134,11 +142,14 @@ export async function workspaceCoverage(
   const stored = workflows ?? (await readWorkflows(db))
   const nodes = new NodeRepository(db, { workspace: workspace.id })
   const items = new Map<string, CoveredItem>()
+  /** What the workspace holds of each item, read into its version. */
+  const facts = new Map<string, unknown[]>()
+  const fact = (key: string, value: unknown) => facts.set(key, [...(facts.get(key) ?? []), value])
   /** Each page's chains (where it stands, and where a move takes it) and its type. */
   const where = new Map<string, { chains: string[][]; typeAlias: string | undefined }>()
   const { chainOfNode, aliasOfType, aliasOfNode } = placesIn(db, nodes)
-  const note = (item: Omit<CoveredItem, 'does'>, doing: CoveredDoing) => {
-    const held = items.get(item.key) ?? { ...item, does: [] }
+  const note = (item: Omit<CoveredItem, 'does' | 'version'>, doing: CoveredDoing) => {
+    const held = items.get(item.key) ?? { ...item, does: [], version: '' }
     if (!held.does.includes(doing)) held.does.push(doing)
     items.set(item.key, held)
   }
@@ -147,6 +158,12 @@ export async function workspaceCoverage(
     const kind = KIND_OF[page.kind as keyof typeof KIND_OF]
     if (!kind) continue
     const key = normaliseUuid(page.key)
+    fact(key, {
+      made: page.made === true,
+      fields: page.fields.map((f) => [f.field, f.mine ?? null]),
+      publish: publish ?? null,
+      unpublish: unpublish ?? null,
+    })
     if (page.made) note({ kind, key, name }, 'make')
     else if (take.length > 0) note({ kind, key, name }, 'change')
     if (publish) note({ kind, key, name }, 'publish')
@@ -170,6 +187,7 @@ export async function workspaceCoverage(
     const kind = KIND_OF[(pending.objectKind ?? 'document') as keyof typeof KIND_OF]
     if (!kind) continue
     const key = normaliseUuid(pending.key)
+    fact(key, [pending.kind, pending.targetParentId ?? null])
     note({ kind, key, name: pending.name }, doing)
     if (kind !== 'page') continue
     const held = where.get(key) ?? {
@@ -187,6 +205,7 @@ export async function workspaceCoverage(
 
   // Story 665: a schedule set in it publishes or takes down later, so it counts as publishing.
   for (const row of await new WorkspaceRepository(db).scheduled(workspace.id)) {
+    fact(row.key, row)
     note({ kind: 'page', key: row.key, name: row.name }, 'publish')
     if (!where.has(row.key))
       where.set(row.key, {
@@ -195,6 +214,7 @@ export async function workspaceCoverage(
       })
   }
 
+  for (const item of items.values()) item.version = versionOf(facts.get(item.key) ?? [])
   const all = stored.map((s) => s.workflow)
   const covering = new Map<string, WorkspaceCoverage['workflows'][number]>()
   const uncovered: CoveredItem[] = []
@@ -431,6 +451,54 @@ export interface WorkspaceRequestView {
   }>
   /** What the person asking may do with it now. */
   can: { withdraw: boolean; decide: boolean }
+  /**
+   * Story 666: each item's marks standing on the workspace, at each stage that made one,
+   * which sending it back carries to whoever works in it.
+   */
+  marks: MarkShown[]
+}
+
+/** Story 666: an item's mark at a stage of a workflow, with who made it and when. */
+export interface MarkShown {
+  workflow: { alias: string; name: string }
+  stage: { alias: string; name: string }
+  item: { kind: string; key: string; name: string }
+  mark: WorkspaceMark['mark']
+  note: string | null
+  by: { key: string; name: string }
+  at: string
+}
+
+/** Story 666: an item as a request lists it: where it is, and the mark standing at your stage. */
+export interface RequestItem extends CoveredItem {
+  /** The places above it, by name: the pages above a page, else its section first. */
+  where: string[]
+  /** Its mark at the stage you decide; none for another workflow's item, or one not marked. */
+  mark: {
+    mark: WorkspaceMark['mark']
+    note: string | null
+    by: { key: string; name: string }
+    at: string
+    /** Made on the item as it was before it was changed (story 667). */
+    changedSince: boolean
+  } | null
+}
+
+/** Story 666: a waiting request as its approvers decide it. */
+export interface WorkspaceRequestInFull extends WorkspaceRequestView {
+  /** Each covering workflow's items, `mine` where you decide a stage of it now. */
+  groups: Array<{
+    key: string
+    workflow: { alias: string; name: string }
+    mine: boolean
+    items: RequestItem[]
+  }>
+  /** What no workflow covers, riding along. */
+  uncovered: RequestItem[]
+  /** Items rejected at a stage you decide: any refuses your approval. */
+  rejected: number
+  /** The workspace may be looked round and compared by whoever reads this. */
+  mayLook: boolean
 }
 
 /** What sending, deciding and merging need of the workspaces' own routes. */
@@ -448,6 +516,8 @@ export interface WorkspaceRequestsOptions {
     principal: Principal,
     accepted: readonly string[],
   ): Promise<{ refusals: string[]; blockers: string[] }>
+  /** Story 666: the places above each item, by name, as the Changes panel says them. */
+  places?(workspace: Workspace, keys: readonly string[]): Promise<Map<string, string[]>>
   /** Merges it as its sender, approved: published at the merge, or scheduled for `publishAt`. */
   merge(
     workspace: Workspace,
@@ -477,13 +547,18 @@ const SAID = {
   sendRefused: 'You may not make every change it holds.',
   sendBlocked: 'It cannot be sent as it is.',
   staged: 'A staged change is not sent for approval: apply it, or open it to work in.',
+  notYours: 'There is nothing for you to decide in this workspace.',
+  mayNotSee: 'You may not see this request.',
 } as const
+
+/** Story 666, the board's words: what a rejection does to Approve. */
+export const rejectedWords = (n: number) => `${n} rejected: the whole workspace goes back`
 
 /** A workflow a workspace would be sent to, and what of it that workflow covers. */
 export interface AskedWorkflow {
   alias: string
   name: string
-  items: CoveredItem[]
+  items: Array<Omit<CoveredItem, 'version'>>
 }
 
 /** Story 668: each covering workflow with what it covers, as checking and the send view list it. Pure. */
@@ -491,7 +566,7 @@ export const whoIsAsked = (coverage: WorkspaceCoverage): AskedWorkflow[] =>
   coverage.workflows.map(({ workflow, items }) => ({
     alias: workflow.alias,
     name: workflow.name,
-    items,
+    items: items.map(({ version: _version, ...item }) => item),
   }))
 
 /** "Legal" and "Brand", for a list of names. Pure. */
@@ -556,9 +631,11 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
   ): Promise<WorkspaceRequestView> {
     const found = workspace ?? (await workspaces.byId(request.workspaceId))
     const parts = await engine().ofWorkspace(principal, request.id)
+    const marks = await new WorkspaceMarkRepository(db).forWorkspace(request.workspaceId)
     const people = await names([
       request.sentBy,
       ...parts.flatMap((p) => p.history.flatMap((h) => (h.userKey ? [h.userKey] : []))),
+      ...marks.map((m) => m.markedBy),
     ])
     const person = (key: string) => ({ key, name: people.get(normaliseUuid(key)) ?? key })
     const waiting = request.state === 'waiting'
@@ -604,6 +681,159 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
         withdraw: waiting && normaliseUuid(principal.id) === request.sentBy,
         decide: waiting && parts.some((p) => p.can.approve.length + p.can.sendBack.length > 0),
       },
+      marks: marks.map((m) => {
+        const workflow = parts.find((p) => p.workflow.alias === m.workflow)?.workflow
+        const stage = workflow?.stages.find((st) => st.alias === m.stage)
+        return {
+          workflow: { alias: m.workflow, name: workflow?.name ?? m.workflow },
+          stage: { alias: m.stage, name: stage?.name ?? m.stage },
+          item: { kind: m.itemKind, key: m.itemKey, name: m.itemName },
+          mark: m.mark,
+          note: m.note,
+          by: person(m.markedBy),
+          at: m.markedAt.toISOString(),
+        }
+      }),
+    }
+  }
+
+  /** The stages of a workflow's part this person may decide now: theirs to mark. */
+  const decidable = (part: RequestView) => (part.state === 'waiting' ? part.can.sendBack : [])
+
+  /**
+   * Story 666: whether this person reads a request: they decide it now or did, sent it, work
+   * in its workspace, or are an administrator.
+   */
+  async function mayRead(
+    principal: Principal,
+    request: WorkspaceRequest,
+    workspace: Workspace | undefined,
+    parts?: readonly RequestView[],
+  ): Promise<boolean> {
+    const me = normaliseUuid(principal.id)
+    if (principal.isAdmin || request.sentBy === me) return true
+    if (workspace && isWorkspaceMember(workspace, principal.id, principal.groupKeys ?? []))
+      return true
+    const all = parts ?? (await engine().ofWorkspace(principal, request.id))
+    return all.some(
+      (p) =>
+        decidable(p).length > 0 ||
+        p.history.some((h) => h.kind !== 'sent' && h.userKey && normaliseUuid(h.userKey) === me),
+    )
+  }
+
+  /** Story 666: the marks standing at these stages of a workflow, newest last. */
+  const marksAt = (marks: readonly WorkspaceMark[], workflow: string, stages: readonly string[]) =>
+    marks.filter((m) => m.workflow === workflow && stages.includes(m.stage))
+
+  /** Story 666: the items rejected, on the item as it is now, among these marks. */
+  const rejectedNow = (marks: readonly WorkspaceMark[], coverage: WorkspaceCoverage) => {
+    const now = new Map(
+      [...coverage.workflows.flatMap((w) => w.items), ...coverage.uncovered].map((i) => [
+        `${i.kind}:${i.key}`,
+        i.version,
+      ]),
+    )
+    return new Set(
+      marks
+        .filter((m) => m.mark === 'rejected' && now.get(`${m.itemKind}:${m.itemKey}`) === m.version)
+        .map((m) => `${m.itemKind}:${m.itemKey}`),
+    )
+  }
+
+  /**
+   * Story 666: a rejection at a stage refuses its approval, whoever made it; each part with
+   * the stage approved, or the first this person may approve.
+   */
+  async function refuseRejected(
+    workspace: Workspace,
+    approving: ReadonlyArray<readonly [RequestView, string | undefined]>,
+  ): Promise<void> {
+    const all = await new WorkspaceMarkRepository(db).forWorkspace(workspace.id)
+    const marks = approving.flatMap(([part, stage]) =>
+      marksAt(all, part.workflow.alias, [stage ?? part.can.approve[0] ?? '']),
+    )
+    if (!marks.some((m) => m.mark === 'rejected')) return
+    const coverage = await workspaceCoverage(db, workspace, await options.preview(workspace))
+    const rejected = rejectedNow(marks, coverage).size
+    if (rejected > 0) throw new ApprovalRefused(rejectedWords(rejected), 409)
+  }
+
+  /** Story 666: a waiting request as its approvers decide it, each workflow's items grouped. */
+  async function inFull(
+    principal: Principal,
+    request: WorkspaceRequest,
+    workspace: Workspace,
+  ): Promise<WorkspaceRequestInFull> {
+    const parts = await engine().ofWorkspace(principal, request.id)
+    if (!(await mayRead(principal, request, workspace, parts)))
+      throw new ApprovalRefused(SAID.mayNotSee, 403)
+    const shown = await view(principal, request, workspace)
+    if (request.state !== 'waiting')
+      return { ...shown, groups: [], uncovered: [], rejected: 0, mayLook: false }
+    const coverage = await workspaceCoverage(db, workspace, await options.preview(workspace))
+    const marks = await new WorkspaceMarkRepository(db).forWorkspace(workspace.id)
+    const people = await names(marks.map((m) => m.markedBy))
+    const every = [...coverage.workflows.flatMap((w) => w.items), ...coverage.uncovered]
+    const places =
+      (await options.places?.(workspace, [...new Set(every.map((i) => i.key))])) ?? new Map()
+    const asked = new Set(parts.map((p) => p.workflow.alias))
+    const row = (item: CoveredItem, mine: readonly WorkspaceMark[]): RequestItem => {
+      const standing = mine
+        .filter((m) => m.itemKind === item.kind && m.itemKey === item.key)
+        .sort((a, b) => a.markedAt.getTime() - b.markedAt.getTime())
+        .at(-1)
+      return {
+        ...item,
+        where: places.get(item.key) ?? [],
+        mark: standing
+          ? {
+              mark: standing.mark,
+              note: standing.note,
+              by: {
+                key: standing.markedBy,
+                name: people.get(normaliseUuid(standing.markedBy)) ?? standing.markedBy,
+              },
+              at: standing.markedAt.toISOString(),
+              changedSince: standing.version !== item.version,
+            }
+          : null,
+      }
+    }
+    let rejected = 0
+    const groups = parts.map((part) => {
+      const stages = decidable(part)
+      const mine = marksAt(marks, part.workflow.alias, stages)
+      const covered =
+        coverage.workflows.find((w) => w.workflow.alias === part.workflow.alias)?.items ?? []
+      rejected += rejectedNow(mine, coverage).size
+      return {
+        key: part.key,
+        workflow: { alias: part.workflow.alias, name: part.workflow.name },
+        mine: stages.length > 0,
+        items: covered.map((item) => row(item, mine)),
+      }
+    })
+    const onlyOthers = new Set(
+      coverage.workflows
+        .filter((w) => !asked.has(w.workflow.alias))
+        .flatMap((w) => w.items.map((i) => i.key)),
+    )
+    const coveredHere = new Set(
+      coverage.workflows
+        .filter((w) => asked.has(w.workflow.alias))
+        .flatMap((w) => w.items.map((i) => i.key)),
+    )
+    const uncovered = [
+      ...coverage.uncovered,
+      ...every.filter((i) => onlyOthers.has(i.key) && !coveredHere.has(i.key)),
+    ].filter((item, at, all) => all.findIndex((o) => o.key === item.key) === at)
+    return {
+      ...shown,
+      groups,
+      uncovered: uncovered.map((item) => row(item, [])),
+      rejected,
+      mayLook: true,
     }
   }
 
@@ -881,6 +1111,7 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
         )
       const part = named[0]
       if (!part || !may(part)) throw new ApprovalRefused(SAID.noStage, 403)
+      if (verb === 'approve') await refuseRejected(workspace, [[part, asked.stage]])
       const decided = await engine().decideWorkspacePart(
         principal,
         part.key,
@@ -903,6 +1134,179 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
           await mergeApproved(principal, request, workspace)
       }
       return view(principal, (await records().byId(request.id)) as WorkspaceRequest)
+    },
+
+    /**
+     * Story 666: Approve or Send back in the Inbox, for every workflow this person decides it
+     * in: approved in each, or sent back, which sends all of it back, through the first.
+     */
+    async decideMine(
+      principal: Principal,
+      workspace: Workspace,
+      verb: 'approve' | 'send-back',
+      note?: string,
+    ): Promise<WorkspaceRequestView> {
+      const request = await waitingOf(workspace)
+      const parts = await engine().ofWorkspace(principal, request.id)
+      const mine = parts.filter(
+        (p) =>
+          p.state === 'waiting' &&
+          (verb === 'approve' ? p.can.approve.length > 0 : p.can.sendBack.length > 0),
+      )
+      if (mine.length === 0) throw new ApprovalRefused(SAID.noStage, 403)
+      if (verb === 'approve')
+        await refuseRejected(
+          workspace,
+          mine.map((part) => [part, undefined] as const),
+        )
+      let done: WorkspaceRequestView | undefined
+      for (const part of verb === 'approve' ? mine : mine.slice(0, 1))
+        done = await this.decide(principal, workspace, verb, {
+          workflow: part.workflow.alias,
+          ...(note ? { note } : {}),
+        })
+      return done as WorkspaceRequestView
+    },
+
+    /**
+     * Story 666: one item marked accepted or rejected, or its mark taken away, at each stage
+     * of its workflow this person decides now; a rejection may say why. The latest standing.
+     */
+    async mark(
+      principal: Principal,
+      workspace: Workspace,
+      asked: {
+        item: string
+        mark: 'accepted' | 'rejected' | null
+        note?: string
+        workflow?: string
+        stage?: string
+      },
+    ): Promise<WorkspaceRequestInFull> {
+      const request = await waitingOf(workspace)
+      const parts = await engine().ofWorkspace(principal, request.id)
+      const wanted = asked.workflow?.trim().toLowerCase()
+      const mine = parts.filter(
+        (p) =>
+          decidable(p).length > 0 &&
+          (!wanted ||
+            p.workflow.alias.toLowerCase() === wanted ||
+            p.workflow.name.toLowerCase() === wanted),
+      )
+      if (mine.length === 0) throw new ApprovalRefused(SAID.notYours, 403)
+      const coverage = await workspaceCoverage(db, workspace, await options.preview(workspace))
+      const ref = asked.item.trim()
+      const named = (item: CoveredItem) =>
+        item.key === normaliseUuid(ref) ||
+        item.key === ref ||
+        item.name.toLowerCase() === ref.toLowerCase()
+      const found = mine.flatMap((part) =>
+        (coverage.workflows.find((w) => w.workflow.alias === part.workflow.alias)?.items ?? [])
+          .filter(named)
+          .map((item) => ({ part, item })),
+      )
+      if (found.length === 0) {
+        const anywhere = [
+          ...coverage.workflows.flatMap((w) => w.items),
+          ...coverage.uncovered,
+        ].some(named)
+        throw new ApprovalRefused(
+          anywhere
+            ? `"${ref}" is not under a workflow you decide.`
+            : `Nothing called "${ref}" is changed in this workspace.`,
+          anywhere ? 403 : 404,
+        )
+      }
+      if (new Set(found.map((f) => f.item.key)).size > 1)
+        throw new ApprovalRefused(`More than one change is called "${ref}": give its key.`, 400)
+      if (found.length > 1)
+        throw new ApprovalRefused(
+          `Say which workflow: you decide "${ref}" in ${listed(found.map((f) => `"${f.part.workflow.name}"`))}.`,
+          400,
+        )
+      const [{ part, item }] = found as [(typeof found)[number]]
+      const stages = asked.stage ? [asked.stage] : decidable(part)
+      if (!stages.every((stage) => decidable(part).includes(stage)))
+        throw new ApprovalRefused(SAID.noStage, 403)
+      const note = asked.mark === 'rejected' ? asked.note?.trim() || null : null
+      const marks = new WorkspaceMarkRepository(db)
+      for (const stage of stages)
+        await marks.set(
+          {
+            workspaceId: workspace.id,
+            workflow: part.workflow.alias,
+            stage,
+            itemKind: item.kind,
+            itemKey: item.key,
+          },
+          asked.mark
+            ? {
+                itemName: item.name,
+                mark: asked.mark,
+                note,
+                version: item.version,
+                requestId: request.id,
+                markedBy: principal.id,
+              }
+            : null,
+        )
+      await audit(
+        principal,
+        asked.mark === 'rejected'
+          ? 'Rejected'
+          : asked.mark === 'accepted'
+            ? 'Accepted'
+            : 'Unmarked',
+        workspace,
+        `${asked.mark === 'rejected' ? 'Rejected' : asked.mark === 'accepted' ? 'Accepted' : 'Took the mark off'} "${item.name}" in "${part.workflow.name}"${note ? `: ${note}` : ''}`,
+      )
+      return inFull(principal, request, workspace)
+    },
+
+    /** Story 666: a request by its key as its approvers decide it, if this person may read it. */
+    async inFull(principal: Principal, key: string): Promise<WorkspaceRequestInFull> {
+      const request = await records().byKey(key)
+      const found = request ? await workspaces.byId(request.workspaceId) : undefined
+      if (!request || !found) throw new ApprovalRefused('There is no such request.', 404)
+      return inFull(principal, request, found)
+    },
+
+    /** Story 666: the waiting request of a workspace as its approvers decide it. */
+    async waitingInFull(
+      principal: Principal,
+      workspace: Workspace,
+    ): Promise<WorkspaceRequestInFull> {
+      return inFull(principal, await waitingOf(workspace), workspace)
+    },
+
+    /** Story 666: the workspace a request is of, by the request's key. */
+    async workspaceOf(key: string): Promise<Workspace | undefined> {
+      const request = await records().byKey(key)
+      return request ? workspaces.byId(request.workspaceId) : undefined
+    },
+
+    /**
+     * Story 666: whether this person decides a stage of the workspace's waiting request, or
+     * decided one, so they may look round it and compare its changes without working in it.
+     */
+    async approves(principal: Principal, workspace: Workspace): Promise<boolean> {
+      if (!workspace.sent || !options.approvals()) return false
+      const request = await records().waitingFor(workspace.id)
+      if (!request) return false
+      const me = normaliseUuid(principal.id)
+      const parts = await engine().ofWorkspace(principal, request.id)
+      return parts.some(
+        (p) =>
+          decidable(p).length > 0 ||
+          p.history.some((h) => h.kind !== 'sent' && h.userKey && normaliseUuid(h.userKey) === me),
+      )
+    },
+
+    /** Story 666: whether this person reads a request listed in the Inbox. */
+    async mayRead(principal: Principal, view: WorkspaceRequestView): Promise<boolean> {
+      const request = await records().byKey(view.key)
+      if (!request) return false
+      return mayRead(principal, request, await workspaces.byId(request.workspaceId))
     },
 
     /** The request a workspace waits on, if any, and its earlier ones, newest first. */
