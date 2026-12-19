@@ -14,6 +14,7 @@ import {
 	type PropertyValues,
 } from '@umbraco-cms/backoffice/external/lit';
 import { createExtensionElement } from '@umbraco-cms/backoffice/extension-api';
+import { UMB_ENTITY_CONTEXT } from '@umbraco-cms/backoffice/entity';
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element';
 import { UmbTextStyles } from '@umbraco-cms/backoffice/style';
 import { UmbDeprecation, type UmbDeepPartialObject } from '@umbraco-cms/backoffice/utils';
@@ -99,6 +100,10 @@ export class UmbWorkspaceEditorElement extends UmbLitElement {
 
 	constructor() {
 		super();
+		this.consumeContext(UMB_ENTITY_CONTEXT, (entity) => {
+			this.observe(entity?.entityType, (entityType) => this.#setBanner({ entityType }), '_cromboloEntityType');
+			this.observe(entity?.unique, (unique) => this.#setBanner({ unique }), '_cromboloUnique');
+		});
 		this.observe(
 			this.#context.views,
 			(views) => {
@@ -135,6 +140,15 @@ export class UmbWorkspaceEditorElement extends UmbLitElement {
 				'umbObserveState_' + index,
 			),
 		);
+	}
+
+	// Crombolo: a place at the top of an item's screen for the element the back office's plugin
+	// defines, given the item's entity type and unique; where it defines none, nothing shows.
+	// While it has `fills`, it takes the place of what the screen shows.
+	#banner = document.createElement('crombolo-screen-banner');
+
+	#setBanner(item: { entityType?: string; unique?: string | null }) {
+		Object.assign(this.#banner, item);
 	}
 
 	#currentProvidedView?: UmbWorkspaceViewController;
@@ -197,7 +211,7 @@ export class UmbWorkspaceEditorElement extends UmbLitElement {
 						${this.#renderBackButton()}
 						<slot name="header" slot="header"></slot>
 						<slot name="action-menu" slot="action-menu"></slot>
-						${this.#renderViews()}
+						${this.#renderViews()} ${this.#banner}
 					`,
 				)}
 				${this.#renderRoutes()}
@@ -307,6 +321,10 @@ export class UmbWorkspaceEditorElement extends UmbLitElement {
 				display: block;
 				width: 100%;
 				height: 100%;
+			}
+
+			crombolo-screen-banner[fills] ~ :not([slot]) {
+				display: none;
 			}
 
 			#router-slot {
