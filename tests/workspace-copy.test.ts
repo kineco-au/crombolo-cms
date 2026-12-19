@@ -494,6 +494,46 @@ describe(`copying refused (${dialectUnderTest})`, () => {
     expect(await s.titleOf(home, summer.key)).toBe('Welcome')
   })
 
+  test('a move out of a staged workspace, and a copy out of a merged one', async () => {
+    const s = await site()
+    const home = await s.page('Home', 'Welcome')
+    const sale = await s.opened('Spring sale')
+    const summer = await s.opened('Summer events')
+    await s.retitle(home, 'Spring sale', sale.key)
+    await new WorkspaceRepository(s.db).setStaged(sale.id, [], true)
+    const staged = await s.copy(sale.key, { to: summer.key, page: home, move: true })
+    expect(staged.status).toBe(409)
+    expect((await s.answer(staged)).message).toContain('staged change')
+    expect(await s.titleOf(home, summer.key)).toBe('Welcome')
+    await new WorkspaceRepository(s.db).setStaged(sale.id, null, false)
+    expect((await s.merge(sale.key)).status).toBe(200)
+    const merged = await s.copy(sale.key, { to: summer.key, page: home })
+    expect(merged.status).toBe(409)
+    expect((await s.answer(merged)).message).toBe('This workspace was merged already.')
+    expect(await s.titleOf(home, summer.key)).toBe('Spring sale')
+    expect(await s.changes(summer.key)).toEqual([])
+  })
+
+  test('into a workspace the person sees but is not in', async () => {
+    const s = await site()
+    const home = await s.page('Home', 'Welcome')
+    const sale = await s.opened('Spring sale')
+    const summer = await s.opened('Summer events')
+    await s.retitle(home, 'Spring sale', sale.key)
+    const shown = await s.send('PATCH', `${WORKSPACES}/${summer.key}`, { visibility: 'editors' })
+    expect(shown.status, await shown.clone().text()).toBeLessThan(300)
+    const writer = await signInAsGroup(s.h, 'writer')
+    const group = await new UserGroupRepository(s.db).byAlias('writer')
+    if (!group) throw new Error('no writer group')
+    expect(
+      (await s.send('POST', `${WORKSPACES}/${sale.key}/groups`, { groupKey: group.key })).status,
+    ).toBeLessThan(300)
+    const refused = await s.copy(sale.key, { to: summer.key, page: home }, writer)
+    expect(refused.status).toBe(403)
+    expect((await s.answer(refused)).message).toBe('Only its members change a workspace.')
+    expect(await s.changes(summer.key)).toEqual([])
+  })
+
   test('a code file while the site’s code is locked', async () => {
     const s = await site({ code: 'locked' })
     const sale = await s.opened('Spring sale')
