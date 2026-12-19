@@ -879,6 +879,7 @@ export interface CoreTables {
     create_date: Timestamp
     created_by: string | null
     disabled_at: Timestamp | null
+    group_keys: string | null
     issuer: string
     key: string
     last_used_date: Timestamp | null

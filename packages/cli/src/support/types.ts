@@ -154,6 +154,10 @@ export async function upgradeCheck(io: Io, config: CromboloConfig, set: Record<s
     io.say(
       `  deprecated  the group "${held.group}" names ${held.permission}, which nothing checks; it goes in ${held.goesIn}`,
     )
+  for (const rule of report.ciWithoutGroup)
+    io.say(
+      `  ci  the CI rule "${rule.name}" (${rule.repository}) may apply changes but acts as no group: its changes are refused until \`crombolo remote trust groups\` gives it one`,
+    )
   if (!report.siteChecked)
     io.say(
       'The site schema is checked once the framework migrations have run (`crombolo upgrade`).',

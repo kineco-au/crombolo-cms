@@ -92,6 +92,7 @@ import type { WorkspaceMerging } from './node-operations.ts'
 import { holdStaged, sweepStaged } from './staged-media.ts'
 import { readUdt, type UdtItem } from './udt.ts'
 import { changeFileProblem } from './workspace-schema.ts'
+import { fileRefusals, mergeRefusals } from './workspaces.ts'
 
 /** A content or media type's file, by its alias, at any depth in its folder (stories 509, 527). */
 const log = logger('Changes')
@@ -418,6 +419,8 @@ export interface ChangeTransferOptions {
           conflicts: ReadonlyArray<{ path: string; definition: boolean; base: string | null }>
           /** Story 544: what the merge finds, settings a locked site would see replaced among them. */
           items?: ReadonlyArray<{ kind: string; subject: string }>
+          /** Story 655: each file the merge writes, asked of the person applying it. */
+          writes?: Record<string, unknown>
         }>
       }
     | undefined
@@ -2339,6 +2342,22 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     const merging = options.merge()
     if (!merging) throw new Error('Workspaces are not turned on for this site.')
     const staged = workspace.stagedChanges ?? []
+    // Story 655: what merging it asks, of everyone applying it, before anything is written.
+    const refusals = [
+      ...(await mergeRefusals(db, principal, await merging.preview(workspace), workspace)),
+      ...fileRefusals(
+        principal,
+        (await options.schema()?.plan?.(workspace.id))?.writes ?? {},
+        true,
+      ),
+    ]
+    if (refusals.length > 0)
+      return {
+        ok: false,
+        skipped,
+        conflicts: refusals.map((says) => ({ change: workspace.key, item: '', says })),
+        workspace: workspace.key,
+      }
     const outcome = await merging.run(workspace, principal, {
       ...(run.userId === undefined ? {} : { userId: run.userId }),
       ...(run.accepted ? { accepted: run.accepted } : {}),

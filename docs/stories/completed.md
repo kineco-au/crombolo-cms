@@ -284,6 +284,9 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `660` | Pull exports only a workspace you may open | should | S | done | — |
 | `661` | Exchange-only holds for merging a staged change | should | S | done | — |
 | `662` | Main's render shows only the pages you may read | should | S | done | — |
+| `655` | Applying a change asks what merging it asks | should | M | done | — |
+| `656` | A merge keeps to a page's approval | should | M | done | — |
+| `659` | A change's media waits for the merge | should | M | done | — |
 
 ### Epic J — Forms
 

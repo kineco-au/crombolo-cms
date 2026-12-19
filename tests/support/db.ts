@@ -209,8 +209,15 @@ export const TRANSLATION_SERVICE_COLUMNS = [
   'returned_at',
 ]
 
+/** Undoes 139 (story 655): a CI trust rule's groups. */
+export async function undoRemoteTrustGroups(db: Db): Promise<void> {
+  await db.exec('ALTER TABLE remote_trust_rule DROP COLUMN group_keys')
+  await db.exec("DELETE FROM migration_history WHERE name = 'AddRemoteTrustRuleGroups'")
+}
+
 /** Undoes 138 (story 643): the agents and their sign-ins go. */
 export async function undoAgentSignIn(db: Db): Promise<void> {
+  await undoRemoteTrustGroups(db)
   await db.exec('DROP TABLE IF EXISTS agent_authorization')
   await db.exec('DROP TABLE IF EXISTS agent_client')
   await db.exec("DELETE FROM migration_history WHERE name = 'AddAgentSignIn'")

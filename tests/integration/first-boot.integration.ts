@@ -166,6 +166,8 @@ describe('the first boot of a self-hosted site', () => {
         sqlite.exec(`ALTER TABLE user_group DROP COLUMN ${column}`)
       for (const column of TRANSLATION_SERVICE_COLUMNS)
         sqlite.exec(`ALTER TABLE translation_job DROP COLUMN ${column}`)
+      sqlite.exec('ALTER TABLE remote_trust_rule DROP COLUMN group_keys')
+      sqlite.exec("DELETE FROM migration_history WHERE name = 'AddRemoteTrustRuleGroups'")
       sqlite.exec('DROP TABLE IF EXISTS agent_authorization')
       sqlite.exec('DROP TABLE IF EXISTS agent_client')
       sqlite.exec("DELETE FROM migration_history WHERE name = 'AddAgentSignIn'")

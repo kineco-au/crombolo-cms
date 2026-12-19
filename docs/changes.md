@@ -453,6 +453,11 @@ Management API's (above, "Moving a change without the remote").
   workspace holding the change, staged and locked as any staged workspace is (story `457`),
   and changes nothing in Main; a finding
   (`382`) is counted against the target and refused until accepted there (`?accept=`).
+  Before anything is written it asks what merging the same change staged asks (story `655`):
+  each change's own permission and each file's area, of everyone applying it, CI and
+  exchanged sign-ins too, and answers 409 naming each one refused, the workspace left
+  staged. A CI job has what the groups its trust rule names give it (`remote-protocol.md`,
+  "Signing in from CI").
 - **An open workspace** exports as the change its merge will be, under the workspace's
   key, since a whole workspace's merge takes its key as its change's.
 - **Page edits since a point** export as one change, each page as it stood then and now.

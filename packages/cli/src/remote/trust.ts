@@ -8,6 +8,8 @@ export interface TrustRuleView {
   refKind: 'branch' | 'tag' | 'environment'
   refValue: string
   permissions: string[]
+  /** Story 655: the user groups it acts as, by alias; absent from a site before 0.105.0. */
+  groups?: string[]
   disabled: boolean
   createdBy: string | null
   createDate: string
@@ -21,6 +23,7 @@ export const MAY: Record<string, string> = {
   'push-protected': 'Crombolo.Remote.PushProtected',
   'apply-structure': 'Crombolo.Remote.ApplyStructure',
   'install-code': 'Crombolo.Remote.InstallCode',
+  'apply-changes': 'Crombolo.Remote.ApplyChanges',
   'import-members': 'Crombolo.Remote.ImportMembers',
 }
 
@@ -42,5 +45,6 @@ export function describeRule(rule: TrustRuleView): string {
         ? 'GitLab'
         : rule.issuer
   const used = rule.lastUsedDate ? `last used ${rule.lastUsedDate.slice(0, 10)}` : 'never used'
-  return `${rule.name}: ${provider} ${rule.repository} ${rule.refKind} ${rule.refValue}; may ${rule.permissions.map(named).join(', ')}; ${rule.disabled ? 'disabled' : used}`
+  const groups = rule.groups?.length ? `; as ${rule.groups.join(', ')}` : ''
+  return `${rule.name}: ${provider} ${rule.repository} ${rule.refKind} ${rule.refValue}; may ${rule.permissions.map(named).join(', ')}${groups}; ${rule.disabled ? 'disabled' : used}`
 }

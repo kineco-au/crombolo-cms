@@ -107,7 +107,17 @@ and `tokens:create`, which they hold only while a group of theirs names them, so
 installing code or making a token is always a choice somebody made. A few things are an
 administrator's alone, whatever a group holds: a site's own code (`site/`), its
 `schema/schema.ts`, user groups declared in `schema/user-groups/`, and the rows of the
-site's own tables outside a staged change.
+site's own tables outside a staged change. A CI job is never an administrator: its trust
+rule may not name Administrators (story `655`).
+
+### A CI job's
+
+A CI job acts as its trust rule (story `160`): the rule's remote permissions, and the
+areas, start places, languages and other permissions of the user groups it names
+(story `655`), as a person in exactly those groups has. A remote permission comes from
+the rule alone. A rule naming no group may change nothing a change carries, so a job
+that applies changes is given a group of its own (`crombolo remote trust groups`);
+`crombolo upgrade check` names each rule that may apply changes and names none.
 
 ### Deprecated
 
@@ -129,6 +139,9 @@ every group and refuses anything naming it afterwards. The group editor and
   copy of the site* as well, to apply it, send it back or open it to work in.
 - **Each change it holds still needs its own permission,** as the table below says; a
   merge with any change the person could not make is refused whole, naming each one.
+- **Applying a change in one step** (`PUT changes`, on the remote or the Management API)
+  asks the same of whoever applies it, CI included (story `655`): Apply changes lets the
+  change in, and each change in it needs what merging it would.
 - Each workspace answers `mayMerge` for the person asking; the back office's Merge
   button and the merge preview follow it, and the preview lists the same refusals a
   merge would (`refusals`).

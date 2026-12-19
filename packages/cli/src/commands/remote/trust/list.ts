@@ -23,6 +23,7 @@ export default class RemoteTrustList extends BaseCommand {
       { name: 'refKind', type: 'string' },
       { name: 'refValue', type: 'string' },
       { name: 'permissions', type: 'array', items: { type: 'string' } },
+      { name: 'groups', type: 'array', items: { type: 'string' } },
       { name: 'disabled', type: 'boolean' },
       { name: 'lastUsedDate', type: 'string', nullable: true },
     ],
