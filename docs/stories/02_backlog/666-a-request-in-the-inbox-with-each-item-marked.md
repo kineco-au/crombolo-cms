@@ -21,6 +21,10 @@ Design board, approved 2026-12-19: <https://claude.ai/artifact/9x9PyZHA1QM4N7p1T
   makes Send back the main button. A rejection's note is optional.
 - **Each workflow's changes are grouped** under it. Another workflow's items are shown with that
   workflow's state and cannot be marked. What no workflow covers is listed as *Under no workflow*.
+- **A mark is the stage's** (taken 2026-12-19, planning this story): one mark per item per stage,
+  seen by every approver at that stage, the latest made standing. Any rejection at the stage blocks
+  Approve for all of them. Marks are kept against the workspace, with the item's version, so they
+  carry to the next round (`667`).
 - **Words, approved:** "Workspace for approval", "Yours to decide", "Look round its site", "Under
   no workflow", "Accept", "Reject", "Note", "Approve", "Send back", "Waiting", "Approved".
 
