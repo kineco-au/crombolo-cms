@@ -25,10 +25,12 @@ apart (`docs/permissions.md`, reviewed 2026-12-19):
 | *Structure and code* (Data Transfer heading) | `remote:apply-structure` | `Crombolo.Remote.ApplyStructure` | the old word again, for what changes types and code |
 | Pages' permissions | `content:*` | `Umb.Document.*` | `content` is Site's name, not Pages' |
 | Form entries, *Read* | `form-entries:view` | `Crombolo.FormEntry.Read` | the name says view, the label and verb say read |
+| *Content* (Data Transfer heading) | `remote:pull`, `remote:push`, `remote:push-protected` | `Crombolo.Remote.*` | they copy a whole site, not its content alone |
+| *Command line* (Data Transfer heading) | `tokens:create` | `Crombolo.CliTokens.Create` | the verb's namespace is not the name's |
 
-The rest agree: Media, Library, Translation, Insights, Members, Data, Settings and Users, and the
-`library:`, `media:`, `form-entries:manage`, `form-entries:sensitive`, `data:sensitive`, `remote:`
-and `tokens:` permissions.
+The rest agree: the Data Transfer tab's *Members* heading, Media, Library, Translation, Insights, Members, Data, Settings and Users, and the
+`library:`, `media:`, `form-entries:manage`, `form-entries:sensitive`, `data:sensitive`, `remote:import-members`,
+`remote:install-code` and `remote:apply-changes` permissions.
 
 Two pairs are swapped (Site and Content, Components and Code), so a name cannot simply be
 moved to the row its label suggests. After a swap, a group file, script, API client or older
@@ -56,12 +58,15 @@ The labels are interface text, so they need a yes before they are written.
    | *Types and code* (Data Transfer heading) | `remote:apply-types` | `Crombolo.Remote.ApplyTypes` | `remote:apply-structure`, `Crombolo.Remote.ApplyStructure` |
    | Pages' permissions | `pages:read` … `pages:recycle-bin-restore` | `Umb.Document.*` (Umbraco's) | `content:*` |
    | Form entries, *Read* | `form-entries:read` | `Crombolo.FormEntry.Read` | `form-entries:view` |
+   | **Pull and push** (Data Transfer heading, was Content) | `remote:pull`, `remote:push`, `remote:push-protected` | `Crombolo.Remote.Pull`, `.Push`, `.PushProtected` | — |
+   | *Command line* (Data Transfer heading) | `tokens:create` | `Crombolo.Tokens.Create` | `Crombolo.CliTokens.Create` |
 
 2. **Two labels change** so that a label and its name agree without reusing a swapped name:
    Content becomes **Pages**, the thing it opens; Components becomes **Types and forms**, since
    the back office's Components tab is reached by both this area and Code, and the area is what
    lets someone change types, data types, forms and workflows. Page approvals becomes
-   **Approvals**.
+   **Approvals**. On Data Transfer, *Content* becomes **Pull and push** and *Structure and code*
+   becomes **Types and code**; *Members* and *Command line* stay.
 
 3. **The old names are aliases, not refusals, until 1.0.** Read wherever a name or alias
    arrives (a group file, the command line, an API client defining groups, a change or bundle
