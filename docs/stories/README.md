@@ -293,7 +293,6 @@ it.
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
 | `454` | Extensions in a workspace | should | XL | abandoned | superseded by 459 |
-| `665` | Approval stands in for Publish when a workspace is sent | must | M | in progress | 664 |
 | `666` | A request in the Inbox, with each item marked | must | L | ready | 664 |
 | `667` | The workspace shows what was accepted and rejected | must | L | backlog | 666 |
 | `668` | Sending a workspace from its bar | must | M | ready | 664 |
@@ -305,6 +304,7 @@ it.
 | `674` | Workflows are set in Settings, in Main | must | M | ready | 663 |
 | `675` | Approvers take part in a workspace's comments | must | M | backlog | 666, 667 |
 | `676` | What carries over to approvals per workspace | must | M | backlog | 664, 669 |
+| `682` | A person's open workspaces get a new owner when their rights are taken away | must | M | ready | 665 |
 
 ### Epic T — Types and templates
 

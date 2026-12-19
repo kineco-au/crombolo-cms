@@ -28,6 +28,11 @@ published. A workspace sent for approval is merged by its last approval, not by 
 - Taken 2026-12-19, after building: in a workspace, publishing, taking down or scheduling a covered
   page needs no Publish; a page no workflow covers still does.
 
+Approved 2026-12-19, after building: the `--dry-run` line and flag text as built; the outcome when
+the last approval finds the sender lost a permission names them, "Approved, but <sender> can no
+longer make all of its changes: <refusals>". That check is a safety net: story `682` hands a
+person's open workspaces to a new owner when an administrator takes their rights away.
+
 ## Acceptance criteria
 
 - [x] `mergeRefusals` and `fileRefusals` (`packages/server/src/workspaces.ts`) are asked at send

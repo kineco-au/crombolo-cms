@@ -818,8 +818,8 @@ describe(`approval stands in for Publish when a workspace is sent (${dialectUnde
       await s.ok(await s.decide(s.people.legal, 'Lost', 'approve'))
     ).json()) as Shown
     expect(decided.state).toBe('sent-back')
-    expect(decided.outcome).toBe(
-      'Approved, but whoever sent it may no longer make every change it holds: You may not make these changes to the page "Privacy".',
+    expect(decided.outcome).toMatch(
+      /^Approved, but .+ can no longer make all of its changes: You may not make these changes to the page "Privacy"\.$/,
     )
     expect((await s.inMain(privacy)).body).toBe('Privacy first')
     expect(await sent(s, key)).toBe(false)

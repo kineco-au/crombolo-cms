@@ -530,8 +530,8 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
         request,
         workspace,
         principal,
-        `Approved, but whoever sent it may no longer make every change it holds: ${merged.refusals.join(' ')}`,
-        'approved, but whoever sent it may no longer make every change it holds',
+        `Approved, but ${sender.name} can no longer make all of its changes: ${merged.refusals.join(' ')}`,
+        `approved, but ${sender.name} can no longer make all of its changes`,
       )
       return
     }
