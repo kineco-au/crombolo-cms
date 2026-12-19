@@ -33,8 +33,8 @@ carry one, which says to leave it out, as a change built in a workspace already 
 Taken 2026-12-19, planning this story.
 
 - **Every member type the export carries is named** as left out, whether or not it differs from
-  this site's: "<name> is a member type, which is changed in Main, so it wasn't staged." (wording
-  to approve at the build).
+  this site's, in one line, approved: "Member types can't be staged, so these were left out:
+  <names>." The command line's text says the same; `-o json` lists them as `memberTypes`.
 - **A packed change** (from a workspace) still refuses a member type: one never carries it, so one
   there is a broken bundle.
 - **Ships with the next minor release,** not as a 0.105.x patch.
@@ -46,7 +46,7 @@ Taken 2026-12-19, planning this story.
       and the text output.
 - [ ] A value migration, a group file under any casing, and every other path `changeFileProblem`
       refuses still refuse the whole site, as story 657 has it.
-- [ ] Each member type left out is named in the change's notes: member types are changed in Main.
+- [ ] The member types left out are named in the change's notes, in the approved line.
 - [ ] Tests: a site export with its own member type stages, with the member type named as left out
       and nothing written under the target's member types; a bundle with `schema/migrations/x.ts` is
       still refused. The first fails on 0.105.0.
