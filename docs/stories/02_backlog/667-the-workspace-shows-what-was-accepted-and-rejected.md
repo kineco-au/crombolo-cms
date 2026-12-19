@@ -25,9 +25,15 @@ Design board, approved 2026-12-19: <https://claude.ai/artifact/9x9PyZHA1QM4N7p1T
   when, and the note above its fields.
 - **Marks carry to the next round.** An accepted item nobody touched stays accepted; one edited
   since shows *Changed since* beside its old mark.
-- **Keep it published** undoes a rejected take-down in the workspace.
-- **Words, approved:** "Not marked", "Changed since", "Back to the request", "Next", "Keep it
-  published", "Sent back", "Rejected", "Accepted".
+Taken 2026-12-19, planning this story:
+
+- **No *Keep it published*.** A rejected take-down is undone with 677's Undo change, as any
+  rejected item is; `crombolo workspace undo` covers the command line.
+- **Marks in `workspace status`,** not a new `workspace show`: each change with its mark, note,
+  workflow and *Changed since*, in text and `-o json`.
+- **The filters are drawn first** on 679's Changes list (artboard 12) and approved before building.
+
+- **Words, approved:** "Not marked", "Changed since", "Back to the request", "Next", "Sent back", "Rejected", "Accepted".
 
 ## Acceptance criteria
 
@@ -40,9 +46,8 @@ Design board, approved 2026-12-19: <https://claude.ai/artifact/9x9PyZHA1QM4N7p1T
 - [ ] A rejected page shows the rejection above its fields, to everyone in the workspace.
 - [ ] Editing an item after it was marked sets *Changed since*; sending again keeps untouched
       accepted marks and shows the rest to the approver as changed.
-- [ ] *Keep it published* undoes the take-down in the workspace; `crombolo workspace
-      keep-published <workspace> <page>` does the same.
-- [ ] `crombolo workspace show <workspace>` lists each change with its mark, note and whether it
+- [ ] A rejected take-down offers Undo change (`677`).
+- [ ] `crombolo workspace status <workspace>` lists each change with its mark, note and whether it
       changed since.
 - [ ] Tests: marks across two rounds on both databases; the tree's marks; a browser test of
       reviewing inside the workspace and of the owner's list.
