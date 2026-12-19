@@ -44,7 +44,9 @@ import {
   MAIN_WORKSPACE_KEY,
   NodeRepository,
   type NodeSchemaState,
+  readWorkflows,
   resolveNodeRef,
+  type StoredWorkflow,
   UnknownPropertyError,
   UserGroupRepository,
   UserRepository,
@@ -88,6 +90,7 @@ import {
   createWorkspaceRequests,
   RequestRefused,
   type WorkspaceRequests,
+  workspaceCoverage,
 } from './workspace-requests.ts'
 import { FileMergeRefused, type WorkspaceSchema } from './workspace-schema.ts'
 import {
@@ -434,8 +437,13 @@ export interface WorkspaceView {
   staged: boolean
   /** Story 664: sent for approval and waiting, so read only until it is decided. */
   sent: boolean
-  /** Story 650: whether the person asking may merge it; each change still asks its own. */
+  /**
+   * Story 650: whether the person asking may merge it; each change still asks its own.
+   * Story 664: never one a workflow covers, which is sent for approval instead.
+   */
   mayMerge: boolean
+  /** Story 664: a workflow covers what it would merge, so it is sent for approval. */
+  covered: boolean
   state: 'open' | 'merged'
   mergedAt: string | null
   createdAt: string
@@ -470,6 +478,7 @@ const viewOf = (
   principal: Principal,
   conflicts: number,
   mayApply: (principal: Principal) => boolean,
+  covered = false,
 ): WorkspaceView => ({
   key: workspace.key,
   visibility: workspace.visibility,
@@ -486,7 +495,8 @@ const viewOf = (
   conflicts,
   staged: workspace.stagedReadOnly === true && !!workspace.stagedChanges,
   sent: workspace.sent === true,
-  mayMerge: mayMerge(workspace, principal, mayApply),
+  mayMerge: !covered && mayMerge(workspace, principal, mayApply),
+  covered,
   state: workspace.state,
   mergedAt: workspace.mergedAt?.toISOString() ?? null,
   createdAt: workspace.createdAt.toISOString(),
@@ -514,6 +524,7 @@ export const MAIN_VIEW = {
   staged: false,
   sent: false,
   mayMerge: false,
+  covered: false,
   state: 'open',
   mergedAt: null,
   createdAt: null,
@@ -618,6 +629,9 @@ export const sentRefuses = (
   // A copy takes nothing from it; a move is refused where it is made.
   !(sub === 'changes' && member === 'copy') &&
   !OPEN_WHILE_SENT.has(sub ?? '')
+
+/** Story 664: why a workspace a workflow covers is not merged directly. */
+export const COVERED = 'A workflow covers this workspace: send it for approval.'
 
 /** Story 457: what a staged workspace offers instead of being settled where it is staged. */
 export const STAGED_WHOLE =
@@ -1328,6 +1342,11 @@ export function createWorkspacesApi(
             : `You may not merge "${one.name}".`,
           403,
         )
+    // Story 664: what a workflow covers reaches Main only by being sent for approval.
+    const stored = await readWorkflows(db)
+    for (const one of chosen)
+      if (await coveredByWorkflow(one, stored))
+        return refused(chosen.length > 1 ? `In "${one.name}": ${COVERED}` : COVERED, 409)
     const accepted = Array.isArray(asked.accept)
       ? asked.accept.filter((a): a is string => typeof a === 'string')
       : []
@@ -1488,6 +1507,30 @@ export function createWorkspacesApi(
     )
   }
 
+  /**
+   * Story 664: whether a workflow covers what this workspace would merge, so it goes to Main
+   * only by being sent for approval. A staged change applied whole is not asked: it is applied
+   * as it came. Story 672 lets an administrator past this.
+   */
+  const coveredByWorkflow = async (
+    one: Workspace,
+    stored?: readonly StoredWorkflow[],
+    plan?: MergePlan,
+  ): Promise<boolean> => {
+    if (one.state !== 'open' || (one.stagedChanges && one.stagedReadOnly)) return false
+    const merging = options.merge?.()
+    if (!merging) return false
+    const workflows = stored ?? (await readWorkflows(db))
+    if (workflows.length === 0) return false
+    const coverage = await workspaceCoverage(
+      db,
+      one,
+      plan ?? (await merging.preview(one)),
+      workflows,
+    )
+    return coverage.workflows.length > 0
+  }
+
   /** A workspace as its routes answer it, with what it has in conflict (story 407). */
   const viewed = async (workspace: Workspace, principal: Principal) =>
     viewOf(
@@ -1495,6 +1538,7 @@ export function createWorkspacesApi(
       principal,
       (await workspaces.conflictCounts([workspace.id])).get(workspace.id) ?? 0,
       mayApply,
+      mayMerge(workspace, principal, mayApply) && (await coveredByWorkflow(workspace)),
     )
 
   /** A page Main rendered that failed, kept with its errors under the key `shared`. */
@@ -2344,11 +2388,19 @@ export function createWorkspacesApi(
             )
         const listed = [...mine, ...shown]
         const counts = await workspaces.conflictCounts(listed.map((w) => w.id))
+        // Story 664: asked only of those this person could otherwise merge.
+        const stored = await readWorkflows(db)
+        const covered = new Set<number>()
+        for (const w of listed)
+          if (mayMerge(w, principal, mayApply) && (await coveredByWorkflow(w, stored)))
+            covered.add(w.id)
         // Story 447: Main first, so a list of places to work starts with it.
         return json({
           items: [
             MAIN_VIEW,
-            ...listed.map((w) => viewOf(w, principal, counts.get(w.id) ?? 0, mayApply)),
+            ...listed.map((w) =>
+              viewOf(w, principal, counts.get(w.id) ?? 0, mayApply, covered.has(w.id)),
+            ),
           ],
         })
       }),
@@ -2923,8 +2975,11 @@ export function createWorkspacesApi(
     write(
       'POST',
       ':key/send',
-      'content',
+      // As a merge: where content is locked, a staged change is still sent (story 593).
+      'allowed',
       inOne(async ({ principal, body }, { found, usable }) => {
+        const locked = lockedMerge([found])
+        if (locked) return locked
         if (!usable) return refused('Only its members send a workspace for approval.', 403)
         const asked = await body()
         const at = typeof asked.at === 'string' && asked.at.trim() ? new Date(asked.at) : null
@@ -2948,8 +3003,10 @@ export function createWorkspacesApi(
     write(
       'POST',
       ':key/withdraw',
-      'content',
+      'allowed',
       inOne(async ({ principal }, { found }) => {
+        const locked = lockedMerge([found])
+        if (locked) return locked
         try {
           return json(await requests.withdraw(principal, found))
         } catch (error) {
@@ -3042,6 +3099,7 @@ export function createWorkspacesApi(
         if (request.method === 'GET') {
           const schema = options.schema?.()
           const plan = await merging.preview(found)
+          const covered = await coveredByWorkflow(found, undefined, plan)
           const files = schema ? await schema.plan(found.id) : undefined
           // Story 458: in a staged workspace, the change here that last changed each item in conflict.
           const last = found.stagedChanges
@@ -3089,8 +3147,10 @@ export function createWorkspacesApi(
                   items: files.items,
                 }
               : { writes: [], conflicts: [], problems: [], class: 'none', items: [] },
-            mayMerge: mayMerge(found, principal, mayApply),
+            mayMerge: mayMerge(found, principal, mayApply) && !covered,
+            covered,
             refusals: [
+              ...(covered ? [COVERED] : []),
               ...(await mergeRefusals(db, principal, plan, found)),
               ...(files ? fileRefusals(principal, files.writes, !!found.stagedChanges) : []),
               // Stories 656 and 659: a page's open request; a live file a staged one replaces.

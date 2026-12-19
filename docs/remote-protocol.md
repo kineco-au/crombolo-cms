@@ -1351,6 +1351,9 @@ level is `content`:
   merge instead. `at` (ISO) is when what it publishes goes live. While it waits every route
   changing the workspace is 409 `conflict`, *This workspace is waiting for approval*; the
   workspace's `sent` is `true`. `crombolo workspace send|withdraw` send them.
+- **A workspace a workflow covers is not merged** (story 664): `POST …/workspaces/{key}/merge`
+  and `POST …/workspaces/merge` are 409, *A workflow covers this workspace: send it for
+  approval.*; the preview's and the view's `covered` is `true` and `mayMerge` `false`.
 - **A workspace, as the remote's `workspaces` routes answer it,** is the back office's
   view ([workspaces](workspaces.md#over-http)), `personal` included (story 398): `true`
   for a person's own unnamed workspace, `false` for a named one; and `conflicted` and

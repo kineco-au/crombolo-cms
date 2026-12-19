@@ -262,8 +262,10 @@ being sent on its own at its merge.
 - **Audit.** Sending, each decision (as `Workspace` entries), sending back, withdrawing and
   the merge (`Merged on approval`, then `Merge`) are in the audit log; the change the merge
   makes records each workflow and who approved it (`content_transfer_run.approvals`).
-- **Not yet:** the Inbox (666) and the workspace's bar (668) show none of it, and a
-  workspace a workflow covers can still be merged directly, sending each page as before.
+- **Only so:** a workspace a workflow covers is not merged directly; its merge is refused,
+  *A workflow covers this workspace: send it for approval.* Story 672 will let an
+  administrator publish without approval. A staged change applied as it came is not asked.
+- **Not yet:** the Inbox (666) and the workspace's bar (668) show none of it.
 
 ## In the backoffice
 

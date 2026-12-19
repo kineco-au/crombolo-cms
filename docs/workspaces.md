@@ -818,8 +818,13 @@ tree's lock:
   [permissions](permissions.md#each-change-directly-and-at-a-merge) lists them. So a
   merge never does what they could not do directly, and is refused naming each change.
   Each workspace answers `mayMerge` for the person asking.
-- **A page a workflow covers** is saved in Main as a draft, and its publish or
-  unpublish is sent for approval once the merge commits.
+- **A workspace a workflow covers is not merged** (story 664): the merge, one or several,
+  from the back office, the remote protocol or `crombolo workspace merge`, is refused, *A
+  workflow covers this workspace: send it for approval.*, and the view's `mayMerge` is
+  `false` and `covered` `true`. It reaches Main by being [sent for
+  approval](#sent-for-approval-story-664). A staged change applied as it came is not asked;
+  one opened to work in is. A page published in a person's own workspace still goes to
+  Main alone at once, through its workflow (story 380).
 - **What follows a Main write follows the merge, once:** each page's event goes
   through Main's event sink (webhooks, search, the outbox) and the published cache is
   rebuilt.
@@ -846,7 +851,8 @@ straight away; what each workflow does with it is in
 
 - **Sending rehearses the merge** as whoever sends it, by the rules above: what they may
   not change, a conflict, a pending change that cannot go and a finding not accepted each
-  refuse it, in the merge's words. A workspace no workflow covers is not sent: it is merged.
+  refuse it, in the merge's words. A workspace no workflow covers is not sent: it is merged;
+  one a workflow covers is never merged directly.
 - **While it waits it is read only,** as a staged change is: every route that changes it is
   refused, *This workspace is waiting for approval. Nothing in it changes until it is
   decided, sent back or withdrawn.* Its own `state` stays `open`; the view's `sent` is

@@ -13,6 +13,7 @@ import {
   describeRefFailure,
   resolveNodeRef,
   UserRepository,
+  type Workspace,
 } from '@crombolo/data'
 import { ApprovalRefused, type Approvals, type RequestView } from './approvals.ts'
 import type { RemoteContext } from './remote-context.ts'
@@ -36,6 +37,8 @@ export interface ApprovalRouteOptions {
   gate?: Gate
   /** Story 664: workspaces sent for approval, where workspaces are on. */
   workspaceRequests?: () => WorkspaceRequests | undefined
+  /** Story 664: where content is locked, only a staged change is decided, as it is merged. */
+  lockedRefusal?: (workspace: Workspace) => Response | undefined
 }
 
 /** The capability a site offers these routes under; `approvals` means a push may wait. */
@@ -152,6 +155,8 @@ export function createApprovalRoutes(options: ApprovalRouteOptions) {
         code: 'no-such-workspace',
         title: `No workspace called "${ref}" is waiting for approval.`,
       })
+    const locked = options.lockedRefusal?.(workspace)
+    if (locked) return locked
     const said = await body(request)
     try {
       return Response.json(
@@ -258,7 +263,7 @@ export function createApprovalRoutes(options: ApprovalRouteOptions) {
         return problem(403, { code: 'forbidden', title: 'You may not see approvals here' })
       return request.method === 'GET' ? list(principal, url) : new Response(null, { status: 405 })
     }),
-    any('approvals/workspaces/:ref/:verb', 'content', ({ request, principal }, { ref, verb }) => {
+    any('approvals/workspaces/:ref/:verb', 'allowed', ({ request, principal }, { ref, verb }) => {
       if (verb !== 'approve' && verb !== 'send-back') return undefined
       if (!hasSection(principal, 'site'))
         return problem(403, { code: 'forbidden', title: 'You may not see approvals here' })

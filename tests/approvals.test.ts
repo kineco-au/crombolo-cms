@@ -1435,9 +1435,15 @@ describe(`an approved page arrives as the approval left it (${dialectUnderTest},
     }
     const api = `${BACKOFFICE}/crombolo/api/workspaces/${into}`
     expect((await there.post(`${api}/editable`, {})).status).toBe(200)
+    // Story 664: opened to work in, it is a workspace a workflow covers: sent for approval.
     const merged = await there.post(`${api}/merge`, { accept: [] })
-    expect(merged.status, await merged.clone().text()).toBe(200)
-    expect(await state(there, key)).toBe('Draft')
+    expect(merged.status).toBe(409)
+    expect(await merged.text()).toContain('A workflow covers this workspace: send it for approval.')
+    const sent = await there.post(`${api}/send`, { accept: [] })
+    expect(sent.status, await sent.clone().text()).toBe(201)
+    expect(((await sent.json()) as { state: string }).state).toBe('waiting')
+    // Nothing of it is in Main until it is approved.
+    expect((await there.call(`${V1}/document/${key}`)).status).toBe(404)
   })
 
   test('a timed approval arrives with its times', async () => {

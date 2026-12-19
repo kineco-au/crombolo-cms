@@ -41,6 +41,9 @@ Taken 2026-12-19, planning this story:
   pages it publishes or takes down land in Main as drafts scheduled for that time through the
   existing page schedules (story `029`). Changes that are not pages go live at the merge.
 
+Taken 2026-12-19, after building: a covered workspace is not merged directly; it is sent for
+approval.
+
 ## Acceptance criteria
 
 - [x] A request names a workspace, not a page: a migration adds what that needs, undone in every
@@ -57,6 +60,10 @@ Taken 2026-12-19, planning this story:
       that merge, through Main's writes. Nothing is left in Main as a draft.
 - [x] A time on the request schedules each publish and take-down the merge makes, through the page
       schedules of story `029`; the merge itself happens at the last approval.
+- [x] A workspace a workflow covers is not merged directly, by any merge route or command:
+      it is refused, *A workflow covers this workspace: send it for approval.*, and its view's
+      `mayMerge` is false. The last approval's merge goes through; a staged change applied as
+      it came is not asked.
 - [x] Every decision is audited, and the change the merge makes records each workflow and who
       approved it.
 - [x] Commands: `crombolo workspace send <workspace> [--note] [--at]`, `crombolo workspace
@@ -95,4 +102,12 @@ Taken 2026-12-19, planning this story:
 - **Routes:** `POST workspaces/{key}/send|withdraw`, `GET workspaces/{key}/request` (back office
   and remote), `POST approvals/workspaces/{workspace}/approve|send-back` and `workspaces` in
   `GET approvals` (remote, capability `workspace-approvals`).
+- **A covered workspace not merged** (`coveredByWorkflow` in `workspaces.ts`): asked by the
+  merge routes (`mergeNow`, one or several), the merge preview (`covered`, `mayMerge`, the line
+  in `refusals`), a workspace's view and the list. A staged change still read only (applied as
+  it came) is not asked, and `changes apply` (`change-transfer.ts`) merges a staged change by
+  its own path; one opened to work in is asked. Publishing a page in one's own workspace
+  (`mergeOwnPage`, story 380) is not a workspace merge and still goes through its workflow.
+  Sending, withdrawing and deciding are allowed where content is locked for a staged change,
+  as its merge is.
 - **Tests:** `tests/workspace-requests.test.ts`, `tests/workspace-requests-cli.test.ts`.

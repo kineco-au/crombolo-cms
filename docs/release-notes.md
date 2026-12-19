@@ -55,7 +55,9 @@ point at `docs/stories/`.
   shows it after the pages. Any workflow sending it back to its editor sends all of it back; the
   last approval checks it against Main again and merges it as its sender, with what it publishes
   live then or, with `--at`, scheduled for that time. The change it makes names each workflow and
-  who approved it. Remote protocol: `workspaces/{key}/send|withdraw|request` and
+  who approved it. A workspace a workflow covers is no longer merged directly: Merge, `crombolo
+  workspace merge` and the remote's merge refuse it, *A workflow covers this workspace: send it
+  for approval.* Remote protocol: `workspaces/{key}/send|withdraw|request` and
   `approvals/workspaces/{workspace}/approve|send-back` (`workspace-approvals`). The back office
   shows none of it yet (stories 666, 668).
 

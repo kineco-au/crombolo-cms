@@ -165,6 +165,26 @@ describe('a workspace sent for approval from the command line (story 664)', () =
     expect(twice.code).toBe(ERROR_KINDS.conflict.exitCode)
   }, 120_000)
 
+  test('a workspace a workflow covers is not merged: it is sent for approval', async () => {
+    await as('editor@example.com')
+    changed('Direct', 'Cookies')
+    const text = run(
+      'workspace',
+      'merge',
+      'Direct',
+      '--yes',
+      '--accept-lossy',
+      'publishes-shared-draft',
+    )
+    // As any merge refused for what stands in its way: conflicts present.
+    expect(text.code).toBe(22)
+    expect(text.out + text.err).toContain('A workflow covers this workspace: send it for approval.')
+    const json = run('workspace', 'merge', 'Direct', '--yes', '-o', 'json')
+    expect(json.code).toBe(22)
+    expect(json.out + json.err).toContain('A workflow covers this workspace: send it for approval.')
+    expect(send('Direct').code).toBe(0)
+  }, 120_000)
+
   test('a workspace no workflow covers is merged instead', async () => {
     await as('editor@example.com')
     expect(run('workspace', 'open', 'Empty').code).toBe(0)

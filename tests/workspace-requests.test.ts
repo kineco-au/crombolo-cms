@@ -236,10 +236,12 @@ async function site() {
   const decide = (by: Harness, ref: string, verb: string, body: unknown = {}) =>
     remote(by, 'POST', `approvals/workspaces/${encodeURIComponent(ref)}/${verb}`, body)
   const viewOf = async (key: string) =>
-    (await people.editor.json<{ sent: boolean; state: string }>(`${WORKSPACES}/${key}`)) as {
+    await people.editor.json<{
       sent: boolean
       state: string
-    }
+      mayMerge: boolean
+      covered: boolean
+    }>(`${WORKSPACES}/${key}`)
   const request = async (key: string) =>
     await people.editor.json<{ request: Shown | null; past: Shown[] }>(
       `${WORKSPACES}/${key}/request`,
@@ -503,6 +505,7 @@ describe(`a workspace sent for approval (${dialectUnderTest}, story 664)`, () =>
     const s = await site()
     const note = await s.page('note', 'Memo')
     const key = await s.workspace('Plain', [[note, 'Memo new']])
+    expect(await s.viewOf(key)).toMatchObject({ covered: false, mayMerge: true })
     const response = await s.send(key)
     expect(response.status).toBe(409)
     expect(await response.text()).toContain('No workflow covers this workspace: merge it instead.')
@@ -512,5 +515,57 @@ describe(`a workspace sent for approval (${dialectUnderTest}, story 664)`, () =>
       }),
     )
     expect(await s.inMain(note)).toEqual({ body: 'Memo new', state: 'Published' })
+  })
+
+  test('a workspace a workflow covers is not merged directly: it is sent for approval', async () => {
+    const s = await site()
+    const privacy = await s.page('policy', 'Privacy')
+    const note = await s.page('note', 'Memo')
+    const covered = await s.workspace('Covered', [[privacy, 'Privacy new']])
+    const plain = await s.workspace('Plain', [[note, 'Memo new']])
+    expect(await s.viewOf(covered)).toMatchObject({ covered: true, mayMerge: false })
+    const listed = await s.people.editor.json<{
+      items: Array<{ key: string; covered: boolean; mayMerge: boolean }>
+    }>(WORKSPACES)
+    expect(listed.items.find((w) => w.key === covered)).toMatchObject({
+      covered: true,
+      mayMerge: false,
+    })
+    expect(listed.items.find((w) => w.key === plain)).toMatchObject({
+      covered: false,
+      mayMerge: true,
+    })
+    const preview = await s.people.editor.json<{ mayMerge: boolean; refusals: string[] }>(
+      `${WORKSPACES}/${covered}/merge`,
+    )
+    expect(preview.mayMerge).toBe(false)
+    expect(preview.refusals).toContain('A workflow covers this workspace: send it for approval.')
+
+    const one = await s.call(s.people.editor, 'POST', `${WORKSPACES}/${covered}/merge`, {
+      accept: await s.findings(covered),
+    })
+    expect(one.status).toBe(409)
+    expect(((await one.json()) as { message: string }).message).toBe(
+      'A workflow covers this workspace: send it for approval.',
+    )
+    // Merged together with one no workflow covers, neither goes.
+    const both = await s.call(s.people.editor, 'POST', `${WORKSPACES}/merge`, {
+      workspaces: [plain, covered],
+      accept: [...(await s.findings(covered)), ...(await s.findings(plain))],
+    })
+    expect(both.status).toBe(409)
+    expect(((await both.json()) as { message: string }).message).toBe(
+      'In "Covered": A workflow covers this workspace: send it for approval.',
+    )
+    expect((await s.inMain(privacy)).body).toBe('Privacy first')
+    expect((await s.inMain(note)).body).toBe('Memo first')
+
+    // Sent and approved, its merge is made.
+    await s.ok(await s.send(covered), 201)
+    const merged = (await (
+      await s.ok(await s.decide(s.people.legal, 'Covered', 'approve'))
+    ).json()) as Shown
+    expect(merged.state).toBe('merged')
+    expect((await s.inMain(privacy)).body).toBe('Privacy new')
   })
 })
