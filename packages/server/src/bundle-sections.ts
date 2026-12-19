@@ -855,14 +855,14 @@ export function componentsWritten(config: CromboloConfig, runId: string): string
 }
 
 /**
- * Story 492: the page types the site would hold once the bundle's definitions are in:
+ * Story 492: the page and media types the site would hold once the bundle's definitions are in:
  * its own with the bundle's over them, or the bundle's alone for a replace.
  */
 export function typesAfter(
   config: CromboloConfig,
   carried: CarriedSections,
   input: { replace?: unknown; withoutSchema?: boolean },
-): Pick<CheckOptions, 'typesAfter'> {
+): Pick<CheckOptions, 'typesAfter' | 'mediaTypesAfter'> {
   // Types, forms and workflows are files under components/ (stories 509, 527).
   const types = (carried.carries.components ?? []).filter(isDefinitionKey)
   const paths = carried.carries.schema ?? []
@@ -888,14 +888,14 @@ export function typesAfter(
         copyFileSync(sourceOf(carried, path), target)
       }
     const { set } = loadSchemaDirectory(dir, { componentsDir: components })
-    return {
-      typesAfter: new Map(
-        set.contentTypes.map((type) => [
+    const placing = (list: typeof set.contentTypes) =>
+      new Map(
+        list.map((type) => [
           type.alias,
           { name: type.name, allowAtRoot: type.allowAtRoot, allowChildren: type.allowChildren },
         ]),
-      ),
-    }
+      )
+    return { typesAfter: placing(set.contentTypes), mediaTypesAfter: placing(set.mediaTypes ?? []) }
   } catch {
     // Definitions that do not read are the import's to refuse; placement is asked of the site's.
     return {}

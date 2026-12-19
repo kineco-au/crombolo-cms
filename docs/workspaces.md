@@ -312,6 +312,9 @@ not at all where the code is locked.
 - **`GET /{key}/render?path=/`** renders one page with the workspace's views on Main's
   published content, for its members, until the workspace has an address of its own
   (`379`), which also serves its stylesheets and scripts.
+  Someone it is shown to, and anyone reading Main's (`main/render`), is held to the
+  page the path resolves to: one they may not read is 404, however the path is written
+  (story `662`).
 - **Files the site reads only as it starts** (its `package.json` and lockfile,
   `crombolo.config.ts`, routes, jobs and middleware) are carried by an administrator with
   `PUT /{key}/site-files { path, text }` and listed as taking effect at merge.

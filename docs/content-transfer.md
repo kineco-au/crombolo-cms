@@ -497,7 +497,9 @@ The next check compares each field three ways:
 - **Names, order and place:** a node's names follow this rule, answered with
   the handle `@name`, and so does its place, answered with `@parent`.
 - **A move** goes through the placement rule (story 165). Where the new parent
-  does not allow the type, it is `move-refused`, which blocks.
+  does not allow the type, it is `move-refused`, which blocks. The rule is asked of the
+  types as the import leaves them where the bundle brings types, pages' and media's
+  alike, as a new page's place is, and of the site's own otherwise (story 651).
 - **Order** is the bundle's among the siblings it carries, unless the site
   reordered the node since.
 - **No record:** without one (a node imported before 0.28.0), names are taken

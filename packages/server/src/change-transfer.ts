@@ -28,6 +28,7 @@ import {
   grouped,
   inChunks,
   isDatabaseFile,
+  isWorkspaceMember,
   LEFT_OUT_PREFIX,
   type NodeRow,
   ORDER_PREFIX,
@@ -90,6 +91,7 @@ import { groupLackingAt, groupsNotLookedUp, openPageSaid } from './members-remot
 import type { WorkspaceMerging } from './node-operations.ts'
 import { holdStaged, sweepStaged } from './staged-media.ts'
 import { readUdt, type UdtItem } from './udt.ts'
+import { changeFileProblem } from './workspace-schema.ts'
 
 /** A content or media type's file, by its alias, at any depth in its folder (stories 509, 527). */
 const log = logger('Changes')
@@ -351,6 +353,9 @@ export function parentsFirst(pages: readonly ChangeBundlePage[]): ChangeBundlePa
   let next = 0
   return pages.map((p) => (p.action === 'delete' ? p : (sorted[next++] as ChangeBundlePage)))
 }
+
+/** A group's definition, whatever its folder's casing on a disk that ignores case (story 657). */
+const isGroupFile = (path: string) => path.toLowerCase().startsWith('schema/user-groups/')
 
 export interface ChangeConflict {
   change: string
@@ -1087,9 +1092,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
 
     // Story 405: a group's definition is the directory's, never a change's.
     if (options.groupsManaged?.()) {
-      const carrying = todo.filter((b) =>
-        b.change.files.some((f) => f.path.startsWith('schema/user-groups/')),
-      )
+      const carrying = todo.filter((b) => b.change.files.some((f) => isGroupFile(f.path)))
       if (carrying.length > 0)
         return {
           workspace: undefined,
@@ -1107,7 +1110,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       const carrying: ChangeConflict[] = []
       for (const b of todo)
         for (const f of b.change.files) {
-          if (!f.path.startsWith('schema/user-groups/') || f.after === null) continue
+          if (!isGroupFile(f.path) || f.after === null) continue
           if (((await options.schema()?.textNow?.(f.path)) ?? null) === f.after) continue
           carrying.push({
             change: b.change.key,
@@ -2732,6 +2735,15 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     const after: SiteSnapshot = { files: {}, pages: {} }
     for (const [path, onDisk] of loaded.files) {
       const key = siteFileKey(path)
+      // Story 657: held to what any change may carry, or the whole site is refused.
+      const problem = key ? changeFileProblem(key) : undefined
+      if (problem)
+        return refused(
+          400,
+          'bad-path',
+          'It carries a file no change may',
+          `Its file "${path}" ${problem}.`,
+        )
       if (key) after.files[key] = await Bun.file(onDisk).text()
       else if (path === SITE_DICTIONARY) {
         const lines = siteDictionaryLines(await Bun.file(onDisk).text())
@@ -2947,15 +2959,33 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     }
 
     // Into the workspace named, replacing what this source staged there before.
+    // Story 658: into one the person is in; an earlier one of the source's discarded only by
+    // its owner or an administrator.
+    const yours = (w: Workspace | undefined) =>
+      w && isWorkspaceMember(w, principal.id, principal.groupKeys ?? []) ? w : undefined
+    const discardable = (w: Workspace) =>
+      principal.isAdmin || w.ownerKey === normaliseUuid(principal.id)
     const named = /^[0-9a-f-]{36}$/i.test(input.into)
-      ? await workspaces.byKey(input.into)
+      ? yours(await workspaces.byKey(input.into))
       : (await workspaces.forUser(principal.id, principal.groupKeys)).find(
           (w) => w.state === 'open' && w.name === input.into,
         )
-    const before = await sources.stagedFrom(input.source)
+    const earlier = (
+      await Promise.all(
+        (await sources.stagedAllFrom(input.source)).map((id) => workspaces.byId(id)),
+      )
+    ).filter((w): w is Workspace => w !== undefined)
     let into = named?.state === 'open' ? named : undefined
-    if (before !== undefined && (!into || into.id === before)) {
-      await workspaces.discard(before, principal.id)
+    const besides: ChangeConflict[] = []
+    if (earlier.length > 0 && (!into || earlier.some((w) => w.id === into?.id))) {
+      for (const before of earlier)
+        if (discardable(before)) await workspaces.discard(before.id, principal.id)
+        else if (!besides.length)
+          besides.push({
+            change: change.key,
+            item: input.source,
+            says: `"${input.source}" was staged before into a workspace that is not yours; this is staged beside it.`,
+          })
       into = undefined
     }
     const outcome = await stage([{ change, media }], principal, into)
@@ -2963,7 +2993,8 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       if (!into) await workspaces.rename(outcome.workspace.id, named?.name ?? input.into)
       await sources.staged(outcome.workspace.id, input.source, JSON.stringify(remembered))
     }
-    return { ok: true, ...outcome, ...told }
+    const notes = [...(outcome.notes ?? []), ...besides]
+    return { ok: true, ...outcome, ...(notes.length > 0 ? { notes } : {}), ...told }
   }
 
   return {

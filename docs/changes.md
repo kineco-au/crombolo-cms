@@ -237,7 +237,7 @@ Content section, only the remote's rights:
 | | |
 | --- | --- |
 | `GET <backoffice>/crombolo/api/changes/{id}/bundle` | a recorded change, as the tarball the remote gives, with `Crombolo-Sha256`. Needs *Pull* |
-| `GET <backoffice>/crombolo/api/workspaces/{key}/change` | an open workspace, as the change its merge will be. Needs *Pull* |
+| `GET <backoffice>/crombolo/api/workspaces/{key}/change` | an open workspace, as the change its merge will be. Needs *Pull*, and to be in it or an administrator; otherwise 404 (story `660`) |
 | `PUT <backoffice>/crombolo/api/changes` | a change, with `?check`, `?stage`, `&into`, `&editable` and `?accept` as on the remote. Needs *Apply changes*, and *Install code* when it carries templates or the site's own code |
 
 - **The same limits:** `Crombolo-Sha256` is required and checked, and the body is
@@ -253,7 +253,8 @@ Content section, only the remote's rights:
   changes* is honoured only for a sign-in exchanged through a provider's
   `remoteExchange.applyAudience` (story `364`), here and on the remote alike. A
   person's own sign-in, however their groups are set, can then not stage or apply a
-  change, and the host's tool that exchanges for them decides when it happens.
+  change, nor merge, open to work in or send back one staged, and the host's tool that
+  exchanges for them decides when it happens (story `661`).
 - **The record** names the person, as the remote's import does, and a staged workspace
   is theirs.
 
@@ -561,6 +562,13 @@ the site. The site works out the change itself, measured from a base.
   and the remote protocol's `changes/from-site`, take a site bundle (`application/gzip`,
   `Crombolo-Sha256`, the upload limit), with the rights `PUT changes` needs: *Apply
   changes*, and *Install code* when it changes templates or the site's own code.
+- **Its files are held to what a change may carry** (story `657`), as `PUT changes`
+  holds a change's: one that is not, such as a value migration under `schema/migrations/`
+  or a folder in another casing, refuses the whole site (400), naming it.
+- **Into a workspace of the person's own** (story `658`): `into` by key names one they
+  are in, or it is staged into a new one. A workspace staged from the same source before
+  is replaced only by its owner or an administrator; anyone else's staging is put beside
+  it, and the answer's `notes` say so.
 - **What travels:** its definitions, components, stylesheets and scripts, its dictionary
   (as the workspace keeps one, `content/dictionary.jsonl`, merged by item), and its
   pages, media items (with their files), Library items and blueprints, with the folders

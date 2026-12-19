@@ -37,6 +37,7 @@ import {
   type Db,
   DocumentRepository,
   inChunks,
+  isPlainKey,
   isWorkspaceMember,
   MAIN_WORKSPACE_KEY,
   NodeRepository,
@@ -436,8 +437,8 @@ function descriptionOf(asked: Record<string, unknown>): string | null | undefine
 const viewOf = (
   workspace: Workspace,
   principal: Principal,
-  conflicts = 0,
-  mayApply: (principal: Principal) => boolean = holdsApplyChanges,
+  conflicts: number,
+  mayApply: (principal: Principal) => boolean,
 ): WorkspaceView => ({
   key: workspace.key,
   visibility: workspace.visibility,
@@ -514,8 +515,11 @@ export interface SharedLinkView {
 
 /** What the workspace routes ask of Main (story 447). */
 export interface SharedRoutes {
-  /** One of Main's pages, as the site serves it. */
-  render(path: string): Promise<WorkspaceRendered>
+  /**
+   * One of Main's pages, as the site serves it; `hidden` where `mayRead` refuses the page the
+   * path resolves to (story 662).
+   */
+  render(path: string, mayRead?: (key: string) => Promise<boolean>): Promise<WorkspaceRendered>
   /** Main's own check (story 406). */
   check(since: string | undefined, all: boolean): Promise<SharedCheckResult | undefined>
   /** A single-use way in at the site's own address, for the person asking. */
@@ -711,7 +715,7 @@ export const holdsApplyChanges = (principal: Principal): boolean =>
 export const mayMerge = (
   workspace: Workspace,
   principal: Principal,
-  mayApply: (principal: Principal) => boolean = holdsApplyChanges,
+  mayApply: (principal: Principal) => boolean,
 ): boolean =>
   workspace.state === 'open' &&
   (principal.isAdmin || mayUse(workspace, principal)) &&
@@ -761,6 +765,8 @@ function readsOf(db: Db, principal: Principal) {
   }
   return {
     hold,
+    /** Whether the page with this key is one they may read; anything else is (story 662). */
+    page,
     /** Whether the page at a path on the workspace's site is one they may read. */
     async path(
       workspace: { id: number; key: string },
@@ -967,6 +973,9 @@ export async function mergeRefusals(
   return out
 }
 
+/** The areas whose files are code, which a lock on the site's code keeps as they are (story 653). */
+const CODE_FILE_AREAS = new Set<ReturnType<typeof areaOfFile>>(['code', 'type', 'form', 'workflow'])
+
 const AREA_REFUSALS: Record<ReturnType<typeof areaOfFile>, string> = {
   type: 'You may not change the site’s types.',
   memberType: 'You may not change the site’s member types.',
@@ -1104,7 +1113,11 @@ export function createWorkspacesApi(
     editedAt?: () => string | null
     schema?: () => WorkspaceSchema | undefined
     /** Renders one page with the workspace's views (story 377). */
-    render?: (workspace: { id: number; key: string }, path: string) => Promise<unknown>
+    render?: (
+      workspace: { id: number; key: string },
+      path: string,
+      mayRead?: (key: string) => Promise<boolean>,
+    ) => Promise<unknown>
     /** Story 416: the page at a path on a workspace's site, to hold a reader to their access. */
     pageAt?: (workspace: { id: number; key: string }, path: string) => Promise<string | undefined>
     /** Told when a workspace is merged or discarded, for what is held for it. */
@@ -1146,14 +1159,17 @@ export function createWorkspacesApi(
     changes?: () => Pick<ChangeTransfer, 'sendBack' | 'lastChanges'> | undefined
     /** Story 458: whether someone may take changes from this site, as a send-back does. */
     mayPull?: (principal: Principal) => boolean
-    /** Story 650: whether someone may apply a staged change, as the remote asks. */
-    mayApplyChanges?: (principal: Principal) => boolean
+    /**
+     * Story 650: whether someone may apply a staged change, as the remote asks; story 661:
+     * required, so `CROMBOLO_APPLY_CHANGES_BY=exchange` holds here too.
+     */
+    mayApplyChanges: (principal: Principal) => boolean
     /** Story 543: asked before each write; refuses a content write on a locked site. */
     gate?: Gate
   },
 ) {
   const workspaces = new WorkspaceRepository(db)
-  const mayApply = options.mayApplyChanges ?? holdsApplyChanges
+  const mayApply = options.mayApplyChanges
 
   const audit = (
     by: Principal,
@@ -1326,7 +1342,9 @@ export function createWorkspacesApi(
       })
     if (sub === 'render' && !member && method === 'GET') {
       const path = query.get('path') ?? '/'
-      const rendered = await shared.render(path)
+      // Story 662: Main's pages are read by what the person may read, as a workspace's are.
+      const rendered = await shared.render(path, readsOf(db, principal).page)
+      if (rendered.status === 'hidden') return refused('There is no such page.', 404)
       const verdict = pageVerdict(rendered)
       if (!verdict.ok) await noteShared([{ ok: false, url: path, error: verdict.says }])
       return json(rendered)
@@ -2024,9 +2042,14 @@ export function createWorkspacesApi(
       inOne(async ({ request }, { found, heldToAccess, mayRead }) => {
         if (!options.render) return undefined
         const path = new URL(request.url).searchParams.get('path') ?? '/'
-        if (heldToAccess && !(await mayRead.path(found, path, options.pageAt)))
+        // Story 662: held to the page the renderer finds at the path, however it is written.
+        const rendered = await options.render(
+          { id: found.id, key: found.key },
+          path,
+          heldToAccess ? mayRead.page : undefined,
+        )
+        if ((rendered as WorkspaceRendered | undefined)?.status === 'hidden')
           return refused('There is no such page.', 404)
-        const rendered = await options.render({ id: found.id, key: found.key }, path)
         // Story 408: a page that fails when asked for is one of the workspace's errors;
         // story 418: by the checks' own rule, so a page with nothing to render is none.
         const verdict = pageVerdict((rendered ?? { status: 'error' }) as WorkspaceRendered)
@@ -2113,7 +2136,7 @@ export function createWorkspacesApi(
       'POST',
       ':key/files/*member',
       'content',
-      inOne(async ({ request, body }, { found }, _sub, member) => {
+      inOne(async ({ request, body, principal }, { found }, _sub, member) => {
         if (member !== 'resolve') return undefined
         const staged = stagedRefusal(found, request)
         if (staged) return staged
@@ -2129,6 +2152,15 @@ export function createWorkspacesApi(
               : undefined
         if (!path || !answer)
           return refused('Name the file, and keep "mine", "theirs" or a text.', 400)
+        // Stories 653, 654: only a file in conflict, in one place, by someone who may change it.
+        const key = schema.keyFor(path)
+        if (!isPlainKey(key)) return refused('That file is not in one place.', 400)
+        if (!(await schema.plan(found.id)).conflicts.some((c) => schema.keyFor(c.path) === key))
+          return refused('That file has no conflict to answer.', 409)
+        const own = fileRefusals(principal, { [key]: true }, !!found.stagedChanges)
+        if (own.length > 0) return json({ message: own[0], refusals: own }, 403)
+        if (schema.codeLocked() && CODE_FILE_AREAS.has(areaOfFile(key)))
+          return refused('The site’s code is locked, so this file is not changed here.', 409)
         if (!(await schema.resolve({ id: found.id, key: found.key }, path, answer)))
           return refused('The text still holds conflict markers.', 400)
         const still = (await schema.plan(found.id)).conflicts.map((c) => c.path)

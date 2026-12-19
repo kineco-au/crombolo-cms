@@ -727,6 +727,211 @@ describe(`a replace and the schema's version (${dialectUnderTest}, story 424)`, 
   }, 30_000)
 })
 
+/** A page or media type allowing the given children, which are types in files beside it. */
+const placingType = (kind: 'page' | 'media', alias: string, children: string[]) => {
+  const make = kind === 'page' ? 'pageType' : 'mediaType'
+  return `import { ${make}, textstring } from '@crombolo/crombolo/schema'
+${children.map((child) => `import { ${child} } from './${child}.type.ts'`).join('\n')}
+
+export const ${alias} = ${make}({
+  name: '${alias}',
+  allowAtRoot: true,
+  get allowChildren() {
+    return [${children.join(', ')}]
+  },
+  properties: { title: { type: textstring, name: 'Title' } },
+})
+`
+}
+
+describe(`story 651: a replace moves a page where the file's types allow it (${dialectUnderTest})`, () => {
+  /**
+   * A site where `home` and `gallery` allow `searchPage` and `picture` (`allow`), or do not; a
+   * `section` and a `box` always do.
+   */
+  const typeFiles = (allow: boolean) => ({
+    'components/content-types/searchPage.type.ts': placingType('page', 'searchPage', []),
+    'components/content-types/section.type.ts': placingType('page', 'section', ['searchPage']),
+    'components/content-types/home.type.ts': placingType(
+      'page',
+      'home',
+      allow ? ['section', 'searchPage'] : ['section'],
+    ),
+    'components/media-types/picture.type.ts': placingType('media', 'picture', []),
+    'components/media-types/box.type.ts': placingType('media', 'box', ['picture']),
+    'components/media-types/gallery.type.ts': placingType(
+      'media',
+      'gallery',
+      allow ? ['box', 'picture'] : ['box'],
+    ),
+  })
+
+  async function placed() {
+    const root = temp('site')
+    for (const dir of [
+      'components/content-types',
+      'components/media-types',
+      'css',
+      'scripts',
+      'media',
+    ])
+      mkdirSync(join(root, dir), { recursive: true })
+    writeFiles(root, { 'schema/schema.ts': schemaTs(), ...typeFiles(true) })
+    for (const alias of ['home', 'section', 'searchPage'])
+      writeFiles(root, {
+        [`components/content-types/${alias}.tsx`]: 'export default () => <main />\n',
+      })
+    const h = await signedInServer({
+      config: {
+        siteDir: root,
+        schemaDir: join(root, 'schema'),
+        componentsDir: join(root, 'components'),
+        stylesheetsDir: join(root, 'css'),
+        scriptsDir: join(root, 'scripts'),
+        mediaDir: join(root, 'media'),
+        sqliteFile: join(root, 'site.sqlite'),
+      },
+    })
+    open.push(h)
+    const db = h.server.db
+    const pageType = async (alias: string) =>
+      (await new ContentTypeRepository(db).byAlias(alias))?.key as string
+    const mediaType = async (alias: string) =>
+      (await new ContentTypeRepository(db, { kind: 'media' }).byAlias(alias))?.key as string
+    const make = async (
+      kind: 'document' | 'media',
+      type: string,
+      name: string,
+      parent: string | null,
+    ) => {
+      const created = await h.post(`${V1}/${kind}`, {
+        [kind === 'document' ? 'documentType' : 'mediaType']: {
+          id: kind === 'document' ? await pageType(type) : await mediaType(type),
+        },
+        parent: parent ? { id: parent } : null,
+        values: [{ alias: 'title', culture: null, segment: null, value: name }],
+        variants: [{ culture: null, segment: null, name }],
+      })
+      expect([name, created.status]).toEqual([name, 201])
+      return created.headers.get('umb-generated-resource') as string
+    }
+    const home = await make('document', 'home', 'Home', null)
+    const folder = await make('document', 'section', 'Section', null)
+    const search = await make('document', 'searchPage', 'Search', home)
+    const gallery = await make('media', 'gallery', 'Gallery', null)
+    const box = await make('media', 'box', 'Box', null)
+    const picture = await make('media', 'picture', 'Picture', gallery)
+    const config = h.server.config
+    /** The site's types allow the children, or not, as its files then say. */
+    const typesAllow = async (allow: boolean) => {
+      writeFiles(root, typeFiles(allow))
+      await syncSchemaDirectory(
+        db,
+        config,
+        { nodeId: 'test', revision: config.schemaRevision },
+        { mode: 'development' },
+      )
+    }
+    const exported = async () => {
+      const out = join(temp('file'), 'site.tgz')
+      await exportSite(db, config, { out })
+      return out
+    }
+    const replace = (bundle: string) =>
+      contentImport(config, { bundle, replace: 'replace', backupTaken: true })
+    const where = async (_kind: 'document' | 'media', key: string) => {
+      const [row] = await db.query<{ parent: string | null; trashed: unknown }>(
+        'SELECT p.unique_id AS parent, n.trashed FROM node n LEFT JOIN node p ON p.id = n.parent_id WHERE n.unique_id = ?',
+        [key],
+      )
+      if (!row) return 'missing'
+      if (row.trashed) return 'recycle bin'
+      return String(row.parent).toLowerCase()
+    }
+    return {
+      h,
+      config,
+      home,
+      folder,
+      search,
+      gallery,
+      box,
+      picture,
+      typesAllow,
+      exported,
+      replace,
+      where,
+    }
+  }
+
+  test('a move the file’s types allow is taken, though the site’s own do not', async () => {
+    const s = await placed()
+    const allowing = await s.exported()
+    await s.typesAllow(false)
+    const denying = await s.exported()
+    // The first part: its types do not allow Search under Home, or Picture under Gallery.
+    expect((await s.replace(denying)).problems).toEqual([])
+
+    // Moved since, to a parent that allows them.
+    const moved = await s.h.put(`${V1}/document/${s.search}/move`, {
+      target: { id: s.folder },
+    })
+    expect(moved.status).toBe(200)
+    const movedMedia = await s.h.put(`${V1}/media/${s.picture}/move`, {
+      target: { id: s.box },
+    })
+    expect(movedMedia.status).toBe(200)
+
+    // The whole file brings types that allow them back where it has them: said beforehand,
+    // and done.
+    const { check } = await siteReplaceCheck(s.config, { bundle: allowing, replace: 'replace' })
+    expect(check.check.outstanding).toEqual([])
+    const back = await s.replace(allowing)
+    expect(back.check.outstanding).toEqual([])
+    expect(back.problems).toEqual([])
+    expect(await s.where('document', s.search)).toBe(s.home)
+    expect(await s.where('media', s.picture)).toBe(s.gallery)
+
+    // From the recycle bin likewise, the site's types again refusing them.
+    expect((await s.replace(denying)).problems).toEqual([])
+    await s.typesAllow(false)
+    expect((await s.h.put(`${V1}/document/${s.search}/move-to-recycle-bin`, {})).status).toBe(200)
+    expect((await s.h.put(`${V1}/media/${s.picture}/move-to-recycle-bin`, {})).status).toBe(200)
+    expect(await s.where('document', s.search)).toBe('recycle bin')
+    const restored = await s.replace(allowing)
+    expect(restored.check.outstanding).toEqual([])
+    expect(await s.where('document', s.search)).toBe(s.home)
+    expect(await s.where('media', s.picture)).toBe(s.gallery)
+  }, 60_000)
+
+  test('a move the file’s own types refuse is still refused, as before', async () => {
+    const s = await placed()
+    await s.typesAllow(false)
+    const denying = await s.exported()
+    expect((await s.replace(denying)).problems).toEqual([])
+    await s.typesAllow(true)
+    await s.h.put(`${V1}/document/${s.search}/move`, { target: { id: s.folder } })
+    await s.h.put(`${V1}/media/${s.picture}/move`, { target: { id: s.box } })
+
+    // The site's types allow them under Home and Gallery; the file's do not.
+    const before = await siteReplaceCheck(s.config, { bundle: denying, replace: 'replace' })
+    expect(before.check.check.outstanding.map((finding) => finding.code)).toEqual([
+      'move-refused',
+      'move-refused',
+    ])
+    const refused = await s.replace(denying)
+    expect(refused.runId).toBeUndefined()
+    expect(
+      refused.check.outstanding.map((finding) => [finding.code, finding.message]).sort(),
+    ).toEqual([
+      ['move-refused', 'the bundle moves "Picture", but "picture" isn\'t allowed under "Gallery".'],
+      ['move-refused', 'the bundle moves "Search", but "searchPage" isn\'t allowed under "Home".'],
+    ])
+    expect(await s.where('document', s.search)).toBe(s.folder)
+    expect(await s.where('media', s.picture)).toBe(s.box)
+  }, 60_000)
+})
+
 describe(`hostnames (${dialectUnderTest})`, () => {
   test('never travel in the file, and a replace keeps the target’s', async () => {
     const a = await site({ types: ['contentPage'], css: 'site.css', pages: ['Home', 'About'] })

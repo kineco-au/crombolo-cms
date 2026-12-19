@@ -2563,6 +2563,7 @@ export async function createServer(
     // Story 458: a staged workspace sent back to where its changes were made.
     changes: () => (workspacesOn(config) ? changeTransfer : undefined),
     mayPull: (principal) => may(principal, RemotePermissions.Pull),
+    mayApplyChanges: (principal) => mayApplyChanges(principal, config.applyChangesBy, may),
     locked: () => contentLocked(config),
     editedAt: () => config.contentEditedAt ?? null,
     checks: () => workspaceChecks,
@@ -2571,10 +2572,13 @@ export async function createServer(
     required: () => config.workspacesRequired,
     schema: () => workspaceSchema,
     // From the workspace's own site: its published pages, with its views (stories 377, 379).
-    render: async (workspace, path) => {
+    render: async (workspace, path, mayRead) => {
       const site = await workspaceSites.siteFor(workspace)
       const result = await site.renderer.render(path)
       const views = site.views
+      // Story 662: held to the page the renderer found, not to a second reading of the path.
+      const content = 'content' in result ? result.content : undefined
+      if (mayRead && content && !(await mayRead(content.key))) return { status: 'hidden' }
       if (result.status === 'ok') return { status: 'ok', html: result.html, views }
       if (result.status === 'error') return { status: 'error', error: result.error.message, views }
       // Story 418: whether a page with no template is meant to have none.
@@ -2616,9 +2620,12 @@ export async function createServer(
     renderer: Pick<Renderer, 'render'>,
     path: string,
     workspace?: { id: number },
+    mayRead?: (key: string) => Promise<boolean>,
   ): Promise<WorkspaceRendered> {
     let result = await renderer.render(path)
     const content = 'content' in result ? result.content : undefined
+    // Story 662: held to the page the renderer found, not to a second reading of the path.
+    if (mayRead && content && !(await mayRead(content.key))) return { status: 'hidden' }
     const entry = content
       ? await new PublicAccessRepository(db).entryFor(content.key, workspace?.id)
       : undefined
@@ -3304,7 +3311,8 @@ export async function createServer(
 
   const sharedLinks = new SharedLinkRepository(db)
   const sharedRoutes = {
-    render: (path: string) => renderForCheck(sharedRenderer, path),
+    render: (path: string, mayRead?: (key: string) => Promise<boolean>) =>
+      renderForCheck(sharedRenderer, path, undefined, mayRead),
     check: (since: string | undefined, all: boolean) => sharedCheck.check(since, all),
     open: sharedOpenUrl,
     links: {

@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Principal } from '@crombolo/api-management/domain'
 import { normaliseUuid, RemotePermissions, type RemoteVerb } from '@crombolo/core'
-import { ChangeRepository, type Db, WorkspaceRepository } from '@crombolo/data'
+import { ChangeRepository, type Db, isWorkspaceMember, WorkspaceRepository } from '@crombolo/data'
 import {
   type ChangeBundle,
   ChangeBundleError,
@@ -265,7 +265,18 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
             const workspace = await new WorkspaceRepository(options.db).byKey(
               normaliseUuid(key as string),
             )
-            if (workspace?.state !== 'open')
+            // Story 660: only one it is shared with may take it, or an administrator.
+            if (
+              workspace?.state !== 'open' ||
+              !(
+                context.principal.isAdmin ||
+                isWorkspaceMember(
+                  workspace,
+                  context.principal.id,
+                  context.principal.groupKeys ?? [],
+                )
+              )
+            )
               return problem(404, {
                 code: 'not-found',
                 title: 'There is no such open workspace here',
@@ -485,7 +496,12 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
         const accepted = (url.searchParams.get('accept') ?? '').split(',').filter(Boolean)
         if (stage) {
           const workspaces = new WorkspaceRepository(options.db)
-          const into = intoKey && UUID.test(intoKey) ? await workspaces.byKey(intoKey) : undefined
+          const found = intoKey && UUID.test(intoKey) ? await workspaces.byKey(intoKey) : undefined
+          // Story 658: only into a staged change the person is in.
+          const into =
+            found && isWorkspaceMember(found, principal.id, principal.groupKeys ?? [])
+              ? found
+              : undefined
           if (intoKey && (!into?.stagedReadOnly || into.state !== 'open'))
             return problem(404, { code: 'not-found', title: 'There is no such staged change here' })
           // Story 458: a change sent back is worked in where it arrives, in a workspace of its own.

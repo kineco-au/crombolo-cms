@@ -100,7 +100,6 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `274` | Who else is editing a page | could | L | ready | 172 |
 | `581` | Media that varies by language | should | XL | ready | 277 |
 | `582` | Click a part of the preview to edit it | should | L | ready | 466 |
-| `652` | Leaving a list before it loads raises no error | must | S | ready | — |
 
 ### Epic D — Members and identity
 
@@ -158,16 +157,9 @@ requests, only server-side and build-time front ends can call it.
 | `315` | A typed SDK for extensions | could | L | ready | 308 |
 | `331` | An extension intercepts the paths it names | could | L | ready | 311, 327 |
 | `622` | Security tested before 1.0 | must | L | backlog | 277, 581, 596, 600, 602, 621, 625, 626, 643 |
-| `653` | A file's conflict is answered by someone who may change the file | must | S | ready | — |
-| `654` | A workspace's files stay in the workspace's folder | must | S | ready | — |
 | `655` | Applying a change asks what merging it asks | should | M | ready | — |
 | `656` | A merge keeps to a page's approval | should | M | in progress | — |
-| `657` | A staged site carries only the files a change may | should | M | ready | — |
-| `658` | A change is staged only into a workspace that is yours | should | S | ready | — |
 | `659` | A change's media waits for the merge | should | M | in progress | — |
-| `660` | Pull exports only a workspace you may open | should | S | ready | — |
-| `661` | Exchange-only holds for merging a staged change | should | S | ready | — |
-| `662` | Main's render shows only the pages you may read | should | S | ready | — |
 
 ### Epic J — Forms
 
@@ -181,7 +173,6 @@ requests, only server-side and build-time front ends can call it.
 |---|---|---|---|---|---|
 | `100` | Clone an environment, anonymised | should | L | ready | 108 |
 | `495` | A template made through the API is a workspace's, where workspaces are required | should | S | abandoned | superseded by 498 |
-| `651` | A replace moves a page where the bundle's types allow it | must | S | ready | 613 |
 
 ### Epic L — Routing
 

@@ -30,7 +30,7 @@ export function areaOfFile(key: string): FileArea {
   if (key.startsWith(SCHEMA_PREFIX)) {
     const rel = key.slice(SCHEMA_PREFIX.length)
     if (rel === 'languages.ts') return 'language'
-    if (rel === 'schema.ts' || rel.startsWith('user-groups/')) return 'admin'
+    if (rel === 'schema.ts' || rel.toLowerCase().startsWith('user-groups/')) return 'admin'
     if (rel.startsWith('webhooks/')) return 'webhook'
     if (isMemberTypeKey(key)) return 'memberType'
     return 'type'

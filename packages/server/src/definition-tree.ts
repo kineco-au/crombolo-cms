@@ -17,6 +17,7 @@ import {
 import { tmpdir } from 'node:os'
 import { dirname, isAbsolute, join, relative, sep } from 'node:path'
 import type { FormTypes } from '@crombolo/core'
+import { isPlainKey } from '@crombolo/data'
 import {
   builtInDefinitions,
   COMPONENT_DEFINITION_DIRS,
@@ -165,6 +166,8 @@ export function openDefinitionTree(
     mkdirSync(componentsDir, { recursive: true })
     for (const [key, text] of files) {
       if (!key.startsWith(SCHEMA_PREFIX) && !key.startsWith(COMPONENTS_PREFIX)) continue
+      // Story 654: a key that names no one place inside the tree is never written.
+      if (!isPlainKey(key)) continue
       const file = fileOf(key)
       mkdirSync(dirname(file), { recursive: true })
       writeFileSync(file, text)
