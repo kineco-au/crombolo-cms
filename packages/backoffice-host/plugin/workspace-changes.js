@@ -5,7 +5,8 @@
  * *Copy to workspace…* and *Undo change*, and a card per field or block of lines it changed,
  * Main's and mine side by side or combined. *Update from Main* asks, where it must, in the
  * update view in the right's place. Opened from the workspace switch, headed
- * "<workspace> · Changes". docs/workspaces.md.
+ * "<workspace> · Changes". While the workspace waits for approval (story 668), its banner
+ * is under the heading. docs/workspaces.md.
  */
 import { css, html, LitElement, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { pageDialog } from './dialog-styles.js'
@@ -18,6 +19,7 @@ import {
   workspacesApi,
 } from './workspace-client.js'
 import { COPY_LABEL, copyChange } from './workspace-copy.js'
+import { readOnlyBanner, readOnlyBannerStyles } from './workspace-request.js'
 import { UNDO_LABEL, undoChange } from './workspace-undo.js'
 import { beginUpdate, cardStyles, viewToggle } from './workspace-update.js'
 
@@ -36,6 +38,7 @@ export class CromboloWorkspaceChanges extends LitElement {
     _side: { state: true },
     _said: { state: true },
     _readOnly: { state: true },
+    _sent: { state: true },
     _loaded: { state: true },
   }
 
@@ -64,6 +67,7 @@ export class CromboloWorkspaceChanges extends LitElement {
     ])
     this._rows = undoRows(items, files.changes ?? [])
     this._readOnly = marks.readOnly === true
+    this._sent = marks.sent === true
     this._loaded = true
     const at = this._rows.find((r) => same(r.item, keep ?? this._at?.item)) ?? this._rows[0]
     await this.#pick(at)
@@ -161,7 +165,7 @@ export class CromboloWorkspaceChanges extends LitElement {
               : nothing
           }
           <uui-button look="outline" label=${COPY_LABEL} @click=${() => this.#copy()}>${COPY_LABEL}</uui-button>
-          <uui-button look="outline" label=${UNDO_LABEL} @click=${() => this.#undo()}>${UNDO_LABEL}</uui-button>
+          <uui-button look="outline" label=${UNDO_LABEL} ?disabled=${this._readOnly} @click=${() => this.#undo()}>${UNDO_LABEL}</uui-button>
         </div>
       </div>
       ${this._said ? html`<p class="said" role="alert">${this._said}</p>` : nothing}
@@ -179,7 +183,8 @@ export class CromboloWorkspaceChanges extends LitElement {
   }
 
   render() {
-    return html`<div class="panel">
+    return html`${this._sent ? readOnlyBanner(this.workspace, () => this.closest('dialog')?.close()) : nothing}
+      <div class="panel">
       <nav aria-label="Changes">${this.#list()}</nav>
       <main>${this.#chosen()}</main>
     </div>`
@@ -187,6 +192,7 @@ export class CromboloWorkspaceChanges extends LitElement {
 
   static styles = [
     cardStyles,
+    readOnlyBannerStyles,
     css`
     :host {
       display: block;

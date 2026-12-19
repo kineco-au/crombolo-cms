@@ -346,6 +346,21 @@ const SAID = {
   staged: 'A staged change is not sent for approval: apply it, or open it to work in.',
 } as const
 
+/** A workflow a workspace would be sent to, and what of it that workflow covers. */
+export interface AskedWorkflow {
+  alias: string
+  name: string
+  items: CoveredItem[]
+}
+
+/** Story 668: each covering workflow with what it covers, as checking and the send view list it. Pure. */
+export const whoIsAsked = (coverage: WorkspaceCoverage): AskedWorkflow[] =>
+  coverage.workflows.map(({ workflow, items }) => ({
+    alias: workflow.alias,
+    name: workflow.name,
+    items,
+  }))
+
 /** "Legal" and "Brand", for a list of names. Pure. */
 const listed = (names: readonly string[]) =>
   names.length <= 1
@@ -573,6 +588,24 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
       throw new ApprovalRefused(SAID.past, 400)
     const coverage = await workspaceCoverage(db, workspace, await options.preview(workspace))
     if (coverage.workflows.length === 0) throw new ApprovalRefused(SAID.notCovered, 409)
+    try {
+      return await sendableCovered(principal, workspace, asked, coverage, at)
+    } catch (error) {
+      // Story 668: the send view lists who is asked beside what to settle.
+      if (error instanceof ApprovalRefused)
+        Object.assign(error, { workflows: whoIsAsked(coverage) })
+      throw error
+    }
+  }
+
+  /** What sending meets once it is known who is asked. */
+  async function sendableCovered(
+    principal: Principal,
+    workspace: Workspace,
+    asked: { at?: Date | null; accept?: readonly string[] },
+    coverage: WorkspaceCoverage,
+    at: Date | null,
+  ): Promise<{ coverage: WorkspaceCoverage; at: Date | null; accepted: string[] }> {
     if (at)
       for (const { workflow } of coverage.workflows) {
         const refusal = scheduleRefusal(workflow, 'publish', null, [
@@ -614,14 +647,9 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
       principal: Principal,
       workspace: Workspace,
       asked: { at?: Date | null; accept?: readonly string[] },
-    ): Promise<{ workflows: Array<{ alias: string; name: string }> }> {
+    ): Promise<{ workflows: AskedWorkflow[] }> {
       const { coverage } = await sendable(principal, workspace, asked)
-      return {
-        workflows: coverage.workflows.map(({ workflow }) => ({
-          alias: workflow.alias,
-          name: workflow.name,
-        })),
-      }
+      return { workflows: whoIsAsked(coverage) }
     },
 
     /**

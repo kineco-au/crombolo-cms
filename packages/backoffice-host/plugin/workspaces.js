@@ -10,6 +10,7 @@
  */
 import { umbHttpClient } from '@umbraco-cms/backoffice/http-client'
 import { UMB_MODAL_MANAGER_CONTEXT } from '@umbraco-cms/backoffice/modal'
+import { LOCKED_WORKSPACES } from './content-locked.js'
 import { reopenSection } from './live-site.js'
 import { backOfficeBase, below, currentSide } from './sides.js'
 import { installSwitcher, mayLeave, ownOf } from './workspace-choosing.js'
@@ -41,6 +42,15 @@ export const SHARED_READ_ONLY = {
       oneOf: ['Umb.Workspace.Document', 'Umb.Workspace.Media'],
     },
   ],
+}
+
+/** Story 668: an item in a workspace waiting for approval is read only. */
+export const SENT_READ_ONLY = {
+  type: 'workspaceContext',
+  alias: 'Crombolo.WorkspaceContext.WorkspaceSent',
+  name: 'Crombolo Workspace Sent',
+  api: () => import('./workspace-sent-guard.js'),
+  conditions: [{ alias: 'Umb.Condition.WorkspaceAlias', oneOf: LOCKED_WORKSPACES }],
 }
 
 /** Story 677: an item the tab's workspace changed, which "Undo change" can put back. */
@@ -169,6 +179,7 @@ export const onInit = async (host, extensionRegistry) => {
   // And said at the top of an item's screen.
   await import('./screen-banner.js')
   extensionRegistry.register(WORKSPACE_INFO)
+  extensionRegistry.register(SENT_READ_ONLY)
   extensionRegistry.registerMany(UNDO_CHANGE)
   extensionRegistry.registerMany(UPDATE_FROM_MAIN)
   if (mine.required) extensionRegistry.register(SHARED_READ_ONLY)

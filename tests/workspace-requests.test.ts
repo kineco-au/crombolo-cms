@@ -426,6 +426,10 @@ describe(`a workspace sent for approval (${dialectUnderTest}, story 664)`, () =>
     const key = await s.workspace('Frozen', [[privacy, 'Privacy new']])
     await s.ok(await s.send(key), 201)
     expect((await s.send(key)).status).toBe(409)
+    // Story 668: the marks say so, for the banner and the read-only screens.
+    const marks = async () =>
+      await s.people.editor.json<{ sent: boolean; readOnly: boolean }>(`${WORKSPACES}/${key}/marks`)
+    expect(await marks()).toMatchObject({ sent: true, readOnly: true })
 
     const refused = async (response: Response) => {
       expect(response.status, await response.clone().text()).toBe(409)
@@ -471,6 +475,7 @@ describe(`a workspace sent for approval (${dialectUnderTest}, story 664)`, () =>
     expect(withdrawn.state).toBe('withdrawn')
     expect(withdrawn.workflows.map((w) => w.state)).toEqual(['withdrawn'])
     expect((await s.viewOf(key)).sent).toBe(false)
+    expect(await marks()).toMatchObject({ sent: false, readOnly: false })
     await s.ok(await s.edit(privacy, 'Privacy later', key))
     expect((await s.decide(s.people.legal, 'Frozen', 'approve')).status).toBe(404)
     expect(await s.audit(key)).toContain('Withdrew approval request')
@@ -663,7 +668,11 @@ describe(`approval stands in for Publish when a workspace is sent (${dialectUnde
   const sent = async (s: Site, key: string) =>
     (await s.admin.json<{ sent: boolean }>(`${WORKSPACES}/${key}`)).sent
   const refusalOf = async (response: Response) => {
-    const said = (await response.json()) as { message: string; blockers?: string[] }
+    const said = (await response.json()) as {
+      message: string
+      blockers?: string[]
+      workflows?: unknown[]
+    }
     return { status: response.status, ...said }
   }
   /** Published in Main through its workflow. */
@@ -689,7 +698,16 @@ describe(`approval stands in for Publish when a workspace is sent (${dialectUnde
 
     // Checked, nothing sent.
     const checked = await s.ok(await sendAs(s, w.who, key, { check: true }))
-    expect(await checked.json()).toEqual({ workflows: [{ alias: 'legalReview', name: 'Legal' }] })
+    // Story 668: with what each covers here, as the send view lists it.
+    expect(await checked.json()).toEqual({
+      workflows: [
+        {
+          alias: 'legalReview',
+          name: 'Legal',
+          items: [{ kind: 'page', key: privacy, name: 'Privacy', does: expect.any(Array) }],
+        },
+      ],
+    })
     expect(await sent(s, key)).toBe(false)
 
     await s.ok(await sendAs(s, w.who, key), 201)
@@ -719,6 +737,14 @@ describe(`approval stands in for Publish when a workspace is sent (${dialectUnde
       status: 403,
       message: 'You may not make every change it holds.',
       blockers: ['You may not make these changes to the page "Memo".'],
+      // Story 668: who it would go to, beside what to settle; Memo is no workflow's.
+      workflows: [
+        {
+          alias: 'legalReview',
+          name: 'Legal',
+          items: [{ kind: 'page', key: privacy, name: 'Privacy', does: expect.any(Array) }],
+        },
+      ],
     })
     // The check answers the same.
     expect(await refusalOf(await sendAs(s, w.who, key, { check: true }))).toEqual(refused)
@@ -793,7 +819,15 @@ describe(`approval stands in for Publish when a workspace is sent (${dialectUnde
     const at = inAnHour()
     await inWorkspace(s, w.who, key).publish(privacy, { publishTime: at.toISOString() })
     const checked = await s.ok(await sendAs(s, w.who, key, { check: true }))
-    expect(await checked.json()).toEqual({ workflows: [{ alias: 'legalReview', name: 'Legal' }] })
+    expect(await checked.json()).toEqual({
+      workflows: [
+        {
+          alias: 'legalReview',
+          name: 'Legal',
+          items: [{ kind: 'page', key: privacy, name: 'Privacy', does: ['publish'] }],
+        },
+      ],
+    })
     await s.ok(await sendAs(s, w.who, key), 201)
     const merged = (await (
       await s.ok(await s.decide(s.people.legal, 'Only later', 'approve'))

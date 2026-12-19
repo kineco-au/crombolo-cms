@@ -6,6 +6,17 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **Sending a workspace from its bar (668).** Where a workflow covers a workspace, its main
+  button is *Send for approval* in Merge's place, opening a view that lists who is asked and
+  what each covers there, takes a note, and publishes when approved or at a time; anything
+  that stops it being sent is listed there first. While it waits the switch says
+  "<workspace> · Waiting for approval", every item in it opens read only under "Waiting for
+  approval, so it can't be changed." with *View request*, and its sender can *Withdraw* it;
+  the request view shows each workflow waiting, approved or skipped, who decided and when, and
+  when its publishes go live. Sent back, it says who sent it back, why, and each workflow's
+  state. The "Changed in Main" line on an item's screen gains *See changes*. The send check
+  (`check: true`, `crombolo workspace send --dry-run -o json`) now answers each workflow's
+  covered `items`, and a refusal carries `workflows`; the marks answer `sent`. No migration.
 - **Undo change (677).** Any page or file a workspace changed is put back as Main has it, from
   the workspace's Changes panel, the Workspaces page, the item's own Actions or its tree menu,
   after asking; a page or file made in the workspace goes from it. It replaces *Drop this

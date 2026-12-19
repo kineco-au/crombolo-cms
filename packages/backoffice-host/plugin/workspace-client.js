@@ -204,7 +204,7 @@ const mayMergeHere = (current, workspaces) =>
  * workspace and it has changes. Opening a new one and sharing are buttons beside the menu
  * (story 428), and every workspace is on the Workspaces page. Pure.
  */
-export function menuFor({ current, workspaces, changes, required }) {
+export function menuFor({ current, workspaces, changes, required, state = 'open' }) {
   const items = []
   // Three sections, each divided from the one before: Main, the workspaces, what to do.
   items.push({
@@ -224,7 +224,13 @@ export function menuFor({ current, workspaces, changes, required }) {
       })
   if (current) {
     items.push({ action: 'changes', section: 'actions', label: `Changes (${changes})` })
-    if (mayMergeHere(current, workspaces) && changes > 0)
+    // Story 668: sent for approval where a workflow covers it, and its request once sent.
+    const view = workspaces.find((w) => w.key === current.key)
+    if (state !== 'open')
+      items.push({ action: 'request', section: 'actions', label: 'View request' })
+    const send = state !== 'waiting' && view?.covered && view.member && changes > 0
+    if (send) items.push({ action: 'send', section: 'actions', label: 'Send for approval' })
+    else if (state !== 'waiting' && mayMergeHere(current, workspaces) && changes > 0)
       items.push({
         action: 'merge',
         section: 'actions',
@@ -730,4 +736,9 @@ export const workspacesApi = {
   shareOptions: () => call('/share-options'),
   address: (key, path = '/') => call(`/${key}/open`, { method: 'POST', body: { path } }),
   touched: (page) => call(`/touched/${page}`),
+  /** Story 668: sent for approval, `{ note, at }`; with `check`, only asked. */
+  send: (key, body) => call(`/${key}/send`, { method: 'POST', body }),
+  withdraw: (key) => call(`/${key}/withdraw`, { method: 'POST' }),
+  /** The request it waits on, if any, and its earlier ones, newest first. */
+  request: (key) => call(`/${key}/request`),
 }

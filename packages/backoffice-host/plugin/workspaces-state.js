@@ -18,8 +18,11 @@ export const chosenWorkspace = () =>
   new URLSearchParams(location.search).get('workspace') ?? undefined
 
 /** What is shown of it: `merge`, or what it is. */
-/** The views a workspace is shown in besides its page: its merge, and its changes to read. */
-const VIEWS = new Set(['merge', 'changes', 'merged'])
+/**
+ * The views a workspace is shown in besides its page: its merge, and its changes to read;
+ * story 668: sending it for approval, and its request.
+ */
+const VIEWS = new Set(['merge', 'changes', 'merged', 'send', 'request'])
 
 export const chosenView = () => {
   const view = new URLSearchParams(location.search).get('view')
