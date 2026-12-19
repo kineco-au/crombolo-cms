@@ -27,6 +27,12 @@ Design board, approved 2026-12-19: <https://claude.ai/artifact/9x9PyZHA1QM4N7p1T
   "Publish", "View request", "Waiting for approval, so it can't be changed." and "Publishes
   <day> <time>".
 
+Approved 2026-12-19, after building: the bar is the workspace strip's buttons and the switch label
+(the back office has no dark bar); the sent-back view shows each workflow's state, not each item's
+mark (667's); a new read-only rule while a workspace waits. Words: "Withdraw <workspace>?" with
+*Withdraw*, "← <workspace>", "Only the person who sent it can withdraw it.", "<n> library items",
+"Time". Full SQLite suite: 7477 pass, 0 fail; the browser test runs in CI.
+
 ## Acceptance criteria
 
 - [x] The send dialog lists each covering workflow with what it covers in this workspace; a
