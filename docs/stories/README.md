@@ -293,7 +293,7 @@ it.
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
 | `454` | Extensions in a workspace | should | XL | abandoned | superseded by 459 |
-| `664` | A workspace is sent for approval as one request | must | XL | ready | 650, 656 |
+| `664` | A workspace is sent for approval as one request | must | XL | in progress | 650, 656 |
 | `665` | Approval stands in for Publish when a workspace is sent | must | M | backlog | 664 |
 | `666` | A request in the Inbox, with each item marked | must | L | backlog | 664 |
 | `667` | The workspace shows what was accepted and rejected | must | L | backlog | 666 |
