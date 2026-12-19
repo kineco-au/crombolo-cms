@@ -420,6 +420,27 @@ describe('workspaces from the command line', () => {
     expect(await titleIn(siteD, HOME())).toBe('On D')
   }, 180_000)
 
+  test("changes stage names the site's member types it left out (story 680)", () => {
+    const checkout = join(root, 'checkout-680')
+    cpSync(join(siteA(), 'schema'), join(checkout, 'schema'), { recursive: true })
+    writeFiles(checkout, {
+      'schema/member-types/fan.type.ts': `import { memberType } from '@crombolo/crombolo/schema'\n\nexport const fan = memberType({\n  name: 'Fan',\n  properties: {},\n})\n`,
+      'dictionary.ts': `import { dictionary } from '@crombolo/crombolo/content'\n\nexport default dictionary({ Greeting: { 'en-US': 'Hi' } })\n`,
+    })
+    const args = ['changes', 'stage', checkout, '--into', 'Site 680', '--source', 'ci/680']
+    const line = "Member types can't be staged, so these were left out: Fan."
+    const answered = json<{ memberTypes: string[]; notes: Array<{ says: string }> }>(
+      siteA(),
+      ...args,
+      '--base',
+      'now',
+      '--dry-run',
+    )
+    expect(answered.memberTypes).toEqual(['Fan'])
+    expect(answered.notes.map((n) => n.says)).toContain(line)
+    expect(ok(siteA(), ...args, '--base', 'now', '--dry-run').out).toContain(line)
+  })
+
   test('a site with workspaces off refuses the workspace commands by name', () => {
     const run = cli(siteA(), ['workspace', 'list'], false)
     expect(run.code).not.toBe(0)

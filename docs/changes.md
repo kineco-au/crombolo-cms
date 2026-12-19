@@ -570,6 +570,11 @@ the site. The site works out the change itself, measured from a base.
 - **Its files are held to what a change may carry** (story `657`), as `PUT changes`
   holds a change's: one that is not, such as a value migration under `schema/migrations/`
   or a folder in another casing, refuses the whole site (400), naming it.
+- **Its member types are left out** (story `680`): a site's own member types change only in
+  Main, so each one its export carries is left out, whether or not it differs here, and the
+  rest is staged. They are named by name in `memberTypes` and in a note, "Member types can't
+  be staged, so these were left out: Fan, Patron." Nothing is written under this site's
+  member types. A packed change (`PUT changes`) carrying one is still refused (400).
 - **Into a workspace of the person's own** (story `658`): `into` by key names one they
   are in, or it is staged into a new one. A workspace staged from the same source before
   is replaced only by its owner or an administrator; anyone else's staging is put beside

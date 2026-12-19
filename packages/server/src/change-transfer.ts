@@ -91,7 +91,8 @@ import { groupLackingAt, groupsNotLookedUp, openPageSaid } from './members-remot
 import type { WorkspaceMerging } from './node-operations.ts'
 import { holdStaged, sweepStaged } from './staged-media.ts'
 import { readUdt, type UdtItem } from './udt.ts'
-import { changeFileProblem } from './workspace-schema.ts'
+import { fileName } from './workspace-marks.ts'
+import { changeFileProblem, MEMBER_TYPE_PLACE } from './workspace-schema.ts'
 import { fileRefusals, mergeRefusals } from './workspaces.ts'
 
 /** A content or media type's file, by its alias, at any depth in its folder (stories 509, 527). */
@@ -171,6 +172,8 @@ export type SiteStageOutcome =
       actions: ChangedActions[]
       /** What the bundle carries that this does not stage, by its path in the bundle. */
       leftOut: string[]
+      /** Story 680: the member types it carries, by name, which a change never stages. */
+      memberTypes: string[]
     }
   | { ok: false; status: number; code: string; title: string; detail?: string }
 
@@ -2751,11 +2754,17 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
 
     // What the bundle carries, as this site would hold it.
     const leftOut: string[] = []
+    const memberTypes = new Set<string>()
     const after: SiteSnapshot = { files: {}, pages: {} }
     for (const [path, onDisk] of loaded.files) {
       const key = siteFileKey(path)
       // Story 657: held to what any change may carry, or the whole site is refused.
       const problem = key ? changeFileProblem(key) : undefined
+      // Story 680: but a site's own member types are left out, as a workspace's change leaves them.
+      if (key && problem === MEMBER_TYPE_PLACE) {
+        memberTypes.add(fileName(await Bun.file(onDisk).text(), key.replace(/\.type\.ts$/, '')))
+        continue
+      }
       if (problem)
         return refused(
           400,
@@ -2967,14 +2976,32 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       files: change.files.map((f) => ({ path: f.path, class: f.class })),
       actions: changedActions(change.files),
       leftOut,
+      memberTypes: [...memberTypes].sort(),
     }
+    const memberTypesNote: ChangeConflict[] =
+      memberTypes.size > 0
+        ? [
+            {
+              change: change.key,
+              item: 'member types',
+              says: `Member types can't be staged, so these were left out: ${told.memberTypes.join(', ')}.`,
+            },
+          ]
+        : []
 
     const workspaces = new WorkspaceRepository(db)
     if (input.check) {
       const outcome = await stage([{ change, media }], principal, undefined, true)
       if (outcome.workspace)
         await workspaces.discard(outcome.workspace.id, principal.id, { quiet: true })
-      return { ok: true, ...outcome, workspace: undefined, ...told }
+      const notes = [...(outcome.notes ?? []), ...memberTypesNote]
+      return {
+        ok: true,
+        ...outcome,
+        workspace: undefined,
+        ...(notes.length > 0 ? { notes } : {}),
+        ...told,
+      }
     }
 
     // Into the workspace named, replacing what this source staged there before.
@@ -3012,7 +3039,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       if (!into) await workspaces.rename(outcome.workspace.id, named?.name ?? input.into)
       await sources.staged(outcome.workspace.id, input.source, JSON.stringify(remembered))
     }
-    const notes = [...(outcome.notes ?? []), ...besides]
+    const notes = [...(outcome.notes ?? []), ...besides, ...memberTypesNote]
     return { ok: true, ...outcome, ...(notes.length > 0 ? { notes } : {}), ...told }
   }
 

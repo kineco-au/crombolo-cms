@@ -56,6 +56,8 @@ export default class ChangesStage extends BaseCommand {
       { name: 'actions', type: 'array', items: { type: 'object' } },
       { name: 'conflicts', type: 'array', items: { type: 'object' } },
       { name: 'leftOut', type: 'array', items: { type: 'string' } },
+      // Story 680: the member types the site carries, by name, which are never staged.
+      { name: 'memberTypes', type: 'array', items: { type: 'string' } },
       { name: 'notes', type: 'array', items: { type: 'object' } },
     ],
     outcomes: ['conflicts_found'],
@@ -93,6 +95,7 @@ export default class ChangesStage extends BaseCommand {
         conflicts?: Array<{ says: string; file?: string }>
         refused?: boolean
         leftOut?: string[]
+        memberTypes?: string[]
         notes?: Array<{ says: string }>
         title?: string
         message?: string
@@ -134,6 +137,7 @@ export default class ChangesStage extends BaseCommand {
         actions: body.actions ?? [],
         conflicts: body.conflicts ?? [],
         leftOut: body.leftOut ?? [],
+        memberTypes: body.memberTypes ?? [],
         notes: body.notes ?? [],
       }
     })

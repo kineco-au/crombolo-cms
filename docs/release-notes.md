@@ -41,6 +41,12 @@ point at `docs/stories/`.
   the remote protocol's `POST workspaces/{key}/changes/update`; where both changed something it
   refuses, naming each, unless `--keep` says whose. `workspace status` lists the items Main
   changed. For MCP clients `workspace update` is marked destructive. No migration.
+- **A site's own member types no longer refuse its staging (680).** A whole site staged as a
+  change (`crombolo changes stage`, `changes/from-site`) leaves out the member types its export
+  carries, as a workspace's change does, and stages the rest, rather than refusing the site.
+  Each is named in the answer's notes ("Member types can't be staged, so these were left out:
+  …") and, for `-o json` and the API, as `memberTypes`. A packed change carrying one is still
+  refused, as is any other file a change may not carry. No migration.
 
 ## v0.105.0 — 2026-12-19
 

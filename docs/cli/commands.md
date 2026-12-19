@@ -7347,6 +7347,7 @@ crombolo changes stage <path> [--profile <profile>] [--env <env>] [--include-pri
 - `actions` (array of object)
 - `conflicts` (array of object)
 - `leftOut` (array of string)
+- `memberTypes` (array of string)
 - `notes` (array of object)
 
 **Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`.
