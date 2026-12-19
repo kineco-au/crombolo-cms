@@ -124,7 +124,37 @@ Taken 2026-12-19, planning this story:
   none is still not found. A refusal adds *Add --workspace <name> to make the change in a
   workspace, opened if there is none.* `--for-approval` stays as a flag so it can say it is
   retired. `site apply` and `site import` take `--skip-workflows` (`support/left-out.ts`).
-- **Not done here:** `crombolo start --bundle` writes a content-only bundle through
-  `importBundle` directly, which leaves nothing out; extension content and `site copy` go
-  through `installBundleContent` and so do.
-
+- **`crombolo start --bundle`** leaves covered pages out too, listed in its banner
+  (`leaveOutCovered`), or with `--skip-workflows` writes them, audited
+  (`recordWorkflowsSkipped`); a site being made (its first start, or `--from`) is written whole,
+  since nothing in Main is there for a workflow to keep. Extension content and `site copy` go
+  through `installBundleContent` and leave them out too.
+- **`content access set` and `clear`** take `--workspace`; the rule is set in the workspace's
+  copy of the page, and read back as it stands there. A hosted site refuses the flag: its pages
+  are changed in a workspace in its back office.
+- **Decisions taken while building it:**
+  1. `ServerOptions.asBefore669` leaves Main ungated and lets pages be sent one at a time,
+     standing for a site an upgrade finds with requests open; no site sets it. The per-page
+     engine's tests and those that seed covered pages in Main use it.
+  2. Not gated: the recycle bin (restore, empty, delete from the bin), which only Main has, and
+     domains.
+  3. A covered page's rollback and branch publish are refused everywhere, as a workspace refuses
+     both.
+  4. `--skip-approval` no longer gets a covered page past the gate; `672` brings an
+     administrator's publish without approval.
+  5. `publishersMaySkip` is not asked until `671`.
+  6. A merge that publishes or takes down a covered page without approval is refused, naming the
+     workflow, a person's own one-page publish and a staged change applied as it came included.
+     A workspace's send rehearses its merge as approved, or sending would refuse itself.
+  7. An import is judged by the workflows already on the site, not those the bundle brings.
+  8. `--workspace` opens none for a name an open workspace the person is not in already has, or
+     for a value shaped like a key: those stay not found.
+  9. The per-page send and request-unpublish actions stay registered, hidden by the server's
+     `can.send` and `can.requestUnpublish` being false.
+  10. `content-locked`'s "a page a workflow covers is not scheduled" asserts the merge is
+      refused.
+  11. The Plain Signal test seeds with `skipWorkflows`, or its seed would leave its articles out.
+- **Caveats.** A left-out page's import conflicts are not shown while it is left out: an
+  administrator who then skips the workflows meets them, and the import is refused until they
+  are answered. The walkthrough in `docs/building-a-site-from-the-cli.md` (the workflow now
+  after the first publish, the change through a workspace) has not been run through.

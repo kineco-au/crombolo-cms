@@ -118,7 +118,7 @@ crombolo agents unlink <profile>
 Boot the site in the current directory. Each run acts again.
 
 ```
-crombolo start [--keep-admin] [--bundle <bundle>] [--from <from>] [--postgres] [--name <name>] [--no-install] [--allow-missing-media] [--label <label>] [--backup-taken] [--under <under>] [--resolve <resolve>] [--resolve-all <resolve-all>] [--allow-missing-blobs] [--publish] [--no-schema] [--no-files] [--replace-files] [--allow-downgrade]
+crombolo start [--keep-admin] [--bundle <bundle>] [--from <from>] [--postgres] [--name <name>] [--no-install] [--allow-missing-media] [--label <label>] [--backup-taken] [--under <under>] [--resolve <resolve>] [--resolve-all <resolve-all>] [--allow-missing-blobs] [--publish] [--no-schema] [--no-files] [--replace-files] [--allow-downgrade] [--skip-workflows]
 ```
 
 | Argument | Type | What it is |
@@ -141,6 +141,7 @@ crombolo start [--keep-admin] [--bundle <bundle>] [--from <from>] [--postgres] [
 | `--no-files` | boolean | Decline the views, styles and scripts it carries. |
 | `--replace-files` | boolean | Allow replacing files this site has; the originals are kept for a revert. |
 | `--allow-downgrade` | boolean | Apply a site bundle older than one this site applied from the same signer: a deliberate rollback, recorded in the audit log. |
+| `--skip-workflows` | boolean | Write the pages a workflow covers to Main too, without approval; administrators only. |
 
 **Output:** stream.
 
@@ -2461,12 +2462,13 @@ crombolo search <query> [--type <type>] [--tag <tag>] [--from <from>] [--to <to>
 Remove a page's own rule, so it is open as the pages above it are. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo content access clear <page> [--profile <profile>] [--env <env>]
+crombolo content access clear <page> [--workspace <workspace>] [--profile <profile>] [--env <env>]
 ```
 
 | Argument | Type | What it is |
 | --- | --- | --- |
 | `page` | string | The page: a path or a uuid; a uuid on a hosted site. Required. |
+| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
@@ -2490,14 +2492,14 @@ crombolo content access clear <page> [--profile <profile>] [--env <env>]
     - `path` (string)
 - `changed` (boolean)
 
-**Fails with:** `usage`, `internal`, `not_found`, `refused`, `unavailable`.
+**Fails with:** `usage`, `internal`, `not_found`, `refused`, `conflict`, `unavailable`.
 
 ### `crombolo content access set`
 
 Make a page, and the pages below it, for some member groups or members. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo content access set <page> [--group <group>] [--member <member>] [--login-page <login-page>] [--no-access-page <no-access-page>] [--profile <profile>] [--env <env>]
+crombolo content access set <page> [--group <group>] [--member <member>] [--login-page <login-page>] [--no-access-page <no-access-page>] [--workspace <workspace>] [--profile <profile>] [--env <env>]
 ```
 
 | Argument | Type | What it is |
@@ -2507,6 +2509,7 @@ crombolo content access set <page> [--group <group>] [--member <member>] [--logi
 | `--member` | string[] | A member it is for, by login or e-mail address. |
 | `--login-page` | string | Where someone not signed in is sent; needed unless the page has a rule already. |
 | `--no-access-page` | string | Where a member it is not for is sent; needed unless the page has a rule already. |
+| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
@@ -2528,7 +2531,7 @@ crombolo content access set <page> [--group <group>] [--member <member>] [--logi
   - `key` (string)
   - `path` (string)
 
-**Fails with:** `usage`, `internal`, `not_found`, `refused`, `unavailable`.
+**Fails with:** `usage`, `internal`, `not_found`, `refused`, `conflict`, `unavailable`.
 
 ### `crombolo content access show`
 

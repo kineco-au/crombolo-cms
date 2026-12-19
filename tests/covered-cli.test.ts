@@ -89,6 +89,8 @@ export const contentPage = pageType({
   writeFileSync(join(site, 'crombolo.config.ts'), 'export default {}\n')
   ok('types', 'sync')
   ok('content', 'new', '/Home', '--type', 'contentPage', '--set', 'title=Welcome', '--publish')
+  ok('content', 'new', '/Sign in', '--type', 'contentPage', '--publish')
+  ok('members', 'groups', 'new', 'Staff')
   ok('content', 'export', '--root', '/Home')
   ok('site', 'export', '--out', 'before.tgz')
   ok('content', 'update', '/Home', '--set', 'title=Changed here', '--publish')
@@ -127,6 +129,22 @@ describe('covered pages at the command line (story 669)', () => {
       (w) => w.name === 'Autumn',
     )
     expect(opened?.name).toBe('Autumn')
+  }, 120_000)
+
+  test('who may see a covered page is changed with --workspace, not in Main', () => {
+    const access = ['content', 'access', 'set', '/Home', '--group', 'Staff']
+    const pages = ['--login-page', '/Sign in', '--no-access-page', '/Sign in']
+    refused([...access, ...pages], 'conflict', 'A workflow covers this page')
+    const set = ok(...access, ...pages, '--workspace', 'Members area')
+    expect(set).toContain('/Home is now for Staff')
+    expect(set).toContain('In the workspace "Members area"')
+    type Access = { rule: string; groups: string[] }
+    expect(json<Access>('content', 'access', 'show', '/Home').rule).toBe('none')
+    const cleared = json<{ changed: boolean; access: Access }>(
+      ...['content', 'access', 'clear', '/Home', '--workspace', 'Members area'],
+    )
+    expect(cleared).toMatchObject({ changed: true, access: { rule: 'none', groups: [] } })
+    refused(['content', 'access', 'clear', '/Home'], 'conflict', 'A workflow covers this page')
   }, 120_000)
 
   test('--for-approval is retired, saying what to use instead', () => {

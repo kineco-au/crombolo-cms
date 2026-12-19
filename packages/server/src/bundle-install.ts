@@ -606,6 +606,42 @@ const without = (set: ContentSet, left: readonly CoveredPage[]): ContentSet => {
   return { ...set, nodes: set.nodes.filter((node) => !out.has(normaliseUuid(node.key))) }
 }
 
+/**
+ * Story 669: a bundle without the pages a workflow covers here, and those pages, for a writer
+ * of bundles other than `installBundleContent` (`crombolo start --bundle`). Nothing replaced.
+ */
+export async function leaveOutCovered(
+  db: Db,
+  set: ContentSet,
+  under: NodeRow | undefined,
+): Promise<{ set: ContentSet; leftOut: CoveredPage[] }> {
+  const found = await coveredOf(db, set, under, undefined)
+  return { set: without(set, found.carried), leftOut: [...found.carried, ...found.kept] }
+}
+
+/** Story 669: covered pages written to Main without approval, on the record. */
+export async function recordWorkflowsSkipped(
+  db: Db,
+  bundle: string,
+  pages: readonly CoveredPage[],
+  by: string,
+  run: string,
+): Promise<void> {
+  if (pages.length === 0) return
+  await recordAudit(db, {
+    category: 'content',
+    action: 'Workflows skipped',
+    entityType: 'Bundle',
+    entityName: bundle,
+    detail: `written to Main without approval, run ${run}: ${pages.map((page) => `"${page.name}" (${page.workflow})`).join(', ')}`,
+    source: 'request',
+    userKey: null,
+    userName: by,
+    ipAddress: null,
+    forwardedFor: null,
+  }).catch(() => {})
+}
+
 /** Read-only: what installing a bundle here would do. Its findings go to the Changes dashboard. */
 export async function checkBundleContent(
   db: Db,
@@ -1189,19 +1225,13 @@ async function installBundleContentAs(
   })
   // Story 669: covered pages written to Main without approval, on the record each time.
   const withoutApproval = skipping ? [...covered.carried, ...covered.kept] : []
-  if (withoutApproval.length > 0)
-    await recordAudit(db, {
-      category: 'content',
-      action: 'Workflows skipped',
-      entityType: 'Bundle',
-      entityName: `${bundle.package.packageName}@${bundle.package.version}`,
-      detail: `written to Main without approval, run ${runId}: ${withoutApproval.map((page) => `"${page.name}" (${page.workflow})`).join(', ')}`,
-      source: 'request',
-      userKey: null,
-      userName: input.by ?? config.nodeId,
-      ipAddress: null,
-      forwardedFor: null,
-    }).catch(() => {})
+  await recordWorkflowsSkipped(
+    db,
+    `${bundle.package.packageName}@${bundle.package.version}`,
+    withoutApproval,
+    input.by ?? config.nodeId,
+    runId,
+  )
   // The trusted signer's "last signed" on the Trusted signers list (story 316).
   if (signature.entryId)
     await new TrustedSignerRepository(db).signed(signature.entryId).catch(() => {})

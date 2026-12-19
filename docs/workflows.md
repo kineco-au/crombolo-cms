@@ -132,8 +132,9 @@ was made is not asked again.
 (`coveredInSet`, in `installBundleContent`). A replace keeps those pages, and every page above
 them, rather than recycling them. An administrator may choose to skip the workflows and write
 them to Main without approval: *Skip the workflows* on the Changes dashboard's import, or
-`--skip-workflows` on `crombolo site apply` and `crombolo site import` (an administrator's sign-in
-or a CI deploy; no reason asked). Each such import is in the audit log as *Workflows skipped*,
+`--skip-workflows` on `crombolo site apply`, `crombolo site import` and `crombolo start --bundle`
+(an administrator's sign-in or a CI deploy; no reason asked). A site's first start writes its
+content whole: nothing is in Main yet for a workflow to keep. Each such import is in the audit log as *Workflows skipped*,
 naming the pages and their workflows. `-o json` lists what was left out in `leftOut`. The
 workflows read are those already here, not ones the bundle brings.
 

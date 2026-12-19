@@ -94,11 +94,13 @@ point at `docs/stories/`.
   `operationStatus: "Covered"`), the remote protocol, site code and the command line alike.
   In the back office, Save or Publish on such a page asks for a workspace, named as the page to
   start with; *Create workspace* saves the change there and switches to it. On the command line
-  `--workspace <name>` opens the workspace when there is none. A merge that would publish or
+  `--workspace <name>` opens the workspace when there is none, `content access set` and
+  `clear` included. A merge that would publish or
   take down a covered page without its workspace's approval is refused, naming the workflow.
   A bundle install or site import leaves the covered pages out and lists them (`leftOut` in
   `-o json`); an administrator may choose *Skip the workflows* on the Changes dashboard, or
-  `--skip-workflows` on `crombolo site apply` and `crombolo site import`, to write them to Main
+  `--skip-workflows` on `crombolo site apply`, `crombolo site import` and `crombolo start
+  --bundle`, to write them to Main
   without approval, recorded in the audit log each time. No page is sent for approval on its
   own any more: the per-page send answers `410`, and *Send for approval* and *Request
   unpublish* no longer show on a page. Story 656's rule, that a merge kept to a page's open

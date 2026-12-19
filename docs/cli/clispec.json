@@ -2052,6 +2052,11 @@
           "description": "the page: a path or a uuid; a uuid on a hosted site"
         },
         {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
           "name": "--profile",
           "type": "string",
           "description": "act on the site this profile names, rather than this one"
@@ -2062,7 +2067,7 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused", "unavailable"]
+      "errors": ["usage", "internal", "not_found", "refused", "conflict", "unavailable"]
     },
     {
       "name": "content access set",
@@ -2179,6 +2184,11 @@
           "description": "where a member it is not for is sent; needed unless the page has a rule already"
         },
         {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
           "name": "--profile",
           "type": "string",
           "description": "act on the site this profile names, rather than this one"
@@ -2189,7 +2199,7 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused", "unavailable"]
+      "errors": ["usage", "internal", "not_found", "refused", "conflict", "unavailable"]
     },
     {
       "name": "content access show",
@@ -16220,6 +16230,11 @@
           "name": "--allow-downgrade",
           "type": "boolean",
           "description": "apply a site bundle older than one this site applied from the same signer: a deliberate rollback, recorded in the audit log"
+        },
+        {
+          "name": "--skip-workflows",
+          "type": "boolean",
+          "description": "write the pages a workflow covers to Main too, without approval; administrators only"
         }
       ],
       "errors": ["usage", "internal", "not_found", "conflict", "refused", "unavailable", "auth"]

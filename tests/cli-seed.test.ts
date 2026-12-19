@@ -218,8 +218,8 @@ describe('media in folders on a site never started (story 180)', () => {
 
 describe('start --bundle .', () => {
   test('applies a seed once per change to it', async () => {
-    const start = async () => {
-      const proc = Bun.spawn(['bun', BIN, 'start', '--bundle', '.'], {
+    const start = async (...more: string[]) => {
+      const proc = Bun.spawn(['bun', BIN, 'start', '--bundle', '.', ...more], {
         cwd: site,
         env: { ...env(), NODE_ENV: 'production', PORT: '0' },
         stdout: 'pipe',
@@ -243,5 +243,36 @@ describe('start --bundle .', () => {
     expect(await title(seedKey('content/home/team'))).toBe('Team')
     const second = await start()
     expect(second).toContain('already imported')
-  }, 120_000)
+
+    // Story 669: once a workflow covers its pages, a changed seed leaves them out, listed.
+    writeFiles(site, {
+      'components/workflows/signOff.ts': `import { workflow } from '@crombolo/crombolo/schema'
+import { contentPage } from '../content-types/contentPage.type.ts'
+
+export const signOff = workflow({
+  name: 'Sign-off',
+  appliesTo: { contentTypes: [contentPage] },
+  stages: [{ alias: 'editors', approvers: ['editor'] }],
+})
+`,
+    })
+    expect(cli(['types', 'sync']).code).toBe(0)
+    writeSeed('content/home/team.ts', "    title: 'People',\n")
+    const covered = await start()
+    expect(covered).toContain('Workflows cover these pages')
+    expect(covered).toContain('Team  Sign-off')
+    expect(covered).toContain('They are left out.')
+    expect(await title(seedKey('content/home/team'))).toBe('Team')
+    writeSeed('content/home/team.ts', "    title: 'Crew',\n")
+    await start('--skip-workflows')
+    expect(await title(seedKey('content/home/team'))).toBe('Crew')
+    const skipped = await withDb((db) =>
+      db.q
+        .selectFrom('audit_entry')
+        .select('detail')
+        .where('action', '=', 'Workflows skipped')
+        .execute(),
+    )
+    expect(String(skipped[0]?.detail)).toContain('"Team" (Sign-off)')
+  }, 180_000)
 })
