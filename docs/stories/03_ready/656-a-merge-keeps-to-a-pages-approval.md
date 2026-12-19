@@ -17,11 +17,14 @@ A page has an approved request scheduled for later. An editor with Update change
 
 `docs/proposals/approvals-per-workspace.md` would replace this model; this story holds the present one together until that is decided.
 
-**A decision for the maintainer.** What a merge does to a page with an open request: follow the workflow's `onEdit` as a save does (refuse the merge under `lock`, withdraw under `withdraw`), or always refuse the merge and name the request.
+
+## Decision (2026-12-19)
+
+**A merge follows the workflow's edit rule, as a save does.** Under `lock` (and `lock-after-first-approval` once approved) a merge changing a page with an open request is refused, naming the page and the request; under `withdraw` the request is withdrawn when the merge changes the page. The merge preview lists either before anything is written.
 
 ## Acceptance criteria
 
-- [ ] The option chosen is recorded here and in `docs/workflows.md`.
+- [ ] The decision is recorded in `docs/workflows.md`.
 - [ ] A merge that changes a page with a `waiting` or `scheduled` request does what that option says, in the merge preview's refusals too, before anything is written.
 - [ ] A merge that publishes a page with an open request is refused before it commits, not after.
 - [ ] Tests that fail before the fix: a page with a scheduled, approved request is edited in a workspace and merged, and the schedule does not publish the edit; the `lock` case; the publish-with-open-request case.

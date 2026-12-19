@@ -15,11 +15,14 @@ At staging, every file under the bundle's `media/` is put into Main's media stor
 
 A bundle with `media/<an existing folder>/<an existing name>` replaces a published file's bytes with no merge, no review and no Media permission. It needs Apply changes. While story 655 is open it adds little; once that is fixed it is the way round the merge's checks.
 
-**A decision for the maintainer.** Where a staged change's media is held until the merge: under a key of the workspace's own, moved at the merge; or put at once but only where no file is there, with a replacement held back.
+
+## Decision (2026-12-19)
+
+**Held apart until merged.** A staged change's media is stored under the workspace's own key, served only in that workspace's preview, and moved into the live store when the merge succeeds, checked as a media change (`media:update`, the media start folder). A refusal or a discard deletes it. Nothing live changes before the merge.
 
 ## Acceptance criteria
 
-- [ ] The option chosen is recorded here and in `docs/changes.md`.
+- [ ] The decision is recorded in `docs/changes.md`.
 - [ ] Staging, checking, refusing and discarding a change leave every existing media file's bytes as they were.
 - [ ] A change's media that replaces an existing file is checked at the merge as a media change is (`media:update`, the start folder).
 - [ ] Only media a page, Library item or media item of the change names is taken; the rest is refused or dropped, and the answer says which.

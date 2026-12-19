@@ -15,15 +15,14 @@ Story 650 says a staged change needs Apply changes and, as any merge does, each 
 
 So someone with Apply changes and nothing else writes pages outside their start place and languages, types, `schema/schema.ts`, languages, webhooks, settings and the site's table rows; with Install code as well, `site/` code, which `docs/permissions.md` calls an administrator's alone. The same change staged and merged in the back office is refused. Group files and code keep their own guards on this path.
 
-**A decision for the maintainer.** A CI sign-in has no areas (`remote-ci.ts:194`), so the per-kind checks would refuse every deploy from CI. The options:
 
-1. Apply changes stays the deploy permission for CI and exchange sign-ins alone; a person's own sign-in is held to the per-kind checks.
-2. Everyone is held to the per-kind checks, and CI is given what it deploys by a group of its own.
-3. Direct apply stays as it is, and the docs say Apply changes is everything a change may carry but groups and code.
+## Decision (2026-12-19)
+
+**Everyone is checked.** Applying a change in one step runs the same per-kind refusals as merging it, for every applier, CI and exchanged sign-ins included. A CI client is given what it deploys by a group of its own: the areas and permissions its changes need. Sites deploying from CI set that group up before upgrading; the release notes' upgrade note says how, and `crombolo upgrade check` names a CI client whose groups hold Apply changes but no areas.
 
 ## Acceptance criteria
 
-- [ ] The option chosen is recorded here and in `docs/permissions.md` and `docs/changes.md`.
+- [ ] The decision is recorded in `docs/permissions.md` and `docs/changes.md`.
 - [ ] Under 1 or 2: `apply` runs the same refusals as `mergeNow`, naming each change, before anything is written; `crombolo changes apply` prints them.
 - [ ] `site/` code stays an administrator's, or the doc stops saying so, by the option chosen.
 - [ ] Tests that fail before the fix: a non-administrator with Apply changes applying a change that holds a page outside their start place, a data type and a settings file is refused on the remote and the Management API routes, as the merge of the same change staged is.
