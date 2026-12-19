@@ -6,6 +6,9 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- Leaving Media, or any list in the back office, before it has loaded no longer raises the error
+  "Missing repository": the list's waiting load is cancelled when it is left (story 652).
+
 ## v0.104.0 — 2026-12-18
 
 Tried beside 0.103.0.

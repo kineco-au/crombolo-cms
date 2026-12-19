@@ -71,7 +71,9 @@ git push origin umbraco/crombolo   # before main: CI builds the pinned commit fr
   `git log umbraco/upstream..umbraco/crombolo` lists them all.
   - **Umbraco's bugs:** the sign-in modal closing twice, deprecations logged in
     production, a document editor torn down while its tab's route was still loading
-    (`provideAt is not a function`, met when a workspace switch reopens the section).
+    (`provideAt is not a function`, met when a workspace switch reopens the section), a
+    list left within the 100ms its load waits (`Missing repository`, met leaving Media at once;
+    story 652).
   - **Its text:** Settings out of the section tabs, the redirect setting's
     name, the logo's link, the log viewer's searches, the client credential
     prefix, the page title.
