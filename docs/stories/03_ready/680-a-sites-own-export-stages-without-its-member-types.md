@@ -1,0 +1,43 @@
+# 680 — A site's own export stages without its member types
+
+**Epic:** I — Hardening · **Priority:** should · **Size:** S
+**Depends on:** 657
+
+## Story
+
+As someone staging one site's export onto another as a change, I want the export's member types left
+out and named, rather than the whole site refused, so that a site with its own member types can still
+be staged as story 399 allows.
+
+## Context
+
+Story 657 holds every file a staged site carries to `changeFileProblem`, and refuses the whole bundle
+for the first one it fails. A member type fails it (story 540: "the site's own setting and changed only
+in Main, so a change does not carry it"). But `crombolo site export` writes every definition under the
+schema folder, member types included (`schemaFilesIn`, `schema-transfer.ts:302`), so any site with a
+member type of its own now makes an export that `crombolo changes stage <dir>` and
+`changes/from-site` refuse with `bad-path`:
+
+```
+It carries a file no change may
+Its file "schema/member-types/Member.type.ts" is a member type, which is the site's own setting and
+changed only in Main, so a change does not carry it.
+```
+
+A value migration and a group file under another casing are refused for a reason that belongs to the
+file (code, or a group not held to its guard). A member type is refused only because a change does not
+carry one, which says to leave it out, as a change built in a workspace already does.
+
+## Acceptance criteria
+
+- [ ] Staging a site bundle leaves each member type out, staging the rest, and the answer names each one
+      left out (alongside `leftOut`, or as its own list), in the API, `crombolo changes stage -o json`
+      and the text output.
+- [ ] A value migration, a group file under any casing, and every other path `changeFileProblem`
+      refuses still refuse the whole site, as story 657 has it.
+- [ ] A site whose member types differ from the target's is told so, without staging them: the note
+      says member types are changed in Main.
+- [ ] Tests: a site export with its own member type stages, with the member type named as left out
+      and nothing written under the target's member types; a bundle with `schema/migrations/x.ts` is
+      still refused. The first fails on 0.105.0.
+- [ ] `docs/release-notes.md` names it under the next release.
