@@ -1312,6 +1312,17 @@ export interface CoreTables {
     group_key: string
     workspace_id: Generated<number>
   }
+  workspace_handover: {
+    by_key: string | null
+    by_name: string | null
+    from_key: string
+    from_name: string
+    handed_at: Timestamp
+    id: Generated<number>
+    read_at: Timestamp | null
+    to_key: string
+    workspace_id: number
+  }
   workspace_link: {
     created_at: Timestamp
     expires_at: Timestamp

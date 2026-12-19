@@ -127,6 +127,7 @@ import { serviceAccountUses } from './service-accounts.ts'
 import { readSiteSearchesSettings } from './site-searches.ts'
 import { TwoFactorService, USER_TWO_FACTOR_PROVIDER } from './two-factor.ts'
 import { createWebhookService, type WebhookService } from './webhooks.ts'
+import type { WorkspaceHandover } from './workspace-handover.ts'
 import { createWorkspaceSchema } from './workspace-schema.ts'
 import { CONTENT_LOCKED, currentWorkspace, editedAtDetail, inWorkspaces } from './workspaces.ts'
 
@@ -497,6 +498,8 @@ export interface DepsOptions {
   operations?: NodeOperations
   /** Story 444: the live site, which holds this site's members, when `liveSite` is set (545). */
   membersSource?: MembersSource
+  /** Story 682: hands open workspaces over as a change takes their owner's rights away. */
+  handover?: () => WorkspaceHandover | undefined
 }
 
 function createTemporaryFilePort(files: MediaFileStore): TemporaryFilePort {
@@ -642,6 +645,7 @@ export function createDeps(options: DepsOptions): ManagementApiDeps {
       nodes: createNodeLookup(options.db),
       declaredGroups: () => declaredGroups(options.config),
       serviceAccountUses: () => serviceAccountUses(options.config),
+      handover: options.handover,
       endSessions: async (userId) => {
         await store.endAllSessionsForUser(userId)
       },

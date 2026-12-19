@@ -14,9 +14,16 @@ import { comparisonStyles, comparisonTables } from './comparison.js'
 import { deleteEntry, entryFileUrl, entryInFull, setEntryState } from './form-entries-client.js'
 import { entryShown } from './form-entries-words.js'
 import { compareGroups } from './history-model.js'
-import { readItem } from './inbox-client.js'
+import { markHandoverRead, readItem } from './inbox-client.js'
 import { inboxChanged } from './inbox-count.js'
-import { itemId, itemNamed, kindWord, stateTag, translationAbout } from './inbox-model.js'
+import {
+  handoverSays,
+  itemId,
+  itemNamed,
+  kindWord,
+  stateTag,
+  translationAbout,
+} from './inbox-model.js'
 import { decide } from './workflow-client.js'
 import { describeWhen } from './workflow-time.js'
 import { showWorkspace } from './workspaces-state.js'
@@ -55,6 +62,11 @@ export class CromboloInboxItemElement extends UmbLitElement {
     const named = itemNamed(this.#id)
     // Story 666: a workspace's request reads and decides itself.
     if (!named || named.kind === 'workspace') return
+    // Story 682: a workspace handed over is all in its row.
+    if (named.kind === 'handover') {
+      if (this.item?.kind === 'handover') this._full = { ...this.item }
+      return
+    }
     const read = ++this.#reads
     try {
       const full =
@@ -129,6 +141,8 @@ export class CromboloInboxItemElement extends UmbLitElement {
     const full = this._full
     if (full.kind === 'translation') return this.#translation(full)
     if (full.kind === 'entry') return this.#entry(full)
+    if (full.kind === 'handover')
+      return this.#head('handover', full.workspace.name, handoverSays(full), stateTag(full))
     return full.kind === 'comment' ? this.#comment(full) : this.#approval(full)
   }
 
@@ -145,7 +159,29 @@ export class CromboloInboxItemElement extends UmbLitElement {
     const full = this._full
     if (full.kind === 'translation') return this.#translationActions(full)
     if (full.kind === 'entry') return this.#entryActions(full)
+    if (full.kind === 'handover') return this.#handoverActions(full)
     return full.kind === 'comment' ? this.#commentActions(full) : this.#approvalActions(full)
+  }
+
+  #handoverActions(handed) {
+    return html`<footer>
+      <uui-button
+        look="primary"
+        label="Open workspace"
+        @click=${() => showWorkspace(handed.workspace.key)}></uui-button>
+      ${
+        handed.state === 'read'
+          ? nothing
+          : html`<uui-button
+              look="secondary"
+              label="Mark as read"
+              ?disabled=${this._busy}
+              @click=${() =>
+                this.#run('Marked as read', () =>
+                  markHandoverRead(handed.key).then(inboxChanged),
+                )}></uui-button>`
+      }
+    </footer>`
   }
 
   #approval({ request, sentBy, note, comparison, fresh, languages }) {

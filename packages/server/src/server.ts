@@ -135,6 +135,7 @@ import {
   UserGroupRepository,
   UserRepository,
   WorkspaceFileRepository,
+  WorkspaceHandoverRepository,
   WorkspaceLinkRepository,
   WorkspaceProcessRepository,
   WorkspaceRepository,
@@ -527,6 +528,7 @@ import {
 } from './workspace-access.ts'
 import { createWorkspaceChecks, type WorkspaceRendered } from './workspace-checks.ts'
 import { withConflictWatch } from './workspace-conflicts.ts'
+import { createWorkspaceHandover, type WorkspaceHandover } from './workspace-handover.ts'
 import {
   createWorkspaceProcesses,
   PROCESS_FAILURES_REPORTED,
@@ -629,6 +631,8 @@ export interface ServerHandle {
   close(): Promise<void>
   /** Where workspaces that changed their views render (story 378); none on a database in memory. */
   workspaceProcesses: WorkspaceProcesses | undefined
+  /** Story 682: hands open workspaces over as a change takes their owner's rights away. */
+  workspaceHandover: WorkspaceHandover
   /**
    * A remote-protocol request as `principal`, in this process (story 386): how a
    * command run in a site's folder reaches its workspaces and changes, as it would a
@@ -2203,7 +2207,14 @@ export async function createServer(
       renderLog.error('Could not announce the template {alias}: {error}', { alias, error })
     })
   }
+  // Story 682: a change taking someone's rights away hands their open workspaces over.
+  const workspaceHandover = createWorkspaceHandover({
+    db,
+    merge: () => core.operations.merge,
+    schema: () => workspaceSchema,
+  })
   const managementDeps = createDeps({
+    handover: () => (workspacesOn(config) ? workspaceHandover : undefined),
     config,
     paths,
     siteSettingsFindings: () => cache.settingsFindings(),
@@ -6072,8 +6083,18 @@ export async function createServer(
     workspaceRequests: () => (workspacesOn(config) ? workspacesApi.requests : undefined),
     comments: core.operations.comments,
     translations: core.operations.translations,
+    handovers: () => workspacesOn(config),
     forms: entryDeps.forms,
   })
+  // Story 682: a workspace handed to the person reading it, marked read.
+  const apiHandoverRead: PluginApiHandler = async ({ request, pathname }) => {
+    const principal = await authenticate(request)
+    if (!principal) return new Response('Unauthorized', { status: 401 })
+    const id = Number(/\/handovers\/(\d+)\/read$/.exec(pathname)?.[1])
+    if (!Number.isInteger(id)) return new Response('Bad Request', { status: 400 })
+    const done = await new WorkspaceHandoverRepository(db).markRead(id, principal.id)
+    return done ? new Response(null, { status: 204 }) : new Response('Not Found', { status: 404 })
+  }
   // Story 595: what waits on this person, for the Inbox and the count on its tab.
   const apiInbox: PluginApiHandler = async ({ request, url }) => {
     const principal = await authenticate(request)
@@ -6398,6 +6419,8 @@ export async function createServer(
     // classified inside approvals-api
     any('approvals/*rest', 'allowed', apiApprovals),
     read('inbox', apiInbox),
+    // Marks the reader's own notice read, as reading a comment does on a locked site too.
+    write('POST', 'inbox/handovers/:id/read', 'allowed', apiHandoverRead),
     // classified inside page-comments-routes
     any('comments/*rest', 'allowed', apiComments),
     // classified inside translation-routes
@@ -7631,6 +7654,7 @@ export async function createServer(
     cache: sharedCache,
     renderer: sharedRenderer,
     workspaceProcesses,
+    workspaceHandover,
     pluginApiRoutes,
     remoteRoutes: remote.routes,
     async remoteAs(request, principal) {

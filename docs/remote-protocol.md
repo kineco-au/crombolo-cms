@@ -1097,11 +1097,11 @@ the signed-in person through the same rules.
 | --- | --- |
 | `GET <api>/environments/{id}/users?find=<who>` or `users/{who}` | one user, named by key, e-mail address or username |
 | `GET <api>/environments/{id}/users[?group=&search=&state=&skip=&take=]` | `{ items, total }`: users by name, with `users-list` (story 577) |
-| `PATCH <api>/environments/{id}/users/{key}` `{ name?, email?, addGroups?, removeGroups?, uiLanguage? }` | a change; `{ user, changed }` |
+| `PATCH <api>/environments/{id}/users/{key}` `{ name?, email?, addGroups?, removeGroups?, uiLanguage?, newOwner? }` | a change; `{ user, changed }`; 409 `needs-new-owner` or `new-owner-refused` (story 682) |
 | `DELETE <api>/environments/{id}/users/{key}` | removes someone who has never signed in; the user as they were |
 | `GET <api>/environments/{id}/sign-ins[?user={key}]` | `{ items }`: the caller's open sign-ins, or that user's |
 | `DELETE <api>/environments/{id}/sign-ins/{id}` | ends one, by its id or at least its first eight characters; the sign-in |
-| `PATCH <api>/environments/{id}/user-groups/{alias}[?dryRun=true]` `{ content?, media?, library?, addOwners?, removeOwners? }` | where it starts and who owns it; `{ group, changed }` |
+| `PATCH <api>/environments/{id}/user-groups/{alias}[?dryRun=true]` `{ content?, media?, library?, addOwners?, removeOwners?, newOwner? }` | where it starts and who owns it; `{ group, changed }`; 409 as for a user (story 682) |
 
 ```json
 { "key": "…", "name": "Ada King", "email": "ada@example.com", "userName": "ada@example.com",

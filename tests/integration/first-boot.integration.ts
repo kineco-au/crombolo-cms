@@ -17,6 +17,7 @@ import {
   MERGED_COMMENTS_REWIND,
   PAGE_TEMPLATES_DROPPED_UNDO,
   TRANSLATION_SERVICE_COLUMNS,
+  WORKSPACE_HANDOVERS_REWIND,
   WORKSPACE_MARKS_REWIND,
   WORKSPACE_REQUESTS_REWIND,
 } from '../support/db.ts'
@@ -170,6 +171,7 @@ describe('the first boot of a self-hosted site', () => {
         sqlite.exec(`ALTER TABLE user_group DROP COLUMN ${column}`)
       for (const column of TRANSLATION_SERVICE_COLUMNS)
         sqlite.exec(`ALTER TABLE translation_job DROP COLUMN ${column}`)
+      for (const statement of WORKSPACE_HANDOVERS_REWIND) sqlite.exec(statement)
       for (const statement of MERGED_COMMENTS_REWIND) sqlite.exec(statement)
       for (const statement of WORKSPACE_MARKS_REWIND) sqlite.exec(statement)
       for (const statement of WORKSPACE_REQUESTS_REWIND) sqlite.exec(statement)

@@ -29,7 +29,13 @@ import { BaseCommand } from '../base.ts'
 import { CliError } from '../errors.ts'
 import { type HostedSite, hostedOrHere, type ProfileFlagValues } from '../profiles/choose.ts'
 import { readSiteSignIn } from './local-sign-in.ts'
-import { actingPrincipal, cliRefusal, openPeople, readingPrincipal } from './people.ts'
+import {
+  actingPrincipal,
+  cliRefusal,
+  handoverRefusal,
+  openPeople,
+  readingPrincipal,
+} from './people.ts'
 import { connectSite, needEnvironment } from './remote.ts'
 import { siteConfig } from './site.ts'
 import { editSpec } from './type-edit.ts'
@@ -43,12 +49,18 @@ export interface UserSite {
   /** Users by name, narrowed by the filter (story 577). */
   list(filter: UserListFilter): Promise<{ items: UserSummary[]; total: number }>
   find(who: string): Promise<UserSummary>
-  change(key: string, change: UserChange): Promise<UserChanged>
+  /** Story 682: `newOwner` takes the open workspaces the change would strand. */
+  change(key: string, change: UserChange, newOwner?: string): Promise<UserChanged>
   remove(key: string): Promise<UserSummary>
   /** A user's open sign-ins, by key; the caller's own when left out. */
   signIns(user?: string): Promise<SignIn[]>
   endSignIn(id: string): Promise<SignIn>
-  placeGroup(alias: string, change: GroupPlaceChange, dryRun: boolean): Promise<GroupPlaced>
+  placeGroup(
+    alias: string,
+    change: GroupPlaceChange,
+    dryRun: boolean,
+    newOwner?: string,
+  ): Promise<GroupPlaced>
 }
 
 /** The session this command line's sign-in to the site is, when it has one and uses it. */
@@ -77,18 +89,19 @@ export async function withUsers<T>(
         hosted: false,
         list: (filter) => listUsers(ports, readingPrincipal(), filter),
         find: (who) => findUser(ports, actingPrincipal(), who),
-        change: (key, change) => changeUser(ports, actingPrincipal(), key, change),
+        change: (key, change, newOwner) =>
+          changeUser(ports, actingPrincipal(), key, change, { newOwner }),
         remove: (key) => removeUser(ports, actingPrincipal(), key),
         signIns: (user) => signIns(people.db, actingPrincipal(), { user, current }),
         endSignIn: (id) => endSignIn(people.db, actingPrincipal(), id, { current }),
-        placeGroup: (alias, change, dryRun) =>
-          placeGroup(ports, actingPrincipal(), alias, change, { dryRun }),
+        placeGroup: (alias, change, dryRun, newOwner) =>
+          placeGroup(ports, actingPrincipal(), alias, change, { dryRun, asked: { newOwner } }),
       })
     } finally {
-      await people.db.close()
+      await people.close()
     }
   } catch (error) {
-    throw error instanceof UserAdminError ? cliRefusal(error) : error
+    throw error instanceof UserAdminError ? cliRefusal(error) : (handoverRefusal(error) ?? error)
   }
 }
 
@@ -122,7 +135,8 @@ async function hostedUsers(site: HostedSite): Promise<UserSite> {
       return send(`users?${query}`, 'GET')
     },
     find: (who) => send(`users?find=${encodeURIComponent(who)}`, 'GET'),
-    change: (key, change) => send(`users/${key}`, 'PATCH', change),
+    change: (key, change, newOwner) =>
+      send(`users/${key}`, 'PATCH', newOwner ? { ...change, newOwner } : change),
     remove: (key) => send(`users/${key}`, 'DELETE'),
     signIns: async (user) =>
       (
@@ -132,11 +146,11 @@ async function hostedUsers(site: HostedSite): Promise<UserSite> {
         )
       ).items,
     endSignIn: (id) => send(`sign-ins/${encodeURIComponent(id)}`, 'DELETE'),
-    placeGroup: (alias, change, dryRun) =>
+    placeGroup: (alias, change, dryRun, newOwner) =>
       send(
         `user-groups/${encodeURIComponent(alias)}${dryRun ? '?dryRun=true' : ''}`,
         'PATCH',
-        change,
+        newOwner ? { ...change, newOwner } : change,
       ),
   }
 }

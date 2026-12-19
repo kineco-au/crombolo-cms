@@ -168,6 +168,16 @@ export class WorkspaceRequestRepository {
     return { total: Number(counted?.n ?? 0), items: rows.map(requestFrom) }
   }
 
+  /** Story 682: a waiting request's sender, whose rights its merge uses, given to someone else. */
+  async setSender(id: number, userKey: string): Promise<void> {
+    await this.#db.q
+      .updateTable('workspace_request')
+      .set({ sent_by: normaliseUuid(userKey) })
+      .where('id', '=', id)
+      .execute()
+    await inboxChanged(this.#db)
+  }
+
   /** Ends it, saying how; a merge names the change it made. */
   async finish(
     id: number,

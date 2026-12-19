@@ -3901,7 +3901,7 @@ crombolo inbox [--profile <profile>] [--env <env>] [--kind <kind>] [--show <show
 | --- | --- | --- |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
-| `--kind` | string | Only approvals, form entries, comments or translations. One of `approval`, `entry`, `comment`, `translation`. |
+| `--kind` | string | Only approvals, form entries, comments, translations or workspaces handed to you. One of `approval`, `entry`, `comment`, `translation`, `handover`. |
 | `--show` | string | What waits for you, everything you may read, or what is done. One of `you`, `everything`, `done`. Default `you`. |
 | `--form` | string | Only the entries of this form, by its alias or key. |
 | `--skip` | integer | Items to pass over. Default `0`. |
@@ -7556,12 +7556,13 @@ Back office users, members and their groups, the administrator’s password, API
 Stop a user signing in, and end their sessions. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo users disable <user>
+crombolo users disable <user> [--new-owner <new-owner>]
 ```
 
 | Argument | Type | What it is |
 | --- | --- | --- |
 | `user` | string | Their e-mail address or username. Required. |
+| `--new-owner` | string | Who takes their open workspaces. |
 
 **Output** (single, with `-o json`):
 
@@ -7750,13 +7751,14 @@ crombolo users groups permissions [--verbs]
 Remove a user group, moving its users to another. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo users groups remove <alias> [--move-users-to <move-users-to>] [--dry-run] [--no-apply]
+crombolo users groups remove <alias> [--move-users-to <move-users-to>] [--new-owner <new-owner>] [--dry-run] [--no-apply]
 ```
 
 | Argument | Type | What it is |
 | --- | --- | --- |
 | `alias` | string | The group's alias. Required. |
 | `--move-users-to` | string | The group its users move to. |
+| `--new-owner` | string | Who takes the open workspaces of its people the move takes rights from. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
 | `--no-apply` | boolean | Change it, and leave the database as it is. |
 
@@ -7808,7 +7810,7 @@ crombolo users groups show <alias>
 Change a user group: its name, sections, permissions, languages, start nodes or owners. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo users groups update <alias> [--name <name>] [--description <description>] [--icon <icon>] [--section <section>] [--remove-section <remove-section>] [--permission <permission>] [--remove-permission <remove-permission>] [--all-languages] [--language <language>] [--remove-language <remove-language>] [--start-at <start-at>] [--media-start-at <media-start-at>] [--library-start-at <library-start-at>] [--blueprints-start-at <blueprints-start-at>] [--shared-fields] [--owner <owner>] [--remove-owner <remove-owner>] [--dry-run] [--no-apply] [--profile <profile>] [--env <env>]
+crombolo users groups update <alias> [--name <name>] [--description <description>] [--icon <icon>] [--section <section>] [--remove-section <remove-section>] [--permission <permission>] [--remove-permission <remove-permission>] [--all-languages] [--language <language>] [--remove-language <remove-language>] [--start-at <start-at>] [--media-start-at <media-start-at>] [--library-start-at <library-start-at>] [--blueprints-start-at <blueprints-start-at>] [--shared-fields] [--owner <owner>] [--remove-owner <remove-owner>] [--new-owner <new-owner>] [--dry-run] [--no-apply] [--profile <profile>] [--env <env>]
 ```
 
 | Argument | Type | What it is |
@@ -7831,6 +7833,7 @@ crombolo users groups update <alias> [--name <name>] [--description <description
 | `--shared-fields` | boolean | It may change the fields every language of a page shares; --no-shared-fields for the opposite. |
 | `--owner` | string[] | A group whose people choose who is in this one. |
 | `--remove-owner` | string[] | A group that no longer owns this one. |
+| `--new-owner` | string | Who takes the open workspaces of the group's people the change takes rights from. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
 | `--no-apply` | boolean | Change it, and leave applying it to `crombolo types sync`. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
@@ -8186,7 +8189,7 @@ crombolo users unlock <user>
 Change a user's name, e-mail, groups or language. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo users update <user> [--name <name>] [--email <email>] [--group <group>] [--remove-group <remove-group>] [--ui-language <ui-language>] [--profile <profile>] [--env <env>]
+crombolo users update <user> [--name <name>] [--email <email>] [--group <group>] [--remove-group <remove-group>] [--ui-language <ui-language>] [--new-owner <new-owner>] [--profile <profile>] [--env <env>]
 ```
 
 | Argument | Type | What it is |
@@ -8197,6 +8200,7 @@ crombolo users update <user> [--name <name>] [--email <email>] [--group <group>]
 | `--group` | string[] | A group they join. |
 | `--remove-group` | string[] | A group they leave. |
 | `--ui-language` | string | The language the back office shows them, such as en-US. |
+| `--new-owner` | string | Who takes the open workspaces of anyone the change takes rights from. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 

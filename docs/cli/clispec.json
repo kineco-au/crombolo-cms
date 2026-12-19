@@ -9344,7 +9344,7 @@
               {
                 "name": "kind",
                 "type": "string",
-                "enum": ["approval", "workspace", "entry", "comment", "translation"]
+                "enum": ["approval", "workspace", "entry", "comment", "translation", "handover"]
               },
               {
                 "name": "key",
@@ -9376,8 +9376,8 @@
         {
           "name": "--kind",
           "type": "string",
-          "enum": ["approval", "entry", "comment", "translation"],
-          "description": "only approvals, form entries, comments or translations"
+          "enum": ["approval", "entry", "comment", "translation", "handover"],
+          "description": "only approvals, form entries, comments, translations or workspaces handed to you"
         },
         {
           "name": "--show",
@@ -21740,6 +21740,11 @@
           "type": "string",
           "required": true,
           "description": "their e-mail address or username"
+        },
+        {
+          "name": "--new-owner",
+          "type": "string",
+          "description": "who takes their open workspaces"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -22271,6 +22276,11 @@
           "description": "the group its users move to"
         },
         {
+          "name": "--new-owner",
+          "type": "string",
+          "description": "who takes the open workspaces of its people the move takes rights from"
+        },
+        {
           "name": "--dry-run",
           "type": "boolean",
           "description": "say what would change, and change nothing"
@@ -22578,6 +22588,11 @@
           "name": "--remove-owner",
           "type": "string[]",
           "description": "a group that no longer owns this one"
+        },
+        {
+          "name": "--new-owner",
+          "type": "string",
+          "description": "who takes the open workspaces of the group's people the change takes rights from"
         },
         {
           "name": "--dry-run",
@@ -23426,6 +23441,11 @@
           "name": "--ui-language",
           "type": "string",
           "description": "the language the back office shows them, such as en-US"
+        },
+        {
+          "name": "--new-owner",
+          "type": "string",
+          "description": "who takes the open workspaces of anyone the change takes rights from"
         },
         {
           "name": "--profile",

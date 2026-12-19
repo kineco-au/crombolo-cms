@@ -48,6 +48,15 @@ type Item =
       state?: string
     }
   | {
+      kind: 'handover'
+      key: string
+      workspace: { key: string; name: string }
+      from: { key: string; name: string }
+      by: { key: string; name: string } | null
+      state: string
+      at: string
+    }
+  | {
       kind: 'translation'
       key: string
       name: string
@@ -102,6 +111,11 @@ function itemLine(item: Item, states = false): string {
       .map((w) => [w.name, ...(w.stages.length > 0 ? [w.stages.join(', ')] : [])].join(' › '))
     return `  ${item.workspace.name}  Workspace for approval  ${waiting.join('; ')}  sent by ${item.sentBy.name}, ${when(item.at)}${state}`
   }
+  if (item.kind === 'handover') {
+    // Story 682: a workspace handed to them when its owner's rights were taken away.
+    const read = states && item.state === 'read' ? '  (read)' : ''
+    return `  ${item.workspace.name}  yours now, from ${item.from.name}, ${when(item.at)}${read}`
+  }
   if (item.kind === 'comment') {
     const did = item.reason === 'mention' ? 'mentioned you' : 'replied'
     const inside = item.workspace ? ` in ${item.workspace.name}` : ''
@@ -125,8 +139,8 @@ export default class Inbox extends BaseCommand {
   static override flags = {
     ...profileFlags,
     kind: Flags.string({
-      summary: 'only approvals, form entries, comments or translations',
-      options: ['approval', 'entry', 'comment', 'translation'],
+      summary: 'only approvals, form entries, comments, translations or workspaces handed to you',
+      options: ['approval', 'entry', 'comment', 'translation', 'handover'],
     }),
     show: Flags.string({
       summary: 'what waits for you, everything you may read, or what is done',
@@ -157,7 +171,7 @@ export default class Inbox extends BaseCommand {
             {
               name: 'kind',
               type: 'string',
-              enum: ['approval', 'workspace', 'entry', 'comment', 'translation'],
+              enum: ['approval', 'workspace', 'entry', 'comment', 'translation', 'handover'],
             },
             { name: 'key', type: 'string' },
             { name: 'at', type: 'string' },

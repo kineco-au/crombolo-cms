@@ -15,6 +15,7 @@ import {
   FormEntryRepository,
   type FormEntryState,
   UserRepository,
+  WorkspaceHandoverRepository,
   type WorkspaceRequestState,
 } from '@crombolo/data'
 import type { Approvals, RequestView } from './approvals.ts'
@@ -42,7 +43,7 @@ export const INBOX_FILTERS = 'inbox-filters'
 /** Offered where the Inbox lists translations back for review (story 600). */
 export const INBOX_TRANSLATIONS = 'inbox-translations'
 
-export const INBOX_KINDS = ['approval', 'entry', 'comment', 'translation'] as const
+export const INBOX_KINDS = ['approval', 'entry', 'comment', 'translation', 'handover'] as const
 export type InboxKind = (typeof INBOX_KINDS)[number]
 
 export interface InboxApproval {
@@ -75,6 +76,17 @@ export interface InboxWorkspace {
   at: string
 }
 
+/** Story 682: a workspace given to someone when its owner's rights were taken away. */
+export interface InboxHandover {
+  kind: 'handover'
+  key: string
+  workspace: { key: string; name: string }
+  from: { key: string; name: string }
+  by: { key: string; name: string } | null
+  state: 'read' | 'unread'
+  at: string
+}
+
 export interface InboxEntry {
   kind: 'entry'
   key: string
@@ -98,6 +110,7 @@ export type InboxListed =
   | InboxEntryListed
   | (InboxComment & { state: 'read' | 'unread' })
   | InboxTranslation
+  | InboxHandover
 
 export type { InboxTranslation }
 
@@ -128,6 +141,7 @@ export type InboxItem =
   | InboxEntry
   | InboxComment
   | InboxTranslation
+  | InboxHandover
 
 export interface InboxPage {
   total: number
@@ -141,6 +155,8 @@ export interface InboxOptions {
   workspaceRequests?: () => Pick<WorkspaceRequests, 'list'> | undefined
   comments?: Pick<PageComments, 'unread'>
   translations?: Pick<Translations, 'inbox'>
+  /** Story 682: workspaces handed to someone, where workspaces are on. */
+  handovers?: () => boolean
   forms(): readonly SchemaForm[]
 }
 
@@ -174,8 +190,26 @@ export function createInbox({
   workspaceRequests,
   comments,
   translations,
+  handovers,
   forms,
 }: InboxOptions): Inbox {
+  /** Story 682: the workspaces handed to this person, as `show` asks. */
+  async function handoversShown(principal: Principal, show: EntryFilters['show']) {
+    const which = { you: 'unread', everything: 'all', done: 'read' } as const
+    const all = await new WorkspaceHandoverRepository(db).toldTo(principal.id, which[show])
+    return all.map(
+      (h): InboxHandover => ({
+        kind: 'handover',
+        key: String(h.id),
+        workspace: { key: h.workspace.key, name: h.workspace.name },
+        from: h.from,
+        by: h.by,
+        state: h.readAt ? 'read' : 'unread',
+        at: h.at.toISOString(),
+      }),
+    )
+  }
+
   async function approvalsFor(principal: Principal): Promise<RequestView[]> {
     if (!approvals || !hasSection(principal, 'approvals')) return []
     return (await approvals.waitingFor(principal)).filter((r) => r.state === 'waiting')
@@ -352,6 +386,16 @@ export function createInbox({
     }
   }
 
+  async function handoversListed(principal: Principal, show: EntryFilters['show']) {
+    const all = await handoversShown(principal, show)
+    return {
+      total: all.length,
+      found: all.map(
+        (item): Found => ({ key: item.key, at: Date.parse(item.at), item: async () => item }),
+      ),
+    }
+  }
+
   async function translationsShown(principal: Principal, show: EntryFilters['show']) {
     const found = (await translations?.inbox(principal, show)) ?? []
     return {
@@ -371,6 +415,7 @@ export function createInbox({
         entry: entryAccess(principal).read,
         comment: comments !== undefined && hasSection(principal, 'site'),
         translation: translations !== undefined,
+        handover: handovers?.() === true && hasSection(principal, 'site'),
       }
       const read = (kind: InboxKind, take: number, filters: InboxQuery) =>
         kind === 'approval'
@@ -379,7 +424,9 @@ export function createInbox({
             ? entriesListed(principal, filters, take)
             : kind === 'comment'
               ? commentsShown(principal, query.show)
-              : translationsShown(principal, query.show)
+              : kind === 'handover'
+                ? handoversListed(principal, query.show)
+                : translationsShown(principal, query.show)
       const plain: InboxQuery = { show: query.show, skip: 0, take: 0 }
       const counts: InboxList['counts'] = {}
       const found: Found[] = []
@@ -413,13 +460,24 @@ export function createInbox({
       const entries = await entriesFor(principal, take === 0 ? 0 : skip + take)
       const unread = (await comments?.unread(principal)) ?? []
       const back = (await translations?.inbox(principal, 'you')) ?? []
-      const total = requests.length + workspaces.total + entries.total + unread.length + back.length
+      const handed =
+        handovers?.() === true && hasSection(principal, 'site')
+          ? await handoversShown(principal, 'you')
+          : []
+      const total =
+        requests.length +
+        workspaces.total +
+        entries.total +
+        unread.length +
+        back.length +
+        handed.length
       if (take === 0) return { total, items: [] }
       const items: InboxItem[] = [
         ...(await named(requests)),
         ...workspaces.items.map(workspaceItem),
         ...(await Promise.all(back.map((each) => each.item()))),
         ...unread.map((item): InboxComment => ({ kind: 'comment', ...item })),
+        ...handed,
         ...entries.found.map(
           ({ entry, form }): InboxEntry => ({
             kind: 'entry',

@@ -6,6 +6,20 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **A person's open workspaces get a new owner when their rights are taken away (682).**
+  Saving a user's groups, a group's permissions, start pages or languages, removing people from
+  a group, deleting one or disabling someone, where it would leave a person's open workspace
+  with a change they could no longer make, asks for one new owner from those who could make
+  every change in all of them; *Reassign workspaces* saves the change and hands them over
+  together, and *Cancel* keeps the rights as they were. A workspace waiting for approval is
+  the new owner's request too, merged in their rights. Each handover is audited and is an
+  item in the new owner's Inbox, under *Workspaces*. `crombolo users update`, `users disable`,
+  `users groups update` and `users groups remove` take `--new-owner <user>` and refuse
+  without it; `crombolo inbox --kind handover` lists them. Sign-in sync and directories are
+  not asked: the last approval's check still sends back what a sender can no longer make.
+  Scripts and API clients that take rights away may now be refused (409) until they name a new
+  owner (`--new-owner`, `Crombolo-New-Owner` or `newOwner`). Migration 144 `AddWorkspaceHandovers`.
+
 - **Approvers take part in a workspace's comments (675).** From when a workspace is sent until
   it merges or is discarded, after it is sent back too, its approvers read, write, answer,
   resolve and reopen its comments, can be mentioned and hear of replies; comments are written

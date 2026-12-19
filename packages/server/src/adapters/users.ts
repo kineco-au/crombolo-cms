@@ -6,6 +6,7 @@
  */
 
 import type {
+  HandoverAsked,
   NodeLookup,
   Principal,
   Result,
@@ -59,6 +60,7 @@ import { type CromboloConfig, groupsManaged, type UsersSetting } from '../config
 import { managedUserPorts } from '../managed-users.ts'
 import type { MediaFileStore } from '../media-files.ts'
 import { accountUses, serviceAccountUses } from '../service-accounts.ts'
+import type { WorkspaceHandover } from '../workspace-handover.ts'
 
 const INVITE_HOURS = 72
 const RESET_HOURS = 24
@@ -135,12 +137,132 @@ export interface UserPortOptions {
   endSessions: (userId: number) => Promise<void>
   /** A group save changed what it may do on these pages (story 045: the "rights" notification). */
   onPagePermissionsChanged?: (principal: Principal, nodeKeys: string[]) => void | Promise<void>
+  /** Story 682: hands open workspaces over as a change takes their owner's rights away. */
+  handover?: () => WorkspaceHandover | undefined
 }
 
-export function createUserPorts(
-  db: Db,
-  options: UserPortOptions,
-): { users: UserPort; groups: UserGroupPort; userData: UserDataPort } {
+type UserPorts = { users: UserPort; groups: UserGroupPort; userData: UserDataPort }
+
+/**
+ * The users, groups and user data ports. Story 682: each change that can take rights away
+ * goes through the workspace handover, made on its transaction, its effects outside the
+ * database (ending sessions, notifying, writing a group's file) only once it has been kept.
+ */
+export function createUserPorts(db: Db, options: UserPortOptions): UserPorts {
+  const ports = buildUserPorts(db, options)
+  const { handover } = options
+  if (!handover) return ports
+  const directories = new Set([
+    ...(options.config.users?.managedBy ?? []),
+    ...(options.config.groups?.managedBy ?? []),
+  ])
+  const membersOf = async (groupKeys: readonly string[]) => {
+    const wanted = new Set(groupKeys.map(normaliseUuid))
+    return (await new UserRepository(db).all())
+      .filter((u) => u.groupKeys.some((k) => wanted.has(k)))
+      .map((u) => u.key)
+  }
+  const changing = async <T extends string>(
+    principal: Principal,
+    asked: HandoverAsked | undefined,
+    people: () => Promise<readonly string[]>,
+    run: (on: UserPorts) => Promise<T>,
+  ): Promise<T> => {
+    const handing = handover()
+    // A directory keeping people's groups has nobody to ask: the last approval checks (story 665).
+    if (!handing || (principal.viaClient && directories.has(principal.viaClient))) return run(ports)
+    const later: Array<() => void | Promise<void>> = []
+    const declared = options.declaredGroups
+    const deferred: UserPortOptions = {
+      ...options,
+      endSessions: async (userId) => {
+        later.push(() => options.endSessions(userId))
+      },
+      onPagePermissionsChanged: options.onPagePermissionsChanged
+        ? (by, keys) => {
+            later.push(() => options.onPagePermissionsChanged?.(by, keys))
+          }
+        : undefined,
+      declaredGroups: declared
+        ? () => {
+            const groups = declared()
+            return {
+              groups: groups.groups,
+              writable: groups.writable,
+              write: (group) => {
+                later.push(() => groups.write(group))
+              },
+            }
+          }
+        : undefined,
+    }
+    const result = await handing.change({
+      by: principal,
+      people: await people(),
+      newOwner: asked?.newOwner,
+      apply: (tx) => run(buildUserPorts(tx, deferred)),
+      made: (status) => status === 'Success',
+    })
+    if (result === 'Success') for (const effect of later) await effect()
+    return result
+  }
+  const { users, groups } = ports
+  return {
+    ...ports,
+    users: {
+      ...users,
+      update: (principal, key, input, asked) =>
+        changing(
+          principal,
+          asked,
+          async () => [key],
+          (on) => on.users.update(principal, key, input),
+        ),
+      setApproved: (principal, keys, approved, asked) =>
+        approved
+          ? users.setApproved(principal, keys, approved)
+          : changing(
+              principal,
+              asked,
+              async () => keys,
+              (on) => on.users.setApproved(principal, keys, approved),
+            ),
+      setGroups: (principal, keys, groupKeys, asked) =>
+        changing(
+          principal,
+          asked,
+          async () => keys,
+          (on) => on.users.setGroups(principal, keys, groupKeys),
+        ),
+    },
+    groups: {
+      ...groups,
+      update: (principal, key, input, asked) =>
+        changing(
+          principal,
+          asked,
+          () => membersOf([key]),
+          (on) => on.groups.update(principal, key, input),
+        ),
+      delete: (principal, keys, asked) =>
+        changing(
+          principal,
+          asked,
+          () => membersOf(keys),
+          (on) => on.groups.delete(principal, keys),
+        ),
+      removeUsers: (principal, key, userKeys, asked) =>
+        changing(
+          principal,
+          asked,
+          async () => userKeys,
+          (on) => on.groups.removeUsers(principal, key, userKeys),
+        ),
+    },
+  }
+}
+
+function buildUserPorts(db: Db, options: UserPortOptions): UserPorts {
   const users = new UserRepository(db)
   const groups = new UserGroupRepository(db)
   const { config, nodes } = options

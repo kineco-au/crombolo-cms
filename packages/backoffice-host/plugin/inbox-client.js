@@ -73,3 +73,12 @@ export async function readItem(kind, key) {
   if (!answer.ok) throw new Error(answer.message ?? 'This request could not be read.')
   return answer
 }
+
+/** Story 682: a workspace handed to the reader, marked read. */
+export async function markHandoverRead(key) {
+  const response = await fetch(`${inbox()}/handovers/${encodeURIComponent(key)}/read`, {
+    method: 'POST',
+    credentials: 'include',
+  }).catch(() => undefined)
+  if (!response?.ok) throw new Error('That did not work.')
+}

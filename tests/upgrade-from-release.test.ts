@@ -14,7 +14,7 @@ import {
   readLedger,
   readState,
   STATE_CONTENT_APPLIED,
-  STATE_MERGED_COMMENTS,
+  STATE_WORKSPACE_HANDOVERS,
   seedIdentity,
 } from '@crombolo/data'
 import { summariseUpgrades, VERSION } from '@crombolo/server'
@@ -211,10 +211,11 @@ describe('upgrading from the previous release', () => {
       'AddWorkspaceRequests',
       'AddWorkspaceMarks',
       'AddMergedComments',
+      'AddWorkspaceHandovers',
     ])
-    expect(await readState(db)).toBe(STATE_MERGED_COMMENTS)
+    expect(await readState(db)).toBe(STATE_WORKSPACE_HANDOVERS)
     const summary = summariseUpgrades(await readLedger(db), VERSION)
-    expect(summary.lastUpgrade).toMatchObject({ release: '0.106.0', steps: 94 })
+    expect(summary.lastUpgrade).toMatchObject({ release: '0.106.0', steps: 95 })
   })
 
   test('the Changes dashboard reports the version, the install and the last upgrade', async () => {

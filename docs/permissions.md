@@ -231,6 +231,11 @@ person's own workspace merges that page alone, by the same checks.
   changes. Languages are checked as before.
 - **A schedule is publishing:** a page whose only change in a workspace is a schedule counts
   as covered, so a workspace holding only that is sent, not merged.
+- **Rights taken away from an owner** (story 682): a change to a user, a group or a
+  sign-in that would leave someone's open workspace with a refusal it did not have asks for
+  a new owner who could make every change in all of them, and hands them over with it
+  ([workspaces](workspaces.md#a-new-owner-when-rights-are-taken-away-story-682)). A change
+  from sign-in sync or a directory is not asked; the last approval's check stands.
 - In code: `mergeRefusals(…, { approved })` (`packages/server/src/workspaces.ts`), the
   pages and what is approved of each built by `approvedActs(workspaceCoverage(…))`
   (`workspace-requests.ts`), the same coverage that decides which workflows run. One page's

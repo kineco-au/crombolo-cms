@@ -37,13 +37,75 @@ Taken 2026-12-19:
 
 ## Acceptance criteria
 
-- [ ] Each route that takes rights away answers, before saving, which open workspaces it would
+- [x] Each route that takes rights away answers, before saving, which open workspaces it would
       strand and who may take each over; saving with new owners hands them over in the same change.
-- [ ] The back office asks in the user and group editors, as drawn.
-- [ ] `crombolo` commands that change a user's or group's rights refuse when they would strand a
+- [x] The back office asks in the user and group editors, as drawn.
+- [x] `crombolo` commands that change a user's or group's rights refuse when they would strand a
       workspace unless given `--new-owner <user>`, who takes all of them.
-- [ ] Only people who could make every change in all of the workspaces are found or accepted.
-- [ ] Tests on both databases: a group's permission removed hands a waiting workspace over and its
+- [x] Only people who could make every change in all of the workspaces are found or accepted.
+- [x] Tests on both databases: a group's permission removed hands a waiting workspace over and its
       approval merges as the new owner; an open, unsent one
       changes owner; a refused new owner.
-- [ ] `docs/workspaces.md`, `docs/permissions.md`; release notes.
+- [x] `docs/workspaces.md`, `docs/permissions.md`; release notes.
+
+## Implementation
+
+- **Checking:** `packages/server/src/workspace-handover.ts`. `createUserPorts`
+  (`packages/server/src/adapters/users.ts`) wraps each rights-changing port method: the change is
+  made in a transaction on ports built over it, with sign-outs, the page-permission cache and the
+  declared group file held until it commits; each touched owner's rights are read inside it and
+  their open, named workspaces checked with `mergeRefusals` (what their workflows approve
+  included) and `fileRefusals`. One with a refusal it did not have before, or an owner who can no
+  longer sign in, strands them all, and the change rolls back with `WorkspacesNeedNewOwner`
+  unless a new owner was named; then each is handed over in the same transaction
+  (`WorkspaceRepository.setOwner`, `WorkspaceRequestRepository.setSender` for a waiting one, an
+  audit entry and a `workspace_handover` row, migration 144 `AddWorkspaceHandovers`).
+- **Routes:** the Management API's `PUT user/{id}`, `POST user/disable`, `POST user/set-user-groups`,
+  `PUT user-group/{id}`, `DELETE user-group/{id}`, `DELETE user-group` and
+  `DELETE user-group/{id}/users` answer 409 `NeedsNewOwner` with `owners` (each with its
+  workspaces and `candidates`) and take `Crombolo-New-Owner`; the remote protocol's
+  `PATCH users/{key}` and `PATCH user-groups/{alias}` take `newOwner`.
+- **Back office:** `handover-prompt.js` / `handover-prompt-model.js`, a response interceptor on
+  the Management API client as 669's covered prompt, so no fork change: a refused save opens
+  the dialog, one per stranded owner, and *Reassign workspaces* sends the same request again
+  naming them. The Inbox has a *Workspaces* pill for handovers (`inbox-model.js`,
+  `inbox-item.js`), with *Open workspace* and *Mark as read*
+  (`POST crombolo/api/inbox/handovers/{id}/read`).
+- **Command line:** `--new-owner <user>` on `users update`, `users disable`, `users groups update`
+  and `users groups remove`; `crombolo inbox --kind handover`. A file-field change to a group
+  (sections, permissions, languages) is tried in a transaction first, rolled back, and only the
+  handover kept before the file is written and applied as before.
+- **Tests:** `tests/workspace-handover.test.ts` (both databases), `tests/workspace-handover-cli.test.ts`,
+  `tests/handover-prompt.test.ts`, `tests/browser/workspace-handover.browser.ts` (written, not run).
+
+### Decisions taken while building
+
+- A workspace is stranded only when the change gives it a refusal it did not have, or its owner
+  can no longer sign in; then all that owner's open workspaces are listed and handed over.
+- A person's own unnamed workspace is left out (story 670 removes them).
+- Changes from sign-in sync or a directory (`users.managedBy`, `groups.managedBy`) are not asked.
+- Several owners stranded by one change are asked one dialog at a time, and the header carries
+  `owner=person` pairs; the command line's one `--new-owner` takes everyone's.
+- Candidates are people who can sign in, are not API users and are not themselves stranded.
+- The old owner is not kept as a member.
+- The new owner is told by a new Inbox kind, `handover`, under a *Workspaces* pill.
+- Deleting a user is not covered: only someone who never signed in can be deleted, so they own
+  nothing.
+- `crombolo inbox read` does not mark handovers read.
+
+### Words beyond the approved ones
+
+- Back office: *Workspaces* (Inbox pill), *Workspace* (its kind), "From <name>", *Open workspace*
+  and *Mark as read* (words the Inbox already uses), "People" (the list's accessible name), and
+  the board's states *Waiting for approval*, *Open*, *Sent back*.
+- Refusals: "There is nobody called "<who>".", "<name> could not make every change in <owner>'s
+  workspaces.", "The new owner was refused" (problem title).
+- Command line: "Nothing was changed. <owner>'s workspaces need a new owner: "<name>" (<state>), …"
+  with the hint "Give --new-owner <user>, who takes all of them: <e-mail addresses>."; the flag
+  summaries; the inbox line "<workspace>  yours now, from <name>, <when>".
+- Audit: "Reassigned from <owner> to <new owner>[, with its request for approval]".
+
+### Differences from the board
+
+- *Cancel* sits before *Reassign workspaces*, as in every other back-office dialog; the board
+  has them the other way round.

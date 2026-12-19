@@ -1,9 +1,10 @@
-import { Args } from '@oclif/core'
+import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import {
   actingPrincipal,
   checkStatus,
   describeUser,
+  handoverRefusal,
   OBSERVER,
   openPeople,
   userNamed,
@@ -14,6 +15,12 @@ export default class UsersDisable extends BaseCommand {
   static override summary = 'stop a user signing in, and end their sessions'
   static override args = {
     user: Args.string({ required: true, description: 'their e-mail address or username' }),
+  }
+  static override flags = {
+    'new-owner': Flags.string({
+      summary: 'who takes their open workspaces',
+      helpValue: '<user>',
+    }),
   }
   static override audit = { category: 'user', action: 'Disable', entityType: 'User' } as const
   static override access = 'site' as const
@@ -31,7 +38,7 @@ export default class UsersDisable extends BaseCommand {
   } as const
 
   async run() {
-    const { args } = await this.parse(UsersDisable)
+    const { args, flags } = await this.parse(UsersDisable)
     const people = await openPeople(await siteConfig())
     try {
       const user = await userNamed(people, args.user)
@@ -43,14 +50,20 @@ export default class UsersDisable extends BaseCommand {
           : { state: 'unknown', failed: 0 }
       }
       const before = await snapshot()
-      checkStatus(await people.users.setApproved(actingPrincipal(), [user.key], false))
+      checkStatus(
+        await people.users
+          .setApproved(actingPrincipal(), [user.key], false, { newOwner: flags['new-owner'] })
+          .catch((error: unknown) => {
+            throw handoverRefusal(error) ?? error
+          }),
+      )
       const after = await snapshot()
       const state = after.state
       const changed = before.state !== after.state || before.failed !== after.failed
       this.say(`  disabled  ${describeUser(user)}${changed ? '' : ' (no change)'}`)
       return { id: user.key, email: user.email, state, changed }
     } finally {
-      await people.db.close()
+      await people.close()
     }
   }
 }
