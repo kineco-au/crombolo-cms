@@ -199,15 +199,16 @@ describe('content commands in a named workspace', () => {
 
   test('what cannot be done there is refused, with its reason', () => {
     const update = ['content', 'update', '/Home', '--set', 'title=No']
-    refused([...update, '--workspace', 'Autumn'], 'not_found', 'no open workspace "Autumn"')
-    expect(cli([...update, '--workspace', 'Autumn']).err).toContain('Open ones: Spring')
+    const unknown = crypto.randomUUID()
+    refused([...update, '--workspace', unknown], 'not_found', `no open workspace "${unknown}"`)
+    expect(cli([...update, '--workspace', unknown]).err).toContain('Open ones: Spring')
     const off = cli([...update, ...IN], { CROMBOLO_WORKSPACES: 'false' })
     expect(off.code).toBe(ERROR_KINDS.refused.exitCode)
     expect(off.out + off.err).toContain('workspaces turned off')
     refused(['content', 'show', 'library:/Footer', ...IN], 'usage', 'is for pages')
     refused(['content', 'delete', 'library:/Footer', ...IN], 'usage', 'is for pages')
     refused(['content', 'show', '/Home', '--references', ...IN], 'usage', 'what the site holds')
-    expect(cli(['content', 'publish', '/Home', '--for-approval', ...IN]).code).not.toBe(0)
+    refused(['content', 'publish', '/Home', '--for-approval', ...IN], 'usage', 'is retired')
   }, 120_000)
 
   test('someone not in the workspace cannot name it, nor anyone change one staged or merged', async () => {

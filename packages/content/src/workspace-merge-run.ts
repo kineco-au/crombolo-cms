@@ -54,8 +54,9 @@ export interface WorkspaceMergeOptions {
   /** The findings the person accepted, by id. */
   accepted?: readonly string[]
   /**
-   * Why the merge may not publish a page itself: a workflow covers it. Such a
-   * page is saved in Main and sent for approval once the merge commits.
+   * Why the merge may not publish or take down a page itself: a workflow covers it and the
+   * merge was not approved. Story 669: the merge is refused, naming it; no page is sent on
+   * its own.
    */
   publishRefusal?(key: string, action: 'publish' | 'unpublish'): Promise<string | undefined>
   /** The same of several pages, by key; one the merge may publish is absent. */
@@ -146,15 +147,6 @@ export type WorkspaceMergeOutcome =
   | {
       ok: true
       merged: Array<{ key: string; name: string; published: boolean; unpublished: boolean }>
-      /** Pages a workflow covers: saved in Main, to be sent for approval. */
-      forApproval: Array<{
-        key: string
-        name: string
-        action: 'publish' | 'unpublish'
-        cultures: string[] | null
-        /** Story 423: the times it is to be published or taken down at, once approved. */
-        schedule?: ScheduleEntryAt[]
-      }>
       done: Array<{ key: string | null; name: string; kind: string }>
       rehearsed: boolean
       /** The change it was recorded as (story 381). */
@@ -634,7 +626,6 @@ export async function runWorkspaceMerge(
         const merged: Done['merged'] = []
         const refusals: string[] = []
         const scheduled: string[] = []
-        const forApproval: Done['forApproval'] = []
         const done: Done['done'] = []
         const pages: PageChange[] = []
         const items: ChangeItemInput[] = []
@@ -654,21 +645,9 @@ export async function runWorkspaceMerge(
             : page.entries.some((e) => e.unpublishTime)
               ? 'unpublish'
               : undefined
-          const waiting = forApproval.find((f) => f.key === page.key && f.action === 'publish')
-          if (action && waiting) {
-            waiting.schedule = page.entries
-            return false
-          }
-          if (action && (await options.publishRefusal?.(page.key, action))) {
-            forApproval.push({
-              key: page.key,
-              name: page.name,
-              action,
-              cultures: page.entries.some((e) => e.culture === null)
-                ? null
-                : page.entries.flatMap((e) => (e.culture === null ? [] : [e.culture])),
-              schedule: page.entries,
-            })
+          const why = action ? await options.publishRefusal?.(page.key, action) : undefined
+          if (why) {
+            refusals.push(`"${page.name}": ${why}`)
             return false
           }
           const had = await repo.scheduleEntries(page.key)
@@ -734,7 +713,6 @@ export async function runWorkspaceMerge(
               await writer.finishPages()
             },
             merged,
-            forApproval,
             done,
             pages,
             removed: items,
@@ -876,7 +854,6 @@ export async function runWorkspaceMerge(
         outcome = {
           ok: true,
           merged,
-          forApproval,
           done,
           rehearsed: options.rehearse === true,
           changeId,
@@ -941,7 +918,7 @@ async function apply(
   plan: MergePlan,
   record: (event: DocumentEvent) => Promise<void>,
   options: WorkspaceMergeOptions,
-  out: Pick<Done, 'merged' | 'forApproval' | 'done'> & {
+  out: Pick<Done, 'merged' | 'done'> & {
     /** Story 664: what is published or taken down later, by page, as its schedule. */
     timed: Map<string, { key: string; name: string; entries: ScheduleEntryAt[] }>
     pages: PageChange[]
@@ -1063,8 +1040,8 @@ async function apply(
       if (pagePlan.publish && at) timed(pagePlan.publish.cultures, 'publish')
       else if (pagePlan.publish) {
         const cultures = pagePlan.publish.cultures
-        if (await refusal(page.key, 'publish'))
-          out.forApproval.push({ key: page.key, name: pagePlan.name, action: 'publish', cultures })
+        const why = await refusal(page.key, 'publish')
+        if (why) out.refuse(`"${pagePlan.name}": ${why}`)
         else {
           await shared.publish(page.key, cultures, { answer: false })
           await out.later({ type: 'published', key: page.key, cultures })
@@ -1074,13 +1051,8 @@ async function apply(
       if (pagePlan.unpublish && at) timed(pagePlan.unpublish.cultures, 'unpublish')
       else if (pagePlan.unpublish) {
         const cultures = pagePlan.unpublish.cultures
-        if (await refusal(page.key, 'unpublish'))
-          out.forApproval.push({
-            key: page.key,
-            name: pagePlan.name,
-            action: 'unpublish',
-            cultures,
-          })
+        const why = await refusal(page.key, 'unpublish')
+        if (why) out.refuse(`"${pagePlan.name}": ${why}`)
         else {
           await shared.unpublish(page.key, cultures)
           await out.later({ type: 'unpublished', key: page.key, cultures })

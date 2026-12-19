@@ -952,6 +952,11 @@ function accessStatus(status: string, page: string): void {
   if (status === 'ok' || status === 'entry-not-found') return
   if (status === 'forbidden')
     throw new MemberAdminError('refused', 'You may not change who may see this page.')
+  if (status === 'covered')
+    throw new MemberAdminError(
+      'conflict',
+      'A workflow covers this page: change who may see it in a workspace.',
+    )
   throw new MemberAdminError(
     'not_found',
     status === 'login-node-not-found'

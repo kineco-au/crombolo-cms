@@ -119,6 +119,8 @@ async function site(
     maxUpload?: number
     /** Story 494: the live site, which holds this one's members (545). */
     liveSite?: { address: string; client: { id: string; secret: string } }
+    /** Story 669: its pages made in Main though a workflow covers them, as before. */
+    asBefore669?: boolean
   } = {},
 ) {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
@@ -137,6 +139,7 @@ async function site(
     writeFileSync(join(root, 'css', 'site.css'), options.styles)
   }
   const h = await signedInServer({
+    ...(options.asBefore669 ? { server: { asBefore669: true } } : {}),
     config: {
       // Every folder a replace may clear is the test's own: the defaults are this repository's.
       stylesheetsDir: join(root, 'css'),
@@ -3339,6 +3342,7 @@ describe(`an opened staged change merged on approval (${dialectUnderTest}, story
 
     const target = await siteBeside({
       files: { 'components/workflows/pageReview.ts': PAGE_REVIEW_TS },
+      asBefore669: true,
     })
     const staged = await target.put(a.bundle, '?stage=true')
     expect(staged.status, await staged.clone().text()).toBe(200)

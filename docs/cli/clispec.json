@@ -1581,7 +1581,7 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key; main for what the site holds"
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
         },
         {
           "name": "--dry-run",
@@ -2400,7 +2400,7 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key; main for what the site holds"
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -2492,7 +2492,7 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key; main for what the site holds"
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -2564,7 +2564,7 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key; main for what the site holds"
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -2656,7 +2656,7 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key; main for what the site holds"
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -3759,7 +3759,7 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key; main for what the site holds"
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -3817,7 +3817,7 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key; main for what the site holds"
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -4804,7 +4804,7 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key; main for what the site holds"
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -4892,7 +4892,7 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key; main for what the site holds"
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -4936,11 +4936,6 @@
           }
         },
         {
-          "name": "request",
-          "type": "object",
-          "nullable": true
-        },
-        {
           "name": "workspace",
           "type": "string",
           "nullable": true,
@@ -4982,17 +4977,12 @@
         {
           "name": "--for-approval",
           "type": "boolean",
-          "description": "send it for approval through its workflow instead"
-        },
-        {
-          "name": "--comment",
-          "type": "string",
-          "description": "what its approvers read, with --for-approval"
+          "description": "retired: make the change with --workspace, then `crombolo workspace send` it"
         },
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key; main for what the site holds"
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
         },
         {
           "name": "--profile",
@@ -5185,7 +5175,7 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key; main for what the site holds"
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
         },
         {
           "name": "--profile",
@@ -5270,7 +5260,7 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key; main for what the site holds"
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -5314,11 +5304,6 @@
           }
         },
         {
-          "name": "request",
-          "type": "object",
-          "nullable": true
-        },
-        {
           "name": "workspace",
           "type": "string",
           "nullable": true,
@@ -5360,17 +5345,12 @@
         {
           "name": "--for-approval",
           "type": "boolean",
-          "description": "send it for approval through its workflow instead"
-        },
-        {
-          "name": "--comment",
-          "type": "string",
-          "description": "what its approvers read, with --for-approval"
+          "description": "retired: make the change with --workspace, then `crombolo workspace send` it"
         },
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key; main for what the site holds"
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
         },
         {
           "name": "--profile",
@@ -5480,7 +5460,7 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key; main for what the site holds"
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
         },
         {
           "name": "--profile",
@@ -5564,7 +5544,7 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key; main for what the site holds"
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
         },
         {
           "name": "--unset",
@@ -14843,6 +14823,27 @@
           "name": "remote",
           "type": "string",
           "nullable": true
+        },
+        {
+          "name": "leftOut",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "key",
+                "type": "string"
+              },
+              {
+                "name": "name",
+                "type": "string"
+              },
+              {
+                "name": "workflow",
+                "type": "string"
+              }
+            ]
+          }
         }
       ],
       "args": [
@@ -14911,6 +14912,11 @@
           "name": "--dry-run",
           "type": "boolean",
           "description": "say what it would do, and change nothing"
+        },
+        {
+          "name": "--skip-workflows",
+          "type": "boolean",
+          "description": "write the pages a workflow covers to Main too, without approval; administrators only"
         },
         {
           "name": "--save",
@@ -15110,6 +15116,27 @@
           "name": "remote",
           "type": "string",
           "nullable": true
+        },
+        {
+          "name": "leftOut",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "key",
+                "type": "string"
+              },
+              {
+                "name": "name",
+                "type": "string"
+              },
+              {
+                "name": "workflow",
+                "type": "string"
+              }
+            ]
+          }
         }
       ],
       "args": [
@@ -15178,6 +15205,11 @@
           "name": "--dry-run",
           "type": "boolean",
           "description": "say what it would do, and change nothing"
+        },
+        {
+          "name": "--skip-workflows",
+          "type": "boolean",
+          "description": "write the pages a workflow covers to Main too, without approval; administrators only"
         },
         {
           "name": "--save",
@@ -15502,6 +15534,27 @@
           "type": "object",
           "nullable": true,
           "description": "the site's own data the file carried: tables and rows written, what was skipped"
+        },
+        {
+          "name": "leftOut",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "key",
+                "type": "string"
+              },
+              {
+                "name": "name",
+                "type": "string"
+              },
+              {
+                "name": "workflow",
+                "type": "string"
+              }
+            ]
+          }
         }
       ],
       "confirmation_bypass_arg": "--yes",
@@ -15536,6 +15589,11 @@
           "name": "--backup-taken",
           "type": "boolean",
           "description": "a backup was taken another way: Postgres needs this, or CROMBOLO_PG_DUMP"
+        },
+        {
+          "name": "--skip-workflows",
+          "type": "boolean",
+          "description": "write the pages a workflow covers to Main too, without approval; administrators only"
         }
       ],
       "errors": ["usage", "internal", "confirmation_required", "refused", "auth", "not_found"]
@@ -21092,6 +21150,35 @@
               },
               {
                 "name": "repository",
+                "type": "string"
+              }
+            ]
+          }
+        },
+        {
+          "name": "perPageRequests",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "key",
+                "type": "string"
+              },
+              {
+                "name": "page",
+                "type": "string"
+              },
+              {
+                "name": "workflow",
+                "type": "string"
+              },
+              {
+                "name": "action",
+                "type": "string"
+              },
+              {
+                "name": "state",
                 "type": "string"
               }
             ]

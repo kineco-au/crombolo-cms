@@ -158,6 +158,10 @@ export async function upgradeCheck(io: Io, config: CromboloConfig, set: Record<s
     io.say(
       `  ci  the CI rule "${rule.name}" (${rule.repository}) may apply changes but acts as no group: its changes are refused until \`crombolo remote trust groups\` gives it one`,
     )
+  for (const open of report.perPageRequests)
+    io.say(
+      `  approval  "${open.page}" waits on ${open.workflow} (${open.action}, ${open.state}): it finishes as it was sent; a change to it now is made in a workspace`,
+    )
   if (!report.siteChecked)
     io.say(
       'The site schema is checked once the framework migrations have run (`crombolo upgrade`).',

@@ -825,9 +825,13 @@ tree's lock:
   from the back office, the remote protocol or `crombolo workspace merge`, is refused, *A
   workflow covers this workspace: send it for approval.*, and the view's `mayMerge` is
   `false` and `covered` `true`. It reaches Main by being [sent for
-  approval](#sent-for-approval-story-664). A staged change applied as it came is not asked;
-  one opened to work in is. A page published in a person's own workspace still goes to
-  Main alone at once, through its workflow (story 380).
+  approval](#sent-for-approval-story-664). A staged change applied as it came is not asked
+  for its workspace's approval, but one that publishes or takes down a covered page not
+  approved where it was made is refused, naming the workflow (story 669); one opened to work in
+  is sent. A covered page published in a person's own workspace is refused the same way.
+- **A covered change starts in a workspace** (story 669): Main refuses it, and the back
+  office's Save or Publish asks for a new workspace, named as the page to start with, saves
+  the change there and switches to it ([workflows](workflows.md#the-gate)).
 - **What follows a Main write follows the merge, once:** each page's event goes
   through Main's event sink (webhooks, search, the outbox) and the published cache is
   rebuilt.
@@ -994,10 +998,11 @@ merged is checked together by `changes check --since <change>` (story `406`,
   one. A profile that still names an environment is refused, saying to add it again.
 - **`crombolo content` works in a named workspace** with `--workspace <name>` (story `627`):
   `show`, `new`, `update`, `publish`, `unpublish`, `unschedule`, `move`, `copy`, `sort`,
-  `delete` and `block`. A page the workspace made is found by its path there, with its types as the workspace
+  `delete` and `block`. A workspace named that no open one has is opened, owned by whoever is
+  signed in or else the site's administrator (story 669). A page the workspace made is found by its path there, with its types as the workspace
   has them; a page renamed or moved there keeps its Main path until the merge. Whoever is signed
   in has to be in the workspace, and nobody signed in may use any. Only an open one is found, and
-  one staged from another site is read only. Library items, `--for-approval`, `show --references`
+  one staged from another site is read only. Library items, the retired `--for-approval`, `show --references`
   and another site by `--profile` are refused with it. `commerce match --workspace` finds its workspace by the same rules.
 - **Locally, where the site requires a workspace,** each of those commands works in the person's
   own (`Changes by …`) when none is named, publishing, moving, sorting and deleting included (story

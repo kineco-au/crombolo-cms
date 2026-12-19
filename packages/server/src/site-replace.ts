@@ -77,6 +77,8 @@ export async function pruneSite(
   set: ContentSet,
   mode: ReplaceMode,
   nodeId: string,
+  /** Story 669: pages a workflow covers, kept with every page above them. */
+  keep: ReadonlySet<string> = new Set(),
 ): Promise<PrunedNode[]> {
   const inFile = new Set(set.nodes.map((node) => node.key.toLowerCase()))
   const state = await currentSchemaState(tx)
@@ -85,11 +87,18 @@ export async function pruneSite(
   for (const { objectType, kind } of PRUNED_KINDS) {
     const rows = await tx.q
       .selectFrom('node')
-      .select(['id', 'unique_id', 'parent_id'])
+      .select(['id', 'unique_id', 'parent_id', 'path'])
       .where('node_object_type', '=', objectType)
       .where('trashed', '=', tx.dialect.boolValue(false) as boolean)
       .execute()
-    const leaving = rows.filter((row) => !inFile.has(String(row.unique_id).toLowerCase()))
+    const held = new Set(
+      rows
+        .filter((row) => keep.has(String(row.unique_id).toLowerCase()))
+        .flatMap((row) => String(row.path).split(',')),
+    )
+    const leaving = rows.filter(
+      (row) => !inFile.has(String(row.unique_id).toLowerCase()) && !held.has(String(row.id)),
+    )
     const leavingIds = new Set(leaving.map((row) => Number(row.id)))
     // The top of each branch: recycling or deleting it takes its children too.
     const tops = leaving.filter((row) => !leavingIds.has(Number(row.parent_id)))

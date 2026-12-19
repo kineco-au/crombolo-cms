@@ -8,6 +8,8 @@
 import type { Principal } from '@crombolo/api-management/domain'
 import {
   actorUserKey,
+  type CoveredBy,
+  coveredWords,
   createDocumentOperations,
   createElementOperations,
   createMediaOperations,
@@ -31,7 +33,6 @@ import {
 } from '@crombolo/content'
 import { normaliseUuid } from '@crombolo/core'
 import {
-  type ApprovalScheduleEntry,
   appendCacheInstruction,
   ContentTypeRepository,
   type Db,
@@ -40,17 +41,12 @@ import {
   PageCommentRepository,
   ReadAhead,
   RedirectRepository,
+  readWorkflows,
   type Workspace,
 } from '@crombolo/data'
 import type { PublishedCache } from '@crombolo/render'
 import { createElementPort } from './adapters/elements.ts'
-import {
-  ApprovalRefused,
-  type Approvals,
-  approvalsGate,
-  createApprovals,
-  describeSchedule,
-} from './approvals.ts'
+import { type Approvals, approvalsGate, createApprovals } from './approvals.ts'
 import { type CromboloConfig, contentLocked } from './config.ts'
 import {
   createElementEventSink,
@@ -79,8 +75,11 @@ import {
 } from './translation.ts'
 import type { WebhookService } from './webhooks.ts'
 import { type ConflictWatch, createConflictWatch } from './workspace-conflicts.ts'
-import { workflowApproves } from './workspace-requests.ts'
+import { coveredInMain, workflowApproves } from './workspace-requests.ts'
 import { createWorkspaceSchema, type FileMergePlan } from './workspace-schema.ts'
+
+/** Story 669: a covering workflow's refusal, in words. */
+const coveredWordsOf = (by: CoveredBy | undefined) => (by ? coveredWords(by) : undefined)
 
 export interface NodeOperations {
   valueIntake: ReturnType<typeof createFileIntake>
@@ -135,8 +134,7 @@ export interface WorkspaceMerging {
   ): Promise<WorkspaceMergeOutcome>
   /**
    * What stands in the way of a merge by this person as things are, asked again as it runs:
-   * a page's open approval request its workflow's edit rule keeps (story 656), and a live
-   * media file a staged change's own would replace that they may not change (story 659).
+   * a live media file a staged change's own would replace that they may not change (story 659).
    */
   stateRefusals?(
     workspace: Workspace | readonly Workspace[],
@@ -148,6 +146,11 @@ export interface WorkspaceMerging {
 export interface NodeOperationsOptions {
   db: Db
   config: CromboloConfig
+  /**
+   * Test only: Main is written, and a page sent for approval on its own, as before story 669,
+   * standing for the site an upgrade finds with such requests open. Never set by a site.
+   */
+  asBefore669?: boolean
   /** Absent only in tests of the API's contract: nothing is cached, so nothing is tracked. */
   cache?: PublishedCache
   nodeState?: NodeSchemaState
@@ -278,6 +281,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
   let documents: DocumentOperations | undefined
   const approvals = createApprovals({
     db,
+    perPageSends: options.asBefore669 === true,
     nodeState: options.nodeState,
     email: options.email,
     backOfficeUrl: options.backOfficeUrl,
@@ -307,6 +311,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
     refusalReason,
     checkItem,
     protectedPage,
+    ...(options.asBefore669 ? {} : { coveredBy: (writes) => coveredInMain(db, writes) }),
   })
   const media = createMediaOperations({
     db,
@@ -368,7 +373,6 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
       },
       { id: workspace.id, name: workspace.name },
     )
-  const gate = approvalsGate(approvals)
   // Story 376: a workspace's files merge before its pages, on the same transaction.
   const workspaceSchema = options.nodeState
     ? createWorkspaceSchema(db, options.config, {
@@ -495,59 +499,16 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
     snapshot: async (id) => workspaceSchema?.snapshot(id),
     ...(options.translationService ? { service: options.translationService } : {}),
   })
-  /** Story 656: a merge keeps to each page's open request as a direct save would. */
-  const approvalRefusals = async (
-    list: readonly Workspace[],
-    plan: MergePlan,
-    principal: Principal,
-    only?: { keys?: readonly string[]; kind?: string },
-  ): Promise<string[]> => {
-    const keys = only?.keys?.map(normaliseUuid)
-    const candidates = plan.pages.filter(
-      ({ page }) =>
-        page.kind === 'document' && !page.made && (!keys || keys.includes(normaliseUuid(page.key))),
-    )
-    // One read says which pages have a request open; the rest ask nothing more.
-    const open = await approvals.withOpenRequest(candidates.map((p) => p.page.key))
-    const waiting = candidates.filter((p) => open.has(normaliseUuid(p.page.key)))
-    if (waiting.length === 0) return []
-    const locked = contentLocked(options.config)
-    const sentFor = async (action: 'publish' | 'unpublish') => {
-      if (only?.kind !== undefined && only.kind !== action) return new Set<string>()
-      const asked = waiting
-        .filter((p) => (action === 'publish' ? p.publish : p.unpublish) !== null)
-        .map((p) => p.page.key)
-        .filter((key) => !(locked && decidedElsewhere(list, key, action)))
-      if (asked.length === 0) return new Set<string>()
-      return new Set(
-        [...(await gate.publishRefusals(principal, asked, action)).keys()].map(normaliseUuid),
-      )
-    }
-    const sent = { publish: await sentFor('publish'), unpublish: await sentFor('unpublish') }
-    const out: string[] = []
-    for (const pagePlan of waiting) {
-      const key = normaliseUuid(pagePlan.page.key)
-      const changes = only?.kind === undefined && pagePlan.take.some((f) => f.field !== '@access')
-      const sends = sent.publish.has(key) || sent.unpublish.has(key)
-      if (!changes && !sends) continue
-      const refused = await approvals.mergeRefusal(principal, pagePlan.page.key, { changes, sends })
-      if (refused) out.push(`"${pagePlan.name}": ${refused}`)
-    }
-    return out
-  }
   const merge: WorkspaceMerging = {
-    async stateRefusals(workspaces, plan, principal) {
+    async stateRefusals(workspaces, _plan, principal) {
       const list: readonly Workspace[] = Array.isArray(workspaces)
         ? workspaces
         : [workspaces as Workspace]
-      return [
-        ...(await approvalRefusals(list, plan, principal)),
-        ...(
-          await Promise.all(
-            list.map((w) => stagedMediaRefusals(db, options.mediaFiles.store, w.key, principal)),
-          )
-        ).flat(),
-      ]
+      return (
+        await Promise.all(
+          list.map((w) => stagedMediaRefusals(db, options.mediaFiles.store, w.key, principal)),
+        )
+      ).flat()
     },
     async preview(workspace) {
       const { plan, found } = await planned(workspace)
@@ -581,7 +542,6 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
           const { found } = await planned(workspace)
           if (found.length > 0) findings.set(workspace.id, found)
         }
-      // Story 656: a page's open request is kept to its workflow's edit rule, before anything is written.
       const only =
         run.only === undefined && run.onlyKind === undefined
           ? undefined
@@ -591,21 +551,25 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
                 : { keys: typeof run.only === 'string' ? [run.only] : run.only }),
               ...(run.onlyKind === undefined ? {} : { kind: run.onlyKind }),
             }
-      const plans = await Promise.all(list.map((w) => previewWorkspaceMerge(db, repository, w)))
-      const kept = (
-        await Promise.all(
-          list.map(async (w, n) =>
-            [
-              ...(await approvalRefusals(list, plans[n] as MergePlan, principal, only)),
-              // Story 659: a live file a staged change's own replaces is a change to its media.
-              ...(only === undefined
-                ? await stagedMediaRefusals(db, options.mediaFiles.store, w.key, principal)
-                : []),
-            ].map((r) => (list.length > 1 ? `In "${w.name}": ${r}` : r)),
-          ),
-        )
-      ).flat()
-      if (kept.length > 0) return { ok: false, blockers: kept, plan: plans[0] as MergePlan }
+      // Story 659: a live file a staged change's own replaces is a change to its media.
+      const kept =
+        only === undefined
+          ? (
+              await Promise.all(
+                list.map(async (w) =>
+                  (
+                    await stagedMediaRefusals(db, options.mediaFiles.store, w.key, principal)
+                  ).map((r) => (list.length > 1 ? `In "${w.name}": ${r}` : r)),
+                ),
+              )
+            ).flat()
+          : []
+      if (kept.length > 0)
+        return {
+          ok: false,
+          blockers: kept,
+          plan: await previewWorkspaceMerge(db, repository, list[0] as Workspace),
+        }
       // Story 493: a save made on disk while the site ran is a change of its own, not this merge's.
       await workspaceSchema?.reconcile()
       const outcome = await runWorkspaceMerge(list, {
@@ -628,18 +592,23 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
         ...(run.approved?.publishAt && run.approved.publishAt.getTime() > Date.now()
           ? { publishAt: run.approved.publishAt }
           : {}),
+        // Story 669: what a workflow covers goes to Main only on its approval, whoever merges.
         publishRefusal: async (key, action) =>
           run.approved || (contentLocked(options.config) && decidedElsewhere(list, key, action))
             ? undefined
-            : gate.publishRefusal(principal, key, action),
+            : coveredWordsOf(await coveredInMain(db, [{ key, does: action }])),
         publishRefusals: async (keys, action) => {
-          if (run.approved) return new Map()
+          const out = new Map<string, string>()
+          if (run.approved) return out
           const locked = contentLocked(options.config)
-          return gate.publishRefusals(
-            principal,
-            keys.filter((key) => !(locked && decidedElsewhere(list, key, action))),
-            action,
-          )
+          const workflows = await readWorkflows(db)
+          if (workflows.length === 0) return out
+          for (const key of keys) {
+            if (locked && decidedElsewhere(list, key, action)) continue
+            const why = coveredWordsOf(await coveredInMain(db, [{ key, does: action }], workflows))
+            if (why) out.set(normaliseUuid(key), why)
+          }
+          return out
         },
       })
       if (!outcome.ok || outcome.rehearsed) return outcome
@@ -648,50 +617,6 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
         for (const w of list) await promoteStaged(options.mediaFiles.store, w.key)
       await sweepStaged(db, options.mediaFiles.store)
       cache?.invalidate()
-      // Story 656: what the save does to each changed page's open request, as a direct save does.
-      const onlyKeys = only?.keys && new Set(only.keys.map(normaliseUuid))
-      const mergedKeys = new Set(outcome.merged.map((m) => normaliseUuid(m.key)))
-      const saved =
-        only?.kind !== undefined
-          ? []
-          : plans.flatMap((plan) =>
-              plan.pages
-                .filter(
-                  ({ page, take }) =>
-                    page.kind === 'document' &&
-                    !page.made &&
-                    (!onlyKeys || onlyKeys.has(normaliseUuid(page.key))) &&
-                    take.some((f) => f.field !== '@access') &&
-                    mergedKeys.has(normaliseUuid(page.key)),
-                )
-                .map(({ page }) => page.key),
-            )
-      const stillOpen = await approvals.withOpenRequest(saved)
-      for (const key of saved)
-        if (stillOpen.has(normaliseUuid(key))) await approvals.afterSave(principal, key)
-      // A page a workflow covers arrives as a draft, and its publish waits for approval.
-      for (const page of outcome.forApproval) {
-        const comment = `Merged from ${list.length > 1 ? 'the workspaces' : 'the workspace'} ${names}`
-        const send = (said: string, schedule?: ApprovalScheduleEntry[]) =>
-          approvals.send(principal, page.key, page.action, page.cultures, said, schedule)
-        // Story 423: the times it carries wait for the approval with it.
-        const schedule = (page.schedule ?? []).map((e) => ({
-          culture: e.culture,
-          publishTime: e.publishTime ? new Date(e.publishTime) : null,
-          unpublishTime: e.unpublishTime ? new Date(e.unpublishTime) : null,
-        }))
-        if (schedule.length === 0) {
-          await send(comment)
-          continue
-        }
-        try {
-          await send(comment, schedule)
-        } catch (error) {
-          if (!(error instanceof ApprovalRefused) || error.status !== 400) throw error
-          // A time the workflow does not take, or one already past: said, for its approvers.
-          await send(`${comment}\n\nIt was to be ${describeSchedule(page.action, schedule)}.`)
-        }
-      }
       return outcome
     },
   }

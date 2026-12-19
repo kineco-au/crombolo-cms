@@ -90,39 +90,60 @@ request's history says so.
 
 ## The gate
 
-Publishing, publishing a branch, creating and publishing in one go, and — when
-the workflow covers it — unpublishing are refused for a covered page whose
-workflow the caller may not skip, with the workflow's name and where to send it
-from. Saving is checked against `onEdit` before it is written, and what the
-save did to a waiting request is recorded after.
+**A covered change is made in a workspace, never onto Main** (story 669). The document
+operations (`@crombolo/content`, story 170) refuse a write to Main of a page a workflow covers
+— making, saving, publishing, scheduling, taking down, moving, copying, sorting, deleting,
+rolling back, publishing a branch, and who may see it — with the kind `covered`, naming the
+workflow: *<workflow> covers "<page>": make the change in a workspace.* Coverage is
+`workspaceCoverage`'s rule (story 664, `coveredInMain` in
+`packages/server/src/workspace-requests.ts`): the nearest branch root above the page, where it
+stands and, moved, where it goes, else its content type; a take-down only by a workflow covering
+unpublishing. `publishersMaySkip` does not let anyone past it until story 671.
 
-**A merge keeps to it too** (story 656). A merge that changes a page with a
-waiting or scheduled request does what a direct save would: under `lock`, and
-`lock-after-first-approval` once someone approved, the merge is refused naming
-the page and why; under `withdraw` the request ends with the merge, its schedule
-with it; under `approve-latest` it goes on with what was merged. A merge that
-would send a page for approval while one is already open for it is refused,
-saying so. The merge preview lists either among its refusals, and the merge asks
-again as it runs, before anything is written.
+Being in one place, it holds wherever a write starts: the Management API (a `409` problem with
+`operationStatus: "Covered"` and `covered: { workflow, page, key }`), the plugin's routes, the
+remote protocol, site code (`site().content`, a `400` in those words), the command line and API
+clients alike. Who is acting decides only whether it applies:
 
-The gate stands in the document operations (`@crombolo/content`, story 170), so
-it holds wherever a publish starts. Who is acting decides how it applies:
+- **A person, a command-line run or an API client** is refused, administrators included and
+  `--skip-approval` or not. Story 672 brings an administrator's publish without approval.
+- **The site itself** — the schedule, an approved request, a form's handler — acts on what was
+  already decided and is not gated.
+- **Not gated:** the recycle bin, kept in Main alone (restoring, emptying, deleting from it), and
+  a page's domains. A covered page cannot be rolled back or branch-published in a workspace
+  either, so neither is open to it for now.
 
-- **A backoffice user** is gated as above.
-- **The command line** (`content publish`, `content unpublish`) is gated as
-  someone who may not skip: a covered page is refused with the same reason.
-  `--skip-approval` goes ahead anyway, and the audit log records the publish
-  with *Approval skipped from the command line*.
-- **A sign-in through a provider** (a token exchanged at the remote, story 364)
-  is gated as the command line is, without its way round: it never skips,
-  whatever `publishersMaySkip` says and whatever its person may do, and
-  `onEdit` holds it even when its person is an administrator. It can send a
-  page for approval but never decide one, a rollback through the remote refuses
-  its `skipApproval`, and a whole-site push from it is refused while any
-  workflow exists, since a push replaces pages without passing this gate
-  (story 367). A person who means to skip does it with their own sign-in.
-- **The site itself** — the schedule, an approved request, a form's handler —
-  acts on what was already decided and is not gated.
+`tests/covered-in-main.test.ts` walks every Management API document write
+(`DOCUMENT_WRITE_OPERATIONS`), refusing each for a covered page or naming why it is exempt, and
+fails if Main's document operations are made anywhere but `node-operations.ts`, with the
+workflows asked.
+
+**In the back office** a Save or Publish refused so asks, in a dialog titled *<workflow> covers
+this page*, for a *Workspace* name, starting as the page's; *Create workspace* opens it, sends
+the same request there, so nothing typed is lost, and switches to it; *Cancel* leaves the
+refusal as it was (`covered-prompt.js`, its decisions in `covered-prompt-model.js`).
+
+**A merge** that publishes or takes down a covered page without its workspace's approval (a
+staged change applied as it came, a person's own one-page publish) is refused, naming the
+workflow, rather than sending the page for approval. On a locked site a change approved where it
+was made is not asked again.
+
+**Bundles and imports** leave the pages a workflow covers out and list them; the rest is written
+(`coveredInSet`, in `installBundleContent`). A replace keeps those pages, and every page above
+them, rather than recycling them. An administrator may choose to skip the workflows and write
+them to Main without approval: *Skip the workflows* on the Changes dashboard's import, or
+`--skip-workflows` on `crombolo site apply` and `crombolo site import` (an administrator's sign-in
+or a CI deploy; no reason asked). Each such import is in the audit log as *Workflows skipped*,
+naming the pages and their workflows. `-o json` lists what was left out in `leftOut`. The
+workflows read are those already here, not ones the bundle brings.
+
+**No page is sent for approval on its own any more.** The per-page send answers `410`, *A page
+is no longer sent for approval on its own: make the change in a workspace and send the
+workspace.*, and a page's `can.send` and `can.requestUnpublish` are false, so the bottom bar's
+*Send for approval* and *Request unpublish* no longer show. Requests open at the upgrade stay in
+the Inbox and finish by the rules they were sent under; `crombolo upgrade check` lists them
+(`perPageRequests`). Story 619 removes the per-page path at 1.0. Story 656's rule, that a merge
+kept to a page's open request, went with 669.
 
 Asking about a page is checked as opening it is (story `088`): sending a page
 for approval, or asking to take it down, needs Read and Update on it, and its
@@ -317,12 +338,9 @@ being sent on its own at its merge.
   place; *Connect stages* draws an arrow, clicking one removes it; beside the
   canvas, the selected stage's approvers, required count and send-back.
   Read-only where the schema directory is.
-- **The bottom bar** — on a page its workflow lets the reader send, *Send for
-  approval* sits between *Save* and *Save and publish*, and *Request unpublish*
-  is in *Save and publish*'s menu (`workflow-send.js`). Each shows only while no
-  request is open (`Crombolo.Condition.Document.MaySendForApproval`), saves the
-  page first, and asks for a note for the approvers and, where the workflow
-  allows it, *Publish at* and *Take down at*.
+- **The bottom bar** — *Send for approval* and *Request unpublish* (`workflow-send.js`) show
+  only where a page may be sent on its own, which since story 669 is nowhere: a covered change
+  is made in a workspace and the workspace is sent.
 - **A page's Workflow tab** — which workflow covers it, the graph coloured by
   where a request stands, *Approve* and *Send back* for the approvers of a
   waiting stage, *Withdraw* for the sender, and the history of each request. A
@@ -342,9 +360,10 @@ pills do (story 632); `--kind translation` needs a site that offers `inbox-trans
 The command line does what the Inbox does, with the same rules, as the person
 signed in (`crombolo login`):
 
-- `crombolo content publish|unpublish <page> --for-approval [--comment] [--culture]
-  [--at] [--until]` sends a page for approval, as *Send for approval* and *Request
-  unpublish* do.
+- `--for-approval` on `content publish|unpublish` is retired (story 669): it answers
+  *--for-approval is retired: make the change with --workspace <name>, then send it with
+  `crombolo workspace send <name>`.* A covered change in Main is refused naming the workflow
+  and `--workspace <name>`, which opens the workspace when there is none.
 - `crombolo approvals list` lists the requests still waiting or scheduled.
   `--waiting-for-me` keeps those on a stage the reader may decide, and `--history` lists
   the decided ones.
@@ -363,11 +382,11 @@ alike.
 Who may do what:
 - **A decision needs a person.** On a site open to the command line, nobody signed in
   is refused, and no administrator is acted as.
-- **A command-line token** may send a page and withdraw a request its person sent. It
-  never approves or sends back.
+- **A command-line token** may withdraw a request its person sent. It never approves or
+  sends back.
 - **CI** decides nothing and reaches no page.
-- **A hosted site** is published from the command line only through its workflow:
-  without `--for-approval`, `content publish --profile` is refused.
+- **A hosted site** is not published from the command line: `content publish --profile` is
+  refused, *A hosted site is not published from here.*
 
 ## The file (story 503)
 

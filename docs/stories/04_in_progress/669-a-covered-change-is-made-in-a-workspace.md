@@ -54,23 +54,77 @@ Taken 2026-12-19, planning this story:
 
 ## Acceptance criteria
 
-- [ ] Every write to Main of a covered item is refused at one place, for the management API, the
+- [x] Every write to Main of a covered item is refused at one place, for the management API, the
       plugin's routes, the remote protocol, API clients, schedules and the command line alike; a
       test fails if a route writes a covered item to Main without asking it.
-- [ ] In the back office, Save and Publish on a covered item in Main open the prompt; Create
+- [x] In the back office, Save and Publish on a covered item in Main open the prompt; Create
       workspace saves the change there and switches to it, losing nothing typed.
-- [ ] A bundle install or site import leaves covered pages out and lists them; an administrator's
+- [x] A bundle install or site import leaves covered pages out and lists them; an administrator's
       explicit opt-in writes them to Main, audited.
-- [ ] A scheduled publish of a covered page can only be set on a workspace's request (`664`).
-- [ ] `--workspace <name>` on each command that changes content makes the workspace if it is not
+- [x] A scheduled publish of a covered page can only be set on a workspace's request (`664`).
+- [x] `--workspace <name>` on each command that changes content makes the workspace if it is not
       there; the refusal names the workflow and that flag. `--for-approval` answers that it is
       retired and what to use.
-- [ ] No per-page request is made by any path. Those open at the upgrade stay in the Inbox and are
+- [x] No per-page request is made by any path. Those open at the upgrade stay in the Inbox and are
       decided by the old rules; `crombolo upgrade check` lists them.
-- [ ] Story `656`'s rule goes, its tests replaced.
-- [ ] Story `619` gains a criterion: the per-page path is removed at 1.0, and the upgrade is
+- [x] Story `656`'s rule goes, its tests replaced.
+- [x] Story `619` gains a criterion: the per-page path is removed at 1.0, and the upgrade is
       refused while a per-page request is still open, naming it.
-- [ ] Tests on both databases: each path refused; the prompt's model; an in-flight request finished;
+- [x] Tests on both databases: each path refused; the prompt's model; an in-flight request finished;
       a browser test of the prompt.
-- [ ] `docs/workflows.md`, `docs/workspaces.md`, the CLI reference; release notes with the upgrade
+- [x] `docs/workflows.md`, `docs/workspaces.md`, the CLI reference; release notes with the upgrade
       note for `--for-approval`.
+
+## Implementation notes
+
+- **The gate.** `createDocumentOperations` takes `coveredBy(writes)`; Main's, made only in
+  `node-operations.ts`, answers it with `coveredInMain` (`workspace-requests.ts`), the coverage
+  rule `workspaceCoverage` uses. A refusal is the kind `covered` with `covered: { workflow, page,
+  key }` and the words `<workflow> covers "<page>": make the change in a workspace.` It is asked
+  of people, command-line runs and API clients (`user`, `operator`), never of the site itself
+  (`system`: the schedule, approvals finishing, form handlers). Gated: create, save, patch,
+  publish (one, many, a branch), schedule, unpublish, trash, delete, move, copy (as a page made
+  where it lands), sort and sort-by, rollback, and public access. Not gated: the recycle bin
+  (Main's alone) and domains. The Management API answers `coveredProblem` (`@crombolo/core`):
+  409, title `<workflow> covers this page`, `operationStatus: "Covered"`.
+- **Every route.** `tests/covered-in-main.test.ts` walks `DOCUMENT_WRITE_OPERATIONS`, each
+  refused or exempted with its reason, and checks Main's operations are made in one place with
+  the workflows asked: the plugin's routes, the remote protocol, site code, the command line and
+  the schedules all write through them.
+- **The prompt.** `covered-prompt.js`, installed by `workspaces.js` on the Management API's
+  client: a request interceptor keeps a copy of each Main write; on a `Covered` refusal the
+  dialog (a native `<dialog class="crombolo-dialog">`, the back office's look) asks for the
+  name; *Create workspace* opens it, sends the copy with its `Crombolo-Workspace` header, points
+  the save's follow-up calls (Save and publish is two) at it, then switches with
+  `switchWorkspace(key, { force: true })`. Its decisions are in `covered-prompt-model.js`,
+  tested in `tests/covered-prompt.test.ts`; `tests/browser/covered-prompt.browser.ts` drives it.
+- **Merges.** `workspace-merge-run.ts` no longer sends pages for approval (`forApproval` is
+  gone): a covered publish or take-down that is not approved refuses the merge, naming the
+  workflow. A workspace's send rehearses its merge as approved. On a locked site, a change
+  approved where it was made is not asked again (`decidedElsewhere`).
+- **Story 656** went: `approvalRefusals`, the after-save loop and the per-page sends at a merge,
+  and `tests/merge-approvals.test.ts`. `Approvals.mergeRefusal` is gone.
+- **Per-page requests.** `send` answers `410` (`PER_PAGE_RETIRED`); a page's `can.send` and
+  `can.requestUnpublish` are false, so the bottom bar's actions do not show. Open requests are
+  decided as before; `perPageRequestsOpen` lists them for `crombolo upgrade check`
+  (`perPageRequests`). Tests stand for a site an upgrade finds with `ServerOptions.asBefore669`,
+  which leaves Main ungated and lets pages be sent one at a time; no site sets it.
+- **Bundles and imports.** `coveredInSet` finds a bundle's covered pages, by the workflows here
+  before the install: a new page placed by its parent in the bundle, else in Main, else under
+  the install's root; one below a left-out page is left out too; with a replace, Main's covered
+  pages the file lacks are kept. `installBundleContent` drops them from the set, keeps them and
+  every page above them out of the replace's pruning (`pruneSite`'s `keep`), and answers
+  `leftOut`, or with `skipWorkflows` writes them and records *Workflows skipped* in the audit
+  log. `checkBundleContent` answers `covered` and puts a `workflow-covers` finding on the
+  Changes dashboard, which draws artboard 19's section and, for an administrator
+  (`maySkipWorkflows`), *Skip the workflows*. The remote's apply takes `skipWorkflows` from an
+  administrator or a CI deploy, refused otherwise.
+- **The command line.** `--workspace <name>` opens a workspace no open one is named, owned by
+  whoever is signed in or else the site's administrator (`openWorkspaceFor`); a key that names
+  none is still not found. A refusal adds *Add --workspace <name> to make the change in a
+  workspace, opened if there is none.* `--for-approval` stays as a flag so it can say it is
+  retired. `site apply` and `site import` take `--skip-workflows` (`support/left-out.ts`).
+- **Not done here:** `crombolo start --bundle` writes a content-only bundle through
+  `importBundle` directly, which leaves nothing out; extension content and `site copy` go
+  through `installBundleContent` and so do.
+

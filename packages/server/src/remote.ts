@@ -1093,6 +1093,7 @@ export function createRemote(options: RemoteOptions): Remote {
       publish: raw.publish === true,
       replaceFiles: raw.replaceFiles === true,
       allowDowngrade: raw.allowDowngrade === true,
+      skipWorkflows: raw.skipWorkflows === true,
       label: typeof raw.label === 'string' ? raw.label.slice(0, 200) : undefined,
       resolutions,
       resolveAll,
@@ -1223,10 +1224,18 @@ export function createRemote(options: RemoteOptions): Remote {
           detail: `The bundle would change ${code.length} code file(s) here, which needs Crombolo.Remote.InstallCode, given by a group.`,
           items: code.map((file) => file.path),
         })
+      // Story 669: an administrator's choice, or a CI deploy's, each time, and audited.
+      if (asked.skipWorkflows && !(principal.ci || (principal.isAdmin && !principal.viaExchange)))
+        return problem(403, {
+          code: 'forbidden-skip-workflows',
+          title: 'Only an administrator can skip the workflows',
+          detail: 'Leave it out: the pages a workflow covers are left out.',
+        })
       const input = {
         bundle: dir,
         expects: 'site' as const,
         publish: asked.publish,
+        skipWorkflows: asked.skipWorkflows,
         replaceFiles: asked.replaceFiles,
         installCode: code.length > 0,
         resolutions: asked.resolutions,
@@ -1261,6 +1270,8 @@ export function createRemote(options: RemoteOptions): Remote {
           clean: checked.clean,
           problems: checked.problems,
           mediaReplaced: checked.media.replaced,
+          leftOut: asked.skipWorkflows ? [] : checked.covered,
+          covered: checked.covered,
         })
       }
       // A backup wherever this server can take one; on Postgres that needs CROMBOLO_PG_DUMP.
@@ -1294,6 +1305,8 @@ export function createRemote(options: RemoteOptions): Remote {
           mediaReplaced: result.mediaReplaced ?? [],
           published: result.published,
           notPublished: result.publishFailures,
+          leftOut: result.leftOut,
+          withoutApproval: result.withoutApproval ?? [],
         },
         { status: result.runId ? 200 : 409 },
       )

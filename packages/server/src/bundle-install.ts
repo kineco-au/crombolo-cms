@@ -131,6 +131,7 @@ import {
   requiresProblems,
 } from './site-replace.ts'
 import { type SiteBundleTrust, siteBundleTrust, vouchedTrust } from './site-trust.ts'
+import { type CoveredPage, coveredInSet } from './workspace-requests.ts'
 
 /** The trees a content selector or placement may name. */
 export const CONTENT_OBJECT_TYPES = [
@@ -518,6 +519,8 @@ export interface ContentCheckResult {
   media: { replaced: string[]; refused: string[] }
   /** With `publish`: the pages the import would not publish, and the reason publish gives. */
   publishRefusals: { key: string; reason: string }[]
+  /** Story 669: the pages a workflow covers here, left out unless the workflows are skipped. */
+  covered: CoveredPage[]
   /** The decisions this check ran with — the bundle's saved ones under the caller's. */
   decisions: { all: Resolution | null; byNode: Record<string, NodeResolutions> }
   problems: string[]
@@ -572,6 +575,37 @@ export function sitePackageChanges(
   }
 }
 
+/** Story 669: a bundle's pages, as coverage reads them. */
+const pagesOfSet = (set: ContentSet) =>
+  set.nodes
+    .filter((node) => node.kind === 'document')
+    .map((node) => ({
+      key: node.key,
+      name: node.variants[0]?.name ?? node.key,
+      parent: node.parent,
+      typeAlias: node.contentType.alias,
+    }))
+
+/** Story 669: which pages of a bundle a workflow covers here, as an install would find them. */
+async function coveredOf(
+  db: Db,
+  set: ContentSet,
+  under: NodeRow | undefined,
+  replace: ReplaceMode | undefined,
+) {
+  return coveredInSet(db, pagesOfSet(set), {
+    under: under?.key ?? null,
+    pruned: Boolean(replace),
+  })
+}
+
+/** Story 669: a bundle without the pages left out, so nothing writes them. */
+const without = (set: ContentSet, left: readonly CoveredPage[]): ContentSet => {
+  if (left.length === 0) return set
+  const out = new Set(left.map((page) => normaliseUuid(page.key)))
+  return { ...set, nodes: set.nodes.filter((node) => !out.has(normaliseUuid(node.key))) }
+}
+
 /** Read-only: what installing a bundle here would do. Its findings go to the Changes dashboard. */
 export async function checkBundleContent(
   db: Db,
@@ -585,8 +619,10 @@ export async function checkBundleContent(
   const provenance = await bundleProvenance(bundle, vouch)
   const signature = await signatureDecision(db, config, bundle, provenance, input)
   if (signature.problem) throw new CommandError(`This bundle is refused: ${signature.problem}.`)
-  const set = bundle.set
   const prepared = await transferOptions(db, config, bundle, input)
+  const found = await coveredOf(db, bundle.set, prepared.under, input.replace)
+  const covered = [...found.carried, ...found.kept]
+  const set = without(bundle.set, found.carried)
   const check = await checkBundle(db, set, prepared.options)
   await recordPending(db, bundle, input, prepared.options.allowMissingBlobs ?? false)
   // Rehearsed rather than predicted, so the refusals are publish's own, word
@@ -608,8 +644,23 @@ export async function checkBundleContent(
       message: `"${names.get(refusal.key) ?? refusal.key}" would not be published: ${refusal.reason}`,
       link: null,
     })
+  // Story 669: on the Changes dashboard, beside the check's own; not the check's.
+  const coveredFindings: typeof check.findings = covered.map((page) => ({
+    kind: 'auto',
+    code: WORKFLOW_COVERS,
+    subjectType: 'document',
+    subjectKey: page.key,
+    subjectName: page.name,
+    propertyAlias: null,
+    culture: null,
+    message: page.workflow,
+    link: null,
+  }))
   // Under this bundle's own scope, so two bundles in flight do not resolve each other's.
-  await writeReport(db, check.findings, { source: 'transfer', scope: set.manifest.id })
+  await writeReport(db, [...check.findings, ...coveredFindings], {
+    source: 'transfer',
+    scope: set.manifest.id,
+  })
   const media =
     bundle.blobs.size > 0
       ? await planMedia(db, await mediaStoreFor(config), bundle)
@@ -631,6 +682,7 @@ export async function checkBundleContent(
     clean: check.outstanding.length === 0 && media.refused.length === 0,
     media: { replaced: media.replaced, refused: media.refused },
     publishRefusals: refusals,
+    covered,
     decisions: {
       all: prepared.options.resolveAll ?? null,
       byNode: { ...(prepared.options.resolutions ?? {}) },
@@ -642,6 +694,9 @@ export async function checkBundleContent(
   }
 }
 
+/** Story 669: a check's finding naming a page a workflow covers, its message the workflow. */
+export const WORKFLOW_COVERS = 'workflow-covers'
+
 /** Story 490: why media files here stop an install. */
 const mediaRefusal = (keys: readonly string[]) => [
   `${keys.length} media file(s) here belong to another item, and this bundle would replace them`,
@@ -649,6 +704,11 @@ const mediaRefusal = (keys: readonly string[]) => [
 ]
 
 export interface ContentImportInput extends TransferInput {
+  /**
+   * Story 669: write the pages a workflow covers to Main too, without approval: an
+   * administrator's choice, made each time and audited. Left out otherwise.
+   */
+  skipWorkflows?: boolean
   publish?: boolean
   label?: string
   /** Postgres: the caller has taken a backup itself. */
@@ -677,6 +737,10 @@ export interface ContentImportResult {
   published: number
   publishFailures: { key: string; reason: string }[]
   problems: string[]
+  /** Story 669: the pages a workflow covers here, left out; none when the workflows were skipped. */
+  leftOut: CoveredPage[]
+  /** Story 669: the covered pages written to Main without approval, as asked. */
+  withoutApproval?: CoveredPage[]
   /** What the file's site data did here, when it carried any (story 189). */
   siteData?: SiteDataApplied
   /** The code it installed, when asked to and it changed any: live after a restart. */
@@ -781,7 +845,8 @@ async function installBundleContentAs(
   const bundle = readBundle(input.bundle, config.siteDir, input.passphrase, {
     expects: input.expects,
   })
-  const { set, blobs, carried } = bundle
+  const { blobs, carried } = bundle
+  let set = bundle.set
   // Before the backup and the sections: nothing of a bundle that cannot be
   // opened is applied.
   if (set.sealed)
@@ -799,6 +864,7 @@ async function installBundleContentAs(
     published: 0,
     publishFailures: [],
     problems,
+    leftOut: [],
     sections: undefined,
   })
 
@@ -867,6 +933,14 @@ async function installBundleContentAs(
   })
   const prepared = await transferOptions(db, config, bundle, effective)
   const started = performance.now()
+  // Story 669: what a workflow covers is left out, unless an administrator skips the workflows.
+  const covered = await coveredOf(db, set, prepared.under, replace)
+  const skipping = input.skipWorkflows === true
+  const leftOutCovered = skipping ? [] : [...covered.carried, ...covered.kept]
+  if (!skipping) set = without(set, covered.carried)
+  const keep = new Set(
+    [...covered.carried, ...covered.kept].map((page) => normaliseUuid(page.key).toLowerCase()),
+  )
 
   /**
    * Structure first, but planned before anything is written: a blocking
@@ -993,7 +1067,9 @@ async function installBundleContentAs(
         db.transaction(async (tx) => {
           // Story 383: replacing a site that holds pages is a change marked as replacing everything.
           const replacing = replace ? await new ChangeRepository(tx).holdsPages() : false
-          const pruned = replace ? await pruneSite(tx, set, replace, config.nodeId) : []
+          const pruned = replace
+            ? await pruneSite(tx, set, replace, config.nodeId, skipping ? undefined : keep)
+            : []
           if (staged?.next.schema || (staged?.next.components && carriesTypes)) {
             const report = await syncSchemaDirectory(
               tx,
@@ -1053,11 +1129,12 @@ async function installBundleContentAs(
   } catch (error) {
     await undoStage()
     if (!(error instanceof InstallRefused)) throw error
-    if (!error.result) return refuse(error.problems, backup)
+    if (!error.result) return { ...refuse(error.problems, backup), leftOut: leftOutCovered }
     await writeReport(db, error.result.check.findings, { source: 'transfer', scope: manifest.id })
     await recordPending(db, bundle, input, prepared.options.allowMissingBlobs ?? false)
     return {
       ...refuse(prepared.problems, backup),
+      leftOut: leftOutCovered,
       check: error.result.check,
     }
   }
@@ -1110,6 +1187,21 @@ async function installBundleContentAs(
     appliedBy: config.nodeId,
     note: `run ${runId}, ${bundle.package.packageName}@${bundle.package.version}${replace ? `, --${replace}` : ''}`,
   })
+  // Story 669: covered pages written to Main without approval, on the record each time.
+  const withoutApproval = skipping ? [...covered.carried, ...covered.kept] : []
+  if (withoutApproval.length > 0)
+    await recordAudit(db, {
+      category: 'content',
+      action: 'Workflows skipped',
+      entityType: 'Bundle',
+      entityName: `${bundle.package.packageName}@${bundle.package.version}`,
+      detail: `written to Main without approval, run ${runId}: ${withoutApproval.map((page) => `"${page.name}" (${page.workflow})`).join(', ')}`,
+      source: 'request',
+      userKey: null,
+      userName: input.by ?? config.nodeId,
+      ipAddress: null,
+      forwardedFor: null,
+    }).catch(() => {})
   // The trusted signer's "last signed" on the Trusted signers list (story 316).
   if (signature.entryId)
     await new TrustedSignerRepository(db).signed(signature.entryId).catch(() => {})
@@ -1135,6 +1227,8 @@ async function installBundleContentAs(
     blobs: placed,
     published: result.published.length,
     publishFailures: result.publishFailures,
+    leftOut: leftOutCovered,
+    ...(withoutApproval.length > 0 ? { withoutApproval } : {}),
     problems: [
       ...prepared.problems,
       ...(siteData?.failed ?? []).map((failure) => `site data not written for ${failure}`),

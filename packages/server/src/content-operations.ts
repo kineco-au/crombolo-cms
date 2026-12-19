@@ -14,6 +14,7 @@ import type {
 } from '@crombolo/content'
 import { currentSchemaState, type Db, type Workspace, WorkspaceRepository } from '@crombolo/data'
 import { PublishedCache } from '@crombolo/render'
+import { recordAudit } from './adapters/audit.ts'
 import { createPublishedContentSource } from './adapters/documents.ts'
 import { backOfficeUrl } from './back-office-url.ts'
 import type { CromboloConfig } from './config.ts'
@@ -24,6 +25,7 @@ import { siteEmail } from './email-settings.ts'
 import { MediaFileStore, mediaStoreFor } from './media-files.ts'
 import { createNodeOperations } from './node-operations.ts'
 import { createWebhookService } from './webhooks.ts'
+import { createWorkspaceSchema } from './workspace-schema.ts'
 
 export interface SiteOperations {
   operations: DocumentOperations
@@ -45,6 +47,36 @@ export async function ownWorkspace(
       personal: true,
     }))
   )
+}
+
+/**
+ * Story 669: a named workspace opened for a change made outside the back office, as the
+ * back office opens one: its copy of the schema files taken, and the opening audited.
+ */
+export async function openWorkspaceFor(
+  db: Db,
+  config: CromboloConfig,
+  name: string,
+  owner: { key: string; name: string },
+): Promise<Workspace> {
+  const opened = await new WorkspaceRepository(db).open({ name, ownerKey: owner.key })
+  const state = await currentSchemaState(db)
+  await createWorkspaceSchema(db, config, {
+    nodeId: config.nodeId ?? 'cli',
+    nodeState: { version: state.version, revision: state.revision },
+  }).snapshot(opened.id)
+  await recordAudit(db, {
+    category: 'content',
+    action: 'Open',
+    source: 'cli',
+    userKey: owner.key,
+    userName: owner.name,
+    entityType: 'Workspace',
+    entityKey: opened.key,
+    entityName: opened.name,
+    detail: `Opened "${opened.name}"`,
+  })
+  return opened
 }
 
 export async function siteDocumentOperations(

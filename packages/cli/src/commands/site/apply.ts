@@ -17,6 +17,12 @@ import {
   printTransferFindings,
 } from '../../support/describe.ts'
 import { backupTaken, dryRun, transferFlags, transferInput } from '../../support/flags.ts'
+import {
+  leftOutField,
+  maySkipWorkflows,
+  sayLeftOut,
+  skipWorkflowsFlag,
+} from '../../support/left-out.ts'
 import { passphraseToOpen } from '../../support/prompt.ts'
 import { profileFlags } from '../../support/remote.ts'
 import { applyToRemote } from '../../support/remote-apply.ts'
@@ -46,6 +52,7 @@ export default class SiteApply extends BaseCommand {
     label: Flags.string({ summary: 'a label for the run', helpValue: '<text>' }),
     'backup-taken': backupTaken,
     'dry-run': dryRun,
+    'skip-workflows': skipWorkflowsFlag,
     save: Flags.boolean({ summary: 'with --dry-run: write the answers into the package' }),
     ...profileFlags,
     structure: Flags.boolean({
@@ -69,6 +76,7 @@ export default class SiteApply extends BaseCommand {
       { name: 'published', type: 'integer' },
       { name: 'saved', type: 'string', nullable: true },
       { name: 'remote', type: 'string', nullable: true },
+      leftOutField,
     ],
     errors: ['refused', 'auth', 'usage', 'not_found', 'unavailable'],
     outcomes: ['blocked'],
@@ -77,6 +85,7 @@ export default class SiteApply extends BaseCommand {
   async run() {
     const { args, flags } = await this.parse(SiteApply)
     const remote = hostedOrHere(flags)
+    if (!remote) maySkipWorkflows(flags['skip-workflows'])
     if (remote) {
       const sent = await applyToRemote(this, remote, args.bundle ?? '.', flags)
       if (sent.dryRun) this.changedNothing = true
@@ -110,6 +119,7 @@ export default class SiteApply extends BaseCommand {
       label?: string
       'backup-taken'?: boolean
       'dry-run'?: boolean
+      'skip-workflows'?: boolean
       save?: boolean
       /** The site's own content files, built here (story 060). */
       local?: boolean
@@ -137,6 +147,8 @@ export default class SiteApply extends BaseCommand {
       printTransferFindings(this, result.check)
       for (const refusal of result.publishRefusals)
         this.say(`  would not publish  ${refusal.key}: ${refusal.reason}`)
+      const skip = flags['skip-workflows'] === true
+      sayLeftOut(this, result.covered, skip)
       let saved: string | null = null
       if (flags.save) {
         const target = join(result.payloadDir, RESOLUTIONS_FILE)
@@ -175,6 +187,7 @@ export default class SiteApply extends BaseCommand {
         published: 0,
         saved,
         remote: null,
+        leftOut: skip ? [] : result.covered,
       }
     }
 
@@ -185,6 +198,7 @@ export default class SiteApply extends BaseCommand {
         publish: flags.publish,
         label: flags.label,
         backupTaken: flags['backup-taken'],
+        skipWorkflows: flags['skip-workflows'] === true,
       },
       vouch,
     )
@@ -232,6 +246,11 @@ export default class SiteApply extends BaseCommand {
       this.warning(`  not published  ${failure.key}: ${failure.reason}`)
     for (const finding of result.check.findings.filter((f) => f.kind === 'auto'))
       this.say(`  [auto    ] ${finding.message}`)
+    sayLeftOut(
+      this,
+      result.withoutApproval ?? result.leftOut,
+      (result.withoutApproval ?? []).length > 0,
+    )
     this.say(`\nDone. \`crombolo site revert ${result.runId}\` puts it back.`)
     return {
       runId: result.runId,
@@ -243,6 +262,7 @@ export default class SiteApply extends BaseCommand {
       published: result.published,
       saved: null,
       remote: null,
+      leftOut: result.leftOut,
     }
   }
 }

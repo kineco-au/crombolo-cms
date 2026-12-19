@@ -174,6 +174,11 @@ import { CONTENT_LOCKED, editedAtDetail, lockedRefusal } from './workspaces.ts'
 export interface CoreHooks {
   /** Opens the database in place of connecting to the configured one. */
   openDatabase?: () => Promise<Db>
+  /**
+   * Test only: Main is written, and a page sent for approval on its own, as before story 669,
+   * standing for the site an upgrade finds with such requests open. Never set by a site.
+   */
+  asBefore669?: boolean
   /** Story 544: where a settings request works, for an extension's redirects. */
   settingsScope?: () => SettingsScope
   /** A site's stylesheets and scripts, or its `public/` folder, changed elsewhere (story 285). */
@@ -710,6 +715,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     cache,
     nodeState: schema.nodeState,
     nodeId: schema.nodeId,
+    asBefore669: hooks.asBefore669,
     mediaFiles,
     email,
     notifier,

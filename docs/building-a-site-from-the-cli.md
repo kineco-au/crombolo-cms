@@ -113,7 +113,7 @@ export default function HomePage({ model }: PageProps) {
 a type or property later (`types rename`, `types property rename
 --everywhere`) changes the views that name it as well (story 250).
 
-## 4. A form, a group and a workflow
+## 4. A form and a group
 
 ```sh
 bunx crombolo forms new contact --name "Contact us"
@@ -125,8 +125,6 @@ bunx crombolo types property add contentPage contactForm --type formPicker --nam
 bunx crombolo users groups new editors --name Editors --section site --section media \
   --permission pages:read --permission pages:update \
   --permission pages:publish --language all
-
-bunx crombolo workflows new homepageSignOff --content-type homePage --approver editors
 ```
 
 A form picked on a page is rendered with `<Form>` ([`forms.md`](forms.md)).
@@ -198,27 +196,34 @@ section and are audited as the back office's are
 bunx crombolo content publish /Home --descendants
 ```
 
-The home page is under the sign-off workflow from step 4, so the publish is
-refused:
-
-```
-"Home" needs approval through "Homepage sign off" before it is published.
-Send it for approval from its Workflow tab. To go ahead anyway, add --skip-approval; …
-```
-
-The walk went ahead with `--skip-approval`, which the audit log records.
-`content publish --for-approval` sends a page through the workflow instead, and
-`crombolo approvals approve` approves it (story 240):
+Once it is live, a workflow can cover the home page. From then on a change to
+it is refused in Main, naming the workflow (story 669):
 
 ```sh
-bunx crombolo content publish /Home --descendants --skip-approval
+bunx crombolo workflows new homepageSignOff --content-type homePage --approver editors
+bunx crombolo content update /Home --set title="Riverside Bakery & Café"
+```
+
+```
+Homepage sign off covers "Home": make the change in a workspace.
+Add --workspace <name> to make the change in a workspace, opened if there is none.
+```
+
+The change is made in a workspace, which is sent for approval and merged on
+its approval:
+
+```sh
+bunx crombolo content update /Home --set title="Riverside Bakery & Café" --publish \
+  --workspace "New name"
+bunx crombolo workspace send "New name"
+bunx crombolo approvals approve "New name"
 bun start
 ```
 
 `/` and `/visit-us` were both served:
 
 ```html
-<!DOCTYPE html><html lang="en"><body><h1>Riverside Bakery</h1><p>Bread baked by the river since 1987.</p>
+<!DOCTYPE html><html lang="en"><body><h1>Riverside Bakery &amp; Café</h1><p>Bread baked by the river since 1987.</p>
 <div class="block-highlight">Three days from starter to loaf.</div>…</body></html>
 ```
 

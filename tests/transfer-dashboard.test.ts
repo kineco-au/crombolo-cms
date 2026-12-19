@@ -380,3 +380,60 @@ describe(`an encrypted import from the dashboard (${dialectUnderTest})`, () => {
     expect(await value('title')).toBe('Bundle title')
   })
 })
+
+describe(`a page a workflow covers, at an import from the dashboard (${dialectUnderTest}, story 669)`, () => {
+  const covered = async (skipWorkflows: boolean) => {
+    const site = await conflicted()
+    await site.act('answer', { nodeKey: site.key, handle: 'title', resolution: 'keep-local' })
+    await site.act('answer', { nodeKey: site.key, handle: 'summary', resolution: 'take-bundle' })
+    const saved = await site.h.put(`${API}/approvals/workflows/pageCheck`, {
+      workflow: {
+        alias: 'pageCheck',
+        name: 'Page check',
+        appliesTo: { branches: [site.key], contentTypes: [] },
+        publishersMaySkip: false,
+        onEdit: 'withdraw',
+        selfApproval: 'allowed',
+        comments: 'optional',
+        unpublish: true,
+        onChange: 'keep',
+        stages: [
+          {
+            alias: 'review',
+            name: 'Review',
+            approvers: ['admin'],
+            required: 'one',
+            next: [],
+            sendBack: 'editor',
+            position: { x: 0, y: 0 },
+          },
+        ],
+      },
+    })
+    expect(saved.status, await saved.clone().text()).toBe(200)
+    await checkBundleContent(site.h.server.db, site.h.server.config, { bundle: site.dir })
+    const report = await site.h.json<
+      Report & { maySkipWorkflows?: boolean; findings: Array<{ message?: string }> }
+    >(`${API}/change-report`)
+    expect(report.maySkipWorkflows).toBe(true)
+    expect(report.findings.find((f) => f.code === 'workflow-covers')).toMatchObject({
+      subjectKey: site.key,
+      message: 'Page check',
+    })
+    const imported = await site.act('import', { backupTaken: true, skipWorkflows })
+    expect(imported.status, await imported.clone().text()).toBe(200)
+    return { ...site, imported: (await imported.json()) as { leftOut: Array<{ name: string }> } }
+  }
+
+  test('it is listed and left out; the rest is written', async () => {
+    const { imported, value } = await covered(false)
+    expect(imported.leftOut.map((page) => page.name)).toEqual(['Page'])
+    expect(await value('summary')).toBe('Local summary')
+  })
+
+  test('an administrator skipping the workflows writes it to Main without approval', async () => {
+    const { imported, value } = await covered(true)
+    expect(imported.leftOut).toEqual([])
+    expect(await value('summary')).toBe('Bundle summary')
+  })
+})

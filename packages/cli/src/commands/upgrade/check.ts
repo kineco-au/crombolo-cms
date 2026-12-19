@@ -66,6 +66,20 @@ export default class UpgradeCheck extends BaseCommand {
         },
       },
       {
+        name: 'perPageRequests',
+        type: 'array',
+        items: {
+          type: 'object',
+          fields: [
+            { name: 'key', type: 'string' },
+            { name: 'page', type: 'string' },
+            { name: 'workflow', type: 'string' },
+            { name: 'action', type: 'string' },
+            { name: 'state', type: 'string' },
+          ],
+        },
+      },
+      {
         name: 'deprecated',
         type: 'array',
         items: {
@@ -105,6 +119,7 @@ export default class UpgradeCheck extends BaseCommand {
         renamed: renamedNamesReport(renamed),
         deprecated: report.deprecated,
         ciWithoutGroup: report.ciWithoutGroup,
+        perPageRequests: report.perPageRequests,
       }
     }
     const fix = await ops.upgradeFix(config, { set, backupTaken: flags['backup-taken'] })

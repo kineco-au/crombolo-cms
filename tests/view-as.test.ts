@@ -106,6 +106,8 @@ async function site() {
     'components/content-types/policy.tsx': 'export default () => <main />\n',
   })
   const admin = await signedInServer({
+    // Story 669: its pages are made in Main, as a site an upgrade finds has them.
+    server: { asBefore669: true },
     config: { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components') },
   })
   open.push(admin)

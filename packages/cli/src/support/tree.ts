@@ -21,7 +21,7 @@ import { bootstrapDatabase, siteDocumentOperations, siteMediaOperations } from '
 import { Args } from '@oclif/core'
 import { CliError } from '../errors.ts'
 import { commandActor } from './acting.ts'
-import { heldIn, workspaceForPages } from './in-workspace.ts'
+import { heldIn, refusalWords, workspaceForPages } from './in-workspace.ts'
 import { libraryHint, notALibraryPath } from './library.ts'
 import { type Io, siteConfig } from './site.ts'
 
@@ -138,7 +138,7 @@ export function refusedError(
   const label = (key: string) => nameOf(named.find((node) => node.key === key)) || key
   return new CliError(
     result.kind === 'notFound' ? 'not_found' : 'refused',
-    result.reason,
+    refusalWords(result),
     result.blocked
       ? {
           details: result.blocked.map(
