@@ -24,16 +24,17 @@ export class ChangeSourceRepository {
     return row ? String(row.snapshot) : undefined
   }
 
-  /** The open workspace staged from the source, when there is one. */
-  async stagedFrom(name: string): Promise<number | undefined> {
-    const row = await this.#db.q
+  /** Every open workspace a source was staged into, oldest first (story 658). */
+  async stagedAllFrom(name: string): Promise<number[]> {
+    const rows = await this.#db.q
       .selectFrom('change_source_staged as s')
       .innerJoin('workspace as w', 'w.id', 's.workspace_id')
       .select('s.workspace_id')
       .where('s.source', '=', name)
       .where('w.state', '=', 'open')
-      .executeTakeFirst()
-    return row ? Number(row.workspace_id) : undefined
+      .orderBy('s.workspace_id')
+      .execute()
+    return rows.map((row) => Number(row.workspace_id))
   }
 
   /** What a workspace holds, staged from the source: its base once the workspace merges. */

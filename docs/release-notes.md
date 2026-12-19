@@ -22,6 +22,42 @@ point at `docs/stories/`.
   could put a template into a workspace they opened (story 653).
 - A workspace's files are kept only in one place inside its own folders. Before, a person with the
   Code area could have a file made in a workspace written outside it, past the merge (story 654).
+- **A site staged as a change carries only what a change may (657).** A whole site staged
+  through `changes/from-site` was not held to the rules every other change is: a person or
+  pipeline with "Apply changes" and not "Install code on this site" could bring a value
+  migration that the server ran at its next start, a member type, or a group's file in a
+  folder written in another casing. Each file is now checked as a change's are, and one
+  that is not allowed refuses the whole site, naming it. A group's folder is recognised in
+  any casing.
+- **A change is staged only into a workspace that is yours (658).** A person with "Apply
+  changes" could stage a change into someone else's workspace by its key, discard another
+  person's earlier staging from the same source, or add to and open another person's
+  staged change. `into` now names a workspace the person is in; an earlier staging from a
+  source is replaced only by its owner or an administrator, and anyone else's is staged
+  beside it.
+- **Only the people in a workspace take it (660).** A person with "Pull" could take any
+  open workspace, private ones included, as a change by its key. It is now answered to
+  someone the workspace is shared with, or an administrator, and is 404 to anyone else,
+  from the remote and the command line (`crombolo workspace pull`) alike.
+- **Applying only by an exchange holds for a staged change (661).** With
+  `CROMBOLO_APPLY_CHANGES_BY=exchange`, a person's own sign-in could still merge, open to
+  work in or send back a staged change from the back office. Those now ask what staging
+  and applying ask.
+- **A page is rendered only for someone who may read it (662).** A person with the Site
+  area could read any published page through Main's render in the back office, members-
+  only pages included, and someone a workspace is shown to could reach a page they may
+  not read by writing its path another way. Both now check the page the path resolves to.
+
+**Upgrade notes**
+
+- Security fixes (stories 657, 658, 660, 661, 662) refuse what a script may have relied
+  on: `changes/from-site` refuses a site carrying a file no change may carry (400), where
+  it staged it; `into=<key>` stages into a workspace the caller is in, and otherwise into
+  a new one, and `PUT changes?stage=true&into=` answers 404 for a staged change the
+  caller is not in; `GET …/workspaces/{key}/change` is 404 to someone not in the
+  workspace, administrators aside; under `CROMBOLO_APPLY_CHANGES_BY=exchange`, merging,
+  opening and sending back a staged change need the exchanged sign-in; and
+  `…/workspaces/main/render` is 404 for a page the caller may not read.
 
 ## v0.104.0 — 2026-12-18
 

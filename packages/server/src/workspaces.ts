@@ -437,8 +437,8 @@ function descriptionOf(asked: Record<string, unknown>): string | null | undefine
 const viewOf = (
   workspace: Workspace,
   principal: Principal,
-  conflicts = 0,
-  mayApply: (principal: Principal) => boolean = holdsApplyChanges,
+  conflicts: number,
+  mayApply: (principal: Principal) => boolean,
 ): WorkspaceView => ({
   key: workspace.key,
   visibility: workspace.visibility,
@@ -515,8 +515,11 @@ export interface SharedLinkView {
 
 /** What the workspace routes ask of Main (story 447). */
 export interface SharedRoutes {
-  /** One of Main's pages, as the site serves it. */
-  render(path: string): Promise<WorkspaceRendered>
+  /**
+   * One of Main's pages, as the site serves it; `hidden` where `mayRead` refuses the page the
+   * path resolves to (story 662).
+   */
+  render(path: string, mayRead?: (key: string) => Promise<boolean>): Promise<WorkspaceRendered>
   /** Main's own check (story 406). */
   check(since: string | undefined, all: boolean): Promise<SharedCheckResult | undefined>
   /** A single-use way in at the site's own address, for the person asking. */
@@ -712,7 +715,7 @@ export const holdsApplyChanges = (principal: Principal): boolean =>
 export const mayMerge = (
   workspace: Workspace,
   principal: Principal,
-  mayApply: (principal: Principal) => boolean = holdsApplyChanges,
+  mayApply: (principal: Principal) => boolean,
 ): boolean =>
   workspace.state === 'open' &&
   (principal.isAdmin || mayUse(workspace, principal)) &&
@@ -762,6 +765,8 @@ function readsOf(db: Db, principal: Principal) {
   }
   return {
     hold,
+    /** Whether the page with this key is one they may read; anything else is (story 662). */
+    page,
     /** Whether the page at a path on the workspace's site is one they may read. */
     async path(
       workspace: { id: number; key: string },
@@ -1108,7 +1113,11 @@ export function createWorkspacesApi(
     editedAt?: () => string | null
     schema?: () => WorkspaceSchema | undefined
     /** Renders one page with the workspace's views (story 377). */
-    render?: (workspace: { id: number; key: string }, path: string) => Promise<unknown>
+    render?: (
+      workspace: { id: number; key: string },
+      path: string,
+      mayRead?: (key: string) => Promise<boolean>,
+    ) => Promise<unknown>
     /** Story 416: the page at a path on a workspace's site, to hold a reader to their access. */
     pageAt?: (workspace: { id: number; key: string }, path: string) => Promise<string | undefined>
     /** Told when a workspace is merged or discarded, for what is held for it. */
@@ -1150,14 +1159,17 @@ export function createWorkspacesApi(
     changes?: () => Pick<ChangeTransfer, 'sendBack' | 'lastChanges'> | undefined
     /** Story 458: whether someone may take changes from this site, as a send-back does. */
     mayPull?: (principal: Principal) => boolean
-    /** Story 650: whether someone may apply a staged change, as the remote asks. */
-    mayApplyChanges?: (principal: Principal) => boolean
+    /**
+     * Story 650: whether someone may apply a staged change, as the remote asks; story 661:
+     * required, so `CROMBOLO_APPLY_CHANGES_BY=exchange` holds here too.
+     */
+    mayApplyChanges: (principal: Principal) => boolean
     /** Story 543: asked before each write; refuses a content write on a locked site. */
     gate?: Gate
   },
 ) {
   const workspaces = new WorkspaceRepository(db)
-  const mayApply = options.mayApplyChanges ?? holdsApplyChanges
+  const mayApply = options.mayApplyChanges
 
   const audit = (
     by: Principal,
@@ -1330,7 +1342,9 @@ export function createWorkspacesApi(
       })
     if (sub === 'render' && !member && method === 'GET') {
       const path = query.get('path') ?? '/'
-      const rendered = await shared.render(path)
+      // Story 662: Main's pages are read by what the person may read, as a workspace's are.
+      const rendered = await shared.render(path, readsOf(db, principal).page)
+      if (rendered.status === 'hidden') return refused('There is no such page.', 404)
       const verdict = pageVerdict(rendered)
       if (!verdict.ok) await noteShared([{ ok: false, url: path, error: verdict.says }])
       return json(rendered)
@@ -2028,9 +2042,14 @@ export function createWorkspacesApi(
       inOne(async ({ request }, { found, heldToAccess, mayRead }) => {
         if (!options.render) return undefined
         const path = new URL(request.url).searchParams.get('path') ?? '/'
-        if (heldToAccess && !(await mayRead.path(found, path, options.pageAt)))
+        // Story 662: held to the page the renderer finds at the path, however it is written.
+        const rendered = await options.render(
+          { id: found.id, key: found.key },
+          path,
+          heldToAccess ? mayRead.page : undefined,
+        )
+        if ((rendered as WorkspaceRendered | undefined)?.status === 'hidden')
           return refused('There is no such page.', 404)
-        const rendered = await options.render({ id: found.id, key: found.key }, path)
         // Story 408: a page that fails when asked for is one of the workspace's errors;
         // story 418: by the checks' own rule, so a page with nothing to render is none.
         const verdict = pageVerdict((rendered ?? { status: 'error' }) as WorkspaceRendered)
