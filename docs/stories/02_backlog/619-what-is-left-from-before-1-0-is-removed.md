@@ -1,7 +1,7 @@
 # 619 — What is left from before 1.0 is removed
 
 **Epic:** B — Packaging and upgrades · **Priority:** must · **Size:** M · **Release:** 1.0
-**Depends on:** 650
+**Depends on:** 650, 663
 
 ## Story
 
@@ -45,6 +45,9 @@ allows. Found 2026-12-16, not a full list:
 - [ ] The permission to merge, `Crombolo.Workspace.Merge`, deprecated by story `650`, is gone: a
       migration takes it out of every group, and a group, import or extension naming it is refused,
       saying a workspace is merged by whoever could make its changes.
+- [ ] The area and permission names story `663` retired (`content`, `structure`, `components`,
+      `workflow`, `remote:apply-structure`, `content:*`, `form-entries:view` and their aliases) are
+      refused wherever they arrive, naming the new one.
 - [ ] Every table and column in the database is read by something, or listed with why it stays.
 - [ ] A site on the release before upgrades with nothing lost, on SQLite and Postgres.
 - [ ] The migration goes in every test rewind.
