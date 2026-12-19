@@ -2,6 +2,7 @@ import { UmbDocumentVariantState } from '../../../variant-state.js';
 import { UMB_DOCUMENT_PROPERTY_DATASET_CONTEXT, UMB_DOCUMENT_WORKSPACE_CONTEXT } from '../../../constants.js';
 import type { UmbDocumentVariantModel } from '../../../types.js';
 import { UMB_DOCUMENT_PUBLISHING_WORKSPACE_CONTEXT } from '../../../publishing/index.js';
+import { UmbDocumentUrlRepository } from '../../../url/index.js';
 import { css, customElement, html, ifDefined, nothing, state } from '@umbraco-cms/backoffice/external/lit';
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element';
 import { UmbModalRouteRegistrationController } from '@umbraco-cms/backoffice/router';
@@ -64,6 +65,13 @@ export class UmbDocumentWorkspaceViewInfoElement extends UmbLitElement {
 	@state()
 	private _typeTemplateHref?: string;
 
+	/** Crombolo: the page's link in the language shown, in General. */
+	@state()
+	private _link?: string;
+
+	#urlRepository = new UmbDocumentUrlRepository(this);
+	#linkAsked = '';
+
 	constructor() {
 		super();
 
@@ -90,6 +98,7 @@ export class UmbDocumentWorkspaceViewInfoElement extends UmbLitElement {
 		this.consumeContext(UMB_DOCUMENT_PROPERTY_DATASET_CONTEXT, (context) => {
 			this.observe(context?.currentVariant, (currentVariant) => {
 				this._variant = currentVariant;
+				this.#requestLink();
 			});
 		});
 
@@ -137,6 +146,7 @@ export class UmbDocumentWorkspaceViewInfoElement extends UmbLitElement {
 			this.#workspaceContext.unique,
 			(unique) => {
 				this._documentUnique = unique!;
+				this.#requestLink();
 			},
 			'_documentUnique',
 		);
@@ -163,6 +173,28 @@ export class UmbDocumentWorkspaceViewInfoElement extends UmbLitElement {
 			},
 			'_observePendingChanges',
 		);
+	}
+
+	// Crombolo: General names the page's link, asked again as the language or its state changes.
+	async #requestLink() {
+		const unique = this._documentUnique;
+		const culture = this._variant?.culture ?? undefined;
+		const asked = `${unique}|${culture ?? ''}|${this._variant?.state ?? ''}`;
+		if (!unique || asked === this.#linkAsked) return;
+		this.#linkAsked = asked;
+		const { data } = await this.#urlRepository.requestUrls([unique], culture);
+		if (asked !== this.#linkAsked) return;
+		const urls = data?.[0]?.urls ?? [];
+		this._link = (urls.find((u) => (u.culture ?? undefined) === culture) ?? urls[0])?.url ?? undefined;
+	}
+
+	#renderLink() {
+		if (!this._link) return nothing;
+		const href = this._link.includes('.') && !this._link.includes('//') ? `//${this._link}` : this._link;
+		return html`<div class="general-item">
+			<strong>Link</strong>
+			<a href=${href} target="_blank" rel="noopener">${this._link}</a>
+		</div>`;
 	}
 
 	#hasPendingChanges(variant: UmbDocumentVariantModel) {
@@ -203,15 +235,14 @@ export class UmbDocumentWorkspaceViewInfoElement extends UmbLitElement {
 		}
 	}
 
+	// Crombolo: General is a section at the top, its items side by side, and the info apps below it.
 	override render() {
 		return html`
+			<uui-box headline=${this.localize.term('general_general')} id="general-section">
+				<div class="general-items">${this.#renderGeneralSection()}</div>
+			</uui-box>
 			<div class="container">
 				<umb-extension-slot id="workspace-info-apps" type="workspaceInfoApp"></umb-extension-slot>
-			</div>
-			<div class="container">
-				<uui-box headline=${this.localize.term('general_general')} id="general-section">
-					${this.#renderGeneralSection()}
-				</uui-box>
 			</div>
 		`;
 	}
@@ -236,7 +267,7 @@ export class UmbDocumentWorkspaceViewInfoElement extends UmbLitElement {
 					<umb-icon slot="icon" name=${ifDefined(this._documentTypeIcon)}></umb-icon>
 				</uui-ref-node-document-type>
 			</div>
-			${this.#renderTemplateInput()}
+			${this.#renderLink()} ${this.#renderTemplateInput()}
 			<div class="general-item">
 				<strong><umb-localize key="template_id">Id</umb-localize></strong>
 				<span>${this._documentUnique}</span>
@@ -381,10 +412,20 @@ export class UmbDocumentWorkspaceViewInfoElement extends UmbLitElement {
 	static override styles = [
 		css`
 			:host {
-				display: grid;
+				display: flex;
+				flex-direction: column;
 				gap: var(--uui-size-layout-1);
 				padding: var(--uui-size-layout-1);
-				grid-template-columns: 1fr 350px;
+			}
+
+			.general-items {
+				display: grid;
+				grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+				gap: var(--uui-size-space-6) var(--uui-size-layout-1);
+			}
+
+			.general-items a {
+				overflow-wrap: anywhere;
 			}
 
 			div.container {
@@ -404,10 +445,6 @@ export class UmbDocumentWorkspaceViewInfoElement extends UmbLitElement {
 				display: flex;
 				flex-direction: column;
 				gap: var(--uui-size-space-1);
-			}
-
-			.general-item:not(:last-child) {
-				margin-bottom: var(--uui-size-space-6);
 			}
 
 			.variant-state {
