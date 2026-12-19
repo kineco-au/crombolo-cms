@@ -49,7 +49,7 @@ export default class UsersGroupsUpdate extends UserCommand {
     "Where it starts, whether it changes shared fields and who owns it are kept with this environment's database, for any group; its blueprints, shared fields and owners are its file's when the file names them. On a hosted site, with --profile, only those change.",
   ].join('\n\n')
   static override examples = [
-    '<%= config.bin %> users groups update editors --section media --permission content:publish',
+    '<%= config.bin %> users groups update editors --section media --permission pages:publish',
     '<%= config.bin %> users groups update translators --no-all-languages --language fr-FR',
     '<%= config.bin %> users groups update translators --no-shared-fields --blueprints-start-at none',
     '<%= config.bin %> users groups update writers --start-at /Home/Blog --media-start-at root --owner editors',

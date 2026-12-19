@@ -15,7 +15,7 @@ export default class Changes extends BaseCommand {
     take: Flags.integer({ summary: 'how many', default: 20 }),
   }
   static override access = 'site' as const
-  static override section = 'content' as const
+  static override section = 'site' as const
   static override spec = {
     effects: 'read_only',
     cardinality: 'bounded',

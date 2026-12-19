@@ -258,7 +258,7 @@ describe('in a site folder', () => {
         '--name',
         'Bloggers',
         '--section',
-        'content',
+        'site',
         '--start-at',
         'root',
         '--media-start-at',

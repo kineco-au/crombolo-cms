@@ -48,17 +48,17 @@ const named = (command: CommandClass, id: string | undefined) =>
   `\`crombolo ${(id ?? command.id ?? '').replaceAll(':', ' ')}\``
 
 const SECTIONS: Record<AppAlias, string> = {
-  content: 'Content',
+  site: 'Site',
   pages: 'Pages',
-  structure: 'Components',
-  components: 'Code',
+  types: 'Types and forms',
+  code: 'Code',
   media: 'Media',
   settings: 'Settings',
   users: 'Users',
   members: 'Members',
   translation: 'Translation',
   library: 'Library',
-  workflow: 'Approvals',
+  approvals: 'Approvals',
   insights: 'Insights',
   data: 'Data',
 }

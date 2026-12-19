@@ -36,7 +36,7 @@ export default class WorkflowsNew extends BaseCommand {
     }),
   }
   static override access = 'site' as const
-  static override section = ['content', 'workflow'] as const
+  static override section = ['site', 'approvals'] as const
   static override spec = {
     effects: 'non_idempotent',
     cardinality: 'single',

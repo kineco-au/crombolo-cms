@@ -5959,7 +5959,7 @@ crombolo remote trust add [--profile <profile>] --name <name> --provider <provid
 | `--branch` | string | The branch the job must run on. |
 | `--tag` | string | The tag the job must run on. |
 | `--environment` | string | The CI environment the job must run in. |
-| `--may` | string[] | What it may do; repeat for each. One of `pull`, `push`, `push-protected`, `apply-structure`, `install-code`, `apply-changes`, `import-members`. Required. |
+| `--may` | string[] | What it may do; repeat for each. One of `pull`, `push`, `push-protected`, `apply-types`, `install-code`, `apply-changes`, `import-members`. Required. |
 | `--group` | string[] | A user group it acts as, by alias; repeat for each. |
 
 **Output** (single, with `-o json`):
@@ -9343,6 +9343,10 @@ crombolo upgrade check [--fix] [--set <set>] [--backup-taken]
 - `applied` (array of string)
 - `backup` (string)
 - `actions` (object)
+- `renamed` (object)
+  - `groupFiles` (array of object)
+  - `extensions` (array of object)
+  - `written` (array of string)
 - `ciWithoutGroup` (array of object)
   - `name` (string)
   - `repository` (string)

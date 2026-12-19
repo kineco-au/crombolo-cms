@@ -299,7 +299,7 @@ describe('declaring media', () => {
   const bundle = (over: Partial<ServerBundle> = {}): ServerBundle =>
     ({
       id: 'observations',
-      section: 'content',
+      section: 'site',
       capabilities: ['media'],
       routes: [],
       ...over,

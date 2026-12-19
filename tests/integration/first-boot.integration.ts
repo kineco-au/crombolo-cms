@@ -12,6 +12,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import {
+  AREA_NAMES_REWIND,
   FORM_HANDLER_NAMES_UNDO,
   PAGE_TEMPLATES_DROPPED_UNDO,
   TRANSLATION_SERVICE_COLUMNS,
@@ -166,6 +167,7 @@ describe('the first boot of a self-hosted site', () => {
         sqlite.exec(`ALTER TABLE user_group DROP COLUMN ${column}`)
       for (const column of TRANSLATION_SERVICE_COLUMNS)
         sqlite.exec(`ALTER TABLE translation_job DROP COLUMN ${column}`)
+      for (const statement of AREA_NAMES_REWIND) sqlite.exec(statement)
       sqlite.exec('ALTER TABLE remote_trust_rule DROP COLUMN group_keys')
       sqlite.exec("DELETE FROM migration_history WHERE name = 'AddRemoteTrustRuleGroups'")
       sqlite.exec('DROP TABLE IF EXISTS agent_authorization')

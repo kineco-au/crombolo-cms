@@ -43,7 +43,7 @@ const languages = (): SchemaLanguage[] => [
 const editors = (): SchemaUserGroup => ({
   alias: 'editors',
   name: 'Editors',
-  sections: ['content'],
+  sections: ['site'],
   permissions: ['Umb.Document.Read'],
   languages: ['en-US'],
 })
@@ -86,7 +86,7 @@ describe('the pure edits', () => {
   test('a group’s sections, permissions and languages added and taken away', () => {
     const changed = updateUserGroup(editors(), {
       name: 'Writers',
-      addSections: ['media', 'content'],
+      addSections: ['media', 'site'],
       addPermissions: ['Umb.Document.Publish'],
       removePermissions: ['Umb.Document.Read'],
       addLanguages: ['fr-FR'],
@@ -94,7 +94,7 @@ describe('the pure edits', () => {
     expect(changed.ok && changed.group).toEqual({
       alias: 'editors',
       name: 'Writers',
-      sections: ['content', 'media'],
+      sections: ['site', 'media'],
       permissions: ['Umb.Document.Publish'],
       languages: ['en-US', 'fr-FR'],
     })
@@ -305,7 +305,7 @@ export default page(contentPage, {
       '--name',
       'Translators',
       '--section',
-      'content',
+      'site',
       '--permission',
       'Umb.Document.Read',
       '--language',
@@ -335,24 +335,24 @@ import { enUS } from '../languages.ts'
 
 export const translators = userGroup({
   name: 'Translators',
-  sections: ['content', 'media'],
+  sections: ['site', 'media'],
   permissions: ['Umb.Document.Read', 'Umb.Document.Publish'],
   languages: [frFR, enUS],
 })
 `,
     )
     const shown = json<{ sections: string[] }>('users', 'groups', 'show', 'translators')
-    expect(shown.sections).toEqual(['content', 'media'])
+    expect(shown.sections).toEqual(['site', 'media'])
     expect(
       run('users', 'groups', 'update', 'translators', '--remove-section', 'settings').code,
     ).toBe(ERROR_KINDS.refused.exitCode)
     expect(run('users', 'groups', 'update', 'nobody', '--name', 'x').code).toBe(
       ERROR_KINDS.not_found.exitCode,
     ) // Media is a place under Content (story 385): not without it, in a file or a new group.
-    const without = run('users', 'groups', 'update', 'translators', '--remove-section', 'content')
+    const without = run('users', 'groups', 'update', 'translators', '--remove-section', 'site')
     expect(without.code, without.out).toBe(ERROR_KINDS.refused.exitCode)
     expect(without.out).toContain('Media is a place under Content, so the group needs Content too.')
-    expect(read('user-groups/translators.ts')).toContain("sections: ['content', 'media']")
+    expect(read('user-groups/translators.ts')).toContain("sections: ['site', 'media']")
     expect(
       run('users', 'groups', 'new', 'archivists', '--name', 'Archivists', '--section', 'media')
         .code,
@@ -366,7 +366,7 @@ export const translators = userGroup({
     expect(run('users', 'groups', 'remove', 'drafters').code).toBe(ERROR_KINDS.refused.exitCode)
     const exported = run('users', 'groups', 'export', 'drafters')
     expect(exported.code, exported.out).toBe(0)
-    expect(read('user-groups/drafters.ts')).toContain("sections: ['content', 'media']")
+    expect(read('user-groups/drafters.ts')).toContain("sections: ['media', 'site']")
     expect(read('user-groups/drafters.ts')).toContain('languages: [frFR]')
     expect(run('users', 'groups', 'export', 'drafters').code).toBe(ERROR_KINDS.conflict.exitCode)
     expect(run('users', 'groups', 'update', 'drafters', '--name', 'Draft writers').code).toBe(0)

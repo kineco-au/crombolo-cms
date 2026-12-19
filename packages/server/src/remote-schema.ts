@@ -2,7 +2,7 @@
  * The remote protocol's routes for the site's schema files (story 374): `schema`
  * reads them, and `schema/edits` writes and removes them by the definition and
  * applies the change at once, as a type saved in the back office is. Reading
- * takes Pull; changing takes Push and ApplyStructure, at the `content` level.
+ * takes Pull; changing takes Push and ApplyTypes, at the `content` level.
  */
 import type { Principal } from '@crombolo/api-management/domain'
 import { RemotePermissions, type RemoteVerb } from '@crombolo/core'
@@ -84,11 +84,11 @@ export function createSchemaRoutes(options: SchemaRouteOptions) {
       if (!atLeast('content')) return notAtLevel('content', 'changes to the schema')
       if (!mayChange(principal))
         return problem(403, { code: 'forbidden', title: 'You may not change this environment' })
-      if (!may(principal, RemotePermissions.ApplyStructure))
+      if (!may(principal, RemotePermissions.ApplyTypes))
         return problem(403, {
           code: 'forbidden-structure',
           title: 'You may not change this site’s schema',
-          detail: 'Changing content types and data types needs Crombolo.Remote.ApplyStructure.',
+          detail: 'Changing content types and data types needs Crombolo.Remote.ApplyTypes.',
         })
       const asked = schemaEditOf(await request.json().catch(() => undefined))
       if (!asked)
@@ -137,9 +137,7 @@ export function createSchemaRoutes(options: SchemaRouteOptions) {
     /** Whether the person may change the schema here. */
     mayEdit(principal: Principal): boolean {
       return (
-        atLeast('content') &&
-        mayChange(principal) &&
-        may(principal, RemotePermissions.ApplyStructure)
+        atLeast('content') && mayChange(principal) && may(principal, RemotePermissions.ApplyTypes)
       )
     },
 

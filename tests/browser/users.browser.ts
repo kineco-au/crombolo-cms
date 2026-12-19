@@ -325,7 +325,7 @@ test('a group is set up in levels, and its exceptions read as sentences (story 3
 
   // Access: Content is on, Media is off and says nothing more
   const editor = page.locator('crombolo-group-editor')
-  await expect(editor.getByRole('switch', { name: 'Content: on' })).toBeVisible()
+  await expect(editor.getByRole('switch', { name: 'Pages: on' })).toBeVisible()
   await expect(editor.getByRole('switch', { name: 'Media: off' })).toBeVisible()
 
   // Permissions: the stored verbs read as Edit; Media is greyed with its access off
@@ -371,7 +371,7 @@ test('a group is set up in levels, and its exceptions read as sentences (story 3
     .click()
   await page.getByRole('link', { name: 'Administrators', exact: true }).click()
   const admins = page.locator('crombolo-group-editor')
-  await expect(admins.getByRole('switch', { name: 'Content: on' })).toBeDisabled()
+  await expect(admins.getByRole('switch', { name: 'Pages: on' })).toBeDisabled()
   await expect(admins.locator('uui-toggle[label="Everywhere"]').first()).toHaveAttribute(
     'disabled',
     '',

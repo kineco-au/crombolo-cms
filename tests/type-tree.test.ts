@@ -359,9 +359,9 @@ describe('where nothing may change, the tree lists and offers nothing', () => {
     })
     await h.post(
       `${V1}/user-group`,
-      group('modellers', [SECTION_ALIASES.content, SECTION_ALIASES.structure]),
+      group('modellers', [SECTION_ALIASES.site, SECTION_ALIASES.types]),
     )
-    await h.post(`${V1}/user-group`, group('readers', [SECTION_ALIASES.content]))
+    await h.post(`${V1}/user-group`, group('readers', [SECTION_ALIASES.site]))
     const modeller = await signInAsGroup(h, 'modellers')
     const tree = await listed(modeller)
     expect(tree.editable).toBe(false)

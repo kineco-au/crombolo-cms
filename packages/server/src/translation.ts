@@ -323,7 +323,7 @@ export function createTranslations(options: TranslationOptions) {
     )?.name ?? page.key
 
   async function mayOnPage(principal: Principal, key: string, verb: string): Promise<boolean> {
-    if (!hasSection(principal, 'content')) return false
+    if (!hasSection(principal, 'site')) return false
     const found = (await lookup.documents([key])).get(normaliseUuid(key))
     return !!found && !found.trashed && mayDocumentAt(principal, found.chain, [verb])
   }
@@ -443,7 +443,7 @@ export function createTranslations(options: TranslationOptions) {
     if (!hasCultureAccess(principal, [job.language])) return false
     if (items.some((i) => i.kind === 'dictionary') && !mayWords(principal)) return false
     const pages = items.filter((i) => i.kind === 'page')
-    if (pages.length > 0 && !hasSection(principal, 'content')) return false
+    if (pages.length > 0 && !hasSection(principal, 'site')) return false
     const places = await lookup.documents(pages.map((i) => i.key))
     return pages.every(({ key }) => {
       const place = places.get(key)
@@ -531,7 +531,7 @@ export function createTranslations(options: TranslationOptions) {
 
   /** Story 600: which service the site names, and the languages it offers. */
   async function service(principal: Principal): Promise<ServiceLanguages> {
-    if (!hasSection(principal, 'content') && !mayWords(principal))
+    if (!hasSection(principal, 'site') && !mayWords(principal))
       throw refuse(403, 'Translation needs access to Content or Translation.')
     const { languages: site, source } = await sourceLanguage(undefined)
     const connector = options.service?.connector

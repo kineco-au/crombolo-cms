@@ -32,7 +32,7 @@ import Hostile from './components/hostile.jsx'
 export function brochures() {
   return {
     id: 'brochures',
-    section: 'content',
+    section: 'site',
     capabilities: [],
     components: { brochure, card: Card, broken: Broken, hostile: Hostile },
   }
@@ -275,7 +275,7 @@ describe('an extension’s components cannot', () => {
           },
         },
         files: {
-          'index.js': `import Counter from './counter.jsx'\nexport function islands() { return { id: 'islands', section: 'content', capabilities: [], components: { counter: Counter } } }\n`,
+          'index.js': `import Counter from './counter.jsx'\nexport function islands() { return { id: 'islands', section: 'site', capabilities: [], components: { counter: Counter } } }\n`,
           'counter.jsx': `'use client'\nexport default function Counter() { return <button>0</button> }\n`,
         },
       },

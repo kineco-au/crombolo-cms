@@ -295,7 +295,7 @@ export default class CromboloGroupEditorElement extends UmbLitElement {
           </div>
         </div>
       `
-    if (section === 'Crombolo.Section.Structure')
+    if (section === 'Crombolo.Section.Types')
       return this.#hasArea('Umb.Section.Library') ? nothing : this.#renderBlueprints()
     if (section === 'Umb.Section.Library')
       return html`${this.#renderWhere(

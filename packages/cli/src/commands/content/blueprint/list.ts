@@ -17,7 +17,7 @@ export default class ContentBlueprintList extends BaseCommand {
     type: Flags.string({ summary: "only this page type's", helpValue: '<type>' }),
   }
   static override access = 'site' as const
-  static override section = ['content', 'settings'] as const
+  static override section = ['site', 'settings'] as const
   static override spec = {
     effects: 'read_only',
     cardinality: 'bounded',

@@ -26,7 +26,7 @@ const CLI = resolve(import.meta.dir, '..', 'packages/cli/bin/crombolo.ts')
 /** A package directory: its `crombolo` field, its server half's source, and its nodes. */
 function packageWith(
   field: Record<string, unknown>,
-  source = 'export function shop() { return { id: "shop", section: "content", capabilities: [] } }\n',
+  source = 'export function shop() { return { id: "shop", section: "site", capabilities: [] } }\n',
   nodes: Record<string, unknown>[] = [],
 ): string {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
@@ -133,7 +133,7 @@ describe('what it may no longer declare (story 459)', () => {
       `import { route } from '@crombolo/extension'
 export function shop() {
   return {
-    id: 'shop', section: 'content', capabilities: [],
+    id: 'shop', section: 'site', capabilities: [],
     jobs: { sweep() {} },
     schedules: [{ job: 'sweep', cron: '0 * * * *' }],
     events: { 'Crombolo.ContentPublished': () => {} },
@@ -157,7 +157,7 @@ export function shop() {
   test('extension check says each, and passes one that declares nothing it may not', () => {
     const refused = packageWith(
       { permissions: { 'events.content': 'Hears of publishes', 'routes.public': 'Answers' } },
-      `export function shop() { return { id: 'shop', section: 'content', capabilities: [], jobs: { a() {} } } }\n`,
+      `export function shop() { return { id: 'shop', section: 'site', capabilities: [], jobs: { a() {} } } }\n`,
     )
     const run = Bun.spawnSync(['bun', CLI, 'extension', 'check', refused, '-o', 'json'], {
       stdin: 'ignore',

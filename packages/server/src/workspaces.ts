@@ -1478,7 +1478,7 @@ export function createWorkspacesApi(
     const adminRead = !usable && principal.isAdmin && (aRead || adminMerge)
     // Story 384: one its owner shows to every editor is read by them, and changed by its
     // members; story 416: every read, by someone with the Content section.
-    const readable = found?.visibility === 'editors' && hasSection(principal, 'content') && aRead
+    const readable = found?.visibility === 'editors' && hasSection(principal, 'site') && aRead
     // Story 416: an editor not in it sees only the pages and files they may in Main.
     const heldToAccess = !usable && !adminRead && readable
     const mayRead = readsOf(db, principal)
@@ -1551,7 +1551,7 @@ export function createWorkspacesApi(
     // What the back office asks at sign-in (story 380): must it work in the person's own?
     // Answered for everyone, so a site without workspaces says no rather than refusing.
     read(OWN_WORKSPACE, async ({ principal }) => {
-      const on = options.enabled() && hasSection(principal, 'content')
+      const on = options.enabled() && hasSection(principal, 'site')
       const own = on ? await workspaces.ownOf(principal.id) : undefined
       const locked = options.locked?.() === true
       return json({
@@ -2414,7 +2414,7 @@ export function createWorkspacesApi(
     ): Promise<Response> {
       const refusal = !options.enabled()
         ? refused('Workspaces are not turned on for this site.', 404)
-        : !hasSection(principal, 'content')
+        : !hasSection(principal, 'site')
           ? refused('Workspaces are for people who look after content.', 403)
           : undefined
       let parts: string[] | undefined

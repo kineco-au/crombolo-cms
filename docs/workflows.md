@@ -249,8 +249,8 @@ A site that is edited itself still sends what a merge brings for approval.
   deciding opens the next item. What is shown is what would be published now; if the page is saved
   between reading and approving, the approval is refused and the new changes are shown (`seen`, the
   save the request stood on when it was read).
-- **Who sees it** — Admin, Editors and Writers have Page approvals; any group can be given it. Its
-  permission is `workflow`, shown in the group editor as *Page approvals* under *Inbox*, beside
+- **Who sees it** — Admin, Editors and Writers have Approvals; any group can be given it. Its
+  area is `approvals`, shown in the group editor as *Approvals* under *Inbox*, beside
   *Form entries*. The section shows to whoever holds either or has Content, and a pill only to who
   may open what it lists. Where a live site is named (story 547), the Inbox is on both sides: this
   side has its own requests, entries and comments, the live side that site's form entries and

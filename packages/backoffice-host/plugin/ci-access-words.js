@@ -14,7 +14,7 @@ export const CI_PERMISSIONS = [
     explain: 'Change a site people rely on, such as production, with nobody approving it.',
   },
   {
-    verb: 'Crombolo.Remote.ApplyStructure',
+    verb: 'Crombolo.Remote.ApplyTypes',
     label: 'Change structure',
     explain: 'Apply a bundle that changes its types, stylesheets or scripts.',
   },

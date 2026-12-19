@@ -35,7 +35,7 @@ const groupFile = (lines = '') => `import { userGroup } from '@crombolo/crombolo
 
 export const translators = userGroup({
   name: 'Translators',
-  sections: ['content'],
+  sections: ['site'],
   permissions: ['Umb.Document.Read'],
   languages: [],${lines}
 })
@@ -369,6 +369,7 @@ test('an upgrade keeps what each group could do', async () => {
     await undoGroupSharedFields(db)
     const {
       agentSignInMigration,
+      areaNamesMigration,
       groupLibraryStartMigration,
       groupSharedFieldsMigration,
       mainWorkspaceMigration,
@@ -376,13 +377,14 @@ test('an upgrade keeps what each group could do', async () => {
       translationServiceMigration,
     } = await import('@crombolo/data')
     // Undoing 134 undoes what came after it too.
-    await db.exec('UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?)', [
+    await db.exec('UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?, ?)', [
       groupSharedFieldsMigration.from,
       groupLibraryStartMigration.to,
       translationServiceMigration.to,
       mainWorkspaceMigration.to,
       agentSignInMigration.to,
       remoteTrustGroupsMigration.to,
+      areaNamesMigration.to,
     ])
     await migrate(db, cromboloPlan, { by: 'test' })
     expect(await groups.byAlias('designers')).toMatchObject({

@@ -41,7 +41,7 @@ export const policy = pageType({
 
 /** An approver group of the site's own, which `site` gives a writer's rights. */
 const group = (alias: string) =>
-  `import { userGroup } from '@crombolo/crombolo/schema'\n\nexport const ${alias} = userGroup({ name: '${alias}', sections: ['content'] })\n`
+  `import { userGroup } from '@crombolo/crombolo/schema'\n\nexport const ${alias} = userGroup({ name: '${alias}', sections: ['site'] })\n`
 
 const entries = (settings: Record<string, string>) =>
   Object.entries(settings).map(([k, v]) => `, ${k}: ${v}`)
@@ -154,7 +154,7 @@ async function site(workflow: string | null = WORKFLOW()) {
         key: ((await groups.byAlias(alias))?.key as string) ?? crypto.randomUUID(),
         alias,
         name: alias,
-        sections: [...writer.sections, 'workflow'],
+        sections: [...writer.sections, 'approvals'],
       }),
     ).toBe('saved')
   const people = {
@@ -431,7 +431,7 @@ describe(`approval before publishing (${dialectUnderTest})`, () => {
       const created = await people.admin.post(`${V1}/user-group`, {
         name: alias,
         alias,
-        sections: ['Umb.Section.Content', 'Crombolo.Section.Workflow'],
+        sections: ['Umb.Section.Content', 'Crombolo.Section.Approvals'],
         languages: [],
         hasAccessToAllLanguages: true,
         documentRootAccess: startNode === null,

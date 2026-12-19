@@ -239,7 +239,7 @@ async function administrator(content: Harness): Promise<Principal> {
     id: me.id,
     name: me.name,
     isAdmin: true,
-    allowedSections: ['members', 'content'],
+    allowedSections: ['members', 'site'],
     groups: [{ key: 'admin', alias: 'admin', defaults: [], granular: new Map() }],
   } as unknown as Principal
 }

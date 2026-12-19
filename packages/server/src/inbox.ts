@@ -126,7 +126,7 @@ export interface Inbox {
 
 export function createInbox({ db, approvals, comments, translations, forms }: InboxOptions): Inbox {
   async function approvalsFor(principal: Principal): Promise<RequestView[]> {
-    if (!approvals || !hasSection(principal, 'workflow')) return []
+    if (!approvals || !hasSection(principal, 'approvals')) return []
     return (await approvals.waitingFor(principal)).filter((r) => r.state === 'waiting')
   }
 
@@ -278,9 +278,9 @@ export function createInbox({ db, approvals, comments, translations, forms }: In
       const limit = query.skip + query.take
       const narrowed = ENTRY_FILTERS.some((name) => query[name] !== undefined)
       const may: Record<InboxKind, boolean> = {
-        approval: approvals !== undefined && hasSection(principal, 'workflow'),
+        approval: approvals !== undefined && hasSection(principal, 'approvals'),
         entry: entryAccess(principal).read,
-        comment: comments !== undefined && hasSection(principal, 'content'),
+        comment: comments !== undefined && hasSection(principal, 'site'),
         translation: translations !== undefined,
       }
       const read = (kind: InboxKind, take: number, filters: InboxQuery) =>

@@ -55,8 +55,12 @@ export interface PublishedRouteOptions {
 type Kind = 'content' | 'media'
 
 const KINDS = {
-  content: { objectType: ObjectTypes.Document, repo: 'document' as const, section: 'content' },
-  media: { objectType: ObjectTypes.Media, repo: 'media' as const, section: 'media' },
+  content: {
+    objectType: ObjectTypes.Document,
+    repo: 'document' as const,
+    section: 'site' as const,
+  },
+  media: { objectType: ObjectTypes.Media, repo: 'media' as const, section: 'media' as const },
 }
 
 /** The change that last applied an item, as the protocol says it. */

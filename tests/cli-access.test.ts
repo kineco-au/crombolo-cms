@@ -160,7 +160,7 @@ describe('what each command declares', () => {
       expect(declared(id), id).toEqual({ access: 'site', section: 'media', adminOnly: false })
     expect(declared('content:show')).toEqual({
       access: 'site',
-      section: ['content', 'library'],
+      section: ['site', 'library'],
       adminOnly: false,
     })
     // Story 362: what an extension did, as Installed's Activity view; not an administrator's.
@@ -186,7 +186,7 @@ describe('what each command declares', () => {
     ])
       expect(declared(id), id).toEqual({
         access: 'site',
-        section: ['content', 'library'],
+        section: ['site', 'library'],
         adminOnly: false,
       })
     for (const id of [

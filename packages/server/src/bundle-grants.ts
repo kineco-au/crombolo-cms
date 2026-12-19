@@ -17,6 +17,7 @@ import {
   isSchema3Field,
   USER_DELEGATE,
 } from '@crombolo/backoffice-host/registry'
+import type { AreaName } from '@crombolo/core'
 import { type ActivityKind, type BundleGrant, BundleGrantRepository, type Db } from '@crombolo/data'
 import { API_PERMISSIONS, sectionOfPermission } from './bundle-api.ts'
 import { type ActivityPerson, type ActivityRecorder, timed } from './extension-activity.ts'
@@ -151,7 +152,7 @@ export function delegatedPermissions(
   const reached = AREA_PERMISSIONS.filter((permission) => {
     if (person.isAdmin) return true
     const section = sectionOfPermission(permission)
-    return section !== undefined && hasSection(person, section)
+    return section !== undefined && hasSection(person, section as AreaName)
   })
   return [...new Set([...granted, ...reached])]
 }

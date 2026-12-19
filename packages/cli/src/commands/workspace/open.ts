@@ -11,7 +11,7 @@ export default class WorkspaceOpen extends BaseCommand {
   static override args = { name: Args.string({ required: true, description: 'what to call it' }) }
   static override flags = { ...siteFlags }
   static override access = 'site' as const
-  static override section = 'content' as const
+  static override section = 'site' as const
   static override spec = {
     effects: 'non_idempotent',
     cardinality: 'single',

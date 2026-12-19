@@ -28,7 +28,7 @@ export default class ContentBlockMove extends BaseCommand {
   }
   static override flags = { ...placeFlags, ...blockFlags }
   static override access = 'site' as const
-  static override section = 'content' as const
+  static override section = 'site' as const
   static override spec = blockSpec
 
   async run() {

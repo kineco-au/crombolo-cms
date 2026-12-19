@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
+  AREAS_RENAMED_IN_140,
   CHANGE_RUN_COLUMNS,
   connect,
   cromboloPlan,
@@ -17,6 +18,7 @@ import {
   pendingMigrations,
   resolveDialectName,
   SITE_FILE_TABLES,
+  VERBS_RENAMED_IN_140,
   WORKSPACE_COLUMNS,
   WORKSPACE_MERGE_COLUMNS,
   WORKSPACE_SCHEMA_COLUMNS,
@@ -209,8 +211,28 @@ export const TRANSLATION_SERVICE_COLUMNS = [
   'returned_at',
 ]
 
+/** The statements that put the names of before 140 (story 663) back, for a rewind. */
+export const AREA_NAMES_REWIND: readonly string[] = [
+  ...AREAS_RENAMED_IN_140.map(
+    ([before, after]) =>
+      `UPDATE user_group_section SET app_alias = '${before}' WHERE app_alias = '${after}'`,
+  ),
+  ...VERBS_RENAMED_IN_140.flatMap(([before, after]) => [
+    `UPDATE user_group_permission SET permission = '${before}' WHERE permission = '${after}'`,
+    `UPDATE user_group_granular_permission SET permission = '${before}' WHERE permission = '${after}'`,
+    `UPDATE remote_trust_rule SET permissions = REPLACE(permissions, '"${after}"', '"${before}"')`,
+  ]),
+  "DELETE FROM migration_history WHERE name = 'RenameAreasAndPermissions'",
+]
+
+/** Undoes 140 (story 663): every group's areas and verbs by the names they had. */
+export async function undoAreaNames(db: Db): Promise<void> {
+  for (const statement of AREA_NAMES_REWIND) await db.exec(statement)
+}
+
 /** Undoes 139 (story 655): a CI trust rule's groups. */
 export async function undoRemoteTrustGroups(db: Db): Promise<void> {
+  await undoAreaNames(db)
   await db.exec('ALTER TABLE remote_trust_rule DROP COLUMN group_keys')
   await db.exec("DELETE FROM migration_history WHERE name = 'AddRemoteTrustRuleGroups'")
 }

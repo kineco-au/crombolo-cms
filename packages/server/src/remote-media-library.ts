@@ -276,7 +276,7 @@ export function createMediaLibraryRoutes(options: MediaLibraryRouteOptions) {
         title: 'Reading pages needs a person',
         detail: 'Sign in as yourself: CI cannot do this.',
       })
-    if (!hasSection(principal, 'content'))
+    if (!hasSection(principal, 'site'))
       return problem(403, { code: 'forbidden', title: 'You may not see pages here' })
     const ref = named
     const resolved = await resolveNodeRef(db, [ObjectTypes.Document], ref)
@@ -332,7 +332,7 @@ export function createMediaLibraryRoutes(options: MediaLibraryRouteOptions) {
     mayMedia: (principal: Principal) => !principal.ci && hasSection(principal, 'media'),
 
     /** Whether a principal may show pages: a person with the Content section. */
-    mayContent: (principal: Principal) => !principal.ci && hasSection(principal, 'content'),
+    mayContent: (principal: Principal) => !principal.ci && hasSection(principal, 'site'),
 
     /** Whether a request is a new file, streamed past the usual body limit. */
     isUpload: (what: string, method: string) =>

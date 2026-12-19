@@ -586,7 +586,7 @@ Content types, Forms, Shared code, Media types, Data types and Workflows
 story 525, in place of Umbraco's trees (`schema-as-code.md`). Shared code (`shared-code.js`) is a
 row of ours that draws Umbraco's own menu `Umb.Menu.Templating` beneath it: Main
 components, Stylesheets and Scripts, each opened, made, renamed and deleted as before. It
-is shown with Code (`Crombolo.Section.Components`), which stays the permission that changes
+is shown with Code (`Crombolo.Section.Code`), which stays the permission that changes
 code.
 
 **Every row has its own icon and a count (story 532):** every item in every folder below it,
@@ -632,8 +632,8 @@ Content's tab marked. Settings has no Build group.
 Forms and Workflows are nodes in Components, below Data Types: two `menuItem`s whose element is
 `definition-tree.js`, told which tree by `meta.kind`. Components' layout routes
 `section/content/structure/forms` and `.../workflows`, and Content types' list at
-`.../content-types`, so the tree stays on screen. The section keeps its alias,
-`Crombolo.Section.Structure`, and its address. The same
+`.../content-types`, so the tree stays on screen. The section's alias is
+`Crombolo.Section.Types` (story 663), and its address is as it was. The same
 elements answer at `section/content/forms/view/forms` and `.../workflows`, views of the Forms
 section with `meta.noTab`, for someone with Forms and not Components: the menu's Components opens
 there for them.
@@ -650,7 +650,7 @@ A page's template is its type's (story 498). The page's Info names it and, for t
 change it, offers "Edit template", which opens the type's Template tab: the fork asks
 `umbCromboloHooks.typeTemplateHref`, which `type-tabs.js` answers from the type's files.
 
-The Inbox is the `workflow` section, its tab after Site. It is always there for whoever holds
+The Inbox is the `approvals` section (`workflow` before story 663), its tab after Site. It is always there for whoever holds
 it, and has no sidebar (story `632`): `inbox-view.js` is the list with its pills and filters,
 `inbox-item.js` the chosen item beside it, and `inbox-model.js` the address, the pills and the rows.
 The views `approvals`, `entries` and `received` in the manifest are addresses from before, which open the
@@ -893,7 +893,7 @@ nothing below shows.
     `needs-newer-release`) is said in its own words in place of everything, and a read that
     fails otherwise checks the live site afresh and shows the away page above if it no
     longer answers.
-- **The Inbox on both sides** (story 547): with a live site named, `Crombolo.Section.Workflow`
+- **The Inbox on both sides** (story 547): with a live site named, `Crombolo.Section.Approvals`
   is `both` (`LIVE_SITE_SECTIONS`), one grant, at `section/inbox` and
   `live/section/inbox`. `live-site.js` registers its layout then (`approvals-section.js`):
   Umbraco's own section on this side, and the same in the live frame (`bare`) on the live

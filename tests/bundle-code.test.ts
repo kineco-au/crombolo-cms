@@ -67,7 +67,7 @@ function vendorBundle(site: string, id: string, peerRange = '>=0.1.0'): void {
   write(
     site,
     `vendor/${id}/src/server/index.js`,
-    `export const ${id} = () => ({ id: '${id}', section: 'content', capabilities: [], routes: [{ method: 'GET', path: 'ping', handler: () => new Response('ok') }] })\n`,
+    `export const ${id} = () => ({ id: '${id}', section: 'site', capabilities: [], routes: [{ method: 'GET', path: 'ping', handler: () => new Response('ok') }] })\n`,
   )
 }
 

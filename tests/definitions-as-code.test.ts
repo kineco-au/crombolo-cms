@@ -140,11 +140,7 @@ describe('who may change them, and where', () => {
     const { h, root } = await site()
     await h.post(
       `${V1}/user-group`,
-      group('modellers', [
-        SECTION_ALIASES.content,
-        SECTION_ALIASES.structure,
-        SECTION_ALIASES.workflow,
-      ]),
+      group('modellers', [SECTION_ALIASES.site, SECTION_ALIASES.types, SECTION_ALIASES.approvals]),
     )
     const modeller = await signInAsGroup(h, 'modellers')
 

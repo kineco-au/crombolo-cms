@@ -5,6 +5,7 @@
  * the calls members and form entries make, do. docs/configuration.md, "The live site".
  */
 import { hasSection, type Principal } from '@crombolo/api-management/domain'
+import type { AreaName } from '@crombolo/core'
 import { type CromboloConfig, type LiveSite, namedLiveSite } from './config.ts'
 import { safeScreenHref } from './extension-screens.ts'
 import { entryAccess } from './form-entries-api.ts'
@@ -63,14 +64,14 @@ export function mayOpenLiveSide(
 ): boolean {
   return (
     hasSection(principal, 'members') ||
-    hasSection(principal, 'content') ||
+    hasSection(principal, 'site') ||
     hasSection(principal, 'media') ||
     hasSection(principal, 'data') ||
     entryAccess(principal).read ||
     sections.some(
       (section) =>
         (section.side === 'live' || section.side === 'both') &&
-        hasSection(principal, section.alias),
+        hasSection(principal, section.alias as AreaName),
     )
   )
 }

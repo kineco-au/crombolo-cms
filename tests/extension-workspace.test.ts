@@ -42,7 +42,7 @@ const WRITER = `import { notice, route, screen } from '@crombolo/extension'
 export function writer() {
   return {
     id: 'writer',
-    section: 'content',
+    section: 'site',
     capabilities: ['api'],
     routes: [
       route('make', {
@@ -73,7 +73,7 @@ const SHOP = `import { defineBundleTables, route } from '@crombolo/extension'
 export function shop() {
   return {
     id: 'shop',
-    section: 'content',
+    section: 'site',
     capabilities: ['api'],
     tables: defineBundleTables('shop', [
       { name: 'entries', release: '1.0.0', up: (s) => s.createTable('entry', { id: s.uuid().primaryKey(), text: s.text() }) },

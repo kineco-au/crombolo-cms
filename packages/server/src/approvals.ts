@@ -1653,7 +1653,7 @@ export function createApprovals(options: ApprovalsOptions): Approvals {
       const facts = await page(request.nodeKey)
       const mayOpen =
         facts !== undefined &&
-        hasSection(principal, 'content') &&
+        hasSection(principal, 'site') &&
         hasPathAccess(principal.startNodes.document, facts.chain, facts.trashed) &&
         permissionsForPath(principal.groups, facts.chain).has(DocumentPermissions.Read)
       if (!mayOpen && shown.can.approve.length === 0 && shown.can.sendBack.length === 0)

@@ -1027,11 +1027,11 @@ export function shownSections(principal: Principal, insights = true): string[] {
   const sections = principal.allowedSections.filter(
     (section) => insights || sectionKey(section) !== 'insights',
   )
-  const inbox = SECTION_ALIASES.workflow
+  const inbox = SECTION_ALIASES.approvals
   const uses =
     principal.isAdmin ||
-    principal.permissions.includes(FormPermissions.EntriesView) ||
-    hasSection(principal, 'content')
-  if (uses && !hasSection(principal, 'workflow')) sections.push(inbox)
+    principal.permissions.includes(FormPermissions.EntriesRead) ||
+    hasSection(principal, 'site')
+  if (uses && !hasSection(principal, 'approvals')) sections.push(inbox)
   return sections
 }

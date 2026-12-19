@@ -23,7 +23,7 @@ export default class TranslationExport extends BaseCommand {
     out: Flags.string({ summary: 'the file to write', helpValue: '<file>', required: true }),
   }
   static override access = 'site' as const
-  static override section = 'content' as const
+  static override section = 'site' as const
   static override spec = {
     effects: 'idempotent',
     cardinality: 'single',

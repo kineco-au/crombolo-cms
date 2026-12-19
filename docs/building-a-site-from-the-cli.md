@@ -122,9 +122,9 @@ bunx crombolo forms handler add contact --type send-email --name "Tell the team"
   --to hello@riverside.example --subject "New enquiry"
 bunx crombolo types property add contentPage contactForm --type formPicker --name "Contact form"
 
-bunx crombolo users groups new editors --name Editors --section content --section media \
-  --permission content:read --permission content:update \
-  --permission content:publish --language all
+bunx crombolo users groups new editors --name Editors --section site --section media \
+  --permission pages:read --permission pages:update \
+  --permission pages:publish --language all
 
 bunx crombolo workflows new homepageSignOff --content-type homePage --approver editors
 ```

@@ -795,7 +795,7 @@ implementation serves Settings → Extensions, the remote protocol and the CLI
   removing it still waits for the restart.
 - **On a remote** (`bundle-manage`, [`remote-protocol.md`](remote-protocol.md)):
   listing needs the level `read`; the rest need `all`. Installing and removing
-  also need ApplyStructure and "Install code on this site"
+  also need ApplyTypes and "Install code on this site"
   (`Crombolo.Remote.InstallCode`), which an administrator holds only when a
   group gives it to them, and a site that installs while it runs
   (`CROMBOLO_RUNTIME_INSTALLS`). Turning one off or on needs an administrator,
@@ -1232,7 +1232,7 @@ that would add or change one, in `components/`, is held to the same rule:
 
 Templates the bundle carries unchanged, `--no-files`, and the site's own content
 files are unaffected. Stylesheets and scripts are not code: they install under
-ApplyStructure as before. Where installs are off, a bundle's code, migrations and
+ApplyTypes as before. Where installs are off, a bundle's code, migrations and
 templates are all refused with one message: installing code while the site runs
 is turned off on this site.
 

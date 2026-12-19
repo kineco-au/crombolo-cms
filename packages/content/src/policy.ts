@@ -5,6 +5,7 @@
  * operations apply it to every user actor, whatever started the write.
  */
 import {
+  type AreaName,
   DocumentPermissions as D,
   ElementPermissions as E,
   fallbackPermissions,
@@ -96,7 +97,7 @@ export function withinLibrary(
 }
 
 /** Whether the user holds a section, named in either vocabulary. Pure. */
-export const holdsSection = (principal: ContentPrincipal, section: string): boolean =>
+export const holdsSection = (principal: ContentPrincipal, section: AreaName): boolean =>
   principal.allowedSections.some((alias) => sectionKey(alias) === sectionKey(section))
 
 /**

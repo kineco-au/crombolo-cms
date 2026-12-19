@@ -67,11 +67,11 @@
     },
     {
       "type": "entityUserPermission",
-      "alias": "Crombolo.UserPermission.Remote.ApplyStructure",
-      "name": "Crombolo Remote ApplyStructure Permission",
+      "alias": "Crombolo.UserPermission.Remote.ApplyTypes",
+      "name": "Crombolo Remote ApplyTypes Permission",
       "forEntityTypes": ["crombolo-remote"],
       "meta": {
-        "verbs": ["Crombolo.Remote.ApplyStructure"],
+        "verbs": ["Crombolo.Remote.ApplyTypes"],
         "label": "Change a site's structure",
         "description": "Apply a bundle that changes the site's content types, stylesheets or scripts. Pushing a whole site, or changing templates or code, also needs Install code on this site"
       }
@@ -89,11 +89,11 @@
     },
     {
       "type": "entityUserPermission",
-      "alias": "Crombolo.UserPermission.CliTokens.Create",
+      "alias": "Crombolo.UserPermission.Tokens.Create",
       "name": "Crombolo Command-line Tokens Permission",
       "forEntityTypes": ["crombolo-remote"],
       "meta": {
-        "verbs": ["Crombolo.CliTokens.Create"],
+        "verbs": ["Crombolo.Tokens.Create"],
         "label": "Command-line tokens",
         "description": "Create tokens that let scripts run commands as you"
       }
@@ -280,7 +280,7 @@
       "conditions": [
         {
           "alias": "Umb.Condition.SectionUserPermission",
-          "match": "Crombolo.Section.Structure"
+          "match": "Crombolo.Section.Types"
         },
         {
           "alias": "Crombolo.Condition.Side",
@@ -799,8 +799,8 @@
     },
     {
       "type": "section",
-      "alias": "Crombolo.Section.Structure",
-      "name": "Crombolo Structure Section",
+      "alias": "Crombolo.Section.Types",
+      "name": "Crombolo Types Section",
       "weight": 45,
       "meta": {
         "label": "Components",
@@ -809,7 +809,7 @@
     },
     {
       "type": "section",
-      "alias": "Crombolo.Section.Components",
+      "alias": "Crombolo.Section.Code",
       "name": "Crombolo Code Section",
       "weight": 44,
       "meta": {
@@ -839,14 +839,14 @@
       "type": "sectionLayout",
       "alias": "Crombolo.SectionLayout.Structure",
       "name": "Crombolo Structure Layout",
-      "forSection": "Crombolo.Section.Structure",
+      "forSection": "Crombolo.Section.Types",
       "element": "/crombolo-plugin/settings-section.js"
     },
     {
       "type": "sectionLayout",
       "alias": "Crombolo.SectionLayout.Components",
       "name": "Crombolo Code Layout",
-      "forSection": "Crombolo.Section.Components",
+      "forSection": "Crombolo.Section.Code",
       "element": "/crombolo-plugin/settings-section.js"
     },
     {
@@ -862,7 +862,7 @@
       "conditions": [
         {
           "alias": "Umb.Condition.SectionAlias",
-          "match": "Crombolo.Section.Structure"
+          "match": "Crombolo.Section.Types"
         }
       ]
     },
@@ -879,7 +879,7 @@
       "conditions": [
         {
           "alias": "Umb.Condition.SectionAlias",
-          "match": "Crombolo.Section.Components"
+          "match": "Crombolo.Section.Code"
         }
       ]
     },
@@ -1006,7 +1006,7 @@
       "conditions": [
         {
           "alias": "Umb.Condition.SectionUserPermission",
-          "match": "Crombolo.Section.Structure"
+          "match": "Crombolo.Section.Types"
         }
       ]
     },
@@ -1026,7 +1026,7 @@
       "conditions": [
         {
           "alias": "Umb.Condition.SectionUserPermission",
-          "match": "Crombolo.Section.Components"
+          "match": "Crombolo.Section.Code"
         }
       ]
     },
@@ -1050,7 +1050,7 @@
       "conditions": [
         {
           "alias": "Umb.Condition.SectionUserPermission",
-          "match": "Crombolo.Section.Structure"
+          "match": "Crombolo.Section.Types"
         }
       ]
     },
@@ -1068,7 +1068,7 @@
       "conditions": [
         {
           "alias": "Umb.Condition.SectionUserPermission",
-          "match": "Crombolo.Section.Structure"
+          "match": "Crombolo.Section.Types"
         }
       ]
     },
@@ -1086,7 +1086,7 @@
       "conditions": [
         {
           "alias": "Umb.Condition.SectionUserPermission",
-          "match": "Crombolo.Section.Structure"
+          "match": "Crombolo.Section.Types"
         }
       ]
     },
@@ -1104,7 +1104,7 @@
       "conditions": [
         {
           "alias": "Umb.Condition.SectionUserPermission",
-          "match": "Crombolo.Section.Components"
+          "match": "Crombolo.Section.Code"
         }
       ]
     },
@@ -1123,7 +1123,7 @@
       "conditions": [
         {
           "alias": "Umb.Condition.SectionUserPermission",
-          "match": "Crombolo.Section.Structure"
+          "match": "Crombolo.Section.Types"
         }
       ]
     },
@@ -1142,7 +1142,7 @@
       "conditions": [
         {
           "alias": "Umb.Condition.SectionUserPermission",
-          "match": "Crombolo.Section.Structure"
+          "match": "Crombolo.Section.Types"
         }
       ]
     },
@@ -1160,7 +1160,7 @@
       "conditions": [
         {
           "alias": "Umb.Condition.SectionUserPermission",
-          "match": "Crombolo.Section.Components"
+          "match": "Crombolo.Section.Code"
         }
       ]
     },
@@ -1326,8 +1326,8 @@
     },
     {
       "type": "section",
-      "alias": "Crombolo.Section.Workflow",
-      "name": "Crombolo Workflow Section",
+      "alias": "Crombolo.Section.Approvals",
+      "name": "Crombolo Approvals Section",
       "weight": 950,
       "meta": {
         "label": "Inbox",
@@ -1351,7 +1351,7 @@
       "conditions": [
         {
           "alias": "Umb.Condition.SectionAlias",
-          "match": "Crombolo.Section.Workflow"
+          "match": "Crombolo.Section.Approvals"
         }
       ]
     },
@@ -1371,7 +1371,7 @@
       "conditions": [
         {
           "alias": "Umb.Condition.SectionAlias",
-          "match": "Crombolo.Section.Workflow"
+          "match": "Crombolo.Section.Approvals"
         }
       ]
     },
@@ -1391,7 +1391,7 @@
       "conditions": [
         {
           "alias": "Umb.Condition.SectionAlias",
-          "match": "Crombolo.Section.Workflow"
+          "match": "Crombolo.Section.Approvals"
         }
       ]
     },
@@ -1411,7 +1411,7 @@
       "conditions": [
         {
           "alias": "Umb.Condition.SectionAlias",
-          "match": "Crombolo.Section.Workflow"
+          "match": "Crombolo.Section.Approvals"
         },
         {
           "alias": "Crombolo.Condition.Side",

@@ -409,7 +409,7 @@ describe('a template edited locally and pushed to a remote', () => {
       RemotePermissions.Pull,
       RemotePermissions.Push,
       RemotePermissions.PushProtected,
-      RemotePermissions.ApplyStructure,
+      RemotePermissions.ApplyTypes,
       RemotePermissions.InstallCode,
     ])
     const live = await serve('live-push', remoteSettings(true))
@@ -444,7 +444,7 @@ describe('a template edited locally and deployed to a remote', () => {
     await trustCi('live-deploy', [
       RemotePermissions.Pull,
       RemotePermissions.Push,
-      RemotePermissions.ApplyStructure,
+      RemotePermissions.ApplyTypes,
       RemotePermissions.InstallCode,
     ])
     const live = await serve('live-deploy', remoteSettings(false))
@@ -504,7 +504,7 @@ describe('a push to a remote that holds pushes for approval', () => {
       RemotePermissions.Pull,
       RemotePermissions.Push,
       RemotePermissions.PushProtected,
-      RemotePermissions.ApplyStructure,
+      RemotePermissions.ApplyTypes,
       RemotePermissions.InstallCode,
     ])
     const live = await serve('live-held', remoteSettings(true, true))

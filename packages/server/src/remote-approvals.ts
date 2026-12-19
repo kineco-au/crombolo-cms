@@ -209,13 +209,13 @@ export function createApprovalRoutes(options: ApprovalRouteOptions) {
 
   const routes = routeTable<RemoteContext>([
     any('approvals', 'allowed', ({ request, url, principal }) => {
-      if (!hasSection(principal, 'content'))
+      if (!hasSection(principal, 'site'))
         return problem(403, { code: 'forbidden', title: 'You may not see approvals here' })
       return request.method === 'GET' ? list(principal, url) : new Response(null, { status: 405 })
     }),
     any('approvals/pages/:key/:verb', 'content', ({ request, principal }, { key, verb }) => {
       if (!(VERBS as readonly string[]).includes(verb as string)) return undefined
-      if (!hasSection(principal, 'content'))
+      if (!hasSection(principal, 'site'))
         return problem(403, { code: 'forbidden', title: 'You may not see approvals here' })
       if (request.method !== 'POST') return new Response(null, { status: 405 })
       const level = options.levelRefusal()

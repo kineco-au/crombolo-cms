@@ -15,7 +15,7 @@ export default class ContentAccessShow extends BaseCommand {
   }
   static override flags = { ...profileFlags }
   static override access = 'site' as const
-  static override section = 'content' as const
+  static override section = 'site' as const
   static override spec = {
     effects: 'read_only',
     cardinality: 'single',

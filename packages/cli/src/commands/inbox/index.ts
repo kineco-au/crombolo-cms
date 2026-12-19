@@ -124,7 +124,7 @@ export default class Inbox extends BaseCommand {
     take: Flags.integer({ summary: 'items to list', default: 100, min: 1, max: 100 }),
   }
   static override access = 'site' as const
-  static override section = 'content' as const
+  static override section = 'site' as const
   static override spec = {
     effects: 'read_only',
     cardinality: 'bounded',

@@ -31,7 +31,7 @@ export const SECTION_SIDES: readonly SectionSide[] = ['here', 'live', 'both']
  */
 export const LIVE_SITE_SECTIONS: Readonly<Record<string, SectionSide>> = {
   'Umb.Section.Members': 'live',
-  'Crombolo.Section.Workflow': 'both',
+  'Crombolo.Section.Approvals': 'both',
   'Crombolo.Section.Data': 'both',
 }
 

@@ -13596,7 +13596,7 @@
             "pull",
             "push",
             "push-protected",
-            "apply-structure",
+            "apply-types",
             "install-code",
             "apply-changes",
             "import-members"
@@ -20952,6 +20952,33 @@
           "name": "actions",
           "type": "object",
           "nullable": true
+        },
+        {
+          "name": "renamed",
+          "type": "object",
+          "fields": [
+            {
+              "name": "groupFiles",
+              "type": "array",
+              "items": {
+                "type": "object"
+              }
+            },
+            {
+              "name": "extensions",
+              "type": "array",
+              "items": {
+                "type": "object"
+              }
+            },
+            {
+              "name": "written",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          ]
         },
         {
           "name": "ciWithoutGroup",

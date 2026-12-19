@@ -25,7 +25,7 @@ export const policy = pageType({
 
 const LEGAL = `import { userGroup } from '@crombolo/crombolo/schema'
 
-export const legal = userGroup({ name: 'legal', sections: ['content'] })
+export const legal = userGroup({ name: 'legal', sections: ['site'] })
 `
 
 const workflow = (onEdit: string) => `import { workflow } from '@crombolo/crombolo/schema'
@@ -88,7 +88,7 @@ async function site(onEdit: string) {
       key: ((await groups.byAlias('legal'))?.key as string) ?? crypto.randomUUID(),
       alias: 'legal',
       name: 'legal',
-      sections: [...writer.sections, 'workflow'],
+      sections: [...writer.sections, 'approvals'],
     }),
   ).toBe('saved')
   const editor = await signInAsGroup(admin, 'editor')

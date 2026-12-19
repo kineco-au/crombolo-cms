@@ -13,7 +13,7 @@ import { type EntriesCsvOptions, type EntriesCsvResult, entriesCsv } from './for
 export function entryAccess(principal: Principal) {
   const may = (verb: string) => principal.isAdmin || principal.permissions.includes(verb)
   return {
-    read: may(FormPermissions.EntriesView),
+    read: may(FormPermissions.EntriesRead),
     manage: may(FormPermissions.EntriesManage),
     // The group alias still counts: `sensitiveData` is how Umbraco carries this.
     sensitive:

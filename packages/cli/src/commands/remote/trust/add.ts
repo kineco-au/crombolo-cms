@@ -2,7 +2,13 @@ import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../../base.ts'
 import { CliError } from '../../../errors.ts'
 import { chooseSite, refuseNamed } from '../../../profiles/choose.ts'
-import { describeRule, issuerFor, MAY, type TrustRuleView } from '../../../remote/trust.ts'
+import {
+  describeRule,
+  issuerFor,
+  MAY,
+  mayAsNow,
+  type TrustRuleView,
+} from '../../../remote/trust.ts'
 import { connectSite, hostedFlags } from '../../../support/remote.ts'
 
 export default class RemoteTrustAdd extends BaseCommand {
@@ -15,7 +21,7 @@ export default class RemoteTrustAdd extends BaseCommand {
   ].join('\n\n')
   static override examples = [
     '<%= config.bin %> remote trust add --profile production --name "Deploys" --provider github --repository acme/site --branch main --may push --may push-protected',
-    '<%= config.bin %> remote trust add --profile production --name "Deploys with code" --provider github --repository acme/site --environment production --may push --may push-protected --may apply-structure --may install-code',
+    '<%= config.bin %> remote trust add --profile production --name "Deploys with code" --provider github --repository acme/site --environment production --may push --may push-protected --may apply-types --may install-code',
     '<%= config.bin %> remote trust add --profile production --name "Content changes" --provider github --repository acme/site --branch main --may apply-changes --group deploys',
   ]
   static override args = {
@@ -65,7 +71,7 @@ export default class RemoteTrustAdd extends BaseCommand {
   } as const
 
   async run() {
-    const { args, flags } = await this.parse(RemoteTrustAdd)
+    const { args, flags } = await this.parse(RemoteTrustAdd, mayAsNow(this.argv))
     const ref = flags.branch
       ? { refKind: 'branch', refValue: flags.branch }
       : flags.tag

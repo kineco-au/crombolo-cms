@@ -39,7 +39,7 @@ import Card from './card.jsx'
 export function shop() {
   return {
     id: 'shop',
-    section: 'content',
+    section: 'site',
     capabilities: ['api'],
     components: { card: Card },
     tables: defineBundleTables('shop', [

@@ -272,7 +272,7 @@ const draw = (count) => screen('Notes', [button('Clicked ' + count, 'count', { i
 export function testSidePanel() {
   return {
     id: 'test-side-panel',
-    section: 'content',
+    section: 'site',
     capabilities: [],
     screens: {
       notes: {
@@ -746,7 +746,7 @@ writeFileSync(
 export function testShop() {
   return {
     id: 'test-shop',
-    section: 'content',
+    section: 'site',
     capabilities: [],
     tables: defineBundleTables('test-shop', [
       { name: 'entries', release: '1.0.0', up: (s) => s.createTable('entry', { id: s.uuid().primaryKey(), text: s.text() }) },

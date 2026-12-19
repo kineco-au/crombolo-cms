@@ -4,7 +4,7 @@ export const editors = userGroup({
   name: 'Editors',
   description: 'Give the final yes, which publishes an article',
   icon: 'icon-medal',
-  sections: ['content', 'pages', 'media'],
+  sections: ['site', 'pages', 'media'],
   permissions: [
     'Umb.Document.Read',
     'Umb.Document.Create',

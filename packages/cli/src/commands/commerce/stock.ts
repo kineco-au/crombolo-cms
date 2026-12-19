@@ -39,7 +39,7 @@ export default class CommerceStock extends BaseCommand {
     }),
   }
   static override access = 'site' as const
-  static override section = 'content' as const
+  static override section = 'site' as const
   static override spec = {
     effects: 'idempotent',
     cardinality: 'bounded',

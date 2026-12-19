@@ -244,7 +244,7 @@ describe(`on a locked site (story 552, ${dialectUnderTest})`, () => {
   }
   const DESK = `import { userGroup } from '@crombolo/crombolo/schema'
 
-export const desk = userGroup({ name: 'Desk', sections: ['content'] })
+export const desk = userGroup({ name: 'Desk', sections: ['site'] })
 `
   const refusedAsManaged = async (response: Response, what: string) => {
     expect(response.status, what).toBe(403)
@@ -356,7 +356,7 @@ export const desk = userGroup({ name: 'Desk', sections: ['content'] })
 describe(`group files where groups are defined outside (story 552, ${dialectUnderTest})`, () => {
   const DESK = `import { userGroup } from '@crombolo/crombolo/schema'
 
-export const desk = userGroup({ name: 'Desk', sections: ['content'] })
+export const desk = userGroup({ name: 'Desk', sections: ['site'] })
 `
   const withFile = async (config: Partial<CromboloConfig> = {}) => {
     const root = mkdtempSync(join(process.cwd(), 'output', 'groups-managed-files-'))

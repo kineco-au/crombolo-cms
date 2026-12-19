@@ -765,7 +765,7 @@ The permissions are under "Moving whole sites" in a user group. A bundle of
 content needs Push, and Push protected as well on a protected environment. A
 whole-site push, or a bundle that changes content types, views, styles or code,
 also needs "Change a site's structure and code"
-(`Crombolo.Remote.ApplyStructure`). Installing a bundle, or a bundle whose code
+(`Crombolo.Remote.ApplyTypes`). Installing a bundle, or a bundle whose code
 changes the site's files, needs "Install code on this site"
 (`Crombolo.Remote.InstallCode`) too, which administrators hold only when a
 group gives it to them (story 241): give it to a group of its own. The health
@@ -842,12 +842,12 @@ store in the pipeline.
    ```bash
    crombolo remote trust add --profile production --name "Deploys" --provider github \
      --repository acme/site --branch main --may push --may push-protected \
-     --may apply-structure
+     --may apply-types
    ```
 
    `push-protected` lets the job change a protected site, such as production,
    with nobody approving it. Leave it out to keep that for people.
-   `apply-structure` is what a whole-site push needs on top; a job that only
+   `apply-types` is what a whole-site push needs on top; a job that only
    applies bundles of content can do without it.
 2. **GitHub Actions:** give the job `permissions: id-token: write`, name the
    site with `CROMBOLO_PROFILE_URL`, then run the CLI as usual:
@@ -992,7 +992,7 @@ permissions as they are each time it is used, and every audit entry it makes say
 | `CROMBOLO_TOKEN` | — | The token a command acts through, read by the command line |
 
 **Who may make one.** A person in a group that gives "Command-line tokens"
-(`Crombolo.CliTokens.Create`, `tokens:create` in `crombolo users groups permissions`).
+(`Crombolo.Tokens.Create`, `tokens:create` in `crombolo users groups permissions`).
 Only the built-in Administrators group has it at first. It is explicit, as "Install code"
 is: an administrator holds it only while one of their groups names it. It is checked each
 time a token is made **and each time one is used**, so a person whose groups lose it has

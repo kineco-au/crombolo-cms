@@ -41,7 +41,7 @@ export default class ContentUpdate extends BaseCommand {
     name: Flags.string({ summary: "the page's name", helpValue: '<name>' }),
   }
   static override access = 'site' as const
-  static override section = ['content', 'library'] as const
+  static override section = ['site', 'library'] as const
   static override spec = {
     effects: 'idempotent',
     cardinality: 'single',

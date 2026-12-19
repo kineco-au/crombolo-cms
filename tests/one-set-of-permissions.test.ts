@@ -188,12 +188,12 @@ const ADMIN_FILES = [
 describe('a file a workspace carries asks what changing it directly does (story 650)', () => {
   for (const c of FILE_CASES)
     test(c.what, async () => {
-      const holding = person(['content', ...c.needs])
+      const holding = person(['site', ...c.needs])
       expect(fileRefusals(holding, { [c.file]: 'x' })).toEqual([])
       expect(mayChangeArea(holding, areaOfFile(c.file) as never)).toBe(true)
       if (c.operation) expect(await direct(c.operation, holding)).toBe(true)
       for (const missing of c.needs) {
-        const lacking = person(['content', ...c.needs.filter((n) => n !== missing)])
+        const lacking = person(['site', ...c.needs.filter((n) => n !== missing)])
         expect(fileRefusals(lacking, { [c.file]: 'x' }), missing).toHaveLength(1)
         if (c.operation) expect(await direct(c.operation, lacking), missing).toBe(false)
       }
@@ -218,7 +218,7 @@ describe('a file a workspace carries asks what changing it directly does (story 
   })
 
   test('each area is named once, however many of its files change', () => {
-    const lacking = person(['content'])
+    const lacking = person(['site'])
     expect(
       fileRefusals(lacking, {
         'stylesheets/a.css': 'x',
@@ -331,7 +331,7 @@ describe('a page, media, Library item or blueprint asks what it does directly (s
     expect(mayChangeAt(person(['library'], [E.Update], noPages), 'element', at, ['update'])).toBe(
       true,
     )
-    const pagesOnly = person(['content', 'pages'], Object.values(D))
+    const pagesOnly = person(['site', 'pages'], Object.values(D))
     expect(mayChangeAt(pagesOnly, 'media', at, ['update'])).toBe(false)
     expect(mayChangeAt(pagesOnly, 'element', at, ['update'])).toBe(false)
   })
@@ -360,7 +360,7 @@ describe('who may merge a workspace (story 650)', () => {
     mayApply: (principal: Principal) => boolean = holdsApplyChanges,
   ) => mayMergeAs(w, principal, mayApply)
   const as = (id: string, more: Partial<Principal> = {}) =>
-    person(['content', 'pages'], [], {}, { id, ...more })
+    person(['site', 'pages'], [], {}, { id, ...more })
 
   test('its owner, a member, someone in a group it is shared with, and an administrator', () => {
     expect(mayMerge(workspace(), as('owner'))).toBe(true)

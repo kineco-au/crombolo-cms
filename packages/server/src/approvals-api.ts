@@ -78,7 +78,7 @@ const syncedFrom = (ctx: ApprovalsApiContext) =>
 /** What saving a workflow would do to the requests in flight under it. */
 /** Setting up workflows, which Structure brings (story 385). Deciding on a page is separate. */
 const mayDesignWorkflows = (principal: Principal): boolean =>
-  principal.isAdmin || hasSection(principal, 'structure')
+  principal.isAdmin || hasSection(principal, 'types')
 
 type ReadOnlyBecause = 'locked' | 'site' | 'permission' | 'code'
 
@@ -90,7 +90,7 @@ const readOnlyBecause = (ctx: ApprovalsApiContext): ReadOnlyBecause | null =>
       ? 'site'
       : !mayDesignWorkflows(ctx.principal)
         ? 'permission'
-        : !hasSection(ctx.principal, 'components')
+        : !hasSection(ctx.principal, 'code')
           ? 'code'
           : null
 

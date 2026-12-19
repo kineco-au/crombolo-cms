@@ -106,7 +106,7 @@ async function site() {
         key: crypto.randomUUID(),
         alias,
         name: alias,
-        sections: [...writer.sections, 'workflow'],
+        sections: [...writer.sections, 'approvals'],
       }),
     ).toBe('saved')
   const people = {

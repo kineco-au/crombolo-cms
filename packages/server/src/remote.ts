@@ -1096,7 +1096,7 @@ export function createRemote(options: RemoteOptions): Remote {
    * A bundle applied here (story 167): checked, and unless a dry run backed up
    * and applied in one transaction as `site apply` does on a site's own
    * machine. Content needs the `content` level and the right to change this
-   * site; schema, views or code need `all` and Crombolo.Remote.ApplyStructure.
+   * site; schema, views or code need `all` and Crombolo.Remote.ApplyTypes.
    */
   /**
    * The refusal for a tool acting for a person where a workflow exists (stories 367, 488):
@@ -1187,12 +1187,12 @@ export function createRemote(options: RemoteOptions): Remote {
         })
       if (structural && !atLeast('all'))
         return notAtLevel('all', 'bundles that change content types, views or code')
-      if (structural && !may(principal, RemotePermissions.ApplyStructure))
+      if (structural && !may(principal, RemotePermissions.ApplyTypes))
         return problem(403, {
           code: 'forbidden-structure',
           title: "You may not change this site's structure",
           detail:
-            'The bundle carries content types, views or code, which needs Crombolo.Remote.ApplyStructure.',
+            'The bundle carries content types, views or code, which needs Crombolo.Remote.ApplyTypes.',
         })
       // Story 482: a group's rights arrive only from an administrator, signed in.
       const groups = mayChangeGroups(principal) ? [] : groupChanges(config, carried)
@@ -1325,7 +1325,7 @@ export function createRemote(options: RemoteOptions): Remote {
    * Installed bundles (story 241), as Settings → Bundles manages them: listed
    * at `read`; installed, removed, disabled and enabled at `all`. Installing or
    * removing changes the code the server loads, so it also needs
-   * ApplyStructure and InstallCode, which an administrator holds only when a
+   * ApplyTypes and InstallCode, which an administrator holds only when a
    * group gives it to them, and a site that installs at runtime.
    */
   async function manageBundles(
@@ -1418,7 +1418,7 @@ export function createRemote(options: RemoteOptions): Remote {
     }
     const switched = /^installed\/(.+)\/(disable|enable)$/.exec(what)
     if (switched && request.method === 'POST') {
-      if (principal.ci ? !may(principal, RemotePermissions.ApplyStructure) : !principal.isAdmin)
+      if (principal.ci ? !may(principal, RemotePermissions.ApplyTypes) : !principal.isAdmin)
         return problem(403, {
           code: 'forbidden',
           title: 'Only an administrator turns bundles off and on',
@@ -1435,11 +1435,11 @@ export function createRemote(options: RemoteOptions): Remote {
     const installing = what === 'installed' && request.method === 'POST'
     const removing = /^installed\/[^/]/.test(what) && request.method === 'DELETE'
     if (!installing && !removing) return new Response(null, { status: 405 })
-    if (!mayChange(principal) || !may(principal, RemotePermissions.ApplyStructure))
+    if (!mayChange(principal) || !may(principal, RemotePermissions.ApplyTypes))
       return problem(403, {
         code: 'forbidden-structure',
         title: "You may not change this site's structure",
-        detail: 'Installing or removing a bundle needs Crombolo.Remote.ApplyStructure.',
+        detail: 'Installing or removing a bundle needs Crombolo.Remote.ApplyTypes.',
       })
     if (!may(principal, RemotePermissions.InstallCode))
       return problem(403, {
@@ -1530,25 +1530,22 @@ export function createRemote(options: RemoteOptions): Remote {
     if (
       (installedCode(config, runId) || swappedSections(config, runId).includes('components')) &&
       (!atLeast('all') ||
-        !may(principal, RemotePermissions.ApplyStructure) ||
+        !may(principal, RemotePermissions.ApplyTypes) ||
         !may(principal, RemotePermissions.InstallCode))
     )
       return problem(403, {
         code: 'forbidden-code',
         title: "Reverting that run changes this site's code",
         detail:
-          'It needs CROMBOLO_REMOTE_ACCESS=all, Crombolo.Remote.ApplyStructure and Crombolo.Remote.InstallCode.',
+          'It needs CROMBOLO_REMOTE_ACCESS=all, Crombolo.Remote.ApplyTypes and Crombolo.Remote.InstallCode.',
       })
     // A run that replaced files changes structure back, which needs the same as it did.
     const swapped = swappedSections(config, runId)
-    if (
-      swapped.length > 0 &&
-      (!atLeast('all') || !may(principal, RemotePermissions.ApplyStructure))
-    )
+    if (swapped.length > 0 && (!atLeast('all') || !may(principal, RemotePermissions.ApplyTypes)))
       return problem(403, {
         code: 'forbidden-structure',
         title: "Reverting that run changes this site's structure",
-        detail: 'It needs CROMBOLO_REMOTE_ACCESS=all and Crombolo.Remote.ApplyStructure.',
+        detail: 'It needs CROMBOLO_REMOTE_ACCESS=all and Crombolo.Remote.ApplyTypes.',
       })
     const result = await revertRun(db, runId, {
       force: body.force === true,
@@ -1923,12 +1920,12 @@ export function createRemote(options: RemoteOptions): Remote {
   const pushRefusal = (principal: Principal) => {
     if (!atLeast('all')) return notAtLevel('all', 'whole-site pushes')
     // Push and protection are refused by their own routes first, as before story 167.
-    if (mayChange(principal) && !may(principal, RemotePermissions.ApplyStructure))
+    if (mayChange(principal) && !may(principal, RemotePermissions.ApplyTypes))
       return problem(403, {
         code: 'forbidden-structure',
         title: 'You may not push a whole site here',
         detail:
-          "A push replaces the site's content types, views and code, which needs Crombolo.Remote.ApplyStructure.",
+          "A push replaces the site's content types, views and code, which needs Crombolo.Remote.ApplyTypes.",
       })
     // Its templates are code, and what a push will change is not known until it is uploaded (story 336).
     if (mayChange(principal) && !may(principal, RemotePermissions.InstallCode))
@@ -2000,7 +1997,7 @@ export function createRemote(options: RemoteOptions): Remote {
     // Story 588: a visitor's search of the published pages, whoever asks.
     read(SITE_SEARCH, async ({ url, principal }) => {
       if (!options.siteSearch) return nothingHere()
-      if (!hasSection(principal, 'content'))
+      if (!hasSection(principal, 'site'))
         return problem(403, { code: 'forbidden', title: 'You may not search content here' })
       return answerSiteSearch(
         db,
@@ -2030,7 +2027,7 @@ export function createRemote(options: RemoteOptions): Remote {
     ),
     // Finding pages by their facts (story 183), as the signed-in user, as in the back office.
     write('POST', 'content/query', 'allowed', async ({ request, principal }) => {
-      if (!hasSection(principal, 'content'))
+      if (!hasSection(principal, 'site'))
         return problem(403, { code: 'forbidden', title: 'You may not search content here' })
       return answerContentQuery(
         db,
@@ -2175,13 +2172,13 @@ export function createRemote(options: RemoteOptions): Remote {
             push:
               atLeast('all') &&
               mayChange(principal) &&
-              may(principal, RemotePermissions.ApplyStructure) &&
+              may(principal, RemotePermissions.ApplyTypes) &&
               may(principal, RemotePermissions.InstallCode),
             apply: atLeast('content') && mayChange(principal),
             applyStructure:
               atLeast('all') &&
               mayChange(principal) &&
-              may(principal, RemotePermissions.ApplyStructure),
+              may(principal, RemotePermissions.ApplyTypes),
             audit: mayReadAudit(principal),
             backgroundJobs: backgroundJobRoutes.may(principal),
             extensionActivity: activityRoutes?.may(principal) ?? false,

@@ -520,7 +520,10 @@ then the server will not open or merge it (story 529). A 0.92 database holds the
 that 0.93 dropped and renamed. So the conversion records that hash and the converted
 one as `upgradedFrom` in `schema.ts`, and a production upgrade takes the definitions as
 unchanged rather than refusing them for want of a new version (story 539,
-[`schema-as-code.md`](schema-as-code.md)).
+[`schema-as-code.md`](schema-as-code.md)). The areas and verbs story 663 renamed need no
+record: a group is hashed by its names from before as well, whichever its file gives, and a
+database holding that hash is taken as holding the definitions
+([`permissions.md`](permissions.md), "Names from before 0.105").
 
 ## Part 3 — Decisions taken when stories `012`–`015` were planned against story `011`'s code
 

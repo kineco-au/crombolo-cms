@@ -40,7 +40,7 @@ const SUB_EDITORS = `import { userGroup } from '@crombolo/crombolo/schema'
 
 export const subEditors = userGroup({
   name: 'Sub-editors',
-  sections: ['content'],
+  sections: ['site'],
   permissions: ['Umb.Document.Read'],
   languages: 'all',
 })

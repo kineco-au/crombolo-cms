@@ -69,7 +69,7 @@ import { chiefs } from './chiefs.ts'
 export const subEditors = userGroup({
   name: 'Sub-editors',
   icon: 'icon-edit',
-  sections: ['content', 'pages', 'media'],
+  sections: ['site', 'pages', 'media'],
   permissions: ['Umb.Document.Read', 'Umb.Document.Update'],
   languages: [enGB],
   get owners() {
@@ -81,7 +81,7 @@ export const subEditors = userGroup({
 
 export const chiefs = userGroup({
   name: 'Chiefs',
-  sections: ['content', 'pages'],
+  sections: ['site', 'pages'],
   permissions: ['Umb.Document.Read'],
   languages: 'all',
 })
@@ -109,7 +109,7 @@ describe('set-up written in TypeScript', () => {
       {
         alias: 'chiefs',
         name: 'Chiefs',
-        sections: ['content', 'pages'],
+        sections: ['site', 'pages'],
         permissions: ['Umb.Document.Read'],
         languages: 'all',
       },
@@ -117,7 +117,7 @@ describe('set-up written in TypeScript', () => {
         alias: 'subEditors',
         name: 'Sub-editors',
         icon: 'icon-edit',
-        sections: ['content', 'pages', 'media'],
+        sections: ['site', 'pages', 'media'],
         permissions: ['Umb.Document.Read', 'Umb.Document.Update'],
         languages: ['en-GB'],
         owners: ['subEditors', 'editor', 'chiefs'],
@@ -476,7 +476,7 @@ export const esES = language({ iso: 'es-ES', name: 'Spanish', fallback: enGB })
         group: {
           alias: 'chiefs',
           name: 'Chiefs',
-          sections: ['content', 'pages'],
+          sections: ['site', 'pages'],
           permissions: ['Umb.Document.Read'],
           languages: ['es-ES', 'en-GB'],
           owners: ['subEditors', 'chiefs', 'admin'],
@@ -490,7 +490,7 @@ import { subEditors } from './subEditors.ts'
 
 export const chiefs = userGroup({
   name: 'Chiefs',
-  sections: ['content', 'pages'],
+  sections: ['site', 'pages'],
   permissions: ['Umb.Document.Read'],
   languages: [esES, enGB],
   get owners() {

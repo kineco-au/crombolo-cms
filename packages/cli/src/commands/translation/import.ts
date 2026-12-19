@@ -30,7 +30,7 @@ export default class TranslationImport extends BaseCommand {
   }
   static override flags = { ...translationFlags, ...jobFlags }
   static override access = 'site' as const
-  static override section = 'content' as const
+  static override section = 'site' as const
   static override spec = {
     effects: 'non_idempotent',
     cardinality: 'single',
