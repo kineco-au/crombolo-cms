@@ -32,6 +32,8 @@ import {
   sharedFrom,
   workspaceTarget,
 } from './workspace-switch.js'
+import './workspace-request.js'
+import { SEND_LABEL, VIEW_REQUEST } from './workspace-request-model.js'
 import { UNDO_LABEL, undoChange } from './workspace-undo.js'
 import {
   chosenChange,
@@ -827,13 +829,27 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
           disabled: !remove.enabled,
           onClick: () => this.#delete(view),
         },
-        {
-          kind: 'secondary',
-          label: 'Merge into Main',
-          title: merge.why ?? 'Merge into Main',
-          disabled: !merge.enabled,
-          onClick: () => showWorkspace(view.key, 'merge'),
-        },
+        // Story 668: sent for approval where a workflow covers it, and followed once sent.
+        view.sent
+          ? {
+              kind: 'secondary',
+              label: VIEW_REQUEST,
+              onClick: () => showWorkspace(view.key, 'request'),
+            }
+          : view.covered
+            ? {
+                kind: 'secondary',
+                label: SEND_LABEL,
+                disabled: !view.member || changes.length === 0,
+                onClick: () => showWorkspace(view.key, 'send'),
+              }
+            : {
+                kind: 'secondary',
+                label: 'Merge into Main',
+                title: merge.why ?? 'Merge into Main',
+                disabled: !merge.enabled,
+                onClick: () => showWorkspace(view.key, 'merge'),
+              },
         !inIt &&
           view.member && {
             kind: 'primary',
@@ -1130,6 +1146,10 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
     const change = chosenView() === 'merged' ? chosenChange() : undefined
     if (change) return html`<umb-body-layout>${this.#merged(change)}</umb-body-layout>`
     const view = this.#view()
+    // Story 668: sending it for approval, and its request, are views of their own.
+    const asked = view ? chosenView() : undefined
+    if (asked === 'send' || asked === 'request')
+      return html`<crombolo-workspace-request .workspace=${view} mode=${asked}></crombolo-workspace-request>`
     const shown = view && this._merge?.key === view.key ? chosenView() : undefined
     const merging = shown === 'merge' || shown === 'changes'
     return html`<umb-body-layout>

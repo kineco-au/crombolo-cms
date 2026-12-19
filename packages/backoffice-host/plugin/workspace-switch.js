@@ -23,6 +23,8 @@ import {
   WORKSPACES_CHANGED,
   workspacesApi,
 } from './workspace-client.js'
+import { requestOf, withdrawWorkspace } from './workspace-request.js'
+import { barLabel, mainButtonFor } from './workspace-request-model.js'
 import { showWorkspace } from './workspaces-state.js'
 
 export const el = (tag, attrs = {}, ...children) => {
@@ -391,6 +393,7 @@ export default class CromboloWorkspaceSwitchElement extends UmbLitElement {
     _at: { state: true },
     _items: { state: true },
     _changes: { state: true },
+    _state: { state: true },
   }
 
   #mine = { enabled: false, required: false }
@@ -401,6 +404,7 @@ export default class CromboloWorkspaceSwitchElement extends UmbLitElement {
     this._open = false
     this._items = []
     this._changes = 0
+    this._state = 'open'
   }
 
   async connectedCallback() {
@@ -445,11 +449,16 @@ export default class CromboloWorkspaceSwitchElement extends UmbLitElement {
     this._changes = current
       ? ((await workspacesApi.changes(current.key).catch(() => ({ items: [] }))).items ?? []).length
       : 0
+    // Story 668: sent for approval, or sent back, the bar says so.
+    this._state = (
+      await requestOf(current ? this.#workspaces.find((w) => w.key === current.key) : undefined)
+    ).state
     this._items = menuFor({
       current,
       workspaces: this.#workspaces,
       changes: this._changes,
       required: this.#mine.required,
+      state: this._state,
     })
   }
 
@@ -464,6 +473,8 @@ export default class CromboloWorkspaceSwitchElement extends UmbLitElement {
     if (item.action === 'enter') return enter(item.workspace.key)
     if (item.action === 'changes') return changesPanel(current, this)
     if (item.action === 'merge') return showWorkspace(current.key, 'merge')
+    if (item.action === 'send') return showWorkspace(current.key, 'send')
+    if (item.action === 'request') return showWorkspace(current.key, 'request')
     if (item.action === 'address') {
       const opened = await workspacesApi.address(current.key).catch((e) => ({ error: e.message }))
       if (opened.url) window.open(opened.url, '_blank', 'noopener')
@@ -473,7 +484,7 @@ export default class CromboloWorkspaceSwitchElement extends UmbLitElement {
   render() {
     if (!this.#mine.enabled) return nothing
     const current = this.#current()
-    const label = current ? current.name : 'Main'
+    const label = current ? barLabel(current.name, this._state) : 'Main'
     return html`<div class="switch">
       <button
         type="button"
@@ -490,7 +501,7 @@ export default class CromboloWorkspaceSwitchElement extends UmbLitElement {
         }}
       >
         <span class="dot" style=${`background:${current ? colourOf(current.key) : 'transparent'}`}></span>
-        ${label}${current && this._changes > 0 ? html` <span class="count">${this._changes}</span>` : nothing}
+        ${label}${current && this._state === 'open' && this._changes > 0 ? html` <span class="count">${this._changes}</span>` : nothing}
       </button>
       ${
         this._open
@@ -636,6 +647,7 @@ export class CromboloWorkspaceControlsElement extends UmbLitElement {
   #mine = { enabled: false, required: false }
   #workspaces = []
   #changes = 0
+  #request = { state: 'open' }
 
   constructor() {
     super()
@@ -673,9 +685,21 @@ export class CromboloWorkspaceControlsElement extends UmbLitElement {
         ? ((await workspacesApi.changes(current.key).catch(() => ({ items: [] }))).items ?? [])
             .length
         : 0
+      this.#request = await requestOf(
+        current ? this.#workspaces.find((w) => w.key === current.key) : undefined,
+      )
       this.requestUpdate()
     } finally {
       this.#reading = false
+    }
+  }
+
+  async #main(main, current) {
+    if (main.action === 'send') return showWorkspace(current.key, 'send')
+    try {
+      await withdrawWorkspace(this, current)
+    } catch (error) {
+      dialog(main.label, el('p', {}, error.message))
     }
   }
 
@@ -688,6 +712,8 @@ export class CromboloWorkspaceControlsElement extends UmbLitElement {
       changes: this.#changes,
     })
     const view = current ? this.#workspaces.find((w) => w.key === current.key) : undefined
+    // Story 668: Send for approval where a workflow covers it, Withdraw while it waits.
+    const main = mainButtonFor({ view, changes: this.#changes, ...this.#request })
     // Its words beside it while the pointer or the keyboard is on it, a greyed one too.
     const tip = (text) => (event) => {
       const { right, bottom } = event.currentTarget.getBoundingClientRect()
@@ -720,13 +746,17 @@ export class CromboloWorkspaceControlsElement extends UmbLitElement {
       </span>`
     return html`<div class="controls" @mouseenter=${this.#refresh} @focusin=${this.#refresh}>
       ${button('New workspace', 'icon-add', () => newWorkspace())}
-      ${button(
-        'Merge into Main',
-        'icon-merge',
-        () => showWorkspace(current.key, 'merge'),
-        merge.enabled,
-        merge.why,
-      )}
+      ${
+        main
+          ? button(main.label, main.icon, () => this.#main(main, current), main.enabled, main.why)
+          : button(
+              'Merge into Main',
+              'icon-merge',
+              () => showWorkspace(current.key, 'merge'),
+              merge.enabled,
+              merge.why,
+            )
+      }
       ${button('Share this workspace', 'icon-share', () => sharePanel(current, view), share.enabled, share.why)}
       ${button(
         'Delete this workspace',

@@ -1,13 +1,16 @@
 /**
  * "Changed in Main" on an item's own screen (story 679): a line at the top of what the
- * screen shows, with *Update from Main*, while Main has changed the item since the tab's
- * workspace's copy of it began; disabled while the workspace is read only. Where both changed
+ * screen shows, with *See changes* (story 668), opening the item in the Changes list, and
+ * *Update from Main* at its end, while Main has changed the item since the tab's
+ * workspace's copy of it began; the update disabled while the workspace is read only. Where both changed
  * it, the update view takes the screen's place until it is updated or left. Drawn by
  * `crombolo-screen-banner`, the place the fork gives the top of an item's screen.
  */
 import { css, html, LitElement, nothing } from '@umbraco-cms/backoffice/external/lit'
+import { changesPanel } from './workspace-changes.js'
 import { CHANGED_IN_MAIN, changedInMainLine, UPDATE_LABEL } from './workspace-client.js'
 import { marksNow, watchMarks } from './workspace-marks.js'
+import { SEE_CHANGES } from './workspace-request-model.js'
 import { beginUpdate } from './workspace-update.js'
 
 /** The line on each item's screen now open, by the item's `unique`. */
@@ -104,8 +107,13 @@ export class CromboloChangedInMainElement extends LitElement {
     if (!this.found) return nothing
     return html`<div class="line">
       <span>${CHANGED_IN_MAIN}</span>
-      <uui-button look="outline" label=${UPDATE_LABEL} ?disabled=${this.found.readOnly} @click=${() => this.begin()}>${UPDATE_LABEL}</uui-button>
+      <button
+        type="button"
+        class="link"
+        @click=${() => changesPanel(this.found.workspace, this, { item: this.#item() })}
+      >${SEE_CHANGES}</button>
       ${this._said ? html`<span class="said" role="alert">${this._said}</span>` : nothing}
+      <uui-button class="end" look="outline" label=${UPDATE_LABEL} ?disabled=${this.found.readOnly} @click=${() => this.begin()}>${UPDATE_LABEL}</uui-button>
     </div>`
   }
 
@@ -116,13 +124,29 @@ export class CromboloChangedInMainElement extends LitElement {
     .line {
       background: #dde8f3;
       color: #1d3f63;
-      padding: 6px 32px;
+      padding: 6px 20px;
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       gap: 4px 16px;
       min-height: 44px;
       box-sizing: border-box;
+    }
+    .link {
+      display: inline-flex;
+      align-items: center;
+      min-height: 44px;
+      padding: 0;
+      border: 0;
+      background: none;
+      color: inherit;
+      font: inherit;
+      font-weight: 700;
+      text-decoration: underline;
+      cursor: pointer;
+    }
+    .end {
+      margin-left: auto;
     }
     .said {
       color: var(--uui-color-danger, #a03d22);

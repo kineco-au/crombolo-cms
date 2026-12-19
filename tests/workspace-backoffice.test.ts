@@ -687,8 +687,16 @@ describe(`workspaces in the back office, on the server (${dialectUnderTest})`, (
         undo: Record<string, unknown>
         main: string[]
         readOnly: boolean
+        sent: boolean
       }
-    expect(await marks()).toEqual({ items: {}, below: [], undo: {}, main: [], readOnly: false })
+    expect(await marks()).toEqual({
+      items: {},
+      below: [],
+      undo: {},
+      main: [],
+      readOnly: false,
+      sent: false,
+    })
 
     await save(h, home, 'Sale on', sale.key)
     const made = await h.call(`${V1}/document`, {
@@ -900,5 +908,254 @@ describe('who sees a workspace (story 451)', () => {
     expect(facts.find((f: { label: string }) => f.label === 'Shared with')?.value).toBe(
       'Editors, Bo',
     )
+  })
+})
+
+import {
+  barLabel,
+  coversWords,
+  mainButtonFor,
+  partRow,
+  READ_ONLY_LINE,
+  refusalOf,
+  requestModel,
+  requestState,
+  SEND_LABEL,
+  sendBody,
+  shownRequest,
+  whenWords,
+  whoIsAsked,
+} from '../packages/backoffice-host/plugin/workspace-request-model.js'
+
+describe('story 668: sending a workspace from its bar', () => {
+  const now = new Date('2026-12-19T12:00:00Z')
+  const sentBy = { key: 'p', name: 'Priya Nair' }
+  const part = (state: string, more: Record<string, unknown> = {}) => ({
+    key: state,
+    workflow: { alias: state, name: `${state} review` },
+    state,
+    stages: [],
+    waitingOn: [],
+    history: [],
+    can: { approve: [], sendBack: [] },
+    ...more,
+  })
+  const request = (state: string, workflows: unknown[], more: Record<string, unknown> = {}) => ({
+    key: 'r',
+    workspace: { key: 'w', name: 'Spring campaign' },
+    state,
+    sentBy,
+    sentAt: '2026-12-19T09:42:00Z',
+    note: 'Ready',
+    publishAt: null,
+    outcome: null,
+    changeKey: null,
+    finishedAt: null,
+    workflows,
+    can: { withdraw: true, decide: false },
+    ...more,
+  })
+
+  test('where it stands: waiting while sent, sent back once its last request came back', () => {
+    expect(requestState({ sent: true }, undefined)).toBe('waiting')
+    expect(requestState({ sent: false }, { request: null, past: [] })).toBe('open')
+    expect(requestState({}, { request: null, past: [{ state: 'sent-back' }] })).toBe('sent-back')
+    expect(
+      requestState({}, { request: null, past: [{ state: 'withdrawn' }, { state: 'sent-back' }] }),
+    ).toBe('open')
+    const back = { state: 'sent-back' }
+    expect(shownRequest({ request: null, past: [back] })).toBe(back)
+    expect(shownRequest({ request: null, past: [{ state: 'merged' }] })).toBeUndefined()
+    expect(barLabel('Spring campaign', 'waiting')).toBe('Spring campaign · Waiting for approval')
+    expect(barLabel('Spring campaign', 'sent-back')).toBe('Spring campaign · Sent back')
+    expect(barLabel('Spring campaign', 'open')).toBe('Spring campaign')
+  })
+
+  test('the bar’s main button: Send for approval where a workflow covers it, Withdraw while it waits, else Merge', () => {
+    const covered = { key: 'w', covered: true, member: true }
+    expect(mainButtonFor({ view: covered, changes: 3, state: 'open' })).toEqual({
+      action: 'send',
+      label: SEND_LABEL,
+      icon: 'icon-paper-plane',
+      enabled: true,
+    })
+    expect(mainButtonFor({ view: covered, changes: 0, state: 'open' })?.enabled).toBe(false)
+    expect(mainButtonFor({ view: covered, changes: 3, state: 'sent-back' })?.action).toBe('send')
+    expect(mainButtonFor({ view: { key: 'w', covered: false }, changes: 3, state: 'open' })).toBe(
+      undefined,
+    )
+    expect(
+      mainButtonFor({
+        view: { key: 'w', sent: true },
+        state: 'waiting',
+        request: { can: { withdraw: true } },
+      }),
+    ).toEqual({ action: 'withdraw', label: 'Withdraw', icon: 'icon-undo', enabled: true })
+    // Someone else's request: Withdraw is there, off, saying whose it is.
+    expect(
+      mainButtonFor({
+        view: { key: 'w', sent: true },
+        state: 'waiting',
+        request: { can: { withdraw: false } },
+      }),
+    ).toMatchObject({ enabled: false, why: 'Only the person who sent it can withdraw it.' })
+  })
+
+  test('the switch offers Send for approval in Merge’s place, and the request once sent', () => {
+    const workspaces = [
+      { key: 'a', name: 'Sale', state: 'open', member: true, covered: true, mayMerge: false },
+    ]
+    const actions = (state: string, changes = 2) =>
+      (
+        menuFor({
+          current: { key: 'a', name: 'Sale' },
+          workspaces,
+          changes,
+          required: false,
+          state,
+        } as never) as Array<{ action: string; label: string }>
+      ).map((i) => i.action)
+    expect(actions('open')).toEqual(['main', 'enter', 'changes', 'send', 'address'])
+    expect(actions('waiting')).toEqual(['main', 'enter', 'changes', 'request', 'address'])
+    expect(actions('sent-back')).toEqual(['main', 'enter', 'changes', 'request', 'send', 'address'])
+    expect(actions('open', 0)).toEqual(['main', 'enter', 'changes', 'address'])
+  })
+
+  test('who is asked, each workflow with what it covers here', () => {
+    const items = (kind: string, n: number) =>
+      Array.from({ length: n }, (_, i) => ({ kind, key: `${kind}${i}`, name: '', does: [] }))
+    expect(coversWords(items('page', 4))).toBe('4 pages')
+    expect(coversWords(items('page', 1))).toBe('1 page')
+    expect(coversWords([...items('media', 2), ...items('page', 1)])).toBe('1 page, 2 files')
+    expect(coversWords(items('library', 1))).toBe('1 Library item')
+    expect(
+      whoIsAsked([
+        { alias: 'ed', name: 'Editorial review', items: items('page', 4) },
+        { alias: 'legal', name: 'Legal review', items: items('page', 1) },
+      ]),
+    ).toEqual([
+      { name: 'Editorial review', covers: '4 pages' },
+      { name: 'Legal review', covers: '1 page' },
+    ])
+  })
+
+  test('a refusal from the check names each thing to settle', () => {
+    const error = Object.assign(new Error('You may not make every change it holds.'), {
+      body: { blockers: ['You may not make these changes to the page "Memo".'] },
+    })
+    expect(refusalOf(error)).toEqual({
+      says: 'You may not make every change it holds.',
+      items: ['You may not make these changes to the page "Memo".'],
+    })
+    expect(refusalOf(new Error('Pick a time in the future.')).items).toEqual([])
+  })
+
+  test('Send posts the note and, at a time, that time; when approved, none', () => {
+    expect(sendBody({ note: '  Ready  ', when: 'approved', at: '2026-12-21T08:00' })).toEqual({
+      note: 'Ready',
+      at: null,
+    })
+    const timed = sendBody({ note: '', when: 'time', at: '2026-12-21T08:00' })
+    expect(timed.at).toBe(new Date('2026-12-21T08:00').toISOString())
+    expect(sendBody({ when: 'time', at: 'soon' }).at).toBeNull()
+  })
+
+  test('times are said as the board says them', () => {
+    expect(whenWords('2026-12-19T09:42:00Z', now, 'UTC')).toBe('today 09:42')
+    expect(whenWords('2026-12-21T08:00:00Z', now, 'UTC')).toBe('Monday 21 December, 08:00')
+    expect(whenWords('not a time', now, 'UTC')).toBe('')
+  })
+
+  test('while it waits: who sent it and when, when it publishes, and each workflow’s state', () => {
+    const shown = requestModel(
+      request(
+        'waiting',
+        [
+          part('waiting', {
+            workflow: { alias: 'legal', name: 'Legal review' },
+            stages: [
+              { alias: 'legal', name: 'Legal', state: 'waiting' },
+              { alias: 'brand', name: 'Brand', state: 'pending' },
+            ],
+          }),
+          part('approved', {
+            workflow: { alias: 'media', name: 'Media review' },
+            history: [
+              { kind: 'sent', stage: null, by: sentBy, comment: null, at: '2026-12-19T09:42:00Z' },
+              {
+                kind: 'approved',
+                stage: 'media',
+                by: { key: 't', name: 'Tom Reyes' },
+                comment: null,
+                at: '2026-12-19T10:05:00Z',
+              },
+            ],
+          }),
+        ],
+        { publishAt: '2026-12-21T08:00:00Z' },
+      ),
+      now,
+      'UTC',
+    )
+    expect(shown).toEqual({
+      heading: 'Waiting for approval',
+      sent: 'Sent by Priya Nair, today 09:42',
+      publishes: 'Publishes Monday 21 December, 08:00',
+      rows: [
+        { name: 'Legal review', state: 'Waiting', color: 'warning', detail: 'At Legal' },
+        {
+          name: 'Media review',
+          state: 'Approved',
+          color: 'positive',
+          detail: 'Tom Reyes, today 10:05',
+        },
+      ],
+      sentBack: undefined,
+      mayWithdraw: true,
+    })
+    // Skipped (story 671) is said with who skipped it.
+    expect(
+      partRow(
+        part('skipped', {
+          history: [{ kind: 'skipped', by: sentBy, at: '2026-12-19T09:42:00Z' }],
+        }),
+        now,
+        'UTC',
+      ),
+    ).toMatchObject({ state: 'Skipped', detail: 'Priya Nair, today 09:42' })
+  })
+
+  test('sent back: who sent it back, through which workflow, when, and their note', () => {
+    const shown = requestModel(
+      request('sent-back', [
+        part('sent-back', {
+          workflow: { alias: 'ed', name: 'Editorial review' },
+          history: [
+            {
+              kind: 'sent-back',
+              stage: 'ed',
+              by: { key: 'j', name: 'Jonas Berg' },
+              comment: 'Two things before Monday.',
+              at: '2026-12-19T11:20:00Z',
+            },
+          ],
+        }),
+        // Ended by the other's sending back, undecided: no state is claimed for it.
+        part('withdrawn', { workflow: { alias: 'legal', name: 'Legal review' } }),
+      ]),
+      now,
+      'UTC',
+    )
+    expect(shown.heading).toBe('Sent back')
+    expect(shown.sentBack).toEqual({
+      line: 'Jonas Berg, Editorial review, today 11:20',
+      note: 'Two things before Monday.',
+    })
+    expect(shown.rows.map((r) => [r.name, r.state])).toEqual([
+      ['Editorial review', 'Sent back'],
+      ['Legal review', ''],
+    ])
+    expect(shown.mayWithdraw).toBe(false)
+    expect(READ_ONLY_LINE).toBe("Waiting for approval, so it can't be changed.")
   })
 })

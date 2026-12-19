@@ -1517,6 +1517,10 @@ export function createWorkspacesApi(
         ...(error instanceof RequestRefused && error.items.length > 0
           ? { blockers: error.items }
           : {}),
+        // Story 668: who it would go to, where that was known before it was refused.
+        ...(error instanceof ApprovalRefused && 'workflows' in error
+          ? { workflows: error.workflows }
+          : {}),
       },
       error.status,
     )
@@ -2664,12 +2668,14 @@ export function createWorkspacesApi(
     read(
       ':key/marks',
       inOne(async (_call, { found, answer }) =>
-        answer(
-          await workspaceMarks(db, found.id, {
+        answer({
+          ...(await workspaceMarks(db, found.id, {
             behindFiles: await filesBehind(found),
             readOnly: found.stagedReadOnly === true || found.state === 'merged',
-          }),
-        ),
+          })),
+          // Story 668: waiting for approval, which the item screens and the Changes view say.
+          sent: found.sent === true,
+        }),
       ),
     ),
     // Story 679: what one change differs from Main's by, and what both changed since it began.

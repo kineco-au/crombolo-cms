@@ -479,7 +479,8 @@ from it.
 - **Recorded** in the audit log under the workspace, `Undo`, "Undid the changes to <item>",
   with who did it.
 - **Not yet:** the rejected rows of a sent-back workspace (story 667) offer it once that is
-  built; and a workspace sent for approval (story 664) is not yet read only.
+  built. While a workspace waits for approval (story 668) *Undo change* is disabled in the
+  Changes panel, and refused by the site.
 - **From the command line:** `crombolo workspace undo <workspace> <page or path>`, with
   `-o json`; a page by its key or a path starting `/`, anything else a file's path.
 
@@ -530,7 +531,6 @@ workspace, or needed in two, is not made again by hand.
   move out of a staged one (409); and a code file while the site's code is locked (409).
 - **Recorded** in the audit log under each workspace, `Copy` or `Move`, naming the other:
   "Copied "<item>" to "<workspace>"" and "Copied "<item>" from "<workspace>"", with what came.
-- **Not yet:** a workspace sent for approval (story 664) is not yet read only.
 - **From the command line:** `crombolo workspace copy <from> <to> <page or path>`, with
   `--move`, `--yes` and `-o json`. Without `--yes` it refuses (`confirmation_required`), listing
   what would come along or be replaced. For MCP clients it is destructive, as is
@@ -550,14 +550,17 @@ Main's.
   `workspace-schema.ts`, the test *Update from Main* already makes). A file carried to the merge
   (`site/`) follows no copy of Main's and is never marked. `GET /{key}/changes` and
   `GET /{key}/files` answer `changedInMain: true` on such an item, and `GET /{key}/marks`
-  answers `main`, each marked item by the names a tree or screen knows it by, and `readOnly`.
+  answers `main`, each marked item by the names a tree or screen knows it by, `readOnly`, and
+  `sent` while it waits for approval (story 668).
 - **Shown** in the Changes list and on the item's own screen: a line at the top, "Changed in
-  Main", with *Update from Main* (`workspace-update-line.js`, in `crombolo-screen-banner`, the
-  place the fork gives the top of an item's screen); the action is in the item's Actions and its tree menu too
+  Main", with *See changes* (story 668), opening the Changes panel with that item chosen, and
+  *Update from Main* at its right end (`workspace-update-line.js`, in `crombolo-screen-banner`,
+  the place the fork gives the top of an item's screen, under the item's header and tabs); the
+  action is in the item's Actions and its tree menu too
   (`Crombolo.EntityAction.UpdateFromMain`, on `Crombolo.Condition.ChangedInMain`). The trees do
-  not show it. While the workspace is read only (staged; sent for approval once story 664 makes
-  that read only) the line still shows, its button disabled, and the action is left out of the
-  menus, which cannot show one disabled.
+  not show it. While the workspace is read only (staged, or sent for approval) the line still
+  shows with *See changes*, its button disabled, and the action is left out of the menus, which
+  cannot show one disabled.
 - **What only Main changed comes in without asking.** A page field by field (`threeWay`): what
   Main changed and the workspace did not is taken as the page begins again from Main's latest
   (`rebaseWorkspacePage`, as answering a conflict does). A file is merged three ways as *Update
@@ -874,7 +877,48 @@ straight away; what each workflow does with it is in
 - **A time on it** (`at`) schedules each publish and take-down for then, as a page's
   schedule (story 029); everything else is live at the merge.
 - **Routes:** `POST /{key}/send` `{ note?, at?, accept?, check? }`, `POST /{key}/withdraw`,
-  `GET /{key}/request`; `crombolo workspace send|withdraw`.
+  `GET /{key}/request`; `crombolo workspace send|withdraw`. The check answers each workflow
+  with the items it covers there (`{ workflows: [{ alias, name, items }] }`, story 668), and a
+  refusal known once coverage is known carries the same `workflows` beside its `blockers`.
+
+### Sending from the bar (story 668)
+
+In the back office a workspace is sent, followed and withdrawn from its bar: the buttons at
+the end of the Content strip and the switch beside them (`workspace-switch.js`), and the
+workspace's page at Workspaces.
+
+- **The main button** is *Send for approval* (`icon-paper-plane`) where a workflow covers the
+  workspace (the view's `covered`), in Merge's place; Merge where none does. While it waits it
+  is *Withdraw*, disabled for anyone but its sender, saying why. The switch's menu offers *Send
+  for approval* in *Merge into Main*'s place, and *View request* once sent; the workspace's
+  page at Workspaces does the same in its footer.
+- **The bar says where it stands:** the switch reads "<workspace> · Waiting for approval" while
+  it waits and "<workspace> · Sent back" once its last request came back
+  (`requestState` in `workspace-request-model.js`, from the view's `sent` and
+  `GET /{key}/request`, read only for a workspace sent or covered).
+- **Sending is a view, not a dialog,** at Workspaces (`?workspace=<key>&view=send`,
+  `workspace-request.js`): *Send for approval*, *Who is asked* (each covering workflow with what
+  it covers there, "4 pages", "2 files"), *Note*, and *Publish*: *When approved* or *At a time*
+  with a time picker; *Cancel* and *Send*. It asks the check first (`check: true`) and again as
+  the time changes; a refusal is listed in the view, its reason and each thing to settle, and
+  *Send* stays off until it is settled. Skipping a workflow (671) and publishing without
+  approval (672) are not here yet.
+- **Its request is a view too** (`?workspace=<key>&view=request`): while it waits, who sent
+  it and when, "Publishes <day> <time>" where a time was set, and each workflow with
+  *Waiting* (and the stage it is at), *Approved* (who and when) or *Skipped*; *Withdraw* for
+  its sender, which asks first (`ask()`) and opens the workspace again. Once sent back: who
+  sent it back, through which workflow and when, their note, and each workflow's state, with
+  *Send for approval* again. A workflow ended because another sent it back claims no state.
+- **Read only while it waits:** every item a workspace holds (`LOCKED_WORKSPACES`: pages,
+  media, the Library, the dictionary, languages, blueprints) opens read only through the
+  workspace's read-only guard (`workspace-sent-guard.js`, as `content-locked-guard.js` is for a
+  site that takes its content by change), kept as the marks change. Above the "Changed in Main"
+  line each item's screen shows a status line, "Waiting for approval, so it can't be
+  changed.", with *View request* (`workspace-sent-banner.js`, in `crombolo-screen-banner`); the
+  Changes panel shows it under its heading, and disables *Update from Main* and *Undo change*.
+  The site refuses every write anyway (story 664). An approver of a current stage sees nothing
+  more yet (story 667's review bar).
+- **No new command:** `crombolo workspace send`, `withdraw` and `status` do each of these.
 
 ## Requiring a workspace
 
