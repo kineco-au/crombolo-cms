@@ -81,6 +81,3 @@ export function summaryOf(view) {
     return 'Email is logged but not sent until a provider is configured here'
   return 'E-mail is not set up, so nothing can be sent.'
 }
-
-/** Whether the E-mail card on the Settings page carries a warning. */
-export const needsAttention = (status) => Boolean(status) && !status.available

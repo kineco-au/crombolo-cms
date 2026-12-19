@@ -1230,6 +1230,19 @@ const DECLARED = [
     section: 'Public site',
     description: 'How long a preview opened in your app keeps working.',
   },
+  {
+    env: 'CROMBOLO_ANALYTICS_TOOL',
+    kind: 'string',
+    section: 'Public site',
+    description:
+      "The analytics tool that counts the site's visits, by its id, such as plausible. Set here, the setup can't be changed in Settings; the tool's key is its own variable, such as PLAUSIBLE_API_KEY.",
+  },
+  {
+    env: 'CROMBOLO_ANALYTICS_SITE',
+    kind: 'string',
+    section: 'Public site',
+    description: 'The site as the analytics tool names it.',
+  },
 
   // Remote
   {

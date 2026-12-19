@@ -96,6 +96,7 @@ import {
   type WorkspaceFileAreaOptions,
 } from './adapters/workspace-file-port.ts'
 import { workspaceLocalizationPort, writeLanguagesFile } from './adapters/workspace-languages.ts'
+import { analyticsInUse } from './analytics.ts'
 import { backOfficeUrl } from './back-office-url.ts'
 import { COMPONENT_SNIPPETS } from './component-snippets.ts'
 import {
@@ -339,7 +340,10 @@ function createCurrentUserPort(
         permissions,
         allowedSections: shownSections(
           principal,
-          db ? (await readSiteSearchesSettings(db, config)).effective.countSearches : true,
+          db
+            ? (await readSiteSearchesSettings(db, config)).effective.countSearches ||
+                (await analyticsInUse(db, config.analytics))
+            : true,
         ),
         userGroupIds: principal.groupKeys.map((id) => ({ id })),
       }
@@ -1018,8 +1022,8 @@ function declaredGroups(
 /**
  * The sections the back office shows: those held, and the Inbox for whoever may read form
  * entries (story 542) or has Content, whose mentions land there (story 583). Shown only: page
- * approvals stay the section's grant. Insights is left out where it has nothing to list
- * (story 603).
+ * approvals stay the section's grant. Insights is left out where it has nothing to list:
+ * no searches counted (story 603) and no analytics tool set up (story 602).
  */
 export function shownSections(principal: Principal, insights = true): string[] {
   const sections = principal.allowedSections.filter(

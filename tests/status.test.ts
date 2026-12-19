@@ -9,7 +9,9 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { connect, cromboloPlan, INITIAL_STATE, pendingMigrations, readState } from '@crombolo/data'
+import { plausible } from '@crombolo/plausible'
 import { loadConfig, siteStatus } from '@crombolo/server'
+import { shopify } from '@crombolo/shopify'
 import { canConnect, dialectUnderTest } from './support/db.ts'
 import { type Harness, signedInServer } from './support/harness.ts'
 import { schemaTs, writeFiles } from './support/schema-files.ts'
@@ -81,6 +83,38 @@ describe(`status (${dialectUnderTest})`, () => {
     expect(report.site.name).toBe('Status Test')
     expect(report.schema.files).toBe('1.0.0')
     expect(report.versions.crombolo).toMatch(/^\d+\.\d+\.\d+$/)
+  })
+
+  sqliteOnly('says which Settings cards need a secret that is not set (story 602)', async () => {
+    const root = site()
+    const report = await siteStatus(
+      configFor(root, {
+        sqliteFile: join(root, 'absent.sqlite'),
+        secretKey: 'a-secret-key-long-enough-to-seal-with-0123456789',
+        commerce: shopify({
+          store: 'harbour',
+          storefrontToken: '',
+          adminToken: 'a',
+          webhookSecret: 'b',
+        }),
+        analytics: { tools: [plausible()] },
+      }),
+    )
+    expect(report.attention).toEqual(
+      expect.arrayContaining([
+        {
+          card: 'Crombolo.Dashboard.Commerce',
+          area: 'Commerce',
+          reason: 'Commerce needs an access token',
+        },
+        {
+          card: 'Crombolo.Dashboard.Analytics',
+          area: 'Analytics',
+          reason: 'Figures need an API key',
+        },
+      ]),
+    )
+    expect(report.attention.map((a) => a.area)).not.toContain('Trusted signers')
   })
 
   sqliteOnly('reads a database that exists with nothing in it, and installs nothing', async () => {

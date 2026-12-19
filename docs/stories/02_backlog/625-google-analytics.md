@@ -42,6 +42,7 @@ and an answer can say what it cost and what is left. Past a limit it answers 429
 
 ## Acceptance criteria
 
+- [ ] The service account's key comes from the environment, `GOOGLE_ANALYTICS_KEY`, read in the config, never typed into the back office or kept in the database; Settings shows it as set there or not set, and the Analytics card carries the warning while it is not set (story `602`, changed 2026-12-18).
 - [ ] Google Analytics is connected, changed and cleared in Settings as Plausible is, and for one
       website alone.
 - [ ] It passes the provider conformance check from `602`.

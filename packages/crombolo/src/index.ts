@@ -32,8 +32,28 @@ export type {
 // Story 273: what a site's own search provider implements, and the checks it is held to.
 // Story 565: what a commerce platform's connector implements, and the checks it is held to.
 // Story 600: what a translation service's connector implements, and the checks it is held to.
+// Story 602: what an analytics tool's provider implements, and the checks it is held to.
 export {
+  ANALYTICS_TIMEOUT_MS,
+  type AnalyticsAddress,
+  type AnalyticsCall,
+  type AnalyticsConformanceReport,
+  AnalyticsError,
+  type AnalyticsFailure,
+  type AnalyticsField,
+  type AnalyticsPageFigures,
+  type AnalyticsPageQuery,
+  type AnalyticsPeriod,
+  type AnalyticsProvider,
+  type AnalyticsScript,
+  type AnalyticsSecret,
+  type AnalyticsSetup,
+  type AnalyticsShare,
+  type AnalyticsTopAddress,
+  type AnalyticsTopQuery,
   allFormFields,
+  analyticsConformance,
+  analyticsProviderProblems,
   type BackofficeIndexName,
   type BackofficeSearchEntry,
   type BackofficeSearchHit,

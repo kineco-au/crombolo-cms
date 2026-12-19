@@ -35,6 +35,8 @@ export const CONTENT_SITE_URL = `http://127.0.0.1:${Number(process.env.CROMBOLO_
  * answer again.
  */
 export const MEMBERS_SOURCE_URL = `http://localhost:${Number(process.env.CROMBOLO_BROWSER_PORT ?? 3210) + 5}`
+/** Story 602: the stand-in for Plausible the suite's site counts with. */
+export const PLAUSIBLE_URL = `http://127.0.0.1:${Number(process.env.CROMBOLO_BROWSER_PORT ?? 3210) + 7}`
 export const MEMBERS_SOURCE_SWITCH = '/__browser-suite/members-source'
 
 /**

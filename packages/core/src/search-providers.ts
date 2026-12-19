@@ -225,6 +225,11 @@ export interface BackofficeSearchProvider {
 
 export interface SiteSearchProvider {
   readonly name: string
+  /**
+   * What it still needs before it works, said to a person, such as "Search needs an API key";
+   * undefined when nothing. Settings marks its card with it.
+   */
+  missing?(): string | undefined
   /** The filters it knows beyond page type. A search using another is refused, never passed on. */
   readonly filters?: readonly SiteSearchFilter[]
   /** Whether it answers `counts`. */

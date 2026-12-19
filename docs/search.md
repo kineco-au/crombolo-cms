@@ -384,7 +384,8 @@ apart that share a server.
 - It needs Typesense 30 or later; an older one is reported as not responding, with the reason in the
   status checks.
 - Keep it on a private network that only the site reaches, and its key in the environment. A browser
-  never holds the key.
+  never holds the key. With no key, Settings marks the Search card, "Search needs an API key", as
+  `crombolo status` says too (story 602).
 - **It holds the text of members-only pages.** Who may see one is checked in each search, not by
   leaving it out. A server someone else hosts holds that text too.
 - **Memory.** It keeps its index in memory. 1,518 pages of real English prose, about 700 words each,

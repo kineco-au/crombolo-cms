@@ -276,6 +276,8 @@ rather than the running server. Secret ones are never printed or logged.
 | `CROMBOLO_CACHE_VALIDATOR` | string | `body` | How a CDN checking a kept copy is answered: body renders the page and compares it; published answers from what was last published, without rendering. Use published only when no page shows the time or anything else that changes without a publish. |
 | `CROMBOLO_DELIVERY_API_PREVIEW_URL` | string | — | Where Preview opens a page in your app, such as https://app.example.com/preview?path={path}&token={token}. |
 | `CROMBOLO_DELIVERY_API_PREVIEW_TOKEN_MINUTES` | number | `60` | How long a preview opened in your app keeps working. |
+| `CROMBOLO_ANALYTICS_TOOL` | string | — | The analytics tool that counts the site's visits, by its id, such as plausible. Set here, the setup can't be changed in Settings; the tool's key is its own variable, such as PLAUSIBLE_API_KEY. |
+| `CROMBOLO_ANALYTICS_SITE` | string | — | The site as the analytics tool names it. |
 
 ### Remote
 
@@ -435,6 +437,7 @@ is code rather than a value:
 | `backofficeIdentityProviders` | the same, for backoffice users; a separate list, so staff and members can use different providers. A provider declared `locked: true` takes no change from the back office (story 305); `CROMBOLO_LOCKED_IDENTITY_PROVIDERS` locks by id from the server |
 | `commerce` | the commerce platform the site sells through, as a connector: `shopify()` or `sampleCommerce()`; unset, nothing of commerce is offered, and every call is bounded ([`commerce.md`](commerce.md)) |
 | `translation` | the translation service jobs can be sent to beside a file, as a connector: `deepl({ key: process.env.DEEPL_API_KEY })` or `sampleTranslation()`; unset, no service is offered, and every call is bounded ([`translation.md`](translation.md#through-a-service)) |
+| `analytics` | the analytics tools a person may set up in Settings, Analytics: `{ tools: [plausible()], consent }`. `consent` is `'banner'` by default, waiting for the site's banner to call `crombolo.analytics.allow()`, or `'always'`. A tool's key comes from the environment, `plausible({ key: process.env.PLAUSIBLE_API_KEY })`, and is never kept in Settings. Its setup can also be given here, `plausible({ setup: { site } })`, or by `CROMBOLO_ANALYTICS_TOOL` and `CROMBOLO_ANALYTICS_SITE`, either of which Settings then shows and does not change ([`analytics.md`](analytics.md)) |
 | `islands` | where `'use client'` islands' browser code comes from: built with each generation of views by default, or `{ manifest, devServer }` for a site's own Vite build ([`rendering.md`](rendering.md#islands)) |
 | `middleware` | the site's middleware by stage, `{ request, route, page }`, each run in the order listed; its time limit is `CROMBOLO_MIDDLEWARE_TIMEOUT_MS` ([`rendering.md`](rendering.md#middleware)) |
 | `database` | the site's own tables, `{ tables: defineSiteTables(steps), anonymise }`: migrated with crombolo's, and what an anonymised export may carry of each ([`data-model.md`](data-model.md#custom-tables)) |

@@ -83,5 +83,18 @@ export function withPageStylesheet(html: string, href: string): string {
   return `${html.slice(0, at)}<link rel="stylesheet" href="${escapeAttribute(href)}">${html.slice(at)}`
 }
 
+/**
+ * A page's HTML with a deferred script from `src` at the end of its head (story 602). A page
+ * with no head is as it was. Pure.
+ */
+export function withHeadScript(html: string, src: string): string {
+  const head = HEAD.exec(html)
+  if (!head) return html
+  const from = head.index + head[0].length
+  const close = html.toLowerCase().indexOf('</head>', from)
+  const at = close < 0 ? from : close
+  return `${html.slice(0, at)}<script defer src="${escapeAttribute(src)}"></script>${html.slice(at)}`
+}
+
 const escapeAttribute = (value: string) =>
   value.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;')

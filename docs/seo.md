@@ -20,7 +20,9 @@ What is included:
 
 Not included, deliberately: a script manager (a template slot does the job
 without letting editors inject script), a site audit crawler, and AI-written
-meta. Redirect management is the `simple-redirects` bundle
+meta. An analytics tool is the one script Crombolo adds, and only one it knows:
+a person chooses the tool and gives its site, and nobody pastes a script
+([`analytics.md`](analytics.md)). Redirect management is the `simple-redirects` bundle
 ([`bundles.md`](bundles.md)).
 
 ## The `seoFields` composition

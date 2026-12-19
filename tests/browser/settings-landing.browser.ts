@@ -19,13 +19,18 @@ test('Settings opens on cards, and each tool or tree opens from one', async ({ p
     if (message.type() === 'warning' && /will be removed in version|lit\.dev\/msg/.test(text))
       errors.push(text)
   })
-  // Which features e-mail reaches depends on the site, so these are stated.
-  await page.route('**/crombolo/api/email', (route) =>
+  // Which cards need a secret depends on the site, so these are stated.
+  await page.route('**/crombolo/api/settings-attention', (route) =>
     route.fulfill({
       json: {
-        available: false,
-        reason: 'No provider.',
-        affects: ['Invitations', 'Password resets'],
+        items: [
+          { card: 'Crombolo.Dashboard.Email', area: 'E-mail', reason: 'E-mail is not set up' },
+          {
+            card: 'Crombolo.Dashboard.Analytics',
+            area: 'Analytics',
+            reason: 'Figures need an API key',
+          },
+        ],
       },
     }),
   )
@@ -45,6 +50,14 @@ test('Settings opens on cards, and each tool or tree opens from one', async ({ p
   await expect(landing.locator('crombolo-settings-card[heading="E-mail"]')).toHaveAttribute(
     'warning',
     'E-mail is not set up',
+  )
+  // Every card on the one pattern, its reason from the server (story 602).
+  await expect(landing.locator('crombolo-settings-card[heading="Analytics"]')).toHaveAttribute(
+    'warning',
+    'Figures need an API key',
+  )
+  await expect(landing.locator('crombolo-settings-card[heading="Webhooks"]')).not.toHaveAttribute(
+    'warning',
   )
   await expect(landing.locator('uui-box')).toHaveCount(0)
   // No tree and no tabs on the landing page.

@@ -112,7 +112,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 |---|---|---|---|---|---|
 | `333` | How far Windows is from running the suite | could | S | ready | — |
 | `587` | A/B tests and segments for visitors | could | L | ready | 263 |
-| `602` | Analytics set up in Settings, and shown beside each page, Plausible first | should | L | ready | — |
+| `602` | Analytics set up in Settings, and shown beside each page, Plausible first | should | L | in progress | — |
 | `625` | Google Analytics | should | M | backlog | 602 |
 | `631` | Matomo | should | S | backlog | 602 |
 | `363` | Crombolo development tried on a Windows machine | could | S | on hold (needs a Windows 11 machine) | 334 |

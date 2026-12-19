@@ -3,6 +3,8 @@ import { join, resolve } from 'node:path'
 import type { DeliveryApiOptions } from '@crombolo/api-delivery'
 import type { MiddlewareChain, SiteRoute } from '@crombolo/common'
 import {
+  type AnalyticsProvider,
+  analyticsProviderProblems,
   type BackofficeSearchProvider,
   type CommerceConnector,
   commerceConnectorProblems,
@@ -346,6 +348,13 @@ export interface SearchConfig {
   backoffice?: SearchProviderFactory<BackofficeSearchProvider>
   site?: SearchProviderFactory<SiteSearchProvider>
   matchLimit?: number
+}
+
+/** The analytics tools a site offers, and when their script loads (story 602). */
+export interface AnalyticsConfig {
+  tools: AnalyticsProvider[]
+  /** `always` loads the script at once, for a site that needs no consent; `banner`, the default, waits. */
+  consent?: 'banner' | 'always'
 }
 
 export interface CromboloConfig {
@@ -766,6 +775,12 @@ export interface CromboloConfig {
    * docs/translation.md.
    */
   translation: TranslationConnector | undefined
+  /**
+   * The analytics tools a site may be set up with in Settings (story 602), and whether their
+   * script waits for the site's own banner to say yes: it does unless `consent` is `always`.
+   * Unset, only Settings, Analytics shows, saying how to add one. docs/analytics.md.
+   */
+  analytics: AnalyticsConfig
   /**
    * How long a product read from the shop is used before it is asked again, and
    * how many answers each node keeps (story 568). A change the shop announces
@@ -1413,6 +1428,7 @@ export function loadConfig(
     email: undefined,
     commerce: undefined,
     translation: undefined,
+    analytics: { tools: [], consent: 'banner' },
     commerceCache: {
       seconds: numberSetting('CROMBOLO_COMMERCE_CACHE_SECONDS') ?? 60,
       entries: 10_000,
@@ -1569,6 +1585,7 @@ export function loadConfig(
         `commerce in crombolo.config.ts is not a commerce connector: ${problems.join(', ')} (docs/commerce.md).`,
       )
   }
+  merged.analytics = analyticsOf(overrides.analytics)
   if (merged.translation !== undefined) {
     const problems = translationConnectorProblems(merged.translation)
     if (problems.length > 0)
@@ -1760,6 +1777,34 @@ export function loadConfig(
 
 /** `true`/`false` from the environment; undefined when unset, so a default applies. */
 /** A whole number of at least 0; anything else falls back, rather than ageing the log out by accident. */
+/** The config's analytics, each tool checked to be one and named once. */
+function analyticsOf(given: Partial<AnalyticsConfig> | undefined): AnalyticsConfig {
+  const consent = given?.consent ?? 'banner'
+  if (consent !== 'banner' && consent !== 'always')
+    throw new Error(
+      `analytics.consent is "${String(consent)}" in crombolo.config.ts: it is banner or always (docs/analytics.md).`,
+    )
+  const tools = given?.tools ?? []
+  if (!Array.isArray(tools))
+    throw new Error('analytics.tools in crombolo.config.ts is a list of tools (docs/analytics.md).')
+  const seen = new Set<string>()
+  for (const tool of tools) {
+    const problems = analyticsProviderProblems(tool)
+    if (problems.length > 0)
+      throw new Error(
+        `analytics.tools in crombolo.config.ts holds something that is not an analytics tool: ${problems.join(', ')} (docs/analytics.md).`,
+      )
+    if (seen.has(tool.id))
+      throw new Error(`analytics.tools in crombolo.config.ts names ${tool.name} twice.`)
+    seen.add(tool.id)
+  }
+  if (tools.filter((tool) => tool.setup).length > 1)
+    throw new Error(
+      'analytics.tools in crombolo.config.ts sets up more than one tool: give one its setup.',
+    )
+  return { tools, consent }
+}
+
 function siteSearchesFromEnv(): SiteSearchesConfig {
   const months = setting('CROMBOLO_KEEP_SEARCHES_MONTHS')
   return stripUndefined({

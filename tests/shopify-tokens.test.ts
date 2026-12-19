@@ -177,15 +177,23 @@ describe('Shopify with an app', () => {
     ).toBeNull()
   })
 
-  test('a part of it missing, or a token beside it, is refused at start', () => {
-    const start = (extra: Partial<ShopifyOptions>) => () =>
+  test('a token missing is said, and refuses every call; a token beside the app, at start', async () => {
+    const start = (extra: Partial<ShopifyOptions>) =>
       shopify({ store: 'a', storefrontToken: 'b', ...extra })
-    expect(start({})).toThrow('app (or adminToken) is not set')
-    expect(start({ app: { clientId: 'i', clientSecret: '' } })).toThrow(
-      'app.clientSecret is not set',
-    )
-    expect(start({ adminToken: 't' })).toThrow('webhookSecret is not set')
-    expect(start({ app: APP, adminToken: 't' })).toThrow('not both')
+    for (const extra of [{}, { app: { clientId: 'i', clientSecret: '' } }, { adminToken: 't' }]) {
+      const connector = start(extra)
+      expect(connector.missing?.()).toBe('Commerce needs an access token')
+      expect(
+        await connector
+          .search('tea', { first: 1 }, { context: { culture: 'en-AU' }, signal: signal() })
+          .then(
+            () => '',
+            (error) => error.message,
+          ),
+      ).toContain('is not set up')
+    }
+    expect(start({ app: APP }).missing?.()).toBeUndefined()
+    expect(() => start({ app: APP, adminToken: 't' })).toThrow('not both')
   })
 
   test('a recording never keeps the request for a token', async () => {

@@ -13,7 +13,7 @@ import {
   migrate,
   readLedger,
   readState,
-  STATE_AGENT_SIGN_IN,
+  STATE_ANALYTICS_FIGURES,
   STATE_CONTENT_APPLIED,
   seedIdentity,
 } from '@crombolo/data'
@@ -206,10 +206,11 @@ describe('upgrading from the previous release', () => {
       'AddTranslationService',
       'RenameWorkspacesCalledMain',
       'AddAgentSignIn',
+      'AddAnalyticsFigures',
     ])
-    expect(await readState(db)).toBe(STATE_AGENT_SIGN_IN)
+    expect(await readState(db)).toBe(STATE_ANALYTICS_FIGURES)
     const summary = summariseUpgrades(await readLedger(db), VERSION)
-    expect(summary.lastUpgrade).toMatchObject({ release: '0.104.0', steps: 89 })
+    expect(summary.lastUpgrade).toMatchObject({ release: '0.104.0', steps: 90 })
   })
 
   test('the Changes dashboard reports the version, the install and the last upgrade', async () => {

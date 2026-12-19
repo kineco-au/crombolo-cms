@@ -6,7 +6,6 @@ import {
   bodyOf,
   draftOf,
   fieldsFor,
-  needsAttention,
   summaryOf,
 } from '../packages/backoffice-host/plugin/email-settings-words.js'
 
@@ -44,11 +43,5 @@ describe('Settings → E-mail (story 340)', () => {
       'logged but not sent',
     )
     expect(summaryOf({ source: 'none', status: { available: false } })).toContain('not set up')
-  })
-
-  test('the card is marked only while e-mail cannot be sent', () => {
-    expect(needsAttention({ available: false })).toBe(true)
-    expect(needsAttention({ available: true })).toBe(false)
-    expect(needsAttention(undefined)).toBe(false)
   })
 })

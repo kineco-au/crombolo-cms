@@ -562,6 +562,10 @@ export default defineConfig({
 })
 ```
 
+A token or the app's secret not set no longer stops the site starting (story 602): every call
+is refused until it is, and Settings marks the Commerce card, "Commerce needs an access token",
+as `crombolo status` says too. `store` not set still stops it.
+
 ### Setting a store up
 
 1. **The Headless channel** (Shopify's app of that name) gives the **private Storefront

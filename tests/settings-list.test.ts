@@ -20,6 +20,8 @@ const NOT_SETTINGS: Record<string, string> = {
   CROMBOLO_BACKUP_REASON: 'given to the backup command, not read',
   DEEPL_API_KEY:
     "a site's own: its crombolo.config.ts reads it and gives it to deepl(), named in a comment",
+  PLAUSIBLE_API_KEY:
+    "a site's own: its crombolo.config.ts reads it and gives it to plausible(), named in a comment",
   PATH: "the system's own search path, where a backup looks for pg_dump and Docker",
   CROMBOLO_PORT: "the container stack's published port, read by compose.yaml",
   CROMBOLO_EMAIL_SES_: 'the family of SES variables, named in a comment',
@@ -27,6 +29,8 @@ const NOT_SETTINGS: Record<string, string> = {
   CROMBOLO_APP_URL: "a Next.js front end's address, read by its scaffolded crombolo.config.ts",
   CROMBOLO_NEXT_SECRET: "a Next.js front end's: seals members' sessions",
   CROMBOLO_REVALIDATE_SECRET: "a Next.js front end's webhook secret, named by the webhook file",
+  CROMBOLO_ANALYTICS_:
+    "the prefix of an analytics tool's fields, each given by a variable of its own (story 602)",
   CROMBOLO_WEBHOOK_: "the prefix of a site's variables a webhook header may send (story 301)",
   CROMBOLO_REMOTE_ENABLED: 'retired by CROMBOLO_REMOTE_ACCESS (story 167): read only to refuse it',
   CROMBOLO_UNRESTRICTED_EXTENSIONS: 'retired with Unrestricted (story 431): read only to say so',

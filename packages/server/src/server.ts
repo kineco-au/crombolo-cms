@@ -128,6 +128,7 @@ import {
   SharedLinkRepository,
   SITE_OWNER,
   SingleUseTokens,
+  searchProvidersOf,
   siteSearch,
   siteSearchState,
   TransferRunRepository,
@@ -205,6 +206,7 @@ import {
 import { createPublishedContentSource, loadDraftNode } from './adapters/documents.ts'
 import { type SchemaFiles, schemaFiles } from './adapters/schema-files.ts'
 import { createTypeTemplateFiles } from './adapters/type-templates.ts'
+import { ANALYTICS, ANALYTICS_SCRIPT_PATH, createAnalytics } from './analytics.ts'
 import type { Approvals } from './approvals.ts'
 import { handleApprovalsApi } from './approvals-api.ts'
 import { BackgroundJobError, listJobs, readJobQuery, retryJob } from './background-jobs.ts'
@@ -360,6 +362,7 @@ import {
   servedView,
   withoutUnserved,
 } from './served-schema.ts'
+import { settingsAttention } from './settings-attention.ts'
 import { SETTINGS_OPERATION, type SettingsScope } from './settings-edits.ts'
 import { SiteAssets } from './site-assets.ts'
 import { unknownHostProvided } from './site-file.ts'
@@ -491,7 +494,12 @@ import {
 import { createSiteBackOfficeBuild } from './site-backoffice-build.ts'
 import { userPrincipalByKey } from './site-content.ts'
 import { isFiltered, siteSearchFor } from './site-search.ts'
-import { createSiteSearches, SearchCounter, SITE_SEARCHES } from './site-searches.ts'
+import {
+  createSiteSearches,
+  readSiteSearchesSettings,
+  SearchCounter,
+  SITE_SEARCHES,
+} from './site-searches.ts'
 import {
   genericStatusPage,
   previewRedirectNotice,
@@ -933,6 +941,17 @@ export async function createServer(
     forwardedFor: request.headers.get('x-forwarded-for'),
   })
   const siteSearches = createSiteSearches({ db, config, counter: searchCounter, clientAddress })
+  // Story 602: the analytics tool, its script on published pages, and its figures.
+  const analytics = await createAnalytics({
+    db,
+    config,
+    cache: sharedCache,
+    redirects: new RedirectRepository(db),
+    nodes: createNodeLookup(db),
+    searchesCounted: async () =>
+      (await readSiteSearchesSettings(db, config)).effective.countSearches,
+    clientAddress,
+  })
   const synonyms = createSynonyms({
     db,
     config,
@@ -1511,6 +1530,7 @@ export async function createServer(
     // Story 588: what a visitor who is not signed in finds.
     siteSearch: (query, options) => siteSearchFor(db, cache, undefined)(query, options),
     siteSearches,
+    analytics,
     synonyms,
     onSearchQueued: () => wake('search'),
     restart: serverOptions.restart,
@@ -2499,6 +2519,7 @@ export async function createServer(
   const maintenancePath = `${paths.pluginPath}/api/maintenance`
   const siteSearchPath = `${paths.pluginPath}/api/site-search`
   const siteSearchesPath = `${paths.pluginPath}/api/${SITE_SEARCHES}`
+  const analyticsPath = `${paths.pluginPath}/api/${ANALYTICS}`
   const synonymsPath = `${paths.pluginPath}/api/${SYNONYMS}`
   const maintenanceApi = createMaintenanceApi({
     db,
@@ -3038,6 +3059,14 @@ export async function createServer(
       const action = config.role === 'api' ? undefined : siteActions.match(pathname)
       return action
         ? siteRoutes.invoke(action, request, url, {})
+        : new Response('Not Found', { status: 404, headers: { 'cache-control': 'no-store' } })
+    }
+
+    // Story 602: the analytics tool's loader, at the address that names its content.
+    if (pathname.startsWith(`${ANALYTICS_SCRIPT_PATH}/`)) {
+      const loader = analytics.script(pathname)
+      return loader
+        ? keptScript(loader)
         : new Response('Not Found', { status: 404, headers: { 'cache-control': 'no-store' } })
     }
 
@@ -3730,6 +3759,7 @@ export async function createServer(
   /** A site's own file or script, which a page loads, rather than a page. */
   const isSiteAsset = (pathname: string): boolean =>
     generatedScripts.has(pathname) ||
+    pathname.startsWith(`${ANALYTICS_SCRIPT_PATH}/`) ||
     pathname === ISLAND_LOADER_PATH ||
     pathname === DEFERRED_LOADER_PATH ||
     pathname === DEFERRED_PATH ||
@@ -4960,6 +4990,21 @@ export async function createServer(
     return undefined
   }
   const apiEmail: PluginApiHandler = async ({ request, pathname }) => {
+    // Story 602: the Settings cards whose feature needs a secret that is not set.
+    if (pathname === `${paths.pluginPath}/api/settings-attention` && request.method === 'GET') {
+      const principal = await authenticate(request)
+      if (!principal) return new Response('Unauthorized', { status: 401 })
+      if (!hasSection(principal, 'settings')) return new Response('Forbidden', { status: 403 })
+      return Response.json({
+        items: settingsAttention({
+          email: emailAvailability(email),
+          commerce: config.commerce,
+          siteSearch: searchProvidersOf(db).site,
+          analytics: config.analytics.tools,
+          secretKey: config.secretKey,
+        }),
+      })
+    }
     if (pathname === `${paths.pluginPath}/api/email` && request.method === 'GET') {
       if (!(await authenticate(request))) return new Response('Unauthorized', { status: 401 })
       const status = emailAvailability(email)
@@ -5088,6 +5133,16 @@ export async function createServer(
       ...clientAddress(request),
     })
     return Response.json(await siteSearchState(db))
+  }
+  const apiAnalytics: PluginApiHandler = async ({ request, pathname }) => {
+    // Story 602: the analytics tool's setup and its figures.
+    const principal = await authenticate(request)
+    if (!principal) return new Response('Unauthorized', { status: 401 })
+    return analytics.handle(
+      request,
+      pathname.slice(analyticsPath.length).replace(/^\/+/, ''),
+      principal,
+    )
   }
   const apiSiteSearches: PluginApiHandler = async ({ request, pathname }) => {
     // Story 603: what visitors search for, and how it is counted.
@@ -6263,6 +6318,7 @@ export async function createServer(
     read('member-groups/:name/rules', apiMemberGroupRules),
     read('members/:key/sign-ins', apiMemberSignIns),
     read('email', apiEmail),
+    read('settings-attention', apiEmail),
     read('schema-transfer/export', apiSchemaTransfer),
     read('schema-transfer/import', apiSchemaTransfer),
     any('schema-transfer/export', 'content', apiSchemaTransfer),
@@ -6272,6 +6328,7 @@ export async function createServer(
     // classified inside maintenance-api
     any('maintenance', 'allowed', apiMaintenance),
     any('site-search', 'allowed', apiSiteSearch),
+    any(`${ANALYTICS}/*rest`, 'allowed', apiAnalytics),
     any(SITE_SEARCHES, 'allowed', apiSiteSearches),
     any(`${SITE_SEARCHES}/*rest`, 'allowed', apiSiteSearches),
     any(`${SYNONYMS}/*rest`, 'content', apiSynonyms),
@@ -7231,6 +7288,8 @@ export async function createServer(
           search: siteSearchFor(db, cache, member, searchCounter),
           site: siteServicesFor(member),
           signDeferred,
+          // Story 602: counted on the site itself, never on a workspace's.
+          ...(servingWorkspace() ? {} : { analytics: (root: string) => analytics.scriptFor(root) }),
           ...(await pageRequest(request)),
         })
         if ('content' in rendered) {

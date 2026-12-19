@@ -106,6 +106,24 @@ point at `docs/stories/`.
   person's, with "through Claude, over MCP" in the audit log, and an allowed agent is listed in the
   profile, now "Signed in as you", beside terminals, and signed out there.
 - The walkthrough "Make a page with Claude" and an Agents guide on the product site (story 643).
+- Analytics: a site names its tool in `crombolo.config.ts` as `analytics`, with its key from the
+  environment, and a person gives its site in Settings, Analytics. `@crombolo/plausible` is the first. Every published page then
+  carries a small script from the site's own address, with no template changed, that loads the tool
+  only once the site's cookie banner calls `crombolo.analytics.allow()`, or at once with
+  `consent: 'always'`; none in a preview or a workspace's site. Each page has an Analytics tab: views
+  and visitors for 7, 30 or 90 days against the period before, a chart by day, where visitors came
+  from and their devices, for each language apart or together, with its earlier addresses included.
+  Insights lists the top pages, leaving out those a person may not open. The key,
+  `PLAUSIBLE_API_KEY` for Plausible, serves every website and is never kept or shown: Settings says
+  whether the environment sets it. Figures are kept for 15 minutes. With more than one website,
+  Settings lists them, each counting as every website does, with a Plausible site of its own, or not
+  at all, and Top pages shows one or all. `crombolo analytics show`, `set`, `clear`, `check`, `page`
+  and `top`; `set --key` writes the key into the site's `.env` (story 602).
+- Settings marks each card whose feature needs a secret that is not set, with the reason, as E-mail
+  was marked already: Search ("Search needs an API key"), Commerce ("Commerce needs an access
+  token"), Analytics ("Figures need an API key") and Trusted signers ("Signing needs a secret key").
+  `crombolo status` lists the same. A Shopify store with a token not set now starts, its calls
+  refused until it is (story 602).
 
 **Migrations**
 
@@ -118,6 +136,8 @@ point at `docs/stories/`.
   called Main is renamed "Main (2)", or the next number free.
 - 138 `AddAgentSignIn`: tables for the agents that registered to sign in to the MCP endpoint, and for
   each sign-in a person is asked to allow.
+- 139 `AddAnalyticsFigures`: a table for the figures asked of a site's analytics tool, kept for 15
+  minutes and removed after 30 days.
 
 **Upgrade notes**
 
@@ -130,9 +150,13 @@ point at `docs/stories/`.
   `--against shared`, or reads `shared: true` from the workspace list must use `main` instead.
   Back-office extensions import `MAIN` from `@crombolo/backoffice-host/workspace` in place of
   `SHARED`; `MAIN_WORKSPACE_KEY` and `MAIN_VIEW` replace `SHARED_WORKSPACE_KEY` and `SHARED_VIEW`.
+- Nothing is counted until a site names an analytics tool in `crombolo.config.ts` and it is set up in
+  Settings, Analytics. For figures, set the tool's key in the environment, `PLAUSIBLE_API_KEY` for
+  Plausible, and pass it: `plausible({ key: process.env.PLAUSIBLE_API_KEY })`. A site with a content security policy must allow the tool's address, which
+  Settings shows, and its cookie banner must call `crombolo.analytics.allow()` (`docs/analytics.md`).
 - A group limited to a Library folder loses what is outside it. Check each group's Library folder in
   Users before upgrading.
-- Servers stepping aside need this release on both sides: servers still on 0.104 or earlier do not know
+- Servers stepping aside need this release on both sides: servers still on 0.103 or earlier do not know
   to, and are named as not answering. For a site on several servers, see `docs/operations.md`,
   "Upgrading a site on several servers".
 - The backup taken before an upgrade, an import or a purge is now a file in `backups/`, restored with

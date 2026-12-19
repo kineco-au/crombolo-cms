@@ -111,6 +111,7 @@
     "@crombolo/entra": "workspace:*",
     "@crombolo/mcp": "workspace:*",
     "@crombolo/next-integration": "workspace:*",
+    "@crombolo/plausible": "workspace:*",
     "@crombolo/remote-conformance": "workspace:*",
     "@crombolo/render": "workspace:*",
     "@crombolo/schema": "workspace:*",

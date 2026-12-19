@@ -209,8 +209,15 @@ export const TRANSLATION_SERVICE_COLUMNS = [
   'returned_at',
 ]
 
+/** Undoes 139 (story 602): the analytics tool's kept figures go. */
+export async function undoAnalyticsFigures(db: Db): Promise<void> {
+  await db.exec('DROP TABLE IF EXISTS analytics_figure')
+  await db.exec("DELETE FROM migration_history WHERE name = 'AddAnalyticsFigures'")
+}
+
 /** Undoes 138 (story 643): the agents and their sign-ins go. */
 export async function undoAgentSignIn(db: Db): Promise<void> {
+  await undoAnalyticsFigures(db)
   await db.exec('DROP TABLE IF EXISTS agent_authorization')
   await db.exec('DROP TABLE IF EXISTS agent_client')
   await db.exec("DELETE FROM migration_history WHERE name = 'AddAgentSignIn'")

@@ -400,6 +400,22 @@
     },
     {
       "type": "dashboard",
+      "alias": "Crombolo.Dashboard.Analytics",
+      "name": "Crombolo Analytics",
+      "element": "/crombolo-plugin/analytics-settings.js",
+      "meta": {
+        "label": "Analytics",
+        "pathname": "analytics"
+      },
+      "conditions": [
+        {
+          "alias": "Umb.Condition.SectionAlias",
+          "match": "Umb.Section.Settings"
+        }
+      ]
+    },
+    {
+      "type": "dashboard",
       "alias": "Crombolo.Dashboard.Schema",
       "name": "Crombolo Schema",
       "element": "/crombolo-plugin/schema-transfer.js",
@@ -1302,6 +1318,12 @@
     },
     {
       "type": "condition",
+      "alias": "Crombolo.Condition.Analytics",
+      "name": "Crombolo Analytics Condition",
+      "api": "/crombolo-plugin/analytics-condition.js"
+    },
+    {
+      "type": "condition",
       "alias": "Crombolo.Condition.Side",
       "name": "Crombolo Side Condition",
       "api": "/crombolo-plugin/side-condition.js"
@@ -1426,6 +1448,30 @@
     },
     {
       "type": "sectionView",
+      "alias": "Crombolo.SectionView.Insights.TopPages",
+      "name": "Crombolo Top Pages",
+      "element": "/crombolo-plugin/top-pages-view.js",
+      "elementName": "crombolo-top-pages",
+      "weight": 400,
+      "meta": {
+        "label": "Top pages",
+        "pathname": "top-pages",
+        "noTab": true,
+        "icon": "icon-chart-curve"
+      },
+      "conditions": [
+        {
+          "alias": "Umb.Condition.SectionAlias",
+          "match": "Crombolo.Section.Insights"
+        },
+        {
+          "alias": "Crombolo.Condition.Analytics",
+          "match": "setUp"
+        }
+      ]
+    },
+    {
+      "type": "sectionView",
       "alias": "Crombolo.SectionView.Insights.Searches",
       "name": "Crombolo Site Searches",
       "element": "/crombolo-plugin/site-searches-view.js",
@@ -1441,6 +1487,10 @@
         {
           "alias": "Umb.Condition.SectionAlias",
           "match": "Crombolo.Section.Insights"
+        },
+        {
+          "alias": "Crombolo.Condition.Analytics",
+          "match": "searches"
         }
       ]
     },
@@ -1483,6 +1533,32 @@
       "alias": "Crombolo.EntryPoint.HistoryViews",
       "name": "Crombolo History Views",
       "js": "/crombolo-plugin/history-views.js"
+    },
+    {
+      "type": "workspaceView",
+      "alias": "Crombolo.WorkspaceView.Document.Analytics",
+      "name": "Crombolo Page Analytics",
+      "element": "/crombolo-plugin/analytics-tab.js",
+      "weight": 45,
+      "meta": {
+        "label": "Analytics",
+        "pathname": "analytics",
+        "icon": "icon-chart-curve"
+      },
+      "conditions": [
+        {
+          "alias": "Umb.Condition.WorkspaceAlias",
+          "match": "Umb.Workspace.Document"
+        },
+        {
+          "alias": "Umb.Condition.WorkspaceEntityIsNew",
+          "match": false
+        },
+        {
+          "alias": "Crombolo.Condition.Analytics",
+          "match": "setUp"
+        }
+      ]
     },
     {
       "type": "workspaceView",

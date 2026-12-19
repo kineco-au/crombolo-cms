@@ -10,7 +10,7 @@ export default page(contentPage, {
     umbracoUrlAlias: 'docs/reference/command-line/content',
     'en-US': {
       title: 'Content and media',
-      intro: `Pages and their approvals, what waits on you, media, the dictionary, translation, domains, search and sharing settings, and the recycle bin.`,
+      intro: `Pages and their approvals, what waits on you, media, the dictionary, translation, domains, search and sharing settings, analytics, and the recycle bin.`,
       body: html`<h2 id="search"><code>crombolo search</code></h2>
 <p>Search the published site, as a visitor who is not signed in does. Changes nothing.</p>
 <pre><code>crombolo search &lt;query&gt; [--type &lt;type&gt;] [--tag &lt;tag&gt;] [--from &lt;from&gt;] [--to &lt;to&gt;] [--count &lt;count&gt;] [--culture &lt;culture&gt;] [--skip &lt;skip&gt;] [--take &lt;take&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
@@ -357,6 +357,30 @@ export default page(contentPage, {
 <p>Whether visitors’ searches are counted, and how long they are kept. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo site-searches settings [--count &lt;count&gt;] [--keep-months &lt;keep-months&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--count</code></td><td>Count them. One of <code>on</code>, <code>off</code>, <code>default</code>.</td></tr><tr><td><code>--keep-months</code></td><td>Months to keep them, 0 for always, or default.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<h2 id="analytics-check"><code>crombolo analytics check</code></h2>
+<p>Ask the analytics tool whether its setup works. Changes nothing.</p>
+<pre><code>crombolo analytics check [--website &lt;website&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--website</code></td><td>One website, by its domain, name or key; every website when left out.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<h2 id="analytics-clear"><code>crombolo analytics clear</code></h2>
+<p>Remove the analytics setup, so pages stop counting visits. Safe to run again: a second run changes nothing more.</p>
+<pre><code>crombolo analytics clear [--website &lt;website&gt;] [--yes] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--website</code></td><td>One website, by its domain, name or key; every website when left out.</td></tr><tr><td><code>--yes</code></td><td>Don't ask.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<h2 id="analytics-page"><code>crombolo analytics page</code></h2>
+<p>A page's views and visitors, against the period before. Changes nothing.</p>
+<pre><code>crombolo analytics page &lt;page&gt; [--days &lt;days&gt;] [--culture &lt;culture&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>page</code></td><td>The page: the path it is published at, or its uuid. Required.</td></tr><tr><td><code>--days</code></td><td>The days, up to yesterday. One of <code>7</code>, <code>30</code>, <code>90</code>. Default <code>30</code>.</td></tr><tr><td><code>--culture</code></td><td>One language, by its code.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<h2 id="analytics-set"><code>crombolo analytics set</code></h2>
+<p>Set up the analytics tool this site counts visits with. Safe to run again: a second run changes nothing more.</p>
+<pre><code>crombolo analytics set [--tool &lt;tool&gt;] [--value &lt;value&gt;] [--key] [--off] [--website &lt;website&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--tool</code></td><td>The tool, by its name: plausible.</td></tr><tr><td><code>--value</code></td><td>One thing the setup asks for, as name=value.</td></tr><tr><td><code>--key</code></td><td>Ask for the key, or read it from stdin, and write it into the site's .env.</td></tr><tr><td><code>--off</code></td><td>Count nothing on the website given.</td></tr><tr><td><code>--website</code></td><td>One website, by its domain, name or key; every website when left out.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<h2 id="analytics-show"><code>crombolo analytics show</code></h2>
+<p>The analytics tool this site counts visits with, and its setup. Changes nothing.</p>
+<pre><code>crombolo analytics show [--website &lt;website&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--website</code></td><td>One website, by its domain, name or key; every website when left out.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<h2 id="analytics-top"><code>crombolo analytics top</code></h2>
+<p>The most viewed pages for a period. Changes nothing.</p>
+<pre><code>crombolo analytics top [--days &lt;days&gt;] [--take &lt;take&gt;] [--website &lt;website&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--days</code></td><td>The days, up to yesterday. One of <code>7</code>, <code>30</code>, <code>90</code>. Default <code>30</code>.</td></tr><tr><td><code>--take</code></td><td>Pages to list. Default <code>25</code>.</td></tr><tr><td><code>--website</code></td><td>One website, by its domain, name or key; every website when left out.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
 <h2 id="synonyms-add"><code>crombolo synonyms add</code></h2>
 <p>Add words that mean the same in site search. Each run acts again.</p>
 <pre><code>crombolo synonyms add &lt;words&gt; [--culture &lt;culture&gt;] [--workspace &lt;workspace&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
@@ -392,7 +416,7 @@ export default page(contentPage, {
     },
     'es-ES': {
       title: 'Content and media',
-      intro: `Pages and their approvals, what waits on you, media, the dictionary, translation, domains, search and sharing settings, and the recycle bin.`,
+      intro: `Pages and their approvals, what waits on you, media, the dictionary, translation, domains, search and sharing settings, analytics, and the recycle bin.`,
       body: html`<h2 id="search"><code>crombolo search</code></h2>
 <p>Search the published site, as a visitor who is not signed in does. Changes nothing.</p>
 <pre><code>crombolo search &lt;query&gt; [--type &lt;type&gt;] [--tag &lt;tag&gt;] [--from &lt;from&gt;] [--to &lt;to&gt;] [--count &lt;count&gt;] [--culture &lt;culture&gt;] [--skip &lt;skip&gt;] [--take &lt;take&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
@@ -739,6 +763,30 @@ export default page(contentPage, {
 <p>Whether visitors’ searches are counted, and how long they are kept. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo site-searches settings [--count &lt;count&gt;] [--keep-months &lt;keep-months&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--count</code></td><td>Count them. One of <code>on</code>, <code>off</code>, <code>default</code>.</td></tr><tr><td><code>--keep-months</code></td><td>Months to keep them, 0 for always, or default.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<h2 id="analytics-check"><code>crombolo analytics check</code></h2>
+<p>Ask the analytics tool whether its setup works. Changes nothing.</p>
+<pre><code>crombolo analytics check [--website &lt;website&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--website</code></td><td>One website, by its domain, name or key; every website when left out.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<h2 id="analytics-clear"><code>crombolo analytics clear</code></h2>
+<p>Remove the analytics setup, so pages stop counting visits. Safe to run again: a second run changes nothing more.</p>
+<pre><code>crombolo analytics clear [--website &lt;website&gt;] [--yes] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--website</code></td><td>One website, by its domain, name or key; every website when left out.</td></tr><tr><td><code>--yes</code></td><td>Don't ask.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<h2 id="analytics-page"><code>crombolo analytics page</code></h2>
+<p>A page's views and visitors, against the period before. Changes nothing.</p>
+<pre><code>crombolo analytics page &lt;page&gt; [--days &lt;days&gt;] [--culture &lt;culture&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>page</code></td><td>The page: the path it is published at, or its uuid. Required.</td></tr><tr><td><code>--days</code></td><td>The days, up to yesterday. One of <code>7</code>, <code>30</code>, <code>90</code>. Default <code>30</code>.</td></tr><tr><td><code>--culture</code></td><td>One language, by its code.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<h2 id="analytics-set"><code>crombolo analytics set</code></h2>
+<p>Set up the analytics tool this site counts visits with. Safe to run again: a second run changes nothing more.</p>
+<pre><code>crombolo analytics set [--tool &lt;tool&gt;] [--value &lt;value&gt;] [--key] [--off] [--website &lt;website&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--tool</code></td><td>The tool, by its name: plausible.</td></tr><tr><td><code>--value</code></td><td>One thing the setup asks for, as name=value.</td></tr><tr><td><code>--key</code></td><td>Ask for the key, or read it from stdin, and write it into the site's .env.</td></tr><tr><td><code>--off</code></td><td>Count nothing on the website given.</td></tr><tr><td><code>--website</code></td><td>One website, by its domain, name or key; every website when left out.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<h2 id="analytics-show"><code>crombolo analytics show</code></h2>
+<p>The analytics tool this site counts visits with, and its setup. Changes nothing.</p>
+<pre><code>crombolo analytics show [--website &lt;website&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--website</code></td><td>One website, by its domain, name or key; every website when left out.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<h2 id="analytics-top"><code>crombolo analytics top</code></h2>
+<p>The most viewed pages for a period. Changes nothing.</p>
+<pre><code>crombolo analytics top [--days &lt;days&gt;] [--take &lt;take&gt;] [--website &lt;website&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--days</code></td><td>The days, up to yesterday. One of <code>7</code>, <code>30</code>, <code>90</code>. Default <code>30</code>.</td></tr><tr><td><code>--take</code></td><td>Pages to list. Default <code>25</code>.</td></tr><tr><td><code>--website</code></td><td>One website, by its domain, name or key; every website when left out.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
 <h2 id="synonyms-add"><code>crombolo synonyms add</code></h2>
 <p>Add words that mean the same in site search. Each run acts again.</p>
 <pre><code>crombolo synonyms add &lt;words&gt; [--culture &lt;culture&gt;] [--workspace &lt;workspace&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>

@@ -92,6 +92,8 @@ down notices (story 365).
   - `content-query` means pages can be found by their facts (see below).
   - `site-search` means the published site can be searched as a visitor (see below).
   - `site-searches` means what visitors search for can be listed and cleared (see below).
+  - `analytics` means the analytics setup can be read and changed, and a page's figures and the top
+    pages read (see below).
   - `synonyms` means the words that mean the same in site search can be listed and changed, and
     `search-indexes` that the search indexes can be read and rebuilt (see below).
   - `content-history` and `recycle-bin` mean a page's history can be read and
@@ -599,6 +601,34 @@ What visitors search for (story `603`).
   `null` goes back to the site's configuration.
 - Clearing and the settings need the Settings section, and are in the audit log.
 - **Errors:** 400 `bad-query`, 403 `forbidden`.
+
+## Analytics (`analytics`, optional)
+
+The site's analytics tool and its figures (story `602`, [`analytics.md`](analytics.md)). A
+`website` is a top-level page with a domain of its own, by its key, host or name; left out, the
+setup for every website.
+
+- `GET <api>/environments/{id}/analytics/status` → `{ setUp, searches }`.
+- `GET <api>/environments/{id}/analytics/setup?website=` → `{ tools, consent, websites, website,
+  source, tool, values, secret, own, reads, origins }`. `source` is `none`, `settings`, `config`,
+  `environment`, and for a website `everything` or `off`. `secret` is the tool's key as
+  `{ label, variable, set }`: only the environment gives it, so neither `values` nor any answer
+  holds it. `own`, with more than one website, is each as `{ key, name, hosts, counts, values }`,
+  `counts` being `everything`, `own` or `off`.
+- `PUT <api>/environments/{id}/analytics/setup?website=` with `{ tool, values }`, or
+  `{ off: true }` for a website → the setup as `GET` gives it. A value the tool does not ask for,
+  a key among them, is not kept.
+- `DELETE <api>/environments/{id}/analytics/setup?website=` → the same.
+- `POST <api>/environments/{id}/analytics/check?website=` → `{ ok, counts, reads, failure?, message }`.
+- The setup and the check need the Settings section, and a change is in the audit log.
+- `GET <api>/environments/{id}/analytics/page?page=&days=&culture=` → `{ tool, days, period,
+  before, page, published, reads, cultures, culture, addresses, figures, askedAt, problem }`. `page`
+  is a key or an address; `days` is 7, 30 or 90, 30 when left out. Needs a page the caller may open.
+- `GET <api>/environments/{id}/analytics/top?days=&take=&website=` → `{ days, period, before, pages,
+  others, reads, tools, websites, website, askedAt, problem }`; `others`, addresses that are no page, only for a caller who starts at
+  the root. Needs the Insights section.
+- **Errors:** 400 `bad-request`, 403 `forbidden`, 404 `not-found`, 409 `conflict` where nothing is
+  set up or the setup is set in the config or the environment.
 
 ## Synonyms (`synonyms`, optional)
 

@@ -65,6 +65,7 @@
         "@crombolo/entra": "workspace:*",
         "@crombolo/mcp": "workspace:*",
         "@crombolo/next-integration": "workspace:*",
+        "@crombolo/plausible": "workspace:*",
         "@crombolo/remote-conformance": "workspace:*",
         "@crombolo/render": "workspace:*",
         "@crombolo/schema": "workspace:*",
@@ -287,6 +288,13 @@
       "peerDependencies": {
         "next": ">=15.5 <17",
         "react": ">=19",
+      },
+    },
+    "packages/plausible": {
+      "name": "@crombolo/plausible",
+      "version": "0.104.0",
+      "dependencies": {
+        "@crombolo/core": "workspace:*",
       },
     },
     "packages/remote-conformance": {
@@ -552,6 +560,8 @@
     "@crombolo/mcp": ["@crombolo/mcp@workspace:packages/mcp"],
 
     "@crombolo/next-integration": ["@crombolo/next-integration@workspace:packages/next-integration"],
+
+    "@crombolo/plausible": ["@crombolo/plausible@workspace:packages/plausible"],
 
     "@crombolo/remote-conformance": ["@crombolo/remote-conformance@workspace:packages/remote-conformance"],
 
