@@ -5,7 +5,7 @@
 
 import type { Db } from '@crombolo/data'
 import { isWorkspaceMember, type Workspace, WorkspaceRepository } from '@crombolo/data'
-import { type CromboloConfig, ownWorkspace, STAGED_WHOLE } from '@crombolo/server'
+import { type CromboloConfig, ownWorkspace, SENT_READ_ONLY, STAGED_WHOLE } from '@crombolo/server'
 import { Flags } from '@oclif/core'
 import { CliError } from '../errors.ts'
 import { signedInPerson } from './acting.ts'
@@ -51,6 +51,7 @@ export async function workspaceHere(
           ? `Open ones: ${open.map((w) => w.name).join(', ')}.`
           : '`crombolo workspace open <name>` opens one.',
     })
+  if (found.sent && !options.reading) throw new CliError('refused', SENT_READ_ONLY)
   if (found.stagedReadOnly && !options.reading) throw new CliError('refused', STAGED_WHOLE)
   return found
 }

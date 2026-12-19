@@ -1,0 +1,571 @@
+/**
+ * Story 664: a workspace sent for approval as one request. Every workflow covering it runs
+ * side by side; while it waits the workspace is read only; its sender withdraws it; any
+ * workflow sending it back sends all of it back; the last approval rehearses the merge again
+ * and merges it as its sender, now or with what it publishes scheduled for a time.
+ */
+import { afterEach, describe, expect, test } from 'bun:test'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
+import { previewWorkspaceMerge } from '@crombolo/content'
+import {
+  ChangeRepository,
+  ContentTypeRepository,
+  UserGroupRepository,
+  type Workspace,
+  WorkspaceRepository,
+} from '@crombolo/data'
+import { REMOTE_API_PATH, workspaceCoverage } from '@crombolo/server'
+import { dialectUnderTest } from './support/db.ts'
+import {
+  BACKOFFICE,
+  type Harness,
+  ORIGIN,
+  signedInServer,
+  signInAsGroup,
+  V1,
+} from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
+
+const WORKSPACES = `${BACKOFFICE}/crombolo/api/workspaces`
+
+const type = (
+  alias: string,
+  name: string,
+) => `import { pageType, textarea } from '@crombolo/crombolo/schema'
+
+export const ${alias} = pageType({
+  name: '${name}',
+  allowAtRoot: true,
+  properties: { body: { type: textarea, name: 'Body' } },
+})
+`
+
+const workflow = (alias: string, name: string, typeAlias: string, group: string) =>
+  `import { workflow } from '@crombolo/crombolo/schema'
+import { ${typeAlias} } from '../../components/content-types/${typeAlias}.type.ts'
+
+export const ${alias} = workflow({
+  name: '${name}',
+  appliesTo: { contentTypes: [${typeAlias}] },
+  publishersMaySkip: false,
+  scheduling: true,
+  stages: [{ alias: '${group}', name: '${name} stage', approvers: ['${group}'], sendBack: 'editor' }],
+})
+`
+
+/** Legal, then Brand, which sends back to Legal. */
+const TWO_STAGES = `import { workflow } from '@crombolo/crombolo/schema'
+import { guide } from '../../components/content-types/guide.type.ts'
+
+export const guideReview = workflow({
+  name: 'Guide',
+  appliesTo: { contentTypes: [guide] },
+  publishersMaySkip: false,
+  stages: [
+    { alias: 'first', name: 'First', approvers: ['legal'], next: ['second'], sendBack: 'editor' },
+    { alias: 'second', name: 'Second', approvers: ['brand'], next: [], sendBack: 'first' },
+  ],
+})
+`
+
+interface Shown {
+  key: string
+  state: string
+  outcome: string | null
+  changeKey: string | null
+  publishAt: string | null
+  workspace: { key: string; name: string }
+  sentBy: { name: string }
+  workflows: Array<{
+    workflow: { alias: string; name: string }
+    state: string
+    waitingOn: string[]
+    history: Array<{ kind: string; by: { name: string } | null; comment: string | null }>
+  }>
+}
+
+const open: Harness[] = []
+const dirs: string[] = []
+afterEach(async () => {
+  while (open.length > 0)
+    await open
+      .pop()
+      ?.db.close()
+      .catch(() => {})
+  while (dirs.length > 0) rmSync(dirs.pop() as string, { recursive: true, force: true })
+})
+
+async function site() {
+  mkdirSync(join(process.cwd(), 'output'), { recursive: true })
+  const root = mkdtempSync(join(process.cwd(), 'output', 'workspace-requests-'))
+  dirs.push(root)
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'components/content-types/policy.type.ts': type('policy', 'Policy'),
+    'components/content-types/policy.tsx': 'export default () => <main />\n',
+    'components/content-types/notice.type.ts': type('notice', 'Notice'),
+    'components/content-types/notice.tsx': 'export default () => <main />\n',
+    'components/content-types/note.type.ts': type('note', 'Note'),
+    'components/content-types/note.tsx': 'export default () => <main />\n',
+    'components/workflows/legalReview.ts': workflow('legalReview', 'Legal', 'policy', 'legal'),
+    'components/workflows/brandReview.ts': workflow('brandReview', 'Brand', 'notice', 'brand'),
+    'components/content-types/guide.type.ts': type('guide', 'Guide'),
+    'components/content-types/guide.tsx': 'export default () => <main />\n',
+    'components/workflows/guideReview.ts': TWO_STAGES,
+  })
+  const admin = await signedInServer({
+    config: {
+      siteDir: root,
+      schemaDir: join(root, 'schema'),
+      componentsDir: join(root, 'components'),
+      componentsCacheDir: join(root, '.cache', 'components'),
+      workspaces: true,
+      remote: {
+        enabled: true,
+        environment: 'production',
+        protected: false,
+        approvals: false,
+        maxUploadBytes: 16 * 1024 ** 2,
+        access: 'all',
+      },
+    },
+  })
+  open.push(admin)
+  const db = admin.server.db
+  const groups = new UserGroupRepository(db)
+  const writer = (await groups.byAlias('writer')) as NonNullable<
+    Awaited<ReturnType<typeof groups.byAlias>>
+  >
+  for (const alias of ['legal', 'brand'])
+    expect(
+      await groups.save({
+        ...writer,
+        key: crypto.randomUUID(),
+        alias,
+        name: alias,
+        sections: [...writer.sections, 'approvals'],
+      }),
+    ).toBe('saved')
+  const people = {
+    editor: await signInAsGroup(admin, 'editor'),
+    other: await signInAsGroup(admin, 'editor', 'other@example.com'),
+    legal: await signInAsGroup(admin, 'legal'),
+    brand: await signInAsGroup(admin, 'brand'),
+  }
+  open.push(people.editor, people.other, people.legal, people.brand)
+  const types = new ContentTypeRepository(db)
+  const call = (who: Harness, method: string, path: string, body?: unknown, workspace?: string) =>
+    who.call(path, {
+      method,
+      headers: {
+        'content-type': 'application/json',
+        ...(workspace ? { 'crombolo-workspace': workspace } : {}),
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    })
+  const ok = async (response: Response, status = 200) => {
+    expect(response.status, await response.clone().text()).toBe(status)
+    return response
+  }
+  const values = (text: string) => [{ alias: 'body', culture: null, segment: null, value: text }]
+  /** A page in Main, saved, not published. */
+  const page = async (typeAlias: string, name: string) => {
+    const made = await ok(
+      await call(admin, 'POST', `${V1}/document`, {
+        documentType: { id: (await types.byAlias(typeAlias))?.key },
+        template: null,
+        parent: null,
+        values: values(`${name} first`),
+        variants: [{ culture: null, segment: null, name }],
+      }),
+      201,
+    )
+    return made.headers.get('umb-generated-resource') as string
+  }
+  const edit = (key: string, text: string, workspace?: string, who: Harness = people.editor) =>
+    call(
+      who,
+      'PUT',
+      `${V1}/document/${key}`,
+      {
+        template: null,
+        values: values(text),
+        variants: [{ culture: null, segment: null, name: text.split(' ')[0] as string }],
+      },
+      workspace,
+    )
+  const publish = async (key: string, workspace: string) =>
+    ok(
+      await call(
+        people.editor,
+        'PUT',
+        `${V1}/document/${key}/publish`,
+        { publishSchedules: [{ culture: null }] },
+        workspace,
+      ),
+    )
+  /** The editor's workspace with each page changed and published in it. */
+  const workspace = async (name: string, pages: Array<[string, string]>) => {
+    const made = await ok(await call(people.editor, 'POST', WORKSPACES, { name }), 201)
+    const key = ((await made.json()) as { key: string }).key
+    for (const [page, text] of pages) {
+      await ok(await edit(page, text, key))
+      await publish(page, key)
+    }
+    return key
+  }
+  /** What a merge would ask to be accepted: a page Main never published, here. */
+  const findings = async (key: string) =>
+    (
+      await people.editor.json<{ findings: Array<{ id: string }> }>(`${WORKSPACES}/${key}/merge`)
+    ).findings.map((f) => f.id)
+  const send = async (
+    key: string,
+    body: Record<string, unknown> = {},
+    who: Harness = people.editor,
+  ) => call(who, 'POST', `${WORKSPACES}/${key}/send`, { accept: await findings(key), ...body })
+  const remote = (by: Harness, method: string, path: string, body?: unknown) =>
+    admin.server.fetch(
+      new Request(`${ORIGIN}${REMOTE_API_PATH}/environments/production/${path}`, {
+        method,
+        headers: { 'content-type': 'application/json', cookie: by.cookie() },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      }),
+    )
+  const decide = (by: Harness, ref: string, verb: string, body: unknown = {}) =>
+    remote(by, 'POST', `approvals/workspaces/${encodeURIComponent(ref)}/${verb}`, body)
+  const viewOf = async (key: string) =>
+    await people.editor.json<{
+      sent: boolean
+      state: string
+      mayMerge: boolean
+      covered: boolean
+    }>(`${WORKSPACES}/${key}`)
+  const request = async (key: string) =>
+    await people.editor.json<{ request: Shown | null; past: Shown[] }>(
+      `${WORKSPACES}/${key}/request`,
+    )
+  /** A page as Main has it: its body, and whether it is published. */
+  const inMain = async (key: string) => {
+    const doc = await admin.json<{
+      values: Array<{ alias: string; value: unknown }>
+      variants: Array<{ state: string }>
+    }>(`${V1}/document/${key}`)
+    return {
+      body: doc.values.find((v) => v.alias === 'body')?.value,
+      state: doc.variants[0]?.state,
+    }
+  }
+  const audit = async (key: string) =>
+    (
+      await db.q
+        .selectFrom('audit_entry')
+        .select(['action', 'detail'])
+        .where('entity_key', '=', key)
+        .orderBy('id')
+        .execute()
+    ).map((a) => a.action)
+  return {
+    admin,
+    db,
+    people,
+    call,
+    ok,
+    page,
+    edit,
+    workspace,
+    send,
+    findings,
+    decide,
+    remote,
+    viewOf,
+    request,
+    inMain,
+    audit,
+  }
+}
+
+const inAnHour = () => new Date(Date.now() + 3600_000)
+
+describe(`a workspace sent for approval (${dialectUnderTest}, story 664)`, () => {
+  test('two workflows side by side: both approve, and the last approval merges it as its sender', async () => {
+    const s = await site()
+    const privacy = await s.page('policy', 'Privacy')
+    const banner = await s.page('notice', 'Banner')
+    const key = await s.workspace('Spring sale', [
+      [privacy, 'Privacy new'],
+      [banner, 'Banner new'],
+    ])
+    const found = (await new WorkspaceRepository(s.db).byKey(key)) as Workspace
+    const coverage = await workspaceCoverage(
+      s.db,
+      found,
+      await previewWorkspaceMerge(s.db, undefined, found),
+    )
+    expect(coverage.workflows.map((w) => w.workflow.name).sort()).toEqual(['Brand', 'Legal'])
+    expect(coverage.workflows.flatMap((w) => w.items.map((i) => i.does)).sort()).toEqual([
+      ['change', 'publish'],
+      ['change', 'publish'],
+    ])
+    expect(coverage.uncovered).toEqual([])
+
+    const sent = (await (await s.ok(await s.send(key, { note: 'Ready' }), 201)).json()) as Shown
+    expect(sent.state).toBe('waiting')
+    expect(sent.workflows.map((w) => [w.workflow.name, w.state]).sort()).toEqual([
+      ['Brand', 'waiting'],
+      ['Legal', 'waiting'],
+    ])
+    expect((await s.viewOf(key)).sent).toBe(true)
+    // It waits beside the pages, for those who decide it.
+    const listed = (await (
+      await s.remote(s.people.legal, 'GET', 'approvals?mine=true')
+    ).json()) as {
+      workspaces: Shown[]
+    }
+    expect(listed.workspaces.map((r) => r.workspace.name)).toEqual(['Spring sale'])
+
+    const legal = (await (
+      await s.ok(await s.decide(s.people.legal, 'Spring sale', 'approve'))
+    ).json()) as Shown
+    expect(legal.state).toBe('waiting')
+    expect((await s.inMain(privacy)).body).toBe('Privacy first')
+    // Legal has nothing left to decide.
+    expect((await s.decide(s.people.legal, 'Spring sale', 'approve')).status).toBe(403)
+
+    const merged = (await (
+      await s.ok(await s.decide(s.people.brand, key, 'approve'))
+    ).json()) as Shown
+    expect(merged.state).toBe('merged')
+    expect(merged.changeKey).toBeTruthy()
+    expect(await s.inMain(privacy)).toEqual({ body: 'Privacy new', state: 'Published' })
+    expect(await s.inMain(banner)).toEqual({ body: 'Banner new', state: 'Published' })
+    expect((await s.viewOf(key)).state).toBe('merged')
+    // The change it made records each workflow and who approved it.
+    const changes = new ChangeRepository(s.db)
+    const change = (await changes.list(0, 10)).items.find((c) => c.key === merged.changeKey)
+    expect(change?.approvals?.map((a) => [a.workflow, a.approvedBy.length]).sort()).toEqual([
+      ['Brand', 1],
+      ['Legal', 1],
+    ])
+    const audited = await s.audit(key)
+    expect(audited).toContain('Sent for approval')
+    expect(audited).toContain('Merged on approval')
+    expect(audited).toContain('Merge')
+    expect(audited.filter((a) => a === 'Approved')).toHaveLength(2)
+  })
+
+  test('any workflow sending it back sends all of it back, and it opens again', async () => {
+    const s = await site()
+    const privacy = await s.page('policy', 'Privacy')
+    const banner = await s.page('notice', 'Banner')
+    const key = await s.workspace('Launch', [
+      [privacy, 'Privacy new'],
+      [banner, 'Banner new'],
+    ])
+    await s.ok(await s.send(key), 201)
+    await s.ok(await s.decide(s.people.legal, 'Launch', 'approve'))
+    const back = (await (
+      await s.ok(await s.decide(s.people.brand, 'Launch', 'send-back', { note: 'Wrong colour' }))
+    ).json()) as Shown
+    expect(back.state).toBe('sent-back')
+    expect(back.outcome).toContain('Wrong colour')
+    expect(back.workflows.every((w) => w.state !== 'waiting')).toBe(true)
+    expect((await s.viewOf(key)).sent).toBe(false)
+    expect((await s.inMain(privacy)).body).toBe('Privacy first')
+    // Open again: it is changed and sent once more.
+    await s.ok(await s.edit(banner, 'Banner fixed', key))
+    const again = (await (await s.ok(await s.send(key), 201)).json()) as Shown
+    expect(again.workflows.every((w) => w.state === 'waiting')).toBe(true)
+    expect((await s.request(key)).past.map((r) => r.state)).toEqual(['sent-back'])
+    expect(await s.audit(key)).toContain('Sent back')
+  })
+
+  test('sent back to an earlier stage, it keeps waiting and stays read only', async () => {
+    const s = await site()
+    const guide = await s.page('guide', 'Howto')
+    const key = await s.workspace('Guides', [[guide, 'Howto new']])
+    await s.ok(await s.send(key), 201)
+    await s.ok(await s.decide(s.people.legal, 'Guides', 'approve'))
+    const back = (await (
+      await s.ok(await s.decide(s.people.brand, 'Guides', 'send-back', { note: 'Again' }))
+    ).json()) as Shown
+    expect(back.state).toBe('waiting')
+    expect(back.workflows[0]?.waitingOn).toEqual(['first'])
+    expect((await s.viewOf(key)).sent).toBe(true)
+    expect((await s.edit(guide, 'Howto later', key)).status).toBe(409)
+    await s.ok(await s.decide(s.people.legal, 'Guides', 'approve'))
+    const merged = (await (
+      await s.ok(await s.decide(s.people.brand, 'Guides', 'approve'))
+    ).json()) as Shown
+    expect(merged.state).toBe('merged')
+    expect((await s.inMain(guide)).body).toBe('Howto new')
+  })
+
+  test('while it waits it is read only; only its sender withdraws it', async () => {
+    const s = await site()
+    const privacy = await s.page('policy', 'Privacy')
+    const key = await s.workspace('Frozen', [[privacy, 'Privacy new']])
+    await s.ok(await s.send(key), 201)
+    expect((await s.send(key)).status).toBe(409)
+
+    const refused = async (response: Response) => {
+      expect(response.status, await response.clone().text()).toBe(409)
+      expect(await response.text()).toContain("Waiting for approval, so it can't be changed.")
+    }
+    await refused(await s.edit(privacy, 'Privacy later', key))
+    await refused(
+      await s.call(
+        s.people.editor,
+        'POST',
+        `${V1}/document`,
+        {
+          documentType: { id: (await new ContentTypeRepository(s.db).byAlias('note'))?.key },
+          template: null,
+          parent: null,
+          values: [],
+          variants: [{ culture: null, segment: null, name: 'Extra' }],
+        },
+        key,
+      ),
+    )
+    await refused(await s.call(s.people.editor, 'POST', `${WORKSPACES}/${key}/merge`, {}))
+    await refused(await s.call(s.people.editor, 'DELETE', `${WORKSPACES}/${key}`))
+    await refused(
+      await s.call(s.people.editor, 'DELETE', `${WORKSPACES}/${key}/changes`, { page: privacy }),
+    )
+    // Its name is not what is approved.
+    await s.ok(
+      await s.call(s.people.editor, 'PATCH', `${WORKSPACES}/${key}`, { description: 'Waiting' }),
+    )
+
+    // A member who did not send it does not withdraw it.
+    const otherKey = (await s.people.other.json<{ id: string }>(`${V1}/user/current`)).id
+    await s.ok(
+      await s.call(s.people.editor, 'POST', `${WORKSPACES}/${key}/members`, { userKey: otherKey }),
+    )
+    const notTheirs = await s.call(s.people.other, 'POST', `${WORKSPACES}/${key}/withdraw`)
+    expect(notTheirs.status).toBe(403)
+    expect(await notTheirs.text()).toContain('Only the person who sent it can withdraw it.')
+    const withdrawn = (await (
+      await s.ok(await s.call(s.people.editor, 'POST', `${WORKSPACES}/${key}/withdraw`))
+    ).json()) as Shown
+    expect(withdrawn.state).toBe('withdrawn')
+    expect(withdrawn.workflows.map((w) => w.state)).toEqual(['withdrawn'])
+    expect((await s.viewOf(key)).sent).toBe(false)
+    await s.ok(await s.edit(privacy, 'Privacy later', key))
+    expect((await s.decide(s.people.legal, 'Frozen', 'approve')).status).toBe(404)
+    expect(await s.audit(key)).toContain('Withdrew approval request')
+  })
+
+  test('Main changing while it waits sends it back at the last approval, naming the conflict', async () => {
+    const s = await site()
+    const privacy = await s.page('policy', 'Privacy')
+    const key = await s.workspace('Stale', [[privacy, 'Privacy new']])
+    await s.ok(await s.send(key), 201)
+    await s.ok(await s.edit(privacy, 'Privacy main', undefined, s.admin))
+    const decided = (await (
+      await s.ok(await s.decide(s.people.legal, 'Stale', 'approve'))
+    ).json()) as Shown
+    expect(decided.state).toBe('sent-back')
+    expect(decided.outcome).toContain('Main changed while it waited')
+    expect((await s.inMain(privacy)).body).toBe('Privacy main')
+    expect((await s.viewOf(key)).sent).toBe(false)
+  })
+
+  test('a time on the request: merged at the last approval, published at the time', async () => {
+    const s = await site()
+    const privacy = await s.page('policy', 'Privacy')
+    const key = await s.workspace('Timed', [[privacy, 'Privacy new']])
+    const at = inAnHour()
+    const sent = (await (
+      await s.ok(await s.send(key, { at: at.toISOString() }), 201)
+    ).json()) as Shown
+    expect(sent.publishAt).toBe(at.toISOString())
+    expect((await s.send(key, { at: '2001-01-01T00:00:00Z' })).status).toBe(409)
+    const merged = (await (
+      await s.ok(await s.decide(s.people.legal, 'Timed', 'approve'))
+    ).json()) as Shown
+    expect(merged.state).toBe('merged')
+    expect((await s.inMain(privacy)).state).not.toBe('Published')
+    await s.admin.server.jobs.runScheduledPublishing(new Date(at.getTime() + 1000))
+    expect((await s.inMain(privacy)).state).toBe('Published')
+  })
+
+  test('a time in the past is refused', async () => {
+    const s = await site()
+    const privacy = await s.page('policy', 'Privacy')
+    const key = await s.workspace('Late', [[privacy, 'Privacy new']])
+    const response = await s.send(key, { at: '2001-01-01T00:00:00Z' })
+    expect(response.status).toBe(400)
+    expect(await response.text()).toContain('Pick a time in the future.')
+  })
+
+  test('a workspace no workflow covers is not sent: it merges as now', async () => {
+    const s = await site()
+    const note = await s.page('note', 'Memo')
+    const key = await s.workspace('Plain', [[note, 'Memo new']])
+    expect(await s.viewOf(key)).toMatchObject({ covered: false, mayMerge: true })
+    const response = await s.send(key)
+    expect(response.status).toBe(409)
+    expect(await response.text()).toContain('No workflow covers this workspace: merge it instead.')
+    await s.ok(
+      await s.call(s.people.editor, 'POST', `${WORKSPACES}/${key}/merge`, {
+        accept: await s.findings(key),
+      }),
+    )
+    expect(await s.inMain(note)).toEqual({ body: 'Memo new', state: 'Published' })
+  })
+
+  test('a workspace a workflow covers is not merged directly: it is sent for approval', async () => {
+    const s = await site()
+    const privacy = await s.page('policy', 'Privacy')
+    const note = await s.page('note', 'Memo')
+    const covered = await s.workspace('Covered', [[privacy, 'Privacy new']])
+    const plain = await s.workspace('Plain', [[note, 'Memo new']])
+    expect(await s.viewOf(covered)).toMatchObject({ covered: true, mayMerge: false })
+    const listed = await s.people.editor.json<{
+      items: Array<{ key: string; covered: boolean; mayMerge: boolean }>
+    }>(WORKSPACES)
+    expect(listed.items.find((w) => w.key === covered)).toMatchObject({
+      covered: true,
+      mayMerge: false,
+    })
+    expect(listed.items.find((w) => w.key === plain)).toMatchObject({
+      covered: false,
+      mayMerge: true,
+    })
+    const preview = await s.people.editor.json<{ mayMerge: boolean; refusals: string[] }>(
+      `${WORKSPACES}/${covered}/merge`,
+    )
+    expect(preview.mayMerge).toBe(false)
+    expect(preview.refusals).toContain('A workflow covers this workspace: send it for approval.')
+
+    const one = await s.call(s.people.editor, 'POST', `${WORKSPACES}/${covered}/merge`, {
+      accept: await s.findings(covered),
+    })
+    expect(one.status).toBe(409)
+    expect(((await one.json()) as { message: string }).message).toBe(
+      'A workflow covers this workspace: send it for approval.',
+    )
+    // Merged together with one no workflow covers, neither goes.
+    const both = await s.call(s.people.editor, 'POST', `${WORKSPACES}/merge`, {
+      workspaces: [plain, covered],
+      accept: [...(await s.findings(covered)), ...(await s.findings(plain))],
+    })
+    expect(both.status).toBe(409)
+    expect(((await both.json()) as { message: string }).message).toBe(
+      'In "Covered": A workflow covers this workspace: send it for approval.',
+    )
+    expect((await s.inMain(privacy)).body).toBe('Privacy first')
+    expect((await s.inMain(note)).body).toBe('Memo first')
+
+    // Sent and approved, its merge is made.
+    await s.ok(await s.send(covered), 201)
+    const merged = (await (
+      await s.ok(await s.decide(s.people.legal, 'Covered', 'approve'))
+    ).json()) as Shown
+    expect(merged.state).toBe('merged')
+    expect((await s.inMain(privacy)).body).toBe('Privacy new')
+  })
+})

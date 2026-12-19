@@ -58,7 +58,7 @@ export interface CoreTables {
     finished_at: Timestamp | null
     id: Generated<number>
     key: string
-    node_key: string
+    node_key: string | null
     requested_at: Timestamp
     requested_by: string
     schedule: string | null
@@ -66,6 +66,7 @@ export interface CoreTables {
     workflow: string
     workflow_key: string
     workflow_version: string
+    workspace_request_id: number | null
   }
   approval_step: {
     done_at: Timestamp | null
@@ -315,6 +316,7 @@ export interface CoreTables {
   }
   content_transfer_run: {
     applied_by: string | null
+    approvals: string | null
     bundle_id: string
     bundle_label: string | null
     bundle_type: string | null
@@ -1348,6 +1350,20 @@ export interface CoreTables {
     node_id: string
     reason: string
     workspace_key: string
+  }
+  workspace_request: {
+    accepted: string | null
+    change_key: string | null
+    finished_at: Timestamp | null
+    id: Generated<number>
+    key: string
+    note: string | null
+    outcome: string | null
+    publish_at: Timestamp | null
+    sent_at: Timestamp
+    sent_by: string
+    state: string
+    workspace_id: number
   }
   workspace_schedule: {
     base: string

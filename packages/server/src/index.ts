@@ -280,4 +280,17 @@ export * from './webhook-files.ts'
 export * from './webhooks.ts'
 export * from './worker.ts'
 export * from './worker-watch.ts'
-export { fileRefusals, holdsApplyChanges, mayMerge, STAGED_WHOLE } from './workspaces.ts'
+export {
+  type CoveredDoing,
+  type CoveredItem,
+  type WorkspaceCoverage,
+  type WorkspaceRequestView,
+  workspaceCoverage,
+} from './workspace-requests.ts'
+export {
+  fileRefusals,
+  holdsApplyChanges,
+  mayMerge,
+  SENT_READ_ONLY,
+  STAGED_WHOLE,
+} from './workspaces.ts'

@@ -115,6 +115,8 @@ interface PageFacts {
   contentTypeAlias: string | undefined
   contentTypeKey?: string
   variesByCulture: boolean
+  /** Story 664: a workspace's request is about the workspace, not a page. */
+  workspace?: true
 }
 
 /** Story 441: the webhooks each step a request's history records raises. */
@@ -287,6 +289,37 @@ export interface Approvals {
     skip: number,
     take: number,
   ): Promise<{ total: number; items: RequestView[] }>
+  /**
+   * Story 664: a workspace sent for approval: one request per covering workflow, each at its
+   * first stages, on `tx`. True when every one is approved already (`selfApproval: automatic`).
+   */
+  startWorkspace(
+    principal: Principal,
+    input: {
+      workspaceRequestId: number
+      workspace: { key: string; name: string }
+      workflows: ReadonlyArray<{ workflow: SchemaWorkflow; version: string }>
+      note: string | null
+      /** When what it publishes goes live, in words, for the approvers. */
+      when?: string
+    },
+    tx: Db,
+  ): Promise<boolean>
+  /** Story 664: each covering workflow's part of a workspace's request, as this person sees it. */
+  ofWorkspace(principal: Principal, workspaceRequestId: number): Promise<RequestView[]>
+  /** Story 664: one workflow's part approved or sent back, by the rules a page's request keeps. */
+  decideWorkspacePart(
+    principal: Principal,
+    requestKey: string,
+    verb: 'approve' | 'send-back',
+    stage: string | undefined,
+    comment: string | undefined,
+  ): Promise<RequestView>
+  /** Story 664: the parts still waiting end with the workspace's request, saying why. */
+  endWorkspace(
+    workspaceRequestId: number,
+    how: { state: 'withdrawn' | 'sent-back'; userKey: string | null; comment: string | null },
+  ): Promise<void>
   /** One page of requests: the pending first, oldest first, then the decided, newest first. */
   requests(
     principal: Principal,
@@ -477,10 +510,12 @@ export function createApprovals(options: ApprovalsOptions): Approvals {
     }
     const addStep = repo.addStep.bind(repo)
     const record = repo.record.bind(repo)
+    // Story 664: a workspace's request raises none of a page's webhooks.
     repo.addStep = async (requestId, stage) => {
       const id = await addStep(requestId, stage)
       const request = await repo.byId(requestId)
-      if (request) await announce(tx, 'Crombolo.ApprovalStageReached', request, { stage })
+      if (request && request.workspaceRequestId === null)
+        await announce(tx, 'Crombolo.ApprovalStageReached', request, { stage })
       return id
     }
     repo.record = async (requestId, entry) => {
@@ -488,7 +523,7 @@ export function createApprovals(options: ApprovalsOptions): Approvals {
       const said = STEP_EVENTS[entry.kind]
       if (!said) return
       const request = await repo.byId(requestId)
-      if (!request) return
+      if (!request || request.workspaceRequestId !== null) return
       const stage =
         entry.stage ??
         (entry.stepId
@@ -556,7 +591,33 @@ export function createApprovals(options: ApprovalsOptions): Approvals {
   }
 
   const page = async (key: string): Promise<PageFacts | undefined> =>
-    (await pagesOf([key])).get(normaliseUuid(key))
+    key ? (await pagesOf([key])).get(normaliseUuid(key)) : undefined
+
+  /** Story 664: the workspaces requests are being made for, named before their rows are committed. */
+  const knownWorkspaces = new Map<number, { key: string; name: string }>()
+
+  /** What a request is about: its page, or for one workflow's part of a workspace's, the workspace. */
+  const factsOf = async (request: ApprovalRequest): Promise<PageFacts | undefined> => {
+    if (request.workspaceRequestId === null) return page(request.nodeKey)
+    const known = knownWorkspaces.get(request.workspaceRequestId)
+    const workspaceFacts = (key: string, name: string): PageFacts => ({
+      key: normaliseUuid(key),
+      name,
+      chain: [],
+      trashed: false,
+      contentTypeAlias: undefined,
+      variesByCulture: false,
+      workspace: true,
+    })
+    const row = await db.q
+      .selectFrom('workspace_request as r')
+      .innerJoin('workspace as w', 'w.id', 'r.workspace_id')
+      .select(['w.key', 'w.name'])
+      .where('r.id', '=', request.workspaceRequestId)
+      .executeTakeFirst()
+    if (row) return workspaceFacts(String(row.key), String(row.name))
+    return known ? workspaceFacts(known.key, known.name) : undefined
+  }
 
   const covering = async (facts: PageFacts): Promise<SchemaWorkflow | undefined> =>
     workflowFor(
@@ -746,9 +807,12 @@ export function createApprovals(options: ApprovalsOptions): Approvals {
       emails = rows.map((r) => r.email)
     }
     if (emails.length === 0) return
-    const link = options.backOfficeUrl
-      ? `\n\n${options.backOfficeUrl}/section/content/workspace/document/edit/${request.nodeKey}`
-      : ''
+    const workspace = request.workspaceRequestId === null ? undefined : await factsOf(request)
+    const link = !options.backOfficeUrl
+      ? ''
+      : workspace
+        ? `\n\n${options.backOfficeUrl}/section/content/workspaces?workspace=${workspace.key}`
+        : `\n\n${options.backOfficeUrl}/section/content/workspace/document/edit/${request.nodeKey}`
     await options.email.send({
       to: emails.map((email) => ({ email })),
       subject,
@@ -768,7 +832,7 @@ export function createApprovals(options: ApprovalsOptions): Approvals {
       source: 'request',
       userKey: principal?.id ?? null,
       userName: principal?.name ?? null,
-      entityType: 'Document',
+      entityType: facts?.workspace ? 'Workspace' : 'Document',
       entityKey: facts?.key ?? null,
       entityName: facts?.name ?? null,
       detail,
@@ -850,7 +914,7 @@ export function createApprovals(options: ApprovalsOptions): Approvals {
       const next = stagesNowWaiting(request.workflow, approved, reached)
       if (next.length > 0) {
         await reach(repo, request, next, actor)
-        const facts = await page(request.nodeKey)
+        const facts = await factsOf(request)
         await notify(
           'approvers',
           request,
@@ -1028,7 +1092,7 @@ export function createApprovals(options: ApprovalsOptions): Approvals {
     const steps = await repo.steps(request.id)
     const history = await repo.history(request.id)
     const mine = await groupAliases(principal)
-    const facts = await page(request.nodeKey)
+    const facts = await factsOf(request)
     const current = new Map<string, ApprovalStep>()
     for (const step of steps)
       if (step.state === 'waiting' || step.state === 'approved') current.set(step.stage, step)
@@ -1125,7 +1189,10 @@ export function createApprovals(options: ApprovalsOptions): Approvals {
     principal: Principal,
     outcome: { request: ApprovalRequest; complete: boolean },
   ): Promise<RequestView> => {
-    if (outcome.complete) await finish(outcome.request, principal)
+    // Story 664: a workflow's part of a workspace's request is done; the workspace merges once all are.
+    if (outcome.complete && outcome.request.workspaceRequestId !== null)
+      await requests().setState(outcome.request.id, 'approved')
+    else if (outcome.complete) await finish(outcome.request, principal)
     return view(principal, (await requests().byKey(outcome.request.key)) as ApprovalRequest)
   }
 
@@ -1144,6 +1211,131 @@ export function createApprovals(options: ApprovalsOptions): Approvals {
     if (request.state !== 'waiting')
       throw new ApprovalRefused('This request has already been decided.', 409)
     return request
+  }
+
+  const approveRequest = async (
+    principal: Principal,
+    requestKey: string,
+    stage?: string,
+    comment?: string,
+    seen?: string,
+  ): Promise<RequestView> => {
+    refuseUnattended(principal)
+    const request = await waitingRequest(requestKey)
+    if (seen !== undefined && seen !== seenOf(request))
+      throw new ApprovalRefused(
+        'This page has changed since you opened it. Check the changes again.',
+        409,
+        true,
+      )
+    const current = await view(principal, request)
+    const target = stage ?? current.can.approve[0]
+    if (!target || !current.can.approve.includes(target))
+      throw new ApprovalRefused(
+        normaliseUuid(principal.id) === request.requestedBy &&
+          request.workflow.selfApproval === 'refused'
+          ? 'You made this change, so someone else has to approve it.'
+          : 'There is no stage waiting for your approval on this request.',
+        403,
+      )
+    if (needsComment(request.workflow, 'approve', comment))
+      throw new ApprovalRefused('This workflow asks for a comment with every decision.')
+    const outcome = await db.transaction(async (tx) => {
+      const repo = requests(tx)
+      const step = (await repo.steps(request.id)).find(
+        (s) => s.stage === target && s.state === 'waiting',
+      )
+      await repo.record(request.id, {
+        kind: 'approved',
+        stepId: step?.id ?? null,
+        stage: target,
+        userKey: principal.id,
+        comment: comment?.trim() || null,
+      })
+      const complete = await settle(repo, request, principal)
+      await auditStep(
+        principal,
+        await factsOf(request),
+        'Approved',
+        `stage "${target}" of "${request.workflow.name}"`,
+      )
+      return { request, complete }
+    })
+    return concluded(principal, outcome)
+  }
+
+  const sendBackRequest = async (
+    principal: Principal,
+    requestKey: string,
+    stage: string | undefined,
+    comment?: string,
+  ): Promise<RequestView> => {
+    refuseUnattended(principal)
+    const request = await waitingRequest(requestKey)
+    const current = await view(principal, request)
+    const from = stage ?? current.can.sendBack[0]
+    if (!from || !current.can.sendBack.includes(from))
+      throw new ApprovalRefused('There is no stage waiting for your decision on this request.', 403)
+    if (needsComment(request.workflow, 'send-back', comment))
+      throw new ApprovalRefused('Say why it is being sent back.')
+    const to = stageOf(request.workflow, from)?.sendBack ?? SEND_BACK_TO_EDITOR
+    const outcome = await db.transaction(async (tx) => {
+      const repo = requests(tx)
+      let complete = false
+      const steps = await repo.steps(request.id)
+      await repo.record(request.id, {
+        kind: 'sent-back',
+        stage: from,
+        userKey: principal.id,
+        comment: comment?.trim() || null,
+      })
+      const facts = await factsOf(request)
+      if (to === SEND_BACK_TO_EDITOR) {
+        for (const step of steps.filter((s) => s.state === 'waiting' || s.state === 'approved'))
+          await repo.setStepState(step.id, step.stage === from ? 'sent-back' : 'discarded')
+        await repo.setState(request.id, 'sent-back')
+        await notify(
+          'editor',
+          request,
+          [],
+          `Sent back: ${facts?.name ?? 'a page'}`,
+          `"${facts?.name}" was sent back${comment ? `:\n\n${comment}` : '.'}`,
+        )
+      } else {
+        // The stage it goes back to runs again, and so does everything after it.
+        const redo = new Set([to, ...descendantStages(request.workflow, to)])
+        for (const step of steps.filter(
+          (s) => (s.state === 'waiting' || s.state === 'approved') && redo.has(s.stage),
+        ))
+          await repo.setStepState(step.id, step.stage === from ? 'sent-back' : 'discarded')
+        await reach(repo, request, [to], principal)
+        await notify(
+          'approvers',
+          request,
+          [to],
+          `Back for your approval: ${facts?.name ?? 'a page'}`,
+          `"${facts?.name}" was sent back to you${comment ? `:\n\n${comment}` : '.'}`,
+        )
+        complete = await settle(repo, request, principal)
+      }
+      await auditStep(
+        principal,
+        facts,
+        'Sent back',
+        `from stage "${from}" of "${request.workflow.name}" to ${to === SEND_BACK_TO_EDITOR ? 'the editor' : `"${to}"`}`,
+      )
+      return { request, complete }
+    })
+    return concluded(principal, outcome)
+  }
+
+  /** Story 664: one workflow's part of a workspace's request is decided on the workspace. */
+  const refuseWorkspacePart = async (requestKey: string) => {
+    if ((await requests().byKey(requestKey))?.workspaceRequestId != null)
+      throw new ApprovalRefused(
+        'This is part of a workspace sent for approval: decide it there.',
+        409,
+      )
   }
 
   return {
@@ -1354,114 +1546,17 @@ export function createApprovals(options: ApprovalsOptions): Approvals {
     },
 
     async approve(principal, requestKey, stage, comment, seen) {
-      refuseUnattended(principal)
-      const request = await waitingRequest(requestKey)
-      if (seen !== undefined && seen !== seenOf(request))
-        throw new ApprovalRefused(
-          'This page has changed since you opened it. Check the changes again.',
-          409,
-          true,
-        )
-      const current = await view(principal, request)
-      const target = stage ?? current.can.approve[0]
-      if (!target || !current.can.approve.includes(target))
-        throw new ApprovalRefused(
-          normaliseUuid(principal.id) === request.requestedBy &&
-            request.workflow.selfApproval === 'refused'
-            ? 'You made this change, so someone else has to approve it.'
-            : 'There is no stage waiting for your approval on this request.',
-          403,
-        )
-      if (needsComment(request.workflow, 'approve', comment))
-        throw new ApprovalRefused('This workflow asks for a comment with every decision.')
-      const outcome = await db.transaction(async (tx) => {
-        const repo = requests(tx)
-        const step = (await repo.steps(request.id)).find(
-          (s) => s.stage === target && s.state === 'waiting',
-        )
-        await repo.record(request.id, {
-          kind: 'approved',
-          stepId: step?.id ?? null,
-          stage: target,
-          userKey: principal.id,
-          comment: comment?.trim() || null,
-        })
-        const complete = await settle(repo, request, principal)
-        await auditStep(
-          principal,
-          await page(request.nodeKey),
-          'Approved',
-          `stage "${target}" of "${request.workflow.name}"`,
-        )
-        return { request, complete }
-      })
-      return concluded(principal, outcome)
+      await refuseWorkspacePart(requestKey)
+      return approveRequest(principal, requestKey, stage, comment, seen)
     },
 
     async sendBack(principal, requestKey, stage, comment) {
-      refuseUnattended(principal)
-      const request = await waitingRequest(requestKey)
-      const current = await view(principal, request)
-      const from = stage ?? current.can.sendBack[0]
-      if (!from || !current.can.sendBack.includes(from))
-        throw new ApprovalRefused(
-          'There is no stage waiting for your decision on this request.',
-          403,
-        )
-      if (needsComment(request.workflow, 'send-back', comment))
-        throw new ApprovalRefused('Say why it is being sent back.')
-      const to = stageOf(request.workflow, from)?.sendBack ?? SEND_BACK_TO_EDITOR
-      const outcome = await db.transaction(async (tx) => {
-        const repo = requests(tx)
-        let complete = false
-        const steps = await repo.steps(request.id)
-        await repo.record(request.id, {
-          kind: 'sent-back',
-          stage: from,
-          userKey: principal.id,
-          comment: comment?.trim() || null,
-        })
-        const facts = await page(request.nodeKey)
-        if (to === SEND_BACK_TO_EDITOR) {
-          for (const step of steps.filter((s) => s.state === 'waiting' || s.state === 'approved'))
-            await repo.setStepState(step.id, step.stage === from ? 'sent-back' : 'discarded')
-          await repo.setState(request.id, 'sent-back')
-          await notify(
-            'editor',
-            request,
-            [],
-            `Sent back: ${facts?.name ?? 'a page'}`,
-            `"${facts?.name}" was sent back${comment ? `:\n\n${comment}` : '.'}`,
-          )
-        } else {
-          // The stage it goes back to runs again, and so does everything after it.
-          const redo = new Set([to, ...descendantStages(request.workflow, to)])
-          for (const step of steps.filter(
-            (s) => (s.state === 'waiting' || s.state === 'approved') && redo.has(s.stage),
-          ))
-            await repo.setStepState(step.id, step.stage === from ? 'sent-back' : 'discarded')
-          await reach(repo, request, [to], principal)
-          await notify(
-            'approvers',
-            request,
-            [to],
-            `Back for your approval: ${facts?.name ?? 'a page'}`,
-            `"${facts?.name}" was sent back to you${comment ? `:\n\n${comment}` : '.'}`,
-          )
-          complete = await settle(repo, request, principal)
-        }
-        await auditStep(
-          principal,
-          facts,
-          'Sent back',
-          `from stage "${from}" of "${request.workflow.name}" to ${to === SEND_BACK_TO_EDITOR ? 'the editor' : `"${to}"`}`,
-        )
-        return { request, complete }
-      })
-      return concluded(principal, outcome)
+      await refuseWorkspacePart(requestKey)
+      return sendBackRequest(principal, requestKey, stage, comment)
     },
 
     async withdraw(principal, requestKey) {
+      await refuseWorkspacePart(requestKey)
       const request = await requests().byKey(requestKey)
       if (!request) throw new ApprovalRefused('There is no such request.', 404)
       if (request.state !== 'waiting' && request.state !== 'scheduled')
@@ -1484,7 +1579,7 @@ export function createApprovals(options: ApprovalsOptions): Approvals {
       if (request.state === 'scheduled') await clearSchedule(request)
       await auditStep(
         principal,
-        await page(request.nodeKey),
+        await factsOf(request),
         'Withdrew approval request',
         `under "${request.workflow.name}"`,
       )
@@ -1625,6 +1720,68 @@ export function createApprovals(options: ApprovalsOptions): Approvals {
           requestUnpublish: !waiting && covers(workflow, 'unpublish'),
           publishDirectly: refusalFor(principal, facts, workflow, 'publish') === undefined,
         },
+      }
+    },
+
+    async startWorkspace(principal, input, tx) {
+      knownWorkspaces.set(input.workspaceRequestId, input.workspace)
+      const repo = requests(tx)
+      let complete = true
+      for (const { workflow, version } of input.workflows) {
+        const request = await repo.create({
+          nodeKey: null,
+          cultures: null,
+          action: 'publish',
+          eventId: null,
+          workflow,
+          workflowVersion: version,
+          requestedBy: principal.id,
+          workspaceRequestId: input.workspaceRequestId,
+        })
+        await repo.record(request.id, {
+          kind: 'sent',
+          userKey: principal.id,
+          comment:
+            [input.note?.trim(), input.when && `to be ${input.when}`]
+              .filter(Boolean)
+              .join('\n\n') || null,
+        })
+        const first = startStages(workflow)
+        await reach(repo, request, first, principal)
+        await notify(
+          'approvers',
+          request,
+          first,
+          `Waiting for your approval: ${input.workspace.name}`,
+          `${principal.name} sent "${input.workspace.name}" for approval through "${workflow.name}".${input.when ? ` What it publishes is to be ${input.when}.` : ''}${input.note ? `\n\n${input.note}` : ''}`,
+        )
+        if (await settle(repo, request, principal)) await repo.setState(request.id, 'approved')
+        else complete = false
+      }
+      return complete
+    },
+
+    async ofWorkspace(principal, workspaceRequestId) {
+      const parts = await requests().ofWorkspaceRequest(workspaceRequestId)
+      return Promise.all(parts.map((r) => view(principal, r)))
+    },
+
+    async decideWorkspacePart(principal, requestKey, verb, stage, comment) {
+      return verb === 'approve'
+        ? approveRequest(principal, requestKey, stage, comment)
+        : sendBackRequest(principal, requestKey, stage, comment)
+    },
+
+    async endWorkspace(workspaceRequestId, how) {
+      const repo = requests()
+      for (const part of await repo.ofWorkspaceRequest(workspaceRequestId)) {
+        if (part.state !== 'waiting') continue
+        await repo.setState(part.id, how.state)
+        await repo.record(part.id, {
+          kind: how.state === 'withdrawn' ? 'withdrawn' : 'sent-back',
+          userKey: how.userKey,
+          comment: how.comment,
+        })
       }
     },
 

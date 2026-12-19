@@ -83,6 +83,11 @@ export interface WorkspaceMergeOptions {
   appliedChanges?: ReadonlyArray<{ key: string; name: string | null }>
   /** Story 462: findings the server makes of a workspace, by its id, accepted as the merge's own. */
   findings?: ReadonlyMap<number, readonly MergeFinding[]>
+  /**
+   * Story 664: approved to go live later: each page's publish and take-down is scheduled for
+   * this time through the page's schedules, rather than done at the merge.
+   */
+  publishAt?: Date
 }
 
 /** How a merge plans and writes a workspace's files, which the server knows. */
@@ -720,8 +725,10 @@ export async function runWorkspaceMerge(
             settled: new ReadAhead(),
             transaction: new PagesInHand(),
           })
+          const timed: Parameters<typeof apply>[5]['timed'] = new Map()
           await apply(writer, tx, plan, record, options, {
             later,
+            timed,
             async written() {
               await flush()
               await writer.finishPages()
@@ -792,6 +799,11 @@ export async function runWorkspaceMerge(
               if (await schedule(repo, { ...page, kind: page.kind as ContentKind, name }))
                 await repo.scheduleSetBy(page.key, change.key)
             }
+          }
+          // Story 664: what an approval for a later time publishes and takes down, scheduled.
+          for (const page of timed.values()) {
+            const repo = shared.ofKind('document')
+            if (await schedule(repo, { ...page, kind: 'document' })) scheduled.push(page.key)
           }
           // Story 414: its schedules set in Main, and held by its change.
           for (const page of schedules[n] ?? []) {
@@ -930,6 +942,8 @@ async function apply(
   record: (event: DocumentEvent) => Promise<void>,
   options: WorkspaceMergeOptions,
   out: Pick<Done, 'merged' | 'forApproval' | 'done'> & {
+    /** Story 664: what is published or taken down later, by page, as its schedule. */
+    timed: Map<string, { key: string; name: string; entries: ScheduleEntryAt[] }>
     pages: PageChange[]
     removed: ChangeItemInput[]
     /** Records an event with those of the other pages written. */
@@ -1031,7 +1045,23 @@ async function apply(
       if (why) refuseAt(pagePlan.name, why)
       let published = false
       let unpublished = false
-      if (pagePlan.publish) {
+      // Story 664: approved for a later time, a page's publish and take-down wait for it.
+      const at = page.kind === 'document' ? options.publishAt?.toISOString() : undefined
+      const timed = (cultures: string[] | null, action: 'publish' | 'unpublish') => {
+        const held = out.timed.get(page.key) ?? { key: page.key, name: pagePlan.name, entries: [] }
+        for (const culture of cultures ?? [null]) {
+          let entry = held.entries.find((e) => e.culture === culture)
+          if (!entry) {
+            entry = { culture, publishTime: null, unpublishTime: null }
+            held.entries.push(entry)
+          }
+          if (action === 'publish') entry.publishTime = at as string
+          else entry.unpublishTime = at as string
+        }
+        out.timed.set(page.key, held)
+      }
+      if (pagePlan.publish && at) timed(pagePlan.publish.cultures, 'publish')
+      else if (pagePlan.publish) {
         const cultures = pagePlan.publish.cultures
         if (await refusal(page.key, 'publish'))
           out.forApproval.push({ key: page.key, name: pagePlan.name, action: 'publish', cultures })
@@ -1041,7 +1071,8 @@ async function apply(
           published = true
         }
       }
-      if (pagePlan.unpublish) {
+      if (pagePlan.unpublish && at) timed(pagePlan.unpublish.cultures, 'unpublish')
+      else if (pagePlan.unpublish) {
         const cultures = pagePlan.unpublish.cultures
         if (await refusal(page.key, 'unpublish'))
           out.forApproval.push({

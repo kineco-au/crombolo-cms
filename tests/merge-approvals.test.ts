@@ -1,14 +1,24 @@
 /**
  * Story 656: a merge keeps to a page's open approval request as a direct save does: under
  * `lock` it is refused, under `withdraw` the request ends, and a publish it would send for
- * approval beside one already open is refused before anything is written.
+ * approval beside one already open is refused before anything is written. Since story 664 a
+ * workspace a workflow covers reaches Main only by being sent for approval: sending rehearses
+ * the merge, so these refusals come as it is sent, and the merge is the last approval's.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { ContentTypeRepository, UserGroupRepository } from '@crombolo/data'
+import { REMOTE_API_PATH } from '@crombolo/server'
 import { dialectUnderTest } from './support/db.ts'
-import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
+import {
+  BACKOFFICE,
+  type Harness,
+  ORIGIN,
+  signedInServer,
+  signInAsGroup,
+  V1,
+} from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const API = `${BACKOFFICE}/crombolo/api/approvals`
@@ -75,6 +85,14 @@ async function site(onEdit: string) {
       componentsDir: join(root, 'components'),
       componentsCacheDir: join(root, '.cache', 'components'),
       workspaces: true,
+      remote: {
+        enabled: true,
+        environment: 'production',
+        protected: false,
+        approvals: false,
+        maxUploadBytes: 16 * 1024 ** 2,
+        access: 'all',
+      },
     },
   })
   open.push(admin)
@@ -151,6 +169,21 @@ async function site(onEdit: string) {
     (await editor.json<{ refusals: string[] }>(`${WORKSPACES}/${workspace}/merge`)).refusals
   const merge = (workspace: string) =>
     call(editor, 'POST', `${WORKSPACES}/${workspace}/merge`, { accept: [] })
+  /** Story 664: sent for approval, the merge rehearsed as it goes. */
+  const send = (workspace: string) =>
+    call(editor, 'POST', `${WORKSPACES}/${workspace}/send`, { accept: [] })
+  /** Story 664: Legal approves the workspace, and its merge is made. */
+  const approveWorkspace = (workspace: string) =>
+    admin.server.fetch(
+      new Request(
+        `${ORIGIN}${REMOTE_API_PATH}/environments/production/approvals/workspaces/${workspace}/approve`,
+        {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', cookie: legal.cookie() },
+          body: '{}',
+        },
+      ),
+    )
   const request = async (key: string) =>
     (await editor.json<{ request?: View; past: View[] }>(`${API}/page/${key}`)).request
   const body = async (key: string) =>
@@ -160,7 +193,20 @@ async function site(onEdit: string) {
       )
     ).values.find((v) => v.alias === 'body')?.value
   const run = (now: Date) => admin.server.jobs.runScheduledPublishing(now)
-  return { call, editor, page, approvedFor, changedIn, refusals, merge, request, body, run }
+  return {
+    call,
+    editor,
+    page,
+    approvedFor,
+    changedIn,
+    refusals,
+    merge,
+    send,
+    approveWorkspace,
+    request,
+    body,
+    run,
+  }
 }
 
 const inAnHour = () => new Date(Date.now() + 3600_000)
@@ -174,9 +220,13 @@ describe(`a merge keeps to a page's approval (${dialectUnderTest}, story 656)`, 
     await s.approvedFor(key, at)
     const workspace = await s.changedIn(key, 'unapproved words')
     expect((await s.refusals(workspace)).join(' ')).toContain('approved and will be published at')
+    // Story 664: covered, it is not merged directly.
     const merged = await s.merge(workspace)
-    expect(merged.status).not.toBe(200)
-    expect(await merged.text()).toContain('approved and will be published at')
+    expect(merged.status).toBe(409)
+    expect(await merged.text()).toContain('A workflow covers this workspace: send it for approval.')
+    const sent = await s.send(workspace)
+    expect(sent.status).toBe(409)
+    expect(await sent.text()).toContain('approved and will be published at')
     expect(await s.body(key)).toBe('Locked text')
     expect((await s.request(key))?.state).toBe('scheduled')
     await s.run(after(at))
@@ -189,8 +239,12 @@ describe(`a merge keeps to a page's approval (${dialectUnderTest}, story 656)`, 
     const at = inAnHour()
     await s.approvedFor(key, at)
     const workspace = await s.changedIn(key, 'merged words')
-    const merged = await s.merge(workspace)
+    const sent = await s.send(workspace)
+    expect(sent.status, await sent.clone().text()).toBe(201)
+    const merged = await s.approveWorkspace(workspace)
     expect(merged.status, await merged.clone().text()).toBe(200)
+    expect(((await merged.json()) as { state: string }).state).toBe('merged')
+    expect(await s.body(key)).toBe('merged words')
     expect(await s.request(key)).toBeUndefined()
     expect((await s.run(after(at))).published).toEqual([])
   })
@@ -210,8 +264,9 @@ describe(`a merge keeps to a page's approval (${dialectUnderTest}, story 656)`, 
     )
     expect(published.status, await published.clone().text()).toBe(200)
     expect((await s.refusals(workspace)).join(' ')).toContain('already waiting for approval')
-    const merged = await s.merge(workspace)
-    expect(merged.status).not.toBe(200)
+    const refused = await s.send(workspace)
+    expect(refused.status).toBe(409)
+    expect(await refused.text()).toContain('already waiting for approval')
     expect(await s.body(key)).toBe('Waiting text')
     expect((await s.request(key))?.state).not.toBe('withdrawn')
   })

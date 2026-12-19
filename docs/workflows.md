@@ -231,6 +231,42 @@ Everything else is still asked about on the locked site:
 
 A site that is edited itself still sends what a merge brings for approval.
 
+## A workspace sent for approval (story 664)
+
+A workspace is sent for approval as one request (`crombolo workspace send`, the routes in
+[workspaces](workspaces.md#sent-for-approval-story-664)), rather than each page it publishes
+being sent on its own at its merge.
+
+- **Which workflows.** `workspaceCoverage` (`packages/server/src/workspace-requests.ts`)
+  finds every workflow covering anything the workspace makes, changes, publishes, takes
+  down, moves or deletes, by a page's rules: the nearest branch root above it (where it
+  stands and, moved, where it goes), else its content type. A take-down asks only a workflow
+  covering unpublishing. Media and the Library are covered by none yet (story 673). The
+  Inbox (666), the bar (668) and the permission to send (665) use the same function.
+- **Side by side.** Each covering workflow gets its own part, an `approval_request` with
+  `workspace_request_id` and no page (migration 141), with its own stages, `required`,
+  `selfApproval` and `sendBack` as for a page. Sent back to an earlier stage, that part
+  waits there and the workspace stays read only. Sent back to its editor by any workflow,
+  all of it goes back: the other parts end, and the workspace opens again with the note.
+- **The last approval merges it,** as its sender, rehearsed again first: a conflict or
+  finding that has come up since sends it back, naming it, and nothing is written. Its
+  publishes and take-downs happen in that merge, approved.
+- **A time on the request** (`--at`) merges it at the last approval and schedules each
+  publish and take-down for that time, as a page's schedule; a workflow without `scheduling`
+  refuses a time. Everything else is live at the merge.
+- **Parts are not pages' requests:** a page's open requests, `crombolo approvals list`'s
+  `items`, webhooks (story 441) and a workflow's `onChange` leave them alone; a part keeps the
+  workflow version it was sent under. They are decided only through the workspace
+  (`approvals/workspaces/{workspace}/…`): decided as a page's request, one is refused
+  *This is part of a workspace sent for approval: decide it there.*
+- **Audit.** Sending, each decision (as `Workspace` entries), sending back, withdrawing and
+  the merge (`Merged on approval`, then `Merge`) are in the audit log; the change the merge
+  makes records each workflow and who approved it (`content_transfer_run.approvals`).
+- **Only so:** a workspace a workflow covers is not merged directly; its merge is refused,
+  *A workflow covers this workspace: send it for approval.* Story 672 will let an
+  administrator publish without approval. A staged change applied as it came is not asked.
+- **Not yet:** the Inbox (666) and the workspace's bar (668) show none of it.
+
 ## In the backoffice
 
 - **The Inbox** (story 632) — a section of its own at `section/inbox`, with a header tab after Site:
@@ -314,6 +350,11 @@ signed in (`crombolo login`):
   the decided ones.
 - `crombolo approvals approve|send-back <page> [--stage] [--comment]` decides a page's
   request, and `crombolo approvals withdraw <page>` takes one back.
+- `crombolo workspace send <workspace> [--note] [--at] [--accept-lossy]` sends a workspace
+  for approval, and `crombolo workspace withdraw <workspace>` takes it back (story 664).
+  `approvals approve|send-back <workspace> [--workflow] [--note]` decides it by its name,
+  `--workflow` choosing where the reader may decide several; `approvals list` lists the
+  workspaces after the pages.
 
 Each acts on this folder's site, or on a hosted one with `--profile`. Both reach the
 same routes (`approval-requests`, [remote protocol](remote-protocol.md)), so they answer

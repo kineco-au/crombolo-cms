@@ -225,8 +225,26 @@ export const AREA_NAMES_REWIND: readonly string[] = [
   "DELETE FROM migration_history WHERE name = 'RenameAreasAndPermissions'",
 ]
 
+/**
+ * The statements that undo 141 (story 664), for a rewind: a workspace's requests go. A
+ * request's page stays optional, which 141 run again leaves as it is.
+ */
+export const WORKSPACE_REQUESTS_REWIND: readonly string[] = [
+  'DROP INDEX IF EXISTS ix_approval_request_workspace',
+  'ALTER TABLE approval_request DROP COLUMN workspace_request_id',
+  'ALTER TABLE content_transfer_run DROP COLUMN approvals',
+  'DROP TABLE IF EXISTS workspace_request',
+  "DELETE FROM migration_history WHERE name = 'AddWorkspaceRequests'",
+]
+
+/** Undoes 141 (story 664): a workspace sent for approval. */
+export async function undoWorkspaceRequests(db: Db): Promise<void> {
+  for (const statement of WORKSPACE_REQUESTS_REWIND) await db.exec(statement)
+}
+
 /** Undoes 140 (story 663): every group's areas and verbs by the names they had. */
 export async function undoAreaNames(db: Db): Promise<void> {
+  await undoWorkspaceRequests(db)
   for (const statement of AREA_NAMES_REWIND) await db.exec(statement)
 }
 

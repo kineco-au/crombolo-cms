@@ -108,6 +108,14 @@ export interface Change {
   closedAt: Date | null
   items: number
   pages: number
+  /** Story 664: the workflows that approved a workspace's merge, each with who approved it. */
+  approvals?: ChangeApproval[]
+}
+
+/** Story 664: a workflow that approved a change, and the people who approved it at each stage. */
+export interface ChangeApproval {
+  workflow: string
+  approvedBy: Array<{ key: string; name: string }>
 }
 
 /** Story 546: a change as an item it touched names it: its travelling key, name and when. */
@@ -1100,7 +1108,19 @@ export class ChangeRepository {
       closedAt: DbDate.fromDb(row.closed_at) ?? null,
       items,
       pages,
+      ...(row.approvals
+        ? { approvals: JSON.parse(String(row.approvals)) as ChangeApproval[] }
+        : {}),
     }
+  }
+
+  /** Story 664: records the workflows that approved a change, and who approved it in each. */
+  async setApprovals(id: string, approvals: readonly ChangeApproval[]): Promise<void> {
+    await this.#db.q
+      .updateTable('content_transfer_run')
+      .set({ approvals: JSON.stringify(approvals) })
+      .where('id', '=', id)
+      .execute()
   }
 
   async #counts(ids: readonly string[]) {

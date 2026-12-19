@@ -1,6 +1,6 @@
 {
   "name": "@crombolo/translation-sample",
-  "version": "0.105.0",
+  "version": "0.106.0",
   "description": "A sample translation service for Crombolo: marks each text with its language, to try sending translation to a service and to test it.",
   "license": "Apache-2.0",
   "author": "Crombolo",
