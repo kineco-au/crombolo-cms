@@ -23,6 +23,8 @@ Design board, approved 2026-12-19: <https://claude.ai/artifact/9x9PyZHA1QM4N7p1T
 - **A site can turn it off.**
 - **Words, approved:** "Publish without approval", "Not approved", "Reason".
 
+**Decided 2026-12-19:** on unless a site turns it off.
+
 ## Acceptance criteria
 
 - [ ] *Publish without approval* is shown to administrators only, on a waiting workspace and in

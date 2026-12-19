@@ -16,6 +16,8 @@ Story `397` let a site set `CROMBOLO_WORKSPACES_REQUIRED`: nobody edits Main, an
 an unnamed workspace of their own whose Publish merges one page. Story `669` replaces what it was
 for. Superseded 2026-12-19; a breaking change.
 
+**Decided 2026-12-19:** a migrated workspace is named "<Name>'s changes, <date>", the date of the upgrade, e.g. "Priya Nair's changes, 19 Dec 2026".
+
 ## Acceptance criteria
 
 - [ ] `CROMBOLO_WORKSPACES_REQUIRED` and its config key are gone; a site that still sets it starts,

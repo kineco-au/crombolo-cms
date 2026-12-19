@@ -26,16 +26,14 @@ Library, types, code and settings in a workspace merge without approval.
 - **No publisher's skip** for a workflow's kinds (`671`).
 - **Words, approved:** "Everything in", "Media", "Library", "Types and code", "Settings".
 
-## Decision to make before starting
+## Decided 2026-12-19
 
-How a workflow's file names the kinds, for example `appliesTo: { kinds: ['media'] }`, and whether
-more than one workflow may cover the same kind. Recommended: that shape, and one workflow per kind,
-as one per branch root and per content type today.
+A workflow's file names kinds as `appliesTo: { kinds: ['media'] }`, beside the pages it covers.
+**Several workflows may cover the same kind:** a workspace changing it needs each of their approvals.
 
 ## Acceptance criteria
 
-- [ ] The schema reads and writes the kinds; a kind named twice is refused on load and in the
-      editor, as a branch root named twice is.
+- [ ] The schema reads and writes the kinds; a kind several workflows name needs each of them.
 - [ ] The workflow editor's Covers box has *Everything in* with the four kinds.
 - [ ] A workspace's covering workflows include each whose kind it changes, by the same mapping a
       merge's permissions use (`areaOfFile`, `docs/permissions.md`): types, data types, forms,
@@ -44,5 +42,5 @@ as one per branch root and per content type today.
 - [ ] The request groups those changes under their workflow (`666`).
 - [ ] `crombolo workflows new --kind <kind>…` and `crombolo workflows show` name them.
 - [ ] Tests on both databases: a workspace of media only needs the media workflow; a kind beside
-      pages; a kind covered twice refused.
+      pages; a kind two workflows cover needing both.
 - [ ] `docs/workflows.md`, "What it covers"; `docs/schema-as-code.md`; release notes.
