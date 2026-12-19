@@ -37,6 +37,10 @@ Taken 2026-12-19, planning this story:
   (who sent it, when, with tabs *Changes* and *Comments*) and each save or publish made directly in
   Main (who, when, what changed). Each shows every field before and after, with *See changes*
   opening the full comparison. Five a page, paged underneath.
+- **Loaded on demand:** the list reads only each change's heading, who, when and its counts. Each
+  starts folded; opening one reads its fields, and choosing *Comments* reads its threads.
+- **Umbraco's own *History* box comes off the Info tab,** which the list replaces; through a seam in
+  the fork, as story `679`'s was.
 - **On the command line,** `crombolo content comments <page> --merged` (paged as other lists are) lists them.
 
 ## Acceptance criteria
