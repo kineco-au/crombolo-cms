@@ -6,6 +6,10 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+## v0.105.0 — 2026-12-19
+
+Tried beside 0.104.0.
+
 - **Every area and permission has one name (663).** The group editor, the command line, a
   group's file and the API now say the same thing for each. Two pairs were swapped before:
   the name `content` opened what the editor called Site while the editor's Content was
@@ -39,6 +43,8 @@ point at `docs/stories/`.
   "Missing repository": the list's waiting load is cancelled when it is left (story 652).
 
 ### Security
+
+The fixes below come from the security scan of 2026-12-19 (`docs/scans/2026-12-19-scan.md`).
 
 - A workspace's file conflict is answered only for a file that is in conflict, by someone who may
   change that file, and not while the site's code is locked. Before, a person with the Content area

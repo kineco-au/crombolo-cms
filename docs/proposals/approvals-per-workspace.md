@@ -4,9 +4,11 @@
 
 Send a workspace for approval, not each of its pages. The approver sees the workspace's whole
 change in one Inbox item, with its preview and its difference from Main; the last approval merges
-it, and what it publishes and takes down happens in that merge. A site with a workflow works in
-workspaces only, so there is one way through. This is 1.0 work: release 1.0 (story `624`) waits
-on it.
+it, and what it publishes and takes down happens in that merge. A covered change cannot be saved
+onto Main: saving one there asks for a workspace, so there is one way through. This is 1.0 work:
+release 1.0 (story `624`) waits on it.
+
+Design board, approved 2026-12-19: <https://claude.ai/artifact/9x9PyZHA1QM4N7p1TKDVQ8>.
 
 ## The problem
 
@@ -65,8 +67,15 @@ Main as a draft and sends its publish or take-down for approval once the merge c
 - **No part approval.** A workspace is approved whole or sent back whole.
 - **The request view shows which changes each workflow covers,** so an approver sees what is
   theirs to decide and what is there beside it.
-- **An approver marks each item accepted or rejected.** Any rejection sends the whole workspace
-  back, and the marks, with their notes, are what its owner is told.
+- **An approver may mark each item accepted or rejected,** in the request or while looking round
+  the workspace, where the tree carries the marks. Marking is not required to approve. Any
+  rejection sends the whole workspace back, and the marks, each with its optional note, are what
+  its owner is told: in the workspace's list of changes, in its tree, and on the page itself.
+- **Another workflow's items are shown** with that workflow's state, and cannot be marked.
+- **Marks carry to the next round.** An accepted item nobody touched stays accepted when the
+  workspace is sent again; one edited since is shown as *Changed since* beside its old mark.
+- **A rejected take-down** can be undone in the workspace with *Keep it published*
+  (`crombolo workspace keep-published <page>`).
 - **Sending back reopens it** to its owner in one piece. A stage that sends back to an earlier
   stage keeps it read only.
 
@@ -76,14 +85,21 @@ Main as a draft and sends its publish or take-down for approval once the merge c
 - **The merge is rehearsed again as the last approval comes.** A new conflict or finding sends the
   workspace back to its owner, naming it.
 
-### A site with a workflow works in workspaces (decision 5)
+### A covered change is made in a workspace (decision 5)
 
-- **Any workflow turns required workspaces on:** nobody changes Main directly, by the back office,
-  the command line, a remote call or a schedule.
-- **Each person works in their own workspace by default** (story `397`), and publishing from it
-  sends that workspace for approval.
-- **There is no per-page request any more,** and no path into Main left to check for itself, so
-  `367`, `369` and `488` (nothing skips a workflow) hold by construction.
+- **People work in Main by default.** Story `397`'s mode goes: `CROMBOLO_WORKSPACES_REQUIRED`
+  and the unnamed workspace of one's own are removed. At the upgrade each person's own workspace
+  becomes a named workspace of theirs, and `crombolo upgrade check` names the setting to remove.
+- **A covered change cannot be saved or published onto Main.** Save or Publish there asks for a
+  new named workspace; the unsaved change is saved into it and the person is switched to it.
+- **A change no workflow covers** saves to Main as it does today.
+- **The command line, the remote protocol and API clients are refused** on a covered change in
+  Main, naming the workflow. `--workspace <name>` makes or uses that workspace, and `crombolo
+  workspace send` sends it. `--for-approval` is retired.
+- **There is no per-page request any more,** so `367`, `369` and `488` (nothing skips a workflow)
+  hold by construction.
+- **Requests waiting or scheduled at the upgrade finish as they are,** by the old rules, until
+  none are left; `crombolo upgrade check` lists them. The old path goes at 1.0 (story `619`).
 
 ### Approval stands in for Publish (decision 6)
 
@@ -95,7 +111,7 @@ Main as a draft and sends its publish or take-down for approval once the merge c
 
 ### Skipping a workflow (decision 7)
 
-Two ways, and neither happens unless someone asks for it on that workspace.
+Two ways, and neither happens unless someone asks for it, each time.
 
 - **A publisher's skip, per workflow.**
   - A workflow allows it only when `publishersMaySkip: true` is written in it. **The setting's
@@ -105,14 +121,38 @@ Two ways, and neither happens unless someone asks for it on that workspace.
   - Where it is allowed, a sender holding Publish on every page that workflow covers in the
     workspace may skip that workflow alone. Every other covering workflow still runs.
   - **The skip is chosen, never assumed.** Sending asks every covering workflow unless the sender
-    picks the skip for one by name, in the back office, the command line or the remote.
+    ticks *Skip this approval* for one; in Main the prompt for a workspace offers *Publish
+    without approval* beside it; the command line takes `--without-approval`.
   - A workflow covering a kind that is not pages has no publisher's skip: Publish does not apply.
   - Each skip is recorded on the change, with who chose it.
 - **An administrator's break-glass, for all of it.**
-  - Only an administrator, with a reason they type.
+  - Only an administrator, with a reason they type: on a waiting workspace, in Main's prompt, or
+    with `--without-approval --reason` on the command line.
   - The merge is recorded in the audit log and on the change as merged without approval, with who
     and why, and each skipped workflow's approvers are told.
   - A site can turn it off.
+
+### Comments in a review
+
+- **Comments sit beside the rejection's note:** the note says why an item was rejected; page
+  comments ([`comments.md`](../comments.md)) are the conversation, in their panel beside the
+  page, one thread with one reply field.
+- **Approvers take part in a workspace's comments** from when it is sent until it merges or is
+  discarded, after it is sent back too. Comments stay open while the workspace is read only.
+- **The request and the workspace's list count each page's comments.**
+- **An open thread blocks nothing.** A merge closes the threads still open; it no longer names
+  them to be accepted (`open-comments` goes).
+
+### Workflows are set in Settings, in Main
+
+- **Workflows leave workspaces.** A workspace cannot change the workflow that judges it: they are
+  edited only in Main, take effect at once, and a waiting workspace is judged by Main's workflows
+  as they are when each decision is made.
+- **A card in Settings, *Workflows*,** opens them. They stay files in `components/workflows/`, so
+  they deploy with the code, travel in bundles and are read only where code is locked.
+- **Settings to read, Code as well to change.** Without Code the screen is read only and says
+  "You don't have permissions to edit this page". The group editor lists workflows under Code,
+  no longer under Types and forms.
 
 ## Alternatives considered
 
@@ -129,8 +169,13 @@ Two ways, and neither happens unless someone asks for it on that workspace.
   and a change of several pages made directly still arrives as several requests. Requiring
   workspaces was chosen instead.
 - **Only administrators skip.** One exception with one trail, but a site whose publishers publish
-  directly today loses that. The per-workflow skip was kept, off unless written and chosen per
-  workspace.
+  directly today loses that. The per-workflow skip was kept, off unless written and chosen each
+  time.
+- **Workspaces required wherever a workflow is,** everyone in a workspace of their own. Decided
+  first, then replaced: people stay in Main and are asked for a named workspace only when a change
+  is covered.
+- **Workflows as a setting in the database.** Editable where code is locked, but they would lose
+  their history, stop deploying with the code and need a migration of every file.
 
 ## Pros and cons
 
@@ -148,50 +193,19 @@ Two ways, and neither happens unless someone asks for it on that workspace.
 - A large workspace is a large review, and one problem in it sends all of it back.
 - A request waits on Main: Main can change while it waits, and the request is checked again at
   the end.
-- A site with one small workflow works in workspaces everywhere.
+- A quick fix to one covered page is a named workspace of one page.
 - Every request in flight at the upgrade, and every tool that sends a page for approval, changes.
 
 ## Still to settle, as the stories are planned
 
-1. **What carries over, and how:**
-   - requests waiting or scheduled at the upgrade: finished per page as they are, with no new
-     per-page request made (assumed; to be confirmed);
-   - a locked site taking what a workflow let through where it was made (story `598`), now per
-     change rather than per page;
-   - webhooks for approvals (story `441`): per workspace, with its pages listed;
-   - "a stage nobody can approve" (story `229`), checked as a workspace is sent;
-   - the command line (story `240`): `approvals approve|send-back <workspace>`.
-2. **How a workflow names the kinds it covers,** in its file and in the workflow editor.
-3. **What the command line and a remote call do on a site with a workflow:** the workspace they
-   work in, and what `publish` means there.
-4. **An own workspace's publish:** whether it sends all of that person's work or the page alone.
-5. **Story `656`'s rule** (a merge asks each covered page's workflow before writing) stands until
+1. **What else carries over:** a locked site taking what a workflow let through where it was made
+   (story `598`), now per change; webhooks for approvals (story `441`), per workspace with its
+   pages listed; "a stage nobody can approve" (story `229`), checked as a workspace is sent; the
+   command line (story `240`), `approvals approve|send-back <workspace>`.
+2. **How a workflow names the kinds it covers** in its file.
+3. **Story `656`'s rule** (a merge asks each covered page's workflow before writing) stands until
    this lands, then goes.
 
 ## Outline of the work
 
-Stories to be cut once the design board is approved, roughly:
-
-1. **A request per workspace:** sending, read only while sent, withdraw, send back; every covering
-   workflow side by side; the last approval rehearses and merges; a time schedules the merge.
-   Data: a request names a workspace rather than a page, with a migration.
-2. **A workflow covers kinds:** its file, the workflow editor, and what a workspace is found to be
-   covered by.
-3. **The Inbox and the request view:** one item per workspace, its preview and its difference from
-   Main, each workflow's own changes picked out, accept and reject marks, the decision buttons.
-4. **The workspace bar:** Send for approval, the state while sent, withdraw, and the skips a
-   sender may choose.
-5. **Workspaces required where a workflow is:** Main refused to every direct path; an own
-   workspace by default; the command line and the remote.
-6. **Skipping:** `publishersMaySkip` off by default and chosen per workspace; the administrator's
-   break-glass with its reason, its trail and its switch.
-7. **Sending without Publish:** the send's own permission check.
-8. **What carries over:** requests in flight, locked sites, webhooks, stages nobody can approve.
-9. **The command line and the remote protocol:** `workspace send`, `approvals` per workspace, the
-   remote's request routes.
-10. **Docs:** `workflows.md`, `workspaces.md`, `changes.md`, `webhooks.md`, `permissions.md`, and
-    the release notes' upgrade notes.
-
-New interface is drawn on a design board before the stories are planned: the request view with
-each workflow's changes and the marks, the workspace bar's send and waiting states, the workflow
-editor's kinds, and the break-glass dialog.
+The stories are in [`../stories/README.md`](../stories/README.md), Epic S.

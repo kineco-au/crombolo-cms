@@ -56,13 +56,13 @@ export const AREAS = [
   {
     section: 'Crombolo.Section.Types',
     label: 'Types and forms',
-    line: 'Content, media and member types, data types, forms and workflows. These change the whole site.',
+    line: 'Content, media and member types, data types, forms and workflows.',
     under: CONTENT,
   },
   {
     section: 'Crombolo.Section.Code',
     label: 'Code',
-    line: 'Templates, components, stylesheets and scripts. These change the whole site.',
+    line: 'Templates, components, stylesheets and scripts.',
     under: CONTENT,
   },
   {

@@ -28,7 +28,7 @@ until a proposal is accepted.
 | [Design: one tree in place of Structure and Code, with content types in one list](structure-one-tree.md) | accepted, stories `520`–`527` | 2026-12-06 |
 | [Commerce: products from a commerce platform, Shopify first](commerce-shopify.md) | accepted, stories `565`–`576` | 2026-12-13 |
 | [Upgrades: most releases safe to run beside the last](upgrades-beside-the-last-release.md) | proposed | 2026-12-18 |
-| [Approvals: a workspace goes through a workflow as one piece of work](approvals-per-workspace.md) | accepted 2026-12-19, stories to be cut once its design board is approved | 2026-12-18 |
+| [Approvals: a workspace goes through a workflow as one piece of work](approvals-per-workspace.md) | accepted, stories `664`–`676` | 2026-12-18 |
 | [Server actions: kept with the site's components, and in the back office](actions-in-components.md) | accepted, stories `644`–`646` | 2026-12-18 |
 | [An MCP server: the site's operations for a person's own agent](mcp-server.md) | accepted, story `643` | 2026-12-18 |
 | [Server actions: run in a worker of their own, swapped when they change](actions-in-workers.md) | accepted for after 1.0, stories `647`–`649` | 2026-12-18 |

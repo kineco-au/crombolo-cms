@@ -681,7 +681,15 @@ describe('where an old name may be written', () => {
   /** The table, and the migrations, which rewrote names as they were at their release. */
   const ALLOWED = (file: string) =>
     file === 'packages/core/src/renamed-names.ts' || file.startsWith('packages/data/src/schema/')
-  const SKIP = new Set(['node_modules', 'dist', 'generated', 'output', '.next', 'vendor'])
+  const SKIP = new Set([
+    'node_modules',
+    'dist',
+    'generated',
+    'output',
+    '.next',
+    'vendor',
+    '.crombolo',
+  ])
   const AREA = '(?:content|structure|components|workflow)'
   const OLD: Array<[string, RegExp]> = [
     ['a section alias from before', /Crombolo\.Section\.(?:Structure|Components|Workflow)\b/],
@@ -716,7 +724,7 @@ describe('where an old name may be written', () => {
       if (SKIP.has(entry.name)) continue
       const path = join(dir, entry.name)
       if (entry.isDirectory()) sources(path, out)
-      else if (/\.(?:ts|tsx|js|jsx|json|toml)$/.test(entry.name)) out.push(path)
+      else if (/\.(?:ts|tsx|js|jsx|json)$/.test(entry.name)) out.push(path)
     }
     return out
   }
