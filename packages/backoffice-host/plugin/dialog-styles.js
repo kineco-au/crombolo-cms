@@ -46,6 +46,8 @@ dialog.crombolo-dialog button:disabled { opacity: 0.5; cursor: default; }
 dialog.crombolo-connection-dialog { width: min(28rem, calc(100vw - 2rem)); }
 dialog.crombolo-connection-dialog::backdrop { background: rgb(0 0 0 / 0.45); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
 dialog.crombolo-connection-dialog .next { font-size: 13px; }
+dialog.crombolo-changes-dialog { width: min(1280px, calc(100vw - 2rem)); height: calc(100vh - 4rem); }
+dialog.crombolo-changes-dialog uui-dialog-layout { height: 100%; }
 dialog.crombolo-workspace-dialog label { display: grid; grid-template-columns: 12rem minmax(0, 1fr); align-items: start; column-gap: var(--uui-size-space-4, 16px); }
 dialog.crombolo-workspace-dialog label > span:first-child { padding-top: 7px; }
 dialog.crombolo-workspace-dialog label > input, dialog.crombolo-workspace-dialog label > textarea { min-width: 0; width: 100%; box-sizing: border-box; }

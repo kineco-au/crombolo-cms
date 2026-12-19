@@ -47,27 +47,60 @@ Taken 2026-12-19, planning this story.
 
 ## Acceptance criteria
 
-- [ ] An item the workspace changed is marked "Changed in Main", in the Changes panel and on its
+- [x] An item the workspace changed is marked "Changed in Main", in the Changes panel and on its
       screen, while Main's copy has changed since the workspace's began; an item it did not change
       is never marked.
-- [ ] The action brings Main's changes into the workspace's copy of that item only: a file merged
+- [x] The action brings Main's changes into the workspace's copy of that item only: a file merged
       three ways as *Update from Main* merges it, a page field by field; nothing else in the
       workspace moves.
-- [ ] Where both changed the same lines or field, the update view asks each with *Keep mine* or
+- [x] Where both changed the same lines or field, the update view asks each with *Keep mine* or
       *Keep Main's* (and *Edit* for a file), side by side or combined; the mark goes once the item is
       up to date.
-- [ ] The Changes panel is a list on the left and the selected change on the right, with its
+- [x] The Changes panel is a list on the left and the selected change on the right, with its
       actions and what it changed, side by side or combined; `677`'s and `678`'s tests move to it.
-- [ ] In a read-only workspace the mark shows and the action is disabled.
-- [ ] Refused, naming why: not a member, may not change the item, the workspace read only, code
+- [x] In a read-only workspace the mark shows and the action is disabled.
+- [x] Refused, naming why: not a member, may not change the item, the workspace read only, code
       files where code is locked.
-- [ ] Recorded in the workspace's audit history.
-- [ ] `crombolo workspace update <workspace> <page or path>` with `--json`, the same through the
+- [x] Recorded in the workspace's audit history.
+- [x] `crombolo workspace update <workspace> <page or path>` with `--json`, the same through the
       remote protocol, and `workspace status` naming each item Main changed; the MCP tools class
       the verb.
-- [ ] Tests on both databases: a page, a type, a template, a file; a clash; an unchanged item not
+- [x] Tests on both databases: a page, a type, a template, a file; a clash; an unchanged item not
       marked; each refusal; the command in text and JSON. A browser test of the mark and the
       action.
-- [ ] As the approved board has it: approvals board artboards 12, 15, 16 and 17, approved
+- [x] As the approved board has it: approvals board artboards 12, 15, 16 and 17, approved
       2026-12-19, with the words listed above and *Edit*.
-- [ ] `docs/workspaces.md`, the CLI reference and the release notes.
+- [x] `docs/workspaces.md`, the CLI reference and the release notes.
+
+## Implementation notes
+
+- **Knowing Main moved:** a page by `WorkspaceRepository.pagesBehindMain` (Main has a version newer
+  than the workspace's `base_event_id`, made pages never); a file by `WorkspaceSchema.behindMain`
+  (Main's text now is not its base; `site/` files never). `GET /{key}/changes` and `/files`
+  answer `changedInMain`; `GET /{key}/marks` answers `main` and `readOnly`.
+- **What differs and what clashes:** `GET /{key}/changes/diff?page=|path=`, built by
+  `packages/server/src/workspace-update.ts` (pure): a page's fields (`threeWay`, labelled by the
+  type's property names), a file's blocks (`diffIndices` for the cards, `diff3Merge` for the
+  clashes, "Line 9" / "Lines 3 to 4" in the workspace's copy).
+- **Bringing it in:** `POST /{key}/changes/update` `{ page | path, answers?, keep? }`
+  (`updateChange` in `workspaces.ts`). A page through `rebaseWorkspacePage` with the answers; a
+  file through `WorkspaceSchema.updateFile`, which merges as *Update from Main* does (`mergeOf`,
+  `'update'`) and otherwise assembles the answered blocks, then rebases the file on Main's text
+  and builds its rows. A file the merge refuses but whose lines merge, or one a side removed, is
+  asked as one block. Audited `Update`.
+- **All or nothing, unlike the plan:** the plan had the update take what only Main changed and
+  then ask; here the view asks first and one request does both, so *Cancel* leaves the item as it
+  was, and the command line refuses before anything moves.
+- **Back office:** `workspace-changes.js` (the panel, a dialog headed "<workspace> · Changes"),
+  `workspace-update.js` (the cards, the update view, `beginUpdate`), `workspace-update-line.js`
+  (the line on an item's screen, placed by a workspace context at the top of the screen's
+  content, which the update view replaces while it is open), `workspace-update-condition.js` and
+  `workspace-update-action.js` (the Actions entry). Pure helpers in `workspace-client.js`.
+- **Read only:** the line's button is disabled; the Actions entry is left out, as an entity
+  action cannot be shown disabled.
+- **Command line:** `crombolo workspace update` (`--keep mine|main`), `workspace status`'s
+  `changedInMain`; `workspace update` is in `DESTRUCTIVE_COMMANDS`.
+- **Tests:** `tests/workspace-update.test.ts` (both databases), `tests/workspace-update-cli.test.ts`,
+  the helpers in `tests/workspace-backoffice.test.ts`, `tests/mcp-tools.test.ts`,
+  `tests/browser/workspace-update.browser.ts`; 677's and 678's browser tests moved to the new
+  panel.

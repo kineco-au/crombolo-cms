@@ -378,6 +378,33 @@ export class WorkspaceRepository {
     ]
   }
 
+  /**
+   * Story 679: the keys of the pages it changed (not made) that Main has an event for since
+   * the one the workspace's copy began from.
+   */
+  async pagesBehindMain(id: number): Promise<Set<string>> {
+    const rows = await this.#db.q
+      .selectFrom('workspace_document as wd')
+      .innerJoin('node as n', 'n.id', 'wd.node_id')
+      .select('n.unique_id')
+      .where('wd.workspace_id', '=', id)
+      .where('wd.created', '=', this.#db.dialect.boolValue(false) as boolean)
+      .where('wd.base_event_id', 'is not', null)
+      .where((eb) =>
+        eb.exists(
+          eb
+            .selectFrom('content_version as v')
+            .innerJoin('document_version as dv', 'dv.id', 'v.id')
+            .select('v.id')
+            .whereRef('v.node_id', '=', 'wd.node_id')
+            .where('v.workspace_id', 'is', null)
+            .whereRef('v.id', '>', 'wd.base_event_id'),
+        ),
+      )
+      .execute()
+    return new Set(rows.map((row) => normaliseUuid(String(row.unique_id))))
+  }
+
   /** Removes the workspace and everything carrying it; Main is as it was. `by` discarded it. */
   /**
    * Story 434: what outside this workspace is of a content type it made, by name, with the

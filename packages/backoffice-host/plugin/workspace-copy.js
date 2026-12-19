@@ -120,4 +120,4 @@ function finished(name, workspace, back) {
 }
 
 const openChanges = (from, host) =>
-  import('./workspace-switch.js').then(({ changesPanel }) => changesPanel(from, host))
+  import('./workspace-changes.js').then(({ changesPanel }) => changesPanel(from, host))

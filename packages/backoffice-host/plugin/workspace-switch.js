@@ -11,6 +11,7 @@ import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import { ask } from './ask.js'
 import { actionElement } from './dialog-actions.js'
 import { pageDialog } from './dialog-styles.js'
+import { changesPanel } from './workspace-changes.js'
 import { switchWorkspace } from './workspace-choosing.js'
 import {
   chooseWorkspace,
@@ -19,12 +20,9 @@ import {
   currentWorkspace,
   menuFor,
   tabWorkspace,
-  undoRows,
   WORKSPACES_CHANGED,
   workspacesApi,
 } from './workspace-client.js'
-import { COPY_LABEL, copyChange } from './workspace-copy.js'
-import { UNDO_LABEL, undoChange } from './workspace-undo.js'
 import { showWorkspace } from './workspaces-state.js'
 
 export const el = (tag, attrs = {}, ...children) => {
@@ -384,81 +382,8 @@ export async function sharePanel(current, view) {
   )
 }
 
-/**
- * What a workspace changed, page or file, each with "Undo change" (story 677), which asks
- * first and puts it back as Main has it. `host` asks.
- */
-export async function changesPanel(current, host) {
-  const [{ items }, files] = await Promise.all([
-    workspacesApi.changes(current.key),
-    workspacesApi.files(current.key).catch(() => ({ changes: [] })),
-  ])
-  const rows = undoRows(items, files.changes ?? [])
-  const list = el('ul', { class: 'undo-rows' })
-  list.style.cssText = 'list-style:none;margin:0;padding:0;min-width:min(560px,80vw);'
-  const empty = () => {
-    const none = el('p', {}, "Nothing changed. It's as Main has it.")
-    none.style.cssText = 'margin:0;color:var(--uui-color-text-alt);'
-    return none
-  }
-  for (const row of rows) {
-    const said = el('p', { role: 'status' })
-    said.style.cssText = 'flex-basis:100%;margin:0;color:var(--uui-color-danger);'
-    const copy = el('uui-button', { look: 'outline', label: COPY_LABEL }, COPY_LABEL)
-    const button = el('uui-button', { look: 'outline', label: UNDO_LABEL }, UNDO_LABEL)
-    const li = el(
-      'li',
-      {},
-      el(
-        'div',
-        { class: 'undo-name' },
-        el('strong', {}, row.name),
-        row.where ? el('span', {}, row.where) : '',
-      ),
-      el('span', { class: 'undo-state' }, row.stateLabel),
-      copy,
-      button,
-      said,
-    )
-    li.style.cssText =
-      'display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 20px;padding:var(--uui-size-space-3) 0;border-top:1px solid var(--uui-color-border);'
-    const name = li.firstChild
-    name.style.cssText = 'flex:1 1 240px;min-width:0;display:flex;flex-direction:column;gap:2px;'
-    if (row.where) name.lastChild.style.cssText = 'color:var(--uui-color-text-alt);'
-    li.children[1].style.cssText = 'flex:0 0 110px;color:var(--uui-color-text-alt);'
-    // Story 678: the panel stays beneath the dialog, so "Back to changes" only closes it.
-    copy.addEventListener('click', async () => {
-      said.textContent = ''
-      try {
-        if (await copyChange(host, current, row, { back: () => {} })) await refreshRow()
-      } catch (error) {
-        said.textContent = error.message
-      }
-    })
-    const refreshRow = async () => {
-      const { items: now } = await workspacesApi.changes(current.key).catch(() => ({ items: [] }))
-      const left = await workspacesApi.files(current.key).catch(() => ({ changes: [] }))
-      const still = undoRows(now, left.changes ?? []).some(
-        (r) => JSON.stringify(r.item) === JSON.stringify(row.item),
-      )
-      if (still) return
-      li.remove()
-      if (list.children.length === 0) list.replaceWith(empty())
-    }
-    button.addEventListener('click', async () => {
-      said.textContent = ''
-      try {
-        if (!(await undoChange(host, current.key, row))) return
-        li.remove()
-        if (list.children.length === 0) list.replaceWith(empty())
-      } catch (error) {
-        said.textContent = error.message
-      }
-    })
-    list.append(li)
-  }
-  dialog(`Changes in ${current.name}`, rows.length > 0 ? list : empty())
-}
+/** Story 679: the Changes panel, a list of what the workspace changed and the one chosen. */
+export { changesPanel }
 
 export default class CromboloWorkspaceSwitchElement extends UmbLitElement {
   static properties = {

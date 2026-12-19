@@ -1317,6 +1317,12 @@ level is `content`:
   at level `content`; `crombolo workspace copy` sends it, first with `check`. One that would
   bring something along or replace a change there, sent without `confirm`, is `conflict` (409),
   its title the question and each thing in `items`.
+- **Main's changes brought into one item** (story 679): `GET <api>/environments/{id}/workspaces/{key}/changes/diff?page=|path=`
+  says what differs and what both changed (`clashes`), and
+  `POST <api>/environments/{id}/workspaces/{key}/changes/update` `{ page | path, answers?, keep? }`
+  brings them in, the back office's routes ([workspaces](workspaces.md#bringing-mains-changes-into-one-item-story-679)),
+  at level `content`; `crombolo workspace update` sends them. A clash left unanswered is
+  `conflict` (409), its title saying so and each clash in `items`.
 - **A workspace, as the remote's `workspaces` routes answer it,** is the back office's
   view ([workspaces](workspaces.md#over-http)), `personal` included (story 398): `true`
   for a person's own unnamed workspace, `false` for a named one; and `conflicted` and

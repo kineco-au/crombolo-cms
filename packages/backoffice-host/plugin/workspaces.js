@@ -88,6 +88,53 @@ export const UNDO_CHANGE = [
   },
 ]
 
+/** Story 679: an item Main has changed since the tab's workspace's copy of it began. */
+export const CHANGED_IN_MAIN_CONDITION = 'Crombolo.Condition.ChangedInMain'
+
+/** Story 679: the screens of the items "Update from Main" is offered on. */
+export const UPDATE_WORKSPACES = [
+  'Umb.Workspace.Document',
+  'Umb.Workspace.Media',
+  'Umb.Workspace.Element',
+  'Umb.Workspace.DocumentBlueprint',
+  'Umb.Workspace.DocumentType',
+  'Umb.Workspace.MediaType',
+  'Umb.Workspace.DataType',
+  'Umb.Workspace.Template',
+  'Umb.Workspace.PartialView',
+  'Umb.Workspace.Stylesheet',
+  'Umb.Workspace.Script',
+]
+
+export const UPDATE_FROM_MAIN = [
+  {
+    type: 'condition',
+    alias: CHANGED_IN_MAIN_CONDITION,
+    name: 'Crombolo Changed In Main',
+    api: () => import('./workspace-update-condition.js'),
+  },
+  // Above Copy to workspace… and Undo change.
+  {
+    type: 'entityAction',
+    kind: 'default',
+    alias: 'Crombolo.EntityAction.UpdateFromMain',
+    name: 'Crombolo Update From Main',
+    forEntityTypes: UNDO_ENTITY_TYPES,
+    weight: 52,
+    api: () => import('./workspace-update-action.js'),
+    meta: { icon: 'icon-sync', label: 'Update from Main' },
+    conditions: [{ alias: CHANGED_IN_MAIN_CONDITION }],
+  },
+  // The "Changed in Main" line at the top of the item's screen.
+  {
+    type: 'workspaceContext',
+    alias: 'Crombolo.WorkspaceContext.ChangedInMain',
+    name: 'Crombolo Changed In Main Line',
+    api: () => import('./workspace-update-line.js'),
+    conditions: [{ alias: 'Umb.Condition.WorkspaceAlias', oneOf: UPDATE_WORKSPACES }],
+  },
+]
+
 /** Umbraco's leave-without-saving prompt, as its modal manager opens it. */
 const DISCARD_PROMPT = 'Umb.Modal.DiscardChanges'
 
@@ -154,5 +201,6 @@ export const onInit = async (host, extensionRegistry) => {
   await import('./item-marks.js')
   extensionRegistry.register(WORKSPACE_INFO)
   extensionRegistry.registerMany(UNDO_CHANGE)
+  extensionRegistry.registerMany(UPDATE_FROM_MAIN)
   if (mine.required) extensionRegistry.register(SHARED_READ_ONLY)
 }

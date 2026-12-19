@@ -536,6 +536,69 @@ workspace, or needed in two, is not made again by hand.
   what would come along or be replaced. For MCP clients it is destructive, as is
   `workspace undo`.
 
+## Bringing Main's changes into one item (story 679)
+
+*Update from Main* on one item brings Main's changes into the workspace's copy of just that
+item, so work continues on the latest and the merge does not meet every difference at once.
+Only an item the workspace itself changed is in scope: one it did not change already reads
+Main's.
+
+- **"Changed in Main"** marks an item the workspace changed (not made) while Main has changed it
+  since the workspace's copy began: a page whose latest event in Main is newer than the one its
+  copy began from (`workspace_document.base_event_id`, `WorkspaceRepository.pagesBehindMain`);
+  a file whose text in Main now is not the base its copy began from (`behindMain` in
+  `workspace-schema.ts`, the test *Update from Main* already makes). A file carried to the merge
+  (`site/`) follows no copy of Main's and is never marked. `GET /{key}/changes` and
+  `GET /{key}/files` answer `changedInMain: true` on such an item, and `GET /{key}/marks`
+  answers `main`, each marked item by the names a tree or screen knows it by, and `readOnly`.
+- **Shown** in the Changes list and on the item's own screen: a line at the top, "Changed in
+  Main", with *Update from Main*; the action is in the item's Actions and its tree menu too
+  (`Crombolo.EntityAction.UpdateFromMain`, on `Crombolo.Condition.ChangedInMain`). The trees do
+  not show it. While the workspace is read only (staged; sent for approval once story 664 makes
+  that read only) the line still shows, its button disabled, and the action is left out of the
+  menus, which cannot show one disabled.
+- **What only Main changed comes in without asking.** A page field by field (`threeWay`): what
+  Main changed and the workspace did not is taken as the page begins again from Main's latest
+  (`rebaseWorkspacePage`, as answering a conflict does). A file is merged three ways as *Update
+  from Main* merges it (`mergeOf` in `'update'` direction: the dictionary by item, a type as a
+  type, anything else by line); its base moves to Main's text and its rows are built again.
+  Nothing else in the workspace moves.
+- **What both changed apart is asked, in a view, not a dialog.** It takes the item's screen's
+  place (or, in the Changes panel, the chosen change's): "Update <item> from Main", *‹ Back*, a
+  *Side by side* / *Combined* toggle, and a card per field or block of lines, *Mine* and
+  *Main's* with the words that differ highlighted, each kept with *Keep mine* or *Keep Main's*.
+  A file's block is headed by its lines in the workspace's copy ("Lines 3 to 4", "Line 9") and
+  has a third choice, *Edit*: the block as text to change by hand, starting from mine. Then
+  *Update* or *Cancel*. Every clash is answered at once or nothing changes, so *Cancel* leaves
+  the item as it was. A file the line merge would take but *Update from Main* would not (a type
+  both changed, an unreadable definition), or one a side removed, is asked as one block. The
+  mark goes once the item is up to date.
+- **Side by side or Combined** is remembered between visits, in `localStorage`
+  (`crombolo.changes.view`), for the Changes panel and the update view alike.
+- **Refused, naming why:** by anyone not in the workspace (404); without the right to change
+  the item there (403, as for an undo); in a workspace merged or holding a staged change not
+  opened to work in (409); a code file while the site's code is locked (409); an item it has not
+  changed (404) or that is up to date ("<item> is up to date with Main.", 409); and, with a
+  clash left unanswered, 409 "Main and this workspace both changed <item>. Choose which to keep
+  for each.", each clash in `refusals`.
+- **Recorded** in the audit log under the workspace, `Update`, "Updated "<item>" from Main".
+- **From the command line:** `crombolo workspace update <workspace> <page or path>`, with
+  `-o json`. It cannot ask, so where both changed something it refuses (`conflict`), naming each
+  clash, unless `--keep mine` or `--keep main` answers them all. `workspace status` lists each
+  item Main changed (`changedInMain`). For MCP clients it is destructive: it replaces the
+  workspace's copy of the item, and with `--keep main` its own edits.
+
+## The Changes panel (stories 677, 678, 679)
+
+Opened from the workspace switch's *Changes*, headed "<workspace> · Changes"
+(`workspace-changes.js`). The workspace's changes are listed on the left: each name, where it
+is, *Changed*, *Made here* or *Removed*, and *Changed in Main* where that applies. The one
+chosen is on the right: its actions at the top (*Update from Main* where Main changed it,
+*Copy to workspace…*, *Undo change*), then what it changed, a card per field or block of lines,
+Main's and mine side by side or combined (`GET /{key}/changes/diff?page=|path=`, which answers
+`{ item, code, changedInMain, cards, clashes }`). It replaced the row-per-change panel of 677
+and 678.
+
 ## Over HTTP
 
 The routes are crombolo's own, at `<backoffice>/crombolo/api/workspaces`
@@ -552,6 +615,8 @@ The routes are crombolo's own, at `<backoffice>/crombolo/api/workspaces`
 | `GET /share-options` | who it may be shared with: `{ users: [{ key, name, email }], groups: [{ key, name }] }`, every enabled back-office user and every user group, by name (story 451) |
 | `GET /{key}/changes` | each page it changed or made, and each pending move, reorder or delete, with `where`: the names of the pages above it, from the top, a media or Library item's beginning with its section (story 677) |
 | `POST /{key}/changes/copy` `{ to, page \| path, move, check, confirm }` | copies one page or file the workspace changed into the workspace `to`, or moves it; `check` only answers `{ item, to, move, comes, replaces }`; without `confirm`, one that brings or replaces anything is refused (409), saying what. Answers `{ copied, to, move, comes, replaced, kept }` (story 678, below) |
+| `GET /{key}/changes/diff?page=\|path=` | what one change differs from Main's by, a card per field or block of lines (`cards`), and where Main changed it since, what both changed apart (`clashes`), each `{ id, field, theirs, mine }`; `changedInMain` and `code` (story 679, above) |
+| `POST /{key}/changes/update` `{ page \| path, answers?, keep? }` | brings Main's changes into one page or file the workspace changed: `answers` by clash id, `mine` or `theirs` (or `{ text }` for a file's block), or `keep: "mine" \| "main"` for all; a clash left unanswered is refused (409), naming each. Answers `{ updated: { page \| path, name } }` (story 679, above) |
 | `DELETE /{key}/changes` `{ page \| path }` | puts one page (by key or path) or file (by its path as `files` shows it) back as Main has it; one made in the workspace goes. Answers `{ undone: { page \| path, name } }` (story 677, below). `DELETE /{key}/changes/{page}` does the same for a page and answers 204 |
 | `GET /{key}/merge` | what a merge would do: each page and the fields it takes, what it publishes, what waits, conflicts, findings, and what the caller may not do; in a staged workspace each conflict, a page's or a file's, names the change here that last changed it as `lastChange` (story 458) |
 | `POST /{key}/merge` `{ accept?, rehearse? }` | merges it (see below); `rehearse` runs it all and undoes it |
@@ -633,7 +698,7 @@ Everyone who may use workspaces (the Content section) may read it.
 | `GET /shared/links` · `POST /shared/links { days, writes? }` · `DELETE /shared/links/{id}` | links for someone else to look; the caller's own, or every one for an administrator |
 
 - **Refused, with a sentence saying why (400):** renaming, discarding or deleting it,
-  `members`, `merge` (and `POST /merge` naming it), `update`, `conflicts`, `pending`,
+  `members`, `merge` (and `POST /merge` naming it), `update` (and `changes/update`), `conflicts`, `pending`,
   `site-files`, `files`, `marks` and `change`.
 - **Listed first** by `GET /`, with `main: true`, so a host listing only people's own
   work leaves it out by that. The back office does.
@@ -827,7 +892,8 @@ The `workspace` commands work in a workspace on this folder's site, through the 
 protocol's own routes in the command's process, or with `--profile <site> --env <env>` on a
 hosted site's environment: `open`, `list`, `status`, `discard`, `share`/`unshare` (by email),
 `diff` (`--against main|base|<env>`), `sync`, `conflicts`, `resolve`, `undo` (one page or
-file put back as Main has it, story `677`), `check` (`--all`),
+file put back as Main has it, story `677`), `copy` (story `678`), `update` (Main's changes
+brought into one page or file, story `679`), `check` (`--all`),
 `errors`, `pages`, `render`, `address`, `merge` (several names as one, `--dry-run`,
 `--accept-lossy`), `push --to` and `pull --from`; with `workspaces`, `changes` and `revert`. What is
 merged is checked together by `changes check --since <change>` (story `406`,

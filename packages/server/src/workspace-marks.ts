@@ -31,6 +31,13 @@ export interface WorkspaceMarks {
    * its key, a file by its path as the workspace shows it, with the name it is asked by.
    */
   undo: Record<string, { page: string; name: string } | { path: string; name: string }>
+  /**
+   * Story 679: the marked items Main has changed since the workspace's copy of them began,
+   * by the same names, "Changed in Main".
+   */
+  main: string[]
+  /** Story 679: whether the workspace is read only, so *Update from Main* is not offered. */
+  readOnly: boolean
 }
 
 /** What says most of an item that is marked twice: gone, then new, then moved. */
@@ -63,9 +70,16 @@ export function fileName(text: string | null, key: string): string {
   return named ?? key.split('/').at(-1) ?? key
 }
 
-export async function workspaceMarks(db: Db, workspaceId: number): Promise<WorkspaceMarks> {
+export async function workspaceMarks(
+  db: Db,
+  workspaceId: number,
+  /** Story 679: the files Main changed since, by key, and whether it is read only. */
+  also: { behindFiles?: ReadonlySet<string>; readOnly?: boolean } = {},
+): Promise<WorkspaceMarks> {
   const items = new Map<string, WorkspaceMark>()
   const undo = new Map<string, WorkspaceMarks['undo'][string]>()
+  const main = new Set<string>()
+  const behindPages = await new WorkspaceRepository(db).pagesBehindMain(workspaceId)
   const mark = (id: string, as: WorkspaceMark) => {
     const had = items.get(id)
     if (!had || WEIGHT[as] > WEIGHT[had]) items.set(id, as)
@@ -77,6 +91,7 @@ export async function workspaceMarks(db: Db, workspaceId: number): Promise<Works
     if (as && !change.key.startsWith('gone:')) {
       mark(change.key, as)
       undo.set(change.key, { page: change.key, name: change.name })
+      if (behindPages.has(change.key)) main.add(change.key)
     }
   }
   const made = await db.q
@@ -135,9 +150,11 @@ export async function workspaceMarks(db: Db, workspaceId: number): Promise<Works
     }
     const as: WorkspaceMark = file.base === null ? 'new' : file.now === null ? 'deleted' : 'changed'
     const target = { path: shownPath(file.path), name: fileName(file.now ?? file.base, file.path) }
+    const behind = also.behindFiles?.has(file.path) === true
     const marked = (id: string) => {
       mark(id, as)
       undo.set(id, target)
+      if (behind) main.add(id)
     }
     marked(file.path)
     const key = KEY_IN_FILE.exec(file.now ?? file.base ?? '')?.[1]
@@ -162,5 +179,11 @@ export async function workspaceMarks(db: Db, workspaceId: number): Promise<Works
     }
   }
 
-  return { items: Object.fromEntries(items), below: [...below], undo: Object.fromEntries(undo) }
+  return {
+    items: Object.fromEntries(items),
+    below: [...below],
+    undo: Object.fromEntries(undo),
+    main: [...main],
+    readOnly: also.readOnly === true,
+  }
 }

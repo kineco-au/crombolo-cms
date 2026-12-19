@@ -111,6 +111,10 @@ async function site(workspaces = true) {
 }
 
 import {
+  CHANGED_IN_MAIN,
+  changedInMainOf,
+  changedPieces,
+  chooseSideBySide,
   chooseWorkspace,
   colourOf,
   contrast,
@@ -123,6 +127,7 @@ import {
   headerFor,
   inkOn,
   inWorkspace,
+  itemQuery,
   markOf,
   menuFor,
   mergedWithin,
@@ -132,8 +137,12 @@ import {
   onceKnown,
   PALETTE,
   pageOf,
+  sideBySide,
+  UPDATE_LABEL,
   undoOf,
   undoRows,
+  updateAnswers,
+  VIEW_CHOICE_KEY,
   WORKSPACE_HEADER,
   whoSees,
   workspaceFacts,
@@ -391,6 +400,95 @@ describe('Undo change, as the Changes panel and the menus offer it (story 677)',
   })
 })
 
+describe('Changed in Main and Update from Main, as the Changes panel offers them (story 679)', () => {
+  test('the words, and each row says whether Main changed it since, a page listed twice once', () => {
+    expect(CHANGED_IN_MAIN).toBe('Changed in Main')
+    expect(UPDATE_LABEL).toBe('Update from Main')
+    const rows = undoRows(
+      [
+        { key: 'a', name: 'Summer opening hours', kind: 'changed', changedInMain: true },
+        { key: 'a', name: 'Summer opening hours', kind: 'move' },
+        { key: 'b', name: 'Spring menu', kind: 'changed' },
+      ],
+      [
+        { path: 'components/menu.tsx', name: 'Menu page', where: 'Templates', changedInMain: true },
+        { path: 'stylesheets/seasonal.css', name: 'seasonal.css', added: true },
+      ],
+    )
+    expect(rows.map((r) => [r.name, r.stateLabel, r.changedInMain])).toEqual([
+      ['Summer opening hours', 'Changed', true],
+      ['Spring menu', 'Changed', false],
+      ['Menu page', 'Changed', true],
+      ['seasonal.css', 'Made here', false],
+    ])
+  })
+
+  test('an item’s screen finds whether Main changed it by its key or its path', () => {
+    const marks = {
+      items: {},
+      below: [],
+      main: ['aaaaaaaa-0000-4000-8000-000000000001', '/site.css'],
+    }
+    expect(changedInMainOf(marks, 'AAAAAAAA-0000-4000-8000-000000000001')).toBe(true)
+    expect(changedInMainOf(marks, '%2Fsite%dot%css')).toBe(true)
+    expect(changedInMainOf(marks, 'aaaaaaaa-0000-4000-8000-000000000002')).toBe(false)
+    expect(changedInMainOf({ items: {}, below: [] }, '/site.css')).toBe(false)
+    expect(changedInMainOf(marks, null)).toBe(false)
+  })
+
+  test('what differs between Main’s and mine is the words between what they share', () => {
+    expect(changedPieces('Every day, 9 to 7', 'Every day, 9 to 6')).toEqual([
+      { text: 'Every day, 9 to ', changed: false },
+      { text: '7', changed: true },
+    ])
+    expect(changedPieces('Open until 7 every day', 'Open until 6 every day')).toEqual([
+      { text: 'Open until ', changed: false },
+      { text: '7', changed: true },
+      { text: ' every day', changed: false },
+    ])
+    expect(changedPieces('Spring menu', '')).toEqual([{ text: 'Spring menu', changed: true }])
+    expect(changedPieces('', 'Spring menu')).toEqual([])
+    expect(changedPieces('Same', 'Same')).toEqual([{ text: 'Same', changed: false }])
+  })
+
+  test('side by side or combined is remembered, side by side at first', () => {
+    const storage = memory()
+    expect(sideBySide(storage)).toBe(true)
+    chooseSideBySide(false, storage)
+    expect(storage.getItem(VIEW_CHOICE_KEY)).toBe('combined')
+    expect(sideBySide(storage)).toBe(false)
+    chooseSideBySide(true, storage)
+    expect(sideBySide(storage)).toBe(true)
+    expect(sideBySide(undefined)).toBe(true)
+  })
+
+  test('each clash is answered, mine unless chosen, an edited block by its text', () => {
+    const clashes = [
+      { id: 'title||', field: 'Title', mine: 'Spring', theirs: 'Summer' },
+      { id: 'lines:0', field: 'Line 2', mine: '  color: red;', theirs: '  color: blue;' },
+      { id: 'lines:1', field: 'Line 9', mine: 'a', theirs: 'b' },
+    ]
+    expect(updateAnswers(clashes)).toEqual({
+      'title||': 'mine',
+      'lines:0': 'mine',
+      'lines:1': 'mine',
+    })
+    expect(
+      updateAnswers(
+        clashes,
+        { 'title||': 'theirs', 'lines:0': 'edit', 'lines:1': 'edit' },
+        { 'lines:0': '  color: purple;' },
+      ),
+    ).toEqual({
+      'title||': 'theirs',
+      'lines:0': { text: '  color: purple;' },
+      'lines:1': { text: 'a' },
+    })
+    expect(itemQuery({ page: 'aaaa' })).toBe('page=aaaa')
+    expect(itemQuery({ path: 'stylesheets/site.css' })).toBe('path=stylesheets%2Fsite.css')
+  })
+})
+
 describe('the marks beside a tree’s items', () => {
   const marks = {
     items: {
@@ -555,8 +653,10 @@ describe(`workspaces in the back office, on the server (${dialectUnderTest})`, (
         items: Record<string, string>
         below: string[]
         undo: Record<string, unknown>
+        main: string[]
+        readOnly: boolean
       }
-    expect(await marks()).toEqual({ items: {}, below: [], undo: {} })
+    expect(await marks()).toEqual({ items: {}, below: [], undo: {}, main: [], readOnly: false })
 
     await save(h, home, 'Sale on', sale.key)
     const made = await h.call(`${V1}/document`, {

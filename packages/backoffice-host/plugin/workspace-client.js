@@ -321,11 +321,13 @@ const pageState = (kind) =>
  * One row for each item a workspace changed: its pages (`changes`) then its files (`files`),
  * a page listed twice (changed and moved) once, by what says most of it. Pure.
  *
- * @param {Array<{ key: string, name: string, kind: string, where?: string[] }>} pages
- * @param {Array<{ path: string, name?: string, where?: string, added?: boolean, removed?: boolean }>} files
+ * @param {Array<{ key: string, name: string, kind: string, where?: string[], changedInMain?: boolean }>} pages
+ * @param {Array<{ path: string, name?: string, where?: string, added?: boolean, removed?: boolean, changedInMain?: boolean }>} files
  */
 export function undoRows(pages = [], files = []) {
   const byKey = new Map()
+  // Story 679: Main changed it since, said once whichever of its listings says so.
+  const inMain = new Set(pages.filter((p) => p.changedInMain).map((p) => p.key))
   for (const page of pages) {
     const state = pageState(page.kind)
     const had = byKey.get(page.key)
@@ -335,6 +337,7 @@ export function undoRows(pages = [], files = []) {
       where: (page.where ?? []).join(' › '),
       state,
       item: { page: page.key },
+      changedInMain: inMain.has(page.key),
     })
   }
   return [
@@ -344,9 +347,87 @@ export function undoRows(pages = [], files = []) {
       where: file.where ?? '',
       state: file.added ? 'made' : file.removed ? 'removed' : 'changed',
       item: { path: file.path },
+      changedInMain: file.changedInMain === true,
     })),
   ].map((row) => ({ ...row, stateLabel: UNDO_STATES[row.state] }))
 }
+
+/** Story 679: the words of the mark and of the action. */
+export const CHANGED_IN_MAIN = 'Changed in Main'
+export const UPDATE_LABEL = 'Update from Main'
+
+/**
+ * Story 679: whether Main changed an item a tree or screen names by its `unique` since the
+ * workspace's copy of it began, read as `undoOf` reads it. Pure.
+ */
+export function changedInMainOf(marks, unique) {
+  if (!Array.isArray(marks?.main) || unique === undefined || unique === null) return false
+  let id = String(unique).replaceAll('%dot%', '.')
+  try {
+    id = decodeURIComponent(id)
+  } catch {}
+  return marks.main.includes(id) || marks.main.includes(id.toLowerCase())
+}
+
+/**
+ * Story 679: what differs between two texts, word by word, as pieces to highlight: the
+ * words both start and end with are the same, the rest is what changed. Pure.
+ */
+export function changedPieces(text, other) {
+  const words = (t) => String(t ?? '').split(/(\s+)/)
+  const a = words(text)
+  const b = words(other)
+  let start = 0
+  while (start < a.length && start < b.length && a[start] === b[start]) start++
+  let end = 0
+  while (
+    end < a.length - start &&
+    end < b.length - start &&
+    a[a.length - 1 - end] === b[b.length - 1 - end]
+  )
+    end++
+  return [
+    { text: a.slice(0, start).join(''), changed: false },
+    { text: a.slice(start, a.length - end).join(''), changed: true },
+    { text: a.slice(a.length - end).join(''), changed: false },
+  ].filter((piece) => piece.text !== '')
+}
+
+/** Story 679: where the Changes and update views keep *Side by side* or *Combined*. */
+export const VIEW_CHOICE_KEY = 'crombolo.changes.view'
+
+/** Whether the views show Main's and mine side by side (the default) or combined. */
+export const sideBySide = (storage = globalThis.localStorage) => {
+  try {
+    return storage?.getItem(VIEW_CHOICE_KEY) !== 'combined'
+  } catch {
+    return true
+  }
+}
+
+/** Remembers the choice between visits. */
+export const chooseSideBySide = (side, storage = globalThis.localStorage) => {
+  try {
+    storage?.setItem(VIEW_CHOICE_KEY, side ? 'side' : 'combined')
+  } catch {}
+}
+
+/**
+ * Story 679: the answers an update sends, by clash: `mine`, `theirs`, or for a file's block
+ * edited by hand, `{ text }`. Every clash starts as mine. Pure.
+ */
+export function updateAnswers(clashes, chosen = {}, edited = {}) {
+  const out = {}
+  for (const clash of clashes ?? []) {
+    const choice = chosen[clash.id] ?? 'mine'
+    out[clash.id] = choice === 'edit' ? { text: edited[clash.id] ?? clash.mine } : choice
+  }
+  return out
+}
+
+/** The query naming a page or a file for `changes/diff`. Pure. */
+export const itemQuery = (item) =>
+  'page' in item ? `page=${encodeURIComponent(item.page)}` : `path=${encodeURIComponent(item.path)}`
 
 /**
  * Story 677: what "Undo change" puts back for an item a tree or screen names by its
@@ -583,6 +664,10 @@ export const workspacesApi = {
   /** Story 677: one page, `{ page }`, or file, `{ path }`, put back as Main has it. */
   undo: (key, item) => call(`/${key}/changes`, { method: 'DELETE', body: item }),
   files: (key) => call(`/${key}/files`),
+  /** Story 679: what one change differs from Main's by, and what both changed since. */
+  changeDiff: (key, item) => call(`/${key}/changes/diff?${itemQuery(item)}`),
+  /** Story 679: "Update from Main" for one item, `{ page | path, answers? }`. */
+  update: (key, body) => call(`/${key}/changes/update`, { method: 'POST', body }),
   /** Story 678: one item copied, or moved, into another workspace: `{ to, page | path, move, check, confirm }`. */
   copy: (key, body) => call(`/${key}/changes/copy`, { method: 'POST', body }),
   dropPending: (key, id) => call(`/${key}/pending/${id}`, { method: 'DELETE' }),
