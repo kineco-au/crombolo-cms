@@ -45,6 +45,23 @@ Taken 2026-12-19, planning this story.
 - **A read-only workspace** (sent for approval, or staged) still shows the mark, with the action
   shown but disabled. The command line refuses, saying why.
 
+Approved 2026-12-19, after building:
+
+- **Read only in the Actions menu:** the entry is hidden, since Umbraco's menu entries can't be
+  shown disabled; the line on the item's screen shows its button disabled, as decided.
+- **All or nothing:** the view asks first, and one Update brings in Main's other changes and the
+  answers together, so Cancel leaves the item as it was and the command line refuses before
+  anything moves.
+- **The words used beyond those above:** "Main and this workspace both changed <item>. Choose which
+  to keep for each.", "<item> is up to date with Main.", "<item> can't be updated from Main: …",
+  "<field>, as you want it", the field names "Name", "Template", "Who may see it", "Name
+  (<language>)"; refusals 'Keep "mine" or "main".' and "Name the page or the file."; on the
+  command line "both changed  <field>", `brought Main's changes into "<name>"`, "Changed in Main
+  <name>", "Main and this workspace both changed <name>: <fields>." with the hint "--keep mine or
+  --keep main says whose to keep"; in the history `Updated "<name>" from Main`.
+- **The line's place** is a seam in the fork (`crombolo-screen-banner`), not a reach into
+  Umbraco's screen (story `235`); `668`'s read-only banner uses the same place.
+
 ## Acceptance criteria
 
 - [x] An item the workspace changed is marked "Changed in Main", in the Changes panel and on its
