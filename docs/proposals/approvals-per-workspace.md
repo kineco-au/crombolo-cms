@@ -75,8 +75,8 @@ Main as a draft and sends its publish or take-down for approval once the merge c
 - **Another workflow's items are shown** with that workflow's state, and cannot be marked.
 - **Marks carry to the next round.** An accepted item nobody touched stays accepted when the
   workspace is sent again; one edited since is shown as *Changed since* beside its old mark.
-- **A rejected take-down** can be undone in the workspace with *Keep it published*
-  (`crombolo workspace keep-published <page>`).
+- **A rejected take-down** is undone in the workspace with Undo change (story `677`,
+  `crombolo workspace undo`), as any rejected item is.
 - **Sending back reopens it** to its owner in one piece. A stage that sends back to an earlier
   stage keeps it read only.
 
