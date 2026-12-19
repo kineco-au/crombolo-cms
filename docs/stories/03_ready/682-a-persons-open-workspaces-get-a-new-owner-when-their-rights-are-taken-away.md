@@ -33,6 +33,8 @@ Taken 2026-12-19:
   at the last approval stays as the safety net.
 - **The screen is drawn and approved before building.**
 
+**Design:** Artboard 21 approved 2026-12-19. Words: "<owner>'s workspaces need a new owner", "New owner", "Search people", "Reassign workspaces", "Cancel".
+
 ## Acceptance criteria
 
 - [ ] Each route that takes rights away answers, before saving, which open workspaces it would

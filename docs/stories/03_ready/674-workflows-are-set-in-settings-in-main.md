@@ -28,6 +28,8 @@ A workflow is a file in `components/workflows/`, and a workspace can change it l
 - **The group editor** lists workflows under Code: "Content, media and member types, data types
   and forms." and "Templates, components, stylesheets, scripts and workflows."
 
+**Design:** Artboard 22 approved 2026-12-19: *Workflows* as a Settings card; without Code, read only with "You don't have permissions to edit this page", each workflow with its stages and what it covers.
+
 ## Acceptance criteria
 
 - [ ] A workspace no longer holds workflow files: the workflow routes ignore the workspace header,

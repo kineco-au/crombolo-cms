@@ -50,6 +50,8 @@ Taken 2026-12-19, planning this story:
 
 - **Words, approved:** "<workflow> covers this page", "Workspace", "Create workspace", "Cancel".
 
+**Design:** Artboard 19 approved 2026-12-19 (the import screen with covered pages, and the administrator's *Skip the workflows*). Words: "Workflows cover these pages", "They are left out.", "Skip the workflows", "They are written to Main without approval.", "Import".
+
 ## Acceptance criteria
 
 - [ ] Every write to Main of a covered item is refused at one place, for the management API, the

@@ -43,6 +43,8 @@ Taken 2026-12-19, planning this story:
   the fork, as story `679`'s was.
 - **On the command line,** `crombolo content comments <page> --merged` (paged as other lists are) lists them.
 
+**Design:** Artboards 18 (comment counts) and 20 approved 2026-12-19. Words: "General", "Link", "Changes", "Saved in Main", "Published in Main", "Merged <date> · sent by <name>", "<n> changes", "<n> comments", "Changes (<n>)", "Comments (<n>)", "See changes", "Resolved", "Goes live <date>", and for screen readers "Previous page", "Next page".
+
 ## Acceptance criteria
 
 - [ ] An approver of a sent or sent-back workspace reads, writes, answers, resolves and reopens
