@@ -93,7 +93,10 @@ Each tool is one command, made from the command line's own description of itself
   run again to the same end, and `destructiveHint` for one that deletes, removes, purges, reverts,
   restores, rolls back, discards, empties, revokes or the like, so the agent's app asks you first.
   `DESTRUCTIVE_VERBS` and `UNDOABLE_VERBS` in `@crombolo/mcp` decide by a command's last word, and
-  `tests/mcp-tools.test.ts` fails on a command whose word is in neither.
+  `tests/mcp-tools.test.ts` fails on a command whose word is in neither. `DESTRUCTIVE_COMMANDS`
+  names the commands destructive whatever their word: `workspace undo`, which deletes what a
+  workspace made where `domains undo` deletes nothing, and `workspace copy`, which replaces the
+  other workspace's change and, with `--move`, undoes it in the first (story 678).
 
 The tools are promised as the commands are (story `618`): a tool's name, inputs and outputs change
 only when its command's do.

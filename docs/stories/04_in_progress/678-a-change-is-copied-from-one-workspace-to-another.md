@@ -44,18 +44,45 @@ Taken 2026-12-19, planning this story.
 
 ## Acceptance criteria
 
-- [ ] A changed page, file or other item a workspace lists can be copied into another workspace of
+- [x] A changed page, file or other item a workspace lists can be copied into another workspace of
       the same site, by someone who is a member of both and may change that item.
-- [ ] A page the first workspace made arrives under the same key, and merges once whichever
+- [x] A page the first workspace made arrives under the same key, and merges once whichever
       workspace merges first.
-- [ ] What it depends on comes along, named in the ask; with a move, undone in the first workspace
+- [x] What it depends on comes along, named in the ask; with a move, undone in the first workspace
       only where nothing else there uses it.
-- [ ] Refused, naming why: into a workspace that is read only (sent for approval, or staged), into
+- [x] Refused, naming why: into a workspace that is read only (sent for approval, or staged), into
       Main, code files where code is locked, and where the person may not change the item.
-- [ ] The target already holding a change to the item is said in the ask, and replaced.
-- [ ] Recorded in both workspaces' history, naming the other.
-- [ ] `crombolo workspace copy <from> <to> <page or path>` with `--json`, `--move` and `--yes`,
+- [x] The target already holding a change to the item is said in the ask, and replaced.
+- [x] Recorded in both workspaces' history, naming the other.
+- [x] `crombolo workspace copy <from> <to> <page or path>` with `--json`, `--move` and `--yes`,
       and the same through the remote protocol; the MCP tools class the verb.
-- [ ] Tests on both databases: a changed page, a new page, a type, a template, a file; each
+- [x] Tests on both databases: a changed page, a new page, a type, a template, a file; each
       refusal; a dependency; the target already changed; the command. A browser test of the action.
-- [ ] `docs/workspaces.md`, the CLI reference and the release notes.
+- [x] `docs/workspaces.md`, the CLI reference and the release notes.
+
+## Implementation notes
+
+- **Server:** `POST /{key}/changes/copy` `{ to, page | path, move, check, confirm }` in
+  `workspaces.ts` (`copyChange`), the copying itself in `workspace-copy.ts`, files written by
+  `WorkspaceSchema.copyIn`. Main as either side is refused in its own route too.
+- **Not change transfer.** The item is read from the first workspace and written into the
+  second through `DocumentRepository.inWorkspace` and the workspace's file list, as the
+  person's edits. Staging would carry a three-way base and mark the target staged, and both
+  workspaces already share the site's rows, so finding what a change needs is a short walk
+  of its type, the keys its values name, its parent and a file's relative imports.
+- **Publishing:** a page arrives published only where the first workspace published it as it
+  stands; one edited since its publish arrives as a draft. Schedules and a new order alone are
+  not copied.
+- **A move** reuses 677's `undoPage` and `undoFile`, after the copy has landed. Pages are written
+  in one transaction under the tree's lock and files in one under the schema lock; if the
+  pages fail, the files written for them are put back. The first workspace's undo runs after.
+  A page made there with pages below it, and a type made there its pages use, are only copied.
+- **Back office:** `workspace-copy.js` (the dialog, `ask()` for the ask), `workspace-copy-action.js`
+  (`Crombolo.EntityAction.CopyChange`, on 677's condition), the Changes panel and
+  `undoChoices` for the three tree menus.
+- **Command line:** `crombolo workspace copy <from> <to> <page or path>` (`--move`, `--yes`,
+  `-o json`); `confirmation_required` without `--yes` where something comes or is replaced.
+  `DESTRUCTIVE_COMMANDS` in `@crombolo/mcp` marks it and `workspace undo` destructive.
+- **Tests:** `tests/workspace-copy.test.ts`, `tests/workspace-copy-cli.test.ts`,
+  `tests/workspace-backoffice.test.ts`, `tests/mcp-tools.test.ts`,
+  `tests/browser/workspace-copy.browser.ts`.

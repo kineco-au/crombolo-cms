@@ -13,6 +13,20 @@ point at `docs/stories/`.
   pages in the workspace still use is kept, naming them; each is in the audit log. On the
   command line, `crombolo workspace undo <workspace> <page or path>` (`-o json`), through
   the remote protocol's `DELETE workspaces/{key}/changes`. No migration.
+- **Copy to workspace (678).** Any page, file or other item a workspace changed is copied, or
+  moved, into another open workspace of the site the person is in, from *Copy to workspace…*
+  beside *Undo change* in the Changes panel, the item's own Actions and its tree menu. A type,
+  block type or media item only the first workspace made comes along, named in the ask; a
+  change the other workspace already made to the item is said, and replaced. A move undoes it
+  in the first workspace, with what came along wherever nothing there still uses it. A new
+  page keeps its key and merges once. Into or from Main, into a staged or merged workspace,
+  code while the code is locked, and an item the person may not change are refused; both
+  workspaces' audit history names the other. On the command line, `crombolo workspace copy
+  <from> <to> <page or path>` (`--move`, `--yes`, `-o json`), through the remote protocol's
+  `POST workspaces/{key}/changes/copy`; without `--yes` it refuses, listing what would come
+  along or be replaced. For MCP clients `workspace undo` and `workspace copy` are now marked
+  destructive, as an undo deletes what a workspace made and a copy can replace or move work;
+  `domains undo` is unchanged. No migration.
 
 ## v0.105.0 — 2026-12-19
 

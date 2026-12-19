@@ -5,6 +5,7 @@
  */
 import { ask } from './ask.js'
 import { undoOf, WORKSPACES_CHANGED, workspacesApi } from './workspace-client.js'
+import { COPY_LABEL, copyChange } from './workspace-copy.js'
 import { marksNow, watchMarks } from './workspace-marks.js'
 
 export const UNDO_LABEL = 'Undo change'
@@ -32,15 +33,28 @@ export function undoTarget(unique) {
 }
 
 /**
- * The tree menu's "Undo change" for an item marked as changed, none for any other; `send`
- * runs it as the tree runs its own changes, answered `{ ok, message }`.
+ * The tree menu's "Copy to workspace…" (story 678) and "Undo change" for an item marked as
+ * changed, none for any other; `send` runs each as the tree runs its own changes, answered
+ * `{ ok, message }`.
  */
 export function undoChoices(host, unique, send) {
   const found = undoTarget(unique)
   if (!found) return []
   const { workspace, target } = found
   const item = 'page' in target ? { page: target.page } : { path: target.path }
+  const answered = (run) =>
+    send(() =>
+      run().then(
+        () => ({ ok: true }),
+        (error) => ({ ok: false, message: error.message }),
+      ),
+    )
   return [
+    {
+      label: COPY_LABEL,
+      icon: 'icon-documents',
+      run: () => answered(() => copyChange(host, workspace, { name: target.name, item })),
+    },
     {
       label: UNDO_LABEL,
       icon: 'icon-undo',

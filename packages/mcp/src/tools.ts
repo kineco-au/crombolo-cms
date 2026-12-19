@@ -206,8 +206,21 @@ export const propertyName = (arg: string): string => arg.replace(/^--/, '').repl
 
 export const verbOf = (command: string): string => command.split(' ').at(-1) ?? command
 
+/**
+ * Commands destructive whatever their verb says. `workspace undo` deletes a page or file the
+ * workspace made, where `domains undo` does not; `workspace copy` replaces the target's own
+ * change, and with `--move` undoes it in the first workspace (story 678).
+ */
+export const DESTRUCTIVE_COMMANDS: ReadonlySet<string> = new Set([
+  'workspace undo',
+  'workspace copy',
+])
+
 export function isDestructive(command: Pick<CommandInfo, 'name' | 'effects'>): boolean {
-  return command.effects !== 'read_only' && DESTRUCTIVE_VERBS.has(verbOf(command.name))
+  return (
+    command.effects !== 'read_only' &&
+    (DESTRUCTIVE_VERBS.has(verbOf(command.name)) || DESTRUCTIVE_COMMANDS.has(command.name))
+  )
 }
 
 /** Commands for the machine the site runs on, beyond those that declare `access: none`. */
