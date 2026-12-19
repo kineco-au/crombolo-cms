@@ -23,7 +23,7 @@ Design board, approved 2026-12-19: <https://claude.ai/artifact/9x9PyZHA1QM4N7p1T
   Skipped, Waiting or Approved.
 - **Sent back** shows who sent it back, their note and each item's mark.
 - **Words, approved:** "Send for approval", "Who is asked", "Note", "Merge", "When approved", "At a
-  time", "Send", "Waiting for approval", "Withdraw", "Sent back".
+  time", "Send", "Waiting for approval", "Withdraw", "Sent back", "See changes".
 
 ## Acceptance criteria
 
@@ -37,6 +37,9 @@ Design board, approved 2026-12-19: <https://claude.ai/artifact/9x9PyZHA1QM4N7p1T
       live.
 - [ ] While sent, a banner across the workspace says it is waiting for approval and links to the
       request's summary.
+- [ ] The "Changed in Main" line on an item's screen (`679`) has a *See changes* link, read only
+      or not, opening that item selected in the Changes list, where Main's and the workspace's
+      versions are compared (decided 2026-12-19; artboard 16).
 - [ ] No new command: `crombolo workspace send`, `withdraw` and `show` (`664`, `667`) cover each
       operation here.
 - [ ] Accessible as story `275` requires.
