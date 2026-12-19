@@ -21,24 +21,32 @@ Main changed after the workspace did; `crombolo workspace status` says it in agg
 Only items the workspace itself changed are in scope: an item it did not change already reads
 Main's.
 
-## Decisions to take when planning
+## Decisions
 
-- **Both sides changed the same lines or field:** keep the workspace's and leave a conflict to
-  answer, as *Update from Main* does, or ask there and then.
-- **Where the mark shows:** the trees, the Changes panel, the item's screen.
-- **The words:** for the mark and the action.
-- **A workspace that is read only** (sent for approval, or staged): refused, offered again when it
-  is open.
+Taken 2026-12-19, planning this story.
+
+- **A clash is asked there and then.** Bringing Main's changes into one item opens a screen for
+  that item listing each field or block of lines both changed, with *Keep mine* or *Keep Main's*,
+  as the merge screen does. Everything else from Main comes in without asking, and nothing is left
+  to settle later.
+- **The mark shows in the Changes panel and on the item's screen,** not in the trees. On the screen
+  it is a short line at the top, with the action; the action is in its Actions menu too.
+- **The words:** "Changed in Main" for the mark and "Update from Main" for the action, the name the
+  whole-workspace action already has.
+- **A read-only workspace** (sent for approval, or staged) still shows the mark, with the action
+  shown but disabled. The command line refuses, saying why.
 
 ## Acceptance criteria
 
-- [ ] An item the workspace changed is marked while Main's copy has changed since the workspace's
-      began, wherever the decisions place the mark; an item it did not change is never marked.
+- [ ] An item the workspace changed is marked "Changed in Main", in the Changes panel and on its
+      screen, while Main's copy has changed since the workspace's began; an item it did not change
+      is never marked.
 - [ ] The action brings Main's changes into the workspace's copy of that item only: a file merged
       three ways as *Update from Main* merges it, a page field by field; nothing else in the
       workspace moves.
-- [ ] Where both changed the same lines or field, it does as decided; the mark goes once nothing
-      is left from Main.
+- [ ] Where both changed the same lines or field, each is asked there and then with *Keep mine* or
+      *Keep Main's*; the mark goes once the item is up to date.
+- [ ] In a read-only workspace the mark shows and the action is disabled.
 - [ ] Refused, naming why: not a member, may not change the item, the workspace read only, code
       files where code is locked.
 - [ ] Recorded in the workspace's audit history.
