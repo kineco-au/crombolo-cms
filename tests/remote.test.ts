@@ -228,6 +228,8 @@ describe(`discovery (${dialectUnderTest})`, () => {
         'recycle-bin',
         // Story 240: page approvals, listed and decided.
         'approval-requests',
+        // Story 664: a workspace sent for approval, where workspaces are on.
+        'workspace-approvals',
         // Story 243: form entries, read and deleted on request; story 542: decided too, and
         // read by a site whose entries this one holds.
         'form-entries',
