@@ -43,26 +43,56 @@ Taken 2026-12-19, planning this story:
 
 ## Acceptance criteria
 
-- [ ] A request names a workspace, not a page: a migration adds what that needs, undone in every
+- [x] A request names a workspace, not a page: a migration adds what that needs, undone in every
       test rewind, on SQLite and Postgres. Per-page requests already there are left as they are
       (`669`).
-- [ ] Sending rehearses the merge: a conflict or a finding not accepted refuses it, naming what to
+- [x] Sending rehearses the merge: a conflict or a finding not accepted refuses it, naming what to
       settle, in the words a merge uses.
-- [ ] Once sent the workspace is read only to everyone, by every route that writes to it, until it
+- [x] Once sent the workspace is read only to everyone, by every route that writes to it, until it
       is decided, withdrawn by its sender, or sent back. Withdrawing reopens it as it was.
-- [ ] Each covering workflow runs its own stages; a stage's `required`, `selfApproval` and
+- [x] Each covering workflow runs its own stages; a stage's `required`, `selfApproval` and
       `sendBack` hold as they do per page. A stage sending back to an earlier stage keeps the
       workspace read only; sending back to the editor reopens it with the approver's note.
-- [ ] The last approval rehearses the merge again and merges; publishes and take-downs happen in
+- [x] The last approval rehearses the merge again and merges; publishes and take-downs happen in
       that merge, through Main's writes. Nothing is left in Main as a draft.
-- [ ] A time on the request schedules each publish and take-down the merge makes, through the page
+- [x] A time on the request schedules each publish and take-down the merge makes, through the page
       schedules of story `029`; the merge itself happens at the last approval.
-- [ ] Every decision is audited, and the change the merge makes records each workflow and who
+- [x] Every decision is audited, and the change the merge makes records each workflow and who
       approved it.
-- [ ] Commands: `crombolo workspace send <workspace> [--note] [--at]`, `crombolo workspace
+- [x] Commands: `crombolo workspace send <workspace> [--note] [--at]`, `crombolo workspace
       withdraw <workspace>`, `crombolo approvals approve|send-back <workspace> [--workflow]
       [--note]`, and `crombolo approvals list` showing workspace requests. Each has a route in the
       remote protocol, documented in `docs/remote-protocol.md`.
-- [ ] Tests on both databases: two workflows side by side, one sending back; read only while sent;
+- [x] Tests on both databases: two workflows side by side, one sending back; read only while sent;
       withdraw; Main changing under a waiting request; a time on the request publishing later.
-- [ ] `docs/workflows.md` and `docs/workspaces.md` describe the request; release notes.
+- [x] `docs/workflows.md` and `docs/workspaces.md` describe the request; release notes.
+
+## Implementation notes
+
+- **Migration 141 `AddWorkspaceRequests`** (`packages/data/src/schema/workspace-requests.ts`,
+  release 0.106.0): the `workspace_request` table (workspace, sender, note, `publish_at`,
+  accepted findings, state `waiting|merged|sent-back|withdrawn`, outcome, the merge's change key,
+  times); `approval_request.node_key` made optional (SQLite rebuilds the table) and
+  `workspace_request_id` added; `content_transfer_run.approvals`, who approved a merged change.
+  `undoWorkspaceRequests` / `WORKSPACE_REQUESTS_REWIND` in `tests/support/db.ts` undo it in every
+  rewind, the integration one included.
+- **Coverage** is one exported function, `workspaceCoverage(db, workspace, plan, workflows?)` in
+  `packages/server/src/workspace-requests.ts`, returning `{ workflows: [{ workflow, version, items }],
+  uncovered }`, each item `{ kind, key, name, does }`. Pages only until 673.
+- **The service** (`createWorkspaceRequests`, same file) sends, withdraws, decides and lists;
+  the approval engine (`approvals.ts`) gained `startWorkspace`, `ofWorkspace`,
+  `decideWorkspacePart` and `endWorkspace`, reusing its stage rules, notifications and audit.
+  A part has `node_key` null (`''` in memory) and is left out of every page list, webhooks, a
+  workflow's `onChange` and the stalled sweep; deciding one as a page is refused.
+- **Read only:** not written into `staged_changes`; a waiting request makes `Workspace.sent` and
+  `stagedReadOnly` true where the workspace is read (`WorkspaceRepository`), so it clears itself
+  when the request ends. The workspace routes refuse every write while sent (`sentRefuses`),
+  except looking, sharing, copying out, renaming and the request's own routes; the Management
+  API's scope, the CLI's `--workspace` and remote staging refuse it too.
+- **The merge on approval** runs `WorkspaceMerging.run` as the sender with `approved`, so no
+  publish is sent for approval again; with a time, `runWorkspaceMerge`'s `publishAt` turns each
+  page's publish and take-down into a page schedule entry.
+- **Routes:** `POST workspaces/{key}/send|withdraw`, `GET workspaces/{key}/request` (back office
+  and remote), `POST approvals/workspaces/{workspace}/approve|send-back` and `workspaces` in
+  `GET approvals` (remote, capability `workspace-approvals`).
+- **Tests:** `tests/workspace-requests.test.ts`, `tests/workspace-requests-cli.test.ts`.

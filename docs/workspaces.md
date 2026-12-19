@@ -838,6 +838,32 @@ tree's lock:
 - **A host** merges through the remote protocol's `workspaces/{key}/merge`
   ([remote-protocol](remote-protocol.md#workspaces-workspace-merge-optional)).
 
+### Sent for approval (story 664)
+
+A workspace a workflow covers can be sent for approval as one request instead of merged
+straight away; what each workflow does with it is in
+[workflows](workflows.md#a-workspace-sent-for-approval-story-664).
+
+- **Sending rehearses the merge** as whoever sends it, by the rules above: what they may
+  not change, a conflict, a pending change that cannot go and a finding not accepted each
+  refuse it, in the merge's words. A workspace no workflow covers is not sent: it is merged.
+- **While it waits it is read only,** as a staged change is: every route that changes it is
+  refused, *This workspace is waiting for approval. Nothing in it changes until it is
+  decided, sent back or withdrawn.* Its own `state` stays `open`; the view's `sent` is
+  `true`, and `mayMerge` is `false`. Looking at it, sharing it, copying out of it and
+  renaming it or changing its description still work. The flag is not stored: a waiting
+  `workspace_request` row (migration 141) makes `Workspace.sent` and `stagedReadOnly` true.
+- **Its sender withdraws it,** and it opens again as it was.
+- **Sent back to its editor,** by any workflow covering it, it opens again with the note.
+- **The last approval merges it as its sender,** rehearsing again against Main as it is
+  then: a new conflict or finding sends it back naming it. Each publish or take-down goes
+  through Main's own writes in that merge, approved, so none is sent for approval again.
+  The change it makes records each workflow and who approved it (`approvals`).
+- **A time on it** (`at`) schedules each publish and take-down for then, as a page's
+  schedule (story 029); everything else is live at the merge.
+- **Routes:** `POST /{key}/send` `{ note?, at?, accept? }`, `POST /{key}/withdraw`,
+  `GET /{key}/request`; `crombolo workspace send|withdraw`.
+
 ## Requiring a workspace
 
 With `CROMBOLO_WORKSPACES_REQUIRED=true` (and workspaces on), Main takes no direct
@@ -896,7 +922,8 @@ hosted site's environment: `open`, `list`, `status`, `discard`, `share`/`unshare
 file put back as Main has it, story `677`), `copy` (story `678`), `update` (Main's changes
 brought into one page or file, story `679`), `check` (`--all`),
 `errors`, `pages`, `render`, `address`, `merge` (several names as one, `--dry-run`,
-`--accept-lossy`), `push --to` and `pull --from`; with `workspaces`, `changes` and `revert`. What is
+`--accept-lossy`), `send` (`--note`, `--at`, `--accept-lossy`) and `withdraw` (for approval,
+story `664`), `push --to` and `pull --from`; with `workspaces`, `changes` and `revert`. What is
 merged is checked together by `changes check --since <change>` (story `406`,
 [`changes.md`](changes.md#main-checked-since-a-change-story-406)).
 

@@ -658,6 +658,25 @@ Refusals are problems:
 - 404 `not-found` for an unknown page, and `not-waiting` for a page with nothing open;
 - 409 `conflict`: a page already waiting.
 
+### A workspace sent for approval (`workspace-approvals`, story 664)
+
+Where workspaces are on, `approvals` lists the workspaces sent for approval beside the pages,
+in `workspaces` (with `mine` and `history` as for pages), and an approver decides one by the
+workspace's key or name, without being in it:
+
+| | |
+| --- | --- |
+| `POST <api>/environments/{id}/approvals/workspaces/{workspace}/approve` `{ workflow?, stage?, note? }` | approves the workspace for one workflow covering it, at a stage the reader may approve; the last approval merges it |
+| `POST <api>/environments/{id}/approvals/workspaces/{workspace}/send-back` `{ workflow?, stage?, note? }` | sends it back, to the stage the workflow names or, whole, to whoever sent it |
+
+`workflow` (alias, name or key) chooses where the reader may decide several (400 without it).
+A workspace's request comes back as `{ key, workspace { key, name }, state, sentBy, sentAt,
+note, publishAt, outcome, changeKey, finishedAt, workflows, can }`: `state` is `waiting`,
+`merged`, `sent-back` or `withdrawn`; each of `workflows` is one workflow's part, with
+`workflow`, `state`, `stages`, `waitingOn`, `history` and `can` as a page's request has them.
+404 `no-such-workspace` names none waiting by that key or name; 403 `forbidden` a stage that
+isn't the reader's.
+
 ## Inbox (`inbox`, optional)
 
 Story 595. What waits on the signed-in person, newest first.
@@ -1323,6 +1342,15 @@ level is `content`:
   brings them in, the back office's routes ([workspaces](workspaces.md#bringing-mains-changes-into-one-item-story-679)),
   at level `content`; `crombolo workspace update` sends them. A clash left unanswered is
   `conflict` (409), its title saying so and each clash in `items`.
+- **Sent for approval** (story 664): `POST <api>/environments/{id}/workspaces/{key}/send`
+  `{ note?, at?, accept? }` sends it as one request, 201 with the request (as
+  [page approvals](#a-workspace-sent-for-approval-workspace-approvals-story-664) answer it);
+  `POST …/workspaces/{key}/withdraw` takes it back, its sender only; `GET …/workspaces/{key}/request`
+  is `{ request, past }`. The merge is rehearsed first: what the person may not change is 403,
+  a conflict or a finding not accepted 409, each in `items`; one no workflow covers is 409, to
+  merge instead. `at` (ISO) is when what it publishes goes live. While it waits every route
+  changing the workspace is 409 `conflict`, *This workspace is waiting for approval*; the
+  workspace's `sent` is `true`. `crombolo workspace send|withdraw` send them.
 - **A workspace, as the remote's `workspaces` routes answer it,** is the back office's
   view ([workspaces](workspaces.md#over-http)), `personal` included (story 398): `true`
   for a person's own unnamed workspace, `false` for a named one; and `conflicted` and

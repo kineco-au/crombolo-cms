@@ -47,6 +47,22 @@ point at `docs/stories/`.
   Each is named in the answer's notes ("Member types can't be staged, so these were left out:
   …") and, for `-o json` and the API, as `memberTypes`. A packed change carrying one is still
   refused, as is any other file a change may not carry. No migration.
+- **A workspace sent for approval as one request (664).** `crombolo workspace send <workspace>
+  [--note] [--at]` sends everything a workspace changes through every workflow covering it, side
+  by side, after checking it as a merge would. While it waits the workspace is read only; its
+  sender takes it back with `crombolo workspace withdraw`. Approvers decide it by its name with
+  `crombolo approvals approve|send-back <workspace> [--workflow] [--note]`, and `approvals list`
+  shows it after the pages. Any workflow sending it back to its editor sends all of it back; the
+  last approval checks it against Main again and merges it as its sender, with what it publishes
+  live then or, with `--at`, scheduled for that time. The change it makes names each workflow and
+  who approved it. Remote protocol: `workspaces/{key}/send|withdraw|request` and
+  `approvals/workspaces/{workspace}/approve|send-back` (`workspace-approvals`). The back office
+  shows none of it yet (stories 666, 668).
+
+**Migrations**
+
+- 141 `AddWorkspaceRequests`: the `workspace_request` table; an approval request's page made
+  optional, with `workspace_request_id`; a change's `approvals`.
 
 ## v0.105.0 — 2026-12-19
 
