@@ -3,11 +3,13 @@
  * side by side; while it waits the workspace is read only; its sender withdraws it; any
  * workflow sending it back sends all of it back; the last approval rehearses the merge again
  * and merges it as its sender, now or with what it publishes scheduled for a time.
+ * Story 665: its approval stands in for its sender's Publish on the pages it covers.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { previewWorkspaceMerge } from '@crombolo/content'
+import { DocumentPermissions as D } from '@crombolo/core'
 import {
   ChangeRepository,
   ContentTypeRepository,
@@ -51,6 +53,19 @@ export const ${alias} = workflow({
   publishersMaySkip: false,
   scheduling: true,
   stages: [{ alias: '${group}', name: '${name} stage', approvers: ['${group}'], sendBack: 'editor' }],
+})
+`
+
+/** Legal, covering a leaflet's take-down as well as its publish. */
+const LEAFLETS = `import { workflow } from '@crombolo/crombolo/schema'
+import { leaflet } from '../../components/content-types/leaflet.type.ts'
+
+export const leafletReview = workflow({
+  name: 'Leaflets',
+  appliesTo: { contentTypes: [leaflet] },
+  publishersMaySkip: false,
+  unpublish: true,
+  stages: [{ alias: 'legal', name: 'Leaflets stage', approvers: ['legal'], sendBack: 'editor' }],
 })
 `
 
@@ -113,6 +128,9 @@ async function site() {
     'components/content-types/guide.type.ts': type('guide', 'Guide'),
     'components/content-types/guide.tsx': 'export default () => <main />\n',
     'components/workflows/guideReview.ts': TWO_STAGES,
+    'components/content-types/leaflet.type.ts': type('leaflet', 'Leaflet'),
+    'components/content-types/leaflet.tsx': 'export default () => <main />\n',
+    'components/workflows/leafletReview.ts': LEAFLETS,
   })
   const admin = await signedInServer({
     config: {
@@ -567,5 +585,258 @@ describe(`a workspace sent for approval (${dialectUnderTest}, story 664)`, () =>
     ).json()) as Shown
     expect(merged.state).toBe('merged')
     expect((await s.inMain(privacy)).body).toBe('Privacy new')
+  })
+})
+
+describe(`approval stands in for Publish when a workspace is sent (${dialectUnderTest}, story 665)`, () => {
+  const PAGES = ['Umb.Section.Content', 'Crombolo.Section.Pages']
+  const WRITES = [D.Read, D.Update, D.PropertyValueWrite]
+  type Site = Awaited<ReturnType<typeof site>>
+  /** A group with these page verbs, from `start` when given, and one person in it. */
+  const writer = async (s: Site, alias: string, verbs: string[], start: string | null = null) => {
+    const body = (granted: string[]) => ({
+      name: alias,
+      alias,
+      sections: PAGES,
+      languages: [],
+      hasAccessToAllLanguages: true,
+      documentRootAccess: start === null,
+      documentStartNode: start ? { id: start } : null,
+      mediaRootAccess: true,
+      mediaStartNode: null,
+      elementRootAccess: true,
+      elementStartNode: null,
+      fallbackPermissions: granted,
+      permissions: [],
+    })
+    const made = await s.admin.post(`${V1}/user-group`, body(verbs))
+    expect(made.status, await made.clone().text()).toBe(201)
+    const id = made.headers.get('umb-generated-resource') as string
+    const who = await signInAsGroup(s.admin, alias)
+    open.push(who)
+    const key = (await who.json<{ id: string }>(`${V1}/user/current`)).id
+    /** The group's verbs changed to these. */
+    const regrant = async (granted: string[]) =>
+      s.ok(await s.admin.put(`${V1}/user-group/${id}`, body(granted)))
+    return { who, key, regrant }
+  }
+  /** A workspace the administrator makes, with `member` in it. */
+  const shared = async (s: Site, name: string, member: string) => {
+    const made = await s.ok(await s.call(s.admin, 'POST', WORKSPACES, { name }), 201)
+    const key = ((await made.json()) as { key: string }).key
+    await s.ok(await s.call(s.admin, 'POST', `${WORKSPACES}/${key}/members`, { userKey: member }))
+    return key
+  }
+  const inWorkspace = (s: Site, who: Harness, key: string) => ({
+    edit: async (page: string, text: string) => s.ok(await s.edit(page, text, key, who)),
+    publish: async (page: string, schedule?: { publishTime: string }) =>
+      s.ok(
+        await s.call(
+          who,
+          'PUT',
+          `${V1}/document/${page}/publish`,
+          { publishSchedules: [{ culture: null, ...(schedule ? { schedule } : {}) }] },
+          key,
+        ),
+      ),
+    unpublish: async (page: string) =>
+      s.ok(await s.call(who, 'PUT', `${V1}/document/${page}/unpublish`, {}, key)),
+  })
+  /** A publish, take-down or schedule as `who` asks it, in a workspace or in Main. */
+  const asked = (s: Site, who: Harness, page: string, act: string, key?: string) =>
+    s.call(
+      who,
+      'PUT',
+      `${V1}/document/${page}/${act}`,
+      act === 'publish' ? { publishSchedules: [{ culture: null }] } : {},
+      key,
+    )
+  const sendAs = async (s: Site, who: Harness, key: string, body: Record<string, unknown> = {}) => {
+    const { findings } = await who.json<{ findings: Array<{ id: string }> }>(
+      `${WORKSPACES}/${key}/merge`,
+    )
+    return s.call(who, 'POST', `${WORKSPACES}/${key}/send`, {
+      accept: findings.map((f) => f.id),
+      ...body,
+    })
+  }
+  const sent = async (s: Site, key: string) =>
+    (await s.admin.json<{ sent: boolean }>(`${WORKSPACES}/${key}`)).sent
+  const refusalOf = async (response: Response) => {
+    const said = (await response.json()) as { message: string; blockers?: string[] }
+    return { status: response.status, ...said }
+  }
+  /** Published in Main through its workflow. */
+  const publishInMain = async (s: Site, page: string) => {
+    await s.ok(
+      await s.remote(s.admin, 'POST', `approvals/pages/${page}/send`, { action: 'publish' }),
+      201,
+    )
+    await s.ok(await s.remote(s.people.legal, 'POST', `approvals/pages/${page}/approve`, {}))
+    expect((await s.inMain(page)).state).toBe('Published')
+  }
+
+  test('a writer without Publish sends a page a workflow covers: it merges and publishes on approval', async () => {
+    const s = await site()
+    const privacy = await s.page('policy', 'Privacy')
+    const w = await writer(s, 'savers', WRITES)
+    const key = await shared(s, 'Mine', w.key)
+    const here = inWorkspace(s, w.who, key)
+    await here.edit(privacy, 'Privacy new')
+    // In the workspace the approval stands in for Publish; in Main it does not.
+    await here.publish(privacy)
+    expect((await asked(s, w.who, privacy, 'publish')).status).toBe(403)
+
+    // Checked, nothing sent.
+    const checked = await s.ok(await sendAs(s, w.who, key, { check: true }))
+    expect(await checked.json()).toEqual({ workflows: [{ alias: 'legalReview', name: 'Legal' }] })
+    expect(await sent(s, key)).toBe(false)
+
+    await s.ok(await sendAs(s, w.who, key), 201)
+    const merged = (await (
+      await s.ok(await s.decide(s.people.legal, 'Mine', 'approve'))
+    ).json()) as Shown
+    expect(merged.state, merged.outcome ?? '').toBe('merged')
+    expect(await s.inMain(privacy)).toEqual({ body: 'Privacy new', state: 'Published' })
+  })
+
+  test('a page no workflow covers still needs Publish; a change they may not make is named', async () => {
+    const s = await site()
+    const privacy = await s.page('policy', 'Privacy')
+    const memo = await s.page('note', 'Memo')
+    const cookies = await s.page('policy', 'Cookies')
+    const w = await writer(s, 'savers', WRITES)
+    const key = await shared(s, 'Mixed', w.key)
+    const here = inWorkspace(s, w.who, key)
+    await here.edit(privacy, 'Privacy new')
+    await here.publish(privacy)
+    await here.edit(memo, 'Memo new')
+    // No workflow covers Memo: publishing it needs Publish, in the workspace too.
+    expect((await asked(s, w.who, memo, 'publish', key)).status).toBe(403)
+    await inWorkspace(s, s.admin, key).publish(memo)
+    const refused = await refusalOf(await sendAs(s, w.who, key))
+    expect(refused).toEqual({
+      status: 403,
+      message: 'You may not make every change it holds.',
+      blockers: ['You may not make these changes to the page "Memo".'],
+    })
+    // The check answers the same.
+    expect(await refusalOf(await sendAs(s, w.who, key, { check: true }))).toEqual(refused)
+    expect(await sent(s, key)).toBe(false)
+
+    // Someone starting at Privacy may not change Cookies at all.
+    const started = await writer(s, 'started', WRITES, privacy)
+    const other = await shared(s, 'Outside', started.key)
+    const there = inWorkspace(s, s.admin, other)
+    await there.edit(privacy, 'Privacy again')
+    await there.edit(cookies, 'Cookies new')
+    expect((await refusalOf(await sendAs(s, started.who, other))).blockers).toEqual([
+      'You may not make these changes to the page "Cookies".',
+    ])
+  })
+
+  test('a take-down needs Unpublish unless its workflow covers take-downs', async () => {
+    const s = await site()
+    const privacy = await s.page('policy', 'Privacy')
+    const terms = await s.page('policy', 'Terms')
+    const leaflet = await s.page('leaflet', 'Flyer')
+    for (const page of [privacy, leaflet]) await publishInMain(s, page)
+    const w = await writer(s, 'savers', WRITES)
+
+    // Legal does not cover taking a policy down.
+    const key = await shared(s, 'Down', w.key)
+    const here = inWorkspace(s, w.who, key)
+    await here.edit(terms, 'Terms new')
+    await here.publish(terms)
+    expect((await asked(s, w.who, privacy, 'unpublish', key)).status).toBe(403)
+    await inWorkspace(s, s.admin, key).unpublish(privacy)
+    expect((await refusalOf(await sendAs(s, w.who, key))).blockers).toEqual([
+      'You may not make these changes to the page "Privacy".',
+    ])
+
+    // Leaflets does: it is sent, and taken down on approval.
+    const flyer = await shared(s, 'Flyer down', w.key)
+    await inWorkspace(s, w.who, flyer).unpublish(leaflet)
+    expect((await asked(s, w.who, leaflet, 'unpublish')).status).toBe(403)
+    await s.ok(await sendAs(s, w.who, flyer), 201)
+    const merged = (await (
+      await s.ok(await s.decide(s.people.legal, 'Flyer down', 'approve'))
+    ).json()) as Shown
+    expect(merged.state, merged.outcome ?? '').toBe('merged')
+    expect((await s.inMain(leaflet)).state).not.toBe('Published')
+  })
+
+  test('a schedule on a covered page is sent and set on approval without Publish', async () => {
+    const s = await site()
+    const privacy = await s.page('policy', 'Privacy')
+    const w = await writer(s, 'savers', WRITES)
+    const key = await shared(s, 'Later', w.key)
+    const here = inWorkspace(s, w.who, key)
+    const at = inAnHour()
+    await here.edit(privacy, 'Privacy new')
+    await here.publish(privacy, { publishTime: at.toISOString() })
+    await s.ok(await sendAs(s, w.who, key), 201)
+    const merged = (await (
+      await s.ok(await s.decide(s.people.legal, 'Later', 'approve'))
+    ).json()) as Shown
+    expect(merged.state, merged.outcome ?? '').toBe('merged')
+    expect((await s.inMain(privacy)).state).not.toBe('Published')
+    await s.admin.server.jobs.runScheduledPublishing(new Date(at.getTime() + 1000))
+    expect(await s.inMain(privacy)).toEqual({ body: 'Privacy new', state: 'Published' })
+  })
+
+  test('a workspace holding only a schedule on a covered page is sent, and set on approval', async () => {
+    const s = await site()
+    const privacy = await s.page('policy', 'Privacy')
+    const w = await writer(s, 'savers', WRITES)
+    const key = await shared(s, 'Only later', w.key)
+    const at = inAnHour()
+    await inWorkspace(s, w.who, key).publish(privacy, { publishTime: at.toISOString() })
+    const checked = await s.ok(await sendAs(s, w.who, key, { check: true }))
+    expect(await checked.json()).toEqual({ workflows: [{ alias: 'legalReview', name: 'Legal' }] })
+    await s.ok(await sendAs(s, w.who, key), 201)
+    const merged = (await (
+      await s.ok(await s.decide(s.people.legal, 'Only later', 'approve'))
+    ).json()) as Shown
+    expect(merged.state, merged.outcome ?? '').toBe('merged')
+    expect((await s.inMain(privacy)).state).not.toBe('Published')
+    await s.admin.server.jobs.runScheduledPublishing(new Date(at.getTime() + 1000))
+    expect(await s.inMain(privacy)).toEqual({ body: 'Privacy first', state: 'Published' })
+  })
+
+  test('a sender who lost a permission while it waited has it sent back, naming it', async () => {
+    const s = await site()
+    const privacy = await s.page('policy', 'Privacy')
+    const w = await writer(s, 'savers', WRITES)
+    const key = await shared(s, 'Lost', w.key)
+    const here = inWorkspace(s, w.who, key)
+    await here.edit(privacy, 'Privacy new')
+    await here.publish(privacy)
+    await s.ok(await sendAs(s, w.who, key), 201)
+    await w.regrant([D.Read])
+    const decided = (await (
+      await s.ok(await s.decide(s.people.legal, 'Lost', 'approve'))
+    ).json()) as Shown
+    expect(decided.state).toBe('sent-back')
+    expect(decided.outcome).toMatch(
+      /^Approved, but .+ can no longer make all of its changes: You may not make these changes to the page "Privacy"\.$/,
+    )
+    expect((await s.inMain(privacy)).body).toBe('Privacy first')
+    expect(await sent(s, key)).toBe(false)
+  })
+
+  test('someone it is only shown to cannot send it', async () => {
+    const s = await site()
+    const privacy = await s.page('policy', 'Privacy')
+    const key = await s.workspace('Shown', [[privacy, 'Privacy new']])
+    await s.db.q
+      .updateTable('workspace')
+      .set({ visibility: 'editors' })
+      .where('key', '=', key)
+      .execute()
+    expect((await s.people.other.call(`${WORKSPACES}/${key}`)).status).toBe(200)
+    for (const body of [{}, { check: true }])
+      expect([403, 404]).toContain((await s.send(key, body, s.people.other)).status)
+    expect((await s.request(key)).request).toBeNull()
   })
 })

@@ -1343,10 +1343,14 @@ level is `content`:
   at level `content`; `crombolo workspace update` sends them. A clash left unanswered is
   `conflict` (409), its title saying so and each clash in `items`.
 - **Sent for approval** (story 664): `POST <api>/environments/{id}/workspaces/{key}/send`
-  `{ note?, at?, accept? }` sends it as one request, 201 with the request (as
+  `{ note?, at?, accept?, check? }` sends it as one request, 201 with the request (as
   [page approvals](#a-workspace-sent-for-approval-workspace-approvals-story-664) answer it);
+  with `check: true` (story 665) nothing is sent: every check sending makes is made, refused
+  the same way, and 200 answers `{ workflows: [{ alias, name }] }`, the workflows it would go to;
   `POST …/workspaces/{key}/withdraw` takes it back, its sender only; `GET …/workspaces/{key}/request`
-  is `{ request, past }`. The merge is rehearsed first: what the person may not change is 403,
+  is `{ request, past }`. Only someone working in it sends it. The merge is rehearsed first,
+  as at the last approval, needing no Publish or Unpublish where a covering workflow approves
+  them ([permissions](permissions.md#sending-a-workspace-for-approval-story-665)): what the person may not change is 403,
   a conflict or a finding not accepted 409, each in `items`; one no workflow covers is 409, to
   merge instead. `at` (ISO) is when what it publishes goes live. While it waits every route
   changing the workspace is 409 `conflict`, *Waiting for approval, so it can't be changed.*; the

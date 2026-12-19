@@ -177,6 +177,16 @@ export interface DocumentOperationsOptions {
    * an installed extension's root, or a page above one.
    */
   protectedPage?(keys: readonly string[], action: ProtectedAction): Promise<string | undefined>
+  /**
+   * Story 665: in a workspace, whether a covering workflow approves this person publishing
+   * (or scheduling) or taking down the page, which then needs Update rather than Publish or
+   * Unpublish: nothing goes live until its approvers decide.
+   */
+  approvedHere?(
+    principal: ContentPrincipal,
+    key: string,
+    act: 'publish' | 'unpublish',
+  ): Promise<boolean>
 }
 
 /** What a protected page is refused. */
@@ -353,7 +363,13 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
     if (key === 'root' || key === 'bin') return mayAt(actor.principal, WRITE_VERBS[kind], key)
     const place = await placeOf(key)
     if (!place) return true
-    return mayAt(actor.principal, WRITE_VERBS[kind], place.chain, place.trashed)
+    if (mayAt(actor.principal, WRITE_VERBS[kind], place.chain, place.trashed)) return true
+    return (
+      (kind === 'publish' || kind === 'unpublish') &&
+      options.approvedHere !== undefined &&
+      mayAt(actor.principal, WRITE_VERBS.save, place.chain, place.trashed) &&
+      (await options.approvedHere(actor.principal, key, kind))
+    )
   }
 
   const forbidden = () => refuse('forbidden', 403, 'You may not do that to this page.')
@@ -1582,7 +1598,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
 export function createWorkspaceOperations(
   options: Pick<
     DocumentOperationsOptions,
-    'db' | 'repository' | 'refusalReason' | 'checkItem' | 'protectedPage'
+    'db' | 'repository' | 'refusalReason' | 'checkItem' | 'protectedPage' | 'approvedHere'
   >,
   workspace: { id: number; name: string },
 ): DocumentOperations {
@@ -1593,6 +1609,7 @@ export function createWorkspaceOperations(
     refusalReason: options.refusalReason,
     checkItem: options.checkItem,
     protectedPage: options.protectedPage,
+    ...(options.approvedHere ? { approvedHere: options.approvedHere } : {}),
   })
 }
 

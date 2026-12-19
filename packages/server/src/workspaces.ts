@@ -87,6 +87,8 @@ import {
 import { OWN_WORKSPACE, WORKSPACE_HEADER, workspaceHeaderOf } from './workspace-header.ts'
 import { fileName, workspaceMarks } from './workspace-marks.ts'
 import {
+  type ApprovedActs,
+  approvedActs,
   createWorkspaceRequests,
   RequestRefused,
   type WorkspaceRequests,
@@ -935,15 +937,20 @@ const asKind = (kind: string | undefined): ChangeKind | undefined =>
  * What a merge would do that the person could not do directly (stories 380, 650): each
  * change asks what the same change made directly asks, of its own kind: its area, its
  * start place, its verbs and, for a page, its languages. Schedules need Publish; a staged
- * change's folders need Create where they are made.
+ * change's folders need Create where they are made. `approved` (story 665): what covering
+ * workflows approve of a workspace sent for approval, which then needs no Publish or
+ * Unpublish, its schedules included.
  */
 export async function mergeRefusals(
   db: Db,
   principal: Principal,
   plan: MergePlan,
   workspace?: Pick<Workspace, 'id' | 'stagedChanges'>,
+  asked: { approved?: ApprovedActs } = {},
 ): Promise<string[]> {
   const out: string[] = []
+  const approves = (key: string, act: 'publish' | 'unpublish') =>
+    asked.approved?.get(normaliseUuid(key))?.has(act) === true
   const nodes = new NodeRepository(db)
   const scheduled = workspace
     ? await new WorkspaceRepository(db).scheduled(workspace.id).catch(() => [])
@@ -983,8 +990,8 @@ export async function mergeRefusals(
     if (page.made) acts.push('create')
     else if (fields.length > 0) acts.push('update')
     if (access && (!page.made || access.mine != null)) acts.push('access')
-    if (publish) acts.push('publish')
-    if (unpublish) acts.push('unpublish')
+    if (publish && !approves(page.key, 'publish')) acts.push('publish')
+    if (unpublish && !approves(page.key, 'unpublish')) acts.push('unpublish')
     if (!may(kind, page.nodeId, acts))
       out.push(`You may not make these changes to the ${KIND_WORDS[kind]} "${name}".`)
     if (kind !== 'document') continue
@@ -1012,8 +1019,13 @@ export async function mergeRefusals(
   }
 
   // A schedule is set as publishing with one is: Publish at the page, in its languages.
-  const scheduleRefusal = (kind: ChangeKind, nodeId: number, name: string, cultures: string[]) => {
-    if (!may(kind, nodeId, ['publish']))
+  const scheduleRefusal = (
+    kind: ChangeKind,
+    page: { nodeId: number; key: string },
+    name: string,
+    cultures: string[],
+  ) => {
+    if (!approves(page.key, 'publish') && !may(kind, page.nodeId, ['publish']))
       out.push(`You may not schedule the ${KIND_WORDS[kind]} "${name}".`)
     else if (kind === 'document' && !hasCultureAccess(principal, cultures))
       out.push(`"${name}" is scheduled in a language you do not work in.`)
@@ -1027,7 +1039,7 @@ export async function mergeRefusals(
       .scheduleEntries(row.key)
     scheduleRefusal(
       kind,
-      row.nodeId,
+      { nodeId: row.nodeId, key: row.key },
       row.name,
       entries.flatMap((e) => (e.culture ? [e.culture] : [])),
     )
@@ -1040,7 +1052,7 @@ export async function mergeRefusals(
     if (node && kind)
       scheduleRefusal(
         kind,
-        node.id,
+        { nodeId: node.id, key: page.key },
         node.name,
         page.entries.flatMap((e) => (e.culture ? [e.culture] : [])),
       )
@@ -1418,7 +1430,8 @@ export function createWorkspacesApi(
 
   /**
    * Story 664: a workspace sent for approval: rehearsed as a merge by its sender as it is
-   * sent, and merged as them, approved, at the last approval.
+   * sent, and merged as them, approved, at the last approval. Story 665: both times without
+   * Publish or Unpublish for what its covering workflows approve.
    */
   const checkedMerge = async (
     one: Workspace,
@@ -1435,7 +1448,9 @@ export function createWorkspacesApi(
     if (!merging) return { refusals: [], blockers: ['Merging is not available here.'] }
     if ((await new WorkspaceFileRepository(db).leftBehind(one.id)).length > 0)
       return { refusals: [], blockers: [LEFT_BEHIND.detail] }
-    const refusals = await mergeRefusals(db, principal, await merging.preview(one), one)
+    const plan = await merging.preview(one)
+    const approved = approvedActs(await workspaceCoverage(db, one, plan))
+    const refusals = await mergeRefusals(db, principal, plan, one, { approved })
     const schema = options.schema?.()
     if (schema)
       refusals.push(
@@ -1479,8 +1494,8 @@ export function createWorkspacesApi(
     merge: async (one, sender, run) => {
       const fresh = (await workspaces.byId(one.id)) ?? one
       const done = await checkedMerge(fresh, sender, { ...run, rehearse: false })
-      const blockers = [...done.refusals, ...done.blockers]
-      if (blockers.length > 0 || !done.changeId) return { ok: false, blockers }
+      if (done.refusals.length > 0 || done.blockers.length > 0 || !done.changeId)
+        return { ok: false, refusals: done.refusals, blockers: done.blockers }
       options.onClosed?.(fresh.key)
       await audit(
         sender,
@@ -2971,7 +2986,8 @@ export function createWorkspacesApi(
         })
       }),
     ),
-    // Story 664: sent for approval, by someone working in it: `{ note, at, accept }`.
+    // Story 664: sent for approval, by someone working in it: `{ note, at, accept }`;
+    // story 665: with `check`, only asked, nothing sent.
     write(
       'POST',
       ':key/send',
@@ -2985,13 +3001,16 @@ export function createWorkspacesApi(
         const at = typeof asked.at === 'string' && asked.at.trim() ? new Date(asked.at) : null
         if (at && Number.isNaN(at.getTime()))
           return refused('Give the time as an ISO date and time.', 400)
+        const accept = Array.isArray(asked.accept)
+          ? asked.accept.filter((a): a is string => typeof a === 'string')
+          : []
         try {
+          if (asked.check === true)
+            return json(await requests.check(principal, found, { at, accept }))
           const sent = await requests.send(principal, found, {
             ...(typeof asked.note === 'string' ? { note: asked.note } : {}),
             at,
-            accept: Array.isArray(asked.accept)
-              ? asked.accept.filter((a): a is string => typeof a === 'string')
-              : [],
+            accept,
           })
           return json(sent, 201)
         } catch (error) {

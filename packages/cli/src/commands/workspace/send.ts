@@ -13,10 +13,11 @@ import {
 export default class WorkspaceSend extends BaseCommand {
   static override summary = 'send a workspace for approval: the last approval merges it'
   static override description =
-    'Every workflow covering anything in it approves it, side by side. It is checked as a merge would be first, and refused naming what to settle. Once sent it is read only until it is decided, sent back or withdrawn. --at publishes what it publishes at that time instead of at the merge. A workspace no workflow covers is merged instead.'
+    'Every workflow covering anything in it approves it, side by side. It is checked as a merge would be first, and refused naming what to settle. Once sent it is read only until it is decided, sent back or withdrawn. --at publishes what it publishes at that time instead of at the merge. A workspace no workflow covers is merged instead. --dry-run makes the same checks and sends nothing.'
   static override examples = [
     '<%= config.bin %> workspace send "Spring sale" --note "Ready for launch"',
     '<%= config.bin %> workspace send "Spring sale" --at 2027-03-01T09:00:00Z',
+    '<%= config.bin %> workspace send "Spring sale" --dry-run',
   ]
   static override args = { workspace: workspaceArg }
   static override flags = {
@@ -26,6 +27,7 @@ export default class WorkspaceSend extends BaseCommand {
       summary: 'when what it publishes goes live, as an ISO date and time',
       helpValue: '<time>',
     }),
+    'dry-run': Flags.boolean({ summary: 'make the checks sending makes, sending nothing' }),
     'accept-lossy': Flags.string({
       summary: 'a change that loses data, removes or renames, by its id or kind; repeatable',
       multiple: true,
@@ -49,17 +51,32 @@ export default class WorkspaceSend extends BaseCommand {
         'usage',
         'Give --at as an ISO date and time, such as 2027-03-01T09:00:00Z.',
       )
+    const asked = {
+      ...(flags.note ? { note: flags.note } : {}),
+      ...(at ? { at: at.toISOString() } : {}),
+      accept: flags['accept-lossy'] ?? [],
+    }
     return onSite(this, flags, args.workspace, async (site, chosen) => {
+      if (flags['dry-run']) {
+        const checked = await requestCall<{ workflows: Array<{ alias: string; name: string }> }>(
+          site,
+          'POST',
+          `workspaces/${chosen?.key}/send`,
+          { ...asked, check: true },
+        )
+        this.changedNothing = true
+        const names = checked.workflows.map((w) => w.name)
+        this.say(`  ${chosen?.name}  would be sent to ${names.join(', ')}`)
+        return {
+          workspace: { key: chosen?.key, name: chosen?.name },
+          workflows: checked.workflows.map((workflow) => ({ workflow })),
+        }
+      }
       const sent = await requestCall<ShownWorkspaceRequest>(
         site,
-        (line) => this.say(line),
         'POST',
         `workspaces/${chosen?.key}/send`,
-        {
-          ...(flags.note ? { note: flags.note } : {}),
-          ...(at ? { at: at.toISOString() } : {}),
-          accept: flags['accept-lossy'] ?? [],
-        },
+        asked,
       )
       for (const line of workspaceRequestLines(sent)) this.say(line)
       return sent

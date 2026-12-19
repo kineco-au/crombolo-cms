@@ -79,6 +79,7 @@ import {
 } from './translation.ts'
 import type { WebhookService } from './webhooks.ts'
 import { type ConflictWatch, createConflictWatch } from './workspace-conflicts.ts'
+import { workflowApproves } from './workspace-requests.ts'
 import { createWorkspaceSchema, type FileMergePlan } from './workspace-schema.ts'
 
 export interface NodeOperations {
@@ -357,7 +358,14 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
   /** The document operations in a workspace (story 375): its pages, audited, announced nowhere else. */
   const documentsIn = (workspace: Workspace): DocumentOperations =>
     createWorkspaceOperations(
-      { db, repository, refusalReason, checkItem, protectedPage },
+      {
+        db,
+        repository,
+        refusalReason,
+        checkItem,
+        protectedPage,
+        approvedHere: (principal, key, act) => workflowApproves(db, workspace, principal, key, act),
+      },
       { id: workspace.id, name: workspace.name },
     )
   const gate = approvalsGate(approvals)

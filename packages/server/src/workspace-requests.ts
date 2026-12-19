@@ -14,6 +14,7 @@ import { normaliseUuid, type SchemaWorkflow, workflowFor } from '@crombolo/core'
 import {
   ChangeRepository,
   type Db,
+  isWorkspaceMember,
   NodeRepository,
   readWorkflows,
   type StoredWorkflow,
@@ -57,24 +58,8 @@ export interface WorkspaceCoverage {
 
 const KIND_OF = { document: 'page', media: 'media', element: 'library' } as const
 
-/**
- * Story 664: every workflow covering anything a workspace makes, changes, publishes, takes
- * down, moves or deletes, by the rules a page uses: the nearest branch root above the page
- * (where it stands and, moved, where it goes), else its content type. Taking a page down
- * asks a workflow only where it covers unpublishing. Media and the Library are covered by
- * none yet (story 673).
- */
-export async function workspaceCoverage(
-  db: Db,
-  workspace: Pick<Workspace, 'id'>,
-  plan: MergePlan,
-  workflows?: readonly StoredWorkflow[],
-): Promise<WorkspaceCoverage> {
-  const stored = workflows ?? (await readWorkflows(db))
-  const nodes = new NodeRepository(db, { workspace: workspace.id })
-  const items = new Map<string, CoveredItem>()
-  /** Each page's chains (where it stands, and where a move takes it) and its type. */
-  const where = new Map<string, { chains: string[][]; typeAlias: string | undefined }>()
+/** Where a workspace's pages stand, as coverage reads them: each one's chain, and its type. */
+function placesIn(db: Db, nodes: NodeRepository) {
   const chainCache = new Map<number, string[]>()
 
   const chainOfNode = async (id: number): Promise<string[]> => {
@@ -109,6 +94,49 @@ export async function workspaceCoverage(
       .executeTakeFirst()
     return row?.alias ?? undefined
   }
+  return { chainOfNode, aliasOfType, aliasOfNode }
+}
+
+/**
+ * The workflows covering one page, by the rule a page uses: the nearest branch root above it
+ * on any of its chains, else its type. Taking it down, and nothing else, asks only a workflow
+ * that covers unpublishing. Pure.
+ */
+function coveringPage(
+  all: readonly SchemaWorkflow[],
+  chains: readonly string[][],
+  typeAlias: string | undefined,
+  does: readonly CoveredDoing[],
+): Map<string, SchemaWorkflow> {
+  const found = new Map<string, SchemaWorkflow>()
+  for (const chain of chains) {
+    const workflow = workflowFor([...all], [...chain], typeAlias)
+    if (!workflow) continue
+    if (!workflow.unpublish && does.every((d) => d === 'unpublish')) continue
+    found.set(workflow.key ?? workflow.alias, workflow)
+  }
+  return found
+}
+
+/**
+ * Story 664: every workflow covering anything a workspace makes, changes, publishes, takes
+ * down, moves or deletes, by the rules a page uses: the nearest branch root above the page
+ * (where it stands and, moved, where it goes), else its content type. Taking a page down
+ * asks a workflow only where it covers unpublishing. Media and the Library are covered by
+ * none yet (story 673).
+ */
+export async function workspaceCoverage(
+  db: Db,
+  workspace: Pick<Workspace, 'id'>,
+  plan: MergePlan,
+  workflows?: readonly StoredWorkflow[],
+): Promise<WorkspaceCoverage> {
+  const stored = workflows ?? (await readWorkflows(db))
+  const nodes = new NodeRepository(db, { workspace: workspace.id })
+  const items = new Map<string, CoveredItem>()
+  /** Each page's chains (where it stands, and where a move takes it) and its type. */
+  const where = new Map<string, { chains: string[][]; typeAlias: string | undefined }>()
+  const { chainOfNode, aliasOfType, aliasOfNode } = placesIn(db, nodes)
   const note = (item: Omit<CoveredItem, 'does'>, doing: CoveredDoing) => {
     const held = items.get(item.key) ?? { ...item, does: [] }
     if (!held.does.includes(doing)) held.does.push(doing)
@@ -157,19 +185,22 @@ export async function workspaceCoverage(
     where.set(key, held)
   }
 
+  // Story 665: a schedule set in it publishes or takes down later, so it counts as publishing.
+  for (const row of await new WorkspaceRepository(db).scheduled(workspace.id)) {
+    note({ kind: 'page', key: row.key, name: row.name }, 'publish')
+    if (!where.has(row.key))
+      where.set(row.key, {
+        chains: [await chainOfNode(row.nodeId)],
+        typeAlias: await aliasOfNode(row.nodeId),
+      })
+  }
+
   const all = stored.map((s) => s.workflow)
   const covering = new Map<string, WorkspaceCoverage['workflows'][number]>()
   const uncovered: CoveredItem[] = []
   for (const item of items.values()) {
     const at = item.kind === 'page' ? where.get(item.key) : undefined
-    const found = new Map<string, SchemaWorkflow>()
-    for (const chain of at?.chains ?? []) {
-      const workflow = workflowFor(all, chain, at?.typeAlias)
-      if (!workflow) continue
-      // Taking a page down asks only a workflow that covers unpublishing.
-      if (!workflow.unpublish && item.does.every((d) => d === 'unpublish')) continue
-      found.set(workflow.key ?? workflow.alias, workflow)
-    }
+    const found = coveringPage(all, at?.chains ?? [], at?.typeAlias, item.does)
     if (found.size === 0) uncovered.push(item)
     for (const [id, workflow] of found) {
       const entry = covering.get(id) ?? {
@@ -182,6 +213,56 @@ export async function workspaceCoverage(
     }
   }
   return { workflows: [...covering.values()], uncovered }
+}
+
+/**
+ * Story 665: whether, in this workspace, a covering workflow approves this person publishing
+ * (or scheduling) or taking down this page, so that it needs no Publish or Unpublish of them.
+ * Only someone working in a named workspace, never Main nor their own unnamed one, whose
+ * publish goes to Main at once. Coverage is the page's own, by `workspaceCoverage`'s rule.
+ */
+export async function workflowApproves(
+  db: Db,
+  workspace: Pick<Workspace, 'id' | 'personal' | 'state' | 'ownerKey' | 'memberKeys' | 'groupKeys'>,
+  principal: { id: string; groupKeys?: readonly string[] },
+  key: string,
+  act: 'publish' | 'unpublish',
+): Promise<boolean> {
+  if (workspace.personal || workspace.state !== 'open') return false
+  if (!isWorkspaceMember(workspace, principal.id, principal.groupKeys ?? [])) return false
+  const stored = await readWorkflows(db)
+  if (stored.length === 0) return false
+  const nodes = new NodeRepository(db, { workspace: workspace.id })
+  const node = await nodes.byKey(normaliseUuid(key))
+  if (!node) return false
+  const { chainOfNode, aliasOfNode } = placesIn(db, nodes)
+  const covering = coveringPage(
+    stored.map((s) => s.workflow),
+    [await chainOfNode(node.id)],
+    await aliasOfNode(node.id),
+    [act],
+  )
+  return covering.size > 0
+}
+
+/** What a covering workflow approves of a page: its publish always, its take-down where it covers that. */
+export type ApprovedActs = ReadonlyMap<string, ReadonlySet<'publish' | 'unpublish'>>
+
+/**
+ * Story 665: what a workspace's covering workflows approve, by page key, so that its sender
+ * needs no Publish or Unpublish for it. Pure.
+ */
+export function approvedActs(coverage: WorkspaceCoverage): ApprovedActs {
+  const out = new Map<string, Set<'publish' | 'unpublish'>>()
+  for (const { workflow, items } of coverage.workflows)
+    for (const item of items) {
+      if (item.kind !== 'page') continue
+      const acts = out.get(item.key) ?? new Set()
+      acts.add('publish')
+      if (workflow.unpublish) acts.add('unpublish')
+      out.set(item.key, acts)
+    }
+  return out
 }
 
 /** A workspace's request as the routes and the command line show it. */
@@ -239,7 +320,7 @@ export interface WorkspaceRequestsOptions {
     workspace: Workspace,
     sender: Principal,
     run: { accepted: readonly string[]; publishAt: Date | null; approvals: string },
-  ): Promise<{ ok: true; changeId: string } | { ok: false; blockers: string[] }>
+  ): Promise<{ ok: true; changeId: string } | { ok: false; refusals: string[]; blockers: string[] }>
 }
 
 /** A refusal with what stands in the way, as a merge lists it. */
@@ -444,6 +525,16 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
       publishAt: request.publishAt,
       approvals: through,
     })
+    if (!merged.ok && merged.refusals.length > 0) {
+      await sendBackWhole(
+        request,
+        workspace,
+        principal,
+        `Approved, but ${sender.name} can no longer make all of its changes: ${merged.refusals.join(' ')}`,
+        `approved, but ${sender.name} can no longer make all of its changes`,
+      )
+      return
+    }
     if (!merged.ok) {
       await sendBackWhole(
         request,
@@ -466,10 +557,71 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
     )
   }
 
+  /** What sending a workspace meets before anything is written, refused as sending is. */
+  async function sendable(
+    principal: Principal,
+    workspace: Workspace,
+    asked: { at?: Date | null; accept?: readonly string[] },
+  ): Promise<{ coverage: WorkspaceCoverage; at: Date | null; accepted: string[] }> {
+    if (workspace.state !== 'open')
+      throw new ApprovalRefused('This workspace was merged already.', 409)
+    if (workspace.sent || (await records().waitingFor(workspace.id)))
+      throw new ApprovalRefused(SAID.waiting, 409)
+    if (workspace.stagedReadOnly) throw new ApprovalRefused(SAID.staged, 409)
+    const at = asked.at ?? null
+    if (at && (Number.isNaN(at.getTime()) || at.getTime() <= Date.now()))
+      throw new ApprovalRefused(SAID.past, 400)
+    const coverage = await workspaceCoverage(db, workspace, await options.preview(workspace))
+    if (coverage.workflows.length === 0) throw new ApprovalRefused(SAID.notCovered, 409)
+    if (at)
+      for (const { workflow } of coverage.workflows) {
+        const refusal = scheduleRefusal(workflow, 'publish', null, [
+          { culture: null, publishTime: at, unpublishTime: null },
+        ])
+        if (refusal) throw new ApprovalRefused(refusal, 400)
+      }
+    // Story 229: every stage of each workflow must have someone who could approve it.
+    const nobody = await stagesNobodyCanApprove(
+      db,
+      coverage.workflows.map((w) => w.workflow),
+      principal.id,
+    )
+    if (nobody.length > 0)
+      throw new ApprovalRefused(
+        `${nobody.map(nobodyWords).join(' ')} Ask an administrator to add someone who can approve, or to change the workflow.`,
+        409,
+      )
+    const accepted = [...(asked.accept ?? [])]
+    const rehearsed = await options.rehearse(workspace, principal, accepted)
+    if (rehearsed.refusals.length > 0)
+      throw new RequestRefused(SAID.sendRefused, 403, rehearsed.refusals)
+    if (rehearsed.blockers.length > 0)
+      throw new RequestRefused(SAID.sendBlocked, 409, rehearsed.blockers)
+    return { coverage, at, accepted }
+  }
+
   return {
     /** The coverage of a workspace as it stands now. */
     async coverage(workspace: Workspace): Promise<WorkspaceCoverage> {
       return workspaceCoverage(db, workspace, await options.preview(workspace))
+    },
+
+    /**
+     * Story 665: whether it may be sent, by the checks sending makes, refused in the same
+     * words; nothing is sent. Answers the workflows it would go to.
+     */
+    async check(
+      principal: Principal,
+      workspace: Workspace,
+      asked: { at?: Date | null; accept?: readonly string[] },
+    ): Promise<{ workflows: Array<{ alias: string; name: string }> }> {
+      const { coverage } = await sendable(principal, workspace, asked)
+      return {
+        workflows: coverage.workflows.map(({ workflow }) => ({
+          alias: workflow.alias,
+          name: workflow.name,
+        })),
+      }
     },
 
     /**
@@ -481,40 +633,7 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
       workspace: Workspace,
       asked: { note?: string; at?: Date | null; accept?: readonly string[] },
     ): Promise<WorkspaceRequestView> {
-      if (workspace.state !== 'open')
-        throw new ApprovalRefused('This workspace was merged already.', 409)
-      if (workspace.sent || (await records().waitingFor(workspace.id)))
-        throw new ApprovalRefused(SAID.waiting, 409)
-      if (workspace.stagedReadOnly) throw new ApprovalRefused(SAID.staged, 409)
-      const at = asked.at ?? null
-      if (at && (Number.isNaN(at.getTime()) || at.getTime() <= Date.now()))
-        throw new ApprovalRefused(SAID.past, 400)
-      const coverage = await workspaceCoverage(db, workspace, await options.preview(workspace))
-      if (coverage.workflows.length === 0) throw new ApprovalRefused(SAID.notCovered, 409)
-      if (at)
-        for (const { workflow } of coverage.workflows) {
-          const refusal = scheduleRefusal(workflow, 'publish', null, [
-            { culture: null, publishTime: at, unpublishTime: null },
-          ])
-          if (refusal) throw new ApprovalRefused(refusal, 400)
-        }
-      // Story 229: every stage of each workflow must have someone who could approve it.
-      const nobody = await stagesNobodyCanApprove(
-        db,
-        coverage.workflows.map((w) => w.workflow),
-        principal.id,
-      )
-      if (nobody.length > 0)
-        throw new ApprovalRefused(
-          `${nobody.map(nobodyWords).join(' ')} Ask an administrator to add someone who can approve, or to change the workflow.`,
-          409,
-        )
-      const accepted = [...(asked.accept ?? [])]
-      const rehearsed = await options.rehearse(workspace, principal, accepted)
-      if (rehearsed.refusals.length > 0)
-        throw new RequestRefused(SAID.sendRefused, 403, rehearsed.refusals)
-      if (rehearsed.blockers.length > 0)
-        throw new RequestRefused(SAID.sendBlocked, 409, rehearsed.blockers)
+      const { coverage, at, accepted } = await sendable(principal, workspace, asked)
       const note = asked.note?.trim() || null
       const when = at ? `published at ${describeTime(at)}` : undefined
       const { request, complete } = await db.transaction(async (tx) => {

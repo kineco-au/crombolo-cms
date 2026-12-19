@@ -206,9 +206,38 @@ function per kind, used both ways (`mayChangeAt` and `mayChangeArea`,
 | `site/` code, `schema/schema.ts`, user groups | An administrator | The same |
 | A schedule on a page | Publish at its place, in its languages | The same |
 
-A page a workflow covers is still saved as a draft and its publish sent for approval
-once the merge commits ([workspaces](workspaces.md#merging)). Publishing one page from a
+A workspace a workflow covers is not merged: it is sent for approval
+([workspaces](workspaces.md#sent-for-approval-story-664)). Publishing one page from a
 person's own workspace merges that page alone, by the same checks.
+
+## Sending a workspace for approval (story 665)
+
+- **Anyone working in it may send it:** its owner, a member, someone in a group it is shared
+  with. An editor it is only shown to may not, nor an administrator who is not in it.
+- **The approval stands in for Publish** on each page a covering workflow approves: its
+  publish, and a publish or take-down schedule on it, need no Publish of the sender. Its
+  take-down needs no Unpublish where that workflow covers taking pages down (`unpublish`).
+  Everything else is asked as at a merge: create, update, who may see it, move, sort,
+  delete, its languages and the workspace's files. A page no workflow covers still needs
+  Publish and Unpublish.
+- **Checked as it is sent,** so a refusal comes before an approver's time is spent, and
+  **again at the last approval**, as the sender: a permission lost while it waited sends it
+  back, naming each change.
+- **Inside a workspace, too:** publishing, scheduling or taking down a page a workflow
+  covers needs Update rather than Publish or Unpublish of someone working in the workspace,
+  since nothing goes live until its approvers decide; a take-down only where the workflow
+  covers take-downs. A page no workflow covers still needs Publish and Unpublish, and in
+  Main, or in a person's own unnamed workspace (whose publish goes to Main at once), nothing
+  changes. Languages are checked as before.
+- **A schedule is publishing:** a page whose only change in a workspace is a schedule counts
+  as covered, so a workspace holding only that is sent, not merged.
+- In code: `mergeRefusals(…, { approved })` (`packages/server/src/workspaces.ts`), the
+  pages and what is approved of each built by `approvedActs(workspaceCoverage(…))`
+  (`workspace-requests.ts`), the same coverage that decides which workflows run. One page's
+  is `workflowApproves` in the same file, by the same rule (`coveringPage`); both the
+  Management API's early check (`NodeLookup.approvedHere`, `authorization.ts`) and the
+  workspace's document operations (`approvedHere`, `packages/content/src/operations.ts`)
+  ask it.
 
 On the command line, `crombolo workspace merge` and its `--dry-run` are refused with the
 same words, each change named.

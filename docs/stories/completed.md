@@ -588,6 +588,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `679` | Main's changes are brought into an item a workspace changed | should | L | done | 677, 678 |
 | `664` | A workspace is sent for approval as one request | must | XL | done | 650, 656 |
 | `681` | An opened staged change, merged on approval, records the change it became | should | S | done | 664 |
+| `665` | Approval stands in for Publish when a workspace is sent | must | M | done | 664 |
 
 
 ### Epic T — Types and templates

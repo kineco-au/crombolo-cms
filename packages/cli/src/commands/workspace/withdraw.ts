@@ -29,7 +29,6 @@ export default class WorkspaceWithdraw extends BaseCommand {
     return onSite(this, flags, args.workspace, async (site, chosen) => {
       const withdrawn = await requestCall<ShownWorkspaceRequest>(
         site,
-        (line) => this.say(line),
         'POST',
         `workspaces/${chosen?.key}/withdraw`,
       )

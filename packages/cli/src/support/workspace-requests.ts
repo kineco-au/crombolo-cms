@@ -67,10 +67,9 @@ export function workspaceRequestLines(request: ShownWorkspaceRequest): string[] 
   ]
 }
 
-/** Calls a route; a refusal says each thing in its way, then fails with the site's words. */
+/** Calls a route; a refusal fails with the site's words, each thing in its way its details. */
 export async function requestCall<T>(
   site: WorkSite,
-  say: (line: string) => void,
   method: string,
   path: string,
   body?: unknown,
@@ -78,7 +77,7 @@ export async function requestCall<T>(
   const response = await site.call(method, path, body)
   if (response.ok) return (await response.json()) as T
   const problem = await problemOf(response)
-  for (const item of problem.problem.items ?? []) say(`  ${item}`)
+  const items = problem.problem.items ?? []
   throw new CliError(
     response.status === 401
       ? 'auth'
@@ -88,5 +87,6 @@ export async function requestCall<T>(
           ? 'conflict'
           : 'refused',
     problem.message,
+    items.length > 0 ? { details: items } : {},
   )
 }

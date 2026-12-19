@@ -185,6 +185,33 @@ describe('a workspace sent for approval from the command line (story 664)', () =
     expect(send('Direct').code).toBe(0)
   }, 120_000)
 
+  test('--dry-run makes the checks sending makes and sends nothing (story 665)', async () => {
+    await as('editor@example.com')
+    changed('Rehearsal', 'Refunds')
+    const text = send('Rehearsal', '--dry-run')
+    expect(text.code, text.out + text.err).toBe(0)
+    expect(text.out).toContain('Rehearsal  would be sent to Policy sign-off')
+    const shown = json<{ workflows: Array<{ workflow: { name: string } }> }>(
+      send('Rehearsal', '--dry-run', '-o', 'json'),
+    )
+    expect(shown.workflows.map((w) => w.workflow.name)).toEqual(['Policy sign-off'])
+    // A finding not accepted is refused as sending is, and listed.
+    const refused = run('workspace', 'send', 'Rehearsal', '--dry-run', '-o', 'json')
+    expect(refused.code).toBe(ERROR_KINDS.conflict.exitCode)
+    const envelope = JSON.parse(refused.err.trim().split('\n').at(-1) as string) as {
+      error: { message: string; details: string[] }
+    }
+    expect(envelope.error.message).toContain('It cannot be sent as it is.')
+    expect(envelope.error.details).toEqual([
+      'Publishing "Refunds" also publishes changes made to it in Main that were not published.',
+    ])
+    const words = run('workspace', 'send', 'Rehearsal', '--dry-run')
+    expect(words.code).toBe(ERROR_KINDS.conflict.exitCode)
+    expect(words.err).toContain('Publishing "Refunds" also publishes changes')
+    // Nothing was sent: it is sent now.
+    expect(send('Rehearsal').code).toBe(0)
+  }, 120_000)
+
   test('a workspace no workflow covers is merged instead', async () => {
     await as('editor@example.com')
     expect(run('workspace', 'open', 'Empty').code).toBe(0)

@@ -7093,7 +7093,7 @@ crombolo workspace resolve <workspace> <item> [--profile <profile>] [--env <env>
 Send a workspace for approval: the last approval merges it. Each run acts again.
 
 ```
-crombolo workspace send <workspace> [--profile <profile>] [--env <env>] [--include-private] [--note <note>] [--at <at>] [--accept-lossy <accept-lossy>]
+crombolo workspace send <workspace> [--profile <profile>] [--env <env>] [--include-private] [--note <note>] [--at <at>] [--dry-run] [--accept-lossy <accept-lossy>]
 ```
 
 | Argument | Type | What it is |
@@ -7104,6 +7104,7 @@ crombolo workspace send <workspace> [--profile <profile>] [--env <env>] [--inclu
 | `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
 | `--note` | string | What you say to the approvers. |
 | `--at` | string | When what it publishes goes live, as an ISO date and time. |
+| `--dry-run` | boolean | Make the checks sending makes, sending nothing. |
 | `--accept-lossy` | string[] | A change that loses data, removes or renames, by its id or kind; repeatable. |
 
 **Output** (single, with `-o json`):
