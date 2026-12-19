@@ -696,6 +696,8 @@ describe(`workspaces in the back office, on the server (${dialectUnderTest})`, (
       main: [],
       readOnly: false,
       sent: false,
+      // Story 667: never sent, so nothing reviewed.
+      review: null,
     })
 
     await save(h, home, 'Sale on', sale.key)

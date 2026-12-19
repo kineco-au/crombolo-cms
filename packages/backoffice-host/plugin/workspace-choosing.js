@@ -28,13 +28,17 @@ export const ownOf = (mine) => (mine?.required && mine.workspace?.key ? mine.wor
 /**
  * What choosing `key` keeps in the tab, or why it may not be chosen: `'main'` is Main
  * (looked at only, where a workspace is required), null is no choice (the person's own
- * where one is required), and any other an open workspace the person is in. Pure.
+ * where one is required), and any other an open workspace the person is in, or one whose
+ * request they decide (story 667). Pure.
  */
 export function choiceFor(key, { mine, workspaces }) {
   if (key === null || key === undefined) return { kept: null }
   if (same(key, MAIN.key)) return { kept: mine?.required ? { ...MAIN } : null }
   const found = (workspaces ?? []).find((w) => same(w.key, key) && w.state === 'open')
   if (!found) return { refused: CHOICE_WORDS.unknown }
+  // Story 667: one waiting on the person's decision is looked round, read only.
+  if (!found.member && found.reviewing)
+    return { kept: { key: found.key, name: found.name, reviewing: true } }
   if (!found.member) return { refused: CHOICE_WORDS.lookOnly }
   return { kept: { key: found.key, name: found.name } }
 }

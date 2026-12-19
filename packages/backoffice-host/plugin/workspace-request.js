@@ -23,6 +23,7 @@ import {
   WITHDRAW_LABEL,
   whoIsAsked,
 } from './workspace-request-model.js'
+import { UNDO_LABEL, undoChange } from './workspace-undo.js'
 import { showWorkspace, workspacesChanged } from './workspaces-state.js'
 
 const backOffice = () =>
@@ -181,6 +182,17 @@ export class CromboloWorkspaceRequestElement extends UmbLitElement {
     }
   }
 
+  /** Story 667: a rejected item put back as Main has it (story 677). */
+  async #undo(row) {
+    this._said = ''
+    try {
+      if (await undoChange(this, this.workspace.key, { name: row.name, item: { page: row.key } }))
+        changed()
+    } catch (error) {
+      this._said = error.message
+    }
+  }
+
   #dot() {
     return html`<span class="dot" style=${`background:${colourOf(this.workspace.key)}`}></span>`
   }
@@ -288,6 +300,11 @@ export class CromboloWorkspaceRequestElement extends UmbLitElement {
                     html`<li class="row">
                       <span class="name"><strong>${row.name}</strong>${row.note ? html`<span>${row.note}</span>` : nothing}</span>
                       <uui-tag look="secondary" color=${row.tag.color}>${row.tag.says}</uui-tag>
+                      ${
+                        row.rejected && (row.kind === 'page' || row.kind === 'media')
+                          ? html`<button type="button" class="link" @click=${() => this.#undo(row)}>${UNDO_LABEL}</button>`
+                          : nothing
+                      }
                       ${openHref(row) ? html`<a href=${openHref(row)}>Open</a>` : nothing}
                     </li>`,
                 )}

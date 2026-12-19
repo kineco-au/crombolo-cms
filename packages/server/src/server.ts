@@ -2264,6 +2264,7 @@ export async function createServer(
     groupsManagedBy: () => config.groups?.managedBy ?? [],
     merge: () => core.operations.merge,
     schema: () => workspaceSchema,
+    approves: (workspace, principal) => workspacesApi.requests.approves(principal, workspace),
   })
   /** Story 544: a settings request, in the workspace it names; a locked site's are Main's. */
   const settingsScope: SettingsScope = (request, principal) =>

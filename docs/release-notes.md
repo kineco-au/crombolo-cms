@@ -6,6 +6,21 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **The workspace shows what was accepted and rejected (667).** Once a workspace was sent for
+  approval, its trees mark each change accepted (a tick in a circle), rejected (a cross in a
+  square) or changed and not marked (a ring), each with a label a screen reader says. *Look
+  round its site* on a request opens the workspace in the back office, read only, with a review
+  bar on each page the approver decides: its workflow, "N of M marked, K rejected", *Accept*,
+  *Reject*, *Next* and a note, and *Back to the request*; a page under another workflow shows
+  that workflow's state. Marks made there are the request's. A rejected page shows who
+  rejected it, in which workflow, when and why above its fields, with *Undo change*, which is
+  how a rejected take-down is undone. The Changes panel filters by *All*, *Rejected*,
+  *Accepted* and *Not marked*, each row with its workflow, mark and *Changed since*, and the
+  chosen item's mark with *Back to the request*; the sent-back view offers *Undo change* on
+  each rejected item. Marks carry to the next round: an accepted item nobody touched stays
+  accepted, one edited since shows *Changed since* beside its old mark, to the approver too.
+  `crombolo workspace status` lists each change with its mark, workflow, note and whether it
+  changed since (`-o json` too); `GET workspaces/{key}/marks` answers `review`. No migration.
 - **A workspace's request in the Inbox, with each item marked (666).** A workspace sent for
   approval is one Inbox item for whoever decides one of its current stages, counted once. It
   shows who sent it, when and their note, *Look round its site*, each covering workflow with

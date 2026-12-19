@@ -6,6 +6,7 @@
 import { LitElement, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { marksNow, watchMarks } from './workspace-marks.js'
 import { readOnlyBanner, readOnlyBannerStyles } from './workspace-request.js'
+import { reviewingNow, watchReview } from './workspace-review-bar.js'
 
 export class CromboloSentBannerElement extends LitElement {
   static properties = { _workspace: { state: true } }
@@ -14,7 +15,10 @@ export class CromboloSentBannerElement extends LitElement {
 
   connectedCallback() {
     super.connectedCallback()
-    this.#stop = watchMarks(() => this.#read())
+    const stops = [watchMarks(() => this.#read()), watchReview(() => this.#read())]
+    this.#stop = () => {
+      for (const stop of stops) stop()
+    }
     this.#read()
   }
 
@@ -25,7 +29,8 @@ export class CromboloSentBannerElement extends LitElement {
 
   #read() {
     const { workspace, marks } = marksNow()
-    this._workspace = workspace && marks?.sent === true ? workspace : undefined
+    // Story 667: an approver looking round it has the review bar instead.
+    this._workspace = workspace && marks?.sent === true && !reviewingNow() ? workspace : undefined
   }
 
   render() {

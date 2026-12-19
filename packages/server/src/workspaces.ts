@@ -139,6 +139,9 @@ const WORKSPACE_READS = new Set([
   'files',
   'render',
   'members',
+  // Story 667: what its trees and pages mark, and its request, for an approver looking round.
+  'marks',
+  'request',
 ])
 const POSTED_READS = new Set(['check', 'open'])
 
@@ -179,6 +182,8 @@ export interface WorkspaceScopeOptions {
   merge?: () => WorkspaceMerging
   /** The workspace's copy of the schema files, taken as it opens (story 376). */
   schema?: () => WorkspaceSchema | undefined
+  /** Story 667: whether this person decides its waiting request, so may look round it. */
+  approves?: (workspace: Workspace, principal: Principal) => Promise<boolean>
 }
 
 /**
@@ -257,7 +262,15 @@ export function createWorkspaceScope(db: Db, settings: WorkspaceScopeOptions | (
     // Story 459: an extension answering a visitor on this workspace's site reads it there.
     const vouched =
       request.method === 'GET' && found !== undefined && vouchedWorkspaceOf(request) === found.key
-    if (!found || !principal || !(vouched || mayUse(found, principal)))
+    // Story 667: whoever decides its waiting request reads it, to look round it.
+    const reviewing =
+      request.method === 'GET' &&
+      found !== undefined &&
+      principal !== undefined &&
+      found.sent === true &&
+      !mayUse(found, principal) &&
+      (await options.approves?.(found, principal)) === true
+    if (!found || !principal || !(vouched || reviewing || mayUse(found, principal)))
       return problem(404, 'There is no such workspace.')
     if (found.state === 'merged')
       return problem(409, 'This workspace was merged', 'Open another to go on working.')
@@ -439,6 +452,8 @@ export interface WorkspaceView {
   staged: boolean
   /** Story 664: sent for approval and waiting, so read only until it is decided. */
   sent: boolean
+  /** Story 667: listed because the person asking decides its waiting request, to look round it. */
+  reviewing?: boolean
   /**
    * Story 650: whether the person asking may merge it; each change still asks its own.
    * Story 664: never one a workflow covers, which is sent for approval instead.
@@ -2412,17 +2427,30 @@ export function createWorkspacesApi(
         const mine = all
           ? await workspaces.all()
           : await workspaces.forUser(principal.id, principal.groupKeys)
+        const every = all ? [] : await workspaces.all()
         // Story 384: and those their owners show to every editor.
-        const shown = all
-          ? []
-          : (await workspaces.all()).filter(
-              // An administrator sees every one, whoever it is shared with.
-              (w) =>
-                (w.visibility === 'editors' || principal.isAdmin) &&
-                w.state === 'open' &&
-                !mayUse(w, principal),
-            )
-        const listed = [...mine, ...shown]
+        const shown = every.filter(
+          // An administrator sees every one, whoever it is shared with.
+          (w) =>
+            (w.visibility === 'editors' || principal.isAdmin) &&
+            w.state === 'open' &&
+            !mayUse(w, principal),
+        )
+        // Story 667: one waiting on this person's decision, to look round in the back office.
+        const reviewing = new Set<number>()
+        for (const w of every)
+          if (
+            w.sent &&
+            w.state === 'open' &&
+            !mayUse(w, principal) &&
+            (await requests.approves(principal, w))
+          )
+            reviewing.add(w.id)
+        const listed = [
+          ...mine,
+          ...shown,
+          ...every.filter((w) => reviewing.has(w.id) && !shown.includes(w)),
+        ]
         const counts = await workspaces.conflictCounts(listed.map((w) => w.id))
         // Story 664: asked only of those this person could otherwise merge.
         const stored = await readWorkflows(db)
@@ -2434,9 +2462,10 @@ export function createWorkspacesApi(
         return json({
           items: [
             MAIN_VIEW,
-            ...listed.map((w) =>
-              viewOf(w, principal, counts.get(w.id) ?? 0, mayApply, covered.has(w.id)),
-            ),
+            ...listed.map((w) => ({
+              ...viewOf(w, principal, counts.get(w.id) ?? 0, mayApply, covered.has(w.id)),
+              ...(reviewing.has(w.id) ? { reviewing: true } : {}),
+            })),
           ],
         })
       }),
@@ -2684,15 +2713,20 @@ export function createWorkspacesApi(
     // What it holds, by the name each tree knows an item by, for the trees to mark.
     read(
       ':key/marks',
-      inOne(async (_call, { found, answer }) =>
-        answer({
-          ...(await workspaceMarks(db, found.id, {
-            behindFiles: await filesBehind(found),
-            readOnly: found.stagedReadOnly === true || found.state === 'merged',
-          })),
-          // Story 668: waiting for approval, which the item screens and the Changes view say.
-          sent: found.sent === true,
-        }),
+      inOne(async (_call, { found, answer, heldToAccess }) =>
+        // Story 667: read by an approver or an administrator not in it, not by every editor.
+        heldToAccess
+          ? refused('There is no such workspace.', 404)
+          : answer({
+              ...(await workspaceMarks(db, found.id, {
+                behindFiles: await filesBehind(found),
+                readOnly: found.stagedReadOnly === true || found.state === 'merged',
+              })),
+              // Story 668: waiting for approval, which the item screens and the Changes view say.
+              sent: found.sent === true,
+              // Story 667: each change's workflows and the mark standing on it, once it was sent.
+              review: await requests.review(found),
+            }),
       ),
     ),
     // Story 679: what one change differs from Main's by, and what both changed since it began.
@@ -3059,7 +3093,11 @@ export function createWorkspacesApi(
     // Story 664: the request it waits on, if any, and its earlier ones.
     read(
       ':key/request',
-      inOne(async ({ principal }, { found }) => json(await requests.ofWorkspace(principal, found))),
+      inOne(async ({ principal }, { found, heldToAccess }) =>
+        heldToAccess
+          ? refused('There is no such workspace.', 404)
+          : json(await requests.ofWorkspace(principal, found)),
+      ),
     ),
     // A staged change opened to work in.
     write(

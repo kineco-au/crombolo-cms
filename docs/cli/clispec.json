@@ -25375,6 +25375,7 @@
         {
           "name": "changes",
           "type": "array",
+          "description": "each change: key, name, kind; once sent for approval, its workflows, mark (accepted, rejected or null), note, by, at and changedSince",
           "items": {
             "type": "object"
           }
