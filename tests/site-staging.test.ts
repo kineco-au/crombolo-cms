@@ -5,7 +5,7 @@
  * kept, and one to an item it changed is a conflict. Nothing is deleted unless asked.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { RemotePermissions, typeTemplateKey } from '@crombolo/core'
 import {
@@ -17,6 +17,7 @@ import {
 } from '@crombolo/data'
 import type { ChangeBundle, ChangeBundlePage } from '@crombolo/transfer'
 import { dictionaryUdtOf, packCheckout } from '../packages/cli/src/support/site-bundle.ts'
+import { fileClass } from '../packages/server/src/adapters/change-recording.ts'
 import {
   fitDictionary,
   siteFileKey,
@@ -442,7 +443,6 @@ describe(`a site bundle staged as a change (${dialectUnderTest})`, () => {
         "import { run } from './run.ts'\n\nexport default run([])\n",
       ],
       ['schema/User-Groups/admins.ts', 'export default {}\n'],
-      ['schema/member-types/fan.type.ts', 'export default {}\n'],
     ] as const) {
       const checkout = mkdtempSync(join(s.root, 'checkout-'))
       writeFiles(checkout, {
@@ -460,6 +460,83 @@ describe(`a site bundle staged as a change (${dialectUnderTest})`, () => {
       }
       expect(listed.items.map((w) => w.name)).not.toContain('CI')
     }
+  }, 60_000)
+})
+
+describe(`a site's own member types, staged (story 680, ${dialectUnderTest})`, () => {
+  const MEMBER_TYPE = (name: string) =>
+    `import { memberType, textstring } from '@crombolo/crombolo/schema'\n\nexport const member = memberType({\n  name: '${name}',\n  properties: { nickname: { type: textstring, name: 'Nickname' } },\n})\n`
+
+  test('are left out and named, and the rest staged', async () => {
+    const s = await site()
+    await s.page('Home', 'Welcome')
+    const checkout = mkdtempSync(join(s.root, 'checkout-'))
+    writeSite(checkout)
+    writeFiles(checkout, {
+      'schema/member-types/fan.type.ts': MEMBER_TYPE('Fan'),
+      'schema/member-types/supporters/patron.type.ts': MEMBER_TYPE('Patron'),
+    })
+    writeFileSync(join(checkout, 'dictionary.ts'), DICTIONARY("{ Greeting: { 'en-US': 'Hi' } }"))
+    const bundle = packCheckout(checkout, 'riverside')
+    const line = "Member types can't be staged, so these were left out: Fan, Patron."
+    for (const query of ['source=ci&into=CI&base=now&check=true', 'source=ci&into=CI&base=now']) {
+      const staged = await s.stage(bundle, query)
+      expect(staged.status, JSON.stringify(staged.body)).toBe(200)
+      const body = staged.body as Staged & {
+        memberTypes: string[]
+        notes?: Array<{ says: string }>
+      }
+      expect(body.memberTypes, query).toEqual(['Fan', 'Patron'])
+      expect(
+        body.notes?.map((n) => n.says),
+        query,
+      ).toContain(line)
+      expect(body.files.length, query).toBeGreaterThan(0)
+      expect(
+        body.files.some((f) => f.path.includes('member-types')),
+        query,
+      ).toBe(false)
+      expect(
+        body.leftOut.some((p) => p.includes('member-types')),
+        query,
+      ).toBe(false)
+    }
+    const workspace = (
+      (await (await s.h.call(WORKSPACES)).json()) as { items: Array<{ key: string; name: string }> }
+    ).items.find((w) => w.name === 'CI')?.key as string
+    await s.merge(workspace)
+    expect(existsSync(join(s.root, 'schema', 'member-types'))).toBe(false)
+  }, 60_000)
+
+  test('a packed change carrying one is still refused whole', async () => {
+    const s = await site()
+    const path = 'schema/member-types/fan.type.ts'
+    const refused = await s.putChange(
+      {
+        key: crypto.randomUUID(),
+        name: 'From elsewhere',
+        kind: 'merge',
+        madeBy: null,
+        createdAt: new Date().toISOString(),
+        source: 'elsewhere',
+        depends: [],
+        files: [
+          {
+            path,
+            kind: 'definition',
+            class: fileClass(path, null, MEMBER_TYPE('Fan')),
+            before: null,
+            after: MEMBER_TYPE('Fan'),
+            lastChange: null,
+          },
+        ],
+        media: [],
+        pages: [],
+      } as ChangeBundle,
+      'stage=true',
+    )
+    expect(refused.status).toBe(400)
+    expect(JSON.stringify(refused.body)).toContain(`${path}\\" is a member type`)
   }, 60_000)
 })
 

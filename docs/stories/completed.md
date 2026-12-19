@@ -280,6 +280,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `653` | A file's conflict is answered by someone who may change the file | must | S | done | — |
 | `654` | A workspace's files stay in the workspace's folder | must | S | done | — |
 | `657` | A staged site carries only the files a change may | should | M | done | — |
+| `680` | A site's own export stages without its member types | should | S | done | 657 |
 | `658` | A change is staged only into a workspace that is yours | should | S | done | — |
 | `660` | Pull exports only a workspace you may open | should | S | done | — |
 | `661` | Exchange-only holds for merging a staged change | should | S | done | — |

@@ -41,13 +41,32 @@ Taken 2026-12-19, planning this story.
 
 ## Acceptance criteria
 
-- [ ] Staging a site bundle leaves each member type out, staging the rest, and the answer names each one
+- [x] Staging a site bundle leaves each member type out, staging the rest, and the answer names each one
       left out (alongside `leftOut`, or as its own list), in the API, `crombolo changes stage -o json`
       and the text output.
-- [ ] A value migration, a group file under any casing, and every other path `changeFileProblem`
+- [x] A value migration, a group file under any casing, and every other path `changeFileProblem`
       refuses still refuse the whole site, as story 657 has it.
-- [ ] The member types left out are named in the change's notes, in the approved line.
-- [ ] Tests: a site export with its own member type stages, with the member type named as left out
+- [x] The member types left out are named in the change's notes, in the approved line.
+- [x] Tests: a site export with its own member type stages, with the member type named as left out
       and nothing written under the target's member types; a bundle with `schema/migrations/x.ts` is
       still refused. The first fails on 0.105.0.
-- [ ] `docs/release-notes.md` names it under the next release.
+- [x] `docs/release-notes.md` names it under the next release.
+
+## Implementation notes
+
+- `stageSite` (`packages/server/src/change-transfer.ts`) still holds each file to
+  `changeFileProblem`; one whose problem is `MEMBER_TYPE_PLACE` (under `schema/member-types/`, or
+  `components/member-types/` from before 0.94) is skipped instead of refusing the site, and named
+  by the `name` its file gives (`fileName`, as the workspace marks name a file), else its file's
+  name. Every other problem still refuses the whole site with `bad-path`.
+- The answer carries `memberTypes` (sorted) beside `leftOut`, and a note with the approved line,
+  staged or with `check`. The from-site route passes both through; `crombolo changes stage` lists
+  `memberTypes` in `-o json` and prints the note as it prints every note.
+- `unpackChange` (`remote-changes.ts`) is unchanged: a packed change carrying a member type is
+  refused.
+- Tests: `tests/site-staging.test.ts` (a checkout with two member types stages its dictionary,
+  names both, and leaves nothing under the target's member types after the merge; fails on
+  0.105.0. A packed change with one is refused. The story 657 test keeps the value migration and
+  the group file), `tests/workspace-cli.test.ts` (`changes stage --dry-run`, text and `-o json`).
+- Docs: `docs/changes.md` (a site bundle staged as a change), `docs/remote-protocol.md`, the
+  release notes.

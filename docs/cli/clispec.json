@@ -1280,6 +1280,13 @@
           }
         },
         {
+          "name": "memberTypes",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
           "name": "notes",
           "type": "array",
           "items": {
