@@ -21,15 +21,19 @@ The pieces exist:
 - change transfer (stories `403`, `434`, `606`) already finds what a change needs that the
   receiving side lacks, and names it.
 
-## Decisions to take when planning
+## Decisions
 
-- **Copy or move:** a move also undoes the change in the first workspace (`677`).
-- **What it depends on:** a type, block or media item made only in the first workspace is brought
-  along and named, or the copy is refused naming it.
-- **The target already changed the item:** refused, replaced after asking, or a conflict settled on
-  the merge screen.
-- **The words and where it is offered:** beside *Undo change* in the Changes panel, on the item's
-  screen and in its tree menu; a board approved before building.
+Taken 2026-12-19, planning this story.
+
+- **Copy or move, chosen each time.** A move also undoes the change in the first workspace
+  (`677`) once it is in the second. The command line takes `--move`.
+- **What it depends on comes along, after asking.** The ask names each item that comes too (a type,
+  block or media item only the first workspace made). With a move, those are undone in the first
+  workspace only where nothing else there still uses them.
+- **A target that already changed the item:** the ask says so, and the target's change is replaced.
+- **"Copy to workspace…"** beside *Undo change* in the Changes panel, an item's actions and its tree
+  menu. It opens a dialog: pick the workspace, then *Copy* or *Move*. A board is approved before
+  building.
 
 ## Acceptance criteria
 
@@ -37,12 +41,13 @@ The pieces exist:
       the same site, by someone who is a member of both and may change that item.
 - [ ] A page the first workspace made arrives under the same key, and merges once whichever
       workspace merges first.
-- [ ] What it depends on is handled as decided, and named either way.
+- [ ] What it depends on comes along, named in the ask; with a move, undone in the first workspace
+      only where nothing else there uses it.
 - [ ] Refused, naming why: into a workspace that is read only (sent for approval, or staged), into
       Main, code files where code is locked, and where the person may not change the item.
-- [ ] The target already holding a change to the item is handled as decided.
+- [ ] The target already holding a change to the item is said in the ask, and replaced.
 - [ ] Recorded in both workspaces' history, naming the other.
-- [ ] `crombolo workspace copy <from> <to> <page or path>` with `--json` (and `--move` if decided),
+- [ ] `crombolo workspace copy <from> <to> <page or path>` with `--json` and `--move`,
       and the same through the remote protocol; the MCP tools class the verb.
 - [ ] Tests on both databases: a changed page, a new page, a type, a template, a file; each
       refusal; a dependency; the target already changed; the command. A browser test of the action.
