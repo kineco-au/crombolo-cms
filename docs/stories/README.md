@@ -295,15 +295,15 @@ it.
 | `454` | Extensions in a workspace | should | XL | abandoned | superseded by 459 |
 | `666` | A request in the Inbox, with each item marked | must | L | ready | 664 |
 | `667` | The workspace shows what was accepted and rejected | must | L | backlog | 666 |
-| `669` | A covered change is made in a workspace, never onto Main | must | L | in progress | 664, 668 |
-| `670` | The workspace of one's own is removed | must | M | backlog | 669 |
-| `671` | Skipping a workflow is chosen each time | must | M | backlog | 668, 669 |
+| `670` | The workspace of one's own is removed | must | M | ready | 669 |
+| `671` | Skipping a workflow is chosen each time | must | M | ready | 668, 669 |
 | `672` | An administrator merges without approval, with a reason | must | M | backlog | 671 |
 | `673` | A workflow covers media, the Library, types and code, and settings | must | L | ready | 664 |
 | `674` | Workflows are set in Settings, in Main | must | M | ready | 663 |
 | `675` | Approvers take part in a workspace's comments | must | M | backlog | 666, 667 |
-| `676` | What carries over to approvals per workspace | must | M | backlog | 664, 669 |
+| `676` | What carries over to approvals per workspace | must | M | ready | 664, 669 |
 | `682` | A person's open workspaces get a new owner when their rights are taken away | must | M | ready | 665 |
+| `683` | A page's access is changed in a workspace on a hosted site | should | S | ready | 669 |
 
 ### Epic T — Types and templates
 
