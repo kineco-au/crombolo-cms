@@ -8,6 +8,7 @@
 
 import { createHash } from 'node:crypto'
 import type {
+  HandoverAsked,
   Principal,
   UserGroupInput,
   UserGroupPort,
@@ -304,6 +305,7 @@ export async function changeUser(
   principal: Principal,
   key: string,
   change: UserChange,
+  asked?: HandoverAsked,
 ): Promise<UserChanged> {
   const users = new UserRepository(ports.db)
   const user = await users.byKey(key)
@@ -344,19 +346,24 @@ export async function changeUser(
   const aliases = await groupAliases(ports.db)
   if (changed.length === 0) return { user: summaryOf(user, aliases), changed }
   check(
-    await ports.users.update(principal, user.key, {
-      name: next.name,
-      email: next.email,
-      userName: next.userName,
-      languageIsoCode: next.uiLanguage ?? '',
-      groupKeys,
-      documentStartNodeKeys: [],
-      hasDocumentRootAccess: false,
-      mediaStartNodeKeys: [],
-      hasMediaRootAccess: false,
-      elementStartNodeKeys: [],
-      hasElementRootAccess: false,
-    }),
+    await ports.users.update(
+      principal,
+      user.key,
+      {
+        name: next.name,
+        email: next.email,
+        userName: next.userName,
+        languageIsoCode: next.uiLanguage ?? '',
+        groupKeys,
+        documentStartNodeKeys: [],
+        hasDocumentRootAccess: false,
+        mediaStartNodeKeys: [],
+        hasMediaRootAccess: false,
+        elementStartNodeKeys: [],
+        hasElementRootAccess: false,
+      },
+      asked,
+    ),
   )
   const after = (await users.byKey(user.key)) ?? user
   return { user: summaryOf(after, aliases), changed }
@@ -642,7 +649,7 @@ export async function placeGroup(
   principal: Principal,
   alias: string,
   change: GroupPlaceChange,
-  options: { dryRun?: boolean } = {},
+  options: { dryRun?: boolean; asked?: HandoverAsked } = {},
 ): Promise<GroupPlaced> {
   const group = await groupNamed(ports.db, alias)
   if (!principal.isAdmin) check('AdministratorsOnly')
@@ -696,6 +703,6 @@ export async function placeGroup(
     permissions: shown.permissions,
     ...(changed.includes('owners') ? { owners } : {}),
   }
-  check(await ports.groups.update(principal, group.key, input))
+  check(await ports.groups.update(principal, group.key, input, options.asked))
   return { group: await groupPlaceOf(ports.db, await groupNamed(ports.db, group.alias)), changed }
 }

@@ -281,6 +281,13 @@ export * from './webhooks.ts'
 export * from './worker.ts'
 export * from './worker-watch.ts'
 export {
+  createWorkspaceHandover,
+  newOwnersOf,
+  ownsOpenWorkspaces,
+  type RightsChange,
+  type WorkspaceHandover,
+} from './workspace-handover.ts'
+export {
   type CoveredDoing,
   type CoveredItem,
   type CoveredPage,

@@ -146,6 +146,7 @@ import { workspaceConflictsMigration } from './workspace-conflicts.ts'
 import { workspaceDescriptionMigration } from './workspace-description.ts'
 import { workspaceErrorsMigration } from './workspace-errors.ts'
 import { workspaceGroupsMigration } from './workspace-groups.ts'
+import { workspaceHandoversMigration } from './workspace-handovers.ts'
 import { workspaceLinksMigration } from './workspace-links.ts'
 import { workspaceMarksMigration } from './workspace-marks.ts'
 import { workspaceMergeMigration } from './workspace-merge.ts'
@@ -301,4 +302,5 @@ export const cromboloPlan = new MigrationPlan([
   workspaceRequestsMigration,
   workspaceMarksMigration,
   mergedCommentsMigration,
+  workspaceHandoversMigration,
 ])

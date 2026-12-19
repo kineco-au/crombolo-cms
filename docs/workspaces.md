@@ -978,6 +978,51 @@ where the work is done, to the approver looking round and to whoever works in it
   mark, workflow, note and *(changed since)*; with `-o json` each change carries `workflows`,
   `mark`, `note`, `by`, `at` and `changedSince`.
 
+## A new owner when rights are taken away (story 682)
+
+A change that takes someone's rights away must not leave their open workspaces with an owner
+who could no longer finish them. When an administrator saves a user's groups, a group's
+permissions, sections, start pages or languages, removes people from a group, deletes a group
+or disables someone, every open workspace each person it touches owns is checked:
+
+- **Stranded:** a workspace is stranded when the change gives it a refusal it did not have
+  (the 665 checks, `mergeRefusals` with what its workflows approve, and `fileRefusals`), or
+  its owner can no longer sign in. When any of a person's are, all their open, named
+  workspaces are listed. A person's own unnamed workspace is not.
+- **Asked, not left:** the change is refused (409 `NeedsNewOwner`, each owner with their
+  workspaces, each `open`, `waiting` or `sent-back`, and `candidates`) until a new owner is
+  named for each stranded owner. There is no way to keep the workspaces with their owner;
+  not naming one leaves the rights as they were.
+- **Who may take them:** someone who can sign in and could make every change in all of that
+  owner's workspaces, checked by the same refusals; an administrator always can. Not API
+  users, nor another stranded owner.
+- **Together:** the change is made in a transaction, the people's rights read inside it, and,
+  with a new owner, each workspace is handed over in the same transaction. Sign-outs, the
+  page-permission cache and a declared group's file wait until it commits.
+- **A waiting workspace:** its request's sender becomes the new owner too, so its last
+  approval checks and merges as them. The old owner is not kept as a member.
+- **Told and audited:** each handover is written to the audit log (`Reassign` on the
+  workspace, "Reassigned from … to …") and to `workspace_handover` (migration 144), which the
+  new owner's Inbox lists as a *Workspaces* item until they mark it read.
+- **From outside:** sign-in sync and a directory (`users.managedBy`, `groups.managedBy`) are
+  not asked; the last approval's check (story 665) still sends back a request its sender can
+  no longer make.
+- **Over HTTP:** the Management API takes `Crombolo-New-Owner`, either one person (key,
+  e-mail address or username) for everyone, or `owner=person` pairs separated by commas;
+  a person refused answers 409 `NewOwnerRefused`. The remote protocol's `PATCH users/{key}`
+  and `PATCH user-groups/{alias}` take `newOwner` in the body and answer 409
+  `needs-new-owner` or `new-owner-refused`. `packages/server/src/workspace-handover.ts`
+  does the checking and handing over; `createUserPorts` (`adapters/users.ts`) wraps each
+  change in it.
+- **In the back office** (design board artboard 21): the save is refused and a dialog asks,
+  for each owner, *<owner>'s workspaces need a new owner*, listing each workspace and its
+  state, with *New owner* (*Search people*, matching name or e-mail address among those who
+  could take them), *Cancel* and *Reassign workspaces*, which sends the same save again
+  naming them (`handover-prompt.js`, a response interceptor as 669's).
+- **From the command line:** `crombolo users update`, `users disable`, `users groups update`
+  and `users groups remove` refuse, listing the workspaces and who could take them, unless
+  given `--new-owner <user>`, who takes all of them.
+
 ## Requiring a workspace
 
 With `CROMBOLO_WORKSPACES_REQUIRED=true` (and workspaces on), Main takes no direct

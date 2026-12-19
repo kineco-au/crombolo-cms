@@ -494,6 +494,7 @@ export function createRemote(options: RemoteOptions): Remote {
     workspaceRequests: () => (workspacesOn(config) ? options.workspaces?.()?.requests : undefined),
     comments: options.operations?.comments,
     translations: options.operations?.translations,
+    handovers: () => workspacesOn(config),
     forms: () => options.formEntries?.forms() ?? [],
   })
 

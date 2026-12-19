@@ -118,6 +118,35 @@ export interface UserTwoFactorPort {
   reset(userKey: string): Promise<void>
 }
 
+/**
+ * Story 682: who takes the open workspaces of the people a change to rights takes rights
+ * from: one person for everyone's (a key, e-mail address or username), or `owner=person`
+ * pairs, comma separated, one for each owner.
+ */
+export interface HandoverAsked {
+  newOwner?: string
+}
+
+/** Story 682: the header a save names who takes the open workspaces it would strand with. */
+export const NEW_OWNER_HEADER = 'Crombolo-New-Owner'
+
+/** One person's open workspaces a change would strand, and who could take them all over. */
+export interface StrandedOwner {
+  owner: { key: string; name: string }
+  workspaces: Array<{ key: string; name: string; state: 'open' | 'waiting' | 'sent-back' }>
+  candidates: Array<{ key: string; name: string; email: string }>
+}
+
+/** Story 682: the change would strand open workspaces, and nobody was given to take them. */
+export class WorkspacesNeedNewOwner extends Error {
+  constructor(readonly owners: StrandedOwner[]) {
+    super(owners.map((o) => `${o.owner.name}'s workspaces need a new owner`).join('. '))
+  }
+}
+
+/** Story 682: the person given could not finish them, or is not someone who could. */
+export class NewOwnerRefused extends Error {}
+
 export interface UserPort {
   /** Two-factor sign-in, when the server offers it. */
   twoFactor?: UserTwoFactorPort
@@ -132,14 +161,25 @@ export interface UserPort {
   verifyInvite(key: string, token: string): Promise<UserStatus>
   /** Anonymous: accepts an invitation by setting the first password. */
   createInitialPassword(key: string, token: string, password: string): Promise<UserStatus>
-  update(principal: Principal, key: string, input: UserUpdateInput): Promise<UserStatus>
+  update(
+    principal: Principal,
+    key: string,
+    input: UserUpdateInput,
+    asked?: HandoverAsked,
+  ): Promise<UserStatus>
   delete(principal: Principal, keys: readonly string[]): Promise<UserStatus>
-  setApproved(principal: Principal, keys: readonly string[], approved: boolean): Promise<UserStatus>
+  setApproved(
+    principal: Principal,
+    keys: readonly string[],
+    approved: boolean,
+    asked?: HandoverAsked,
+  ): Promise<UserStatus>
   unlock(principal: Principal, keys: readonly string[]): Promise<UserStatus>
   setGroups(
     principal: Principal,
     userKeys: readonly string[],
     groupKeys: readonly string[],
+    asked?: HandoverAsked,
   ): Promise<UserStatus>
   changePassword(
     principal: Principal,
@@ -263,13 +303,23 @@ export interface UserGroupPort {
     principal: Principal,
     input: UserGroupInput,
   ): Promise<{ status: UserGroupStatus; key?: string }>
-  update(principal: Principal, key: string, input: UserGroupInput): Promise<UserGroupStatus>
-  delete(principal: Principal, keys: readonly string[]): Promise<UserGroupStatus>
+  update(
+    principal: Principal,
+    key: string,
+    input: UserGroupInput,
+    asked?: HandoverAsked,
+  ): Promise<UserGroupStatus>
+  delete(
+    principal: Principal,
+    keys: readonly string[],
+    asked?: HandoverAsked,
+  ): Promise<UserGroupStatus>
   addUsers(principal: Principal, key: string, userKeys: readonly string[]): Promise<UserGroupStatus>
   removeUsers(
     principal: Principal,
     key: string,
     userKeys: readonly string[],
+    asked?: HandoverAsked,
   ): Promise<UserGroupStatus>
 }
 

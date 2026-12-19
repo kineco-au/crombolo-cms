@@ -278,6 +278,21 @@ export class WorkspaceRepository {
     return this.#withMembers(rows)
   }
 
+  /** Story 682: given a new owner, who is no longer listed as a member besides. */
+  async setOwner(id: number, ownerKey: string): Promise<void> {
+    const owner = normaliseUuid(ownerKey)
+    await this.#db.q
+      .updateTable('workspace')
+      .set({ owner_key: owner, updated_at: DbDate.toDb(new Date()) })
+      .where('id', '=', id)
+      .execute()
+    await this.#db.q
+      .deleteFrom('workspace_member')
+      .where('workspace_id', '=', id)
+      .where('user_key', '=', owner)
+      .execute()
+  }
+
   async rename(id: number, name: string): Promise<void> {
     await this.#db.q
       .updateTable('workspace')

@@ -18,6 +18,7 @@ export default class UsersUpdate extends UserCommand {
   static override examples = [
     '<%= config.bin %> users update ada@example.com --name "Ada King"',
     '<%= config.bin %> users update ada@example.com --group editor --remove-group writer',
+    '<%= config.bin %> users update ada@example.com --remove-group writer --new-owner jonas@example.com',
   ]
   static override args = {
     user: Args.string({ required: true, description: 'their e-mail address, username or key' }),
@@ -34,6 +35,10 @@ export default class UsersUpdate extends UserCommand {
     'ui-language': Flags.string({
       summary: 'the language the back office shows them, such as en-US',
       helpValue: '<iso>',
+    }),
+    'new-owner': Flags.string({
+      summary: 'who takes the open workspaces of anyone the change takes rights from',
+      helpValue: '<user>',
     }),
     ...profileFlags,
   }
@@ -59,13 +64,17 @@ export default class UsersUpdate extends UserCommand {
     const { args, flags } = await this.parse(UsersUpdate)
     return withUsers(flags, async (site) => {
       const user = await site.find(args.user)
-      const done = await site.change(user.key, {
-        ...(flags.name !== undefined ? { name: flags.name } : {}),
-        ...(flags.email !== undefined ? { email: flags.email } : {}),
-        ...(flags['ui-language'] !== undefined ? { uiLanguage: flags['ui-language'] } : {}),
-        addGroups: flags.group ?? [],
-        removeGroups: flags['remove-group'] ?? [],
-      })
+      const done = await site.change(
+        user.key,
+        {
+          ...(flags.name !== undefined ? { name: flags.name } : {}),
+          ...(flags.email !== undefined ? { email: flags.email } : {}),
+          ...(flags['ui-language'] !== undefined ? { uiLanguage: flags['ui-language'] } : {}),
+          addGroups: flags.group ?? [],
+          removeGroups: flags['remove-group'] ?? [],
+        },
+        flags['new-owner'],
+      )
       this.noted(site, done.user.key, done.changed.length > 0)
       this.say(
         done.changed.length > 0

@@ -48,6 +48,15 @@ dialog.crombolo-connection-dialog::backdrop { background: rgb(0 0 0 / 0.45); bac
 dialog.crombolo-connection-dialog .next { font-size: 13px; }
 dialog.crombolo-changes-dialog { width: min(1280px, calc(100vw - 2rem)); height: calc(100vh - 4rem); }
 dialog.crombolo-changes-dialog uui-dialog-layout { height: 100%; }
+dialog.crombolo-handover-dialog ul.workspaces { gap: 0; border-top: 1px solid var(--uui-color-divider, #e9e9eb); }
+dialog.crombolo-handover-dialog ul.workspaces li { display: flex; justify-content: space-between; gap: var(--uui-size-space-4, 16px); padding: var(--uui-size-space-3, 12px) 0; border-bottom: 1px solid var(--uui-color-divider, #e9e9eb); }
+dialog.crombolo-handover-dialog ul.workspaces li span { color: var(--uui-color-text-alt, #515054); }
+dialog.crombolo-handover-dialog label { flex-direction: column; align-items: stretch; gap: var(--uui-size-space-1, 3px); margin-top: var(--uui-size-space-4, 16px); }
+dialog.crombolo-handover-dialog label > span { font-weight: 700; }
+dialog.crombolo-handover-dialog label > input { width: 100%; box-sizing: border-box; min-width: 0; }
+dialog.crombolo-handover-dialog [role='listbox'] { border: 1px solid var(--uui-color-border, #d8d7d9); border-radius: var(--uui-border-radius, 3px); overflow: hidden; }
+dialog.crombolo-handover-dialog [role='listbox'] button { display: block; width: 100%; margin: 0; border: 0; border-radius: 0; text-align: left; font-weight: 400; color: inherit; }
+dialog.crombolo-handover-dialog [role='listbox'] button:hover { background: var(--uui-color-surface-emphasis, #f3f3f5); }
 dialog.crombolo-workspace-dialog label { display: grid; grid-template-columns: 12rem minmax(0, 1fr); align-items: start; column-gap: var(--uui-size-space-4, 16px); }
 dialog.crombolo-workspace-dialog label > span:first-child { padding-top: 7px; }
 dialog.crombolo-workspace-dialog label > input, dialog.crombolo-workspace-dialog label > textarea { min-width: 0; width: 100%; box-sizing: border-box; }

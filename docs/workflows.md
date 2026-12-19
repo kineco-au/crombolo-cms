@@ -300,6 +300,10 @@ being sent on its own at its merge.
   sent them and whom they are shared with until merged, discarded or cancelled (story 600,
   [`translation.md`](translation.md), "In the Inbox"). A list holds 25 at a time, and its address holds what is
   chosen: `view/items?kind&show&page&item`.
+- **A workspace handed over** (story 682) — a *Workspaces* item, for whoever was made its
+  owner when someone's rights were taken away: its name, whom it was from and who handed it
+  over, *Open workspace* and *Mark as read*. Unread, it waits on them and is counted.
+  `POST <backoffice>/crombolo/api/inbox/handovers/{id}/read`; `crombolo inbox --kind handover`.
 - **A request beside the list** shows who sent it, their note, and each field it changes, before
   and after, against what is published, in the languages it is for: the comparison the page's
   History tab draws. A page never published says it is new and lists its fields; one being taken

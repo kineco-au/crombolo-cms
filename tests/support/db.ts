@@ -251,8 +251,21 @@ export const MERGED_COMMENTS_REWIND: readonly string[] = [
   "DELETE FROM migration_history WHERE name = 'AddMergedComments'",
 ]
 
+/** The statements that undo 144 (story 682): no workspace was handed over. */
+export const WORKSPACE_HANDOVERS_REWIND: readonly string[] = [
+  'DROP INDEX IF EXISTS ix_workspace_handover_to',
+  'DROP TABLE IF EXISTS workspace_handover',
+  "DELETE FROM migration_history WHERE name = 'AddWorkspaceHandovers'",
+]
+
+/** Undoes 144 (story 682): workspaces handed to a new owner. */
+export async function undoWorkspaceHandovers(db: Db): Promise<void> {
+  for (const statement of WORKSPACE_HANDOVERS_REWIND) await db.exec(statement)
+}
+
 /** Undoes 143 (story 675): a merged workspace's comments kept with the change it made. */
 export async function undoMergedComments(db: Db): Promise<void> {
+  await undoWorkspaceHandovers(db)
   for (const statement of MERGED_COMMENTS_REWIND) await db.exec(statement)
 }
 

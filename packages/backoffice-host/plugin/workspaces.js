@@ -172,6 +172,9 @@ export const onInit = async (host, extensionRegistry) => {
   // Story 669: a change in Main to a page a workflow covers is made in a new workspace.
   const { installCoveredPrompt } = await import('./covered-prompt.js')
   installCoveredPrompt(umbHttpClient)
+  // Story 682: a change taking someone's rights away hands their open workspaces over.
+  const { installHandoverPrompt } = await import('./handover-prompt.js')
+  installHandoverPrompt(umbHttpClient)
   // Whatever was just saved may be a change in the workspace: its controls count again.
   umbHttpClient.interceptors.response.use((response, request) => {
     if (response?.ok && request?.method && request.method !== 'GET') tellWorkspacesChanged()
