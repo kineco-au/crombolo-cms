@@ -307,6 +307,7 @@ it.
 | `675` | Approvers take part in a workspace's comments | must | M | backlog | 666, 667 |
 | `676` | What carries over to approvals per workspace | must | M | backlog | 664, 669 |
 | `678` | A change is copied from one workspace to another | should | L | ready | 677 |
+| `679` | Main's changes are brought into an item a workspace changed | should | L | ready | 677 |
 
 ### Epic T — Types and templates
 
