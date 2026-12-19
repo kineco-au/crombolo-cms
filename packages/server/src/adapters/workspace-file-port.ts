@@ -5,7 +5,7 @@
  * Folders are the paths' own; making or removing one is done in Main.
  */
 import type { FileEntry, FileResult, FileSystemPort } from '@crombolo/api-management/domain'
-import { type Db, WorkspaceFileRepository } from '@crombolo/data'
+import { type Db, isPlainKey, WorkspaceFileRepository } from '@crombolo/data'
 
 /** The most a workspace keeps of one file. */
 export const WORKSPACE_FILE_LIMIT = 1024 * 1024
@@ -165,6 +165,8 @@ export function createWorkspaceFilePort(
       if (stored === 'InvalidName' || stored === 'InvalidFileExtension')
         return { ok: false, status: stored }
       const path = `${parentPath ? parentPath.replace(/\/+$/, '') : ''}/${stored}`
+      // Story 654: a file is kept only in one place inside the workspace's area.
+      if (!isPlainKey(keyOf(path))) return { ok: false, status: 'InvalidName' }
       if ((await files()).has(keyOf(path))) return { ok: false, status: 'AlreadyExists' }
       const refused = checked(content)
       if (refused) return refused
@@ -174,7 +176,8 @@ export function createWorkspaceFilePort(
     async update(path, content) {
       if (options.readOnly) return refusedRead
       if (inMainOnly(path)) return refusedMainOnly
-      if (!(await files()).has(keyOf(path))) return { ok: false, status: 'NotFound' }
+      if (!isPlainKey(keyOf(path)) || !(await files()).has(keyOf(path)))
+        return { ok: false, status: 'NotFound' }
       const refused = checked(content)
       if (refused) return refused
       await store.write(workspaceId, keyOf(path), content, 'none')
@@ -194,6 +197,7 @@ export function createWorkspaceFilePort(
       if (stored === 'InvalidName' || stored === 'InvalidFileExtension')
         return { ok: false, status: stored }
       const target = `${folderOf(`/${path.replace(/^\/+/, '')}`) ?? ''}/${stored}`
+      if (!isPlainKey(keyOf(target))) return { ok: false, status: 'InvalidName' }
       if (target !== `/${path.replace(/^\/+/, '')}` && all.has(keyOf(target)))
         return { ok: false, status: 'AlreadyExists' }
       await store.write(workspaceId, keyOf(target), content, 'breaking')

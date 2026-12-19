@@ -158,8 +158,6 @@ requests, only server-side and build-time front ends can call it.
 | `315` | A typed SDK for extensions | could | L | ready | 308 |
 | `331` | An extension intercepts the paths it names | could | L | ready | 311, 327 |
 | `622` | Security tested before 1.0 | must | L | backlog | 277, 581, 596, 600, 602, 621, 625, 626, 643 |
-| `653` | A file's conflict is answered by someone who may change the file | must | S | ready | — |
-| `654` | A workspace's files stay in the workspace's folder | must | S | ready | — |
 | `655` | Applying a change asks what merging it asks | should | M | ready | — |
 | `656` | A merge keeps to a page's approval | should | M | ready | — |
 | `657` | A staged site carries only the files a change may | should | M | ready | — |

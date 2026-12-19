@@ -11,6 +11,18 @@ import type { Db } from '../database.ts'
 /** The hash a file is kept by: the SHA-256 of its text, in hex. */
 export const fileHash = (text: string): string => createHash('sha256').update(text).digest('hex')
 
+/** Whether a key names one place: `/`-joined parts, none empty, `.` or `..`, no backslash or NUL. */
+export const isPlainKey = (key: string): boolean =>
+  key.length > 0 &&
+  !/[\\\0]/.test(key) &&
+  key.split('/').every((part) => part !== '' && part !== '.' && part !== '..')
+
+/** Story 654: a text is kept only under a key that names one place; removing one never is refused. */
+function heldToOnePlace(path: string): void {
+  if (!isPlainKey(path))
+    throw new Error(`${JSON.stringify(path)} is not written as one place, so it is not kept.`)
+}
+
 /** One file the workspace changed: what it was at open, and is now (null: not there). */
 export interface WorkspaceFileChange {
   path: string
@@ -167,6 +179,7 @@ export class WorkspaceFileRepository {
     text: string | null,
     changeClass: string | null = null,
   ): Promise<void> {
+    if (text !== null) heldToOnePlace(path)
     const hash = text === null ? null : await this.#put(text)
     const found = await this.#db.q
       .selectFrom('workspace_file')
@@ -211,6 +224,7 @@ export class WorkspaceFileRepository {
     base: string | null,
     text: string | null,
   ): Promise<void> {
+    if (text !== null || base !== null) heldToOnePlace(path)
     const baseHash = base === null ? null : await this.#put(base)
     const hash = text === null ? null : await this.#put(text)
     await this.#db.q
