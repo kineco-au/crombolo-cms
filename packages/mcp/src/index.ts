@@ -19,6 +19,7 @@ export {
   type CommandField,
   type CommandInfo,
   DEFAULT_TOOL_SET,
+  DESTRUCTIVE_COMMANDS,
   DESTRUCTIVE_VERBS,
   FILE_ARGS,
   FILE_COMMANDS,

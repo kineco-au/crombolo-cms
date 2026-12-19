@@ -483,6 +483,59 @@ from it.
 - **From the command line:** `crombolo workspace undo <workspace> <page or path>`, with
   `-o json`; a page by its key or a path starting `/`, anything else a file's path.
 
+## Copying a change to another workspace (story 678)
+
+*Copy to workspace…* copies one item a workspace changed, a page, media or Library item, or
+a file, into another open workspace of the site, or moves it there, so work begun in the wrong
+workspace, or needed in two, is not made again by hand.
+
+- **Offered** beside *Undo change*, above it: in the Changes panel, in the Actions of a changed
+  item's own screen and in its tree menu (`Crombolo.EntityAction.CopyChange`, on the same
+  condition; the type, data-type, form and workflow trees add it to their own menus with
+  *Undo change*). A dialog, "Copy <item> to a workspace", lists the open workspaces the person
+  is in, but this one and those staged, with *Copy* or *Move*. The back office's own
+  confirmation asks only where something comes along or a change there is replaced; then
+  "<item> is in <workspace>." with *Back to changes*. The command line does not ask.
+- **Applied as the person's own edits,** not as a staged change, so the other workspace stays
+  open to edit and is not marked staged. Rather than taking the item out as a change (change
+  transfer, stories 403 and 434) and staging it, it is read and written directly
+  (`workspace-copy.ts`): a staged change carries a base to merge three ways and marks the
+  workspace, neither wanted here, and the two workspaces share the site's own rows.
+  - **A page** is written as the first workspace has it: a page that workspace made is made
+    in the second under the same key, so it merges once whichever merges first (story 436);
+    one of Main's takes the first workspace's values and names. It is published there only
+    where the first workspace published it as it stands; one edited since arrives as a draft;
+    one it unpublished is unpublished. Who may see it comes too, and a pending move, removal
+    or delete is recorded again there. A new order alone is not copied, nor a schedule.
+  - **A file** takes the first workspace's text, keeping the second's base, so its merge still
+    goes three ways against Main. A definition's rows are built again there; where they would
+    not build, nothing is written.
+- **What it needs comes along, named in the ask:** a type (or block type) only the first
+  workspace made, its definition with its template and the definitions it imports that only
+  that workspace made; a type it changed that the page's values need, where the second has not
+  changed it too (if it has, the copy is refused, naming the type); a media or Library item its
+  values name that only the first made; and a page above it that only the first made.
+- **The second workspace's own change to the item** is said in the ask ("<workspace> already
+  changed <item>. Its change will be replaced.") and replaced: a page of Main's loses its
+  versions, schedule and pending changes there first.
+- **A move** undoes the item in the first workspace once it is in the second (story 677's
+  undo), then what came along, where nothing left there uses it: a type its pages there use,
+  a definition another file there imports, a media item another page there names and a page
+  with pages below it stay, listed as `kept`. A page made there with pages below it, or a type
+  made there that its pages use, is only copied (409, saying so).
+- **Refused, naming why:** into or from Main (400, "A change is copied between workspaces,
+  never to or from Main."); by someone not in both (as for any workspace they are not in,
+  404 or 403); without the right to change the item or what comes along (403, as for an
+  undo); into a workspace merged or holding a staged change, or out of a merged one, and a
+  move out of a staged one (409); and a code file while the site's code is locked (409).
+- **Recorded** in the audit log under each workspace, `Copy` or `Move`, naming the other:
+  "Copied "<item>" to "<workspace>"" and "Copied "<item>" from "<workspace>"", with what came.
+- **Not yet:** a workspace sent for approval (story 664) is not yet read only.
+- **From the command line:** `crombolo workspace copy <from> <to> <page or path>`, with
+  `--move`, `--yes` and `-o json`. Without `--yes` it refuses (`confirmation_required`), listing
+  what would come along or be replaced. For MCP clients it is destructive, as is
+  `workspace undo`.
+
 ## Over HTTP
 
 The routes are crombolo's own, at `<backoffice>/crombolo/api/workspaces`
@@ -498,6 +551,7 @@ The routes are crombolo's own, at `<backoffice>/crombolo/api/workspaces`
 | `GET /{key}/members` | its owner and people, `items: [{ key, name, email, owner }]`, and its groups, `groups: [{ key, name }]` |
 | `GET /share-options` | who it may be shared with: `{ users: [{ key, name, email }], groups: [{ key, name }] }`, every enabled back-office user and every user group, by name (story 451) |
 | `GET /{key}/changes` | each page it changed or made, and each pending move, reorder or delete, with `where`: the names of the pages above it, from the top, a media or Library item's beginning with its section (story 677) |
+| `POST /{key}/changes/copy` `{ to, page \| path, move, check, confirm }` | copies one page or file the workspace changed into the workspace `to`, or moves it; `check` only answers `{ item, to, move, comes, replaces }`; without `confirm`, one that brings or replaces anything is refused (409), saying what. Answers `{ copied, to, move, comes, replaced, kept }` (story 678, below) |
 | `DELETE /{key}/changes` `{ page \| path }` | puts one page (by key or path) or file (by its path as `files` shows it) back as Main has it; one made in the workspace goes. Answers `{ undone: { page \| path, name } }` (story 677, below). `DELETE /{key}/changes/{page}` does the same for a page and answers 204 |
 | `GET /{key}/merge` | what a merge would do: each page and the fields it takes, what it publishes, what waits, conflicts, findings, and what the caller may not do; in a staged workspace each conflict, a page's or a file's, names the change here that last changed it as `lastChange` (story 458) |
 | `POST /{key}/merge` `{ accept?, rehearse? }` | merges it (see below); `rehearse` runs it all and undoes it |

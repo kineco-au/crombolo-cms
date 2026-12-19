@@ -361,6 +361,25 @@ export function undoOf(marks, unique) {
   return marks.undo[id] ?? marks.undo[id.toLowerCase()]
 }
 
+/** Story 678: "Copy to workspace…", pure. */
+/** The workspaces a change may be copied into: open ones the person is in, but `from`. Pure. */
+export const copyTargets = (workspaces, from) =>
+  (workspaces ?? []).filter(
+    (w) => w.key !== from && w.member && w.state === 'open' && !w.staged && !w.main,
+  )
+
+/** What the ask says: the question, and a line for each thing that comes or is replaced. Pure. */
+export function copyAsk(move, name, said) {
+  const verb = move ? 'Move' : 'Copy'
+  const lines = [
+    ...(said.comes ?? []).map((item) => `${item} comes too.`),
+    ...(said.replaces
+      ? [`${said.to.name} already changed ${name}. Its change will be replaced.`]
+      : []),
+  ]
+  return { headline: `${verb} ${name} to ${said.to.name}?`, lines, verb }
+}
+
 /** Who can see a workspace, as the back office words the two choices. */
 /**
  * Who sees a workspace, in words: always its owner and the administrators, every editor
@@ -564,6 +583,8 @@ export const workspacesApi = {
   /** Story 677: one page, `{ page }`, or file, `{ path }`, put back as Main has it. */
   undo: (key, item) => call(`/${key}/changes`, { method: 'DELETE', body: item }),
   files: (key) => call(`/${key}/files`),
+  /** Story 678: one item copied, or moved, into another workspace: `{ to, page | path, move, check, confirm }`. */
+  copy: (key, body) => call(`/${key}/changes/copy`, { method: 'POST', body }),
   dropPending: (key, id) => call(`/${key}/pending/${id}`, { method: 'DELETE' }),
   plan: (key) => call(`/${key}/merge`),
   answer: (key, page, field, side) =>

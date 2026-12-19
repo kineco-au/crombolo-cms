@@ -583,6 +583,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `639` | The last import undone without its run id | could | S | done | — |
 | `642` | Shared is named Main | should | S | done | — |
 | `677` | A change in a workspace is put back as Main has it | must | M | done | — |
+| `678` | A change is copied from one workspace to another | should | L | done | 677 |
 
 
 ### Epic T — Types and templates

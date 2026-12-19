@@ -1311,6 +1311,12 @@ level is `content`:
   `{ page | path }`, the back office's route ([workspaces](workspaces.md#putting-one-change-back-story-677)),
   at level `content`; `crombolo workspace undo` sends it. A refusal is `forbidden` (403),
   `conflict` (409) or `refused`, with the site's sentence as its title.
+- **One change copied to another workspace** (story 678):
+  `POST <api>/environments/{id}/workspaces/{key}/changes/copy` `{ to, page | path, move,
+  check, confirm }`, the back office's route ([workspaces](workspaces.md#copying-a-change-to-another-workspace-story-678)),
+  at level `content`; `crombolo workspace copy` sends it, first with `check`. One that would
+  bring something along or replace a change there, sent without `confirm`, is `conflict` (409),
+  its title the question and each thing in `items`.
 - **A workspace, as the remote's `workspaces` routes answer it,** is the back office's
   view ([workspaces](workspaces.md#over-http)), `personal` included (story 398): `true`
   for a person's own unnamed workspace, `false` for a named one; and `conflicted` and

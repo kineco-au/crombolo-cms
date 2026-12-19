@@ -23,6 +23,7 @@ import {
   WORKSPACES_CHANGED,
   workspacesApi,
 } from './workspace-client.js'
+import { COPY_LABEL, copyChange } from './workspace-copy.js'
 import { UNDO_LABEL, undoChange } from './workspace-undo.js'
 import { showWorkspace } from './workspaces-state.js'
 
@@ -403,6 +404,7 @@ export async function changesPanel(current, host) {
   for (const row of rows) {
     const said = el('p', { role: 'status' })
     said.style.cssText = 'flex-basis:100%;margin:0;color:var(--uui-color-danger);'
+    const copy = el('uui-button', { look: 'outline', label: COPY_LABEL }, COPY_LABEL)
     const button = el('uui-button', { look: 'outline', label: UNDO_LABEL }, UNDO_LABEL)
     const li = el(
       'li',
@@ -414,6 +416,7 @@ export async function changesPanel(current, host) {
         row.where ? el('span', {}, row.where) : '',
       ),
       el('span', { class: 'undo-state' }, row.stateLabel),
+      copy,
       button,
       said,
     )
@@ -423,6 +426,25 @@ export async function changesPanel(current, host) {
     name.style.cssText = 'flex:1 1 240px;min-width:0;display:flex;flex-direction:column;gap:2px;'
     if (row.where) name.lastChild.style.cssText = 'color:var(--uui-color-text-alt);'
     li.children[1].style.cssText = 'flex:0 0 110px;color:var(--uui-color-text-alt);'
+    // Story 678: the panel stays beneath the dialog, so "Back to changes" only closes it.
+    copy.addEventListener('click', async () => {
+      said.textContent = ''
+      try {
+        if (await copyChange(host, current, row, { back: () => {} })) await refreshRow()
+      } catch (error) {
+        said.textContent = error.message
+      }
+    })
+    const refreshRow = async () => {
+      const { items: now } = await workspacesApi.changes(current.key).catch(() => ({ items: [] }))
+      const left = await workspacesApi.files(current.key).catch(() => ({ changes: [] }))
+      const still = undoRows(now, left.changes ?? []).some(
+        (r) => JSON.stringify(r.item) === JSON.stringify(row.item),
+      )
+      if (still) return
+      li.remove()
+      if (list.children.length === 0) list.replaceWith(empty())
+    }
     button.addEventListener('click', async () => {
       said.textContent = ''
       try {

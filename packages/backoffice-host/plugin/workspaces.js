@@ -74,6 +74,18 @@ export const UNDO_CHANGE = [
     meta: { icon: 'icon-undo', label: 'Undo change' },
     conditions: [{ alias: CHANGED_IN_WORKSPACE }],
   },
+  // Story 678: beside it, above.
+  {
+    type: 'entityAction',
+    kind: 'default',
+    alias: 'Crombolo.EntityAction.CopyChange',
+    name: 'Crombolo Copy Change',
+    forEntityTypes: UNDO_ENTITY_TYPES,
+    weight: 51,
+    api: () => import('./workspace-copy-action.js'),
+    meta: { icon: 'icon-documents', label: 'Copy to workspace…' },
+    conditions: [{ alias: CHANGED_IN_WORKSPACE }],
+  },
 ]
 
 /** Umbraco's leave-without-saving prompt, as its modal manager opens it. */

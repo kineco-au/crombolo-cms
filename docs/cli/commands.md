@@ -6751,6 +6751,39 @@ crombolo workspace conflicts <workspace> [--profile <profile>] [--env <env>] [--
 
 **Outcomes:** `conflicts_found`.
 
+### `crombolo workspace copy`
+
+Copy one page or file a workspace changed into another workspace, or move it with --move. Each run acts again.
+
+```
+crombolo workspace copy <from> <to> <item> [--profile <profile>] [--env <env>] [--include-private] [--move] [--yes]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `from` | string | The workspace, by its name or key, or main for what the site holds. Required. |
+| `to` | string | The workspace to copy it to, by its name or key. Required. |
+| `item` | string | A page by its key or its path (/Home/Visit), or a file by its path as `diff` shows it. Required. |
+| `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
+| `--env` | string | The hosted site’s environment, named whenever --profile is. |
+| `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
+| `--move` | boolean | Undo it in the first workspace once it is in the second. |
+| `--yes` | boolean | Go ahead when something comes along, or a change there is replaced. |
+
+**Output** (single, with `-o json`):
+
+- `where` (string)
+- `kind` (string)
+- `item` (string)
+- `name` (string)
+- `to` (string)
+- `moved` (boolean)
+- `comes` (array of string)
+- `replaced` (boolean)
+- `kept` (array of string)
+
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `conflict`, `confirmation_required`.
+
 ### `crombolo workspace diff`
 
 How a workspace differs: from Main (what a merge changes), from where it began, or from another environment. Changes nothing.

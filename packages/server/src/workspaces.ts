@@ -44,6 +44,7 @@ import {
   NodeRepository,
   type NodeSchemaState,
   resolveNodeRef,
+  UnknownPropertyError,
   UserGroupRepository,
   UserRepository,
   type Workspace,
@@ -71,6 +72,14 @@ import {
   type WorkspaceChecks,
   type WorkspaceRendered,
 } from './workspace-checks.ts'
+import {
+  type Copied,
+  type CopiedFile,
+  type CopyPlan,
+  CopyRefused,
+  createWorkspaceCopy,
+  isPage as isCopiedPage,
+} from './workspace-copy.ts'
 import { OWN_WORKSPACE, WORKSPACE_HEADER, workspaceHeaderOf } from './workspace-header.ts'
 import { fileName, workspaceMarks } from './workspace-marks.ts'
 import { FileMergeRefused, type WorkspaceSchema } from './workspace-schema.ts'
@@ -546,6 +555,12 @@ const refused = (message: string, status: number) => json({ message }, status)
 /** Story 642: the site's own workspace is Main, so no other may be called so. */
 const MAIN_NAME_TAKEN = "Main is the site's own workspace: choose another name."
 const isMainName = (name: string) => name.trim().toLowerCase() === 'main'
+
+/** Story 678: a change goes between workspaces by a copy, and into Main only by a merge. */
+const COPY_MAIN = 'A change is copied between workspaces, never to or from Main.'
+
+/** Story 678: the changes of a page a copy carries; a new order alone, or a page Main lost, is not. */
+const COPIED_KINDS = new Set(['changed', 'made', 'move', 'trash', 'delete'])
 
 /** Story 457: what a staged workspace offers instead of being settled where it is staged. */
 export const STAGED_WHOLE =
@@ -1362,6 +1377,7 @@ export function createWorkspacesApi(
     if (sub in SHARED_REFUSALS && sub !== 'rename' && sub !== 'discard') return no(sub)
     if (!shared) return refused('There is nothing here.', 404)
     if (sub === 'changes' && !member && method === 'GET') return json({ items: [] })
+    if (sub === 'changes' && member === 'copy') return refused(COPY_MAIN, 400)
     if (sub === 'diff' && !member && method === 'GET')
       // Main is its own base, and what a merge into it would change is nothing.
       return json({
@@ -1659,6 +1675,224 @@ export function createWorkspacesApi(
     const still = (await schema.plan(found.id)).conflicts.map((c) => c.path)
     await workspaces.settled(found.id, { files: { keep: still } })
     return { path: schema.shown(key), name: fileName(change.now ?? change.base, key) }
+  }
+
+  const copier = createWorkspaceCopy(
+    db,
+    () => new DocumentRepository(db, { nodeState: options.nodeState }),
+    async (workspace, files) => {
+      if (files.length === 0) return
+      const schema = options.schema?.()
+      if (!schema) throw new CopyRefused('There is no such file here.')
+      await schema.copyIn(
+        { id: workspace.id, key: workspace.key },
+        files.map((f) => ({ key: f.path, text: f.text, class: f.class })),
+      )
+    },
+  )
+
+  /** Story 678: the item a copy names, as the first workspace changed it, or why not. */
+  const copiedItem = async (
+    found: Workspace,
+    principal: Principal,
+    asked: Record<string, unknown>,
+  ): Promise<Response | Copied> => {
+    const page = typeof asked.page === 'string' ? asked.page.trim() : ''
+    const path = typeof asked.path === 'string' ? asked.path.trim() : ''
+    if (page) {
+      const resolved = await resolveNodeRef(db, [ObjectTypes.Document], page, found.id)
+      if (!resolved.ok) return refused(describeRefFailure(page, resolved), 404)
+      const node = resolved.node
+      const kind = node.objectType ? KIND_OF[node.objectType] : undefined
+      const key = normaliseUuid(node.key)
+      const listed = (await workspaces.changes(found.id)).filter((c) => c.key === key)
+      if (!kind || listed.length === 0)
+        return refused('The workspace has not changed that page.', 404)
+      const name = listed[0]?.name || key
+      if (listed.every((c) => !COPIED_KINDS.has(c.kind)))
+        return refused("That change can't be copied.", 409)
+      const chain = (await chainsOf(db, [Number(node.id)])).get(Number(node.id)) ?? []
+      if (!mayChangeAt(principal, kind, chain, ['update']))
+        return refused(`You may not change the ${KIND_WORDS[kind]} "${name}".`, 403)
+      return { page: key, kind, name }
+    }
+    if (!path) return refused('Name the page or the file to copy.', 400)
+    const schema = options.schema?.()
+    if (!schema) return refused('There is no such file here.', 404)
+    const key = schema.keyFor(path)
+    if (!isPlainKey(key)) return refused('That file is not in one place.', 400)
+    const change = (await new WorkspaceFileRepository(db).changes(found.id, key)).find(
+      (c) => c.path === key,
+    )
+    if (!change) return refused('The workspace has not changed that file.', 404)
+    return { path: key, name: fileName(change.now ?? change.base, key) }
+  }
+
+  /** Story 678: whether the person may change each file and page a copy writes, or why not. */
+  const copyRights = async (principal: Principal, items: readonly Copied[]) => {
+    const files = items.filter((c): c is CopiedFile => !isCopiedPage(c)).map((c) => c.path)
+    const own = fileRefusals(principal, Object.fromEntries(files.map((f) => [f, true])))
+    if (own.length > 0) return json({ message: own[0], refusals: own }, 403)
+    if (options.schema?.()?.codeLocked() && files.some((f) => CODE_FILE_AREAS.has(areaOfFile(f))))
+      return refused('The site’s code is locked, so this file is not changed here.', 409)
+    for (const page of items.filter(isCopiedPage)) {
+      const node = await new NodeRepository(db).byKey(page.page)
+      const chain = node ? ((await chainsOf(db, [Number(node.id)])).get(Number(node.id)) ?? []) : []
+      if (!mayChangeAt(principal, page.kind, chain, ['update']))
+        return refused(`You may not change the ${KIND_WORDS[page.kind]} "${page.name}".`, 403)
+    }
+    return undefined
+  }
+
+  /**
+   * Story 678: one item the workspace changed, copied into another open workspace the
+   * person is in, as their own edits there, with what it needs that only this one has;
+   * with `move`, then undone here, and what came along with it where nothing else here
+   * uses it. `check` only says what it would bring and replace; without `confirm`, a copy
+   * that brings or replaces anything is refused, saying what.
+   */
+  const copyChange = async (
+    { found, usable }: Opened,
+    principal: Principal,
+    asked: Record<string, unknown>,
+    client: Client,
+  ): Promise<Response> => {
+    if (!usable) return refused('Only its members change a workspace.', 403)
+    const toKey = typeof asked.to === 'string' ? asked.to.trim() : ''
+    if (toKey.toLowerCase() === MAIN_WORKSPACE_KEY) return refused(COPY_MAIN, 400)
+    if (!toKey) return refused('Choose the workspace to copy it to.', 400)
+    const to = UUID.test(toKey) ? await workspaces.byKey(toKey) : undefined
+    if (!to || (!mayUse(to, principal) && to.visibility !== 'editors'))
+      return refused('There is no such workspace.', 404)
+    if (!mayUse(to, principal)) return refused('Only its members change a workspace.', 403)
+    if (to.id === found.id) return refused('Choose another workspace to copy it to.', 400)
+    if (found.state === 'merged') return refused('This workspace was merged already.', 409)
+    if (to.state === 'merged') return refused(`${to.name} was merged already.`, 409)
+    if (to.stagedReadOnly)
+      return refused(`${to.name} holds a staged change, so nothing is copied into it.`, 409)
+    const move = asked.move === true
+    if (move && found.stagedReadOnly) return refused(STAGED_WHOLE, 409)
+    const item = await copiedItem(found, principal, asked)
+    if (item instanceof Response) return item
+    let planned: CopyPlan
+    try {
+      planned = await copier.plan(found, to, item)
+    } catch (error) {
+      if (error instanceof CopyRefused) return refused(error.message, 409)
+      throw error
+    }
+    const rights = await copyRights(principal, [planned.item, ...planned.along])
+    if (rights) return rights
+    if (move) {
+      if (isCopiedPage(item) && (await copier.hasPagesBelow(found, item.page)))
+        return refused(`${item.name} has pages below it, so it can only be copied.`, 409)
+      const using = isCopiedPage(item) ? [] : await copier.pagesOfType(found, item.path)
+      if (using.length > 0)
+        return refused(
+          `${item.name} is used by ${namesJoined(using)}, so it can only be copied.`,
+          409,
+        )
+    }
+    const schema = options.schema?.()
+    const shownItem = (c: Copied) =>
+      isCopiedPage(c)
+        ? { page: c.page, name: c.name }
+        : { path: schema?.shown(c.path) ?? c.path, name: c.name }
+    const verb = move ? 'Move' : 'Copy'
+    const comes = planned.along.map((c) => c.name)
+    const said = {
+      item: shownItem(item),
+      to: { key: to.key, name: to.name },
+      move,
+      comes,
+      replaces: planned.replaces,
+    }
+    if (asked.check === true) return json(said)
+    if ((comes.length > 0 || planned.replaces) && asked.confirm !== true)
+      return json(
+        {
+          message: `${verb} ${item.name} to ${to.name}?`,
+          refusals: [
+            ...comes.map((name) => `${name} comes too.`),
+            ...(planned.replaces
+              ? [`${to.name} already changed ${item.name}. Its change will be replaced.`]
+              : []),
+          ],
+          ...said,
+        },
+        409,
+      )
+    try {
+      await copier.apply(found, to, planned)
+    } catch (error) {
+      if (error instanceof CopyRefused) return refused(error.message, 409)
+      if (error instanceof DefinitionsRefused)
+        return json(
+          {
+            message: `${item.name} can't be copied: ${error.problems.map((p) => p.message).join('; ')}`,
+            refusals: error.problems.map((p) => p.message),
+          },
+          409,
+        )
+      if (error instanceof UnknownPropertyError) return refused(error.message, 409)
+      throw error
+    }
+    if (isCopiedPage(item)) await workspaces.settled(to.id, { key: item.page })
+    if (schema && [item, ...planned.along].some((c) => !isCopiedPage(c))) {
+      const still = (await schema.plan(to.id)).conflicts.map((c) => c.path)
+      await workspaces.settled(to.id, { files: { keep: still } })
+    }
+
+    const kept: string[] = []
+    if (move) {
+      const undone = isCopiedPage(item)
+        ? await undoPage(found, principal, item.page)
+        : await undoFile(found, principal, schema?.shown(item.path) ?? item.path)
+      if (undone instanceof Response) kept.push(item.name)
+      // What came along goes from here where nothing left here needs it: a type its pages
+      // still use is refused by the undo itself, and kept.
+      const along = [...planned.along].reverse()
+      const ordered = [
+        ...along.filter((c) => isCopiedPage(c) || !c.path.endsWith('.tsx')),
+        ...along.filter((c) => !isCopiedPage(c) && c.path.endsWith('.tsx')),
+      ]
+      const files = new WorkspaceFileRepository(db)
+      for (const c of ordered) {
+        if (isCopiedPage(c)) {
+          if (await copier.stillNamed(found, c.page, isCopiedPage(item) ? item.page : ''))
+            kept.push(c.name)
+          else if ((await undoPage(found, principal, c.page)) instanceof Response) kept.push(c.name)
+          continue
+        }
+        const sibling = c.path.endsWith('.tsx') ? c.path.replace(/\.tsx$/, '.type.ts') : undefined
+        const typeStays =
+          sibling !== undefined && ((await files.held(found.id, sibling))?.text ?? null) !== null
+        if (typeStays || (await copier.stillImported(found, c.path))) kept.push(c.name)
+        else if (
+          (await undoFile(found, principal, schema?.shown(c.path) ?? c.path)) instanceof Response
+        )
+          kept.push(c.name)
+      }
+    }
+
+    const brought = comes.length > 0 ? `, with ${comes.map((n) => `"${n}"`).join(', ')}` : ''
+    const past = move ? 'Moved' : 'Copied'
+    await audit(principal, verb, found, `${past} "${item.name}" to "${to.name}"${brought}`, client)
+    await audit(
+      principal,
+      verb,
+      to,
+      `${past} "${item.name}" from "${found.name}"${brought}`,
+      client,
+    )
+    return json({
+      copied: shownItem(item),
+      to: said.to,
+      move,
+      comes,
+      replaced: planned.replaces,
+      kept,
+    })
   }
 
   /** The names of the pages above each page, from the top, by key, as the workspace has them. */
@@ -2000,6 +2234,16 @@ export function createWorkspacesApi(
     read(
       ':key/marks',
       inOne(async (_call, { found, answer }) => answer(await workspaceMarks(db, found.id))),
+    ),
+    // Story 678: one change copied, or moved, into another workspace: `{ to, page | path, move,
+    // check, confirm }`.
+    write(
+      'POST',
+      ':key/changes/copy',
+      'content',
+      inOne(async ({ principal, body, client }, w) =>
+        copyChange(w, principal, await body(), client),
+      ),
     ),
     // Story 677: "Undo change": a page, `{ page }` by key or path, or a file, `{ path }`, put
     // back as Main has it. Story 384's `changes/{page}` does the same for a page, answering 204.

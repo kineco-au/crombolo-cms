@@ -1202,6 +1202,26 @@ export function createWorkspaceSchema(
       return true
     },
 
+    /**
+     * Story 678: files another workspace changed, written into this one as its own edits,
+     * each keeping this workspace's base. Its rows are built where a definition came;
+     * where they would not build, nothing changes and `DefinitionsRefused` says why.
+     */
+    async copyIn(
+      workspace: WorkspaceScope,
+      files: ReadonlyArray<{ key: string; text: string | null; class: string | null }>,
+    ): Promise<void> {
+      if (files.length === 0) return
+      await db.locks.withLock(Locks.Schema, () =>
+        db.transaction(async (tx) => {
+          const store = new WorkspaceFileRepository(tx)
+          for (const file of files)
+            await store.write(workspace.id, file.key, file.text, file.class ?? 'none')
+          if (files.some((f) => isDefinitionKey(f.key))) await build(workspace, tx)
+        }),
+      )
+    },
+
     /** Answers a file's conflict: the workspace's, Main's, or a text written for it. */
     async resolve(
       workspace: WorkspaceScope,

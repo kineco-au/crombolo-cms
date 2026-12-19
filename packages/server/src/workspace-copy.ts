@@ -1,0 +1,425 @@
+/**
+ * Story 678: one change a workspace lists, copied into another open workspace of the same
+ * site as the person's own edits there, with what it needs that only the first workspace
+ * made or changed. docs/workspaces.md, "Copying a change to another workspace".
+ */
+import { posix } from 'node:path'
+import type { ChangeKind } from '@crombolo/api-management/domain'
+import { normaliseUuid, ObjectTypes } from '@crombolo/core'
+import {
+  type Db,
+  type DocumentRepository,
+  NodeRepository,
+  type Workspace,
+  type WorkspaceFileChange,
+  WorkspaceFileRepository,
+  WorkspaceRepository,
+} from '@crombolo/data'
+import { fileName } from './workspace-marks.ts'
+
+/** A page, media item or Library item, by its key. */
+export interface CopiedPage {
+  page: string
+  kind: ChangeKind
+  name: string
+}
+
+/** A file, by its key in the workspace's list of files. */
+export interface CopiedFile {
+  path: string
+  name: string
+}
+
+export type Copied = CopiedPage | CopiedFile
+
+export interface CopyPlan {
+  item: Copied
+  /** What comes along, each before what needs it. */
+  along: Copied[]
+  /** Whether the target already changed the item, so its change is replaced. */
+  replaces: boolean
+}
+
+/** Why a copy cannot go, in the person's words. */
+export class CopyRefused extends Error {}
+
+const KIND_OF: Record<string, ChangeKind> = {
+  [ObjectTypes.Document]: 'document',
+  [ObjectTypes.WorkspaceDocument]: 'document',
+  [ObjectTypes.Media]: 'media',
+  [ObjectTypes.WorkspaceMedia]: 'media',
+  [ObjectTypes.Element]: 'element',
+  [ObjectTypes.WorkspaceElement]: 'element',
+  [ObjectTypes.DocumentBlueprint]: 'blueprint',
+  [ObjectTypes.WorkspaceDocumentBlueprint]: 'blueprint',
+}
+
+const UUIDS = /\b[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}\b/gi
+const RELATIVE_IMPORT = /(?:\bfrom|\bimport)\s*\(?\s*['"](\.{1,2}\/[^'"]+)['"]/g
+const KEY_IN_FILE = /^key\s*=\s*"([0-9a-fA-F-]{36})"/m
+
+/** Every key a page's values name, as written with dashes, lower case. Pure. */
+export function keysIn(values: unknown): string[] {
+  const out = new Set<string>()
+  for (const found of JSON.stringify(values ?? null).match(UUIDS) ?? []) {
+    const hex = found.replaceAll('-', '').toLowerCase()
+    out.add(
+      `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`,
+    )
+  }
+  return [...out]
+}
+
+/** The files a file's text imports by a relative path, as keys beside it. Pure. */
+export function importsOf(key: string, text: string | null): string[] {
+  const out: string[] = []
+  for (const match of (text ?? '').matchAll(RELATIVE_IMPORT)) {
+    const joined = posix.normalize(posix.join(posix.dirname(key), match[1] as string))
+    out.push(joined)
+    if (!/\.[a-z]+$/i.test(joined)) out.push(`${joined}.ts`, `${joined}.tsx`)
+  }
+  return out
+}
+
+/** A page type's definition and its template, each the other's. Pure. */
+export function siblingOf(key: string): string | undefined {
+  if (key.endsWith('.type.ts')) return key.replace(/\.type\.ts$/, '.tsx')
+  if (key.endsWith('.tsx')) return key.replace(/\.tsx$/, '.type.ts')
+  return undefined
+}
+
+export const isPage = (item: Copied): item is CopiedPage => 'page' in item
+
+/** A node a workspace sees: Main's or its own, never another workspace's of the same key. */
+const seenIn = <T extends { workspaceId?: number | null }>(
+  node: T | undefined,
+  workspace: number,
+) =>
+  node &&
+  (node.workspaceId === null || node.workspaceId === undefined || node.workspaceId === workspace)
+    ? node
+    : undefined
+
+export function createWorkspaceCopy(
+  db: Db,
+  documents: () => DocumentRepository,
+  build: (
+    workspace: Workspace,
+    files: ReadonlyArray<CopiedFile & { text: string | null; class: string | null }>,
+  ) => Promise<void>,
+) {
+  const docs = (kind: ChangeKind, workspace: number) =>
+    documents().ofKind(kind).inWorkspace(workspace)
+
+  /** The types a workspace has rows of its own for, or Main's (null), by the key they stand for. */
+  async function typesOf(workspaceId: number | null): Promise<Map<string, string>> {
+    let query = db.q
+      .selectFrom('content_type as t')
+      .innerJoin('node as n', 'n.id', 't.node_id')
+      .select(['t.alias', 't.origin_key', 'n.unique_id'])
+    query =
+      workspaceId === null
+        ? query.where('t.workspace_id', 'is', null)
+        : query.where('t.workspace_id', '=', workspaceId)
+    const rows = await query.execute()
+    return new Map(
+      rows.map((row) => [
+        normaliseUuid(String(row.origin_key ?? row.unique_id)),
+        String(row.alias),
+      ]),
+    )
+  }
+
+  /** What copying `item` from `from` to `to` brings, and whether it replaces a change there. */
+  async function plan(from: Workspace, to: Workspace, item: Copied): Promise<CopyPlan> {
+    const store = new WorkspaceFileRepository(db)
+    const fromFiles = new Map((await store.changes(from.id)).map((c) => [c.path, c]))
+    const toFiles = new Map((await store.changes(to.id)).map((c) => [c.path, c]))
+    const [fromTypes, mainTypes, toTypes] = await Promise.all([
+      typesOf(from.id),
+      typesOf(null),
+      typesOf(to.id),
+    ])
+    const fromAll = new NodeRepository(db, { workspace: from.id })
+    const toAll = new NodeRepository(db, { workspace: to.id })
+    const fromNodes = { byKey: async (key: string) => seenIn(await fromAll.byKey(key), from.id) }
+    const toNodes = { byKey: async (key: string) => seenIn(await toAll.byKey(key), to.id) }
+    const along: Copied[] = []
+    const seen = new Set<string>()
+    const lacks = async (key: string) => ((await store.held(to.id, key))?.text ?? null) === null
+    const madeHere = (change: WorkspaceFileChange | undefined) =>
+      change !== undefined && change.base === null && change.now !== null
+
+    const addFile = async (key: string, top: boolean) => {
+      if (seen.has(`file:${key}`)) return
+      seen.add(`file:${key}`)
+      const change = fromFiles.get(key)
+      const sibling = siblingOf(key)
+      for (const needed of [...importsOf(key, change?.now ?? null), ...(sibling ? [sibling] : [])])
+        if (madeHere(fromFiles.get(needed)) && (await lacks(needed))) await addFile(needed, false)
+      if (!top) along.push({ path: key, name: fileName(change?.now ?? null, key) })
+    }
+
+    const typeFile = (key: string, alias: string) =>
+      [...fromFiles.values()].find(
+        (c) =>
+          c.now !== null &&
+          (c.path.endsWith(`/${alias}.type.ts`) ||
+            normaliseUuid(KEY_IN_FILE.exec(c.now)?.[1] ?? '') === key),
+      )
+
+    const addType = async (typeKey: string, page?: { kind: ChangeKind; aliases: string[] }) => {
+      const key = normaliseUuid(typeKey)
+      const alias = fromTypes.get(key)
+      const file = alias ? typeFile(key, alias) : undefined
+      if (!file || seen.has(`file:${file.path}`)) return
+      const made = !mainTypes.has(key)
+      if (made) {
+        if (!toTypes.has(key) && (await lacks(file.path))) await addFile(file.path, false)
+        return
+      }
+      // A type both have, changed here: it comes only where the page's values need it.
+      if (!page) return
+      const lacking = await docs(page.kind, to.id).unknownProperty({ typeKey }, page.aliases)
+      if (!lacking) return
+      if (toFiles.has(file.path))
+        throw new CopyRefused(
+          `${fileName(file.now, file.path)} is changed in both workspaces, so ${item.name} can't be copied.`,
+        )
+      await addFile(file.path, false)
+    }
+
+    const addPage = async (key: string, kind: ChangeKind, top: boolean) => {
+      if (seen.has(`page:${key}`)) return
+      seen.add(`page:${key}`)
+      const found = await docs(kind, from.id).byKey(key)
+      if (found) {
+        const parent = found.parentKey ? await fromNodes.byKey(found.parentKey) : undefined
+        const parentKind = parent?.objectType ? KIND_OF[parent.objectType] : undefined
+        if (
+          parent &&
+          parentKind &&
+          parent.workspaceId === from.id &&
+          !(await toNodes.byKey(parent.key))
+        )
+          await addPage(parent.key, parentKind, false)
+        await addType(found.contentTypeKey, { kind, aliases: found.values.map((v) => v.alias) })
+        for (const named of keysIn(found.values)) {
+          if (named === key) continue
+          if (fromTypes.has(named)) {
+            await addType(named)
+            continue
+          }
+          const node = await fromNodes.byKey(named)
+          const namedKind = node?.objectType ? KIND_OF[node.objectType] : undefined
+          if (
+            node &&
+            (namedKind === 'media' || namedKind === 'element') &&
+            node.workspaceId === from.id &&
+            !(await toNodes.byKey(named))
+          )
+            await addPage(named, namedKind, false)
+        }
+      }
+      if (!top) along.push({ page: key, kind, name: found?.variants[0]?.name || key })
+    }
+
+    if (isPage(item)) await addPage(item.page, item.kind, true)
+    else await addFile(item.path, true)
+    const replaces = isPage(item)
+      ? (await new WorkspaceRepository(db).changes(to.id)).some((c) => c.key === item.page)
+      : toFiles.has(item.path)
+    return { item, along, replaces }
+  }
+
+  /** One page as `from` has it, written into `to` as that workspace's own edit. */
+  async function copyPage(from: Workspace, to: Workspace, page: CopiedPage) {
+    const workspaces = new WorkspaceRepository(db)
+    const source = docs(page.kind, from.id)
+    const node = seenIn(await source.nodes.byKey(page.page), from.id)
+    if (!node) return
+    const listed = (await workspaces.changes(from.id)).filter((c) => c.key === page.page)
+    const versioned = listed.some((c) => c.kind === 'changed' || c.kind === 'made')
+    const found = versioned ? await source.byKey(page.page) : undefined
+    const state = await db.q
+      .selectFrom('workspace_document')
+      .select(['published', 'edited', 'base_published', 'published_event_id'])
+      .where('workspace_id', '=', from.id)
+      .where('node_id', '=', node.id)
+      .executeTakeFirst()
+    const publishedHere =
+      state?.published_event_id !== null && state?.published_event_id !== undefined
+        ? (
+            await db.q
+              .selectFrom('content_version')
+              .select('workspace_id')
+              .where('id', '=', Number(state.published_event_id))
+              .executeTakeFirst()
+          )?.workspace_id === from.id
+        : false
+    const access = versioned ? await source.workspaceAccess(page.page) : undefined
+    const pending = (await workspaces.pending(from.id)).filter((p) => p.nodeId === node.id)
+    const parentKeys = new Map<number, string>()
+    for (const p of pending)
+      if (p.kind === 'move' && p.targetParentId !== null) {
+        const parent = await db.q
+          .selectFrom('node')
+          .select('unique_id')
+          .where('id', '=', p.targetParentId)
+          .executeTakeFirst()
+        if (parent) parentKeys.set(p.targetParentId, normaliseUuid(String(parent.unique_id)))
+      }
+
+    await docs(page.kind, to.id).atomically(async (repo, tx) => {
+      const there = seenIn(
+        await new NodeRepository(tx, { workspace: to.id }).byKey(page.page),
+        to.id,
+      )
+      if (there && there.workspaceId !== to.id) {
+        const theirs = new WorkspaceRepository(tx)
+        await theirs.dropPage(to.id, there.id)
+        await theirs.dropPending(to.id, there.id)
+        await theirs.dropSchedule(to.id, there.id)
+      }
+      if (found) {
+        const input = {
+          key: page.page,
+          contentTypeKey: found.contentTypeKey,
+          parentKey: found.parentKey,
+          values: found.values,
+          variants: found.variants.map((v) => ({
+            culture: v.culture,
+            segment: v.segment,
+            name: v.name,
+          })),
+        }
+        if (there) await repo.update(input, { answer: false })
+        else await repo.make(input)
+        // Published there as it stands: one edited since it was published arrives as a draft.
+        if (state?.published && !state.edited && publishedHere)
+          await repo.publish(page.page, null, { answer: false })
+        else if (state && !state.published && state.base_published && there)
+          await repo.unpublish(page.page, null)
+        if (access !== undefined) await repo.setWorkspaceAccess(page.page, access)
+      }
+      for (const p of pending)
+        if (p.kind === 'move')
+          await repo.move(
+            page.page,
+            p.targetParentId === null ? null : (parentKeys.get(p.targetParentId) ?? null),
+          )
+        else if (p.kind === 'trash') await repo.binAtMerge(page.page)
+        else if (p.kind === 'delete') await repo.delete(page.page)
+    })
+  }
+
+  /** Writes what the plan copies into `to`: its files first, then its pages, parents first. */
+  async function apply(from: Workspace, to: Workspace, planned: CopyPlan): Promise<void> {
+    const all = [...planned.along, planned.item]
+    const store = new WorkspaceFileRepository(db)
+    const fromFiles = new Map((await store.changes(from.id)).map((c) => [c.path, c]))
+    const files = all.filter((c): c is CopiedFile => !isPage(c))
+    const before = await db.q
+      .selectFrom('workspace_file')
+      .selectAll()
+      .where('workspace_id', '=', to.id)
+      .where('path', 'in', files.length > 0 ? files.map((f) => f.path) : [''])
+      .execute()
+    await build(
+      to,
+      files.map((f) => ({
+        ...f,
+        text: fromFiles.get(f.path)?.now ?? null,
+        class: fromFiles.get(f.path)?.class ?? null,
+      })),
+    )
+    try {
+      for (const page of all.filter(isPage)) await copyPage(from, to, page)
+    } catch (error) {
+      // The pages did not go in, so neither do the files that came for them.
+      if (files.length > 0) {
+        await db.transaction(async (tx) => {
+          await tx.q
+            .deleteFrom('workspace_file')
+            .where('workspace_id', '=', to.id)
+            .where(
+              'path',
+              'in',
+              files.map((f) => f.path),
+            )
+            .execute()
+          if (before.length > 0) await tx.q.insertInto('workspace_file').values(before).execute()
+        })
+      }
+      throw error
+    }
+  }
+
+  /** Whether anything `workspace` changed still names the key in its values, but `except`. */
+  async function stillNamed(workspace: Workspace, key: string, except: string): Promise<boolean> {
+    for (const change of await new WorkspaceRepository(db).changes(workspace.id)) {
+      if (change.key === except || change.key === key) continue
+      if (change.kind !== 'changed' && change.kind !== 'made') continue
+      for (const kind of ['document', 'media', 'element', 'blueprint'] as const) {
+        const found = await docs(kind, workspace.id).byKey(change.key)
+        if (found && keysIn(found.values).includes(key)) return true
+        if (found) break
+      }
+    }
+    const node = seenIn(
+      await new NodeRepository(db, { workspace: workspace.id }).byKey(key),
+      workspace.id,
+    )
+    if (!node) return false
+    const below = await db.q
+      .selectFrom('node')
+      .select('id')
+      .where('parent_id', '=', node.id)
+      .limit(1)
+      .execute()
+    return below.length > 0
+  }
+
+  /** Whether a file `workspace` holds is still imported by another file there. */
+  async function stillImported(workspace: Workspace, key: string): Promise<boolean> {
+    const sibling = siblingOf(key)
+    for (const [path, text] of await new WorkspaceFileRepository(db).files(
+      workspace.id,
+      'components/',
+    ))
+      if (path !== key && path !== sibling && importsOf(path, text).includes(key)) return true
+    return false
+  }
+
+  /** The pages `workspace` made that are of the type a file defines, by name. */
+  async function pagesOfType(workspace: Workspace, key: string): Promise<string[]> {
+    const alias = /([^/]+)\.type\.ts$/.exec(key)?.[1]
+    if (!alias) return []
+    const rows = await db.q
+      .selectFrom('content as c')
+      .innerJoin('content_type as t', 't.node_id', 'c.content_type_id')
+      .innerJoin('node as n', 'n.id', 'c.node_id')
+      .select('n.text')
+      .where('t.workspace_id', '=', workspace.id)
+      .where('t.alias', '=', alias)
+      .execute()
+    return rows.map((row) => String(row.text ?? ''))
+  }
+
+  /** Whether a page `workspace` made has pages below it there. */
+  async function hasPagesBelow(workspace: Workspace, key: string): Promise<boolean> {
+    const node = await new NodeRepository(db, { workspace: workspace.id }).byKey(key)
+    if (!node || node.workspaceId !== workspace.id) return false
+    const below = await db.q
+      .selectFrom('node')
+      .select('id')
+      .where('parent_id', '=', node.id)
+      .limit(1)
+      .execute()
+    return below.length > 0
+  }
+
+  return { plan, apply, stillNamed, stillImported, pagesOfType, hasPagesBelow }
+}
+
+export type WorkspaceCopy = ReturnType<typeof createWorkspaceCopy>

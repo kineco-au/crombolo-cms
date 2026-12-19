@@ -115,6 +115,8 @@ import {
   colourOf,
   contrast,
   controlsFor,
+  copyAsk,
+  copyTargets,
   currentWorkspace,
   fileLink,
   filtered,
@@ -284,6 +286,43 @@ describe('the switch, in the browser', () => {
     expect(at('b').remove).toEqual({ enabled: true })
     // The workspace every edit of theirs goes in stays.
     expect(at('c').remove.enabled).toBe(false)
+  })
+})
+
+describe('Copy to workspace, as its dialog offers it (story 678)', () => {
+  test('the workspaces offered are the open ones the person is in, but this one', () => {
+    const offered = copyTargets(
+      [
+        { key: 'here', name: 'Spring', member: true, state: 'open', staged: false },
+        { key: 'a', name: 'Summer', member: true, state: 'open', staged: false },
+        { key: 'b', name: 'Shown to all', member: false, state: 'open', staged: false },
+        { key: 'c', name: 'Merged', member: true, state: 'merged', staged: false },
+        { key: 'd', name: 'Staged', member: true, state: 'open', staged: true },
+      ],
+      'here',
+    )
+    expect(offered.map((w: { name: string }) => w.name)).toEqual(['Summer'])
+    expect(copyTargets(undefined, 'here')).toEqual([])
+  })
+
+  test('the ask names what comes too and a change it replaces, in the approved words', () => {
+    expect(
+      copyAsk(true, 'Spring menu', {
+        to: { name: 'Summer events' },
+        comes: ['Seasonal menu'],
+        replaces: true,
+      }),
+    ).toEqual({
+      verb: 'Move',
+      headline: 'Move Spring menu to Summer events?',
+      lines: [
+        'Seasonal menu comes too.',
+        'Summer events already changed Spring menu. Its change will be replaced.',
+      ],
+    })
+    expect(
+      copyAsk(false, 'Spring menu', { to: { name: 'Summer' }, comes: [], replaces: false }).lines,
+    ).toEqual([])
   })
 })
 
