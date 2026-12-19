@@ -37,6 +37,7 @@ import {
   type Db,
   DocumentRepository,
   inChunks,
+  isPlainKey,
   isWorkspaceMember,
   MAIN_WORKSPACE_KEY,
   NodeRepository,
@@ -966,6 +967,9 @@ export async function mergeRefusals(
   }
   return out
 }
+
+/** The areas whose files are code, which a lock on the site's code keeps as they are (story 653). */
+const CODE_FILE_AREAS = new Set<ReturnType<typeof areaOfFile>>(['code', 'type', 'form', 'workflow'])
 
 const AREA_REFUSALS: Record<ReturnType<typeof areaOfFile>, string> = {
   type: 'You may not change the site’s types.',
@@ -2113,7 +2117,7 @@ export function createWorkspacesApi(
       'POST',
       ':key/files/*member',
       'content',
-      inOne(async ({ request, body }, { found }, _sub, member) => {
+      inOne(async ({ request, body, principal }, { found }, _sub, member) => {
         if (member !== 'resolve') return undefined
         const staged = stagedRefusal(found, request)
         if (staged) return staged
@@ -2129,6 +2133,15 @@ export function createWorkspacesApi(
               : undefined
         if (!path || !answer)
           return refused('Name the file, and keep "mine", "theirs" or a text.', 400)
+        // Stories 653, 654: only a file in conflict, in one place, by someone who may change it.
+        const key = schema.keyFor(path)
+        if (!isPlainKey(key)) return refused('That file is not in one place.', 400)
+        if (!(await schema.plan(found.id)).conflicts.some((c) => schema.keyFor(c.path) === key))
+          return refused('That file has no conflict to answer.', 409)
+        const own = fileRefusals(principal, { [key]: true }, !!found.stagedChanges)
+        if (own.length > 0) return json({ message: own[0], refusals: own }, 403)
+        if (schema.codeLocked() && CODE_FILE_AREAS.has(areaOfFile(key)))
+          return refused('The site’s code is locked, so this file is not changed here.', 409)
         if (!(await schema.resolve({ id: found.id, key: found.key }, path, answer)))
           return refused('The text still holds conflict markers.', 400)
         const still = (await schema.plan(found.id)).conflicts.map((c) => c.path)

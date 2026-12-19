@@ -15,6 +15,14 @@ point at `docs/stories/`.
 - Leaving Media, or any list in the back office, before it has loaded no longer raises the error
   "Missing repository": the list's waiting load is cancelled when it is left (story 652).
 
+### Security
+
+- A workspace's file conflict is answered only for a file that is in conflict, by someone who may
+  change that file, and not while the site's code is locked. Before, a person with the Content area
+  could put a template into a workspace they opened (story 653).
+- A workspace's files are kept only in one place inside its own folders. Before, a person with the
+  Code area could have a file made in a workspace written outside it, past the merge (story 654).
+
 ## v0.104.0 — 2026-12-18
 
 Tried beside 0.103.0.

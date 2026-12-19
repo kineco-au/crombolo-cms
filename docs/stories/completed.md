@@ -277,6 +277,8 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `635` | A group limited to a Library folder works in that folder alone | must | M | done | — |
 | `621` | A way to report a security flaw | must | S | done | — |
 | `650` | One set of permissions, directly and at a merge | must | L | done | — |
+| `653` | A file's conflict is answered by someone who may change the file | must | S | done | — |
+| `654` | A workspace's files stay in the workspace's folder | must | S | done | — |
 
 ### Epic J — Forms
 

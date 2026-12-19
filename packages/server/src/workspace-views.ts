@@ -17,7 +17,13 @@ import {
 } from 'node:fs'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import { ACTIONS_DIR } from '@crombolo/common'
-import { type Db, fileHash, WorkspaceFileRepository, type WorkspaceScope } from '@crombolo/data'
+import {
+  type Db,
+  fileHash,
+  isPlainKey,
+  WorkspaceFileRepository,
+  type WorkspaceScope,
+} from '@crombolo/data'
 import { loadActions, type PublishedCache, Renderer, ViewSnapshots } from '@crombolo/render'
 import type { CromboloConfig } from './config.ts'
 
@@ -55,6 +61,14 @@ interface Tree {
 /** Whether a workspace changed any view: only then does it render in a process of its own. */
 export async function changedViews(db: Db, workspace: number): Promise<boolean> {
   return (await new WorkspaceFileRepository(db).changes(workspace, PREFIX)).length > 0
+}
+
+/** Where a key's file goes in a tree, or undefined for one that names no one place inside it. */
+export function insideTree(root: string, rel: string): string | undefined {
+  if (!isPlainKey(rel)) return undefined
+  const target = resolve(root, ...rel.split('/'))
+  const from = relative(resolve(root), target)
+  return from && !from.startsWith('..') && !from.includes(`..${sep}`) ? target : undefined
 }
 
 export function createWorkspaceViews(options: {
@@ -120,7 +134,9 @@ export function createWorkspaceViews(options: {
     for (const [key, text] of files) {
       const hash = fileHash(text)
       if (tree.written.get(key) === hash) continue
-      const target = join(src, ...key.slice(PREFIX.length).split('/'))
+      // Story 654: a key that names no one place inside the tree is never written; the merge names it.
+      const target = insideTree(src, key.slice(PREFIX.length))
+      if (!target) continue
       mkdirSync(dirname(target), { recursive: true })
       writeFileSync(target, text)
       tree.written.set(key, hash)

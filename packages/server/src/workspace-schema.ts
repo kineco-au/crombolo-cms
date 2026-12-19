@@ -66,7 +66,7 @@ import { WORKSPACE_SCHEMA_PREFIX } from './adapters/schema-files.ts'
 import { applyDictionaryLines, WORKSPACE_DICTIONARY } from './adapters/workspace-dictionary.ts'
 import { WORKSPACE_FILE_LIMIT } from './adapters/workspace-file-port.ts'
 import { aliasOf, checkComponents } from './components.ts'
-import { type CromboloConfig, contentLocked } from './config.ts'
+import { type CromboloConfig, contentFilesLocked, contentLocked } from './config.ts'
 import {
   afterDatabaseFile,
   applyDatabaseFile,
@@ -723,6 +723,10 @@ export function createWorkspaceSchema(
   return {
     sharedFiles,
     shown,
+    /** A path as a person names it, back to its key (story 653). */
+    keyFor,
+    /** Whether the site's code is locked, so no file of code changes here (story 653). */
+    codeLocked: () => contentFilesLocked(config),
 
     /** Story 399: every file a workspace copies, as Main has it now, by its key. */
     copiedNow: (handle: Db = db) => sharedCopied(handle),
