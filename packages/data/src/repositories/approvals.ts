@@ -44,6 +44,7 @@ export interface ApprovalScheduleEntry {
 export interface ApprovalRequest {
   id: number
   key: string
+  /** Empty for a workflow's part of a workspace's request, which names no page (story 664). */
   nodeKey: string
   /** Null for the invariant variant, or the whole page. */
   cultures: string[] | null
@@ -61,6 +62,8 @@ export interface ApprovalRequest {
   requestedBy: string
   requestedAt: Date
   finishedAt: Date | null
+  /** Story 664: the workspace's request this is one workflow's part of; null for a page's. */
+  workspaceRequestId: number | null
 }
 
 export interface ApprovalStep {
@@ -103,7 +106,7 @@ const OPEN = ['waiting', 'scheduled']
 const requestFrom = (row: Record<string, unknown>): ApprovalRequest => ({
   id: Number(row.id),
   key: normaliseUuid(String(row.key)),
-  nodeKey: normaliseUuid(String(row.node_key)),
+  nodeKey: row.node_key ? normaliseUuid(String(row.node_key)) : '',
   cultures: row.cultures ? (JSON.parse(String(row.cultures)) as string[]) : null,
   action: row.action === 'unpublish' ? 'unpublish' : 'publish',
   schedule: row.schedule ? scheduleFrom(String(row.schedule)) : null,
@@ -115,6 +118,10 @@ const requestFrom = (row: Record<string, unknown>): ApprovalRequest => ({
   requestedBy: normaliseUuid(String(row.requested_by)),
   requestedAt: DbDate.fromDb(row.requested_at) ?? new Date(0),
   finishedAt: DbDate.fromDb(row.finished_at) ?? null,
+  workspaceRequestId:
+    row.workspace_request_id === null || row.workspace_request_id === undefined
+      ? null
+      : Number(row.workspace_request_id),
 })
 
 const stepFrom = (row: Record<string, unknown>): ApprovalStep => ({
@@ -150,7 +157,8 @@ export class ApprovalRepository {
   }
 
   async create(input: {
-    nodeKey: string
+    /** Null for one workflow's part of a workspace's request (story 664). */
+    nodeKey: string | null
     cultures: string[] | null
     action: ApprovalAction
     eventId: number | null
@@ -159,13 +167,15 @@ export class ApprovalRepository {
     /** The user's key. */
     requestedBy: string
     schedule?: ApprovalScheduleEntry[] | null
+    workspaceRequestId?: number | null
   }): Promise<ApprovalRequest> {
     const key = crypto.randomUUID()
     await this.#db.q
       .insertInto('approval_request')
       .values({
         key,
-        node_key: normaliseUuid(input.nodeKey),
+        node_key: input.nodeKey ? normaliseUuid(input.nodeKey) : null,
+        workspace_request_id: input.workspaceRequestId ?? null,
         cultures: input.cultures ? JSON.stringify(input.cultures) : null,
         action: input.action,
         event_id: input.eventId,
@@ -240,11 +250,12 @@ export class ApprovalRepository {
     return rows.map(requestFrom)
   }
 
-  /** Every request still open (waiting or scheduled), oldest first. */
+  /** Every page's request still open (waiting or scheduled), oldest first. */
   async open(): Promise<ApprovalRequest[]> {
     const rows = await this.#db.q
       .selectFrom('approval_request')
       .selectAll()
+      .where('workspace_request_id', 'is', null)
       .where('state', 'in', OPEN)
       .orderBy('id')
       .execute()
@@ -256,6 +267,7 @@ export class ApprovalRepository {
     const rows = await this.#db.q
       .selectFrom('approval_request')
       .selectAll()
+      .where('workspace_request_id', 'is', null)
       .where('state', '=', 'scheduled')
       .orderBy('id')
       .execute()
@@ -267,11 +279,13 @@ export class ApprovalRepository {
     const counted = await this.#db.q
       .selectFrom('approval_request')
       .select((eb) => eb.fn.countAll<number>().as('n'))
+      .where('workspace_request_id', 'is', null)
       .where('state', 'not in', OPEN)
       .executeTakeFirst()
     const rows = await this.#db.q
       .selectFrom('approval_request')
       .selectAll()
+      .where('workspace_request_id', 'is', null)
       .where('state', 'not in', OPEN)
       .orderBy('id', 'desc')
       .limit(take)
@@ -287,6 +301,7 @@ export class ApprovalRepository {
   ): Promise<{ total: number; items: ApprovalRequest[] }> {
     const asked = this.#db.q
       .selectFrom('approval_request')
+      .where('workspace_request_id', 'is', null)
       .$if(which === 'waiting', (q) => q.where('state', '=', 'waiting'))
       .$if(which === 'decided', (q) => q.where('state', '!=', 'waiting'))
     const counted = await asked.select((eb) => eb.fn.countAll<number>().as('n')).executeTakeFirst()
@@ -294,12 +309,25 @@ export class ApprovalRepository {
     return { total: Number(counted?.n ?? 0), items: rows.map(requestFrom) }
   }
 
+  /** A page's requests waiting under a workflow; a workspace's keep the workflow they were sent under. */
   async waitingUnder(workflowKey: string): Promise<ApprovalRequest[]> {
     const rows = await this.#db.q
       .selectFrom('approval_request')
       .selectAll()
+      .where('workspace_request_id', 'is', null)
       .where('workflow_key', '=', workflowKey)
       .where('state', '=', 'waiting')
+      .orderBy('id')
+      .execute()
+    return rows.map(requestFrom)
+  }
+
+  /** Story 664: each workflow's part of a workspace's request, in the order they were made. */
+  async ofWorkspaceRequest(workspaceRequestId: number): Promise<ApprovalRequest[]> {
+    const rows = await this.#db.q
+      .selectFrom('approval_request')
+      .selectAll()
+      .where('workspace_request_id', '=', workspaceRequestId)
       .orderBy('id')
       .execute()
     return rows.map(requestFrom)

@@ -140,6 +140,7 @@ describe(`migration 117 (${dialectUnderTest})`, () => {
       'AddAgentSignIn',
       'AddRemoteTrustRuleGroups',
       'RenameAreasAndPermissions',
+      'AddWorkspaceRequests',
     ])
 
     const [due] = await new FormHandlerRepository(db).due(new Date())

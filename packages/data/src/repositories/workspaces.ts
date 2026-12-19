@@ -89,8 +89,13 @@ export interface Workspace {
   updatedAt: Date
   /** Changes from another site it holds (story 383), which its merge applies. */
   stagedChanges: StagedChange[] | null
-  /** Staged to be looked at and applied: nobody edits it. A refused apply's is open to edit. */
+  /**
+   * Staged to be looked at and applied: nobody edits it. A refused apply's is open to edit.
+   * Story 664: set too while it waits for approval, which `sent` says.
+   */
   stagedReadOnly: boolean
+  /** Story 664: sent for approval and waiting, so read only until it is decided. */
+  sent?: boolean
   /** Who can see it (story 384): its members, or everyone who may edit, reading only. */
   visibility: 'members' | 'editors'
   /** No longer chosen: anyone opening an item it changed lately is told so. Kept as stored. */
@@ -986,6 +991,21 @@ export class WorkspaceRepository {
       .orderBy('added_at')
       .orderBy('group_key')
       .execute()
+    // Story 664: one waiting for approval is read only, as a staged change is.
+    const sent = new Set(
+      (
+        await this.#db.q
+          .selectFrom('workspace_request')
+          .select('workspace_id')
+          .where(
+            'workspace_id',
+            'in',
+            rows.map((row) => Number(row.id)),
+          )
+          .where('state', '=', 'waiting')
+          .execute()
+      ).map((row) => Number(row.workspace_id)),
+    )
     return rows.map((row) => ({
       id: Number(row.id),
       key: normaliseUuid(String(row.key)),
@@ -1003,7 +1023,7 @@ export class WorkspaceRepository {
       mergedBy: row.merged_by ? normaliseUuid(String(row.merged_by)) : null,
       createdAt: DbDate.fromDb(row.created_at) ?? new Date(0),
       updatedAt: DbDate.fromDb(row.updated_at) ?? new Date(0),
-      ...stagedOf(row.staged_changes),
+      ...readOnlyOf(stagedOf(row.staged_changes), sent.has(Number(row.id))),
       visibility: row.visibility === 'editors' ? 'editors' : 'members',
       tellOthers: row.tell_others === undefined ? true : fromDbBool(row.tell_others),
       description: row.description ?? null,
@@ -1077,6 +1097,16 @@ export function appliedWith(
   }
   return [...out.values()]
 }
+
+/** A staged change's own read-only flag, held up too while the workspace waits for approval. */
+const readOnlyOf = (
+  staged: Pick<Workspace, 'stagedChanges' | 'stagedReadOnly'>,
+  sent: boolean,
+): Pick<Workspace, 'stagedChanges' | 'stagedReadOnly' | 'sent'> => ({
+  ...staged,
+  stagedReadOnly: staged.stagedReadOnly || sent,
+  ...(sent ? { sent } : {}),
+})
 
 function stagedOf(
   text: string | null | undefined,
