@@ -552,7 +552,8 @@ Main's.
   `GET /{key}/files` answer `changedInMain: true` on such an item, and `GET /{key}/marks`
   answers `main`, each marked item by the names a tree or screen knows it by, and `readOnly`.
 - **Shown** in the Changes list and on the item's own screen: a line at the top, "Changed in
-  Main", with *Update from Main*; the action is in the item's Actions and its tree menu too
+  Main", with *Update from Main* (`workspace-update-line.js`, in `crombolo-screen-banner`, the
+  place the fork gives the top of an item's screen); the action is in the item's Actions and its tree menu too
   (`Crombolo.EntityAction.UpdateFromMain`, on `Crombolo.Condition.ChangedInMain`). The trees do
   not show it. While the workspace is read only (staged; sent for approval once story 664 makes
   that read only) the line still shows, its button disabled, and the action is left out of the

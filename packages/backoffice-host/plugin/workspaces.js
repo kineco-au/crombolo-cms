@@ -13,7 +13,12 @@ import { UMB_MODAL_MANAGER_CONTEXT } from '@umbraco-cms/backoffice/modal'
 import { reopenSection } from './live-site.js'
 import { backOfficeBase, below, currentSide } from './sides.js'
 import { installSwitcher, mayLeave, ownOf } from './workspace-choosing.js'
-import { onceKnown, tellWorkspacesChanged, workspacesApi } from './workspace-client.js'
+import {
+  onceKnown,
+  tellWorkspacesChanged,
+  UNDO_ENTITY_TYPES,
+  workspacesApi,
+} from './workspace-client.js'
 import { OWN_KEY, writeStored } from './workspace-contract.js'
 
 export const WORKSPACE_INFO = {
@@ -40,21 +45,6 @@ export const SHARED_READ_ONLY = {
 
 /** Story 677: an item the tab's workspace changed, which "Undo change" can put back. */
 export const CHANGED_IN_WORKSPACE = 'Crombolo.Condition.ChangedInWorkspace'
-
-/** Story 677: what "Undo change" is offered on, in its tree menu and its own Actions. */
-export const UNDO_ENTITY_TYPES = [
-  'document',
-  'media',
-  'element',
-  'document-blueprint',
-  'document-type',
-  'media-type',
-  'data-type',
-  'template',
-  'partial-view',
-  'stylesheet',
-  'script',
-]
 
 export const UNDO_CHANGE = [
   {
@@ -91,21 +81,6 @@ export const UNDO_CHANGE = [
 /** Story 679: an item Main has changed since the tab's workspace's copy of it began. */
 export const CHANGED_IN_MAIN_CONDITION = 'Crombolo.Condition.ChangedInMain'
 
-/** Story 679: the screens of the items "Update from Main" is offered on. */
-export const UPDATE_WORKSPACES = [
-  'Umb.Workspace.Document',
-  'Umb.Workspace.Media',
-  'Umb.Workspace.Element',
-  'Umb.Workspace.DocumentBlueprint',
-  'Umb.Workspace.DocumentType',
-  'Umb.Workspace.MediaType',
-  'Umb.Workspace.DataType',
-  'Umb.Workspace.Template',
-  'Umb.Workspace.PartialView',
-  'Umb.Workspace.Stylesheet',
-  'Umb.Workspace.Script',
-]
-
 export const UPDATE_FROM_MAIN = [
   {
     type: 'condition',
@@ -124,14 +99,6 @@ export const UPDATE_FROM_MAIN = [
     api: () => import('./workspace-update-action.js'),
     meta: { icon: 'icon-sync', label: 'Update from Main' },
     conditions: [{ alias: CHANGED_IN_MAIN_CONDITION }],
-  },
-  // The "Changed in Main" line at the top of the item's screen.
-  {
-    type: 'workspaceContext',
-    alias: 'Crombolo.WorkspaceContext.ChangedInMain',
-    name: 'Crombolo Changed In Main Line',
-    api: () => import('./workspace-update-line.js'),
-    conditions: [{ alias: 'Umb.Condition.WorkspaceAlias', oneOf: UPDATE_WORKSPACES }],
   },
 ]
 
@@ -199,6 +166,8 @@ export const onInit = async (host, extensionRegistry) => {
   })
   // What the workspace holds is marked beside each item, in every tree, by one element.
   await import('./item-marks.js')
+  // And said at the top of an item's screen.
+  await import('./screen-banner.js')
   extensionRegistry.register(WORKSPACE_INFO)
   extensionRegistry.registerMany(UNDO_CHANGE)
   extensionRegistry.registerMany(UPDATE_FROM_MAIN)

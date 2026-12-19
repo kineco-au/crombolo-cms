@@ -112,6 +112,7 @@ async function site(workspaces = true) {
 
 import {
   CHANGED_IN_MAIN,
+  changedInMainLine,
   changedInMainOf,
   changedPieces,
   chooseSideBySide,
@@ -434,6 +435,37 @@ describe('Changed in Main and Update from Main, as the Changes panel offers them
     expect(changedInMainOf(marks, 'aaaaaaaa-0000-4000-8000-000000000002')).toBe(false)
     expect(changedInMainOf({ items: {}, below: [] }, '/site.css')).toBe(false)
     expect(changedInMainOf(marks, null)).toBe(false)
+  })
+
+  test('an item’s screen shows the line where Main changed an item of a kind it updates, read only or not', () => {
+    const workspace = { key: 'w1', name: 'Spring' }
+    const home = { page: 'aaaaaaaa-0000-4000-8000-000000000001', name: 'Home' }
+    const marks = {
+      items: {},
+      below: [],
+      main: [home.page],
+      undo: {
+        [home.page]: home,
+        'aaaaaaaa-0000-4000-8000-000000000002': { page: 'x', name: 'Other' },
+      },
+    }
+    expect(changedInMainLine({ workspace, marks }, 'document', home.page)).toEqual({
+      workspace,
+      target: home,
+      readOnly: false,
+    })
+    expect(
+      changedInMainLine({ workspace, marks: { ...marks, readOnly: true } }, 'document', home.page)
+        ?.readOnly,
+    ).toBe(true)
+    expect(
+      changedInMainLine({ workspace, marks }, 'document', 'aaaaaaaa-0000-4000-8000-000000000002'),
+    ).toBeUndefined()
+    expect(changedInMainLine({ workspace, marks }, 'user', home.page)).toBeUndefined()
+    expect(changedInMainLine({ workspace: null, marks }, 'document', home.page)).toBeUndefined()
+    expect(
+      changedInMainLine({ workspace, marks: { ...marks, undo: {} } }, 'document', home.page),
+    ).toBeUndefined()
   })
 
   test('what differs between Main’s and mine is the words between what they share', () => {

@@ -99,6 +99,12 @@ git push origin umbraco/crombolo   # before main: CI builds the pinned commit fr
   - **Every tree's rows carry the workspace's marks:** the shared tree row puts
     `crombolo-item-marks` after an item's name, given the item's `unique`. The plugin
     defines it (`item-marks.js`, `docs/workspaces.md`); where it defines none, nothing shows.
+  - **An item's screen has a place at its top** (story 679): the workspace editor puts
+    `crombolo-screen-banner` above the screen's views, given the item's `entityType` and `unique`
+    from its entity context. The plugin defines it (`screen-banner.js`), for the "Changed in Main"
+    line now and story 668's read-only banner next; where it defines none, nothing shows. While it
+    has the `fills` attribute, the rest of the screen is hidden, so what it asks takes the
+    screen's place.
   - **A tree root may say how many it holds** (story 532): a root model's `count` is drawn
     beside its name, and Document Blueprints' root takes its own icon and the `count` the
     server's root answer carries.

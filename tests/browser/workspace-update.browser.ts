@@ -160,6 +160,6 @@ test('the page’s screen says Changed in Main, and its update view keeps mine',
   await line.getByRole('button', { name: 'Update from Main' }).click()
   await expect(view.locator('fieldset').first().getByLabel('Keep mine')).toBeChecked()
   await view.getByRole('button', { name: 'Update' }).click()
-  await expect(page.locator('crombolo-changed-in-main')).toHaveCount(0)
+  await expect(page.locator('crombolo-changed-in-main .line')).toHaveCount(0)
   expect(await titleIn(page, key, workspace)).toBe('Every day, 9 to 7')
 })

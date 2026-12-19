@@ -93,8 +93,9 @@ Taken 2026-12-19, planning this story.
   was, and the command line refuses before anything moves.
 - **Back office:** `workspace-changes.js` (the panel, a dialog headed "<workspace> · Changes"),
   `workspace-update.js` (the cards, the update view, `beginUpdate`), `workspace-update-line.js`
-  (the line on an item's screen, placed by a workspace context at the top of the screen's
-  content, which the update view replaces while it is open), `workspace-update-condition.js` and
+  (the line on an item's screen, drawn by `crombolo-screen-banner` (`screen-banner.js`), the
+  place the fork gives the top of every item's screen; while the update view is open the banner
+  has `fills` and the fork hides the rest of the screen), `workspace-update-condition.js` and
   `workspace-update-action.js` (the Actions entry). Pure helpers in `workspace-client.js`.
 - **Read only:** the line's button is disabled; the Actions entry is left out, as an entity
   action cannot be shown disabled.

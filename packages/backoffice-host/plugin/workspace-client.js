@@ -352,6 +352,21 @@ export function undoRows(pages = [], files = []) {
   ].map((row) => ({ ...row, stateLabel: UNDO_STATES[row.state] }))
 }
 
+/** Story 677: what "Undo change" is offered on, in its tree menu and its own Actions. */
+export const UNDO_ENTITY_TYPES = [
+  'document',
+  'media',
+  'element',
+  'document-blueprint',
+  'document-type',
+  'media-type',
+  'data-type',
+  'template',
+  'partial-view',
+  'stylesheet',
+  'script',
+]
+
 /** Story 679: the words of the mark and of the action. */
 export const CHANGED_IN_MAIN = 'Changed in Main'
 export const UPDATE_LABEL = 'Update from Main'
@@ -367,6 +382,18 @@ export function changedInMainOf(marks, unique) {
     id = decodeURIComponent(id)
   } catch {}
   return marks.main.includes(id) || marks.main.includes(id.toLowerCase())
+}
+
+/**
+ * Story 679: the "Changed in Main" line an item's screen shows, from what the tab's workspace
+ * holds (`marksNow()`): the workspace, the item's target and whether the workspace is read
+ * only; undefined where it shows none. Pure.
+ */
+export function changedInMainLine({ workspace, marks }, entityType, unique) {
+  if (!workspace || !UNDO_ENTITY_TYPES.includes(entityType) || !changedInMainOf(marks, unique))
+    return undefined
+  const target = undoOf(marks, unique)
+  return target ? { workspace, target, readOnly: marks?.readOnly === true } : undefined
 }
 
 /**
