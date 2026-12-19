@@ -3144,31 +3144,37 @@ export const landing = pageType({ key: '${LANDING}', name: 'Landing', allowAtRoo
 })
 
 describe(`a change's media waits for the merge (${dialectUnderTest}, story 659)`, () => {
-  /** A change adding an image, rewritten so its file is at `at`, carrying `bytes` there. */
-  async function replacing(at: string, bytes: Uint8Array, named = true): Promise<Bytes> {
+  /**
+   * A change adding an image, made on a source site before the target exists: on Postgres both
+   * are the one database. What it answers rewrites the change so its file is at `at`, carrying
+   * `bytes` there.
+   */
+  async function imageChange() {
     let src = ''
     const made = await madeThere(async (s, w) => {
       src = (await s.image('Banner', w)).src
     })
     const files = untar(made.bundle.bytes as Uint8Array<ArrayBuffer>)
-    const change = JSON.parse(new TextDecoder().decode(files.get('change.json'))) as ChangeBundle
-    const media = new Map<string, Uint8Array>()
-    for (const url of change.media) {
-      const own = files.get(`media/${url.replace(/^\/media\//, '')}`)
-      if (own) media.set(url, own)
+    return (at: string, bytes: Uint8Array, named = true): Bytes => {
+      const change = JSON.parse(new TextDecoder().decode(files.get('change.json'))) as ChangeBundle
+      const media = new Map<string, Uint8Array>()
+      for (const url of change.media) {
+        const own = files.get(`media/${url.replace(/^\/media\//, '')}`)
+        if (own) media.set(url, own)
+      }
+      if (named) {
+        for (const page of change.pages)
+          if (page.after)
+            page.after = JSON.parse(
+              JSON.stringify(page.after).split(src).join(at),
+            ) as typeof page.after
+        media.delete(src)
+      }
+      media.set(at, bytes)
+      change.media = [...media.keys()]
+      const packed = packChange(change, media)
+      return { bytes: packed, sha: new Bun.CryptoHasher('sha256').update(packed).digest('hex') }
     }
-    if (named) {
-      for (const page of change.pages)
-        if (page.after)
-          page.after = JSON.parse(
-            JSON.stringify(page.after).split(src).join(at),
-          ) as typeof page.after
-      media.delete(src)
-    }
-    media.set(at, bytes)
-    change.media = [...media.keys()]
-    const packed = packChange(change, media)
-    return { bytes: packed, sha: new Bun.CryptoHasher('sha256').update(packed).digest('hex') }
   }
   const servedBytes = async (s: Site, src: string) =>
     new Uint8Array(
@@ -3176,11 +3182,12 @@ describe(`a change's media waits for the merge (${dialectUnderTest}, story 659)`
     )
 
   test('checking or staging a change leaves a live file as it was; its merge replaces it', async () => {
+    const replacing = await imageChange()
     const target = await site()
     const own = await target.image('Ours')
     const before = await servedBytes(target, own.src)
     const other = new TextEncoder().encode('not the image it was')
-    const bundle = await replacing(own.src, other)
+    const bundle = replacing(own.src, other)
     expect((await target.put(bundle, '?check=true')).status).toBeLessThan(500)
     expect(await servedBytes(target, own.src)).toEqual(before)
     const staged = await target.put(bundle, '?stage=true')
@@ -3192,11 +3199,12 @@ describe(`a change's media waits for the merge (${dialectUnderTest}, story 659)`
   }, 60_000)
 
   test('a discarded staged change leaves a live file as it was', async () => {
+    const replacing = await imageChange()
     const target = await site()
     const own = await target.image('Kept')
     const before = await servedBytes(target, own.src)
     const staged = await target.put(
-      await replacing(own.src, new TextEncoder().encode('discarded')),
+      replacing(own.src, new TextEncoder().encode('discarded')),
       '?stage=true',
     )
     const { workspace } = (await staged.json()) as { workspace: string }
@@ -3208,10 +3216,11 @@ describe(`a change's media waits for the merge (${dialectUnderTest}, story 659)`
   }, 60_000)
 
   test('replacing a live file is a change to its media item, refused to someone without Media', async () => {
+    const replacing = await imageChange()
     const target = await site()
     const own = await target.image('Theirs')
     const staged = await target.put(
-      await replacing(own.src, new TextEncoder().encode('replaced')),
+      replacing(own.src, new TextEncoder().encode('replaced')),
       '?stage=true',
     )
     const { workspace } = (await staged.json()) as { workspace: string }
@@ -3237,11 +3246,12 @@ describe(`a change's media waits for the merge (${dialectUnderTest}, story 659)`
   }, 60_000)
 
   test('a file nothing in the change names is left out, and said', async () => {
+    const replacing = await imageChange()
     const target = await site()
     const own = await target.image('Unnamed')
     const before = await servedBytes(target, own.src)
     const staged = await target.put(
-      await replacing(own.src, new TextEncoder().encode('unnamed'), false),
+      replacing(own.src, new TextEncoder().encode('unnamed'), false),
       '?stage=true',
     )
     const body = (await staged.json()) as {

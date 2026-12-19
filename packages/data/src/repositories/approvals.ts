@@ -8,6 +8,7 @@ import { normaliseUuid, type SchemaWorkflow } from '@crombolo/core'
 import { inboxChanged } from '../cluster.ts'
 import type { Db } from '../database.ts'
 import { DbDate } from '../dialect.ts'
+import { inChunks } from '../read-ahead.ts'
 
 export type ApprovalAction = 'publish' | 'unpublish'
 /** `scheduled`: approved, and open until its time comes (story 029). */
@@ -209,6 +210,22 @@ export class ApprovalRepository {
       .orderBy('id', 'desc')
       .executeTakeFirst()
     return row ? requestFrom(row) : undefined
+  }
+
+  /** Which of these pages have an open request, asked for all of them at once. */
+  async openAmong(nodeKeys: readonly string[]): Promise<Set<string>> {
+    const out = new Set<string>()
+    for (const some of inChunks(new Set(nodeKeys.map(normaliseUuid)))) {
+      const rows = await this.#db.q
+        .selectFrom('approval_request')
+        .select('node_key')
+        .distinct()
+        .where('node_key', 'in', some)
+        .where('state', 'in', OPEN)
+        .execute()
+      for (const row of rows) out.add(normaliseUuid(String(row.node_key)))
+    }
+    return out
   }
 
   /** A page's requests, newest first. */

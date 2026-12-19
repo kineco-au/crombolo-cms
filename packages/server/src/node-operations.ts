@@ -490,24 +490,34 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
     only?: { keys?: readonly string[]; kind?: string },
   ): Promise<string[]> => {
     const keys = only?.keys?.map(normaliseUuid)
+    const candidates = plan.pages.filter(
+      ({ page }) =>
+        page.kind === 'document' && !page.made && (!keys || keys.includes(normaliseUuid(page.key))),
+    )
+    // One read says which pages have a request open; the rest ask nothing more.
+    const open = await approvals.withOpenRequest(candidates.map((p) => p.page.key))
+    const waiting = candidates.filter((p) => open.has(normaliseUuid(p.page.key)))
+    if (waiting.length === 0) return []
+    const locked = contentLocked(options.config)
+    const sentFor = async (action: 'publish' | 'unpublish') => {
+      if (only?.kind !== undefined && only.kind !== action) return new Set<string>()
+      const asked = waiting
+        .filter((p) => (action === 'publish' ? p.publish : p.unpublish) !== null)
+        .map((p) => p.page.key)
+        .filter((key) => !(locked && decidedElsewhere(list, key, action)))
+      if (asked.length === 0) return new Set<string>()
+      return new Set(
+        [...(await gate.publishRefusals(principal, asked, action)).keys()].map(normaliseUuid),
+      )
+    }
+    const sent = { publish: await sentFor('publish'), unpublish: await sentFor('unpublish') }
     const out: string[] = []
-    for (const pagePlan of plan.pages) {
-      const { page } = pagePlan
-      if (page.kind !== 'document' || page.made) continue
-      if (keys && !keys.includes(normaliseUuid(page.key))) continue
+    for (const pagePlan of waiting) {
+      const key = normaliseUuid(pagePlan.page.key)
       const changes = only?.kind === undefined && pagePlan.take.some((f) => f.field !== '@access')
-      const sendsFor = async (action: 'publish' | 'unpublish') =>
-        !(contentLocked(options.config) && decidedElsewhere(list, page.key, action)) &&
-        (await gate.publishRefusal(principal, page.key, action)) !== undefined
-      const sends =
-        (pagePlan.publish !== null &&
-          (only?.kind === undefined || only.kind === 'publish') &&
-          (await sendsFor('publish'))) ||
-        (pagePlan.unpublish !== null &&
-          (only?.kind === undefined || only.kind === 'unpublish') &&
-          (await sendsFor('unpublish')))
+      const sends = sent.publish.has(key) || sent.unpublish.has(key)
       if (!changes && !sends) continue
-      const refused = await approvals.mergeRefusal(principal, page.key, { changes, sends })
+      const refused = await approvals.mergeRefusal(principal, pagePlan.page.key, { changes, sends })
       if (refused) out.push(`"${pagePlan.name}": ${refused}`)
     }
     return out
@@ -622,17 +632,26 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
       await sweepStaged(db, options.mediaFiles.store)
       cache?.invalidate()
       // Story 656: what the save does to each changed page's open request, as a direct save does.
-      for (const plan of plans)
-        for (const pagePlan of plan.pages) {
-          const { page } = pagePlan
-          if (page.kind !== 'document' || page.made || only?.kind !== undefined) continue
-          if (only?.keys && !only.keys.map(normaliseUuid).includes(normaliseUuid(page.key)))
-            continue
-          if (!pagePlan.take.some((f) => f.field !== '@access')) continue
-          if (!outcome.merged.some((m) => normaliseUuid(m.key) === normaliseUuid(page.key)))
-            continue
-          await approvals.afterSave(principal, page.key)
-        }
+      const onlyKeys = only?.keys && new Set(only.keys.map(normaliseUuid))
+      const mergedKeys = new Set(outcome.merged.map((m) => normaliseUuid(m.key)))
+      const saved =
+        only?.kind !== undefined
+          ? []
+          : plans.flatMap((plan) =>
+              plan.pages
+                .filter(
+                  ({ page, take }) =>
+                    page.kind === 'document' &&
+                    !page.made &&
+                    (!onlyKeys || onlyKeys.has(normaliseUuid(page.key))) &&
+                    take.some((f) => f.field !== '@access') &&
+                    mergedKeys.has(normaliseUuid(page.key)),
+                )
+                .map(({ page }) => page.key),
+            )
+      const stillOpen = await approvals.withOpenRequest(saved)
+      for (const key of saved)
+        if (stillOpen.has(normaliseUuid(key))) await approvals.afterSave(principal, key)
       // A page a workflow covers arrives as a draft, and its publish waits for approval.
       for (const page of outcome.forApproval) {
         const comment = `Merged from ${list.length > 1 ? 'the workspaces' : 'the workspace'} ${names}`

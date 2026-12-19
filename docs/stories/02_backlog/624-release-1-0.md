@@ -3,6 +3,9 @@
 **Epic:** B — Packaging and upgrades · **Priority:** must · **Size:** M · **Release:** 1.0
 **Depends on:** 275, 277, 581, 596, 600, 602, 613, 617, 618, 619, 620, 621, 622, 623, 625, 626, 636, 642, 643, 644, 645, 646, 650
 
+**Also waits on:** the stories of [approvals per workspace](../../proposals/approvals-per-workspace.md),
+accepted 2026-12-19 as 1.0 work; their numbers join the line above once they are cut.
+
 ## Story
 
 As the maintainer, I want 1.0 to be a release that has already been running, so that its promise is

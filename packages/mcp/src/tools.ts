@@ -147,6 +147,7 @@ export const UNDOABLE_VERBS: ReadonlySet<string> = new Set([
   'undo',
   'permissions',
   'sections',
+  'groups',
   'push',
   'pull',
   'run',

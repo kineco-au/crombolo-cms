@@ -42,9 +42,10 @@ name gets one that was never used, and the old one stays readable with its old m
 `Umb.*` aliases and verbs are Umbraco's: the fork and Umbraco's own screens use them, so they
 stay as they are. Only Crombolo's own names, aliases and verbs change.
 
-## Decisions to confirm
+## Decisions
 
-The labels are interface text, so they need a yes before they are written.
+Approved 2026-12-19: the mapping below, and the labels Pages, Types and forms, Approvals, Pull and
+push, and Types and code.
 
 1. **The mapping.** Each label, name and Crombolo alias says the same thing:
 
@@ -75,7 +76,7 @@ The labels are interface text, so they need a yes before they are written.
 
 ## Acceptance criteria
 
-- [ ] The decisions above are confirmed, and the labels approved, before anything is built.
+- [x] The decisions above are confirmed, and the labels approved, before anything is built.
 - [ ] One table in `packages/core` maps each old name and alias to its new one; every reader of
       a name or alias goes through it. No old name is given a new meaning.
 - [ ] A migration rewrites every stored group's areas and verbs to the new names and aliases,

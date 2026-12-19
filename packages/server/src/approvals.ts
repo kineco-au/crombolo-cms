@@ -224,6 +224,8 @@ export interface Approvals {
   beforeSave(principal: Principal | undefined, key: string): Promise<string | undefined>
   /** What the save does to a waiting request, once it has gone through. */
   afterSave(principal: Principal | undefined, key: string): Promise<void>
+  /** Which of these pages have an open request, by normalised key: one read for all of them. */
+  withOpenRequest(keys: readonly string[]): Promise<Set<string>>
   /**
    * Story 656: why a merge may not change, or send for approval, a page with an open request,
    * as a direct save would be refused by the workflow's edit rule; undefined when it may.
@@ -1221,6 +1223,10 @@ export function createApprovals(options: ApprovalsOptions): Approvals {
           return 'This page has been approved by someone already, and cannot be changed until the request is decided.'
       }
       return undefined
+    },
+
+    async withOpenRequest(keys) {
+      return keys.length === 0 ? new Set() : requests().openAmong(keys)
     },
 
     async mergeRefusal(principal, key, what) {
