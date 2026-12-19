@@ -182,7 +182,7 @@ const decidedElsewhere = (
   action: 'publish' | 'unpublish',
 ): boolean =>
   workspaces.every(
-    (w) => w.stagedReadOnly && !!w.stagedChanges?.length && w.stagedChanges.every((c) => c.covered),
+    (w) => w.stagedAsCame && !!w.stagedChanges?.length && w.stagedChanges.every((c) => c.covered),
   ) &&
   workspaces.some((w) =>
     w.stagedChanges?.some((c) => c.covered?.[action].includes(normaliseUuid(key))),

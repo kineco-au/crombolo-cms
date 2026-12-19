@@ -13,6 +13,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { join } from 'node:path'
 import { RemotePermissions, SYSTEM_MEDIA_TYPE_KEYS, typeTemplateKey } from '@crombolo/core'
 import {
+  ChangeRepository,
   ContentTypeRepository,
   DataTypeRepository,
   NodeRepository,
@@ -713,6 +714,8 @@ describe(`a change moved between sites (${dialectUnderTest})`, () => {
     await target.merge(workspace)
     expect(await target.fieldValue(HOME, 'title')).toBe('Spring sale')
     expect(await target.held([made.key])).toEqual([made.key])
+    // Applied as it came, it is recorded as the staged change itself (story 681).
+    expect((await target.changes())[0]?.key).toBe(made.key)
   }, 20_000)
 
   test('several changes staged together are applied together', async () => {
@@ -3310,4 +3313,69 @@ describe(`a render held to what the person may read (${dialectUnderTest}, story 
     expect(nowhere.status).toBe('notFound')
     await target.close()
   }, 30_000)
+})
+
+/** Story 681: a workflow covering every page, which an administrator may approve themself. */
+const PAGE_REVIEW_TS = `import { workflow } from '@crombolo/crombolo/schema'
+import { contentPage } from '../../components/content-types/contentPage.type.ts'
+
+export const pageReview = workflow({
+  name: 'Page review',
+  appliesTo: { contentTypes: [contentPage] },
+  publishersMaySkip: true,
+  selfApproval: 'allowed',
+  stages: [{ alias: 'review', name: 'Review', approvers: ['admin'], sendBack: 'editor' }],
+})
+`
+
+describe(`an opened staged change merged on approval (${dialectUnderTest}, story 681)`, () => {
+  test('it is recorded as a change of its own, approved, and the staged change as applied', async () => {
+    const source = await site()
+    const work = await source.opened('Spring sale')
+    await source.edit(HOME, { title: 'Spring sale' }, work.key)
+    await source.merge(work.key)
+    const a = await newest(source)
+    await source.close()
+
+    const target = await siteBeside({
+      files: { 'components/workflows/pageReview.ts': PAGE_REVIEW_TS },
+    })
+    const staged = await target.put(a.bundle, '?stage=true')
+    expect(staged.status, await staged.clone().text()).toBe(200)
+    const { workspace } = (await staged.json()) as { workspace: string }
+    expect((await target.send('POST', `${WORKSPACES}/${workspace}/editable`)).status).toBe(200)
+    await target.edit(HOME, { intro: 'Spring intro' }, workspace)
+    const { findings } = (await (
+      await target.send('GET', `${WORKSPACES}/${workspace}/merge`)
+    ).json()) as { findings: Array<{ id: string }> }
+    const sent = await target.send('POST', `${WORKSPACES}/${workspace}/send`, {
+      accept: findings.map((f) => f.id),
+    })
+    expect(sent.status, await sent.clone().text()).toBe(201)
+    // Waiting, it is still one opened to work in: nothing is staged into it.
+    expect((await target.put(a.bundle, `?stage=true&into=${workspace}`)).status).toBe(404)
+
+    const approved = await target.remote(`approvals/workspaces/${workspace}/approve`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: '{}',
+    })
+    expect(approved.status, await approved.clone().text()).toBe(200)
+    const decided = (await approved.json()) as { state: string; changeKey: string | null }
+    expect(decided.state).toBe('merged')
+    expect(decided.changeKey).toBe(workspace)
+    expect(await target.fieldValue(HOME, 'title')).toBe('Spring sale')
+    expect(await target.fieldValue(HOME, 'intro')).toBe('Spring intro')
+
+    const change = (await new ChangeRepository(target.h.server.db).list(0, 10)).items.find(
+      (c) => c.key === decided.changeKey,
+    )
+    expect(change?.approvals?.map((x) => [x.workflow, x.approvedBy.length])).toEqual([
+      ['Page review', 1],
+    ])
+    expect(await target.held([a.key])).toEqual([a.key])
+    const again = await target.put(a.bundle)
+    expect(again.status, await again.clone().text()).toBe(200)
+    expect(((await again.json()) as { skipped: string[] }).skipped).toEqual([a.key])
+  }, 60_000)
 })

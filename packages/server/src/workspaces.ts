@@ -1381,7 +1381,7 @@ export function createWorkspacesApi(
         ...(await userIdOf(db, principal)),
         ...(appliedChanges.length > 0 ? { appliedChanges } : {}),
         // Story 458: a staged workspace opened to work in merges as a change of its own.
-        ...(staged.length === 1 && chosen.length === 1 && chosen[0]?.stagedReadOnly
+        ...(staged.length === 1 && chosen.length === 1 && chosen[0]?.stagedAsCame
           ? { changeKey: staged[0]?.key }
           : {}),
       })
@@ -1442,11 +1442,14 @@ export function createWorkspacesApi(
         ...fileRefusals(principal, (await schema.plan(one.id)).writes, !!one.stagedChanges),
       )
     if (refusals.length > 0) return { refusals, blockers: [] }
+    // Story 681: the changes from other sites it holds are applied by it, as the merge route's.
+    const appliedChanges = appliedWith(one.stagedChanges ?? [])
     const outcome = await merging
       .run(one, principal, {
         accepted: run.accepted,
         rehearse: run.rehearse,
         ...(await userIdOf(db, principal)),
+        ...(appliedChanges.length > 0 ? { appliedChanges } : {}),
         ...(run.rehearse ? {} : { approved: { publishAt: run.publishAt ?? null } }),
       })
       .catch((error: unknown) => {
