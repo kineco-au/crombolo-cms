@@ -32,9 +32,11 @@ Taken 2026-12-19, planning this story:
 
 - **Merged threads are kept, read only,** not deleted with the workspace: they stay with the page
   until it is deleted for good, and a discarded workspace's go with it as today.
-- **They are read on the page's Info tab,** where each workspace merged into the page has a section
-  of its own, newest first, with two tabs: *Changes* (each field, before and after, with *See
-  changes* opening the full comparison) and *Comments* (its threads, read only). Five workspaces a page, paged underneath. Artboard 20.
+- **They are read on the page's Info tab,** reorganised (artboard 20): *General* is a section at the
+  top, then *Changes* lists everything that changed the page, newest first: each merged workspace
+  (who sent it, when, with tabs *Changes* and *Comments*) and each save or publish made directly in
+  Main (who, when, what changed). Each shows every field before and after, with *See changes*
+  opening the full comparison. Five a page, paged underneath.
 - **On the command line,** `crombolo content comments <page> --merged` (paged as other lists are) lists them.
 
 ## Acceptance criteria
@@ -47,8 +49,8 @@ Taken 2026-12-19, planning this story:
 - [ ] The request and the workspace's list show each page's comment count, which opens the page.
 - [ ] A merge closes open threads and no longer raises `open-comments`; `--accept open-comments`
       is accepted and ignored until 1.0, and story `619` gains its removal.
-- [ ] A merge keeps the workspace's threads, read only, listed on the page's Info tab by
-      workspace with what each changed on the page, and by `crombolo content comments <page> --merged`; a discard deletes them.
+- [ ] A merge keeps the workspace's threads, read only, listed on the page's Info tab with
+      what each changed, among the page's saves in Main, newest first, and by `crombolo content comments <page> --merged`; a discard deletes them.
 - [ ] `crombolo content comments|comment … --workspace` works for an approver by the same rule.
 - [ ] Tests on both databases: an approver's access before, during and after; a comment while read
       only; the merge closing threads; a browser test of the panel in review.
