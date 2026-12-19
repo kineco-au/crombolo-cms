@@ -123,6 +123,12 @@ describe('what may be chosen', () => {
     expect(choiceFor('c1', { mine: {}, workspaces })).toEqual({ refused: CHOICE_WORDS.unknown })
     expect(choiceFor('zz', { mine: {}, workspaces })).toEqual({ refused: CHOICE_WORDS.unknown })
   })
+  test('one waiting on the person’s decision is looked round (story 667)', () => {
+    const waiting = [{ key: 'd1', name: 'Spring', state: 'open', member: false, reviewing: true }]
+    expect(choiceFor('d1', { mine: {}, workspaces: waiting })).toEqual({
+      kept: { key: 'd1', name: 'Spring', reviewing: true },
+    })
+  })
 })
 
 describe('the section a switch reopens', () => {

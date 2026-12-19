@@ -311,7 +311,8 @@ being sent on its own at its merge.
   request, listed and counted with the approvals for whoever decides one of its current stages,
   however many of its workflows wait on them (`kind: "workspace"`). Open, it shows *Workspace
   for approval*, its name, who sent it and when, their note, and *Look round its site*, which
-  opens the workspace's site for an approver not in it as for its members. A card for each
+  opens the workspace in the back office, read only, at the first item the approver decides,
+  with the review bar on each page (story 667, [workspaces](workspaces.md#what-was-accepted-and-rejected-story-667)). A card for each
   covering workflow says its stage and state: *Yours to decide*, *Waiting*, or *Approved* with
   who and when. Below, each workflow's changes are grouped under it, each with where it is,
   what happens to it (*Publish*, *New, publish*, *Take down*, *Changed*) and *Compare*, which
@@ -323,7 +324,8 @@ being sent on its own at its merge.
     every approver there, the latest standing, pressing it again taking it away. It is kept
     against the workspace with the item's version, a fingerprint of what the workspace holds of
     it (`CoveredItem.version`), so it survives leaving the page and carries to the next round;
-    one made on an item changed since is `changedSince` and refuses nothing (story 667 shows it).
+    one made on an item changed since is `changedSince` and refuses nothing; the row shows the
+    old mark beside *Changed since* (story 667).
   - **Marks are optional:** Approve needs none. Any rejection at the stage disables *Approve*,
     makes *Send back* the main button and says *N rejected: the whole workspace goes back*;
     the server refuses the approval in the same words (409), whoever of the stage's approvers
@@ -332,8 +334,8 @@ being sent on its own at its merge.
     through the first, which sends all of it back), with the note beside them.
   - **Sent back,** the request carries the marks (`marks`, each with its workflow, stage, item,
     note, who and when) to whoever works in it: the workspace's *Sent back* view lists each
-    item marked, rejected first with why, and *Open*. Story 667 shows them in its list, tree
-    and pages.
+    item marked, rejected first with why, *Undo change* on a rejected one, and *Open*. Story
+    667 shows them in its list, trees and pages.
   - Routes: `<backoffice>/crombolo/api/approvals/workspace/{request}` (GET, the request with
     `groups`, `uncovered` and `rejected`), and `…/mark` `{ item, mark, note?, workflow? }`,
     `…/approve` and `…/send-back` `{ note?, workflow? }`. Read by whoever decides or decided

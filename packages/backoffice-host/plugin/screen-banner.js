@@ -1,11 +1,13 @@
 /**
  * `crombolo-screen-banner`: the place the fork gives the top of an item's screen, given the
  * item's `entityType` and `unique`. It holds what the plugin says there: story 668's
- * banner while the workspace waits for approval (`workspace-sent-banner.js`), then the
- * "Changed in Main" line (`workspace-update-line.js`). While what it holds asks something in the
+ * banner while the workspace waits for approval (`workspace-sent-banner.js`), or story 667's
+ * review bar for an approver looking round it and its rejection for whoever works in it
+ * (`workspace-review-bar.js`), then the "Changed in Main" line (`workspace-update-line.js`). While what it holds asks something in the
  * screen's place, it has `fills`, and the fork hides the rest of the screen.
  */
 import { css, html, LitElement } from '@umbraco-cms/backoffice/external/lit'
+import './workspace-review-bar.js'
 import './workspace-sent-banner.js'
 import './workspace-update-line.js'
 
@@ -17,7 +19,11 @@ export class CromboloScreenBannerElement extends LitElement {
   }
 
   render() {
-    return html`<crombolo-sent-banner></crombolo-sent-banner><crombolo-changed-in-main
+    return html`<crombolo-sent-banner></crombolo-sent-banner><crombolo-review-bar
+        .unique=${this.unique}
+      ></crombolo-review-bar><crombolo-rejected-line
+        .unique=${this.unique}
+      ></crombolo-rejected-line><crombolo-changed-in-main
       .entityType=${this.entityType}
       .unique=${this.unique}
       @crombolo-fills=${(event) => {

@@ -167,3 +167,38 @@ export function requestInFullLines(request: ShownRequestInFull): string[] {
       : []),
   ]
 }
+
+/** Story 667: a change as a workspace's reviews left it, as `workspaces/{key}/marks` answers it. */
+export interface ItemReview {
+  kind: string
+  key: string
+  name: string
+  workflows: Array<{ alias: string; name: string }>
+  mark: {
+    mark: 'accepted' | 'rejected'
+    note: string | null
+    by: { key: string; name: string }
+    at: string
+    workflow: { alias: string; name: string }
+    changedSince: boolean
+  } | null
+}
+
+/** Story 667: what `workspace status --json` says of a change's review. */
+export const reviewRow = (item: ItemReview) => ({
+  key: item.key,
+  workflows: item.workflows.map((w) => w.name),
+  mark: item.mark?.mark ?? null,
+  note: item.mark?.note ?? null,
+  by: item.mark?.by.name ?? null,
+  at: item.mark?.at ?? null,
+  changedSince: item.mark?.changedSince === true,
+})
+
+/** Story 667: "Rejected (Editorial review): Keep it up (changed since)", or "Not marked (Legal)". */
+export function reviewWords(row: ReturnType<typeof reviewRow>): string {
+  const flows = row.workflows.length > 0 ? ` (${row.workflows.join(', ')})` : ''
+  const said =
+    row.mark === 'rejected' ? 'Rejected' : row.mark === 'accepted' ? 'Accepted' : 'Not marked'
+  return `${said}${flows}${row.note ? `: ${row.note}` : ''}${row.changedSince ? ' (changed since)' : ''}`
+}

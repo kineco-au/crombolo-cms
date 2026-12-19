@@ -6,7 +6,10 @@
  * Main's and mine side by side or combined. *Update from Main* asks, where it must, in the
  * update view in the right's place. Opened from the workspace switch, headed
  * "<workspace> · Changes". While the workspace waits for approval (story 668), its banner
- * is under the heading. docs/workspaces.md.
+ * is under the heading. Once it was sent (story 667), the list is filtered by All, Rejected,
+ * Accepted and Not marked, each row with its workflow, its mark and *Changed since*, and the
+ * one chosen has its mark's box: who, in which workflow, when, the note and *Back to the
+ * request*. docs/workspaces.md.
  */
 import { css, html, LitElement, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { pageDialog } from './dialog-styles.js'
@@ -19,9 +22,18 @@ import {
   workspacesApi,
 } from './workspace-client.js'
 import { COPY_LABEL, copyChange } from './workspace-copy.js'
+import {
+  filterPills,
+  inFilter,
+  MARKED_WORDS as M,
+  markBox,
+  reviewedRows,
+} from './workspace-marked.js'
 import { readOnlyBanner, readOnlyBannerStyles } from './workspace-request.js'
+import { backToRequest } from './workspace-review-bar.js'
 import { UNDO_LABEL, undoChange } from './workspace-undo.js'
 import { beginUpdate, cardStyles, viewToggle } from './workspace-update.js'
+import { showWorkspace } from './workspaces-state.js'
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 
@@ -40,6 +52,8 @@ export class CromboloWorkspaceChanges extends LitElement {
     _readOnly: { state: true },
     _sent: { state: true },
     _loaded: { state: true },
+    _reviewed: { state: true },
+    _show: { state: true },
   }
 
   constructor() {
@@ -49,6 +63,8 @@ export class CromboloWorkspaceChanges extends LitElement {
     this._said = ''
     this._readOnly = false
     this._loaded = false
+    this._reviewed = false
+    this._show = ''
   }
 
   connectedCallback() {
@@ -65,11 +81,13 @@ export class CromboloWorkspaceChanges extends LitElement {
       workspacesApi.files(key).catch(() => ({ changes: [] })),
       workspacesApi.marks(key).catch(() => ({ readOnly: false })),
     ])
-    this._rows = undoRows(items, files.changes ?? [])
+    this._rows = reviewedRows(undoRows(items, files.changes ?? []), marks.review ?? null)
+    this._reviewed = Boolean(marks.review)
     this._readOnly = marks.readOnly === true
     this._sent = marks.sent === true
     this._loaded = true
-    const at = this._rows.find((r) => same(r.item, keep ?? this._at?.item)) ?? this._rows[0]
+    const shown = this.#shown()
+    const at = shown.find((r) => same(r.item, keep ?? this._at?.item)) ?? shown[0]
     await this.#pick(at)
   }
 
@@ -123,18 +141,58 @@ export class CromboloWorkspaceChanges extends LitElement {
     }
   }
 
+  /** The rows the chosen filter holds. */
+  #shown() {
+    return this._rows.filter((row) => inFilter(row, this._show))
+  }
+
+  #filter(id) {
+    this._show = id
+    const shown = this.#shown()
+    if (!shown.some((row) => same(row.item, this._at?.item))) this.#pick(shown[0])
+  }
+
+  /** Story 667: back to the request the marks were made in. */
+  async #back() {
+    if (this.workspace.reviewing) {
+      const answer = await workspacesApi.request(this.workspace.key).catch(() => undefined)
+      this.closest('dialog')?.close()
+      if (answer?.request?.key) await backToRequest(answer.request.key)
+      return
+    }
+    this.closest('dialog')?.close()
+    showWorkspace(this.workspace.key, 'request')
+  }
+
+  #filters() {
+    if (!this._reviewed) return nothing
+    return html`<div class="filters" role="group" aria-label="Show">
+      ${filterPills(this._rows, this._show).map(
+        (pill) => html`<button
+          type="button"
+          class="pill"
+          aria-pressed=${pill.on ? 'true' : 'false'}
+          @click=${() => this.#filter(pill.id)}
+        >${pill.label} <span class="count">${pill.count}</span></button>`,
+      )}
+    </div>`
+  }
+
   #list() {
     if (this._loaded && this._rows.length === 0)
       return html`<p class="empty">Nothing changed. It's as Main has it.</p>`
-    return this._rows.map(
+    const shown = this.#shown()
+    if (this._loaded && shown.length === 0) return html`<p class="empty">${M.none}</p>`
+    return shown.map(
       (row) => html`<button
         type="button"
         class="entry"
         aria-current=${same(row.item, this._at?.item) ? 'true' : 'false'}
         @click=${() => this.#pick(row)}
       >
-        <span class="line"><strong>${row.name}</strong><span class="state">${row.stateLabel}</span></span>
-        <span class="line"><span>${row.where}</span>${row.changedInMain ? html`<span class="main">${CHANGED_IN_MAIN}</span>` : nothing}</span>
+        <span class="line"><strong>${row.name}</strong>${this._reviewed ? markShape(row.mark) : html`<span class="state">${row.stateLabel}</span>`}</span>
+        <span class="line"><span>${[row.where, row.workflow].filter(Boolean).join(' · ')}</span>${row.changedInMain ? html`<span class="main">${CHANGED_IN_MAIN}</span>` : nothing}</span>
+        ${row.since ? html`<span><uui-tag look="secondary">${M.changedSince}</uui-tag></span>` : nothing}
       </button>`,
     )
   }
@@ -168,6 +226,7 @@ export class CromboloWorkspaceChanges extends LitElement {
           <uui-button look="outline" label=${UNDO_LABEL} ?disabled=${this._readOnly} @click=${() => this.#undo()}>${UNDO_LABEL}</uui-button>
         </div>
       </div>
+      ${this._reviewed ? this.#box(row) : nothing}
       ${this._said ? html`<p class="said" role="alert">${this._said}</p>` : nothing}
       <div class="view">
         ${viewToggle(this._side, (side) => {
@@ -182,10 +241,31 @@ export class CromboloWorkspaceChanges extends LitElement {
       ></crombolo-change-cards>`
   }
 
+  /** Story 667: the chosen change's mark. */
+  #box(row) {
+    const box = markBox(row)
+    if (!box) return nothing
+    if (box.mark !== 'rejected')
+      return html`<span class="marked">
+        <uui-tag look="secondary" color=${box.mark === 'accepted' ? 'positive' : 'default'}>${box.tag}</uui-tag>
+        <span class="where">${box.line}</span>
+        ${box.since ? html`<uui-tag look="secondary">${M.changedSince}</uui-tag>` : nothing}
+      </span>`
+    return html`<div class="rejected">
+      <span class="marked">
+        <uui-tag color="danger">${box.tag}</uui-tag>
+        <span class="where">${box.line}</span>
+        ${box.since ? html`<uui-tag look="secondary">${M.changedSince}</uui-tag>` : nothing}
+      </span>
+      ${box.note ? html`<p>${box.note}</p>` : nothing}
+      <button type="button" class="link" @click=${() => this.#back()}>${M.back}</button>
+    </div>`
+  }
+
   render() {
-    return html`${this._sent ? readOnlyBanner(this.workspace, () => this.closest('dialog')?.close()) : nothing}
+    return html`${this._sent && !this.workspace.reviewing ? readOnlyBanner(this.workspace, () => this.closest('dialog')?.close()) : nothing}
       <div class="panel">
-      <nav aria-label="Changes">${this.#list()}</nav>
+      <nav aria-label="Changes">${this.#filters()}${this.#list()}</nav>
       <main>${this.#chosen()}</main>
     </div>`
   }
@@ -298,11 +378,83 @@ export class CromboloWorkspaceChanges extends LitElement {
     crombolo-update-view {
       margin: -24px -32px -32px;
     }
+    .filters {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding: 0 4px 8px;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-height: 36px;
+      padding: 0 12px;
+      border: 1px solid var(--uui-color-border-standalone, #d9c8bb);
+      border-radius: 999px;
+      background: var(--uui-color-surface, #fff);
+      color: inherit;
+      font: inherit;
+      font-size: 14px;
+      cursor: pointer;
+    }
+    .pill[aria-pressed='true'] {
+      background: var(--uui-color-selected, #a03d22);
+      border-color: var(--uui-color-selected, #a03d22);
+      color: var(--uui-color-selected-contrast, #fff);
+      font-weight: 700;
+    }
+    .count {
+      font-size: 12px;
+    }
+    .marked {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    .rejected {
+      border: 1px solid #e3b5b1;
+      background: #fbeeed;
+      border-radius: var(--uui-border-radius, 6px);
+      padding: 14px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .rejected p {
+      margin: 0;
+    }
+    .link {
+      align-self: flex-start;
+      min-height: 44px;
+      padding: 0;
+      border: 0;
+      background: none;
+      color: inherit;
+      font: inherit;
+      font-weight: 700;
+      text-decoration: underline;
+      cursor: pointer;
+    }
+    .shape {
+      flex: none;
+    }
   `,
   ]
 }
 
 customElements.define('crombolo-workspace-changes', CromboloWorkspaceChanges)
+
+/** Story 667: a row's mark, by shape as well as colour, as the trees draw it. */
+function markShape(mark) {
+  const label = mark === 'accepted' ? M.accepted : mark === 'rejected' ? M.rejected : M.notMarked
+  if (mark === 'accepted')
+    return html`<svg class="shape" width="18" height="18" viewBox="0 0 18 18" role="img" aria-label=${label}><circle cx="9" cy="9" r="9" fill="var(--uui-color-positive, #0f7a48)"></circle><path d="M5 9.5l2.6 2.6L13 6.6" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg>`
+  if (mark === 'rejected')
+    return html`<svg class="shape" width="18" height="18" viewBox="0 0 18 18" role="img" aria-label=${label}><rect width="18" height="18" rx="4" fill="var(--uui-color-danger, #a3201d)"></rect><path d="M5.5 5.5l7 7M12.5 5.5l-7 7" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"></path></svg>`
+  return html`<svg class="shape" width="18" height="18" viewBox="0 0 18 18" role="img" aria-label=${label}><circle cx="9" cy="9" r="5" fill="none" stroke="var(--uui-color-text-alt, #8f3a20)" stroke-width="2"></circle></svg>`
+}
 
 /**
  * Opens the Changes panel of `workspace` (`{ key, name }`); `asker` asks for Undo and Copy.

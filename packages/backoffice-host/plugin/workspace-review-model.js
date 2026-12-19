@@ -44,14 +44,19 @@ export function tallyOf(items) {
 /**
  * @typedef {{ says: string, color?: string }} ReviewTag
  * @typedef {{ key: string, name: string, detail: string, mine: boolean, tag: ReviewTag }} ReviewCard
- * @typedef {{ key: string, kind: string, name: string, where: string, what: string, mine: boolean, accepted: boolean, rejected: boolean, note: string }} ReviewRow
+ * @typedef {{ key: string, kind: string, name: string, where: string, what: string, mine: boolean, accepted: boolean, rejected: boolean, note: string, since: string }} ReviewRow
  * @typedef {{ key: string, workflow: { alias: string, name: string }, name: string, mine: boolean, tally: string, tag?: ReviewTag, items: ReviewRow[] }} ReviewGroup
  */
 
-/** One item as a row: a mark made before it changed is shown as none (story 667 says more). */
+/**
+ * One item as a row: a mark made before it changed is not pressed; story 667 shows it as
+ * `since`, its old mark's word, beside *Changed since*.
+ */
 const rowOf = (item, mine) => {
   const mark = item.mark && !item.mark.changedSince ? item.mark : undefined
+  const old = item.mark?.changedSince ? item.mark.mark : undefined
   return {
+    since: old === 'rejected' ? 'Rejected' : old === 'accepted' ? 'Accepted' : '',
     key: item.key,
     kind: item.kind,
     name: item.name,
@@ -126,3 +131,15 @@ export function reviewModel(full, now = new Date(), timeZone = undefined) {
 /** What a press of Accept or Reject sets: pressing the mark it has takes it away. */
 export const markAfter = (row, pressed) =>
   (pressed === 'accepted' ? row.accepted : row.rejected) ? null : pressed
+
+/**
+ * Story 667: where looking round the workspace starts: the first page or media item of a
+ * workflow the reader decides, else the first of any. Undefined for none.
+ */
+export function lookFrom(full) {
+  const opens = (item) => item.kind === 'page' || item.kind === 'media'
+  const groups = full?.groups ?? []
+  const mine = groups.filter((g) => g.mine).flatMap((g) => g.items)
+  const every = [...groups.flatMap((g) => g.items), ...(full?.uncovered ?? [])]
+  return mine.find(opens) ?? every.find(opens)
+}

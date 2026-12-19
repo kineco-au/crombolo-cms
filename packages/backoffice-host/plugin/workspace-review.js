@@ -8,9 +8,14 @@
  */
 import { css, html, LitElement, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { decideWorkspace, markWorkspaceItem, workspaceRequestInFull } from './workflow-client.js'
+import { switchWorkspace } from './workspace-choosing.js'
 import { workspacesApi } from './workspace-client.js'
-import { markAfter, reviewModel, REVIEW_WORDS as W } from './workspace-review-model.js'
+import { itemPath, MARKED_WORDS } from './workspace-marked.js'
+import { lookFrom, markAfter, reviewModel, REVIEW_WORDS as W } from './workspace-review-model.js'
 import { cardStyles } from './workspace-update.js'
+
+const backOffice = () =>
+  (document.querySelector('base')?.getAttribute('href') ?? '/umbraco/').replace(/\/$/, '')
 
 export class CromboloWorkspaceReview extends LitElement {
   static properties = {
@@ -82,11 +87,17 @@ export class CromboloWorkspaceReview extends LitElement {
     )
   }
 
+  /** Story 667: the workspace opened in this tab, read only, at the first item to decide. */
   async #look() {
     this._said = ''
     try {
-      const opened = await workspacesApi.address(this._full.workspace.key)
-      if (opened.url) window.open(opened.url, '_blank', 'noopener')
+      await switchWorkspace(this._full.workspace.key, { reopen: false })
+      const first = lookFrom(this._full)
+      history.pushState(
+        null,
+        '',
+        `${backOffice()}/${first ? itemPath(first.kind, first.key) : 'section/content'}`,
+      )
     } catch (error) {
       this._said = error.message
     }
@@ -114,6 +125,11 @@ export class CromboloWorkspaceReview extends LitElement {
         <span class="name">
           <strong>${row.name}</strong>
           ${row.where ? html`<span class="hint">${row.where}</span>` : nothing}
+          ${
+            row.since
+              ? html`<span class="since"><uui-tag look="secondary">${row.since}</uui-tag><uui-tag look="secondary">${MARKED_WORDS.changedSince}</uui-tag></span>`
+              : nothing
+          }
           ${
             row.rejected
               ? html`<label class="note">
@@ -281,6 +297,11 @@ export class CromboloWorkspaceReview extends LitElement {
       }
       .title p {
         margin-top: var(--uui-size-space-2);
+      }
+      .since {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
       }
       small,
       .hint,

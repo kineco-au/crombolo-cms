@@ -501,6 +501,45 @@ export interface WorkspaceRequestInFull extends WorkspaceRequestView {
   mayLook: boolean
 }
 
+/**
+ * Story 667: an item the workspace changes, with the workflows covering it now and the mark
+ * that stands on it: a rejection at any stage over an acceptance, the latest of each.
+ */
+export interface ItemReview {
+  kind: CoveredItem['kind']
+  key: string
+  name: string
+  workflows: Array<{ alias: string; name: string }>
+  mark: {
+    mark: WorkspaceMark['mark']
+    note: string | null
+    by: { key: string; name: string }
+    at: string
+    workflow: { alias: string; name: string }
+    stage: { alias: string; name: string }
+    /** Made on the item as it was before it was changed. */
+    changedSince: boolean
+  } | null
+}
+
+/** Story 667: what a workspace's reviews left on its changes; null for one never sent. */
+export interface WorkspaceReview {
+  items: ItemReview[]
+}
+
+/**
+ * Story 667: the mark standing on an item among these: the latest rejection, else the latest
+ * acceptance. Pure.
+ */
+export function standingMark(marks: readonly WorkspaceMark[]): WorkspaceMark | undefined {
+  const latest = (kind: WorkspaceMark['mark']) =>
+    marks
+      .filter((m) => m.mark === kind)
+      .sort((a, b) => a.markedAt.getTime() - b.markedAt.getTime())
+      .at(-1)
+  return latest('rejected') ?? latest('accepted')
+}
+
 /** What sending, deciding and merging need of the workspaces' own routes. */
 export interface WorkspaceRequestsOptions {
   db: Db
@@ -1261,6 +1300,64 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
         `${asked.mark === 'rejected' ? 'Rejected' : asked.mark === 'accepted' ? 'Accepted' : 'Took the mark off'} "${item.name}" in "${part.workflow.name}"${note ? `: ${note}` : ''}`,
       )
       return inFull(principal, request, workspace)
+    },
+
+    /**
+     * Story 667: each item the workspace changes with its workflows and the mark standing on
+     * it, for its trees, its list of changes and its pages; null for one never sent.
+     */
+    async review(workspace: Workspace): Promise<WorkspaceReview | null> {
+      const marks = await new WorkspaceMarkRepository(db).forWorkspace(workspace.id)
+      if (marks.length === 0 && (await records().forWorkspace(workspace.id, 1)).length === 0)
+        return null
+      const coverage = await workspaceCoverage(db, workspace, await options.preview(workspace))
+      const people = await names(marks.map((m) => m.markedBy))
+      const flows = new Map(
+        (await readWorkflows(db)).map(({ workflow }) => [workflow.alias, workflow] as const),
+      )
+      const workflowOf = (alias: string) => ({ alias, name: flows.get(alias)?.name ?? alias })
+      const items = new Map<string, ItemReview & { version: string }>()
+      const held = (item: CoveredItem) => {
+        const id = `${item.kind}:${item.key}`
+        const found = items.get(id) ?? {
+          kind: item.kind,
+          key: item.key,
+          name: item.name,
+          version: item.version,
+          workflows: [],
+          mark: null,
+        }
+        items.set(id, found)
+        return found
+      }
+      for (const { workflow, items: covered } of coverage.workflows)
+        for (const item of covered) {
+          const found = held(item)
+          if (!found.workflows.some((w) => w.alias === workflow.alias))
+            found.workflows.push({ alias: workflow.alias, name: workflow.name })
+        }
+      for (const item of coverage.uncovered) held(item)
+      for (const [id, item] of items) {
+        const standing = standingMark(marks.filter((m) => `${m.itemKind}:${m.itemKey}` === id))
+        if (!standing) continue
+        const workflow = flows.get(standing.workflow)
+        item.mark = {
+          mark: standing.mark,
+          note: standing.note,
+          by: {
+            key: standing.markedBy,
+            name: people.get(normaliseUuid(standing.markedBy)) ?? standing.markedBy,
+          },
+          at: standing.markedAt.toISOString(),
+          workflow: workflowOf(standing.workflow),
+          stage: {
+            alias: standing.stage,
+            name: workflow?.stages.find((s) => s.alias === standing.stage)?.name ?? standing.stage,
+          },
+          changedSince: standing.version !== item.version,
+        }
+      }
+      return { items: [...items.values()].map(({ version: _version, ...item }) => item) }
     },
 
     /** Story 666: a request by its key as its approvers decide it, if this person may read it. */

@@ -2,6 +2,7 @@
  * Story 664: a workspace sent for approval from the command line: `workspace send` and
  * `withdraw`, `approvals list` showing it, and `approvals approve` and `send-back` deciding
  * it by its name, in text and as JSON. Story 666: `approvals show` and `approvals mark`.
+ * Story 667: `workspace status` lists each change with its mark once it was sent.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { rmSync } from 'node:fs'
@@ -83,7 +84,15 @@ describe('a workspace sent for approval from the command line (story 664)', () =
     const h = await serveSite(here, { workspaces: true }, { asBefore669: true })
     try {
       const type = (await new ContentTypeRepository(h.server.db).byAlias('policy'))?.key
-      for (const name of ['Privacy', 'Terms', 'Cookies', 'Refunds', 'Returns']) {
+      for (const name of [
+        'Privacy',
+        'Terms',
+        'Cookies',
+        'Refunds',
+        'Returns',
+        'Notices',
+        'Hours',
+      ]) {
         const made = await h.post(`${V1}/document`, {
           documentType: { id: type },
           template: null,
@@ -258,6 +267,73 @@ describe('a workspace sent for approval from the command line (story 664)', () =
     expect(missing.code).toBe(ERROR_KINDS.not_found.exitCode)
     const approved = run('approvals', 'approve', 'Marked')
     expect(approved.code, approved.err).toBe(0)
+  }, 120_000)
+
+  test('workspace status lists each change with its mark, note and whether it changed since (story 667)', async () => {
+    await as('editor@example.com')
+    changed('Reviewed', 'Notices')
+    const second = run(
+      'content',
+      'update',
+      '/Hours',
+      '--set',
+      'body=Later',
+      '--workspace',
+      'Reviewed',
+      '--publish',
+    )
+    expect(second.code, second.out + second.err).toBe(0)
+    const before = run('workspace', 'status', 'Reviewed')
+    expect(before.code, before.err).toBe(0)
+    expect(before.out).not.toContain('Not marked')
+    expect(send('Reviewed').code).toBe(0)
+
+    await as('legal@example.com')
+    expect(
+      run('approvals', 'mark', 'Reviewed', 'Notices', '--reject', '--note', 'Too long').code,
+    ).toBe(0)
+    expect(run('approvals', 'mark', 'Reviewed', 'Hours', '--accept').code).toBe(0)
+    expect(run('approvals', 'send-back', 'Reviewed', '--note', 'Two things').code).toBe(0)
+
+    await as('editor@example.com')
+    const back = run('workspace', 'status', 'Reviewed')
+    expect(back.code, back.err).toBe(0)
+    expect(back.out).toContain('Notices  Rejected (Policy sign-off): Too long')
+    expect(back.out).toContain('Hours  Accepted (Policy sign-off)')
+
+    const edited = run(
+      'content',
+      'update',
+      '/Notices',
+      '--set',
+      'body=Shorter',
+      '--workspace',
+      'Reviewed',
+    )
+    expect(edited.code, edited.out + edited.err).toBe(0)
+    const status = json<{
+      changes: Array<{
+        name: string
+        mark?: string | null
+        note?: string | null
+        workflows?: string[]
+        changedSince?: boolean
+      }>
+    }>(run('workspace', 'status', 'Reviewed', '-o', 'json'))
+    const notices = status.changes.find((c) => c.name === 'Notices')
+    expect(notices).toMatchObject({
+      mark: 'rejected',
+      note: 'Too long',
+      workflows: ['Policy sign-off'],
+      changedSince: true,
+    })
+    expect(status.changes.find((c) => c.name === 'Hours')).toMatchObject({
+      mark: 'accepted',
+      changedSince: false,
+    })
+    expect(run('workspace', 'status', 'Reviewed').out).toContain(
+      'Notices  Rejected (Policy sign-off): Too long (changed since)',
+    )
   }, 120_000)
 
   test('a workspace no workflow covers is merged instead', async () => {

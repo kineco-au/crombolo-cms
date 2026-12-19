@@ -595,7 +595,7 @@ Main's.
 ## The Changes panel (stories 677, 678, 679)
 
 Opened from the workspace switch's *Changes*, headed "<workspace> · Changes"
-(`workspace-changes.js`). The workspace's changes are listed on the left: each name, where it
+(`workspace-changes.js`); once the workspace was sent, filtered by its marks (story 667, below). The workspace's changes are listed on the left: each name, where it
 is, *Changed*, *Made here* or *Removed*, and *Changed in Main* where that applies. The one
 chosen is on the right: its actions at the top (*Update from Main* where Main changed it,
 *Copy to workspace…*, *Undo change*), then what it changed, a card per field or block of lines,
@@ -924,9 +924,58 @@ workspace's page at Workspaces.
   line each item's screen shows a status line, "Waiting for approval, so it can't be
   changed.", with *View request* (`workspace-sent-banner.js`, in `crombolo-screen-banner`); the
   Changes panel shows it under its heading, and disables *Update from Main* and *Undo change*.
-  The site refuses every write anyway (story 664). An approver of a current stage sees nothing
-  more yet (story 667's review bar).
+  The site refuses every write anyway (story 664). An approver of a current stage has the
+  review bar in its place (story 667, below).
 - **No new command:** `crombolo workspace send`, `withdraw` and `status` do each of these.
+
+### What was accepted and rejected (story 667)
+
+An approver's marks (story 666, [workflows](workflows.md)) are kept on the workspace, and shown
+where the work is done, to the approver looking round and to whoever works in it.
+
+- **`GET /{key}/marks` answers `review`** once the workspace was sent at least once (null
+  before): each change it holds (`kind`, `key`, `name`), the workflows covering it now, and the
+  mark standing on it (`mark`, `note`, `by`, `at`, `workflow`, `stage`, `changedSince`), or
+  null. A rejection at any stage stands over an acceptance, the latest of each
+  (`standingMark`); `changedSince` is the item's version (story 666) differing from the one
+  marked. Reading it costs a merge preview, so it is asked only of a workspace with a request
+  or a mark (`WorkspaceRequests.review`).
+- **Marks carry to the next round.** Nothing is cleared when it is sent back or sent again: an
+  accepted item nobody touched stays accepted, and refuses nothing; one edited since shows
+  *Changed since* beside its old mark, to the approver too (the Inbox's row and the review bar
+  show the old mark beside it, not pressed), and a rejection on it no longer refuses approval.
+- **The trees carry the marks** (`item-marks.js`, `treeMarkOf` in `workspace-marked.js`):
+  once it was sent, a change shows a tick in a green circle accepted, a cross in a red square
+  rejected, and a ring changed and not marked, each with a label a screen reader says
+  ("Rejected, changed since in Spring campaign"); *New*, *Moved* and *Deleted* still show
+  beside them.
+- **Looking round it:** *Look round its site* on the request opens the workspace in the same
+  tab at the first item the approver decides. The workspace list answers a waiting workspace
+  to whoever decides it, `reviewing: true`, which the switch accepts though they are not in it
+  (`choiceFor`); the Management API's workspace scope lets them read it while it waits
+  (`WorkspaceScopeOptions.approves`), never change it, and `marks` and `request` are among the
+  reads an approver or an administrator may make of a workspace they are not in.
+- **The review bar** (`crombolo-review-bar`, `workspace-review-bar.js`, in
+  `crombolo-screen-banner` in place of the waiting line): on a page of the approver's
+  workflow, its workflow and "N of M marked, K rejected", *Accept*, *Reject*, *Next ›* (the next
+  item they decide) and, rejected, *Note*; on another workflow's page, that workflow and its
+  state; *Back to the request* switches back to Main and opens the request in the Inbox. Its
+  marks are the request's (`approvals/workspace/{key}/mark`), so marking there and in the
+  request are the same marks.
+- **A rejected page shows it above its fields** (`crombolo-rejected-line`), to everyone in the
+  workspace but an approver with the bar: *Rejected*, who, in which workflow and when, the note,
+  *Changed since*, and *Undo change* (story 677), disabled while it waits. A rejected
+  take-down is undone so, as any rejected item is; nothing keeps it published otherwise.
+- **The Changes panel's filters:** once it was sent, *All*, *Rejected*, *Accepted* and *Not
+  marked* above the list, each with its count; each row with where it is and its workflow, its
+  mark and *Changed since*; the chosen item's box above its cards: *Rejected* with who, which
+  workflow and when, the note and *Back to the request* (the request view for whoever works in
+  it, the Inbox for an approver), *Accepted* with who, or *Not marked* with its workflow or
+  *Under no workflow*. "None." when a filter matches nothing. A file is under no workflow.
+- **The sent-back view** offers *Undo change* on each rejected page or media item.
+- **From the command line:** `crombolo workspace status <workspace>` lists each change with its
+  mark, workflow, note and *(changed since)*; with `-o json` each change carries `workflows`,
+  `mark`, `note`, `by`, `at` and `changedSince`.
 
 ## Requiring a workspace
 

@@ -494,3 +494,158 @@ describe(`a request in the Inbox, with each item marked (${dialectUnderTest}, st
     expect((await s.remote(s.people.legal, 'GET', 'approvals/workspaces/Nowhere')).status).toBe(404)
   })
 })
+
+interface Review {
+  sent: boolean
+  review: {
+    items: Array<{
+      kind: string
+      key: string
+      name: string
+      workflows: Array<{ name: string }>
+      mark: {
+        mark: string
+        note: string | null
+        by: { name: string }
+        workflow: { name: string }
+        stage: { name: string }
+        changedSince: boolean
+      } | null
+    }>
+  } | null
+}
+
+const reviewed = (marks: Review, key: string) =>
+  marks.review?.items.find((i) => i.key === key) as NonNullable<Review['review']>['items'][number]
+
+describe(`the workspace shows what was accepted and rejected (${dialectUnderTest}, story 667)`, () => {
+  test('marks carry across two rounds: untouched stays, edited shows changed since', async () => {
+    const s = await site()
+    const privacy = await s.page('policy', 'Privacy')
+    const terms = await s.page('policy', 'Terms')
+    const memo = await s.page('note', 'Memo')
+    const key = await s.workspace('Two rounds', [
+      [privacy, 'Privacy new'],
+      [terms, 'Terms new'],
+      [memo, 'Memo new'],
+    ])
+    const marksOf = async () => s.people.editor.json<Review>(`${WORKSPACES}/${key}/marks`)
+    // Never sent: nothing reviewed.
+    expect((await marksOf()).review).toBeNull()
+
+    const first = await s.send(key)
+    await s.ok(await s.mark(s.people.legal, first, { item: privacy, mark: 'accepted' }))
+    await s.ok(
+      await s.mark(s.people.legal, first, { item: terms, mark: 'rejected', note: 'Too long' }),
+    )
+    // Everyone in the workspace sees the marks as they are made.
+    const waiting = await marksOf()
+    expect(waiting.sent).toBe(true)
+    expect(reviewed(waiting, terms).mark?.mark).toBe('rejected')
+    await s.ok(await s.decide(s.people.legal, first, 'send-back'))
+
+    const back = await marksOf()
+    expect(back.sent).toBe(false)
+    expect(reviewed(back, privacy)).toMatchObject({
+      name: 'Privacy',
+      workflows: [{ name: 'Legal' }],
+      mark: { mark: 'accepted', note: null, changedSince: false, workflow: { name: 'Legal' } },
+    })
+    expect(reviewed(back, terms)).toMatchObject({
+      mark: {
+        mark: 'rejected',
+        note: 'Too long',
+        by: { name: 'legal@example.com' },
+        stage: { name: 'Legal stage' },
+        changedSince: false,
+      },
+    })
+    expect(reviewed(back, memo)).toMatchObject({ workflows: [], mark: null })
+
+    // The owner edits the rejected page: it is changed since; the accepted one is not.
+    await s.change(key, terms, 'Terms shorter')
+    const edited = await marksOf()
+    expect(reviewed(edited, terms).mark).toMatchObject({ mark: 'rejected', changedSince: true })
+    expect(reviewed(edited, privacy).mark).toMatchObject({ mark: 'accepted', changedSince: false })
+
+    // Sent again: the approver sees the untouched acceptance standing and the rest changed.
+    const second = await s.send(key)
+    const full = await s.inFull(s.people.legal, second)
+    const items = group(full, 'Legal').items
+    expect(items.find((i) => i.key === privacy)?.mark).toMatchObject({
+      mark: 'accepted',
+      changedSince: false,
+    })
+    expect(items.find((i) => i.key === terms)?.mark).toMatchObject({
+      mark: 'rejected',
+      changedSince: true,
+    })
+    expect(full.rejected).toBe(0)
+    const approved = await s.ok(await s.decide(s.people.legal, second, 'approve'))
+    expect(((await approved.json()) as InFull).state).toBe('merged')
+  })
+
+  test('an approver looks round the waiting workspace in the back office, read only', async () => {
+    const s = await site()
+    const privacy = await s.page('policy', 'Privacy')
+    const key = await s.workspace('Looked round', [[privacy, 'Privacy new']])
+    const request = await s.send(key)
+
+    // Listed to the approver, to look round it; not to someone else.
+    const listed = await s.people.legal.json<{
+      items: Array<{ key: string; member: boolean; reviewing?: boolean }>
+    }>(WORKSPACES)
+    expect(listed.items.find((w) => w.key === key)).toMatchObject({
+      member: false,
+      reviewing: true,
+    })
+    const others = await s.people.other.json<{ items: Array<{ key: string }> }>(WORKSPACES)
+    expect(others.items.some((w) => w.key === key)).toBe(false)
+
+    // Its pages as the workspace has them, its marks and its request.
+    const page = await s.ok(
+      await s.call(s.people.legal, 'GET', `${V1}/document/${privacy}`, undefined, key),
+    )
+    expect(JSON.stringify(await page.json())).toContain('Privacy new')
+    const marks = await s.ok(await s.call(s.people.legal, 'GET', `${WORKSPACES}/${key}/marks`))
+    expect(((await marks.json()) as Review).sent).toBe(true)
+    const asked = await s.ok(await s.call(s.people.legal, 'GET', `${WORKSPACES}/${key}/request`))
+    expect(((await asked.json()) as { request: { key: string } }).request.key).toBe(request)
+
+    // Marking there is marking the request.
+    await s.ok(
+      await s.mark(s.people.legal, request, { item: privacy, mark: 'rejected', note: 'No' }),
+    )
+    const seen = (await (
+      await s.call(s.people.legal, 'GET', `${WORKSPACES}/${key}/marks`)
+    ).json()) as Review
+    expect(reviewed(seen, privacy).mark).toMatchObject({ mark: 'rejected', note: 'No' })
+    expect(group(await s.inFull(s.people.legal, request), 'Legal').items[0]?.mark?.mark).toBe(
+      'rejected',
+    )
+
+    // Nothing is changed by looking, and nobody else looks.
+    const write = await s.call(
+      s.people.legal,
+      'PUT',
+      `${V1}/document/${privacy}`,
+      {
+        template: null,
+        values: [{ alias: 'body', culture: null, segment: null, value: 'x' }],
+        variants: [{ culture: null, segment: null, name: 'Privacy' }],
+      },
+      key,
+    )
+    expect(write.status).toBe(404)
+    expect(
+      (await s.call(s.people.other, 'GET', `${V1}/document/${privacy}`, undefined, key)).status,
+    ).toBe(404)
+
+    // Once decided, it is no longer there to look round.
+    await s.ok(await s.decide(s.people.legal, request, 'send-back'))
+    expect(
+      (await s.call(s.people.legal, 'GET', `${V1}/document/${privacy}`, undefined, key)).status,
+    ).toBe(404)
+    expect((await s.call(s.people.legal, 'GET', `${WORKSPACES}/${key}/marks`)).status).toBe(404)
+  })
+})
