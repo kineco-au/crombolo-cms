@@ -223,11 +223,21 @@ person's own workspace merges that page alone, by the same checks.
 - **Checked as it is sent,** so a refusal comes before an approver's time is spent, and
   **again at the last approval**, as the sender: a permission lost while it waited sends it
   back, naming each change.
-- Publishing, taking down or scheduling a page inside a workspace still needs Publish or
-  Unpublish, as it does in Main.
+- **Inside a workspace, too:** publishing, scheduling or taking down a page a workflow
+  covers needs Update rather than Publish or Unpublish of someone working in the workspace,
+  since nothing goes live until its approvers decide; a take-down only where the workflow
+  covers take-downs. A page no workflow covers still needs Publish and Unpublish, and in
+  Main, or in a person's own unnamed workspace (whose publish goes to Main at once), nothing
+  changes. Languages are checked as before.
+- **A schedule is publishing:** a page whose only change in a workspace is a schedule counts
+  as covered, so a workspace holding only that is sent, not merged.
 - In code: `mergeRefusals(…, { approved })` (`packages/server/src/workspaces.ts`), the
   pages and what is approved of each built by `approvedActs(workspaceCoverage(…))`
-  (`workspace-requests.ts`), the same coverage that decides which workflows run.
+  (`workspace-requests.ts`), the same coverage that decides which workflows run. One page's
+  is `workflowApproves` in the same file, by the same rule (`coveringPage`); both the
+  Management API's early check (`NodeLookup.approvedHere`, `authorization.ts`) and the
+  workspace's document operations (`approvedHere`, `packages/content/src/operations.ts`)
+  ask it.
 
 On the command line, `crombolo workspace merge` and its `--dry-run` are refused with the
 same words, each change named.

@@ -534,6 +534,7 @@ import {
   type WorkspaceProcessReports,
   workspaceProcessList,
 } from './workspace-processes.ts'
+import { workflowApproves } from './workspace-requests.ts'
 import { createWorkspaceSchema } from './workspace-schema.ts'
 import { createWorkspaceSites } from './workspace-sites.ts'
 import {
@@ -2288,7 +2289,18 @@ export async function createServer(
   const api = createManagementApiRouter({
     deps: managementDeps,
     authenticate,
-    nodes: nodeLookup,
+    nodes: {
+      ...nodeLookup,
+      // Story 665: the same rule the workspace's own operations ask.
+      async approvedHere(request, principal, key, act) {
+        const named = workspaceHeaderOf(request)
+        const workspace =
+          named && UUID_PATTERN.test(named)
+            ? await new WorkspaceRepository(db).byKey(named)
+            : undefined
+        return workspace ? workflowApproves(db, workspace, principal, key, act) : false
+      },
+    },
     allowLocalLogin: config.allowLocalLogin,
     audit: createAuditSink(db),
     clientAddress,

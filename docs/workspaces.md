@@ -855,7 +855,8 @@ straight away; what each workflow does with it is in
   one a workflow covers is never merged directly. Only someone working in it sends it.
 - **The approval stands in for Publish** (story 665): a page a covering workflow approves
   needs no Publish of its sender, its schedules included, nor Unpublish where the workflow
-  covers take-downs ([permissions](permissions.md#sending-a-workspace-for-approval-story-665)).
+  covers take-downs; nor of anyone working in the workspace who publishes, schedules or takes
+  it down there. A page only scheduled in it counts as covered ([permissions](permissions.md#sending-a-workspace-for-approval-story-665)).
   `check: true` (`crombolo workspace send --dry-run`) makes every check sending makes and
   sends nothing, answering `{ workflows }`.
 - **While it waits it is read only,** as a staged change is: every route that changes it is

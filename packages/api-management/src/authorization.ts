@@ -72,6 +72,23 @@ export interface NodeLookup {
   documentDescendants(key: string): Promise<NodeChain[]>
   /** The document a version belongs to. */
   versionDocument(versionId: string): Promise<string | undefined>
+  /**
+   * Story 665: in the request's workspace, whether a covering workflow approves this person
+   * publishing (or scheduling) or taking down the page, which then needs Update instead.
+   */
+  approvedHere?(
+    request: Request,
+    principal: Principal,
+    key: string,
+    act: 'publish' | 'unpublish',
+  ): Promise<boolean>
+}
+
+/** Story 665: the writes whose Publish or Unpublish a workspace's workflow may stand in for. */
+const APPROVED_IN_WORKSPACE: Readonly<Record<string, 'publish' | 'unpublish'>> = {
+  PutDocumentByIdPublish: 'publish',
+  PutDocumentByIdUpdateAndPublish: 'publish',
+  PutDocumentByIdUnpublish: 'unpublish',
 }
 
 type Sections = readonly AppAlias[]
@@ -733,7 +750,14 @@ export async function authorize(
       for (const target of targets) {
         if (!hasPathAccess(start, target.chain, target.trashed)) return false
         const granted = grantedOn(principal, 'document', target.chain)
-        if (!rule.verbs.every((v) => granted.has(v))) return false
+        if (rule.verbs.every((v) => granted.has(v))) continue
+        const act = rule.branch ? undefined : APPROVED_IN_WORKSPACE[operation.operationId]
+        const approved =
+          act !== undefined &&
+          granted.has(D.Update) &&
+          nodes.approvedHere !== undefined &&
+          (await nodes.approvedHere(request, principal, key, act))
+        if (!approved) return false
       }
     }
     if (rule.cultures && !hasCultureAccess(principal, culturesIn(await body()))) return false

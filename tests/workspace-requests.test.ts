@@ -642,6 +642,15 @@ describe(`approval stands in for Publish when a workspace is sent (${dialectUnde
     unpublish: async (page: string) =>
       s.ok(await s.call(who, 'PUT', `${V1}/document/${page}/unpublish`, {}, key)),
   })
+  /** A publish, take-down or schedule as `who` asks it, in a workspace or in Main. */
+  const asked = (s: Site, who: Harness, page: string, act: string, key?: string) =>
+    s.call(
+      who,
+      'PUT',
+      `${V1}/document/${page}/${act}`,
+      act === 'publish' ? { publishSchedules: [{ culture: null }] } : {},
+      key,
+    )
   const sendAs = async (s: Site, who: Harness, key: string, body: Record<string, unknown> = {}) => {
     const { findings } = await who.json<{ findings: Array<{ id: string }> }>(
       `${WORKSPACES}/${key}/merge`,
@@ -672,9 +681,11 @@ describe(`approval stands in for Publish when a workspace is sent (${dialectUnde
     const privacy = await s.page('policy', 'Privacy')
     const w = await writer(s, 'savers', WRITES)
     const key = await shared(s, 'Mine', w.key)
-    await inWorkspace(s, w.who, key).edit(privacy, 'Privacy new')
-    // Publishing in a workspace still needs Publish: someone else marks it to publish.
-    await inWorkspace(s, s.admin, key).publish(privacy)
+    const here = inWorkspace(s, w.who, key)
+    await here.edit(privacy, 'Privacy new')
+    // In the workspace the approval stands in for Publish; in Main it does not.
+    await here.publish(privacy)
+    expect((await asked(s, w.who, privacy, 'publish')).status).toBe(403)
 
     // Checked, nothing sent.
     const checked = await s.ok(await sendAs(s, w.who, key, { check: true }))
@@ -696,11 +707,13 @@ describe(`approval stands in for Publish when a workspace is sent (${dialectUnde
     const cookies = await s.page('policy', 'Cookies')
     const w = await writer(s, 'savers', WRITES)
     const key = await shared(s, 'Mixed', w.key)
-    const here = inWorkspace(s, s.admin, key)
+    const here = inWorkspace(s, w.who, key)
     await here.edit(privacy, 'Privacy new')
     await here.publish(privacy)
     await here.edit(memo, 'Memo new')
-    await here.publish(memo)
+    // No workflow covers Memo: publishing it needs Publish, in the workspace too.
+    expect((await asked(s, w.who, memo, 'publish', key)).status).toBe(403)
+    await inWorkspace(s, s.admin, key).publish(memo)
     const refused = await refusalOf(await sendAs(s, w.who, key))
     expect(refused).toEqual({
       status: 403,
@@ -732,17 +745,19 @@ describe(`approval stands in for Publish when a workspace is sent (${dialectUnde
 
     // Legal does not cover taking a policy down.
     const key = await shared(s, 'Down', w.key)
-    const here = inWorkspace(s, s.admin, key)
+    const here = inWorkspace(s, w.who, key)
     await here.edit(terms, 'Terms new')
     await here.publish(terms)
-    await here.unpublish(privacy)
+    expect((await asked(s, w.who, privacy, 'unpublish', key)).status).toBe(403)
+    await inWorkspace(s, s.admin, key).unpublish(privacy)
     expect((await refusalOf(await sendAs(s, w.who, key))).blockers).toEqual([
       'You may not make these changes to the page "Privacy".',
     ])
 
     // Leaflets does: it is sent, and taken down on approval.
     const flyer = await shared(s, 'Flyer down', w.key)
-    await inWorkspace(s, s.admin, flyer).unpublish(leaflet)
+    await inWorkspace(s, w.who, flyer).unpublish(leaflet)
+    expect((await asked(s, w.who, leaflet, 'unpublish')).status).toBe(403)
     await s.ok(await sendAs(s, w.who, flyer), 201)
     const merged = (await (
       await s.ok(await s.decide(s.people.legal, 'Flyer down', 'approve'))
@@ -756,7 +771,7 @@ describe(`approval stands in for Publish when a workspace is sent (${dialectUnde
     const privacy = await s.page('policy', 'Privacy')
     const w = await writer(s, 'savers', WRITES)
     const key = await shared(s, 'Later', w.key)
-    const here = inWorkspace(s, s.admin, key)
+    const here = inWorkspace(s, w.who, key)
     const at = inAnHour()
     await here.edit(privacy, 'Privacy new')
     await here.publish(privacy, { publishTime: at.toISOString() })
@@ -770,12 +785,31 @@ describe(`approval stands in for Publish when a workspace is sent (${dialectUnde
     expect(await s.inMain(privacy)).toEqual({ body: 'Privacy new', state: 'Published' })
   })
 
+  test('a workspace holding only a schedule on a covered page is sent, and set on approval', async () => {
+    const s = await site()
+    const privacy = await s.page('policy', 'Privacy')
+    const w = await writer(s, 'savers', WRITES)
+    const key = await shared(s, 'Only later', w.key)
+    const at = inAnHour()
+    await inWorkspace(s, w.who, key).publish(privacy, { publishTime: at.toISOString() })
+    const checked = await s.ok(await sendAs(s, w.who, key, { check: true }))
+    expect(await checked.json()).toEqual({ workflows: [{ alias: 'legalReview', name: 'Legal' }] })
+    await s.ok(await sendAs(s, w.who, key), 201)
+    const merged = (await (
+      await s.ok(await s.decide(s.people.legal, 'Only later', 'approve'))
+    ).json()) as Shown
+    expect(merged.state, merged.outcome ?? '').toBe('merged')
+    expect((await s.inMain(privacy)).state).not.toBe('Published')
+    await s.admin.server.jobs.runScheduledPublishing(new Date(at.getTime() + 1000))
+    expect(await s.inMain(privacy)).toEqual({ body: 'Privacy first', state: 'Published' })
+  })
+
   test('a sender who lost a permission while it waited has it sent back, naming it', async () => {
     const s = await site()
     const privacy = await s.page('policy', 'Privacy')
     const w = await writer(s, 'savers', WRITES)
     const key = await shared(s, 'Lost', w.key)
-    const here = inWorkspace(s, s.admin, key)
+    const here = inWorkspace(s, w.who, key)
     await here.edit(privacy, 'Privacy new')
     await here.publish(privacy)
     await s.ok(await sendAs(s, w.who, key), 201)

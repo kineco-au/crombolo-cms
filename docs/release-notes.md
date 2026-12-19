@@ -72,7 +72,10 @@ point at `docs/stories/`.
   still needs Publish or Unpublish. It is checked as it is sent and again at the last approval;
   a permission lost while it waited sends it back, naming each change. `crombolo workspace send
   --dry-run` makes the same checks and sends nothing; the remote's send takes `check: true`.
-  Publishing a page inside a workspace still needs Publish. No migration.
+  Inside a named workspace, publishing, scheduling or taking down a page a workflow covers
+  needs Update rather than Publish or Unpublish (a take-down only where the workflow covers
+  take-downs), and a workspace holding only a schedule on such a page is sent for approval
+  rather than merged. A page no workflow covers, and Main, are unchanged. No migration.
 
 **Migrations**
 
