@@ -849,7 +849,7 @@ export class WorkspaceRepository {
       'workspace_conflict_raised',
     ] as const)
       await this.#db.q.deleteFrom(table).where('workspace_id', '=', id).execute()
-    await dropWorkspaceComments(this.#db, id)
+    // Story 675: its comments stay, kept with the change its merge makes (keepMergedComments).
     await dropWorkspaceSchema(this.#db, id)
     // Story 399: what it staged from a source is now that source's base.
     await new ChangeSourceRepository(this.#db).merged(id)

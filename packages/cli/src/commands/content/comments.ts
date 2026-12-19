@@ -1,6 +1,13 @@
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
-import { onComments, type Thread, threadFields, threadLines } from '../../support/comments.ts'
+import {
+  type MergeView,
+  mergeLine,
+  onComments,
+  type Thread,
+  threadFields,
+  threadLines,
+} from '../../support/comments.ts'
 import { profileFlags } from '../../support/remote.ts'
 import { whereField } from '../../support/site-flags.ts'
 
@@ -8,10 +15,11 @@ import { whereField } from '../../support/site-flags.ts'
 export default class ContentComments extends BaseCommand {
   static override summary = 'the comments on a page, by thread'
   static override description =
-    'The threads on a page and its properties, oldest first, each with its id, which `content comment` answers, resolves and deletes by. Each workspace has its own; without --workspace, those in Main.'
+    'The threads on a page and its properties, oldest first, each with its id, which `content comment` answers, resolves and deletes by. Each workspace has its own; without --workspace, those in Main. With --merged, those the workspaces merged into the page left there, read only, newest merge first.'
   static override examples = [
     '<%= config.bin %> content comments /Home --open',
     '<%= config.bin %> content comments /Home --workspace "Spring sale" -o json',
+    '<%= config.bin %> content comments /Home --merged --limit 20',
   ]
   static override args = {
     page: Args.string({ required: true, description: 'the page: a path or a uuid' }),
@@ -21,6 +29,13 @@ export default class ContentComments extends BaseCommand {
     workspace: Flags.string({ summary: 'the workspace they were written in, by name or key' }),
     open: Flags.boolean({ summary: 'only threads not resolved', default: false }),
     property: Flags.string({ summary: 'only threads on this property, by its alias' }),
+    merged: Flags.boolean({
+      summary: 'the threads of the workspaces merged into the page, read only',
+      default: false,
+      exclusive: ['workspace'],
+    }),
+    limit: Flags.integer({ summary: 'with --merged: how many to list', default: 50, min: 1 }),
+    offset: Flags.integer({ summary: 'with --merged: how many to skip first', default: 0, min: 0 }),
   }
   static override access = 'site' as const
   static override section = 'site' as const
@@ -39,12 +54,21 @@ export default class ContentComments extends BaseCommand {
       },
       { name: 'open', type: 'integer', description: 'how many threads on the page are open' },
       { name: 'threads', type: 'array', items: { type: 'object', fields: threadFields } },
+      {
+        name: 'total',
+        type: 'integer',
+        optional: true,
+        description: 'with --merged: how many threads the merges left',
+      },
+      { name: 'offset', type: 'integer', optional: true },
+      { name: 'truncated', type: 'boolean', optional: true },
     ],
     errors: ['usage', 'auth', 'not_found', 'refused', 'unavailable'],
   } as const
 
   async run() {
     const { args, flags } = await this.parse(ContentComments)
+    if (flags.merged) return this.merged(args.page, flags)
     return onComments(this, flags, async (ask) => {
       const found = await ask<{
         page: { key: string; name: string }
@@ -59,6 +83,50 @@ export default class ContentComments extends BaseCommand {
       for (const thread of threads) for (const line of threadLines(thread)) this.say(line)
       if (threads.length === 0) this.say('  No comments.')
       return { page: found.page, open: found.open, threads }
+    })
+  }
+
+  /** Story 675: what the merged workspaces said of the page, under each merge. */
+  merged(
+    pageRef: string,
+    flags: {
+      open: boolean
+      property?: string
+      limit: number
+      offset: number
+      profile?: string
+      env?: string
+    },
+  ) {
+    return onComments(this, flags, async (ask) => {
+      const found = await ask<{
+        page: { key: string; name: string }
+        total: number
+        threads: Array<Thread & { merge: MergeView }>
+      }>(
+        'GET',
+        `comments/merged?page=${encodeURIComponent(pageRef)}&skip=${flags.offset}&take=${flags.limit}`,
+      )
+      const threads = found.threads.filter(
+        (t) =>
+          (!flags.open || !t.resolved) &&
+          (flags.property === undefined || t.property?.alias === flags.property),
+      )
+      let under: string | undefined
+      for (const thread of threads) {
+        if (thread.merge.id !== under) this.say(mergeLine(thread.merge))
+        under = thread.merge.id
+        for (const line of threadLines(thread)) this.say(line)
+      }
+      if (threads.length === 0) this.say('  No comments.')
+      return {
+        page: found.page,
+        open: 0,
+        threads,
+        total: found.total,
+        offset: flags.offset,
+        truncated: flags.offset + found.threads.length < found.total,
+      }
     })
   }
 }

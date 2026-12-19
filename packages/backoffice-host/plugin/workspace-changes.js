@@ -9,9 +9,12 @@
  * is under the heading. Once it was sent (story 667), the list is filtered by All, Rejected,
  * Accepted and Not marked, each row with its workflow, its mark and *Changed since*, and the
  * one chosen has its mark's box: who, in which workflow, when, the note and *Back to the
- * request*. docs/workspaces.md.
+ * request*. Story 675: each page's count of comments, which opens the page beside them.
+ * docs/workspaces.md.
  */
 import { css, html, LitElement, nothing } from '@umbraco-cms/backoffice/external/lit'
+import { commentCount } from './comments-model.js'
+import { commentsApi, commentsState } from './comments-state.js'
 import { pageDialog } from './dialog-styles.js'
 import {
   CHANGED_IN_MAIN,
@@ -54,6 +57,7 @@ export class CromboloWorkspaceChanges extends LitElement {
     _loaded: { state: true },
     _reviewed: { state: true },
     _show: { state: true },
+    _talk: { state: true },
   }
 
   constructor() {
@@ -65,6 +69,7 @@ export class CromboloWorkspaceChanges extends LitElement {
     this._loaded = false
     this._reviewed = false
     this._show = ''
+    this._talk = {}
   }
 
   connectedCallback() {
@@ -76,11 +81,13 @@ export class CromboloWorkspaceChanges extends LitElement {
 
   async #load(keep) {
     const key = this.workspace.key
-    const [{ items }, files, marks] = await Promise.all([
+    const [{ items }, files, marks, talk] = await Promise.all([
       workspacesApi.changes(key),
       workspacesApi.files(key).catch(() => ({ changes: [] })),
       workspacesApi.marks(key).catch(() => ({ readOnly: false })),
+      commentsApi('GET', '/counts', undefined, key).catch(() => ({ pages: {} })),
     ])
+    this._talk = talk?.pages ?? {}
     this._rows = reviewedRows(undoRows(items, files.changes ?? []), marks.review ?? null)
     this._reviewed = Boolean(marks.review)
     this._readOnly = marks.readOnly === true
@@ -141,6 +148,17 @@ export class CromboloWorkspaceChanges extends LitElement {
     }
   }
 
+  /** Story 675: how many comments a changed page has here. */
+  #talkOf(row) {
+    return row.item?.page ? (this._talk[row.item.page] ?? 0) : 0
+  }
+
+  /** Story 675: the page opened, with its comments beside it. */
+  async #openTalk(row) {
+    this.closest('dialog')?.close()
+    await commentsState.openPage(row.item.page, this.workspace.key)
+  }
+
   /** The rows the chosen filter holds. */
   #shown() {
     return this._rows.filter((row) => inFilter(row, this._show))
@@ -191,7 +209,7 @@ export class CromboloWorkspaceChanges extends LitElement {
         @click=${() => this.#pick(row)}
       >
         <span class="line"><strong>${row.name}</strong>${this._reviewed ? markShape(row.mark) : html`<span class="state">${row.stateLabel}</span>`}</span>
-        <span class="line"><span>${[row.where, row.workflow].filter(Boolean).join(' · ')}</span>${row.changedInMain ? html`<span class="main">${CHANGED_IN_MAIN}</span>` : nothing}</span>
+        <span class="line"><span>${[row.where, row.workflow].filter(Boolean).join(' · ')}</span>${row.changedInMain ? html`<span class="main">${CHANGED_IN_MAIN}</span>` : nothing}${this.#talkOf(row) ? html`<span>${commentCount(this.#talkOf(row))}</span>` : nothing}</span>
         ${row.since ? html`<span><uui-tag look="secondary">${M.changedSince}</uui-tag></span>` : nothing}
       </button>`,
     )
@@ -217,6 +235,11 @@ export class CromboloWorkspaceChanges extends LitElement {
           <span class="where">${[row.where, row.stateLabel].filter(Boolean).join(' · ')}</span>
         </div>
         <div class="actions">
+          ${
+            this.#talkOf(row)
+              ? html`<uui-button look="outline" label=${commentCount(this.#talkOf(row))} @click=${() => this.#openTalk(row)}>${commentCount(this.#talkOf(row))}</uui-button>`
+              : nothing
+          }
           ${
             row.changedInMain
               ? html`<uui-button look="outline" label=${UPDATE_LABEL} ?disabled=${this._readOnly} @click=${() => this.#update()}>${UPDATE_LABEL}</uui-button>`

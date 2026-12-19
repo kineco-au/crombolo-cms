@@ -244,8 +244,21 @@ export const WORKSPACE_MARKS_REWIND: readonly string[] = [
   "DELETE FROM migration_history WHERE name = 'AddWorkspaceMarks'",
 ]
 
+/** The statements that undo 143 (story 675): a merged workspace's threads name no change. */
+export const MERGED_COMMENTS_REWIND: readonly string[] = [
+  'DROP INDEX IF EXISTS ix_page_comment_thread_change',
+  'ALTER TABLE page_comment_thread DROP COLUMN change_id',
+  "DELETE FROM migration_history WHERE name = 'AddMergedComments'",
+]
+
+/** Undoes 143 (story 675): a merged workspace's comments kept with the change it made. */
+export async function undoMergedComments(db: Db): Promise<void> {
+  for (const statement of MERGED_COMMENTS_REWIND) await db.exec(statement)
+}
+
 /** Undoes 142 (story 666): each item of a workspace sent for approval marked. */
 export async function undoWorkspaceMarks(db: Db): Promise<void> {
+  await undoMergedComments(db)
   for (const statement of WORKSPACE_MARKS_REWIND) await db.exec(statement)
 }
 

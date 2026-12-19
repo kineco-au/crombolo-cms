@@ -87,6 +87,21 @@ export function createPageCommentRoutes(options: PageCommentRouteOptions) {
       ),
     ),
     read(
+      'comments/merged',
+      asPerson(({ principal, url }) =>
+        comments.merged(principal, pageOf(url), {
+          skip: Math.max(0, Number(url.searchParams.get('skip')) || 0),
+          take: Math.min(500, Math.max(1, Number(url.searchParams.get('take')) || 50)),
+        }),
+      ),
+    ),
+    read(
+      'comments/counts',
+      asPerson(async ({ principal, request }) => ({
+        pages: await comments.counts(principal, workspaceHeaderOf(request)),
+      })),
+    ),
+    read(
       'comments/people',
       asPerson(async ({ principal, url, request }) => ({
         items: await comments.people(

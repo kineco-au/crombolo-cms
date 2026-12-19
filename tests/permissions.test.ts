@@ -257,6 +257,7 @@ describe('the media verbs (story 088)', () => {
       'RenameAreasAndPermissions',
       'AddWorkspaceRequests',
       'AddWorkspaceMarks',
+      'AddMergedComments',
     ])
     const held = async (key: string) =>
       (

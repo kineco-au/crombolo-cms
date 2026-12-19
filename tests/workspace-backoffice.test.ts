@@ -688,6 +688,7 @@ describe(`workspaces in the back office, on the server (${dialectUnderTest})`, (
         main: string[]
         readOnly: boolean
         sent: boolean
+        review: unknown
       }
     expect(await marks()).toEqual({
       items: {},

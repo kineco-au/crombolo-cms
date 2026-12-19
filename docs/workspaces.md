@@ -789,8 +789,9 @@ tree's lock:
   (story `628`: one it left alone stays as Main has it, live or not), then
   each pending move, reorder and delete. A page made in the workspace becomes Main's,
   parents first. Anything refused, a page's validation included, undoes all of it.
-- **A page with open comments is a finding** (`open-comments`, story 583): they are deleted
-  with the workspace ([`comments.md`](comments.md)).
+- **Open comments block nothing** (story 675): a merge resolves the threads still open and
+  keeps them with their pages, read only ([`comments.md`](comments.md)). `open-comments`, a
+  finding from story 583 to 675, is taken in `accept` and ignored until 1.0 (story `619`).
 - **Findings are accepted by name or kind** (`accept`): publishing a page whose Main
   changes were not published, publishing a page, or one of its languages, Main took down
   since, a page Main

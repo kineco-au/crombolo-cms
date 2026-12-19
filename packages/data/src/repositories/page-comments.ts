@@ -34,6 +34,8 @@ export interface PageCommentThread {
   createdAt: Date
   resolvedAt: Date | null
   resolvedBy: CommentPerson | null
+  /** Story 675: the change its workspace's merge made, once merged; read only from then. */
+  changeId: string | null
   /** Oldest first. */
   comments: PageComment[]
 }
@@ -124,6 +126,7 @@ export class PageCommentRepository {
       createdAt: DbDate.fromDb(row.created_at) ?? new Date(0),
       resolvedAt: DbDate.fromDb(row.resolved_at) ?? null,
       resolvedBy: row.resolved_by ? person(String(row.resolved_by)) : null,
+      changeId: row.change_id ? String(row.change_id) : null,
       comments: comments
         .filter((c) => String(c.thread_id) === String(row.id))
         .map((c) => ({
@@ -407,24 +410,42 @@ export class PageCommentRepository {
     })
   }
 
-  /** The pages with open threads in a workspace, by name. */
-  async openIn(
-    workspaceId: number,
-  ): Promise<Array<{ key: string; name: string; threads: number }>> {
+  /** Story 675: how many comments each page has in a workspace, by the page's key. */
+  async countsIn(workspaceId: number): Promise<Map<string, number>> {
     const rows = await this.#db.q
-      .selectFrom('page_comment_thread as t')
+      .selectFrom('page_comment as c')
+      .innerJoin('page_comment_thread as t', 't.id', 'c.thread_id')
       .innerJoin('node as n', 'n.id', 't.node_id')
-      .select((eb) => ['n.unique_id', 'n.text', eb.fn.countAll().as('threads')])
+      .select((eb) => ['n.unique_id', eb.fn.countAll().as('comments')])
       .where('t.workspace_id', '=', workspaceId)
-      .where('t.resolved_at', 'is', null)
-      .groupBy(['n.unique_id', 'n.text'])
-      .orderBy('n.text')
+      .groupBy('n.unique_id')
       .execute()
-    return rows.map((row) => ({
-      key: normaliseUuid(String(row.unique_id)),
-      name: String(row.text ?? ''),
-      threads: Number(row.threads),
-    }))
+    return new Map(rows.map((row) => [normaliseUuid(String(row.unique_id)), Number(row.comments)]))
+  }
+
+  /** Story 675: a page's threads kept from the merges into it, each with its change. */
+  async mergedOf(nodeId: number, changeIds?: readonly string[]): Promise<PageCommentThread[]> {
+    if (changeIds?.length === 0) return []
+    const rows = await this.#threads()
+      .where('t.node_id', '=', nodeId)
+      .where('t.change_id', 'is not', null)
+      .$if(changeIds !== undefined, (q) => q.where('t.change_id', 'in', [...(changeIds ?? [])]))
+      .orderBy('t.created_at')
+      .orderBy('t.id')
+      .execute()
+    return this.#hydrate(rows)
+  }
+
+  /** Story 675: how many threads each of a page's merges kept, by its change. */
+  async mergedCounts(nodeId: number): Promise<Map<string, number>> {
+    const rows = await this.#db.q
+      .selectFrom('page_comment_thread')
+      .select((eb) => ['change_id', eb.fn.countAll().as('threads')])
+      .where('node_id', '=', nodeId)
+      .where('change_id', 'is not', null)
+      .groupBy('change_id')
+      .execute()
+    return new Map(rows.map((row) => [String(row.change_id), Number(row.threads)]))
   }
 
   /** Those of `userKeys` who asked for an e-mail when they are told of a comment. */
@@ -469,7 +490,49 @@ async function dropThreads(tx: Db, ids: readonly string[]): Promise<void> {
     .execute()
 }
 
-/** Deletes every comment of a workspace, as it is merged or discarded. */
+/**
+ * Story 675: a merged workspace's threads kept, read only: those still open closed by who
+ * merged it, what nobody read of them read, and each named with the change the merge made.
+ */
+export async function keepMergedComments(
+  tx: Db,
+  workspaceIds: readonly number[],
+  changeId: string,
+  by: string | null,
+): Promise<void> {
+  if (workspaceIds.length === 0) return
+  const threads = () =>
+    tx.q
+      .selectFrom('page_comment_thread')
+      .select('id')
+      .where('workspace_id', 'in', [...workspaceIds])
+      .where('change_id', 'is', null)
+  const now = DbDate.toDb(new Date())
+  await tx.q
+    .updateTable('page_comment_told')
+    .set({ read_at: now })
+    .where('read_at', 'is', null)
+    .where('comment_id', 'in', (eb) =>
+      eb.selectFrom('page_comment').select('id').where('thread_id', 'in', threads()),
+    )
+    .execute()
+  await tx.q
+    .updateTable('page_comment_thread')
+    .set({ resolved_at: now, resolved_by: by === null ? null : normaliseUuid(by) })
+    .where('workspace_id', 'in', [...workspaceIds])
+    .where('change_id', 'is', null)
+    .where('resolved_at', 'is', null)
+    .execute()
+  await tx.q
+    .updateTable('page_comment_thread')
+    .set({ change_id: changeId })
+    .where('workspace_id', 'in', [...workspaceIds])
+    .where('change_id', 'is', null)
+    .execute()
+  await inboxChanged(tx)
+}
+
+/** Deletes every comment of a workspace, as it is discarded. */
 export async function dropWorkspaceComments(tx: Db, workspaceId: number): Promise<void> {
   const rows = await tx.q
     .selectFrom('page_comment_thread')

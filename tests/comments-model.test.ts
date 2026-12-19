@@ -1,6 +1,7 @@
 /** Story 583: what the Comments panel, the marks on fields and the Inbox's rows work out. */
 import { describe, expect, test } from 'bun:test'
 import {
+  commentCount,
   commentSays,
   listed,
   markLabel,
@@ -8,6 +9,7 @@ import {
   openOn,
   partsOf,
   placeOf,
+  startsThread,
   stillMentioned,
   withMention,
 } from '../packages/backoffice-host/plugin/comments-model.js'
@@ -81,4 +83,14 @@ test('threads are listed open or resolved, the last said first', () => {
 test('the Inbox says whether it names the reader or answers them', () => {
   expect(commentSays({ reason: 'mention', text: 'Look' })).toBe('Mentioned you: Look')
   expect(commentSays({ reason: 'reply', text: 'Done' })).toBe('Replied: Done')
+})
+
+test('story 675: the page’s own thread is answered, and a list counts each page’s comments', () => {
+  expect(startsThread([])).toBe(true)
+  expect(
+    startsThread([{ ...thread('a', '2026-01-01'), property: { alias: 'title', name: 'Title' } }]),
+  ).toBe(true)
+  expect(startsThread([thread('b', '2026-01-01', { resolved: {} })])).toBe(false)
+  expect(commentCount(1)).toBe('1 comment')
+  expect(commentCount(3)).toBe('3 comments')
 })

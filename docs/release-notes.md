@@ -6,6 +6,22 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **Approvers take part in a workspace's comments (675).** From when a workspace is sent until
+  it merges or is discarded, after it is sent back too, its approvers read, write, answer,
+  resolve and reopen its comments, can be mentioned and hear of replies; comments are written
+  while the workspace is read only. The panel is each thread with one reply field, and a page
+  with no thread has one field that starts it. The request and the workspace's Changes list
+  show each page's count of comments, which opens the page with them beside it. An open thread
+  no longer holds a merge back: the merge resolves it and keeps it with the page, read only,
+  until the page is deleted for good; a discard deletes them as before. A page's Info tab has
+  *General* at the top, with its link, and *Changes* below: each merge, with its fields before
+  and after and the comments it kept, and each save or publish in Main, newest first, five a
+  page, each read as it is opened. `crombolo content comments <page> --merged` lists the kept
+  threads; `--workspace` works for an approver. `GET comments/counts`, `GET comments/merged`
+  and `GET content/{key}/changes` are new. Migration 143 `AddMergedComments`.
+- **`--accept open-comments` is taken and ignored (675).** A merge no longer finds open
+  comments; the kind is accepted until 1.0 (story 619) so scripts that pass it keep working.
+
 - **The workspace shows what was accepted and rejected (667).** Once a workspace was sent for
   approval, its trees mark each change accepted (a tick in a circle), rejected (a cross in a
   square) or changed and not marked (a ring), each with a label a screen reader says. *Look

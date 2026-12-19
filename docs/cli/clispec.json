@@ -3878,6 +3878,19 @@
               }
             ]
           }
+        },
+        {
+          "name": "total",
+          "type": "integer",
+          "description": "with --merged: how many threads the merges left"
+        },
+        {
+          "name": "offset",
+          "type": "integer"
+        },
+        {
+          "name": "truncated",
+          "type": "boolean"
         }
       ],
       "args": [
@@ -3911,6 +3924,23 @@
           "name": "--property",
           "type": "string",
           "description": "only threads on this property, by its alias"
+        },
+        {
+          "name": "--merged",
+          "type": "boolean",
+          "description": "the threads of the workspaces merged into the page, read only"
+        },
+        {
+          "name": "--limit",
+          "type": "integer",
+          "default": 50,
+          "description": "with --merged: how many to list"
+        },
+        {
+          "name": "--offset",
+          "type": "integer",
+          "default": 0,
+          "description": "with --merged: how many to skip first"
         }
       ],
       "errors": ["usage", "internal", "auth", "not_found", "refused", "unavailable"]

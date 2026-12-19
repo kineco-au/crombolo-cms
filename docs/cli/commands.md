@@ -2987,7 +2987,7 @@ crombolo content comment resolve <thread> [--profile <profile>] [--env <env>]
 The comments on a page, by thread. Changes nothing.
 
 ```
-crombolo content comments <page> [--profile <profile>] [--env <env>] [--workspace <workspace>] [--open] [--property <property>]
+crombolo content comments <page> [--profile <profile>] [--env <env>] [--workspace <workspace>] [--open] [--property <property>] [--merged] [--limit <limit>] [--offset <offset>]
 ```
 
 | Argument | Type | What it is |
@@ -2998,6 +2998,9 @@ crombolo content comments <page> [--profile <profile>] [--env <env>] [--workspac
 | `--workspace` | string | The workspace they were written in, by name or key. |
 | `--open` | boolean | Only threads not resolved. |
 | `--property` | string | Only threads on this property, by its alias. |
+| `--merged` | boolean | The threads of the workspaces merged into the page, read only. |
+| `--limit` | integer | With --merged: how many to list. Default `50`. |
+| `--offset` | integer | With --merged: how many to skip first. Default `0`. |
 
 **Output** (bounded, with `-o json`):
 
@@ -3028,6 +3031,9 @@ crombolo content comments <page> [--profile <profile>] [--env <env>] [--workspac
     - `mentions` (array of object)
       - `key` (string)
       - `name` (string)
+- `total` (integer)
+- `offset` (integer)
+- `truncated` (boolean)
 
 **Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `unavailable`.
 

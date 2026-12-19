@@ -38,7 +38,6 @@ import {
   type Db,
   DocumentRepository,
   type NodeSchemaState,
-  PageCommentRepository,
   ReadAhead,
   RedirectRepository,
   readWorkflows,
@@ -173,7 +172,10 @@ export interface NodeOperationsOptions {
   translationService?: TranslationServiceOptions
 }
 
-/** What accepts every page with open comments in a merge (story 583). */
+/**
+ * What accepted every page with open comments in a merge (story 583). A merge closes them now
+ * (story 675), so it is taken and ignored until 1.0 (story 619).
+ */
 export const OPEN_COMMENTS = 'open-comments'
 
 /**
@@ -431,17 +433,9 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
     )
     return {
       plan,
-      found: [...found, ...(await misplacedIn(workspace, plan)), ...(await stillOpenIn(workspace))],
+      found: [...found, ...(await misplacedIn(workspace, plan))],
     }
   }
-  /** Story 583: each page with open threads, which the merge ends with the workspace. */
-  const stillOpenIn = async (workspace: Workspace): Promise<MergeFinding[]> =>
-    (await new PageCommentRepository(db).openIn(workspace.id)).map(({ key, name, threads }) => ({
-      id: `${OPEN_COMMENTS}:${key}`,
-      key,
-      name,
-      says: `"${name}" has ${threads === 1 ? 'an open comment' : `${threads} open comments`}, deleted with the workspace.`,
-    }))
   /**
    * Story 492: the pages a staged change makes or moves to where their type is not
    * allowed. Nobody placed them here: they are one finding, accepted once.

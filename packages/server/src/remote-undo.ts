@@ -15,6 +15,7 @@ import {
 } from '@crombolo/content'
 import { hasPathAccess } from '@crombolo/core'
 import { type Db, DocumentRepository, JobRepository, NodeRepository } from '@crombolo/data'
+import { mergedThreads, pageChange, pageChanges } from './page-changes.ts'
 import { compareVersions, historyKindOf, itemHistory } from './page-history.ts'
 import type { RemoteContext } from './remote-context.ts'
 import { any, type Gate, routeTable } from './route-table.ts'
@@ -348,6 +349,44 @@ export function createUndoRoutes(options: UndoRouteOptions) {
           : undefined
       return compared ? Response.json(compared) : notHere('There is no such version')
     }),
+    // Story 675: what changed the page, newest first, as its Info tab lists it.
+    any('content/:key/changes', 'allowed', async ({ request, url, principal }, { key }) => {
+      if (!isKey(key)) return undefined
+      const refusal = historyRefusal(principal)
+      if (refusal) return refusal
+      if (request.method !== 'GET') return new Response(null, { status: 405 })
+      const found = (await maySeePage(principal, key as string))
+        ? await pageChanges(db, key as string, {
+            skip: Math.max(0, Number(url.searchParams.get('skip')) || 0),
+            take: Math.min(100, Math.max(1, Number(url.searchParams.get('take')) || 5)),
+          })
+        : undefined
+      return found ? Response.json(found) : notHere('There is no such page')
+    }),
+    any('content/:key/changes/:id', 'allowed', async ({ request, principal }, { key, id }) => {
+      if (!isKey(key) || !/^(merge|version)-[0-9a-f-]+$/i.test(id ?? '')) return undefined
+      const refusal = historyRefusal(principal)
+      if (refusal) return refusal
+      if (request.method !== 'GET') return new Response(null, { status: 405 })
+      const found = (await maySeePage(principal, key as string))
+        ? await pageChange(db, key as string, id as string)
+        : undefined
+      return found ? Response.json(found) : notHere('There is no such change')
+    }),
+    any(
+      'content/:key/changes/:id/comments',
+      'allowed',
+      async ({ request, principal }, { key, id }) => {
+        if (!isKey(key) || !/^merge-[0-9a-f-]+$/i.test(id ?? '')) return undefined
+        const refusal = historyRefusal(principal)
+        if (refusal) return refusal
+        if (request.method !== 'GET') return new Response(null, { status: 405 })
+        const threads = (await maySeePage(principal, key as string))
+          ? await mergedThreads(db, key as string, (id as string).slice('merge-'.length))
+          : undefined
+        return threads ? Response.json({ threads }) : notHere('There is no such change')
+      },
+    ),
     any('content/versions/:id', 'allowed', async ({ request, url, principal }, { id }) => {
       if (!/^\d+$/.test(id ?? '')) return undefined
       const refusal = historyRefusal(principal)
