@@ -594,6 +594,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `666` | A request in the Inbox, with each item marked | must | L | done | 664 |
 | `667` | The workspace shows what was accepted and rejected | must | L | done | 666 |
 | `675` | Approvers take part in a workspace's comments | must | M | done | 666, 667 |
+| `682` | A person's open workspaces get a new owner when their rights are taken away | must | M | done | 665 |
 
 
 ### Epic T — Types and templates
