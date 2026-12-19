@@ -39,7 +39,9 @@ Design board, approved 2026-12-19: <https://claude.ai/artifact/9x9PyZHA1QM4N7p1T
       request's summary.
 - [ ] The "Changed in Main" line on an item's screen (`679`) has a *See changes* link, read only
       or not, opening that item selected in the Changes list, where Main's and the workspace's
-      versions are compared (decided 2026-12-19; artboard 16).
+      versions are compared (decided 2026-12-19). Artboard 16, redrawn in the page editor and
+      approved 2026-12-19, places the banner and this line under the item's header and tabs, above its
+      fields, with *Update from Main* at the line's right end.
 - [ ] No new command: `crombolo workspace send`, `withdraw` and `show` (`664`, `667`) cover each
       operation here.
 - [ ] Accessible as story `275` requires.
