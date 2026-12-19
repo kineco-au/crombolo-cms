@@ -17,11 +17,13 @@ import {
 import { ApprovalRefused, type Approvals, type RequestView } from './approvals.ts'
 import type { RemoteContext } from './remote-context.ts'
 import { any, type Gate, routeTable } from './route-table.ts'
+import { RequestRefused, type WorkspaceRequests } from './workspace-requests.ts'
 
 interface Problem {
   code: string
   title: string
   detail?: string
+  items?: string[]
 }
 
 export interface ApprovalRouteOptions {
@@ -32,10 +34,15 @@ export interface ApprovalRouteOptions {
   levelRefusal(): Response | undefined
   /** Asked before a route that may write runs (story 543). */
   gate?: Gate
+  /** Story 664: workspaces sent for approval, where workspaces are on. */
+  workspaceRequests?: () => WorkspaceRequests | undefined
 }
 
 /** The capability a site offers these routes under; `approvals` means a push may wait. */
 export const APPROVAL_REQUESTS = 'approval-requests'
+
+/** Story 664: the capability a site offers a workspace's request under. */
+export const WORKSPACE_APPROVALS = 'workspace-approvals'
 
 const VERBS = ['send', 'approve', 'send-back', 'withdraw'] as const
 type Verb = (typeof VERBS)[number]
@@ -124,7 +131,39 @@ export function createApprovalRoutes(options: ApprovalRouteOptions) {
 
   const refused = (error: unknown): Response => {
     if (!(error instanceof ApprovalRefused)) throw error
-    return problem(error.status, { code: CODES[error.status] ?? 'refused', title: error.message })
+    return problem(error.status, {
+      code: CODES[error.status] ?? 'refused',
+      title: error.message,
+      ...(error instanceof RequestRefused && error.items.length > 0 ? { items: error.items } : {}),
+    })
+  }
+
+  /** Story 664: a workspace's request approved or sent back, by the workspace's key or name. */
+  async function decideWorkspace(
+    request: Request,
+    principal: Principal,
+    ref: string,
+    verb: 'approve' | 'send-back',
+  ): Promise<Response> {
+    const requests = options.workspaceRequests?.()
+    const workspace = requests ? await requests.waitingWorkspace(ref) : undefined
+    if (!requests || !workspace)
+      return problem(404, {
+        code: 'no-such-workspace',
+        title: `No workspace called "${ref}" is waiting for approval.`,
+      })
+    const said = await body(request)
+    try {
+      return Response.json(
+        await requests.decide(principal, workspace, verb, {
+          ...(text(said.workflow) ? { workflow: text(said.workflow) } : {}),
+          ...(text(said.stage) ? { stage: text(said.stage) } : {}),
+          ...(text(said.note) ? { note: text(said.note) } : {}),
+        }),
+      )
+    } catch (error) {
+      return refused(error)
+    }
   }
 
   async function list(principal: Principal, url: URL): Promise<Response> {
@@ -135,15 +174,21 @@ export function createApprovalRoutes(options: ApprovalRouteOptions) {
         code: 'bad-query',
         title: 'skip and take are whole numbers, take 1–100',
       })
-    if (url.searchParams.get('mine') === 'true') {
+    const mine = url.searchParams.get('mine') === 'true'
+    const history = url.searchParams.get('history') === 'true'
+    // Story 664: the workspaces sent for approval, beside the pages.
+    const workspaces = await options
+      .workspaceRequests?.()
+      ?.list(principal, { mine, history, skip, take })
+    const beside = workspaces ? { workspaces: workspaces.items } : {}
+    if (mine) {
       const items = await approvals.waitingFor(principal)
-      return Response.json({ total: items.length, items: await shown(items) })
+      return Response.json({ total: items.length, items: await shown(items), ...beside })
     }
-    const found =
-      url.searchParams.get('history') === 'true'
-        ? await approvals.finished(principal, skip, take)
-        : await approvals.requests(principal, { pending: true, decided: false }, skip, take)
-    return Response.json({ total: found.total, items: await shown(found.items) })
+    const found = history
+      ? await approvals.finished(principal, skip, take)
+      : await approvals.requests(principal, { pending: true, decided: false }, skip, take)
+    return Response.json({ total: found.total, items: await shown(found.items), ...beside })
   }
 
   async function act(
@@ -213,6 +258,15 @@ export function createApprovalRoutes(options: ApprovalRouteOptions) {
         return problem(403, { code: 'forbidden', title: 'You may not see approvals here' })
       return request.method === 'GET' ? list(principal, url) : new Response(null, { status: 405 })
     }),
+    any('approvals/workspaces/:ref/:verb', 'content', ({ request, principal }, { ref, verb }) => {
+      if (verb !== 'approve' && verb !== 'send-back') return undefined
+      if (!hasSection(principal, 'site'))
+        return problem(403, { code: 'forbidden', title: 'You may not see approvals here' })
+      if (request.method !== 'POST') return new Response(null, { status: 405 })
+      const level = options.levelRefusal()
+      if (level) return level
+      return decideWorkspace(request, principal, ref as string, verb)
+    }),
     any('approvals/pages/:key/:verb', 'content', ({ request, principal }, { key, verb }) => {
       if (!(VERBS as readonly string[]).includes(verb as string)) return undefined
       if (!hasSection(principal, 'site'))
@@ -225,7 +279,11 @@ export function createApprovalRoutes(options: ApprovalRouteOptions) {
   ])
 
   return {
-    capabilities: [APPROVAL_REQUESTS],
+    get capabilities(): string[] {
+      return options.workspaceRequests?.()
+        ? [APPROVAL_REQUESTS, WORKSPACE_APPROVALS]
+        : [APPROVAL_REQUESTS]
+    },
     routes,
     /** Answers one of these routes, or undefined when `what` is none of them. */
     handle(

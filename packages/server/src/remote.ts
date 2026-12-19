@@ -442,6 +442,9 @@ export function createRemote(options: RemoteOptions): Remote {
     ? createApprovalRoutes({
         db,
         approvals: options.operations.approvals,
+        // Story 664: a workspace sent for approval, where workspaces are on.
+        workspaceRequests: () =>
+          workspacesOn(config) ? options.workspaces?.()?.requests : undefined,
         problem,
         levelRefusal: () =>
           atLeast('content') ? undefined : notAtLevel('content', 'changes to content'),

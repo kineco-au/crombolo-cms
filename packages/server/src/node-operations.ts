@@ -125,6 +125,11 @@ export interface WorkspaceMerging {
       /** Story 383: the identity its change takes, and the changes from other sites it applies. */
       changeKey?: string
       appliedChanges?: ReadonlyArray<{ key: string; name: string | null }>
+      /**
+       * Story 664: the workspace's request was approved, so what it publishes and takes down
+       * is not asked about again; with `publishAt`, each is scheduled for that time instead.
+       */
+      approved?: { publishAt: Date | null }
     },
   ): Promise<WorkspaceMergeOutcome>
   /**
@@ -612,11 +617,15 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
         ...(run.changeKey ? { changeKey: run.changeKey } : {}),
         ...(run.appliedChanges ? { appliedChanges: run.appliedChanges } : {}),
         ...(files ? { files } : {}),
+        ...(run.approved?.publishAt && run.approved.publishAt.getTime() > Date.now()
+          ? { publishAt: run.approved.publishAt }
+          : {}),
         publishRefusal: async (key, action) =>
-          contentLocked(options.config) && decidedElsewhere(list, key, action)
+          run.approved || (contentLocked(options.config) && decidedElsewhere(list, key, action))
             ? undefined
             : gate.publishRefusal(principal, key, action),
         publishRefusals: async (keys, action) => {
+          if (run.approved) return new Map()
           const locked = contentLocked(options.config)
           return gate.publishRefusals(
             principal,

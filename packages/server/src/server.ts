@@ -2569,6 +2569,8 @@ export async function createServer(
     editedAt: () => config.contentEditedAt ?? null,
     checks: () => workspaceChecks,
     merge: () => core.operations.merge,
+    // Story 664: a workspace sent for approval goes through the same engine as a page.
+    approvals: () => core.operations.approvals,
     nodeState: core.schema.nodeState,
     required: () => config.workspacesRequired,
     schema: () => workspaceSchema,
