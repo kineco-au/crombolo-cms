@@ -42,6 +42,14 @@ export const decide = (requestKey, verb, body) =>
   told(post(`request/${encodeURIComponent(requestKey)}/${verb}`, body))
 /** A request, with what it changes while it waits (story 632). */
 export const requestInFull = (key) => call(`request/${encodeURIComponent(key)}`)
+/** Story 666: a workspace's request, each workflow's items grouped, with the marks at your stage. */
+export const workspaceRequestInFull = (key) => call(`workspace/${encodeURIComponent(key)}`)
+/** Story 666: one item of it marked, `{ item, mark: 'accepted' | 'rejected' | null, note, workflow }`. */
+export const markWorkspaceItem = (key, body) =>
+  post(`workspace/${encodeURIComponent(key)}/mark`, body)
+/** Story 666: a workspace's request approved or sent back, `{ workflow, note }`. */
+export const decideWorkspace = (key, verb, body) =>
+  told(post(`workspace/${encodeURIComponent(key)}/${verb}`, body))
 export const listWorkflows = () => call('workflows')
 export const previewWorkflow = (alias, workflow) =>
   post(`workflows/${encodeURIComponent(alias)}/preview`, { workflow })

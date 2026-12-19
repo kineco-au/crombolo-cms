@@ -230,6 +230,8 @@ describe(`discovery (${dialectUnderTest})`, () => {
         'approval-requests',
         // Story 664: a workspace sent for approval, where workspaces are on.
         'workspace-approvals',
+        // Story 666: a workspace's request with its items, each marked.
+        'workspace-marks',
         // Story 243: form entries, read and deleted on request; story 542: decided too, and
         // read by a site whose entries this one holds.
         'form-entries',

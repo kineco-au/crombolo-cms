@@ -47,6 +47,9 @@ export const APPROVAL_REQUESTS = 'approval-requests'
 /** Story 664: the capability a site offers a workspace's request under. */
 export const WORKSPACE_APPROVALS = 'workspace-approvals'
 
+/** Story 666: offered where a workspace's request is shown with its items, and each is marked. */
+export const WORKSPACE_MARKS = 'workspace-marks'
+
 const VERBS = ['send', 'approve', 'send-back', 'withdraw'] as const
 type Verb = (typeof VERBS)[number]
 
@@ -171,6 +174,42 @@ export function createApprovalRoutes(options: ApprovalRouteOptions) {
     }
   }
 
+  /** Story 666: a workspace waiting for approval, its items grouped and marked, or one marked. */
+  async function onWorkspace(
+    request: Request,
+    principal: Principal,
+    ref: string,
+    marking: boolean,
+  ): Promise<Response> {
+    const requests = options.workspaceRequests?.()
+    const workspace = requests ? await requests.waitingWorkspace(ref) : undefined
+    if (!requests || !workspace)
+      return problem(404, {
+        code: 'no-such-workspace',
+        title: `No workspace called "${ref}" is waiting for approval.`,
+      })
+    try {
+      if (!marking) return Response.json(await requests.waitingInFull(principal, workspace))
+      const said = await body(request)
+      const mark = said.mark === 'accepted' || said.mark === 'rejected' ? said.mark : null
+      if ((said.mark !== null && said.mark !== undefined && !mark) || !text(said.item))
+        return problem(400, {
+          code: 'invalid',
+          title: 'Send the item, and a mark that is accepted, rejected or null',
+        })
+      return Response.json(
+        await requests.mark(principal, workspace, {
+          item: text(said.item) as string,
+          mark,
+          ...(text(said.note) ? { note: text(said.note) } : {}),
+          ...(text(said.workflow) ? { workflow: text(said.workflow) } : {}),
+        }),
+      )
+    } catch (error) {
+      return refused(error)
+    }
+  }
+
   async function list(principal: Principal, url: URL): Promise<Response> {
     const skip = Number(url.searchParams.get('skip') ?? 0)
     const take = Number(url.searchParams.get('take') ?? 100)
@@ -263,13 +302,21 @@ export function createApprovalRoutes(options: ApprovalRouteOptions) {
         return problem(403, { code: 'forbidden', title: 'You may not see approvals here' })
       return request.method === 'GET' ? list(principal, url) : new Response(null, { status: 405 })
     }),
+    // Story 666: a workspace's request with its items grouped and marked.
+    any('approvals/workspaces/:ref', 'allowed', ({ request, principal }, { ref }) => {
+      if (!hasSection(principal, 'site'))
+        return problem(403, { code: 'forbidden', title: 'You may not see approvals here' })
+      if (request.method !== 'GET') return new Response(null, { status: 405 })
+      return onWorkspace(request, principal, ref as string, false)
+    }),
     any('approvals/workspaces/:ref/:verb', 'allowed', ({ request, principal }, { ref, verb }) => {
-      if (verb !== 'approve' && verb !== 'send-back') return undefined
+      if (verb !== 'approve' && verb !== 'send-back' && verb !== 'mark') return undefined
       if (!hasSection(principal, 'site'))
         return problem(403, { code: 'forbidden', title: 'You may not see approvals here' })
       if (request.method !== 'POST') return new Response(null, { status: 405 })
       const level = options.levelRefusal()
       if (level) return level
+      if (verb === 'mark') return onWorkspace(request, principal, ref as string, true)
       return decideWorkspace(request, principal, ref as string, verb)
     }),
     any('approvals/pages/:key/:verb', 'content', ({ request, principal }, { key, verb }) => {
@@ -286,7 +333,7 @@ export function createApprovalRoutes(options: ApprovalRouteOptions) {
   return {
     get capabilities(): string[] {
       return options.workspaceRequests?.()
-        ? [APPROVAL_REQUESTS, WORKSPACE_APPROVALS]
+        ? [APPROVAL_REQUESTS, WORKSPACE_APPROVALS, WORKSPACE_MARKS]
         : [APPROVAL_REQUESTS]
     },
     routes,

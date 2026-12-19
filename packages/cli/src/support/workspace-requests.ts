@@ -90,3 +90,80 @@ export async function requestCall<T>(
     items.length > 0 ? { details: items } : {},
   )
 }
+
+/** Story 666: an item of a workspace's request: what it does, where, and the mark at your stage. */
+export interface ShownRequestItem {
+  kind: string
+  key: string
+  name: string
+  does: string[]
+  where: string[]
+  mark: { mark: 'accepted' | 'rejected'; note: string | null; changedSince: boolean } | null
+}
+
+/** Story 666: a waiting request as its approvers decide it. */
+export interface ShownRequestInFull extends ShownWorkspaceRequest {
+  groups: Array<{
+    key: string
+    workflow: { alias: string; name: string }
+    mine: boolean
+    items: ShownRequestItem[]
+  }>
+  uncovered: ShownRequestItem[]
+  rejected: number
+}
+
+export const requestInFullFields = [
+  ...workspaceRequestFields,
+  { name: 'note', type: 'string', nullable: true },
+  {
+    name: 'groups',
+    type: 'array',
+    items: { type: 'object' },
+    description: 'each covering workflow with its items, mine where you decide it (story 666)',
+  },
+  { name: 'uncovered', type: 'array', items: { type: 'object' }, description: 'under no workflow' },
+  { name: 'rejected', type: 'integer', description: 'items rejected at a stage you decide' },
+] as const
+
+/** What a change does to an item, as the request says it: "New, publish", "Take down". Pure. */
+export function doesWords(does: readonly string[]): string {
+  const words: string[] = []
+  if (does.includes('make')) words.push('new')
+  if (does.includes('publish')) words.push('publish')
+  if (does.includes('unpublish')) words.push('take down')
+  if (does.includes('move')) words.push('move')
+  if (does.includes('delete')) words.push('delete')
+  if (words.length === 0) words.push('changed')
+  const said = words.join(', ')
+  return said.charAt(0).toUpperCase() + said.slice(1)
+}
+
+/** One item as a line: its name, where it is, what happens to it, and its mark. Pure. */
+export function itemLine(item: ShownRequestItem): string {
+  const where = item.where.length > 0 ? `  ${item.where.join(' › ')}` : ''
+  const mark = item.mark
+    ? `  ${item.mark.mark === 'rejected' ? 'Rejected' : 'Accepted'}${item.mark.note ? `: ${item.mark.note}` : ''}${item.mark.changedSince ? ' (changed since)' : ''}`
+    : ''
+  return `      ${item.name}${where}  ${doesWords(item.does)}${mark}`
+}
+
+/** Story 666: a request with its items grouped under each workflow, and what none covers. Pure. */
+export function requestInFullLines(request: ShownRequestInFull): string[] {
+  const parts = new Map(request.workflows.map((w) => [w.key, w]))
+  return [
+    `  ${request.workspace.name}  ${STATES[request.state]}  sent by ${request.sentBy.name}, ${minute(request.sentAt)}`,
+    ...(request.note ? [`    ${request.note}`] : []),
+    ...(request.publishAt ? [`    goes live at ${minute(request.publishAt)}`] : []),
+    ...request.groups.flatMap((group) => {
+      const part = parts.get(group.key)
+      return [
+        `${part ? workflowLine(part) : `    ${group.workflow.name}`}${group.mine ? '  Yours to decide' : ''}`,
+        ...group.items.map(itemLine),
+      ]
+    }),
+    ...(request.uncovered.length > 0
+      ? ['    Under no workflow', ...request.uncovered.map(itemLine)]
+      : []),
+  ]
+}

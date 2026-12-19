@@ -1492,6 +1492,11 @@ export function createWorkspacesApi(
     },
     rehearse: (one, principal, accepted) =>
       checkedMerge(one, principal, { accepted, rehearse: true }),
+    places: (one, keys) =>
+      placesOf(
+        one.id,
+        keys.filter((k) => UUID.test(k)),
+      ),
     merge: async (one, sender, run) => {
       const fresh = (await workspaces.byId(one.id)) ?? one
       const done = await checkedMerge(fresh, sender, { ...run, rehearse: false })
@@ -1746,23 +1751,34 @@ export function createWorkspacesApi(
     // An administrator reads any, whoever it is shared with, and merges any (story 650).
     const adminMerge = request.method === 'POST' && sub === 'merge' && !member && principal.isAdmin
     const adminRead = !usable && principal.isAdmin && (aRead || adminMerge)
+    // Story 666: whoever decides its waiting request looks round it and compares its changes.
+    const approverRead =
+      Boolean(found?.sent) &&
+      !usable &&
+      !adminRead &&
+      (aRead || (request.method === 'GET' && sub === 'changes' && member === 'diff')) &&
+      (await requests.approves(principal, found as Workspace))
     // Story 384: one its owner shows to every editor is read by them, and changed by its
     // members; story 416: every read, by someone with the Content section.
     const readable = found?.visibility === 'editors' && hasSection(principal, 'site') && aRead
     // Story 416: an editor not in it sees only the pages and files they may in Main.
-    const heldToAccess = !usable && !adminRead && readable
+    const heldToAccess = !usable && !adminRead && !approverRead && readable
     const mayRead = readsOf(db, principal)
     const answer = async (value: unknown, status = 200) =>
       json(heldToAccess ? await mayRead.hold(value) : value, status)
     if (
       !found ||
-      (!usable && !readable && !adminRead && !(discardable && request.method === 'DELETE' && !sub))
+      (!usable &&
+        !readable &&
+        !adminRead &&
+        !approverRead &&
+        !(discardable && request.method === 'DELETE' && !sub))
     )
       return refused('There is no such workspace.', 404)
     return {
       found,
       usable: Boolean(usable),
-      adminRead,
+      adminRead: adminRead || approverRead,
       heldToAccess,
       owner: found.ownerKey === normaliseUuid(principal.id),
       mayRead,

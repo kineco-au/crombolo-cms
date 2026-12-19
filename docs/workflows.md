@@ -287,7 +287,7 @@ being sent on its own at its merge.
 - **Only so:** a workspace a workflow covers is not merged directly; its merge is refused,
   *A workflow covers this workspace: send it for approval.* Story 672 will let an
   administrator publish without approval. A staged change applied as it came is not asked.
-- **Not yet:** the Inbox (666) and the workspace's bar (668) show none of it.
+- **In the Inbox** (story 666) as one item, and marked item by item: below.
 
 ## In the backoffice
 
@@ -307,6 +307,37 @@ being sent on its own at its merge.
   deciding opens the next item. What is shown is what would be published now; if the page is saved
   between reading and approving, the approval is refused and the new changes are shown (`seen`, the
   save the request stood on when it was read).
+- **A workspace sent for approval** (story 666, design board artboards 1 and 4) — one item per
+  request, listed and counted with the approvals for whoever decides one of its current stages,
+  however many of its workflows wait on them (`kind: "workspace"`). Open, it shows *Workspace
+  for approval*, its name, who sent it and when, their note, and *Look round its site*, which
+  opens the workspace's site for an approver not in it as for its members. A card for each
+  covering workflow says its stage and state: *Yours to decide*, *Waiting*, or *Approved* with
+  who and when. Below, each workflow's changes are grouped under it, each with where it is,
+  what happens to it (*Publish*, *New, publish*, *Take down*, *Changed*) and *Compare*, which
+  shows its fields beside Main's (`workspaces/{key}/changes/diff`, read by whoever decides it
+  while it waits); then *Under no workflow*, what rides along. On a workflow the reader decides
+  each item has *Accept* and *Reject*, and a rejected one a *Note*; another workflow's items
+  are shown with its state and cannot be marked.
+  - **A mark is the stage's:** one per item per stage (`workspace_mark`, migration 142), seen by
+    every approver there, the latest standing, pressing it again taking it away. It is kept
+    against the workspace with the item's version, a fingerprint of what the workspace holds of
+    it (`CoveredItem.version`), so it survives leaving the page and carries to the next round;
+    one made on an item changed since is `changedSince` and refuses nothing (story 667 shows it).
+  - **Marks are optional:** Approve needs none. Any rejection at the stage disables *Approve*,
+    makes *Send back* the main button and says *N rejected: the whole workspace goes back*;
+    the server refuses the approval in the same words (409), whoever of the stage's approvers
+    asks, from the Inbox, the command line or the remote protocol.
+  - **Approve and Send back** decide every workflow the reader decides it in (sent back
+    through the first, which sends all of it back), with the note beside them.
+  - **Sent back,** the request carries the marks (`marks`, each with its workflow, stage, item,
+    note, who and when) to whoever works in it: the workspace's *Sent back* view lists each
+    item marked, rejected first with why, and *Open*. Story 667 shows them in its list, tree
+    and pages.
+  - Routes: `<backoffice>/crombolo/api/approvals/workspace/{request}` (GET, the request with
+    `groups`, `uncovered` and `rejected`), and `…/mark` `{ item, mark, note?, workflow? }`,
+    `…/approve` and `…/send-back` `{ note?, workflow? }`. Read by whoever decides or decided
+    it, sent it, works in it, or an administrator.
 - **Who sees it** — Admin, Editors and Writers have Approvals; any group can be given it. Its
   area is `approvals`, shown in the group editor as *Approvals* under *Inbox*, beside
   *Form entries*. The section shows to whoever holds either or has Content, and a pill only to who
@@ -375,6 +406,10 @@ signed in (`crombolo login`):
   `approvals approve|send-back <workspace> [--workflow] [--note]` decides it by its name,
   `--workflow` choosing where the reader may decide several; `approvals list` lists the
   workspaces after the pages.
+- `crombolo approvals show <workspace>` lists what the Inbox shows of it (story 666): each
+  covering workflow with its stage and state, its items with what happens to each and the mark
+  at the reader's stage, and *Under no workflow*. `crombolo approvals mark <workspace> <item>
+  --accept|--reject [--note] [--workflow]` sets one item's mark, by its name or key.
 
 Each acts on this folder's site, or on a hosted one with `--profile`. Both reach the
 same routes (`approval-requests`, [remote protocol](remote-protocol.md)), so they answer

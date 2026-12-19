@@ -17,6 +17,7 @@ import {
   readWorkflows,
   syncWorkflows,
   UserGroupRepository,
+  type Workspace,
 } from '@crombolo/data'
 import {
   DefinitionWriteError,
@@ -35,6 +36,7 @@ import { ApprovalRefused, type Approvals } from './approvals.ts'
 import { folderAction, folderOf, folderPath, foldersIn } from './definition-folders.ts'
 import { definitionSource, saveDefinitionSource } from './definition-source.ts'
 import { any, type Gate, type Params, read, routeTable, write } from './route-table.ts'
+import type { WorkspaceRequests } from './workspace-requests.ts'
 
 export interface ApprovalsApiContext {
   db: Db
@@ -52,6 +54,10 @@ export interface ApprovalsApiContext {
   inWorkspace?: boolean
   /** Story 543: asked before each write; refuses a content write on a locked site. */
   gate?: Gate
+  /** Story 666: workspaces sent for approval, where workspaces are on. */
+  workspaceRequests?: WorkspaceRequests
+  /** Story 666: where content is locked, only a staged change is decided, as it is merged. */
+  lockedRefusal?: (workspace: Workspace) => Response | undefined
 }
 
 const json = (body: unknown, status = 200) => Response.json(body, { status })
@@ -166,6 +172,32 @@ const decide =
     return json(await approvals.withdraw(principal, key as string))
   }
 
+/** Story 666: the workspace a request's key names, decided as the remote's routes decide it. */
+async function requestWorkspace(ctx: ApprovalsApiContext, key: string) {
+  const requests = ctx.workspaceRequests
+  const workspace = requests ? await requests.workspaceOf(key) : undefined
+  if (!requests || !workspace) return json({ ok: false, message: 'There is no such request.' }, 404)
+  return { requests, workspace }
+}
+
+const workspaceDecide =
+  (verb: 'approve' | 'send-back') =>
+  async ({ request, ctx }: Call, { key }: Params) => {
+    const found = await requestWorkspace(ctx, key as string)
+    if (found instanceof Response) return found
+    const locked = ctx.lockedRefusal?.(found.workspace)
+    if (locked) return locked
+    const b = await bodyOf(request)
+    const note = text(b.note)?.trim() ? text(b.note) : undefined
+    if (text(b.workflow))
+      await found.requests.decide(ctx.principal, found.workspace, verb, {
+        workflow: text(b.workflow),
+        ...(note ? { note } : {}),
+      })
+    else await found.requests.decideMine(ctx.principal, found.workspace, verb, note)
+    return json({ ok: true, ...(await found.requests.inFull(ctx.principal, key as string)) })
+  }
+
 const folders = ({ request, ctx }: Call, action: string) => {
   if (!mayDesignWorkflows(ctx.principal)) return mayNotDesign()
   return folderAction('workflows', action, request, {
@@ -207,6 +239,32 @@ export const approvalsRoutes = routeTable<Call>([
   write('POST', 'request/:key/approve', 'content', decide('approve')),
   write('POST', 'request/:key/send-back', 'content', decide('send-back')),
   write('POST', 'request/:key/withdraw', 'content', decide('withdraw')),
+  // Story 666: a workspace's request, by its key, each item marked, approved or sent back whole.
+  read('workspace/:key', async ({ ctx }, { key }) => {
+    const found = await requestWorkspace(ctx, key as string)
+    if (found instanceof Response) return found
+    return json({ ok: true, ...(await found.requests.inFull(ctx.principal, key as string)) })
+  }),
+  write('POST', 'workspace/:key/mark', 'allowed', async ({ request, ctx }, { key }) => {
+    const found = await requestWorkspace(ctx, key as string)
+    if (found instanceof Response) return found
+    const b = await bodyOf(request)
+    const mark = b.mark === 'accepted' || b.mark === 'rejected' ? b.mark : null
+    if (b.mark !== null && b.mark !== undefined && !mark)
+      return json({ ok: false, message: 'A mark is accepted, rejected or null.' }, 400)
+    if (!text(b.item)) return json({ ok: false, message: 'Name the item to mark.' }, 400)
+    return json({
+      ok: true,
+      ...(await found.requests.mark(ctx.principal, found.workspace, {
+        item: text(b.item) as string,
+        mark,
+        ...(text(b.note) !== undefined ? { note: text(b.note) } : {}),
+        ...(text(b.workflow) ? { workflow: text(b.workflow) } : {}),
+      })),
+    })
+  }),
+  write('POST', 'workspace/:key/approve', 'allowed', workspaceDecide('approve')),
+  write('POST', 'workspace/:key/send-back', 'allowed', workspaceDecide('send-back')),
   read('waiting', async ({ ctx }) =>
     json({ items: await ctx.approvals.waitingFor(ctx.principal) }),
   ),

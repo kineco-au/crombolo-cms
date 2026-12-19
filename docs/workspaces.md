@@ -871,6 +871,10 @@ straight away; what each workflow does with it is in
   `true`, and `mayMerge` is `false`. Looking at it, sharing it, copying out of it and
   renaming it or changing its description still work. The flag is not stored: a waiting
   `workspace_request` row (migration 141) makes `Workspace.sent` and `stagedReadOnly` true.
+- **Its approvers look at it without being in it** (story 666): whoever decides one of its
+  current stages, or decided one, reads it as an administrator does, opens its site and reads
+  each change's difference from Main (`changes/diff`), while it waits; never anything that
+  changes it.
 - **Its sender withdraws it,** and it opens again as it was.
 - **Sent back to its editor,** by any workflow covering it, it opens again with the note.
 - **The last approval merges it as its sender,** rehearsing again against Main as it is

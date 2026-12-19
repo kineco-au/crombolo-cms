@@ -237,8 +237,21 @@ export const WORKSPACE_REQUESTS_REWIND: readonly string[] = [
   "DELETE FROM migration_history WHERE name = 'AddWorkspaceRequests'",
 ]
 
+/** The statements that undo 142 (story 666): each item's mark goes. */
+export const WORKSPACE_MARKS_REWIND: readonly string[] = [
+  'DROP INDEX IF EXISTS ux_workspace_mark_item',
+  'DROP TABLE IF EXISTS workspace_mark',
+  "DELETE FROM migration_history WHERE name = 'AddWorkspaceMarks'",
+]
+
+/** Undoes 142 (story 666): each item of a workspace sent for approval marked. */
+export async function undoWorkspaceMarks(db: Db): Promise<void> {
+  for (const statement of WORKSPACE_MARKS_REWIND) await db.exec(statement)
+}
+
 /** Undoes 141 (story 664): a workspace sent for approval. */
 export async function undoWorkspaceRequests(db: Db): Promise<void> {
+  await undoWorkspaceMarks(db)
   for (const statement of WORKSPACE_REQUESTS_REWIND) await db.exec(statement)
 }
 

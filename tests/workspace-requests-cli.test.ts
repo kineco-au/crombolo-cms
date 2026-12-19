@@ -1,7 +1,7 @@
 /**
  * Story 664: a workspace sent for approval from the command line: `workspace send` and
  * `withdraw`, `approvals list` showing it, and `approvals approve` and `send-back` deciding
- * it by its name, in text and as JSON.
+ * it by its name, in text and as JSON. Story 666: `approvals show` and `approvals mark`.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { rmSync } from 'node:fs'
@@ -83,7 +83,7 @@ describe('a workspace sent for approval from the command line (story 664)', () =
     const h = await serveSite(here, { workspaces: true }, { asBefore669: true })
     try {
       const type = (await new ContentTypeRepository(h.server.db).byAlias('policy'))?.key
-      for (const name of ['Privacy', 'Terms', 'Cookies', 'Refunds']) {
+      for (const name of ['Privacy', 'Terms', 'Cookies', 'Refunds', 'Returns']) {
         const made = await h.post(`${V1}/document`, {
           documentType: { id: type },
           template: null,
@@ -221,6 +221,43 @@ describe('a workspace sent for approval from the command line (story 664)', () =
     expect(words.err).toContain('Publishing "Refunds" also publishes changes')
     // Nothing was sent: it is sent now.
     expect(send('Rehearsal').code).toBe(0)
+  }, 120_000)
+
+  test('shown with its items and marked; a rejection refuses approval (story 666)', async () => {
+    await as('editor@example.com')
+    changed('Marked', 'Returns')
+    expect(send('Marked', '--note', 'Ready').code).toBe(0)
+
+    await as('legal@example.com')
+    const shown = run('approvals', 'show', 'Marked')
+    expect(shown.code, shown.err).toBe(0)
+    expect(shown.out).toContain('Marked  waiting for approval  sent by editor@example.com')
+    expect(shown.out).toContain('    Ready')
+    expect(shown.out).toContain('Policy sign-off › Legal (0/1)  waiting  Yours to decide')
+    expect(shown.out).toContain('      Returns  Publish')
+
+    const rejected = json<{
+      rejected: number
+      groups: Array<{ mine: boolean; items: Array<{ name: string; mark: unknown }> }>
+    }>(run('approvals', 'mark', 'Marked', 'Returns', '--reject', '--note', 'Wrong', '-o', 'json'))
+    expect(rejected.rejected).toBe(1)
+    expect(rejected.groups[0]?.items[0]).toMatchObject({
+      name: 'Returns',
+      mark: { mark: 'rejected', note: 'Wrong' },
+    })
+    const refused = run('approvals', 'approve', 'Marked')
+    expect(refused.code).toBe(ERROR_KINDS.conflict.exitCode)
+    expect(refused.err).toContain('1 rejected: the whole workspace goes back')
+
+    const accepted = run('approvals', 'mark', 'Marked', 'Returns', '--accept')
+    expect(accepted.code, accepted.err).toBe(0)
+    expect(accepted.out).toContain('      Returns  Publish  Accepted')
+    const neither = run('approvals', 'mark', 'Marked', 'Returns')
+    expect(neither.code).toBe(ERROR_KINDS.usage.exitCode)
+    const missing = run('approvals', 'show', 'Nowhere')
+    expect(missing.code).toBe(ERROR_KINDS.not_found.exitCode)
+    const approved = run('approvals', 'approve', 'Marked')
+    expect(approved.code, approved.err).toBe(0)
   }, 120_000)
 
   test('a workspace no workflow covers is merged instead', async () => {

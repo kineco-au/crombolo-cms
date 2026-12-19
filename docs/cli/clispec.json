@@ -394,6 +394,126 @@
       "errors": ["usage", "internal", "auth", "refused", "unavailable"]
     },
     {
+      "name": "approvals mark",
+      "description": "accept or reject one item of a workspace waiting for approval",
+      "effects": "idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "key",
+          "type": "string"
+        },
+        {
+          "name": "workspace",
+          "type": "object"
+        },
+        {
+          "name": "state",
+          "type": "string"
+        },
+        {
+          "name": "sentBy",
+          "type": "object"
+        },
+        {
+          "name": "sentAt",
+          "type": "string"
+        },
+        {
+          "name": "publishAt",
+          "type": "string",
+          "nullable": true
+        },
+        {
+          "name": "outcome",
+          "type": "string",
+          "nullable": true
+        },
+        {
+          "name": "workflows",
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "note",
+          "type": "string",
+          "nullable": true
+        },
+        {
+          "name": "groups",
+          "type": "array",
+          "description": "each covering workflow with its items, mine where you decide it (story 666)",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "uncovered",
+          "type": "array",
+          "description": "under no workflow",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "rejected",
+          "type": "integer",
+          "description": "items rejected at a stage you decide"
+        }
+      ],
+      "args": [
+        {
+          "name": "workspace",
+          "type": "string",
+          "required": true,
+          "description": "the workspace sent for approval, by its name or key"
+        },
+        {
+          "name": "item",
+          "type": "string",
+          "required": true,
+          "description": "the item, by its name or key"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        },
+        {
+          "name": "--accept",
+          "type": "boolean",
+          "description": "accept it"
+        },
+        {
+          "name": "--reject",
+          "type": "boolean",
+          "description": "reject it"
+        },
+        {
+          "name": "--note",
+          "type": "string",
+          "description": "why it is rejected"
+        },
+        {
+          "name": "--workflow",
+          "type": "string",
+          "description": "the workflow you decide the item in, where you decide it in several"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "not_found", "conflict", "refused", "unavailable"]
+    },
+    {
       "name": "approvals send-back",
       "description": "send a page or a workspace back from approval, to an earlier stage or whoever sent it",
       "effects": "non_idempotent",
@@ -491,6 +611,100 @@
         }
       ],
       "errors": ["usage", "internal", "auth", "not_found", "conflict", "refused", "unavailable"]
+    },
+    {
+      "name": "approvals show",
+      "description": "a workspace waiting for approval, with each item and its mark",
+      "effects": "read_only",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "key",
+          "type": "string"
+        },
+        {
+          "name": "workspace",
+          "type": "object"
+        },
+        {
+          "name": "state",
+          "type": "string"
+        },
+        {
+          "name": "sentBy",
+          "type": "object"
+        },
+        {
+          "name": "sentAt",
+          "type": "string"
+        },
+        {
+          "name": "publishAt",
+          "type": "string",
+          "nullable": true
+        },
+        {
+          "name": "outcome",
+          "type": "string",
+          "nullable": true
+        },
+        {
+          "name": "workflows",
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "note",
+          "type": "string",
+          "nullable": true
+        },
+        {
+          "name": "groups",
+          "type": "array",
+          "description": "each covering workflow with its items, mine where you decide it (story 666)",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "uncovered",
+          "type": "array",
+          "description": "under no workflow",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "rejected",
+          "type": "integer",
+          "description": "items rejected at a stage you decide"
+        }
+      ],
+      "args": [
+        {
+          "name": "workspace",
+          "type": "string",
+          "required": true,
+          "description": "the workspace sent for approval, by its name or key"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "not_found", "refused", "unavailable"]
     },
     {
       "name": "approvals withdraw",
@@ -9100,7 +9314,7 @@
               {
                 "name": "kind",
                 "type": "string",
-                "enum": ["approval", "entry", "comment", "translation"]
+                "enum": ["approval", "workspace", "entry", "comment", "translation"]
               },
               {
                 "name": "key",

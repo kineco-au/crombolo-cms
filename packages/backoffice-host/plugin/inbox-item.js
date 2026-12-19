@@ -20,6 +20,7 @@ import { itemId, itemNamed, kindWord, stateTag, translationAbout } from './inbox
 import { decide } from './workflow-client.js'
 import { describeWhen } from './workflow-time.js'
 import { showWorkspace } from './workspaces-state.js'
+import './workspace-review.js'
 
 const when = (at) =>
   new Date(at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
@@ -52,7 +53,8 @@ export class CromboloInboxItemElement extends UmbLitElement {
 
   async #load() {
     const named = itemNamed(this.#id)
-    if (!named) return
+    // Story 666: a workspace's request reads and decides itself.
+    if (!named || named.kind === 'workspace') return
     const read = ++this.#reads
     try {
       const full =
@@ -100,6 +102,9 @@ export class CromboloInboxItemElement extends UmbLitElement {
 
   render() {
     if (!this.#id) return nothing
+    const named = itemNamed(this.#id)
+    if (named?.kind === 'workspace')
+      return html`${this.#backButton()}<crombolo-workspace-review .requestKey=${named.key}></crombolo-workspace-review>`
     return html`<uui-button
         id="back"
         look="secondary"
@@ -109,6 +114,15 @@ export class CromboloInboxItemElement extends UmbLitElement {
       ${this._full ? this.#full() : this._message ? nothing : html`<uui-loader></uui-loader>`}
       ${this._message ? html`<p class="problem" role="alert">${this._message}</p>` : nothing}
       ${this._full ? this.#actions() : nothing}`
+  }
+
+  #backButton() {
+    return html`<uui-button
+      id="back"
+      look="secondary"
+      compact
+      label="Back to the list"
+      @click=${() => this.dispatchEvent(new Event('crombolo-back'))}></uui-button>`
   }
 
   #full() {

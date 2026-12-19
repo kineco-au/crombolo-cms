@@ -1111,6 +1111,7 @@ describe('story 668: sending a workspace from its bar', () => {
         },
       ],
       sentBack: undefined,
+      marked: [],
       mayWithdraw: true,
     })
     // Skipped (story 671) is said with who skipped it.
