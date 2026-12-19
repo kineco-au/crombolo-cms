@@ -595,13 +595,10 @@ const COPY_MAIN = 'A change is copied between workspaces, never to or from Main.
 const COPIED_KINDS = new Set(['changed', 'made', 'move', 'trash', 'delete'])
 
 /** Story 664: why a workspace waiting for approval takes no change. */
-export const SENT = {
-  title: 'This workspace is waiting for approval',
-  detail: 'Nothing in it changes until it is decided, sent back or withdrawn.',
-} as const
+export const SENT_READ_ONLY = "Waiting for approval, so it can't be changed."
 
-/** Story 664: the same, in one sentence, where a route answers with a message. */
-export const SENT_READ_ONLY = `${SENT.title}. ${SENT.detail}`
+/** Story 664: the same, as a problem's title and detail. */
+export const SENT = { title: 'Waiting for approval', detail: SENT_READ_ONLY } as const
 
 /** Story 664: what is still done to a workspace waiting for approval: looking, sharing, its request. */
 const OPEN_WHILE_SENT = new Set([

@@ -122,7 +122,7 @@ describe('a workspace sent for approval from the command line (story 664)', () =
       'Spring sale',
     )
     expect(edit.code).not.toBe(0)
-    expect(edit.err).toContain('waiting for approval')
+    expect(edit.err).toContain("Waiting for approval, so it can't be changed.")
 
     await as('legal@example.com')
     const listed = json<{ workspaces: Shown[] }>(

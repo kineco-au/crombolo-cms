@@ -411,7 +411,7 @@ describe(`a workspace sent for approval (${dialectUnderTest}, story 664)`, () =>
 
     const refused = async (response: Response) => {
       expect(response.status, await response.clone().text()).toBe(409)
-      expect(await response.text()).toContain('waiting for approval')
+      expect(await response.text()).toContain("Waiting for approval, so it can't be changed.")
     }
     await refused(await s.edit(privacy, 'Privacy later', key))
     await refused(

@@ -854,8 +854,7 @@ straight away; what each workflow does with it is in
   refuse it, in the merge's words. A workspace no workflow covers is not sent: it is merged;
   one a workflow covers is never merged directly.
 - **While it waits it is read only,** as a staged change is: every route that changes it is
-  refused, *This workspace is waiting for approval. Nothing in it changes until it is
-  decided, sent back or withdrawn.* Its own `state` stays `open`; the view's `sent` is
+  refused, *Waiting for approval, so it can't be changed.* Its own `state` stays `open`; the view's `sent` is
   `true`, and `mayMerge` is `false`. Looking at it, sharing it, copying out of it and
   renaming it or changing its description still work. The flag is not stored: a waiting
   `workspace_request` row (migration 141) makes `Workspace.sent` and `stagedReadOnly` true.

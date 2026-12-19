@@ -1349,7 +1349,7 @@ level is `content`:
   is `{ request, past }`. The merge is rehearsed first: what the person may not change is 403,
   a conflict or a finding not accepted 409, each in `items`; one no workflow covers is 409, to
   merge instead. `at` (ISO) is when what it publishes goes live. While it waits every route
-  changing the workspace is 409 `conflict`, *This workspace is waiting for approval*; the
+  changing the workspace is 409 `conflict`, *Waiting for approval, so it can't be changed.*; the
   workspace's `sent` is `true`. `crombolo workspace send|withdraw` send them.
 - **A workspace a workflow covers is not merged** (story 664): `POST …/workspaces/{key}/merge`
   and `POST …/workspaces/merge` are 409, *A workflow covers this workspace: send it for

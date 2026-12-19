@@ -44,6 +44,10 @@ Taken 2026-12-19, planning this story:
 Taken 2026-12-19, after building: a covered workspace is not merged directly; it is sent for
 approval.
 
+Approved 2026-12-19, after building: the new refusals, outcomes, notifications, history entries
+and command-line text as built, with one change: a change to a workspace waiting for approval is
+refused with the banner's own line, "Waiting for approval, so it can't be changed." (`668`).
+
 ## Acceptance criteria
 
 - [x] A request names a workspace, not a page: a migration adds what that needs, undone in every
