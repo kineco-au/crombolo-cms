@@ -81,7 +81,7 @@ describe('approvals in a site folder (story 240)', () => {
           key: crypto.randomUUID(),
           alias,
           name: alias,
-          sections: [...writer.sections, 'workflow'],
+          sections: [...writer.sections, 'approvals'],
         })
       for (const group of ['writer', 'legal', 'brand'])
         await signInAsGroup(h, group, `${group}@example.com`)

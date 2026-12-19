@@ -12,7 +12,7 @@ export default class WorkspaceUnshare extends BaseCommand {
   }
   static override flags = { ...siteFlags }
   static override access = 'site' as const
-  static override section = 'content' as const
+  static override section = 'site' as const
   static override spec = {
     effects: 'idempotent',
     cardinality: 'single',

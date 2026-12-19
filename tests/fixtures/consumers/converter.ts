@@ -213,7 +213,7 @@ export const convertedSet = (): SchemaSet => ({
     {
       alias: 'editors',
       name: 'Editors',
-      sections: ['content', 'media'],
+      sections: ['site', 'media'],
       permissions: ['Umb.Document.Read', 'Umb.Document.Update', 'Umb.Document.Publish'],
       languages: 'all',
     },

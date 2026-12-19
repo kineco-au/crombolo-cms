@@ -333,7 +333,7 @@ describe('Live Content and Live Media', () => {
         .filter((m) => m.type === 'sectionLayout')
         .map((m) => ('forSection' in m ? m.forSection : undefined)),
     ).toEqual([
-      'Crombolo.Section.Workflow',
+      'Crombolo.Section.Approvals',
       'Crombolo.Section.LiveContent',
       'Crombolo.Section.LiveMedia',
     ])

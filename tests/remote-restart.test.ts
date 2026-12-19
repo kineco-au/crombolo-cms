@@ -132,7 +132,7 @@ describe(`restarting a remote (${dialectUnderTest})`, () => {
       elementStartNode: null,
       fallbackPermissions: [
         'Crombolo.Remote.Push',
-        'Crombolo.Remote.ApplyStructure',
+        'Crombolo.Remote.ApplyTypes',
         'Crombolo.Remote.InstallCode',
       ],
       permissions: [],

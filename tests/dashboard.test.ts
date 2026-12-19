@@ -88,9 +88,9 @@ describe(`changes dashboard (${dialectUnderTest})`, () => {
       'entityUserPermission:Crombolo.UserPermission.Remote.Pull',
       'entityUserPermission:Crombolo.UserPermission.Remote.Push',
       'entityUserPermission:Crombolo.UserPermission.Remote.PushProtected',
-      'entityUserPermission:Crombolo.UserPermission.Remote.ApplyStructure',
+      'entityUserPermission:Crombolo.UserPermission.Remote.ApplyTypes',
       'entityUserPermission:Crombolo.UserPermission.Remote.InstallCode',
-      'entityUserPermission:Crombolo.UserPermission.CliTokens.Create',
+      'entityUserPermission:Crombolo.UserPermission.Tokens.Create',
       'entityUserPermission:Crombolo.UserPermission.Media.Read',
       'entityUserPermission:Crombolo.UserPermission.Media.Update',
       'backofficeEntryPoint:Crombolo.EntryPoint.MediaPermissions',
@@ -152,8 +152,8 @@ describe(`changes dashboard (${dialectUnderTest})`, () => {
       // Settings' own layout, in place of the welcome dashboard (story 234).
       'sectionLayout:Crombolo.SectionLayout.Settings',
       // Structure and Code, places under Content drawn by the same layout (story 385).
-      'section:Crombolo.Section.Structure',
-      'section:Crombolo.Section.Components',
+      'section:Crombolo.Section.Types',
+      'section:Crombolo.Section.Code',
       // Workspaces, a place under Content with a layout of its own.
       'section:Crombolo.Section.Workspaces',
       'sectionLayout:Crombolo.SectionLayout.Workspaces',
@@ -214,7 +214,7 @@ describe(`changes dashboard (${dialectUnderTest})`, () => {
       // (234); Approvals, in the menu under Content, says when there is none.
       'condition:Crombolo.Condition.ApprovalsActive',
       'condition:Crombolo.Condition.Side',
-      'section:Crombolo.Section.Workflow',
+      'section:Crombolo.Section.Approvals',
       // One list since story 632, at each address its views had.
       'sectionView:Crombolo.SectionView.Inbox',
       'sectionView:Crombolo.SectionView.Inbox.Approvals',
@@ -268,20 +268,20 @@ describe(`changes dashboard (${dialectUnderTest})`, () => {
       'Crombolo.UserPermission.Remote.Pull',
       'Crombolo.UserPermission.Remote.Push',
       'Crombolo.UserPermission.Remote.PushProtected',
-      'Crombolo.UserPermission.Remote.ApplyStructure',
+      'Crombolo.UserPermission.Remote.ApplyTypes',
       'Crombolo.UserPermission.Remote.InstallCode',
-      'Crombolo.UserPermission.CliTokens.Create',
+      'Crombolo.UserPermission.Tokens.Create',
       'Crombolo.UserPermission.Media.Read',
       'Crombolo.UserPermission.Media.Update',
-      'Crombolo.Section.Structure',
-      'Crombolo.Section.Components',
+      'Crombolo.Section.Types',
+      'Crombolo.Section.Code',
       'Crombolo.Section.Workspaces',
       'Crombolo.SectionSidebarMenu.Structure',
       'Crombolo.SectionSidebarMenu.Code',
       'Crombolo.HeaderApp.Settings',
       'Crombolo.FormPicker',
       'Crombolo.FileBody',
-      'Crombolo.Section.Workflow',
+      'Crombolo.Section.Approvals',
       'Crombolo.Section.Insights',
       'Crombolo.Section.Data',
     ])
@@ -546,7 +546,7 @@ describe('the plugin views', () => {
       .filter(
         (e) =>
           e.type === 'sectionView' &&
-          e.conditions?.some((c) => c.match === 'Crombolo.Section.Workflow'),
+          e.conditions?.some((c) => c.match === 'Crombolo.Section.Approvals'),
       )
       .sort((a, b) => (b.weight ?? 0) - (a.weight ?? 0))
     expect(views.map((v) => v.alias)).toEqual([
@@ -559,7 +559,7 @@ describe('the plugin views', () => {
     expect(
       manifest.extensions.find((e) => e.alias === 'Crombolo.SectionView.Workflows'),
     ).toBeUndefined()
-    const approvals = manifest.extensions.find((e) => e.alias === 'Crombolo.Section.Workflow')
+    const approvals = manifest.extensions.find((e) => e.alias === 'Crombolo.Section.Approvals')
     expect(approvals?.conditions).toBeUndefined()
   })
 

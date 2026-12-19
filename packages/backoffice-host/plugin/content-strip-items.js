@@ -12,8 +12,8 @@ const PAGES = 'Crombolo.Section.Pages'
 const MEDIA = 'Umb.Section.Media'
 const LIBRARY = 'Umb.Section.Library'
 const TRANSLATION = 'Umb.Section.Translation'
-const STRUCTURE = 'Crombolo.Section.Structure'
-const CODE = 'Crombolo.Section.Components'
+const STRUCTURE = 'Crombolo.Section.Types'
+const CODE = 'Crombolo.Section.Code'
 /** What someone without Components opens in its place: their shared code. */
 const STRUCTURE_ELSE = [{ path: 'section/content/code', section: CODE }]
 

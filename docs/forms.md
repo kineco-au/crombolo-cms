@@ -1049,8 +1049,8 @@ inventing a parallel one:
 | `Crombolo.FormEntry.Manage` | approving, rejecting, deleting them |
 | `Crombolo.FormEntry.Sensitive` | seeing what a definition marks sensitive |
 
-The group editor shows them under **Inbox**, beside Page approvals (the
-`Crombolo.Section.Workflow` grant): **Form entries** is None, Read or Review, with **See
+The group editor shows them under **Inbox**, beside Approvals (the
+`Crombolo.Section.Approvals` grant): **Form entries** is None, Read or Review, with **See
 sensitive answers** beside it. The Inbox shows to whoever holds either, each part only to who
 may open it. `Crombolo.Form.Read` and `Crombolo.Form.Manage` (stories 025–026) are retired:
 migration 119 takes them and the `forms` section from every group, and a group file naming

@@ -6,6 +6,29 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **Every area and permission has one name (663).** The group editor, the command line, a
+  group's file and the API now say the same thing for each. Two pairs were swapped before:
+  the name `content` opened what the editor called Site while the editor's Content was
+  `pages`, and `components` opened Code while Components was `structure`. Each changed name
+  is one that was never used, so no old name means something new:
+  - Areas: `content` is `site`; `structure` is `types`, shown as **Types and forms** (was
+    Components); `components` is `code`; `workflow` is `approvals`, shown as **Approvals**
+    (was Page approvals). The area shown as Content is now **Pages**, still `pages`.
+  - Section aliases: `Crombolo.Section.Structure`, `.Components` and `.Workflow` are
+    `Crombolo.Section.Types`, `.Code` and `.Approvals`. `Umb.*` aliases are unchanged.
+  - Permissions: `content:read` … `content:recycle-bin-restore` are `pages:…`;
+    `form-entries:view` is `form-entries:read`; `remote:apply-structure`
+    (`Crombolo.Remote.ApplyStructure`, `--may apply-structure`) is `remote:apply-types`
+    (`Crombolo.Remote.ApplyTypes`, `--may apply-types`); the verb behind `tokens:create` is
+    `Crombolo.Tokens.Create`, was `Crombolo.CliTokens.Create`.
+  - On the group editor's Data Transfer tab, *Content* is **Pull and push** and *Structure
+    and code* is **Types and code**.
+  - The names from before are still read, with the meaning they had, in a group file, on
+    the command line, from an API client saving a group, in a change, a users file or a
+    trust rule, and in an extension's section and its manifest's conditions. Everything
+    Crombolo writes uses the new ones. `crombolo upgrade check` names each group file and
+    extension still using an old one, and `--fix` rewrites the group files
+    (`docs/permissions.md`, "Names from before 0.105").
 - Replacing a site from a whole-site file no longer refuses to put a page or a media item back
   under a parent that the file's own types allow, where the site's types before the replace did
   not: `crombolo site import --replace` said `move-refused` beforehand, for a page moved or recycled since
@@ -67,9 +90,35 @@ point at `docs/stories/`.
 **Migrations**
 
 - 139 `AddRemoteTrustRuleGroups`: a CI trust rule's user groups, none for each rule there.
+- 140 `RenameAreasAndPermissions`: every group's areas and verbs, and every CI trust rule's
+  verbs, by the names they have now (story 663).
 
 **Upgrade notes**
 
+- **To act on before 1.0: the names of areas and permissions changed (story 663).** Nothing
+  breaks at this upgrade: migration 140 renames what the database holds, and the names from
+  before are read until 1.0, which refuses them. Before then:
+  - run `crombolo upgrade check --fix`, which rewrites the site's group files
+    (`schema/user-groups/`), and commit them. The definitions' version does not need raising
+    for it;
+  - change scripts and pipelines that give `--section content|structure|components|workflow`,
+    `--permission content:…`, `form-entries:view` or `remote:apply-structure`, or
+    `--may apply-structure`, and anything reading those names from `-o json` output, which
+    gives the new ones from this release;
+  - change API clients that save a group with `Crombolo.Section.Structure`, `.Components` or
+    `.Workflow`, or the verbs `Crombolo.Remote.ApplyStructure` or `Crombolo.CliTokens.Create`,
+    and anything matching those in what the API answers: `allowedSections` and a group's
+    sections and permissions carry the new ones from this release;
+  - ask the author of each extension `upgrade check` names to change its section and its
+    manifest's conditions.
+- On several servers, replace them all promptly at this upgrade. A server still on an earlier
+  release serves the site as before, but does not know the new area names: in its back office,
+  anyone who is not an administrator is without Site and the places under it, Types and forms,
+  Code and Approvals until that server is replaced. Migration 140 is not a contract, so
+  `crombolo upgrade` does not hold those servers (story 663).
+- Upgrade a site before the command line used against it. A 0.105 command line adding a trust
+  rule with `--may apply-types` sends `Crombolo.Remote.ApplyTypes`, which an earlier server
+  refuses. A rule already there is renamed by the migration.
 - Security fixes (stories 657, 658, 660, 661, 662) refuse what a script may have relied
   on: `changes/from-site` refuses a site carrying a file no change may carry (400), where
   it staged it; `into=<key>` stages into a workspace the caller is in, and otherwise into

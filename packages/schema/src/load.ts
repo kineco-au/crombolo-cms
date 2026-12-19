@@ -65,7 +65,12 @@ import {
   MEMBER_TYPES_DIR,
   WORKFLOWS_DIR,
 } from './type-kind.ts'
-import { canonicalUserGroup, type SchemaUserGroup, userGroupFromTable } from './user-groups.ts'
+import {
+  canonicalUserGroup,
+  type SchemaUserGroup,
+  userGroupAsBefore,
+  userGroupFromTable,
+} from './user-groups.ts'
 import { canonicalWorkflow, workflowFromTable } from './workflows.ts'
 
 export interface LoadedSchema {
@@ -82,6 +87,11 @@ export interface LoadedSchema {
    * before Umbraco 19's and was converted as it was read (story 630).
    */
   hashAsWritten?: string
+  /**
+   * The hash an earlier release took of these definitions, where a group names an area or a
+   * verb story 663 renamed: by the names from before, whichever its file gives.
+   */
+  hashByNamesBefore?: string
 }
 
 /** A set-up folder's TypeScript files (story 502). */
@@ -389,11 +399,16 @@ export function loadSchemaDirectory(
     ...(upgradedFrom ? { upgradedFrom } : {}),
   }
   const converted = dataTypes.some((dataType, index) => dataType !== dataTypesAsWritten[index])
+  const groupsBefore = userGroups.map(userGroupAsBefore)
+  const namesBefore = userGroups.some((group, index) => group !== groupsBefore[index])
+    ? { userGroups: groupsBefore }
+    : undefined
   return {
     set,
     ...(converted
-      ? { hashAsWritten: hashSchemaSet({ ...set, dataTypes: dataTypesAsWritten }) }
+      ? { hashAsWritten: hashSchemaSet({ ...set, dataTypes: dataTypesAsWritten, ...namesBefore }) }
       : {}),
+    ...(namesBefore ? { hashByNamesBefore: hashSchemaSet({ ...set, ...namesBefore }) } : {}),
     problems,
     files,
     definitions: index.byFile,
@@ -428,7 +443,8 @@ export function hashSchemaSet092(
 
 /**
  * Whether `stored` is the hash an earlier release took of these very definitions: of their
- * files before they were converted as they are read, or the one `upgradedFrom` records.
+ * files before they were converted as they are read, by the names their groups had before
+ * story 663, or the one `upgradedFrom` records.
  */
 export function storedByEarlier(
   stored: string | null | undefined,
@@ -436,10 +452,14 @@ export function storedByEarlier(
   hash = hashSchemaSet(loaded.set),
 ): boolean {
   if (!stored) return false
-  const { hashAsWritten } = loaded
-  if (stored === hashAsWritten) return true
+  const { hashAsWritten, hashByNamesBefore } = loaded
+  if (stored === hashAsWritten || stored === hashByNamesBefore) return true
   const from = loaded.set.upgradedFrom
-  return from !== undefined && stored === from.hash && [hash, hashAsWritten].includes(from.to)
+  return (
+    from !== undefined &&
+    stored === from.hash &&
+    [hash, hashAsWritten, hashByNamesBefore].includes(from.to)
+  )
 }
 
 function hashOf(

@@ -165,7 +165,7 @@ export const APPROVALS_LAYOUT = {
   type: 'sectionLayout',
   alias: 'Crombolo.SectionLayout.Workflow',
   name: 'Crombolo Approvals Layout',
-  forSection: 'Crombolo.Section.Workflow',
+  forSection: 'Crombolo.Section.Approvals',
   element: () => import('./approvals-section.js'),
 }
 

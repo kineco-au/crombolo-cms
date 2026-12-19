@@ -3,7 +3,7 @@
  * takes nothing from the remote protocol until CROMBOLO_REMOTE_ACCESS says so:
  * `read` pulls, `content` applies bundles of content, `all` takes whole-site
  * pushes and bundles that change structure, which also need
- * Crombolo.Remote.ApplyStructure.
+ * Crombolo.Remote.ApplyTypes.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
 import { createHash } from 'node:crypto'
@@ -171,7 +171,7 @@ async function deployers(h: Harness, installCode: boolean) {
     fallbackPermissions: [
       'Crombolo.Remote.Pull',
       'Crombolo.Remote.Push',
-      'Crombolo.Remote.ApplyStructure',
+      'Crombolo.Remote.ApplyTypes',
       ...(installCode ? ['Crombolo.Remote.InstallCode'] : []),
     ],
     permissions: [],

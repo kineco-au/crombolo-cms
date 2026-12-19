@@ -102,7 +102,7 @@ describe(`a workspace's groups in the repository (${dialectUnderTest})`, () => {
         name: 'Translators',
         description: null,
         icon: null,
-        sections: ['content'],
+        sections: ['site'],
         languages: [],
         hasAccessToAllLanguages: true,
         sharedFields: true,

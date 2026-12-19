@@ -43,7 +43,7 @@ export default class ChangesStage extends BaseCommand {
     'dry-run': Flags.boolean({ summary: 'say what staging it would do, and stage nothing' }),
   }
   static override access = 'site' as const
-  static override section = 'content' as const
+  static override section = 'site' as const
   static override spec = {
     effects: 'non_idempotent',
     cardinality: 'single',

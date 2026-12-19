@@ -103,7 +103,7 @@ async function site(workflow: string, config: Record<string, unknown> = {}) {
       key: crypto.randomUUID(),
       alias: 'legal',
       name: 'Legal',
-      sections: [...writer.sections, 'workflow'],
+      sections: [...writer.sections, 'approvals'],
     }),
   ).toBe('saved')
   const typeKey = (await new ContentTypeRepository(admin.server.db).byAlias('policy'))

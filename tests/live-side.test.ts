@@ -226,7 +226,7 @@ describe('the switcher', () => {
   test('Approvals is on the live side only for who holds Form entries (547)', () => {
     const approvals = {
       type: 'section',
-      alias: 'Crombolo.Section.Workflow',
+      alias: 'Crombolo.Section.Approvals',
       weight: 950,
       meta: {
         pathname: 'inbox',
@@ -235,7 +235,7 @@ describe('the switcher', () => {
       },
     }
     const sections = [CONTENT, approvals]
-    const allowed = ['Crombolo.Section.Workflow']
+    const allowed = ['Crombolo.Section.Approvals']
     expect(switchPaths({ sections, allowed })).toBeUndefined()
     expect(
       switchPaths({
@@ -248,7 +248,7 @@ describe('the switcher', () => {
       'live/section/inbox',
     )
     expect(openable(sections, allowed, 'here').map((s) => s.alias)).toEqual([
-      'Crombolo.Section.Workflow',
+      'Crombolo.Section.Approvals',
     ])
   })
 

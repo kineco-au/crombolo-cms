@@ -784,7 +784,7 @@ describe(`what a change may carry, and from whom (${dialectUnderTest})`, () => {
 
 export const writer = userGroup({
   name: 'Writers',
-  sections: ['content', 'pages', 'users', 'settings'],
+  sections: ['site', 'pages', 'users', 'settings'],
   permissions: ['Umb.Document.Read', '${RemotePermissions.InstallCode}'],
   languages: [],
 })

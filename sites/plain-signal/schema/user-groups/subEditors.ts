@@ -4,7 +4,7 @@ export const subEditors = userGroup({
   name: 'Sub-editors',
   description: 'Check copy, facts and headlines: the first stage of article approval',
   icon: 'icon-checkbox',
-  sections: ['content', 'pages', 'media'],
+  sections: ['site', 'pages', 'media'],
   permissions: [
     'Umb.Document.Read',
     'Umb.Document.Create',

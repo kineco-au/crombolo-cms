@@ -244,7 +244,7 @@ describe('the status the back office reads', () => {
       { alias: 'Acme.Section.Here' },
     ]
     // Story 546: Content and Media have sections on the live side too.
-    expect(mayOpenLiveSide(person(['content']), sections)).toBe(true)
+    expect(mayOpenLiveSide(person(['site']), sections)).toBe(true)
     expect(mayOpenLiveSide(person(['Umb.Section.Media']), [])).toBe(true)
     expect(mayOpenLiveSide(person(['settings']), sections)).toBe(false)
     expect(mayOpenLiveSide(person(['members']), [])).toBe(true)
@@ -253,7 +253,7 @@ describe('the status the back office reads', () => {
     expect(mayOpenLiveSide(person(['Acme.Section.Both']), sections)).toBe(true)
     expect(mayOpenLiveSide(person(['Acme.Section.Here']), sections)).toBe(false)
     // Story 547: Approvals is on the live side for form entries, not page approvals.
-    expect(mayOpenLiveSide(person(['workflow']), [])).toBe(false)
+    expect(mayOpenLiveSide(person(['approvals']), [])).toBe(false)
     expect(mayOpenLiveSide(person([], ['Crombolo.FormEntry.Read']), [])).toBe(true)
   })
 })

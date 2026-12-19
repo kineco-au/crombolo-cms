@@ -16,7 +16,7 @@ const BIN = join(ROOT, 'packages/cli/bin/crombolo.ts')
 
 describe('the names', () => {
   test('a permission by area:action or by its verb; a bare action needs its area', () => {
-    expect(permissionVerb('content:read')).toEqual({ ok: true, verb: 'Umb.Document.Read' })
+    expect(permissionVerb('pages:read')).toEqual({ ok: true, verb: 'Umb.Document.Read' })
     expect(permissionVerb('Library:Publish')).toEqual({ ok: true, verb: 'Umb.Element.Publish' })
     expect(permissionVerb('Umb.Document.Publish')).toEqual({
       ok: true,
@@ -28,7 +28,14 @@ describe('the names', () => {
     })
     const bare = permissionVerb('read')
     expect(bare.ok).toBe(false)
-    if (!bare.ok) expect(bare.candidates).toEqual(['content:read', 'library:read', 'media:read'])
+    // Form entries' is `read` too since story 663, where it was `view`.
+    if (!bare.ok)
+      expect([...bare.candidates].sort()).toEqual([
+        'form-entries:read',
+        'library:read',
+        'media:read',
+        'pages:read',
+      ])
   })
 
   test('every permission has one name, and says what it allows', () => {
@@ -85,7 +92,7 @@ describe('the commands', () => {
 
   test('the listings, in words and as JSON', () => {
     const permissions = ok('users', 'groups', 'permissions').out
-    expect(permissions).toContain('content:publish')
+    expect(permissions).toContain('pages:publish')
     expect(permissions).toContain('Publish pages')
     expect(permissions).not.toContain('Umb.Document')
     expect(ok('users', 'groups', 'permissions', '--verbs').out).toContain('(Umb.Document.Publish)')
@@ -116,11 +123,11 @@ describe('the commands', () => {
       '--name',
       'Writers',
       '--section',
-      'content',
+      'site',
       '--section',
       'Umb.Section.Media',
       '--permission',
-      'content:read',
+      'pages:read',
       '--permission',
       'Umb.Document.Update',
     )
@@ -134,20 +141,20 @@ describe('the commands', () => {
       'update',
       'writers',
       '--permission',
-      'content:publish',
+      'pages:publish',
       '--remove-permission',
-      'content:read',
+      'pages:read',
     )
     expect(read('schema/user-groups/writers.ts')).not.toContain("'Umb.Document.Read'")
     const shown = ok('users', 'groups', 'show', 'writers').out
-    expect(shown).toContain('content:update, content:publish')
+    expect(shown).toContain('pages:update, pages:publish')
 
     const bare = cli('users', 'groups', 'update', 'writers', '--permission', 'publish')
     expect(bare.code).toBe(ERROR_KINDS.refused.exitCode)
-    expect(bare.out).toContain('"publish" needs its area: content:publish, library:publish')
+    expect(bare.out).toContain('"publish" needs its area: pages:publish, library:publish')
     const unknown = cli('users', 'groups', 'update', 'writers', '--section', 'kitchen')
     expect(unknown.code).toBe(ERROR_KINDS.refused.exitCode)
-    expect(unknown.out).toContain('one of content, pages, structure, components, media')
+    expect(unknown.out).toContain('one of site, pages, types, code, media')
   }, 60_000)
 
   test('a webhook by plain event names', () => {

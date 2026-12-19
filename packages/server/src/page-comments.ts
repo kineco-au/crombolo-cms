@@ -111,7 +111,7 @@ export function createPageComments({ db, repository, canSend }: PageCommentsOpti
   const noThread = () => new CommentRefused(404, 'There is no such comment.')
 
   async function mayReadPage(principal: Principal, key: string): Promise<boolean> {
-    if (!hasSection(principal, 'content')) return false
+    if (!hasSection(principal, 'site')) return false
     const found = (await lookup.documents([key])).get(normaliseUuid(key))
     return (
       found !== undefined &&

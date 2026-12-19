@@ -57,7 +57,7 @@ export default class WorkflowsStageUpdate extends BaseCommand {
     ...workflowEditFlags,
   }
   static override access = 'site' as const
-  static override section = ['content', 'workflow'] as const
+  static override section = ['site', 'approvals'] as const
   static override spec = editSpec
 
   async run() {

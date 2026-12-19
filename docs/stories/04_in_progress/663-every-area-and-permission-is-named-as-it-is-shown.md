@@ -77,25 +77,92 @@ push, and Types and code.
 ## Acceptance criteria
 
 - [x] The decisions above are confirmed, and the labels approved, before anything is built.
-- [ ] One table in `packages/core` maps each old name and alias to its new one; every reader of
+- [x] One table in `packages/core` maps each old name and alias to its new one; every reader of
       a name or alias goes through it. No old name is given a new meaning.
-- [ ] A migration rewrites every stored group's areas and verbs to the new names and aliases,
+- [x] A migration rewrites every stored group's areas and verbs to the new names and aliases,
       on SQLite and Postgres, and goes in every test rewind.
-- [ ] Group files (`schema/user-groups/`), the command line (`crombolo users groups sections`,
+- [x] Group files (`schema/user-groups/`), the command line (`crombolo users groups sections`,
       `permissions`, `levels`), API clients defining groups, changes and bundles carrying a group
       file, and extension manifests all take the old names, read as the new.
-- [ ] `crombolo upgrade check` names each group file and extension using an old name;
+- [x] `crombolo upgrade check` names each group file and extension using an old name;
       `--fix` rewrites the group files. An extension is named for its author to change.
-- [ ] Everything Crombolo writes uses the new names: the group editor, the command line's
+- [x] Everything Crombolo writes uses the new names: the group editor, the command line's
       output and `--json`, `crombolo init`'s and the templates' group files, the seeded groups,
       `docs/permissions.md`, the CLI reference.
-- [ ] Every check in the code names the new area (`hasSection(principal, 'code')`), so a test
+- [x] Every check in the code names the new area (`hasSection(principal, 'code')`), so a test
       fails if an old name is checked anywhere but the mapping.
-- [ ] Tests: a group file, an API client, a change and the command line each giving
+- [x] Tests: a group file, an API client, a change and the command line each giving
       `components` get Code, and `structure` Types and forms, on both databases; the
       migration's before and after; `upgrade check --fix` on a site with old names.
-- [ ] Story `619` gains a criterion: the old names in this story's table are refused at 1.0,
+- [x] Story `619` gains a criterion: the old names in this story's table are refused at 1.0,
       naming the new one.
-- [ ] The release notes list each rename, the migration, and the upgrade note: what reads the
+- [x] The release notes list each rename, the migration, and the upgrade note: what reads the
       old names until 1.0, and what to change before it.
-- [ ] No command is added; the commands above take both names until 1.0.
+- [x] No command is added; the commands above take both names until 1.0.
+
+## Implementation
+
+Built on `story-663`; the fork's part is `fork/story-663`, commit `2ec64356`, pinned in
+`packages/backoffice-dist/UMBRACO_CLIENT`.
+
+**The table as built** (`packages/core/src/renamed-names.ts`), the same as the decision's:
+
+| Before | Now |
+| --- | --- |
+| `content` | `site` |
+| `structure`, `Crombolo.Section.Structure` | `types`, `Crombolo.Section.Types` |
+| `components`, `Crombolo.Section.Components` | `code`, `Crombolo.Section.Code` |
+| `workflow`, `Crombolo.Section.Workflow` | `approvals`, `Crombolo.Section.Approvals` |
+| `content:*` | `pages:*` |
+| `form-entries:view` | `form-entries:read` |
+| `remote:apply-structure`, `Crombolo.Remote.ApplyStructure`, `--may apply-structure` | `remote:apply-types`, `Crombolo.Remote.ApplyTypes`, `--may apply-types` |
+| `Crombolo.CliTokens.Create` | `Crombolo.Tokens.Create` |
+
+`--may apply-structure` is not in the decision's table: it is the same permission as
+`remote:apply-structure`, typed for a trust rule, and is read the same way.
+
+- **One table, and every reader through it.** `currentArea`, `currentVerb` and
+  `currentPermissionName` are the only code that knows an old name. `sectionKey`,
+  `toSectionAliases`, `sectionAppAlias` and `sectionName` (`sections.ts`) read an area through
+  it, so `hasSection` and `holdsSection` compare today's names whatever a principal carries;
+  `permissionVerb`, `permissionName` and `areaName` (`permission-names.ts`) do the same for what
+  is typed. A check's area is typed `AreaName`, which no old name fits, so one does not compile.
+- **Where an old name arrives.** A group file (`packages/schema/src/user-groups.ts`); the
+  command line (`support/names.ts`, `remote/trust.ts`); an API client and anything else saving a
+  group or a trust rule (`UserGroupRepository.save`, `RemoteTrustRepository`, `remote-ci.ts`); a
+  users file (`people-apply.ts`); an extension's `section` and a site bundle's
+  (`bundles.ts`); and an extension's manifest, whose section aliases are rewritten as it is
+  collected (`withSectionsAsNow`, `packages/backoffice-host/src/manifests.ts`).
+- **Migration 140** (`packages/data/src/schema/area-names.ts`, `RenameAreasAndPermissions`,
+  0.105.0): `user_group_section`, `user_group_permission`, `user_group_granular_permission` and
+  `remote_trust_rule.permissions`. A group already holding the new name loses the old row. It
+  writes the names out itself, since core's table goes at 1.0, and a test holds the two equal.
+  It is an expand: it only rewrites rows. Undone in every rewind (`undoAreaNames` and
+  `AREA_NAMES_REWIND`, `tests/support/db.ts`; `first-boot.integration.ts`).
+- **A site's definitions keep their version.** A group is hashed by its names from before as
+  well (`userGroupAsBefore`, `hashByNamesBefore` in `load.ts`), so a database the release before
+  left is taken as holding the definitions, whether the group files still give old names or
+  were rewritten.
+- **`crombolo upgrade check`** (`packages/cli/src/support/upgrade-names.ts`) names each group
+  file, extension and site bundle using an old name, in its output and as `renamed` in
+  `-o json`; `--fix` rewrites the group files, after the sync.
+- **What is written.** The seeded groups, the group editor (`group-editor-words.js`: Pages,
+  Types and forms, Approvals; Pull and push, Types and code), the plugin's manifest and
+  section checks, the command line's lists and gate, `sites/plain-signal`'s group files, the
+  demo's docs, `docs/permissions.md` ("Names from before 0.105") and the CLI reference.
+- **The fork** knew two of the aliases: the Components tab's sections, the Library section's
+  condition and the member-type search now name `Crombolo.Section.Types` and `.Code`.
+- **Tests.** `tests/area-names.test.ts`: the table; a group file, an API client, a change and a
+  users file each giving the old names, and the command line; the migration's before and after;
+  `upgrade check` and `--fix`; a production upgrade of a database the release before left; and a
+  scan of everything shipped for an old name outside the table and the migrations.
+
+**Left as they were**, being outside the decision: the message "… is a place under Content, so
+the group needs Content too" (the area is shown as Site); the back office's own tabs
+(Components, Inbox) and its addresses (`section/content/structure/…`); the remote protocol's
+error codes (`forbidden-structure`); and the labels of single permissions on Data Transfer.
+
+**To know at release:** `umbraco/crombolo` in the fork is fast-forwarded to `2ec64356` and
+pushed before `main`. A server on an earlier release, beside the migrated database, leaves
+anyone who is not an administrator without Site, Types and forms, Code and Approvals in its
+back office; the release notes say so.

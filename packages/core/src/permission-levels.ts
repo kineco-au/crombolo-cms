@@ -40,7 +40,7 @@ const LIBRARY = cumulative([
 
 const MEDIA = cumulative([[], [M.Read], [M.Update]])
 
-const FORMS = cumulative([[], [F.EntriesView], [F.EntriesManage]])
+const FORMS = cumulative([[], [F.EntriesRead], [F.EntriesManage]])
 
 /** Sensitive answers are a toggle beside the Form entries level, not a level of their own. */
 export const SENSITIVE_ANSWERS = F.EntriesSensitive

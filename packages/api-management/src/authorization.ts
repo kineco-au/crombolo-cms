@@ -11,6 +11,7 @@ import { ELEMENT_VERBS as L, WRITE_VERBS as W } from '@crombolo/content/rules'
 import type { OperationInfo } from '@crombolo/contracts'
 import {
   type AppAlias,
+  type AreaName,
   DocumentPermissions as D,
   ElementPermissions as E,
   fallbackPermissions,
@@ -50,7 +51,7 @@ export const sectionsOf = (principal: Principal): Set<string> =>
  * `authorize` to look up but must answer to the same rule as the operations they
  * stand next to.
  */
-export const hasSection = (principal: Principal, section: string): boolean =>
+export const hasSection = (principal: Principal, section: AreaName): boolean =>
   sectionsOf(principal).has(sectionKey(section))
 
 /** A node's ancestor keys then its own, root first, and whether it is in the recycle bin. */
@@ -75,13 +76,13 @@ export interface NodeLookup {
 
 type Sections = readonly AppAlias[]
 
-const CONTENT: Sections = ['content']
+const CONTENT: Sections = ['site']
 /** The places under Content (story 385): Pages, Structure and Code each a grant of its own. */
 const PAGES: Sections = ['pages']
-const STRUCTURE: Sections = ['structure']
-const CODE: Sections = ['components']
+const STRUCTURE: Sections = ['types']
+const CODE: Sections = ['code']
 /** Blueprints are kept in the Library, and by whoever shapes the types (story 277). */
-const BLUEPRINTS: Sections = ['structure', 'library']
+const BLUEPRINTS: Sections = ['types', 'library']
 const MEDIA: Sections = ['media']
 const SETTINGS: Sections = ['settings']
 const USERS: Sections = ['users']
@@ -90,13 +91,13 @@ const TRANSLATION: Sections = ['translation']
 const LIBRARY: Sections = ['library']
 /** SectionAccessFor{Content,Media,Element}Tree: pickers open these trees from anywhere. */
 const ANY_TREE: Sections = [
-  'content',
+  'site',
   'pages',
   'media',
   'users',
   'settings',
-  'structure',
-  'components',
+  'types',
+  'code',
   'members',
   'library',
 ]
@@ -109,14 +110,14 @@ const TREES: Record<string, Sections> = {
   'document-blueprint': BLUEPRINTS,
   'data-type': STRUCTURE,
   'media-type': STRUCTURE,
-  'member-type': ['structure', 'members'],
-  template: ['components', 'content'],
+  'member-type': ['types', 'members'],
+  template: ['code', 'site'],
   dictionary: ['translation', 'settings'],
   'partial-view': CODE,
   script: CODE,
   stylesheet: CODE,
   'relation-type': SETTINGS,
-  'static-file': ['settings', 'content', 'media', 'members'],
+  'static-file': ['settings', 'site', 'media', 'members'],
   'member-group': MEMBERS,
 }
 
@@ -205,7 +206,7 @@ export function sectionRequirements(operation: OperationInfo): Array<Sections | 
     case 'collection':
       return [second === 'media' ? MEDIA : PAGES]
     case 'filter':
-      if (second === 'data-type') return [['content', 'structure']]
+      if (second === 'data-type') return [['site', 'types']]
       if (second === 'user' || second === 'user-group') return [USERS]
       if (second === 'member') return [MEMBERS]
       return []
@@ -219,41 +220,38 @@ export function sectionRequirements(operation: OperationInfo): Array<Sections | 
       return [CONTENT]
     case 'document-type':
       if (second === 'folder') return [STRUCTURE]
-      if (third === 'blueprint') return [['content', 'library', 'structure'], CONTENT]
+      if (third === 'blueprint') return [['site', 'library', 'types'], CONTENT]
       // Story 501: a type is changed with its template and its file, so a write needs Code too.
-      if (write) return [['content', 'library', 'structure'], ...CHANGE_NEEDS.type]
-      return typeAdmin
-        ? [['content', 'library', 'structure'], STRUCTURE]
-        : [['content', 'library', 'structure']]
+      if (write) return [['site', 'library', 'types'], ...CHANGE_NEEDS.type]
+      return typeAdmin ? [['site', 'library', 'types'], STRUCTURE] : [['site', 'library', 'types']]
     case 'document-blueprint':
       if (second === 'from-document' || third === 'scaffold') return [CONTENT]
       return [BLUEPRINTS]
     case 'data-type':
       if (second === 'folder') return [STRUCTURE]
       // Story 527: a data or media type is kept in `components/`, so a write needs Code too.
-      if (write)
-        return [['content', 'library', 'media', 'members', 'structure'], ...CHANGE_NEEDS.type]
+      if (write) return [['site', 'library', 'media', 'members', 'types'], ...CHANGE_NEEDS.type]
       return typeAdmin
-        ? [['content', 'library', 'media', 'members', 'structure'], STRUCTURE]
-        : [['content', 'library', 'media', 'members', 'structure']]
+        ? [['site', 'library', 'media', 'members', 'types'], STRUCTURE]
+        : [['site', 'library', 'media', 'members', 'types']]
     case 'media':
       return [MEDIA]
     case 'media-type':
       if (second === 'folder') return [STRUCTURE]
-      if (write) return [['media', 'structure'], ...CHANGE_NEEDS.type]
-      return typeAdmin ? [['media', 'structure'], STRUCTURE] : [['media', 'structure']]
+      if (write) return [['media', 'types'], ...CHANGE_NEEDS.type]
+      return typeAdmin ? [['media', 'types'], STRUCTURE] : [['media', 'types']]
     case 'member-type':
       if (second === 'folder') return [STRUCTURE]
       // Story 540: the site's settings, in `schema/`, opened from Settings: Structure, not Code.
-      if (write) return [['settings', 'structure', 'members'], ...CHANGE_NEEDS.memberType]
+      if (write) return [['settings', 'types', 'members'], ...CHANGE_NEEDS.memberType]
       return typeAdmin
-        ? [['settings', 'structure', 'members'], STRUCTURE]
-        : [['settings', 'structure', 'members']]
+        ? [['settings', 'types', 'members'], STRUCTURE]
+        : [['settings', 'types', 'members']]
     case 'member':
     case 'member-group':
       return [MEMBERS]
     case 'template':
-      return write ? [['components', 'content'], ...CHANGE_NEEDS.code] : [['components', 'content']]
+      return write ? [['code', 'site'], ...CHANGE_NEEDS.code] : [['code', 'site']]
     case 'language':
       // Story 419: languages are Translation's, beside the dictionary.
       return write ? [...CHANGE_NEEDS.language] : []
@@ -556,7 +554,7 @@ export function canReadDocumentAt(
   chain: readonly string[],
   trashed = false,
 ): boolean {
-  if (!hasSection(principal, 'content')) return false
+  if (!hasSection(principal, 'site')) return false
   if (!hasPathAccess(principal.startNodes.document, chain, trashed)) return false
   return permissionsForPath(principal.groups, chain).has(D.Read)
 }
@@ -667,7 +665,7 @@ export function mayDocumentAt(
   chain: readonly string[],
   verbs: readonly string[],
 ): boolean {
-  if (!hasSection(principal, 'content') || !hasSection(principal, 'pages')) return false
+  if (!hasSection(principal, 'site') || !hasSection(principal, 'pages')) return false
   if (!hasPathAccess(startOf(principal, 'document'), chain, false)) return false
   const granted = grantedOn(principal, 'document', chain)
   return verbs.every((v) => granted.has(v))

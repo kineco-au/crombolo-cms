@@ -71,6 +71,7 @@ import {
 import { servedContract } from '@crombolo/contracts'
 import {
   ADMIN_GROUP_ALIAS,
+  type AreaName,
   CACHE_KEEP_FOR_ALIAS,
   CHOICE_SOURCE_KINDS,
   type ChoiceSourceKind,
@@ -3306,7 +3307,7 @@ export async function createServer(
   /** Whether someone may still make or keep a way into Main: Content, approved and not locked out. */
   async function mayLookAtShared(userKey: string) {
     const principal = await userPrincipalByKey(db, userKey)
-    return principal && hasSection(principal, 'content') ? principal : undefined
+    return principal && hasSection(principal, 'site') ? principal : undefined
   }
 
   const sharedLinks = new SharedLinkRepository(db)
@@ -4214,7 +4215,7 @@ export async function createServer(
     if (pathname.startsWith(`${paths.pluginPath}/api/types`)) {
       const principal = await authenticate(request)
       if (!principal) return new Response('Unauthorized', { status: 401 })
-      if (!hasSection(principal, 'structure')) return new Response('Forbidden', { status: 403 })
+      if (!hasSection(principal, 'types')) return new Response('Forbidden', { status: 403 })
       const action = pathname.slice(`${paths.pluginPath}/api/types`.length).replace(/^\//, '')
       const files = schemaFiles(config)
       const named = workspaceHeaderOf(request)
@@ -4223,7 +4224,7 @@ export async function createServer(
         config.schemaWritable &&
         !contentFilesLocked(config) &&
         existsSync(config.schemaDir) &&
-        hasSection(principal, 'components')
+        hasSection(principal, 'code')
       const editable = creatable
       /**
        * Story 505: in a named workspace the tree and its moves are the workspace's own copy,
@@ -4273,7 +4274,7 @@ export async function createServer(
         const [, of, key, part] = own as unknown as [string, SourceKind | undefined, string, string]
         const scope = await workspaceScope(request, principal, { operationId: 'CromboloTypeFiles' })
         if (scope instanceof Response) return scope
-        const code = hasSection(principal, 'components') && !contentFilesLocked(config)
+        const code = hasSection(principal, 'code') && !contentFilesLocked(config)
         const options: TypeFilesOptions = {
           db,
           schemaDir: config.schemaDir,
@@ -4395,7 +4396,7 @@ export async function createServer(
       if (!principal) return new Response('Unauthorized', { status: 401 })
       // Structure: this applies type changes to the database, which is what every
       // `document-type` write requires (story 385).
-      if (!hasSection(principal, 'structure')) return new Response('Forbidden', { status: 403 })
+      if (!hasSection(principal, 'types')) return new Response('Forbidden', { status: 403 })
       if (request.method !== 'GET' && request.method !== 'POST') {
         return new Response('Method Not Allowed', { status: 405 })
       }
@@ -4491,7 +4492,7 @@ export async function createServer(
       if (found) {
         const principal = await authenticate(request)
         if (!principal) return new Response('Unauthorized', { status: 401 })
-        if (found.grant && !hasSection(principal, found.grant))
+        if (found.grant && !hasSection(principal, found.grant as AreaName))
           return new Response('Forbidden', { status: 403 })
         if (!found.route) return new Response('Not Found', { status: 404 })
         return siteRoutes.invoke(
@@ -5253,7 +5254,7 @@ export async function createServer(
     if (pathname === changesPath || pathname.startsWith(`${changesPath}/`)) {
       const principal = await authenticate(request)
       if (!principal) return new Response('Unauthorized', { status: 401 })
-      if (!hasSection(principal, 'content'))
+      if (!hasSection(principal, 'site'))
         return Response.json(
           { message: 'Changes are for people who look after content.' },
           { status: 403 },
@@ -5290,7 +5291,7 @@ export async function createServer(
     if (pathname === environmentValuesPath || pathname.startsWith(`${environmentValuesPath}/`)) {
       const principal = await authenticate(request)
       if (!principal) return new Response('Unauthorized', { status: 401 })
-      if (!hasSection(principal, 'content'))
+      if (!hasSection(principal, 'site'))
         return Response.json(
           { message: 'Values per environment are for people who look after content.' },
           { status: 403 },
@@ -5467,7 +5468,7 @@ export async function createServer(
           (await entryRoutes.handle(request, url, principal, access, '')) as Response
         ).json()) as { forms: unknown[]; toReview: number }
         return Response.json(
-          { access, pageApprovals: hasSection(principal, 'workflow'), ...own },
+          { access, pageApprovals: hasSection(principal, 'approvals'), ...own },
           { headers: noStore },
         )
       }
@@ -5502,7 +5503,7 @@ export async function createServer(
   const apiActions: PluginApiHandler = async ({ request, url }) => {
     const principal = await authenticate(request)
     if (!principal) return new Response('Unauthorized', { status: 401 })
-    if (!principal.isAdmin && !hasSection(principal, 'components'))
+    if (!principal.isAdmin && !hasSection(principal, 'code'))
       return new Response('Forbidden', { status: 403 })
     const named = workspaceHeaderOf(request)
     const readOnlyBecause = contentFilesLocked(config)
@@ -5535,9 +5536,9 @@ export async function createServer(
       }
       // Story 542: designing a form is Components' (Structure); story 527: a form is code, so
       // it needs Code as well.
-      const mayDesign = () => principal.isAdmin || hasSection(principal, 'structure')
+      const mayDesign = () => principal.isAdmin || hasSection(principal, 'types')
       const mayDesignForms = () =>
-        mayDesign() && hasSection(principal, 'components') && !contentFilesLocked(config)
+        mayDesign() && hasSection(principal, 'code') && !contentFilesLocked(config)
       const formsReadOnlyBecause = (place: SchemaPlace) =>
         contentFilesLocked(config)
           ? 'locked'
@@ -5545,7 +5546,7 @@ export async function createServer(
             ? 'site'
             : !mayDesign()
               ? 'permission'
-              : !hasSection(principal, 'components')
+              : !hasSection(principal, 'code')
                 ? 'code'
                 : null
       const formsIn = async (place: SchemaPlace): Promise<Response> => {
@@ -5653,7 +5654,7 @@ export async function createServer(
             schemaDir: place.schemaDir,
             componentsDir: config.componentsDir,
             components: managementDeps.components as FileSystemPort,
-            may: hasSection(principal, 'components') && !contentFilesLocked(config),
+            may: hasSection(principal, 'code') && !contentFilesLocked(config),
             onChange: onViewsChange,
             by: principal.id,
           }
@@ -5996,7 +5997,7 @@ export async function createServer(
     if (pathname === contentQueryPath) {
       const principal = await authenticate(request)
       if (!principal) return new Response('Unauthorized', { status: 401 })
-      if (!hasSection(principal, 'content')) return new Response('Forbidden', { status: 403 })
+      if (!hasSection(principal, 'site')) return new Response('Forbidden', { status: 403 })
       if (request.method !== 'POST') return new Response('Method Not Allowed', { status: 405 })
       const body = await request.json().catch(() => undefined)
       return answerContentQuery(db, contentQueryScope(principal), body)
@@ -6037,7 +6038,7 @@ export async function createServer(
     if (pathname === `${paths.pluginPath}/api/overview` && request.method === 'GET') {
       const principal = await authenticate(request)
       if (!principal) return new Response('Unauthorized', { status: 401 })
-      if (!hasSection(principal, 'content')) return new Response('Forbidden', { status: 403 })
+      if (!hasSection(principal, 'site')) return new Response('Forbidden', { status: 403 })
       return Response.json(await overview(db, principal, readOverviewQuery(url)), {
         headers: { 'cache-control': 'no-store' },
       })
@@ -6097,7 +6098,7 @@ export async function createServer(
     if (pathname.startsWith(`${paths.pluginPath}/api/approvals/`)) {
       const principal = await authenticate(request)
       if (!principal) return new Response('Unauthorized', { status: 401 })
-      if (!hasSection(principal, 'content') && !hasSection(principal, 'workflow'))
+      if (!hasSection(principal, 'site') && !hasSection(principal, 'approvals'))
         return new Response('Forbidden', { status: 403 })
       const approvals = managementDeps.approvals as Approvals | undefined
       if (!approvals) return new Response('Not Found', { status: 404 })

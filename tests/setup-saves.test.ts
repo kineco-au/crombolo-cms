@@ -42,7 +42,7 @@ export const article = pageType({ name: 'Article', allowAtRoot: true })
 // Check copy before it goes to the editors.
 export const subEditors = userGroup({
   name: 'Sub-editors',
-  sections: ['content', 'pages'],
+  sections: ['pages', 'site'],
   permissions: ['Umb.Document.Read', 'Umb.Document.Update'],
   languages: 'all',
 })

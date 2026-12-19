@@ -38,10 +38,10 @@ describe('command-line tokens, in words', () => {
   })
 
   test('the permission reads the same in the group editor and its manifest, with no jargon', () => {
-    const entry = TRANSFER.find((t) => t.verb === 'Crombolo.CliTokens.Create')
+    const entry = TRANSFER.find((t) => t.verb === 'Crombolo.Tokens.Create')
     expect(entry?.label).toBe(PERMISSION_LABEL)
     const declared = manifest.extensions.find(
-      (e) => e.alias === 'Crombolo.UserPermission.CliTokens.Create',
+      (e) => e.alias === 'Crombolo.UserPermission.Tokens.Create',
     ) as { meta: { label: string; description: string } } | undefined
     expect(declared?.meta).toMatchObject({
       label: 'Command-line tokens',

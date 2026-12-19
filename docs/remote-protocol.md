@@ -437,7 +437,7 @@ it is sending.
 
 A bundle of content alone needs the `content` level and the push permission. One
 that carries content types, views, styles or code needs the `all` level (403
-`access-level`) and `Crombolo.Remote.ApplyStructure` (403 `forbidden-structure`).
+`access-level`) and `Crombolo.Remote.ApplyTypes` (403 `forbidden-structure`).
 
 A bundle whose code, value migrations or templates would change the remote's
 files (stories 241, 300, 336) is installed there, and also needs
@@ -1233,7 +1233,7 @@ The bundles the environment depends on, managed as its Settings → Extensions d
 
 - **The level:** listing needs `read`, everything else `all` (403
   `access-level`).
-- **Installing and removing** need the push permission, ApplyStructure (403
+- **Installing and removing** need the push permission, ApplyTypes (403
   `forbidden-structure`) and `Crombolo.Remote.InstallCode` (403
   `forbidden-code`), which an administrator holds only when a group gives it
   to them. A site that does not install while it runs answers 409
@@ -1246,7 +1246,7 @@ The bundles the environment depends on, managed as its Settings → Extensions d
   `crombolo.config.ts` turns its server code on, and that arrives by an apply
   of the site's structure.
 - **Turning one off or on** needs an administrator, or a CI rule holding
-  ApplyStructure (403 `forbidden`); a name the site has no bundle with a server
+  ApplyTypes (403 `forbidden`); a name the site has no bundle with a server
   half for answers 404.
 - **Installed code runs after a restart** ([Restarting](#restarting-restart-optional)).
 - **The audit log** records `Install`, `Uninstall`, `Disable` and `Enable`
@@ -1265,7 +1265,7 @@ the same.
 
 - **The level and permissions:** reading needs `read` and the pull permission;
   changing needs `content`, the push permission (and PushProtected on a
-  protected environment) and ApplyStructure (403 `forbidden-structure`).
+  protected environment) and ApplyTypes (403 `forbidden-structure`).
 - **Only schema files:** a path outside the layout, such as `migrations/`, is
   400; the settings file, `schema.ts`, can be changed, never
   removed, and brings only its settings, never its version.
@@ -1463,10 +1463,10 @@ stops the site starting, naming `CROMBOLO_REMOTE_ACCESS` instead.
 | `Crombolo.Remote.ImportMembers` | import a members file, and list and revert its runs (story 477) |
 | `Crombolo.Remote.Push` | push, and apply or revert a bundle of content |
 | `Crombolo.Remote.PushProtected` | push to, and approve pushes to, a protected environment |
-| `Crombolo.Remote.ApplyStructure` | "Change a site's structure": a whole-site push, and a bundle that changes content types, stylesheets, scripts or code |
+| `Crombolo.Remote.ApplyTypes` | "Change a site's structure": a whole-site push, and a bundle that changes content types, stylesheets, scripts or code |
 | `Crombolo.Remote.InstallCode` | "Install code on this site": installing a bundle, a bundle whose code, migrations or templates change the site's files (stories 241, 336), and a whole-site push |
 
-A whole-site push and a structural bundle need `ApplyStructure` as well as
+A whole-site push and a structural bundle need `ApplyTypes` as well as
 `Push`, and `PushProtected` too on a protected environment. A whole-site push
 also needs `InstallCode` (story 336): it replaces the site's templates, which
 are code, and what it will change is not known until it is uploaded. A bundle of content

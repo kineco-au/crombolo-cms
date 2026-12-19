@@ -164,7 +164,7 @@ test('someone with Structure and without Code opens a type read-only, with no Sa
     data: {
       name,
       alias: name,
-      sections: ['Umb.Section.Content', 'Crombolo.Section.Structure'],
+      sections: ['Umb.Section.Content', 'Crombolo.Section.Types'],
       languages: [],
       hasAccessToAllLanguages: true,
       documentRootAccess: true,

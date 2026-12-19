@@ -9,28 +9,28 @@ same thing (story `650`). The rule for a merge is simple to say:
 
 ## Areas
 
-A group's areas are the places of the back office its people open. The group editor
-lists them on **Access**, by the names in the first column; the command line takes the
-names in the second (`crombolo users groups sections`).
+A group's areas are the places of the back office its people open. Each has one name
+(story `663`): the group editor lists it on **Access**, the command line takes it
+(`crombolo users groups sections`), and a group stores it.
 
 | Area | Name | Section alias | What it opens |
 | --- | --- | --- | --- |
-| Site | `content` | `Umb.Section.Content` | The places below, under one menu. Each needs this too |
-| Content | `pages` | `Crombolo.Section.Pages` | The site's pages |
+| Site | `site` | `Umb.Section.Content` | The places below, under one menu. Each needs this too |
+| Pages | `pages` | `Crombolo.Section.Pages` | The site's pages |
 | Media | `media` | `Umb.Section.Media` | Images, documents and other files |
 | Library | `library` | `Umb.Section.Library` | Shared pieces pages are built from: blocks, menus, promos, and blueprints |
 | Translation | `translation` | `Umb.Section.Translation` | The dictionary and the languages |
-| Components | `structure` | `Crombolo.Section.Structure` | Content, media and member types, data types, forms and workflows |
-| Code | `components` | `Crombolo.Section.Components` | Templates, shared code, stylesheets and scripts |
-| Page approvals | `workflow` | `Crombolo.Section.Workflow` | Pages waiting for someone to approve them |
+| Types and forms | `types` | `Crombolo.Section.Types` | Content, media and member types, data types, forms and workflows |
+| Code | `code` | `Crombolo.Section.Code` | Templates, shared code, stylesheets and scripts |
+| Approvals | `approvals` | `Crombolo.Section.Approvals` | Pages waiting for someone to approve them |
 | Insights | `insights` | `Crombolo.Section.Insights` | What visitors search the site for |
 | Members | `members` | `Umb.Section.Members` | The people who sign in to the site itself |
 | Data | `data` | `Crombolo.Section.Data` | The site's own tables and its extensions', to read |
 | Settings | `settings` | `Umb.Section.Settings` | Redirects, logs, webhooks, extensions and the site's other tools |
 | Users | `users` | `Umb.Section.Users` | The people who use the back office, and their groups |
 
-The group editor's Components and Code are the `structure` and `components` areas: the
-names on screen changed with story `385`, the stored ones did not.
+`Umb.*` aliases are Umbraco's, and stay as its client knows them. The back office's own
+Components tab is opened by Types and forms and by Code, each showing its part.
 
 ## Levels
 
@@ -40,10 +40,10 @@ permissions that match no level read back as *Custom*.
 
 | Kind | None | See | Edit | Edit and publish | Full control |
 | --- | --- | --- | --- | --- | --- |
-| Pages | nothing | `content:read` | and create, update, move, copy, sort, protected values | and publish, unpublish, roll back | and delete, restore, who may see it, hostnames, permissions |
+| Pages | nothing | `pages:read` | and create, update, move, copy, sort, protected values | and publish, unpublish, roll back | and delete, restore, who may see it, hostnames, permissions |
 | Library | nothing | `library:read` | and create, update, move, copy | and publish, unpublish, roll back | and delete |
 | Media | nothing | `media:read` | *Upload and edit*: `media:update` | | |
-| Form entries | nothing | *Read*: `form-entries:view` | *Review*: and `form-entries:manage` | | |
+| Form entries | nothing | *Read*: `form-entries:read` | *Review*: and `form-entries:manage` | | |
 
 *Sensitive answers* (`form-entries:sensitive`) is a toggle beside the form entries level,
 and *See hidden columns* (`data:sensitive`) one beside Data. Pages and the Library may be
@@ -56,21 +56,21 @@ the verb a group stores, and what it allows.
 
 | Name | Verb | Allows |
 | --- | --- | --- |
-| `content:read` | `Umb.Document.Read` | See pages |
-| `content:create` | `Umb.Document.Create` | Create pages, and move one into a page |
-| `content:update` | `Umb.Document.Update` | Change pages |
-| `content:delete` | `Umb.Document.Delete` | Delete pages, and empty the recycle bin |
-| `content:publish` | `Umb.Document.Publish` | Publish pages, and schedule them |
-| `content:unpublish` | `Umb.Document.Unpublish` | Unpublish pages |
-| `content:move` | `Umb.Document.Move` | Move pages, and restore them from the recycle bin |
-| `content:duplicate` | `Umb.Document.Duplicate` | Copy pages |
-| `content:sort` | `Umb.Document.Sort` | Change the order of pages |
-| `content:rollback` | `Umb.Document.Rollback` | Put back a page's earlier version |
-| `content:permissions` | `Umb.Document.Permissions` | Set who may do what on a page |
-| `content:culture-and-hostnames` | `Umb.Document.CultureAndHostnames` | Set a page's languages and hostnames |
-| `content:public-access` | `Umb.Document.PublicAccess` | Restrict a page to members |
-| `content:property-value-write` | `Umb.Document.PropertyValue.Write` | Change a page's protected values |
-| `content:recycle-bin-restore` | `Umb.DocumentRecycleBin.Restore` | Restore pages from the recycle bin |
+| `pages:read` | `Umb.Document.Read` | See pages |
+| `pages:create` | `Umb.Document.Create` | Create pages, and move one into a page |
+| `pages:update` | `Umb.Document.Update` | Change pages |
+| `pages:delete` | `Umb.Document.Delete` | Delete pages, and empty the recycle bin |
+| `pages:publish` | `Umb.Document.Publish` | Publish pages, and schedule them |
+| `pages:unpublish` | `Umb.Document.Unpublish` | Unpublish pages |
+| `pages:move` | `Umb.Document.Move` | Move pages, and restore them from the recycle bin |
+| `pages:duplicate` | `Umb.Document.Duplicate` | Copy pages |
+| `pages:sort` | `Umb.Document.Sort` | Change the order of pages |
+| `pages:rollback` | `Umb.Document.Rollback` | Put back a page's earlier version |
+| `pages:permissions` | `Umb.Document.Permissions` | Set who may do what on a page |
+| `pages:culture-and-hostnames` | `Umb.Document.CultureAndHostnames` | Set a page's languages and hostnames |
+| `pages:public-access` | `Umb.Document.PublicAccess` | Restrict a page to members |
+| `pages:property-value-write` | `Umb.Document.PropertyValue.Write` | Change a page's protected values |
+| `pages:recycle-bin-restore` | `Umb.DocumentRecycleBin.Restore` | Restore pages from the recycle bin |
 | `library:read` | `Umb.Element.Read` | See Library items |
 | `library:create` | `Umb.Element.Create` | Create Library items and folders |
 | `library:update` | `Umb.Element.Update` | Change Library items, rename folders, reorder |
@@ -82,22 +82,22 @@ the verb a group stores, and what it allows.
 | `library:rollback` | `Umb.Element.Rollback` | Put back a Library item's earlier version |
 | `media:read` | `Crombolo.Media.Read` | See media |
 | `media:update` | `Crombolo.Media.Update` | Add, change, move and remove media |
-| `form-entries:view` | `Crombolo.FormEntry.Read` | Read form entries |
+| `form-entries:read` | `Crombolo.FormEntry.Read` | Read form entries |
 | `form-entries:manage` | `Crombolo.FormEntry.Manage` | Approve, reject and delete form entries |
 | `form-entries:sensitive` | `Crombolo.FormEntry.Sensitive` | See the answers a form marks sensitive |
 | `data:sensitive` | `Crombolo.Data.Sensitive` | See the columns Data hides |
 | `remote:pull` | `Crombolo.Remote.Pull` | Pull a site's content |
 | `remote:push` | `Crombolo.Remote.Push` | Push a site |
 | `remote:push-protected` | `Crombolo.Remote.PushProtected` | Push to a protected environment |
-| `remote:apply-structure` | `Crombolo.Remote.ApplyStructure` | Change a site's definitions, views, styles or code from a bundle or push |
+| `remote:apply-types` | `Crombolo.Remote.ApplyTypes` | Change a site's definitions, views, styles or code from a bundle or push |
 | `remote:install-code` | `Crombolo.Remote.InstallCode` | Install the code a bundle carries |
 | `remote:apply-changes` | `Crombolo.Remote.ApplyChanges` | Apply a change from another copy of the site: stage it, apply it, send it back, open it to work in |
 | `remote:import-members` | `Crombolo.Remote.ImportMembers` | Import members from a members file |
-| `tokens:create` | `Crombolo.CliTokens.Create` | Create tokens that let scripts run commands as you |
+| `tokens:create` | `Crombolo.Tokens.Create` | Create tokens that let scripts run commands as you |
 
 The `remote:` and `tokens:` permissions are given on the group editor's **Data
-Transfer**, which only an administrator sees: *Content* (pull, push, protected push),
-*Structure and code* (apply structure, install code, apply changes), *Members* (import
+Transfer**, which only an administrator sees: *Pull and push* (pull, push, protected
+push), *Types and code* (apply types, install code, apply changes), *Members* (import
 members) and *Command line* (tokens).
 
 ### An administrator's
@@ -130,6 +130,38 @@ read, and `crombolo upgrade check` names each such group; story `619` takes it o
 every group and refuses anything naming it afterwards. The group editor and
 `crombolo users groups permissions` do not list it.
 
+## Names from before 0.105
+
+Story `663` gave every area and permission one name. The names from before are read with
+the meaning they had, wherever a name arrives: a group file, the command line, an API
+client saving a group, a change or a bundle carrying a group file, a trust rule, and an
+extension's section or its manifest's conditions. Nothing writes them, and 1.0 refuses
+them (story `619`).
+
+| Before | Now |
+| --- | --- |
+| `content` (the area) | `site` |
+| `structure`, `Crombolo.Section.Structure` | `types`, `Crombolo.Section.Types` |
+| `components`, `Crombolo.Section.Components` | `code`, `Crombolo.Section.Code` |
+| `workflow`, `Crombolo.Section.Workflow` | `approvals`, `Crombolo.Section.Approvals` |
+| `content:read` … `content:recycle-bin-restore` | `pages:read` … `pages:recycle-bin-restore` |
+| `form-entries:view` | `form-entries:read` |
+| `remote:apply-structure`, `Crombolo.Remote.ApplyStructure`, `--may apply-structure` | `remote:apply-types`, `Crombolo.Remote.ApplyTypes`, `--may apply-types` |
+| `Crombolo.CliTokens.Create` | `Crombolo.Tokens.Create` (`tokens:create`, as before) |
+
+- **The one table of them** is `packages/core/src/renamed-names.ts`; every reader goes
+  through it, and `tests/area-names.test.ts` fails when an old name is written anywhere else.
+- **Migration 140** rewrites every group's areas and verbs, and every CI rule's verbs.
+- **`crombolo upgrade check`** names each group file and extension still using one, and
+  `--fix` rewrites the group files. An extension is its author's to change.
+- **A site's definitions keep their version:** a group file is hashed by the names it had
+  before as well, so renaming them is not a change to the definitions.
+- **A server on a release before 0.105 does not know the new names.** Beside an upgraded
+  database it serves the site as before, and in its back office anyone who is not an
+  administrator is without Site and the places under it, Types and forms, Code and Approvals,
+  until it is upgraded too. The migration only rewrites rows, so it is not a contract and
+  `crombolo upgrade` does not hold such a server.
+
 ## Who may merge a workspace
 
 - **Whoever may work in it:** its owner, a person it is shared with, or someone in a
@@ -155,18 +187,18 @@ function per kind, used both ways (`mayChangeAt` and `mayChangeArea`,
 
 | What a workspace holds | Changed directly | At a merge |
 | --- | --- | --- |
-| Pages | Content, the page permission at its place, start place, languages | The same |
-| Who may see a page | `content:public-access` | The same |
+| Pages | Pages, the page permission at its place, start place, languages | The same |
+| Who may see a page | `pages:public-access` | The same |
 | Media | Media, `media:update`, media start place | The same |
 | Library items | Library, `library:*`, Library start folder | The same |
 | Library and blueprint folders a staged change makes | Library, `library:create`, start folder | The same, where the folder is made |
-| Blueprints | Components or Library, blueprint start place | The same |
-| Types and data types | Components and Code | The same |
-| Member types | Components | The same |
+| Blueprints | Types and forms or Library, blueprint start place | The same |
+| Types and data types | Types and forms, and Code | The same |
+| Member types | Types and forms | The same |
 | Languages | Translation | The same |
 | Dictionary | Translation | The same |
 | Templates, shared code, stylesheets, scripts | Code | The same |
-| Forms and workflows | Components and Code | The same |
+| Forms and workflows | Types and forms, and Code | The same |
 | Webhooks | Settings | The same |
 | Settings: SEO, synonyms, extensions' settings, hand-made redirects | Settings | The same |
 | Who may see media | Media | The same |

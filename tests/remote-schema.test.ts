@@ -243,14 +243,14 @@ describe(`a site's schema through the remote protocol (${dialectUnderTest})`, ()
       fallbackPermissions: [
         'Crombolo.Remote.Pull',
         'Crombolo.Remote.Push',
-        'Crombolo.Remote.ApplyStructure',
+        'Crombolo.Remote.ApplyTypes',
       ],
       permissions: [],
     })
     expect(created.status).toBe(201)
     const person = await signInAsGroup(h, 'structurers')
     const GROUP = 'user-groups/structurers.ts'
-    const widened = `import { userGroup } from '@crombolo/crombolo/schema'\n\nexport const structurers = userGroup({\n  name: 'Structurers',\n  sections: ['content', 'users', 'settings'],\n  permissions: ['Crombolo.Remote.InstallCode'],\n})\n`
+    const widened = `import { userGroup } from '@crombolo/crombolo/schema'\n\nexport const structurers = userGroup({\n  name: 'Structurers',\n  sections: ['site', 'users', 'settings'],\n  permissions: ['Crombolo.Remote.InstallCode'],\n})\n`
 
     for (const path of [GROUP, `schema/${GROUP}`, 'User-Groups/structurers.ts']) {
       const refused = await edit(person, { edits: { [path]: widened } })

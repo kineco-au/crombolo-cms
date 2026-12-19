@@ -361,7 +361,7 @@ export const SCREENS: Screen[] = [
   {
     name: 'Components',
     covers: [
-      'Crombolo.Section.Structure',
+      'Crombolo.Section.Types',
       'Crombolo.SectionLayout.Structure',
       'Crombolo.SectionSidebarMenu.Structure',
       'Crombolo.MenuItem.Types',
@@ -377,7 +377,7 @@ export const SCREENS: Screen[] = [
   {
     name: 'Code',
     covers: [
-      'Crombolo.Section.Components',
+      'Crombolo.Section.Code',
       'Crombolo.SectionLayout.Components',
       'Crombolo.SectionSidebarMenu.Code',
     ],
@@ -440,7 +440,7 @@ export const SCREENS: Screen[] = [
   {
     name: 'Inbox',
     covers: [
-      'Crombolo.Section.Workflow',
+      'Crombolo.Section.Approvals',
       'Crombolo.SectionLayout.Workflow',
       'Crombolo.SectionView.Inbox',
       'Crombolo.SectionView.Inbox.Approvals',

@@ -43,7 +43,7 @@ export interface UndoRouteOptions {
 
 const KEY = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}'
 const UUID = new RegExp(`^${KEY}$`)
-const SECTION: Record<BinKind, 'content' | 'media'> = { content: 'content', media: 'media' }
+const SECTION: Record<BinKind, 'site' | 'media'> = { content: 'site', media: 'media' }
 
 const CODES: Partial<Record<Refusal['kind'], string>> = {
   notFound: 'not-found',
@@ -302,7 +302,7 @@ export function createUndoRoutes(options: UndoRouteOptions) {
   const historyRefusal = (principal: Principal) =>
     principal.ci
       ? ciRefused()
-      : hasSection(principal, 'content')
+      : hasSection(principal, 'site')
         ? undefined
         : noSection('see the history of pages')
 

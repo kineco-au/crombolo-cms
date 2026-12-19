@@ -10,7 +10,7 @@ export default class WorkflowsShow extends BaseCommand {
     alias: Args.string({ required: true, description: "the workflow's alias" }),
   }
   static override access = 'site' as const
-  static override section = ['content', 'workflow'] as const
+  static override section = ['site', 'approvals'] as const
   static override spec = { effects: 'read_only', cardinality: 'single', stdoutSchema: {} } as const
 
   async run() {

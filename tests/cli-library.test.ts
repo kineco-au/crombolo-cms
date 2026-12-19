@@ -254,7 +254,7 @@ describe('at sign-in', () => {
       '--name',
       'Writers',
       '--section',
-      'content',
+      'site',
       // Pages are what open pages (story 385); Content alone opens nothing.
       '--section',
       'pages',
@@ -272,7 +272,7 @@ describe('at sign-in', () => {
       'Library readers',
       // Story 419: the Library is a place under Content, which it needs too.
       '--section',
-      'content',
+      'site',
       '--section',
       'library',
       '--permission',

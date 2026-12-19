@@ -37,7 +37,7 @@ export default class ContentCopy extends BaseCommand {
     workspace: workspaceFlag,
   }
   static override access = 'site' as const
-  static override section = ['content', 'library'] as const
+  static override section = ['site', 'library'] as const
   static override spec = {
     effects: 'non_idempotent',
     cardinality: 'single',

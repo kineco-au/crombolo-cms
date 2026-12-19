@@ -6,12 +6,16 @@
  */
 import {
   ADMIN_GROUP_ALIAS,
+  areaBefore,
+  currentArea,
+  currentVerb,
   isExtensionSectionAlias,
   isRemotePermission,
   KNOWN_PERMISSIONS,
   placesRefusal,
   RETIRED_SECTIONS,
   SECTION_ALIASES,
+  verbBefore,
   withoutPrunedPermissions,
 } from '@crombolo/core'
 import type { ParseResult, Reader, Table } from './reader.ts'
@@ -65,7 +69,11 @@ export function userGroupFromTable(r: Reader, root: Table): ParseResult<SchemaUs
     )
   // A section that no longer exists is read and dropped, so a file written before
   // still loads.
-  const sections = r.strs(t, 'sections', path).filter((section) => !RETIRED_SECTIONS.has(section))
+  const sectionsWritten = r
+    .strs(t, 'sections', path)
+    .filter((section) => !RETIRED_SECTIONS.has(section))
+  // A name from before story 663 is read as the one that replaced it.
+  const sections = [...new Set(sectionsWritten.map(currentArea))]
   for (const section of sections)
     if (!(section in SECTION_ALIASES) && !isExtensionSectionAlias(section))
       r.problem(
@@ -75,8 +83,9 @@ export function userGroupFromTable(r: Reader, root: Table): ParseResult<SchemaUs
   // Story 385: every place under Content needs Content too.
   const withoutContent = placesRefusal(sections)
   if (withoutContent) r.problem(`${path}.sections`, withoutContent)
-  // A verb story 338 took out is read as what replaced it, so a file written before still loads.
-  const permissions = withoutPrunedPermissions(r.strs(t, 'permissions', path))
+  // A verb story 338 took out or 663 renamed is read as what replaced it, so a file written before still loads.
+  const permissionsWritten = withoutPrunedPermissions(r.strs(t, 'permissions', path), 'as-written')
+  const permissions = withoutPrunedPermissions(permissionsWritten)
   for (const permission of permissions)
     if (!KNOWN_PERMISSIONS.has(permission))
       r.problem(
@@ -114,7 +123,42 @@ export function userGroupFromTable(r: Reader, root: Table): ParseResult<SchemaUs
     ...(sharedFields !== undefined ? { sharedFields } : {}),
     ...(blueprints !== undefined ? { blueprints } : {}),
   }
+  if (!same(sections, sectionsWritten) || !same(permissions, permissionsWritten))
+    WRITTEN.set(value, { ...value, sections: sectionsWritten, permissions: permissionsWritten })
   return { value: r.problems.length === 0 ? value : undefined, problems: r.problems }
+}
+
+const same = (a: readonly string[], b: readonly string[]) =>
+  a.length === b.length && a.every((value, i) => value === b[i])
+
+const WRITTEN = new WeakMap<SchemaUserGroup, SchemaUserGroup>()
+
+/**
+ * A group by the names it had before story 663, which a release before it took the schema's
+ * hash over; the group itself when none of its names changed.
+ */
+export function userGroupAsBefore(group: SchemaUserGroup): SchemaUserGroup {
+  const sections = group.sections.map(areaBefore)
+  const permissions = group.permissions.map(verbBefore)
+  return same(sections, group.sections) && same(permissions, group.permissions)
+    ? group
+    : { ...group, sections, permissions }
+}
+
+/** The names from before story 663 a group's file gives, each with the one that replaced it. */
+export function renamedInUserGroup(group: SchemaUserGroup): Array<{ was: string; now: string }> {
+  const written = WRITTEN.get(group)
+  if (!written) return []
+  const out: Array<{ was: string; now: string }> = []
+  for (const was of written.sections) {
+    const now = currentArea(was)
+    if (now !== was) out.push({ was, now })
+  }
+  for (const was of written.permissions) {
+    const now = currentVerb(was)
+    if (now !== was) out.push({ was, now })
+  }
+  return out
 }
 
 const str = (value: string) => JSON.stringify(value)

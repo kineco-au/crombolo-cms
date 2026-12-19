@@ -1176,6 +1176,7 @@ describe(`the migration (${dialectUnderTest})`, () => {
       'RenameWorkspacesCalledMain',
       'AddAgentSignIn',
       'AddRemoteTrustRuleGroups',
+      'RenameAreasAndPermissions',
     ])
     const found = await new MediaAccessRepository(db).byUrl(photo.src)
     expect(found?.key).toBe(photo.key)

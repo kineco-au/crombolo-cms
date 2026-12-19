@@ -132,21 +132,21 @@ describe('the places under Site (story 385)', () => {
 
   test('each is listed under Site, Settings among the site-wide areas', () => {
     expect(AREAS.filter((a) => a.under === 'Umb.Section.Content').map((a) => a.label)).toEqual([
-      'Content',
+      'Pages',
       'Media',
       'Library',
       'Translation',
-      'Components',
+      'Types and forms',
       'Code',
     ])
     expect(area('Settings').under).toBeUndefined()
     // Story 419: Approvals, which a workspace does not hold, is an area of its own; story 542
-    // headed it Approvals, the Inbox since 595, its row Page approvals beside Form entries.
-    expect(area('Page approvals')).toMatchObject({
-      section: 'Crombolo.Section.Workflow',
+    // headed it Approvals, the Inbox since 595, its row Approvals (story 663) beside Form entries.
+    expect(area('Approvals')).toMatchObject({
+      section: 'Crombolo.Section.Approvals',
       heading: 'Inbox',
     })
-    expect(area('Page approvals').under).toBeUndefined()
+    expect(area('Approvals').under).toBeUndefined()
   })
 
   test('a place held without Content is flagged; with Content, or not held, it is not', () => {

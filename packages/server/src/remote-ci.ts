@@ -7,7 +7,7 @@
  * do. docs/remote-protocol.md, "Signing in from CI".
  */
 import type { Principal } from '@crombolo/api-management/domain'
-import { RemotePermissions, toSectionAliases } from '@crombolo/core'
+import { currentVerb, RemotePermissions, toSectionAliases } from '@crombolo/core'
 import {
   type CiToken,
   type Db,
@@ -173,7 +173,7 @@ export function readRuleInput(
   if (!refValue || /[*?[\]]/.test(refValue))
     problems.push('Name the branch, tag or environment exactly, with no wildcards.')
   const permissions = Array.isArray(b.permissions)
-    ? [...new Set(b.permissions.filter((p): p is string => typeof p === 'string'))]
+    ? [...new Set(b.permissions.filter((p): p is string => typeof p === 'string').map(currentVerb))]
     : []
   if (permissions.length === 0) problems.push('Choose what it may do.')
   const unknown = permissions.filter((p) => !TRUSTABLE_PERMISSIONS.includes(p))

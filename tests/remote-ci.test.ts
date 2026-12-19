@@ -300,7 +300,7 @@ describe('signing in from CI', () => {
     await rule([
       'Crombolo.Remote.Push',
       'Crombolo.Remote.PushProtected',
-      'Crombolo.Remote.ApplyStructure',
+      'Crombolo.Remote.ApplyTypes',
       'Crombolo.Remote.InstallCode',
     ])
     const token = await ciToken()

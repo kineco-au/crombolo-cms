@@ -2,7 +2,7 @@
  * Migration 078 — command-line tokens (story 351): each one named, its
  * person's, kept only as a hash, with when it expires, was last used and was
  * revoked. A name is used once per person among those not revoked.
- * Administrators are given `Crombolo.CliTokens.Create` as the seed gives it,
+ * Administrators are given the tokens verb as the seed gives it,
  * through `grantBuiltInPermissions`, as migration 045 gave the media verbs.
  */
 import type { Db } from '../database.ts'

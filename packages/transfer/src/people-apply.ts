@@ -9,6 +9,7 @@
  * Findings name people by key only.
  */
 import {
+  currentArea,
   KNOWN_PERMISSIONS,
   normaliseUuid,
   ObjectTypes,
@@ -642,7 +643,7 @@ export async function applyPeople(
         media: await starts(group.mediaStartNodeKey),
         element: { root: false, key: null },
         blueprint: {
-          root: group.allBlueprints ?? group.sections.includes('structure'),
+          root: group.allBlueprints ?? group.sections.map(currentArea).includes('types'),
           key: null,
         },
       },

@@ -1,4 +1,5 @@
 /** What the `remote trust` commands share: a rule as the remote shows it, and the words for it. */
+import { currentVerb, RENAMED_TRUST_WORDS } from '@crombolo/core'
 
 export interface TrustRuleView {
   key: string
@@ -21,13 +22,29 @@ export const MAY: Record<string, string> = {
   pull: 'Crombolo.Remote.Pull',
   push: 'Crombolo.Remote.Push',
   'push-protected': 'Crombolo.Remote.PushProtected',
-  'apply-structure': 'Crombolo.Remote.ApplyStructure',
+  'apply-types': 'Crombolo.Remote.ApplyTypes',
   'install-code': 'Crombolo.Remote.InstallCode',
   'apply-changes': 'Crombolo.Remote.ApplyChanges',
   'import-members': 'Crombolo.Remote.ImportMembers',
 }
 
-const named = (verb: string) => Object.entries(MAY).find(([, v]) => v === verb)?.[0] ?? verb
+const named = (verb: string) => {
+  const current = currentVerb(verb)
+  return Object.entries(MAY).find(([, v]) => v === current)?.[0] ?? verb
+}
+
+/** The arguments with each `--may` word from before story 663 as it is typed now. */
+export function mayAsNow(argv: readonly string[]): string[] {
+  const now = (word: string) =>
+    Object.hasOwn(RENAMED_TRUST_WORDS, word) ? (RENAMED_TRUST_WORDS[word] as string) : word
+  return argv.map((arg, i) =>
+    arg.startsWith('--may=')
+      ? `--may=${now(arg.slice('--may='.length))}`
+      : argv[i - 1] === '--may'
+        ? now(arg)
+        : arg,
+  )
+}
 
 /** A provider as typed: `github`, `gitlab`, or a self-managed GitLab's address. */
 export function issuerFor(provider: string): string {

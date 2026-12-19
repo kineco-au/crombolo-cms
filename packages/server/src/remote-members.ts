@@ -302,7 +302,7 @@ export function createMemberRoutes(options: MemberRouteOptions) {
       if (!options.operations || !pageKey.test(key as string)) return undefined
       if (principal.ci) return ciRefused()
       try {
-        if (!hasSection(principal, 'content')) return noSection('change who may see pages')
+        if (!hasSection(principal, 'site')) return noSection('change who may see pages')
         return await access(request, principal, options.operations, key as string)
       } catch (error) {
         return refused(error)

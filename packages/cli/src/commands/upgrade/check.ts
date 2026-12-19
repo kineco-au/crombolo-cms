@@ -4,13 +4,19 @@ import * as ops from '../../operations/commands.ts'
 import { findingsOf, printFindings } from '../../support/describe.ts'
 import { backupTaken, many } from '../../support/flags.ts'
 import { type Io, siteConfig } from '../../support/site.ts'
-import { parseSet, upgradeCheck } from '../../support/types.ts'
+import { loadTypes, parseSet, upgradeCheck } from '../../support/types.ts'
 import {
   type ActionsMovePlan,
   actionsReport,
   applyActionsMove,
   planActionsMove,
 } from '../../support/upgrade-actions.ts'
+import {
+  applyRenamedNames,
+  planRenamedNames,
+  renamedNamesLines,
+  renamedNamesReport,
+} from '../../support/upgrade-names.ts'
 
 export default class UpgradeCheck extends BaseCommand {
   static override summary = "what the deployed definitions would do to this database's data"
@@ -18,6 +24,7 @@ export default class UpgradeCheck extends BaseCommand {
     'Exits 21 when a finding needs a person first.',
     '--fix backs up, then applies the additive part and every conversion early, so the cut-over is short.',
     'A site keeping server actions in actions/ is named with each module and what imports it; --fix moves them into components/actions/, unless one is already there.',
+    'A group file or an extension naming an area or permission as it was before 0.105 is named with what each is now; --fix rewrites the group files.',
   ].join('\n\n')
   static override flags = {
     fix: Flags.boolean({
@@ -38,6 +45,15 @@ export default class UpgradeCheck extends BaseCommand {
       { name: 'applied', type: 'array', items: { type: 'string' } },
       { name: 'backup', type: 'string', nullable: true },
       { name: 'actions', type: 'object', nullable: true },
+      {
+        name: 'renamed',
+        type: 'object',
+        fields: [
+          { name: 'groupFiles', type: 'array', items: { type: 'object' } },
+          { name: 'extensions', type: 'array', items: { type: 'object' } },
+          { name: 'written', type: 'array', items: { type: 'string' } },
+        ],
+      },
       {
         name: 'ciWithoutGroup',
         type: 'array',
@@ -70,9 +86,12 @@ export default class UpgradeCheck extends BaseCommand {
     const config = await siteConfig()
     const set = parseSet(flags.set)
     const actions = planActionsMove(config)
+    const names = () => planRenamedNames(config, loadTypes(config))
     if (!flags.fix) {
       this.changedNothing = true
       printActions(this, actions)
+      const renamed = names()
+      for (const line of renamedNamesLines(renamed)) this.say(line)
       const report = await upgradeCheck(this, config, set)
       const blocking = report.blocking || actions.blocks.length > 0
       if (blocking) this.outcome = 'blocked'
@@ -83,6 +102,7 @@ export default class UpgradeCheck extends BaseCommand {
         applied: [],
         backup: null,
         actions: actionsReport(actions),
+        renamed: renamedNamesReport(renamed),
         deprecated: report.deprecated,
         ciWithoutGroup: report.ciWithoutGroup,
       }
@@ -98,6 +118,10 @@ export default class UpgradeCheck extends BaseCommand {
     printFindings(this, fix)
     const moved = applyActionsMove(config, actions)
     printActions(this, actions, moved)
+    // After the sync above, which took the files' hash as an earlier release wrote it.
+    const renamed = names()
+    const written = applyRenamedNames(config, renamed)
+    for (const line of renamedNamesLines(renamed, written)) this.say(line)
     const blocking = fix.findings.some((f) => f.kind === 'blocking') || actions.blocks.length > 0
     if (actions.blocks.length > 0) this.outcome = 'blocked'
     return {
@@ -107,6 +131,7 @@ export default class UpgradeCheck extends BaseCommand {
       applied: fix.applied,
       backup: fix.backup.path ?? null,
       actions: actionsReport(actions, moved),
+      renamed: renamedNamesReport(renamed, written),
       deprecated: [],
     }
   }

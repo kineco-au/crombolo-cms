@@ -57,8 +57,8 @@ const menuOf = (manifest, menu) => manifest.meta?.menus?.includes(menu) === true
 
 /** Which place a section is (story 385): Structure or Code, with a tree; anything else is Settings. */
 const MODES = {
-  'Crombolo.Section.Structure': 'structure',
-  'Crombolo.Section.Components': 'code',
+  'Crombolo.Section.Types': 'structure',
+  'Crombolo.Section.Code': 'code',
 }
 
 /** Where each place is now. */
@@ -123,7 +123,7 @@ export class CromboloSettingsSectionElement extends UmbLitElement {
     this.consumeContext(UMB_CURRENT_USER_CONTEXT, (user) => {
       this.observe(user?.currentUser, (current) => {
         this.#users = current?.allowedSections?.includes('Umb.Section.Users') ?? false
-        this.#components = current?.allowedSections?.includes('Crombolo.Section.Structure') ?? false
+        this.#components = current?.allowedSections?.includes('Crombolo.Section.Types') ?? false
         this.#refreshLanding()
         this.#leaveCode()
       })

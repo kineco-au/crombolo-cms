@@ -10,6 +10,8 @@
  * defined it. `Umb.` here means the verb is Umbraco's and means there what it
  * means here; `Crombolo.` means there is nothing upstream to agree with.
  */
+import { currentVerb } from './renamed-names.ts'
+
 export const DocumentPermissions = {
   Read: 'Umb.Document.Read',
   Create: 'Umb.Document.Create',
@@ -33,13 +35,13 @@ export type DocumentVerb = (typeof DocumentPermissions)[keyof typeof DocumentPer
 /**
  * Form entries (story 542): reading them, reviewing them (approve, reject, delete), and
  * seeing the answers a form marks sensitive, which the API withholds from anyone without
- * it. Designing a form is Components' (Structure and Code), not a verb of its own.
+ * it. Designing a form is Types and forms' and Code's, not a verb of its own.
  *
  * `Crombolo.`-prefixed because Umbraco has no forms in core: these name nothing
  * upstream, and wearing `Umb.` would have claimed they did.
  */
 export const FormPermissions = {
-  EntriesView: 'Crombolo.FormEntry.Read',
+  EntriesRead: 'Crombolo.FormEntry.Read',
   EntriesManage: 'Crombolo.FormEntry.Manage',
   EntriesSensitive: 'Crombolo.FormEntry.Sensitive',
 } as const
@@ -64,7 +66,7 @@ export const RemotePermissions = {
   Push: 'Crombolo.Remote.Push',
   PushProtected: 'Crombolo.Remote.PushProtected',
   /** Changing a remote's schema, styles or scripts: such a bundle, or a whole-site push with InstallCode (story 167). */
-  ApplyStructure: 'Crombolo.Remote.ApplyStructure',
+  ApplyTypes: 'Crombolo.Remote.ApplyTypes',
   /** Installing a bundle's code or templates, a bundle as a dependency, or a whole-site push (stories 241, 336). */
   InstallCode: 'Crombolo.Remote.InstallCode',
   /** Staging and applying a change from another site (story 383); its templates need InstallCode too. */
@@ -85,7 +87,7 @@ export const isRemotePermission = (verb: string): boolean => REMOTE_VERBS.has(ve
  * explicit, so an administrator holds it only while a group of theirs names it.
  */
 export const CliTokenPermissions = {
-  Create: 'Crombolo.CliTokens.Create',
+  Create: 'Crombolo.Tokens.Create',
 } as const
 
 /**
@@ -154,16 +156,23 @@ export const PRUNED_PERMISSIONS: Readonly<Record<string, string | null>> = {
   'Umb.Document.CreateBlueprint': DocumentPermissions.Create,
   'Umb.Document.Notifications': null,
   'Umb.Document.PropertyValue.Read': null,
-  // Story 542: seeing and designing forms are Components' now.
+  // Story 542: seeing and designing forms are Types and forms' now.
   'Crombolo.Form.Read': null,
   'Crombolo.Form.Manage': null,
 }
 
-/** A verb list with each pruned verb replaced or dropped, and no repeats. */
-export function withoutPrunedPermissions(verbs: readonly string[]): string[] {
+/**
+ * A verb list with each pruned verb replaced or dropped, and no repeats. A verb story 663
+ * renamed is read as the one that replaced it, unless `renamed` says to leave it as written.
+ */
+export function withoutPrunedPermissions(
+  verbs: readonly string[],
+  renamed: 'as-now' | 'as-written' = 'as-now',
+): string[] {
   const out = new Set<string>()
-  for (const verb of verbs) {
-    const replaced = verb in PRUNED_PERMISSIONS ? PRUNED_PERMISSIONS[verb] : verb
+  for (const given of verbs) {
+    const verb = renamed === 'as-now' ? currentVerb(given) : given
+    const replaced = Object.hasOwn(PRUNED_PERMISSIONS, verb) ? PRUNED_PERMISSIONS[verb] : verb
     if (replaced !== null && replaced !== undefined) out.add(replaced)
   }
   return [...out]

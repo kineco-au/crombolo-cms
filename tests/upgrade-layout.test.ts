@@ -87,7 +87,7 @@ export const signOff = workflow({
 `
 const EDITORS = `import { userGroup } from '@crombolo/crombolo/schema'
 
-export const editors = userGroup({ name: 'Editors', sections: ['content'] })
+export const editors = userGroup({ name: 'Editors', sections: ['site'] })
 `
 
 /** A site as 0.93 laid it out. */

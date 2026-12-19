@@ -26,7 +26,7 @@ export default class WorkspacePull extends BaseCommand {
     yes: Flags.boolean({ summary: 'bring it, rather than only saying what would come' }),
   }
   static override access = 'site' as const
-  static override section = 'content' as const
+  static override section = 'site' as const
   static override spec = {
     effects: 'non_idempotent',
     cardinality: 'single',

@@ -11,7 +11,7 @@ export default class WorkspaceAddress extends BaseCommand {
     path: Flags.string({ summary: 'a page on it', default: '/' }),
   }
   static override access = 'site' as const
-  static override section = 'content' as const
+  static override section = 'site' as const
   static override spec = {
     effects: 'non_idempotent',
     cardinality: 'single',

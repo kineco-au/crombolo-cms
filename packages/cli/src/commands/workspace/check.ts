@@ -15,7 +15,7 @@ export default class WorkspaceCheck extends BaseCommand {
     all: Flags.boolean({ summary: 'render every affected page, not a sample' }),
   }
   static override access = 'site' as const
-  static override section = 'content' as const
+  static override section = 'site' as const
   static override spec = {
     effects: 'read_only',
     cardinality: 'single',

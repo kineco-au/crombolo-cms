@@ -5,7 +5,7 @@
  */
 import { liveSiteState } from './live-site.js'
 
-export const INBOX_SECTION = 'Crombolo.Section.Workflow'
+export const INBOX_SECTION = 'Crombolo.Section.Approvals'
 
 /** Raised on the window when what waits on people changed. */
 export const INBOX_CHANGED = 'crombolo:inbox-changed'

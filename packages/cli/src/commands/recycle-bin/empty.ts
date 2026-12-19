@@ -30,7 +30,7 @@ export default class RecycleBinEmpty extends BaseCommand {
     entityType: 'Document',
   } as const
   static override access = 'site' as const
-  static override section = ['content', 'media'] as const
+  static override section = ['site', 'media'] as const
   static override spec = {
     effects: 'idempotent',
     cardinality: 'bounded',

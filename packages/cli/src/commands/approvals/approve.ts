@@ -30,7 +30,7 @@ export default class ApprovalsApprove extends BaseCommand {
     comment: Flags.string({ summary: 'what you say with it', helpValue: '<text>' }),
   }
   static override access = 'site' as const
-  static override section = 'content' as const
+  static override section = 'site' as const
   static override spec = {
     effects: 'non_idempotent',
     cardinality: 'single',
