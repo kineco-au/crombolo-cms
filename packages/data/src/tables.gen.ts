@@ -741,6 +741,7 @@ export interface CoreTables {
     user_key: string
   }
   page_comment_thread: {
+    change_id: string | null
     created_at: Timestamp
     id: string
     language_id: number | null

@@ -30,7 +30,8 @@ export class CromboloWorkspaceSent extends UmbControllerBase {
     const guard = this.#workspace?.readOnlyGuard
     if (!guard) return
     const { workspace, marks } = marksNow()
-    if (workspace && marks?.sent === true)
+    // Story 675: an approver looking round one sent back changes nothing in it either.
+    if (workspace && (marks?.sent === true || workspace.reviewing === true))
       guard.addRule({ unique: READ_ONLY_RULE, permitted: true, message: READ_ONLY_LINE })
     else guard.removeRule(READ_ONLY_RULE)
   }

@@ -734,6 +734,8 @@ it is. Writes need access level `content`.
 | `GET <api>/environments/{id}/comments?page=<key or path>` | `{ page, workspace, open, threads }`, oldest first |
 | `POST <api>/environments/{id}/comments` `{ page, text, property?, culture?, mentions? }` | starts a thread and answers it; `culture` for a property with a value in each language; `mentions` by key, sign-in name or e-mail |
 | `GET <api>/environments/{id}/comments/people?page&q` | `{ items: [{ key, name }] }`: up to ten people who can be mentioned there |
+| `GET <api>/environments/{id}/comments/counts` | `{ pages: { <page key>: n } }`: each page's comments in the workspace `Crombolo-Workspace` names, resolved too (story 675) |
+| `GET <api>/environments/{id}/comments/merged?page=<key or path>[&skip&take]` | `{ page, total, threads }`: the threads merges kept with the page, read only, newest merge first, each with its `merge: { id, name, at, by }` (story 675) |
 | `GET <api>/environments/{id}/comments/threads/{thread}` | `{ page, workspace, thread }` |
 | `POST <api>/environments/{id}/comments/threads/{thread}/reply` `{ text, mentions? }` | answers it |
 | `POST <api>/environments/{id}/comments/threads/{thread}/resolve\|reopen` | the thread as it is now |
@@ -939,6 +941,9 @@ Library items as well as pages.
 | --- | --- |
 | `GET <api>/environments/{id}/content/{key}/history[?show=all\|shared\|<culture>][&skip&take]` | `{ page: { key, name, kind }, varies, languages, versions, removed, events, total }`, each newest first |
 | `GET <api>/environments/{id}/content/{key}/compare?from={version}[&to={version}][&show]` | `{ page, from, to, rows: [{ property, name, culture, from, to, same, removed? }] }`; `to` left out is the draft |
+| `GET <api>/environments/{id}/content/{key}/changes[?skip&take]` | `{ total, items: [{ id, kind, name, at, by, changes, comments }] }`: each merge (`merge-<run>`) and each save or publish in Main (`version-<id>`), newest first, five unless `take` says (story 675) |
+| `GET <api>/environments/{id}/content/{key}/changes/{change}` | `{ change, compared, live, fromAt, toAt }`: every field before and after it; `live` `{ at }` where it published, `at` set for a scheduled publish |
+| `GET <api>/environments/{id}/content/{key}/changes/{change}/comments` | `{ threads }`: the threads that merge kept |
 | `GET <api>/environments/{id}/content/versions/{version}[?diff=true]` | `{ id, page, name, values, diff? }` |
 | `POST <api>/environments/{id}/content/versions/{version}/rollback` `{ publish?, skipApproval?, cultures?, properties? }` | makes it the draft, whole, in `cultures`, or `properties` (`[{ alias, culture }]`, culture null for a shared one); then with `publish` publishes it; `{ page, version, published, cultures?, properties? }` |
 | `POST <api>/environments/{id}/content/versions/{version}/plan` `{ cultures?, properties? }` | what that rollback would do, writing nothing: `{ key, cultures, shared, kept, emptied, replaced, notRestored, refused }` |

@@ -451,7 +451,7 @@ describe(`a request in the Inbox, with each item marked (${dialectUnderTest}, st
     expect(done.items.map((i) => [i.kind, i.state])).toEqual([['workspace', 'sent-back']])
   })
 
-  test('an approver not in it compares its changes while it waits, and no longer after', async () => {
+  test('an approver not in it compares its changes while it waits or is sent back, and no longer after', async () => {
     const s = await site()
     const privacy = await s.page('policy', 'Privacy')
     const key = await s.workspace('Looked at', [[privacy, 'Privacy new']])
@@ -463,7 +463,10 @@ describe(`a request in the Inbox, with each item marked (${dialectUnderTest}, st
     // Looking is not changing it: to anyone not in it, nothing else is there.
     const write = await s.call(s.people.legal, 'POST', `${WORKSPACES}/${key}/withdraw`)
     expect(write.status).toBe(404)
+    // Story 675: sent back, its approvers still look, to talk in its comments.
     await s.ok(await s.decide(s.people.legal, request, 'send-back'))
+    await s.ok(await s.call(s.people.legal, 'GET', diff))
+    expect((await s.call(s.people.editor, 'DELETE', `${WORKSPACES}/${key}`)).status).toBe(204)
     expect((await s.call(s.people.legal, 'GET', diff)).status).toBe(404)
   })
 
@@ -641,8 +644,10 @@ describe(`the workspace shows what was accepted and rejected (${dialectUnderTest
       (await s.call(s.people.other, 'GET', `${V1}/document/${privacy}`, undefined, key)).status,
     ).toBe(404)
 
-    // Once decided, it is no longer there to look round.
+    // Story 675: sent back, it is still looked round; once discarded, it is not.
     await s.ok(await s.decide(s.people.legal, request, 'send-back'))
+    await s.ok(await s.call(s.people.legal, 'GET', `${V1}/document/${privacy}`, undefined, key))
+    expect((await s.call(s.people.editor, 'DELETE', `${WORKSPACES}/${key}`)).status).toBe(204)
     expect(
       (await s.call(s.people.legal, 'GET', `${V1}/document/${privacy}`, undefined, key)).status,
     ).toBe(404)

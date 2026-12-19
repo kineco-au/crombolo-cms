@@ -7,6 +7,8 @@
  * shown come from `workspace-review-model.js`. Says `crombolo-decided` once decided.
  */
 import { css, html, LitElement, nothing } from '@umbraco-cms/backoffice/external/lit'
+import { commentCount } from './comments-model.js'
+import { commentsApi, commentsState } from './comments-state.js'
 import { decideWorkspace, markWorkspaceItem, workspaceRequestInFull } from './workflow-client.js'
 import { switchWorkspace } from './workspace-choosing.js'
 import { workspacesApi } from './workspace-client.js'
@@ -25,6 +27,7 @@ export class CromboloWorkspaceReview extends LitElement {
     _busy: { state: true },
     _open: { state: true },
     _diffs: { state: true },
+    _talk: { state: true },
   }
 
   #key
@@ -36,6 +39,7 @@ export class CromboloWorkspaceReview extends LitElement {
     this._busy = false
     this._open = new Set()
     this._diffs = new Map()
+    this._talk = {}
   }
 
   willUpdate(changed) {
@@ -54,7 +58,25 @@ export class CromboloWorkspaceReview extends LitElement {
     const answer = await workspaceRequestInFull(key)
     if (key !== this.#key) return
     if (!answer.ok) this._said = answer.message ?? 'This request could not be read.'
-    else this._full = answer
+    else {
+      this._full = answer
+      this.#readTalk(answer.workspace.key)
+    }
+  }
+
+  /** Story 675: each page's count of comments, read once for the whole request. */
+  async #readTalk(workspace) {
+    const found = await commentsApi('GET', '/counts', undefined, workspace).catch(() => undefined)
+    if (this._full?.workspace.key === workspace) this._talk = found?.pages ?? {}
+  }
+
+  async #openTalk(row) {
+    this._said = ''
+    try {
+      await commentsState.openPage(row.key, this._full.workspace.key)
+    } catch (error) {
+      this._said = error.message
+    }
   }
 
   async #mark(group, row, mark, note = row.note) {
@@ -145,6 +167,13 @@ export class CromboloWorkspaceReview extends LitElement {
           }
         </span>
         <span class="what">${row.what}</span>
+        ${
+          this._talk[row.key]
+            ? html`<button type="button" class="link talk" @click=${() => this.#openTalk(row)}>
+                ${commentCount(this._talk[row.key])}
+              </button>`
+            : nothing
+        }
         <button type="button" class="link" aria-expanded=${open ? 'true' : 'false'} @click=${() => this.#compare(row)}>
           ${W.compare}
         </button>

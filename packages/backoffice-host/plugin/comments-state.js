@@ -14,15 +14,18 @@ export const COMMENTS_PANEL = 'Crombolo.SidePanel.Comments'
 const backOffice = () =>
   (document.querySelector('base')?.getAttribute('href') ?? '/umbraco/').replace(/\/$/, '')
 
-/** A request to the comments routes: its answer, or an error in the site's words. */
-export async function commentsApi(method, path = '', body) {
+/**
+ * A request to the comments routes: its answer, or an error in the site's words. In the tab's
+ * workspace, or the one `workspace` names by its key.
+ */
+export async function commentsApi(method, path = '', body, workspace) {
   const response = await fetch(`${backOffice()}/crombolo/api/comments${path}`, {
     method,
     credentials: 'include',
     headers: {
       accept: 'application/json',
       ...(body === undefined ? {} : { 'content-type': 'application/json' }),
-      ...workspaceHeaders(),
+      ...(workspace ? { 'crombolo-workspace': workspace } : workspaceHeaders()),
     },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   }).catch(() => undefined)
@@ -46,6 +49,8 @@ class CommentsState extends EventTarget {
   picked
   /** A thread asked for before its page was open. */
   #asked
+  /** Story 675: a page whose panel opens once the page is open. */
+  #showOn
   #reads = 0
 
   #set(changes) {
@@ -71,6 +76,10 @@ class CommentsState extends EventTarget {
       const found = await commentsApi('GET', `?page=${encodeURIComponent(key)}`)
       if (read !== this.#reads || this.page?.key !== key) return
       this.#set({ threads: found.threads, open: found.open, error: undefined })
+      if (this.#showOn === key) {
+        this.#showOn = undefined
+        this.dispatchEvent(new Event('show'))
+      }
       if (this.#asked && found.threads.some((t) => t.id === this.#asked)) {
         const id = this.#asked
         this.#asked = undefined
@@ -97,6 +106,12 @@ class CommentsState extends EventTarget {
     if (this.picked) commentsApi('POST', '/read', { thread: id }).catch(() => {})
   }
 
+  /** Story 675: opens the panel beside a page, now or once it is open. */
+  showOn(key) {
+    if (this.page?.key === key) this.dispatchEvent(new Event('show'))
+    else this.#showOn = key
+  }
+
   /** Opens the panel at a thread. */
   show(id) {
     if (id && this.picked !== id) this.pick(id)
@@ -119,6 +134,18 @@ class CommentsState extends EventTarget {
       ...(property ? { property, culture } : {}),
     })
     this.#set({ draft: undefined, picked: thread.id })
+  }
+
+  /** Story 675: opens a page in a workspace, by their keys, with its comments beside it. */
+  async openPage(pageKey, workspace) {
+    if (workspace && currentWorkspace()?.key !== workspace)
+      await switchWorkspace(workspace, { reopen: false })
+    this.showOn(pageKey)
+    history.pushState(
+      null,
+      '',
+      `${backOffice()}/section/content/workspace/document/edit/${pageKey}`,
+    )
   }
 
   /** Opens a thread wherever it is: its workspace, its page, then the panel at it. */

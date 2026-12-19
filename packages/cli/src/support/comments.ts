@@ -103,6 +103,18 @@ export async function onComments<T>(
 
 const when = (at: string) => at.slice(0, 16).replace('T', ' ')
 
+/** Story 675: the merge a kept thread came in with. */
+export interface MergeView {
+  id: string
+  name: string
+  at: string
+  by: Person | null
+}
+
+/** The line above a merge's threads: its workspace, when, and who sent it. */
+export const mergeLine = (merge: MergeView) =>
+  `  ${merge.name}, merged ${when(merge.at)}${merge.by ? `, sent by ${merge.by.name}` : ''}`
+
 /** A thread, its place first and then each comment. */
 export function threadLines(thread: Thread): string[] {
   const place = thread.property

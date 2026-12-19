@@ -1,13 +1,15 @@
 /**
  * The Comments panel beside the page (story 583): its threads, open or resolved, in every
  * language, each answered, resolved and opened again, and one's own comments changed or
- * deleted. There only while a page is open.
+ * deleted. There only while a page is open. Story 675: one thread with one reply field; a
+ * page with no thread of its own shows one field, which starts it, and a field's thread is
+ * started from the field.
  */
 import { UmbElementMixin } from '@umbraco-cms/backoffice/element-api'
 import { css, html, LitElement, nothing, repeat } from '@umbraco-cms/backoffice/external/lit'
 import { ask } from './ask.js'
 import './comments-composer.js'
-import { listed, partsOf, placeOf } from './comments-model.js'
+import { listed, partsOf, placeOf, startsThread } from './comments-model.js'
 import { COMMENTS_PANEL, commentsState } from './comments-state.js'
 import { SIDE_PANEL_CONTEXT } from './side-panel/layout.js'
 
@@ -194,6 +196,8 @@ export default class CromboloCommentsPanelElement extends UmbElementMixin(LitEle
     const { threads, open, draft } = commentsState
     const shown = listed(threads, this._resolved)
     const error = this._error ?? commentsState.error
+    // Story 675: the page's own thread is answered, not started again.
+    const starts = startsThread(threads)
     return html`
       <div class="show" role="group" aria-label="Show">
         <uui-button
@@ -215,23 +219,7 @@ export default class CromboloCommentsPanelElement extends UmbElementMixin(LitEle
       </div>
       ${error ? html`<p role="alert">${error}</p>` : nothing}
       ${
-        draft
-          ? html`<crombolo-comment-composer
-              class="new"
-              label=${draft.property ? `Comment on ${draft.name}` : 'Comment on the page'}
-              action="Comment"
-              cancellable
-              focused
-              .send=${(text, mentions) => commentsState.start(text, mentions)}
-              @cancel=${() => commentsState.cancel()}></crombolo-comment-composer>`
-          : html`<uui-button
-              class="new"
-              look="outline"
-              label="Comment on the page"
-              @click=${() => commentsState.compose({ property: null })}></uui-button>`
-      }
-      ${
-        shown.length === 0 && !error
+        shown.length === 0 && !error && (this._resolved || !starts)
           ? html`<p>${this._resolved ? 'No resolved comments.' : 'No open comments.'}</p>`
           : html`<ol>${repeat(
               shown,
@@ -239,14 +227,31 @@ export default class CromboloCommentsPanelElement extends UmbElementMixin(LitEle
               (t) => this.#thread(t),
             )}</ol>`
       }
+      ${
+        draft
+          ? html`<crombolo-comment-composer
+              class="new"
+              label=${`Comment on ${draft.name}`}
+              action="Comment"
+              cancellable
+              focused
+              .send=${(text, mentions) => commentsState.start(text, mentions)}
+              @cancel=${() => commentsState.cancel()}></crombolo-comment-composer>`
+          : starts && !this._resolved
+            ? html`<crombolo-comment-composer
+                class="new"
+                label="Comment on the page"
+                action="Comment"
+                .send=${(text, mentions) => commentsState.start(text, mentions)}></crombolo-comment-composer>`
+            : nothing
+      }
     `
   }
 
   static styles = css`
     :host { display: block; }
     .show { display: flex; gap: var(--uui-size-space-2); padding: var(--uui-size-space-3) var(--uui-size-space-4); }
-    .new { margin: 0 var(--uui-size-space-4) var(--uui-size-space-4); }
-    uui-button.new { display: block; }
+    .new { display: block; margin: var(--uui-size-space-4); }
     p { margin: 0; }
     :host > p, p[role='alert'] { padding: var(--uui-size-space-4); }
     p[role='alert'] { color: var(--uui-color-danger-standalone); }

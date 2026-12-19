@@ -70,6 +70,7 @@ import { packChange } from './remote-changes.ts'
 import { any, type Gate, type Params, read, routeTable, write, writes } from './route-table.ts'
 import { originOf } from './seo.ts'
 import type { SharedCheckResult } from './shared-check.ts'
+import { approverIn } from './workspace-approvers.ts'
 import {
   type PageResult,
   pageVerdict,
@@ -262,12 +263,12 @@ export function createWorkspaceScope(db: Db, settings: WorkspaceScopeOptions | (
     // Story 459: an extension answering a visitor on this workspace's site reads it there.
     const vouched =
       request.method === 'GET' && found !== undefined && vouchedWorkspaceOf(request) === found.key
-    // Story 667: whoever decides its waiting request reads it, to look round it.
+    // Story 667: whoever decides its waiting request reads it, to look round it; story 675:
+    // and its approvers once it is sent back, to take part in its comments.
     const reviewing =
       request.method === 'GET' &&
       found !== undefined &&
       principal !== undefined &&
-      found.sent === true &&
       !mayUse(found, principal) &&
       (await options.approves?.(found, principal)) === true
     if (!found || !principal || !(vouched || reviewing || mayUse(found, principal)))
@@ -1529,6 +1530,14 @@ export function createWorkspacesApi(
     },
   })
 
+  /**
+   * Story 667: whoever decides its waiting request looks round it; story 675: its approvers
+   * too while it is sent back, to take part in its comments. Never a write.
+   */
+  const looksRound = async (principal: Principal, workspace: Workspace): Promise<boolean> =>
+    (workspace.sent === true && (await requests.approves(principal, workspace))) ||
+    (await approverIn(db, workspace, principal))
+
   /** Story 664: a refusal of a workspace's request, with what stands in the way. */
   const requestRefused = (error: unknown): Response => {
     if (!(error instanceof ApprovalRefused)) throw error
@@ -1768,11 +1777,11 @@ export function createWorkspacesApi(
     const adminRead = !usable && principal.isAdmin && (aRead || adminMerge)
     // Story 666: whoever decides its waiting request looks round it and compares its changes.
     const approverRead =
-      Boolean(found?.sent) &&
+      found !== undefined &&
       !usable &&
       !adminRead &&
       (aRead || (request.method === 'GET' && sub === 'changes' && member === 'diff')) &&
-      (await requests.approves(principal, found as Workspace))
+      (await looksRound(principal, found))
     // Story 384: one its owner shows to every editor is read by them, and changed by its
     // members; story 416: every read, by someone with the Content section.
     const readable = found?.visibility === 'editors' && hasSection(principal, 'site') && aRead
@@ -2439,12 +2448,7 @@ export function createWorkspacesApi(
         // Story 667: one waiting on this person's decision, to look round in the back office.
         const reviewing = new Set<number>()
         for (const w of every)
-          if (
-            w.sent &&
-            w.state === 'open' &&
-            !mayUse(w, principal) &&
-            (await requests.approves(principal, w))
-          )
+          if (w.state === 'open' && !mayUse(w, principal) && (await looksRound(principal, w)))
             reviewing.add(w.id)
         const listed = [
           ...mine,
@@ -3409,6 +3413,7 @@ export function createWorkspacesApi(
     routes,
     /** Story 664: workspaces sent for approval, for the approval routes to decide. */
     requests,
+    looksRound,
 
     async handle(
       request: Request,

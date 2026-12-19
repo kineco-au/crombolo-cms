@@ -17,6 +17,7 @@ import {
   DocumentRepository,
   type DocumentRepositoryOptions,
   FolderRepository,
+  keepMergedComments,
   Locks,
   type PageAccess,
   PagesInHand,
@@ -804,6 +805,14 @@ export async function runWorkspaceMerge(
         }
         // Story 381: the merge is a change, its files and pages each with before and after.
         const changeId = await recordChange(tx, list, options, items, pages, merged, done)
+        // Story 675: the workspaces' comments stay with their pages, closed and read only.
+        if (options.only === undefined)
+          await keepMergedComments(
+            tx,
+            list.map((w) => w.id),
+            changeId,
+            options.userKey ?? null,
+          )
         // Story 414: each schedule it set names it, for when it fires.
         if (scheduled.length > 0) {
           const made = await new ChangeRepository(tx).byId(changeId)

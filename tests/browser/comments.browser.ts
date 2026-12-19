@@ -61,7 +61,11 @@ test('a comment on a field is counted, answered, resolved, and opened from its l
   }
   await panel.getByRole('button', { name: 'Resolve', exact: true }).click()
   await expect(marks.first()).toHaveAttribute('label', label)
-  await expect(panel).toContainText('No open comments.')
+  // Story 675: the page has no thread of its own, so one field starts it.
+  await expect(panel.locator('crombolo-comment-composer.new')).toHaveAttribute(
+    'label',
+    'Comment on the page',
+  )
 
   // As an e-mail's link opens it: the panel at the thread, though it is resolved.
   await page.goto(`${editor}?comments=${threads[0]?.id}`)

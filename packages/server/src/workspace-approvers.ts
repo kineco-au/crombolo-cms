@@ -1,0 +1,28 @@
+/**
+ * Story 675: who takes part in a workspace's comments without working in it: everyone who can
+ * decide any stage of a workflow its latest request went to, from when it is sent until it
+ * merges or is discarded, after it is sent back too. docs/comments.md, "Who may do what".
+ */
+import type { Principal } from '@crombolo/api-management/domain'
+import {
+  ApprovalRepository,
+  type Db,
+  type Workspace,
+  WorkspaceRequestRepository,
+} from '@crombolo/data'
+
+export async function approverIn(
+  db: Db,
+  workspace: Workspace,
+  principal: Principal,
+): Promise<boolean> {
+  if (workspace.state !== 'open' || principal.ci) return false
+  const mine = new Set(principal.groups.map((g) => g.alias))
+  if (mine.size === 0) return false
+  const [latest] = await new WorkspaceRequestRepository(db).forWorkspace(workspace.id, 1)
+  if (!latest || (latest.state !== 'waiting' && latest.state !== 'sent-back')) return false
+  const parts = await new ApprovalRepository(db).ofWorkspaceRequest(latest.id)
+  return parts.some((part) =>
+    part.workflow.stages.some((stage) => stage.approvers.some((alias) => mine.has(alias))),
+  )
+}

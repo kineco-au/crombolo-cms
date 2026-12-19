@@ -343,4 +343,38 @@ describe('a workspace sent for approval from the command line (story 664)', () =
     expect(refused.code).toBe(ERROR_KINDS.conflict.exitCode)
     expect(refused.err).toContain('No workflow covers this workspace: merge it instead.')
   }, 120_000)
+
+  test('story 675: an approver talks in it by --workspace, and its threads stay once merged', async () => {
+    await as('editor@example.com')
+    changed('Talk', 'Hours')
+    expect(
+      run('content', 'comment', '/Hours', '--text', 'Late opening?', '--workspace', 'Talk').code,
+    ).toBe(0)
+    await as('legal@example.com')
+    expect(run('content', 'comments', '/Hours', '--workspace', 'Talk').code).toBe(
+      ERROR_KINDS.not_found.exitCode,
+    )
+    await as('editor@example.com')
+    expect(send('Talk').code).toBe(0)
+
+    await as('legal@example.com')
+    expect(run('content', 'comments', '/Hours', '--workspace', 'Talk').out).toContain(
+      'Late opening?',
+    )
+    const said = run('content', 'comment', '/Hours', '--text', 'Until nine', '--workspace', 'Talk')
+    expect(said.code, said.err).toBe(0)
+    const approved = run('approvals', 'approve', 'Talk')
+    expect(approved.code, approved.err).toBe(0)
+
+    const merged = json<{
+      total: number
+      threads: Array<{ resolved: unknown; comments: unknown[] }>
+    }>(run('content', 'comments', '/Hours', '--merged', '-o', 'json'))
+    expect(merged.total).toBe(2)
+    expect(merged.threads.every((t) => t.resolved !== null)).toBe(true)
+    const text = run('content', 'comments', '/Hours', '--merged').out
+    expect(text).toContain('Talk, merged')
+    expect(text).toContain('sent by editor@example.com')
+    expect(text).toContain('Until nine')
+  }, 120_000)
 })

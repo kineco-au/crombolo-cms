@@ -25,8 +25,10 @@ import {
 } from '@crombolo/data'
 import { createNodeLookup } from './access.ts'
 import { DIGEST_DELAY_MS } from './content-notifications.ts'
+import { type MergedThread, mergedThreads } from './page-changes.ts'
 import { COMMENT_MENTION, COMMENT_REPLY } from './page-comment-actions.ts'
 import { principalOf } from './principal.ts'
+import { approverIn } from './workspace-approvers.ts'
 import { mayUse } from './workspaces.ts'
 
 const MAX_TEXT = 4000
@@ -122,14 +124,18 @@ export function createPageComments({ db, repository, canSend }: PageCommentsOpti
     )
   }
 
+  /** Whether someone works in the workspace, or approves it while it is sent or sent back. */
+  const takesPart = async (workspace: Workspace, principal: Principal): Promise<boolean> =>
+    workspace.state === 'open' &&
+    (mayUse(workspace, principal) || (await approverIn(db, workspace, principal)))
+
   /** Whether someone can open the page in the workspace, so read what is said there. */
   const mayOpen = async (
     principal: Principal,
     key: string,
     workspace: Workspace | undefined,
   ): Promise<boolean> =>
-    (!workspace || (workspace.state === 'open' && mayUse(workspace, principal))) &&
-    (await mayReadPage(principal, key))
+    (!workspace || (await takesPart(workspace, principal))) && (await mayReadPage(principal, key))
 
   /** The workspace a header names: none for Main, and for a person's own, which only they see. */
   async function workspaceNamed(key: string | undefined): Promise<Workspace | undefined> {
@@ -145,7 +151,7 @@ export function createPageComments({ db, repository, canSend }: PageCommentsOpti
     workspaceKey: string | undefined,
   ): Promise<Place> {
     const workspace = await workspaceNamed(workspaceKey)
-    if (workspace && !mayUse(workspace, principal))
+    if (workspace && !(await takesPart(workspace, principal)))
       throw new CommentRefused(404, 'There is no such workspace.')
     const resolved = await resolveNodeRef(db, [ObjectTypes.Document], ref)
     if (!resolved.ok) {
@@ -340,6 +346,39 @@ export function createPageComments({ db, repository, canSend }: PageCommentsOpti
         open: threads.filter((t) => !t.resolvedAt).length,
         threads: await viewsOf(principal, place, threads),
       }
+    },
+
+    /**
+     * Story 675: the threads merged workspaces left on a page, read only, newest merge first;
+     * read by whoever may read the page.
+     */
+    async merged(
+      principal: Principal,
+      ref: string,
+      { skip = 0, take = 50 }: { skip?: number; take?: number } = {},
+    ): Promise<{ page: { key: string; name: string }; total: number; threads: MergedThread[] }> {
+      const resolved = await resolveNodeRef(db, [ObjectTypes.Document], ref)
+      if (!resolved.ok) {
+        if (resolved.reason === 'ambiguous')
+          throw new CommentRefused(400, describeRefFailure(ref, resolved))
+        throw gone()
+      }
+      const { node } = resolved
+      if (!(await mayReadPage(principal, node.key))) throw gone()
+      const threads = (await mergedThreads(db, node.key)) ?? []
+      return {
+        page: { key: node.key, name: node.text ?? node.key },
+        total: threads.length,
+        threads: threads.slice(skip, skip + take),
+      }
+    },
+
+    /** Story 675: how many comments each page has in a workspace, for whoever takes part. */
+    async counts(principal: Principal, workspaceKey: string | undefined) {
+      const workspace = await workspaceNamed(workspaceKey)
+      if (!workspace || !(await takesPart(workspace, principal)))
+        throw new CommentRefused(404, 'There is no such workspace.')
+      return Object.fromEntries(await comments.countsIn(workspace.id))
     },
 
     /** Where a thread is, for a link that opens it. */

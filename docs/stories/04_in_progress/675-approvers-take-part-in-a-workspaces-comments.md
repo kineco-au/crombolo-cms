@@ -47,17 +47,87 @@ Taken 2026-12-19, planning this story:
 
 ## Acceptance criteria
 
-- [ ] An approver of a sent or sent-back workspace reads, writes, answers, resolves and reopens
+- [x] An approver of a sent or sent-back workspace reads, writes, answers, resolves and reopens
       its comments, can be mentioned, and hears of replies as anyone in the workspace does; that
       ends when the workspace merges or is discarded.
-- [ ] Writing a comment is allowed while the workspace's content is read only.
-- [ ] The panel beside a page, in review and for the owner, is the thread with one reply field.
-- [ ] The request and the workspace's list show each page's comment count, which opens the page.
-- [ ] A merge closes open threads and no longer raises `open-comments`; `--accept open-comments`
+- [x] Writing a comment is allowed while the workspace's content is read only.
+- [x] The panel beside a page, in review and for the owner, is the thread with one reply field.
+- [x] The request and the workspace's list show each page's comment count, which opens the page.
+- [x] A merge closes open threads and no longer raises `open-comments`; `--accept open-comments`
       is accepted and ignored until 1.0, and story `619` gains its removal.
-- [ ] A merge keeps the workspace's threads, read only, listed on the page's Info tab with
+- [x] A merge keeps the workspace's threads, read only, listed on the page's Info tab with
       what each changed, among the page's saves in Main, newest first, and by `crombolo content comments <page> --merged`; a discard deletes them.
-- [ ] `crombolo content comments|comment … --workspace` works for an approver by the same rule.
-- [ ] Tests on both databases: an approver's access before, during and after; a comment while read
+- [x] `crombolo content comments|comment … --workspace` works for an approver by the same rule.
+- [x] Tests on both databases: an approver's access before, during and after; a comment while read
       only; the merge closing threads; a browser test of the panel in review.
-- [ ] `docs/comments.md`, `docs/workspaces.md`; release notes.
+- [x] `docs/comments.md`, `docs/workspaces.md`; release notes.
+
+## Implementation notes
+
+- **Who takes part:** `packages/server/src/workspace-approvers.ts` (`approverIn`): the
+  workspace is open, its latest request waits or was sent back, and the person is in a group
+  that approves any stage of a workflow of that request. `page-comments.ts` lets them in where
+  it let in people of the workspace (`takesPart`), so mentions, replies and the Inbox follow.
+  `workspaces.ts` `looksRound` extends story 667's look round to a sent-back workspace's
+  approvers, read only, listed to them as `reviewing`; the back office's read-only guard holds
+  for a workspace looked round as well as one sent.
+- **Merge:** `node-operations.ts` no longer finds `open-comments`; `OPEN_COMMENTS` is kept, taken
+  in `accept` and ignored (story `619` already had its removal). `workspace-merge-run.ts` calls
+  `keepMergedComments` (`repositories/page-comments.ts`) after it records the change: open
+  threads are resolved in the merger's name, their Inbox notices marked read, and every thread
+  stamped with the run's id (`page_comment_thread.change_id`, migration 143
+  `AddMergedComments`, release 0.106.0). `closeMerged` no longer deletes the comments; a
+  discard does as before. A partial merge (`only`) keeps nothing yet, as the workspace stays.
+- **Reading kept threads:** `GET comments/merged?page&skip&take` and
+  `crombolo content comments <page> --merged [--limit --offset]`, readable by anyone who may
+  read the page.
+- **Counts:** `GET comments/counts` with the workspace header answers `{ pages }`; the request
+  (`workspace-review.js`) and the Changes list (`workspace-changes.js`, a count in each row and
+  a button on the one chosen) show them, and choosing one switches to the workspace and opens
+  the page with the panel (`commentsState.openPage`).
+- **Panel:** `comments-panel.js` drops the separate box at the top; after the threads comes the
+  one field that starts the page's thread, shown only while the page has no thread of its own
+  (`startsThread`), or the field a field's mark started.
+- **Info tab:** `packages/server/src/page-changes.ts` gathers a page's merges
+  (`content_transfer_run`/`_change`, the request's sender and publish time by `change_key`)
+  and its versions saved outside them, newest first, at `content/{key}/changes` (with
+  `/{id}` and `/{id}/comments`) in the History routes. `page-changes.js` (registered by
+  `history-views.js` as an info app) shows it, folded, reading each part as it is opened;
+  `page-changes-model.js` holds the words. Fork commit `535761cd` on `umbraco/crombolo`
+  (not pushed) makes the document Info view one column, General first as a section with the
+  page's link, the info apps below.
+- **Tests:** `tests/approver-comments.test.ts`, `tests/page-comments.test.ts`,
+  `tests/workspace-requests-cli.test.ts` (story 675 case), `tests/comments-model.test.ts`,
+  `tests/page-changes-model.test.ts`; browser `tests/browser/approver-comments.browser.ts`,
+  written and not yet run. Two story 666/667 tests in `tests/workspace-request-marks.test.ts`
+  now expect a sent-back workspace still looked round by its approvers, until it is discarded
+  (decision 2).
+
+### Decisions taken while building
+
+1. Approvers are those of the latest request while it waits or was sent back, any stage of any
+   of its workflows; withdrawing the request ends their part.
+2. Approvers of a sent-back workspace look round it read only, listed as `reviewing`, so they
+   can open its pages to comment (667 allowed this only while it waits).
+3. Kept threads are read by anyone who may read the page.
+4. A merge resolves open threads in the name of whoever merged, and marks their Inbox notices
+   read.
+5. A page's count is every comment on it in the workspace, resolved ones too.
+6. The panel keeps its Open/Resolved filter and folded threads.
+7. A merge never sent names whoever merged it as "sent by".
+8. Take-downs, which make no version, are not listed in Changes.
+9. Umbraco's *History* box was already off the Info tab (story 592); its *Links* box comes off
+   too, since *General* names the link.
+10. The CLI's `--merged` output adds `total`, `offset` and `truncated`, optional in the spec.
+
+### Words beyond the board
+
+- "Comment on the page" and "Comment" for the field that starts the page's thread (the panel's
+  words before this story), and "1 comment" for a count of one.
+- "Published" and "Yes" for a change's publish row; "Pages" names the pager for screen readers.
+- CLI: "<workspace>, merged <date>, sent by <name>" above each merge's threads.
+
+### Differences from the board
+
+- The page's thread starter keeps the panel's earlier words rather than a new placeholder.
+- Rows in a change show the field's name with its language in brackets where it varies.

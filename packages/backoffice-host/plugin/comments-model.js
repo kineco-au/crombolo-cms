@@ -63,6 +63,12 @@ export const listed = (threads, resolved) =>
     .filter((t) => Boolean(t.resolved) === resolved)
     .sort((a, b) => b.comments.at(-1).at.localeCompare(a.comments.at(-1).at))
 
+/** Story 675: whether the panel offers the field that starts the page's own thread. */
+export const startsThread = (threads) => !threads.some((t) => t.property === null)
+
+/** Story 675: a page's count of comments in a list: "1 comment", "3 comments". */
+export const commentCount = (n) => `${n} ${n === 1 ? 'comment' : 'comments'}`
+
 /** What the mark on a field is called. */
 export const markLabel = (name, count) =>
   count === 0
