@@ -8,7 +8,7 @@ import type {
 } from '@umbraco-cms/backoffice/extension-api';
 import { UmbConditionBase } from '@umbraco-cms/backoffice/extension-registry';
 
-const STRUCTURE_SECTION_ALIAS = 'Crombolo.Section.Structure';
+const TYPES_SECTION_ALIAS = 'Crombolo.Section.Types';
 
 /**
  * Crombolo (story 277): the Library is for whoever has it, and for whoever looks after the types pages are made
@@ -30,7 +30,7 @@ export class UmbLibrarySectionAccessCondition
 						user?.hasDocumentBlueprintRootAccess === true || (user?.documentBlueprintStartNodeUniques ?? []).length > 0;
 					this.permitted =
 						sections.includes(UMB_LIBRARY_SECTION_ALIAS) ||
-						(sections.includes(STRUCTURE_SECTION_ALIAS) && hasBlueprints);
+						(sections.includes(TYPES_SECTION_ALIAS) && hasBlueprints);
 				},
 				'_observeCurrentUser',
 			);

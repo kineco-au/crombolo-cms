@@ -22,7 +22,7 @@ export const manifests: Array<UmbExtensionManifest> = [
 			// Crombolo (story 633): reading and changing them needs Structure.
 			{
 				alias: UMB_SECTION_USER_PERMISSION_CONDITION_ALIAS,
-				match: 'Crombolo.Section.Structure',
+				match: 'Crombolo.Section.Types',
 			},
 		],
 	},
