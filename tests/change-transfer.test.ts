@@ -11,12 +11,13 @@
 import { afterAll, afterEach, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { SYSTEM_MEDIA_TYPE_KEYS, typeTemplateKey } from '@crombolo/core'
+import { RemotePermissions, SYSTEM_MEDIA_TYPE_KEYS, typeTemplateKey } from '@crombolo/core'
 import {
   ContentTypeRepository,
   DataTypeRepository,
   NodeRepository,
   PublicAccessRepository,
+  UserGroupRepository,
 } from '@crombolo/data'
 import {
   checkBundleContent,
@@ -3107,5 +3108,116 @@ export const landing = pageType({ key: '${LANDING}', name: 'Landing', allowAtRoo
     const undone = await s.revert(s.id)
     expect(undone.status, await undone.clone().text()).toBe(200)
     expect(await s.state()).toMatchObject({ trashed: true, type: false, template: false })
+  }, 60_000)
+})
+
+describe(`a change's media waits for the merge (${dialectUnderTest}, story 659)`, () => {
+  /** A change adding an image, rewritten so its file is at `at`, carrying `bytes` there. */
+  async function replacing(at: string, bytes: Uint8Array, named = true): Promise<Bytes> {
+    let src = ''
+    const made = await madeThere(async (s, w) => {
+      src = (await s.image('Banner', w)).src
+    })
+    const files = untar(made.bundle.bytes as Uint8Array<ArrayBuffer>)
+    const change = JSON.parse(new TextDecoder().decode(files.get('change.json'))) as ChangeBundle
+    const media = new Map<string, Uint8Array>()
+    for (const url of change.media) {
+      const own = files.get(`media/${url.replace(/^\/media\//, '')}`)
+      if (own) media.set(url, own)
+    }
+    if (named) {
+      for (const page of change.pages)
+        if (page.after)
+          page.after = JSON.parse(
+            JSON.stringify(page.after).split(src).join(at),
+          ) as typeof page.after
+      media.delete(src)
+    }
+    media.set(at, bytes)
+    change.media = [...media.keys()]
+    const packed = packChange(change, media)
+    return { bytes: packed, sha: new Bun.CryptoHasher('sha256').update(packed).digest('hex') }
+  }
+  const servedBytes = async (s: Site, src: string) =>
+    new Uint8Array(
+      await (await s.h.server.fetch(new Request(`http://localhost${src}`))).arrayBuffer(),
+    )
+
+  test('checking or staging a change leaves a live file as it was; its merge replaces it', async () => {
+    const target = await site()
+    const own = await target.image('Ours')
+    const before = await servedBytes(target, own.src)
+    const other = new TextEncoder().encode('not the image it was')
+    const bundle = await replacing(own.src, other)
+    expect((await target.put(bundle, '?check=true')).status).toBeLessThan(500)
+    expect(await servedBytes(target, own.src)).toEqual(before)
+    const staged = await target.put(bundle, '?stage=true')
+    expect(staged.status, await staged.clone().text()).toBe(200)
+    const { workspace } = (await staged.json()) as { workspace: string }
+    expect(await servedBytes(target, own.src)).toEqual(before)
+    await target.merge(workspace)
+    expect(await servedBytes(target, own.src)).toEqual(other)
+  }, 60_000)
+
+  test('a discarded staged change leaves a live file as it was', async () => {
+    const target = await site()
+    const own = await target.image('Kept')
+    const before = await servedBytes(target, own.src)
+    const staged = await target.put(
+      await replacing(own.src, new TextEncoder().encode('discarded')),
+      '?stage=true',
+    )
+    const { workspace } = (await staged.json()) as { workspace: string }
+    const discarded = await target.h.call(`${BACKOFFICE}/crombolo/api/workspaces/${workspace}`, {
+      method: 'DELETE',
+    })
+    expect(discarded.status).toBeLessThan(300)
+    expect(await servedBytes(target, own.src)).toEqual(before)
+  }, 60_000)
+
+  test('replacing a live file is a change to its media item, refused to someone without Media', async () => {
+    const target = await site()
+    const own = await target.image('Theirs')
+    const staged = await target.put(
+      await replacing(own.src, new TextEncoder().encode('replaced')),
+      '?stage=true',
+    )
+    const { workspace } = (await staged.json()) as { workspace: string }
+    const groups = new UserGroupRepository(target.h.server.db)
+    const writer = await groups.byAlias('writer')
+    await groups.save({
+      ...(writer as NonNullable<typeof writer>),
+      permissions: [...(writer?.permissions ?? []), RemotePermissions.ApplyChanges],
+    })
+    const who = await signInAsGroup(target.h, 'writer')
+    const userKey = (await who.json<{ id: string }>(`${V1}/user/current`)).id
+    const added = await target.h.call(`${WORKSPACES}/${workspace}/members`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ userKey }),
+    })
+    expect(added.status, await added.clone().text()).toBe(200)
+    const preview = await who.json<{ refusals: string[] }>(`${WORKSPACES}/${workspace}/merge`)
+    expect(preview.refusals.join(' ')).toContain(
+      'replaces the file of a media item you may not change',
+    )
+    await who.db.close().catch(() => {})
+  }, 60_000)
+
+  test('a file nothing in the change names is left out, and said', async () => {
+    const target = await site()
+    const own = await target.image('Unnamed')
+    const before = await servedBytes(target, own.src)
+    const staged = await target.put(
+      await replacing(own.src, new TextEncoder().encode('unnamed'), false),
+      '?stage=true',
+    )
+    const body = (await staged.json()) as {
+      workspace: string
+      notes?: Array<{ item: string; says: string }>
+    }
+    expect(body.notes?.find((n) => n.item === own.src)?.says).toContain('named by nothing')
+    await target.merge(body.workspace)
+    expect(await servedBytes(target, own.src)).toEqual(before)
   }, 60_000)
 })

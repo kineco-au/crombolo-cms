@@ -6,6 +6,28 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+### Security
+
+- A merge keeps to a page's approval: someone with Update on a page could change it in a
+  workspace and merge it after it was approved, so that the approved schedule published words
+  nobody approved. A merge now follows the workflow's `onEdit` as a save does: refused under
+  `lock`, ending the request under `withdraw`; and a merge that would send a page for approval
+  while one is open is refused before anything is written (story 656).
+- A change's media waits for its merge: someone with Apply changes could replace a published
+  media file's bytes by staging, or only checking, a change. Its files are now held apart and
+  served only on the workspace's own site until the merge, which checks each replacement as a
+  change to that media item; a file none of the change's items names is left out, and staging
+  says which (story 659).
+
+### Upgrade notes
+
+- A merge that changes or publishes a page waiting for approval may now be refused where it
+  went through before: decide or withdraw the request, then merge (story 656).
+- A change staged before this release already wrote its files live; nothing to undo. Files of
+  changes staged from now on wait under `.staged/` in the media store until their merge: a
+  web server or CDN serving the media folder directly must not serve folders starting with
+  `.`, as for `.temp` already (story 659).
+
 ## v0.104.0 — 2026-12-18
 
 Tried beside 0.103.0.

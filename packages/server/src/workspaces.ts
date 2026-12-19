@@ -2199,6 +2199,8 @@ export function createWorkspacesApi(
             refusals: [
               ...(await mergeRefusals(db, principal, plan, found)),
               ...(files ? fileRefusals(principal, files.writes, !!found.stagedChanges) : []),
+              // Stories 656 and 659: a page's open request; a live file a staged one replaces.
+              ...((await merging.stateRefusals?.(found, plan, principal)) ?? []),
             ],
           })
         }

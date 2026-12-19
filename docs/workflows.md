@@ -96,6 +96,15 @@ workflow the caller may not skip, with the workflow's name and where to send it
 from. Saving is checked against `onEdit` before it is written, and what the
 save did to a waiting request is recorded after.
 
+**A merge keeps to it too** (story 656). A merge that changes a page with a
+waiting or scheduled request does what a direct save would: under `lock`, and
+`lock-after-first-approval` once someone approved, the merge is refused naming
+the page and why; under `withdraw` the request ends with the merge, its schedule
+with it; under `approve-latest` it goes on with what was merged. A merge that
+would send a page for approval while one is already open for it is refused,
+saying so. The merge preview lists either among its refusals, and the merge asks
+again as it runs, before anything is written.
+
 The gate stands in the document operations (`@crombolo/content`, story 170), so
 it holds wherever a publish starts. Who is acting decides how it applies:
 

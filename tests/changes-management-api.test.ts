@@ -539,14 +539,25 @@ describe(`a large change, remote access off (${dialectUnderTest})`, () => {
     expect(off.h.server.serveOptions.maxRequestBodySize).toBe(SMALL)
   }, 30_000)
 
-  test('a change larger than the usual limit is staged, its media with it', async () => {
+  test('a change larger than the usual limit is staged, its media held with it', async () => {
     const made = await madeThere()
     const file = join(dirs[0] as string, `${made.sha}.tgz`)
     writeFileSync(file, made.bytes)
     const { change, media } = await unpackChange(file)
     const url = '/media/large-change/photo.bin'
     media.set(url, crypto.getRandomValues(new Uint8Array(8 * SMALL)))
-    const bytes = packChange({ ...change, media: [url] }, media)
+    // Story 659: a change brings only the files its own items name.
+    const pages = change.pages.map((page) =>
+      page.after
+        ? {
+            ...page,
+            after: JSON.parse(
+              JSON.stringify(page.after).replace('Spring sale', `Spring sale ${url}`),
+            ) as typeof page.after,
+          }
+        : page,
+    )
+    const bytes = packChange({ ...change, pages, media: [url] }, media)
     expect(bytes.length).toBeGreaterThan(SMALL)
 
     const target = await site({ maxRequestBodyBytes: SMALL })
@@ -560,9 +571,14 @@ describe(`a large change, remote access off (${dialectUnderTest})`, () => {
       },
     )
     expect(staged.status, await staged.clone().text()).toBe(200)
-    expect(((await staged.json()) as { workspace: string | null }).workspace).toBeString()
+    const workspace = ((await staged.json()) as { workspace: string | null }).workspace
+    expect(workspace).toBeString()
+    // Story 659: held under the workspace's own key until its merge, and not live.
     const root = target.h.server.config.mediaDir
-    expect(readFileSync(join(root, 'large-change', 'photo.bin')).length).toBe(8 * SMALL)
+    expect(
+      readFileSync(join(root, '.staged', String(workspace), 'large-change', 'photo.bin')).length,
+    ).toBe(8 * SMALL)
+    expect(existsSync(join(root, 'large-change', 'photo.bin'))).toBe(false)
   }, 60_000)
 
   test('a site staged as a change is let past the usual limit too, remote access on or off', async () => {

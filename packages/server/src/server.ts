@@ -369,6 +369,7 @@ import { reconcileSiteFilesLocked } from './site-files.ts'
 import { PublicFiles } from './site-public.ts'
 import type { TablesSource } from './site-tables.ts'
 import { signerTrusted } from './site-trust.ts'
+import { openStaged } from './staged-media.ts'
 import { createSynonyms, SYNONYMS } from './synonyms.ts'
 import { SiteTailwind, TAILWIND_PATH, tailwindClassesResponse, tailwindPlace } from './tailwind.ts'
 import {
@@ -6683,6 +6684,23 @@ export async function createServer(
     const isProtected = owner ? mediaAccess.isProtected(owner) : false
     if (owner && isProtected && !(await mediaAccess.mayRead(request, owner)))
       return new Response('Not Found', { status: 404 })
+    // Story 659: on a workspace's site, a file its staged change carries, held apart until merged.
+    const staged = site?.workspace
+      ? await openStaged(mediaStore, site.workspace.key, key)
+      : undefined
+    if (staged)
+      return new Response((await staged.bytes()) as Uint8Array<ArrayBuffer>, {
+        headers: {
+          'cache-control': PRIVATE_NO_STORE,
+          'x-content-type-options': 'nosniff',
+          'content-type': staged.contentType,
+          ...(/^(?:image\/svg\+xml|text\/html|application\/xhtml\+xml|(?:text|application)\/xml)\b/.test(
+            staged.contentType,
+          )
+            ? { 'content-security-policy': 'sandbox' }
+            : {}),
+        },
+      })
     // Media is what someone else uploaded, served from this origin, so a browser
     // must not guess a type the store did not give.
     // A file's bytes never change at its address — a replacement is placed in a
