@@ -253,6 +253,23 @@ calls the functions directly.
   its administrator, signed in as themselves, runs `remote approve`, which the job cannot;
   and a `pull --lazy-media` that brings no media files, which `media fetch` then fetches
   once.
+- `workflows.integration.ts` — approvals per workspace (story 686) through the folder's
+  command line beside a site run with `crombolo start`, each step spawned as the person taking
+  it, signed in by the device grant through the running site (`support/started-site.ts`): a
+  covered change refused in Main and made in a workspace, sent, marked and approved through a
+  branch's two stages, merged and served, its change naming who approved; sent back with a
+  rejected mark and sent again; two workflows on one workspace, one sending all of it back; a
+  publisher's skip allowed and refused; an administrator's merge without approval, refused
+  without a reason; a media workflow over a workspace of media only; a group's permission taken
+  away, refused until `--new-owner`, the waiting workspace then merged as the new owner; and an
+  import leaving a covered page out until `--skip-workflows`. The approval webhook hears each
+  step.
+- `no-workflows.integration.ts` — the negative case (story 686), run on a site that never set a
+  workflow up and on one whose workflows are set up but turned off (story 687): content made,
+  saved, published, scheduled, moved and deleted in Main, media added there, a workspace merged
+  with no send, a group's rights changed with no new owner asked, nothing of approvals in
+  `workspace status`, `inbox`, `approvals list` or `upgrade check`, no approval webhook raised
+  while publishing is heard, and `site apply` and `site import` writing every page.
 - `from-packages.integration.ts` — every demo template from packed packages and a global
   CLI (story 536); Harbourstone's redirects extension, installed in a root of its own,
   stores a rule an administrator adds through its route, and the started site follows it.
@@ -1221,7 +1238,7 @@ outright, since it passes without running.
 The browser suite runs on SQLite alone: it proves the back office's screens, which reach
 the database only through the API both unit suites prove. Of the integration suite,
 `bun run test:integration:postgres` runs `first-boot`, `upgrade`, `server-roles`, `restart`,
-`workspaces`, `change-transfer` and `cli-site` on Postgres, each site with a database of its own
+`workspaces`, `change-transfer`, `cli-site`, `workflows` and `no-workflows` on Postgres, each site with a database of its own
 (`tests/integration/support/database.ts`); the rest drive the command line, its output and
 files, where the database plays no part.
 

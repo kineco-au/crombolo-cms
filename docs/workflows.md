@@ -62,7 +62,8 @@ A workflow is found by its `key` where it has one, else by its alias, so a
 file needs no key (story 161). `crombolo workflows new <alias> [--content-type
 <alias>…] [--kind <kind>…] [--approver <group>…]` writes one with a single stage;
 `workflows update --kind|--remove-kind` changes its kinds, and `workflows show` names them
-under *everything in* (story 673).
+under *everything in* (story 673). `workflows update --branch|--remove-branch` take the branch's
+root page by its path or key, and write its key (story 686).
 
 ## What it covers
 
@@ -164,7 +165,9 @@ waiting, and the site then works as if they had never been set up: Main takes ev
 workspace merges directly with no send, no request reaches the Inbox, and nothing of
 approvals is shown — no gate in Main for pages or kinds, nothing left out of an import, no
 review in `workspace status`, no approvals in `inbox`, no workflow lines in `upgrade check`,
-and story 682's check on rights asks for no new owner. Webhooks for approvals stay silent,
+and story 682's check on rights asks what it asks on a site without workflows: a new owner only
+where someone could no longer make their workspace's changes themselves, with no approval to
+stand in for Publish. Webhooks for approvals stay silent,
 since nothing is sent. **Each workflow can be turned off on its own** too: it covers nothing
 until turned on again.
 

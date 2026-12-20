@@ -33,6 +33,7 @@ export default class WorkflowsList extends BaseCommand {
   } as const
 
   async run() {
+    await this.parse(this.ctor)
     const { config, workflows } = await siteWorkflows()
     const items = []
     for (const workflow of workflows) {

@@ -25420,12 +25420,12 @@
         {
           "name": "--branch",
           "type": "string[]",
-          "description": "cover this branch too"
+          "description": "cover the branch under this page too"
         },
         {
           "name": "--remove-branch",
           "type": "string[]",
-          "description": "stop covering this branch"
+          "description": "stop covering the branch under this page"
         },
         {
           "name": "--kind",
