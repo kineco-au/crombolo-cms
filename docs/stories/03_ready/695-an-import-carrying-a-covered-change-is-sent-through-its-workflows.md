@@ -32,8 +32,8 @@ Each asked on its own:
    An import carrying nothing covered writes to Main as today.
 2. **Every import takes this path:** `crombolo site import` and `site apply` (local and
    `--profile`), the back office's import on the Changes dashboard, `start --bundle` on a site that
-   is not starting for the first time, and a change file applied as it came (`changes apply`, today
-   refused). **An administrator can write it to Main instead,** never by default: the existing
+   is not starting for the first time, and a change applied as it came (`changes apply`, or a staged
+   change merged directly) that no workflow let through where it was made, today refused. **An administrator can write it to Main instead,** never by default: the existing
    `--skip-workflows` / *Skip the workflows*, added where a path lacks it, audited as today.
 3. **Locked by default, editable on request.** The workspace is staged as `457`'s are: nothing is
    edited in it, so what is approved is what the import brought. `--editable` at import, or *Make
@@ -55,7 +55,9 @@ Taken as the default, not asked:
 - **The request** is sent at once, with a note naming the import, and appears in the Inbox as any
   other.
 - **Unchanged** (`684` decision 5): syncing files already on disk, pushes, the site's own code and
-  workflow files stay outside coverage; member types stay out of changes (`680`).
+  workflow files stay outside coverage; member types stay out of changes (`680`). A change a
+  workflow let through where it was made, applied on a locked site (`598`, `676`), is applied as
+  today and not sent for approval again.
 - **`leftOut` goes:** the command line's text and `-o json` name the workspace and request instead
   (`workspace`, `request`); the release notes say so, as a change from `669` and `684`.
 
