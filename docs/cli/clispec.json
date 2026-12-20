@@ -4562,6 +4562,17 @@
                 "items": {
                   "type": "string"
                 }
+              },
+              {
+                "name": "where",
+                "type": "string",
+                "enum": ["main", "workspace"],
+                "description": "with --workspace: Main's version or the workspace's own"
+              },
+              {
+                "name": "rolledBackTo",
+                "type": "string",
+                "description": "for a rollback, when the version it brought back was made"
               }
             ]
           }
@@ -4644,6 +4655,11 @@
           "name": "--culture",
           "type": "string",
           "description": "follow one language by its code, or `shared` for what every language shares"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this open workspace, by its name or key"
         },
         {
           "name": "--profile",
@@ -5456,6 +5472,12 @@
           "type": "boolean"
         },
         {
+          "name": "workspace",
+          "type": "string",
+          "nullable": true,
+          "description": "the workspace it is in; null for what the site holds"
+        },
+        {
           "name": "kept",
           "type": "array",
           "nullable": true,
@@ -5533,6 +5555,11 @@
           "name": "--publish",
           "type": "boolean",
           "description": "publish it too, as `content publish` would"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
         },
         {
           "name": "--skip-approval",

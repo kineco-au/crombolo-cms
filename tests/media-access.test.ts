@@ -1184,6 +1184,7 @@ describe(`the migration (${dialectUnderTest})`, () => {
       'TakeWorkflowsOutOfWorkspaces',
       'AddApprovalNotices',
       'NameOwnWorkspaces',
+      'AddRolledBackTo',
     ])
     const found = await new MediaAccessRepository(db).byUrl(photo.src)
     expect(found?.key).toBe(photo.key)

@@ -70,6 +70,19 @@ dialog.crombolo-without-approval-dialog ul.rows { gap: 0; border-top: 1px solid 
 dialog.crombolo-without-approval-dialog li.row { display: flex; justify-content: space-between; align-items: center; gap: var(--uui-size-space-4, 16px); padding: var(--uui-size-space-3, 12px) 0; border-bottom: 1px solid var(--uui-color-divider, #e9e9eb); }
 dialog.crombolo-without-approval-dialog .name { display: flex; flex-direction: column; }
 dialog.crombolo-without-approval-dialog .hint { color: var(--uui-color-text-alt, #515054); }
+dialog.crombolo-rollback-dialog { width: min(48rem, calc(100vw - 2rem)); }
+dialog.crombolo-rollback-dialog .versions { border: 1px solid var(--uui-color-border, #d8d7d9); border-radius: var(--uui-border-radius, 3px); max-height: 16rem; overflow: auto; }
+dialog.crombolo-rollback-dialog .versions label { display: flex; align-items: center; gap: var(--uui-size-space-3, 12px); margin: 0; padding: var(--uui-size-space-3, 12px); border-bottom: 1px solid var(--uui-color-divider, #e9e9eb); cursor: pointer; }
+dialog.crombolo-rollback-dialog .versions label:last-child { border-bottom: 0; }
+dialog.crombolo-rollback-dialog .versions label.picked { background: var(--uui-color-surface-emphasis, #f3f3f5); }
+dialog.crombolo-rollback-dialog .versions input { min-width: 0; accent-color: var(--uui-color-selected, #3544b1); }
+dialog.crombolo-rollback-dialog .when { display: flex; flex-direction: column; flex: 1; }
+dialog.crombolo-rollback-dialog .when span { color: var(--uui-color-text-alt, #515054); }
+dialog.crombolo-rollback-dialog .fields { display: grid; gap: 0; border-top: 1px solid var(--uui-color-divider, #e9e9eb); }
+dialog.crombolo-rollback-dialog .field { display: grid; grid-template-columns: 14rem minmax(0, 1fr) minmax(0, 1fr); gap: var(--uui-size-space-4, 16px); padding: var(--uui-size-space-3, 12px) 0; border-bottom: 1px solid var(--uui-color-divider, #e9e9eb); }
+dialog.crombolo-rollback-dialog .field .name { display: flex; flex-direction: column; align-items: flex-start; gap: var(--uui-size-space-1, 3px); }
+dialog.crombolo-rollback-dialog .field .now { color: var(--uui-color-text-alt, #515054); overflow-wrap: anywhere; }
+dialog.crombolo-rollback-dialog .field .then { overflow-wrap: anywhere; }
 `
 
 /** Adds the dialogs' look to the page, once. */

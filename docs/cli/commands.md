@@ -3320,13 +3320,14 @@ crombolo content find [--type <type>] [--name <name>] [--name-match <name-match>
 A page's or Library item's versions, newest first: when, who, what each changed, and what is live. Changes nothing.
 
 ```
-crombolo content history <page> [--culture <culture>] [--profile <profile>] [--env <env>]
+crombolo content history <page> [--culture <culture>] [--workspace <workspace>] [--profile <profile>] [--env <env>]
 ```
 
 | Argument | Type | What it is |
 | --- | --- | --- |
 | `page` | string | The page: a path or a uuid, or a Library item as library:/…; a uuid on a hosted site. Required. |
 | `--culture` | string | Follow one language by its code, or `shared` for what every language shares. |
+| `--workspace` | string | In this open workspace, by its name or key. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
@@ -3356,6 +3357,8 @@ crombolo content history <page> [--culture <culture>] [--profile <profile>] [--e
     - `name` (string)
     - `culture` (string)
   - `cultures` (array of string)
+  - `where` (string)
+  - `rolledBackTo` (string)
 - `events` (array of object)
   - `date` (string)
   - `text` (string)
@@ -3661,7 +3664,7 @@ crombolo content publish <page> [--descendants] [--culture <culture>] [--at <at>
 Restore one of a page's versions as its draft, whole, in a language, or some properties. Each run acts again.
 
 ```
-crombolo content rollback <page> <version> [--culture <culture>] [--property <property>] [--dry-run] [--publish] [--skip-approval] [--profile <profile>] [--env <env>]
+crombolo content rollback <page> <version> [--culture <culture>] [--property <property>] [--dry-run] [--publish] [--workspace <workspace>] [--skip-approval] [--profile <profile>] [--env <env>]
 ```
 
 | Argument | Type | What it is |
@@ -3672,6 +3675,7 @@ crombolo content rollback <page> <version> [--culture <culture>] [--property <pr
 | `--property` | string[] | Restore this property alone: in --culture, or a shared one. |
 | `--dry-run` | boolean | Say what it would do, and change nothing. |
 | `--publish` | boolean | Publish it too, as `content publish` would. |
+| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
 | `--skip-approval` | boolean | Retired. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
@@ -3686,6 +3690,7 @@ crombolo content rollback <page> <version> [--culture <culture>] [--property <pr
 - `properties` (array of string)
 - `published` (boolean)
 - `dryRun` (boolean)
+- `workspace` (string)
 - `kept` (array of string)
 - `emptied` (array of string)
 - `replaced` (array of string)

@@ -253,7 +253,8 @@ export default class CromboloHistoryTabElement extends UmbElementMixin(LitElemen
         <span class="when">${e.when}</span>
         <span>${e.kind} by ${e.who}</span>
         <span class="tags"
-          >${e.draft ? html`<uui-tag look="secondary">Draft</uui-tag>` : nothing}
+          >${e.where ? html`<uui-tag look="secondary">${e.where}</uui-tag>` : nothing}
+          ${e.draft ? html`<uui-tag look="secondary">Draft</uui-tag>` : nothing}
           ${e.live ? html`<uui-tag color="positive">${e.live}</uui-tag>` : nothing}</span
         >
         ${changes}

@@ -15,6 +15,7 @@ import {
   NodeRepository,
   ownWorkspaceName,
   ownWorkspacesNamedMigration,
+  rolledBackToMigration,
   seedIdentity,
   WorkspaceRepository,
 } from '@crombolo/data'
@@ -102,9 +103,10 @@ describe(`migration 147, before and after (${dialectUnderTest})`, () => {
       .execute()
 
     await undoOwnWorkspacesNamed(db)
-    await db.exec('UPDATE key_value SET value = ? WHERE value = ?', [
+    await db.exec('UPDATE key_value SET value = ? WHERE value IN (?, ?)', [
       approvalNoticesMigration.to,
       ownWorkspacesNamedMigration.to,
+      rolledBackToMigration.to,
     ])
     await db.q
       .updateTable('workspace')

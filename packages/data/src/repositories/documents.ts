@@ -2461,8 +2461,10 @@ export class DocumentRepository {
       id === null || id === undefined
         ? null
         : (languages.find((l) => l.id === Number(id))?.isoCode ?? null)
-    const versions = await this.versions(key)
+    const versions = await this.versionsHere(key)
     const ids = versions.map((v) => Number(v.id))
+    const own = new Set(versions.filter((v) => v.workspace).map((v) => Number(v.id)))
+    const workspace = this.#workspace
     const changes = new Map<number, Array<{ alias: string; culture: string | null }>>()
     const add = (eventId: number, alias: string, culture: string | null) => {
       const list = changes.get(eventId) ?? []
@@ -2476,7 +2478,11 @@ export class DocumentRepository {
       .innerJoin('property_type as p', 'p.id', 'pv.property_type_id')
       .select(['pv.event_id', 'p.alias', 'pv.language_id'])
       .where('pv.node_id', '=', node.id)
-      .where('pv.workspace_id', 'is', null)
+      .where((eb) =>
+        workspace === undefined
+          ? eb('pv.workspace_id', 'is', null)
+          : eb.or([eb('pv.workspace_id', 'is', null), eb('pv.workspace_id', '=', workspace)]),
+      )
       .where('pv.segment', 'is', null)
       .orderBy('pv.event_id')
       .orderBy('pv.id')
@@ -2507,9 +2513,13 @@ export class DocumentRepository {
             .where('id', 'in', ids)
             .orderBy('id')
             .execute()
-    const lastName = new Map<number | null, string | null>()
+    // Story 691: a workspace's own versions follow on from its own, Main's from Main's.
+    const mainNames = new Map<number | null, string | null>()
+    const ownNames = new Map<number | null, string | null>()
     const ascending = [...ids].sort((a, b) => a - b)
     for (const id of ascending) {
+      if (own.has(id) && ownNames.size === 0) for (const [k, v] of mainNames) ownNames.set(k, v)
+      const lastName = own.has(id) ? ownNames : mainNames
       const text = texts.find((t) => Number(t.id) === id)?.text ?? null
       if (
         lastName.has(null) &&
@@ -2634,6 +2644,7 @@ export class DocumentRepository {
               'cv.version_date',
               'cv.current',
               'cv.prevent_cleanup',
+              'cv.rolled_back_to',
               'dv.published',
               'u.key as user_key',
             ])
@@ -2644,17 +2655,133 @@ export class DocumentRepository {
           (row) => Number(row.node_id),
         ),
       )) ?? []
-    return rows.map((row) => ({
+    return rows.map((row) => this.#versionSummary(node.key, row))
+  }
+
+  #versionSummary(documentKey: string, row: Record<string, unknown>): DocumentVersionSummary {
+    const rolledBackTo = DbDate.fromDb(row.rolled_back_to as string | Date | null)
+    return {
       id: String(row.id),
-      documentKey: node.key,
-      versionDate: DbDate.fromDb(row.version_date) ?? new Date(0),
-      isCurrentDraft: fromDbBool(row.current),
-      isCurrentPublished: fromDbBool(row.published),
-      preventCleanup: fromDbBool(row.prevent_cleanup),
+      documentKey,
+      versionDate: DbDate.fromDb(row.version_date as string | Date) ?? new Date(0),
+      isCurrentDraft: fromDbBool(row.current as boolean),
+      isCurrentPublished: fromDbBool(row.published as boolean),
+      preventCleanup: fromDbBool(row.prevent_cleanup as boolean),
       userKey: row.user_key ? normaliseUuid(String(row.user_key)) : null,
       culture: null,
       kind: String(row.kind) as EventKind,
+      ...(rolledBackTo ? { rolledBackTo } : {}),
+    }
+  }
+
+  /**
+   * Story 691: the versions as this scope has them, newest first: Main's, and in a workspace
+   * its own besides, marked `workspace`, its newest the draft where it has one.
+   */
+  async versionsHere(key: string): Promise<DocumentVersionSummary[]> {
+    const main = await this.versions(key)
+    const workspace = this.#workspace
+    if (workspace === undefined) return main
+    const node = await this.#nodes.byKey(key)
+    if (!node) return []
+    const own = (
+      await this.#db.q
+        .selectFrom('content_version as cv')
+        .innerJoin('document_version as dv', 'dv.id', 'cv.id')
+        .leftJoin('user_account as u', 'u.id', 'cv.user_id')
+        .select([
+          'cv.id',
+          'cv.kind',
+          'cv.version_date',
+          'cv.current',
+          'cv.prevent_cleanup',
+          'cv.rolled_back_to',
+          'dv.published',
+          'u.key as user_key',
+        ])
+        .where('cv.node_id', '=', node.id)
+        .where('cv.workspace_id', '=', workspace)
+        .orderBy('cv.id', 'desc')
+        .execute()
+    ).map((row) => ({
+      ...this.#versionSummary(node.key, row),
+      isCurrentDraft: false,
+      isCurrentPublished: false,
+      workspace: true,
     }))
+    const [head] = own
+    if (head) head.isCurrentDraft = true
+    return [...own, ...main.map((v) => (head ? { ...v, isCurrentDraft: false } : v))].sort(
+      (a, b) => Number(b.id) - Number(a.id),
+    )
+  }
+
+  /**
+   * Story 691: the fields Main changed between a version, Main's or a workspace's, and now:
+   * Main's value now differs from what it held then. `@name` is the name.
+   */
+  async changedInMainSince(
+    versionId: string,
+  ): Promise<Array<{ alias: string; culture: string | null }>> {
+    const target = await this.#db.q
+      .selectFrom('content_version')
+      .select(['node_id'])
+      .where('id', '=', Number(versionId))
+      .executeTakeFirst()
+    if (!target) return []
+    const nodeId = Number(target.node_id)
+    const contentTypeNodeId = await this.#contentTypeNodeId(nodeId)
+    if (!contentTypeNodeId) return []
+    const aliases = new Map(
+      (await this.#propertyTypes(contentTypeNodeId)).map((p) => [p.id, p.alias]),
+    )
+    const languages = await this.#languages()
+    const iso = (id: number | null) =>
+      id === null ? null : (languages.find((l) => l.id === id)?.isoCode ?? null)
+    const plain = (row: ValueRow) => row.segment === null && row.environment === null
+    const then = (await this.#valueRowsAsOf(nodeId, { eventId: Number(versionId) })).filter(plain)
+    const now = (await this.#currentValueRows(nodeId)).filter(plain)
+    const out = new Map<string, { alias: string; culture: string | null }>()
+    const mark = (propertyTypeId: number, languageId: number | null) => {
+      const alias = aliases.get(propertyTypeId)
+      if (alias) out.set(`${alias}\u0000${languageId ?? ''}`, { alias, culture: iso(languageId) })
+    }
+    for (const row of now) {
+      const was = then.find((t) => sameKey(t, row))
+      if (!was || !sameStored(was, row)) mark(row.propertyTypeId, row.languageId)
+    }
+    for (const row of then)
+      if (!now.some((n) => sameKey(n, row))) mark(row.propertyTypeId, row.languageId)
+    const mainEvent = async (upTo?: number) =>
+      this.#db.q
+        .selectFrom('content_version')
+        .select(['id', 'text'])
+        .where('node_id', '=', nodeId)
+        .where('workspace_id', 'is', null)
+        .$if(upTo !== undefined, (q) => q.where('id', '<=', upTo as number))
+        .orderBy('id', 'desc')
+        .limit(1)
+        .executeTakeFirst()
+    const [was, is] = [await mainEvent(Number(versionId)), await mainEvent()]
+    if (was && is && was.id !== is.id) {
+      const names = async (id: unknown) =>
+        new Map(
+          (
+            await this.#db.q
+              .selectFrom('content_version_culture_variation')
+              .select(['language_id', 'name'])
+              .where('version_id', '=', Number(id))
+              .execute()
+          ).map((r) => [Number(r.language_id), String(r.name ?? '')]),
+        )
+      const [before, after] = [await names(was.id), await names(is.id)]
+      if (after.size === 0 && (was.text ?? '') !== (is.text ?? ''))
+        out.set('@name\u0000', { alias: '@name', culture: null })
+      for (const [id, name] of after)
+        if (before.get(id) !== name)
+          out.set(`@name\u0000${id}`, { alias: '@name', culture: iso(id) })
+    }
+    return [...out.values()]
   }
 
   /**
@@ -3880,11 +4007,10 @@ export class DocumentRepository {
   /** Rollback appends the target version's values under a new event. History is never rewritten. */
   async rollback(
     versionId: string,
-    options: { expectedRevision?: string; scope?: RollbackScope } = {},
+    options: { expectedRevision?: string; scope?: RollbackScope; userId?: number } = {},
   ): Promise<DocumentAggregate | undefined> {
-    this.#refuseInWorkspace('An earlier version can be brought back in Main only, for now.')
     return this.#withTree(() =>
-      this.#rollback(versionId, options.expectedRevision, options.scope ?? {}),
+      this.#rollback(versionId, options.expectedRevision, options.scope ?? {}, options.userId),
     )
   }
 
@@ -3898,13 +4024,13 @@ export class DocumentRepository {
   ): Promise<RollbackPlan | undefined> {
     const target = await this.#db.q
       .selectFrom('content_version')
-      .select(['node_id'])
+      .select(['node_id', 'workspace_id'])
       .where('id', '=', Number(versionId))
       .executeTakeFirst()
-    if (!target) return undefined
+    if (!target || !this.#mayReadEvent(target.workspace_id)) return undefined
     const node = await this.#nodes.byId(Number(target.node_id))
-    if (!node) return undefined
-    const plan = await this.#rollbackRows(node.id, Number(versionId), scope)
+    if (!node || (this.#workspace !== undefined && !this.sees(node))) return undefined
+    const plan = await this.#rollbackRows(node.id, Number(versionId), scope, target.workspace_id)
     const languages = await this.#languages()
     const iso = (id: number) => languages.find((l) => l.id === id)?.isoCode ?? String(id)
     return {
@@ -4002,7 +4128,12 @@ export class DocumentRepository {
    * restores; each language it changes, null for what every language shares; and what it
    * leaves, empties or cannot bring back.
    */
-  async #rollbackRows(nodeId: number, targetId: number, scope: RollbackScope) {
+  async #rollbackRows(
+    nodeId: number,
+    targetId: number,
+    scope: RollbackScope,
+    targetWorkspace: unknown = null,
+  ) {
     const languages = await this.#languages()
     const idOf = (culture: string | null) =>
       culture === null
@@ -4044,11 +4175,11 @@ export class DocumentRepository {
     const onType = (row: ValueRow) => properties.has(row.propertyTypeId)
     const nowLanguages = await this.#namedLanguages(nodeId, targetId)
     const read = rowsAsTypesAre(
-      (await this.#writtenRowsAsOf(nodeId, targetId)).filter(onType),
+      (await this.#rowsAtVersion(nodeId, targetId, targetWorkspace)).filter(onType),
       (id) => properties.get(id)?.variesByCulture,
       { ...languageOptions(languages), languageIds: nowLanguages, defaultOnly: true },
     )
-    const allCurrent = (await this.#currentValueRows(nodeId)).filter(onType)
+    const allCurrent = (await this.#rowsNow(nodeId)).filter(onType)
     const currentOf = (row: ValueRow) => allCurrent.find((now) => sameKey(now, row))
     /** Values now that stay, whatever the version holds. */
     const left = new Set<string>()
@@ -4156,7 +4287,7 @@ export class DocumentRepository {
     for (const [key, row] of currentByKey)
       if (!seen.has(key) && !this.#otherWay(row, properties)) touched.add(row.languageId)
     // Names: each language's, and the page's own name, as the scope takes them.
-    const head = await this.#headEvent(nodeId)
+    const head = await this.#draftHead(nodeId)
     const namesAt = async (eventId: number | undefined) =>
       new Map(
         eventId === undefined
@@ -4293,6 +4424,7 @@ export class DocumentRepository {
     versionId: string,
     expectedRevision: string | undefined,
     scope: RollbackScope,
+    userId: number | undefined,
   ): Promise<DocumentAggregate | undefined> {
     return this.#db.transaction(async (tx) => {
       const repo = this.#child(tx)
@@ -4300,26 +4432,29 @@ export class DocumentRepository {
       const targetId = Number(versionId)
       const rows = await tx.q
         .selectFrom('content_version')
-        .select(['node_id', 'text', 'user_id'])
+        .select(['node_id', 'text', 'user_id', 'version_date', 'workspace_id'])
         .where('id', '=', targetId)
         .execute()
       const target = rows[0]
-      if (!target) return undefined
+      if (!target || !repo.#mayReadEvent(target.workspace_id)) return undefined
       const node = await repo.nodes.byId(Number(target.node_id))
-      if (!node) return undefined
+      if (!node || (repo.#workspace !== undefined && !repo.sees(node))) return undefined
       await repo.#assertRevision(node.id, expectedRevision)
       const contentTypeNodeId = await repo.#contentTypeNodeId(node.id)
       if (!contentTypeNodeId) return undefined
 
       const whole = !scope.cultures && !scope.properties
-      const plan = await repo.#rollbackRows(node.id, targetId, scope)
+      const plan = await repo.#rollbackRows(node.id, targetId, scope, target.workspace_id)
+      if (repo.#workspace !== undefined)
+        return repo.#rollbackInWorkspace(node, { ...target, id: targetId }, plan, state, userId)
       const head = await repo.#headEvent(node.id)
       const name = plan.invariantName
         ? plan.thenName
         : whole
           ? String(target.text ?? node.text ?? '')
           : String(head?.name ?? node.text ?? '')
-      const eventId = await repo.#insertEvent(node.id, 'rollback', name, undefined, false)
+      const eventId = await repo.#insertEvent(node.id, 'rollback', name, userId, false)
+      await repo.#markRolledBackTo(eventId, target.version_date)
 
       await repo.#appendRows(node.id, eventId, state, plan.target, plan.current)
       if (whole) {
@@ -4369,6 +4504,76 @@ export class DocumentRepository {
       if (restored) await recordFiles(tx, this.kind, node.id, restored)
       return restored
     })
+  }
+
+  /** Story 691: when the version a rollback brought back was made. */
+  async #markRolledBackTo(eventId: number, versionDate: unknown): Promise<void> {
+    const when = DbDate.fromDb(versionDate as string | Date | null)
+    if (!when) return
+    await this.#db.q
+      .updateTable('content_version')
+      .set({ rolled_back_to: DbDate.toDb(when) })
+      .where('id', '=', eventId)
+      .execute()
+  }
+
+  /**
+   * Story 691: a rollback in a workspace is its newest version, the one brought back laid over
+   * its copy of the page; Main's page, its names and its tree are untouched until a merge.
+   */
+  async #rollbackInWorkspace(
+    node: NodeRow,
+    target: { id: number; text: unknown; version_date: unknown },
+    plan: {
+      target: readonly ValueRow[]
+      current: readonly ValueRow[]
+      names: ReadonlySet<number>
+      invariantName: boolean
+      thenName: string
+      touched: ReadonlySet<number | null>
+    },
+    state: SchemaStateRow,
+    userId: number | undefined,
+  ): Promise<DocumentAggregate | undefined> {
+    const head = await this.#draftHead(node.id)
+    const name = plan.invariantName ? plan.thenName : String(head?.name ?? node.text ?? '')
+    await this.#touch(node)
+    const eventId = await this.#insertWorkspaceEvent(node.id, 'rollback', name, userId)
+    await this.#markRolledBackTo(eventId, target.version_date)
+    await this.#appendRows(node.id, eventId, state, plan.target, plan.current)
+    const names = new Map<number, string>()
+    for (const row of await this.#db.q
+      .selectFrom('content_version_culture_variation')
+      .select(['language_id', 'name'])
+      .where('version_id', '=', head?.id ?? -1)
+      .execute())
+      names.set(Number(row.language_id), String(row.name ?? ''))
+    for (const languageId of plan.names) {
+      const was = await this.#db.q
+        .selectFrom('content_version_culture_variation')
+        .select('name')
+        .where('version_id', '=', target.id)
+        .where('language_id', '=', languageId)
+        .executeTakeFirst()
+      names.set(languageId, String(was?.name ?? ''))
+    }
+    const languages = await this.#languages()
+    await this.#writeWorkspaceCultures(
+      node.id,
+      eventId,
+      [...names].flatMap(([id, each]) => {
+        const culture = languages.find((l) => l.id === id)?.isoCode
+        return culture ? [{ culture, name: each }] : []
+      }),
+    )
+    for (const languageId of plan.touched)
+      if (languageId !== null)
+        await this.#db.q
+          .insertInto('content_version_language')
+          .values({ version_id: eventId, language_id: languageId })
+          .execute()
+    await this.#setWorkspaceDocument(node.id, { edited: true })
+    return this.#load(node)
   }
 
   async setPreventCleanup(versionId: string, prevent: boolean): Promise<boolean> {
@@ -4531,6 +4736,42 @@ export class DocumentRepository {
 
   #refuseInWorkspace(reason: string): void {
     if (this.#workspace !== undefined) throw new WorkspaceRefusedError(reason)
+  }
+
+  /** Story 691: an event this scope reads: Main's, and in a workspace its own; another's never. */
+  #mayReadEvent(workspaceId: unknown): boolean {
+    return (
+      this.#workspace === undefined ||
+      workspaceId === null ||
+      workspaceId === undefined ||
+      Number(workspaceId) === this.#workspace
+    )
+  }
+
+  /**
+   * A version's values, newest per key: Main's as it wrote them, or, for a workspace's own,
+   * the workspace's copy as it stood then, over the Main version it began from (story 691).
+   */
+  async #rowsAtVersion(nodeId: number, eventId: number, workspaceId: unknown): Promise<ValueRow[]> {
+    if (this.#workspace !== undefined && workspaceId !== null && workspaceId !== undefined)
+      return this.#workspaceView(nodeId, eventId)
+    return this.#writtenRowsAsOf(nodeId, eventId)
+  }
+
+  /** The values a page holds now, as this scope sees them: in a workspace, its copy. */
+  async #rowsNow(nodeId: number): Promise<ValueRow[]> {
+    return this.#workspace === undefined
+      ? this.#currentValueRows(nodeId)
+      : this.#visibleValueRows(nodeId)
+  }
+
+  /** The draft's event, as this scope sees it: in a workspace, its newest, else Main's. */
+  async #draftHead(nodeId: number): Promise<{ id: number; name: string } | undefined> {
+    if (this.#workspace !== undefined && (await this.#workspaceDocument(nodeId))) {
+      const own = await this.#workspaceHead(nodeId)
+      if (own) return { id: Number(own.id), name: String(own.text ?? '') }
+    }
+    return this.#headEvent(nodeId)
   }
 
   async #delete(key: string): Promise<boolean> {
@@ -4929,7 +5170,7 @@ export class DocumentRepository {
     const row = await this.#read('event', 'version', id, async (ids) => {
       const rows = await this.#db.q
         .selectFrom('content_version')
-        .select(['id', 'node_id', 'text'])
+        .select(['id', 'node_id', 'text', 'workspace_id'])
         .where('id', 'in', ids)
         .execute()
       this.#reads?.pages?.expect(
@@ -4938,15 +5179,15 @@ export class DocumentRepository {
       )
       return new Map(rows.map((each) => [Number(each.id), each]))
     })
-    if (!row) return undefined
+    if (!row || !this.#mayReadEvent(row.workspace_id)) return undefined
     const node = await this.#nodes.byId(Number(row.node_id))
-    if (!node || node.objectType !== this.objectType) return undefined
+    if (!node || !this.sees(node)) return undefined
     const current = await this.#load(node)
     const contentTypeNodeId = await this.#contentTypeNodeId(node.id)
     if (!current || !contentTypeNodeId) return undefined
     const propertyTypes = await this.#propertyTypes(contentTypeNodeId)
     const languages = await this.#languages()
-    const held = await this.#writtenRowsAsOf(node.id, id)
+    const held = await this.#rowsAtVersion(node.id, id, row.workspace_id)
     const values = this.#valuesFromRows(held, propertyTypes, languages, { defaultOnly: true })
     // Story 599: what it held of properties no longer on the type.
     const gone = (await this.#propertyTypes(contentTypeNodeId, { retired: true })).filter(

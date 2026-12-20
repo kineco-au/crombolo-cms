@@ -391,6 +391,7 @@ export interface CoreTables {
     kind: string | null
     node_id: number
     prevent_cleanup: Bool
+    rolled_back_to: Timestamp | null
     text: string | null
     user_id: number | null
     version_date: Timestamp

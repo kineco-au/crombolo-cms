@@ -14,7 +14,7 @@ import {
   DbDate,
   migrate,
   ownWorkspaceName,
-  ownWorkspacesNamedMigration,
+  rolledBackToMigration,
   WorkspaceRepository,
 } from '@crombolo/data'
 import { type CromboloConfig, STAGED_WHOLE } from '@crombolo/server'
@@ -22,6 +22,7 @@ import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { actAs } from '../packages/cli/src/support/acting.ts'
 import { workspaceHere } from '../packages/cli/src/support/in-workspace.ts'
 import { ROOT } from '../scripts/packages.ts'
+import { undoRolledBackTo } from './support/db.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const BIN = join(ROOT, 'packages/cli/bin/crombolo.ts')
@@ -297,10 +298,11 @@ describe('content commands in a named workspace', () => {
         .set({ personal: db.dialect.boolValue(true) as boolean })
         .where('id', '=', own.id)
         .execute()
+      await undoRolledBackTo(db)
       await db.exec("DELETE FROM migration_history WHERE name = 'NameOwnWorkspaces'")
       await db.exec('UPDATE key_value SET value = ? WHERE value = ?', [
         approvalNoticesMigration.to,
-        ownWorkspacesNamedMigration.to,
+        rolledBackToMigration.to,
       ])
       await migrate(db, cromboloPlan, { by: 'test' })
     })

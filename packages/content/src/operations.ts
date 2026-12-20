@@ -1634,9 +1634,10 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       const covered = await coveredRefusal(actor, { key: document.document.key, does: 'change' })
       if (covered) return covered
       try {
+        const userId = await userIdOf(actor)
         const result = await commit(
           actor,
-          (tx) => tx.rollback(versionId, { ...precondition, scope }),
+          (tx) => tx.rollback(versionId, { ...precondition, scope, userId }),
           (done) => (done ? [{ type: 'rolledBack', key: done.key, versionId }] : []),
         )
         if (!result) return refuse('notFound', 404, 'The version could not be found.')

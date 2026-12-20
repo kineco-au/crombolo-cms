@@ -9,6 +9,8 @@ const when = (iso) =>
   new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 
 const KIND = { save: 'Saved', publish: 'Published', rollback: 'Restored', migrate: 'Upgraded' }
+/** Story 691: in a workspace, whose version each is. */
+export const WHERE = { main: 'Main', workspace: 'This workspace' }
 
 /** A language's name by its code, the code itself when the site has no such language. */
 export const languageName = (languages, culture) =>
@@ -45,6 +47,7 @@ export function timeline(history, show = 'all') {
       when: when(v.date),
       who: v.by?.name ?? 'The site',
       kind: KIND[v.kind] ?? 'Saved',
+      where: WHERE[v.where] ?? '',
       draft: v.draft,
       live: live(v.liveIn, v.live),
       changes: changeLines(v.changes, languages, varies),
