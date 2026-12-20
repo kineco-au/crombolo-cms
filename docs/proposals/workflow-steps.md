@@ -1,6 +1,6 @@
 # Workflows: steps that do things, with approval as one kind of step
 
-**Status:** proposed · **Date:** 2026-12-20
+**Status:** proposed, every decision to be confirmed · **Date:** 2026-12-20
 
 Make a workflow a graph of **steps**, where waiting for approval is one kind of step and the others
 act by themselves: send an e-mail, call a web address, run a check, call the site's own code or an
@@ -121,7 +121,7 @@ Workflows have the graph and the people; forms have the actions. This proposal j
 
 ## Recommendation
 
-Build it in two parts, so the first is useful alone and the second can be dropped:
+To be confirmed. Build it in two parts, so the first is useful alone and the second can be dropped:
 
 1. **Steps that do not hold:** `sendEmail`, `callUrl`, the site's own and an extension's, before
    and after the merge, on the shared queue. This is alternative 2's value with the order drawn.
@@ -129,20 +129,28 @@ Build it in two parts, so the first is useful alone and the second can be droppe
 
 ## Open decisions
 
-1. **May a step other than an approval hold a workspace** (part 2), or do steps only act beside
-   the approvals?
-2. **Steps after the merge:** in the same graph, as proposed, or left to webhooks and `696`?
-3. **A step that fails:** stop for an administrator, as proposed, send the workspace back, or
-   carry on and say so?
-4. **May a service answer in place of people:** an approval step a service account may decide, or
-   only `check` and `wait` beside the people?
-5. **What a step is told:** facts only, as webhooks, with the note for e-mail alone, as proposed?
-6. **Conditions on an arrow** (by the types of what the workspace holds, or by a `696` choice), so
-   one workflow takes different paths; or one path, and coverage decides which workflows run?
-7. **Reminders and passing on:** an approval step that reminds after a time and then asks another
-   group; a property of the approval, a `wait` step, or not here?
-8. **Who may add a step that sends something out:** whoever may edit workflows, or administrators?
-9. **The word:** *stage* becomes *step* everywhere, or approvals stay *stages* among *steps*?
+All to be confirmed: none has been asked or answered. What the sections above say on each is the
+draft's suggestion, not a decision.
+
+1. **To be confirmed: may a step other than an approval hold a workspace** (part 2), or do steps
+   only act beside the approvals?
+2. **To be confirmed: steps after the merge.** In the same graph, as proposed, or left to webhooks
+   and `696`?
+3. **To be confirmed: a step that fails.** Stop for an administrator, as proposed, send the
+   workspace back, or carry on and say so?
+4. **To be confirmed: may a service answer in place of people.** An approval step a service
+   account may decide, or only `check` and `wait` beside the people?
+5. **To be confirmed: what a step is told.** Facts only, as webhooks, with the note for e-mail
+   alone, as proposed?
+6. **To be confirmed: conditions on an arrow** (by the types of what the workspace holds, or by a
+   `696` choice), so one workflow takes different paths; or one path, and coverage decides which
+   workflows run?
+7. **To be confirmed: reminders and passing on.** An approval step that reminds after a time and
+   then asks another group: a property of the approval, a `wait` step, or not here?
+8. **To be confirmed: who may add a step that sends something out.** Whoever may edit workflows,
+   or administrators?
+9. **To be confirmed: the word.** *Stage* becomes *step* everywhere, or approvals stay *stages*
+   among *steps*?
 
 ## Outline of the work
 
