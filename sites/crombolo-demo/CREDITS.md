@@ -17,9 +17,9 @@ The ten below the `shop-` ones, and the page editor, publish options, dictionary
 editors' page, search results and preview, were taken on 16 December 2026 in the same way. Three
 of the ten show the Harbourstone demo or another service made up for the picture.
 
-The five of approvals, from `approvals-inbox.jpg` to `approvals-sent-back.jpg`, were taken on
-20 December 2026 in the same way, with a workflow, its reviewers and their workspaces made up for
-the pictures.
+The five of approvals, from `approvals-inbox.jpg` to `approvals-sent-back.jpg`, and `inbox.jpg`
+were taken on 20 December 2026 in the same way, with a workflow, its reviewers and their workspaces
+made up for the pictures.
 
 Those named `shop-` were taken on 16 December 2026 from the Harbourstone demo, selling
 from a Shopify development store. Its bottle photographs are credited in that demo's own
