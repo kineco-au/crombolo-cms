@@ -26,3 +26,13 @@ export async function approverIn(
     part.workflow.stages.some((stage) => stage.approvers.some((alias) => mine.has(alias))),
   )
 }
+
+/**
+ * Story 693: whether a workspace is in progress under a workflow, waiting or sent back, so an
+ * administrator may open it read only from the workflow's page, as its approvers look round.
+ */
+export async function inAWorkflow(db: Db, workspace: Workspace): Promise<boolean> {
+  if (workspace.state !== 'open') return false
+  const [latest] = await new WorkspaceRequestRepository(db).forWorkspace(workspace.id, 1)
+  return latest?.state === 'waiting' || latest?.state === 'sent-back'
+}

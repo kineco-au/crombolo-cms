@@ -48,6 +48,9 @@ export const markWorkspaceItem = (key, body) =>
 export const decideWorkspace = (key, verb, body) =>
   told(post(`workspace/${encodeURIComponent(key)}/${verb}`, body))
 export const listWorkflows = () => call('workflows')
+/** Story 693: the workspaces in progress under a workflow, for administrators. */
+export const workflowWorkspaces = (alias) =>
+  call(`workflows/${encodeURIComponent(alias)}/workspaces`)
 export const previewWorkflow = (alias, workflow) =>
   post(`workflows/${encodeURIComponent(alias)}/preview`, { workflow })
 export const saveWorkflow = (alias, workflow, folder) =>

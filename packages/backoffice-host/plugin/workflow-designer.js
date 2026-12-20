@@ -1,10 +1,11 @@
 /**
- * The Workflows card in Settings (stories 028, 674, 687): the list of workflows, the switch
- * for them all and for each, and a workflow's own page. The page has the name and its alias
- * in the header and three tabs: Details (what it covers), Stages (drawn on a canvas from
- * Sent to Merged, the selected stage beside it) and Settings; Delete and Save are in the
- * footer. Saving writes `components/workflows/<alias>.ts`; before it does, the requests in
- * flight that the change affects are named.
+ * The Workflows card in Settings (stories 028, 674, 687, 693): the list of workflows, the
+ * switch for them all and for each, and a workflow's own page. The page has the name and its
+ * alias in the header and its tabs: Details (what it covers), Stages (drawn on a canvas from
+ * Sent to Merged, the selected stage beside it), Settings, and for administrators In progress
+ * (the workspaces in it); Delete and Save are in the footer. Saving writes
+ * `components/workflows/<alias>.ts`; before it does, the requests in flight that the change
+ * affects are named.
  *
  * An arrow that would close a loop is refused as it is drawn. The server holds
  * the file to the same rules on save, so this only spares a round trip.
@@ -33,6 +34,7 @@ import {
   turnWorkflows,
   workflowSource,
   workflowsSwitch,
+  workflowWorkspaces,
 } from './workflow-client.js'
 import { coversOf, KINDS, kindsWith } from './workflow-covers-model.js'
 import './type-file-editor.js'
@@ -46,12 +48,22 @@ import {
   wouldLoop,
 } from './workflow-graph.js'
 import {
+  filterPills,
+  inFilter,
+  mayOpen,
+  shownDay,
+  stageWords,
+  stateColor,
+  stateWords,
+} from './workflow-workspaces-model.js'
+import {
   mayTurnAll,
   turnOffBody,
   turnOffReady,
   turnOffWords,
   waitingLine,
 } from './workflows-switch-model.js'
+import { switchWorkspace } from './workspace-choosing.js'
 import './callout.js'
 
 const SELF = {
@@ -175,6 +187,8 @@ export default class CromboloWorkflowDesignerElement extends UmbLitElement {
     _sourceProblem: { state: true },
     _turningOff: { state: true },
     _busy: { state: true },
+    _spaces: { state: true },
+    _spaceFilter: { state: true },
   }
 
   #drag
@@ -189,8 +203,10 @@ export default class CromboloWorkflowDesignerElement extends UmbLitElement {
     const asked = new URLSearchParams(location.search)
     const named = this._list.items.find((w) => w.alias === asked.get('workflow'))
     this._turningOff = undefined
-    if (named) this.#edit(named)
-    else if (asked.has('new')) {
+    if (named) {
+      this.#edit(named)
+      if (asked.get('tab') === 'in-progress' && this.#seesWorkspaces(named)) this.#openInProgress()
+    } else if (asked.has('new')) {
       this.#edit(blank())
       this._originalAlias = undefined
       // New: its alias, and its stages', follow their names until saved or written by hand.
@@ -257,7 +273,7 @@ export default class CromboloWorkflowDesignerElement extends UmbLitElement {
     this.#fresh = new WeakSet()
     this.#own = new WeakSet()
     this.#folder = undefined
-    const copy = structuredClone(workflow)
+    const { inProgress: _count, ...copy } = structuredClone(workflow)
     // Every stage gets the place the canvas would draw it, so dragging starts from there.
     const positions = layout(copy.stages)
     for (const stage of copy.stages) stage.position = stage.position ?? positions.get(stage.alias)
@@ -271,6 +287,39 @@ export default class CromboloWorkflowDesignerElement extends UmbLitElement {
     this._source = undefined
     this._code = undefined
     this._sourceProblem = undefined
+    this._spaces = undefined
+    this._spaceFilter = 'all'
+  }
+
+  /** Story 693: an administrator, for whom the list counts each workflow's workspaces. */
+  #seesWorkspaces(workflow) {
+    return typeof workflow?.inProgress === 'number'
+  }
+
+  /** Story 693: the workspaces in progress under it, read as its tab opens. */
+  async #openInProgress() {
+    this._tab = 'in-progress'
+    const read = await workflowWorkspaces(this._originalAlias)
+    if (!read.ok) {
+      this._message = read.message
+      return
+    }
+    this._spaces = read.items
+  }
+
+  /** Story 693: the workspace opened in this tab, read only, as an approver looks round it. */
+  async #openWorkspace(row) {
+    this._message = undefined
+    try {
+      await switchWorkspace(row.key, { reopen: false })
+      const base = (document.querySelector('base')?.getAttribute('href') ?? '/umbraco/').replace(
+        /\/$/,
+        '',
+      )
+      history.pushState(null, '', `${base}/section/content`)
+    } catch (error) {
+      this._message = error.message
+    }
   }
 
   /** The workflow's file, read when its Source tab first opens. */
@@ -530,12 +579,12 @@ export default class CromboloWorkflowDesignerElement extends UmbLitElement {
     this.#follow()
   }
 
-  /** A workflow's own page. */
-  #open(workflow) {
+  /** A workflow's own page; story 693: at its In progress tab. */
+  #open(workflow, tab) {
     history.pushState(
       null,
       '',
-      `${location.pathname}?workflow=${encodeURIComponent(workflow.alias)}`,
+      `${location.pathname}?workflow=${encodeURIComponent(workflow.alias)}${tab ? `&tab=${tab}` : ''}`,
     )
     this.#follow()
   }
@@ -644,6 +693,7 @@ export default class CromboloWorkflowDesignerElement extends UmbLitElement {
   #renderList() {
     const { items, editable } = this._list
     const state = this._list.switch ?? { on: true, fixed: null, mayTurn: false }
+    const seesWorkspaces = items.some((w) => this.#seesWorkspaces(w))
     return html`<div class="list">
       <div class="toolbar">
         ${
@@ -674,6 +724,7 @@ export default class CromboloWorkflowDesignerElement extends UmbLitElement {
                 <uui-table-head-cell>Workflow</uui-table-head-cell>
                 <uui-table-head-cell>Covers</uui-table-head-cell>
                 <uui-table-head-cell>Stages</uui-table-head-cell>
+                ${seesWorkspaces ? html`<uui-table-head-cell>In progress</uui-table-head-cell>` : nothing}
                 <uui-table-head-cell>On</uui-table-head-cell>
                 <uui-table-head-cell class="actions"></uui-table-head-cell>
               </uui-table-head>
@@ -682,6 +733,20 @@ export default class CromboloWorkflowDesignerElement extends UmbLitElement {
                   <uui-table-cell>${w.name}</uui-table-cell>
                   <uui-table-cell>${coversOf(w.appliesTo)}</uui-table-cell>
                   <uui-table-cell>${w.stages.length}</uui-table-cell>
+                  ${
+                    seesWorkspaces
+                      ? html`<uui-table-cell>
+                          <a
+                            href=${`${location.pathname}?workflow=${encodeURIComponent(w.alias)}&tab=in-progress`}
+                            aria-label=${`In progress: ${w.inProgress ?? 0}`}
+                            @click=${(e) => {
+                              e.preventDefault()
+                              this.#open(w, 'in-progress')
+                            }}
+                          >${w.inProgress ?? 0}</a>
+                        </uui-table-cell>`
+                      : nothing
+                  }
                   <uui-table-cell>
                     <uui-toggle
                       label=${w.name}
@@ -783,6 +848,7 @@ export default class CromboloWorkflowDesignerElement extends UmbLitElement {
       ?active=${this._tab === id}
       @click=${() => {
         if (id === 'source') this.#openSource()
+        else if (id === 'in-progress') this.#openInProgress()
         else this._tab = id
       }}
     ><umb-icon slot="icon" name=${icon}></umb-icon>${label}</uui-tab>`
@@ -812,6 +878,12 @@ export default class CromboloWorkflowDesignerElement extends UmbLitElement {
         ${tab('details', 'Details', 'icon-document')}
         ${tab('stages', 'Stages', 'icon-mindmap')}
         ${tab('settings', 'Settings', 'icon-settings')}
+        ${
+          this._originalAlias &&
+          this.#seesWorkspaces(this._list.items.find((i) => i.alias === this._originalAlias))
+            ? tab('in-progress', 'In progress', 'icon-users')
+            : nothing
+        }
         ${this._originalAlias ? tab('source', 'Source', 'icon-code') : nothing}
       </uui-tab-group>
       <div class="page">
@@ -838,11 +910,13 @@ export default class CromboloWorkflowDesignerElement extends UmbLitElement {
       ${
         this._tab === 'source'
           ? this.#renderSource()
-          : this._tab === 'stages'
-            ? this.#renderStages(w, editable)
-            : this._tab === 'settings'
-              ? this.#renderSettings(w, editable)
-              : this.#renderDetails(w, editable)
+          : this._tab === 'in-progress'
+            ? this.#renderInProgress()
+            : this._tab === 'stages'
+              ? this.#renderStages(w, editable)
+              : this._tab === 'settings'
+                ? this.#renderSettings(w, editable)
+                : this.#renderDetails(w, editable)
       }
       </div>
       <span slot="footer-info" class="footer-info">${
@@ -865,6 +939,51 @@ export default class CromboloWorkflowDesignerElement extends UmbLitElement {
           },
       )}
     </umb-body-layout>`
+  }
+
+  /** Story 693: the workspaces in it, filtered by where each stands (artboard 30). */
+  #renderInProgress() {
+    if (!this._spaces) return html`<uui-loader></uui-loader>`
+    const rows = inFilter(this._spaces, this._spaceFilter)
+    return html`<uui-box>
+      <div class="filters" role="group" aria-label="Show">
+        ${filterPills(this._spaces, this._spaceFilter).map(
+          (f) => html`<uui-button
+            look=${f.on ? 'primary' : 'outline'}
+            compact
+            label=${f.label}
+            aria-pressed=${f.on ? 'true' : 'false'}
+            @click=${() => {
+              this._spaceFilter = f.id
+            }}
+          ></uui-button>`,
+        )}
+      </div>
+      <uui-table aria-label="In progress">
+        <uui-table-head>
+          <uui-table-head-cell>Workspace</uui-table-head-cell>
+          <uui-table-head-cell>Sent by</uui-table-head-cell>
+          <uui-table-head-cell>Stage</uui-table-head-cell>
+          <uui-table-head-cell>State</uui-table-head-cell>
+          <uui-table-head-cell>Sent</uui-table-head-cell>
+          <uui-table-head-cell class="actions"></uui-table-head-cell>
+        </uui-table-head>
+        ${rows.map(
+          (row) => html`<uui-table-row>
+            <uui-table-cell><strong>${row.name}</strong></uui-table-cell>
+            <uui-table-cell>${row.sentBy}</uui-table-cell>
+            <uui-table-cell>${stageWords(row)}</uui-table-cell>
+            <uui-table-cell><uui-tag look="secondary" color=${stateColor(row)}>${stateWords(row)}</uui-tag></uui-table-cell>
+            <uui-table-cell class="sent">${shownDay(row.sentAt)}</uui-table-cell>
+            <uui-table-cell class="actions">${
+              mayOpen(row)
+                ? html`<uui-button look="secondary" label="Open" @click=${() => this.#openWorkspace(row)}></uui-button>`
+                : nothing
+            }</uui-table-cell>
+          </uui-table-row>`,
+        )}
+      </uui-table>
+    </uui-box>`
   }
 
   #renderSource() {
@@ -1189,6 +1308,8 @@ export default class CromboloWorkflowDesignerElement extends UmbLitElement {
         margin: 0;
       }
       .footer-info { color: var(--uui-color-text-alt); }
+      .filters { display: flex; flex-wrap: wrap; gap: var(--uui-size-space-3); margin-bottom: var(--uui-size-space-4); }
+      .sent { color: var(--uui-color-text-alt); }
       .field-problem { color: var(--uui-color-danger-standalone); margin: var(--uui-size-space-2) 0 0; }
       .not-saved { color: var(--uui-color-danger-standalone); }
       .affected { border: 1px solid var(--uui-color-warning); }

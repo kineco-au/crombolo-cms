@@ -11,6 +11,7 @@ import {
   type ApprovalScheduleEntry,
   type Db,
   describeRefFailure,
+  readAllWorkflows,
   resolveNodeRef,
   UserRepository,
   type Workspace,
@@ -53,6 +54,9 @@ export const WORKSPACE_APPROVALS = 'workspace-approvals'
 
 /** Story 687: offered where workflows are turned off and on. */
 export const WORKFLOWS_SWITCH = 'workflows-switch'
+
+/** Story 693: offered where a workflow's route lists the workspaces in progress under it. */
+export const WORKFLOW_WORKSPACES = 'workflow-workspaces'
 
 /** Story 666: offered where a workspace's request is shown with its items, and each is marked. */
 export const WORKSPACE_MARKS = 'workspace-marks'
@@ -345,7 +349,37 @@ export function createApprovalRoutes(options: ApprovalRouteOptions) {
     }
   }
 
+  /** Story 693: a workflow, by its alias or name, and for an administrator its workspaces. */
+  async function onWorkflow(principal: Principal, ref: string): Promise<Response> {
+    if (!principal.isAdmin && !hasSection(principal, 'settings'))
+      return problem(403, { code: 'forbidden', title: 'You do not have access to workflows.' })
+    const wanted = ref.trim().toLowerCase()
+    const found = (await readAllWorkflows(db))
+      .map((s) => s.workflow)
+      .find((w) => w.alias.toLowerCase() === wanted || w.name.toLowerCase() === wanted)
+    if (!found)
+      return problem(404, { code: 'not-found', title: `There is no workflow called "${ref}".` })
+    const requests = options.workspaceRequests?.()
+    return Response.json({
+      workflow: { alias: found.alias, name: found.name },
+      ...(principal.isAdmin
+        ? {
+            inProgress: requests
+              ? (await requests.inProgress(principal)).filter(
+                  (w) => w.workflow.alias === found.alias,
+                )
+              : [],
+          }
+        : {}),
+    })
+  }
+
   const routes = routeTable<RemoteContext>([
+    any('workflows/:workflow', 'allowed', ({ request, principal }, { workflow }) =>
+      request.method === 'GET'
+        ? onWorkflow(principal, workflow as string)
+        : new Response(null, { status: 405 }),
+    ),
     any('workflows-switch', 'allowed', ({ request, principal }) => onSwitch(request, principal)),
     any('workflows-switch/:workflow', 'allowed', ({ request, principal }, { workflow }) =>
       onSwitch(request, principal, workflow as string),
@@ -390,6 +424,7 @@ export function createApprovalRoutes(options: ApprovalRouteOptions) {
         ...(options.workspaceRequests?.()
           ? [APPROVAL_REQUESTS, WORKSPACE_APPROVALS, WORKSPACE_MARKS]
           : [APPROVAL_REQUESTS]),
+        WORKFLOW_WORKSPACES,
         ...(options.workflowsSwitch?.() ? [WORKFLOWS_SWITCH] : []),
       ]
     },

@@ -128,6 +128,62 @@ export const openRequests = (config: CromboloConfig, workflow: SchemaWorkflow) =
       (await new ApprovalRepository(db).waitingUnder(workflow.key ?? workflow.alias)).length,
   )
 
+/** Story 693: a workspace in progress under a workflow, as the site's workflow route lists it. */
+export interface InProgressRow {
+  key: string
+  name: string
+  sentBy: string
+  state: 'waiting' | 'sent-back' | 'scheduled'
+  stages: Array<{ alias: string; name: string; approvals: number; needed: number }>
+  sentAt: string
+  publishAt: string | null
+}
+
+const STATE_WORDS = { waiting: 'Waiting', 'sent-back': 'Sent back', scheduled: 'Scheduled' }
+
+/** Story 693: a line for each workspace in progress: who sent it, its stage, its state, when. */
+export function inProgressLine(row: InProgressRow): string {
+  const stage =
+    row.state === 'scheduled'
+      ? 'Approved'
+      : row.stages
+          .map((s) =>
+            row.state === 'waiting' ? `${s.name} · ${s.approvals} of ${s.needed}` : s.name,
+          )
+          .join(', ')
+  const state =
+    row.state === 'scheduled' && row.publishAt
+      ? `Scheduled · ${row.publishAt.slice(0, 16).replace('T', ' ')}`
+      : STATE_WORDS[row.state]
+  return `    ${row.name.padEnd(24)} ${row.sentBy.padEnd(20)} ${stage.padEnd(20)} ${state.padEnd(16)} sent ${row.sentAt.slice(0, 10)}`
+}
+
+/**
+ * Story 693: the workspaces in progress under a workflow, through the site's workflow route as
+ * an administrator asks it; undefined where the site has no database yet or the person who
+ * asks is not an administrator.
+ */
+export async function inProgressOf(
+  config: CromboloConfig,
+  workflow: SchemaWorkflow,
+): Promise<InProgressRow[] | undefined> {
+  const hasDb = await withSiteDb(config, async () => true)
+  if (!hasDb) return undefined
+  const { workSite } = await import('./work-site.ts')
+  const site = await workSite({}).catch(() => undefined)
+  if (!site) return undefined
+  try {
+    const response = await site.call('GET', `workflows/${encodeURIComponent(workflow.alias)}`)
+    if (!response.ok) return undefined
+    const read = (await response.json()) as { inProgress?: InProgressRow[] }
+    return read.inProgress
+  } catch {
+    return undefined
+  } finally {
+    await site.close()
+  }
+}
+
 /**
  * A workflow's file before and after a change, changed where it
  * differs, keeping its comments (story 503).

@@ -169,4 +169,21 @@ describe('turning workflows off and on from the command line (story 687)', () =>
     ok(run('workflows', 'on', 'legalReview'))
     expect(ok(run('workflows', 'list')).out).not.toContain(', off')
   }, 120_000)
+
+  test('workflows show lists the workspaces in it to an administrator (story 693)', async () => {
+    await as('editor@example.com')
+    sent('/Menu', 'Menu photos')
+    await as(ADMIN.username)
+    const said = ok(run('workflows', 'show', 'legalReview'))
+    expect(said.out).toContain('In progress')
+    expect(said.out).toMatch(/Menu photos\s+\S.*Legal · 0 of 1\s+Waiting/)
+    // Gift cards was sent back as workflows were turned off, not by this workflow.
+    expect(said.out).not.toContain('Gift cards')
+    const shown = JSON.parse(ok(run('workflows', 'show', 'legalReview', '--json')).out) as {
+      workspaces: Array<{ name: string; state: string; stages: Array<{ name: string }> }>
+    }
+    expect(shown.workspaces.map((w) => [w.name, w.state, w.stages[0]?.name])).toEqual([
+      ['Menu photos', 'waiting', 'Legal'],
+    ])
+  }, 120_000)
 })
