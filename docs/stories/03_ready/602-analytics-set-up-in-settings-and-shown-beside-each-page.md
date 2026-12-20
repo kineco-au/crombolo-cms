@@ -1,6 +1,6 @@
 # 602 — Analytics set up in Settings, and shown beside each page, Plausible first
 
-**Epic:** E — Cross-cutting · **Priority:** should · **Size:** L · **Release:** 1.0
+**Epic:** E — Cross-cutting · **Priority:** should · **Size:** L · **Release:** 0.106
 **Depends on:** —
 
 ## Story

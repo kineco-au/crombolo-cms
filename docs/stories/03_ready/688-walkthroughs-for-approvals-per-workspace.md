@@ -1,6 +1,6 @@
 # 688 — Walkthroughs for approvals per workspace
 
-**Epic:** S — Workspaces and changes · **Priority:** must · **Size:** M · **Release:** next
+**Epic:** S — Workspaces and changes · **Priority:** must · **Size:** M · **Release:** 0.106
 **Depends on:** 683, 684, 685, 686, 687
 
 ## Story
