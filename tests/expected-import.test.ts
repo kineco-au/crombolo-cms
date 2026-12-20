@@ -75,8 +75,9 @@ const configOf = (root: string) => ({
   },
 })
 
-async function boot(root: string): Promise<Harness> {
-  const h = await signedInServer({ config: configOf(root), keepDatabase: true })
+/** A server on `root`: a site's first start has a database of its own, a restart keeps it. */
+async function boot(root: string, keepDatabase = true): Promise<Harness> {
+  const h = await signedInServer({ config: configOf(root), keepDatabase })
   open.push(h)
   return h
 }
@@ -96,7 +97,7 @@ async function site(name: string, properties: string) {
     [TYPE_FILE]: pageType(properties),
     'components/content-types/contentPage.tsx': 'export default () => <main />\n',
   })
-  const h = await boot(root)
+  const h = await boot(root, false)
   const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('contentPage'))?.key
   const created = await h.post(`${V1}/document`, {
     id: HOME,
