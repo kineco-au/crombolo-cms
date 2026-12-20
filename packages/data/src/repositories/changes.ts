@@ -295,14 +295,20 @@ export class ChangeRepository {
       .execute()
     const fromElsewhere = new Set(applied.map((r) => String(r.change_key)))
     // Made here, even since reverted: a change that was reverted does not come back by another route.
+    // Story 685: an import is known by its bundle's id, as the site's changes name it.
     const made = await this.#db.q
       .selectFrom('content_transfer_run')
-      .select('change_key')
-      .where('change_key', 'in', wanted)
+      .select(['change_key', 'bundle_id'])
+      .where((eb) =>
+        eb.or([
+          eb('change_key', 'in', wanted),
+          eb.and([eb('change_key', 'is', null), eb('bundle_id', 'in', wanted)]),
+        ]),
+      )
       .execute()
     return new Set([
       ...applied.filter((r) => r.status !== 'reverted').map((r) => String(r.change_key)),
-      ...made.map((r) => String(r.change_key)).filter((k) => !fromElsewhere.has(k)),
+      ...made.map((r) => String(r.change_key ?? r.bundle_id)).filter((k) => !fromElsewhere.has(k)),
     ])
   }
 

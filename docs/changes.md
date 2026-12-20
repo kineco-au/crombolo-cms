@@ -59,10 +59,21 @@ When it reconciles:
 
 | When | Recorded as |
 | --- | --- |
-| Start-up, after the schema sync and under its lock | a change made outside |
-| `crombolo types sync`, and any command that applies the schema | a change made outside |
-| Before a merge, an export of changes, a site staged as a change, and a workspace opening | a change made outside, so a save made while the site ran is never folded into someone else's change |
+| Start-up, after the schema sync and under its lock | the pending import's change, or a change made outside |
+| `crombolo types sync`, and any command that applies the schema | the pending import's change, or a change made outside |
+| Before a merge, an export of changes, a site staged as a change, a workspace opening, and a bundle's import or revert | a change made outside, so a save made while the site ran is never folded into someone else's change |
 | After a bundle's import, and after its revert | that run's own files |
+
+**An import's files arrive with the restart** (story `685`). A bundle's import or install,
+and a revert of one, leaves its run pending (`Crombolo.SiteFiles.PendingRun`) until the next
+start-up: the code it brings, a type's `.type.ts` among it, is live only once the server
+restarts on it, and a deploy that writes it lands then too. The start-up's reconcile, or the
+deploy step's `crombolo types sync`, puts the files it finds in that run's change rather than
+an `outside` one, and nothing is pending after it. A start-up that leaves the sync to a deploy
+step ends the wait as well; one on older files than the database leaves it for a server on the
+new ones. A revert with no run of its own ends its import's wait. A file changed outside the
+back office with no import pending is recorded `outside` as before; one changed while an
+import waits for its restart is recorded in that import's change.
 
 The first time, the whole list is taken from the files as they are and nothing is
 recorded. On a site of several servers, start-up follows the schema sync's gate
@@ -725,7 +736,11 @@ which ones it applied (story `395`), so editors there are offered only what is l
   change that last touched it is reported, or came before the oldest one reported.
 - **Files that reach a site outside the back office** (a deploy, a site bundle's
   import) are recorded as an `outside` or `bundle` change. Report that change's key once
-  the live site holds the same files; until then, a type it made is not offered.
+  the live site holds the same files; until then, a type it made is not offered. A bundle's
+  change is known by its bundle's id, as the site's changes list it. The files an import
+  brings with a restart, its code, are that import's change (story `685`, "An import's
+  files arrive with the restart" above), so reporting it covers them, and a page of a type
+  they change does not `Need` "Changed outside the back office".
 - **A conversion needs nothing reported** (story `551`). `crombolo upgrade definitions`
   writes each type's `.type.ts` from its older definition (or from 0.93's folders), and the live site
   runs its own. A type is followed by its key across the conversion, its template with

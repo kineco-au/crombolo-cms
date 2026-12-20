@@ -91,9 +91,14 @@ export async function applySchema(
     if (report.action !== 'skipped-older') {
       const recorded = await reconcileSiteFiles(db, await siteFileSourceFor(db, config), {
         by: config.nodeId,
+        start: true,
       })
       if (recorded.differences.length > 0)
-        io.say(`  recorded ${recorded.differences.length} file(s) changed outside the back office`)
+        io.say(
+          recorded.pendingRun
+            ? `  recorded ${recorded.differences.length} file(s) with the import that brought them`
+            : `  recorded ${recorded.differences.length} file(s) changed outside the back office`,
+        )
     }
     return report
   } finally {

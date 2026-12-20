@@ -128,7 +128,7 @@ import { componentAliasesIn, syncSchemaDirectory } from './schema.ts'
 import { publishSchema } from './schema-store.ts'
 import { applySiteData, type SiteDataApplied } from './site-data.ts'
 import { siteFileSourceFor } from './site-file-source.ts'
-import { reconcileSiteFiles } from './site-files.ts'
+import { markRunPending, reconcileSiteFiles, unmarkRunPending } from './site-files.ts'
 import {
   NO_SCHEMA,
   pruneSite,
@@ -1265,6 +1265,8 @@ async function installBundleContentAs(
   }
   // Story 493: the files it wrote are its change's, and it names the list it left.
   await reconcileSiteFiles(db, siteFiles, { run: runId, by: config.nodeId })
+  // Story 685: so are those that land with the restart, the code it brings.
+  await markRunPending(db, runId)
   const kept = promoteStaged(config, runDir, runId)
   // Story 492: what it wrote that its change cannot carry is named on it.
   const leftOut = [...(staged ? leftOutOfChange(plan) : []), ...code]
@@ -1414,6 +1416,8 @@ export async function revertSections(
     ...(revertRunId ? { run: revertRunId } : {}),
     by: config.nodeId,
   })
+  if (revertRunId) await markRunPending(db, revertRunId)
+  else await unmarkRunPending(db, runId)
   const code = await revertCode(config, runId)
   const media = await restoreMedia(
     await mediaStoreFor(config),
