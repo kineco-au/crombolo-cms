@@ -21,18 +21,29 @@ export const signedInPerson = (): Principal | undefined => person
 export const signedIn = (): { key: string; name: string } | undefined =>
   person && { key: person.id, name: person.name }
 
+/** The retired flag's answer, naming what an administrator uses now (story 672). */
+export const SKIP_APPROVAL_RETIRED =
+  '--skip-approval is retired: an administrator makes a covered change in Main with --without-approval --reason <text>.'
+
+/** The hint a refusal for approval gives, naming what an administrator uses now (story 672). */
+export const approvalHint = (reason: string) =>
+  `${reason} An administrator may go ahead with --without-approval --reason <text>; the audit log records it.`
+
 /**
- * The actor a write is made as. `--skip-approval` is an administrator's when
- * someone is signed in, and anyone's at the command line. `--without-approval` asks a
- * covered write to Main to skip its workflows, where they let a publisher (story 671).
+ * The actor a write is made as. `--without-approval` asks a covered write to Main to skip its
+ * workflows, where they let a publisher (story 671); with `--reason`, an administrator's goes
+ * past them all (story 672). `--skip-approval` is retired.
  */
 export function commandActor(
-  options: { skipApproval?: boolean; withoutApproval?: boolean } = {},
+  options: { skipApproval?: boolean; withoutApproval?: boolean; reason?: string } = {},
 ): Actor {
-  if (!person) return operatorActor(commandActorName(), options)
-  if (options.skipApproval && !person.isAdmin)
-    throw new CliError('refused', 'Only an administrator can skip approval.', {
-      hint: 'Leave out --skip-approval, and the change waits for its approval.',
-    })
-  return userActor(person, { source: 'cli' }, options)
+  if (options.skipApproval) throw new CliError('usage', SKIP_APPROVAL_RETIRED)
+  if (options.reason !== undefined && !options.withoutApproval)
+    throw new CliError('usage', '--reason goes with --without-approval.')
+  const asked = {
+    withoutApproval: options.withoutApproval,
+    ...(options.reason !== undefined ? { reason: options.reason } : {}),
+  }
+  if (!person) return operatorActor(commandActorName(), asked)
+  return userActor(person, { source: 'cli' }, asked)
 }

@@ -212,7 +212,13 @@ describe(`a covered change is made in a workspace (${dialectUnderTest}, story 66
     const refused = await s.call(s.admin, 'PUT', `${V1}/document/${key}`, update)
     expect(refused.status).toBe(409)
     const problem = (await refused.json()) as Problem
-    expect(problem.covered).toEqual({ workflow: 'Sign-off', page: 'Terms', key: key as string })
+    // Story 672: an administrator may publish without approval, with a reason.
+    expect(problem.covered).toEqual({
+      workflow: 'Sign-off',
+      page: 'Terms',
+      key: key as string,
+      mayOverride: true,
+    })
     expect(await s.body(key as string)).toBe('Terms text')
     const space = await s.workspace('Terms')
     const saved = await s.call(s.editor, 'PUT', `${V1}/document/${key}`, update, space)

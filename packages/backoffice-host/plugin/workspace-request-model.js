@@ -161,6 +161,32 @@ const TAGS = {
   scheduled: { says: 'Approved', color: 'positive' },
   skipped: { says: 'Skipped', color: 'default' },
   'sent-back': { says: SENT_BACK_LABEL, color: 'danger' },
+  'not-approved': { says: 'Not approved', color: 'danger' },
+}
+
+/** Story 672: an administrator's *Publish without approval*, in the board's words. */
+export const WITHOUT_APPROVAL_WORDS = {
+  action: 'Publish without approval',
+  notApproved: 'Not approved',
+  reason: 'Reason',
+  cancel: 'Cancel',
+}
+
+/**
+ * Story 672: the workflows not yet approved, as the dialog lists them.
+ * @param {any} request
+ * @param {Date} [now]
+ * @param {string} [timeZone]
+ */
+export const notApprovedRows = (request, now = new Date(), timeZone) =>
+  (request?.workflows ?? [])
+    .filter((w) => w.state === 'waiting')
+    .map((w) => partRow(w, now, timeZone))
+
+/** Story 672: the reason typed, or undefined while there is none. */
+export function reasonTyped(value) {
+  const reason = String(value ?? '').trim()
+  return reason.length > 0 ? reason : undefined
 }
 
 /**
@@ -229,7 +255,7 @@ export function markedRows(marks = []) {
  * @param {any} request
  * @param {Date} [now]
  * @param {string} [timeZone]
- * @returns {{ heading: string, sent: string, publishes: string, rows: Array<{ name: string, state: string, color?: string, detail: string }>, sentBack?: { line: string, note: string }, marked: ReturnType<typeof markedRows>, mayWithdraw: boolean }}
+ * @returns {{ heading: string, sent: string, publishes: string, rows: Array<{ name: string, state: string, color?: string, detail: string }>, sentBack?: { line: string, note: string }, marked: ReturnType<typeof markedRows>, mayWithdraw: boolean, mayMergeWithoutApproval: boolean }}
  */
 export function requestModel(request, now = new Date(), timeZone = undefined) {
   const back = request.state === 'sent-back'
@@ -251,5 +277,8 @@ export function requestModel(request, now = new Date(), timeZone = undefined) {
       : undefined,
     marked: back ? markedRows(request.marks) : [],
     mayWithdraw: request.state === 'waiting' && request.can?.withdraw === true,
+    // Story 672: an administrator's *Publish without approval*.
+    mayMergeWithoutApproval:
+      request.state === 'waiting' && request.can?.mergeWithoutApproval === true,
   }
 }

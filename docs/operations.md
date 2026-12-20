@@ -939,7 +939,8 @@ whoami` names the person, the site and its level. A hosted site is always named,
 
 **What a person may do.** A signed-in command acts as the person. Pages and media are
 checked as the back office checks them: start nodes, per-page permissions, languages and
-approvals. `--skip-approval` is an administrator's. Every other command needs the section
+approvals. `--without-approval --reason <text>` is an administrator's (story 672);
+`--skip-approval` is retired. Every other command needs the section
 its screen is in, and some are for administrators, as their screens are. The table is
 the commands' own `section` and `adminOnly`, from what the Management API and the back
 office's own routes ask for (`packages/api-management/src/authorization.ts`); a command
@@ -1184,7 +1185,7 @@ view and recycle bin use, so permissions, approvals and the audit log are theirs
 | --- | --- |
 | `crombolo content history <page>` | its versions, newest first: when, who, saved or published, and which is the draft, live and kept |
 | `crombolo content history show <page> <version> [--diff]` | that version's values and blocks, as `content show` gives them; `--diff` only what differs from the draft |
-| `crombolo content rollback <page> <version> [--dry-run] [--publish] [--skip-approval]` | makes the version the page's draft, saying first what else that changes where the page type has changed since; `--dry-run` stops there; `--publish` then publishes it as `content publish` does, approvals included |
+| `crombolo content rollback <page> <version> [--dry-run] [--publish]` | makes the version the page's draft, saying first what else that changes where the page type has changed since; `--dry-run` stops there; `--publish` then publishes it as `content publish` does, approvals included |
 | `crombolo content history keep <page> <version> [--off]` | keeps a version from cleanup, or stops keeping it |
 | `crombolo recycle-bin list [--content\|--media] [--older-than <days>]` | what is in the bin: name, when, by whom, and where it came from |
 | `crombolo recycle-bin restore <item> [--to <parent>]` | puts it back with what was below it |

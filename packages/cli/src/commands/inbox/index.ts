@@ -48,6 +48,16 @@ type Item =
       state?: string
     }
   | {
+      kind: 'not-approved'
+      key: string
+      subject: { kind: 'workspace' | 'page'; key: string; name: string }
+      workflows: string[]
+      reason: string
+      by: { key: string; name: string }
+      state: string
+      at: string
+    }
+  | {
       kind: 'handover'
       key: string
       workspace: { key: string; name: string }
@@ -111,6 +121,12 @@ function itemLine(item: Item, states = false): string {
       .map((w) => [w.name, ...(w.stages.length > 0 ? [w.stages.join(', ')] : [])].join(' › '))
     return `  ${item.workspace.name}  Workspace for approval  ${waiting.join('; ')}  sent by ${item.sentBy.name}, ${when(item.at)}${state}`
   }
+  if (item.kind === 'not-approved') {
+    // Story 672: published without the approval of a workflow they approve.
+    const read = states && item.state === 'read' ? '  (read)' : ''
+    const what = item.subject.kind === 'workspace' ? 'merged' : 'published'
+    return `  ${item.subject.name}  Not approved: ${what} by ${item.by.name} without ${item.workflows.map((w) => `"${w}"`).join(', ')}: ${item.reason}, ${when(item.at)}${read}`
+  }
   if (item.kind === 'handover') {
     // Story 682: a workspace handed to them when its owner's rights were taken away.
     const read = states && item.state === 'read' ? '  (read)' : ''
@@ -139,8 +155,9 @@ export default class Inbox extends BaseCommand {
   static override flags = {
     ...profileFlags,
     kind: Flags.string({
-      summary: 'only approvals, form entries, comments, translations or workspaces handed to you',
-      options: ['approval', 'entry', 'comment', 'translation', 'handover'],
+      summary:
+        'only approvals, form entries, comments, translations, workspaces handed to you, or what was published without approval',
+      options: ['approval', 'entry', 'comment', 'translation', 'handover', 'not-approved'],
     }),
     show: Flags.string({
       summary: 'what waits for you, everything you may read, or what is done',
@@ -171,7 +188,15 @@ export default class Inbox extends BaseCommand {
             {
               name: 'kind',
               type: 'string',
-              enum: ['approval', 'workspace', 'entry', 'comment', 'translation', 'handover'],
+              enum: [
+                'approval',
+                'workspace',
+                'entry',
+                'comment',
+                'translation',
+                'handover',
+                'not-approved',
+              ],
             },
             { name: 'key', type: 'string' },
             { name: 'at', type: 'string' },

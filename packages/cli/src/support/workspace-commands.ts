@@ -4,6 +4,8 @@
  * saying where it acts. Nothing asks a question: every command takes flags.
  */
 
+import { CliError } from '../errors.ts'
+import { problemOf } from '../remote/client.ts'
 import type { Io } from './site.ts'
 import type { WorkSite } from './work-site.ts'
 
@@ -100,4 +102,58 @@ export async function mergeWorkspaces(
   }
   io.say('  merged')
   return { merged: true, blockers: [], changeId: answer.changeId ?? null, changedNothing: false }
+}
+
+/**
+ * Story 672: an administrator merges a workspace without the approval of the workflows not
+ * yet approved, saying why; or, without `yes`, only says what it would. Says each line.
+ */
+export async function mergeWithoutApproval(
+  io: Io,
+  site: WorkSite,
+  key: string,
+  flags: { 'dry-run'?: boolean; yes?: boolean; 'accept-lossy'?: string[]; reason: string },
+): Promise<Merged> {
+  const rehearse = flags['dry-run'] || !flags.yes
+  const response = await site.call('POST', `workspaces/${key}/without-approval`, {
+    reason: flags.reason,
+    accept: flags['accept-lossy'] ?? [],
+    rehearse,
+  })
+  if (!response.ok) {
+    const problem = await problemOf(response)
+    const blockers = (problem.problem.items ?? []).map(String)
+    if (blockers.length === 0)
+      throw new CliError(
+        response.status === 404 ? 'not_found' : response.status === 409 ? 'conflict' : 'refused',
+        problem.message,
+      )
+    io.say(`  ${problem.message}`)
+    for (const b of blockers) io.say(`  ${b}`)
+    return {
+      merged: false,
+      blockers,
+      changeId: null,
+      outcome: blockers.some((b) => /accept/i.test(b)) ? 'lossy_unaccepted' : 'conflicts_found',
+      changedNothing: true,
+    }
+  }
+  const answer = (await response.json()) as {
+    workflows?: string[]
+    request?: { changeKey: string | null } | null
+  }
+  const without = (answer.workflows ?? []).map((w) => `"${w}"`).join(', ')
+  if (rehearse) {
+    io.say(
+      `  it would merge without the approval of ${without}${flags.yes ? '' : ': --yes merges it'}`,
+    )
+    return { merged: false, blockers: [], changeId: null, changedNothing: true }
+  }
+  io.say(`  merged without the approval of ${without}`)
+  return {
+    merged: true,
+    blockers: [],
+    changeId: answer.request?.changeKey ?? null,
+    changedNothing: false,
+  }
 }

@@ -74,7 +74,12 @@ import {
 } from './translation.ts'
 import type { WebhookService } from './webhooks.ts'
 import { type ConflictWatch, createConflictWatch } from './workspace-conflicts.ts'
-import { coveredInMain, skipInMain, workflowApproves } from './workspace-requests.ts'
+import {
+  coveredInMain,
+  skipInMain,
+  withoutApprovalInMain,
+  workflowApproves,
+} from './workspace-requests.ts'
 import { createWorkspaceSchema, type FileMergePlan } from './workspace-schema.ts'
 
 /** Story 669: a covering workflow's refusal, in words. */
@@ -318,6 +323,14 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
       : {
           coveredBy: (writes) => coveredInMain(db, writes),
           skipInMain: (principal, writes) => skipInMain(db, principal, writes),
+          withoutApprovalInMain: (principal, writes, reason) =>
+            withoutApprovalInMain(
+              db,
+              principal,
+              writes,
+              options.config.mergeWithoutApproval !== false,
+              reason,
+            ),
         }),
   })
   const media = createMediaOperations({

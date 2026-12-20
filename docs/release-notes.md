@@ -6,6 +6,29 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **An administrator publishes without approval, with a reason (672).** Where waiting is not
+  possible, an administrator may go past every workflow covering a change, typing why: *Publish
+  without approval* on a workspace waiting for approval (it lists each workflow *Not approved*
+  and asks a *Reason*), in Main's prompt for a covered page where the publisher's skip is not
+  offered (a *Reason* field beside it), `crombolo workspace merge <workspace> --without-approval
+  --reason <text>`, and `--reason` beside `--without-approval` on `content
+  new|update|publish|unpublish|unschedule` and `content block …` (the Management API's
+  `Crombolo-Without-Approval-Reason`, beside `Crombolo-Without-Approval: true`). The merge
+  rehearses as any other. The change records each workflow passed over as not approved, with
+  who and why; the audit log has `Merged without approval`; the request's workflows say *Not
+  approved*. Each passed-over workflow's approvers are told once, in a new *Not approved* Inbox
+  item and by e-mail where the site's e-mail is set up (`crombolo inbox --kind not-approved`).
+  Never CI, an API client or a sign-in through a provider. On unless a site sets
+  `CROMBOLO_MERGE_WITHOUT_APPROVAL=false` (`mergeWithoutApproval`). Migration 146
+  `AddApprovalNotices`.
+
+  **Breaking:** `--skip-approval` on `content publish|unpublish|new|update|unschedule|rollback`
+  and `content block …` is retired: it fails, naming `--without-approval --reason <text>`.
+
+  **Upgrade notes:** scripts using `--skip-approval` change to `--without-approval --reason
+  <text>`, run as a signed-in administrator. To keep anyone from publishing without approval,
+  set `CROMBOLO_MERGE_WITHOUT_APPROVAL=false`.
+
 - **Breaking: skipping a workflow is chosen each time (671).** `publishersMaySkip` is now off
   unless a workflow's file says `publishersMaySkip: true`, in the schema, the designer's new
   workflow and `crombolo workflows new`. Where it is on, a sender who may publish every page a

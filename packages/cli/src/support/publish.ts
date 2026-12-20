@@ -15,11 +15,13 @@ import { bootstrapDatabase, siteDocumentOperations } from '@crombolo/server'
 import { Args, Flags } from '@oclif/core'
 import { CliError } from '../errors.ts'
 import { chooseSite } from '../profiles/choose.ts'
-import { commandActor } from './acting.ts'
+import { approvalHint, commandActor } from './acting.ts'
 import { many } from './flags.ts'
 import {
   heldIn,
+  reasonFlag,
   refusalWords,
+  skipApprovalFlag,
   withoutApprovalFlag,
   workspaceField,
   workspaceFlag,
@@ -38,10 +40,9 @@ export const publishFlags = {
   culture: many('only this culture; repeatable', '<iso>'),
   at: Flags.string({ summary: 'schedule it for this time instead', helpValue: '<time>' }),
   until: Flags.string({ summary: 'schedule the opposite for this time', helpValue: '<time>' }),
-  'skip-approval': Flags.boolean({
-    summary: 'go ahead without the approval a page needs; the audit log records it',
-  }),
+  'skip-approval': skipApprovalFlag,
   'without-approval': withoutApprovalFlag,
+  reason: reasonFlag,
   // Story 669: retired; answered with what to use instead.
   'for-approval': Flags.boolean({
     summary: 'retired: make the change with --workspace, then `crombolo workspace send` it',
@@ -119,16 +120,19 @@ export async function publishPages(
     until?: string
     'skip-approval'?: boolean
     'without-approval'?: boolean
+    reason?: string
     workspace?: string
   },
 ) {
   const cultures = flags.culture
   const { publishTime, unpublishTime } = scheduleTimes(publishing, flags)
   // The rules a backoffice publish follows, as the person at this command line
-  // (stories 170, 350): approvals apply unless --skip-approval, which the audit records.
+  // (stories 170, 350, 672): an administrator's --without-approval --reason is audited.
   const actor = commandActor({
     skipApproval: flags['skip-approval'],
     withoutApproval: flags['without-approval'],
+    ...(flags.reason !== undefined ? { reason: flags.reason } : {}),
+    ...(flags.reason !== undefined ? { reason: flags.reason } : {}),
   })
   const config = await siteConfig()
   const { db } = await bootstrapDatabase(config)
@@ -153,9 +157,7 @@ export async function publishPages(
     const refused = (result: Refusal & { blocked?: Array<{ key: string; reasons: string[] }> }) =>
       new CliError(
         result.kind === 'notFound' ? 'not_found' : 'refused',
-        result.kind === 'needsApproval'
-          ? `${result.reason} To go ahead anyway, add --skip-approval; the audit log records that you did.`
-          : refusalWords(result),
+        result.kind === 'needsApproval' ? approvalHint(result.reason) : refusalWords(result),
         result.blocked
           ? {
               details: result.blocked.map(
@@ -236,12 +238,14 @@ export async function unschedulePages(
     'dry-run': boolean
     'skip-approval': boolean
     'without-approval'?: boolean
+    reason?: string
     workspace?: string
   },
 ): Promise<Unscheduled> {
   const actor = commandActor({
     skipApproval: flags['skip-approval'],
     withoutApproval: flags['without-approval'],
+    ...(flags.reason !== undefined ? { reason: flags.reason } : {}),
   })
   const config = await siteConfig()
   const { db } = await bootstrapDatabase(config)
@@ -290,7 +294,7 @@ export async function unschedulePages(
           throw new CliError(
             result.kind === 'notFound' ? 'not_found' : 'refused',
             result.kind === 'needsApproval'
-              ? `${result.reason} To go ahead anyway, add --skip-approval; the audit log records that you did.`
+              ? approvalHint(result.reason)
               : `${name}: ${refusalWords(result)}`,
           )
       }

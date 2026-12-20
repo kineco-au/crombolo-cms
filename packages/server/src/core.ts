@@ -165,6 +165,7 @@ import { TRANSLATION_SERVICE_JOB } from './translation.ts'
 import { redirectAfterUrlChange, type UrlChangeContext } from './url-settings.ts'
 import { assertViewRuntime } from './view-runtime.ts'
 import { bundleEventProblems, createWebhookService } from './webhooks.ts'
+import { tellApprovers } from './without-approval.ts'
 import { createWorkerWatch } from './worker-watch.ts'
 import { OWN_WORKSPACE } from './workspace-header.ts'
 import { servingWorkspace } from './workspace-site-scope.ts'
@@ -708,6 +709,8 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     },
     nudge: () => wake('events'),
     changes: true,
+    // Story 672: the approvers an administrator's publish without approval passed over.
+    tell: (tx, told) => tellApprovers(tx, { email, backOfficeUrl: backOfficeUrl(config) }, told),
   })
   const operations = createNodeOperations({
     db,

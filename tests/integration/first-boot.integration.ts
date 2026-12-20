@@ -12,6 +12,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import {
+  APPROVAL_NOTICES_REWIND,
   AREA_NAMES_REWIND,
   FORM_HANDLER_NAMES_UNDO,
   MERGED_COMMENTS_REWIND,
@@ -172,6 +173,7 @@ describe('the first boot of a self-hosted site', () => {
         sqlite.exec(`ALTER TABLE user_group DROP COLUMN ${column}`)
       for (const column of TRANSLATION_SERVICE_COLUMNS)
         sqlite.exec(`ALTER TABLE translation_job DROP COLUMN ${column}`)
+      for (const statement of APPROVAL_NOTICES_REWIND) sqlite.exec(statement)
       for (const statement of WORKFLOWS_IN_MAIN_REWIND) sqlite.exec(statement)
       for (const statement of WORKSPACE_HANDOVERS_REWIND) sqlite.exec(statement)
       for (const statement of MERGED_COMMENTS_REWIND) sqlite.exec(statement)

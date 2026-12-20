@@ -184,3 +184,32 @@ describe('a workspace handed over, in the Inbox (story 682)', () => {
     ])
   })
 })
+
+describe('a publish without approval, in the Inbox (story 672)', () => {
+  const item = {
+    kind: 'not-approved',
+    key: '9',
+    subject: { kind: 'workspace', key: 'w1', name: 'Recall notice' },
+    workflows: ['Legal review'],
+    reason: 'Product recall',
+    by: { key: 'a1', name: 'Ada King' },
+    state: 'unread',
+    at: '2026-12-20T10:00:00.000Z',
+  }
+
+  test('is a row of its own, saying which workflows and why, unread until it is read', () => {
+    expect(rowOf(item)).toEqual({
+      title: 'Recall notice',
+      says: 'Legal review. Product recall',
+      who: 'Ada King',
+    })
+    expect(stateTag(item)).toEqual(['warning', 'Unread'])
+    expect(stateTag({ ...item, state: 'read' })).toEqual(['default', 'Read'])
+    expect(itemNamed('not-approved:9')).toEqual({ kind: 'not-approved', key: '9' })
+    expect(pillsFor('here', { approval: 1, 'not-approved': 1 }).map((p) => p.label)).toEqual([
+      'All',
+      'Approvals',
+      'Not approved',
+    ])
+  })
+})

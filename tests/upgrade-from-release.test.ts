@@ -13,8 +13,8 @@ import {
   migrate,
   readLedger,
   readState,
+  STATE_APPROVAL_NOTICES,
   STATE_CONTENT_APPLIED,
-  STATE_WORKFLOWS_IN_MAIN,
   seedIdentity,
 } from '@crombolo/data'
 import { summariseUpgrades, VERSION } from '@crombolo/server'
@@ -213,10 +213,11 @@ describe('upgrading from the previous release', () => {
       'AddMergedComments',
       'AddWorkspaceHandovers',
       'TakeWorkflowsOutOfWorkspaces',
+      'AddApprovalNotices',
     ])
-    expect(await readState(db)).toBe(STATE_WORKFLOWS_IN_MAIN)
+    expect(await readState(db)).toBe(STATE_APPROVAL_NOTICES)
     const summary = summariseUpgrades(await readLedger(db), VERSION)
-    expect(summary.lastUpgrade).toMatchObject({ release: '0.106.0', steps: 96 })
+    expect(summary.lastUpgrade).toMatchObject({ release: '0.106.0', steps: 97 })
   })
 
   test('the Changes dashboard reports the version, the install and the last upgrade', async () => {

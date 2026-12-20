@@ -44,10 +44,8 @@ export default class ContentRollback extends BaseCommand {
       exclusive: ['publish'],
     }),
     publish: Flags.boolean({ summary: 'publish it too, as `content publish` would' }),
-    'skip-approval': Flags.boolean({
-      summary: 'with --publish: publish without the approval its workflow asks for; audited',
-      dependsOn: ['publish'],
-    }),
+    // Story 672: retired; a page a workflow covers is not rolled back in Main.
+    'skip-approval': Flags.boolean({ summary: 'retired' }),
     ...profileFlags,
   }
   static override access = 'site' as const
@@ -105,6 +103,7 @@ export default class ContentRollback extends BaseCommand {
 
   async run() {
     const { args, flags } = await this.parse(ContentRollback)
+    if (flags['skip-approval']) this.fail('usage', '--skip-approval is retired.')
     return withUndo(flags, 'content-history', async (site) => {
       const history = await site.history(args.page)
       const entry = pickVersion(history, args.version)
@@ -127,7 +126,7 @@ export default class ContentRollback extends BaseCommand {
       else
         await site.rollback(history.page, entry.id, {
           publish: flags.publish,
-          skipApproval: flags['skip-approval'],
+          skipApproval: false,
           ...scope,
         })
       const what = properties

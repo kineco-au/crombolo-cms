@@ -118,6 +118,11 @@ export interface CoveredBy {
   key: string | null
   /** Story 671: whoever asked may make it without approval, every covering workflow letting them. */
   maySkip?: boolean
+  /**
+   * Story 672: where they may not, an administrator may still make it without approval, with
+   * a reason.
+   */
+  mayOverride?: boolean
 }
 
 /**
@@ -232,6 +237,15 @@ export interface DocumentOperationsOptions {
   skipInMain?(
     principal: ContentPrincipal | undefined,
     writes: readonly CoveredWrite[],
+  ): Promise<SkipInMain>
+  /**
+   * Story 672: whether this person may make a covered write to Main without approval with this
+   * reason, past every covering workflow; with no reason, whether it would be offered.
+   */
+  withoutApprovalInMain?(
+    principal: ContentPrincipal | undefined,
+    writes: readonly CoveredWrite[],
+    reason?: string,
   ): Promise<SkipInMain>
 }
 
@@ -443,14 +457,19 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
     does: 'make',
   })
 
-  /** The approval gate, as the actor meets it; `skip` for the system and an operator who chose to. */
+  /**
+   * The approval gate, as the actor meets it; `skip` for the system and an operator who chose
+   * to, and (story 672) an administrator the covered check let past every workflow, with a reason.
+   */
   const gateFor = (actor: Actor): { skip: boolean; who: ContentPrincipal | undefined } => {
     if (actor.kind === 'user')
       return {
         skip:
-          actor.skipApproval === true &&
-          actor.principal.isAdmin &&
-          actor.principal.viaExchange === undefined,
+          (actor.skipApproval === true &&
+            actor.principal.isAdmin &&
+            actor.principal.viaExchange === undefined) ||
+          (actor.withoutApproval?.reason !== undefined &&
+            actor.withoutApproval.workflows.length > 0),
         who: actor.principal,
       }
     if (actor.kind === 'operator') return { skip: actor.skipApproval === true, who: undefined }
@@ -470,12 +489,23 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
     if (actor.kind !== 'user' && actor.kind !== 'operator') return undefined
     const by = writes.length > 0 ? await options.coveredBy(writes) : undefined
     if (!by) return undefined
-    // Story 671: a publisher the workflows let skip them may, when they ask.
-    const skip = await options.skipInMain?.(
-      actor.kind === 'user' ? actor.principal : undefined,
-      writes,
-    )
+    const principal = actor.kind === 'user' ? actor.principal : undefined
     const without = actor.withoutApproval
+    // Story 672: an administrator, with a reason, past every covering workflow.
+    if (without?.reason !== undefined) {
+      const over = await options.withoutApprovalInMain?.(principal, writes, without.reason)
+      if (over && 'workflows' in over) {
+        for (const name of over.workflows)
+          if (!without.workflows.includes(name)) without.workflows.push(name)
+        return undefined
+      }
+      return {
+        ...refuse('covered', 409, over && 'refused' in over ? over.refused : coveredWords(by)),
+        covered: by,
+      }
+    }
+    // Story 671: a publisher the workflows let skip them may, when they ask.
+    const skip = await options.skipInMain?.(principal, writes)
     if (without && skip && 'workflows' in skip) {
       for (const name of skip.workflows)
         if (!without.workflows.includes(name)) without.workflows.push(name)
@@ -487,9 +517,11 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
         covered: by,
       }
     const maySkip = skip !== undefined && 'workflows' in skip
+    const override = maySkip ? undefined : await options.withoutApprovalInMain?.(principal, writes)
+    const mayOverride = override !== undefined && 'workflows' in override
     return {
       ...refuse('covered', 409, coveredWords(by)),
-      covered: { ...by, ...(maySkip ? { maySkip } : {}) },
+      covered: { ...by, ...(maySkip ? { maySkip } : {}), ...(mayOverride ? { mayOverride } : {}) },
     }
   }
 

@@ -30,7 +30,7 @@ import {
 import { CliError } from '../errors.ts'
 import { type HostedSite, hostedOrHere, type ProfileFlagValues } from '../profiles/choose.ts'
 import { RemoteError } from '../remote/client.ts'
-import { commandActor } from './acting.ts'
+import { approvalHint, commandActor } from './acting.ts'
 import { inLibrary, resolveLibrary } from './library.ts'
 import { connectSite, needEnvironment } from './remote.ts'
 import type { Io } from './site.ts'
@@ -84,9 +84,6 @@ const CAPABILITIES = {
 } as const
 
 const NOT_PUBLISHED = 'It was rolled back to a draft, and not published:'
-
-const approvalHint = (reason: string) =>
-  `${reason} To go ahead anyway, add --skip-approval; the audit log records that you did.`
 
 function refusal(result: Refusal & { blocked?: Array<{ key: string; reasons: string[] }> }) {
   return new CliError(

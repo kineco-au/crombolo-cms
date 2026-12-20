@@ -299,7 +299,13 @@ export interface Approvals {
     input: {
       workspaceRequestId: number
       workspace: { key: string; name: string }
-      workflows: ReadonlyArray<{ workflow: SchemaWorkflow; version: string; skipped?: boolean }>
+      workflows: ReadonlyArray<{
+        workflow: SchemaWorkflow
+        version: string
+        skipped?: boolean
+        /** Story 672: an administrator merges it without this workflow's approval, saying why. */
+        notApproved?: { reason: string }
+      }>
       note: string | null
       /** When what it publishes goes live, in words, for the approvers. */
       when?: string
@@ -316,10 +322,17 @@ export interface Approvals {
     stage: string | undefined,
     comment: string | undefined,
   ): Promise<RequestView>
-  /** Story 664: the parts still waiting end with the workspace's request, saying why. */
+  /**
+   * Story 664: the parts still waiting end with the workspace's request, saying why; story
+   * 672: `not-approved` where an administrator merged it without them.
+   */
   endWorkspace(
     workspaceRequestId: number,
-    how: { state: 'withdrawn' | 'sent-back'; userKey: string | null; comment: string | null },
+    how: {
+      state: 'withdrawn' | 'sent-back' | 'not-approved'
+      userKey: string | null
+      comment: string | null
+    },
   ): Promise<void>
   /** One page of requests: the pending first, oldest first, then the decided, newest first. */
   requests(
@@ -1712,7 +1725,7 @@ export function createApprovals(options: ApprovalsOptions): Approvals {
       knownWorkspaces.set(input.workspaceRequestId, input.workspace)
       const repo = requests(tx)
       let complete = true
-      for (const { workflow, version, skipped } of input.workflows) {
+      for (const { workflow, version, skipped, notApproved } of input.workflows) {
         const request = await repo.create({
           nodeKey: null,
           cultures: null,
@@ -1726,6 +1739,15 @@ export function createApprovals(options: ApprovalsOptions): Approvals {
         if (skipped) {
           await repo.setState(request.id, 'skipped')
           await repo.record(request.id, { kind: 'skipped', userKey: principal.id, comment: null })
+          continue
+        }
+        if (notApproved) {
+          await repo.setState(request.id, 'not-approved')
+          await repo.record(request.id, {
+            kind: 'not-approved',
+            userKey: principal.id,
+            comment: notApproved.reason,
+          })
           continue
         }
         await repo.record(request.id, {
@@ -1768,7 +1790,7 @@ export function createApprovals(options: ApprovalsOptions): Approvals {
         if (part.state !== 'waiting') continue
         await repo.setState(part.id, how.state)
         await repo.record(part.id, {
-          kind: how.state === 'withdrawn' ? 'withdrawn' : 'sent-back',
+          kind: how.state,
           userKey: how.userKey,
           comment: how.comment,
         })

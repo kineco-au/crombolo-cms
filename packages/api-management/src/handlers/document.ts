@@ -3,7 +3,12 @@
  */
 
 import type { DocumentOperations, Precondition, Refusal } from '@crombolo/content'
-import { userActor, WITHOUT_APPROVAL_HEADER } from '@crombolo/content/rules'
+import {
+  reasonFromHeader,
+  userActor,
+  WITHOUT_APPROVAL_HEADER,
+  WITHOUT_APPROVAL_REASON_HEADER,
+} from '@crombolo/content/rules'
 import type {
   DocumentAggregate,
   DocumentTreeItem,
@@ -335,12 +340,16 @@ export function registerDocumentHandlers(
 
   /**
    * The signed-in user, as the operations know them: their rules apply (story 170). Story 671:
-   * `Crombolo-Without-Approval: true` asks a covered write to Main to skip its workflows.
+   * `Crombolo-Without-Approval: true` asks a covered write to Main to skip its workflows; story
+   * 672: with `Crombolo-Without-Approval-Reason`, an administrator's reason goes past them all.
    */
-  const actorOf = (ctx: RequestContext) =>
-    userActor(ctx.principal as NonNullable<typeof ctx.principal>, ctx.client ?? {}, {
+  const actorOf = (ctx: RequestContext) => {
+    const reason = reasonFromHeader(ctx.request.headers.get(WITHOUT_APPROVAL_REASON_HEADER))
+    return userActor(ctx.principal as NonNullable<typeof ctx.principal>, ctx.client ?? {}, {
       withoutApproval: ctx.request.headers.get(WITHOUT_APPROVAL_HEADER) === 'true',
+      ...(reason !== undefined ? { reason } : {}),
     })
+  }
 
   /** An operation's refusal as the problem the client reads; `approval` titles a gate refusal. */
   const refused = (

@@ -266,8 +266,21 @@ export const WORKFLOWS_IN_MAIN_REWIND: readonly string[] = [
   "DELETE FROM migration_history WHERE name = 'TakeWorkflowsOutOfWorkspaces'",
 ]
 
+/** The statements that undo 146 (story 672): nobody was told of a publish without approval. */
+export const APPROVAL_NOTICES_REWIND: readonly string[] = [
+  'DROP INDEX IF EXISTS ix_approval_notice_to',
+  'DROP TABLE IF EXISTS approval_notice',
+  "DELETE FROM migration_history WHERE name = 'AddApprovalNotices'",
+]
+
+/** Undoes 146 (story 672): approvers told of a publish without approval. */
+export async function undoApprovalNotices(db: Db): Promise<void> {
+  for (const statement of APPROVAL_NOTICES_REWIND) await db.exec(statement)
+}
+
 /** Undoes 145 (story 674): workflows taken out of open workspaces. */
 export async function undoWorkflowsInMain(db: Db): Promise<void> {
+  await undoApprovalNotices(db)
   for (const statement of WORKFLOWS_IN_MAIN_REWIND) await db.exec(statement)
 }
 

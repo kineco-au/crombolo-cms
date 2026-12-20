@@ -919,8 +919,10 @@ import {
   coversWords,
   MERGE,
   mainButtonFor,
+  notApprovedRows,
   partRow,
   READ_ONLY_LINE,
+  reasonTyped,
   refusalOf,
   requestModel,
   requestState,
@@ -931,6 +933,7 @@ import {
   sendBody,
   sendLabel,
   shownRequest,
+  WITHOUT_APPROVAL_WORDS,
   whenWords,
   whoIsAsked,
 } from '../packages/backoffice-host/plugin/workspace-request-model.js'
@@ -1122,6 +1125,7 @@ describe('story 668: sending a workspace from its bar', () => {
       sentBack: undefined,
       marked: [],
       mayWithdraw: true,
+      mayMergeWithoutApproval: false,
     })
     // Skipped (story 671) is said with who skipped it.
     expect(
@@ -1167,6 +1171,49 @@ describe('story 668: sending a workspace from its bar', () => {
     ])
     expect(shown.mayWithdraw).toBe(false)
     expect(READ_ONLY_LINE).toBe("Waiting for approval, so it can't be changed.")
+  })
+
+  test('story 672: an administrator’s Publish without approval lists what is not yet approved', () => {
+    const waiting = request(
+      'waiting',
+      [
+        part('skipped', { history: [{ kind: 'skipped', by: sentBy, at: '2026-12-19T09:42:00Z' }] }),
+        part('waiting', {
+          workflow: { alias: 'legal', name: 'Legal review' },
+          stages: [{ alias: 'legal', name: 'Legal', state: 'waiting' }],
+        }),
+        part('approved', { workflow: { alias: 'media', name: 'Media review' } }),
+      ],
+      { can: { withdraw: false, decide: false, mergeWithoutApproval: true } },
+    )
+    expect(requestModel(waiting, now, 'UTC').mayMergeWithoutApproval).toBe(true)
+    expect(
+      requestModel({ ...waiting, can: { withdraw: false, decide: false } }, now, 'UTC')
+        .mayMergeWithoutApproval,
+    ).toBe(false)
+    expect(notApprovedRows(waiting, now, 'UTC')).toEqual([
+      { name: 'Legal review', state: 'Waiting', color: 'warning', detail: 'At Legal' },
+    ])
+    expect(WITHOUT_APPROVAL_WORDS).toEqual({
+      action: 'Publish without approval',
+      notApproved: 'Not approved',
+      reason: 'Reason',
+      cancel: 'Cancel',
+    })
+    expect(reasonTyped('  Recall ')).toBe('Recall')
+    expect(reasonTyped(' ')).toBeUndefined()
+    // Once merged so, each workflow passed over says Not approved.
+    expect(
+      partRow(
+        part('not-approved', {
+          history: [
+            { kind: 'not-approved', by: { key: 'a', name: 'Ada' }, at: '2026-12-19T10:00:00Z' },
+          ],
+        }),
+        now,
+        'UTC',
+      ),
+    ).toMatchObject({ state: 'Not approved', color: 'danger', detail: 'Ada, today 10:00' })
   })
 })
 

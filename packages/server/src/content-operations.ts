@@ -25,6 +25,7 @@ import { siteEmail } from './email-settings.ts'
 import { MediaFileStore, mediaStoreFor } from './media-files.ts'
 import { createNodeOperations } from './node-operations.ts'
 import { createWebhookService } from './webhooks.ts'
+import { tellApprovers } from './without-approval.ts'
 import { createWorkspaceSchema } from './workspace-schema.ts'
 
 export interface SiteOperations {
@@ -100,7 +101,12 @@ export async function siteDocumentOperations(
     bundles: config.bundles,
   })
   // Recorded only: a running server's dispatcher sends what this records (story 171).
-  const events = createContentEventSink({ webhooks, notifier })
+  const events = createContentEventSink({
+    webhooks,
+    notifier,
+    // Story 672: the approvers an administrator's publish without approval passed over.
+    tell: (tx, told) => tellApprovers(tx, { email, backOfficeUrl: backOfficeUrl(config) }, told),
+  })
   const cache = new PublishedCache(createPublishedContentSource(db, { nodeState }))
   // The routes a redirect is tracked from are read from this cache once a change
   // has committed, so the change drops it first.

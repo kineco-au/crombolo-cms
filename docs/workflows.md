@@ -169,9 +169,9 @@ Being in one place, it holds wherever a write starts: the Management API (a `409
 remote protocol, site code (`site().content`, a `400` in those words), the command line and API
 clients alike. Who is acting decides only whether it applies:
 
-- **A person, a command-line run or an API client** is refused, administrators included and
-  `--skip-approval` or not, unless they ask to skip it and may (story 671). Story 672 brings an
-  administrator's publish without approval.
+- **A person, a command-line run or an API client** is refused, administrators included,
+  unless they ask to skip it and may (story 671), or an administrator publishes without
+  approval, with a reason (story 672): [Publishing without approval](#publishing-without-approval-story-672).
 - **The site itself** — the schedule, an approved request, a form's handler — acts on what was
   already decided and is not gated.
 - **Not gated:** the recycle bin, kept in Main alone (restoring, emptying, deleting from it), and
@@ -355,8 +355,9 @@ being sent on its own at its merge.
   the merge (`Merged on approval`, then `Merge`) are in the audit log; the change the merge
   makes records each workflow and who approved it (`content_transfer_run.approvals`).
 - **Only so:** a workspace a workflow covers is not merged directly; its merge is refused,
-  *A workflow covers this workspace: send it for approval.* Story 672 will let an
-  administrator publish without approval. A staged change applied as it came is not asked.
+  *A workflow covers this workspace: send it for approval.* An administrator may publish it
+  without approval, with a reason (story 672, below). A staged change applied as it came is
+  not asked.
 - **In the Inbox** (story 666) as one item, and marked item by item: below.
 
 ## Skipping a workflow (story 671)
@@ -398,6 +399,53 @@ A publisher's skip, per workflow, chosen each time and never assumed.
   "<workspace>"*, at the send; a merge of a workspace whose every workflow was skipped is
   `Merged`, not `Merged on approval`; a write to Main says *Skipped "<workflow>"* in its entry.
 
+## Publishing without approval (story 672)
+
+An administrator's way past every workflow, for when waiting is not possible: always with a
+typed reason, always recorded, and the approvers passed over are told.
+
+- **Who may.** An administrator signed in for themselves, the command line included when
+  signed in (a CLI token too). Never CI (story 655), an API client's account, a sign-in through
+  a provider, nor a command line with nobody signed in. `withoutApprovalRefusal`
+  (`packages/server/src/without-approval.ts`) decides it, in the words of
+  `WITHOUT_APPROVAL_WORDS`: *Only an administrator publishes without approval.*, *Give a reason
+  to publish without approval.*, *Publishing without approval is turned off on this site.*,
+  *CI never publishes without approval.*, *An API client never publishes without approval.*,
+  *A sign-in through a provider never publishes without approval.*
+- **On by default; a site turns it off** with `CROMBOLO_MERGE_WITHOUT_APPROVAL=false`
+  (`mergeWithoutApproval`). Off, it is not offered and every way in is refused.
+- **On a workspace.** `POST workspaces/{key}/without-approval` with `{ reason, accept?,
+  rehearse? }` merges a waiting workspace, or one a workflow covers not yet sent. It rehearses
+  first, as any merge: a conflict or a finding not accepted refuses it (`409`, *It cannot be
+  merged as it is.*, with each thing to settle) and the request keeps waiting. It merges as the
+  administrator, keeping the request's time and accepted findings. The request ends `merged`,
+  each workflow still waiting a part `not-approved` (history `not-approved`, the reason its
+  comment), its outcome *Not approved: merged by <name>. Reason: <reason>*. Workflows already
+  approved or skipped by the sender keep that. `rehearse: true` answers the workflows it would
+  pass over and changes nothing.
+- **In Main.** A covered save or publish (the same writes as the publisher's skip) goes ahead
+  when the write carries `Crombolo-Without-Approval: true` and a reason,
+  `Crombolo-Without-Approval-Reason` (URI-encoded), on the Management API, or
+  `--without-approval --reason <text>` on the command line. Without a reason the write is the
+  publisher's skip (story 671). The `covered` refusal carries `mayOverride: true` for an
+  administrator where the site allows it; the prompt then asks a *Reason* before *Publish without
+  approval*, where the publisher's skip is not offered.
+- **The record.** The change carries each workflow passed over with `notApproved: { by, reason }`
+  (`content_transfer_run.approvals`); the audit log has `Merged without approval`, *Merged
+  "<workspace>" without the approval of "<workflow>": <reason>*, and the `Merge` entry says
+  *without the approval of*; a write to Main says *Without the approval of "<workflow>":
+  <reason>*. The request's part says *Not approved*.
+- **Approvers told, once.** Everyone in any stage's approver groups of each workflow passed
+  over (but not the administrator) has an Inbox item, *Not approved* (`approval_notice`,
+  migration 146), and an e-mail where the site's e-mail is set up: *Not approved: <name>*,
+  naming who, the workflows and the reason, with a link. An unread notice for the same thing,
+  by the same person, for the same reason is not repeated, so a save and its publish tell once.
+  `POST <backoffice>/crombolo/api/inbox/not-approved/{id}/read`; `crombolo inbox --kind
+  not-approved`.
+- **Beside story 671.** One button, *Publish without approval*, and one flag,
+  `--without-approval`: the reason is what makes it an administrator's. `--skip-approval`, the
+  old way past a page's approval, is retired: it fails, naming `--without-approval --reason`.
+
 ## In the backoffice
 
 - **The Inbox** (story 632) — a section of its own at `section/inbox`, with a header tab after Site:
@@ -409,6 +457,9 @@ A publisher's skip, per workflow, chosen each time and never assumed.
   sent them and whom they are shared with until merged, discarded or cancelled (story 600,
   [`translation.md`](translation.md), "In the Inbox"). A list holds 25 at a time, and its address holds what is
   chosen: `view/items?kind&show&page&item`.
+- **Published without approval** (story 672) — a *Not approved* item, for each approver
+  passed over: what was published, who did it, which workflows and why, with *Mark as read*.
+  Its pill, *Not approved*, is shown only to someone who has been told.
 - **A workspace handed over** (story 682) — a *Workspaces* item, for whoever was made its
   owner when someone's rights were taken away: its name, whom it was from and who handed it
   over, *Open workspace* and *Mark as read*. Unread, it waits on them and is counted.

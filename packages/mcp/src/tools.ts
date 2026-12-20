@@ -201,7 +201,7 @@ export const touchesFiles = (command: CommandInfo): boolean =>
 /** `content publish` → `content_publish`; `recycle-bin empty` → `recycle_bin_empty`. */
 export const toolName = (command: string): string => command.replace(/[\s-]+/g, '_')
 
-/** A flag's property in a tool's input: `--skip-approval` → `skip_approval`. */
+/** A flag's property in a tool's input: `--without-approval` → `without_approval`. */
 export const propertyName = (arg: string): string => arg.replace(/^--/, '').replace(/-/g, '_')
 
 export const verbOf = (command: string): string => command.split(' ').at(-1) ?? command

@@ -53,7 +53,8 @@ export function workflowLine(part: ShownWorkspaceRequest['workflows'][number]): 
     .filter((s) => part.waitingOn.includes(s.alias))
     .map((s) => `${s.name} (${s.approvals}/${s.needed})`)
     .join(', ')
-  const state = part.state === 'waiting' ? 'waiting' : part.state
+  // Story 672: a workflow an administrator merged without.
+  const state = part.state === 'not-approved' ? 'not approved' : part.state
   return `    ${part.workflow.name}${stage ? ` › ${stage}` : ''}  ${state}`
 }
 
@@ -62,8 +63,11 @@ export function workspaceRequestLines(request: ShownWorkspaceRequest): string[] 
   // Story 671: one whose every workflow was skipped was merged, never approved.
   const skippedAll =
     request.state === 'merged' && request.workflows.every((w) => w.state === 'skipped')
+  // Story 672: one an administrator merged without approval.
+  const notApproved =
+    request.state === 'merged' && request.workflows.some((w) => w.state === 'not-approved')
   return [
-    `  ${request.workspace.name}  ${skippedAll ? 'merged' : STATES[request.state]}  sent by ${request.sentBy.name}, ${minute(request.sentAt)}`,
+    `  ${request.workspace.name}  ${notApproved ? 'merged without approval' : skippedAll ? 'merged' : STATES[request.state]}  sent by ${request.sentBy.name}, ${minute(request.sentAt)}`,
     ...(request.publishAt ? [`    goes live at ${minute(request.publishAt)}`] : []),
     ...(request.outcome ? [`    ${request.outcome}`] : []),
     ...request.workflows.map(workflowLine),

@@ -3,7 +3,8 @@
  * itself, so each part is tested on its own. A write to Main the server refuses as covered
  * (`operationStatus: 'Covered'`) asks for a workspace; the same request is sent there. Story
  * 671: where every covering workflow lets whoever asked skip it, *Publish without approval*
- * sends it again to Main, saying so.
+ * sends it again to Main, saying so. Story 672: where they may not, an administrator may still,
+ * with a *Reason*, which goes with it.
  */
 
 export const PROMPT_WORDS = {
@@ -12,14 +13,34 @@ export const PROMPT_WORDS = {
   create: 'Create workspace',
   cancel: 'Cancel',
   skip: 'Publish without approval',
+  reason: 'Reason',
 }
 
 const HEADER = 'Crombolo-Workspace'
 /** Story 671: a write to Main that skips the workflows covering it. */
 export const WITHOUT_APPROVAL_HEADER = 'Crombolo-Without-Approval'
+/** Story 672: beside it, an administrator's reason, URI-encoded. */
+export const WITHOUT_APPROVAL_REASON_HEADER = 'Crombolo-Without-Approval-Reason'
 
 /** Story 671: the prompt's answer when it is *Publish without approval*. */
 export const WITHOUT_APPROVAL = Object.freeze({ withoutApproval: true })
+
+/** Story 672: the prompt's answer when an administrator publishes without approval, saying why. */
+export const withReason = (reason) => Object.freeze({ withoutApproval: true, reason })
+
+/** Story 672: the reason typed, ready to send, or undefined while there is none. */
+export function reasonGiven(value) {
+  const reason = String(value ?? '').trim()
+  return reason.length > 0 ? reason : undefined
+}
+
+/** Story 672: a write to Main marked to go without approval, with the reason where there is one. */
+export function markWithoutApproval(request, answer) {
+  request.headers.set(WITHOUT_APPROVAL_HEADER, 'true')
+  if (answer?.reason)
+    request.headers.set(WITHOUT_APPROVAL_REASON_HEADER, encodeURIComponent(answer.reason))
+  return request
+}
 
 /** A refusal's body as the prompt reads it: the workflow and the page, or undefined. */
 export function coveredOf(status, body) {
@@ -30,14 +51,19 @@ export function coveredOf(status, body) {
     workflow: String(covered.workflow),
     page: String(covered.page ?? ''),
     maySkip: covered.maySkip === true,
+    mayOverride: covered.mayOverride === true,
   }
 }
 
-/** What the prompt shows: its title, the name it starts with, and whether it offers the skip. */
+/**
+ * What the prompt shows: its title, the name it starts with, whether it offers the skip, and
+ * (story 672) whether that asks for a reason, as an administrator's does.
+ */
 export const promptModel = (covered) => ({
   title: PROMPT_WORDS.covers(covered.workflow),
   name: covered.page.trim(),
-  maySkip: covered.maySkip === true,
+  maySkip: covered.maySkip === true || covered.mayOverride === true,
+  needsReason: covered.maySkip !== true && covered.mayOverride === true,
 })
 
 /** The name given, ready to open a workspace with, or undefined while there is none. */
@@ -81,14 +107,13 @@ export function asTheClientReads(response) {
 export function coveredPrompt({ ask, open, send, switchTo, chosen, settle }) {
   const copies = new WeakMap()
   let moving
-  let skipping = false
+  let skipping
   let asking = false
 
   const onRequest = (request) => {
     if (moving && managementApi(request) && !request.headers.get(HEADER))
       request.headers.set(HEADER, moving)
-    else if (skipping && writesMain(request, chosen()))
-      request.headers.set(WITHOUT_APPROVAL_HEADER, 'true')
+    else if (skipping && writesMain(request, chosen())) markWithoutApproval(request, skipping)
     else if (writesMain(request, chosen())) copies.set(request, request.clone())
     return request
   }
@@ -107,14 +132,14 @@ export function coveredPrompt({ ask, open, send, switchTo, chosen, settle }) {
     try {
       const name = await ask(covered)
       if (!name) return response
-      if (name === WITHOUT_APPROVAL) {
-        copy.headers.set(WITHOUT_APPROVAL_HEADER, 'true')
+      if (name?.withoutApproval === true) {
+        markWithoutApproval(copy, name)
         const again = asTheClientReads(await send(copy))
         if (!again.ok) return again
         // Save and publish is two calls: the second skips too.
-        skipping = true
+        skipping = name
         void settle().finally(() => {
-          skipping = false
+          skipping = undefined
         })
         return again
       }

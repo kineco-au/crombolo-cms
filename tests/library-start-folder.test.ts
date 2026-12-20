@@ -286,10 +286,11 @@ describe('groups with the Library and no folder', () => {
         mergedCommentsMigration,
         workspaceHandoversMigration,
         workflowsInMainMigration,
+        approvalNoticesMigration,
       } = await import('@crombolo/data')
       // Undoing 135 undoes what came after it too.
       await db.exec(
-        'UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        'UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
         [
           groupLibraryStartMigration.from,
           groupLibraryStartMigration.to,
@@ -303,6 +304,7 @@ describe('groups with the Library and no folder', () => {
           mergedCommentsMigration.to,
           workspaceHandoversMigration.to,
           workflowsInMainMigration.to,
+          approvalNoticesMigration.to,
         ],
       )
       await migrate(db, cromboloPlan, { by: 'test' })

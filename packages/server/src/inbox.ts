@@ -9,6 +9,7 @@ import { hasSection, type Principal } from '@crombolo/api-management/domain'
 import { normaliseUuid, type SchemaForm } from '@crombolo/core'
 import {
   type ApprovalAction,
+  ApprovalNoticeRepository,
   ApprovalRepository,
   type Db,
   type FormEntry,
@@ -43,7 +44,14 @@ export const INBOX_FILTERS = 'inbox-filters'
 /** Offered where the Inbox lists translations back for review (story 600). */
 export const INBOX_TRANSLATIONS = 'inbox-translations'
 
-export const INBOX_KINDS = ['approval', 'entry', 'comment', 'translation', 'handover'] as const
+export const INBOX_KINDS = [
+  'approval',
+  'entry',
+  'comment',
+  'translation',
+  'handover',
+  'not-approved',
+] as const
 export type InboxKind = (typeof INBOX_KINDS)[number]
 
 export interface InboxApproval {
@@ -87,6 +95,21 @@ export interface InboxHandover {
   at: string
 }
 
+/**
+ * Story 672: what an administrator published without approval, told to each approver of the
+ * workflows it passed over, until they read it.
+ */
+export interface InboxNotApproved {
+  kind: 'not-approved'
+  key: string
+  subject: { kind: 'workspace' | 'page'; key: string; name: string }
+  workflows: string[]
+  reason: string
+  by: { key: string; name: string }
+  state: 'read' | 'unread'
+  at: string
+}
+
 export interface InboxEntry {
   kind: 'entry'
   key: string
@@ -111,6 +134,7 @@ export type InboxListed =
   | (InboxComment & { state: 'read' | 'unread' })
   | InboxTranslation
   | InboxHandover
+  | InboxNotApproved
 
 export type { InboxTranslation }
 
@@ -142,6 +166,7 @@ export type InboxItem =
   | InboxComment
   | InboxTranslation
   | InboxHandover
+  | InboxNotApproved
 
 export interface InboxPage {
   total: number
@@ -193,6 +218,25 @@ export function createInbox({
   handovers,
   forms,
 }: InboxOptions): Inbox {
+  /** Story 672: what was published without approval, told to this person, as `show` asks. */
+  async function notApprovedShown(principal: Principal, show: EntryFilters['show']) {
+    if (!approvals) return []
+    const which = { you: 'unread', everything: 'all', done: 'read' } as const
+    const all = await new ApprovalNoticeRepository(db).toldTo(principal.id, which[show])
+    return all.map(
+      (n): InboxNotApproved => ({
+        kind: 'not-approved',
+        key: String(n.id),
+        subject: n.subject,
+        workflows: n.workflows,
+        reason: n.reason,
+        by: n.by,
+        state: n.readAt ? 'read' : 'unread',
+        at: n.at.toISOString(),
+      }),
+    )
+  }
+
   /** Story 682: the workspaces handed to this person, as `show` asks. */
   async function handoversShown(principal: Principal, show: EntryFilters['show']) {
     const which = { you: 'unread', everything: 'all', done: 'read' } as const
@@ -386,6 +430,16 @@ export function createInbox({
     }
   }
 
+  async function notApprovedListed(principal: Principal, show: EntryFilters['show']) {
+    const all = await notApprovedShown(principal, show)
+    return {
+      total: all.length,
+      found: all.map(
+        (item): Found => ({ key: item.key, at: Date.parse(item.at), item: async () => item }),
+      ),
+    }
+  }
+
   async function handoversListed(principal: Principal, show: EntryFilters['show']) {
     const all = await handoversShown(principal, show)
     return {
@@ -416,6 +470,8 @@ export function createInbox({
         comment: comments !== undefined && hasSection(principal, 'site'),
         translation: translations !== undefined,
         handover: handovers?.() === true && hasSection(principal, 'site'),
+        // Story 672: only for someone who was ever told, so nobody else meets an empty pill.
+        'not-approved': (await notApprovedShown(principal, 'everything')).length > 0,
       }
       const read = (kind: InboxKind, take: number, filters: InboxQuery) =>
         kind === 'approval'
@@ -426,7 +482,9 @@ export function createInbox({
               ? commentsShown(principal, query.show)
               : kind === 'handover'
                 ? handoversListed(principal, query.show)
-                : translationsShown(principal, query.show)
+                : kind === 'not-approved'
+                  ? notApprovedListed(principal, query.show)
+                  : translationsShown(principal, query.show)
       const plain: InboxQuery = { show: query.show, skip: 0, take: 0 }
       const counts: InboxList['counts'] = {}
       const found: Found[] = []
@@ -464,13 +522,15 @@ export function createInbox({
         handovers?.() === true && hasSection(principal, 'site')
           ? await handoversShown(principal, 'you')
           : []
+      const passedOver = await notApprovedShown(principal, 'you')
       const total =
         requests.length +
         workspaces.total +
         entries.total +
         unread.length +
         back.length +
-        handed.length
+        handed.length +
+        passedOver.length
       if (take === 0) return { total, items: [] }
       const items: InboxItem[] = [
         ...(await named(requests)),
@@ -478,6 +538,7 @@ export function createInbox({
         ...(await Promise.all(back.map((each) => each.item()))),
         ...unread.map((item): InboxComment => ({ kind: 'comment', ...item })),
         ...handed,
+        ...passedOver,
         ...entries.found.map(
           ({ entry, form }): InboxEntry => ({
             kind: 'entry',

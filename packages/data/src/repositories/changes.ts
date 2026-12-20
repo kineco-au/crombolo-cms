@@ -118,6 +118,8 @@ export interface ChangeApproval {
   approvedBy: Array<{ key: string; name: string }>
   /** Story 671: who chose to skip it, where it was skipped. */
   skippedBy?: { key: string; name: string }
+  /** Story 672: the administrator who went ahead without its approval, and why. */
+  notApproved?: { by: { key: string; name: string }; reason: string }
 }
 
 /** Story 546: a change as an item it touched names it: its travelling key, name and when. */
