@@ -431,7 +431,7 @@ describe('at the command line (story 684)', () => {
 })
 
 describe('bundles and imports (story 684)', () => {
-  /** A site with media and a stylesheet in a whole-site file, changed since, then covered. */
+  /** A site with media, a stylesheet and its workflows in a whole-site file, changed since. */
   const exported = (name: string) => {
     const local = localSite(name)
     made.push(local.dir)
@@ -444,13 +444,13 @@ describe('bundles and imports (story 684)', () => {
     const css = join(local.dir, 'css', 'site.css')
     ok('media', 'folder', 'new', '/Logos')
     writeFileSync(css, 'body { color: black; }\n')
-    ok('site', 'export', '--out', 'before.tgz')
-    writeFileSync(css, 'body { color: red; }\n')
     for (const [path, text] of Object.entries(WORKFLOWS)) {
       mkdirSync(join(local.dir, path, '..'), { recursive: true })
       writeFileSync(join(local.dir, path), text)
     }
     ok('types', 'sync')
+    ok('site', 'export', '--out', 'before.tgz')
+    writeFileSync(css, 'body { color: red; }\n')
     return { local, run, ok, css }
   }
   type Imported = { leftOut: Array<{ name: string; workflow: string }> }

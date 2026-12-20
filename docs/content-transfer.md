@@ -1010,6 +1010,13 @@ changes nothing without a mode:
 Neither touches this site's members, users or their groups (story 478), and `--replace-all`
 no longer asks that the file carries an administrator.
 
+**Workflows** (story `689`): a replace writes the workflows its file carries and keeps the
+site's that it does not (`keepSiteWorkflows`, `bundle-sections.ts`); they are not among the
+files that would go. Removing a workflow stays an explicit act: the *Workflows* card in
+Settings, or `crombolo workflows remove`. The workflows a file carries, by a replace or an
+overlay, are synced into Main's workflow store as the import applies, so a changed one's
+`onChange` reaches the requests waiting under it, a workspace's included (story `674`).
+
 A file's schema is the site's schema files as they stand. Where the site has none, an export
 writes them from its database (story `427`): content, media and member types, data types,
 languages and approval workflows, at the database's version, the manifest saying so
@@ -1017,7 +1024,10 @@ languages and approval workflows, at the database's version, the manifest saying
 and its schema state is marked with their hash, so a node starting from them applies
 nothing. It is not where its schema is not writable, where its store holds files, or where
 its database was last synced from files this node lacks (`site-schema.ts`); the export then
-carries the schema and says why.
+carries the schema and says why. The site's own files under `components/` stand for the
+database's: a workflow file the site has is carried as it is, and the database's workflows
+only where the site has none of its own (`besideOwnFiles`, story `689`). A bundle carrying
+any file twice is refused as it is written, since it would be listed and hashed twice.
 
 Both take the file's schema whatever its version (story `424`): older than the site's, or
 the same version with other definitions, as well as newer. The types the file lacks are

@@ -39,6 +39,7 @@ import { signPathWithKey } from './provenance.ts'
 import { readSiteData } from './site-data.ts'
 import { publicSources } from './site-public.ts'
 import {
+  besideOwnFiles,
   giveSchemaFiles,
   holdsDefinitions,
   schemaBundleFiles,
@@ -181,7 +182,8 @@ export async function exportSite(
   // Story 427: a site with no schema files carries its database's, and is given them.
   let schema: SiteExportResult['schema']
   if (!holdsDefinitions(sections)) {
-    const files = await schemaOfDatabase(db)
+    const database = await schemaOfDatabase(db)
+    const files = database && besideOwnFiles(database, sections)
     if (files) {
       schema = { from: 'database', ...(await giveSchemaFiles(db, config, files)) }
       sections = [

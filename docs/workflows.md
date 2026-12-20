@@ -122,7 +122,9 @@ A workspace cannot change the workflow that judges it, so **workflows leave work
 are edited only in Main and take effect at once. A waiting workspace is judged by Main's
 workflows as they are when each decision is made. **They stay files** in
 `components/workflows/`, so they deploy with the code, travel in bundles and are read only
-where code is locked.
+where code is locked. A whole-site file carries them once, as the site wrote them; a replace
+writes those it carries and keeps the site's it does not, and the import syncs them into
+Main's store, applying `onChange` (story `689`, `docs/content-transfer.md`, "Replacing a site").
 
 - **The *Workflows* card in Settings** (`Crombolo.Dashboard.Workflows`, the designer
   `workflow-designer.js`) lists each workflow with what it covers and its stages, and opens

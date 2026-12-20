@@ -17,7 +17,13 @@ import {
   type Workspace,
   WorkspaceRepository,
 } from '@crombolo/data'
-import { REMOTE_API_PATH, workspaceCoverage } from '@crombolo/server'
+import {
+  exportSite,
+  extractTarball,
+  installBundleContent,
+  REMOTE_API_PATH,
+  workspaceCoverage,
+} from '@crombolo/server'
 import { dialectUnderTest } from './support/db.ts'
 import {
   BACKOFFICE,
@@ -111,7 +117,7 @@ afterEach(async () => {
   while (dirs.length > 0) rmSync(dirs.pop() as string, { recursive: true, force: true })
 })
 
-async function site() {
+async function site(files: Record<string, string> = {}) {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
   const root = mkdtempSync(join(process.cwd(), 'output', 'workspace-requests-'))
   dirs.push(root)
@@ -131,6 +137,7 @@ async function site() {
     'components/content-types/leaflet.type.ts': type('leaflet', 'Leaflet'),
     'components/content-types/leaflet.tsx': 'export default () => <main />\n',
     'components/workflows/leafletReview.ts': LEAFLETS,
+    ...files,
   })
   const admin = await signedInServer({
     // Story 669: its pages are made in Main, as a site an upgrade finds has them.
@@ -942,6 +949,32 @@ describe(`a workflow changed in Main reaches a waiting workspace (${dialectUnder
     expect(past[0]?.workflows.map((w) => w.state)).toEqual(['withdrawn', 'withdrawn'])
     expect((await s.viewOf(key)).sent).toBe(false)
     await s.ok(await s.send(key), 201)
+  })
+
+  test("a whole site's file replacing Main's workflow applies its onChange (story 689)", async () => {
+    const changed = workflow('legalReview', 'Legal again', 'policy', 'legal').replace(
+      'scheduling: true,',
+      "scheduling: true,\n  onChange: 'withdraw',",
+    )
+    const source = await site({ 'components/workflows/legalReview.ts': changed })
+    const out = join(dirs[dirs.length - 1] as string, 'site.tgz')
+    await exportSite(source.db, source.admin.server.config, { out })
+    const unpacked = join(dirs[dirs.length - 1] as string, 'unpacked')
+    await extractTarball(out, unpacked)
+
+    const s = await site()
+    const privacy = await s.page('policy', 'Privacy')
+    const key = await s.workspace('Replaced', [[privacy, 'Privacy new']])
+    await s.ok(await s.send(key), 201)
+    const installed = await installBundleContent(s.db, s.admin.server.config, {
+      bundle: unpacked,
+      replace: 'replace',
+      backupTaken: true,
+    })
+    expect(installed.problems).toEqual([])
+    const { request, past } = await s.request(key)
+    expect(request).toBeNull()
+    expect(past[0]?.outcome).toBe('Withdrawn: the workflow "Legal again" changed.')
   })
 
   test('deleted: its requests are named as it is deleted, accepted, then withdrawn', async () => {

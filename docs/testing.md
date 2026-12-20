@@ -645,7 +645,10 @@ ordering, paging, the 100 MB cap (a sparse file) and saved searches.
 
 **The command line's docs** — `tests/cli-spec.test.ts`: `docs/cli/clispec.json`
 and `docs/cli/commands.md` are what the commands say now, and a deliberate
-change runs `bun run cli:spec` and commits the result.
+change runs `bun run cli:spec` and commits the result. `cli:spec` leaves a file already
+holding its text alone (story `689`): renamed over on the host, a file is new, and the suite's
+container, reading through the bind mount, can find the name gone for a moment (`ENOENT`), so
+running it beside a full run made this test fail.
 `tests/docs-commands.test.ts`: every `crombolo` command line in the Crombolo
 demo's docs names a command the CLI has and only flags that command takes,
 with continued lines, quotes and comments read as a shell reads them.
@@ -1176,6 +1179,12 @@ before the target boots and resets it. The import fixture does this before
 starting each site (story `200`), as does the server-bundle routes fixture;
 otherwise pending source notifications can deadlock with the target's
 `TRUNCATE`.
+
+A site's stylesheets, scripts and public files default to its own `css/`, `scripts/` and
+`public/` when a test gives a `siteDir` and not them (`siteFolders`, story `689`). Their
+config defaults resolve against the working directory, which in the suite is the checkout,
+so a whole-site replace in a test that left them out swapped the repository's own `scripts/`
+out from under every other test.
 
 ### Two suites at once
 

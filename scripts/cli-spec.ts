@@ -5,7 +5,7 @@
  *
  *   bun run cli:spec
  */
-import { mkdirSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, relative } from 'node:path'
 import { buildManifest } from '../packages/cli/src/manifest.ts'
 import { cliMarkdown, cliSpecJson } from '../packages/cli/src/reference.ts'
@@ -34,9 +34,12 @@ export function formatted(path: string, text: string): string {
 /**
  * Replaces a file whole: written beside it, then renamed over it. The suite runs on this
  * checkout (bind-mounted into its container), so a test reading the file meanwhile sees the
- * old text or the new, never half of one.
+ * old text or the new, never half of one. A file already holding the text is left alone:
+ * renamed over, it is a new file, and the container can find the name gone for a moment
+ * (story 689).
  */
 export function replaceFile(path: string, text: string): void {
+  if (existsSync(path) && readFileSync(path, 'utf8') === text) return
   const beside = join(dirname(path), `.${basename(path)}.${process.pid}.tmp`)
   writeFileSync(beside, text)
   renameSync(beside, path)

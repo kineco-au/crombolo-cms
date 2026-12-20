@@ -31,7 +31,7 @@ import { tmpdir } from 'node:os'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { isMemberTypeBefore, MEMBER_TYPES_BEFORE, MEMBER_TYPES_NOW } from '@crombolo/core'
 import { appendCacheInstruction, type Db, isListedSiteFile } from '@crombolo/data'
-import { loadSchemaDirectory } from '@crombolo/schema'
+import { loadSchemaDirectory, WORKFLOWS_DIR } from '@crombolo/schema'
 import type { BundleSection, CheckOptions, LoadedBundle } from '@crombolo/transfer'
 import { BUNDLE_SECTIONS } from '@crombolo/transfer'
 import { moduleFilesOf, namesModule, stylesheetModules, stylesheetsIn } from './change-code.ts'
@@ -314,6 +314,30 @@ export function keepCoveredFiles(
     if (kept.length > 0 || carries[section]) carries[section] = kept
   }
   return { carried: { carries, files }, left }
+}
+
+/**
+ * Story 689: for a replace, the site's workflows its file does not carry, carried as the site's
+ * own, so a replace keeps them: removing a workflow is done in Settings or by
+ * `crombolo workflows remove`, never by a file that lacks it.
+ */
+export function keepSiteWorkflows(
+  config: CromboloConfig,
+  carried: CarriedSections,
+): CarriedSections {
+  const dir = join(config.componentsDir, WORKFLOWS_DIR)
+  const paths = carried.carries.components ?? []
+  const has = new Set(paths)
+  const kept = filesUnder(dir)
+    .map((inside) => [`${BUNDLE_SECTIONS.components}/${WORKFLOWS_DIR}/${inside}`, inside] as const)
+    .filter(([path]) => !has.has(path))
+  if (kept.length === 0) return carried
+  const files = new Map(carried.files)
+  for (const [path, inside] of kept) files.set(path, join(dir, inside))
+  return {
+    carries: { ...carried.carries, components: [...paths, ...kept.map(([path]) => path)].sort() },
+    files,
+  }
 }
 
 /** The file on disk holding a carried path. */

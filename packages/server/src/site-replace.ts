@@ -23,10 +23,12 @@ import type { BundleManifest, ContentSet } from '@crombolo/transfer'
 import {
   type CarriedSections,
   FOLDER_KEEPER,
+  keepSiteWorkflows,
   stagedConfig,
   stageSections,
 } from './bundle-sections.ts'
 import type { CromboloConfig } from './config.ts'
+import { isWorkflowKey } from './definition-tree.ts'
 import { formTypesFor } from './form-types.ts'
 import { syncOptionsFor } from './schema.ts'
 
@@ -165,7 +167,10 @@ export async function replaceSchema(
   const carriesSchema = (carried.carries.schema ?? []).length > 0
   const dir = mkdtempSync(join(tmpdir(), 'crombolo-replace-check-'))
   try {
-    const staged = stagedConfig(config, stageSections(config, carried, { replace: true }, dir))
+    const staged = stagedConfig(
+      config,
+      stageSections(config, keepSiteWorkflows(config, carried), { replace: true }, dir),
+    )
     const loaded = loadSchemaDirectory(staged.schemaDir, {
       componentsDir: staged.componentsDir,
       formTypes: formTypesFor(staged),
@@ -231,6 +236,8 @@ export async function replaceSummary(
     for (const path of new Bun.Glob('**/*').scanSync({ cwd: dir, onlyFiles: true, dot: true })) {
       if (basename(path) === FOLDER_KEEPER) continue
       const bundlePath = `${section}/${path.split(sep).join('/')}`
+      // Story 689: a replace keeps the site's workflows its file lacks.
+      if (isWorkflowKey(bundlePath)) continue
       if (!carriedPaths.has(bundlePath)) filesRemoved.push(join(dir, path))
     }
   }
