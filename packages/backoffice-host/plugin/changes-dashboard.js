@@ -20,9 +20,17 @@
 import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import { downloadFile } from './download.js'
+import {
+  coveredSays,
+  heldSays,
+  importButton,
+  importWorkspaceName,
+  sentSays,
+} from './import-sent-words.js'
 import { answersUrl, fetchReport, transferAction } from './report-client.js'
 import { applyImport, discardImport } from './schema-transfer-client.js'
 import { describeFile, describeImport } from './schema-transfer-words.js'
+import { switchWorkspace } from './workspace-choosing.js'
 
 const KIND_LABEL = { blocking: 'Blocking', person: 'Needs a person', auto: 'Automatic' }
 const KIND_COLOR = { blocking: 'danger', person: 'warning', auto: 'positive' }
@@ -58,6 +66,8 @@ export default class CromboloChangesDashboardElement extends UmbLitElement {
     _backupTaken: { state: true },
     _passphrase: { state: true },
     _skipWorkflows: { state: true },
+    _workspaceName: { state: true },
+    _editable: { state: true },
   }
 
   constructor() {
@@ -69,6 +79,8 @@ export default class CromboloChangesDashboardElement extends UmbLitElement {
     this._outcome = {}
     this._backupTaken = {}
     this._skipWorkflows = {}
+    this._workspaceName = {}
+    this._editable = {}
     // Held in this page only, sent with each request, never stored.
     this._passphrase = {}
   }
@@ -366,7 +378,15 @@ export default class CromboloChangesDashboardElement extends UmbLitElement {
     return `${name}: its ${field}${culture ? ` (${culture})` : ''} ${ANSWERED_LABEL[answer.resolution] ?? ''}`
   }
 
-  /** Story 669: what a workflow covers (684: media, Library items and files too), left out unless an administrator skips them. */
+  /** The workspace an import goes into, as typed or as it starts. */
+  #workspaceOf(pending) {
+    return this._workspaceName[pending.bundleId] ?? importWorkspaceName(pending.label ?? '')
+  }
+
+  /**
+   * Story 669: what a workflow covers (684: media, Library items and files too). Story 695: the
+   * import goes into a workspace and is sent for approval, unless an administrator skips them.
+   */
   #renderCovered(pending, covered) {
     if (covered.length === 0) return nothing
     const skip = this._skipWorkflows[pending.bundleId] === true
@@ -380,7 +400,27 @@ export default class CromboloChangesDashboardElement extends UmbLitElement {
           </uui-table-row>`,
         )}
       </uui-table>
-      <p>${skip ? 'They are written to Main without approval.' : 'They are left out.'}</p>
+      <p>${coveredSays(skip)}</p>
+      ${
+        skip
+          ? nothing
+          : html`<uui-label for="import-workspace-${pending.bundleId}">Workspace</uui-label>
+            <uui-input
+              id="import-workspace-${pending.bundleId}"
+              label="Workspace"
+              .value=${this.#workspaceOf(pending)}
+              @input=${(e) => {
+                this._workspaceName = { ...this._workspaceName, [pending.bundleId]: e.target.value }
+              }}
+            ></uui-input>
+            <uui-checkbox
+              label="Editable"
+              .checked=${this._editable[pending.bundleId] === true}
+              @change=${(e) => {
+                this._editable = { ...this._editable, [pending.bundleId]: e.target.checked }
+              }}
+            >Editable</uui-checkbox>`
+      }
       ${
         this._report.maySkipWorkflows
           ? html`<uui-checkbox
@@ -481,13 +521,15 @@ export default class CromboloChangesDashboardElement extends UmbLitElement {
         <uui-button
           look="primary"
           ?disabled=${busy || waiting.length > 0}
-          label="Import"
+          label=${importButton(covered.length > 0, this._skipWorkflows[pending.bundleId] === true)}
           @click=${() =>
             this.#act(pending.bundleId, 'import', {
               backupTaken: this._backupTaken[pending.bundleId] === true,
               skipWorkflows: this._skipWorkflows[pending.bundleId] === true,
+              workspace: this.#workspaceOf(pending).trim() || undefined,
+              editable: this._editable[pending.bundleId] === true,
             })}
-        >Import</uui-button>
+        >${importButton(covered.length > 0, this._skipWorkflows[pending.bundleId] === true)}</uui-button>
         <uui-button look="secondary" ?disabled=${busy} label="Check again" @click=${() => this.#act(pending.bundleId, 'check')}>Check again</uui-button>
         <uui-button look="secondary" label="Download answers" @click=${() =>
           downloadFile(answersUrl(pending.bundleId), 'resolutions.json').catch((error) => {
@@ -501,7 +543,31 @@ export default class CromboloChangesDashboardElement extends UmbLitElement {
     </div>`
   }
 
+  /** Story 695: sent for approval, or held for its owner under Main merge-only. */
+  #renderStaged(outcome) {
+    const workspace = outcome.workspace
+    if (!workspace) return html`<p class="outcome">${outcome.message ?? nothing}</p>`
+    const open = html`<uui-button
+      look="primary"
+      label="Open the workspace"
+      @click=${() => switchWorkspace(workspace.key, { force: true })}
+    >Open the workspace</uui-button>`
+    if (outcome.request)
+      return html`<div class="outcome sent">
+        <h4>Sent for approval</h4>
+        <p>${sentSays(workspace.name, outcome.request.workflows)}</p>
+        <div class="actions">${open}</div>
+      </div>`
+    return html`<div class="outcome sent">
+      ${outcome.notSent ? html`<p><uui-tag color="warning">${outcome.notSent.message}</uui-tag></p>` : nothing}
+      <p>${heldSays(workspace.name)}</p>
+      <div class="actions">${open}</div>
+    </div>`
+  }
+
   #renderOutcome(pending, outcome) {
+    if (outcome.verb === 'import' && outcome.ok && outcome.staged)
+      return this.#renderStaged(outcome)
     if (outcome.verb === 'import' && outcome.ok) {
       const c = outcome.counts ?? {}
       return html`<p class="outcome">
@@ -547,6 +613,8 @@ export default class CromboloChangesDashboardElement extends UmbLitElement {
     .state { display: flex; gap: var(--uui-size-space-3); align-items: center; }
     .covered { display: flex; flex-direction: column; gap: var(--uui-size-space-2); margin-bottom: var(--uui-size-space-4); }
     .covered p { margin: 0; }
+    .covered uui-input { max-width: 28rem; }
+    .sent p { margin: 0 0 var(--uui-size-space-3); }
     .passphrase { display: flex; flex-wrap: wrap; gap: var(--uui-size-space-3); align-items: center; }
   `
 }

@@ -23,7 +23,13 @@ import { type HostedSite, profileArg } from '../profiles/choose.ts'
 import { bundleFormatProblem, problemOf } from '../remote/client.ts'
 import { findingsOf, printMediaReplaced, printSitePackage } from './describe.ts'
 import { type TransferFlagValues, transferInput } from './flags.ts'
-import { type LeftOut, sayLeftOut } from './left-out.ts'
+import {
+  type Covered,
+  type StagedAnswer,
+  sayCovered,
+  sayStaged,
+  stagedResult,
+} from './import-staging.ts'
 import { connectSite, needEnvironment } from './remote.ts'
 import { writeSeedPackage } from './seed.ts'
 import type { Io } from './site.ts'
@@ -31,16 +37,19 @@ import type { Io } from './site.ts'
 type ApplyFlags = TransferFlagValues & {
   'dry-run'?: boolean
   'skip-workflows'?: boolean
+  workspace?: string
+  editable?: boolean
   structure?: boolean
   label?: string
 }
 
-interface RemoteReport {
+interface RemoteReport extends Partial<StagedAnswer> {
   dryRun: boolean
-  /** Story 669: pages a workflow covers there, left out; written without approval when skipped. */
-  leftOut?: LeftOut[]
-  covered?: LeftOut[]
-  withoutApproval?: LeftOut[]
+  /** Story 695: what a workflow covers there; written without approval when skipped. */
+  covered?: Covered[]
+  withoutApproval?: Covered[]
+  /** Story 695: staged into a workspace there and sent for approval. */
+  staged?: boolean
   structural: boolean
   provenance?: ProvenanceResult
   code?:
@@ -126,6 +135,8 @@ export async function applyToRemote(
         replaceFiles: flags['replace-files'] === true,
         allowDowngrade: flags['allow-downgrade'] === true,
         skipWorkflows: flags['skip-workflows'] === true,
+        ...(flags.workspace ? { workspace: flags.workspace } : {}),
+        editable: flags.editable === true,
         label: flags.label,
         resolutions: input.resolutions,
         resolveAll: input.resolveAll,
@@ -141,17 +152,20 @@ export async function applyToRemote(
   if (report.provenance) io.say(`  signed   ${describeProvenance(report.provenance)}`)
   for (const finding of report.findings) io.say(`  [${finding.kind.padEnd(8)}] ${finding.message}`)
   const skip = flags['skip-workflows'] === true
-  sayLeftOut(
+  sayCovered(
     io,
-    report.dryRun
-      ? (report.covered ?? [])
-      : skip
-        ? (report.withoutApproval ?? [])
-        : (report.leftOut ?? []),
-    skip,
+    report.dryRun || report.staged ? (report.covered ?? []) : (report.withoutApproval ?? []),
+    !report.dryRun && !report.staged ? true : skip,
   )
   const c = report.counts
-  if (report.dryRun) {
+  if (report.staged) {
+    sayStaged(io, {
+      workspace: report.workspace ?? null,
+      request: report.request ?? null,
+      notSent: report.notSent,
+      notStaged: report.notStaged,
+    })
+  } else if (report.dryRun) {
     io.say(
       `\n  would    ${c.create} create, ${c.update} update, ${c.unchanged} unchanged, ${c.skip} skip on ${site.name}`,
     )
@@ -191,7 +205,7 @@ export async function applyToRemote(
     published: report.published ?? 0,
     saved: null,
     remote: site.name,
-    leftOut: report.leftOut ?? [],
+    ...stagedResult(report.staged ? (report as StagedAnswer) : null),
   }
   return { result, dryRun: report.dryRun, blocked: report.dryRun && report.outstanding > 0 }
 }

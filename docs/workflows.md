@@ -163,7 +163,7 @@ Main's store, applying `onChange` (story `689`, `docs/content-transfer.md`, "Rep
 **Workflows can be turned off for the whole site,** even with workflows set up and workspaces
 waiting, and the site then works as if they had never been set up: Main takes every change, a
 workspace merges directly with no send, no request reaches the Inbox, and nothing of
-approvals is shown — no gate in Main for pages or kinds, nothing left out of an import, no
+approvals is shown — no gate in Main for pages or kinds, no import sent for approval, no
 review in `workspace status`, no approvals in `inbox`, no workflow lines in `upgrade check`,
 and story 682's check on rights asks what it asks on a site without workflows: a new owner only
 where someone could no longer make their workspace's changes themselves, with no approval to
@@ -295,15 +295,60 @@ staged change applied as it came) is refused, naming the workflow. On a locked s
 workflow let through where it was made is not asked again
 ([below](#a-locked-site-takes-what-was-let-through-stories-598-676)).
 
-**Bundles and imports** leave the pages a workflow covers out and list them; the rest is written
-(`coveredInSet`, in `installBundleContent`). A replace keeps those pages, and every page above
-them, rather than recycling them. An administrator may choose to skip the workflows and write
-them to Main without approval: *Skip the workflows* on the Changes dashboard's import, or
-`--skip-workflows` on `crombolo site apply`, `crombolo site import` and `crombolo start --bundle`
-(an administrator's sign-in or a CI deploy; no reason asked). A site's first start writes its
-content whole: nothing is in Main yet for a workflow to keep. Each such import is in the audit log as *Workflows skipped*,
-naming the pages and their workflows. `-o json` lists what was left out in `leftOut`. The
-workflows read are those already here, not ones the bundle brings.
+**Bundles and imports** carrying what a workflow covers go through it whole
+([below](#imports-go-through-the-workflows-story-695)).
+
+### Imports go through the workflows (story 695)
+
+An import that carries a page, media or Library item or file a workflow covers is staged **whole**
+into a workspace, uncovered changes included, and sent for approval; Main is unchanged until the
+last approval merges it. Every import comes this way: `crombolo site import`, `site apply` (here
+and `--profile`), the Changes dashboard's import, `start --bundle` on a site that is not starting
+for the first time, and a change applied as it came (`PUT changes`) that a workflow here covers
+and none let through where it was made. One that carries nothing covered is written to Main as
+before.
+
+- **One way in.** `installBundleContent` decides (`coveredInSet` and its kinds, as stories 669
+  and 684 read them, or `mainMergeOnly`) and hands the import to `import-staging.ts`, which
+  stages it as story 399 stages a site (`stageSite` with `asImport`, measured from Main now),
+  sends it (story 664) and answers `{ workspace, request }`. The command line's paths reach it
+  through a server in their own process (`localStager`), the remote's and the dashboard's
+  through their own; `start --bundle`'s content-only bundles ask the same, and `PUT changes`
+  sends through `sendStaged`. What the import's answers keep or leave out is honoured
+  (`leftByAnswers`); without `--publish` nothing is published, and nothing is taken down. A
+  merge's findings are accepted as it is sent: an import writes what it brings.
+- **Covered as approval reads it.** Once staged, the workspace's coverage (`workspaceCoverage`)
+  is asked; where no workflow would approve any of it after all (a draft no workflow covers the
+  publishing of), it is set aside and the import written to Main as one nothing covers.
+- **Locked by default.** Nothing is edited in it, so what is approved is what the import
+  brought. `--editable` (*Editable* on the dashboard), or *Make editable* afterwards, opens it to
+  work in, after which story 665's rules apply to its sender.
+- **The import's rights stand in.** While it is locked, whoever may run the import ("Apply
+  changes", and "Install code on this site" where it carries code) may send it and have it
+  merged at the last approval, rather than holding each change's own permission (`mayStage`,
+  asked by `sendable` and `checkedMerge`). A send-back returns it still locked, to be sent again.
+- **Its workspace** is named by `--workspace <name>` (the dashboard's *Workspace*), or after the
+  import and the day ("replace from site.tgz, 20 Dec 2026"), owned by whoever ran it. Naming one
+  that exists stages into it only where it is theirs and still staged.
+- **The request** goes at once, its note "Imported from <the import>", to the Inbox as any other.
+  Where sending is refused (a stage nobody can approve), the workspace waits and the refusal is
+  said (`notSent`).
+- **`start --bundle`** with covered items needs `--owner <user>`, who owns and sends the
+  workspace; without it the start refuses, naming `--owner` and `--skip-workflows`. A bundle
+  staged and waiting, or staged and merged, is not staged again at the next start. A site's
+  first start writes its content whole: nothing is in Main yet for a workflow to keep.
+- **An administrator writes it to Main instead,** never by default: *Skip the workflows* on the
+  dashboard (the workspace fields go, "Everything is written to Main without approval.", and the
+  button reads *Import*), or `--skip-workflows` on every command (an administrator's sign-in or a
+  CI deploy; no reason asked). Each is in the audit log as *Workflows skipped*, naming the items
+  and their workflows. Never past Main merge-only.
+- **Unchanged:** syncing files on disk, pushes, the site's own code and workflow files (a staged
+  replace never deletes a workflow or member type), member types, and a change a workflow let
+  through where it was made applied on a locked site (stories 598, 676). What no change carries
+  (the site's own code, public files) is named as not staged.
+- **`leftOut` is gone**: the command line's text and `-o json` name the workspace and request
+  (`workspace`, `request`). The workflows read are those already here, not ones the bundle
+  brings.
 
 ### Main takes changes only by a merge
 
@@ -317,7 +362,8 @@ the kind `covered` with `covered: { mergeOnly: true, page, key, kind? }` and no 
 changes only by a merge*. It comes before the workflows: no skip (671) and no reason (672)
 gets a write past it, so the prompt offers only *Create workspace*. What is exempt from the
 gate above is exempt from it (the recycle bin, domains, workflow files, syncing files on
-disk, pushes, the site itself), and imports still write to Main until story 695. The merge is
+disk, pushes, the site itself). Every import is staged (story 695): one nothing covers is left
+in its workspace for its owner to merge, not sent. The merge is
 unchanged: a workspace no workflow covers merges directly; one a workflow covers waits for
 its approval. `tests/main-merge-only.test.ts` walks every write route with it on.
 
@@ -564,10 +610,9 @@ workflow names a kind of is as it was.
   `components new`, `forms new|update …`, `types new|update …`, `webhooks new|update|remove`,
   `seo set|unset`, `media import|update|move|delete|folder new|access set`, `content … --library`),
   with `--without-approval --reason` for an administrator signed in.
-- **Bundles and imports** leave covered media, Library items and files out and list them, as
-  pages (`Workflows cover these`): a file the site has is kept as it is, one it has not is not
-  written, and a whole-site replace keeps what it would take away. `--skip-workflows` writes
-  them, on the record (`Workflows skipped`).
+- **Bundles and imports** carrying covered media, Library items or files are staged whole and
+  sent for approval, as pages are (story 695). `--skip-workflows` writes them, on the record
+  (`Workflows skipped`).
 
 ## Publishing without approval (story 672)
 

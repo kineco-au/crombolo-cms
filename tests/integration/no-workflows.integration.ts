@@ -298,23 +298,23 @@ function asBefore(name: string, workflows: (site: StartedSite) => Promise<void>)
   test('site apply and site import write every page, leaving nothing out', async () => {
     site.as(ADMIN_LOGIN)
     await site.done('content', 'update', '/Home/Policies/Privacy', '--set', 'title=Privacy, again')
-    const applied = await site.json<{ leftOut: unknown[] }>(
+    const applied = await site.json<{ workspace: unknown }>(
       'site',
       'apply',
       '--resolve-all=take-bundle',
     )
-    expect(applied.leftOut).toEqual([])
+    expect(applied.workspace).toBeNull()
     expect(await title('/Home/Policies/Privacy')).toBe('Privacy as it was')
 
     await site.done('content', 'update', '/Home/Policies/Privacy', '--set', 'title=Privacy, again')
-    const imported = await site.json<{ leftOut: unknown[] }>(
+    const imported = await site.json<{ workspace: unknown }>(
       'site',
       'import',
       'before.tgz',
       '--replace',
       '--backup-taken',
     )
-    expect(imported.leftOut).toEqual([])
+    expect(imported.workspace).toBeNull()
     expect(await title('/Home/Policies/Privacy')).toBe('Privacy as it was')
   }, 300_000)
 }

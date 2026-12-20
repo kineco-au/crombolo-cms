@@ -149,6 +149,15 @@ export * from './identity-provider-overrides.ts'
 export * from './identity-providers.ts'
 export * from './image-metadata.ts'
 export * from './imaging.ts'
+export {
+  type ImportStageOutcome,
+  ImportStagingRefused,
+  type ImportToStage,
+  importNote,
+  importWorkspaceName,
+  NOT_COVERED,
+  type StagedImport,
+} from './import-staging.ts'
 export * from './islands.ts'
 export * from './job-wake.ts'
 export * from './jobs.ts'

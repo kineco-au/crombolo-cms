@@ -473,9 +473,9 @@ describe('bundles and imports (story 684)', () => {
     writeFileSync(css, 'body { color: red; }\n')
     return { local, run, ok, css }
   }
-  type Imported = { leftOut: Array<{ name: string; workflow: string }> }
+  type Imported = { workspace: { name: string } | null; leftOut?: unknown }
 
-  test('a site import leaves covered media and files out, and lists them', () => {
+  test('a site import carrying covered media and files goes into a workspace (story 695)', () => {
     const { run, ok, css } = exported('kinds-import')
     const looked = run('site', 'import', 'before.tgz')
     expect(looked.out).toContain('Workflows cover these')
@@ -485,12 +485,8 @@ describe('bundles and imports (story 684)', () => {
     const imported = JSON.parse(
       ok('site', 'import', 'before.tgz', '--replace', '-o', 'json'),
     ) as Imported
-    expect(imported.leftOut).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ name: 'site.css', workflow: 'Code review' }),
-        expect.objectContaining({ name: 'Logos', workflow: 'Brand' }),
-      ]),
-    )
+    expect(imported.leftOut).toBeUndefined()
+    expect(imported.workspace?.name).toContain('replace from before.tgz, ')
     expect(readFileSync(css, 'utf8')).toBe('body { color: red; }\n')
   }, 300_000)
 
@@ -499,7 +495,7 @@ describe('bundles and imports (story 684)', () => {
     const imported = JSON.parse(
       ok('site', 'import', 'before.tgz', '--replace', '--skip-workflows', '-o', 'json'),
     ) as Imported
-    expect(imported.leftOut).toEqual([])
+    expect(imported.workspace).toBeNull()
     expect(readFileSync(css, 'utf8')).toBe('body { color: black; }\n')
     const db = await connect({ dialect: 'sqlite', file: join(local.dir, 'site.sqlite') })
     try {

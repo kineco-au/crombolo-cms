@@ -8,7 +8,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { connect, type Db, DocumentRepository } from '@crombolo/data'
+import { connect, type Db, DocumentRepository, WorkspaceRepository } from '@crombolo/data'
 import { seedKey } from '@crombolo/server'
 import { ERROR_KINDS, OUTCOMES } from '../packages/cli/src/errors.ts'
 import { ROOT } from '../scripts/packages.ts'
@@ -235,7 +235,7 @@ describe('start --bundle .', () => {
       clearTimeout(timer)
       proc.kill()
       await proc.exited
-      return banner
+      return banner + (await new Response(proc.stderr).text())
     }
     writeSeed('content/home/team.ts', "    title: 'Team',\n")
     const first = await start()
@@ -244,7 +244,8 @@ describe('start --bundle .', () => {
     const second = await start()
     expect(second).toContain('already imported')
 
-    // Story 669: once a workflow covers its pages, a changed seed leaves them out, listed.
+    // Story 695: once a workflow covers its pages, a changed seed goes into a workspace, which
+    // needs its owner named.
     writeFiles(site, {
       'components/workflows/signOff.ts': `import { workflow } from '@crombolo/crombolo/schema'
 import { contentPage } from '../content-types/contentPage.type.ts'
@@ -259,10 +260,17 @@ export const signOff = workflow({
     expect(cli(['types', 'sync']).code).toBe(0)
     writeSeed('content/home/team.ts', "    title: 'People',\n")
     const covered = await start()
-    expect(covered).toContain('Workflows cover these')
-    expect(covered).toContain('Team  Sign-off')
-    expect(covered).toContain('They are left out.')
+    expect(covered).toContain('carries what a workflow covers')
+    expect(covered).toContain('--owner <user>')
+    expect(covered).toContain('--skip-workflows')
     expect(await title(seedKey('content/home/team'))).toBe('Team')
+    const owned = await start('--owner', 'admin@crombolo.local', '--workspace', 'Seed review')
+    expect(owned).toContain('staged')
+    expect(owned).toContain('Seed review')
+    expect(await title(seedKey('content/home/team'))).toBe('Team')
+    const waiting = await withDb((db) => new WorkspaceRepository(db).all())
+    expect(waiting.find((w) => w.name === 'Seed review')?.stagedAsCame).toBe(true)
+    expect(await start('--owner', 'admin@crombolo.local')).toContain('waits in Seed review')
     writeSeed('content/home/team.ts', "    title: 'Crew',\n")
     await start('--skip-workflows')
     expect(await title(seedKey('content/home/team'))).toBe('Crew')

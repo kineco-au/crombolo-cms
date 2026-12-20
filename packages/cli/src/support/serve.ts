@@ -25,15 +25,18 @@ import {
   type CromboloConfig,
   clearRestartPending,
   compileSeed,
+  coveredInBundle,
   createServer,
   createWorker,
   describeBootFailure,
   describeDatabase,
   describeProvenance,
+  type ImportToStage,
   installBundleContent,
-  leaveOutCovered,
+  leftByAnswers,
   listeningBodyLimit,
   mediaStoreFor,
+  NOT_COVERED,
   placeBlobs,
   provenanceProblem,
   type RestartOutcome,
@@ -61,6 +64,7 @@ import {
   printTransferFindings,
 } from './describe.ts'
 import { type TransferFlagValues, transferInput } from './flags.ts'
+import { localStager, orStagingRefused, type StagedAnswer, sayStaged } from './import-staging.ts'
 import { PASSPHRASE_ENV, passphraseForPeople, passphraseToOpen } from './prompt.ts'
 import { writeSeedPackage } from './seed.ts'
 import { cwd, hasSite, type Io, siteConfig } from './site.ts'
@@ -161,8 +165,13 @@ export interface StartOptions extends TransferFlagValues {
   seedIfNew?: boolean
   label?: string
   backupTaken: boolean
-  /** Story 669: write the pages a workflow covers too, without approval, on the record. */
+  /** Story 669: write what a workflow covers to Main too, without approval, on the record. */
   'skip-workflows'?: boolean
+  /** Story 695: who owns, and sends, the workspace a covered bundle goes into. */
+  owner?: string
+  /** Story 695: that workspace, by name, and whether it is opened to work in. */
+  workspace?: string
+  editable?: boolean
 }
 
 /** What a started site answers on, and the sign-in a development start printed. */
@@ -445,11 +454,46 @@ async function importStartupBundles(
   const isNew = Boolean(server.seededAdminPassword) || (await isNewSite(server, config))
   if (!options.seed && options.seedIfNew && isNew)
     options = { ...options, seed: true, publish: true, backupTaken: true }
-  // Story 669: what a workflow covers is left out, unless asked; a site being made has nothing
-  // in Main for a workflow to keep, so its first content is written whole.
+  // Story 695: what a workflow covers is staged and sent for approval, unless an administrator
+  // skips the workflows; a site being made has nothing in Main for a workflow to keep, so its
+  // first content is written whole.
   const skipWorkflows = options['skip-workflows'] === true || isNew
   if (options.bundles.length === 0 && !options.seed) return { lines: [], reboot: false }
   let reboot = false
+  const stager = localStager(config, {
+    server,
+    owner: options.owner,
+    workspace: options.workspace,
+    editable: options.editable,
+  })
+  /** Story 695: staged as the owner, who must be named; the start stops without one. */
+  const stage = async (target: string, input: ImportToStage) => {
+    if (!options.owner)
+      throw new CliError(
+        'refused',
+        `${target} carries what a workflow covers, so it goes into a workspace sent for approval. The site has not started.`,
+        {
+          hint: config.mainMergeOnly
+            ? 'Name who owns and sends that workspace with --owner <user>.'
+            : 'Name who owns and sends that workspace with --owner <user>, or write it to Main with --skip-workflows (administrators only).',
+        },
+      )
+    return orStagingRefused(() => stager.stage(input))
+  }
+  const sayStagedAt = (id: string, staged: StagedAnswer | undefined) => {
+    const out: string[] = []
+    sayStaged(
+      {
+        say: (line = '') => {
+          out.push(line)
+        },
+        progress: (line) => io.progress(line),
+        warning: (line) => io.warning(line),
+      },
+      staged ?? { workspace: null, request: null },
+    )
+    lines.push(`  bundle      ${id}: staged`, ...out.filter((line) => line.trim() !== ''))
+  }
 
   const lines: string[] = []
   const db = server.db
@@ -510,6 +554,16 @@ async function importStartupBundles(
         lines.push(`  bundle      ${set.manifest.id} already imported (run ${standing.id})`)
         continue
       }
+      // Story 695: staged before, and waiting or merged since: not staged again.
+      const waiting = await server.importStaging.stagedFrom(set.manifest.id)
+      if (waiting) {
+        lines.push(`  bundle      ${set.manifest.id} waits in ${waiting.name}`)
+        continue
+      }
+      if (await server.importStaging.mergedFrom(set.manifest.id)) {
+        lines.push(`  bundle      ${set.manifest.id} already imported`)
+        continue
+      }
 
       // A bundle that carries the site's schema and views (`crombolo bundle
       // build`, story 164) installs as `site apply` installs it: files
@@ -528,9 +582,15 @@ async function importStartupBundles(
             label: options.label,
             backupTaken: options.backupTaken || Boolean(server.seededAdminPassword),
             skipWorkflows,
+            firstContent: isNew,
+            stage: (input) => stage(target, input),
           },
           local ? { vouchedBy: 'site' } : undefined,
         )
+        if (result.staged !== undefined) {
+          sayStagedAt(set.manifest.id, result.staged ?? undefined)
+          continue
+        }
         if (!result.runId) {
           printTransferFindings(io, result.check)
           throw new CliError(
@@ -567,9 +627,24 @@ async function importStartupBundles(
         transferInput(target, options),
       )
       for (const problem of prepared.problems) io.warning(`  ${problem}`)
+      const covered = isNew ? [] : await coveredInBundle(db, set, prepared.under)
+      const mergeOnly = config.mainMergeOnly && !isNew
+      if (mergeOnly || (covered.length > 0 && !skipWorkflows)) {
+        const staged = await stage(target, {
+          payloadDir: resolved.payloadDir,
+          name: options.label ?? resolved.package.packageName ?? set.manifest.id,
+          bundleId: set.manifest.id,
+          publish: options.publish === true,
+          under: prepared.under?.key ?? null,
+          ...leftByAnswers(prepared.options),
+        })
+        if (staged !== NOT_COVERED) {
+          sayStagedAt(set.manifest.id, staged)
+          continue
+        }
+      }
       const started = performance.now()
-      const covered = await leaveOutCovered(db, set, prepared.under)
-      const result = await importBundle(db, skipWorkflows ? set : covered.set, {
+      const result = await importBundle(db, set, {
         ...prepared.options,
         publish: options.publish,
         nodeId: config.nodeId,
@@ -596,19 +671,13 @@ async function importStartupBundles(
       )
       if (placed) lines.push(`  blobs       ${placed}`)
       if (set.manifest.carries?.code) lines.push(CARRIES_CODE)
-      if (covered.leftOut.length > 0 && skipWorkflows && !isNew)
+      if (covered.length > 0 && skipWorkflows && !isNew)
         await recordWorkflowsSkipped(
           db,
           `${resolved.package.packageName}@${resolved.package.version}`,
-          covered.leftOut,
+          covered,
           config.nodeId,
           result.runId,
-        )
-      if (covered.leftOut.length > 0 && !skipWorkflows)
-        lines.push(
-          '  Workflows cover these',
-          ...covered.leftOut.map((page) => `    ${page.name}  ${page.workflow}`),
-          '  They are left out.',
         )
       for (const failure of result.publishFailures)
         io.warning(`  not published  ${failure.key}: ${failure.reason}`)
@@ -623,6 +692,7 @@ async function importStartupBundles(
     }
   } finally {
     if (seedDir) rmSync(seedDir, { recursive: true, force: true })
+    await stager.close()
   }
   // The content landed under a cache this process had already constructed.
   if (imported) server.cache.invalidate()
@@ -718,6 +788,7 @@ export async function startFromFile(
     label: `start --from ${basename(file)}`,
     // Story 669: a site being made from a file is written whole, workflows or not.
     skipWorkflows: true,
+    firstContent: true,
   })
   for (const problem of result.problems) io.warning(`  ${problem}`)
   if (!result.runId) {

@@ -12,6 +12,7 @@ import {
   DocumentRepository,
   type NodeRow,
   TransferAnswerRepository,
+  WorkspaceRepository,
 } from '@crombolo/data'
 import { answerProblems, checkBundleContent, VERSION } from '@crombolo/server'
 import {
@@ -73,7 +74,7 @@ interface Report {
 }
 
 /** A page here, and a bundle package of the same page with both of its values changed. */
-async function conflicted(sealedWith?: string) {
+async function conflicted(sealedWith?: string, published = false) {
   const root = mkdtempSync(join(process.cwd(), 'output', 'transfer-dashboard-'))
   dirs.push(root)
   writeFiles(root, {
@@ -114,6 +115,7 @@ async function conflicted(sealedWith?: string) {
     ...set,
     nodes: set.nodes.map((n) => ({
       ...n,
+      ...(published ? { variants: n.variants.map((v) => ({ ...v, published: true })) } : {}),
       values: n.values.map((v) => ({
         ...v,
         value: v.property === 'title' ? 'Bundle title' : 'Bundle summary',
@@ -381,9 +383,9 @@ describe(`an encrypted import from the dashboard (${dialectUnderTest})`, () => {
   })
 })
 
-describe(`a page a workflow covers, at an import from the dashboard (${dialectUnderTest}, story 669)`, () => {
-  const covered = async (skipWorkflows: boolean) => {
-    const site = await conflicted()
+describe(`a page a workflow covers, at an import from the dashboard (${dialectUnderTest}, stories 669, 695)`, () => {
+  const covered = async (body: Record<string, unknown>) => {
+    const site = await conflicted(undefined, true)
     await site.act('answer', { nodeKey: site.key, handle: 'title', resolution: 'keep-local' })
     await site.act('answer', { nodeKey: site.key, handle: 'summary', resolution: 'take-bundle' })
     const saved = await site.h.put(`${API}/approvals/workflows/pageCheck`, {
@@ -411,7 +413,10 @@ describe(`a page a workflow covers, at an import from the dashboard (${dialectUn
       },
     })
     expect(saved.status, await saved.clone().text()).toBe(200)
-    await checkBundleContent(site.h.server.db, site.h.server.config, { bundle: site.dir })
+    await checkBundleContent(site.h.server.db, site.h.server.config, {
+      bundle: site.dir,
+      publish: true,
+    })
     const report = await site.h.json<
       Report & { maySkipWorkflows?: boolean; findings: Array<{ message?: string }> }
     >(`${API}/change-report`)
@@ -420,20 +425,80 @@ describe(`a page a workflow covers, at an import from the dashboard (${dialectUn
       subjectKey: site.key,
       message: 'Page check',
     })
-    const imported = await site.act('import', { backupTaken: true, skipWorkflows })
+    const imported = await site.act('import', { backupTaken: true, ...body })
     expect(imported.status, await imported.clone().text()).toBe(200)
-    return { ...site, imported: (await imported.json()) as { leftOut: Array<{ name: string }> } }
+    const decide = (key: string, verb: string) =>
+      site.h.post(`${API}/approvals/workspace/${encodeURIComponent(key)}/${verb}`, {})
+    return {
+      ...site,
+      decide,
+      imported: (await imported.json()) as {
+        staged?: boolean
+        workspace: { key: string; name: string } | null
+        request: { key: string; workflows: string[] } | null
+        leftOut?: unknown
+      },
+    }
   }
 
-  test('it is listed and left out; the rest is written', async () => {
-    const { imported, value } = await covered(false)
-    expect(imported.leftOut.map((page) => page.name)).toEqual(['Page'])
+  test('the whole import goes into a workspace and is sent for approval; its approval merges it', async () => {
+    const { imported, value, decide, h } = await covered({ workspace: 'Campaign review' })
+    expect(imported).toMatchObject({
+      staged: true,
+      workspace: { name: 'Campaign review' },
+      request: { workflows: ['Page check'] },
+    })
+    expect(imported.leftOut).toBeUndefined()
     expect(await value('summary')).toBe('Local summary')
+    const held = await new WorkspaceRepository(h.server.db).byKey(imported.workspace?.key as string)
+    expect(held).toMatchObject({ stagedAsCame: true, sent: true })
+    const approved = await decide(imported.request?.key as string, 'approve')
+    expect(approved.status, await approved.clone().text()).toBe(200)
+    // The answer kept this site's title; the rest came as the bundle has it.
+    expect(await value('summary')).toBe('Bundle summary')
+    expect(await value('title')).toBe('Local title')
+  })
+
+  test('sent back, it stays locked and is sent again; Make editable opens it to work in', async () => {
+    const { imported, decide, h } = await covered({ workspace: 'Campaign review' })
+    const key = imported.workspace?.key as string
+    const workspaces = new WorkspaceRepository(h.server.db)
+    const back = await decide(imported.request?.key as string, 'send-back')
+    expect(back.status, await back.clone().text()).toBe(200)
+    const returned = await workspaces.byKey(key)
+    expect(returned?.stagedAsCame).toBe(true)
+    expect(returned?.sent).toBeFalsy()
+    const findings = async () =>
+      (
+        await h.json<{ findings: Array<{ id: string }> }>(
+          `${BACKOFFICE}/crombolo/api/workspaces/${key}/merge`,
+        )
+      ).findings.map((f) => f.id)
+    const again = await h.post(`${BACKOFFICE}/crombolo/api/workspaces/${key}/send`, {
+      accept: await findings(),
+    })
+    expect(again.status, await again.clone().text()).toBe(201)
+    expect(await workspaces.byKey(key)).toMatchObject({ stagedAsCame: true, sent: true })
+    const requests = await h.json<{ request: { key: string } | null }>(
+      `${BACKOFFICE}/crombolo/api/workspaces/${key}/request`,
+    )
+    expect((await decide(requests.request?.key as string, 'send-back')).status).toBe(200)
+    const opened = await h.post(`${BACKOFFICE}/crombolo/api/workspaces/${key}/editable`, {})
+    expect(opened.status, await opened.clone().text()).toBe(200)
+    expect(await workspaces.byKey(key)).toMatchObject({ stagedAsCame: false })
+  })
+
+  test('Editable opens its workspace to work in', async () => {
+    const { imported, h } = await covered({ editable: true })
+    expect(imported.workspace?.name).toContain('Campaign, ')
+    const held = await new WorkspaceRepository(h.server.db).byKey(imported.workspace?.key as string)
+    expect(held?.stagedChanges).toBeTruthy()
+    expect(held?.stagedAsCame).toBe(false)
   })
 
   test('an administrator skipping the workflows writes it to Main without approval', async () => {
-    const { imported, value } = await covered(true)
-    expect(imported.leftOut).toEqual([])
+    const { imported, value } = await covered({ skipWorkflows: true })
+    expect(imported.workspace ?? null).toBeNull()
     expect(await value('summary')).toBe('Bundle summary')
   })
 })

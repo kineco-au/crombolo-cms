@@ -91,6 +91,8 @@ export const contentPage = pageType({
   ok('content', 'new', '/Home', '--type', 'contentPage', '--set', 'title=Welcome', '--publish')
   ok('content', 'new', '/Sign in', '--type', 'contentPage', '--publish')
   ok('members', 'groups', 'new', 'Staff')
+  // Story 695: someone who can approve, so an import can be sent (accepted below).
+  ok('users', 'invite', 'editor@crombolo.local', '--group', 'editor')
   ok('content', 'export', '--root', '/Home')
   ok('site', 'export', '--out', 'before.tgz')
   ok('content', 'update', '/Home', '--set', 'title=Changed here', '--publish')
@@ -195,23 +197,59 @@ describe('covered pages at the command line (story 669)', () => {
     expect(title('/Home')).toBe('Changed here')
   }, 120_000)
 
-  test('an import lists covered pages and leaves them out; skipping the workflows writes them, audited', async () => {
-    // A whole-site file, looked at before any mode is given, lists what it would leave out.
+  test('an import carrying a covered page is staged whole and sent; skipping the workflows writes it, audited (story 695)', async () => {
+    // A whole-site file, looked at before any mode is given, lists what a workflow covers.
     const looked = cli(['site', 'import', 'before.tgz'])
     expect(looked.code).toBe(ERROR_KINDS.usage.exitCode)
     expect(looked.out).toContain('Workflows cover these')
     expect(looked.out).toContain('Home  Sign-off')
-    expect(looked.out).toContain('They are left out.')
+    expect(looked.out).toContain('The import goes into a workspace and is sent for approval.')
 
-    const apply = ['site', 'apply', '--resolve-all=take-bundle']
-    const dry = ok(...apply, '--dry-run')
-    expect(dry).toContain('They are left out.')
-    const left = json<{ leftOut: Array<{ name: string; workflow: string }> }>(...apply)
-    expect(left.leftOut).toEqual([expect.objectContaining({ name: 'Home', workflow: 'Sign-off' })])
+    await database((db) =>
+      db.q
+        .updateTable('user_account')
+        .set({ is_approved: db.dialect.boolValue(true) as boolean })
+        .execute(),
+    )
+    const sent = cli(['site', 'import', 'before.tgz', '--replace', '--workspace', 'Home import'])
+    expect(sent.code, sent.out + sent.err).toBe(0)
+    expect(sent.out + sent.err).toContain('Sent for approval')
+    expect(sent.out).toContain(
+      'Home import is waiting for Sign-off. Main is unchanged until it is approved.',
+    )
     expect(title('/Home')).toBe('Changed here')
+    const staged = await database(async (db) =>
+      (await new WorkspaceRepository(db).all()).find((w) => w.name === 'Home import'),
+    )
+    expect(staged?.stagedAsCame).toBe(true)
+    expect(staged?.sent).toBe(true)
+    expect(title('/Home', '--workspace', 'Home import')).toBe('Welcome')
 
-    const skipped = json<{ leftOut: unknown[] }>(...apply, '--skip-workflows')
-    expect(skipped.leftOut).toEqual([])
+    const asJson = json<{
+      workspace: { key: string; name: string } | null
+      request: { key: string; workflows: string[] } | null
+      leftOut?: unknown
+    }>('site', 'import', 'before.tgz', '--replace', '--editable')
+    expect(asJson.leftOut).toBeUndefined()
+    expect(asJson.request?.workflows).toEqual(['Sign-off'])
+    expect(asJson.workspace?.name).toContain('replace from before.tgz, ')
+    const editable = await database(async (db) =>
+      new WorkspaceRepository(db).byKey(asJson.workspace?.key as string),
+    )
+    expect(editable?.stagedChanges).toBeTruthy()
+    expect(editable?.stagedAsCame).toBe(false)
+
+    // A draft no workflow approves is written to Main as today.
+    const apply = ['site', 'apply', '--resolve-all=take-bundle']
+    expect(ok(...apply, '--dry-run')).toContain(
+      'The import goes into a workspace and is sent for approval.',
+    )
+    const skipped = json<{ workspace: unknown; request: unknown; runId: string | null }>(
+      ...apply,
+      '--skip-workflows',
+    )
+    expect(skipped).toMatchObject({ workspace: null, request: null })
+    expect(skipped.runId).toBeTruthy()
     expect(title('/Home')).toBe('Welcome')
     const entries = await database((db) =>
       new AuditLog(db).query({ category: 'content' }, { skip: 0, take: 50 }),

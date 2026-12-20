@@ -23,6 +23,11 @@ import {
   pendingResolutionsFile,
 } from './bundle-install.ts'
 import type { CromboloConfig } from './config.ts'
+import {
+  type ImportStageOutcome,
+  ImportStagingRefused,
+  type ImportToStage,
+} from './import-staging.ts'
 import { any, type Gate, type Params, routeTable } from './route-table.ts'
 
 export interface PendingTransferView {
@@ -93,6 +98,11 @@ export interface TransferActionContext {
   onApplied(): void
   /** Story 543: asked before each write; refuses a content write on a locked site. */
   gate?: Gate
+  /** Story 695: stages an import carrying what a workflow covers, and sends it. */
+  stager?: (asked: {
+    workspace?: string
+    editable?: boolean
+  }) => (input: ImportToStage) => Promise<ImportStageOutcome>
 }
 
 const unreadable = (error: CommandError) =>
@@ -221,7 +231,28 @@ async function transferAction(
       passphrase,
       installTemplates: ctx.mayInstallCode === true,
       skipWorkflows: body.skipWorkflows === true && ctx.isAdmin === true,
+      ...(ctx.stager
+        ? {
+            stage: ctx.stager({
+              ...(typeof body.workspace === 'string' && body.workspace.trim()
+                ? { workspace: body.workspace.trim().slice(0, 255) }
+                : {}),
+              editable: body.editable === true,
+            }),
+          }
+        : {}),
     })
+    // Story 695: staged and sent for approval; Main is unchanged.
+    if (result.staged !== undefined)
+      return Response.json({
+        ok: true,
+        staged: true,
+        workspace: result.staged?.workspace ?? null,
+        request: result.staged?.request ?? null,
+        notSent: result.staged?.notSent ?? null,
+        notStaged: result.staged?.notStaged ?? [],
+        ...(result.staged ? {} : { message: 'Nothing to import: this site has it already.' }),
+      })
     if (result.runId) ctx.onApplied()
     const names = new Map(result.check.plan.map((entry) => [entry.key, entry.name] as const))
     return Response.json(
@@ -236,7 +267,6 @@ async function transferAction(
         })),
         outstanding: result.check.outstanding.length,
         problems: result.problems,
-        leftOut: result.leftOut,
         withoutApproval: result.withoutApproval ?? [],
       },
       { status: result.runId ? 200 : 409 },
@@ -248,6 +278,11 @@ async function transferAction(
         { status: 409 },
       )
     if (error instanceof CommandError) return unreadable(error)
+    if (error instanceof ImportStagingRefused)
+      return Response.json(
+        { ok: false, message: error.message, detail: error.items },
+        { status: error.status },
+      )
     if (error instanceof BackupRequiredError)
       return Response.json(
         {

@@ -28,6 +28,29 @@ point at `docs/stories/`.
   `crombolo status` lists the same. A Shopify store with a token not set now starts, its calls
   refused until it is (story 602).
 
+- **An import carrying a covered change is sent through its workflows (695).** A change from
+  stories 669 and 684, which left what a workflow covers out of an import and listed it: an
+  import carrying a page, media or Library item or file a workflow covers is now staged whole
+  into a workspace, locked, and sent for approval, and Main is unchanged until the last approval
+  merges it. This holds for `crombolo site import`, `site apply` (here and `--profile`), the
+  Changes dashboard's import (*Workspace*, *Editable*, *Send for approval*, then *Sent for
+  approval* and *Open the workspace*), `start --bundle` on a site that is not new, and a change
+  applied as it came that a workflow here covers and none let through, locked site or not (it was
+  refused before). `--workspace <name>` names the workspace,
+  `--editable` opens it to work in, and `start --bundle` needs `--owner <user>` for a bundle a
+  workflow covers. An administrator's `--skip-workflows` (*Skip the workflows*) still writes to
+  Main, audited, never past Main merge-only, under which every import is staged and one nothing
+  covers is left for its owner to merge. While locked, the import's rights ("Apply changes",
+  and "Install code on this site" where it carries code) let its sender send it and have it
+  merged, and a locked staged workspace can now be sent for approval. An import with nothing
+  covered is written to Main as before.
+
+  **Breaking:** `leftOut` is gone from `site import`, `site apply` and the remote's `bundles`
+  answer, in text and `-o json`; they name `workspace` and `request` instead, and the remote
+  answers a staged bundle with `staged: true` and no `runId`. **Upgrade notes:** no migration. A
+  script that read `leftOut` reads `workspace` and `request`; a `start --bundle` whose bundle a
+  workflow covers adds `--owner <user>` or `--skip-workflows`.
+
 - **The demo site sells approvals per workspace (694).** The Crombolo demo's home page point,
   *Publishing and approvals*, *The Inbox*, *Forms and workflows* and *History* say what approvals
   per workspace do, in English and Spanish, and a new feature page, *Approval workflows*, follows

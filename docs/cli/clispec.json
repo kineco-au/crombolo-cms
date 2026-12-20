@@ -16767,25 +16767,37 @@
           "nullable": true
         },
         {
-          "name": "leftOut",
-          "type": "array",
-          "items": {
-            "type": "object",
-            "fields": [
-              {
-                "name": "key",
-                "type": "string"
-              },
-              {
-                "name": "name",
-                "type": "string"
-              },
-              {
-                "name": "workflow",
+          "name": "workspace",
+          "type": "object",
+          "nullable": true,
+          "fields": [
+            {
+              "name": "key",
+              "type": "string"
+            },
+            {
+              "name": "name",
+              "type": "string"
+            }
+          ]
+        },
+        {
+          "name": "request",
+          "type": "object",
+          "nullable": true,
+          "fields": [
+            {
+              "name": "key",
+              "type": "string"
+            },
+            {
+              "name": "workflows",
+              "type": "array",
+              "items": {
                 "type": "string"
               }
-            ]
-          }
+            }
+          ]
         }
       ],
       "args": [
@@ -16858,7 +16870,17 @@
         {
           "name": "--skip-workflows",
           "type": "boolean",
-          "description": "write what a workflow covers to Main too, without approval; administrators only"
+          "description": "write everything to Main without approval, rather than a workspace; administrators only"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "the workspace the import goes into when a workflow covers it: a new one by this name, or one of yours still staged"
+        },
+        {
+          "name": "--editable",
+          "type": "boolean",
+          "description": "open the workspace the import goes into to work in, rather than locked"
         },
         {
           "name": "--save",
@@ -17060,25 +17082,37 @@
           "nullable": true
         },
         {
-          "name": "leftOut",
-          "type": "array",
-          "items": {
-            "type": "object",
-            "fields": [
-              {
-                "name": "key",
-                "type": "string"
-              },
-              {
-                "name": "name",
-                "type": "string"
-              },
-              {
-                "name": "workflow",
+          "name": "workspace",
+          "type": "object",
+          "nullable": true,
+          "fields": [
+            {
+              "name": "key",
+              "type": "string"
+            },
+            {
+              "name": "name",
+              "type": "string"
+            }
+          ]
+        },
+        {
+          "name": "request",
+          "type": "object",
+          "nullable": true,
+          "fields": [
+            {
+              "name": "key",
+              "type": "string"
+            },
+            {
+              "name": "workflows",
+              "type": "array",
+              "items": {
                 "type": "string"
               }
-            ]
-          }
+            }
+          ]
         }
       ],
       "args": [
@@ -17151,7 +17185,17 @@
         {
           "name": "--skip-workflows",
           "type": "boolean",
-          "description": "write what a workflow covers to Main too, without approval; administrators only"
+          "description": "write everything to Main without approval, rather than a workspace; administrators only"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "the workspace the import goes into when a workflow covers it: a new one by this name, or one of yours still staged"
+        },
+        {
+          "name": "--editable",
+          "type": "boolean",
+          "description": "open the workspace the import goes into to work in, rather than locked"
         },
         {
           "name": "--save",
@@ -17478,25 +17522,37 @@
           "description": "the site's own data the file carried: tables and rows written, what was skipped"
         },
         {
-          "name": "leftOut",
-          "type": "array",
-          "items": {
-            "type": "object",
-            "fields": [
-              {
-                "name": "key",
-                "type": "string"
-              },
-              {
-                "name": "name",
-                "type": "string"
-              },
-              {
-                "name": "workflow",
+          "name": "workspace",
+          "type": "object",
+          "nullable": true,
+          "fields": [
+            {
+              "name": "key",
+              "type": "string"
+            },
+            {
+              "name": "name",
+              "type": "string"
+            }
+          ]
+        },
+        {
+          "name": "request",
+          "type": "object",
+          "nullable": true,
+          "fields": [
+            {
+              "name": "key",
+              "type": "string"
+            },
+            {
+              "name": "workflows",
+              "type": "array",
+              "items": {
                 "type": "string"
               }
-            ]
-          }
+            }
+          ]
         }
       ],
       "confirmation_bypass_arg": "--yes",
@@ -17535,7 +17591,17 @@
         {
           "name": "--skip-workflows",
           "type": "boolean",
-          "description": "write what a workflow covers to Main too, without approval; administrators only"
+          "description": "write everything to Main without approval, rather than a workspace; administrators only"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "the workspace the import goes into when a workflow covers it: a new one by this name, or one of yours still staged"
+        },
+        {
+          "name": "--editable",
+          "type": "boolean",
+          "description": "open the workspace the import goes into to work in, rather than locked"
         }
       ],
       "errors": ["usage", "internal", "confirmation_required", "refused", "auth", "not_found"]
@@ -18166,7 +18232,22 @@
         {
           "name": "--skip-workflows",
           "type": "boolean",
-          "description": "write what a workflow covers to Main too, without approval; administrators only"
+          "description": "write everything to Main without approval, rather than a workspace; administrators only"
+        },
+        {
+          "name": "--owner",
+          "type": "string",
+          "description": "with --bundle: who owns and sends the workspace a bundle goes into when a workflow covers it"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "the workspace the import goes into when a workflow covers it: a new one by this name, or one of yours still staged"
+        },
+        {
+          "name": "--editable",
+          "type": "boolean",
+          "description": "open the workspace the import goes into to work in, rather than locked"
         }
       ],
       "errors": ["usage", "internal", "not_found", "conflict", "refused", "unavailable", "auth"]

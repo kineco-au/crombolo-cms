@@ -118,7 +118,7 @@ crombolo agents unlink <profile>
 Boot the site in the current directory. Each run acts again.
 
 ```
-crombolo start [--keep-admin] [--bundle <bundle>] [--from <from>] [--postgres] [--name <name>] [--no-install] [--allow-missing-media] [--label <label>] [--backup-taken] [--under <under>] [--resolve <resolve>] [--resolve-all <resolve-all>] [--allow-missing-blobs] [--publish] [--no-schema] [--no-files] [--replace-files] [--allow-downgrade] [--skip-workflows]
+crombolo start [--keep-admin] [--bundle <bundle>] [--from <from>] [--postgres] [--name <name>] [--no-install] [--allow-missing-media] [--label <label>] [--backup-taken] [--under <under>] [--resolve <resolve>] [--resolve-all <resolve-all>] [--allow-missing-blobs] [--publish] [--no-schema] [--no-files] [--replace-files] [--allow-downgrade] [--skip-workflows] [--owner <owner>] [--workspace <workspace>] [--editable]
 ```
 
 | Argument | Type | What it is |
@@ -141,7 +141,10 @@ crombolo start [--keep-admin] [--bundle <bundle>] [--from <from>] [--postgres] [
 | `--no-files` | boolean | Decline the views, styles and scripts it carries. |
 | `--replace-files` | boolean | Allow replacing files this site has; the originals are kept for a revert. |
 | `--allow-downgrade` | boolean | Apply a site bundle older than one this site applied from the same signer: a deliberate rollback, recorded in the audit log. |
-| `--skip-workflows` | boolean | Write what a workflow covers to Main too, without approval; administrators only. |
+| `--skip-workflows` | boolean | Write everything to Main without approval, rather than a workspace; administrators only. |
+| `--owner` | string | With --bundle: who owns and sends the workspace a bundle goes into when a workflow covers it. |
+| `--workspace` | string | The workspace the import goes into when a workflow covers it: a new one by this name, or one of yours still staged. |
+| `--editable` | boolean | Open the workspace the import goes into to work in, rather than locked. |
 
 **Output:** stream.
 
@@ -6031,7 +6034,7 @@ Move a site as a site package, install extensions, name the sites you reach with
 Apply a site package here or to another site: checked, backed up, one transaction. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo site apply [<bundle>] [--under <under>] [--resolve <resolve>] [--resolve-all <resolve-all>] [--allow-missing-blobs] [--publish] [--no-schema] [--no-files] [--replace-files] [--allow-downgrade] [--label <label>] [--backup-taken] [--dry-run] [--skip-workflows] [--save] [--profile <profile>] [--env <env>] [--structure]
+crombolo site apply [<bundle>] [--under <under>] [--resolve <resolve>] [--resolve-all <resolve-all>] [--allow-missing-blobs] [--publish] [--no-schema] [--no-files] [--replace-files] [--allow-downgrade] [--label <label>] [--backup-taken] [--dry-run] [--skip-workflows] [--workspace <workspace>] [--editable] [--save] [--profile <profile>] [--env <env>] [--structure]
 ```
 
 | Argument | Type | What it is |
@@ -6049,7 +6052,9 @@ crombolo site apply [<bundle>] [--under <under>] [--resolve <resolve>] [--resolv
 | `--label` | string | A label for the run. |
 | `--backup-taken` | boolean | A backup was taken another way: Postgres needs this, or CROMBOLO_PG_DUMP. |
 | `--dry-run` | boolean | Say what it would do, and change nothing. |
-| `--skip-workflows` | boolean | Write what a workflow covers to Main too, without approval; administrators only. |
+| `--skip-workflows` | boolean | Write everything to Main without approval, rather than a workspace; administrators only. |
+| `--workspace` | string | The workspace the import goes into when a workflow covers it: a new one by this name, or one of yours still staged. |
+| `--editable` | boolean | Open the workspace the import goes into to work in, rather than locked. |
 | `--save` | boolean | With --dry-run: write the answers into the package. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
@@ -6066,10 +6071,12 @@ crombolo site apply [<bundle>] [--under <under>] [--resolve <resolve>] [--resolv
 - `published` (integer)
 - `saved` (string)
 - `remote` (string)
-- `leftOut` (array of object)
+- `workspace` (object)
   - `key` (string)
   - `name` (string)
-  - `workflow` (string)
+- `request` (object)
+  - `key` (string)
+  - `workflows` (array of string)
 
 **Fails with:** `usage`, `internal`, `refused`, `auth`, `not_found`, `unavailable`.
 
@@ -6122,7 +6129,7 @@ crombolo site build [<dir>] [--template <template>] [--out <out>] [--check] [--p
 What applying a site package would do, here or on another site, changing nothing. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo site check [<bundle>] [--under <under>] [--resolve <resolve>] [--resolve-all <resolve-all>] [--allow-missing-blobs] [--publish] [--no-schema] [--no-files] [--replace-files] [--allow-downgrade] [--label <label>] [--backup-taken] [--dry-run] [--skip-workflows] [--save] [--profile <profile>] [--env <env>] [--structure]
+crombolo site check [<bundle>] [--under <under>] [--resolve <resolve>] [--resolve-all <resolve-all>] [--allow-missing-blobs] [--publish] [--no-schema] [--no-files] [--replace-files] [--allow-downgrade] [--label <label>] [--backup-taken] [--dry-run] [--skip-workflows] [--workspace <workspace>] [--editable] [--save] [--profile <profile>] [--env <env>] [--structure]
 ```
 
 | Argument | Type | What it is |
@@ -6140,7 +6147,9 @@ crombolo site check [<bundle>] [--under <under>] [--resolve <resolve>] [--resolv
 | `--label` | string | A label for the run. |
 | `--backup-taken` | boolean | A backup was taken another way: Postgres needs this, or CROMBOLO_PG_DUMP. |
 | `--dry-run` | boolean | Say what it would do, and change nothing. |
-| `--skip-workflows` | boolean | Write what a workflow covers to Main too, without approval; administrators only. |
+| `--skip-workflows` | boolean | Write everything to Main without approval, rather than a workspace; administrators only. |
+| `--workspace` | string | The workspace the import goes into when a workflow covers it: a new one by this name, or one of yours still staged. |
+| `--editable` | boolean | Open the workspace the import goes into to work in, rather than locked. |
 | `--save` | boolean | With --dry-run: write the answers into the package. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
@@ -6157,10 +6166,12 @@ crombolo site check [<bundle>] [--under <under>] [--resolve <resolve>] [--resolv
 - `published` (integer)
 - `saved` (string)
 - `remote` (string)
-- `leftOut` (array of object)
+- `workspace` (object)
   - `key` (string)
   - `name` (string)
-  - `workflow` (string)
+- `request` (object)
+  - `key` (string)
+  - `workflows` (array of string)
 
 **Fails with:** `usage`, `internal`, `refused`, `auth`, `not_found`, `unavailable`.
 
@@ -6263,7 +6274,7 @@ crombolo site export [--out <out>] [--subtree <subtree>] [--only] [--with-bluepr
 Replace this site with a whole-site package; says what first. Each run acts again.
 
 ```
-crombolo site import <file> [--replace] [--replace-all] [--yes] [--allow-missing-media] [--backup-taken] [--skip-workflows]
+crombolo site import <file> [--replace] [--replace-all] [--yes] [--allow-missing-media] [--backup-taken] [--skip-workflows] [--workspace <workspace>] [--editable]
 ```
 
 | Argument | Type | What it is |
@@ -6274,7 +6285,9 @@ crombolo site import <file> [--replace] [--replace-all] [--yes] [--allow-missing
 | `--yes` | boolean | With --replace-all: don't ask. |
 | `--allow-missing-media` | boolean | Import media items whose files the file does not carry. |
 | `--backup-taken` | boolean | A backup was taken another way: Postgres needs this, or CROMBOLO_PG_DUMP. |
-| `--skip-workflows` | boolean | Write what a workflow covers to Main too, without approval; administrators only. |
+| `--skip-workflows` | boolean | Write everything to Main without approval, rather than a workspace; administrators only. |
+| `--workspace` | string | The workspace the import goes into when a workflow covers it: a new one by this name, or one of yours still staged. |
+| `--editable` | boolean | Open the workspace the import goes into to work in, rather than locked. |
 
 **Output** (single, with `-o json`):
 
@@ -6286,10 +6299,12 @@ crombolo site import <file> [--replace] [--replace-all] [--yes] [--allow-missing
 - `runId` (string)
 - `backup` (string)
 - `siteData` (object)
-- `leftOut` (array of object)
+- `workspace` (object)
   - `key` (string)
   - `name` (string)
-  - `workflow` (string)
+- `request` (object)
+  - `key` (string)
+  - `workflows` (array of string)
 
 **Fails with:** `usage`, `internal`, `confirmation_required`, `refused`, `auth`, `not_found`.
 

@@ -63,6 +63,7 @@ import {
   rehearsePublish,
   SealedFileError,
   type TransferCheck,
+  WHOLE_NODE,
   WrongPassphraseError,
   writeResolutions,
 } from '@crombolo/transfer'
@@ -121,6 +122,12 @@ import {
   recordExtensionItems,
   typePathsOf,
 } from './extension-root.ts'
+import {
+  type ImportStageOutcome,
+  type ImportToStage,
+  NOT_COVERED,
+  type StagedImport,
+} from './import-staging.ts'
 import { workflowsCovering } from './kinds-in-main.ts'
 import { mediaStoreFor, placeBlobs } from './media-files.ts'
 import { type MembersSource, MembersSourceError, membersSourceFor } from './members-remote.ts'
@@ -668,24 +675,34 @@ async function coveredOf(
   return { carried, kept, files: left.left, sections: left.carried }
 }
 
-/** Story 669: a bundle without the pages left out, so nothing writes them. */
-const without = (set: ContentSet, left: readonly CoveredPage[]): ContentSet => {
-  if (left.length === 0) return set
-  const out = new Set(left.map((page) => normaliseUuid(page.key)))
-  return { ...set, nodes: set.nodes.filter((node) => !out.has(normaliseUuid(node.key))) }
-}
-
 /**
- * Story 669: a bundle without the pages a workflow covers here, and those pages, for a writer
- * of bundles other than `installBundleContent` (`crombolo start --bundle`). Nothing replaced.
+ * Story 695: what a workflow covers of a bundle here, for a writer of bundles other than
+ * `installBundleContent` (`crombolo start --bundle`). Nothing replaced.
  */
-export async function leaveOutCovered(
+export async function coveredInBundle(
   db: Db,
   set: ContentSet,
   under: NodeRow | undefined,
-): Promise<{ set: ContentSet; leftOut: CoveredPage[] }> {
+): Promise<CoveredPage[]> {
   const found = await coveredOf(db, set, under, undefined)
-  return { set: without(set, found.carried), leftOut: [...found.carried, ...found.kept] }
+  return [...found.carried, ...found.kept]
+}
+
+/**
+ * Story 695: what an import's answers keep as Main has it, as staging honours them: whole items
+ * kept or left out, and fields kept, by page.
+ */
+export function leftByAnswers(options: CheckOptions): Pick<ImportToStage, 'leave' | 'keep'> {
+  const leave = new Set<string>()
+  const keep = new Map<string, Set<string>>()
+  for (const [key, answers] of Object.entries(options.resolutions ?? {}))
+    for (const [handle, answer] of Object.entries(answers)) {
+      if (answer === 'take-bundle') continue
+      if (handle === WHOLE_NODE) leave.add(normaliseUuid(key))
+      else if (answer === 'keep-local')
+        keep.set(normaliseUuid(key), (keep.get(normaliseUuid(key)) ?? new Set()).add(handle))
+    }
+  return { leave, keep }
 }
 
 /** Story 669: covered pages written to Main without approval, on the record. */
@@ -731,8 +748,8 @@ export async function checkBundleContent(
     carried: whole,
   })
   const covered = [...found.carried, ...found.kept, ...found.files]
-  const set = without(bundle.set, found.carried)
-  const carried = found.sections ?? whole
+  const set = bundle.set
+  const carried = whole
   const check = await checkBundle(db, set, prepared.options)
   await recordPending(db, bundle, input, prepared.options.allowMissingBlobs ?? false)
   // Rehearsed rather than predicted, so the refusals are publish's own, word
@@ -823,10 +840,17 @@ const mediaRefusal = (keys: readonly string[]) => [
 
 export interface ContentImportInput extends TransferInput {
   /**
-   * Story 669: write the pages a workflow covers to Main too, without approval: an
-   * administrator's choice, made each time and audited. Left out otherwise.
+   * Story 669: write what a workflow covers to Main, without approval: an administrator's
+   * choice, made each time and audited. Story 695: never past Main merge-only.
    */
   skipWorkflows?: boolean
+  /** Story 695: a site's first content, written whole: nothing is in Main for a workflow to keep. */
+  firstContent?: boolean
+  /**
+   * Story 695: stages the import whole into a workspace and sends it, when it carries what a
+   * workflow covers or Main takes changes only by a merge. Without it such an import is refused.
+   */
+  stage?: (staged: ImportToStage) => Promise<ImportStageOutcome>
   publish?: boolean
   label?: string
   /** Postgres: the caller has taken a backup itself. */
@@ -855,8 +879,13 @@ export interface ContentImportResult {
   published: number
   publishFailures: { key: string; reason: string }[]
   problems: string[]
-  /** Story 669: the pages a workflow covers here, left out; none when the workflows were skipped. */
-  leftOut: CoveredPage[]
+  /**
+   * Story 695: staged into a workspace and sent for approval rather than written; null when
+   * staging it would change nothing. Absent when it was written, or refused.
+   */
+  staged?: StagedImport | null
+  /** Story 695: what a workflow covers in it, as the check names it. */
+  covered?: CoveredPage[]
   /** Story 669: the covered pages written to Main without approval, as asked. */
   withoutApproval?: CoveredPage[]
   /** What the file's site data did here, when it carried any (story 189). */
@@ -965,7 +994,7 @@ async function installBundleContentAs(
   })
   const { blobs } = bundle
   let carried = bundle.carried
-  let set = bundle.set
+  const set = bundle.set
   // Before the backup and the sections: nothing of a bundle that cannot be
   // opened is applied.
   if (set.sealed)
@@ -983,7 +1012,6 @@ async function installBundleContentAs(
     published: 0,
     publishFailures: [],
     problems,
-    leftOut: [],
     sections: undefined,
   })
 
@@ -1045,26 +1073,44 @@ async function installBundleContentAs(
     ? { ...replaced, allowMissingBlobs: true }
     : replaced
 
+  const prepared = await transferOptions(db, config, bundle, effective)
+  // Story 695: what a workflow covers, or anything under Main merge-only, is staged whole into
+  // a workspace and sent for approval, unless an administrator skips the workflows.
+  const covered = await coveredOf(db, set, prepared.under, replace, { config, carried })
+  const coveredAll = [...covered.carried, ...covered.kept, ...covered.files]
+  const mergeOnly = config.mainMergeOnly === true && input.firstContent !== true
+  const skipping = input.firstContent === true || (input.skipWorkflows === true && !mergeOnly)
+  if (!skipping && (coveredAll.length > 0 || mergeOnly)) {
+    if (!input.stage)
+      return {
+        ...refuse([
+          mergeOnly
+            ? 'Main takes changes only by a merge: make this change in a workspace.'
+            : `a workflow covers what this import brings: ${coveredAll.map((page) => `"${page.name}" (${page.workflow})`).join(', ')}`,
+        ]),
+        covered: coveredAll,
+        provenance,
+      }
+    const staged = await input.stage({
+      payloadDir: bundle.payloadDir,
+      name: input.label ?? bundle.package.packageName ?? manifest.id,
+      bundleId: manifest.id,
+      replace: Boolean(replace),
+      publish: effective.publish ?? false,
+      under: prepared.under?.key ?? null,
+      ...leftByAnswers(prepared.options),
+    })
+    if (staged !== NOT_COVERED)
+      return { ...refuse([]), staged: staged ?? null, covered: coveredAll, provenance }
+  }
+
   // The coarse layer, under the fine-grained revert: in-place conversion is not
   // reversible by itself, so the same rule as `upgrade` applies here.
   const backup = await backupBefore(config, {
     reason: 'content-import',
     backupTaken: input.backupTaken,
   })
-  const prepared = await transferOptions(db, config, bundle, effective)
   const started = performance.now()
-  // Story 669: what a workflow covers is left out, unless an administrator skips the workflows.
-  const covered = await coveredOf(db, set, prepared.under, replace, { config, carried })
-  const skipping = input.skipWorkflows === true
-  const coveredAll = [...covered.carried, ...covered.kept, ...covered.files]
-  const leftOutCovered = skipping ? [] : coveredAll
-  if (!skipping) {
-    set = without(set, covered.carried)
-    carried = covered.sections ?? carried
-  }
-  const keep = new Set(
-    [...covered.carried, ...covered.kept].map((page) => normaliseUuid(page.key).toLowerCase()),
-  )
 
   /**
    * Structure first, but planned before anything is written: a blocking
@@ -1194,9 +1240,7 @@ async function installBundleContentAs(
         db.transaction(async (tx) => {
           // Story 383: replacing a site that holds pages is a change marked as replacing everything.
           const replacing = replace ? await new ChangeRepository(tx).holdsPages() : false
-          const pruned = replace
-            ? await pruneSite(tx, set, replace, config.nodeId, skipping ? undefined : keep)
-            : []
+          const pruned = replace ? await pruneSite(tx, set, replace, config.nodeId) : []
           if (staged?.next.schema || (staged?.next.components && carriesTypes)) {
             const report = await syncSchemaDirectory(
               tx,
@@ -1256,14 +1300,10 @@ async function installBundleContentAs(
   } catch (error) {
     await undoStage()
     if (!(error instanceof InstallRefused)) throw error
-    if (!error.result) return { ...refuse(error.problems, backup), leftOut: leftOutCovered }
+    if (!error.result) return refuse(error.problems, backup)
     await writeReport(db, error.result.check.findings, { source: 'transfer', scope: manifest.id })
     await recordPending(db, bundle, input, prepared.options.allowMissingBlobs ?? false)
-    return {
-      ...refuse(prepared.problems, backup),
-      leftOut: leftOutCovered,
-      check: error.result.check,
-    }
+    return { ...refuse(prepared.problems, backup), check: error.result.check }
   }
   const runId = result.runId as string
 
@@ -1319,7 +1359,7 @@ async function installBundleContentAs(
     note: `run ${runId}, ${bundle.package.packageName}@${bundle.package.version}${replace ? `, --${replace}` : ''}`,
   })
   // Story 669: covered pages written to Main without approval, on the record each time.
-  const withoutApproval = skipping ? coveredAll : []
+  const withoutApproval = skipping && input.firstContent !== true ? coveredAll : []
   await recordWorkflowsSkipped(
     db,
     `${bundle.package.packageName}@${bundle.package.version}`,
@@ -1352,7 +1392,6 @@ async function installBundleContentAs(
     blobs: placed,
     published: result.published.length,
     publishFailures: result.publishFailures,
-    leftOut: leftOutCovered,
     ...(withoutApproval.length > 0 ? { withoutApproval } : {}),
     problems: [
       ...prepared.problems,

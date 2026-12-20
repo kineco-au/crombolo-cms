@@ -1112,7 +1112,8 @@ permissions (story 650): directly where no workflow covers it, by approval where
 Schedules set in a workspace take effect at its merge. Not affected: a site's first start,
 syncing files already on disk, pushes, the site's own code and workflow files, the recycle
 bin, a page's domains, and a staged change a workflow let through where it was made applied on
-a locked site. Imports still write to Main for now (story 695 stages them). How it is enforced
+a locked site. Every import is staged into a workspace (story 695), and one no workflow covers is
+left there for its owner to merge. How it is enforced
 is in [`workflows.md`](workflows.md#main-takes-changes-only-by-a-merge).
 
 An extension's routes and screens (story 459) are sent the tab's workspace too, and what

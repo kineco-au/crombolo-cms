@@ -492,17 +492,21 @@ describe('approvals per workspace, end to end (story 686)', () => {
     expect((await request("Wren's cookies")).sentBy.name).toBe(ADA)
   }, 300_000)
 
-  test('an import leaves a covered page out and lists it; --skip-workflows writes it', async () => {
+  test('an import carrying a covered page is sent for approval in a workspace; --skip-workflows writes it (story 695)', async () => {
     site.as(ADMIN_LOGIN)
-    const apply = ['site', 'apply', '--resolve-all=take-bundle']
-    const left = await site.json<{ leftOut: Array<{ name: string; workflow: string }> }>(...apply)
-    expect(left.leftOut).toContainEqual(
-      expect.objectContaining({ name: 'Privacy', workflow: 'Policy sign-off' }),
-    )
+    const apply = ['site', 'apply', '--resolve-all=take-bundle', '--publish']
+    const sent = await site.json<{
+      workspace: { name: string } | null
+      request: { workflows: string[] } | null
+      leftOut?: unknown
+    }>(...apply, '--workspace', 'Policies import')
+    expect(sent.leftOut).toBeUndefined()
+    expect(sent.workspace?.name).toBe('Policies import')
+    expect(sent.request?.workflows).toContain('Policy sign-off')
     expect(await title('/Home/Policies/Privacy')).toBe('Privacy, revised')
 
-    const skipped = await site.json<{ leftOut: unknown[] }>(...apply, '--skip-workflows')
-    expect(skipped.leftOut).toEqual([])
+    const skipped = await site.json<{ workspace: unknown }>(...apply, '--skip-workflows')
+    expect(skipped.workspace).toBeNull()
     expect(await title('/Home/Policies/Privacy')).toBe('Privacy as it was')
   }, 300_000)
 

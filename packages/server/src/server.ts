@@ -138,6 +138,7 @@ import {
   TransferRunRepository,
   UserGroupRepository,
   UserRepository,
+  type Workspace,
   WorkspaceFileRepository,
   WorkspaceHandoverRepository,
   WorkspaceLinkRepository,
@@ -438,6 +439,12 @@ import { collectHoldingPages, type HoldingCopy, holdingResponse } from './holdin
 import { IdentityProviderOverrides } from './identity-provider-overrides.ts'
 import { exchangingProviders } from './identity-providers.ts'
 import {
+  createImportStaging,
+  type ImportStageOutcome,
+  type ImportToStage,
+  importNote,
+} from './import-staging.ts'
+import {
   builtIslandFile,
   devServerIslandManifest,
   viteIslandManifest,
@@ -671,6 +678,18 @@ export interface ServerHandle {
    * hosted site's, with no server listening and the remote off.
    */
   remoteAs(request: Request, principal: Principal): Promise<Response>
+  /**
+   * Story 695: stages an import carrying what a workflow covers, as `principal`, and sends it
+   * for approval; with its open staging of a bundle and whether one merged, for a restart.
+   */
+  importStaging: {
+    stager(
+      principal: Principal,
+      asked?: { workspace?: string; editable?: boolean },
+    ): (input: ImportToStage) => Promise<ImportStageOutcome>
+    stagedFrom(bundleId: string): Promise<Workspace | undefined>
+    mergedFrom(bundleId: string): Promise<boolean>
+  }
   /** The back office's own API, below `${paths.pluginPath}/api/`, for `listRoutes` (story 543). */
   pluginApiRoutes: RouteTable<PluginApiCall>
   /** The remote protocol's routes, below `/crombolo/remote/v1/`, for `listRoutes` (story 543). */
@@ -1619,6 +1638,7 @@ export async function createServer(
       ),
     workspaces: () => workspacesApi,
     changes: () => (workspacesOn(config) ? changeTransfer : undefined),
+    stager: (principal, asked) => stagerFor(principal, asked),
     changeRoutes: () => ({
       handle: (request: Request, principal: Principal, rest: string) =>
         changesApi.handle(request, principal, rest, { ipAddress: null, forwardedFor: null }),
@@ -2727,6 +2747,8 @@ export async function createServer(
     withoutApproval: () => config.mergeWithoutApproval,
     tell: (told) => tellApprovers(db, { email, backOfficeUrl: backOfficeUrl(config) }, told),
     nudgeEvents: () => wake('events'),
+    // Story 695: an import's rights stand in for the sender of its locked workspace.
+    mayStage: (principal, workspace) => importRights(principal, workspace),
     nodeState: core.schema.nodeState,
     schema: () => workspaceSchema,
     // From the workspace's own site: its published pages, with its views (stories 377, 379).
@@ -2830,6 +2852,20 @@ export async function createServer(
     memberGroups: async () => (await memberGroupsNamed()).map((g) => g.name),
     membersHeldAt: () => membersSource?.source,
     installed: () => installedExtensions(config.siteDir),
+    // Story 695: a change applied as it came that a workflow covers here is sent for approval.
+    sendStaged: async (workspace, principal) => {
+      const staged = workspace.stagedChanges ?? []
+      // Stories 598, 676: on a locked site, what a workflow let through where it was made.
+      if (contentLocked(config) && staged.length > 0 && staged.every((c) => c.covered))
+        return undefined
+      const coverage = await workspacesApi.requests.coverage(workspace)
+      if (coverage.workflows.length === 0 && !config.mainMergeOnly) return undefined
+      return importStaging.sendOrLeave(
+        principal,
+        workspace,
+        importNote(staged[0]?.name ?? workspace.name),
+      )
+    },
     covers: async (keys, action) => {
       const out = new Map<string, string>()
       const workflows = await readWorkflows(db)
@@ -2841,6 +2877,32 @@ export async function createServer(
       return out
     },
   })
+  /** Story 695: why this person may not send or merge an import's locked workspace, if not. */
+  const importRights = async (principal: Principal, workspace: Workspace) => {
+    if (!mayApplyChanges(principal, config.applyChangesBy, may))
+      return 'This needs "Apply changes from another copy of the site".'
+    const code = (await new WorkspaceFileRepository(db).changes(workspace.id)).some(
+      (change) => change.path.startsWith('components/') || change.path.startsWith('site/'),
+    )
+    if (code && !may(principal, RemotePermissions.InstallCode))
+      return 'It carries code, which needs "Install code on this site".'
+    return undefined
+  }
+  // Story 695: an import carrying what a workflow covers, staged whole and sent for approval.
+  const importStaging = createImportStaging({
+    db,
+    config,
+    transfer: () => (workspacesOn(config) ? changeTransfer : undefined),
+    requests: () => (workspacesOn(config) ? workspacesApi.requests : undefined),
+    mayInstallCode: (principal) => may(principal, RemotePermissions.InstallCode),
+    findings: async (workspace) =>
+      ((await core.operations.merge?.preview(workspace))?.findings ?? []).map((f) => f.id),
+  })
+  /** Story 695: an import's stager, as this person and with what they asked of its workspace. */
+  const stagerFor =
+    (principal: Principal, asked: { workspace?: string; editable?: boolean } = {}) =>
+    (input: ImportToStage) =>
+      importStaging.stage(principal, { ...input, ...asked })
   // Story 394: the remote's change routes, on the Management API for a bearer token.
   const managementChanges = createChangeRoutes({
     db,
@@ -6409,6 +6471,7 @@ export async function createServer(
         mayInstallCode: may(principal, RemotePermissions.InstallCode),
         isAdmin: principal.isAdmin,
         gate: pluginGate,
+        stager: (asked) => stagerFor(principal, asked),
         onApplied: () => {
           cache.invalidate()
           mediaCache.clear()
@@ -6468,8 +6531,9 @@ export async function createServer(
         schemaImport: principal.isAdmin ? ((await schemaTransfer.pending()) ?? null) : null,
         mayImport,
         mayApplySchema: principal.isAdmin,
-        // Story 669: whether the import screen offers "Skip the workflows".
-        maySkipWorkflows: principal.isAdmin,
+        // Story 669: whether the import screen offers "Skip the workflows"; 695: never past
+        // Main merge-only.
+        maySkipWorkflows: principal.isAdmin && !config.mainMergeOnly,
       })
     }
     return undefined
@@ -7934,6 +7998,11 @@ export async function createServer(
     workspaceHandover,
     pluginApiRoutes,
     remoteRoutes: remote.routes,
+    importStaging: {
+      stager: (principal, asked) => stagerFor(principal, asked),
+      stagedFrom: (bundleId) => importStaging.stagedFrom(bundleId),
+      mergedFrom: (bundleId) => importStaging.mergedFrom(bundleId),
+    },
     async remoteAs(request, principal) {
       return (
         (await remote.handleAs(request, new URL(request.url), principal)) ??

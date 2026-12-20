@@ -436,7 +436,8 @@ it is sending.
 - **`Crombolo-Sha256`:** its SHA-256, in hex (400 `hash-mismatch` when it differs).
 - **`Crombolo-Options`:** JSON, every field optional: `dryRun`, `publish`,
   `label`, `resolutions`, `resolveAll` and `replaceFiles` (allow replacing
-  files the remote has; `site deploy` sends it).
+  files the remote has; `site deploy` sends it); story 695's `skipWorkflows`
+  (an administrator's, or a CI deploy's), `workspace` and `editable`.
 
 A bundle of content alone needs the `content` level and the push permission. One
 that carries content types, views, styles or code needs the `all` level (403
@@ -454,8 +455,14 @@ restart (`restart`).
 
 The answer carries `dryRun`, `structural`, `bundle`, `counts` (`create`,
 `update`, `unchanged`, `skip`), `findings` and `outstanding`. A dry run writes
-nothing and adds `clean`. An apply adds `runId` and `published`. An apply with
-findings outstanding is refused with 409 and the same body, with no `runId`.
+nothing and adds `clean` and `covered`, what a workflow covers there. An apply adds `runId` and
+`published`. An apply with findings outstanding is refused with 409 and the same body, with no
+`runId`. A bundle carrying what a workflow covers, or any bundle under Main merge-only, is staged
+whole into a workspace and sent for approval instead (story 695, [workflows](workflows.md#imports-go-through-the-workflows-story-695)):
+200 with `staged: true`, `runId: null`, `workspace` (`{ key, name }`), `request` (`{ key,
+workflows }`, null when left for its owner or not sent), `notSent` (`{ message, items }` when
+sending was refused) and `notStaged` (what no change carries). A staging refused is
+`not-staged`. `leftOut` is gone.
 
 `GET <api>/environments/{id}/runs?limit=&offset=` lists the applies, newest
 first. `POST <api>/environments/{id}/runs/{run}/revert` with `{ "force": true }`

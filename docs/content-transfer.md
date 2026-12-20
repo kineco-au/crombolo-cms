@@ -477,6 +477,16 @@ hurt:
 second import of the same bundle adds no version and reports `unchanged`. A
 whole-site replace still writes it, to clear what the bundle does not carry.
 
+### What a workflow covers (story 695)
+
+An import that carries a page, media or Library item or file a workflow covers is not written:
+it is staged whole into a workspace, locked, and sent for approval, and Main is unchanged until
+the last approval merges it. Under Main merge-only every import is staged, and one nothing covers
+is left in its workspace for its owner to merge. `--workspace <name>` names the workspace,
+`--editable` opens it to work in, and an administrator's `--skip-workflows` writes it to Main as
+before. The command's text and `-o json` name the workspace and request (`workspace`,
+`request`). The rules are in [workflows](workflows.md#imports-go-through-the-workflows-story-695).
+
 ### Three ways: what the last import applied
 
 Each run records, per node, what it applied (story 163): the bundle's values by

@@ -1188,6 +1188,8 @@ export function createWorkspacesApi(
     tell?: (told: Told) => Promise<void>
     /** Story 676: an approval webhook was written to the outbox: send it soon. */
     nudgeEvents?: () => void
+    /** Story 695: why this person may not send or merge a locked staged workspace, if not. */
+    mayStage?: (principal: Principal, workspace: Workspace) => Promise<string | undefined>
   },
 ) {
   const workspaces = new WorkspaceRepository(db)
@@ -1338,23 +1340,33 @@ export function createWorkspacesApi(
     if (!merging) return { refusals: [], blockers: ['Merging is not available here.'] }
     if ((await new WorkspaceFileRepository(db).leftBehind(one.id)).length > 0)
       return { refusals: [], blockers: [LEFT_BEHIND.detail] }
-    const plan = await merging.preview(one)
-    const approved = approvedActs(await workspaceCoverage(db, one, plan), run.skipped)
-    const refusals = await mergeRefusals(db, principal, plan, one, { approved })
-    const schema = options.schema?.()
-    if (schema)
-      refusals.push(
-        ...fileRefusals(principal, (await schema.plan(one.id)).writes, !!one.stagedChanges),
-      )
+    const refusals: string[] = []
+    // Story 695: while it is locked, an import's rights stand in for each change's own.
+    if (one.stagedAsCame && options.mayStage) {
+      const refused = await options.mayStage(principal, one)
+      if (refused) refusals.push(refused)
+    } else {
+      const plan = await merging.preview(one)
+      const approved = approvedActs(await workspaceCoverage(db, one, plan), run.skipped)
+      refusals.push(...(await mergeRefusals(db, principal, plan, one, { approved })))
+      const schema = options.schema?.()
+      if (schema)
+        refusals.push(
+          ...fileRefusals(principal, (await schema.plan(one.id)).writes, !!one.stagedChanges),
+        )
+    }
     if (refusals.length > 0) return { refusals, blockers: [] }
     // Story 681: the changes from other sites it holds are applied by it, as the merge route's.
-    const appliedChanges = appliedWith(one.stagedChanges ?? [])
+    const staged = one.stagedChanges ?? []
+    const appliedChanges = appliedWith(staged)
     const outcome = await merging
       .run(one, principal, {
         accepted: run.accepted,
         rehearse: run.rehearse,
         ...(await userIdOf(db, principal)),
         ...(appliedChanges.length > 0 ? { appliedChanges } : {}),
+        // Story 458: a locked one merges under its staged change's key.
+        ...(staged.length === 1 && one.stagedAsCame ? { changeKey: staged[0]?.key } : {}),
         // Rehearsed as it will be made: on its approval (story 669).
         approved: { publishAt: run.publishAt ?? null },
       })
@@ -1375,6 +1387,7 @@ export function createWorkspacesApi(
   const requests: WorkspaceRequests = createWorkspaceRequests({
     db,
     approvals: () => options.approvals?.(),
+    ...(options.mayStage ? { mayStage: options.mayStage } : {}),
     ...(options.withoutApproval ? { withoutApproval: options.withoutApproval } : {}),
     ...(options.tell ? { tell: options.tell } : {}),
     ...(options.nudgeEvents ? { nudge: options.nudgeEvents } : {}),

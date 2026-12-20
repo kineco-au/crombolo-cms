@@ -29,7 +29,14 @@ import {
 } from '@crombolo/server'
 import { writeSeedPackage } from '../packages/cli/src/support/seed.ts'
 import { dialectUnderTest } from './support/db.ts'
-import { type Harness, ORIGIN, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
+import {
+  BACKOFFICE,
+  type Harness,
+  ORIGIN,
+  signedInServer,
+  signInAsGroup,
+  V1,
+} from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const open: Harness[] = []
@@ -114,10 +121,15 @@ async function packed(root: string, structure = false) {
   return writeNpmTarball(entriesOf(out))
 }
 
-async function remote(remoteSettings: Partial<RemoteSettings>, runtimeInstalls = true) {
+async function remote(
+  remoteSettings: Partial<RemoteSettings>,
+  runtimeInstalls = true,
+  config: { mainMergeOnly?: boolean } = {},
+) {
   const root = siteDirectory()
   const h = await signedInServer({
     config: {
+      ...config,
       runtimeInstalls,
       siteDir: root,
       schemaDir: join(root, 'schema'),
@@ -310,6 +322,70 @@ describe(`applying a bundle to a remote (${dialectUnderTest})`, () => {
       (await atContent.apply(atContent.h, bytes, { dryRun: true, skipWorkflows: true })).status,
     ).toBe(200)
   }, 15_000)
+
+  test('a bundle a workflow covers is staged whole and sent for approval (story 695)', async () => {
+    const { h, apply } = await remote({ access: 'content' })
+    const saved = await h.put(`${BACKOFFICE}/crombolo/api/approvals/workflows/pageCheck`, {
+      workflow: {
+        alias: 'pageCheck',
+        name: 'Page check',
+        appliesTo: { branches: [], contentTypes: ['contentPage'] },
+        publishersMaySkip: false,
+        onEdit: 'withdraw',
+        selfApproval: 'allowed',
+        comments: 'optional',
+        unpublish: true,
+        onChange: 'keep',
+        stages: [
+          {
+            alias: 'review',
+            name: 'Review',
+            approvers: ['admin'],
+            required: 'one',
+            next: [],
+            sendBack: 'editor',
+            position: { x: 0, y: 0 },
+          },
+        ],
+      },
+    })
+    expect(saved.status, await saved.clone().text()).toBe(200)
+    const bytes = await packed(siteDirectory('From the bundle'))
+    const dry = (await (await apply(h, bytes, { dryRun: true, publish: true })).json()) as {
+      covered: Array<{ name: string; workflow: string }>
+      leftOut?: unknown
+    }
+    expect(dry.leftOut).toBeUndefined()
+    const staged = await apply(h, bytes, { publish: true, workspace: 'Release' })
+    expect(staged.status, await staged.clone().text()).toBe(200)
+    expect(await staged.json()).toMatchObject({
+      staged: true,
+      runId: null,
+      workspace: { name: 'Release' },
+      request: { workflows: ['Page check'] },
+    })
+    const roots = await h.json<{ items: Array<{ variants: Array<{ name: string }> }> }>(
+      `${V1}/tree/document/root?take=10`,
+    )
+    expect(roots.items.map((item) => item.variants[0]?.name)).not.toContain('Home')
+  }, 30_000)
+
+  test('under Main merge-only, a bundle nothing covers is left in a workspace for its owner (story 695)', async () => {
+    const { h, apply } = await remote({ access: 'content' }, true, { mainMergeOnly: true })
+    const bytes = await packed(siteDirectory('From the bundle'))
+    const staged = await apply(h, bytes, { publish: true, skipWorkflows: true })
+    expect(staged.status, await staged.clone().text()).toBe(200)
+    const body = (await staged.json()) as {
+      workspace: { key: string; name: string } | null
+      request: unknown
+    }
+    expect(body.request).toBeNull()
+    expect(body.workspace?.name).toContain('bundle from ')
+    const roots = await h.json<{ items: Array<{ variants: Array<{ name: string }> }> }>(
+      `${V1}/tree/document/root?take=10`,
+    )
+    expect(roots.items.map((item) => item.variants[0]?.name)).not.toContain('Home')
+  }, 30_000)
 
   test('a request cannot vouch for its own bundle (story 319)', async () => {
     const { h, apply } = await remote({ access: 'content' })

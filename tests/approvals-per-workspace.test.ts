@@ -570,6 +570,43 @@ describe(`a locked site takes what a workflow let through where it was made (${d
     expect(change?.approvals?.map((a) => a.workflow).sort()).toEqual(['Brand', 'Legal'])
   })
 
+  test('applied as it came on a site that is not locked, a workflow there sends it for approval (story 695)', async () => {
+    const s = await site()
+    const { key } = await s.workspace('Spring sale', [['policy', 'Privacy']])
+    await s.send(key)
+    const merged = (await (await s.ok(await s.decide(s.people.legal, key, 'approve'))).json()) as {
+      changeKey: string
+    }
+    const taken = await bundleOf(s, merged.changeKey)
+    await closeSite(s)
+
+    const there = await site()
+    const put = await there.admin.server.fetch(
+      new Request(`${ORIGIN}${REMOTE_API_PATH}/environments/production/changes`, {
+        method: 'PUT',
+        body: taken.bytes as Uint8Array<ArrayBuffer>,
+        headers: {
+          cookie: there.admin.cookie(),
+          'crombolo-sha256': taken.sha,
+          'content-type': 'application/gzip',
+        },
+      }),
+    )
+    expect(put.status, await put.clone().text()).toBe(200)
+    const outcome = (await put.json()) as {
+      ok: boolean
+      changeId: string | null
+      workspace?: string
+      request?: { workflows: string[] } | null
+    }
+    expect(outcome).toMatchObject({ ok: true, changeId: null })
+    expect(outcome.workspace).toBeTruthy()
+    expect(outcome.request?.workflows.length).toBeGreaterThan(0)
+    expect(
+      (await new ChangeRepository(there.db).list(0, 10)).items.map((c) => c.key),
+    ).not.toContain(merged.changeKey)
+  })
+
   test('a change carries as covered only the pages the workflows that let it through cover', async () => {
     const s = await site()
     const { key, pages } = await s.workspace('Spring sale', [
