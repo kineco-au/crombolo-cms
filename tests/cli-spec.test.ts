@@ -3,8 +3,9 @@
  * now. A deliberate change runs `bun run cli:spec` and commits the result.
  */
 import { describe, expect, test } from 'bun:test'
-import { readFileSync } from 'node:fs'
-import { currentSpec, SPEC_JSON, SPEC_MARKDOWN } from '../scripts/cli-spec.ts'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { currentSpec, replaceFile, SPEC_JSON, SPEC_MARKDOWN } from '../scripts/cli-spec.ts'
 
 describe('the CLI spec in docs/cli', () => {
   test('is what the commands say: run `bun run cli:spec` after changing one', async () => {
@@ -19,4 +20,18 @@ describe('the CLI spec in docs/cli', () => {
     expect(document.version).toBeUndefined()
     for (const { name } of document.commands) expect(markdown).toContain(`### \`crombolo ${name}\``)
   }, 60_000)
+
+  test('`cli:spec` replaces each file whole, leaving nothing beside it', () => {
+    mkdirSync(join(process.cwd(), 'output'), { recursive: true })
+    const dir = mkdtempSync(join(process.cwd(), 'output', 'cli-spec-'))
+    try {
+      const file = join(dir, 'clispec.json')
+      writeFileSync(file, '{ "old": true }\n')
+      replaceFile(file, '{ "new": true }\n')
+      expect(readFileSync(file, 'utf8')).toBe('{ "new": true }\n')
+      expect(readdirSync(dir)).toEqual(['clispec.json'])
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
 })
