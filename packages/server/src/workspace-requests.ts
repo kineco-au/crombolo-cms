@@ -80,6 +80,7 @@ import {
   type WorkspaceApprovalFacts,
 } from './workspace-approval-webhooks.ts'
 import { fileName, shownPath } from './workspace-marks.ts'
+import { peopleOf, standingOf, type WorkspaceStanding } from './workspace-standing.ts'
 
 /** What a workspace does to an item, as coverage reads it. */
 export type CoveredDoing = 'make' | 'change' | 'publish' | 'unpublish' | 'move' | 'delete'
@@ -721,6 +722,11 @@ export interface WorkspaceRequestView {
    * which sending it back carries to whoever works in it.
    */
   marks: MarkShown[]
+  /**
+   * Story 697: each workflow's stages as its graph and its items by stage, for the request a
+   * workspace's people see: the one it waits on, or the last, sent back.
+   */
+  standing?: WorkspaceStanding
 }
 
 /** Story 666: an item's mark at a stage of a workflow, with who made it and when. */
@@ -1211,6 +1217,37 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
         }
       }),
     }
+  }
+
+  /** Story 697: where its approvals stand, its items as its merge has them now. */
+  async function standing(
+    principal: Principal,
+    request: WorkspaceRequest,
+    workspace: Workspace,
+  ): Promise<WorkspaceStanding> {
+    const parts = await engine().ofWorkspace(principal, request.id)
+    const marks = await new WorkspaceMarkRepository(db).forWorkspace(workspace.id)
+    const people = await names(peopleOf(parts, marks))
+    let coverage: WorkspaceCoverage | undefined
+    try {
+      coverage = await workspaceCoverage(db, workspace, await options.preview(workspace))
+    } catch {
+      // Its merge cannot be read now: the stages still show, without the items.
+    }
+    const every = coverage
+      ? [...coverage.workflows.flatMap((w) => w.items), ...coverage.uncovered]
+      : []
+    const places =
+      every.length > 0
+        ? ((await options.places?.(workspace, [...new Set(every.map((i) => i.key))])) ?? new Map())
+        : new Map<string, string[]>()
+    return standingOf({
+      parts,
+      marks,
+      coverage,
+      places,
+      person: (key) => ({ key, name: people.get(normaliseUuid(key)) ?? key }),
+    })
   }
 
   /** The stages of a workflow's part this person may decide now: theirs to mark. */
@@ -2378,11 +2415,16 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
     ): Promise<{ request: WorkspaceRequestView | null; past: WorkspaceRequestView[] }> {
       const all = await records().forWorkspace(workspace.id, 10)
       const waiting = all.find((r) => r.state === 'waiting')
+      const past = all.filter((r) => r !== waiting)
+      // Story 697: the request its people see, waiting or last sent back, with where it stands.
+      const shown = waiting ?? (past[0]?.state === 'sent-back' ? past[0] : undefined)
+      const withStanding = async (r: WorkspaceRequest) => {
+        const seen = await view(principal, r, workspace)
+        return r === shown ? { ...seen, standing: await standing(principal, r, workspace) } : seen
+      }
       return {
-        request: waiting ? await view(principal, waiting, workspace) : null,
-        past: await Promise.all(
-          all.filter((r) => r !== waiting).map((r) => view(principal, r, workspace)),
-        ),
+        request: waiting ? await withStanding(waiting) : null,
+        past: await Promise.all(past.map(withStanding)),
       }
     },
 

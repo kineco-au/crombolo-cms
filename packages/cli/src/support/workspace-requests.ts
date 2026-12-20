@@ -238,3 +238,95 @@ export function reviewWords(row: ReturnType<typeof reviewRow>): string {
     row.mark === 'rejected' ? 'Rejected' : row.mark === 'accepted' ? 'Accepted' : 'Not marked'
   return `${said}${flows}${row.note ? `: ${row.note}` : ''}${row.changedSince ? ' (changed since)' : ''}`
 }
+
+/** Story 697: where a workspace's approvals stand, as `workspaces/{key}/request` answers it. */
+export interface ShownStanding {
+  workflows: Array<{
+    key: string
+    workflow: { alias: string; name: string }
+    state: string
+    stages: Array<{
+      alias: string
+      name: string
+      state: 'approved' | 'waiting' | 'to-come' | 'sent-back'
+      column: number
+      next: string[]
+      after: string[]
+      approvals: number
+      needed: number
+      approvedBy: Array<{ key: string; name: string; at: string }>
+      sentBack: { key: string; name: string; at: string; note: string | null } | null
+    }>
+    items: Array<{
+      kind: string
+      key: string
+      name: string
+      where: string[]
+      cells: Array<{
+        stage: string
+        says: 'accepted' | 'rejected' | 'passed' | 'not-yet' | 'to-come'
+        by: { key: string; name: string } | null
+        at: string | null
+        note: string | null
+      }>
+    }>
+  }>
+  uncovered: Array<{ kind: string; key: string; name: string; where: string[] }>
+}
+
+const STAGE_WORDS = {
+  approved: 'approved',
+  waiting: 'waiting',
+  'to-come': 'to come',
+  'sent-back': 'sent back',
+} as const
+
+const CELL_WORDS = {
+  accepted: 'accepted',
+  rejected: 'rejected',
+  passed: 'passed',
+  'not-yet': 'not yet',
+  'to-come': '–',
+} as const
+
+const andList = (names: readonly string[]) =>
+  names.length <= 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
+
+/** Story 697: each workflow's stages in order with their state and approver, and each item's marks. Pure. */
+export function standingLines(request: ShownWorkspaceRequest, standing: ShownStanding): string[] {
+  const lines = [`  Approvals  ${STATES[request.state]}`]
+  for (const flow of standing.workflows) {
+    lines.push(
+      `    ${flow.workflow.name}  ${flow.state === 'not-approved' ? 'not approved' : flow.state}`,
+    )
+    const names = new Map(flow.stages.map((s) => [s.alias, s.name]))
+    const width = Math.max(...flow.stages.map((s) => s.name.length))
+    for (const stage of flow.stages) {
+      const detail =
+        stage.state === 'approved'
+          ? stage.approvedBy.map((a) => `${a.name}, ${minute(a.at)}`).join('; ')
+          : stage.state === 'waiting'
+            ? `${stage.approvals} of ${stage.needed} approved`
+            : stage.state === 'sent-back' && stage.sentBack
+              ? `${stage.sentBack.name}, ${minute(stage.sentBack.at)}${stage.sentBack.note ? `: ${stage.sentBack.note}` : ''}`
+              : stage.after.length > 0
+                ? `waits for ${andList(stage.after.map((a) => names.get(a) ?? a))}`
+                : ''
+      lines.push(
+        `      ${stage.name.padEnd(width)}  ${STAGE_WORDS[stage.state]}${detail ? `  ${detail}` : ''}`,
+      )
+    }
+    for (const item of flow.items) {
+      const cells = item.cells.map((c) => {
+        const said = `${names.get(c.stage) ?? c.stage} ${CELL_WORDS[c.says]}`
+        return c.by
+          ? `${said} by ${c.by.name}${c.at ? `, ${minute(c.at)}` : ''}${c.note ? `: ${c.note}` : ''}`
+          : said
+      })
+      lines.push(`      ${item.name}  ${cells.join(' · ')}`)
+    }
+  }
+  if (standing.uncovered.length > 0)
+    lines.push('    Under no workflow', ...standing.uncovered.map((i) => `      ${i.name}`))
+  return lines
+}

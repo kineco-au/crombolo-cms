@@ -196,6 +196,13 @@ export interface RequestView {
     needed: number
     /** Story 229: waiting, with nobody who could approve it now: why, in words. */
     nobody?: string
+    /**
+     * Story 697: who approved its visit now, and when; for a request no longer waiting, its
+     * last visit's.
+     */
+    approvedBy: Array<{ userKey: string; at: string }>
+    /** Story 697: its last visit ended in a send-back from it. */
+    sentBack?: true
   }>
   history: Array<{
     kind: string
@@ -1108,14 +1115,33 @@ export function createApprovals(options: ApprovalsOptions): Approvals {
     const mine = await groupAliases(principal)
     const facts = await factsOf(request)
     const current = new Map<string, ApprovalStep>()
-    for (const step of steps)
+    const latest = new Map<string, ApprovalStep>()
+    for (const step of steps) {
+      latest.set(step.stage, step)
       if (step.state === 'waiting' || step.state === 'approved') current.set(step.stage, step)
+    }
+    // A stage's last visit counts in the run that ended it unless a stage before it ran again
+    // after it, as a send-back to that stage does.
+    const lastRun = (alias: string) => {
+      const last = latest.get(alias)
+      if (!last) return undefined
+      for (const [other, step] of latest)
+        if (step.id > last.id && descendantStages(request.workflow, other).has(alias))
+          return undefined
+      return last
+    }
     const stages: RequestView['stages'] = []
     for (const stage of request.workflow.stages) {
       const step = current.get(stage.alias)
       const given = step
         ? history.filter((h) => h.kind === 'approved' && h.stepId === step.id).length
         : 0
+      const shownStep = step ?? (request.state === 'waiting' ? undefined : lastRun(stage.alias))
+      const approvedBy = shownStep
+        ? history
+            .filter((h) => h.kind === 'approved' && h.stepId === shownStep.id && h.userKey)
+            .map((h) => ({ userKey: h.userKey as string, at: h.createDate.toISOString() }))
+        : []
       const able = await membersOf(request, stage.approvers)
       const stuck =
         step?.state === 'waiting' && request.state === 'waiting' && able === 0
@@ -1137,6 +1163,8 @@ export function createApprovals(options: ApprovalsOptions): Approvals {
         approvals: given,
         needed: approvalsNeeded(stage.required, able),
         ...(stuck ? { nobody: nobodyWords(stuck) } : {}),
+        approvedBy,
+        ...(!step && shownStep?.state === 'sent-back' ? { sentBack: true as const } : {}),
       })
     }
     const waiting = request.state === 'waiting'

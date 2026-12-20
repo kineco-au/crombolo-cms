@@ -117,7 +117,7 @@ afterEach(async () => {
   while (dirs.length > 0) rmSync(dirs.pop() as string, { recursive: true, force: true })
 })
 
-async function site(files: Record<string, string> = {}) {
+async function site(files: Record<string, string> = {}, extraGroups: string[] = []) {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
   const root = mkdtempSync(join(process.cwd(), 'output', 'workspace-requests-'))
   dirs.push(root)
@@ -164,7 +164,7 @@ async function site(files: Record<string, string> = {}) {
   const writer = (await groups.byAlias('writer')) as NonNullable<
     Awaited<ReturnType<typeof groups.byAlias>>
   >
-  for (const alias of ['legal', 'brand'])
+  for (const alias of ['legal', 'brand', ...extraGroups])
     expect(
       await groups.save({
         ...writer,
@@ -181,6 +181,11 @@ async function site(files: Record<string, string> = {}) {
     brand: await signInAsGroup(admin, 'brand'),
   }
   open.push(people.editor, people.other, people.legal, people.brand)
+  const also: Record<string, Harness> = {}
+  for (const alias of extraGroups) {
+    also[alias] = await signInAsGroup(admin, alias)
+    open.push(also[alias])
+  }
   const types = new ContentTypeRepository(db)
   const call = (who: Harness, method: string, path: string, body?: unknown, workspace?: string) =>
     who.call(path, {
@@ -297,6 +302,7 @@ async function site(files: Record<string, string> = {}) {
     admin,
     db,
     people,
+    also,
     call,
     ok,
     page,
@@ -1001,5 +1007,219 @@ describe(`a workflow changed in Main reaches a waiting workspace (${dialectUnder
     const { request, past } = await s.request(key)
     expect(request).toBeNull()
     expect(past[0]?.outcome).toBe('Withdrawn: the workflow "Legal" was removed.')
+  })
+})
+
+/**
+ * Draft, then Brand and Compliance at once, then Marketing once both have approved. Compliance
+ * sends back to Draft, Marketing to Brand.
+ */
+const BRANCHING = `import { workflow } from '@crombolo/crombolo/schema'
+import { campaign } from '../../components/content-types/campaign.type.ts'
+
+export const signOff = workflow({
+  name: 'Sign off',
+  appliesTo: { contentTypes: [campaign] },
+  publishersMaySkip: false,
+  stages: [
+    { alias: 'draft', name: 'Draft', approvers: ['legal'], next: ['brand', 'compliance'], sendBack: 'editor' },
+    { alias: 'brand', name: 'Brand', approvers: ['brand'], next: ['marketing'], sendBack: 'editor' },
+    { alias: 'compliance', name: 'Compliance', approvers: ['compliance'], next: ['marketing'], sendBack: 'draft' },
+    { alias: 'marketing', name: 'Marketing', approvers: ['marketing'], next: [], sendBack: 'brand' },
+  ],
+})
+`
+
+describe(`a workspace sent through a branching workflow (${dialectUnderTest}, story 697)`, () => {
+  test('a split starts both stages, the join waits for both, a send-back runs its stage and those after again, and the last approval merges', async () => {
+    const s = await site(
+      {
+        'components/content-types/campaign.type.ts': type('campaign', 'Campaign'),
+        'components/content-types/campaign.tsx': 'export default () => <main />\n',
+        'components/workflows/signOff.ts': BRANCHING,
+      },
+      ['compliance', 'marketing'],
+    )
+    const { legal, brand } = s.people
+    const compliance = s.also.compliance as Harness
+    const marketing = s.also.marketing as Harness
+    const summer = await s.page('campaign', 'Summer')
+    const key = await s.workspace('Campaign', [[summer, 'Summer new']])
+    type Part = Shown['workflows'][number] & {
+      stages: Array<{ alias: string; state: string; approvals: number }>
+    }
+    const part = (shown: Shown) => shown.workflows[0] as Part
+    const states = (shown: Shown) =>
+      Object.fromEntries(part(shown).stages.map((st) => [st.alias, st.state]))
+    const decided = async (by: Harness, verb: string, body: unknown = {}) =>
+      (await (await s.ok(await s.decide(by, key, verb, body))).json()) as Shown
+
+    const sent = (await (await s.ok(await s.send(key), 201)).json()) as Shown
+    expect(part(sent).waitingOn).toEqual(['draft'])
+
+    // The split: Draft approved starts Brand and Compliance at once.
+    let now = await decided(legal, 'approve')
+    expect(part(now).waitingOn.sort()).toEqual(['brand', 'compliance'])
+    // The join: Marketing waits for both.
+    now = await decided(brand, 'approve')
+    expect(part(now).waitingOn).toEqual(['compliance'])
+    expect(states(now)).toMatchObject({ brand: 'approved', marketing: 'pending' })
+    expect((await s.decide(marketing, key, 'approve')).status).toBe(403)
+
+    // Compliance sends it back to Draft: Draft runs again, and every stage after it.
+    now = await decided(compliance, 'send-back', { note: 'Check the small print' })
+    expect(now.state).toBe('waiting')
+    expect(part(now).waitingOn).toEqual(['draft'])
+    expect(states(now).brand).not.toBe('approved')
+    expect((await s.viewOf(key)).sent).toBe(true)
+    expect((await s.decide(brand, key, 'approve')).status).toBe(403)
+    now = await decided(legal, 'approve')
+    expect(part(now).waitingOn.sort()).toEqual(['brand', 'compliance'])
+    now = await decided(compliance, 'approve')
+    expect(part(now).waitingOn).toEqual(['brand'])
+    now = await decided(brand, 'approve')
+    expect(part(now).waitingOn).toEqual(['marketing'])
+
+    // Marketing sends it back to Brand: Brand runs again and Marketing after it; Compliance,
+    // not after Brand, keeps its approval, so the join waits on Brand alone.
+    now = await decided(marketing, 'send-back', { note: 'Brighter' })
+    expect(part(now).waitingOn).toEqual(['brand'])
+    expect(states(now)).toMatchObject({ draft: 'approved', compliance: 'approved' })
+    expect((await s.inMain(summer)).body).toBe('Summer first')
+    now = await decided(brand, 'approve')
+    expect(part(now).waitingOn).toEqual(['marketing'])
+
+    // The last approval merges it.
+    const merged = await decided(marketing, 'approve')
+    expect(merged.state).toBe('merged')
+    expect(part(merged).state).toBe('approved')
+    expect(await s.inMain(summer)).toEqual({ body: 'Summer new', state: 'Published' })
+  })
+
+  test('its people see where its approvals stand: the graph, each approver, and each item by stage; nobody else reads it', async () => {
+    const s = await site(
+      {
+        'components/content-types/campaign.type.ts': type('campaign', 'Campaign'),
+        'components/content-types/campaign.tsx': 'export default () => <main />\n',
+        'components/workflows/signOff.ts': BRANCHING,
+      },
+      ['compliance', 'marketing'],
+    )
+    const { legal, brand, editor, other } = s.people
+    const compliance = s.also.compliance as Harness
+    const summer = await s.page('campaign', 'Summer')
+    const winter = await s.page('campaign', 'Winter')
+    const note = await s.page('note', 'Hours')
+    const key = await s.workspace('Campaign', [
+      [summer, 'Summer new'],
+      [winter, 'Winter new'],
+      [note, 'Hours new'],
+    ])
+    await s.ok(await s.send(key), 201)
+    await s.ok(await s.decide(legal, key, 'mark', { item: summer, mark: 'accepted' }))
+    await s.ok(await s.decide(legal, key, 'approve'))
+    await s.ok(await s.decide(brand, key, 'approve'))
+    await s.ok(
+      await s.decide(compliance, key, 'mark', {
+        item: winter,
+        mark: 'rejected',
+        note: 'Say 30 days',
+      }),
+    )
+
+    interface Standing {
+      workflows: Array<{
+        workflow: { name: string }
+        stages: Array<{
+          alias: string
+          name: string
+          state: string
+          column: number
+          after: string[]
+          next: string[]
+          approvals: number
+          needed: number
+          approvedBy: Array<{ name: string; at: string }>
+          sentBack: { name: string; note: string | null } | null
+        }>
+        items: Array<{
+          name: string
+          cells: Array<{
+            stage: string
+            says: string
+            by: { name: string } | null
+            note: string | null
+          }>
+        }>
+      }>
+      uncovered: Array<{ name: string }>
+    }
+    const standing = async (who: Harness = editor) => {
+      const answer = await who.json<{
+        request: (Shown & { standing: Standing }) | null
+        past: Array<Shown & { standing?: Standing }>
+      }>(`${WORKSPACES}/${key}/request`)
+      return (answer.request ?? answer.past[0])?.standing as Standing
+    }
+    const now = await standing()
+    const flow = now.workflows[0] as Standing['workflows'][number]
+    expect(flow.workflow.name).toBe('Sign off')
+    expect(flow.stages.map((st) => [st.alias, st.column, st.state])).toEqual([
+      ['draft', 0, 'approved'],
+      ['brand', 1, 'approved'],
+      ['compliance', 1, 'waiting'],
+      ['marketing', 2, 'to-come'],
+    ])
+    expect(flow.stages[0]?.next).toEqual(['brand', 'compliance'])
+    expect(flow.stages[3]?.after).toEqual(['brand', 'compliance'])
+    expect(flow.stages[0]?.approvedBy.map((a) => a.name)).toEqual(['legal@example.com'])
+    expect(flow.stages[1]?.approvedBy.map((a) => a.name)).toEqual(['brand@example.com'])
+    expect(flow.stages[2]).toMatchObject({ approvals: 0, needed: 1, approvedBy: [] })
+    const cells = (name: string) =>
+      flow.items
+        .find((i) => i.name === name)
+        ?.cells.map((c) => [c.stage, c.says, c.by?.name ?? null])
+    expect(cells('Summer')).toEqual([
+      ['draft', 'accepted', 'legal@example.com'],
+      ['brand', 'passed', null],
+      ['compliance', 'not-yet', null],
+      ['marketing', 'to-come', null],
+    ])
+    expect(cells('Winter')?.[2]).toEqual(['compliance', 'rejected', 'compliance@example.com'])
+    expect(flow.items.find((i) => i.name === 'Winter')?.cells[2]?.note).toBe('Say 30 days')
+    expect(now.uncovered.map((i) => i.name)).toEqual(['Hours'])
+    // An approver reads it while it waits, and so does an administrator.
+    expect((await standing(compliance)).workflows).toHaveLength(1)
+    expect((await standing(s.admin)).workflows).toHaveLength(1)
+    // Nobody outside it reads it, even where it is shown to every editor.
+    expect((await s.call(other, 'GET', `${WORKSPACES}/${key}/request`)).status).toBe(404)
+    await s.db.q
+      .updateTable('workspace')
+      .set({ visibility: 'editors' })
+      .where('key', '=', key)
+      .execute()
+    expect((await s.call(other, 'GET', `${WORKSPACES}/${key}/request`)).status).toBe(404)
+
+    // Sent back by Compliance to Draft, then by Draft to the editor: it stays shown, each stage
+    // as that run left it, and the stage that sent it back named.
+    await s.ok(await s.decide(compliance, key, 'send-back', { note: 'Fix Winter' }))
+    await s.ok(await s.decide(legal, key, 'send-back', { note: 'Fix it all' }))
+    const back = await standing()
+    const after = back.workflows[0] as Standing['workflows'][number]
+    expect(after.stages.map((st) => [st.alias, st.state])).toEqual([
+      ['draft', 'sent-back'],
+      ['brand', 'to-come'],
+      ['compliance', 'to-come'],
+      ['marketing', 'to-come'],
+    ])
+    expect(after.stages[0]?.sentBack).toMatchObject({
+      name: 'legal@example.com',
+      note: 'Fix it all',
+    })
+    expect(after.items.find((i) => i.name === 'Winter')?.cells[2]?.says).toBe('rejected')
+    // The rejected item is put back as Main has it, from the view.
+    await s.ok(await s.call(editor, 'DELETE', `${WORKSPACES}/${key}/changes`, { page: winter }))
+    const undone = await standing()
+    expect(undone.workflows[0]?.items.map((i) => i.name)).toEqual(['Summer'])
   })
 })

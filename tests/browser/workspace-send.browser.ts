@@ -2,7 +2,8 @@
  * Story 668: a workspace a workflow covers is sent for approval from its bar: the Send view
  * lists who is asked, and once sent the bar says it waits, each item's screen is read only
  * under its banner, *View request* shows where it stands, Withdraw reopens it, and a request
- * sent back says who sent it back and why. Story 671: *Skip this approval*, ticked for every
+ * sent back says who sent it back and why; story 697, each workflow as its stages, with its
+ * items by stage. Story 671: *Skip this approval*, ticked for every
  * workflow, makes Send a Merge.
  */
 import type { Page } from '@playwright/test'
@@ -140,9 +141,11 @@ test('sent from the bar, it waits read only under its banner, is withdrawn, and 
       timeout: 30_000,
     })
     await expect(view).toContainText('Sent by')
-    await expect(view.getByRole('listitem').filter({ hasText: 'Editorial review' })).toContainText(
-      'Waiting',
-    )
+    // Story 697: each workflow drawn as its stages, and its items by stage.
+    const flow = view.getByRole('region', { name: 'Editorial review' })
+    await expect(flow).toContainText('Waiting at Review')
+    await expect(flow).toContainText('Now · 0 of 1 approved')
+    await expect(flow.getByRole('row').filter({ hasText: NAME })).toContainText('Not yet')
     await expect(switchButton(page)).toContainText(`${WORKSPACE} · Waiting for approval`)
 
     // The item's screen is read only, under the banner.
@@ -189,9 +192,7 @@ test('sent from the bar, it waits read only under its banner, is withdrawn, and 
       .click()
     await expect(view.getByRole('heading', { name: 'Sent back' })).toBeVisible({ timeout: 30_000 })
     await expect(view).toContainText('Two things before Monday.')
-    await expect(view.getByRole('listitem').filter({ hasText: 'Editorial review' })).toContainText(
-      'Sent back',
-    )
+    await expect(view.getByRole('region', { name: 'Editorial review' })).toContainText('Sent back')
     await expect(view.getByRole('button', { name: 'Send for approval' })).toBeVisible()
   } finally {
     await page.request.delete(`${APPROVALS}/workflows/${alias}`)
