@@ -13,7 +13,16 @@ import {
   printTransferFindings,
 } from '../../support/describe.ts'
 import { backupTaken } from '../../support/flags.ts'
-import { leftOutField, sayLeftOut, skipWorkflowsFlag } from '../../support/left-out.ts'
+import {
+  importWorkspaceFlags,
+  localStager,
+  orStagingRefused,
+  sayCovered,
+  sayStaged,
+  skipWorkflowsFlag,
+  stagedFields,
+  stagedResult,
+} from '../../support/import-staging.ts'
 import { confirm, passphraseForPeople, passphraseToOpen } from '../../support/prompt.ts'
 import { siteConfig } from '../../support/site.ts'
 
@@ -51,6 +60,7 @@ export default class SiteImport extends BaseCommand {
     }),
     'backup-taken': backupTaken,
     'skip-workflows': skipWorkflowsFlag,
+    ...importWorkspaceFlags,
   }
   static override audit = { category: 'content', action: 'Import', entityType: 'Bundle' } as const
   static override access = 'site' as const
@@ -75,7 +85,7 @@ export default class SiteImport extends BaseCommand {
         description:
           "the site's own data the file carried: tables and rows written, what was skipped",
       },
-      leftOutField,
+      ...stagedFields,
     ],
     errors: ['usage', 'confirmation_required', 'refused', 'auth', 'not_found'],
   } as const
@@ -134,7 +144,7 @@ export default class SiteImport extends BaseCommand {
     this.say("  keeps    members, users, domains, the secret key and this environment's settings")
     for (const problem of check.problems) this.warning(`  ${problem}`)
     const skip = flags['skip-workflows'] === true
-    sayLeftOut(this, check.covered, skip)
+    sayCovered(this, check.covered, skip)
     const result = {
       bundle: check.bundle,
       brings: c,
@@ -143,7 +153,7 @@ export default class SiteImport extends BaseCommand {
       filesRemoved: summary.filesRemoved.map(here),
       runId: null as string | null,
       backup: null as string | null,
-      leftOut: skip ? [] : check.covered,
+      ...stagedResult(null),
     }
 
     if (!replace)
@@ -161,16 +171,30 @@ export default class SiteImport extends BaseCommand {
         },
       )
 
-    const imported = await ops.contentImport(config, {
-      bundle: dir,
-      passphrase,
-      replace,
-      allowMissingBlobs,
-      label: `${replace} from ${basename(args.file)}`,
-      backupTaken: flags['backup-taken'],
-      skipWorkflows: skip,
-    })
+    const stager = localStager(config, { workspace: flags.workspace, editable: flags.editable })
+    const imported = await orStagingRefused(() =>
+      ops.contentImport(config, {
+        bundle: dir,
+        passphrase,
+        replace,
+        allowMissingBlobs,
+        label: `${replace} from ${basename(args.file)}`,
+        backupTaken: flags['backup-taken'],
+        skipWorkflows: skip,
+        stage: stager.stage,
+      }),
+    ).finally(() => stager.close())
     for (const problem of imported.problems) this.warning(`  ${problem}`)
+    // Story 695: staged into a workspace and sent for approval; nothing here changed.
+    if (imported.staged !== undefined) {
+      sayStaged(this, {
+        workspace: imported.staged?.workspace ?? null,
+        request: imported.staged?.request ?? null,
+        notSent: imported.staged?.notSent,
+        notStaged: imported.staged?.notStaged,
+      })
+      return { ...result, ...stagedResult(imported.staged) }
+    }
     if (imported.backup.path) this.progress(`  backup   ${imported.backup.path}`)
     if (!imported.runId) {
       printTransferFindings(this, imported.check)
@@ -212,7 +236,6 @@ export default class SiteImport extends BaseCommand {
       runId: imported.runId,
       backup: imported.backup.path ?? null,
       siteData: imported.siteData ?? null,
-      leftOut: imported.leftOut,
     }
   }
 }

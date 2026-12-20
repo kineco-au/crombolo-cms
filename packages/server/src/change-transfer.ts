@@ -396,6 +396,13 @@ export type ApplyOutcome =
       changeId: string | null
       /** What it applied as it came but should be known. */
       notes?: ChangeConflict[]
+      /**
+       * Story 695: a workflow covers it here, so it was staged and sent for approval rather
+       * than merged: the workspace it waits in, and the request.
+       */
+      workspace?: string
+      request?: { key: string; workflows: string[] } | null
+      notSent?: { message: string; items: string[] }
     }
   | {
       ok: false
@@ -449,7 +456,19 @@ export interface ChangeTransferOptions {
   ) => Promise<ReadonlyMap<string, string>>
   /** Story 462: the extensions installed here, by id; none when not given. */
   installed?: () => ReadonlyMap<string, InstalledExtension>
+  /**
+   * Story 695: sends a change applied as it came for approval where a workflow covers it here,
+   * or leaves it staged under Main merge-only; undefined where it is merged as it is.
+   */
+  sendStaged?: (
+    workspace: Workspace,
+    principal: Principal,
+  ) => Promise<
+    { request: { key: string; workflows: string[] } | null; notSent?: ApplyNotSent } | undefined
+  >
 }
+
+type ApplyNotSent = { message: string; items: string[] }
 
 const fieldOf = (v: {
   alias: string
@@ -2364,6 +2383,18 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         conflicts: staged.conflicts,
         workspace: workspace.key,
       }
+    // Story 695: what a workflow covers here goes through it, rather than being refused.
+    const sent = await options.sendStaged?.(workspace, principal)
+    if (sent)
+      return {
+        ok: true,
+        skipped: staged.skipped,
+        changeId: null,
+        workspace: workspace.key,
+        request: sent.request,
+        ...(sent.notSent ? { notSent: sent.notSent } : {}),
+        ...(staged.notes ? { notes: staged.notes } : {}),
+      }
     const merged = await mergeStaged(workspace, principal, run, staged.skipped)
     return merged.ok && staged.notes ? { ...merged, notes: staged.notes } : merged
   }
@@ -2766,6 +2797,18 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       base?: string
       prune?: boolean
       check?: boolean
+      /**
+       * Story 695: an import staged, measured from the site now: nothing is remembered of
+       * it as a source's base, and no earlier staging from `source` is set aside.
+       */
+      asImport?: {
+        /** Unpublished where Main has it so, as an import without publishing writes it. */
+        publish: boolean
+        /** The page its top-level pages go under, as an import's `under` places them. */
+        under?: string | null
+        /** Pages the import's answers leave out. */
+        leave?: ReadonlySet<string>
+      }
     },
     principal: Principal,
     /** Whether the person may stage this change: one carrying code needs Install code. */
@@ -2829,13 +2872,18 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         })
         continue
       }
+      if (input.asImport?.leave?.has(normaliseUuid(node.key))) continue
       // Story 604: what a page's or a media item's file says that no change carries.
       if (node.redirects?.length) leftOut.push(earlierAddressesOf(node))
       if (node.mediaAccess)
         leftOut.push(`who may see the media ${JSON.stringify(node.variants[0]?.name ?? node.key)}`)
+      const under =
+        !node.parent && node.kind === 'document' && input.asImport?.under
+          ? normaliseUuid(input.asImport.under)
+          : null
       after.pages[normaliseUuid(node.key)] = {
         kind: node.kind,
-        parentKey: node.parent ? normaliseUuid(node.parent) : null,
+        parentKey: node.parent ? normaliseUuid(node.parent) : under,
         contentTypeKey: node.contentType.key,
         contentTypeAlias: node.contentType.alias,
         state: siteStateOf(node),
@@ -2847,10 +2895,10 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     const fileKeys = new Set(Object.keys(after.files))
     const pageKeys = new Set(Object.keys(after.pages))
     let base: SiteSnapshot
-    const stored = await sources.base(input.source)
-    if (input.base === 'now' || (input.base && input.base !== 'now')) {
+    const stored = input.asImport ? undefined : await sources.base(input.source)
+    if (input.asImport || input.base === 'now' || (input.base && input.base !== 'now')) {
       const at =
-        input.base === 'now'
+        input.asImport || input.base === 'now'
           ? undefined
           : await (async () => {
               const found = await db.q
@@ -2865,7 +2913,13 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       if (at === null)
         return refused(404, 'no-base', `There is no change ${input.base} here to measure from`)
       if (input.prune) {
-        for (const key of (await options.schema()?.copiedNow?.())?.keys() ?? []) fileKeys.add(key)
+        for (const key of (await options.schema()?.copiedNow?.())?.keys() ?? []) {
+          // Story 695: a site's own workflows and member types are never a change's to delete.
+          const problem = changeFileProblem(key)
+          if (input.asImport && (problem === WORKFLOW_PLACE || problem === MEMBER_TYPE_PLACE))
+            continue
+          fileKeys.add(key)
+        }
         for (const key of await sharedPageKeys()) pageKeys.add(key)
       }
       base = { files: {}, pages: {} }
@@ -2907,6 +2961,19 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         input.prune === true,
       )
     }
+
+    // Story 695: an import publishes only with `publish`, and never takes a page down.
+    if (input.asImport)
+      for (const [key, page] of Object.entries(after.pages)) {
+        const was = base.pages[key]?.state.published ?? false
+        after.pages[key] = {
+          ...page,
+          state: {
+            ...page.state,
+            published: was || (input.asImport.publish && page.state.published),
+          },
+        }
+      }
 
     // The change: what differs between the base and the bundle.
     const files: ChangeBundleFile[] = []
@@ -3066,11 +3133,13 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       : (await workspaces.forUser(principal.id, principal.groupKeys)).find(
           (w) => w.state === 'open' && w.name === input.into,
         )
-    const earlier = (
-      await Promise.all(
-        (await sources.stagedAllFrom(input.source)).map((id) => workspaces.byId(id)),
-      )
-    ).filter((w): w is Workspace => w !== undefined)
+    const earlier = input.asImport
+      ? []
+      : (
+          await Promise.all(
+            (await sources.stagedAllFrom(input.source)).map((id) => workspaces.byId(id)),
+          )
+        ).filter((w): w is Workspace => w !== undefined)
     let into = named?.state === 'open' ? named : undefined
     const besides: ChangeConflict[] = []
     if (earlier.length > 0 && (!into || earlier.some((w) => w.id === into?.id))) {
@@ -3087,7 +3156,11 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     const outcome = await stage([{ change, media }], principal, into)
     if (outcome.workspace) {
       if (!into) await workspaces.rename(outcome.workspace.id, named?.name ?? input.into)
-      await sources.staged(outcome.workspace.id, input.source, JSON.stringify(remembered))
+      await sources.staged(
+        outcome.workspace.id,
+        input.source,
+        input.asImport ? '{}' : JSON.stringify(remembered),
+      )
     }
     const notes = [...(outcome.notes ?? []), ...besides, ...memberTypesNote]
     return { ok: true, ...outcome, ...(notes.length > 0 ? { notes } : {}), ...told }

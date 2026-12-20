@@ -18,11 +18,16 @@ import {
 } from '../../support/describe.ts'
 import { backupTaken, dryRun, transferFlags, transferInput } from '../../support/flags.ts'
 import {
-  leftOutField,
+  importWorkspaceFlags,
+  localStager,
   maySkipWorkflows,
-  sayLeftOut,
+  orStagingRefused,
+  sayCovered,
+  sayStaged,
   skipWorkflowsFlag,
-} from '../../support/left-out.ts'
+  stagedFields,
+  stagedResult,
+} from '../../support/import-staging.ts'
 import { passphraseToOpen } from '../../support/prompt.ts'
 import { profileFlags } from '../../support/remote.ts'
 import { applyToRemote } from '../../support/remote-apply.ts'
@@ -53,6 +58,7 @@ export default class SiteApply extends BaseCommand {
     'backup-taken': backupTaken,
     'dry-run': dryRun,
     'skip-workflows': skipWorkflowsFlag,
+    ...importWorkspaceFlags,
     save: Flags.boolean({ summary: 'with --dry-run: write the answers into the package' }),
     ...profileFlags,
     structure: Flags.boolean({
@@ -76,7 +82,7 @@ export default class SiteApply extends BaseCommand {
       { name: 'published', type: 'integer' },
       { name: 'saved', type: 'string', nullable: true },
       { name: 'remote', type: 'string', nullable: true },
-      leftOutField,
+      ...stagedFields,
     ],
     errors: ['refused', 'auth', 'usage', 'not_found', 'unavailable'],
     outcomes: ['blocked'],
@@ -120,6 +126,8 @@ export default class SiteApply extends BaseCommand {
       'backup-taken'?: boolean
       'dry-run'?: boolean
       'skip-workflows'?: boolean
+      workspace?: string
+      editable?: boolean
       save?: boolean
       /** The site's own content files, built here (story 060). */
       local?: boolean
@@ -148,7 +156,7 @@ export default class SiteApply extends BaseCommand {
       for (const refusal of result.publishRefusals)
         this.say(`  would not publish  ${refusal.key}: ${refusal.reason}`)
       const skip = flags['skip-workflows'] === true
-      sayLeftOut(this, result.covered, skip)
+      sayCovered(this, result.covered, skip)
       let saved: string | null = null
       if (flags.save) {
         const target = join(result.payloadDir, RESOLUTIONS_FILE)
@@ -187,22 +195,49 @@ export default class SiteApply extends BaseCommand {
         published: 0,
         saved,
         remote: null,
-        leftOut: skip ? [] : result.covered,
+        ...stagedResult(null),
       }
     }
 
-    const result = await ops.contentImport(
-      config,
-      {
-        ...input,
-        publish: flags.publish,
-        label: flags.label,
-        backupTaken: flags['backup-taken'],
-        skipWorkflows: flags['skip-workflows'] === true,
-      },
-      vouch,
-    )
+    const stager = localStager(config, { workspace: flags.workspace, editable: flags.editable })
+    const result = await orStagingRefused(() =>
+      ops.contentImport(
+        config,
+        {
+          ...input,
+          publish: flags.publish,
+          label: flags.label,
+          backupTaken: flags['backup-taken'],
+          skipWorkflows: flags['skip-workflows'] === true,
+          stage: stager.stage,
+        },
+        vouch,
+      ),
+    ).finally(() => stager.close())
     for (const problem of result.problems) this.warning(`  ${problem}`)
+    // Story 695: staged into a workspace and sent for approval; nothing here changed.
+    if (result.staged !== undefined) {
+      describeBundle(this, result.bundle)
+      sayCovered(this, result.covered ?? [], false)
+      sayStaged(this, {
+        workspace: result.staged?.workspace ?? null,
+        request: result.staged?.request ?? null,
+        notSent: result.staged?.notSent,
+        notStaged: result.staged?.notStaged,
+      })
+      return {
+        runId: null,
+        bundle: result.bundle,
+        counts: result.check.counts,
+        findings: [],
+        outstanding: 0,
+        backup: null,
+        published: 0,
+        saved: null,
+        remote: null,
+        ...stagedResult(result.staged),
+      }
+    }
     if (result.backup.path) this.progress(`  backup   ${result.backup.path}`)
     describeBundle(this, result.bundle)
     if (result.provenance) this.say(`  signed   ${describeProvenance(result.provenance)}`)
@@ -246,11 +281,7 @@ export default class SiteApply extends BaseCommand {
       this.warning(`  not published  ${failure.key}: ${failure.reason}`)
     for (const finding of result.check.findings.filter((f) => f.kind === 'auto'))
       this.say(`  [auto    ] ${finding.message}`)
-    sayLeftOut(
-      this,
-      result.withoutApproval ?? result.leftOut,
-      (result.withoutApproval ?? []).length > 0,
-    )
+    sayCovered(this, result.withoutApproval ?? [], true)
     this.say(`\nDone. \`crombolo site revert ${result.runId}\` puts it back.`)
     return {
       runId: result.runId,
@@ -262,7 +293,7 @@ export default class SiteApply extends BaseCommand {
       published: result.published,
       saved: null,
       remote: null,
-      leftOut: result.leftOut,
+      ...stagedResult(null),
     }
   }
 }

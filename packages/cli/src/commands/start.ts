@@ -2,7 +2,7 @@ import { resolve } from 'node:path'
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../base.ts'
 import { backupTaken, many, transferFlags } from '../support/flags.ts'
-import { skipWorkflowsFlag } from '../support/left-out.ts'
+import { importWorkspaceFlags, skipWorkflowsFlag } from '../support/import-staging.ts'
 import { serveSite, startFromFile } from '../support/serve.ts'
 import { cwd } from '../support/site.ts'
 import { isSupervisedChild, supervise } from '../support/supervise.ts'
@@ -41,6 +41,13 @@ export default class Start extends BaseCommand {
     'backup-taken': backupTaken,
     ...transferFlags,
     'skip-workflows': skipWorkflowsFlag,
+    // Story 695: who owns and sends the workspace a bundle a workflow covers goes into.
+    owner: Flags.string({
+      summary:
+        'with --bundle: who owns and sends the workspace a bundle goes into when a workflow covers it',
+      helpValue: '<user>',
+    }),
+    ...importWorkspaceFlags,
   }
   static override access = 'none' as const
   static override spec = {

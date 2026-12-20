@@ -1,0 +1,236 @@
+/**
+ * Story 695: an import that carries what a workflow covers, or any import while Main takes
+ * changes only by a merge, is staged whole into a locked workspace and sent for approval,
+ * rather than written to Main. Every path that imports comes through here. `docs/workflows.md`,
+ * "Imports go through the workflows".
+ */
+import type { Principal } from '@crombolo/api-management/domain'
+import { normaliseUuid } from '@crombolo/core'
+import {
+  ChangeSourceRepository,
+  type Db,
+  type Workspace,
+  WorkspaceRepository,
+} from '@crombolo/data'
+import { ApprovalRefused } from './approvals.ts'
+import { codeFilesOf } from './change-code.ts'
+import type { ChangeTransfer } from './change-transfer.ts'
+import type { CromboloConfig } from './config.ts'
+import { RequestRefused, type WorkspaceRequests } from './workspace-requests.ts'
+
+/** What an import is staged with: what it is, and how it is held. */
+export interface ImportToStage {
+  /** The bundle's payload directory, where its `bundle.json` is. */
+  payloadDir: string
+  /** What the import is called: its file, or its package. */
+  name: string
+  /** The bundle's id, which the workspace remembers it came from. */
+  bundleId: string
+  /** A replace: what Main has and the import lacks is deleted. */
+  replace?: boolean
+  publish: boolean
+  /** The page its top-level pages go under. */
+  under?: string | null
+  /** Pages its answers leave out. */
+  leave?: ReadonlySet<string>
+  /** The workspace by name or key; a new one named after the import when absent. */
+  workspace?: string
+  /** Opened to work in at once, rather than locked. */
+  editable?: boolean
+}
+
+/** Where an import went: its workspace, and the request it was sent as. */
+export interface StagedImport {
+  workspace: { key: string; name: string }
+  /** Null when nothing a workflow covers is in it, under Main merge-only: left for its owner. */
+  request: { key: string; workflows: string[] } | null
+  /** Why it was not sent after all, when sending was refused: it waits in its workspace. */
+  notSent?: { message: string; items: string[] }
+  /** What the import carries that no change does, by its path in the bundle. */
+  notStaged: string[]
+}
+
+/**
+ * Story 695: staged, no workflow asks to approve any of it after all, as a workspace's
+ * coverage reads it: set aside again, and the import is written as one nothing covers.
+ */
+export const NOT_COVERED = 'not-covered' as const
+
+/** What staging an import came to: staged, not covered after all, or nothing to change. */
+export type ImportStageOutcome = StagedImport | typeof NOT_COVERED | undefined
+
+/** A refusal: nothing was staged. */
+export class ImportStagingRefused extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly items: string[] = [],
+  ) {
+    super(message)
+  }
+}
+
+/** The source an import's workspace remembers, by the bundle it came from. */
+export const importSource = (bundleId: string) => `import:${bundleId}`
+
+/** The day an import's workspace is named after: `20 Dec 2026`. */
+const today = () =>
+  new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+
+/** What an import's workspace is called when none is named. */
+export const importWorkspaceName = (name: string) => `${name}, ${today()}`
+
+/** A staged workspace's request note, naming the import. */
+export const importNote = (name: string) => `Imported from ${name}`
+
+export interface ImportStagingOptions {
+  db: Db
+  config: CromboloConfig
+  transfer: () => ChangeTransfer | undefined
+  requests: () => WorkspaceRequests | undefined
+  /** Whether the person may stage a change that carries code. */
+  mayInstallCode: (principal: Principal) => boolean
+}
+
+export type ImportStaging = ReturnType<typeof createImportStaging>
+
+export function createImportStaging(options: ImportStagingOptions) {
+  const workspaces = new WorkspaceRepository(options.db)
+
+  /**
+   * Sends a staged workspace for approval, as its import's sender. Under Main merge-only one
+   * nothing covers is left for its owner to merge. A refusal to send leaves it waiting.
+   */
+  async function sendOrLeave(
+    principal: Principal,
+    workspace: Workspace,
+    note: string,
+  ): Promise<Pick<StagedImport, 'request' | 'notSent'>> {
+    const requests = options.requests()
+    if (!requests) return { request: null }
+    const coverage = await requests.coverage(workspace)
+    if (coverage.workflows.length === 0) return { request: null }
+    try {
+      const sent = await requests.send(principal, workspace, { note })
+      return {
+        request: { key: sent.key, workflows: sent.workflows.map((w) => w.workflow.name) },
+      }
+    } catch (error) {
+      if (!(error instanceof ApprovalRefused)) throw error
+      return {
+        request: null,
+        notSent: {
+          message: error.message,
+          items: error instanceof RequestRefused ? error.items : [],
+        },
+      }
+    }
+  }
+
+  /** Stages the import whole, then sends it. Undefined when it changes nothing here. */
+  async function stage(principal: Principal, input: ImportToStage): Promise<ImportStageOutcome> {
+    const transfer = options.transfer()
+    if (!transfer)
+      throw new ImportStagingRefused(
+        'Workspaces are not turned on for this site, so this import cannot be sent for approval.',
+        409,
+      )
+    // Story 658: into a named workspace only where it is yours and still staged.
+    let into = importWorkspaceName(input.name)
+    let existing = false
+    if (input.workspace) {
+      const asked = input.workspace.trim()
+      const named = /^[0-9a-f-]{36}$/i.test(asked)
+        ? await workspaces.byKey(asked)
+        : (await workspaces.forUser(principal.id, principal.groupKeys)).find(
+            (w) => w.state === 'open' && w.name === asked,
+          )
+      if (named) {
+        const yours = named.ownerKey === normaliseUuid(principal.id)
+        if (
+          !yours ||
+          named.state !== 'open' ||
+          !named.stagedAsCame ||
+          !named.stagedChanges ||
+          named.sent
+        )
+          throw new ImportStagingRefused(
+            `"${named.name}" is not a staged workspace of yours: name a new one, or one of yours still staged.`,
+            409,
+          )
+        into = named.key
+        existing = true
+      } else into = asked
+    }
+    const staged = await transfer.stageSite(
+      {
+        dir: input.payloadDir,
+        source: importSource(input.bundleId),
+        into,
+        prune: input.replace === true,
+        asImport: { publish: input.publish, under: input.under ?? null, leave: input.leave },
+      },
+      principal,
+      (change) =>
+        codeFilesOf(change, options.config).length === 0 || options.mayInstallCode(principal),
+    )
+    if (!staged.ok)
+      throw new ImportStagingRefused(
+        staged.detail ? `${staged.title}. ${staged.detail}` : staged.title,
+        staged.status,
+      )
+    const notStaged = [...staged.leftOut]
+    if (staged.conflicts.length > 0 && !staged.workspace)
+      throw new ImportStagingRefused(
+        'It cannot be staged here.',
+        409,
+        staged.conflicts.map((c) => c.says),
+      )
+    if (!staged.workspace) return undefined
+    let workspace = (await workspaces.byId(staged.workspace.id)) ?? staged.workspace
+    if (staged.pages.length === 0 && staged.files.length === 0 && !existing) {
+      await workspaces.discard(workspace.id, principal.id, { quiet: true })
+      return undefined
+    }
+    const requests = options.requests()
+    if (
+      !options.config.mainMergeOnly &&
+      !existing &&
+      requests &&
+      (await requests.coverage(workspace)).workflows.length === 0
+    ) {
+      await workspaces.discard(workspace.id, principal.id, { quiet: true })
+      return NOT_COVERED
+    }
+    if (input.editable) {
+      await workspaces.setStaged(workspace.id, workspace.stagedChanges, false)
+      workspace = (await workspaces.byId(workspace.id)) ?? workspace
+    }
+    const where = { key: workspace.key, name: workspace.name }
+    if (staged.conflicts.length > 0)
+      return {
+        workspace: where,
+        request: null,
+        notSent: { message: 'It holds conflicts to settle first.', items: [] },
+        notStaged,
+      }
+    return {
+      workspace: where,
+      ...(await sendOrLeave(principal, workspace, importNote(input.name))),
+      notStaged,
+    }
+  }
+
+  /** Story 695: an import of this bundle staged already and still open, if one is. */
+  async function stagedFrom(bundleId: string): Promise<Workspace | undefined> {
+    const ids = await new ChangeSourceRepository(options.db).stagedAllFrom(importSource(bundleId))
+    return ids.length > 0 ? workspaces.byId(ids[ids.length - 1] as number) : undefined
+  }
+
+  /** Story 695: whether an import of this bundle was staged and merged here. */
+  async function mergedFrom(bundleId: string): Promise<boolean> {
+    return (await new ChangeSourceRepository(options.db).base(importSource(bundleId))) !== undefined
+  }
+
+  return { stage, sendOrLeave, stagedFrom, mergedFrom }
+}

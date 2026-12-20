@@ -72,7 +72,7 @@ export async function jsonOf<T>(response: Response): Promise<T> {
 }
 
 /** Who a command in this folder acts as: the person signed in, or the site's administrator. */
-async function localPerson(server: ServerHandle): Promise<Principal> {
+export async function localPerson(server: ServerHandle): Promise<Principal> {
   const person = signedInPerson()
   if (person) return person
   const db = server.db
@@ -94,6 +94,15 @@ async function localPerson(server: ServerHandle): Promise<Principal> {
       'This site has no administrator for the command line to act as.',
     )
   return principalOf(db, identity)
+}
+
+/** Story 695: a user of this site by their sign-in, acted as: `start --bundle --owner`. */
+export async function personNamed(server: ServerHandle, login: string): Promise<Principal> {
+  const store = new AuthStore(server.db)
+  const user = await store.findUserByLogin(login)
+  const identity = user ? await new AuthService(store).identityOf(Number(user.id)) : undefined
+  if (!identity) throw new CliError('not_found', `There is no user ${login} on this site.`)
+  return principalOf(server.db, identity)
 }
 
 /** The flags that name the same site again, for a command suggested. */

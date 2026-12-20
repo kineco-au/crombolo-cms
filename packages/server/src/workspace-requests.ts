@@ -818,6 +818,11 @@ export interface InProgress {
 export interface WorkspaceRequestsOptions {
   db: Db
   approvals: () => Approvals | undefined
+  /**
+   * Story 695: why this person may not send a locked staged workspace, an import's: the
+   * import's rights stand in for its sender. Undefined when they may. Without it, none is sent.
+   */
+  mayStage?(principal: Principal, workspace: Workspace): Promise<string | undefined>
   /** The merge's plan as it stands. */
   preview(workspace: Workspace): Promise<MergePlan>
   /**
@@ -1445,7 +1450,13 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
       throw new ApprovalRefused('This workspace was merged already.', 409)
     if (workspace.sent || (await records().waitingFor(workspace.id)))
       throw new ApprovalRefused(SAID.waiting, 409)
-    if (workspace.stagedReadOnly) throw new ApprovalRefused(SAID.staged, 409)
+    if (workspace.stagedReadOnly) {
+      const refused =
+        workspace.stagedChanges && options.mayStage
+          ? await options.mayStage(principal, workspace)
+          : SAID.staged
+      if (refused) throw new ApprovalRefused(refused, refused === SAID.staged ? 409 : 403)
+    }
     const at = asked.at ?? null
     if (at && (Number.isNaN(at.getTime()) || at.getTime() <= Date.now()))
       throw new ApprovalRefused(SAID.past, 400)

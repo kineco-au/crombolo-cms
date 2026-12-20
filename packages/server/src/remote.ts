@@ -95,6 +95,11 @@ import {
 } from './form-entries-routes.ts'
 import { GROUPS_NEED_ADMINISTRATOR, mayChangeGroups } from './group-files.ts'
 import type { HoldingCopy } from './holding-page.ts'
+import {
+  type ImportStageOutcome,
+  ImportStagingRefused,
+  type ImportToStage,
+} from './import-staging.ts'
 import { answerInbox, createInbox, INBOX, INBOX_FILTERS, INBOX_TRANSLATIONS } from './inbox.ts'
 import { MediaFileStore, mediaStoreFor } from './media-files.ts'
 import { type MediaStore, streamOf } from './media-store.ts'
@@ -178,6 +183,11 @@ export interface RemoteOptions {
    */
   /** After a push, an apply or a revert: awaited, so the answer comes after what it changed renders. */
   onApplied?(): void | Promise<void>
+  /** Story 695: stages a bundle carrying what a workflow covers, as this person, and sends it. */
+  stager?(
+    principal: Principal,
+    asked: { workspace?: string; editable?: boolean },
+  ): (input: ImportToStage) => Promise<ImportStageOutcome>
   /** A new server from the supervising `crombolo start`, once it is healthy (story 241). */
   /** A visitor's search of the published pages (story 588). */
   siteSearch?: SiteSearchPort
@@ -1156,6 +1166,11 @@ export function createRemote(options: RemoteOptions): Remote {
       replaceFiles: raw.replaceFiles === true,
       allowDowngrade: raw.allowDowngrade === true,
       skipWorkflows: raw.skipWorkflows === true,
+      workspace:
+        typeof raw.workspace === 'string' && raw.workspace.trim()
+          ? raw.workspace.trim().slice(0, 255)
+          : undefined,
+      editable: raw.editable === true,
       label: typeof raw.label === 'string' ? raw.label.slice(0, 200) : undefined,
       resolutions,
       resolveAll,
@@ -1332,17 +1347,59 @@ export function createRemote(options: RemoteOptions): Remote {
           clean: checked.clean,
           problems: checked.problems,
           mediaReplaced: checked.media.replaced,
-          leftOut: asked.skipWorkflows ? [] : checked.covered,
           covered: checked.covered,
         })
       }
       // A backup wherever this server can take one; on Postgres that needs CROMBOLO_PG_DUMP.
       const canBackUp = config.dialect === 'sqlite' || Boolean(config.pgDump)
-      const result = await installBundleContent(db, config, {
-        ...input,
-        backupTaken: !canBackUp,
-        label: asked.label ?? `bundle from ${principal.name}`,
-      })
+      let result: Awaited<ReturnType<typeof installBundleContent>>
+      try {
+        result = await installBundleContent(db, config, {
+          ...input,
+          backupTaken: !canBackUp,
+          label: asked.label ?? `bundle from ${principal.name}`,
+          ...(options.stager
+            ? {
+                stage: options.stager(principal, {
+                  ...(asked.workspace ? { workspace: asked.workspace } : {}),
+                  editable: asked.editable,
+                }),
+              }
+            : {}),
+        })
+      } catch (error) {
+        if (!(error instanceof ImportStagingRefused)) throw error
+        return problem(error.status, {
+          code: 'not-staged',
+          title: error.message,
+          ...(error.items.length > 0 ? { items: error.items } : {}),
+        })
+      }
+      // Story 695: staged into a workspace and sent for approval; Main is unchanged.
+      if (result.staged !== undefined) {
+        await audit(
+          principal,
+          request,
+          'RemoteBundleStaged',
+          `${result.bundle.id} into ${result.staged ? `"${result.staged.workspace.name}"` : 'nothing: it changes nothing'}`,
+        )
+        return Response.json({
+          dryRun: false,
+          structural,
+          provenance,
+          code: null,
+          bundle: result.bundle,
+          runId: null,
+          ...report(result.check),
+          problems: result.problems,
+          staged: true,
+          workspace: result.staged?.workspace ?? null,
+          request: result.staged?.request ?? null,
+          notSent: result.staged?.notSent ?? null,
+          notStaged: result.staged?.notStaged ?? [],
+          covered: result.covered ?? [],
+        })
+      }
       if (result.runId) {
         await audit(
           principal,
@@ -1367,7 +1424,6 @@ export function createRemote(options: RemoteOptions): Remote {
           mediaReplaced: result.mediaReplaced ?? [],
           published: result.published,
           notPublished: result.publishFailures,
-          leftOut: result.leftOut,
           withoutApproval: result.withoutApproval ?? [],
         },
         { status: result.runId ? 200 : 409 },
