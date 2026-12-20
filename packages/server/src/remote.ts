@@ -38,6 +38,8 @@ import {
   type TrustRule,
   type TrustRuleInput,
   UserGroupRepository,
+  type Workspace,
+  WorkspaceRepository,
 } from '@crombolo/data'
 import type { SiteSearchPort } from '@crombolo/render'
 import {
@@ -141,7 +143,8 @@ import {
   TRANSLATION_SERVICE,
 } from './translation-routes.ts'
 import type { UserPorts } from './user-admin.ts'
-import { lockedRefusal } from './workspaces.ts'
+import { workspaceHeaderOf } from './workspace-header.ts'
+import { lockedRefusal, mayUse, SENT_READ_ONLY, STAGED_WHOLE } from './workspaces.ts'
 
 export const REMOTE_PROTOCOL_VERSION = '1'
 export { REMOTE_DISCOVERY_PATH }
@@ -188,6 +191,8 @@ export interface RemoteOptions {
    */
   operations?: {
     documents: DocumentOperations
+    /** Story 683: a workspace's own, for a request its header names. */
+    documentsIn?: (workspace: Workspace) => DocumentOperations
     media: MediaOperations
     /** Story 592: a Library item's history rolled back as a page's is. */
     elements?: ElementOperations
@@ -556,6 +561,33 @@ export function createRemote(options: RemoteOptions): Remote {
     minPassphrase: MIN_PASSPHRASE,
   })
 
+  /** Story 683: the workspace a page's request names, its own operations, or why not. */
+  const pageWorkspace = async (
+    request: Request,
+    principal: Principal,
+  ): Promise<DocumentOperations | Response | undefined> => {
+    const named = workspaceHeaderOf(request)
+    const documentsIn = options.operations?.documentsIn
+    if (!named || !documentsIn) return undefined
+    if (!workspacesOn(config))
+      return problem(400, {
+        code: 'not-enabled',
+        title: 'Workspaces are not turned on for this site',
+      })
+    const found = /^[0-9a-f-]{36}$/i.test(named)
+      ? await new WorkspaceRepository(db).byKey(named.toLowerCase())
+      : undefined
+    if (!found || !mayUse(found, principal))
+      return problem(404, { code: 'no-such-workspace', title: 'There is no such workspace' })
+    if (found.state === 'merged')
+      return problem(409, { code: 'conflict', title: 'This workspace was merged' })
+    if (request.method !== 'GET' && found.sent)
+      return problem(409, { code: 'conflict', title: SENT_READ_ONLY })
+    if (request.method !== 'GET' && found.stagedReadOnly)
+      return problem(409, { code: 'conflict', title: STAGED_WHOLE })
+    return documentsIn(found)
+  }
+
   const memberRoutes = createMemberRoutes({
     db,
     ports: () =>
@@ -565,6 +597,9 @@ export function createRemote(options: RemoteOptions): Remote {
         source: options.membersSource,
       }),
     operations: options.operations?.documents,
+    inWorkspace: options.operations?.documentsIn
+      ? (request, principal) => pageWorkspace(request, principal)
+      : undefined,
     problem,
     levelRefusal: () =>
       atLeast('content') ? undefined : notAtLevel('content', 'changes to members or pages'),
