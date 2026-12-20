@@ -838,7 +838,7 @@ export class ChangeRepository {
 
   /**
    * Story 413: a person's newest change that holds a page, made by their own edits or by
-   * the merge of their own workspace, closed if it was still open.
+   * the merge of a workspace, closed if it was still open.
    */
   async closeHolding(
     madeBy: string,

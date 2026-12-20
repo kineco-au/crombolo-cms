@@ -2,11 +2,10 @@
 import { expect, test } from 'bun:test'
 import { trashNote, trashNoteFor } from '../packages/backoffice-host/plugin/trash-note.js'
 
-const apiOf = (pages: number | null, mine: unknown = { required: false }) => {
+const apiOf = (pages: number | null) => {
   const asked: string[] = []
   return {
     asked,
-    mine: async () => mine,
     beneath: async (key: string, page: string) => {
       asked.push(`${key}/${page}`)
       return { pages }
@@ -20,13 +19,10 @@ test('it counts the pages, and says nothing where none go for good', () => {
   expect(trashNoteFor(0)).toBeUndefined()
 })
 
-test('it asks in the workspace chosen, else the person’s own where one is required', async () => {
+test('it asks in the workspace chosen', async () => {
   const chosen = apiOf(2)
   expect(await trashNote('p', chosen as never, { key: 'w' } as never)).toContain('2 pages')
   expect(chosen.asked).toEqual(['w/p'])
-  const own = apiOf(null, { required: true, workspace: { key: 'mine-key' } })
-  expect(await trashNote('p', own as never, null as never)).toBeUndefined()
-  expect(own.asked).toEqual(['mine-key/p'])
 })
 
 test('it asks nothing in Main', async () => {

@@ -297,8 +297,6 @@ export interface WebhookFacts extends RaisedWebhookEvent {
       name: string | null
       items: Array<{ kind: string; alias: string }>
     }>
-    /** Story 397: published in the person's own workspace, merging that page alone. */
-    from?: 'own-workspace'
     /** Story 411: what it did, other than a publish or a schedule. */
     kind?: 'unpublish' | 'move' | 'reorder' | 'delete' | 'schedule' | 'access'
     /** Story 417: the times the change set, per language, in UTC; empty when it cleared them. */
@@ -317,7 +315,6 @@ export interface WebhookFacts extends RaisedWebhookEvent {
   workspace?: {
     key: string
     name: string
-    personal: boolean
     owner: string
     state: 'open' | 'merged'
   }
@@ -343,7 +340,6 @@ const changeOf = (change: NonNullable<WebhookFacts['change']>) => ({
         })),
       }
     : {}),
-  ...(change.from ? { From: change.from } : {}),
   ...(change.kind ? { Kind: change.kind } : {}),
   ...(change.page ? { Page: { Key: change.page.key, Name: change.page.name } } : {}),
   ...(change.approvedBy
@@ -376,7 +372,7 @@ export function siteEventOf(facts: WebhookFacts): SiteContentEvent {
 const workspaceOf = (facts: WebhookFacts) => {
   const w = facts.workspace as NonNullable<WebhookFacts['workspace']>
   return {
-    Workspace: { Key: w.key, Name: w.name, Personal: w.personal, Owner: w.owner, State: w.state },
+    Workspace: { Key: w.key, Name: w.name, Owner: w.owner, State: w.state },
     By: facts.by ?? 'person',
     ...(facts.tool ? { Tool: { Id: facts.tool.id, Name: facts.tool.name } } : {}),
     ...(facts.change ? { Change: { Key: facts.change.key, Name: facts.change.name } } : {}),

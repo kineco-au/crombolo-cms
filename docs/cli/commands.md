@@ -9647,6 +9647,7 @@ crombolo upgrade check [--fix] [--set <set>] [--backup-taken]
 - `unstatedSkip` (array of object)
   - `workflow` (string)
   - `file` (string)
+- `retiredSettings` (array of string)
 - `deprecated` (array of object)
   - `group` (string)
   - `permission` (string)

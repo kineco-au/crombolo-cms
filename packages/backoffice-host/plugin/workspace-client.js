@@ -133,18 +133,8 @@ export const currentWorkspace = (storage = globalThis.sessionStorage) =>
 export const chooseWorkspace = (workspace, storage = globalThis.sessionStorage) =>
   writeStored(CHOSEN_KEY, workspace, storage)
 
-/**
- * The header a Management API call goes with: the tab's workspace, or with a workspace
- * required and none chosen, the person's own. Main, chosen where one is required, is
- * looked at only. Pure.
- */
-export function headerFor(chosen, required) {
-  if (chosen?.key === 'main') return undefined
-  if (chosen?.key) return chosen.key
-  return required ? 'mine' : undefined
-}
-
-let requiredHere = false
+/** The header a Management API call goes with: the tab's workspace, none for Main. Pure. */
+export const headerFor = (chosen) => (chosen?.key && chosen.key !== 'main' ? chosen.key : undefined)
 
 /**
  * The header for Crombolo's own designer calls, forms and workflows (story 392), which
@@ -153,7 +143,7 @@ let requiredHere = false
  */
 export const workspaceHeaders = (storage, side = currentSide()) => {
   if (side === 'live') return {}
-  const header = headerFor(currentWorkspace(storage), requiredHere)
+  const header = headerFor(currentWorkspace(storage))
   return header ? { [WORKSPACE_HEADER]: header } : {}
 }
 
@@ -168,12 +158,11 @@ export const purposeFor = (pathname) =>
 
 /** A request, sent in the tab's workspace unless it names one; on the live side, in none. */
 export const inWorkspace =
-  (required, storage, side = currentSide) =>
+  (storage, side = currentSide) =>
   (request) => {
-    requiredHere = required
     if (side() === 'live') return request
     const path = new URL(request.url, globalThis.location?.href ?? 'http://localhost/').pathname
-    const header = headerFor(currentWorkspace(storage), required)
+    const header = headerFor(currentWorkspace(storage))
     // Story 459: an extension's routes write through the site as the person, in this workspace.
     const toSite = path.includes('/management/api/') || path.includes('/crombolo/api/bundle/')
     if (header && toSite && !request.headers.has(WORKSPACE_HEADER))
@@ -191,7 +180,7 @@ export const inWorkspace =
  */
 export const onceKnown = (asked, storage) => async (request) => {
   const mine = await asked
-  return mine?.enabled ? inWorkspace(mine.required === true, storage)(request) : request
+  return mine?.enabled ? inWorkspace(storage)(request) : request
 }
 
 /** Whether the person may merge the workspace the tab is in, as its own answer says. Pure. */
@@ -204,13 +193,13 @@ const mayMergeHere = (current, workspaces) =>
  * workspace and it has changes. Opening a new one and sharing are buttons beside the menu
  * (story 428), and every workspace is on the Workspaces page. Pure.
  */
-export function menuFor({ current, workspaces, changes, required, state = 'open' }) {
+export function menuFor({ current, workspaces, changes, state = 'open' }) {
   const items = []
   // Three sections, each divided from the one before: Main, the workspaces, what to do.
   items.push({
     action: 'main',
     section: 'main',
-    label: required ? 'Main (to look at)' : 'Main',
+    label: 'Main',
     current: !current,
   })
   for (const w of workspaces)
@@ -261,11 +250,7 @@ export function controlsFor({ current, workspaces, changes = 0 }) {
       : view?.mine
         ? { enabled: true }
         : { enabled: false, why: 'Only its owner shares a workspace.' },
-    remove: !current
-      ? { enabled: false, why: inShared }
-      : view?.personal
-        ? { enabled: false, why: 'Your own workspace stays: every edit here goes in it.' }
-        : { enabled: true },
+    remove: !current ? { enabled: false, why: inShared } : { enabled: true },
   }
 }
 
@@ -278,12 +263,10 @@ export const WORKSPACES_CHANGED = 'crombolo:workspaces-changed'
 export const tellWorkspacesChanged = () =>
   globalThis.window?.dispatchEvent(new CustomEvent(WORKSPACES_CHANGED))
 
-/** The workspace a tab is in: the one chosen, or with one required, the person's own. Pure but for the tab's choice. */
-export const tabWorkspace = (mine, storage) => {
+/** The workspace a tab is in: the one chosen, null for Main. Pure but for the tab's choice. */
+export const tabWorkspace = (storage) => {
   const chosen = currentWorkspace(storage)
-  if (chosen?.key === 'main') return null
-  if (chosen) return chosen
-  return mine?.required && mine.workspace ? mine.workspace : null
+  return chosen?.key === 'main' ? null : chosen
 }
 
 /** What a tree's mark says of an item, by the mark the site gave it. */
@@ -648,11 +631,7 @@ export function workspaceFacts(view, members = [], changes = 0, when = (iso) => 
     {
       label: 'Shared with',
       value: others.length > 0 ? others.join(', ') : 'Nobody else',
-      note: view.staged
-        ? 'Holds a change from another site, to look at'
-        : view.personal
-          ? 'Your own: every edit of yours goes in it'
-          : '',
+      note: view.staged ? 'Holds a change from another site, to look at' : '',
     },
   ]
 }

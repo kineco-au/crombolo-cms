@@ -5,7 +5,6 @@ export interface ChosenWorkspace {
 }
 
 export const CHOSEN_KEY: string
-export const OWN_KEY: string
 export const WORKSPACE_CHOSEN: 'crombolo:workspace-chosen'
 export const CHOOSE_WORKSPACE: 'crombolo:choose-workspace'
 export const MAIN: Readonly<ChosenWorkspace>
@@ -19,10 +18,7 @@ export function writeStored(
   workspace: ChosenWorkspace | null | undefined,
   storage?: Storage,
 ): void
-export function shownWorkspace(
-  chosen: ChosenWorkspace | null | undefined,
-  own: ChosenWorkspace | null | undefined,
-): ChosenWorkspace
+export function shownWorkspace(chosen: ChosenWorkspace | null | undefined): ChosenWorkspace
 export function currentWorkspace(options?: {
   storage?: Storage
   side?: 'here' | 'live'

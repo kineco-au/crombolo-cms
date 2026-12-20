@@ -15,6 +15,7 @@ import {
   mainWorkspaceMigration,
   mergedCommentsMigration,
   migrate,
+  ownWorkspacesNamedMigration,
   remoteTrustGroupsMigration,
   translationServiceMigration,
   WorkspaceRepository,
@@ -147,19 +148,23 @@ describe(`migration 137 (${dialectUnderTest})`, () => {
 
     await undoMainWorkspace(db)
     // Undoing 137 undoes what came after it too.
-    await db.exec('UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', [
-      mainWorkspaceMigration.from,
-      mainWorkspaceMigration.to,
-      agentSignInMigration.to,
-      remoteTrustGroupsMigration.to,
-      areaNamesMigration.to,
-      workspaceRequestsMigration.to,
-      workspaceMarksMigration.to,
-      mergedCommentsMigration.to,
-      workspaceHandoversMigration.to,
-      workflowsInMainMigration.to,
-      approvalNoticesMigration.to,
-    ])
+    await db.exec(
+      'UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [
+        mainWorkspaceMigration.from,
+        mainWorkspaceMigration.to,
+        agentSignInMigration.to,
+        remoteTrustGroupsMigration.to,
+        areaNamesMigration.to,
+        workspaceRequestsMigration.to,
+        workspaceMarksMigration.to,
+        mergedCommentsMigration.to,
+        workspaceHandoversMigration.to,
+        workflowsInMainMigration.to,
+        approvalNoticesMigration.to,
+        ownWorkspacesNamedMigration.to,
+      ],
+    )
     await migrate(db, cromboloPlan, { by: 'test' })
 
     const name = async (key: string) => (await workspaces.byKey(key))?.name

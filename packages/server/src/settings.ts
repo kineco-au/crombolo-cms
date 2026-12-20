@@ -653,14 +653,6 @@ const DECLARED = [
       'How long a page of a workspace with changed templates may take to show before it is stopped and the page answers with an error.',
   },
   {
-    env: 'CROMBOLO_WORKSPACES_REQUIRED',
-    kind: 'boolean',
-    default: 'false',
-    section: 'Schema',
-    description:
-      'Whether every change to a page is made in a workspace. What everyone sees then changes only when a workspace is merged; someone who edits without choosing one works in their own. Needs `CROMBOLO_WORKSPACES=true`.',
-  },
-  {
     env: 'CROMBOLO_MERGE_WITHOUT_APPROVAL',
     kind: 'boolean',
     default: 'true',

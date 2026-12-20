@@ -44,8 +44,8 @@ export interface SiteStatus {
     schema: string
     /** Where views are snapshotted so an edit needs no restart. */
     componentsCache: string
-    /** Story 420: whether people may open workspaces, and whether every edit is in one. */
-    workspaces: { on: boolean; required: boolean }
+    /** Story 420: whether people may open workspaces. */
+    workspaces: { on: boolean }
   }
   database: {
     dialect: string
@@ -158,7 +158,6 @@ export async function siteStatus(config: CromboloConfig): Promise<SiteStatus> {
       componentsCache: config.componentsCacheDir,
       workspaces: {
         on: workspacesOn(config),
-        required: workspacesOn(config) && config.workspacesRequired,
       },
     },
     database: {

@@ -141,8 +141,7 @@ on another site and merged there as a merge's change is.
   the bundle has it, whatever the types allow; a merge refuses a page a person puts
   there. So a workspace holding a staged change lists such pages as one finding,
   `misplaced-pages`, naming the first five and how many more: its merge is refused until
-  that is accepted, once for them all, and then they arrive where the change has them. A
-  person's own workspace is refused as before, with nothing to accept. The bundle's
+  that is accepted, once for them all, and then they arrive where the change has them. The bundle's
   import lists each one too, as a finding that stops nothing (`misplaced`), asked of the
   types as the import leaves them: the site's with the bundle's over them, or the
   bundle's alone for a replace.
@@ -159,10 +158,6 @@ pass with none (`EDIT_WINDOW_MS`); then it closes and the next opens. Their page
 in that time are listed on it too (story 388): each page as it stood before their first
 save there and as they left it. A workflow saved in Main is not: it takes effect at once and
 no change ever carries one (story 674, [workflows](workflows.md#where-workflows-are-set-story-674)).
-
-With `CROMBOLO_WORKSPACES_REQUIRED`, Main takes no direct edit of a page, a type, a
-data type or a file: everyone works in a workspace, and what they may change there is
-what their permissions allow.
 
 ## Over HTTP
 
@@ -714,9 +709,6 @@ way, with `Change.Kind` saying which (story `411`):
   locked still answers a conflict.
 - **The recycle bin is the delete.** Emptying it announces nothing more; restoring from it
   is announced as a move.
-- **In a person's own workspace,** done to a page Main has, each merges that page at
-  once (a reorder, the parent's children) and is announced with `From: own-workspace`;
-  done to a page made there and never merged, it stays there and nothing is announced.
 
 
 ### What the served copy holds
@@ -759,7 +751,7 @@ which ones it applied (story `395`), so editors there are offered only what is l
   as a publish does. The change carries the page's schedule, and applying it sets the
   same schedule there, which fires at its time.
 - **An approval passes on two changes** (stories `413`, `593`): the editor's (their own
-  edits, or their own workspace's merge), closed if open, then a change of the approval's
+  edits, or their workspace's merge), closed if open, then a change of the approval's
   own (`approval`, named `Approved "<page>"`, made by the editor and applied by the
   approver) holding what it did: the page published, taken down, or its times. Each raises
   the event, in that order; the second names the approver (`ApprovedBy`) and the workflow
@@ -780,10 +772,8 @@ which ones it applied (story `395`), so editors there are offered only what is l
   empty `Schedule`.
 - **A schedule set in a workspace goes with its change** (story `414`). A merge sets
   each page's schedule in Main as the workspace has it, a cleared one cleared, and its
-  change holds it as one set in Main does. Set or cleared in a person's own workspace,
-  it merges that page at once and raises the event with `From: "own-workspace"`, though
-  nothing is published yet; a page made there arrives unpublished, with its schedule. A
-  schedule Main changed since the workspace set its own is a conflict, settled by
+  change holds it as one set in Main does; a page made there arrives unpublished, with
+  its schedule. A schedule Main changed since the workspace set its own is a conflict, settled by
   accepting `schedule-changed`, which keeps the workspace's.
 - **A staged change's schedule is set by the merge** (story `423`), however the workspace
   it was staged in is merged: `PUT changes` with no `stage`, `POST workspaces/{key}/merge`,
@@ -800,9 +790,7 @@ which ones it applied (story `395`), so editors there are offered only what is l
   carried in UTC. As it fires, each raises the page's ordinary webhooks and
   `Crombolo.ChangePublished` naming the change that set it (`Kind: "unpublish"` for a
   page coming down). A host taking that change again finds it applied already.
-- **A publish in a person's own workspace** (story `397`), which merges that page alone
-  into Main, raises the event for the merge's change, with `From: "own-workspace"`. A
-  named workspace's merge raises none: it waits for a release.
+- **A workspace's merge raises none:** it waits for a release.
 - **The event says who made the change:** `By: "person"`, or `"tool"` for a sign-in
   exchanged with an actor (story `364`), named in `Tool`.
 - **A host leaves the person a notice** of how it went with

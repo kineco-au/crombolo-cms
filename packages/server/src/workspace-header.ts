@@ -3,9 +3,6 @@ import { MAIN_WORKSPACE_KEY } from '@crombolo/data'
 
 export const WORKSPACE_HEADER = 'crombolo-workspace'
 
-/** The header's word for a person's own unnamed workspace (story 380). */
-export const OWN_WORKSPACE = 'mine'
-
 /**
  * The workspace a request's header names: undefined for none, and for `shared`, which is
  * the same as none (story 447).

@@ -21,7 +21,7 @@ import {
   WORKSPACE_OPERATIONS,
   WORKSPACE_REFUSALS,
 } from '@crombolo/api-management/domain'
-import { fieldWords, type MergePlan, type OnlyKind } from '@crombolo/content'
+import { fieldWords, type MergePlan } from '@crombolo/content'
 import {
   ADMIN_GROUP_ALIAS,
   DocumentPermissions as D,
@@ -30,7 +30,6 @@ import {
   problemDetails,
   problemResponse,
   RemotePermissions,
-  SystemNodes,
 } from '@crombolo/core'
 import {
   appliedWith,
@@ -87,7 +86,7 @@ import {
   createWorkspaceCopy,
   isPage as isCopiedPage,
 } from './workspace-copy.ts'
-import { OWN_WORKSPACE, WORKSPACE_HEADER, workspaceHeaderOf } from './workspace-header.ts'
+import { WORKSPACE_HEADER, workspaceHeaderOf } from './workspace-header.ts'
 import { fileName, workspaceMarks } from './workspace-marks.ts'
 import {
   type ApprovedActs,
@@ -151,38 +150,15 @@ const POSTED_READS = new Set(['check', 'open'])
 /** Story 650: what applying, sending back or opening a staged change needs. */
 const APPLY_REFUSED = 'This needs "Apply changes from another copy of the site".'
 
-export { OWN_WORKSPACE }
-
-/**
- * What merges a person's own page at once, by what it does: a publish (story 380), and an
- * unpublish, a move, a reorder and a delete, which no publish follows (story 411).
- */
-const MERGED_AT_ONCE = new Map<string, OnlyKind>([
-  ['PutDocumentByIdPublish', 'publish'],
-  ['PutDocumentByIdUpdateAndPublish', 'publish'],
-  ['PutDocumentByIdUnpublish', 'unpublish'],
-  ['PutDocumentByIdMove', 'move'],
-  ['PutDocumentByIdMoveToRecycleBin', 'delete'],
-  ['DeleteDocumentById', 'delete'],
-  ['PutDocumentSort', 'reorder'],
-  ['PutDocumentByIdSortChildren', 'reorder'],
-  ['PutDocumentRootSortChildren', 'reorder'],
-])
-const PAGE_IN_PATH = /\/document\/([0-9a-f-]{36})(?:\/|$)/i
-
 /** The settings a scope reads, each request. */
 export interface WorkspaceScopeOptions {
   enabled: () => boolean
-  /** Main takes no direct edit of a page; a person edits in a workspace (story 380). */
-  required?: () => boolean
   /** Story 388: the site takes its content only by a change. */
   locked?: () => boolean
   /** Where a locked site's content is edited, to name in its refusals (story 412). */
   editedAt?: () => string | null
   /** Story 552: the API clients that define the site's user groups, locked or not. */
   groupsManagedBy?: () => readonly string[]
-  /** The merge a publish in a person's own workspace makes, of that page alone. */
-  merge?: () => WorkspaceMerging
   /** The workspace's copy of the schema files, taken as it opens (story 376). */
   schema?: () => WorkspaceSchema | undefined
   /** Story 667: whether this person decides its waiting request, so may look round it. */
@@ -193,8 +169,6 @@ export interface WorkspaceScopeOptions {
  * The router's scope for a request: undefined without the header, or for an
  * operation the workspace does not change; a refusal where workspaces are off,
  * the workspace is not the caller's, or it cannot hold what the operation does.
- * `mine` names the caller's own workspace, opened at their first change; where a
- * workspace is required, a page changed with none named is refused.
  */
 /**
  * Story 529: a workspace still holding files from before 0.94, which merging would write
@@ -232,35 +206,12 @@ export function createWorkspaceScope(db: Db, settings: WorkspaceScopeOptions | (
           }),
         )
     }
-    if (!key) {
-      if (options.enabled() && options.required?.() && pages && request.method !== 'GET')
-        return problem(
-          409,
-          'This site takes changes in a workspace',
-          `Name one with the ${WORKSPACE_HEADER} header, or "${OWN_WORKSPACE}" for your own.`,
-        )
-      return undefined
-    }
+    if (!key) return undefined
     if (!options.enabled())
       return problem(400, 'Workspaces are not turned on for this site.', 'Leave out the workspace.')
     const refusal = WORKSPACE_REFUSALS.get(operation.operationId)
     if (!pages && !refusal) return undefined
-    const own = key.toLowerCase() === OWN_WORKSPACE
-    // A person's own workspace holds their pages; what it cannot hold yet goes to Main.
-    if (own && (refusal || !principal)) return undefined
-    let found: Workspace | undefined
-    if (own && principal) {
-      found = await workspaces.ownOf(principal.id)
-      if (!found && request.method === 'GET') return undefined
-      if (!found) {
-        found = await workspaces.open({
-          name: `Changes by ${principal.name}`,
-          ownerKey: principal.id,
-          personal: true,
-        })
-        await options.schema?.()?.snapshot(found.id)
-      }
-    } else found = principal && UUID.test(key) ? await workspaces.byKey(key) : undefined
+    const found = principal && UUID.test(key) ? await workspaces.byKey(key) : undefined
     // Someone else's workspace answers as one that is not there, so none is revealed.
     // Story 459: an extension answering a visitor on this workspace's site reads it there.
     const vouched =
@@ -290,34 +241,11 @@ export function createWorkspaceScope(db: Db, settings: WorkspaceScopeOptions | (
         'A staged change is not edited here: change it where it was made and stage it again.',
       )
     const workspace = found
-    const kind = MERGED_AT_ONCE.get(operation.operationId)
-    const inPath = new URL(request.url).pathname.match(PAGE_IN_PATH)?.[1]
-    // A reorder names its parent: in the path, in the body, or the top level.
-    const sortParent =
-      operation.operationId === 'PutDocumentSort'
-        ? await request
-            .clone()
-            .json()
-            .then((b: { parent?: { id?: string } | null }) => b?.parent?.id ?? null)
-            .catch(() => null)
-        : (inPath ?? null)
     return {
       run: async <T>(fn: () => Promise<T>): Promise<T> => {
         // Story 558: the types it has not changed are read as Main has them now.
         await options.schema?.()?.follow({ id: workspace.id, key: workspace.key })
-        const answered = await held.run(workspace, fn)
-        const merging = options.merge?.()
-        if (!workspace.personal || !kind || !merging || !(answered instanceof Response))
-          return answered
-        if (answered.status < 200 || answered.status >= 300) return answered
-        const what =
-          kind === 'reorder'
-            ? { kind, parentKey: sortParent }
-            : inPath
-              ? { kind, page: inPath }
-              : undefined
-        if (!what) return answered
-        return (await mergeOwnPage(db, merging, workspace, principal, what)) ?? answered
+        return held.run(workspace, fn)
       },
     }
   }
@@ -336,73 +264,6 @@ export function usedElsewhereWords(
     )
   const more = uses.length > 5 ? `, and ${uses.length - 5} more` : ''
   return `"${workspace.name}" cannot be discarded: content types it made are used by ${shown.join(', ')}${more}. Change or remove those first.`
-}
-
-const DONE_WORDS: Record<OnlyKind, string> = {
-  publish: 'Published',
-  unpublish: 'Unpublished',
-  move: 'Moved',
-  reorder: 'Reordered',
-  delete: 'Deleted',
-}
-
-/**
- * A publish in a person's own workspace is the merge of that page alone, at once
- * (story 380); so are an unpublish, a move, a reorder and a delete of a page Main has
- * (story 411). A page made in the workspace and never merged has nothing in Main to
- * change, so nothing goes. Where it cannot go, it stays there, and why is said.
- */
-async function mergeOwnPage<T>(
-  db: Db,
-  merging: WorkspaceMerging,
-  workspace: Workspace,
-  principal: Principal,
-  what: { kind: OnlyKind; page?: string; parentKey?: string | null },
-): Promise<T | undefined> {
-  const plan = await merging.preview(workspace)
-  let keys: string[]
-  if (what.kind === 'reorder') {
-    const parentId = what.parentKey
-      ? (await new NodeRepository(db, { workspace: workspace.id }).byKey(what.parentKey))?.id
-      : SystemNodes.Root
-    keys = plan.pending
-      .filter((p) => p.pending.kind === 'sort' && p.pending.baseParentId === parentId)
-      .flatMap((p) => (p.pending.key ? [p.pending.key] : []))
-  } else keys = what.page ? [normaliseUuid(what.page)] : []
-  const only = new Set(keys)
-  const pages = plan.pages.filter((p) => only.has(p.page.key))
-  if (what.kind !== 'publish' && pages.some((p) => p.page.made)) return undefined
-  const one: MergePlan = {
-    pages,
-    pending:
-      what.kind === 'publish'
-        ? []
-        : plan.pending.filter((p) => p.pending.key !== null && only.has(p.pending.key)),
-    conflicts: plan.conflicts.filter((c) => c.key !== null && only.has(c.key)),
-    findings: plan.findings.filter((f) => f.key !== null && only.has(f.key)),
-  }
-  // Story 414: a schedule set there goes too, though nothing else did.
-  const scheduled =
-    what.kind === 'publish' &&
-    (await new WorkspaceRepository(db).scheduled(workspace.id)).some((r) => only.has(r.key))
-  if (one.pages.length === 0 && one.pending.length === 0 && !scheduled) return undefined
-  const refusals = await mergeRefusals(db, principal, one)
-  const outcome =
-    refusals.length > 0
-      ? undefined
-      : await merging.run(workspace, principal, {
-          only: what.kind === 'publish' ? (keys[0] as string) : keys,
-          ...(what.kind === 'publish' ? {} : { onlyKind: what.kind }),
-          // Deleting it is what the person asked: they need not accept it again.
-          ...(what.kind === 'delete' ? { accepted: ['page-deleted'] } : {}),
-          ...(await userIdOf(db, principal)),
-        })
-  if (outcome?.ok) return undefined
-  return problem(
-    409,
-    `${DONE_WORDS[what.kind]} in your own changes, not yet for everyone`,
-    [...refusals, ...(outcome?.blockers ?? [])].join(' '),
-  ) as T
 }
 
 const userIdOf = async (db: Db, principal: Principal): Promise<{ userId?: number }> => {
@@ -446,8 +307,6 @@ export interface WorkspaceView {
   /** The user groups it is shared with (story 451). */
   groupKeys: string[]
   mine: boolean
-  /** Story 398: a person's own unnamed workspace, rather than a named one. */
-  personal: boolean
   /** Story 407: whether it is in conflict with Main, and over how many items, as last found. */
   conflicted: boolean
   conflicts: number
@@ -510,7 +369,6 @@ const viewOf = (
   memberKeys: workspace.memberKeys,
   groupKeys: workspace.groupKeys,
   mine: workspace.ownerKey === normaliseUuid(principal.id),
-  personal: workspace.personal,
   conflicted: conflicts > 0,
   conflicts,
   staged: workspace.stagedReadOnly === true && !!workspace.stagedChanges,
@@ -538,7 +396,6 @@ export const MAIN_VIEW = {
   memberKeys: [],
   groupKeys: [],
   mine: false,
-  personal: false,
   conflicted: false,
   conflicts: 0,
   staged: false,
@@ -1247,8 +1104,7 @@ const planView = (plan: MergePlan) => ({
  * a page's conflicts in the workspace; `DELETE /{key}/pending/{id}` drops a move,
  * reorder or delete, or a marker, so it does not go; `GET /{key}/beneath/{page}` says how
  * many pages a delete takes with one made there; `POST /merge { workspaces }`
- * merges several as one; `GET /mine` says whether a workspace is required, and
- * the caller's own.
+ * merges several as one; `GET /mine` says whether workspaces are on for the caller.
  */
 export function createWorkspacesApi(
   db: Db,
@@ -1256,7 +1112,6 @@ export function createWorkspacesApi(
     enabled: () => boolean
     merge?: () => WorkspaceMerging
     nodeState?: NodeSchemaState
-    required?: () => boolean
     /** Story 460: the member groups a rule may name here. */
     memberGroups?: () => Promise<readonly string[]>
     /** Story 494: the site that holds the members, where another does. */
@@ -2438,15 +2293,12 @@ export function createWorkspacesApi(
       : undefined
 
   const routes = routeTable<Call>([
-    // What the back office asks at sign-in (story 380): must it work in the person's own?
-    // Answered for everyone, so a site without workspaces says no rather than refusing.
-    read(OWN_WORKSPACE, async ({ principal }) => {
+    // What the back office asks at sign-in (story 380). Answered for everyone, so a site
+    // without workspaces says no rather than refusing.
+    read('mine', async ({ principal }) => {
       const on = options.enabled() && hasSection(principal, 'site')
-      const own = on ? await workspaces.ownOf(principal.id) : undefined
       const locked = options.locked?.() === true
       return json({
-        required: on && !locked && options.required?.() === true,
-        workspace: own ? await viewed(own, principal) : null,
         // Story 384: whether the switch shows at all; story 650: Merge is each workspace's.
         enabled: on,
         // Story 388: what the back office shows each item as, and where it links.

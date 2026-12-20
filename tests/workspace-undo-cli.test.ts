@@ -22,7 +22,6 @@ const env = (workspaces: boolean) => ({
   CROMBOLO_SECRET_KEY: 'a-test-secret-key-that-is-long-enough-to-use',
   CROMBOLO_LOG_TO_CONSOLE: 'false',
   CROMBOLO_WORKSPACES: workspaces ? 'true' : 'false',
-  CROMBOLO_WORKSPACES_REQUIRED: workspaces ? 'true' : 'false',
   CROMBOLO_SCHEMA_WRITABLE: 'true',
 })
 
@@ -42,8 +41,9 @@ const ok = (...args: string[]) => {
 const json = <T>(...args: string[]) => JSON.parse(ok(...args, '-o', 'json').out) as T
 
 type Listed = { items: Array<{ key: string; name: string }> }
+const IN = ['--workspace', 'Mine']
 const own = () =>
-  json<Listed>('workspace', 'list').items.find((w) => w.name.startsWith('Changes by')) as {
+  json<Listed>('workspace', 'list').items.find((w) => w.name === 'Mine') as {
     key: string
     name: string
   }
@@ -78,7 +78,7 @@ afterAll(() => rmSync(site, { recursive: true, force: true }))
 
 describe('workspace undo', () => {
   test('puts a changed page back by its path, saying so', () => {
-    ok('content', 'update', '/Home', '--set', 'title=Spring sale', '--publish')
+    ok('content', 'update', '/Home', '--set', 'title=Spring sale', '--publish', ...IN)
     const mine = own()
     expect(changes(mine.key).map((c) => c.name)).toEqual(['Home'])
     const run = ok('workspace', 'undo', mine.key, '/Home')
@@ -87,7 +87,7 @@ describe('workspace undo', () => {
   }, 120_000)
 
   test('removes a page made there, answering JSON; a second time is not found', () => {
-    ok('content', 'new', '/Offers', '--type', 'contentPage', '--set', 'title=Offers')
+    ok('content', 'new', '/Offers', '--type', 'contentPage', '--set', 'title=Offers', ...IN)
     const mine = own()
     const made = changes(mine.key).find((c) => c.name === 'Offers')
     expect(made).toBeDefined()

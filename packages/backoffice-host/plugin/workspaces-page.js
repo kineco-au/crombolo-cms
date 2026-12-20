@@ -151,7 +151,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
     _palette: { state: true },
   }
 
-  #mine = { enabled: false, required: false }
+  #mine = { enabled: false }
   #workspaces = []
   #audienceFor
   #stop
@@ -179,7 +179,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
       if (chosenWorkspace() !== undefined) await this.#choose(chosenWorkspace())
       // A merge's summary is shown where the address says, not moved to the tab's workspace.
       else if (!(chosenView() === 'merged' && chosenChange()))
-        showWorkspace(here(this.#mine)?.key ?? 'main', 'info', true)
+        showWorkspace(here()?.key ?? 'main', 'info', true)
     }
     this._ready = true
   }
@@ -278,7 +278,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
       this._merge = { ...this._merge, says: error.message }
       return
     }
-    if (here(this.#mine)?.key === view.key) await this.#leaveClosed()
+    if (here()?.key === view.key) await this.#leaveClosed()
     workspacesChanged()
     showWorkspace('main')
   }
@@ -307,7 +307,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
     link.download = sent.filename
     link.click()
     setTimeout(() => URL.revokeObjectURL(link.href), 60_000)
-    if (here(this.#mine)?.key === view.key) await this.#leaveClosed()
+    if (here()?.key === view.key) await this.#leaveClosed()
     workspacesChanged()
     showWorkspace('main')
   }
@@ -336,7 +336,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
     try {
       const done = await workspacesApi.merge(view.key, [...this._merge.accepted])
       // The workspace is closed: a tab that was in it is in Main from here.
-      if (here(this.#mine)?.key === view.key) await this.#leaveClosed()
+      if (here()?.key === view.key) await this.#leaveClosed()
       if (done.changeId) {
         // What went for approval is known only here: kept for the summary it reloads into.
         try {
@@ -515,7 +515,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
   }
 
   async #delete(view) {
-    if (!(await deleteWorkspace(this, view, this.#mine))) return
+    if (!(await deleteWorkspace(this, view))) return
     showWorkspace('main')
     workspacesChanged()
   }
@@ -587,7 +587,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
         waiting > 0
           ? `${row.name} merged into Main; ${waiting} page${waiting === 1 ? '' : 's'} sent for approval.`
           : `${row.name} merged into Main.`
-      if (here(this.#mine)?.key === row.key) await this.#leaveClosed()
+      if (here()?.key === row.key) await this.#leaveClosed()
       workspacesChanged()
     } catch (error) {
       // Something to accept or settle first: its own merge says what.
@@ -648,7 +648,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
   }
 
   #shared() {
-    const inShared = !here(this.#mine)
+    const inShared = !here()
     return html`<section class="detail">
         <div class="head">
           <span
@@ -731,7 +731,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
   }
 
   #workspace(view) {
-    const current = here(this.#mine)
+    const current = here()
     const owner = view.mine === true
     const inIt = current?.key === view.key
     const { changes, members } = this._detail

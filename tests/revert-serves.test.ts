@@ -281,12 +281,16 @@ describe(`a reverted change leaves a page served as it was (${dialectUnderTest},
     expect(await s.serves(key)).toEqual({ page: 'New' })
   })
 
-  test('a merge from a person’s own workspace', async () => {
+  test('a workspace’s merge', async () => {
     const s = await site()
     const key = await s.setUp.make('Live')
     await s.setUp.publish(key)
-    await s.save(key, 'Mine', 'mine')
-    await s.publish(key, [null], 'mine')
+    const opened = await s.h.post(`${BACKOFFICE}/crombolo/api/workspaces`, { name: 'Mine' })
+    const workspace = ((await opened.json()) as { key: string }).key
+    await s.save(key, 'Mine', workspace)
+    await s.publish(key, [null], workspace)
+    const merged = await s.h.post(`${BACKOFFICE}/crombolo/api/workspaces/${workspace}/merge`, {})
+    expect(merged.status, await merged.clone().text()).toBe(200)
     expect(await s.serves(key)).toEqual({ page: 'Mine' })
     const merge = await s.latest()
     expect(merge.kind).toBe('merge')

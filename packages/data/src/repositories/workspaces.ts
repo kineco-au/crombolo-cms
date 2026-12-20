@@ -79,8 +79,6 @@ export interface Workspace {
   memberKeys: string[]
   /** The user groups it is shared with (story 451): everyone in one is a member. */
   groupKeys: string[]
-  /** A person's own, which `workspaces.required` opens for them (story 380). */
-  personal: boolean
   /** Open, or merged into Main (story 380), when it takes nothing more. */
   state: 'open' | 'merged'
   mergedAt: Date | null
@@ -160,7 +158,6 @@ export function isWorkspaceMember(
 const factsOf = (workspace: Workspace): WorkspaceFacts => ({
   key: workspace.key,
   name: workspace.name,
-  personal: workspace.personal,
   owner: workspace.ownerKey,
   state: workspace.state,
 })
@@ -175,7 +172,6 @@ export class WorkspaceRepository {
   async open(input: {
     name: string
     ownerKey: string
-    personal?: boolean
     visibility?: 'members' | 'editors'
     tellOthers?: boolean
     description?: string | null
@@ -191,7 +187,6 @@ export class WorkspaceRepository {
         key,
         name: input.name,
         owner_key: normaliseUuid(input.ownerKey),
-        personal: this.#db.dialect.boolValue(input.personal === true) as boolean,
         visibility: input.visibility ?? 'members',
         tell_others: this.#db.dialect.boolValue(input.tellOthers !== false) as boolean,
         description: input.description?.trim() || null,
@@ -205,18 +200,6 @@ export class WorkspaceRepository {
         by: input.ownerKey,
       })
     return opened
-  }
-
-  /** A person's own unnamed workspace, while it is open (story 380). */
-  async ownOf(userKey: string): Promise<Workspace | undefined> {
-    const rows = await this.#db.q
-      .selectFrom('workspace')
-      .selectAll()
-      .where('owner_key', '=', normaliseUuid(userKey))
-      .where('personal', '=', this.#db.dialect.boolValue(true) as boolean)
-      .where('state', '=', 'open')
-      .execute()
-    return (await this.#withMembers(rows))[0]
   }
 
   async byId(id: number): Promise<Workspace | undefined> {
@@ -578,7 +561,7 @@ export class WorkspaceRepository {
   /**
    * Story 546: for each of these pages or media items, by key, an open workspace that holds a
    * version of it or a move, reorder or delete waiting, and that `viewer` may see: one they
-   * are in first, else one shown to every editor that is nobody's own; however long ago.
+   * are in first, else one shown to every editor; however long ago.
    */
   async holdingPages(
     keys: readonly string[],
@@ -616,11 +599,7 @@ export class WorkspaceRepository {
       .where('state', '=', 'open')
       .execute()
     const rank = (w: Workspace) =>
-      isWorkspaceMember(w, viewer.key, viewer.groupKeys)
-        ? 2
-        : w.visibility === 'editors' && !w.personal
-          ? 1
-          : 0
+      isWorkspaceMember(w, viewer.key, viewer.groupKeys) ? 2 : w.visibility === 'editors' ? 1 : 0
     const seen = new Map(
       (await this.#withMembers(rows)).filter((w) => rank(w) > 0).map((w) => [w.id, w]),
     )
@@ -792,7 +771,7 @@ export class WorkspaceRepository {
     await rows.execute()
   }
 
-  /** A page merged alone from a person's own workspace (story 380): its rows there go. */
+  /** A page's rows in the workspace go: its versions, values and state there. */
   async dropPage(id: number, nodeId: number): Promise<void> {
     const versions = () =>
       this.#db.q
@@ -976,7 +955,6 @@ export class WorkspaceRepository {
       key: string
       name: string
       owner_key: string
-      personal?: unknown
       state?: string | null
       merged_at?: unknown
       merged_by?: string | null
@@ -1037,7 +1015,6 @@ export class WorkspaceRepository {
       groupKeys: groups
         .filter((g) => Number(g.workspace_id) === Number(row.id))
         .map((g) => normaliseUuid(String(g.group_key))),
-      personal: fromDbBool(row.personal),
       state: row.state === 'merged' ? 'merged' : 'open',
       mergedAt: DbDate.fromDb(row.merged_at) ?? null,
       mergedBy: row.merged_by ? normaliseUuid(String(row.merged_by)) : null,

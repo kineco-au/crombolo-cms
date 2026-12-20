@@ -1,7 +1,7 @@
 /**
  * Story 386: workspaces from the command line, on a site in a folder reached through
- * the remote protocol's own routes in the command's process. A change made here goes
- * into the person's own workspace; it is diffed, checked, rendered, its conflict listed
+ * the remote protocol's own routes in the command's process. A change made here with
+ * `--workspace` goes into that workspace; it is diffed, checked, rendered, its conflict listed
  * with the change that made the other side and settled, merged, and reverted; a
  * workspace is pushed to another site, and that site's changes pulled back. Every
  * command says where it acts, and its exit code says why it stopped.
@@ -34,8 +34,6 @@ const env = (_site: string, workspaces = true) => ({
   CROMBOLO_LOG_TO_CONSOLE: 'false',
   CROMBOLO_PROFILES_FILE: join(root, 'profiles'),
   CROMBOLO_WORKSPACES: workspaces ? 'true' : 'false',
-  // Story 420: a local change goes into one's own workspace where the site requires one.
-  CROMBOLO_WORKSPACES_REQUIRED: workspaces ? 'true' : 'false',
   CROMBOLO_SCHEMA_WRITABLE: 'true',
 })
 
@@ -97,9 +95,10 @@ async function sharedEdit(site: string, key: string, title: string) {
 }
 
 const HOME = () => seedKey('content/home')
+const IN = ['--workspace', 'Mine']
 type Listed = { where: string; items: Array<{ key: string; name: string; state: string }> }
 const own = (site: string) =>
-  json<Listed>(site, 'workspace', 'list').items.find((w) => w.name.startsWith('Changes by')) as {
+  json<Listed>(site, 'workspace', 'list').items.find((w) => w.name === 'Mine') as {
     key: string
     name: string
   }
@@ -142,8 +141,8 @@ export const contentPage = pageType({
 afterAll(() => rmSync(root, { recursive: true, force: true }))
 
 describe('workspaces from the command line', () => {
-  test('a change here goes into your own workspace; diff, check and render it', async () => {
-    ok(siteA(), 'content', 'update', '/Home', '--set', 'title=Spring sale', '--publish')
+  test('a change here goes into the workspace it names; diff, check and render it', async () => {
+    ok(siteA(), 'content', 'update', '/Home', '--set', 'title=Spring sale', '--publish', ...IN)
     expect(await titleIn(siteA(), HOME())).toBe('Welcome')
     const mine = own(siteA())
     expect(mine).toBeDefined()
@@ -315,7 +314,7 @@ describe('workspaces from the command line', () => {
     // The other site begins as this one is now, so the change applies there cleanly.
     rmSync(siteB(), { recursive: true, force: true })
     cpSync(siteA(), siteB(), { recursive: true })
-    ok(siteA(), 'content', 'update', '/Home', '--set', 'title=Summer')
+    ok(siteA(), 'content', 'update', '/Home', '--set', 'title=Summer', ...IN)
     const mine = own(siteA())
     const dry = json<{ workspace: string | null }>(
       siteA(),
@@ -391,14 +390,14 @@ describe('workspaces from the command line', () => {
       cpSync(siteA(), copy, { recursive: true })
     }
     writeFileSync(join(root, 'profiles'), `[c]\npath = "${siteC}"\n\n[d]\npath = "${siteD}"\n`)
-    // Each copy's own workspace begun afresh, so neither holds the other's.
+    // Each copy's workspace begun afresh, so neither holds the other's.
     for (const copy of [siteC, siteD]) {
       const mine = own(copy)
       if (mine) ok(copy, 'workspace', 'discard', mine.key, '--yes')
     }
-    ok(siteD, 'content', 'update', '/Home', '--set', 'title=On D', '--publish')
+    ok(siteD, 'content', 'update', '/Home', '--set', 'title=On D', '--publish', ...IN)
     ok(siteD, 'workspace', 'merge', own(siteD).key, '--yes')
-    ok(siteC, 'content', 'update', '/Home', '--set', 'title=On C', '--publish')
+    ok(siteC, 'content', 'update', '/Home', '--set', 'title=On C', '--publish', ...IN)
     const pushed = JSON.parse(
       cli(siteC, ['workspace', 'push', own(siteC).key, '--to', 'd', '--yes', '-o', 'json']).out,
     ) as { workspace: string; conflicts: unknown[] }

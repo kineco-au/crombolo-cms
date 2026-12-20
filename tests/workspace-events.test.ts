@@ -1,7 +1,7 @@
 /**
  * Story 400: a workspace's life raised as webhook events. Opened, merged, discarded,
  * and in conflict with Main, each written to the outbox as it happens, carrying the
- * workspace (`personal` included) and who did it. A conflict is found as Main is
+ * workspace and who did it. A conflict is found as Main is
  * written, raised once until it is settled.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
@@ -40,7 +40,7 @@ const WORKSPACES = `${BACKOFFICE}/crombolo/api/workspaces`
 interface Raised {
   alias: string
   key: string
-  workspace: { key: string; name: string; personal: boolean; owner: string; state: string }
+  workspace: { key: string; name: string; owner: string; state: string }
   by: string
   change?: { key: string; name: string | null }
   items?: Array<{ kind: string; key?: string; path?: string; name: string }>
@@ -142,7 +142,6 @@ describe(`a workspace's life, raised (${dialectUnderTest})`, () => {
         workspace: expect.objectContaining({
           key: sale.key,
           name: 'Spring sale',
-          personal: false,
           state: 'open',
         }),
       }),
@@ -154,7 +153,7 @@ describe(`a workspace's life, raised (${dialectUnderTest})`, () => {
     const [announced] = await s.of('Crombolo.WorkspaceMerged')
     expect(announced).toMatchObject({
       key: sale.key,
-      workspace: { state: 'merged', personal: false },
+      workspace: { state: 'merged' },
       change: { key: sale.key, name: 'Spring sale' },
     })
     expect(await s.of('Crombolo.WorkspaceMerged')).toHaveLength(1)
@@ -168,24 +167,6 @@ describe(`a workspace's life, raised (${dialectUnderTest})`, () => {
       }),
     ])
     expect(await s.of('Crombolo.WorkspaceOpened')).toHaveLength(2)
-  }, 30_000)
-
-  test("a person's own workspace raises them too, marked personal; its one-page merges do not", async () => {
-    const s = await site()
-    const home = await s.page('Home', 'Welcome')
-    s.h.server.config.workspacesRequired = true
-    await s.save(home, { title: 'Sale on' }, 'mine')
-    const [own] = await s.of('Crombolo.WorkspaceOpened')
-    expect(own?.workspace.personal).toBe(true)
-    const published = await s.send(
-      'PUT',
-      `${V1}/document/${home}/publish`,
-      { publishSchedules: [{ culture: null }] },
-      s.inside('mine'),
-    )
-    expect(published.status).toBe(200)
-    expect(await s.of('Crombolo.WorkspaceMerged')).toEqual([])
-    expect(await s.of('Crombolo.WorkspaceOpened')).toHaveLength(1)
   }, 30_000)
 
   test("a Main change to a type's file that conflicts raises it, naming the file (story 509)", async () => {
@@ -318,7 +299,6 @@ describe('what a workspace event is posted', () => {
     const workspace = {
       key: 'w1',
       name: 'Spring sale',
-      personal: false,
       owner: 'u1',
       state: 'merged' as const,
     }
@@ -336,7 +316,7 @@ describe('what a workspace event is posted', () => {
       ),
     ).toEqual({
       Id: 'w1',
-      Workspace: { Key: 'w1', Name: 'Spring sale', Personal: false, Owner: 'u1', State: 'merged' },
+      Workspace: { Key: 'w1', Name: 'Spring sale', Owner: 'u1', State: 'merged' },
       By: 'tool',
       Tool: { Id: 'agent-7', Name: 'Release bot' },
       Change: { Key: 'c1', Name: 'Spring sale' },

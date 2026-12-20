@@ -182,7 +182,7 @@ interface Problem {
   title: string
   status: number
   operationStatus?: string
-  covered?: { workflow: string; page: string; key: string | null }
+  covered?: { workflow: string; page: string; key: string | null; mayOverride?: boolean }
 }
 
 describe(`a covered change is made in a workspace (${dialectUnderTest}, story 669)`, () => {

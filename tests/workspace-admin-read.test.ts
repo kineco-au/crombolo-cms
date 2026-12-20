@@ -122,24 +122,6 @@ describe(`an administrator reading a workspace they are not in (${dialectUnderTe
       },
     )
   }, 30_000)
-
-  test('a person’s own workspace is read the same way, and nobody else may ask', async () => {
-    const s = await site()
-    s.h.server.config.workspacesRequired = true
-    const writer = await signInAsGroup(s.h, 'writer')
-    await s.save(writer, 'Sale on', 'mine')
-    const own = (await (await s.send(writer, 'GET', `${WORKSPACES}/mine`)).json()) as {
-      workspace: { key: string }
-    }
-    const key = own.workspace.key
-    expect(
-      (await s.send(s.h, 'GET', `${WORKSPACES}/${key}/changes?includePrivate=true`)).status,
-    ).toBe(200)
-    const editor = await signInAsGroup(s.h, 'editor')
-    expect((await s.send(editor, 'GET', `${WORKSPACES}/${key}?includePrivate=true`)).status).toBe(
-      404,
-    )
-  }, 30_000)
 })
 
 describe('the command line, as an administrator', () => {

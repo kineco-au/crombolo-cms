@@ -34,22 +34,6 @@ export interface SiteOperations {
   events: EventSink
 }
 
-/** A person's own workspace, opened for them when they have none. */
-export async function ownWorkspace(
-  db: Db,
-  owner: { key: string; name: string },
-): Promise<Workspace> {
-  const workspaces = new WorkspaceRepository(db)
-  return (
-    (await workspaces.ownOf(owner.key)) ??
-    (await workspaces.open({
-      name: `Changes by ${owner.name}`,
-      ownerKey: owner.key,
-      personal: true,
-    }))
-  )
-}
-
 /**
  * Story 669: a named workspace opened for a change made outside the back office, as the
  * back office opens one: its copy of the schema files taken, and the opening audited.

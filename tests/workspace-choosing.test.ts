@@ -21,7 +21,6 @@ import {
   CHOSEN_KEY,
   chooseWorkspace,
   currentWorkspace,
-  OWN_KEY,
   readStored,
   shownWorkspace,
   WORKSPACE_CHOSEN,
@@ -38,17 +37,13 @@ const memory = () => {
 }
 
 const SALE = { key: 'a1', name: 'Sale' }
-const OWN = { key: 'o1', name: 'Ada’s workspace' }
 
 describe('what the tab keeps, as a section’s script reads it', () => {
-  test('the workspace chosen, Main, the person’s own where one is required, nothing on the live side', () => {
+  test('the workspace chosen, Main, nothing on the live side', () => {
     const storage = memory()
-    // Nothing chosen and none required: Main.
+    // Nothing chosen: Main.
     expect(currentWorkspace({ storage, side: 'here' })).toEqual({ key: 'main', name: 'Main' })
-    // Required: the person's own, as the switch shows it.
-    writeStored(OWN_KEY, OWN, storage)
-    expect(currentWorkspace({ storage, side: 'here' })).toEqual(OWN)
-    // Main chosen where one is required.
+    // A tab that kept Main chosen, as before story 670.
     writeStored(CHOSEN_KEY, { key: 'main', name: 'Main' }, storage)
     expect(currentWorkspace({ storage, side: 'here' })).toEqual({ key: 'main', name: 'Main' })
     writeStored(CHOSEN_KEY, SALE, storage)
@@ -73,13 +68,12 @@ describe('what the tab keeps, as a section’s script reads it', () => {
       },
     } as unknown as Storage
     expect(readStored(CHOSEN_KEY, broken)).toBeUndefined()
-    expect(shownWorkspace(undefined, undefined)).toEqual({ key: 'main', name: 'Main' })
+    expect(shownWorkspace(undefined)).toEqual({ key: 'main', name: 'Main' })
   })
 
   test('the names in the contract stay as documented', () => {
-    expect([CHOSEN_KEY, OWN_KEY, WORKSPACE_CHOSEN, CHOOSE_WORKSPACE]).toEqual([
+    expect([CHOSEN_KEY, WORKSPACE_CHOSEN, CHOOSE_WORKSPACE]).toEqual([
       'crombolo.workspace',
-      'crombolo.workspace.own',
       'crombolo:workspace-chosen',
       'crombolo:choose-workspace',
     ])
@@ -111,21 +105,18 @@ describe('what may be chosen', () => {
     { key: 'c1', name: 'Merged', state: 'merged', member: true },
   ]
   test('an open workspace the person is in, whatever its key’s case; Main; none', () => {
-    expect(choiceFor('a1', { mine: {}, workspaces })).toEqual({ kept: { key: 'A1', name: 'Sale' } })
-    expect(choiceFor('main', { mine: { required: false }, workspaces })).toEqual({ kept: null })
-    expect(choiceFor('main', { mine: { required: true }, workspaces })).toEqual({
-      kept: { key: 'main', name: 'Main' },
-    })
-    expect(choiceFor(null, { mine: { required: true }, workspaces })).toEqual({ kept: null })
+    expect(choiceFor('a1', { workspaces })).toEqual({ kept: { key: 'A1', name: 'Sale' } })
+    expect(choiceFor('main', { workspaces })).toEqual({ kept: null })
+    expect(choiceFor(null, { workspaces })).toEqual({ kept: null })
   })
   test('refuses, in the switch’s words, one to look at only, and one not open', () => {
-    expect(choiceFor('b1', { mine: {}, workspaces })).toEqual({ refused: CHOICE_WORDS.lookOnly })
-    expect(choiceFor('c1', { mine: {}, workspaces })).toEqual({ refused: CHOICE_WORDS.unknown })
-    expect(choiceFor('zz', { mine: {}, workspaces })).toEqual({ refused: CHOICE_WORDS.unknown })
+    expect(choiceFor('b1', { workspaces })).toEqual({ refused: CHOICE_WORDS.lookOnly })
+    expect(choiceFor('c1', { workspaces })).toEqual({ refused: CHOICE_WORDS.unknown })
+    expect(choiceFor('zz', { workspaces })).toEqual({ refused: CHOICE_WORDS.unknown })
   })
   test('one waiting on the person’s decision is looked round (story 667)', () => {
     const waiting = [{ key: 'd1', name: 'Spring', state: 'open', member: false, reviewing: true }]
-    expect(choiceFor('d1', { mine: {}, workspaces: waiting })).toEqual({
+    expect(choiceFor('d1', { workspaces: waiting })).toEqual({
       kept: { key: 'd1', name: 'Spring', reviewing: true },
     })
   })
@@ -160,13 +151,7 @@ describe('the section a switch reopens', () => {
 
 /** A switcher over fakes, recording what it tells and does. */
 function switcher(
-  options: {
-    required?: boolean
-    enabled?: boolean
-    side?: 'here' | 'live'
-    path?: string
-    leave?: boolean
-  } = {},
+  options: { enabled?: boolean; side?: 'here' | 'live'; path?: string; leave?: boolean } = {},
 ) {
   const storage = memory()
   const target = new EventTarget()
@@ -174,16 +159,11 @@ function switcher(
   target.addEventListener(WORKSPACE_CHOSEN, (event) => chosen.push((event as CustomEvent).detail))
   const did = { reopened: 0, told: 0, asked: 0 }
   const made = workspaceSwitcher({
-    mine: async () => ({
-      enabled: options.enabled ?? true,
-      required: options.required ?? false,
-      workspace: OWN,
-    }),
+    mine: async () => ({ enabled: options.enabled ?? true }),
     list: async () => ({
       items: [
         { ...SALE, state: 'open', member: true },
         { key: 'b1', name: 'Theirs', state: 'open', member: false },
-        { ...OWN, state: 'open', member: true },
       ],
     }),
     side: () => options.side ?? 'here',
@@ -216,19 +196,10 @@ describe('switching in place', () => {
     expect(readStored(CHOSEN_KEY, storage)).toEqual(SALE)
     expect(chosen).toEqual([SALE])
     expect(did).toEqual({ reopened: 1, told: 1, asked: 1 })
-    // Back to Main: nothing kept where none is required.
+    // Back to Main: nothing kept.
     expect(await made.switchTo('main')).toEqual({ key: 'main', name: 'Main' })
     expect(storage.getItem(CHOSEN_KEY)).toBeNull()
     expect(chosen).toEqual([SALE, { key: 'main', name: 'Main' }])
-  })
-
-  test('where one is required, the person’s own is kept for scripts to read, and Main is chosen apart', async () => {
-    const { made, storage, chosen } = switcher({ required: true })
-    expect(await made.switchTo('main')).toEqual({ key: 'main', name: 'Main' })
-    expect(readStored(OWN_KEY, storage)).toEqual(OWN)
-    expect(readStored(CHOSEN_KEY, storage)).toEqual({ key: 'main', name: 'Main' })
-    expect(await made.switchTo(null)).toEqual(OWN)
-    expect(chosen).toEqual([{ key: 'main', name: 'Main' }, OWN])
   })
 
   test('the workspace it is in already changes nothing and fires nothing', async () => {

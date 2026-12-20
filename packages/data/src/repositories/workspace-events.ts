@@ -32,7 +32,6 @@ export interface ConflictedItem {
 export interface WorkspaceFacts {
   key: string
   name: string
-  personal: boolean
   owner: string
   state: 'open' | 'merged'
 }

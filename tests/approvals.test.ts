@@ -1101,32 +1101,6 @@ describe(`an approved publish is passed on (${dialectUnderTest}, story 413)`, ()
     await act(sent.key, 'send-back', people.legal, { comment: 'Not yet' })
     expect(await fresh()).toEqual([])
   })
-
-  test('from a person’s own workspace, a covered page is not published: the workflow is named (story 669)', async () => {
-    const { people, page, send, act } = await site(TIMED)
-    people.admin.server.config.workspaces = true
-    const key = await page('Own')
-    await act((await send(key)).key, 'approve', people.legal)
-    const mine = { 'crombolo-workspace': 'mine', 'content-type': 'application/json' }
-    const saved = await people.editor.call(`${V1}/document/${key}`, {
-      method: 'PUT',
-      headers: mine,
-      body: JSON.stringify({
-        template: null,
-        values: [{ alias: 'body', culture: null, segment: null, value: 'Changed' }],
-        variants: [{ culture: null, segment: null, name: 'Own' }],
-      }),
-    })
-    expect(saved.status, await saved.clone().text()).toBe(200)
-    const pub = await people.editor.call(`${V1}/document/${key}/publish`, {
-      method: 'PUT',
-      headers: mine,
-      body: JSON.stringify({ publishSchedules: [{ culture: null }] }),
-    })
-    expect(pub.status).toBe(409)
-    expect(await pub.text()).toContain('Timed sign-off covers \\"Own\\"')
-    expect((await people.legal.json<{ items: View[] }>(`${API}/waiting`)).items).toEqual([])
-  })
 })
 
 /** A change's run, by the key it is announced with. */

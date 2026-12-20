@@ -348,7 +348,6 @@ export function createContentEventSink(options: ContentEventSinkOptions): EventS
     closed: {
       key: string
       name: string | null
-      from?: 'own-workspace'
       kind?: ChangeKind
       page?: { key: string; name: string | null }
       schedule?: ScheduleTimes
@@ -423,7 +422,6 @@ export function createContentEventSink(options: ContentEventSinkOptions): EventS
     })
     if (!approved) return
     if (times) await docs.scheduleSetBy(event.key, approved.key)
-    const from = held?.merged ? { from: 'own-workspace' as const } : {}
     // The editor's change goes out first: the outbox sends by time, and two at once in any order.
     const now = Date.now()
     // A change closed and passed on before, by an earlier publish of the editor's, is not again.
@@ -431,7 +429,7 @@ export function createContentEventSink(options: ContentEventSinkOptions): EventS
       await announceChange(
         tx,
         event.key,
-        { key: held.key, name: held.name, ...from, workflow: approval.workflow },
+        { key: held.key, name: held.name, workflow: approval.workflow },
         actor,
         new Date(now),
       )
@@ -441,7 +439,6 @@ export function createContentEventSink(options: ContentEventSinkOptions): EventS
       {
         key: approved.key,
         name: approved.name,
-        ...from,
         ...(event.type === 'unpublished' ? { kind: 'unpublish' as const } : {}),
         ...(event.type === 'scheduled' ? { kind: 'schedule' as const } : {}),
         ...(times ? { schedule: times } : {}),
@@ -512,24 +509,6 @@ export function createContentEventSink(options: ContentEventSinkOptions): EventS
   }
 
   return {
-    async ownPublished(tx, published, actor) {
-      if (!options.changes) return
-      const change = await new ChangeRepository(tx).byId(published.changeId)
-      if (!change) return
-      await announceChange(
-        tx,
-        published.key,
-        {
-          key: change.key,
-          name: change.name,
-          from: 'own-workspace',
-          ...(published.kind ? { kind: published.kind } : {}),
-          ...(published.page ? { page: published.page } : {}),
-          ...(published.schedule ? { schedule: [...published.schedule] } : {}),
-        },
-        actor,
-      )
-    },
     async record(tx: Db, event, actor) {
       if (options.changes) await recordInChange(tx, event, actor as Actor)
       if (options.changes) await recordSkipped(tx, event, actor as Actor)

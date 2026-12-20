@@ -863,7 +863,7 @@ nothing below shows.
 - **No workspace there.** The row under the header has no workspace switch and says
   "Changes here take effect at once. Pages, media and settings are changed on This site.",
   the name linking back (`content-strip.js`). No request made on the live side carries
-  `Crombolo-Workspace` (`workspace-client.js`, `own-workspace.js`), and an extension's screen
+  `Crombolo-Workspace` (`workspace-client.js`), and an extension's screen
   requests there carry `Crombolo-Side: live`, so its handler is told (`ctx.side`).
 - **What the live site is asked, and when** (`live-site.js`): loading the back office reads
   `GET <backoffice>/crombolo/api/live-site`, what this site last learned, which sends the live

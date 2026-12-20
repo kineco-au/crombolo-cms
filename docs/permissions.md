@@ -208,8 +208,7 @@ function per kind, used both ways (`mayChangeAt` and `mayChangeArea`,
 | A schedule on a page | Publish at its place, in its languages | The same |
 
 A workspace a workflow covers is not merged: it is sent for approval
-([workspaces](workspaces.md#sent-for-approval-story-664)). Publishing one page from a
-person's own workspace merges that page alone, by the same checks.
+([workspaces](workspaces.md#sent-for-approval-story-664)).
 
 ## Sending a workspace for approval (story 665)
 
@@ -228,8 +227,7 @@ person's own workspace merges that page alone, by the same checks.
   covers needs Update rather than Publish or Unpublish of someone working in the workspace,
   since nothing goes live until its approvers decide; a take-down only where the workflow
   covers take-downs. A page no workflow covers still needs Publish and Unpublish, and in
-  Main, or in a person's own unnamed workspace (whose publish goes to Main at once), nothing
-  changes. Languages are checked as before.
+  Main nothing changes. Languages are checked as before.
 - **A schedule is publishing:** a page whose only change in a workspace is a schedule counts
   as covered, so a workspace holding only that is sent, not merged.
 - **Rights taken away from an owner** (story 682): a change to a user, a group or a

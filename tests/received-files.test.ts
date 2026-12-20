@@ -632,7 +632,9 @@ describe(`two sites: the live site's received files on its working copy (${diale
         body: JSON.stringify({ folder }),
       })
 
-    const first = await add(copy.h, target, 'mine')
+    const opened = await copy.h.post(`${BACKOFFICE}/crombolo/api/workspaces`, { name: 'Hiring' })
+    const workspace = ((await opened.json()) as { key: string }).key
+    const first = await add(copy.h, target, workspace)
     expect(first.status, await first.clone().text()).toBe(201)
     const made = (await first.json()) as {
       key: string
@@ -646,7 +648,7 @@ describe(`two sites: the live site's received files on its working copy (${diale
       folder: { key: target, name: 'Applications' },
       link: `section/content/media/workspace/media/edit/${made.key}`,
     })
-    expect(made.workspace?.name).toBe('Changes by Administrator')
+    expect(made.workspace?.name).toBe('Hiring')
     const node = await new NodeRepository(copy.h.server.db).byKey(made.key)
     expect(node?.workspaceId).not.toBeNull()
     expect(node?.text).toBe('cv.txt')

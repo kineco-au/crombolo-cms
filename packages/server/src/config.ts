@@ -266,6 +266,18 @@ export function replacedLinkSetting(): string | undefined {
     : 'CROMBOLO_WORKSPACE_LINK_MAX_DAYS is ignored, as CROMBOLO_LINK_MAX_DAYS is set: remove it.'
 }
 
+/**
+ * Story 670: the settings this release no longer reads that the site still sets, by the name
+ * it sets them with. The site starts all the same; `crombolo upgrade check` names them.
+ */
+export function retiredSettings(config: object): string[] {
+  const out: string[] = []
+  // Read directly: it is no longer a setting, only a name to report.
+  if (Bun.env.CROMBOLO_WORKSPACES_REQUIRED !== undefined) out.push('CROMBOLO_WORKSPACES_REQUIRED')
+  if ('workspacesRequired' in config) out.push('workspacesRequired (crombolo.config.ts)')
+  return out
+}
+
 /** Whether user groups are defined only outside the site (story 405). */
 export const groupsManaged = (config: { groups?: GroupsSetting }) =>
   (config.groups?.managedBy.length ?? 0) > 0
@@ -604,12 +616,6 @@ export interface CromboloConfig {
    * (story 375). `CROMBOLO_WORKSPACES`, on unless set to `false` (story 420).
    */
   workspaces: boolean
-  /**
-   * Whether every change to a page is made in a workspace (story 380): Main
-   * takes it only by a merge. `CROMBOLO_WORKSPACES_REQUIRED`, off unless set; it
-   * needs workspaces on.
-   */
-  workspacesRequired: boolean
   /**
    * Who may stage or apply a change (story 394): `exchange` honours Apply changes only
    * for a sign-in exchanged for applying one. `CROMBOLO_APPLY_CHANGES_BY`, any unless set.
@@ -1335,7 +1341,6 @@ export function loadConfig(
     },
     cliTokenMaxDays: Math.floor(positiveNumber(setting('CROMBOLO_CLI_TOKEN_MAX_DAYS'), 90)),
     workspaces: workspacesSetting(),
-    workspacesRequired: setting('CROMBOLO_WORKSPACES_REQUIRED') === 'true',
     applyChangesBy: (setting('CROMBOLO_APPLY_CHANGES_BY') || 'any') as 'any' | 'exchange',
     mergeWithoutApproval: setting('CROMBOLO_MERGE_WITHOUT_APPROVAL') !== 'false',
     purgeAfterDays: Math.floor(nonNegativeNumber(setting('CROMBOLO_PURGE_AFTER_DAYS'), 0)),
@@ -1634,10 +1639,6 @@ export function loadConfig(
   if (merged.applyChangesBy !== 'any' && merged.applyChangesBy !== 'exchange')
     throw new Error(
       `applyChangesBy is "${String(merged.applyChangesBy)}": it is any or exchange (CROMBOLO_APPLY_CHANGES_BY).`,
-    )
-  if (merged.workspacesRequired && !merged.workspaces)
-    throw new Error(
-      'Workspaces are required (CROMBOLO_WORKSPACES_REQUIRED) but not turned on: set CROMBOLO_WORKSPACES=true as well.',
     )
   merged.memberIdentityProviders = merged.memberIdentityProviders.map((provider) =>
     provider.kind === 'shop'

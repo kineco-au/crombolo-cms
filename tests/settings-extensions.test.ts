@@ -122,8 +122,8 @@ const ACTOR: BundleActor = {
   isAdmin: true,
   source: 'request',
 }
-/** A back-office request in the person's own workspace, or in Main. */
-const from = (workspace?: 'mine') => ({
+/** A back-office request in a workspace, by its key, or in Main. */
+const from = (workspace?: string) => ({
   request: new Request('https://site.test/x', {
     method: 'POST',
     headers: workspace ? { 'crombolo-workspace': workspace } : {},
@@ -140,11 +140,15 @@ describe(`an extension's settings saved where the request works (${dialectUnderT
   test('in a workspace, a plain setting goes in its copy of the file and a secret to Main, sealed', async () => {
     const { h, root } = await server()
     const bundles = admin(h, root)
+    const workspace = await new WorkspaceRepository(h.server.db).open({
+      name: 'Settings',
+      ownerKey: PERSON.id,
+    })
     const saved = await bundles.setSettings(
       ACTOR,
       'acme-crm',
       { region: 'eu', apiKey: 's3cret' },
-      from('mine'),
+      from(workspace.key),
     )
     expect(saved).toMatchObject({ status: 200, ok: true })
 
@@ -152,22 +156,21 @@ describe(`an extension's settings saved where the request works (${dialectUnderT
     expect(stored.region).toBeUndefined()
     expect(stored.apiKey).toMatchObject({ sealed: expect.any(String) })
 
-    const workspace = await new WorkspaceRepository(h.server.db).ownOf(PERSON.id)
-    const copy = await new WorkspaceFileRepository(h.server.db).held(workspace?.id as number, FILE)
+    const copy = await new WorkspaceFileRepository(h.server.db).held(workspace.id, FILE)
     expect(lines(copy?.text)).toEqual([{ key: 'region', value: 'eu' }])
     expect(copy?.text).not.toContain('s3cret')
 
     // The workspace reads its own copy; Main does not see it, and a secret is masked in both.
-    const settingsIn = async (place?: 'mine') =>
+    const settingsIn = async (place?: string) =>
       (await bundles.installed(from(place))).items[0]?.settings ?? []
-    const mine = await settingsIn('mine')
+    const mine = await settingsIn(workspace.key)
     expect(mine.find((s) => s.key === 'region')?.value).toBe('eu')
     expect(mine.find((s) => s.key === 'apiKey')?.value).not.toBe('s3cret')
     expect((await settingsIn()).find((s) => s.key === 'region')?.value).toBeNull()
 
     // `null` takes one out of the copy.
-    await bundles.setSettings(ACTOR, 'acme-crm', { region: null }, from('mine'))
-    const after = await new WorkspaceFileRepository(h.server.db).held(workspace?.id as number, FILE)
+    await bundles.setSettings(ACTOR, 'acme-crm', { region: null }, from(workspace.key))
+    const after = await new WorkspaceFileRepository(h.server.db).held(workspace.id, FILE)
     expect(lines(after?.text)).toEqual([])
   })
 

@@ -229,27 +229,13 @@ describe(`an extension's writes are the person's, in their workspace (${dialectU
     expect(await status(key)).toBe(404)
   }, 90_000)
 
-  test('with mine, in the person’s own; in one they may not use, refused as the API refuses', async () => {
-    const { h, make, status, opened } = await site()
-    const mine = await make(h, 'My page', 'mine')
-    expect(mine.status, mine.body).toBe(201)
-    expect(await status(mine.key as string, 'mine')).toBe(200)
-    expect(await status(mine.key as string)).toBe(404)
-
+  test('in one they may not use, refused as the API refuses', async () => {
+    const { h, make, opened } = await site()
     const writer = await signInAsGroup(h, 'admin', 'someone-else@example.com')
     const theirs = await opened(writer, 'Theirs')
     const refused = await make(h, 'Not here', theirs.key)
     expect(refused.status).toBe(404)
     expect(refused.body).toContain('There is no such workspace.')
-  }, 90_000)
-
-  test('on a site requiring workspaces, a write naming none lands in the person’s own', async () => {
-    const { h, make, status } = await site()
-    h.server.config.workspacesRequired = true
-    const made = await make(h, 'Required page')
-    expect(made.status, made.body).toBe(201)
-    expect(await status(made.key as string, 'mine')).toBe(200)
-    expect(await status(made.key as string)).toBe(404)
   }, 90_000)
 })
 

@@ -1,9 +1,5 @@
 import { boundedCommerce } from '@crombolo/core'
-import {
-  CommerceReferenceRepository,
-  ContentTypeRepository,
-  WorkspaceRepository,
-} from '@crombolo/data'
+import { CommerceReferenceRepository, ContentTypeRepository } from '@crombolo/data'
 import { bootstrapDatabase, schemaLookup, siteDocumentOperations } from '@crombolo/server'
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
@@ -14,7 +10,7 @@ import {
   shopSkus,
   withProducts,
 } from '../../support/commerce-match.ts'
-import { ownerHere, workspaceFlag, workspaceHere } from '../../support/in-workspace.ts'
+import { workspaceFlag, workspaceHere } from '../../support/in-workspace.ts'
 import { pageActor, refusedPage } from '../../support/pages.ts'
 import { siteConfig } from '../../support/site.ts'
 
@@ -31,7 +27,7 @@ const LABELS: Record<PageMatch['outcome'], string> = {
 export default class CommerceMatch extends BaseCommand {
   static override summary = "set each page's products from the SKUs it holds"
   static override description =
-    'For a site brought from another store: finds each page whose type has both properties, asks the shop which product holds each SKU in --property, and sets --into to those products. A page already holding a product keeps it unless --replace is given. On a site requiring a workspace, the changes go into a workspace of their own, to be looked at and merged.'
+    'For a site brought from another store: finds each page whose type has both properties, asks the shop which product holds each SKU in --property, and sets --into to those products. A page already holding a product keeps it unless --replace is given.'
   static override examples = [
     '<%= config.bin %> commerce match --by sku --property sku --into products --dry-run',
     '<%= config.bin %> commerce match --by sku --property sku --into products --workspace "Imported shop"',
@@ -134,23 +130,9 @@ export default class CommerceMatch extends BaseCommand {
 
       let workspaceName: string | null = null
       if (changing.length > 0 && !flags['dry-run']) {
-        const workspaces = new WorkspaceRepository(db)
-        let workspace: Awaited<ReturnType<typeof workspaces.byKey>>
-        if (flags.workspace) {
-          workspace = await workspaceHere(db, config, flags.workspace)
-        } else if (config.workspaces && config.workspacesRequired) {
-          const owner = await ownerHere(db)
-          if (!owner)
-            this.fail(
-              'refused',
-              'There is nobody here to own the workspace.',
-              'Sign in with `crombolo login`.',
-            )
-          workspace = await workspaces.open({
-            name: `Products matched ${new Date().toISOString().slice(0, 10)}`,
-            ownerKey: owner.key,
-          })
-        }
+        const workspace = flags.workspace
+          ? await workspaceHere(db, config, flags.workspace)
+          : undefined
         workspaceName = workspace?.name ?? null
         const operations = (
           await siteDocumentOperations(db, config, workspace ? { workspace } : {})

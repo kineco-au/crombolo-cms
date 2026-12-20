@@ -13,7 +13,6 @@ import {
   CHOOSE_WORKSPACE,
   CHOSEN_KEY,
   MAIN,
-  OWN_KEY,
   readStored,
   shownWorkspace,
   WORKSPACE_CHOSEN,
@@ -22,18 +21,13 @@ import {
 
 const same = (a, b) => String(a ?? '').toLowerCase() === String(b ?? '').toLowerCase()
 
-/** The person's own workspace, kept where the site requires one. */
-export const ownOf = (mine) => (mine?.required && mine.workspace?.key ? mine.workspace : null)
-
 /**
- * What choosing `key` keeps in the tab, or why it may not be chosen: `'main'` is Main
- * (looked at only, where a workspace is required), null is no choice (the person's own
- * where one is required), and any other an open workspace the person is in, or one whose
- * request they decide (story 667). Pure.
+ * What choosing `key` keeps in the tab, or why it may not be chosen: `'main'` and null are
+ * Main, and any other an open workspace the person is in, or one whose request they decide
+ * (story 667). Pure.
  */
-export function choiceFor(key, { mine, workspaces }) {
-  if (key === null || key === undefined) return { kept: null }
-  if (same(key, MAIN.key)) return { kept: mine?.required ? { ...MAIN } : null }
+export function choiceFor(key, { workspaces }) {
+  if (key === null || key === undefined || same(key, MAIN.key)) return { kept: null }
   const found = (workspaces ?? []).find((w) => same(w.key, key) && w.state === 'open')
   if (!found) return { refused: CHOICE_WORDS.unknown }
   // Story 667: one waiting on the person's decision is looked round, read only.
@@ -131,12 +125,10 @@ export function workspaceSwitcher({
     if (!known?.enabled) throw new Error(CHOICE_WORDS.off)
     const workspaces =
       key === null || key === undefined || same(key, MAIN.key) ? [] : ((await list())?.items ?? [])
-    const choice = choiceFor(key, { mine: known, workspaces })
+    const choice = choiceFor(key, { workspaces })
     if (choice.refused) throw new Error(choice.refused)
-    const own = ownOf(known)
-    writeStored(OWN_KEY, own, storage)
-    const before = shownWorkspace(readStored(CHOSEN_KEY, storage), own)
-    const after = shownWorkspace(choice.kept, own)
+    const before = shownWorkspace(readStored(CHOSEN_KEY, storage))
+    const after = shownWorkspace(choice.kept)
     if (same(before.key, after.key)) {
       writeStored(CHOSEN_KEY, choice.kept, storage)
       return after

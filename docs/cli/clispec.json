@@ -21587,6 +21587,14 @@
           }
         },
         {
+          "name": "retiredSettings",
+          "type": "array",
+          "description": "each setting this release no longer reads that the site still sets (story 670)",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
           "name": "deprecated",
           "type": "array",
           "items": {
