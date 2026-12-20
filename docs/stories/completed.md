@@ -616,6 +616,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `695` | An import carrying a covered change is sent through its workflows | must | M | done | 457, 664, 665, 669, 684 |
 | `696` | An extension adds a choice to a workspace's merge, recorded on the change | should | M | done | 664, 672, 695 |
 | `697` | A workspace's people see where its approvals stand | should | M | done | 664, 666, 667 |
+| `700` | An unattended import lands in a merge-only Main | must | S | done | 695 |
 
 
 ### Epic T — Types and templates
