@@ -60,9 +60,11 @@ as it should be possible to add without breaking a site.
 | 2a | `581` — Media that varies by language | Changes shapes 1.0 promises, so before `618` |
 | 2b | `642` — Shared is named Main | Done |
 | 2c | `643` — An MCP server for a person's own agent | Done |
-| 2d | `644`–`646` — Server actions with the components | Where a site's files live is promised, so before `618` |
+| 2d | `644`–`646` — Server actions with the components | Done |
+| 2e | `650` — One set of permissions, directly and at a merge | Done |
+| 2f | `664`–`684` — Approvals per workspace | Workflows were not ready for 1.0; changes how every covered change reaches Main |
 | 3 | `596` — Site search through Typesense | Done |
-| 4 | `602` — Analytics, Plausible first, then `625` and `626` | A feature of 1.0 |
+| 4 | `602` — Analytics, Plausible first, then `625` and `626` | A feature of 1.0; `602` ships in 0.106, ahead of it |
 | 5 | `275` — Crombolo's own screens are accessible | Done |
 | 6 | `618` — What 1.0 promises | What the rest is held to |
 | 7 | `619` — What is left from before 1.0 is removed | The last chance before 2.0 for the database |
@@ -72,7 +74,7 @@ as it should be possible to add without breaking a site.
 | 11 | `624` — Release 1.0 | The candidate stands, then ships |
 
 At any time beside those: `617` (the site about Crombolo goes live), `621` (a way to report a security
-flaw), `613` (walkthroughs) and `623` (a second `api` node is noticed).
+flaw), `613` (walkthroughs) and `623` (a second `api` node is noticed), the last two done.
 
 ## Stories
 
@@ -87,9 +89,9 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `227` | A site's bundle carries its server actions | should | S | abandoned | superseded by 644 |
 | `589` | A site started on a host in one click | could | M | ready | 087 |
 | `618` | What 1.0 promises | must | M | ready | — |
-| `619` | What is left from before 1.0 is removed | must | M | ready | — |
+| `619` | What is left from before 1.0 is removed | must | M | backlog | 650, 663, 669, 675, 692 |
 | `620` | Later releases read what 1.0 wrote | must | M | backlog | 277, 618, 619 |
-| `624` | Release 1.0 | must | M | backlog | 275, 277, 581, 596, 600, 602, 613, 617, 618, 619, 620, 621, 622, 623, 625, 626, 636, 642, 643, 644, 645, 646 |
+| `624` | Release 1.0 | must | M | backlog | 275, 277, 581, 596, 600, 602, 613, 617, 618, 619, 620, 621, 622, 623, 625, 626, 636, 642, 643, 644, 645, 646, 650, 663, 664, 665, 666, 667, 668, 669, 670, 671, 672, 673, 674, 675, 676, 677, 682, 684 |
 
 ### Epic C — The backoffice, end to end
 
@@ -180,7 +182,6 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 |---|---|---|---|---|---|
 | `121` | Reads from a Postgres replica | could | M | ready | 174 |
 | `185` | Several API nodes behind one load balancer | should | L | ready | 187 |
-| `623` | A second `api` node is noticed | should | S | ready | — |
 
 ### Epic N — The assistant (closed with 179)
 
@@ -203,8 +204,6 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `371` | Pages served as Markdown | could | M | abandoned | superseded by 450 |
 | `449` | A site's public files edited in the back office | could | M | abandoned | superseded by 450 |
 | `617` | The site about Crombolo goes live | must | M | ready | 614 |
-| `644` | Server actions load with the components | should | L | ready | — |
-| `646` | Sites move their actions into components | should | S | backlog | 644 |
 
 ### Epic P — The command line
 
@@ -262,7 +261,7 @@ implementation; creating them does not settle those architectural choices.
 Every story in this epic is done: see [`completed.md`](completed.md).
 | `647` | Bun workers soak tested for running actions | could | S | backlog | — |
 | `648` | Server actions run in a worker, swapped when they change | could | L | backlog | 644, 647, 649 |
-| `649` | An action in a worker reaches the site through the server | could | L | backlog | 644 |
+| `649` | An action in a worker reaches the site through the server | could | L | ready | 644 |
 
 ### Epic S — Workspaces and changes
 
@@ -294,6 +293,8 @@ it.
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
 | `454` | Extensions in a workspace | should | XL | abandoned | superseded by 459 |
+| `688` | Walkthroughs for approvals per workspace | must | M | ready | 683, 684, 685, 686, 687 |
+| `692` | Approvals per page are removed | must | M | ready | 669, 687, 691 |
 
 ### Epic T — Types and templates
 
@@ -328,7 +329,6 @@ locked where the code is locked. The stories record decisions to settle before e
 
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
-| `645` | Server actions in the back office | should | M | backlog | 644 |
 
 ### Epic V — Commerce
 

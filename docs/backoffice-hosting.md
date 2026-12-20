@@ -71,7 +71,9 @@ git push origin umbraco/crombolo   # before main: CI builds the pinned commit fr
   `git log umbraco/upstream..umbraco/crombolo` lists them all.
   - **Umbraco's bugs:** the sign-in modal closing twice, deprecations logged in
     production, a document editor torn down while its tab's route was still loading
-    (`provideAt is not a function`, met when a workspace switch reopens the section).
+    (`provideAt is not a function`, met when a workspace switch reopens the section), a
+    list left within the 100ms its load waits (`Missing repository`, met leaving Media at once;
+    story 652).
   - **Its text:** Settings out of the section tabs, the redirect setting's
     name, the logo's link, the log viewer's searches, the client credential
     prefix, the page title.
@@ -97,6 +99,12 @@ git push origin umbraco/crombolo   # before main: CI builds the pinned commit fr
   - **Every tree's rows carry the workspace's marks:** the shared tree row puts
     `crombolo-item-marks` after an item's name, given the item's `unique`. The plugin
     defines it (`item-marks.js`, `docs/workspaces.md`); where it defines none, nothing shows.
+  - **An item's screen has a place at its top** (story 679): the workspace editor puts
+    `crombolo-screen-banner` above the screen's views, given the item's `entityType` and `unique`
+    from its entity context. The plugin defines it (`screen-banner.js`), for the "Changed in Main"
+    line now and story 668's read-only banner next; where it defines none, nothing shows. While it
+    has the `fills` attribute, the rest of the screen is hidden, so what it asks takes the
+    screen's place.
   - **A tree root may say how many it holds** (story 532): a root model's `count` is drawn
     beside its name, and Document Blueprints' root takes its own icon and the `count` the
     server's root answer carries.
@@ -576,19 +584,21 @@ section constants); the Inbox is at `inbox` (story 595). Old addresses redirect:
 `section/forms`, `section/library`, `section/translation`, `section/workflow`,
 `section/approvals` (the live side's too) and `section/content/approvals` in the fork's `moved-sections.ts` (the last routed ahead of Content's,
 which would otherwise take it), and Settings' old Structure, Code, Forms, Workflows and editor
-addresses in its layout.
+addresses in its layout. Workflows are a Settings card since story 674: Settings' `workflows`
+and Components' `section/content/structure/workflows` open `dashboard/workflows`.
 
 **Code is a row of Components, not a tab (story 524).** Components' tree is, in order,
-Content types, Forms, Shared code, Media types, Data types and Workflows
-(menu-item weights on `Umb.Menu.StructureSettings`); the three type rows are ours since
+Content types, Forms, Shared code, Media types and Data types
+(menu-item weights on `Umb.Menu.StructureSettings`); Workflows, its last row until story 674,
+is a Settings card; the three type rows are ours since
 story 525, in place of Umbraco's trees (`schema-as-code.md`). Shared code (`shared-code.js`) is a
 row of ours that draws Umbraco's own menu `Umb.Menu.Templating` beneath it: Main
 components, Stylesheets and Scripts, each opened, made, renamed and deleted as before. It
-is shown with Code (`Crombolo.Section.Components`), which stays the permission that changes
+is shown with Code (`Crombolo.Section.Code`), which stays the permission that changes
 code.
 
 **Every row has its own icon and a count (story 532):** every item in every folder below it,
-folders left out. The type rows and Forms and Workflows (`definition-tree.js`) count the tree
+folders left out. The type rows and Forms (`definition-tree.js`) count the tree
 they loaded. Shared code adds up the `count` its three trees' roots answer with
 (`shared-code-count.js`), and Document Blueprints, Umbraco's own row, takes its icon and the
 `count` of its root's answer in the fork (`document-blueprint-tree.repository.ts`), where a
@@ -627,14 +637,19 @@ workspace's colour (`stripTint`, from `colourOf`), so it shows what the workspac
 `--crombolo-content-strip-height` makes room for it. It raises `crombolo:mark-section` to keep
 Content's tab marked. Settings has no Build group.
 
-Forms and Workflows are nodes in Components, below Data Types: two `menuItem`s whose element is
+Forms is a node in Components, below Data Types: a `menuItem` whose element is
 `definition-tree.js`, told which tree by `meta.kind`. Components' layout routes
-`section/content/structure/forms` and `.../workflows`, and Content types' list at
-`.../content-types`, so the tree stays on screen. The section keeps its alias,
-`Crombolo.Section.Structure`, and its address. The same
-elements answer at `section/content/forms/view/forms` and `.../workflows`, views of the Forms
-section with `meta.noTab`, for someone with Forms and not Components: the menu's Components opens
-there for them.
+`section/content/structure/forms`, and Content types' list at
+`.../content-types`, so the tree stays on screen. The section's alias is
+`Crombolo.Section.Types` (story 663), and its address is as it was.
+
+**Workflows are a Settings card (story 674),** `Crombolo.Dashboard.Workflows` at
+`section/settings/dashboard/workflows`, shown to everyone with Settings, its element the
+designer (`workflow-designer.js`): the list, with *Create workflow* for someone who may change
+them, and each workflow's editor at `?workflow=<alias>`. Nothing of `components/workflows/` is
+in the Components tab: Main's components routes neither list nor read it and refuse a write
+there (`withoutFolder`), and a workspace's never hold it. The designer's calls carry no
+workspace header.
 
 A page's and a Library item's History tab (story 592) is `history-tab.js`, a `workspaceView`
 on `Umb.Workspace.Document` and `Umb.Workspace.Element`; `history-views.js` excludes
@@ -648,7 +663,7 @@ A page's template is its type's (story 498). The page's Info names it and, for t
 change it, offers "Edit template", which opens the type's Template tab: the fork asks
 `umbCromboloHooks.typeTemplateHref`, which `type-tabs.js` answers from the type's files.
 
-The Inbox is the `workflow` section, its tab after Site. It is always there for whoever holds
+The Inbox is the `approvals` section (`workflow` before story 663), its tab after Site. It is always there for whoever holds
 it, and has no sidebar (story `632`): `inbox-view.js` is the list with its pills and filters,
 `inbox-item.js` the chosen item beside it, and `inbox-model.js` the address, the pills and the rows.
 The views `approvals`, `entries` and `received` in the manifest are addresses from before, which open the
@@ -858,7 +873,7 @@ nothing below shows.
 - **No workspace there.** The row under the header has no workspace switch and says
   "Changes here take effect at once. Pages, media and settings are changed on This site.",
   the name linking back (`content-strip.js`). No request made on the live side carries
-  `Crombolo-Workspace` (`workspace-client.js`, `own-workspace.js`), and an extension's screen
+  `Crombolo-Workspace` (`workspace-client.js`), and an extension's screen
   requests there carry `Crombolo-Side: live`, so its handler is told (`ctx.side`).
 - **What the live site is asked, and when** (`live-site.js`): loading the back office reads
   `GET <backoffice>/crombolo/api/live-site`, what this site last learned, which sends the live
@@ -901,7 +916,7 @@ nothing below shows.
     `needs-newer-release`) is said in its own words in place of everything, and a read that
     fails otherwise checks the live site afresh and shows the away page above if it no
     longer answers.
-- **The Inbox on both sides** (story 547): with a live site named, `Crombolo.Section.Workflow`
+- **The Inbox on both sides** (story 547): with a live site named, `Crombolo.Section.Approvals`
   is `both` (`LIVE_SITE_SECTIONS`), one grant, at `section/inbox` and
   `live/section/inbox`. `live-site.js` registers its layout then (`approvals-section.js`):
   Umbraco's own section on this side, and the same in the live frame (`bare`) on the live

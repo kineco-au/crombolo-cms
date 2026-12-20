@@ -1,10 +1,11 @@
 import { readFileSync } from 'node:fs'
-import { writeFile } from 'node:fs/promises'
 import { DefinitionWriteError, setupPlacesOf, setupText } from '@crombolo/schema'
 import { setupWebhookOf, updateWebhook, webhookProblems } from '@crombolo/server'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
+import { kindFlags, writeFileWhere } from '../../support/kinds.ts'
 import { eventAliases } from '../../support/names.ts'
+import { siteConfig } from '../../support/site.ts'
 import { loadTypes } from '../../support/types.ts'
 import { findWebhook, headersOf } from '../../support/webhooks.ts'
 
@@ -35,6 +36,7 @@ export default class WebhooksUpdate extends BaseCommand {
     header: many('a header sent with it, as Name=env:VARIABLE', '<name=env:VAR>'),
     'remove-header': many('a header no longer sent', '<name>'),
     'dry-run': Flags.boolean({ summary: 'say what would change, and change nothing' }),
+    ...kindFlags,
   }
   static override access = 'site' as const
   static override section = 'settings' as const
@@ -101,14 +103,18 @@ export default class WebhooksUpdate extends BaseCommand {
     }
     this.say(`  The webhook ${name} (${found.alias}):`)
     for (const [flag, value] of Object.entries(flags))
-      if (value !== undefined && flag !== 'dry-run' && flag !== 'json' && flag !== 'output')
+      if (
+        value !== undefined &&
+        !['dry-run', 'json', 'output', 'workspace', 'without-approval', 'reason'].includes(flag)
+      )
         this.say(`    ${flag} ${Array.isArray(value) ? value.join(', ') : String(value)}`)
     if (flags['dry-run']) {
       this.say('\nNothing was changed (--dry-run).')
       return { webhook: found.alias, changed: false }
     }
-    await writeFile(found.file, source)
-    this.say('\nThe server uses it from its next delivery.')
+    // Story 684: a workflow naming settings holds a webhook in Main.
+    const held = await writeFileWhere(this, await siteConfig(), found.file, source, flags)
+    if (!held) this.say('\nThe server uses it from its next delivery.')
     return { webhook: found.alias, changed: true }
   }
 }

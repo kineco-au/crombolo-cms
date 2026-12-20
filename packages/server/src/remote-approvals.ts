@@ -11,17 +11,23 @@ import {
   type ApprovalScheduleEntry,
   type Db,
   describeRefFailure,
+  readAllWorkflows,
   resolveNodeRef,
   UserRepository,
+  type Workspace,
 } from '@crombolo/data'
 import { ApprovalRefused, type Approvals, type RequestView } from './approvals.ts'
+import { turnOffOf } from './approvals-api.ts'
 import type { RemoteContext } from './remote-context.ts'
 import { any, type Gate, routeTable } from './route-table.ts'
+import type { WorkflowsSwitchApi } from './workflows-switch.ts'
+import { RequestRefused, type WorkspaceRequests } from './workspace-requests.ts'
 
 interface Problem {
   code: string
   title: string
   detail?: string
+  items?: string[]
 }
 
 export interface ApprovalRouteOptions {
@@ -32,10 +38,28 @@ export interface ApprovalRouteOptions {
   levelRefusal(): Response | undefined
   /** Asked before a route that may write runs (story 543). */
   gate?: Gate
+  /** Story 664: workspaces sent for approval, where workspaces are on. */
+  workspaceRequests?: () => WorkspaceRequests | undefined
+  /** Story 664: where content is locked, only a staged change is decided, as it is merged. */
+  lockedRefusal?: (workspace: Workspace) => Response | undefined
+  /** Story 687: workflows turned off and on, the whole site's or one's. */
+  workflowsSwitch?: () => WorkflowsSwitchApi | undefined
 }
 
 /** The capability a site offers these routes under; `approvals` means a push may wait. */
 export const APPROVAL_REQUESTS = 'approval-requests'
+
+/** Story 664: the capability a site offers a workspace's request under. */
+export const WORKSPACE_APPROVALS = 'workspace-approvals'
+
+/** Story 687: offered where workflows are turned off and on. */
+export const WORKFLOWS_SWITCH = 'workflows-switch'
+
+/** Story 693: offered where a workflow's route lists the workspaces in progress under it. */
+export const WORKFLOW_WORKSPACES = 'workflow-workspaces'
+
+/** Story 666: offered where a workspace's request is shown with its items, and each is marked. */
+export const WORKSPACE_MARKS = 'workspace-marks'
 
 const VERBS = ['send', 'approve', 'send-back', 'withdraw'] as const
 type Verb = (typeof VERBS)[number]
@@ -124,7 +148,81 @@ export function createApprovalRoutes(options: ApprovalRouteOptions) {
 
   const refused = (error: unknown): Response => {
     if (!(error instanceof ApprovalRefused)) throw error
-    return problem(error.status, { code: CODES[error.status] ?? 'refused', title: error.message })
+    return problem(error.status, {
+      code: CODES[error.status] ?? 'refused',
+      title: error.message,
+      ...(error instanceof RequestRefused && error.items.length > 0 ? { items: error.items } : {}),
+    })
+  }
+
+  /**
+   * Story 664: a workspace's request approved or sent back, by the workspace's key or name;
+   * story 676: or withdrawn by its sender.
+   */
+  async function decideWorkspace(
+    request: Request,
+    principal: Principal,
+    ref: string,
+    verb: 'approve' | 'send-back' | 'withdraw',
+  ): Promise<Response> {
+    const requests = options.workspaceRequests?.()
+    const workspace = requests ? await requests.waitingWorkspace(ref) : undefined
+    if (!requests || !workspace)
+      return problem(404, {
+        code: 'no-such-workspace',
+        title: `No workspace called "${ref}" is waiting for approval.`,
+      })
+    const locked = options.lockedRefusal?.(workspace)
+    if (locked) return locked
+    const said = await body(request)
+    try {
+      if (verb === 'withdraw') return Response.json(await requests.withdraw(principal, workspace))
+      return Response.json(
+        await requests.decide(principal, workspace, verb, {
+          ...(text(said.workflow) ? { workflow: text(said.workflow) } : {}),
+          ...(text(said.stage) ? { stage: text(said.stage) } : {}),
+          ...(text(said.note) ? { note: text(said.note) } : {}),
+        }),
+      )
+    } catch (error) {
+      return refused(error)
+    }
+  }
+
+  /** Story 666: a workspace waiting for approval, its items grouped and marked, or one marked. */
+  async function onWorkspace(
+    request: Request,
+    principal: Principal,
+    ref: string,
+    marking: boolean,
+  ): Promise<Response> {
+    const requests = options.workspaceRequests?.()
+    const workspace = requests ? await requests.waitingWorkspace(ref) : undefined
+    if (!requests || !workspace)
+      return problem(404, {
+        code: 'no-such-workspace',
+        title: `No workspace called "${ref}" is waiting for approval.`,
+      })
+    try {
+      if (!marking) return Response.json(await requests.waitingInFull(principal, workspace))
+      const said = await body(request)
+      const mark = said.mark === 'accepted' || said.mark === 'rejected' ? said.mark : null
+      if ((said.mark !== null && said.mark !== undefined && !mark) || !text(said.item))
+        return problem(400, {
+          code: 'invalid',
+          title: 'Send the item, and a mark that is accepted, rejected or null',
+        })
+      return Response.json(
+        await requests.mark(principal, workspace, {
+          item: text(said.item) as string,
+          mark,
+          ...(text(said.note) ? { note: text(said.note) } : {}),
+          ...(text(said.workflow) ? { workflow: text(said.workflow) } : {}),
+        }),
+      )
+    } catch (error) {
+      return refused(error)
+    }
   }
 
   async function list(principal: Principal, url: URL): Promise<Response> {
@@ -135,15 +233,21 @@ export function createApprovalRoutes(options: ApprovalRouteOptions) {
         code: 'bad-query',
         title: 'skip and take are whole numbers, take 1–100',
       })
-    if (url.searchParams.get('mine') === 'true') {
+    const mine = url.searchParams.get('mine') === 'true'
+    const history = url.searchParams.get('history') === 'true'
+    // Story 664: the workspaces sent for approval, beside the pages.
+    const workspaces = await options
+      .workspaceRequests?.()
+      ?.list(principal, { mine, history, skip, take })
+    const beside = workspaces ? { workspaces: workspaces.items } : {}
+    if (mine) {
       const items = await approvals.waitingFor(principal)
-      return Response.json({ total: items.length, items: await shown(items) })
+      return Response.json({ total: items.length, items: await shown(items), ...beside })
     }
-    const found =
-      url.searchParams.get('history') === 'true'
-        ? await approvals.finished(principal, skip, take)
-        : await approvals.requests(principal, { pending: true, decided: false }, skip, take)
-    return Response.json({ total: found.total, items: await shown(found.items) })
+    const found = history
+      ? await approvals.finished(principal, skip, take)
+      : await approvals.requests(principal, { pending: true, decided: false }, skip, take)
+    return Response.json({ total: found.total, items: await shown(found.items), ...beside })
   }
 
   async function act(
@@ -192,7 +296,7 @@ export function createApprovalRoutes(options: ApprovalRouteOptions) {
       if (!open || (open.state !== 'waiting' && open.state !== 'scheduled'))
         return problem(404, {
           code: 'not-waiting',
-          title: `Nothing is waiting for approval on "${name}".`,
+          title: `Nothing is waiting for approval on "${name}": a workspace is sent for approval, so name the workspace.`,
         })
       const stage = text(said.stage)
       const done =
@@ -207,15 +311,105 @@ export function createApprovalRoutes(options: ApprovalRouteOptions) {
     }
   }
 
+  /** Story 687: the switch read, or turned, with each waiting workspace decided. */
+  async function onSwitch(
+    request: Request,
+    principal: Principal,
+    workflow?: string,
+  ): Promise<Response> {
+    const sw = options.workflowsSwitch?.()
+    if (!sw) return problem(404, { code: 'not-found', title: 'Workflows are not set up here.' })
+    if (!principal.isAdmin && !hasSection(principal, 'settings'))
+      return problem(403, {
+        code: 'forbidden',
+        title: 'You do not have access to set up workflows.',
+      })
+    try {
+      if (request.method === 'GET')
+        return Response.json({
+          ...(await sw.state()),
+          waiting: await sw.waiting(principal, workflow),
+        })
+      if (request.method !== 'POST') return new Response(null, { status: 405 })
+      const said = await body(request)
+      const mayChange =
+        principal.isAdmin || (hasSection(principal, 'settings') && hasSection(principal, 'code'))
+      if (said.on === true) {
+        if (workflow) await sw.oneOn(principal, workflow, mayChange)
+        else await sw.allOn(principal)
+        return Response.json({ ...(await sw.state()) })
+      }
+      const asked = turnOffOf(said)
+      const done = workflow
+        ? await sw.oneOff(principal, workflow, asked, mayChange)
+        : await sw.allOff(principal, asked)
+      return Response.json({ ...done, ...(await sw.state()) })
+    } catch (error) {
+      return refused(error)
+    }
+  }
+
+  /** Story 693: a workflow, by its alias or name, and for an administrator its workspaces. */
+  async function onWorkflow(principal: Principal, ref: string): Promise<Response> {
+    if (!principal.isAdmin && !hasSection(principal, 'settings'))
+      return problem(403, { code: 'forbidden', title: 'You do not have access to workflows.' })
+    const wanted = ref.trim().toLowerCase()
+    const found = (await readAllWorkflows(db))
+      .map((s) => s.workflow)
+      .find((w) => w.alias.toLowerCase() === wanted || w.name.toLowerCase() === wanted)
+    if (!found)
+      return problem(404, { code: 'not-found', title: `There is no workflow called "${ref}".` })
+    const requests = options.workspaceRequests?.()
+    return Response.json({
+      workflow: { alias: found.alias, name: found.name },
+      ...(principal.isAdmin
+        ? {
+            inProgress: requests
+              ? (await requests.inProgress(principal)).filter(
+                  (w) => w.workflow.alias === found.alias,
+                )
+              : [],
+          }
+        : {}),
+    })
+  }
+
   const routes = routeTable<RemoteContext>([
+    any('workflows/:workflow', 'allowed', ({ request, principal }, { workflow }) =>
+      request.method === 'GET'
+        ? onWorkflow(principal, workflow as string)
+        : new Response(null, { status: 405 }),
+    ),
+    any('workflows-switch', 'allowed', ({ request, principal }) => onSwitch(request, principal)),
+    any('workflows-switch/:workflow', 'allowed', ({ request, principal }, { workflow }) =>
+      onSwitch(request, principal, workflow as string),
+    ),
     any('approvals', 'allowed', ({ request, url, principal }) => {
-      if (!hasSection(principal, 'content'))
+      if (!hasSection(principal, 'site'))
         return problem(403, { code: 'forbidden', title: 'You may not see approvals here' })
       return request.method === 'GET' ? list(principal, url) : new Response(null, { status: 405 })
     }),
+    // Story 666: a workspace's request with its items grouped and marked.
+    any('approvals/workspaces/:ref', 'allowed', ({ request, principal }, { ref }) => {
+      if (!hasSection(principal, 'site'))
+        return problem(403, { code: 'forbidden', title: 'You may not see approvals here' })
+      if (request.method !== 'GET') return new Response(null, { status: 405 })
+      return onWorkspace(request, principal, ref as string, false)
+    }),
+    any('approvals/workspaces/:ref/:verb', 'allowed', ({ request, principal }, { ref, verb }) => {
+      if (verb !== 'approve' && verb !== 'send-back' && verb !== 'withdraw' && verb !== 'mark')
+        return undefined
+      if (!hasSection(principal, 'site'))
+        return problem(403, { code: 'forbidden', title: 'You may not see approvals here' })
+      if (request.method !== 'POST') return new Response(null, { status: 405 })
+      const level = options.levelRefusal()
+      if (level) return level
+      if (verb === 'mark') return onWorkspace(request, principal, ref as string, true)
+      return decideWorkspace(request, principal, ref as string, verb)
+    }),
     any('approvals/pages/:key/:verb', 'content', ({ request, principal }, { key, verb }) => {
       if (!(VERBS as readonly string[]).includes(verb as string)) return undefined
-      if (!hasSection(principal, 'content'))
+      if (!hasSection(principal, 'site'))
         return problem(403, { code: 'forbidden', title: 'You may not see approvals here' })
       if (request.method !== 'POST') return new Response(null, { status: 405 })
       const level = options.levelRefusal()
@@ -225,7 +419,15 @@ export function createApprovalRoutes(options: ApprovalRouteOptions) {
   ])
 
   return {
-    capabilities: [APPROVAL_REQUESTS],
+    get capabilities(): string[] {
+      return [
+        ...(options.workspaceRequests?.()
+          ? [APPROVAL_REQUESTS, WORKSPACE_APPROVALS, WORKSPACE_MARKS]
+          : [APPROVAL_REQUESTS]),
+        WORKFLOW_WORKSPACES,
+        ...(options.workflowsSwitch?.() ? [WORKFLOWS_SWITCH] : []),
+      ]
+    },
     routes,
     /** Answers one of these routes, or undefined when `what` is none of them. */
     handle(

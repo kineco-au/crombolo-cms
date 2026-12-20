@@ -174,7 +174,7 @@ const attempt = async (fn) => {
 export function delegate() {
   return {
     id: 'delegate',
-    section: 'content',
+    section: 'site',
     capabilities: ['api'],
     routes: [
       route('webhooks', { GET: async (_r, { bundle }) => Response.json(await json(await bundle.api.get('management/api/v1/webhook?take=1'))) }, { audience: 'backoffice' }),

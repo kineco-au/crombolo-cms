@@ -1,5 +1,6 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { WORKFLOW_KINDS, type WorkflowKind } from '@crombolo/core'
 import {
   DefinitionWriteError,
   isExportName,
@@ -13,11 +14,13 @@ import { BaseCommand } from '../../base.ts'
 import { describeDefinition, describeSync, here } from '../../support/describe.ts'
 import { siteConfig } from '../../support/site.ts'
 import { applySchema, loadTypes, needSchemaDir, refuseOwnProblems } from '../../support/types.ts'
+import { refuseWorkflowChange, workflowWorkspaceFlag } from '../../support/workflows.ts'
 
 export default class WorkflowsNew extends BaseCommand {
   static override summary = 'write an approval workflow with one stage, then apply it'
   static override examples = [
     '<%= config.bin %> workflows new article-sign-off --content-type article --approver editor',
+    '<%= config.bin %> workflows new media-review --kind media --approver media-team',
   ]
   static override args = {
     alias: Args.string({ required: true, description: "the workflow's alias" }),
@@ -29,14 +32,20 @@ export default class WorkflowsNew extends BaseCommand {
       helpValue: '<alias>',
       multiple: true,
     }),
+    kind: Flags.string({
+      summary: 'a kind it covers everything of',
+      options: [...WORKFLOW_KINDS],
+      multiple: true,
+    }),
     approver: Flags.string({
       summary: 'a user group who approve; editors when absent',
       helpValue: '<group>',
       multiple: true,
     }),
+    ...workflowWorkspaceFlag,
   }
   static override access = 'site' as const
-  static override section = ['content', 'workflow'] as const
+  static override section = 'settings' as const
   static override spec = {
     effects: 'non_idempotent',
     cardinality: 'single',
@@ -49,6 +58,7 @@ export default class WorkflowsNew extends BaseCommand {
 
   async run() {
     const { args, flags } = await this.parse(WorkflowsNew)
+    refuseWorkflowChange(flags)
     const config = await siteConfig()
     needSchemaDir(config)
     const loaded = loadTypes(config)
@@ -58,6 +68,7 @@ export default class WorkflowsNew extends BaseCommand {
       alias: args.alias,
       name: flags.name,
       contentTypes: flags['content-type'],
+      kinds: flags.kind as WorkflowKind[] | undefined,
       approvers: flags.approver,
     })
     refuseOwnProblems(

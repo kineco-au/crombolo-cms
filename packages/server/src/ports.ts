@@ -32,6 +32,7 @@ import {
   type SectionSide,
   toResponseModels,
 } from '@crombolo/backoffice-host'
+import { ACTIONS_DIR } from '@crombolo/common'
 import type { EventSink } from '@crombolo/content'
 import {
   CORE_SECTION_ALIASES,
@@ -55,7 +56,12 @@ import {
   type Workspace,
 } from '@crombolo/data'
 import { type PublishedCache, templatesIn } from '@crombolo/render'
-import { loadSchemaDirectory, type SchemaUserGroup, setupText } from '@crombolo/schema'
+import {
+  loadSchemaDirectory,
+  type SchemaUserGroup,
+  setupText,
+  WORKFLOWS_DIR,
+} from '@crombolo/schema'
 import { createNodeLookup } from './access.ts'
 import { createAuditHistory } from './adapters/audit.ts'
 import { createBlueprintPort } from './adapters/blueprints.ts'
@@ -93,7 +99,10 @@ import {
 import {
   compilingFilePort,
   createWorkspaceFilePort,
+  MAIN_ONLY_DETAIL,
   type WorkspaceFileAreaOptions,
+  withoutFolder,
+  workflowInMainDetail,
 } from './adapters/workspace-file-port.ts'
 import { workspaceLocalizationPort, writeLanguagesFile } from './adapters/workspace-languages.ts'
 import { analyticsInUse } from './analytics.ts'
@@ -127,6 +136,7 @@ import { serviceAccountUses } from './service-accounts.ts'
 import { readSiteSearchesSettings } from './site-searches.ts'
 import { TwoFactorService, USER_TWO_FACTOR_PROVIDER } from './two-factor.ts'
 import { createWebhookService, type WebhookService } from './webhooks.ts'
+import type { WorkspaceHandover } from './workspace-handover.ts'
 import { createWorkspaceSchema } from './workspace-schema.ts'
 import { CONTENT_LOCKED, currentWorkspace, editedAtDetail, inWorkspaces } from './workspaces.ts'
 
@@ -500,6 +510,8 @@ export interface DepsOptions {
   operations?: NodeOperations
   /** Story 444: the live site, which holds this site's members, when `liveSite` is set (545). */
   membersSource?: MembersSource
+  /** Story 682: hands open workspaces over as a change takes their owner's rights away. */
+  handover?: () => WorkspaceHandover | undefined
 }
 
 function createTemporaryFilePort(files: MediaFileStore): TemporaryFilePort {
@@ -598,13 +610,22 @@ export function createDeps(options: DepsOptions): ManagementApiDeps {
         )
       : shared
   deps.components = workspaceFiles(
-    compilingFilePort(createComponentsPort(options.config.componentsDir, readOnly)),
+    withoutFolder(
+      compilingFilePort(createComponentsPort(options.config.componentsDir, readOnly)),
+      `${WORKFLOWS_DIR}/`,
+      workflowInMainDetail,
+      'components/',
+    ),
     {
       prefix: 'components/',
       extension: '.tsx',
       also: ['.ts'],
       rewrites: ['.cshtml'],
       compiles: true,
+      mainOnly: {
+        [`${ACTIONS_DIR}/`]: () => MAIN_ONLY_DETAIL,
+        [`${WORKFLOWS_DIR}/`]: workflowInMainDetail,
+      },
     },
   )
   deps.componentSnippets = COMPONENT_SNIPPETS
@@ -644,6 +665,7 @@ export function createDeps(options: DepsOptions): ManagementApiDeps {
       nodes: createNodeLookup(options.db),
       declaredGroups: () => declaredGroups(options.config),
       serviceAccountUses: () => serviceAccountUses(options.config),
+      handover: options.handover,
       endSessions: async (userId) => {
         await store.endAllSessionsForUser(userId)
       },
@@ -1029,11 +1051,11 @@ export function shownSections(principal: Principal, insights = true): string[] {
   const sections = principal.allowedSections.filter(
     (section) => insights || sectionKey(section) !== 'insights',
   )
-  const inbox = SECTION_ALIASES.workflow
+  const inbox = SECTION_ALIASES.approvals
   const uses =
     principal.isAdmin ||
-    principal.permissions.includes(FormPermissions.EntriesView) ||
-    hasSection(principal, 'content')
-  if (uses && !hasSection(principal, 'workflow')) sections.push(inbox)
+    principal.permissions.includes(FormPermissions.EntriesRead) ||
+    hasSection(principal, 'site')
+  if (uses && !hasSection(principal, 'approvals')) sections.push(inbox)
   return sections
 }

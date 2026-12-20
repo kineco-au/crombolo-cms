@@ -1,8 +1,8 @@
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { CliError } from '../../errors.ts'
-import { refuseLibraryInWorkspace, workspaceField } from '../../support/in-workspace.ts'
-import { needSection, refersToLibrary } from '../../support/library.ts'
+import { workspaceField } from '../../support/in-workspace.ts'
+import { libraryInWorkspace, needSection, refersToLibrary } from '../../support/library.ts'
 import { updateElement } from '../../support/library-content.ts'
 import {
   findPage,
@@ -41,7 +41,7 @@ export default class ContentUpdate extends BaseCommand {
     name: Flags.string({ summary: "the page's name", helpValue: '<name>' }),
   }
   static override access = 'site' as const
-  static override section = ['content', 'library'] as const
+  static override section = ['site', 'library'] as const
   static override spec = {
     effects: 'idempotent',
     cardinality: 'single',
@@ -61,7 +61,7 @@ export default class ContentUpdate extends BaseCommand {
     if (sets.length === 0 && !flags.unset?.length && flags.name === undefined && !flags.publish)
       throw new CliError('usage', 'Say what to change: --set, --unset, --name or --publish.')
     if (await refersToLibrary(args.page)) {
-      refuseLibraryInWorkspace(flags.workspace)
+      libraryInWorkspace(flags.workspace)
       return updateElement(this, args.page, flags)
     }
     needSection(false)

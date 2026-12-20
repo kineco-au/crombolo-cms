@@ -38,13 +38,13 @@ const admin: Principal = {
   name: 'Admin',
   email: 'admin@example.com',
   isAdmin: true,
-  allowedSections: ['settings', 'content'],
+  allowedSections: ['settings', 'site'],
   permissions: [],
   groupKeys: [],
   hasAccessToAllLanguages: true,
 } as unknown as Principal
 
-const editor: Principal = { ...admin, isAdmin: false, allowedSections: ['content'] }
+const editor: Principal = { ...admin, isAdmin: false, allowedSections: ['site'] }
 
 /** Enough of a host to see what a handler is given, without a database. */
 const stubHost = (): Omit<BundleHost, 'tables' | 'media' | 'api' | 'fetch' | 'files'> => ({
@@ -212,7 +212,7 @@ describe('what a bundle may declare', () => {
   })
 
   test('accepts a core section or a section the bundle’s own manifests register', () => {
-    expect(validate([simple({ section: 'content' })])).toEqual([])
+    expect(validate([simple({ section: 'site' })])).toEqual([])
     expect(validate([simple({ section: 'Acme.Section.Design' })])).toEqual([])
   })
 
@@ -478,7 +478,7 @@ describe('authorisation, which belongs to the host', () => {
   })
 
   test('honours a bundle that chose a different section', async () => {
-    const bundles = mount([simple({ section: 'content' })])
+    const bundles = mount([simple({ section: 'site' })])
     expect((await call(bundles, `${BASE}demo/things`, {}, editor))?.status).toBe(200)
   })
 })

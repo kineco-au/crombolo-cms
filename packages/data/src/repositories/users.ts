@@ -3,7 +3,14 @@
  * start nodes and permission verbs. Password hashing and the rules about who
  * may change what live with the callers; this is storage.
  */
-import { type GroupGrant, normaliseUuid, ObjectTypes, type StartNodePath } from '@crombolo/core'
+import {
+  currentArea,
+  currentVerb,
+  type GroupGrant,
+  normaliseUuid,
+  ObjectTypes,
+  type StartNodePath,
+} from '@crombolo/core'
 import type { Db } from '../database.ts'
 import { DbDate, fromDbBool } from '../dialect.ts'
 import { FolderRepository } from './folders.ts'
@@ -1133,7 +1140,8 @@ export class UserGroupRepository {
           ?.id,
       )
       await tx.q.deleteFrom('user_group_section').where('user_group_id', '=', id).execute()
-      for (const section of new Set(input.sections))
+      // Story 663: whatever name arrived, the one stored is today's.
+      for (const section of new Set(input.sections.map(currentArea)))
         await tx.q
           .insertInto('user_group_section')
           .values({ user_group_id: id, app_alias: section })
@@ -1145,7 +1153,7 @@ export class UserGroupRepository {
           .values({ user_group_id: id, language_id: languageId })
           .execute()
       await tx.q.deleteFrom('user_group_permission').where('user_group_key', '=', key).execute()
-      for (const permission of new Set(input.permissions))
+      for (const permission of new Set(input.permissions.map(currentVerb)))
         await tx.q
           .insertInto('user_group_permission')
           .values({ user_group_key: key, permission })
@@ -1224,7 +1232,9 @@ export class UserGroupRepository {
             group.blueprints !== undefined
               ? await this.#blueprintStart(group.blueprints)
               : (existing?.startNodes.blueprint ??
-                (group.sections.includes('structure') ? { root: true, key: null } : none)),
+                (group.sections.map(currentArea).includes('types')
+                  ? { root: true, key: null }
+                  : none)),
         },
         permissions: [...group.permissions],
         granular: existing?.granular ?? [],

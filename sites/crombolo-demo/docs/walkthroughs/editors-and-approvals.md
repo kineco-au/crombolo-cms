@@ -21,8 +21,8 @@ Press Ctrl+C in the terminal running the site, so the next commands can change i
 Make a group for the people who write the site's content.
 
 ```sh
-bunx crombolo users groups new editors --name Editors --section content \
-  --permission content:read --permission content:publish --language all
+bunx crombolo users groups new editors --name Editors --section site \
+  --permission pages:read --permission pages:publish --language all
 ```
 
 > You'll see `The user group "Editors" (editors) is added.` `bunx crombolo users groups permissions` lists the other permissions a group can hold.

@@ -28,10 +28,10 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join, relative, resolve, sep } from 'node:path'
+import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { isMemberTypeBefore, MEMBER_TYPES_BEFORE, MEMBER_TYPES_NOW } from '@crombolo/core'
 import { appendCacheInstruction, type Db, isListedSiteFile } from '@crombolo/data'
-import { loadSchemaDirectory } from '@crombolo/schema'
+import { loadSchemaDirectory, WORKFLOWS_DIR } from '@crombolo/schema'
 import type { BundleSection, CheckOptions, LoadedBundle } from '@crombolo/transfer'
 import { BUNDLE_SECTIONS } from '@crombolo/transfer'
 import { moduleFilesOf, namesModule, stylesheetModules, stylesheetsIn } from './change-code.ts'
@@ -245,6 +245,97 @@ export function carriedSections(loaded: LoadedBundle): CarriedSections {
       components: (carries.components ?? []).filter((path) => !isMemberTypeBefore(path)),
       schema: [...(carries.schema ?? []), ...before.map(now)],
     },
+    files,
+  }
+}
+
+/** Story 684: a carried file left as it is here, because a workflow covers its kind. */
+export interface CoveredFile {
+  key: string
+  name: string
+  workflow: string
+}
+
+const filesUnder = (dir: string, at = ''): string[] =>
+  existsSync(dir)
+    ? readdirSync(join(dir, at), { withFileTypes: true }).flatMap((entry) => {
+        const rel = at ? `${at}/${entry.name}` : entry.name
+        return entry.isDirectory() ? filesUnder(dir, rel) : entry.isFile() ? [rel] : []
+      })
+    : []
+
+/**
+ * Story 684: carried sections with each file a workflow covers left as it is here: carried as
+ * the site's own when the site has it, not carried when it has not, and under a replace, kept
+ * when the bundle leaves it out. Answers those that would have changed, each with its workflow.
+ */
+export function keepCoveredFiles(
+  config: CromboloConfig,
+  carried: CarriedSections,
+  coveredBy: (key: string) => string | undefined,
+  replace: boolean,
+): { carried: CarriedSections; left: CoveredFile[] } {
+  const files = new Map(carried.files)
+  const carries = { ...carried.carries }
+  const left: CoveredFile[] = []
+  for (const [section, prefix] of Object.entries(LISTED_AS) as [BundleSection, string][]) {
+    const destination = destinationOf(config, section)
+    if (!destination) continue
+    const paths = carried.carries[section] ?? []
+    const kept: string[] = []
+    for (const path of paths) {
+      const inside = withinSection(path, section)
+      const workflow = coveredBy(`${prefix}${inside}`)
+      if (!workflow) {
+        kept.push(path)
+        continue
+      }
+      const here = join(destination, inside)
+      const has = existsSync(here)
+      if (has) {
+        files.set(path, here)
+        kept.push(path)
+      }
+      if (!has || !readFileSync(here).equals(readFileSync(sourceOf(carried, path))))
+        left.push({ key: `${prefix}${inside}`, name: basename(inside), workflow })
+    }
+    if (replace) {
+      const carriedHere = new Set(paths.map((path) => withinSection(path, section)))
+      for (const inside of filesUnder(destination)) {
+        if (carriedHere.has(inside)) continue
+        const workflow = coveredBy(`${prefix}${inside}`)
+        if (!workflow) continue
+        const path = `${BUNDLE_SECTIONS[section]}/${inside}`
+        files.set(path, join(destination, inside))
+        kept.push(path)
+        left.push({ key: `${prefix}${inside}`, name: basename(inside), workflow })
+      }
+    }
+    if (kept.length > 0 || carries[section]) carries[section] = kept
+  }
+  return { carried: { carries, files }, left }
+}
+
+/**
+ * Story 689: for a replace, the site's workflows its file does not carry, carried as the site's
+ * own, so a replace keeps them: removing a workflow is done in Settings or by
+ * `crombolo workflows remove`, never by a file that lacks it.
+ */
+export function keepSiteWorkflows(
+  config: CromboloConfig,
+  carried: CarriedSections,
+): CarriedSections {
+  const dir = join(config.componentsDir, WORKFLOWS_DIR)
+  const paths = carried.carries.components ?? []
+  const has = new Set(paths)
+  const kept = filesUnder(dir)
+    .map((inside) => [`${BUNDLE_SECTIONS.components}/${WORKFLOWS_DIR}/${inside}`, inside] as const)
+    .filter(([path]) => !has.has(path))
+  if (kept.length === 0) return carried
+  const files = new Map(carried.files)
+  for (const [path, inside] of kept) files.set(path, join(dir, inside))
+  return {
+    carries: { ...carried.carries, components: [...paths, ...kept.map(([path]) => path)].sort() },
     files,
   }
 }
@@ -855,14 +946,14 @@ export function componentsWritten(config: CromboloConfig, runId: string): string
 }
 
 /**
- * Story 492: the page types the site would hold once the bundle's definitions are in:
+ * Story 492: the page and media types the site would hold once the bundle's definitions are in:
  * its own with the bundle's over them, or the bundle's alone for a replace.
  */
 export function typesAfter(
   config: CromboloConfig,
   carried: CarriedSections,
   input: { replace?: unknown; withoutSchema?: boolean },
-): Pick<CheckOptions, 'typesAfter'> {
+): Pick<CheckOptions, 'typesAfter' | 'mediaTypesAfter'> {
   // Types, forms and workflows are files under components/ (stories 509, 527).
   const types = (carried.carries.components ?? []).filter(isDefinitionKey)
   const paths = carried.carries.schema ?? []
@@ -888,14 +979,14 @@ export function typesAfter(
         copyFileSync(sourceOf(carried, path), target)
       }
     const { set } = loadSchemaDirectory(dir, { componentsDir: components })
-    return {
-      typesAfter: new Map(
-        set.contentTypes.map((type) => [
+    const placing = (list: typeof set.contentTypes) =>
+      new Map(
+        list.map((type) => [
           type.alias,
           { name: type.name, allowAtRoot: type.allowAtRoot, allowChildren: type.allowChildren },
         ]),
-      ),
-    }
+      )
+    return { typesAfter: placing(set.contentTypes), mediaTypesAfter: placing(set.mediaTypes ?? []) }
   } catch {
     // Definitions that do not read are the import's to refuse; placement is asked of the site's.
     return {}

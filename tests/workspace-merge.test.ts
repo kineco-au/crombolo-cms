@@ -230,22 +230,20 @@ describe(`merging a workspace (${dialectUnderTest})`, () => {
     })
   })
 
-  test('a page a workflow covers is saved and left to be sent for approval', async () => {
+  test('a page a workflow covers is not published by a merge: nothing of it is written (story 669)', async () => {
     const { h, shared, input, page, valuesOf, workspace } = await site()
     const home = await page('Home', { title: 'Welcome' })
     const sale = await workspace()
     await sale.docs.update(input(home, 'Home', { title: 'Sale on' }))
     await sale.docs.publish(home, null)
     const outcome = await merge(h, sale, {
-      publishRefusal: async () => 'needs approval',
+      publishRefusal: async () => 'Sign-off covers "Home": make the change in a workspace.',
     })
     expect(outcome).toMatchObject({
-      ok: true,
-      forApproval: [{ key: home, action: 'publish', cultures: null }],
+      ok: false,
+      blockers: ['"Home": Sign-off covers "Home": make the change in a workspace.'],
     })
-    expect(await valuesOf(shared, home)).toEqual({ title: 'Sale on' })
-    const live = await shared.byKeyPublished(home)
-    expect(live?.values.find((v) => v.alias === 'title')?.value).toBe('Welcome')
+    expect(await valuesOf(shared, home)).toEqual({ title: 'Welcome' })
   })
 
   test('its moves and deletes are done, unless Main moved the page since', async () => {

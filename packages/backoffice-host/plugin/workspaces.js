@@ -2,19 +2,23 @@
  * Workspaces in the back office (story 384). Where workspaces are on: every
  * Management API call goes in this tab's workspace; every tree marks what it holds
  * (`item-marks.js`); a
- * page's Info shows how it differs from Main, and that another workspace changed it;
- * and where a workspace is
- * required, Main is looked at only. The switch at the head of Content is
+ * page's Info shows how it differs from Main, and that another workspace changed it.
+ * The switch at the head of Content is
  * `workspace-switch.js`; every switch goes through `workspace-choosing.js`, made here. With
  * workspaces off, none of this shows.
  */
 import { umbHttpClient } from '@umbraco-cms/backoffice/http-client'
 import { UMB_MODAL_MANAGER_CONTEXT } from '@umbraco-cms/backoffice/modal'
+import { LOCKED_WORKSPACES } from './content-locked.js'
 import { reopenSection } from './live-site.js'
 import { backOfficeBase, below, currentSide } from './sides.js'
-import { installSwitcher, mayLeave, ownOf } from './workspace-choosing.js'
-import { onceKnown, tellWorkspacesChanged, workspacesApi } from './workspace-client.js'
-import { OWN_KEY, writeStored } from './workspace-contract.js'
+import { installSwitcher, mayLeave } from './workspace-choosing.js'
+import {
+  onceKnown,
+  tellWorkspacesChanged,
+  UNDO_ENTITY_TYPES,
+  workspacesApi,
+} from './workspace-client.js'
 
 export const WORKSPACE_INFO = {
   type: 'workspaceInfoApp',
@@ -25,18 +29,109 @@ export const WORKSPACE_INFO = {
   conditions: [{ alias: 'Umb.Condition.WorkspaceAlias', match: 'Umb.Workspace.Document' }],
 }
 
-export const SHARED_READ_ONLY = {
+/** Story 668: an item in a workspace waiting for approval is read only. */
+export const SENT_READ_ONLY = {
   type: 'workspaceContext',
-  alias: 'Crombolo.WorkspaceContext.SharedReadOnly',
-  name: 'Crombolo Shared Read Only',
-  api: () => import('./workspace-shared-guard.js'),
-  conditions: [
-    {
-      alias: 'Umb.Condition.WorkspaceAlias',
-      oneOf: ['Umb.Workspace.Document', 'Umb.Workspace.Media'],
-    },
-  ],
+  alias: 'Crombolo.WorkspaceContext.WorkspaceSent',
+  name: 'Crombolo Workspace Sent',
+  api: () => import('./workspace-sent-guard.js'),
+  conditions: [{ alias: 'Umb.Condition.WorkspaceAlias', oneOf: LOCKED_WORKSPACES }],
 }
+
+/** Story 677: an item the tab's workspace changed, which "Undo change" can put back. */
+export const CHANGED_IN_WORKSPACE = 'Crombolo.Condition.ChangedInWorkspace'
+
+export const UNDO_CHANGE = [
+  {
+    type: 'condition',
+    alias: CHANGED_IN_WORKSPACE,
+    name: 'Crombolo Changed In Workspace',
+    api: () => import('./workspace-undo-condition.js'),
+  },
+  {
+    type: 'entityAction',
+    kind: 'default',
+    alias: 'Crombolo.EntityAction.UndoChange',
+    name: 'Crombolo Undo Change',
+    forEntityTypes: UNDO_ENTITY_TYPES,
+    weight: 50,
+    api: () => import('./workspace-undo-action.js'),
+    meta: { icon: 'icon-undo', label: 'Undo change' },
+    conditions: [{ alias: CHANGED_IN_WORKSPACE }],
+  },
+  // Story 678: beside it, above.
+  {
+    type: 'entityAction',
+    kind: 'default',
+    alias: 'Crombolo.EntityAction.CopyChange',
+    name: 'Crombolo Copy Change',
+    forEntityTypes: UNDO_ENTITY_TYPES,
+    weight: 51,
+    api: () => import('./workspace-copy-action.js'),
+    meta: { icon: 'icon-documents', label: 'Copy to workspace…' },
+    conditions: [{ alias: CHANGED_IN_WORKSPACE }],
+  },
+]
+
+/** Story 679: an item Main has changed since the tab's workspace's copy of it began. */
+export const CHANGED_IN_MAIN_CONDITION = 'Crombolo.Condition.ChangedInMain'
+
+export const UPDATE_FROM_MAIN = [
+  {
+    type: 'condition',
+    alias: CHANGED_IN_MAIN_CONDITION,
+    name: 'Crombolo Changed In Main',
+    api: () => import('./workspace-update-condition.js'),
+  },
+  // Above Copy to workspace… and Undo change.
+  {
+    type: 'entityAction',
+    kind: 'default',
+    alias: 'Crombolo.EntityAction.UpdateFromMain',
+    name: 'Crombolo Update From Main',
+    forEntityTypes: UNDO_ENTITY_TYPES,
+    weight: 52,
+    api: () => import('./workspace-update-action.js'),
+    meta: { icon: 'icon-sync', label: 'Update from Main' },
+    conditions: [{ alias: CHANGED_IN_MAIN_CONDITION }],
+  },
+]
+
+/** Story 691: whether the tab works in a workspace (`match: true`) or in Main (`match: false`). */
+export const IN_WORKSPACE_CONDITION = 'Crombolo.Condition.InWorkspace'
+
+/** Story 691: Umbraco's own rollback, kept to Main; the workspace's screen in one. */
+export const UMBRACO_ROLLBACKS = [
+  'Umb.EntityAction.Document.Rollback',
+  'Umb.EntityAction.Element.Rollback',
+]
+
+export const ROLLBACK_IN_WORKSPACE = [
+  {
+    type: 'condition',
+    alias: IN_WORKSPACE_CONDITION,
+    name: 'Crombolo In Workspace',
+    api: () => import('./workspace-rollback-condition.js'),
+  },
+  ...[
+    ['Document', 'document', 'Umb.Condition.UserPermission.Document', 'Umb.Document.Rollback'],
+    ['Element', 'element', 'Umb.Condition.UserPermission.Element', 'Umb.Element.Rollback'],
+  ].map(([name, entityType, permission, verb]) => ({
+    type: 'entityAction',
+    kind: 'default',
+    alias: `Crombolo.EntityAction.${name}.Rollback`,
+    name: `Crombolo ${name} Rollback In Workspace`,
+    forEntityTypes: [entityType],
+    weight: 500,
+    api: () => import('./workspace-rollback.js'),
+    meta: { icon: 'icon-history', label: '#actions_rollback' },
+    conditions: [
+      { alias: permission, allOf: [verb] },
+      { alias: 'Umb.Condition.EntityIsNotTrashed' },
+      { alias: IN_WORKSPACE_CONDITION, match: true },
+    ],
+  })),
+]
 
 /** Umbraco's leave-without-saving prompt, as its modal manager opens it. */
 const DISCARD_PROMPT = 'Umb.Modal.DiscardChanges'
@@ -78,7 +173,6 @@ export const onInit = async (host, extensionRegistry) => {
   const asked = workspacesApi.mine().catch(() => undefined)
   umbHttpClient.interceptors.request.use(onceKnown(asked))
   const mine = await asked
-  writeStored(OWN_KEY, ownOf(mine))
   if (!mine?.enabled) return
   // Story 553: the one place the tab's workspace is switched, in place.
   installSwitcher({
@@ -95,6 +189,12 @@ export const onInit = async (host, extensionRegistry) => {
       }),
     reopen: reopenSection,
   })
+  // Story 669: a change in Main to a page a workflow covers is made in a new workspace.
+  const { installCoveredPrompt } = await import('./covered-prompt.js')
+  installCoveredPrompt(umbHttpClient)
+  // Story 682: a change taking someone's rights away hands their open workspaces over.
+  const { installHandoverPrompt } = await import('./handover-prompt.js')
+  installHandoverPrompt(umbHttpClient)
   // Whatever was just saved may be a change in the workspace: its controls count again.
   umbHttpClient.interceptors.response.use((response, request) => {
     if (response?.ok && request?.method && request.method !== 'GET') tellWorkspacesChanged()
@@ -102,6 +202,13 @@ export const onInit = async (host, extensionRegistry) => {
   })
   // What the workspace holds is marked beside each item, in every tree, by one element.
   await import('./item-marks.js')
+  // And said at the top of an item's screen.
+  await import('./screen-banner.js')
   extensionRegistry.register(WORKSPACE_INFO)
-  if (mine.required) extensionRegistry.register(SHARED_READ_ONLY)
+  extensionRegistry.register(SENT_READ_ONLY)
+  extensionRegistry.registerMany(UNDO_CHANGE)
+  extensionRegistry.registerMany(UPDATE_FROM_MAIN)
+  extensionRegistry.registerMany(ROLLBACK_IN_WORKSPACE)
+  for (const alias of UMBRACO_ROLLBACKS)
+    extensionRegistry.appendCondition(alias, { alias: IN_WORKSPACE_CONDITION, match: false })
 }

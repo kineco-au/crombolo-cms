@@ -65,7 +65,7 @@ can do, sign it out and allow it again.
 | Set | Offers |
 |---|---|
 | `read` — **Look only** | every command that changes nothing |
-| `content` — **Pages and media**, the default | those, and what changes pages, media, translation, the inbox, approvals, the recycle bin, the dictionary and SEO |
+| `content` — **Pages and media**, the default | those, and what changes pages, media, translation, the inbox, approvals, the recycle bin, the dictionary and SEO, with sending a workspace for approval and withdrawing it (`workspace send`, `workspace withdraw`, story 676), since a page a workflow covers is changed in a workspace |
 | `all` — **Everything you can do** | every command, types, settings, users and workspaces included |
 
 Commands for the machine the site runs on are in no set: those that declare `access: none`
@@ -84,7 +84,7 @@ Each tool is one command, made from the command line's own description of itself
 
 - **Name:** the command with `_` for spaces and dashes: `content publish` → `content_publish`,
   `recycle-bin empty` → `recycle_bin_empty`.
-- **Input:** its arguments and flags, `--skip-approval` as `skip_approval`; `--profile`, `--env`,
+- **Input:** its arguments and flags, `--without-approval` as `without_approval`; `--profile`, `--env`,
   `--stdin` and the output flags are never inputs.
 - **Output:** its `-o json` output, as text and as structured content, with a schema from its output
   fields; a failure is the command line's error, `{ "error": { "kind", "message", "hint" } }`, with
@@ -93,7 +93,16 @@ Each tool is one command, made from the command line's own description of itself
   run again to the same end, and `destructiveHint` for one that deletes, removes, purges, reverts,
   restores, rolls back, discards, empties, revokes or the like, so the agent's app asks you first.
   `DESTRUCTIVE_VERBS` and `UNDOABLE_VERBS` in `@crombolo/mcp` decide by a command's last word, and
-  `tests/mcp-tools.test.ts` fails on a command whose word is in neither.
+  `tests/mcp-tools.test.ts` fails on a command whose word is in neither; the approvals commands
+  of stories 664–676 decided theirs: `send`, `approve`, `send-back` and `mark` can be undone, a
+  request withdrawn or sent again, `withdraw` is destructive, and `workflows check` changes
+  nothing. `CONTENT_COMMANDS` names the commands of another topic Pages and media offers.
+  `DESTRUCTIVE_COMMANDS`
+  names the commands destructive whatever their word: `workspace undo`, which deletes what a
+  workspace made where `domains undo` deletes nothing, `workspace copy`, which replaces the
+  other workspace's change and, with `--move`, undoes it in the first (story 678), and
+  `workspace update`, which replaces the workspace's copy of an item with Main's changes in it
+  and, with `--keep main`, its own edits (story 679), where `content update` does not.
 
 The tools are promised as the commands are (story `618`): a tool's name, inputs and outputs change
 only when its command's do.

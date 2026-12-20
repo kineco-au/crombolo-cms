@@ -41,7 +41,7 @@ const temp = (name: string) => {
 const storeIn = (dir: string): SchemaStore => schemaStoreOver(fileSystemMediaStore(dir))
 
 const group = (alias: string, name: string) =>
-  `import { userGroup } from '@crombolo/crombolo/schema'\n\nexport const ${alias} = userGroup({ name: '${name}', icon: 'icon-users', sections: ['content'], permissions: ['Umb.Document.Read'], languages: 'all' })\n`
+  `import { userGroup } from '@crombolo/crombolo/schema'\n\nexport const ${alias} = userGroup({ name: '${name}', icon: 'icon-users', sections: ['site'], permissions: ['Umb.Document.Read'], languages: 'all' })\n`
 
 /** Writes a user group into a schema directory. */
 const define = (schemaDir: string, alias: string, name: string) => {

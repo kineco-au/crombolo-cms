@@ -3,7 +3,7 @@ import { feature } from '../../../../components/content-types/feature.type.ts'
 
 export default page(feature, {
   name: { 'en-US': 'Links that keep working', 'es-ES': 'Enlaces que siguen funcionando' },
-  order: 13,
+  order: 14,
   values: {
     role: ['editors'],
     stage: ['reach'],

@@ -17,7 +17,7 @@ export default class ContentExport extends BaseCommand {
     all: Flags.boolean({ summary: 'every page, Library element and media item, with its file' }),
   }
   static override access = 'site' as const
-  static override section = 'content' as const
+  static override section = 'site' as const
   static override spec = {
     effects: 'non_idempotent',
     cardinality: 'single',

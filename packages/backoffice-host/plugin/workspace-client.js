@@ -96,7 +96,7 @@ export const inkOn = (background) =>
  * whether it may be merged from there. A conflicted one is settled in the workspace
  * itself, so it links there instead. Pure.
  */
-export function mergeRows(workspaces, mayMerge = false) {
+export function mergeRows(workspaces) {
   return workspaces
     .filter((w) => w.state === 'open')
     .map((w) => {
@@ -115,8 +115,8 @@ export function mergeRows(workspaces, mayMerge = false) {
       const merge =
         w.conflicts > 0
           ? { enabled: false, why: 'Settle its conflicts in the workspace first.' }
-          : !mayMerge
-            ? { enabled: false, why: 'You may not merge workspaces.' }
+          : !w.mayMerge
+            ? { enabled: false, why: 'You may not merge this workspace.' }
             : { enabled: true, why: `Merge ${w.name} into Main` }
       return { key: w.key, name: w.name, colour: colourOf(w.key), status, merge }
     })
@@ -133,18 +133,8 @@ export const currentWorkspace = (storage = globalThis.sessionStorage) =>
 export const chooseWorkspace = (workspace, storage = globalThis.sessionStorage) =>
   writeStored(CHOSEN_KEY, workspace, storage)
 
-/**
- * The header a Management API call goes with: the tab's workspace, or with a workspace
- * required and none chosen, the person's own. Main, chosen where one is required, is
- * looked at only. Pure.
- */
-export function headerFor(chosen, required) {
-  if (chosen?.key === 'main') return undefined
-  if (chosen?.key) return chosen.key
-  return required ? 'mine' : undefined
-}
-
-let requiredHere = false
+/** The header a Management API call goes with: the tab's workspace, none for Main. Pure. */
+export const headerFor = (chosen) => (chosen?.key && chosen.key !== 'main' ? chosen.key : undefined)
 
 /**
  * The header for Crombolo's own designer calls, forms and workflows (story 392), which
@@ -153,7 +143,7 @@ let requiredHere = false
  */
 export const workspaceHeaders = (storage, side = currentSide()) => {
   if (side === 'live') return {}
-  const header = headerFor(currentWorkspace(storage), requiredHere)
+  const header = headerFor(currentWorkspace(storage))
   return header ? { [WORKSPACE_HEADER]: header } : {}
 }
 
@@ -168,12 +158,11 @@ export const purposeFor = (pathname) =>
 
 /** A request, sent in the tab's workspace unless it names one; on the live side, in none. */
 export const inWorkspace =
-  (required, storage, side = currentSide) =>
+  (storage, side = currentSide) =>
   (request) => {
-    requiredHere = required
     if (side() === 'live') return request
     const path = new URL(request.url, globalThis.location?.href ?? 'http://localhost/').pathname
-    const header = headerFor(currentWorkspace(storage), required)
+    const header = headerFor(currentWorkspace(storage))
     // Story 459: an extension's routes write through the site as the person, in this workspace.
     const toSite = path.includes('/management/api/') || path.includes('/crombolo/api/bundle/')
     if (header && toSite && !request.headers.has(WORKSPACE_HEADER))
@@ -191,21 +180,26 @@ export const inWorkspace =
  */
 export const onceKnown = (asked, storage) => async (request) => {
   const mine = await asked
-  return mine?.enabled ? inWorkspace(mine.required === true, storage)(request) : request
+  return mine?.enabled ? inWorkspace(storage)(request) : request
 }
 
+/** Whether the person may merge the workspace the tab is in, as its own answer says. Pure. */
+const mayMergeHere = (current, workspaces) =>
+  Boolean(current) &&
+  (workspaces.find((w) => w.key === current.key)?.mayMerge ?? current.mayMerge) === true
+
 /**
- * What the switch offers, in order. Merge only where the person may merge and the
- * workspace has changes. Opening a new one and sharing are buttons beside the menu
+ * What the switch offers, in order. Merge only where the person may merge that
+ * workspace and it has changes. Opening a new one and sharing are buttons beside the menu
  * (story 428), and every workspace is on the Workspaces page. Pure.
  */
-export function menuFor({ current, workspaces, mayMerge, changes, required }) {
+export function menuFor({ current, workspaces, changes, state = 'open' }) {
   const items = []
   // Three sections, each divided from the one before: Main, the workspaces, what to do.
   items.push({
     action: 'main',
     section: 'main',
-    label: required ? 'Main (to look at)' : 'Main',
+    label: 'Main',
     current: !current,
   })
   for (const w of workspaces)
@@ -219,7 +213,13 @@ export function menuFor({ current, workspaces, mayMerge, changes, required }) {
       })
   if (current) {
     items.push({ action: 'changes', section: 'actions', label: `Changes (${changes})` })
-    if (mayMerge && changes > 0)
+    // Story 668: sent for approval where a workflow covers it, and its request once sent.
+    const view = workspaces.find((w) => w.key === current.key)
+    if (state !== 'open')
+      items.push({ action: 'request', section: 'actions', label: 'View request' })
+    const send = state !== 'waiting' && view?.covered && view.member && changes > 0
+    if (send) items.push({ action: 'send', section: 'actions', label: 'Send for approval' })
+    else if (state !== 'waiting' && mayMergeHere(current, workspaces) && changes > 0)
       items.push({
         action: 'merge',
         section: 'actions',
@@ -234,14 +234,14 @@ export function menuFor({ current, workspaces, mayMerge, changes, required }) {
  * Story 428: which of the buttons beside the Content menu work where the tab is, and why
  * one does not. `current` is the workspace the tab is in, none in Main.
  */
-export function controlsFor({ current, workspaces, mayMerge = false, changes = 0 }) {
+export function controlsFor({ current, workspaces, changes = 0 }) {
   const view = current ? workspaces.find((w) => w.key === current.key) : undefined
   const inShared = 'Main is everyone’s: open a workspace first.'
   return {
     merge: !current
       ? { enabled: false, why: inShared }
-      : !mayMerge
-        ? { enabled: false, why: 'You may not merge workspaces.' }
+      : !mayMergeHere(current, workspaces)
+        ? { enabled: false, why: 'You may not merge this workspace.' }
         : changes === 0
           ? { enabled: false, why: 'It holds no changes to merge.' }
           : { enabled: true },
@@ -250,11 +250,7 @@ export function controlsFor({ current, workspaces, mayMerge = false, changes = 0
       : view?.mine
         ? { enabled: true }
         : { enabled: false, why: 'Only its owner shares a workspace.' },
-    remove: !current
-      ? { enabled: false, why: inShared }
-      : view?.personal
-        ? { enabled: false, why: 'Your own workspace stays: every edit here goes in it.' }
-        : { enabled: true },
+    remove: !current ? { enabled: false, why: inShared } : { enabled: true },
   }
 }
 
@@ -267,12 +263,10 @@ export const WORKSPACES_CHANGED = 'crombolo:workspaces-changed'
 export const tellWorkspacesChanged = () =>
   globalThis.window?.dispatchEvent(new CustomEvent(WORKSPACES_CHANGED))
 
-/** The workspace a tab is in: the one chosen, or with one required, the person's own. Pure but for the tab's choice. */
-export const tabWorkspace = (mine, storage) => {
+/** The workspace a tab is in: the one chosen, null for Main. Pure but for the tab's choice. */
+export const tabWorkspace = (storage) => {
   const chosen = currentWorkspace(storage)
-  if (chosen?.key === 'main') return null
-  if (chosen) return chosen
-  return mine?.required && mine.workspace ? mine.workspace : null
+  return chosen?.key === 'main' ? null : chosen
 }
 
 /** What a tree's mark says of an item, by the mark the site gave it. */
@@ -298,6 +292,189 @@ export function markOf(marks, unique) {
   const found = marks.items?.[id] ?? marks.items?.[id.toLowerCase()]
   if (found) return found
   return (marks.below ?? []).includes(id.toLowerCase()) ? 'below' : undefined
+}
+
+/** Story 677: how the Changes panel says what each item is. */
+const UNDO_STATES = { changed: 'Changed', made: 'Made here', removed: 'Removed' }
+const UNDO_WEIGHT = { changed: 0, made: 1, removed: 2 }
+
+/** How a page's change is shown: removed, made here, or changed. Pure. */
+const pageState = (kind) =>
+  kind === 'made'
+    ? 'made'
+    : kind === 'trash' || kind === 'delete' || kind === 'gone'
+      ? 'removed'
+      : 'changed'
+
+/**
+ * One row for each item a workspace changed: its pages (`changes`) then its files (`files`),
+ * a page listed twice (changed and moved) once, by what says most of it. Pure.
+ *
+ * @param {Array<{ key: string, name: string, kind: string, where?: string[], changedInMain?: boolean }>} pages
+ * @param {Array<{ path: string, name?: string, where?: string, added?: boolean, removed?: boolean, changedInMain?: boolean }>} files
+ */
+export function undoRows(pages = [], files = []) {
+  const byKey = new Map()
+  // Story 679: Main changed it since, said once whichever of its listings says so.
+  const inMain = new Set(pages.filter((p) => p.changedInMain).map((p) => p.key))
+  for (const page of pages) {
+    const state = pageState(page.kind)
+    const had = byKey.get(page.key)
+    if (had && UNDO_WEIGHT[had.state] >= UNDO_WEIGHT[state]) continue
+    byKey.set(page.key, {
+      name: page.name || page.key,
+      where: (page.where ?? []).join(' › '),
+      state,
+      item: { page: page.key },
+      changedInMain: inMain.has(page.key),
+    })
+  }
+  return [
+    ...byKey.values(),
+    ...files.map((file) => ({
+      name: file.name || file.path,
+      where: file.where ?? '',
+      state: file.added ? 'made' : file.removed ? 'removed' : 'changed',
+      item: { path: file.path },
+      changedInMain: file.changedInMain === true,
+    })),
+  ].map((row) => ({ ...row, stateLabel: UNDO_STATES[row.state] }))
+}
+
+/** Story 677: what "Undo change" is offered on, in its tree menu and its own Actions. */
+export const UNDO_ENTITY_TYPES = [
+  'document',
+  'media',
+  'element',
+  'document-blueprint',
+  'document-type',
+  'media-type',
+  'data-type',
+  'template',
+  'partial-view',
+  'stylesheet',
+  'script',
+]
+
+/** Story 679: the words of the mark and of the action. */
+export const CHANGED_IN_MAIN = 'Changed in Main'
+export const UPDATE_LABEL = 'Update from Main'
+
+/**
+ * Story 679: whether Main changed an item a tree or screen names by its `unique` since the
+ * workspace's copy of it began, read as `undoOf` reads it. Pure.
+ */
+export function changedInMainOf(marks, unique) {
+  if (!Array.isArray(marks?.main) || unique === undefined || unique === null) return false
+  let id = String(unique).replaceAll('%dot%', '.')
+  try {
+    id = decodeURIComponent(id)
+  } catch {}
+  return marks.main.includes(id) || marks.main.includes(id.toLowerCase())
+}
+
+/**
+ * Story 679: the "Changed in Main" line an item's screen shows, from what the tab's workspace
+ * holds (`marksNow()`): the workspace, the item's target and whether the workspace is read
+ * only; undefined where it shows none. Pure.
+ */
+export function changedInMainLine({ workspace, marks }, entityType, unique) {
+  if (!workspace || !UNDO_ENTITY_TYPES.includes(entityType) || !changedInMainOf(marks, unique))
+    return undefined
+  const target = undoOf(marks, unique)
+  return target ? { workspace, target, readOnly: marks?.readOnly === true } : undefined
+}
+
+/**
+ * Story 679: what differs between two texts, word by word, as pieces to highlight: the
+ * words both start and end with are the same, the rest is what changed. Pure.
+ */
+export function changedPieces(text, other) {
+  const words = (t) => String(t ?? '').split(/(\s+)/)
+  const a = words(text)
+  const b = words(other)
+  let start = 0
+  while (start < a.length && start < b.length && a[start] === b[start]) start++
+  let end = 0
+  while (
+    end < a.length - start &&
+    end < b.length - start &&
+    a[a.length - 1 - end] === b[b.length - 1 - end]
+  )
+    end++
+  return [
+    { text: a.slice(0, start).join(''), changed: false },
+    { text: a.slice(start, a.length - end).join(''), changed: true },
+    { text: a.slice(a.length - end).join(''), changed: false },
+  ].filter((piece) => piece.text !== '')
+}
+
+/** Story 679: where the Changes and update views keep *Side by side* or *Combined*. */
+export const VIEW_CHOICE_KEY = 'crombolo.changes.view'
+
+/** Whether the views show Main's and mine side by side (the default) or combined. */
+export const sideBySide = (storage = globalThis.localStorage) => {
+  try {
+    return storage?.getItem(VIEW_CHOICE_KEY) !== 'combined'
+  } catch {
+    return true
+  }
+}
+
+/** Remembers the choice between visits. */
+export const chooseSideBySide = (side, storage = globalThis.localStorage) => {
+  try {
+    storage?.setItem(VIEW_CHOICE_KEY, side ? 'side' : 'combined')
+  } catch {}
+}
+
+/**
+ * Story 679: the answers an update sends, by clash: `mine`, `theirs`, or for a file's block
+ * edited by hand, `{ text }`. Every clash starts as mine. Pure.
+ */
+export function updateAnswers(clashes, chosen = {}, edited = {}) {
+  const out = {}
+  for (const clash of clashes ?? []) {
+    const choice = chosen[clash.id] ?? 'mine'
+    out[clash.id] = choice === 'edit' ? { text: edited[clash.id] ?? clash.mine } : choice
+  }
+  return out
+}
+
+/** The query naming a page or a file for `changes/diff`. Pure. */
+export const itemQuery = (item) =>
+  'page' in item ? `page=${encodeURIComponent(item.page)}` : `path=${encodeURIComponent(item.path)}`
+
+/**
+ * Story 677: what "Undo change" puts back for an item a tree or screen names by its
+ * `unique`, read as `markOf` reads its mark; undefined for one with nothing to undo. Pure.
+ */
+export function undoOf(marks, unique) {
+  if (!marks?.undo || unique === undefined || unique === null) return undefined
+  let id = String(unique).replaceAll('%dot%', '.')
+  try {
+    id = decodeURIComponent(id)
+  } catch {}
+  return marks.undo[id] ?? marks.undo[id.toLowerCase()]
+}
+
+/** Story 678: "Copy to workspace…", pure. */
+/** The workspaces a change may be copied into: open ones the person is in, but `from`. Pure. */
+export const copyTargets = (workspaces, from) =>
+  (workspaces ?? []).filter(
+    (w) => w.key !== from && w.member && w.state === 'open' && !w.staged && !w.main,
+  )
+
+/** What the ask says: the question, and a line for each thing that comes or is replaced. Pure. */
+export function copyAsk(move, name, said) {
+  const verb = move ? 'Move' : 'Copy'
+  const lines = [
+    ...(said.comes ?? []).map((item) => `${item} comes too.`),
+    ...(said.replaces
+      ? [`${said.to.name} already changed ${name}. Its change will be replaced.`]
+      : []),
+  ]
+  return { headline: `${verb} ${name} to ${said.to.name}?`, lines, verb }
 }
 
 /** Who can see a workspace, as the back office words the two choices. */
@@ -454,11 +631,7 @@ export function workspaceFacts(view, members = [], changes = 0, when = (iso) => 
     {
       label: 'Shared with',
       value: others.length > 0 ? others.join(', ') : 'Nobody else',
-      note: view.staged
-        ? 'Holds a change from another site, to look at'
-        : view.personal
-          ? 'Your own: every edit of yours goes in it'
-          : '',
+      note: view.staged ? 'Holds a change from another site, to look at' : '',
     },
   ]
 }
@@ -500,6 +673,15 @@ export const workspacesApi = {
   beneath: (key, page) => call(`/${key}/beneath/${page}`),
   diff: (key) => call(`/${key}/diff?against=main`),
   drop: (key, page) => call(`/${key}/changes/${page}`, { method: 'DELETE' }),
+  /** Story 677: one page, `{ page }`, or file, `{ path }`, put back as Main has it. */
+  undo: (key, item) => call(`/${key}/changes`, { method: 'DELETE', body: item }),
+  files: (key) => call(`/${key}/files`),
+  /** Story 679: what one change differs from Main's by, and what both changed since. */
+  changeDiff: (key, item) => call(`/${key}/changes/diff?${itemQuery(item)}`),
+  /** Story 679: "Update from Main" for one item, `{ page | path, answers? }`. */
+  update: (key, body) => call(`/${key}/changes/update`, { method: 'POST', body }),
+  /** Story 678: one item copied, or moved, into another workspace: `{ to, page | path, move, check, confirm }`. */
+  copy: (key, body) => call(`/${key}/changes/copy`, { method: 'POST', body }),
   dropPending: (key, id) => call(`/${key}/pending/${id}`, { method: 'DELETE' }),
   plan: (key) => call(`/${key}/merge`),
   answer: (key, page, field, side) =>
@@ -533,4 +715,12 @@ export const workspacesApi = {
   shareOptions: () => call('/share-options'),
   address: (key, path = '/') => call(`/${key}/open`, { method: 'POST', body: { path } }),
   touched: (page) => call(`/touched/${page}`),
+  /** Story 668: sent for approval, `{ note, at }`; with `check`, only asked. */
+  send: (key, body) => call(`/${key}/send`, { method: 'POST', body }),
+  withdraw: (key) => call(`/${key}/withdraw`, { method: 'POST' }),
+  /** Story 672: an administrator merges it without approval, saying why. */
+  mergeWithoutApproval: (key, reason) =>
+    call(`/${key}/without-approval`, { method: 'POST', body: { reason } }),
+  /** The request it waits on, if any, and its earlier ones, newest first. */
+  request: (key) => call(`/${key}/request`),
 }

@@ -162,11 +162,14 @@ describe('in a site folder', () => {
     ).toBe('Published')
 
     ok('workflows', 'new', 'signOff', '--content-type', 'contentPage')
+    // Story 669: a covered page is not rolled back in Main; story 672: --skip-approval is retired.
     const asked = run('content', 'rollback', '/Home', 'previous', '--publish')
     expect(asked.code).toBe(ERROR_KINDS.refused.exitCode)
-    expect(asked.err).toContain('--skip-approval')
-    expect(asked.err).toContain('rolled back to a draft, and not published')
-    ok('content', 'rollback', '/Home', 'previous', '--publish', '--skip-approval')
+    expect(asked.err).toContain('Sign Off covers "Home": make the change in a workspace.')
+    const retired = run('content', 'rollback', '/Home', 'previous', '--publish', '--skip-approval')
+    expect(retired.code).toBe(ERROR_KINDS.usage.exitCode)
+    expect(retired.err).toContain('--skip-approval is retired.')
+    ok('workflows', 'remove', 'signOff')
     expect(run('content', 'rollback', '/Home', 'nothing').code).toBe(ERROR_KINDS.not_found.exitCode)
   }, 120_000)
 

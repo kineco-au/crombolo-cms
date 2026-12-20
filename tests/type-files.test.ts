@@ -380,16 +380,16 @@ describe('who may change a type, and where', () => {
   test('a type is changed with Structure and Code together; Structure alone opens it', () => {
     const needs = (method: string, path: string) =>
       sectionRequirements({ method, path: `/umbraco/management/api/v1/${path}` } as never)
-    expect(needs('put', 'document-type/{id}')).toContainEqual(['components'])
-    expect(needs('post', 'document-type')).toContainEqual(['components'])
-    expect(needs('get', 'document-type/{id}')).not.toContainEqual(['components'])
+    expect(needs('put', 'document-type/{id}')).toContainEqual(['code'])
+    expect(needs('post', 'document-type')).toContainEqual(['code'])
+    expect(needs('get', 'document-type/{id}')).not.toContainEqual(['code'])
   })
 
   test('someone with Structure and without Code reads every file and changes none', async () => {
     const { h, send, read, keyOf } = await site()
     await h.post(
       `${V1}/user-group`,
-      group('modellers', [SECTION_ALIASES.content, SECTION_ALIASES.structure]),
+      group('modellers', [SECTION_ALIASES.site, SECTION_ALIASES.types]),
     )
     const modeller = await signInAsGroup(h, 'modellers')
     const seen = await read('blogPost', { as: modeller })

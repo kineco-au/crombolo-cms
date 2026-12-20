@@ -12,9 +12,19 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import {
+  ANALYTICS_FIGURES_REWIND,
+  APPROVAL_NOTICES_REWIND,
+  AREA_NAMES_REWIND,
   FORM_HANDLER_NAMES_UNDO,
+  MERGED_COMMENTS_REWIND,
+  OWN_WORKSPACES_NAMED_REWIND,
   PAGE_TEMPLATES_DROPPED_UNDO,
+  ROLLED_BACK_TO_REWIND,
   TRANSLATION_SERVICE_COLUMNS,
+  WORKFLOWS_IN_MAIN_REWIND,
+  WORKSPACE_HANDOVERS_REWIND,
+  WORKSPACE_MARKS_REWIND,
+  WORKSPACE_REQUESTS_REWIND,
 } from '../support/db.ts'
 import {
   dropSiteDatabases,
@@ -166,8 +176,18 @@ describe('the first boot of a self-hosted site', () => {
         sqlite.exec(`ALTER TABLE user_group DROP COLUMN ${column}`)
       for (const column of TRANSLATION_SERVICE_COLUMNS)
         sqlite.exec(`ALTER TABLE translation_job DROP COLUMN ${column}`)
-      sqlite.exec('DROP TABLE IF EXISTS analytics_figure')
-      sqlite.exec("DELETE FROM migration_history WHERE name = 'AddAnalyticsFigures'")
+      for (const statement of ANALYTICS_FIGURES_REWIND) sqlite.exec(statement)
+      for (const statement of ROLLED_BACK_TO_REWIND) sqlite.exec(statement)
+      for (const statement of OWN_WORKSPACES_NAMED_REWIND) sqlite.exec(statement)
+      for (const statement of APPROVAL_NOTICES_REWIND) sqlite.exec(statement)
+      for (const statement of WORKFLOWS_IN_MAIN_REWIND) sqlite.exec(statement)
+      for (const statement of WORKSPACE_HANDOVERS_REWIND) sqlite.exec(statement)
+      for (const statement of MERGED_COMMENTS_REWIND) sqlite.exec(statement)
+      for (const statement of WORKSPACE_MARKS_REWIND) sqlite.exec(statement)
+      for (const statement of WORKSPACE_REQUESTS_REWIND) sqlite.exec(statement)
+      for (const statement of AREA_NAMES_REWIND) sqlite.exec(statement)
+      sqlite.exec('ALTER TABLE remote_trust_rule DROP COLUMN group_keys')
+      sqlite.exec("DELETE FROM migration_history WHERE name = 'AddRemoteTrustRuleGroups'")
       sqlite.exec('DROP TABLE IF EXISTS agent_authorization')
       sqlite.exec('DROP TABLE IF EXISTS agent_client')
       sqlite.exec("DELETE FROM migration_history WHERE name = 'AddAgentSignIn'")

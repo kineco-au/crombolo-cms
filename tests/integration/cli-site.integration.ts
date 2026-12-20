@@ -147,10 +147,20 @@ describe('a site built from the command line, and shipped as a bundle', () => {
     const timer = setTimeout(() => proc.kill(), 60_000)
     const decoder = new TextDecoder()
     let banner = ''
-    for await (const chunk of proc.stdout as ReadableStream<Uint8Array>) {
-      banner += decoder.decode(chunk)
-      if (banner.includes('└─')) break
+    const reader = (proc.stdout as ReadableStream<Uint8Array>).getReader()
+    while (!banner.includes('└─')) {
+      const { value, done } = await reader.read()
+      if (done) break
+      banner += decoder.decode(value)
     }
+    // What the start says after its banner can arrive in a chunk of its own on a slow machine.
+    const idle = () => new Promise<undefined>((resolve) => setTimeout(resolve, 1_000))
+    while (banner.includes('└─')) {
+      const next = await Promise.race([reader.read(), idle()])
+      if (!next || next.done) break
+      banner += decoder.decode(next.value)
+    }
+    await reader.cancel()
     clearTimeout(timer)
     const url = /site\s+(http:\/\/\S+)/.exec(banner)?.[1] ?? ''
     if (!url) {

@@ -99,7 +99,8 @@ down notices (story 365).
   - `content-history` and `recycle-bin` mean a page's history can be read and
     rolled back, and the recycle bin listed and restored from (see below).
   - `members` and `public-access` mean members and their groups can be looked
-    after, and who may see a page set (see below).
+    after, and who may see a page set (see below); `public-access-workspaces` that a
+    page's access is read and set in the workspace `Crombolo-Workspace` names (story 683).
   - `users` means back-office users can be changed and removed, their sign-ins
     listed and ended, and where a group starts set (see below).
   - `background-jobs` means the site's background jobs can be listed, and a
@@ -206,8 +207,11 @@ and exchanges it for a short-lived token by OAuth 2.0 token exchange
    plain HTTP: 400.
 
 **What the token may do.** It acts as the rule, not a person: it holds the
-rule's remote permissions and nothing more, and it is accepted on these routes
-only. It never approves a push (403 `ci-cannot-approve`). `GET me` says who a
+rule's remote permissions, and the areas, start places, languages and other
+permissions of the user groups the rule names (`groups`, story 655), never
+Administrators; it is accepted on these routes only. A change it applies asks
+what the same change merged by a person in those groups asks, so a rule naming
+no group may apply none. It never approves a push (403 `ci-cannot-approve`). `GET me` says who a
 token acts as: `{ name, kind: "person" | "ci", permissions }`, and for CI the
 rule and the run it came from.
 
@@ -217,6 +221,9 @@ repository, ref and run it came from.
 
 **Trust rules** are managed by an administrator, never by CI, at `GET|POST
 trust` and `PUT|DELETE trust/{key}` and `POST trust/{key}/disable|enable`.
+A rule's `groups` are user groups by alias or key, shown by alias; a `PUT`
+without them keeps the rule's own. `crombolo remote trust add --group`
+names them, and `crombolo remote trust groups` changes them.
 The reference server's Settings screen is **CI access**.
 
 [RFC 8693]: https://www.rfc-editor.org/rfc/rfc8693
@@ -433,7 +440,7 @@ it is sending.
 
 A bundle of content alone needs the `content` level and the push permission. One
 that carries content types, views, styles or code needs the `all` level (403
-`access-level`) and `Crombolo.Remote.ApplyStructure` (403 `forbidden-structure`).
+`access-level`) and `Crombolo.Remote.ApplyTypes` (403 `forbidden-structure`).
 
 A bundle whose code, value migrations or templates would change the remote's
 files (stories 241, 300, 336) is installed there, and also needs
@@ -655,13 +662,16 @@ the workspace header.
 
 ## Page approvals (`approval-requests`, optional)
 
-Story 240. The Inbox's page requests, sent and decided as the signed-in person,
-under the same rules. `{page}` is a page's key, or its path URL-encoded.
+Story 240. The Inbox's page requests, decided as the signed-in person, under the same rules.
+`{page}` is a page's key, or its path URL-encoded. Since story 669 a workspace is sent for
+approval instead (below), so a page has a request here only from before; one with none is
+answered `not-waiting`, *Nothing is waiting for approval on "<page>": a workspace is sent for
+approval, so name the workspace.* (story 676).
 
 | | |
 | --- | --- |
 | `GET <api>/environments/{id}/approvals[?mine=true\|history=true][&skip&take]` | `{ total, items }`: the requests waiting or scheduled, oldest first; `mine`, those on a stage the reader may decide; `history`, the decided ones, newest first |
-| `POST <api>/environments/{id}/approvals/pages/{page}/send` `{ action?, cultures?, comment?, schedule? }` | sends the page through its workflow (`action` `publish` or `unpublish`); 201 with the request |
+| `POST <api>/environments/{id}/approvals/pages/{page}/send` | retired (story 669): `410`, a page is sent in a workspace; requests open at the upgrade are still decided here |
 | `POST <api>/environments/{id}/approvals/pages/{page}/approve` `{ stage?, comment? }` | approves the page's open request at a stage the reader may approve |
 | `POST <api>/environments/{id}/approvals/pages/{page}/send-back` `{ stage?, comment? }` | sends it back, to the stage the workflow names or its editor |
 | `POST <api>/environments/{id}/approvals/pages/{page}/withdraw` | takes it back: its sender, or an administrator |
@@ -682,6 +692,51 @@ Refusals are problems:
 - 404 `not-found` for an unknown page, and `not-waiting` for a page with nothing open;
 - 409 `conflict`: a page already waiting.
 
+### A workspace sent for approval (`workspace-approvals`, story 664)
+
+Where workspaces are on, `approvals` lists the workspaces sent for approval beside the pages,
+in `workspaces` (with `mine` and `history` as for pages), and an approver decides one by the
+workspace's key or name, without being in it:
+
+| | |
+| --- | --- |
+| `POST <api>/environments/{id}/approvals/workspaces/{workspace}/approve` `{ workflow?, stage?, note? }` | approves the workspace for one workflow covering it, at a stage the reader may approve; the last approval merges it |
+| `POST <api>/environments/{id}/approvals/workspaces/{workspace}/send-back` `{ workflow?, stage?, note? }` | sends it back, to the stage the workflow names or, whole, to whoever sent it |
+| `POST <api>/environments/{id}/approvals/workspaces/{workspace}/withdraw` | takes it back, by its sender, as `workspaces/{key}/withdraw` does (story 676) |
+
+`workflow` (alias, name or key) chooses where the reader may decide several (400 without it).
+A workspace's request comes back as `{ key, workspace { key, name }, state, sentBy, sentAt,
+note, publishAt, outcome, changeKey, finishedAt, workflows, can }`: `state` is `waiting`,
+`merged`, `sent-back` or `withdrawn`; each of `workflows` is one workflow's part, with
+`workflow`, `state`, `stages`, `waitingOn`, `history` and `can` as a page's request has them.
+404 `no-such-workspace` names none waiting by that key or name; 403 `forbidden` a stage that
+isn't the reader's.
+
+A site offering `workspace-marks` (story 666) also answers:
+
+| | |
+| --- | --- |
+| `GET <api>/environments/{id}/approvals/workspaces/{workspace}` | the waiting request with `groups` (each covering workflow's `items`, `mine` where the reader decides it), `uncovered` and `rejected` |
+| `POST <api>/environments/{id}/approvals/workspaces/{workspace}/mark` `{ item, mark, note?, workflow? }` | marks one item, by its key or name, `accepted`, `rejected` or `null` (taken away), at each stage of its workflow the reader decides; answers the request as above |
+
+An item is `{ kind, key, name, does, version, where, mark }`, `mark` being the reader's
+stage's `{ mark, note, by, at, changedSince }` or null. A mark is the stage's, the latest
+standing. While any item is rejected at a stage, approving it is refused, 409 `conflict`,
+*N rejected: the whole workspace goes back*. Each request also carries `marks`, every mark
+standing on the workspace. 403 `forbidden` an item under no workflow the reader decides; 404
+`not-found` an item the workspace does not change; 400 `invalid` a mark that is none of those.
+
+A site offering `workflows-switch` (story 687) also answers, needing Settings to read:
+
+| | |
+| --- | --- |
+| `GET <api>/environments/{id}/workflows-switch[/{workflow}]` | `{ on, toggle, fixed, waiting }`: whether workflows (or that one) are on, and each workspace waiting or sent back on them, `{ key, name, state, sentBy, alsoWaitingOn }` |
+| `POST <api>/environments/{id}/workflows-switch[/{workflow}]` `{ on: true }` or `{ on: false, accept, reject, configuration? }` | turns them on, or off, each listed workspace named in `accept` or `reject` by key or name; `configuration` (`keep` or `remove`) only, and always, for all of them |
+
+Turning all of them off or on is for administrators; one workflow needs Settings and Code. 409
+`conflict` a workspace left undecided, a merge that cannot go ahead (nothing changed), or a
+switch the site's configuration fixes; 400 `invalid` a missing configuration.
+
 ## Inbox (`inbox`, optional)
 
 Story 595. What waits on the signed-in person, newest first.
@@ -693,6 +748,10 @@ Story 595. What waits on the signed-in person, newest first.
 An item is one of:
 - `kind: "approval"`: `key`, `page { key, name, variant }`, `action`, `schedule`,
   `workflow { alias, name }`, `stages` (the names it waits at), `sentBy { key, name }` and `at`;
+- `kind: "workspace"` (story 666): a workspace sent for approval, one item however many of its
+  workflows wait on the reader: `key` (the request's), `workspace { key, name }`, `workflows`
+  (`alias`, `name`, `state` and the names of the `stages` waiting), `state`, `sentBy`, `note`
+  and `at`; `kind=approval` lists and counts it;
 - `kind: "entry"`: `key`, `form { key, name }` and `at`;
 - `kind: "comment"` (story 583): `key`, `thread`, `reason` (`mention` or `reply`),
   `page { key, name }`, `workspace { key, name }` or null, `property`, `culture`,
@@ -721,6 +780,8 @@ it is. Writes need access level `content`.
 | `GET <api>/environments/{id}/comments?page=<key or path>` | `{ page, workspace, open, threads }`, oldest first |
 | `POST <api>/environments/{id}/comments` `{ page, text, property?, culture?, mentions? }` | starts a thread and answers it; `culture` for a property with a value in each language; `mentions` by key, sign-in name or e-mail |
 | `GET <api>/environments/{id}/comments/people?page&q` | `{ items: [{ key, name }] }`: up to ten people who can be mentioned there |
+| `GET <api>/environments/{id}/comments/counts` | `{ pages: { <page key>: n } }`: each page's comments in the workspace `Crombolo-Workspace` names, resolved too (story 675) |
+| `GET <api>/environments/{id}/comments/merged?page=<key or path>[&skip&take]` | `{ page, total, threads }`: the threads merges kept with the page, read only, newest merge first, each with its `merge: { id, name, at, by }` (story 675) |
 | `GET <api>/environments/{id}/comments/threads/{thread}` | `{ page, workspace, thread }` |
 | `POST <api>/environments/{id}/comments/threads/{thread}/reply` `{ text, mentions? }` | answers it |
 | `POST <api>/environments/{id}/comments/threads/{thread}/resolve\|reopen` | the thread as it is now |
@@ -926,6 +987,9 @@ Library items as well as pages.
 | --- | --- |
 | `GET <api>/environments/{id}/content/{key}/history[?show=all\|shared\|<culture>][&skip&take]` | `{ page: { key, name, kind }, varies, languages, versions, removed, events, total }`, each newest first |
 | `GET <api>/environments/{id}/content/{key}/compare?from={version}[&to={version}][&show]` | `{ page, from, to, rows: [{ property, name, culture, from, to, same, removed? }] }`; `to` left out is the draft |
+| `GET <api>/environments/{id}/content/{key}/changes[?skip&take]` | `{ total, items: [{ id, kind, name, at, by, changes, comments }] }`: each merge (`merge-<run>`) and each save or publish in Main (`version-<id>`), newest first, five unless `take` says (story 675) |
+| `GET <api>/environments/{id}/content/{key}/changes/{change}` | `{ change, compared, live, fromAt, toAt }`: every field before and after it; `live` `{ at }` where it published, `at` set for a scheduled publish |
+| `GET <api>/environments/{id}/content/{key}/changes/{change}/comments` | `{ threads }`: the threads that merge kept |
 | `GET <api>/environments/{id}/content/versions/{version}[?diff=true]` | `{ id, page, name, values, diff? }` |
 | `POST <api>/environments/{id}/content/versions/{version}/rollback` `{ publish?, skipApproval?, cultures?, properties? }` | makes it the draft, whole, in `cultures`, or `properties` (`[{ alias, culture }]`, culture null for a shared one); then with `publish` publishes it; `{ page, version, published, cultures?, properties? }` |
 | `POST <api>/environments/{id}/content/versions/{version}/plan` `{ cultures?, properties? }` | what that rollback would do, writing nothing: `{ key, cultures, shared, kept, emptied, replaced, notRestored, refused }` |
@@ -1060,6 +1124,12 @@ person.
   section for members and groups and the Content section for a page's access (403
   `forbidden`), which also needs the Public access permission on the page.
 - **The level:** a write needs `content` (403 `access-level`).
+- **In a workspace** (`public-access-workspaces`, story 683): a page's access routes take
+  `Crombolo-Workspace`, the workspace's key, and read and write the rule in its copy of
+  the page, as the content routes do; without it, or with `main`, they are Main's, where a
+  page a workflow covers is refused (409, story 669). A key naming no workspace the person
+  may use answers 404 `no-such-workspace`; workspaces turned off, 400 `not-enabled`; one
+  merged, waiting for approval or holding a staged change refuses a write, 409 `conflict`.
 - **Errors:** an unknown member, group or page answers 404 `not-found`; an e-mail
   or login another member has, or a group name taken, 409 `conflict`; a sensitive
   value set by a person outside Sensitive data, 403 `forbidden`; a save that does
@@ -1079,11 +1149,11 @@ the signed-in person through the same rules.
 | --- | --- |
 | `GET <api>/environments/{id}/users?find=<who>` or `users/{who}` | one user, named by key, e-mail address or username |
 | `GET <api>/environments/{id}/users[?group=&search=&state=&skip=&take=]` | `{ items, total }`: users by name, with `users-list` (story 577) |
-| `PATCH <api>/environments/{id}/users/{key}` `{ name?, email?, addGroups?, removeGroups?, uiLanguage? }` | a change; `{ user, changed }` |
+| `PATCH <api>/environments/{id}/users/{key}` `{ name?, email?, addGroups?, removeGroups?, uiLanguage?, newOwner? }` | a change; `{ user, changed }`; 409 `needs-new-owner` or `new-owner-refused` (story 682) |
 | `DELETE <api>/environments/{id}/users/{key}` | removes someone who has never signed in; the user as they were |
 | `GET <api>/environments/{id}/sign-ins[?user={key}]` | `{ items }`: the caller's open sign-ins, or that user's |
 | `DELETE <api>/environments/{id}/sign-ins/{id}` | ends one, by its id or at least its first eight characters; the sign-in |
-| `PATCH <api>/environments/{id}/user-groups/{alias}[?dryRun=true]` `{ content?, media?, library?, addOwners?, removeOwners? }` | where it starts and who owns it; `{ group, changed }` |
+| `PATCH <api>/environments/{id}/user-groups/{alias}[?dryRun=true]` `{ content?, media?, library?, addOwners?, removeOwners?, newOwner? }` | where it starts and who owns it; `{ group, changed }`; 409 as for a user (story 682) |
 
 ```json
 { "key": "…", "name": "Ada King", "email": "ada@example.com", "userName": "ada@example.com",
@@ -1257,7 +1327,7 @@ The bundles the environment depends on, managed as its Settings → Extensions d
 
 - **The level:** listing needs `read`, everything else `all` (403
   `access-level`).
-- **Installing and removing** need the push permission, ApplyStructure (403
+- **Installing and removing** need the push permission, ApplyTypes (403
   `forbidden-structure`) and `Crombolo.Remote.InstallCode` (403
   `forbidden-code`), which an administrator holds only when a group gives it
   to them. A site that does not install while it runs answers 409
@@ -1270,7 +1340,7 @@ The bundles the environment depends on, managed as its Settings → Extensions d
   `crombolo.config.ts` turns its server code on, and that arrives by an apply
   of the site's structure.
 - **Turning one off or on** needs an administrator, or a CI rule holding
-  ApplyStructure (403 `forbidden`); a name the site has no bundle with a server
+  ApplyTypes (403 `forbidden`); a name the site has no bundle with a server
   half for answers 404.
 - **Installed code runs after a restart** ([Restarting](#restarting-restart-optional)).
 - **The audit log** records `Install`, `Uninstall`, `Disable` and `Enable`
@@ -1289,7 +1359,7 @@ the same.
 
 - **The level and permissions:** reading needs `read` and the pull permission;
   changing needs `content`, the push permission (and PushProtected on a
-  protected environment) and ApplyStructure (403 `forbidden-structure`).
+  protected environment) and ApplyTypes (403 `forbidden-structure`).
 - **Only schema files:** a path outside the layout, such as `migrations/`, is
   400; the settings file, `schema.ts`, can be changed, never
   removed, and brings only its settings, never its version.
@@ -1325,14 +1395,46 @@ level is `content`:
 | `GET <api>/environments/{id}/workspaces/{key}/merge` | what the merge would do: `{ pages, pending, conflicts, findings, mayMerge, refusals }` |
 | `POST <api>/environments/{id}/workspaces/{key}/merge` `{ accept?, rehearse? }` | merges it, all or nothing: `{ merged, forApproval, done, rehearsed }` |
 
-- **By the same rules as the back office's:** the person must own or be a member of
-  the workspace (otherwise 404), hold `Crombolo.Workspace.Merge` and every change's own
-  permissions (403 `forbidden`, naming each in `items`).
+- **By the same rules as the back office's** (story 650): the person must own or be a
+  member of the workspace, or be an administrator (otherwise 404); a staged change needs
+  *Apply changes* as well; and they must hold what making each change directly needs
+  (403 `forbidden`, naming each in `items`), as [permissions](permissions.md) lists it.
 - **A conflict, a pending change that cannot go, or a finding not accepted** is 409
   `conflict`, each named in `items`; nothing is written. `accept` names findings by id.
+- **One change put back** (story 677): `DELETE <api>/environments/{id}/workspaces/{key}/changes`
+  `{ page | path }`, the back office's route ([workspaces](workspaces.md#putting-one-change-back-story-677)),
+  at level `content`; `crombolo workspace undo` sends it. A refusal is `forbidden` (403),
+  `conflict` (409) or `refused`, with the site's sentence as its title.
+- **One change copied to another workspace** (story 678):
+  `POST <api>/environments/{id}/workspaces/{key}/changes/copy` `{ to, page | path, move,
+  check, confirm }`, the back office's route ([workspaces](workspaces.md#copying-a-change-to-another-workspace-story-678)),
+  at level `content`; `crombolo workspace copy` sends it, first with `check`. One that would
+  bring something along or replace a change there, sent without `confirm`, is `conflict` (409),
+  its title the question and each thing in `items`.
+- **Main's changes brought into one item** (story 679): `GET <api>/environments/{id}/workspaces/{key}/changes/diff?page=|path=`
+  says what differs and what both changed (`clashes`), and
+  `POST <api>/environments/{id}/workspaces/{key}/changes/update` `{ page | path, answers?, keep? }`
+  brings them in, the back office's routes ([workspaces](workspaces.md#bringing-mains-changes-into-one-item-story-679)),
+  at level `content`; `crombolo workspace update` sends them. A clash left unanswered is
+  `conflict` (409), its title saying so and each clash in `items`.
+- **Sent for approval** (story 664): `POST <api>/environments/{id}/workspaces/{key}/send`
+  `{ note?, at?, accept?, check? }` sends it as one request, 201 with the request (as
+  [page approvals](#a-workspace-sent-for-approval-workspace-approvals-story-664) answer it);
+  with `check: true` (story 665) nothing is sent: every check sending makes is made, refused
+  the same way, and 200 answers `{ workflows: [{ alias, name }] }`, the workflows it would go to;
+  `POST …/workspaces/{key}/withdraw` takes it back, its sender only; `GET …/workspaces/{key}/request`
+  is `{ request, past }`. Only someone working in it sends it. The merge is rehearsed first,
+  as at the last approval, needing no Publish or Unpublish where a covering workflow approves
+  them ([permissions](permissions.md#sending-a-workspace-for-approval-story-665)): what the person may not change is 403,
+  a conflict or a finding not accepted 409, each in `items`; one no workflow covers is 409, to
+  merge instead. `at` (ISO) is when what it publishes goes live. While it waits every route
+  changing the workspace is 409 `conflict`, *Waiting for approval, so it can't be changed.*; the
+  workspace's `sent` is `true`. `crombolo workspace send|withdraw` send them.
+- **A workspace a workflow covers is not merged** (story 664): `POST …/workspaces/{key}/merge`
+  and `POST …/workspaces/merge` are 409, *A workflow covers this workspace: send it for
+  approval.*; the preview's and the view's `covered` is `true` and `mayMerge` `false`.
 - **A workspace, as the remote's `workspaces` routes answer it,** is the back office's
-  view ([workspaces](workspaces.md#over-http)), `personal` included (story 398): `true`
-  for a person's own unnamed workspace, `false` for a named one; and `conflicted` and
+  view ([workspaces](workspaces.md#over-http)), with `conflicted` and
   `conflicts`, what it was last found in conflict over (story 407). An administrator reads
   one they are not in with `includePrivate=true`, as in the back office (story 401).
 
@@ -1375,14 +1477,16 @@ and a file removed, are no change to a group. A whole-site push is as it was: it
 | `GET <api>/environments/{id}/changes` `?skip&take` | the site's changes, newest first: `{ total, items }`, each with its `id` and the `key` it travels with |
 | `GET <api>/environments/{id}/changes/held?keys=a,b` | which of those changes the site holds, made or applied here: `{ held }` |
 | `GET <api>/environments/{id}/changes/{id}/bundle` | one change as a change bundle, a gzipped package, its SHA-256 in `Crombolo-Sha256`. 409 `bundle-before-files` for a bundle applied before the files it wrote were recorded; 413 `change-too-large` for one larger than the upload limit. Its `change.json` may list `leftOut`: paths a site file wrote that the change does not carry, which a site staging it returns among its `notes` (story 492) |
-| `GET <api>/environments/{id}/workspaces/{key}/change` | an open workspace as the change its merge will be, with the workspace's key |
+| `GET <api>/environments/{id}/workspaces/{key}/change` | an open workspace as the change its merge will be, with the workspace's key; to someone in it or an administrator, and 404 to anyone else (story 660) |
 | `GET <api>/environments/{id}/changes/since?at=` | every page edited since `at` (ISO), as one change |
 | `POST <api>/environments/{id}/changes/check` `{ since?, all? }` | checks what the site shares since a change, or as a whole: `{ ok, since, upTo, changes, pages, failures, notChecked }` (story 406, [changes](changes.md#main-checked-since-a-change-story-406)), `notChecked` a list of `{ kind, item, why, says }` since 0.78.0 (story 418); needs Pull |
 | `PUT <api>/environments/{id}/changes` `?accept=` | applies the change in the body (`Crombolo-Sha256` required): `{ ok, skipped, changeId }`, or 409 `{ conflicts, workspace }` |
 | `PUT <api>/environments/{id}/changes?check=true` | what applying it would do, staged and set aside again: `{ skipped, conflicts, pages, files, notes?, waiting? }`, or 409 `{ skipped, conflicts, refused: true }` when it is refused before anything is staged |
-| `PUT <api>/environments/{id}/changes?stage=true` `&into=` `&visibility=editors` | stages it, in a new workspace or `into` a staged one: `{ workspace, skipped, conflicts, notes?, waiting? }`, or 409 with `refused: true` when it is refused before anything is staged, `notes` naming what is staged as it comes but should be known, such as a group a page's rule names that the site lacks (story 460) or a page only members see where the change was made, which the change does not say (story 604), `waiting` each extension version it waits for this site to run (story 462); with `visibility=editors`, shown to the site's editors to read before it is applied (story 416); `into` stages over the changes staged there before, skipping one already staged (story 421) |
+| `PUT <api>/environments/{id}/changes?stage=true` `&into=` `&visibility=editors` | stages it, in a new workspace or `into` a staged one: `{ workspace, skipped, conflicts, notes?, waiting? }`, or 409 with `refused: true` when it is refused before anything is staged, `notes` naming what is staged as it comes but should be known, such as a group a page's rule names that the site lacks (story 460) or a page only members see where the change was made, which the change does not say (story 604), `waiting` each extension version it waits for this site to run (story 462); with `visibility=editors`, shown to the site's editors to read before it is applied (story 416); `into` stages over the changes staged there before, skipping one already staged (story 421), into a staged workspace the person is in, and 404 for any other (story 658) |
 | `POST <api>/environments/{id}/workspaces/{key}/send-back` | rejects a staged workspace and answers this site's changes behind its conflicts as one change bundle, naming them in `includes` (story 458, [changes](changes.md#a-conflict-sent-back-story-458)); 409 `conflict` when there is nothing to send back. Needs level `content`, as the workspace routes do |
-| `PUT <api>/environments/{id}/changes/from-site` `?source=&into=&base=&prune=&check=` | stages a site bundle as a change, measured from the source's last merge (story 399, [changes](changes.md#a-site-bundle-staged-as-a-change-story-399)): `{ workspace, skipped, conflicts, pages, files, leftOut }` |
+| `PUT <api>/environments/{id}/changes/expected` `{ bundle }` | declares the import of a bundle, by its id, before the restart onto its files (story 690, [changes](changes.md#the-sites-files-listed-by-hash-story-493)): `{ id, bundle }`, `id` the run each start-up files what it finds into until the import fills it. The same bundle again answers the same run; another ends the one expected before. 400 `bundle-required` without one. Level `all` and `Crombolo.Remote.ApplyTypes` (403 `forbidden`) |
+| `DELETE <api>/environments/{id}/changes/expected` | the import expected is not coming: `{ cancelled }`, the run ended or null; what start-ups filed into it is a change made outside the back office. As `PUT` |
+| `PUT <api>/environments/{id}/changes/from-site` `?source=&into=&base=&prune=&check=` | stages a site bundle as a change, measured from the source's last merge (story 399, [changes](changes.md#a-site-bundle-staged-as-a-change-story-399)): `{ workspace, skipped, conflicts, pages, files, actions, leftOut, memberTypes, notes? }`; `memberTypes` names the member types it carries, which are left out (story 680) |
 
 - **A body that does not match its hash,** or is not a whole change bundle, is 400.
 - **A slow answer** (story 607): a change's bundle, a workspace's change, staging, and the merge
@@ -1486,10 +1590,10 @@ stops the site starting, naming `CROMBOLO_REMOTE_ACCESS` instead.
 | `Crombolo.Remote.ImportMembers` | import a members file, and list and revert its runs (story 477) |
 | `Crombolo.Remote.Push` | push, and apply or revert a bundle of content |
 | `Crombolo.Remote.PushProtected` | push to, and approve pushes to, a protected environment |
-| `Crombolo.Remote.ApplyStructure` | "Change a site's structure": a whole-site push, and a bundle that changes content types, stylesheets, scripts or code |
+| `Crombolo.Remote.ApplyTypes` | "Change a site's structure": a whole-site push, and a bundle that changes content types, stylesheets, scripts or code |
 | `Crombolo.Remote.InstallCode` | "Install code on this site": installing a bundle, a bundle whose code, migrations or templates change the site's files (stories 241, 336), and a whole-site push |
 
-A whole-site push and a structural bundle need `ApplyStructure` as well as
+A whole-site push and a structural bundle need `ApplyTypes` as well as
 `Push`, and `PushProtected` too on a protected environment. A whole-site push
 also needs `InstallCode` (story 336): it replaces the site's templates, which
 are code, and what it will change is not known until it is uploaded. A bundle of content

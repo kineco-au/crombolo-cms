@@ -1,0 +1,429 @@
+/**
+ * Story 664: a workspace sent for approval from the command line: `workspace send` and
+ * `withdraw`, `approvals list` showing it, and `approvals approve` and `send-back` deciding
+ * it by its name, in text and as JSON. Story 666: `approvals show` and `approvals mark`.
+ * Story 667: `workspace status` lists each change with its mark once it was sent.
+ * Story 676: `approvals withdraw` takes a workspace; `workflows check` names a stage nobody
+ * could approve.
+ */
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { rmSync } from 'node:fs'
+import { join } from 'node:path'
+import { ContentTypeRepository, UserGroupRepository } from '@crombolo/data'
+import { ERROR_KINDS, OUTCOMES } from '../packages/cli/src/errors.ts'
+import { ADMIN, signInAsGroup, V1 } from './support/harness.ts'
+import {
+  cli,
+  keepSignIn,
+  type LocalSite,
+  localSite,
+  serveSite,
+  sessionFor,
+} from './support/local-site.ts'
+import { writeFiles } from './support/schema-files.ts'
+
+const POLICY = `import { pageType, textstring } from '@crombolo/crombolo/schema'
+
+export const policy = pageType({
+  name: 'Policy',
+  allowAtRoot: true,
+  properties: { body: { type: textstring, name: 'Body' } },
+})
+`
+
+const WORKFLOW = `import { workflow } from '@crombolo/crombolo/schema'
+import { policy } from '../../components/content-types/policy.type.ts'
+
+export const policySignOff = workflow({
+  name: 'Policy sign-off',
+  appliesTo: { contentTypes: [policy] },
+  publishersMaySkip: false,
+  comments: 'on-send-back',
+  stages: [{ alias: 'legal', name: 'Legal', approvers: ['legal'], sendBack: 'editor' }],
+})
+`
+
+type Run = { code: number | null; out: string; err: string }
+const json = <T>(run: Run): T => {
+  expect(run.code, run.out + run.err).toBe(0)
+  return JSON.parse(run.out) as T
+}
+
+interface Shown {
+  state: string
+  outcome: string | null
+  note: string | null
+  workspace: { name: string }
+  workflows: Array<{ workflow: { name: string }; state: string; waitingOn: string[] }>
+}
+
+describe('a workspace sent for approval from the command line (story 664)', () => {
+  let here: LocalSite
+  const env = { CROMBOLO_CLI_ACCESS: 'sign-in', CROMBOLO_WORKSPACES: 'true' }
+  const run = (...args: string[]) => cli(here, args, env)
+  const as = async (login: string) => keepSignIn(here, await sessionFor(here, login))
+  /** A workspace with /<page>, a draft in Main, changed and published in it. */
+  const changed = (workspace: string, page: string) => {
+    for (const args of [
+      ['workspace', 'open', workspace],
+      ['content', 'update', `/${page}`, '--set', 'body=New', '--workspace', workspace, '--publish'],
+    ]) {
+      const done = run(...args)
+      expect(done.code, `${args.join(' ')}\n${done.out}${done.err}`).toBe(0)
+    }
+  }
+  const send = (...args: string[]) =>
+    run('workspace', 'send', ...args, '--accept-lossy', 'publishes-shared-draft')
+
+  beforeAll(async () => {
+    here = localSite('workspace-requests-cli')
+    writeFiles(here.dir, {
+      'components/content-types/policy.type.ts': POLICY,
+      'components/workflows/policySignOff.ts': WORKFLOW,
+    })
+    const synced = cli(here, ['types', 'sync'])
+    expect(synced.code, synced.err).toBe(0)
+    // Story 669: its pages are drafts in Main from before a workflow covered them.
+    const h = await serveSite(here, { workspaces: true }, { asBefore669: true })
+    try {
+      const type = (await new ContentTypeRepository(h.server.db).byAlias('policy'))?.key
+      for (const name of [
+        'Privacy',
+        'Terms',
+        'Cookies',
+        'Refunds',
+        'Returns',
+        'Notices',
+        'Hours',
+        'Leaflets',
+      ]) {
+        const made = await h.post(`${V1}/document`, {
+          documentType: { id: type },
+          template: null,
+          parent: null,
+          values: [{ alias: 'body', culture: null, segment: null, value: 'First' }],
+          variants: [{ culture: null, segment: null, name }],
+        })
+        expect(made.status, await made.clone().text()).toBe(201)
+      }
+      const groups = new UserGroupRepository(h.server.db)
+      const writer = (await groups.byAlias('writer')) as NonNullable<
+        Awaited<ReturnType<typeof groups.byAlias>>
+      >
+      await groups.save({
+        ...writer,
+        key: crypto.randomUUID(),
+        alias: 'legal',
+        name: 'legal',
+        sections: [...writer.sections, 'approvals'],
+      })
+      for (const group of ['editor', 'legal']) await signInAsGroup(h, group, `${group}@example.com`)
+    } finally {
+      await h.db.close()
+    }
+  }, 120_000)
+  afterAll(() => rmSync(here.dir, { recursive: true, force: true }))
+
+  test('sent, listed, refused a change while it waits, and approved: merged', async () => {
+    await as('editor@example.com')
+    changed('Spring sale', 'Privacy')
+    const sent = json<Shown>(send('Spring sale', '--note', 'Ready', '-o', 'json'))
+    expect(sent.state).toBe('waiting')
+    expect(sent.note).toBe('Ready')
+    expect(sent.workflows.map((w) => [w.workflow.name, w.waitingOn])).toEqual([
+      ['Policy sign-off', ['legal']],
+    ])
+    const again = send('Spring sale')
+    expect(again.code).toBe(ERROR_KINDS.conflict.exitCode)
+    expect(again.err).toContain('already waiting for approval')
+    const edit = run(
+      'content',
+      'update',
+      '/Privacy',
+      '--set',
+      'body=Later',
+      '--workspace',
+      'Spring sale',
+    )
+    expect(edit.code).not.toBe(0)
+    expect(edit.err).toContain("Waiting for approval, so it can't be changed.")
+
+    await as('legal@example.com')
+    const listed = json<{ workspaces: Shown[] }>(
+      run('approvals', 'list', '--waiting-for-me', '-o', 'json'),
+    )
+    expect(listed.workspaces.map((w) => w.workspace.name)).toEqual(['Spring sale'])
+    expect(run('approvals', 'list').out).toContain(
+      'Spring sale  waiting for approval  sent by editor@example.com',
+    )
+    const approved = run('approvals', 'approve', 'Spring sale')
+    expect(approved.code, approved.err).toBe(0)
+    expect(approved.out).toContain('Spring sale  approved and merged')
+    const history = json<{ workspaces: Shown[] }>(
+      run('approvals', 'list', '--history', '-o', 'json'),
+    )
+    expect(history.workspaces.map((w) => [w.workspace.name, w.state])).toEqual([
+      ['Spring sale', 'merged'],
+    ])
+  }, 120_000)
+
+  test('sent back with a note, and withdrawn by its sender', async () => {
+    await as('editor@example.com')
+    changed('Terms', 'Terms')
+    expect(send('Terms').code).toBe(0)
+    await as('legal@example.com')
+    const why = run('approvals', 'send-back', 'Terms')
+    expect(why.code).toBe(ERROR_KINDS.refused.exitCode)
+    const back = json<Shown>(
+      run('approvals', 'send-back', 'Terms', '--note', 'Too long', '-o', 'json'),
+    )
+    expect(back.state).toBe('sent-back')
+    expect(back.outcome).toContain('Too long')
+
+    await as('editor@example.com')
+    expect(send('Terms').code).toBe(0)
+    const withdrawn = run('workspace', 'withdraw', 'Terms')
+    expect(withdrawn.code, withdrawn.err).toBe(0)
+    expect(withdrawn.out).toContain('Terms  withdrawn')
+    const twice = run('workspace', 'withdraw', 'Terms', '-o', 'json')
+    expect(twice.code).toBe(ERROR_KINDS.conflict.exitCode)
+  }, 120_000)
+
+  test('a workspace a workflow covers is not merged: it is sent for approval', async () => {
+    await as('editor@example.com')
+    changed('Direct', 'Cookies')
+    const text = run(
+      'workspace',
+      'merge',
+      'Direct',
+      '--yes',
+      '--accept-lossy',
+      'publishes-shared-draft',
+    )
+    // As any merge refused for what stands in its way: conflicts present.
+    expect(text.code).toBe(22)
+    expect(text.out + text.err).toContain('A workflow covers this workspace: send it for approval.')
+    const json = run('workspace', 'merge', 'Direct', '--yes', '-o', 'json')
+    expect(json.code).toBe(22)
+    expect(json.out + json.err).toContain('A workflow covers this workspace: send it for approval.')
+    expect(send('Direct').code).toBe(0)
+  }, 120_000)
+
+  test('--dry-run makes the checks sending makes and sends nothing (story 665)', async () => {
+    await as('editor@example.com')
+    changed('Rehearsal', 'Refunds')
+    const text = send('Rehearsal', '--dry-run')
+    expect(text.code, text.out + text.err).toBe(0)
+    expect(text.out).toContain('Rehearsal  would be sent to Policy sign-off')
+    const shown = json<{ workflows: Array<{ workflow: { name: string } }> }>(
+      send('Rehearsal', '--dry-run', '-o', 'json'),
+    )
+    expect(shown.workflows.map((w) => w.workflow.name)).toEqual(['Policy sign-off'])
+    // A finding not accepted is refused as sending is, and listed.
+    const refused = run('workspace', 'send', 'Rehearsal', '--dry-run', '-o', 'json')
+    expect(refused.code).toBe(ERROR_KINDS.conflict.exitCode)
+    const envelope = JSON.parse(refused.err.trim().split('\n').at(-1) as string) as {
+      error: { message: string; details: string[] }
+    }
+    expect(envelope.error.message).toContain('It cannot be sent as it is.')
+    expect(envelope.error.details).toEqual([
+      'Publishing "Refunds" also publishes changes made to it in Main that were not published.',
+    ])
+    const words = run('workspace', 'send', 'Rehearsal', '--dry-run')
+    expect(words.code).toBe(ERROR_KINDS.conflict.exitCode)
+    expect(words.err).toContain('Publishing "Refunds" also publishes changes')
+    // Nothing was sent: it is sent now.
+    expect(send('Rehearsal').code).toBe(0)
+  }, 120_000)
+
+  test('shown with its items and marked; a rejection refuses approval (story 666)', async () => {
+    await as('editor@example.com')
+    changed('Marked', 'Returns')
+    expect(send('Marked', '--note', 'Ready').code).toBe(0)
+
+    await as('legal@example.com')
+    const shown = run('approvals', 'show', 'Marked')
+    expect(shown.code, shown.err).toBe(0)
+    expect(shown.out).toContain('Marked  waiting for approval  sent by editor@example.com')
+    expect(shown.out).toContain('    Ready')
+    expect(shown.out).toContain('Policy sign-off › Legal (0/1)  waiting  Yours to decide')
+    expect(shown.out).toContain('      Returns  Publish')
+
+    const rejected = json<{
+      rejected: number
+      groups: Array<{ mine: boolean; items: Array<{ name: string; mark: unknown }> }>
+    }>(run('approvals', 'mark', 'Marked', 'Returns', '--reject', '--note', 'Wrong', '-o', 'json'))
+    expect(rejected.rejected).toBe(1)
+    expect(rejected.groups[0]?.items[0]).toMatchObject({
+      name: 'Returns',
+      mark: { mark: 'rejected', note: 'Wrong' },
+    })
+    const refused = run('approvals', 'approve', 'Marked')
+    expect(refused.code).toBe(ERROR_KINDS.conflict.exitCode)
+    expect(refused.err).toContain('1 rejected: the whole workspace goes back')
+
+    const accepted = run('approvals', 'mark', 'Marked', 'Returns', '--accept')
+    expect(accepted.code, accepted.err).toBe(0)
+    expect(accepted.out).toContain('      Returns  Publish  Accepted')
+    const neither = run('approvals', 'mark', 'Marked', 'Returns')
+    expect(neither.code).toBe(ERROR_KINDS.usage.exitCode)
+    const missing = run('approvals', 'show', 'Nowhere')
+    expect(missing.code).toBe(ERROR_KINDS.not_found.exitCode)
+    const approved = run('approvals', 'approve', 'Marked')
+    expect(approved.code, approved.err).toBe(0)
+  }, 120_000)
+
+  test('workspace status lists each change with its mark, note and whether it changed since (story 667)', async () => {
+    await as('editor@example.com')
+    changed('Reviewed', 'Notices')
+    const second = run(
+      'content',
+      'update',
+      '/Hours',
+      '--set',
+      'body=Later',
+      '--workspace',
+      'Reviewed',
+      '--publish',
+    )
+    expect(second.code, second.out + second.err).toBe(0)
+    const before = run('workspace', 'status', 'Reviewed')
+    expect(before.code, before.err).toBe(0)
+    expect(before.out).not.toContain('Not marked')
+    expect(send('Reviewed').code).toBe(0)
+
+    await as('legal@example.com')
+    expect(
+      run('approvals', 'mark', 'Reviewed', 'Notices', '--reject', '--note', 'Too long').code,
+    ).toBe(0)
+    expect(run('approvals', 'mark', 'Reviewed', 'Hours', '--accept').code).toBe(0)
+    expect(run('approvals', 'send-back', 'Reviewed', '--note', 'Two things').code).toBe(0)
+
+    await as('editor@example.com')
+    const back = run('workspace', 'status', 'Reviewed')
+    expect(back.code, back.err).toBe(0)
+    expect(back.out).toContain('Notices  Rejected (Policy sign-off): Too long')
+    expect(back.out).toContain('Hours  Accepted (Policy sign-off)')
+
+    const edited = run(
+      'content',
+      'update',
+      '/Notices',
+      '--set',
+      'body=Shorter',
+      '--workspace',
+      'Reviewed',
+    )
+    expect(edited.code, edited.out + edited.err).toBe(0)
+    const status = json<{
+      changes: Array<{
+        name: string
+        mark?: string | null
+        note?: string | null
+        workflows?: string[]
+        changedSince?: boolean
+      }>
+    }>(run('workspace', 'status', 'Reviewed', '-o', 'json'))
+    const notices = status.changes.find((c) => c.name === 'Notices')
+    expect(notices).toMatchObject({
+      mark: 'rejected',
+      note: 'Too long',
+      workflows: ['Policy sign-off'],
+      changedSince: true,
+    })
+    expect(status.changes.find((c) => c.name === 'Hours')).toMatchObject({
+      mark: 'accepted',
+      changedSince: false,
+    })
+    expect(run('workspace', 'status', 'Reviewed').out).toContain(
+      'Notices  Rejected (Policy sign-off): Too long (changed since)',
+    )
+  }, 120_000)
+
+  test('a workspace no workflow covers is merged instead', async () => {
+    await as('editor@example.com')
+    expect(run('workspace', 'open', 'Empty').code).toBe(0)
+    const refused = run('workspace', 'send', 'Empty')
+    expect(refused.code).toBe(ERROR_KINDS.conflict.exitCode)
+    expect(refused.err).toContain('No workflow covers this workspace: merge it instead.')
+  }, 120_000)
+
+  test('story 675: an approver talks in it by --workspace, and its threads stay once merged', async () => {
+    await as('editor@example.com')
+    changed('Talk', 'Hours')
+    expect(
+      run('content', 'comment', '/Hours', '--text', 'Late opening?', '--workspace', 'Talk').code,
+    ).toBe(0)
+    await as('legal@example.com')
+    expect(run('content', 'comments', '/Hours', '--workspace', 'Talk').code).toBe(
+      ERROR_KINDS.not_found.exitCode,
+    )
+    await as('editor@example.com')
+    expect(send('Talk').code).toBe(0)
+
+    await as('legal@example.com')
+    expect(run('content', 'comments', '/Hours', '--workspace', 'Talk').out).toContain(
+      'Late opening?',
+    )
+    const said = run('content', 'comment', '/Hours', '--text', 'Until nine', '--workspace', 'Talk')
+    expect(said.code, said.err).toBe(0)
+    const approved = run('approvals', 'approve', 'Talk')
+    expect(approved.code, approved.err).toBe(0)
+
+    const merged = json<{
+      total: number
+      threads: Array<{ resolved: unknown; comments: unknown[] }>
+    }>(run('content', 'comments', '/Hours', '--merged', '-o', 'json'))
+    expect(merged.total).toBe(2)
+    expect(merged.threads.every((t) => t.resolved !== null)).toBe(true)
+    const text = run('content', 'comments', '/Hours', '--merged').out
+    expect(text).toContain('Talk, merged')
+    expect(text).toContain('sent by editor@example.com')
+    expect(text).toContain('Until nine')
+  }, 120_000)
+
+  test('story 676: approvals withdraw takes a workspace; a page only with a request from before', async () => {
+    await as('editor@example.com')
+    changed('Leaflet run', 'Leaflets')
+    expect(send('Leaflet run').code).toBe(0)
+    const page = run('approvals', 'withdraw', '/Leaflets')
+    expect(page.code).toBe(ERROR_KINDS.not_found.exitCode)
+    expect(page.err).toContain('so name the workspace')
+    const withdrawn = json<Shown>(run('approvals', 'withdraw', 'Leaflet run', '-o', 'json'))
+    expect(withdrawn.state).toBe('withdrawn')
+    expect(run('approvals', 'withdraw', 'Leaflet run').code).toBe(ERROR_KINDS.not_found.exitCode)
+  }, 120_000)
+
+  test('story 676: workflows check names each stage nobody could approve', async () => {
+    await as(ADMIN.username)
+    const fine = cli(here, ['workflows', 'check'])
+    expect(fine.code, fine.out + fine.err).toBe(0)
+    expect(fine.out).toContain('every stage has someone who could approve it')
+    const file = join(here.dir, 'components', 'workflows', 'boardReview.ts')
+    writeFiles(here.dir, {
+      'components/workflows/boardReview.ts': `import { workflow } from '@crombolo/crombolo/schema'
+
+export const boardReview = workflow({
+  name: 'Board review',
+  appliesTo: { contentTypes: [] },
+  stages: [{ alias: 'board', name: 'Board', approvers: ['board'] }],
+})
+`,
+    })
+    try {
+      const found = cli(here, ['workflows', 'check'])
+      expect(found.code).toBe(OUTCOMES.problems_found.code)
+      expect(found.out).toContain(
+        '"Board review": Nobody can approve "Board": "board" is not a group here.',
+      )
+      const shown = JSON.parse(cli(here, ['workflows', 'check', '-o', 'json']).out) as {
+        stages: Array<{ workflow: string; stage: string; waiting: number }>
+      }
+      expect(shown.stages).toEqual([
+        expect.objectContaining({ workflow: 'Board review', stage: 'board', waiting: 0 }),
+      ])
+    } finally {
+      rmSync(file, { force: true })
+    }
+  }, 120_000)
+})

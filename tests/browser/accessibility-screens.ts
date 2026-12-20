@@ -337,6 +337,7 @@ export const SCREENS: Screen[] = [
       ],
       ['Deployment pipelines', 'ci-access', 'crombolo-ci-access', 'Crombolo.Dashboard.CiAccess'],
       ['E-mail', 'email', 'crombolo-email-settings', 'Crombolo.Dashboard.Email'],
+      ['Workflows', 'workflows', 'crombolo-workflow-designer', 'Crombolo.Dashboard.Workflows'],
       ['Schema', 'schema', 'crombolo-schema-transfer', 'Crombolo.Dashboard.Schema'],
       [
         'Trusted signers',
@@ -395,7 +396,7 @@ export const SCREENS: Screen[] = [
   {
     name: 'Components',
     covers: [
-      'Crombolo.Section.Structure',
+      'Crombolo.Section.Types',
       'Crombolo.SectionLayout.Structure',
       'Crombolo.SectionSidebarMenu.Structure',
       'Crombolo.MenuItem.Types',
@@ -403,14 +404,14 @@ export const SCREENS: Screen[] = [
       'Crombolo.MenuItem.DataTypes',
       'Crombolo.MenuItem.SharedCode',
       'Crombolo.MenuItem.Forms',
-      'Crombolo.MenuItem.Workflows',
+      'Crombolo.MenuItem.Actions',
     ],
     open: (page) => at(page, '/crombolo/section/content/structure', 'crombolo-type-tree'),
   },
   {
     name: 'Code',
     covers: [
-      'Crombolo.Section.Components',
+      'Crombolo.Section.Code',
       'Crombolo.SectionLayout.Components',
       'Crombolo.SectionSidebarMenu.Code',
     ],
@@ -455,15 +456,19 @@ export const SCREENS: Screen[] = [
     },
   },
   {
-    name: 'Workflow designer',
+    name: 'Action module',
     covers: [],
     open: (page) =>
-      at(page, '/crombolo/section/content/structure/workflows', 'crombolo-workflow-designer'),
+      at(
+        page,
+        '/crombolo/section/content/structure/actions?module=notes.ts',
+        'crombolo-action-module',
+      ),
   },
   {
     name: 'Inbox',
     covers: [
-      'Crombolo.Section.Workflow',
+      'Crombolo.Section.Approvals',
       'Crombolo.SectionLayout.Workflow',
       'Crombolo.SectionView.Inbox',
       'Crombolo.SectionView.Inbox.Approvals',
@@ -593,6 +598,7 @@ export const SCREENS: Screen[] = [
     name: 'A page',
     covers: [
       'Crombolo.WorkspaceInfoApp.Document.Sharing',
+      'Crombolo.WorkspaceInfoApp.Document.Changes',
       'Crombolo.WorkspaceInfoApp.Document.Translation',
       'Crombolo.WorkspaceInfoApp.Workspace',
       'Crombolo.WorkspaceInfoApp.ContentLocked',
@@ -693,6 +699,19 @@ export const SCREENS: Screen[] = [
         `/crombolo/section/settings/users/workspace/user-group/edit/${await find.userGroup()}/view/details`,
         'crombolo-group-editor',
       ),
+  },
+  {
+    // Story 650: Data Transfer, with Members' Import members.
+    name: "A user group's Data Transfer",
+    covers: ['Crombolo.WorkspaceView.UserGroup.Editor'],
+    open: async (page, find) => {
+      await page.goto(
+        `/crombolo/section/settings/users/workspace/user-group/edit/${await find.userGroup()}/view/details`,
+      )
+      await page.getByRole('tab', { name: 'Data Transfer' }).click()
+      await page.getByText('Import members to this site').waitFor()
+      return 'crombolo-group-editor'
+    },
   },
   {
     name: "A user's tokens",

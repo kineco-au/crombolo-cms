@@ -52,7 +52,12 @@ export class ServedChangeRepository {
   async newest(): Promise<{ key: string; name: string | null; reportedAt: Date } | undefined> {
     const row = await this.#db.q
       .selectFrom('served_change as s')
-      .innerJoin('content_transfer_run as r', 'r.change_key', 's.change_key')
+      .innerJoin('content_transfer_run as r', (join) =>
+        // Story 685: an import is known by its bundle's id, as the site's changes name it.
+        join.on((eb) =>
+          eb(eb.fn.coalesce('r.change_key', 'r.bundle_id'), '=', eb.ref('s.change_key')),
+        ),
+      )
       .select(['s.change_key', 'r.name', 'r.bundle_label', 's.reported_at'])
       .orderBy('r.started_at', 'desc')
       .limit(1)
@@ -69,7 +74,11 @@ export class ServedChangeRepository {
   async since(): Promise<Date | undefined> {
     const row = await this.#db.q
       .selectFrom('served_change as s')
-      .innerJoin('content_transfer_run as r', 'r.change_key', 's.change_key')
+      .innerJoin('content_transfer_run as r', (join) =>
+        join.on((eb) =>
+          eb(eb.fn.coalesce('r.change_key', 'r.bundle_id'), '=', eb.ref('s.change_key')),
+        ),
+      )
       .select('r.started_at')
       .orderBy('r.started_at')
       .limit(1)

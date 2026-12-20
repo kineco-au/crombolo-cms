@@ -322,6 +322,16 @@ describe('the upgrade of a site from before', () => {
       'AddTranslationService',
       'RenameWorkspacesCalledMain',
       'AddAgentSignIn',
+      'AddRemoteTrustRuleGroups',
+      'RenameAreasAndPermissions',
+      'AddWorkspaceRequests',
+      'AddWorkspaceMarks',
+      'AddMergedComments',
+      'AddWorkspaceHandovers',
+      'TakeWorkflowsOutOfWorkspaces',
+      'AddApprovalNotices',
+      'NameOwnWorkspaces',
+      'AddRolledBackTo',
       'AddAnalyticsFigures',
     ])
     expect(result.blockMinimums).toHaveLength(1)

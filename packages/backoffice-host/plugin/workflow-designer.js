@@ -1,8 +1,11 @@
 /**
- * The workflow designer (story 028): stages drawn on a canvas and connected by
- * arrows, each stage's approvers and send-back beside it, and the workflow's
- * own settings on a tab of their own. Saving writes `components/workflows/<alias>.ts`; before it
- * does, the requests in flight that the change affects are named.
+ * The Workflows card in Settings (stories 028, 674, 687, 693): the list of workflows, the
+ * switch for them all and for each, and a workflow's own page. The page has the name and its
+ * alias in the header and its tabs: Details (what it covers), Stages (drawn on a canvas from
+ * Sent to Merged, the selected stage beside it), Settings, and for administrators In progress
+ * (the workspaces in it); Delete and Save are in the footer. Saving writes
+ * `components/workflows/<alias>.ts`; before it does, the requests in flight that the change
+ * affects are named.
  *
  * An arrow that would close a loop is refused as it is drawn. The server holds
  * the file to the same rules on save, so this only spares a round trip.
@@ -11,12 +14,14 @@
 import './alias-input.js'
 import { kebabAlias } from './alias-model.js'
 import { ask } from './ask.js'
+import '@umbraco-cms/backoffice/components'
 import '@umbraco-cms/backoffice/document'
 import { css, html, nothing, unsafeCSS } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import { UMB_NOTIFICATION_CONTEXT } from '@umbraco-cms/backoffice/notification'
 import { approvalsChanged } from './approvals-active.js'
-import { readOnlyWords } from './definition-tree-model.js'
+import { choiceButtonStyles, choiceButtons } from './choice-buttons.js'
+import { workflowsReadOnlyWords } from './definition-tree-model.js'
 import { actionButtons } from './dialog-actions.js'
 import { sourceLanguage } from './type-tabs.js'
 import {
@@ -26,8 +31,12 @@ import {
   previewWorkflow,
   saveWorkflow,
   saveWorkflowSource,
+  turnWorkflows,
   workflowSource,
+  workflowsSwitch,
+  workflowWorkspaces,
 } from './workflow-client.js'
+import { coversOf, KINDS, kindsWith } from './workflow-covers-model.js'
 import './type-file-editor.js'
 import {
   ancestors,
@@ -38,14 +47,25 @@ import {
   missingGroups,
   wouldLoop,
 } from './workflow-graph.js'
+import {
+  filterPills,
+  inFilter,
+  mayOpen,
+  shownDay,
+  stageWords,
+  stateColor,
+  stateWords,
+} from './workflow-workspaces-model.js'
+import {
+  mayTurnAll,
+  turnOffBody,
+  turnOffReady,
+  turnOffWords,
+  waitingLine,
+} from './workflows-switch-model.js'
+import { switchWorkspace } from './workspace-choosing.js'
 import './callout.js'
 
-const ON_EDIT = {
-  withdraw: 'Saving withdraws the request; the editor sends it again',
-  'approve-latest': 'Saving goes into the request; approvers approve the latest',
-  lock: 'The page cannot be changed while it waits',
-  'lock-after-first-approval': 'The page can be changed until someone approves',
-}
 const SELF = {
   refused: 'Someone else must approve it',
   allowed: 'They may approve it like anyone in the group',
@@ -63,10 +83,10 @@ const ON_CHANGE = {
 }
 
 const blank = () => ({
-  alias: 'new-workflow',
+  alias: 'newWorkflow',
   name: 'New workflow',
   appliesTo: { branches: [], contentTypes: [] },
-  publishersMaySkip: true,
+  publishersMaySkip: false,
   onEdit: 'withdraw',
   selfApproval: 'refused',
   comments: 'optional',
@@ -92,7 +112,6 @@ const select = (label, value, options, onChange, disabled) => html`<uui-select
   @change=${(e) => onChange(e.target.value)}
 ></uui-select>`
 
-/** A labelled row, as every backoffice editor lays out a field. */
 /**
  * A problem with a workflow in words that name its stage, rather than the file's path
  * (`stage[0].approvers`). Pure.
@@ -137,12 +156,12 @@ export function localProblems(workflow) {
   )
 }
 
+/** A labelled field, as every backoffice editor lays one out. */
 const property = (
   label,
-  description,
   editor,
-  orientation = 'horizontal',
-  { mandatory = false, invalid = false } = {},
+  orientation = 'vertical',
+  { mandatory = false, invalid = false, description } = {},
 ) => html`<umb-property-layout
   orientation=${orientation}
   label=${label}
@@ -166,6 +185,10 @@ export default class CromboloWorkflowDesignerElement extends UmbLitElement {
     _source: { state: true },
     _code: { state: true },
     _sourceProblem: { state: true },
+    _turningOff: { state: true },
+    _busy: { state: true },
+    _spaces: { state: true },
+    _spaceFilter: { state: true },
   }
 
   #drag
@@ -179,9 +202,13 @@ export default class CromboloWorkflowDesignerElement extends UmbLitElement {
     this.#query = location.search
     const asked = new URLSearchParams(location.search)
     const named = this._list.items.find((w) => w.alias === asked.get('workflow'))
-    if (named) this.#edit(named)
-    else if (asked.has('new')) {
+    this._turningOff = undefined
+    if (named) {
+      this.#edit(named)
+      if (asked.get('tab') === 'in-progress' && this.#seesWorkspaces(named)) this.#openInProgress()
+    } else if (asked.has('new')) {
       this.#edit(blank())
+      this._originalAlias = undefined
       // New: its alias, and its stages', follow their names until saved or written by hand.
       this.#freshWorkflow = true
       for (const stage of this._editing.stages) this.#fresh.add(stage)
@@ -227,7 +254,6 @@ export default class CromboloWorkflowDesignerElement extends UmbLitElement {
   #fresh = new WeakSet()
   #own = new WeakSet()
   #freshWorkflow = false
-  #ownWorkflowAlias = false
 
   #followsStage(stage) {
     return this.#fresh.has(stage) && !this.#own.has(stage)
@@ -244,11 +270,10 @@ export default class CromboloWorkflowDesignerElement extends UmbLitElement {
 
   #edit(workflow) {
     this.#freshWorkflow = false
-    this.#ownWorkflowAlias = false
     this.#fresh = new WeakSet()
     this.#own = new WeakSet()
     this.#folder = undefined
-    const copy = structuredClone(workflow)
+    const { inProgress: _count, ...copy } = structuredClone(workflow)
     // Every stage gets the place the canvas would draw it, so dragging starts from there.
     const positions = layout(copy.stages)
     for (const stage of copy.stages) stage.position = stage.position ?? positions.get(stage.alias)
@@ -258,10 +283,43 @@ export default class CromboloWorkflowDesignerElement extends UmbLitElement {
     this._problems = undefined
     this._affected = undefined
     this._message = undefined
-    this._tab = 'settings'
+    this._tab = 'details'
     this._source = undefined
     this._code = undefined
     this._sourceProblem = undefined
+    this._spaces = undefined
+    this._spaceFilter = 'all'
+  }
+
+  /** Story 693: an administrator, for whom the list counts each workflow's workspaces. */
+  #seesWorkspaces(workflow) {
+    return typeof workflow?.inProgress === 'number'
+  }
+
+  /** Story 693: the workspaces in progress under it, read as its tab opens. */
+  async #openInProgress() {
+    this._tab = 'in-progress'
+    const read = await workflowWorkspaces(this._originalAlias)
+    if (!read.ok) {
+      this._message = read.message
+      return
+    }
+    this._spaces = read.items
+  }
+
+  /** Story 693: the workspace opened in this tab, read only, as an approver looks round it. */
+  async #openWorkspace(row) {
+    this._message = undefined
+    try {
+      await switchWorkspace(row.key, { reopen: false })
+      const base = (document.querySelector('base')?.getAttribute('href') ?? '/umbraco/').replace(
+        /\/$/,
+        '',
+      )
+      history.pushState(null, '', `${base}/section/content`)
+    } catch (error) {
+      this._message = error.message
+    }
   }
 
   /** The workflow's file, read when its Source tab first opens. */
@@ -496,6 +554,7 @@ export default class CromboloWorkflowDesignerElement extends UmbLitElement {
     this._affected = undefined
     // The green toast every workspace shows on a save.
     this.#notifications?.peek('positive', { data: { message: 'Workflow saved' } })
+    const fresh = !this._originalAlias
     this._originalAlias = this._editing.alias
     // Saved, its aliases are what requests and files name: no longer following names.
     this.#freshWorkflow = false
@@ -503,10 +562,43 @@ export default class CromboloWorkflowDesignerElement extends UmbLitElement {
     this.#folder = undefined
     approvalsChanged()
     window.dispatchEvent(new Event('crombolo:definitions-changed'))
+    // A new one is at its own address once saved, as a page type is.
+    if (fresh)
+      history.replaceState(
+        null,
+        '',
+        `${location.pathname}?workflow=${encodeURIComponent(this._editing.alias)}`,
+      )
+    this.#query = location.search
     await this.#load()
   }
 
-  /** From the list or the editor: the workflow by its name and the alias its file has. */
+  /** A new workflow, on a page of its own. */
+  #create() {
+    history.pushState(null, '', `${location.pathname}?new=`)
+    this.#follow()
+  }
+
+  /** A workflow's own page; story 693: at its In progress tab. */
+  #open(workflow, tab) {
+    history.pushState(
+      null,
+      '',
+      `${location.pathname}?workflow=${encodeURIComponent(workflow.alias)}${tab ? `&tab=${tab}` : ''}`,
+    )
+    this.#follow()
+  }
+
+  /** Back to the list. */
+  #leave() {
+    this._editing = undefined
+    this._message = undefined
+    this._problems = undefined
+    if (location.search) history.pushState(null, '', location.pathname)
+    this.#query = location.search
+  }
+
+  /** From the list or the page: the workflow by its name and the alias its file has. */
   async #delete(name, alias) {
     const preview = await previewDelete(alias)
     const waiting = preview.ok ? preview.affected : []
@@ -522,37 +614,107 @@ export default class CromboloWorkflowDesignerElement extends UmbLitElement {
       confirmLabel: 'Delete',
     })
     if (!sure) return
-    const result = await deleteWorkflow(alias)
+    // Story 674: what it withdraws was shown above, so it is accepted.
+    const result = await deleteWorkflow(alias, ['workflow-requests-withdrawn'])
     if (!result.ok) {
       this._message = result.message
       return
     }
-    this._editing = undefined
     approvalsChanged()
     window.dispatchEvent(new Event('crombolo:definitions-changed'))
-    if (location.search) history.replaceState(null, '', location.pathname)
+    this.#leave()
+    await this.#load()
+  }
+
+  /**
+   * Story 687: a switch turned. On, at once; off, the workspaces waiting on it are listed to
+   * be decided first, unless there are none and nothing else is asked.
+   */
+  async #turn(event, workflow) {
+    const on = event.target.checked
+    // The switch shows what is so, not what was asked, until it is done.
+    event.target.checked = !on
+    this._message = undefined
+    if (on) {
+      this._busy = true
+      const done = await turnWorkflows(workflow?.alias, { on: true })
+      this._busy = false
+      if (!done.ok) this._message = done.message
+      approvalsChanged()
+      await this.#load()
+      return
+    }
+    const asked = await workflowsSwitch(workflow?.alias)
+    if (!asked.ok) {
+      this._message = asked.message
+      return
+    }
+    if (workflow && asked.waiting.length === 0) {
+      await this.#turnOff({ alias: workflow.alias, waiting: [], picks: {} })
+      return
+    }
+    this._turningOff = {
+      ...(workflow ? { alias: workflow.alias, name: workflow.name } : {}),
+      waiting: asked.waiting,
+      picks: {},
+      configuration: '',
+    }
+  }
+
+  async #turnOff(view) {
+    const all = !view.alias
+    this._busy = true
+    const done = await turnWorkflows(view.alias, turnOffBody({ ...view, all }))
+    this._busy = false
+    if (!done.ok) {
+      this._message = [done.message, ...(done.items ?? [])].join(' ')
+      return
+    }
+    this._turningOff = undefined
+    approvalsChanged()
     await this.#load()
   }
 
   render() {
     if (this._message && !this._list)
-      return html`<div class="list"><uui-box headline="Workflows">${this._message}</uui-box></div>`
+      return html`<div class="list"><uui-box>${this._message}</uui-box></div>`
     if (!this._list)
-      return html`<div class="list"><uui-box headline="Workflows"><uui-loader></uui-loader></uui-box></div>`
+      return html`<div class="list"><uui-box><uui-loader></uui-loader></uui-box></div>`
+    if (this._turningOff) return this.#renderTurningOff()
     if (!this._editing) return this.#renderList()
-    return this.#renderEditor()
+    return this.#renderPage()
   }
 
   #readOnly() {
-    const words = readOnlyWords('Workflows', this._list.readOnlyBecause)
+    const words = workflowsReadOnlyWords(this._list.readOnlyBecause)
     return words ? html`<p role="status">${words}</p>` : nothing
   }
 
   #renderList() {
     const { items, editable } = this._list
+    const state = this._list.switch ?? { on: true, fixed: null, mayTurn: false }
+    const seesWorkspaces = items.some((w) => this.#seesWorkspaces(w))
     return html`<div class="list">
-      ${this._message ? html`<uui-box><p class="message">${this._message}</p></uui-box>` : nothing}
-      <uui-box headline="Workflows">
+      <div class="toolbar">
+        ${
+          editable
+            ? html`<uui-button look="outline" label="Create workflow" @click=${() => this.#create()}></uui-button>`
+            : html`<span></span>`
+        }
+        ${
+          state.mayTurn || state.fixed !== null
+            ? html`<uui-toggle
+                label=${state.on ? 'On' : 'Off'}
+                ?disabled=${!mayTurnAll(state) || this._busy}
+                .checked=${state.on}
+                @change=${(e) => this.#turn(e)}
+              ></uui-toggle>`
+            : nothing
+        }
+      </div>
+      ${this._message ? html`<crombolo-callout kind="warning"><p>${this._message}</p></crombolo-callout>` : nothing}
+      ${state.on ? nothing : html`<p class="off" role="status">Workflows are off.</p>`}
+      <uui-box>
       ${this.#readOnly()}
       ${
         items.length === 0
@@ -562,20 +724,39 @@ export default class CromboloWorkflowDesignerElement extends UmbLitElement {
                 <uui-table-head-cell>Workflow</uui-table-head-cell>
                 <uui-table-head-cell>Covers</uui-table-head-cell>
                 <uui-table-head-cell>Stages</uui-table-head-cell>
+                ${seesWorkspaces ? html`<uui-table-head-cell>In progress</uui-table-head-cell>` : nothing}
+                <uui-table-head-cell>On</uui-table-head-cell>
                 <uui-table-head-cell class="actions"></uui-table-head-cell>
               </uui-table-head>
               ${items.map(
                 (w) => html`<uui-table-row>
                   <uui-table-cell>${w.name}</uui-table-cell>
-                  <uui-table-cell>${[
-                    w.appliesTo.branches.length ? `${w.appliesTo.branches.length} branch(es)` : '',
-                    ...w.appliesTo.contentTypes,
-                  ]
-                    .filter(Boolean)
-                    .join(', ')}</uui-table-cell>
+                  <uui-table-cell>${coversOf(w.appliesTo)}</uui-table-cell>
                   <uui-table-cell>${w.stages.length}</uui-table-cell>
+                  ${
+                    seesWorkspaces
+                      ? html`<uui-table-cell>
+                          <a
+                            href=${`${location.pathname}?workflow=${encodeURIComponent(w.alias)}&tab=in-progress`}
+                            aria-label=${`In progress: ${w.inProgress ?? 0}`}
+                            @click=${(e) => {
+                              e.preventDefault()
+                              this.#open(w, 'in-progress')
+                            }}
+                          >${w.inProgress ?? 0}</a>
+                        </uui-table-cell>`
+                      : nothing
+                  }
+                  <uui-table-cell>
+                    <uui-toggle
+                      label=${w.name}
+                      ?disabled=${!editable || this._busy}
+                      .checked=${w.enabled !== false}
+                      @change=${(e) => this.#turn(e, w)}
+                    ><span class="hidden">${w.name}</span></uui-toggle>
+                  </uui-table-cell>
                   <uui-table-cell class="actions">
-                    <uui-button look="secondary" label=${editable ? 'Edit' : 'View'} @click=${() => this.#edit(w)}></uui-button>
+                    <uui-button look="secondary" label=${editable ? 'Edit' : 'View'} @click=${() => this.#open(w)}></uui-button>
                     ${
                       editable
                         ? html`<uui-button look="secondary" color="danger" label="Delete" @click=${() => this.#delete(w.name, w.alias)}></uui-button>`
@@ -590,31 +771,127 @@ export default class CromboloWorkflowDesignerElement extends UmbLitElement {
     </div>`
   }
 
-  #renderEditor() {
+  /** Story 687: turning off, each waiting workspace accepted or rejected (artboards 24, 25). */
+  #renderTurningOff() {
+    const view = this._turningOff
+    const all = !view.alias
+    const words = turnOffWords(view.name)
+    const ready = turnOffReady({ ...view, all })
+    const set = (change) => {
+      this._turningOff = { ...this._turningOff, ...change }
+    }
+    return html`<umb-body-layout headline=${words.headline}>
+      <div class="decide">
+        ${this._message ? html`<crombolo-callout kind="warning"><p>${this._message}</p></crombolo-callout>` : nothing}
+        ${
+          view.waiting.length > 0
+            ? html`<uui-box headline="Waiting for approval">
+                ${view.waiting.map(
+                  (row) => html`<div class="waiting">
+                    <div class="who">
+                      <strong>${row.name}</strong>
+                      <span>${waitingLine(row)}</span>
+                    </div>
+                    ${choiceButtons({
+                      name: `decide-${row.key}`,
+                      label: row.name,
+                      value: view.picks[row.key],
+                      options: [
+                        { value: 'accept', label: 'Accept' },
+                        { value: 'reject', label: 'Reject' },
+                      ],
+                      onPick: (pick) => set({ picks: { ...view.picks, [row.key]: pick } }),
+                    })}
+                  </div>`,
+                )}
+              </uui-box>`
+            : nothing
+        }
+        ${
+          all
+            ? html`<uui-box headline="Workflow configuration">
+                <uui-radio-group
+                  .value=${view.configuration}
+                  @change=${(e) => set({ configuration: e.target.value })}>
+                  <uui-radio value="keep" label="Keep it"></uui-radio>
+                  <uui-radio value="remove" label="Remove it"></uui-radio>
+                </uui-radio-group>
+              </uui-box>`
+            : nothing
+        }
+      </div>
+      ${actionButtons(
+        {
+          kind: 'secondary',
+          label: 'Cancel',
+          onClick: () => {
+            this._turningOff = undefined
+            this._message = undefined
+          },
+        },
+        {
+          kind: 'danger',
+          label: words.action,
+          disabled: !ready || this._busy,
+          onClick: () => this.#turnOff(view),
+        },
+      )}
+    </umb-body-layout>`
+  }
+
+  /** A workflow's own page (artboards 27–29). */
+  #renderPage() {
     const w = this._editing
     const editable = this._list.editable
-    const leave = () => {
-      this._editing = undefined
-      this._message = undefined
-      this._problems = undefined
-      if (location.search) history.replaceState(null, '', location.pathname)
-    }
     const tab = (id, label, icon) => html`<uui-tab
       label=${label}
       ?active=${this._tab === id}
       @click=${() => {
         if (id === 'source') this.#openSource()
+        else if (id === 'in-progress') this.#openInProgress()
         else this._tab = id
       }}
     ><umb-icon slot="icon" name=${icon}></umb-icon>${label}</uui-tab>`
-    // Umbraco's own layout, so Save sits bottom right in the footer as it does
-    // in every workspace, with Back beside it, and the tabs top right.
-    return html`<umb-body-layout headline=${w.name || 'Workflow'}>
+    return html`<umb-body-layout>
+      <div slot="header" class="header">
+        <uui-button compact label="Back" @click=${() => this.#leave()}>
+          <uui-icon name="icon-arrow-left"></uui-icon>
+        </uui-button>
+        <umb-input-with-alias
+          class="name"
+          label="Name"
+          .value=${w.name}
+          .alias=${w.alias}
+          ?auto-generate-alias=${this.#freshWorkflow}
+          ?readonly=${!editable}
+          ?alias-readonly=${!editable}
+          .autocomplete=${'off'}
+          required
+          @change=${(e) => {
+            w.name = e.target.value ?? ''
+            w.alias = e.target.alias ?? ''
+            this.#touch()
+          }}
+        ></umb-input-with-alias>
+      </div>
       <uui-tab-group slot="navigation">
-        ${tab('settings', 'Settings', 'icon-settings')}
+        ${tab('details', 'Details', 'icon-document')}
         ${tab('stages', 'Stages', 'icon-mindmap')}
+        ${tab('settings', 'Settings', 'icon-settings')}
+        ${
+          this._originalAlias &&
+          this.#seesWorkspaces(this._list.items.find((i) => i.alias === this._originalAlias))
+            ? tab('in-progress', 'In progress', 'icon-users')
+            : nothing
+        }
         ${this._originalAlias ? tab('source', 'Source', 'icon-code') : nothing}
       </uui-tab-group>
+      <div class="page">
+      ${
+        workflowsReadOnlyWords(this._list.readOnlyBecause)
+          ? html`<crombolo-callout class="notice" kind="warning">${this.#readOnly()}</crombolo-callout>`
+          : nothing
+      }
       ${this._message ? html`<crombolo-callout class="notice" kind="warning"><p>${this._message}</p></crombolo-callout>` : nothing}
       ${
         this._problems
@@ -633,17 +910,27 @@ export default class CromboloWorkflowDesignerElement extends UmbLitElement {
       ${
         this._tab === 'source'
           ? this.#renderSource()
-          : this._tab === 'stages'
-            ? this.#renderStages(w, editable)
-            : this.#renderSettings(w, editable)
+          : this._tab === 'in-progress'
+            ? this.#renderInProgress()
+            : this._tab === 'stages'
+              ? this.#renderStages(w, editable)
+              : this._tab === 'settings'
+                ? this.#renderSettings(w, editable)
+                : this.#renderDetails(w, editable)
       }
-      ${
+      </div>
+      <span slot="footer-info" class="footer-info">${
         this._problems
-          ? html`<span slot="footer-info" class="not-saved">Not saved: ${this._problems.length} problem(s), listed above</span>`
-          : nothing
-      }
+          ? html`<span class="not-saved">Not saved: ${this._problems.length} problem(s), listed above</span>`
+          : html`Workflows / ${w.name || 'Workflow'}`
+      }</span>
       ${actionButtons(
-        { kind: 'secondary', label: 'Back to the list', onClick: leave },
+        editable &&
+          this._originalAlias && {
+            kind: 'danger',
+            label: 'Delete',
+            onClick: () => this.#delete(w.name, this._originalAlias),
+          },
         editable &&
           (this._tab !== 'source' || this._source?.editable) && {
             kind: 'primary',
@@ -652,6 +939,51 @@ export default class CromboloWorkflowDesignerElement extends UmbLitElement {
           },
       )}
     </umb-body-layout>`
+  }
+
+  /** Story 693: the workspaces in it, filtered by where each stands (artboard 30). */
+  #renderInProgress() {
+    if (!this._spaces) return html`<uui-loader></uui-loader>`
+    const rows = inFilter(this._spaces, this._spaceFilter)
+    return html`<uui-box>
+      <div class="filters" role="group" aria-label="Show">
+        ${filterPills(this._spaces, this._spaceFilter).map(
+          (f) => html`<uui-button
+            look=${f.on ? 'primary' : 'outline'}
+            compact
+            label=${f.label}
+            aria-pressed=${f.on ? 'true' : 'false'}
+            @click=${() => {
+              this._spaceFilter = f.id
+            }}
+          ></uui-button>`,
+        )}
+      </div>
+      <uui-table aria-label="In progress">
+        <uui-table-head>
+          <uui-table-head-cell>Workspace</uui-table-head-cell>
+          <uui-table-head-cell>Sent by</uui-table-head-cell>
+          <uui-table-head-cell>Stage</uui-table-head-cell>
+          <uui-table-head-cell>State</uui-table-head-cell>
+          <uui-table-head-cell>Sent</uui-table-head-cell>
+          <uui-table-head-cell class="actions"></uui-table-head-cell>
+        </uui-table-head>
+        ${rows.map(
+          (row) => html`<uui-table-row>
+            <uui-table-cell><strong>${row.name}</strong></uui-table-cell>
+            <uui-table-cell>${row.sentBy}</uui-table-cell>
+            <uui-table-cell>${stageWords(row)}</uui-table-cell>
+            <uui-table-cell><uui-tag look="secondary" color=${stateColor(row)}>${stateWords(row)}</uui-tag></uui-table-cell>
+            <uui-table-cell class="sent">${shownDay(row.sentAt)}</uui-table-cell>
+            <uui-table-cell class="actions">${
+              mayOpen(row)
+                ? html`<uui-button look="secondary" label="Open" @click=${() => this.#openWorkspace(row)}></uui-button>`
+                : nothing
+            }</uui-table-cell>
+          </uui-table-row>`,
+        )}
+      </uui-table>
+    </uui-box>`
   }
 
   #renderSource() {
@@ -667,6 +999,52 @@ export default class CromboloWorkflowDesignerElement extends UmbLitElement {
       }}></crombolo-type-file-editor>`
   }
 
+  /** Details: what it covers, side by side (artboard 27). */
+  #renderDetails(w, editable) {
+    return html`<uui-box headline="Covers">
+      <div class="covers">
+        ${property(
+          'Pages under',
+          html`<umb-input-document
+            ?readonly=${!editable}
+            .selection=${w.appliesTo.branches}
+            @change=${(e) => {
+              w.appliesTo.branches = [...(e.target.selection ?? [])]
+              this.#touch()
+            }}
+          ></umb-input-document>`,
+        )}
+        ${property(
+          'Pages of type',
+          html`<div class="checks">${this._list.contentTypes.map(
+            (t) =>
+              html`<uui-checkbox label=${t.name} ?disabled=${!editable} ?checked=${w.appliesTo.contentTypes.includes(t.alias)} @change=${(
+                e,
+              ) => {
+                w.appliesTo.contentTypes = e.target.checked
+                  ? [...w.appliesTo.contentTypes, t.alias]
+                  : w.appliesTo.contentTypes.filter((a) => a !== t.alias)
+                this.#touch()
+              }}>${t.name}</uui-checkbox>`,
+          )}</div>`,
+        )}
+        ${property(
+          'Also include',
+          html`<div class="checks">${KINDS.map(
+            ([kind, label]) =>
+              html`<uui-checkbox label=${label} ?disabled=${!editable} ?checked=${(w.appliesTo.kinds ?? []).includes(kind)} @change=${(
+                e,
+              ) => {
+                w.appliesTo.kinds = kindsWith(w.appliesTo.kinds, kind, e.target.checked)
+                this.#touch()
+              }}>${label}</uui-checkbox>`,
+          )}</div>`,
+        )}
+      </div>
+    </uui-box>`
+  }
+
+  /** Stages: the flow on the canvas, the selected stage beside it (artboard 28). */
   #renderStages(w, editable) {
     const stage = this.#stage(this._selected)
     const connectWords =
@@ -675,13 +1053,13 @@ export default class CromboloWorkflowDesignerElement extends UmbLitElement {
         : this._connecting
           ? 'Now click the stage it leads to'
           : 'Connect stages'
-    // One box, two columns: the graph, and the stage selected in it.
-    return html`<uui-box headline="Stages">
+    return html`<div class="stages">
+      <uui-box class="flow">
         ${
           editable
-            ? html`<div slot="header-actions" class="toolbar">
-                <uui-button look="secondary" compact label="Add a stage" @click=${() => this.#addStage()}>Add a stage</uui-button>
-                <uui-button look=${this._connecting ? 'primary' : 'secondary'} compact label=${connectWords}
+            ? html`<div slot="header-actions" class="tools">
+                <uui-button look="outline" compact label="Add a stage" @click=${() => this.#addStage()}>Add a stage</uui-button>
+                <uui-button look=${this._connecting ? 'primary' : 'outline'} compact label=${connectWords}
                   @click=${() => {
                     this._connecting = this._connecting ? undefined : true
                   }}
@@ -689,11 +1067,9 @@ export default class CromboloWorkflowDesignerElement extends UmbLitElement {
               </div>`
             : nothing
         }
-      <div class="stages">
-      <div class="graph">
-        <p class="hint">Arrows run left to right: the stages an arrow leads to wait for every stage with an arrow into them, and run side by side. Click an arrow to remove it.</p>
         <div class="canvas" @pointermove=${(e) => editable && this.#pointerMove(e)} @pointerup=${() => this.#pointerUp()} @pointerleave=${() => this.#pointerUp()}>
           ${drawGraph(w.stages, {
+            ends: true,
             selected: this._selected,
             groups: this._list.groups,
             onStage: (alias) => this.#onStage(alias),
@@ -703,12 +1079,15 @@ export default class CromboloWorkflowDesignerElement extends UmbLitElement {
           })}
           <p class="said" role="status">${this._said ?? ''}</p>
         </div>
-      </div>
-      <div class="stage">
-        ${stage ? this.#renderStage(stage, editable) : html`<p class="hint">Select a stage to change it.</p>`}
-      </div>
-      </div>
-    </uui-box>`
+      </uui-box>
+      ${
+        stage
+          ? html`<uui-box class="stage" headline=${stage.name || stage.alias}>
+              ${this.#renderStage(stage, editable)}
+            </uui-box>`
+          : nothing
+      }
+    </div>`
   }
 
   /** Whether a save was refused, so empty required fields show as invalid. */
@@ -738,31 +1117,21 @@ export default class CromboloWorkflowDesignerElement extends UmbLitElement {
   #renderStage(stage, editable) {
     const earlier = [...ancestors(this._editing.stages, stage.alias)]
     const requiredKind = typeof stage.required === 'number' ? 'number' : stage.required
-    return html`<div class="stage-header">
-        <h4>${stage.name || stage.alias}</h4>
-      ${
-        editable && this._editing.stages.length > 1
-          ? html`<uui-button look="secondary" color="danger" compact label="Remove this stage" @click=${() => this.#removeStage(stage.alias)}>Remove</uui-button>`
-          : nothing
-      }
-      </div>
-      ${property(
-        'Name',
-        undefined,
-        html`<uui-input label="Name" ?readonly=${!editable} .value=${stage.name ?? ''} @input=${(
-          e,
-        ) => {
-          stage.name = e.target.value
-          if (this.#followsStage(stage))
-            this.#renameStage(stage, this.#stageAliasFor(stage, stage.name))
-          else this.#touch()
-        }}></uui-input>`,
-        'vertical',
-        { mandatory: true, invalid: !stage.name?.trim() && this.#hasProblems() },
-      )}
+    return html`${property(
+      'Name',
+      html`<uui-input label="Name" ?readonly=${!editable} .value=${stage.name ?? ''} @input=${(
+        e,
+      ) => {
+        stage.name = e.target.value
+        if (this.#followsStage(stage))
+          this.#renameStage(stage, this.#stageAliasFor(stage, stage.name))
+        else this.#touch()
+      }}></uui-input>`,
+      'vertical',
+      { mandatory: true, invalid: !stage.name?.trim() && this.#hasProblems() },
+    )}
       ${property(
         'Alias',
-        'How the stage is named in the file and in other stages',
         html`<crombolo-alias-input
           ?readonly=${!editable}
           ?saved=${!this.#fresh.has(stage)}
@@ -776,8 +1145,7 @@ export default class CromboloWorkflowDesignerElement extends UmbLitElement {
         { mandatory: true, invalid: this.#problemIn(stage, 'alias') },
       )}
       ${property(
-        'Approved by',
-        'The user groups whose members decide this stage',
+        'Approvers',
         html`${missingGroups(stage, this._list.groups).map(
           (alias) =>
             html`<p class="missing">"${alias}" is not a group here, so it gives this stage nobody to approve it.${
@@ -808,10 +1176,9 @@ export default class CromboloWorkflowDesignerElement extends UmbLitElement {
         },
       )}
       ${property(
-        'How many must approve',
-        undefined,
+        'How many',
         html`${select(
-          'How many must approve',
+          'How many',
           requiredKind,
           {
             one: 'Any one of them',
@@ -835,11 +1202,9 @@ export default class CromboloWorkflowDesignerElement extends UmbLitElement {
               }}></uui-input>`
             : nothing
         }${this.#fieldProblems(stage, 'required')}`,
-        'vertical',
       )}
       ${property(
         'Sending back goes to',
-        undefined,
         select(
           'Sending back goes to',
           stage.sendBack,
@@ -855,144 +1220,102 @@ export default class CromboloWorkflowDesignerElement extends UmbLitElement {
           },
           !editable,
         ),
-        'vertical',
-      )}`
+      )}
+      ${
+        editable && this._editing.stages.length > 1
+          ? html`<uui-button class="remove" look="secondary" color="danger" label="Remove" @click=${() => this.#removeStage(stage.alias)}></uui-button>`
+          : nothing
+      }`
   }
 
+  /** Settings: Publishing and Decisions, side by side (artboard 29). */
   #renderSettings(w, editable) {
     const set = (key) => (value) => {
       w[key] = value
       this.#touch()
     }
+    const toggle = (label, key, checked) =>
+      html`<uui-toggle label=${label} ?disabled=${!editable} ?checked=${checked} @change=${(e) => set(key)(e.target.checked)}></uui-toggle>`
     return html`<div class="settings">
-      ${readOnlyWords('Workflows', this._list.readOnlyBecause) ? html`<crombolo-callout class="notice" kind="warning">${this.#readOnly()}</crombolo-callout>` : nothing}
-      <uui-box headline="Workflow">
-        ${property(
-          'Name',
-          undefined,
-          html`<uui-input label="Name" ?readonly=${!editable} .value=${w.name} @input=${(e) => {
-            if (this.#freshWorkflow && !this.#ownWorkflowAlias)
-              w.alias = kebabAlias(e.target.value) || 'new-workflow'
-            set('name')(e.target.value)
-          }}></uui-input>`,
-          'horizontal',
-          { mandatory: true, invalid: !w.name?.trim() && this.#hasProblems() },
-        )}
-        ${property(
-          'Alias',
-          'The name of its file',
-          html`<crombolo-alias-input
-            ?readonly=${!editable}
-            ?saved=${!this.#freshWorkflow}
-            .value=${w.alias}
-            @change=${(e) => {
-              this.#ownWorkflowAlias = true
-              set('alias')(e.target.value)
-            }}
-          ></crombolo-alias-input>`,
-          'horizontal',
-          { mandatory: true, invalid: !w.alias?.trim() && this.#hasProblems() },
-        )}
-        ${property(
-          'Covers the pages under',
-          'Each page and everything below it',
-          html`<umb-input-document
-            ?readonly=${!editable}
-            .selection=${w.appliesTo.branches}
-            @change=${(e) => {
-              w.appliesTo.branches = [...(e.target.selection ?? [])]
-              this.#touch()
-            }}
-          ></umb-input-document>`,
-        )}
-        ${property(
-          'And every page of these types',
-          'Wherever they are, unless a branch above is covered by another workflow',
-          html`<div class="checks">${this._list.contentTypes.map(
-            (t) =>
-              html`<uui-checkbox label=${t.name} ?disabled=${!editable} ?checked=${w.appliesTo.contentTypes.includes(t.alias)} @change=${(
-                e,
-              ) => {
-                w.appliesTo.contentTypes = e.target.checked
-                  ? [...w.appliesTo.contentTypes, t.alias]
-                  : w.appliesTo.contentTypes.filter((a) => a !== t.alias)
-                this.#touch()
-              }}>${t.name}</uui-checkbox>`,
-          )}</div>`,
-        )}
+      <uui-box headline="Publishing">
+        <div class="toggles">
+          ${toggle('Publishers may skip it', 'publishersMaySkip', w.publishersMaySkip)}
+          ${toggle('Unpublishing needs approval', 'unpublish', w.unpublish)}
+          ${toggle('Requests can say when to publish', 'scheduling', w.scheduling === true)}
+        </div>
       </uui-box>
-      <uui-box headline="Rules">
+      <uui-box headline="Decisions">
         ${property(
-          'Publishers may skip it',
-          'People who may publish a page publish it directly',
-          html`<uui-toggle label="Publishers may skip it" ?disabled=${!editable} ?checked=${w.publishersMaySkip} @change=${(e) => set('publishersMaySkip')(e.target.checked)}></uui-toggle>`,
-        )}
-        ${property(
-          'Unpublishing needs approval',
-          'Taking a page down goes through the workflow too',
-          html`<uui-toggle label="Unpublishing needs approval" ?disabled=${!editable} ?checked=${w.unpublish} @change=${(e) => set('unpublish')(e.target.checked)}></uui-toggle>`,
-        )}
-        ${property(
-          'Requests can say when to publish',
-          'The editor may give a time to publish or take the page down; approval schedules it',
-          html`<uui-toggle label="Requests can say when to publish" ?disabled=${!editable} ?checked=${w.scheduling === true} @change=${(e) => set('scheduling')(e.target.checked)}></uui-toggle>`,
-        )}
-        ${property('When a waiting page is changed', undefined, select('When a waiting page is changed', w.onEdit, ON_EDIT, set('onEdit'), !editable))}
-        ${property(
-          'When the person who made the change could approve it',
-          undefined,
+          'Self-approval',
           select('Self-approval', w.selfApproval, SELF, set('selfApproval'), !editable),
         )}
-        ${property('Comments on a decision', undefined, select('Comments', w.comments, COMMENTS, set('comments'), !editable))}
+        ${property(
+          'Comments on a decision',
+          select('Comments on a decision', w.comments, COMMENTS, set('comments'), !editable),
+        )}
         ${property(
           'When this workflow changes',
-          'What happens to pages already waiting on it',
           select('When this workflow changes', w.onChange, ON_CHANGE, set('onChange'), !editable),
         )}
       </uui-box>
     </div>`
   }
 
-  static styles = css`
-    .missing {
-      color: var(--uui-color-danger-standalone);
-    }
-    :host { display: block; height: 100%; container-type: inline-size; }
-    .list { padding: var(--uui-size-layout-1); }
-    .actions { text-align: right; white-space: nowrap; }
-    uui-tab-group { --uui-tab-divider: var(--uui-color-border); border-left: 1px solid var(--uui-color-border); border-right: 1px solid var(--uui-color-border); }
-    .notice { margin-bottom: var(--uui-size-layout-1); }
-    .toolbar { display: flex; flex-wrap: wrap; gap: var(--uui-size-space-3); }
-    .stages { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 380px); gap: var(--uui-size-layout-1); }
-    .stage { border-left: 1px solid var(--uui-color-border); padding-left: var(--uui-size-layout-1); }
-    .stage-header { display: flex; align-items: center; justify-content: space-between; gap: var(--uui-size-space-3); margin-bottom: var(--uui-size-space-3); }
-    .stage-header h4 { margin: 0; }
-    @container (max-width: 640px) {
-      .stages { grid-template-columns: minmax(0, 1fr); }
-      .stage { border-left: 0; padding-left: 0; border-top: 1px solid var(--uui-color-border); padding-top: var(--uui-size-layout-1); }
-    }
-    .settings { display: flex; flex-direction: column; gap: var(--uui-size-layout-1); }
-    .canvas { overflow: auto; border: 1px dashed var(--uui-color-border); border-radius: var(--uui-border-radius); padding: var(--uui-size-space-5); min-height: 240px; touch-action: none; }
-    umb-property-layout:first-of-type { padding-top: 0; }
-    uui-input, uui-select { width: 100%; }
-    uui-input.count { margin-top: var(--uui-size-space-3); max-width: 8em; }
-    .checks { display: flex; flex-direction: column; gap: var(--uui-size-space-2); }
-    .hint { margin-top: 0; color: var(--uui-color-text-alt); }
-    .said {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      overflow: hidden;
-      clip-path: inset(50%);
-      white-space: nowrap;
-      margin: 0;
-    }
-    .message { margin: 0; color: var(--uui-color-warning-emphasis, #9e7300); }
-    .field-problem { color: var(--uui-color-danger-standalone); margin: var(--uui-size-space-2) 0 0; }
-    .not-saved { color: var(--uui-color-danger-standalone); }
-    .affected { border: 1px solid var(--uui-color-warning); }
-    ${unsafeCSS(GRAPH_STYLES)}
-  `
+  static styles = [
+    choiceButtonStyles,
+    css`
+      .missing {
+        color: var(--uui-color-danger-standalone);
+      }
+      :host { display: block; height: 100%; container-type: inline-size; }
+      .list { padding: var(--uui-size-layout-1); display: flex; flex-direction: column; gap: var(--uui-size-space-5); }
+      .toolbar { display: flex; align-items: center; justify-content: space-between; gap: var(--uui-size-space-4); }
+      .off { margin: 0; padding: var(--uui-size-space-4) var(--uui-size-space-5); background: var(--uui-color-surface-alt); border-radius: var(--uui-border-radius); }
+      .actions { text-align: right; white-space: nowrap; }
+      .hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+      .header { display: flex; align-items: center; gap: var(--uui-size-space-3); flex: 1 1 auto; min-width: 0; }
+      .header .name { flex: 1 1 auto; max-width: 640px; }
+      uui-tab-group { --uui-tab-divider: var(--uui-color-border); border-left: 1px solid var(--uui-color-border); border-right: 1px solid var(--uui-color-border); }
+      .notice { display: block; margin-bottom: var(--uui-size-layout-1); }
+      .tools { display: flex; flex-wrap: wrap; gap: var(--uui-size-space-3); }
+      .covers { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--uui-size-layout-1); }
+      .covers umb-property-layout { padding-top: 0; }
+      .stages { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 360px); gap: var(--uui-size-layout-1); align-items: start; }
+      .settings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--uui-size-layout-1); align-items: start; }
+      .toggles { display: flex; flex-direction: column; gap: var(--uui-size-space-5); }
+      @container (max-width: 800px) {
+        .covers, .stages, .settings { grid-template-columns: minmax(0, 1fr); }
+      }
+      .canvas { overflow: auto; border-radius: var(--uui-border-radius); padding: var(--uui-size-space-5); min-height: 420px; touch-action: none; background-color: var(--uui-color-surface-alt); background-image: radial-gradient(var(--uui-color-border) 1px, transparent 1px); background-size: 18px 18px; }
+      .stage umb-property-layout:first-of-type { padding-top: 0; }
+      .remove { margin-top: var(--uui-size-space-4); }
+      uui-input, uui-select { width: 100%; }
+      uui-input.count { margin-top: var(--uui-size-space-3); max-width: 8em; }
+      .checks { display: flex; flex-direction: column; gap: var(--uui-size-space-2); }
+      .decide { display: flex; flex-direction: column; gap: var(--uui-size-layout-1); max-width: 800px; }
+      .waiting { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--uui-size-space-4); padding: var(--uui-size-space-4) 0; border-bottom: 1px solid var(--uui-color-divider); }
+      .waiting:last-child { border-bottom: 0; }
+      .who { display: flex; flex-direction: column; }
+      .who span { color: var(--uui-color-text-alt); }
+      uui-radio-group { display: flex; flex-direction: column; gap: var(--uui-size-space-3); }
+      .said {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+        margin: 0;
+      }
+      .footer-info { color: var(--uui-color-text-alt); }
+      .filters { display: flex; flex-wrap: wrap; gap: var(--uui-size-space-3); margin-bottom: var(--uui-size-space-4); }
+      .sent { color: var(--uui-color-text-alt); }
+      .field-problem { color: var(--uui-color-danger-standalone); margin: var(--uui-size-space-2) 0 0; }
+      .not-saved { color: var(--uui-color-danger-standalone); }
+      .affected { border: 1px solid var(--uui-color-warning); }
+      ${unsafeCSS(GRAPH_STYLES)}
+    `,
+  ]
 }
 
 customElements.define('crombolo-workflow-designer', CromboloWorkflowDesignerElement)

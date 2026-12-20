@@ -359,9 +359,9 @@ describe('where nothing may change, the tree lists and offers nothing', () => {
     })
     await h.post(
       `${V1}/user-group`,
-      group('modellers', [SECTION_ALIASES.content, SECTION_ALIASES.structure]),
+      group('modellers', [SECTION_ALIASES.site, SECTION_ALIASES.types]),
     )
-    await h.post(`${V1}/user-group`, group('readers', [SECTION_ALIASES.content]))
+    await h.post(`${V1}/user-group`, group('readers', [SECTION_ALIASES.site]))
     const modeller = await signInAsGroup(h, 'modellers')
     const tree = await listed(modeller)
     expect(tree.editable).toBe(false)
@@ -372,7 +372,7 @@ describe('where nothing may change, the tree lists and offers nothing', () => {
     expect((await send(await signInAsGroup(h, 'readers'), 'GET', '')).status).toBe(403)
   })
 
-  test('in a workspace a move is its own, until the merge; a person’s own goes to Main', async () => {
+  test('in a workspace a move is its own, until the merge', async () => {
     const { h, send, listed, at, problems } = await site({ workspaces: true })
     const made = await h.post(`${BACKOFFICE}/crombolo/api/workspaces`, { name: 'Sale' })
     const workspace = ((await made.json()) as { key: string }).key
@@ -407,10 +407,5 @@ describe('where nothing may change, the tree lists and offers nothing', () => {
     expect(existsSync(at('components/content-types/blog/blogPost.type.ts'))).toBe(true)
     expect(existsSync(at('components/content-types/blog/blogPost.tsx'))).toBe(true)
     expect(problems()).toEqual([])
-
-    expect((await listed(h, 'mine')).editable).toBe(true)
-    const mine = await send(h, 'POST', '/tree-folders', { kind: 'pages', path: 'news' }, 'mine')
-    expect(mine.status).toBe(200)
-    expect(existsSync(at('components/content-types/news'))).toBe(true)
   }, 30_000)
 })

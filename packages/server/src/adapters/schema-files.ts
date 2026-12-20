@@ -41,9 +41,9 @@ import { folderPath } from '../definition-folders.ts'
 import {
   COMPONENTS_PREFIX,
   type DefinitionTree,
-  isMemberTypeKey,
+  isMainOnlyKey,
   withDefinitionTree,
-  withSharedMemberTypes,
+  withMainOnly,
 } from '../definition-tree.ts'
 import { formTypesFor } from '../form-types.ts'
 import { logger } from '../logging.ts'
@@ -427,13 +427,14 @@ export function createWorkspaceSchemaFileWriter(
   ): Promise<boolean> => {
     const own = await store.files(workspace.id)
     const edits = withDefinitionTree(
-      withSharedMemberTypes(
+      withMainOnly(
         new Map(
           [...own].filter(
             ([key]) => key.startsWith(WORKSPACE_SCHEMA_PREFIX) || key.startsWith(COMPONENTS_PREFIX),
           ),
         ),
         files.schemaDir,
+        componentsDirOf(files),
       ),
       layout,
       { formTypes: files.formTypes },
@@ -444,8 +445,8 @@ export function createWorkspaceSchemaFileWriter(
         }),
     )
     if (!edits) return false
-    // A member type is Main's alone (story 540): nothing a workspace saves changes one.
-    for (const edit of edits.filter((e) => !isMemberTypeKey(e.key)))
+    // Member types and workflows are Main's alone (stories 540, 674): nothing a workspace saves changes one.
+    for (const edit of edits.filter((e) => !isMainOnlyKey(e.key)))
       await store.write(workspace.id, edit.key, edit.next, changeClassOf(edit.next))
     return true
   }

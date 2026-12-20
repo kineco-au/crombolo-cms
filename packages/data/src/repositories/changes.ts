@@ -27,6 +27,9 @@ export type ChangeSource =
   | 'outside'
   | 'approval'
 
+/** Story 690: the status of a run declared for a bundle's import that has not come yet. */
+export const EXPECTED = 'expected'
+
 /** Story 544: set while a site's settings wait to travel whole in its next change. */
 export const SETTINGS_LEVELLING = 'Crombolo.SiteFiles.SettingsLevelling'
 
@@ -108,6 +111,18 @@ export interface Change {
   closedAt: Date | null
   items: number
   pages: number
+  /** Story 664: the workflows that approved a workspace's merge, each with who approved it. */
+  approvals?: ChangeApproval[]
+}
+
+/** Story 664: a workflow that approved a change, and the people who approved it at each stage. */
+export interface ChangeApproval {
+  workflow: string
+  approvedBy: Array<{ key: string; name: string }>
+  /** Story 671: who chose to skip it, where it was skipped. */
+  skippedBy?: { key: string; name: string }
+  /** Story 672: the administrator who went ahead without its approval, and why. */
+  notApproved?: { by: { key: string; name: string }; reason: string }
 }
 
 /** Story 546: a change as an item it touched names it: its travelling key, name and when. */
@@ -283,14 +298,20 @@ export class ChangeRepository {
       .execute()
     const fromElsewhere = new Set(applied.map((r) => String(r.change_key)))
     // Made here, even since reverted: a change that was reverted does not come back by another route.
+    // Story 685: an import is known by its bundle's id, as the site's changes name it.
     const made = await this.#db.q
       .selectFrom('content_transfer_run')
-      .select('change_key')
-      .where('change_key', 'in', wanted)
+      .select(['change_key', 'bundle_id'])
+      .where((eb) =>
+        eb.or([
+          eb('change_key', 'in', wanted),
+          eb.and([eb('change_key', 'is', null), eb('bundle_id', 'in', wanted)]),
+        ]),
+      )
       .execute()
     return new Set([
       ...applied.filter((r) => r.status !== 'reverted').map((r) => String(r.change_key)),
-      ...made.map((r) => String(r.change_key)).filter((k) => !fromElsewhere.has(k)),
+      ...made.map((r) => String(r.change_key ?? r.bundle_id)).filter((k) => !fromElsewhere.has(k)),
     ])
   }
 
@@ -549,6 +570,80 @@ export class ChangeRepository {
       .limit(1)
       .execute()
     return rows.length > 0
+  }
+
+  /** Story 690: the run expected for a bundle not yet imported, if one is. */
+  async expected(): Promise<{ id: string; bundleId: string } | undefined> {
+    const row = await this.#db.q
+      .selectFrom('content_transfer_run')
+      .select(['id', 'bundle_id'])
+      .where('status', '=', EXPECTED)
+      .orderBy('started_at', 'desc')
+      .executeTakeFirst()
+    return row ? { id: String(row.id), bundleId: String(row.bundle_id) } : undefined
+  }
+
+  /**
+   * Story 690: a run for a bundle's import to come, which a start-up files what it finds
+   * into until the import fills it. One already expected for the bundle is kept.
+   */
+  async expect(bundleId: string, by: string | null): Promise<string> {
+    const held = await this.expected()
+    if (held?.bundleId === bundleId) return held.id
+    const id = normaliseUuid(crypto.randomUUID())
+    const state = await currentSchemaState(this.#db)
+    await this.#db.q
+      .insertInto('content_transfer_run')
+      .values({
+        id,
+        bundle_id: bundleId,
+        bundle_label: null,
+        direction: 'import',
+        reverts_run_id: null,
+        schema_state_id: state.id,
+        started_at: DbDate.toDb(new Date()),
+        applied_by: by,
+        node_count: 0,
+        status: EXPECTED,
+        change_kind: 'bundle',
+      })
+      .execute()
+    await new SiteFileRepository(this.#db).stamp(id)
+    return id
+  }
+
+  /**
+   * Story 690: ends the wait of a run expected but not imported. What a start-up filed
+   * into it becomes a change made outside the back office, named `outside`; one holding
+   * nothing is removed. Answers the run ended.
+   */
+  async endExpected(outside: string, by: string | null): Promise<string | undefined> {
+    const held = await this.expected()
+    if (!held) return undefined
+    const items = await this.#db.q
+      .selectFrom('change_item')
+      .select('id')
+      .where('run_id', '=', held.id)
+      .limit(1)
+      .execute()
+    if (items.length === 0)
+      await this.#db.q.deleteFrom('content_transfer_run').where('id', '=', held.id).execute()
+    else
+      await this.#db.q
+        .updateTable('content_transfer_run')
+        .set({
+          status: 'applied',
+          change_kind: 'outside',
+          name: outside,
+          bundle_id: held.id,
+          bundle_label: outside,
+          change_key: held.id,
+          made_by: by,
+          finished_at: DbDate.toDb(new Date()),
+        })
+        .where('id', '=', held.id)
+        .execute()
+    return held.id
   }
 
   /** Marks an applied whole site as replacing everything the site held (story 383). */
@@ -826,7 +921,7 @@ export class ChangeRepository {
 
   /**
    * Story 413: a person's newest change that holds a page, made by their own edits or by
-   * the merge of their own workspace, closed if it was still open.
+   * the merge of a workspace, closed if it was still open.
    */
   async closeHolding(
     madeBy: string,
@@ -1100,7 +1195,43 @@ export class ChangeRepository {
       closedAt: DbDate.fromDb(row.closed_at) ?? null,
       items,
       pages,
+      ...(row.approvals
+        ? { approvals: JSON.parse(String(row.approvals)) as ChangeApproval[] }
+        : {}),
     }
+  }
+
+  /** Story 664: records the workflows that approved a change, and who approved it in each. */
+  async setApprovals(id: string, approvals: readonly ChangeApproval[]): Promise<void> {
+    await this.#db.q
+      .updateTable('content_transfer_run')
+      .set({ approvals: JSON.stringify(approvals) })
+      .where('id', '=', id)
+      .execute()
+  }
+
+  /**
+   * Story 671: the workflows a person skipped writing a page in Main, on their newest change
+   * holding it, beside any it records already.
+   */
+  async skippedOn(
+    madeBy: string,
+    pageKey: string,
+    skipped: readonly ChangeApproval[],
+  ): Promise<void> {
+    const row = await this.#db.q
+      .selectFrom('content_transfer_change as c')
+      .innerJoin('content_transfer_run as r', 'r.id', 'c.run_id')
+      .select(['r.id', 'r.approvals'])
+      .where('c.node_key', '=', normaliseUuid(pageKey))
+      .where('r.made_by', '=', normaliseUuid(madeBy))
+      .where('r.change_kind', '=', 'edit')
+      .orderBy('r.started_at', 'desc')
+      .executeTakeFirst()
+    if (!row) return
+    const held = row.approvals ? (JSON.parse(String(row.approvals)) as ChangeApproval[]) : []
+    const fresh = skipped.filter((s) => !held.some((h) => h.workflow === s.workflow))
+    if (fresh.length > 0) await this.setApprovals(String(row.id), [...held, ...fresh])
   }
 
   async #counts(ids: readonly string[]) {

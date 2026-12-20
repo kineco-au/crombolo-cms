@@ -97,7 +97,7 @@ export default class ContentFind extends BaseCommand {
     }),
   }
   static override access = 'site' as const
-  static override section = ['content', 'library'] as const
+  static override section = ['site', 'library'] as const
   static override spec = {
     effects: 'read_only',
     cardinality: 'bounded',

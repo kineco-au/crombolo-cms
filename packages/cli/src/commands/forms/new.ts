@@ -12,6 +12,8 @@ import {
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { describeDefinition, describeSync, here } from '../../support/describe.ts'
+import { heldIn } from '../../support/in-workspace.ts'
+import { kindFlags, placeForFiles } from '../../support/kinds.ts'
 import { siteConfig } from '../../support/site.ts'
 import { applySchema, loadTypes, needSchemaDir, refuseOwnProblems } from '../../support/types.ts'
 
@@ -23,9 +25,10 @@ export default class FormsNew extends BaseCommand {
   }
   static override flags = {
     name: Flags.string({ summary: "the form's name", helpValue: '<name>' }),
+    ...kindFlags,
   }
   static override access = 'site' as const
-  static override section = 'structure' as const
+  static override section = 'types' as const
   static override spec = {
     effects: 'non_idempotent',
     cardinality: 'single',
@@ -63,12 +66,19 @@ export default class FormsNew extends BaseCommand {
       if (error instanceof DefinitionWriteError) this.fail('refused', error.message)
       throw error
     }
-    await mkdir(join(file, '..'), { recursive: true })
-    await writeFile(file, text)
+    // Story 684: a workflow naming types and code holds a new form in Main.
+    const place = await placeForFiles(config, [{ file, next: text }], flags)
     this.say(
       `  added    ${describeDefinition({ kind: 'form', alias: args.alias, name: form.name })}`,
     )
+    if ('workspace' in place) {
+      this.say(heldIn(place.workspace))
+      return { created: [here(file)], schema: `in the workspace "${place.workspace.name}"` }
+    }
+    await mkdir(join(file, '..'), { recursive: true })
+    await writeFile(file, text)
     const report = await applySchema(this, config)
+    await place.after?.()
     return { created: [here(file)], schema: describeSync(report) }
   }
 }

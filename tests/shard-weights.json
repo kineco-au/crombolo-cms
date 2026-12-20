@@ -323,7 +323,6 @@
   "tests/old-format.test.ts": 0.1,
   "tests/outbound-address.test.ts": 0.1,
   "tests/overview.test.ts": 1.8,
-  "tests/own-workspace-plugin.test.ts": 0.1,
   "tests/owner-setup.test.ts": 0.1,
   "tests/packaging.test.ts": 0.3,
   "tests/page-access-workspaces.test.ts": 13.3,

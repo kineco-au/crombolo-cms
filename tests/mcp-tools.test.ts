@@ -6,7 +6,9 @@
 import { describe, expect, test } from 'bun:test'
 import {
   argvFor,
+  CONTENT_COMMANDS,
   type CommandInfo,
+  DESTRUCTIVE_COMMANDS,
   DESTRUCTIVE_VERBS,
   FILE_COMMANDS,
   inSet,
@@ -79,9 +81,17 @@ describe('the tools', () => {
       expect(t.annotations.readOnlyHint).toBe(command.effects === 'read_only')
       expect(t.annotations.idempotentHint).toBe(command.effects !== 'non_idempotent')
       expect(t.annotations.destructiveHint).toBe(
-        command.effects !== 'read_only' && DESTRUCTIVE_VERBS.has(verbOf(command.name)),
+        command.effects !== 'read_only' &&
+          (DESTRUCTIVE_VERBS.has(verbOf(command.name)) || DESTRUCTIVE_COMMANDS.has(command.name)),
       )
     }
+    // Story 678: an undo or copy between workspaces can delete or replace work; a domain's undo can't.
+    // Story 679: updating an item from Main replaces the workspace's copy; a content update doesn't.
+    for (const name of ['workspace_undo', 'workspace_copy', 'workspace_update'])
+      expect(tool(name).annotations.destructiveHint).toBe(true)
+    expect(tool('domains_undo').annotations.destructiveHint).toBe(false)
+    expect(tool('content_update').annotations.destructiveHint).toBe(false)
+    for (const name of DESTRUCTIVE_COMMANDS) expect(byName.has(name)).toBe(true)
     for (const name of ['content_delete', 'media_delete', 'recycle_bin_empty', 'content_rollback'])
       expect(tool(name).annotations.destructiveHint).toBe(true)
     for (const name of ['content_publish', 'content_new', 'content_show'])
@@ -111,6 +121,21 @@ describe('the sets', () => {
       expect(names(content).has(name)).toBe(true)
     for (const name of ['types_new', 'users_invite', 'workspace_open'])
       expect([names(content).has(name), names(all).has(name)]).toEqual([false, true])
+  })
+
+  test('story 676: a workspace is sent and withdrawn with Pages and media; each new command has its verb', () => {
+    for (const name of ['workspace_send', 'workspace_withdraw', 'approvals_withdraw'])
+      expect(names(content).has(name)).toBe(true)
+    for (const name of CONTENT_COMMANDS) expect(byName.has(name)).toBe(true)
+    expect([
+      names(read).has('workflows_check'),
+      tool('workflows_check').annotations.readOnlyHint,
+    ]).toEqual([true, true])
+    expect(tool('workspace_send').annotations.destructiveHint).toBe(false)
+    expect(tool('workspace_withdraw').annotations.destructiveHint).toBe(true)
+    expect(Object.keys(tool('approvals_withdraw').inputSchema.properties as object)).toContain(
+      'page',
+    )
   })
 
   test('commands for the machine itself are in no set', () => {

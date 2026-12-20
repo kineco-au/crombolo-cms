@@ -653,12 +653,21 @@ const DECLARED = [
       'How long a page of a workspace with changed templates may take to show before it is stopped and the page answers with an error.',
   },
   {
-    env: 'CROMBOLO_WORKSPACES_REQUIRED',
+    env: 'CROMBOLO_MERGE_WITHOUT_APPROVAL',
     kind: 'boolean',
-    default: 'false',
+    default: 'true',
     section: 'Schema',
+    appliesTo: 'both',
     description:
-      'Whether every change to a page is made in a workspace. What everyone sees then changes only when a workspace is merged; someone who edits without choosing one works in their own. Needs `CROMBOLO_WORKSPACES=true`.',
+      'Whether an administrator may publish without approval, typing a reason, past the workflows covering a change: on a workspace waiting for approval, on a page in Main and from the command line. The approvers passed over are told.',
+  },
+  {
+    env: 'CROMBOLO_WORKFLOWS',
+    kind: 'boolean',
+    section: 'Schema',
+    appliesTo: 'both',
+    description:
+      'Turns approval workflows on or off for the whole site, winning over the toggle on the Workflows card. Unset, the toggle decides.',
   },
   {
     env: 'CROMBOLO_APPLY_CHANGES_BY',

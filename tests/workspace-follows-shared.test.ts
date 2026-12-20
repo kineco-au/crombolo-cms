@@ -212,7 +212,7 @@ describe(`a workspace follows Main's types (${dialectUnderTest})`, () => {
     expect(await read(home)).toMatchObject({ title: 'Welcome', intro: 'Spring' })
   })
 
-  test("a person's own workspace takes a value for a property merged in from another, and builds its types with it", async () => {
+  test('a workspace takes a value for a property merged in from another, and builds its types with it', async () => {
     const { opened, addProperty, aliases, page, save, read, merge, makeType, send } = await site()
     const home = await page('Home', { title: 'Welcome' })
     const publish = (workspace?: string) =>
@@ -223,22 +223,24 @@ describe(`a workspace follows Main's types (${dialectUnderTest})`, () => {
         workspace,
       )
     expect((await publish()).status).toBe(200)
-    // Their own workspace opens with a save, and is left open.
-    expect((await save(home, { title: 'Hello' }, 'mine')).status).toBe(200)
+    const mine = (await opened('Mine')).key
+    expect((await save(home, { title: 'Hello' }, mine)).status).toBe(200)
     const forms = await opened('Forms')
     await addProperty('enquiry', forms.key)
     await merge(forms.key)
 
-    const saved = await save(home, { title: 'Hello', enquiry: 'Contact us' }, 'mine')
+    const saved = await save(home, { title: 'Hello', enquiry: 'Contact us' }, mine)
     expect(saved.status, await saved.clone().text()).toBe(200)
-    expect(await read(home, 'mine')).toMatchObject({ enquiry: 'Contact us' })
-    const published = await publish('mine')
+    expect(await read(home, mine)).toMatchObject({ enquiry: 'Contact us' })
+    const published = await publish(mine)
     expect(published.status, await published.clone().text()).toBe(200)
+    await merge(mine)
     expect(await read(home)).toMatchObject({ title: 'Hello', enquiry: 'Contact us' })
 
-    // Its first type builds its copy of the others from Main's as they are now.
-    await makeType('note', 'mine')
-    expect(await aliases('mine')).toEqual(['title', 'enquiry'])
+    // A workspace's first type builds its copy of the others from Main's as they are now.
+    const notes = (await opened('Notes')).key
+    await makeType('note', notes)
+    expect(await aliases(notes)).toEqual(['title', 'enquiry'])
   })
 
   test('a type changed in the workspace and in Main refuses a value for Main’s new property, until it is updated', async () => {

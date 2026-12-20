@@ -1,0 +1,182 @@
+/**
+ * Story 669: what the covered prompt decides (`covered-prompt.js`), with nothing of the page
+ * itself, so each part is tested on its own. A write to Main the server refuses as covered
+ * (`operationStatus: 'Covered'`) asks for a workspace; the same request is sent there. Story
+ * 671: where every covering workflow lets whoever asked skip it, *Publish without approval*
+ * sends it again to Main, saying so. Story 672: where they may not, an administrator may still,
+ * with a *Reason*, which goes with it. Story 684: media, a Library item, a file of *Types and
+ * code* or a *Settings* value a workflow's kind covers asks the same, titled by the kind.
+ */
+
+import { KINDS } from './workflow-covers-model.js'
+
+const KIND_WORDS = Object.fromEntries(KINDS)
+
+export const PROMPT_WORDS = {
+  covers: (workflow, kind) =>
+    KIND_WORDS[kind] ? `${workflow} covers ${KIND_WORDS[kind]}` : `${workflow} covers this page`,
+  name: 'Workspace',
+  create: 'Create workspace',
+  cancel: 'Cancel',
+  skip: 'Publish without approval',
+  reason: 'Reason',
+}
+
+const HEADER = 'Crombolo-Workspace'
+/** Story 671: a write to Main that skips the workflows covering it. */
+export const WITHOUT_APPROVAL_HEADER = 'Crombolo-Without-Approval'
+/** Story 672: beside it, an administrator's reason, URI-encoded. */
+export const WITHOUT_APPROVAL_REASON_HEADER = 'Crombolo-Without-Approval-Reason'
+
+/** Story 671: the prompt's answer when it is *Publish without approval*. */
+export const WITHOUT_APPROVAL = Object.freeze({ withoutApproval: true })
+
+/** Story 672: the prompt's answer when an administrator publishes without approval, saying why. */
+export const withReason = (reason) => Object.freeze({ withoutApproval: true, reason })
+
+/** Story 672: the reason typed, ready to send, or undefined while there is none. */
+export function reasonGiven(value) {
+  const reason = String(value ?? '').trim()
+  return reason.length > 0 ? reason : undefined
+}
+
+/** Story 672: a write to Main marked to go without approval, with the reason where there is one. */
+export function markWithoutApproval(request, answer) {
+  request.headers.set(WITHOUT_APPROVAL_HEADER, 'true')
+  if (answer?.reason)
+    request.headers.set(WITHOUT_APPROVAL_REASON_HEADER, encodeURIComponent(answer.reason))
+  return request
+}
+
+/** A refusal's body as the prompt reads it: the workflow and the page, or undefined. */
+export function coveredOf(status, body) {
+  if (status !== 409 || body?.operationStatus !== 'Covered') return undefined
+  const covered = body.covered
+  if (!covered?.workflow) return undefined
+  return {
+    workflow: String(covered.workflow),
+    page: String(covered.page ?? ''),
+    maySkip: covered.maySkip === true,
+    mayOverride: covered.mayOverride === true,
+    ...(KIND_WORDS[covered.kind] ? { kind: covered.kind } : {}),
+  }
+}
+
+/**
+ * What the prompt shows: its title, the name it starts with, whether it offers the skip, and
+ * (story 672) whether that asks for a reason, as an administrator's does.
+ */
+export const promptModel = (covered) => ({
+  title: PROMPT_WORDS.covers(covered.workflow, covered.kind),
+  name: covered.page.trim(),
+  maySkip: covered.maySkip === true || covered.mayOverride === true,
+  needsReason: covered.maySkip !== true && covered.mayOverride === true,
+})
+
+/** The name given, ready to open a workspace with, or undefined while there is none. */
+export function nameGiven(value) {
+  const name = String(value ?? '').trim()
+  return name.length > 0 && name.length <= 255 ? name : undefined
+}
+
+const pathOf = (request) =>
+  new URL(request.url, globalThis.location?.href ?? 'http://localhost/').pathname
+
+const managementApi = (request) => pathOf(request).includes('/management/api/')
+
+/**
+ * Story 684: the back office's own routes that write types and code or settings in Main: the
+ * type and form designers and the settings screens, which a workspace holds as it does pages.
+ */
+const KIND_ROUTES = /\/crombolo\/api\/(types|forms|seo|synonyms|media-access)(\/|$)/
+
+const ownRoute = (request) => KIND_ROUTES.test(pathOf(request))
+
+/** A request the prompt may send again in a workspace: the Management API's, or such a route's. */
+const promptable = (request) => managementApi(request) || ownRoute(request)
+
+/** Whether a request is a write to Main through the Management API, which may be refused. */
+export function writesMain(request, chosen) {
+  if (!request || request.method === 'GET' || request.method === 'HEAD') return false
+  if (chosen?.key && chosen.key !== 'main') return false
+  if (request.headers?.get?.(HEADER)) return false
+  return promptable(request)
+}
+
+/**
+ * A replayed answer as the back office's own interceptors leave one: a page just made
+ * carries its key in the body, as the client reads it.
+ */
+export function asTheClientReads(response) {
+  const made = response.headers?.get?.('Umb-Generated-Resource')
+  if (!made) return response
+  return new Response(made, {
+    status: response.status,
+    statusText: response.statusText,
+    headers: response.headers,
+  })
+}
+
+/**
+ * The interceptors: a copy of each write to Main is kept as it goes, so a covered refusal
+ * can be sent again in the workspace made for it. The switch follows once the back office's
+ * own save is done (Save and publish is two calls), and its requests go there meanwhile.
+ */
+export function coveredPrompt({ ask, open, send, switchTo, chosen, settle }) {
+  const copies = new WeakMap()
+  let moving
+  let skipping
+  let asking = false
+
+  const onRequest = (request) => {
+    if (moving && promptable(request) && !request.headers.get(HEADER))
+      request.headers.set(HEADER, moving)
+    else if (skipping && writesMain(request, chosen())) markWithoutApproval(request, skipping)
+    else if (writesMain(request, chosen())) copies.set(request, request.clone())
+    return request
+  }
+
+  const onResponse = async (response, request) => {
+    const copy = request ? copies.get(request) : undefined
+    if (!copy || response?.status !== 409) return response
+    copies.delete(request)
+    const body = await response
+      .clone()
+      .json()
+      .catch(() => undefined)
+    const covered = coveredOf(response.status, body)
+    if (!covered || asking) return response
+    asking = true
+    try {
+      const name = await ask(covered)
+      if (!name) return response
+      if (name?.withoutApproval === true) {
+        markWithoutApproval(copy, name)
+        const again = asTheClientReads(await send(copy))
+        if (!again.ok) return again
+        // Save and publish is two calls: the second skips too.
+        skipping = name
+        void settle().finally(() => {
+          skipping = undefined
+        })
+        return again
+      }
+      const opened = await open(name)
+      if (!opened?.key) return response
+      copy.headers.set(HEADER, opened.key)
+      const again = asTheClientReads(await send(copy))
+      if (!again.ok) return again
+      moving = opened.key
+      void settle()
+        .then(() => switchTo(opened.key))
+        .finally(() => {
+          moving = undefined
+        })
+      return again
+    } finally {
+      asking = false
+    }
+  }
+
+  return { onRequest, onResponse }
+}

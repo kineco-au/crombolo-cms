@@ -80,11 +80,11 @@ describe('settings', () => {
     expect(
       settingsOf(
         pkg,
-        { section: 'content', token: { sealed: sealSecret('s3cret', KEY) }, limit: 20 },
+        { section: 'site', token: { sealed: sealSecret('s3cret', KEY) }, limit: 20 },
         { settings: { limit: 5 } },
         KEY,
       ),
-    ).toEqual({ section: 'content', token: 's3cret', limit: 5 })
+    ).toEqual({ section: 'site', token: 's3cret', limit: 5 })
     expect(settingsOf(pkg, undefined, undefined)).toEqual({ section: 'settings', limit: 10 })
   })
 })

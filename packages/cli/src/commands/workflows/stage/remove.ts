@@ -6,6 +6,7 @@ import { editSpec } from '../../../support/type-edit.ts'
 import {
   commitWorkflowEdit,
   findWorkflow,
+  refuseWorkflowChange,
   workflowEditFlags,
   workflowTexts,
 } from '../../../support/workflows.ts'
@@ -22,11 +23,12 @@ export default class WorkflowsStageRemove extends BaseCommand {
   }
   static override flags = { ...workflowEditFlags }
   static override access = 'site' as const
-  static override section = ['content', 'workflow'] as const
+  static override section = 'settings' as const
   static override spec = editSpec
 
   async run() {
     const { args, flags } = await this.parse(WorkflowsStageRemove)
+    refuseWorkflowChange(flags)
     const found = await findWorkflow(args.workflow)
     const result = removeStage(found.workflow, args.stage)
     if (!result.ok) throw new CliError('refused', `Nothing was changed: ${result.reason}.`)

@@ -89,7 +89,7 @@ async function site() {
 }
 
 describe(`an administrator reading a workspace they are not in (${dialectUnderTest})`, () => {
-  test('reads every read route, asking or not, and writes stay refused', async () => {
+  test('reads every read route, asking or not, and writes but its merge stay refused', async () => {
     const s = await site()
     const writer = await signInAsGroup(s.h, 'writer')
     const opened = await s.send(writer, 'POST', WORKSPACES, { name: 'Spring sale' })
@@ -110,8 +110,9 @@ describe(`an administrator reading a workspace they are not in (${dialectUnderTe
     for (const path of ['/changes', '/merge', '/members'])
       expect((await s.send(s.h, 'GET', asked(path))).status, path).toBe(200)
 
-    // Writes stay with its owner and members.
-    expect((await s.send(s.h, 'POST', asked('/merge'), {})).status).toBe(404)
+    // Writes stay with its owner and members, but for its merge: an administrator merges any
+    // (story 650).
+    expect((await s.send(s.h, 'POST', asked('/merge'), { rehearse: true })).status).toBe(200)
     expect((await s.send(s.h, 'PATCH', asked(), { name: 'Mine now' })).status).toBe(404)
 
     // An administrator reading it is not one of its members.
@@ -119,24 +120,6 @@ describe(`an administrator reading a workspace they are not in (${dialectUnderTe
       {
         member: false,
       },
-    )
-  }, 30_000)
-
-  test('a person’s own workspace is read the same way, and nobody else may ask', async () => {
-    const s = await site()
-    s.h.server.config.workspacesRequired = true
-    const writer = await signInAsGroup(s.h, 'writer')
-    await s.save(writer, 'Sale on', 'mine')
-    const own = (await (await s.send(writer, 'GET', `${WORKSPACES}/mine`)).json()) as {
-      workspace: { key: string }
-    }
-    const key = own.workspace.key
-    expect(
-      (await s.send(s.h, 'GET', `${WORKSPACES}/${key}/changes?includePrivate=true`)).status,
-    ).toBe(200)
-    const editor = await signInAsGroup(s.h, 'editor')
-    expect((await s.send(editor, 'GET', `${WORKSPACES}/${key}?includePrivate=true`)).status).toBe(
-      404,
     )
   }, 30_000)
 })

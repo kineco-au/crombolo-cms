@@ -68,7 +68,7 @@ describe(`migration 083, the places under Content (${dialectUnderTest})`, () => 
   test('a new site seeds its groups with the places already', async () => {
     const db = await seeded()
     expect(await sectionsOf(db, 1)).toEqual(
-      expect.arrayContaining(['content', 'pages', 'structure', 'components', 'settings']),
+      expect.arrayContaining(['site', 'pages', 'types', 'code', 'settings']),
     )
     expect(await sectionsOf(db, 2)).toContain('pages')
   })

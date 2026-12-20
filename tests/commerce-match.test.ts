@@ -160,29 +160,22 @@ describe('crombolo commerce match', () => {
     expect(held(site, '/Coffee')).toEqual(['ceramic-mug'])
   }, 120_000)
 
-  test('on a site requiring a workspace, a workspace of its own, or the one named', async () => {
+  test('in the workspace named, opened if there is none; with none named, in Main', async () => {
     const site = shopSite()
     page(site, '/Coffee', 'HOUSE-250')
     page(site, '/Mug', 'MUG-S')
-    const required = { CROMBOLO_WORKSPACES_REQUIRED: 'true' }
-
-    ok(match(site, ['--type', 'productPage', '--dry-run'], required))
     const names = () =>
       withSiteDb(site, async (db) => (await new WorkspaceRepository(db).all()).map((w) => w.name))
-    expect(await names()).toEqual([])
 
-    const done = ok(match(site, [], required)).out
-    const opened = `Products matched ${new Date().toISOString().slice(0, 10)}`
-    expect(done).toContain(`Saved in the workspace "${opened}"`)
-    expect(await names()).toEqual([opened])
+    // Story 669: a workspace named that is not there is opened.
+    const into = ok(match(site, ['--workspace', 'Products'])).out
+    expect(into).toContain('Saved in the workspace "Products"')
+    expect(await names()).toEqual(['Products'])
     expect(held(site, '/Coffee')).toEqual([])
-
-    ok(cli(site, ['content', 'update', '/Mug', '--set', 'sku=HOUSE-1000']))
-    const into = ok(match(site, ['--workspace', opened], required)).out
-    expect(into).toContain(`Saved in the workspace "${opened}"`)
-    expect(await names()).toEqual([opened])
-    const missing = match(site, ['--workspace', 'No such'], required)
-    expect(missing.code).toBe(ERROR_KINDS.not_found.exitCode)
+    // Story 670: with none named, nothing opens one, even where the retired setting is still set.
+    ok(match(site, [], { CROMBOLO_WORKSPACES_REQUIRED: 'true' }))
+    expect(await names()).toEqual(['Products'])
+    expect(held(site, '/Coffee')).toEqual(['house-blend-coffee'])
   }, 120_000)
 
   test('a shop that cannot match by SKU, or --into naming another kind, is refused in words', () => {

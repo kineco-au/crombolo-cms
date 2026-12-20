@@ -56,6 +56,19 @@ export interface CoreTables {
     step_id: number | null
     user_key: string | null
   }
+  approval_notice: {
+    by_key: string
+    by_name: string
+    id: Generated<number>
+    noticed_at: Timestamp
+    read_at: Timestamp | null
+    reason: string
+    subject_key: string
+    subject_kind: string
+    subject_name: string
+    to_key: string
+    workflows: string
+  }
   approval_request: {
     action: string
     cultures: string | null
@@ -63,7 +76,7 @@ export interface CoreTables {
     finished_at: Timestamp | null
     id: Generated<number>
     key: string
-    node_key: string
+    node_key: string | null
     requested_at: Timestamp
     requested_by: string
     schedule: string | null
@@ -71,6 +84,7 @@ export interface CoreTables {
     workflow: string
     workflow_key: string
     workflow_version: string
+    workspace_request_id: number | null
   }
   approval_step: {
     done_at: Timestamp | null
@@ -320,6 +334,7 @@ export interface CoreTables {
   }
   content_transfer_run: {
     applied_by: string | null
+    approvals: string | null
     bundle_id: string
     bundle_label: string | null
     bundle_type: string | null
@@ -381,6 +396,7 @@ export interface CoreTables {
     kind: string | null
     node_id: number
     prevent_cleanup: Bool
+    rolled_back_to: Timestamp | null
     text: string | null
     user_id: number | null
     version_date: Timestamp
@@ -744,6 +760,7 @@ export interface CoreTables {
     user_key: string
   }
   page_comment_thread: {
+    change_id: string | null
     created_at: Timestamp
     id: string
     language_id: number | null
@@ -884,6 +901,7 @@ export interface CoreTables {
     create_date: Timestamp
     created_by: string | null
     disabled_at: Timestamp | null
+    group_keys: string | null
     issuer: string
     key: string
     last_used_date: Timestamp | null
@@ -1313,6 +1331,17 @@ export interface CoreTables {
     group_key: string
     workspace_id: Generated<number>
   }
+  workspace_handover: {
+    by_key: string | null
+    by_name: string | null
+    from_key: string
+    from_name: string
+    handed_at: Timestamp
+    id: Generated<number>
+    read_at: Timestamp | null
+    to_key: string
+    workspace_id: number
+  }
   workspace_link: {
     created_at: Timestamp
     expires_at: Timestamp
@@ -1320,6 +1349,21 @@ export interface CoreTables {
     made_by: string
     secret_hash: string
     withdrawn_at: Timestamp | null
+    workspace_id: number
+  }
+  workspace_mark: {
+    id: Generated<number>
+    item_key: string
+    item_kind: string
+    item_name: string
+    mark: string
+    marked_at: Timestamp
+    marked_by: string
+    note: string | null
+    request_id: number | null
+    stage: string
+    version: string
+    workflow: string
     workspace_id: number
   }
   workspace_member: {
@@ -1352,6 +1396,20 @@ export interface CoreTables {
     node_id: string
     reason: string
     workspace_key: string
+  }
+  workspace_request: {
+    accepted: string | null
+    change_key: string | null
+    finished_at: Timestamp | null
+    id: Generated<number>
+    key: string
+    note: string | null
+    outcome: string | null
+    publish_at: Timestamp | null
+    sent_at: Timestamp
+    sent_by: string
+    state: string
+    workspace_id: number
   }
   workspace_schedule: {
     base: string

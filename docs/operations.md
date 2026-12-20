@@ -765,7 +765,7 @@ The permissions are under "Moving whole sites" in a user group. A bundle of
 content needs Push, and Push protected as well on a protected environment. A
 whole-site push, or a bundle that changes content types, views, styles or code,
 also needs "Change a site's structure and code"
-(`Crombolo.Remote.ApplyStructure`). Installing a bundle, or a bundle whose code
+(`Crombolo.Remote.ApplyTypes`). Installing a bundle, or a bundle whose code
 changes the site's files, needs "Install code on this site"
 (`Crombolo.Remote.InstallCode`) too, which administrators hold only when a
 group gives it to them (story 241): give it to a group of its own. The health
@@ -842,12 +842,12 @@ store in the pipeline.
    ```bash
    crombolo remote trust add --profile production --name "Deploys" --provider github \
      --repository acme/site --branch main --may push --may push-protected \
-     --may apply-structure
+     --may apply-types
    ```
 
    `push-protected` lets the job change a protected site, such as production,
    with nobody approving it. Leave it out to keep that for people.
-   `apply-structure` is what a whole-site push needs on top; a job that only
+   `apply-types` is what a whole-site push needs on top; a job that only
    applies bundles of content can do without it.
 2. **GitHub Actions:** give the job `permissions: id-token: write`, name the
    site with `CROMBOLO_PROFILE_URL`, then run the CLI as usual:
@@ -939,7 +939,8 @@ whoami` names the person, the site and its level. A hosted site is always named,
 
 **What a person may do.** A signed-in command acts as the person. Pages and media are
 checked as the back office checks them: start nodes, per-page permissions, languages and
-approvals. `--skip-approval` is an administrator's. Every other command needs the section
+approvals. `--without-approval --reason <text>` is an administrator's (story 672);
+`--skip-approval` is retired. Every other command needs the section
 its screen is in, and some are for administrators, as their screens are. The table is
 the commands' own `section` and `adminOnly`, from what the Management API and the back
 office's own routes ask for (`packages/api-management/src/authorization.ts`); a command
@@ -992,7 +993,7 @@ permissions as they are each time it is used, and every audit entry it makes say
 | `CROMBOLO_TOKEN` | — | The token a command acts through, read by the command line |
 
 **Who may make one.** A person in a group that gives "Command-line tokens"
-(`Crombolo.CliTokens.Create`, `tokens:create` in `crombolo users groups permissions`).
+(`Crombolo.Tokens.Create`, `tokens:create` in `crombolo users groups permissions`).
 Only the built-in Administrators group has it at first. It is explicit, as "Install code"
 is: an administrator holds it only while one of their groups names it. It is checked each
 time a token is made **and each time one is used**, so a person whose groups lose it has
@@ -1182,9 +1183,9 @@ view and recycle bin use, so permissions, approvals and the audit log are theirs
 
 | Command | Does |
 | --- | --- |
-| `crombolo content history <page>` | its versions, newest first: when, who, saved or published, and which is the draft, live and kept |
+| `crombolo content history <page> [--workspace <name>]` | its versions, newest first: when, who, saved or published, and which is the draft, live and kept; with `--workspace`, Main's and the workspace's own, each marked *Main* or *This workspace* (story 691) |
 | `crombolo content history show <page> <version> [--diff]` | that version's values and blocks, as `content show` gives them; `--diff` only what differs from the draft |
-| `crombolo content rollback <page> <version> [--dry-run] [--publish] [--skip-approval]` | makes the version the page's draft, saying first what else that changes where the page type has changed since; `--dry-run` stops there; `--publish` then publishes it as `content publish` does, approvals included |
+| `crombolo content rollback <page> <version> [--dry-run] [--publish] [--workspace <name>]` | makes the version the page's draft, saying first what else that changes where the page type has changed since; `--dry-run` stops there; `--publish` then publishes it as `content publish` does, approvals included. A page or Library item a workflow covers is refused in Main, naming the workflow and `--workspace <name>`; with it, the rollback is made in that workspace, opened if there is none, as its newest version (story 691) |
 | `crombolo content history keep <page> <version> [--off]` | keeps a version from cleanup, or stops keeping it |
 | `crombolo recycle-bin list [--content\|--media] [--older-than <days>]` | what is in the bin: name, when, by whom, and where it came from |
 | `crombolo recycle-bin restore <item> [--to <parent>]` | puts it back with what was below it |
@@ -1232,9 +1233,13 @@ back office's.
 | `crombolo members groups list\|new <name>\|remove <name> [--yes]` | the groups, with how many members each has and the pages that name it |
 | `crombolo members groups add\|leave <member> <group>` | puts a member in a group, or takes them out |
 | `crombolo content access show <page>` | the groups or members a page is for, its sign-in and no-access pages, or that an ancestor's rule protects it, or that it is open to everyone |
-| `crombolo content access set <page> (--group <name>... \| --member <login>...) [--login-page <page>] [--no-access-page <page>]` | makes the page, and those below it, for them |
-| `crombolo content access clear <page>` | removes the page's own rule |
+| `crombolo content access set <page> (--group <name>... \| --member <login>...) [--login-page <page>] [--no-access-page <page>] [--workspace <name>]` | makes the page, and those below it, for them |
+| `crombolo content access clear <page> [--workspace <name>]` | removes the page's own rule |
 
+- **In a workspace.** `content access set|clear --workspace <name>` changes the rule in
+  that workspace's copy of the page, opening the workspace when no open one is named so; a
+  page a workflow covers is changed only this way (story 669). With `--profile`, on a hosted
+  site, too (story 683).
 - **A member** is named by their e-mail address, their login or their key,
   whatever the casing. Their login is their e-mail address unless `--login` gives
   another. With no password a member signs in only through an identity provider,
@@ -1471,7 +1476,7 @@ workspaces included, which a whole-site file (`site export`) does not.
   write-ahead log is in it, with the site's and bundles' own SQLite files beside it; a
   `pg_dump` in its custom format on Postgres. Then the site's files (`crombolo.config.ts`,
   `package.json`, `domains.ts` and the files beside them; `schema/`, `components/`,
-  `content/`, `css/`, `scripts/`, `public/`, `actions/`, `extensions/` and `bundles/`,
+  `content/`, `css/`, `scripts/`, `public/`, `extensions/` and `bundles/`,
   without installs), and the media folder. Media kept in S3 or Azure is not copied: that
   storage keeps its own copies.
 - **The secret key stays in `.env`,** which a backup never holds and a restore never changes: a
@@ -2155,6 +2160,23 @@ proceed while editors wait.
   within a few seconds, and goes by itself when the time passes.
 - **Audited** as `PauseEditing` and `ResumeEditing`, with the caller, the reason and when
   it ends. A pause ended by its time writes nothing: its own entry says when.
+
+### One `api` node
+
+One node serving the back office, `api` or `all`, is what is supported (story 623). Any
+number of `web` nodes and one `worker` may run beside it. A second one is not refused, but
+it is not tested either: story 185 lists what goes wrong when two run at once.
+
+- **Two at once.** Once two `api` or `all` nodes have been live together for longer than
+  ten minutes, they are named in a warning: once in the log, in the Servers health check in
+  Settings, and in `crombolo status`, whose JSON carries them as `backOffice`, with since
+  when. Nothing is refused, and `/health` stays 200.
+- **A deploy.** One that starts the new node before stopping the old runs two for a few
+  minutes, and warns nobody. A node that crashed stays listed in `server` until it ages
+  out, after a minute, and stops counting then.
+- **While the `api` node is down.** The public site goes on answering from the `web`
+  nodes, from what was last published. Nobody can edit, sign in to the back office or use
+  the Management API until it is back. Jobs left to a worker keep running.
 
 ### Reading the cluster back
 

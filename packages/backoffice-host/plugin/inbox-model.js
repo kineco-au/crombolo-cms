@@ -21,9 +21,15 @@ export const SHOWS = [
 
 const KINDS = {
   approval: { pill: 'Approvals', one: 'Approval' },
+  // Story 666: a workspace's request, listed with the approvals.
+  workspace: { one: 'Approval' },
   entry: { pill: 'Form entries', one: 'Form entry' },
   comment: { pill: 'Comments', one: 'Comment' },
   translation: { pill: 'Translations', one: 'Translation' },
+  // Story 682: a workspace handed to the reader when its owner's rights were taken away.
+  handover: { pill: 'Workspaces', one: 'Workspace' },
+  // Story 672: published without the approval of a workflow the reader approves.
+  'not-approved': { pill: 'Not approved', one: 'Not approved' },
   received: { pill: 'Received files' },
 }
 
@@ -101,7 +107,9 @@ export function listQuery(chosen) {
  */
 export function pillsFor(side, counts) {
   const kinds =
-    side === 'live' ? ['entry', 'received'] : ['comment', 'entry', 'approval', 'translation']
+    side === 'live'
+      ? ['entry', 'received']
+      : ['comment', 'entry', 'approval', 'not-approved', 'translation', 'handover']
   const held = kinds.filter((kind) => kind === 'received' || counts[kind] !== undefined)
   const pills = held.map((kind) => ({ kind, label: KINDS[kind].pill, count: counts[kind] }))
   if (side === 'live' || held.length < 2) return pills
@@ -116,6 +124,13 @@ const APPROVAL_STATES = {
   'sent-back': ['danger', 'Sent back'],
   withdrawn: ['default', 'Withdrawn'],
   superseded: ['default', 'Replaced by a direct publish'],
+}
+/** Story 666: a workspace's request, as its tag says it. */
+const WORKSPACE_STATES = {
+  waiting: ['warning', 'Waiting'],
+  merged: ['positive', 'Approved'],
+  'sent-back': ['danger', 'Sent back'],
+  withdrawn: ['default', 'Withdrawn'],
 }
 const ENTRY_STATES = {
   submitted: ['warning', 'Waiting'],
@@ -149,11 +164,18 @@ export const translationAbout = (job, at = (iso) => iso) => {
   return `${back}Sent by ${job.sentBy.name}${shared ? `, shared with ${shared}` : ''}.`
 }
 
+/** Story 682: whose a workspace handed to the reader was. */
+export const handoverSays = (item) => `From ${item.from.name}`
+
+/** Story 672: the workflows a publish without approval passed over, and why. */
+export const notApprovedSays = (item) => `${item.workflows.join(', ')}. ${item.reason}`
+
 /** An item's state as its tag says it: a colour and words; undefined where there is nothing to say. */
 export function stateTag(item) {
   if (item.kind === 'translation') return TRANSLATION_STATES[item.state]
   if (item.kind === 'approval') return APPROVAL_STATES[item.state] ?? ['default', item.state]
-  if (item.kind === 'comment')
+  if (item.kind === 'workspace') return WORKSPACE_STATES[item.state] ?? ['default', item.state]
+  if (item.kind === 'comment' || item.kind === 'handover' || item.kind === 'not-approved')
     return item.state === 'read' ? ['default', 'Read'] : ['warning', 'Unread']
   // An entry of a form nobody reviews waits for nobody.
   if (item.state === 'submitted' && item.reviewed === false) return undefined
@@ -168,6 +190,12 @@ export function rowOf(item) {
     return { title: item.page.name, says: commentSays(item), who: item.by.name }
   if (item.kind === 'translation')
     return { title: item.name, says: translationSays(item), who: item.sentBy.name }
+  if (item.kind === 'workspace')
+    return { title: item.workspace.name, says: 'Workspace for approval', who: item.sentBy.name }
+  if (item.kind === 'handover')
+    return { title: item.workspace.name, says: handoverSays(item), who: item.by?.name ?? '' }
+  if (item.kind === 'not-approved')
+    return { title: item.subject.name, says: notApprovedSays(item), who: item.by.name }
   return {
     title: item.page.name,
     says: asksFor(item, describeWhen(item.action, item.schedule)),
@@ -181,7 +209,8 @@ export const itemId = (item) =>
 
 /** What an address's item is, and the key it is read by; undefined when it names none. */
 export function itemNamed(id) {
-  const found = /^(approval|entry|comment|translation):([^/]+)/.exec(id ?? '')
+  const found =
+    /^(approval|workspace|entry|comment|translation|handover|not-approved):([^/]+)/.exec(id ?? '')
   return found ? { kind: found[1], key: found[2] } : undefined
 }
 

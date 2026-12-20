@@ -17,6 +17,7 @@ import {
   DocumentRepository,
   type DocumentRepositoryOptions,
   FolderRepository,
+  keepMergedComments,
   Locks,
   type PageAccess,
   PagesInHand,
@@ -54,8 +55,9 @@ export interface WorkspaceMergeOptions {
   /** The findings the person accepted, by id. */
   accepted?: readonly string[]
   /**
-   * Why the merge may not publish a page itself: a workflow covers it. Such a
-   * page is saved in Main and sent for approval once the merge commits.
+   * Why the merge may not publish or take down a page itself: a workflow covers it and the
+   * merge was not approved. Story 669: the merge is refused, naming it; no page is sent on
+   * its own.
    */
   publishRefusal?(key: string, action: 'publish' | 'unpublish'): Promise<string | undefined>
   /** The same of several pages, by key; one the merge may publish is absent. */
@@ -83,6 +85,11 @@ export interface WorkspaceMergeOptions {
   appliedChanges?: ReadonlyArray<{ key: string; name: string | null }>
   /** Story 462: findings the server makes of a workspace, by its id, accepted as the merge's own. */
   findings?: ReadonlyMap<number, readonly MergeFinding[]>
+  /**
+   * Story 664: approved to go live later: each page's publish and take-down is scheduled for
+   * this time through the page's schedules, rather than done at the merge.
+   */
+  publishAt?: Date
 }
 
 /** How a merge plans and writes a workspace's files, which the server knows. */
@@ -141,15 +148,6 @@ export type WorkspaceMergeOutcome =
   | {
       ok: true
       merged: Array<{ key: string; name: string; published: boolean; unpublished: boolean }>
-      /** Pages a workflow covers: saved in Main, to be sent for approval. */
-      forApproval: Array<{
-        key: string
-        name: string
-        action: 'publish' | 'unpublish'
-        cultures: string[] | null
-        /** Story 423: the times it is to be published or taken down at, once approved. */
-        schedule?: ScheduleEntryAt[]
-      }>
       done: Array<{ key: string | null; name: string; kind: string }>
       rehearsed: boolean
       /** The change it was recorded as (story 381). */
@@ -174,45 +172,19 @@ export const MISPLACED_PAGES = 'misplaced-pages'
 
 export const REMOVED_PAGE_PREFIX = 'pages/'
 
-/** Story 411: what a merge of a person's own page alone does, as its change is named and announced. */
-export type OnlyKind = 'publish' | 'unpublish' | 'move' | 'reorder' | 'delete'
-
-/**
- * `only`: the pages of a person's own workspace that go alone (story 380), with what waits
- * for a merge of them: a move, a reorder or a delete (story 411).
- */
-export interface OnlyOptions {
-  only?: string | readonly string[]
-  onlyKind?: OnlyKind
-}
-
-const onlyKeys = (only: OnlyOptions['only']): ReadonlySet<string> | undefined =>
-  only === undefined ? undefined : new Set(typeof only === 'string' ? [only] : only)
-
-const ONLY_NAMES: Record<OnlyKind, string> = {
-  publish: 'Published',
-  unpublish: 'Unpublished',
-  move: 'Moved',
-  reorder: 'Reordered',
-  delete: 'Deleted',
-}
-
 /** Records a merge as a change (story 381): its name, who made and merged it, its files and pages. */
 async function recordChange(
   tx: Db,
   list: readonly Workspace[],
-  options: WorkspaceMergeOptions & OnlyOptions,
+  options: WorkspaceMergeOptions,
   items: readonly ChangeItemInput[],
   pages: readonly PageChange[],
-  merged: Done['merged'],
-  done: Done['done'] = [],
+  _merged: Done['merged'],
+  _done: Done['done'] = [],
 ): Promise<string> {
   const changes = new ChangeRepository(tx)
   const first = list[0] as Workspace
-  const name =
-    options.only !== undefined
-      ? `${ONLY_NAMES[options.onlyKind ?? 'publish']} "${merged[0]?.name ?? done[0]?.name ?? 'a page'}"`
-      : list.map((w) => w.name).join(', ')
+  const name = list.map((w) => w.name).join(', ')
   // Story 436: a change another workspace's merge applied already is held, and not again.
   const held = await changes.held((options.appliedChanges ?? []).map((c) => c.key))
   const isHeld = (key: string) => held.has(normaliseUuid(key))
@@ -224,7 +196,7 @@ async function recordChange(
     workspaceKey: first.key,
     key:
       (options.changeKey && !isHeld(options.changeKey) ? options.changeKey : undefined) ??
-      (list.length === 1 && options.only === undefined ? first.key : undefined),
+      (list.length === 1 ? first.key : undefined),
   })
   for (const applied of options.appliedChanges ?? [])
     if (!isHeld(applied.key)) await changes.applied(applied, id)
@@ -455,12 +427,11 @@ function betweenThem(plans: ReadonlyArray<{ workspace: Workspace; plan: MergePla
 
 /**
  * Merges workspaces into Main, all of them or none: each is planned against
- * Main as the ones before it left it. With `only`, one page of one workspace
- * goes (a person's own, story 380), and the workspace stays open.
+ * Main as the ones before it left it.
  */
 export async function runWorkspaceMerge(
   chosen: Workspace | readonly Workspace[],
-  options: WorkspaceMergeOptions & OnlyOptions,
+  options: WorkspaceMergeOptions,
 ): Promise<WorkspaceMergeOutcome> {
   const list = Array.isArray(chosen) ? chosen : [chosen as Workspace]
   const documents = new DocumentRepository(options.db, options.repository)
@@ -470,7 +441,7 @@ export async function runWorkspaceMerge(
   const undo = new MergeUndo()
   // Files sync Main's schema, which takes the schema lock: taken first, as every
   // schema write takes it before the content tree's.
-  const files = options.only === undefined ? options.files : undefined
+  const files = options.files
   // Media is written too (story 390), under its own tree's lock.
   const locked = <T>(fn: () => Promise<T>) => {
     const media = () => options.db.locks.withLock(Locks.MediaTree, fn)
@@ -480,27 +451,13 @@ export async function runWorkspaceMerge(
     await locked(() =>
       documents.atomically(async (shared, tx) => {
         const workspaces = new WorkspaceRepository(tx)
-        const only = onlyKeys(options.only)
-        const narrowed = (plan: MergePlan): MergePlan =>
-          only === undefined
-            ? plan
-            : {
-                pages: plan.pages.filter((p) => only.has(p.page.key)),
-                // Story 411: what waits for the merge of those pages goes with them.
-                pending:
-                  options.onlyKind && options.onlyKind !== 'publish'
-                    ? plan.pending.filter((p) => p.pending.key !== null && only.has(p.pending.key))
-                    : [],
-                conflicts: plan.conflicts.filter((c) => c.key !== null && only.has(c.key)),
-                findings: plan.findings.filter((f) => f.key !== null && only.has(f.key)),
-              }
         const first: Array<{ workspace: Workspace; plan: MergePlan }> = []
         for (const workspace of list) {
           const plan = await planFor(shared, workspaces, workspace, tx)
           const more = options.findings?.get(workspace.id) ?? []
           first.push({
             workspace,
-            plan: narrowed({ ...plan, findings: [...plan.findings, ...more] }),
+            plan: { ...plan, findings: [...plan.findings, ...more] },
           })
         }
         const filePlans: unknown[] = []
@@ -519,46 +476,12 @@ export async function runWorkspaceMerge(
           ])
             fileBlockers.push(list.length > 1 ? `In "${workspace.name}": ${c}` : c)
         }
-        // A page alone cannot go without the media or Library items it uses that only
-        // the workspace has (story 390): they come with the whole workspace.
-        if (options.only !== undefined)
-          for (const workspace of list) {
-            const own = await tx.q
-              .selectFrom('node')
-              .select(['unique_id', 'text'])
-              .where('workspace_id', '=', workspace.id)
-              .where('node_object_type', 'in', [
-                ObjectTypes.WorkspaceMedia,
-                ObjectTypes.WorkspaceElement,
-              ])
-              .execute()
-            for (const { plan } of first)
-              for (const page of plan.pages) {
-                const text = JSON.stringify(page.page.fields.map((f) => f.mine)).toLowerCase()
-                for (const item of own) {
-                  const key = String(item.unique_id).toLowerCase()
-                  if (text.includes(key) || text.includes(key.replaceAll('-', '')))
-                    fileBlockers.push(
-                      `"${page.name}" uses "${item.text ?? key}", which is only in the workspace: merge the workspace to bring both.`,
-                    )
-                }
-              }
-          }
-        // A page alone cannot go before the type it is made of (story 376).
-        if (options.only !== undefined)
-          for (const { plan } of first)
-            for (const page of plan.pages)
-              if (page.page.made && (await shared.madeOfWorkspaceType(page.page.nodeId)))
-                fileBlockers.push(
-                  `"${page.name}" is of a type made in the workspace: merge the workspace to bring both.`,
-                )
         // Story 414: the schedules each workspace set, and any Main changed since.
         const schedules: ScheduledPage[][] = []
         const scheduleBlockers: string[] = []
         for (const workspace of list) {
           const planned: ScheduledPage[] = []
           for (const row of await workspaces.scheduled(workspace.id)) {
-            if (only !== undefined && !only.has(row.key)) continue
             const entries = await shared.inWorkspace(workspace.id).scheduleEntries(row.key)
             const now = await shared.scheduleEntries(row.key)
             if (
@@ -629,7 +552,6 @@ export async function runWorkspaceMerge(
         const merged: Done['merged'] = []
         const refusals: string[] = []
         const scheduled: string[] = []
-        const forApproval: Done['forApproval'] = []
         const done: Done['done'] = []
         const pages: PageChange[] = []
         const items: ChangeItemInput[] = []
@@ -649,21 +571,9 @@ export async function runWorkspaceMerge(
             : page.entries.some((e) => e.unpublishTime)
               ? 'unpublish'
               : undefined
-          const waiting = forApproval.find((f) => f.key === page.key && f.action === 'publish')
-          if (action && waiting) {
-            waiting.schedule = page.entries
-            return false
-          }
-          if (action && (await options.publishRefusal?.(page.key, action))) {
-            forApproval.push({
-              key: page.key,
-              name: page.name,
-              action,
-              cultures: page.entries.some((e) => e.culture === null)
-                ? null
-                : page.entries.flatMap((e) => (e.culture === null ? [] : [e.culture])),
-              schedule: page.entries,
-            })
+          const why = action ? await options.publishRefusal?.(page.key, action) : undefined
+          if (why) {
+            refusals.push(`"${page.name}": ${why}`)
             return false
           }
           const had = await repo.scheduleEntries(page.key)
@@ -715,19 +625,20 @@ export async function runWorkspaceMerge(
           const plan =
             n === 0
               ? (first[0] as { plan: MergePlan }).plan
-              : narrowed(await planFor(shared, workspaces, workspace, tx))
+              : await planFor(shared, workspaces, workspace, tx)
           const writer = shared.reading({
             settled: new ReadAhead(),
             transaction: new PagesInHand(),
           })
+          const timed: Parameters<typeof apply>[5]['timed'] = new Map()
           await apply(writer, tx, plan, record, options, {
             later,
+            timed,
             async written() {
               await flush()
               await writer.finishPages()
             },
             merged,
-            forApproval,
             done,
             pages,
             removed: items,
@@ -793,19 +704,15 @@ export async function runWorkspaceMerge(
                 await repo.scheduleSetBy(page.key, change.key)
             }
           }
+          // Story 664: what an approval for a later time publishes and takes down, scheduled.
+          for (const page of timed.values()) {
+            const repo = shared.ofKind('document')
+            if (await schedule(repo, { ...page, kind: 'document' })) scheduled.push(page.key)
+          }
           // Story 414: its schedules set in Main, and held by its change.
-          for (const page of schedules[n] ?? []) {
+          for (const page of schedules[n] ?? [])
             if (await schedule(shared, { ...page, kind: 'document' })) scheduled.push(page.key)
-            if (options.only !== undefined) await workspaces.dropSchedule(workspace.id, page.nodeId)
-          }
-          if (options.only === undefined)
-            await workspaces.closeMerged(workspace.id, options.userKey)
-          else {
-            for (const page of plan.pages)
-              if (!page.page.made) await workspaces.dropPage(workspace.id, page.page.nodeId)
-            for (const { pending } of plan.pending)
-              await workspaces.dropPending(workspace.id, pending.nodeId)
-          }
+          await workspaces.closeMerged(workspace.id, options.userKey)
         }
         // What Main's definitions refuse of what was written: named, and all of it undone.
         if (refusals.length > 0) {
@@ -814,57 +721,28 @@ export async function runWorkspaceMerge(
         }
         // Story 381: the merge is a change, its files and pages each with before and after.
         const changeId = await recordChange(tx, list, options, items, pages, merged, done)
-        // Story 414: each schedule it set names it, for when it fires.
-        if (scheduled.length > 0) {
-          const made = await new ChangeRepository(tx).byId(changeId)
-          if (made) for (const key of scheduled) await shared.scheduleSetBy(key, made.key)
-        }
-        // Story 400: each workspace the merge closed, announced with the change it made.
-        if (options.only === undefined) {
-          const made = await new ChangeRepository(tx).byId(changeId)
-          if (made)
-            for (const workspace of list)
-              await workspaces.announceMerged(
-                workspace.id,
-                { key: made.key, name: made.name },
-                options.userKey ?? null,
-              )
-        }
-        const alone = options.only === undefined ? undefined : merged[0]
-        const kind = options.onlyKind ?? 'publish'
-        if (options.only !== undefined && kind !== 'publish') {
-          // Story 411: announced as what it did, naming the page a delete took.
-          const first = done.find((d) => d.key !== null) ?? merged[0]
-          if (first?.key)
-            await options.events.ownPublished?.(
-              tx,
-              {
-                changeId,
-                key: first.key,
-                kind,
-                ...(kind === 'delete' ? { page: { key: first.key, name: first.name } } : {}),
-              },
-              options.actor,
+        // Story 675: the workspaces' comments stay with their pages, closed and read only.
+        await keepMergedComments(
+          tx,
+          list.map((w) => w.id),
+          changeId,
+          options.userKey ?? null,
+        )
+        const made = await new ChangeRepository(tx).byId(changeId)
+        if (made) {
+          // Story 414: each schedule it set names it, for when it fires.
+          for (const key of scheduled) await shared.scheduleSetBy(key, made.key)
+          // Story 400: each workspace the merge closed, announced with the change it made.
+          for (const workspace of list)
+            await workspaces.announceMerged(
+              workspace.id,
+              { key: made.key, name: made.name },
+              options.userKey ?? null,
             )
-        } else if (alone && (alone.published || scheduled.includes(alone.key))) {
-          // Story 414: a page only scheduled is announced as one published is; story 417:
-          // saying so, with its times, and a publish that set a time carrying them.
-          const times = schedules.flat().find((p) => p.key === alone.key)?.entries
-          await options.events.ownPublished?.(
-            tx,
-            {
-              changeId,
-              key: alone.key,
-              ...(alone.published ? {} : { kind: 'schedule' as const }),
-              ...(times ? { schedule: times } : {}),
-            },
-            options.actor,
-          )
         }
         outcome = {
           ok: true,
           merged,
-          forApproval,
           done,
           rehearsed: options.rehearse === true,
           changeId,
@@ -929,7 +807,9 @@ async function apply(
   plan: MergePlan,
   record: (event: DocumentEvent) => Promise<void>,
   options: WorkspaceMergeOptions,
-  out: Pick<Done, 'merged' | 'forApproval' | 'done'> & {
+  out: Pick<Done, 'merged' | 'done'> & {
+    /** Story 664: what is published or taken down later, by page, as its schedule. */
+    timed: Map<string, { key: string; name: string; entries: ScheduleEntryAt[] }>
     pages: PageChange[]
     removed: ChangeItemInput[]
     /** Records an event with those of the other pages written. */
@@ -1031,25 +911,37 @@ async function apply(
       if (why) refuseAt(pagePlan.name, why)
       let published = false
       let unpublished = false
-      if (pagePlan.publish) {
+      // Story 664: approved for a later time, a page's publish and take-down wait for it.
+      const at = page.kind === 'document' ? options.publishAt?.toISOString() : undefined
+      const timed = (cultures: string[] | null, action: 'publish' | 'unpublish') => {
+        const held = out.timed.get(page.key) ?? { key: page.key, name: pagePlan.name, entries: [] }
+        for (const culture of cultures ?? [null]) {
+          let entry = held.entries.find((e) => e.culture === culture)
+          if (!entry) {
+            entry = { culture, publishTime: null, unpublishTime: null }
+            held.entries.push(entry)
+          }
+          if (action === 'publish') entry.publishTime = at as string
+          else entry.unpublishTime = at as string
+        }
+        out.timed.set(page.key, held)
+      }
+      if (pagePlan.publish && at) timed(pagePlan.publish.cultures, 'publish')
+      else if (pagePlan.publish) {
         const cultures = pagePlan.publish.cultures
-        if (await refusal(page.key, 'publish'))
-          out.forApproval.push({ key: page.key, name: pagePlan.name, action: 'publish', cultures })
+        const why = await refusal(page.key, 'publish')
+        if (why) out.refuse(`"${pagePlan.name}": ${why}`)
         else {
           await shared.publish(page.key, cultures, { answer: false })
           await out.later({ type: 'published', key: page.key, cultures })
           published = true
         }
       }
-      if (pagePlan.unpublish) {
+      if (pagePlan.unpublish && at) timed(pagePlan.unpublish.cultures, 'unpublish')
+      else if (pagePlan.unpublish) {
         const cultures = pagePlan.unpublish.cultures
-        if (await refusal(page.key, 'unpublish'))
-          out.forApproval.push({
-            key: page.key,
-            name: pagePlan.name,
-            action: 'unpublish',
-            cultures,
-          })
+        const why = await refusal(page.key, 'unpublish')
+        if (why) out.refuse(`"${pagePlan.name}": ${why}`)
         else {
           await shared.unpublish(page.key, cultures)
           await out.later({ type: 'unpublished', key: page.key, cultures })

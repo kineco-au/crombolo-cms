@@ -1,5 +1,6 @@
 import { BaseCommand } from '../../base.ts'
 import { dryRun } from '../../support/flags.ts'
+import { workspaceFlag } from '../../support/in-workspace.ts'
 import { itemsArg, positionals, selectionFields, trashItems } from '../../support/tree.ts'
 
 export default class MediaDelete extends BaseCommand {
@@ -15,7 +16,7 @@ export default class MediaDelete extends BaseCommand {
   static override strict = false
   static override usage = 'media delete ITEM...'
   static override args = { item: itemsArg('media') }
-  static override flags = { 'dry-run': dryRun }
+  static override flags = { 'dry-run': dryRun, workspace: workspaceFlag }
   static override access = 'site' as const
   static override section = 'media' as const
   static override spec = {
@@ -27,6 +28,6 @@ export default class MediaDelete extends BaseCommand {
 
   async run() {
     const { argv, flags } = await this.parse(MediaDelete)
-    return trashItems(this, 'media', positionals(argv), flags['dry-run'])
+    return trashItems(this, 'media', positionals(argv), flags['dry-run'], flags.workspace)
   }
 }

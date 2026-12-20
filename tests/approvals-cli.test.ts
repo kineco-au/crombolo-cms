@@ -1,13 +1,14 @@
 /**
- * Story 240: approvals from the command line, in a site folder: a page sent for approval
- * with `content publish --for-approval`, listed, approved stage by stage, sent back and
- * withdrawn, each as the person signed in, under the Approvals section's rules.
+ * Story 240: approvals from the command line, in a site folder: a page's request listed,
+ * approved stage by stage, sent back and withdrawn, each as the person signed in, under the
+ * Approvals section's rules. Since story 669 a page is not sent on its own: the requests are
+ * those an upgrade finds open, and they finish by the rules they were sent under.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { rmSync } from 'node:fs'
-import { UserGroupRepository } from '@crombolo/data'
+import { ContentTypeRepository, UserGroupRepository } from '@crombolo/data'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
-import { signInAsGroup } from './support/harness.ts'
+import { BACKOFFICE, type Harness, signInAsGroup, V1 } from './support/harness.ts'
 import {
   cli,
   keepSignIn,
@@ -69,7 +70,8 @@ describe('approvals in a site folder (story 240)', () => {
     })
     const synced = cli(here, ['types', 'sync'])
     expect(synced.code, synced.err).toBe(0)
-    const h = await serveSite(here)
+    // Story 669: its requests were sent before pages were sent in workspaces.
+    const h = await serveSite(here, {}, { asBefore669: true })
     try {
       const groups = new UserGroupRepository(h.server.db)
       const writer = (await groups.byAlias('writer')) as NonNullable<
@@ -81,46 +83,63 @@ describe('approvals in a site folder (story 240)', () => {
           key: crypto.randomUUID(),
           alias,
           name: alias,
-          sections: [...writer.sections, 'workflow'],
+          sections: [...writer.sections, 'approvals'],
         })
+      const people: Record<string, Harness> = {}
       for (const group of ['writer', 'legal', 'brand'])
-        await signInAsGroup(h, group, `${group}@example.com`)
+        people[group] = await signInAsGroup(h, group, `${group}@example.com`)
+      const type = (await new ContentTypeRepository(h.server.db).byAlias('policy'))?.key
+      for (const name of ['Privacy', 'Terms', 'Cookies']) {
+        const made = await people.writer?.post(`${V1}/document`, {
+          documentType: { id: type },
+          template: null,
+          parent: null,
+          values: [],
+          variants: [{ culture: null, segment: null, name }],
+        })
+        expect(made?.status, await made?.clone().text()).toBe(201)
+        const key = made?.headers.get('umb-generated-resource') as string
+        const sent = await people.writer?.post(
+          `${BACKOFFICE}/crombolo/api/approvals/page/${key}/send`,
+          { action: 'publish', comment: 'Ready', cultures: null },
+        )
+        expect(sent?.status, await sent?.clone().text()).toBe(200)
+      }
     } finally {
       await h.db.close()
     }
   }, 120_000)
   afterAll(() => rmSync(here.dir, { recursive: true, force: true }))
 
-  test('sent for approval, listed, and approved by each stage', async () => {
+  test('a request open at the upgrade is listed, and approved by each stage', async () => {
     await as('writer@example.com')
-    expect(run('content', 'new', '/Privacy', '--type', 'policy').code).toBe(0)
-    // A writer may not publish it directly, and sends it instead.
-    expect(run('content', 'publish', '/Privacy').code).toBe(ERROR_KINDS.refused.exitCode)
-    const sent = json<{ request: Shown }>(
-      run('content', 'publish', '/Privacy', '--for-approval', '--comment', 'Ready', '-o', 'json'),
-    )
-    expect(sent.request.waitingOn).toEqual(['legal'])
-    expect(sent.request.sentBy.name).not.toMatch(/^[0-9a-f-]{36}$/)
+    // A page is no longer sent on its own: what to do instead is said.
+    const retired = run('content', 'publish', '/Privacy', '--for-approval')
+    expect(retired.code).toBe(ERROR_KINDS.usage.exitCode)
+    expect(retired.err).toContain('--for-approval is retired')
+    // Story 669: the upgrade's check names each request still open for a page.
+    const check = run('upgrade', 'check', '-o', 'json')
+    const open = (JSON.parse(check.out) as { perPageRequests: Array<{ page: string }> })
+      .perPageRequests
+    expect(open.map((r) => r.page).sort()).toEqual(['Cookies', 'Privacy', 'Terms'])
 
     await as('legal@example.com')
     const mine = json<{ items: Shown[] }>(
       run('approvals', 'list', '--waiting-for-me', '-o', 'json'),
     )
-    expect(mine.items.map((r) => r.page.name)).toEqual(['Privacy'])
+    expect(mine.items.map((r) => r.page.name).sort()).toEqual(['Cookies', 'Privacy', 'Terms'])
+    expect(mine.items[0]?.sentBy.name).not.toMatch(/^[0-9a-f-]{36}$/)
     const text = run('approvals', 'list')
     expect(text.out).toContain('Privacy  to publish  Policy sign-off › Legal (0/1)')
     // Story 595: the same request, among all that waits on this person.
     const inbox = json<{ total: number; items: Array<{ kind: string; page: { name: string } }> }>(
       run('inbox', '-o', 'json'),
     )
-    expect([inbox.total, inbox.items[0]?.kind, inbox.items[0]?.page.name]).toEqual([
-      1,
-      'approval',
-      'Privacy',
-    ])
+    expect(inbox.total).toBe(3)
+    expect(inbox.items.map((item) => item.kind)).toEqual(['approval', 'approval', 'approval'])
     expect(run('inbox').out).toContain('Privacy  to publish  Policy sign-off › Legal  sent by ')
     expect(run('approvals', 'approve', '/Privacy').code).toBe(0)
-    expect(run('inbox').out).toContain('No items to review')
+    expect(run('inbox').out).not.toContain('Privacy  to publish')
 
     await as('brand@example.com')
     const why = run('approvals', 'send-back', '/Privacy')
@@ -133,21 +152,15 @@ describe('approvals in a site folder (story 240)', () => {
   }, 120_000)
 
   test('sent back, withdrawn by its sender only, and nobody signed in is refused', async () => {
-    await as('writer@example.com')
-    expect(run('content', 'new', '/Terms', '--type', 'policy').code).toBe(0)
-    expect(run('content', 'publish', '/Terms', '--for-approval').code).toBe(0)
     await as('legal@example.com')
     const back = json<Shown>(
       run('approvals', 'send-back', '/Terms', '--comment', 'Missing a clause', '-o', 'json'),
     )
     expect(back.state).toBe('sent-back')
 
+    expect(run('approvals', 'withdraw', '/Cookies').code).toBe(ERROR_KINDS.refused.exitCode)
     await as('writer@example.com')
-    expect(run('content', 'publish', '/Terms', '--for-approval').code).toBe(0)
-    await as('legal@example.com')
-    expect(run('approvals', 'withdraw', '/Terms').code).toBe(ERROR_KINDS.refused.exitCode)
-    await as('writer@example.com')
-    const withdrawn = json<Shown>(run('approvals', 'withdraw', '/Terms', '-o', 'json'))
+    const withdrawn = json<Shown>(run('approvals', 'withdraw', '/Cookies', '-o', 'json'))
     expect(withdrawn.state).toBe('withdrawn')
 
     // On a site open to the command line, deciding still needs a person.

@@ -206,11 +206,21 @@ describe('upgrading from the previous release', () => {
       'AddTranslationService',
       'RenameWorkspacesCalledMain',
       'AddAgentSignIn',
+      'AddRemoteTrustRuleGroups',
+      'RenameAreasAndPermissions',
+      'AddWorkspaceRequests',
+      'AddWorkspaceMarks',
+      'AddMergedComments',
+      'AddWorkspaceHandovers',
+      'TakeWorkflowsOutOfWorkspaces',
+      'AddApprovalNotices',
+      'NameOwnWorkspaces',
+      'AddRolledBackTo',
       'AddAnalyticsFigures',
     ])
     expect(await readState(db)).toBe(STATE_ANALYTICS_FIGURES)
     const summary = summariseUpgrades(await readLedger(db), VERSION)
-    expect(summary.lastUpgrade).toMatchObject({ release: '0.104.0', steps: 90 })
+    expect(summary.lastUpgrade).toMatchObject({ release: '0.106.0', steps: 100 })
   })
 
   test('the Changes dashboard reports the version, the install and the last upgrade', async () => {

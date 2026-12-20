@@ -32,7 +32,7 @@ const GIT = `${DEFAULT_BACKOFFICE_PATH}/crombolo/api/git`
 
 // A user group: schema/ keeps the site's own settings, the files this commits (story 527).
 const userGroup = (alias: string, name: string) =>
-  `import { userGroup } from '@crombolo/crombolo/schema'\n\nexport const ${alias} = userGroup({ name: '${name}', sections: ['content'] })\n`
+  `import { userGroup } from '@crombolo/crombolo/schema'\n\nexport const ${alias} = userGroup({ name: '${name}', sections: ['site'] })\n`
 const HEADLINE = userGroup('writers', 'Writers')
 const SUMMARY = userGroup('reviewers', 'Reviewers')
 

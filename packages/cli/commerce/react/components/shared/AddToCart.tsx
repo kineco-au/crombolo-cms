@@ -6,7 +6,7 @@
  */
 
 import { clientAction, type Product } from '@crombolo/crombolo'
-import * as cartActions from '#actions/cart.ts'
+import * as cartActions from '../actions/cart.ts'
 import AddToCartForm from './AddToCartForm.tsx'
 
 export default function AddToCart({ product }: { product: Product }) {

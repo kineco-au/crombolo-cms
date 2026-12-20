@@ -23,7 +23,7 @@ import {
   planLayout,
 } from '../packages/cli/src/support/upgrade-layout.ts'
 import { carriedSections } from '../packages/server/src/bundle-sections.ts'
-import { withSharedMemberTypes } from '../packages/server/src/definition-tree.ts'
+import { withMainOnly } from '../packages/server/src/definition-tree.ts'
 import { changeFileProblem, MEMBER_TYPE_PLACE } from '../packages/server/src/workspace-schema.ts'
 import { migratedDb } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
@@ -192,7 +192,7 @@ describe('a change and a bundle', () => {
 describe('a workspace reads Main’s member types', () => {
   test('in place of any copy of its own', () => {
     const { dirs } = siteOf({ 'schema/member-types/customer.type.ts': CUSTOMER })
-    const own = withSharedMemberTypes(
+    const own = withMainOnly(
       new Map([
         ['schema/member-types/old.type.ts', 'stale'],
         ['schema/schema.ts', SCHEMA_TS],

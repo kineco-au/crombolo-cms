@@ -110,11 +110,26 @@ function siteComponents(config: Partial<CromboloConfig> = {}): Partial<CromboloC
   return existsSync(componentsDir) ? { componentsDir } : {}
 }
 
+/**
+ * A site's stylesheets, scripts and public files in its own folder, where a test gives one and
+ * not them: left to their defaults they are the checkout's own `css/`, `scripts/` and `public/`,
+ * which a whole-site replace would swap out (story 689).
+ */
+function siteFolders(config: Partial<CromboloConfig> = {}): Partial<CromboloConfig> {
+  if (!config.siteDir) return {}
+  return {
+    stylesheetsDir: join(config.siteDir, 'css'),
+    scriptsDir: join(config.siteDir, 'scripts'),
+    publicDir: join(config.siteDir, 'public'),
+  }
+}
+
 /** A server nobody has signed in to: for what a visitor, or a site with no administrator, sees. */
 export async function bootServer(options: HarnessOptions = {}): Promise<ServerHandle> {
   if (!options.keepDatabase) await resetPostgresSchema()
   const config = loadConfig({
     componentsCacheDir: VIEWS_CACHE,
+    ...siteFolders(options.config),
     ...siteComponents(options.config),
     ...options.config,
   })

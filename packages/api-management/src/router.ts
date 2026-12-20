@@ -146,6 +146,8 @@ const PICKER_OPERATIONS = new Set([
  */
 export interface RequestScope {
   run<T>(fn: () => Promise<T>): Promise<T>
+  /** Story 684: a write to Main run in a scope of its own, announced as Main's are. */
+  main?: boolean
 }
 
 export interface RouterOptions {
@@ -389,11 +391,12 @@ export class ManagementApiRouter {
     if (plan && audit && response.status >= 200 && response.status < 300)
       await this.#recordAudit(plan, audit, named, request, response, principal)
     // A workspace's change is nobody else's to hear of until its merge.
-    if (handler && announces && !scope && this.#onServerEvent) {
+    const inMain = !scope || scope.main === true
+    if (handler && announces && inMain && this.#onServerEvent) {
       const event = serverEventFor(operation, params, response)
       if (event) this.#onServerEvent(event)
     }
-    if (handler && announces && !scope && this.#onContentChange) {
+    if (handler && announces && inMain && this.#onContentChange) {
       const change = contentChangeFor(operation.operationId, params, response, changeBody)
       if (change) this.#onContentChange(change, principal)
     }

@@ -310,24 +310,34 @@ describe(`changes (${dialectUnderTest})`, () => {
     expect(refused.status).toBe(403)
   })
 
-  test('with a workspace required, a type is changed only in one, and only by whom its permissions allow', async () => {
-    const { h, send, typeKey } = await site()
-    h.server.config.workspacesRequired = true
+  test('in a workspace, a type is changed only by whom its permissions allow', async () => {
+    const { h, send, opened, typeKey } = await site()
     const type = (await (await send('GET', `${V1}/document-type/${typeKey}`)).json()) as Record<
       string,
       unknown
     >
+    const mine = await opened('Types')
     expect(
-      (await send('PUT', `${V1}/document-type/${typeKey}`, { ...type, icon: 'icon-star' })).status,
-    ).toBe(409)
-    expect(
-      (await send('PUT', `${V1}/document-type/${typeKey}`, { ...type, icon: 'icon-star' }, 'mine'))
-        .status,
+      (
+        await send(
+          'PUT',
+          `${V1}/document-type/${typeKey}`,
+          { ...type, icon: 'icon-star' },
+          mine.key,
+        )
+      ).status,
     ).toBe(200)
     const writer = await signInAsGroup(h, 'writer')
+    const theirs = (await (
+      await writer.call(WORKSPACES, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ name: 'Writer types' }),
+      })
+    ).json()) as { key: string }
     const refused = await writer.call(`${V1}/document-type/${typeKey}`, {
       method: 'PUT',
-      headers: { 'content-type': 'application/json', 'crombolo-workspace': 'mine' },
+      headers: { 'content-type': 'application/json', 'crombolo-workspace': theirs.key },
       body: JSON.stringify({ ...type, icon: 'icon-heart' }),
     })
     expect(refused.status).toBe(403)

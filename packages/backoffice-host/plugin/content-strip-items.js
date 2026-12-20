@@ -3,7 +3,8 @@
  * to. Pure, so each is tested on its own. Each place is a grant of its own and
  * lives at an address under Site (story 385): Content (pages and files), Components (once
  * Structure, story 522), Media, Library and Translation, which is what a workspace holds (story 419).
- * Forms, Workflows and Shared code are rows of Components (story 524); someone with Code and
+ * Forms and Shared code are rows of Components (story 524), Workflows a Settings card since
+ * story 674; someone with Code and
  * not Components has it open on that alone. Approvals is a section of its own, form entries
  * included (story 542).
  */
@@ -12,8 +13,8 @@ const PAGES = 'Crombolo.Section.Pages'
 const MEDIA = 'Umb.Section.Media'
 const LIBRARY = 'Umb.Section.Library'
 const TRANSLATION = 'Umb.Section.Translation'
-const STRUCTURE = 'Crombolo.Section.Structure'
-const CODE = 'Crombolo.Section.Components'
+const STRUCTURE = 'Crombolo.Section.Types'
+const CODE = 'Crombolo.Section.Code'
 /** What someone without Components opens in its place: their shared code. */
 const STRUCTURE_ELSE = [{ path: 'section/content/code', section: CODE }]
 
@@ -90,8 +91,9 @@ export function activeItem(path) {
 export function movedFormsPath(path) {
   if (/^section\/content\/(forms\/view\/entries|structure\/forms\/entries)\/?$/.test(path))
     return 'section/inbox/view/entries'
-  if (/^section\/content\/forms\/view\/workflows\/?$/.test(path))
-    return 'section/content/structure/workflows'
+  // Story 674: workflows are a Settings card.
+  if (/^section\/content\/(forms\/view|structure)\/workflows\/?$/.test(path))
+    return 'section/settings/dashboard/workflows'
   if (/^section\/content\/forms(\/|$)/.test(path)) return 'section/content/structure/forms'
   return undefined
 }

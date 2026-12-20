@@ -54,6 +54,13 @@ export default class Status extends BaseCommand {
           ],
         },
       },
+      {
+        name: 'backOffice',
+        type: 'object',
+        nullable: true,
+        description:
+          'more than one server serving the back office for longer than a deploy takes: which, since when, and the warning; null otherwise',
+      },
       { name: 'problems', type: 'array', items: { type: 'string' } },
     ],
     outcomes: ['problems_found'],
@@ -67,14 +74,7 @@ export default class Status extends BaseCommand {
     const line = (label: string, value: string) => this.say(`  ${label.padEnd(10)} ${value}`)
     line('site', `${report.site.name}${report.site.dir ? `   ${report.site.dir}` : ''}`)
     line('components', `${report.site.components}   snapshots in ${report.site.componentsCache}`)
-    line(
-      'workspaces',
-      report.site.workspaces.on
-        ? report.site.workspaces.required
-          ? 'on, every edit in one'
-          : 'on'
-        : 'off (CROMBOLO_WORKSPACES=false)',
-    )
+    line('workspaces', report.site.workspaces.on ? 'on' : 'off (CROMBOLO_WORKSPACES=false)')
     line(
       'database',
       `${report.database.description}   ${
@@ -143,6 +143,8 @@ export default class Status extends BaseCommand {
         `${server.nodeId}${server.role ? ` (${server.role})` : ''} on ${server.release ?? 'an earlier release'}`,
       )
     for (const needed of report.attention) line('settings', `${needed.area}: ${needed.reason}`)
+    // Story 623: said, never counted as a problem, so the exit is unchanged.
+    if (report.backOffice) this.say(`\n  ⚠ ${report.backOffice.warning}`)
     for (const problem of report.problems) this.say(`\n  ⚠ ${problem}`)
     this.say(
       '\n`crombolo site show` says what the site is: its languages, types, forms and groups.',

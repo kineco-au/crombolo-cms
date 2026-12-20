@@ -91,11 +91,11 @@ export const WORKSPACE_OPERATIONS: ReadonlySet<string> = new Set([
   'GetTreeDocumentBlueprintRoot',
   'GetTreeDocumentBlueprintSiblings',
   'GetDocumentTypeByIdBlueprint',
-  // Story 392: the form and workflow designers (Crombolo's own routes), in a workspace's copy.
+  // Story 392: the form designer (Crombolo's own route), in a workspace's copy. Workflows are
+  // set in Main (story 674).
   'CromboloFormDesigner',
   // Story 501: a type's template, saved from its editor, is the workspace's.
   'CromboloTypeFiles',
-  'CromboloWorkflowDesigner',
   // Story 392: the languages and dictionary a workspace holds, read and changed there.
   'GetLanguage',
   'GetLanguageByIsoCode',
@@ -139,6 +139,9 @@ export const WORKSPACE_OPERATIONS: ReadonlySet<string> = new Set([
   'PostDocumentByIdPublicAccess',
   'PutDocumentByIdPublicAccess',
   'DeleteDocumentByIdPublicAccess',
+  // Story 691: an earlier version brought back into the workspace's copy, Main's or its own.
+  'PostDocumentVersionByIdRollback',
+  'PostElementVersionByIdRollback',
   // Story 390: its media and Library items, made and changed as its pages are.
   'PostMedia',
   'PutMediaById',
@@ -347,16 +350,8 @@ export const WORKSPACE_REFUSALS: ReadonlyMap<string, string> = new Map([
   ].map((id) => [id, 'The Library’s folders are the site’s, and are changed in Main.'] as const),
   ['PostElementByIdCopy', 'Copying a Library item is done in Main only, for now.'],
   [
-    'PostElementVersionByIdRollback',
-    'An earlier version can be brought back in Main only, for now.',
-  ],
-  [
     'PutDocumentByIdPublishWithDescendants',
     'Publish each page in a workspace; a whole branch is published in Main.',
-  ],
-  [
-    'PostDocumentVersionByIdRollback',
-    'An earlier version can be brought back in Main only, for now.',
   ],
   ['PutRecycleBinDocumentByIdRestore', 'The recycle bin is Main’s: restore a page there.'],
   ['DeleteRecycleBinDocumentById', 'The recycle bin is Main’s: empty it there.'],

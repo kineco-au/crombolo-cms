@@ -3,7 +3,12 @@
  */
 
 import type { DocumentOperations, Precondition, Refusal } from '@crombolo/content'
-import { userActor } from '@crombolo/content/rules'
+import {
+  reasonFromHeader,
+  userActor,
+  WITHOUT_APPROVAL_HEADER,
+  WITHOUT_APPROVAL_REASON_HEADER,
+} from '@crombolo/content/rules'
 import type {
   DocumentAggregate,
   DocumentTreeItem,
@@ -13,6 +18,7 @@ import type {
 } from '@crombolo/core'
 import {
   applyJsonPatch,
+  coveredProblem,
   DocumentPermissions,
   invalidSkipTake,
   notFound,
@@ -244,12 +250,35 @@ export function validationProblem(
   })
 }
 
+/** Story 684: a refusal of a write a workflow covers, as the problem the covered prompt reads. */
+export const coveredResponse = (result: object): Response | undefined => {
+  const refusal = result as Partial<Refusal>
+  return refusal.covered && refusal.reason !== undefined
+    ? problemResponse(coveredProblem(refusal.covered, refusal.reason))
+    : undefined
+}
+
+/**
+ * The signed-in user as the operations know them, with what a write to Main asks of the
+ * workflows covering it: `Crombolo-Without-Approval` (story 671) and an administrator's
+ * `Crombolo-Without-Approval-Reason` (story 672).
+ */
+export const requestActor = (ctx: RequestContext) => {
+  const reason = reasonFromHeader(ctx.request.headers.get(WITHOUT_APPROVAL_REASON_HEADER))
+  return userActor(ctx.principal as NonNullable<typeof ctx.principal>, ctx.client ?? {}, {
+    withoutApproval: ctx.request.headers.get(WITHOUT_APPROVAL_HEADER) === 'true',
+    ...(reason !== undefined ? { reason } : {}),
+  })
+}
+
 /** A port failure as a response: its validation errors when it has them, else its reason. */
 export function failureResponse(
   title: string,
   result: PortFailure,
   sent: readonly DocumentValue[],
 ) {
+  const covered = coveredResponse(result)
+  if (covered) return covered
   if (result.errors) return problemResponse(validationProblem(result.errors, sent))
   return problemResponse(
     problemDetails({ title, status: result.status ?? 400, detail: result.reason }),
@@ -332,9 +361,18 @@ export function registerDocumentHandlers(
   const okWith = (revision: string | undefined) =>
     new Response(null, { status: 200, headers: revision ? { ETag: etag(revision) } : {} })
 
-  /** The signed-in user, as the operations know them: their rules apply (story 170). */
-  const actorOf = (ctx: RequestContext) =>
-    userActor(ctx.principal as NonNullable<typeof ctx.principal>, ctx.client ?? {})
+  /**
+   * The signed-in user, as the operations know them: their rules apply (story 170). Story 671:
+   * `Crombolo-Without-Approval: true` asks a covered write to Main to skip its workflows; story
+   * 672: with `Crombolo-Without-Approval-Reason`, an administrator's reason goes past them all.
+   */
+  const actorOf = (ctx: RequestContext) => {
+    const reason = reasonFromHeader(ctx.request.headers.get(WITHOUT_APPROVAL_REASON_HEADER))
+    return userActor(ctx.principal as NonNullable<typeof ctx.principal>, ctx.client ?? {}, {
+      withoutApproval: ctx.request.headers.get(WITHOUT_APPROVAL_HEADER) === 'true',
+      ...(reason !== undefined ? { reason } : {}),
+    })
+  }
 
   /** An operation's refusal as the problem the client reads; `approval` titles a gate refusal. */
   const refused = (
@@ -344,6 +382,7 @@ export function registerDocumentHandlers(
   ) => {
     if (result.kind === 'needsApproval')
       return needsApproval(options.approval ?? title, result.reason)
+    if (result.covered) return problemResponse(coveredProblem(result.covered, result.reason))
     if (result.kind === 'validation' && result.errors)
       return problemResponse(validationProblem(result.errors, options.sent ?? []))
     return problemResponse(
@@ -705,7 +744,11 @@ export function registerDocumentHandlers(
     return typeof id === 'string' && id ? id : null
   }
   const failed = (title: string, result: PortFailure | Refusal) =>
-    problemResponse(problemDetails({ title, status: result.status ?? 400, detail: result.reason }))
+    'covered' in result && result.covered
+      ? problemResponse(coveredProblem(result.covered, result.reason))
+      : problemResponse(
+          problemDetails({ title, status: result.status ?? 400, detail: result.reason }),
+        )
   const done = (ctx: RequestContext, message: string) => {
     ctx.notifications.push({ message, category: 'Content', type: 'Success' })
     return new Response(null, { status: 200 })

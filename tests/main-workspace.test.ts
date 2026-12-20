@@ -7,14 +7,24 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import {
   agentSignInMigration,
   analyticsFiguresMigration,
+  approvalNoticesMigration,
+  areaNamesMigration,
   cromboloPlan,
   type Db,
   DbDate,
   MAIN_WORKSPACE_KEY,
   mainWorkspaceMigration,
+  mergedCommentsMigration,
   migrate,
+  ownWorkspacesNamedMigration,
+  remoteTrustGroupsMigration,
+  rolledBackToMigration,
   translationServiceMigration,
   WorkspaceRepository,
+  workflowsInMainMigration,
+  workspaceHandoversMigration,
+  workspaceMarksMigration,
+  workspaceRequestsMigration,
 } from '@crombolo/data'
 import { dialectUnderTest, migratedDb, undoMainWorkspace } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
@@ -140,12 +150,25 @@ describe(`migration 137 (${dialectUnderTest})`, () => {
 
     await undoMainWorkspace(db)
     // Undoing 137 undoes what came after it too.
-    await db.exec('UPDATE key_value SET value = ? WHERE value IN (?, ?, ?)', [
-      mainWorkspaceMigration.from,
-      mainWorkspaceMigration.to,
-      agentSignInMigration.to,
-      analyticsFiguresMigration.to,
-    ])
+    await db.exec(
+      'UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [
+        mainWorkspaceMigration.from,
+        mainWorkspaceMigration.to,
+        agentSignInMigration.to,
+        remoteTrustGroupsMigration.to,
+        areaNamesMigration.to,
+        workspaceRequestsMigration.to,
+        workspaceMarksMigration.to,
+        mergedCommentsMigration.to,
+        workspaceHandoversMigration.to,
+        workflowsInMainMigration.to,
+        approvalNoticesMigration.to,
+        ownWorkspacesNamedMigration.to,
+        rolledBackToMigration.to,
+        analyticsFiguresMigration.to,
+      ],
+    )
     await migrate(db, cromboloPlan, { by: 'test' })
 
     const name = async (key: string) => (await workspaces.byKey(key))?.name

@@ -295,7 +295,7 @@ export default class CromboloGroupEditorElement extends UmbLitElement {
           </div>
         </div>
       `
-    if (section === 'Crombolo.Section.Structure')
+    if (section === 'Crombolo.Section.Types')
       return this.#hasArea('Umb.Section.Library') ? nothing : this.#renderBlueprints()
     if (section === 'Umb.Section.Library')
       return html`${this.#renderWhere(
@@ -837,7 +837,8 @@ export default class CromboloGroupEditorElement extends UmbLitElement {
       .transfer > span { display: flex; flex-direction: column; gap: 2px; }
       .transfer + .transfer { border-top: 1px solid var(--uui-color-divider); }
       .transfer.under { padding-left: 32px; }
-      .transfer.warning { border: 1px solid var(--uui-color-warning); background: var(--uui-color-warning-standalone, #fff6e5); border-radius: var(--uui-border-radius); padding: var(--uui-size-space-3); }
+      .transfer.warning { border: 1px solid var(--uui-color-warning); background: var(--uui-color-warning-standalone, #fff6e5); border-radius: var(--uui-border-radius); padding: var(--uui-size-space-3); color: var(--uui-color-warning-contrast); }
+      .transfer.warning .muted { color: inherit; }
       .people { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: var(--uui-size-space-4); align-items: start; }
     `,
   ]

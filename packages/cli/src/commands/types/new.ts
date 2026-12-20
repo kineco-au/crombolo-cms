@@ -26,6 +26,8 @@ import {
   type ToFlags,
   toFlags,
 } from '../../support/hosted-schema.ts'
+import { heldIn } from '../../support/in-workspace.ts'
+import { type KindFlags, kindFlags, placeForFiles } from '../../support/kinds.ts'
 import type { Io } from '../../support/site.ts'
 import { siteConfig } from '../../support/site.ts'
 import {
@@ -96,6 +98,7 @@ export default class TypesNew extends BaseCommand {
       allowNo: true,
     }),
     'no-view': Flags.boolean({ summary: 'no view: a type nothing renders' }),
+    ...kindFlags,
     compose: many('a type it is composed of', '<alias>'),
     'allow-child': many('a type allowed beneath it', '<alias>'),
     'vary-by-culture': Flags.boolean({ summary: 'its content differs by language' }),
@@ -196,6 +199,22 @@ export default class TypesNew extends BaseCommand {
 
     const created: string[] = []
     const { file, next: text } = this.newDefinition(loaded, { kind, model: type })
+    // Story 684: a workflow naming types and code holds a new type in Main.
+    const view =
+      kind === 'document' && !element && !flags['no-view']
+        ? file.replace(/\.type\.ts$/, '.tsx')
+        : undefined
+    const place = await placeForFiles(
+      config,
+      [
+        { file, next: text },
+        ...(view && !existsSync(view)
+          ? [{ file: view, next: viewScaffold(type, { beside: true }) }]
+          : []),
+      ],
+      flags,
+    )
+    if ('workspace' in place) return heldNew(this, place.workspace, [file, view])
     const hosted = await toHosted(this, config, file, text, flags)
     await mkdir(join(file, '..'), { recursive: true })
     await writeFile(file, text)
@@ -216,9 +235,8 @@ export default class TypesNew extends BaseCommand {
         )
     }
 
-    if (kind === 'document' && !element && !flags['no-view']) {
+    if (view) {
       // Beside its definition, which it is typed from (story 499).
-      const view = file.replace(/\.type\.ts$/, '.tsx')
       if (existsSync(view)) this.say(`  exists   ${here(view)}`)
       else {
         await mkdir(join(view, '..'), { recursive: true })
@@ -228,7 +246,9 @@ export default class TypesNew extends BaseCommand {
         if (flags.to) this.say(`  note     the view reaches ${flags.to} with a deploy`)
       }
     }
-    return { created, ...(await applyBoth(this, config, hosted)) }
+    const both = await applyBoth(this, config, hosted)
+    await place.after?.()
+    return { created, ...both }
   }
 
   private async newDataType(
@@ -269,13 +289,17 @@ export default class TypesNew extends BaseCommand {
       kind: 'data',
       model: built.dataType,
     })
+    const place = await placeForFiles(config, [{ file, next: text }], flags as KindFlags)
+    if ('workspace' in place) return heldNew(this, place.workspace, [file])
     const hosted = await toHosted(this, config, file, text, flags as ToFlags)
     await mkdir(join(file, '..'), { recursive: true })
     await writeFile(file, text)
     this.say(
       `  added    ${describeDefinition({ kind: 'data type', alias, name: built.dataType.name })}`,
     )
-    return { created: [here(file)], ...(await applyBoth(this, config, hosted)) }
+    const both = await applyBoth(this, config, hosted)
+    await place.after?.()
+    return { created: [here(file)], ...both }
   }
 
   /** A new definition's file and text; refused where it names something with no file to import. */
@@ -285,6 +309,14 @@ export default class TypesNew extends BaseCommand {
       this.fail('refused', 'It names a definition the site keeps nowhere it can be imported from.')
     return { file: edit.file, next: edit.next }
   }
+}
+
+/** Story 684: a new type written into a workspace, as `types new --workspace` answers it. */
+function heldNew(io: Io, workspace: { name: string }, files: ReadonlyArray<string | undefined>) {
+  const created = files.filter((file): file is string => file !== undefined).map(here)
+  for (const file of created) io.say(`  added    ${file}`)
+  io.say(heldIn(workspace))
+  return { created, schema: `in the workspace "${workspace.name}"`, hosted: null }
 }
 
 /** With --to, the new definition checked on that site before its file is written. */

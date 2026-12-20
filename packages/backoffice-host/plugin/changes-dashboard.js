@@ -33,6 +33,9 @@ const SOURCE_LABEL = {
 }
 /** What each row came from, in a word. */
 const ROW_SOURCE = { upgrade: 'Upgrade', transfer: 'Bundle', import: 'Import' }
+/** Story 669: a check's finding naming a page a workflow covers (`WORKFLOW_COVERS` on the server). */
+const WORKFLOW_COVERS = 'workflow-covers'
+
 const CHOICE_LABEL = {
   'take-bundle': 'Use the incoming version',
   'keep-local': 'Keep this site’s version',
@@ -54,6 +57,7 @@ export default class CromboloChangesDashboardElement extends UmbLitElement {
     _schemaOutcome: { state: true },
     _backupTaken: { state: true },
     _passphrase: { state: true },
+    _skipWorkflows: { state: true },
   }
 
   constructor() {
@@ -64,6 +68,7 @@ export default class CromboloChangesDashboardElement extends UmbLitElement {
     this._busy = undefined
     this._outcome = {}
     this._backupTaken = {}
+    this._skipWorkflows = {}
     // Held in this page only, sent with each request, never stored.
     this._passphrase = {}
   }
@@ -241,6 +246,8 @@ export default class CromboloChangesDashboardElement extends UmbLitElement {
         ? (this._report.transfers ?? []).find((t) => t.bundleId === group.scope)
         : undefined
     const answering = Boolean(pending && this._report.mayImport)
+    const covered = group.findings.filter((f) => f.code === WORKFLOW_COVERS)
+    const listed = group.findings.filter((f) => f.code !== WORKFLOW_COVERS)
     return html`
       <h4>
         ${SOURCE_LABEL[group.source] ?? group.source}
@@ -253,7 +260,7 @@ export default class CromboloChangesDashboardElement extends UmbLitElement {
           : nothing
       }
       ${
-        group.findings.length === 0
+        listed.length === 0
           ? nothing
           : html`<uui-table>
         <uui-table-head>
@@ -263,7 +270,7 @@ export default class CromboloChangesDashboardElement extends UmbLitElement {
           <uui-table-head-cell>Where</uui-table-head-cell>
           ${answering ? html`<uui-table-head-cell>Answer</uui-table-head-cell>` : nothing}
         </uui-table-head>
-        ${group.findings.map(
+        ${listed.map(
           (f) => html`<uui-table-row class=${f.status}>
             <uui-table-cell><uui-tag look="secondary">${ROW_SOURCE[group.source] ?? group.source}</uui-tag></uui-table-cell>
             <uui-table-cell><uui-tag color=${KIND_COLOR[f.kind]}>${KIND_LABEL[f.kind]}</uui-tag></uui-table-cell>
@@ -278,7 +285,7 @@ export default class CromboloChangesDashboardElement extends UmbLitElement {
         )}
       </uui-table>`
       }
-      ${answering ? this.#renderPending(pending, group.findings) : nothing}
+      ${answering ? this.#renderPending(pending, listed, covered) : nothing}
       ${group.source === 'import' ? this.#renderSchemaImport() : nothing}
     `
   }
@@ -359,7 +366,39 @@ export default class CromboloChangesDashboardElement extends UmbLitElement {
     return `${name}: its ${field}${culture ? ` (${culture})` : ''} ${ANSWERED_LABEL[answer.resolution] ?? ''}`
   }
 
-  #renderPending(pending, findings) {
+  /** Story 669: what a workflow covers (684: media, Library items and files too), left out unless an administrator skips them. */
+  #renderCovered(pending, covered) {
+    if (covered.length === 0) return nothing
+    const skip = this._skipWorkflows[pending.bundleId] === true
+    return html`<div class="covered">
+      <strong>Workflows cover these</strong>
+      <uui-table>
+        ${covered.map(
+          (f) => html`<uui-table-row>
+            <uui-table-cell>${f.subjectName}</uui-table-cell>
+            <uui-table-cell>${f.message}</uui-table-cell>
+          </uui-table-row>`,
+        )}
+      </uui-table>
+      <p>${skip ? 'They are written to Main without approval.' : 'They are left out.'}</p>
+      ${
+        this._report.maySkipWorkflows
+          ? html`<uui-checkbox
+              label="Skip the workflows"
+              .checked=${skip}
+              @change=${(e) => {
+                this._skipWorkflows = {
+                  ...this._skipWorkflows,
+                  [pending.bundleId]: e.target.checked,
+                }
+              }}
+            >Skip the workflows</uui-checkbox>`
+          : nothing
+      }
+    </div>`
+  }
+
+  #renderPending(pending, findings, covered = []) {
     const open = findings.filter((f) => f.status === 'open')
     const waiting = open.filter((f) => f.kind === 'blocking' || f.kind === 'person')
     const blocking = waiting.filter((f) => f.kind === 'blocking').length
@@ -437,6 +476,7 @@ export default class CromboloChangesDashboardElement extends UmbLitElement {
         }
         ${pending.publish ? html`<small>Pages live where the content came from are published too.</small>` : nothing}
       </p>
+      ${this.#renderCovered(pending, covered)}
       <div class="actions">
         <uui-button
           look="primary"
@@ -445,6 +485,7 @@ export default class CromboloChangesDashboardElement extends UmbLitElement {
           @click=${() =>
             this.#act(pending.bundleId, 'import', {
               backupTaken: this._backupTaken[pending.bundleId] === true,
+              skipWorkflows: this._skipWorkflows[pending.bundleId] === true,
             })}
         >Import</uui-button>
         <uui-button look="secondary" ?disabled=${busy} label="Check again" @click=${() => this.#act(pending.bundleId, 'check')}>Check again</uui-button>
@@ -504,6 +545,8 @@ export default class CromboloChangesDashboardElement extends UmbLitElement {
     .pending { margin: var(--uui-size-space-3) 0 var(--uui-size-space-5); }
     .pending ul { margin: 0 0 var(--uui-size-space-3); padding-left: var(--uui-size-space-5); }
     .state { display: flex; gap: var(--uui-size-space-3); align-items: center; }
+    .covered { display: flex; flex-direction: column; gap: var(--uui-size-space-2); margin-bottom: var(--uui-size-space-4); }
+    .covered p { margin: 0; }
     .passphrase { display: flex; flex-wrap: wrap; gap: var(--uui-size-space-3); align-items: center; }
   `
 }

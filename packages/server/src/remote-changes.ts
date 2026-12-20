@@ -12,18 +12,20 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Principal } from '@crombolo/api-management/domain'
 import { normaliseUuid, RemotePermissions, type RemoteVerb } from '@crombolo/core'
-import { ChangeRepository, type Db, WorkspaceRepository } from '@crombolo/data'
+import { ChangeRepository, type Db, isWorkspaceMember, WorkspaceRepository } from '@crombolo/data'
 import {
   type ChangeBundle,
   ChangeBundleError,
   readChangeBundle,
   writeChangeBundle,
 } from '@crombolo/transfer'
+import { changedActions } from './action-modules.ts'
 import { codeFilesOf } from './change-code.ts'
 import { ChangeExportRefused, type ChangeTransfer, SENT_BACK } from './change-transfer.ts'
 import type { CromboloConfig } from './config.ts'
 import type { RemoteContext } from './remote-context.ts'
 import { any, type Gate, type Params, read, routeTable, write } from './route-table.ts'
+import { cancelExpected, expectImport } from './site-files.ts'
 import { extractTarball, writeNpmTarball } from './tar.ts'
 import { changeFileProblem } from './workspace-schema.ts'
 
@@ -39,8 +41,8 @@ export interface ChangeRouteOptions {
   config: CromboloConfig
   changes: () => ChangeTransfer | undefined
   problem(status: number, body: Problem): Response
-  atLeast(level: 'read' | 'content'): boolean
-  notAtLevel(level: 'read' | 'content', what: string): Response
+  atLeast(level: 'read' | 'content' | 'all'): boolean
+  notAtLevel(level: 'read' | 'content' | 'all', what: string): Response
   may(principal: Principal, verb: RemoteVerb): boolean
   /** A change's detail and its revert, as the back office's change routes answer them (story 386). */
   changeRoutes?: () =>
@@ -257,6 +259,18 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
       return answer(transfer, context, params)
     })
 
+  /** Story 690: declaring an import is part of a deploy: level `all` and ApplyTypes. */
+  const expecting = (answer: (context: RemoteContext) => Promise<Response>) =>
+    moving((_, context) => {
+      if (!options.atLeast('all')) return options.notAtLevel('all', 'deploys')
+      if (!options.may(context.principal, RemotePermissions.ApplyTypes))
+        return forbidden(
+          'You may not declare an import here',
+          "It needs Crombolo.Remote.ApplyTypes, as the import of a site's structure does.",
+        )
+      return answer(context)
+    })
+
   const routes = routeTable<RemoteContext>([
     read('workspaces/:key/change', (context, params) =>
       isId(params.key)
@@ -264,7 +278,18 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
             const workspace = await new WorkspaceRepository(options.db).byKey(
               normaliseUuid(key as string),
             )
-            if (workspace?.state !== 'open')
+            // Story 660: only one it is shared with may take it, or an administrator.
+            if (
+              workspace?.state !== 'open' ||
+              !(
+                context.principal.isAdmin ||
+                isWorkspaceMember(
+                  workspace,
+                  context.principal.id,
+                  context.principal.groupKeys ?? [],
+                )
+              )
+            )
               return problem(404, {
                 code: 'not-found',
                 title: 'There is no such open workspace here',
@@ -471,6 +496,8 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
               action: p.action,
             })),
             files: received.change.files.map((f) => ({ path: f.path, class: f.class })),
+            // Story 645: its action modules apart, each action an endpoint anyone can post to.
+            actions: changedActions(received.change.files),
             // Story 460: what it stages as it comes but should be known.
             ...(outcome.notes ? { notes: outcome.notes } : {}),
             // Story 462: staged, it would wait for this site to upgrade an extension.
@@ -482,8 +509,13 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
         const accepted = (url.searchParams.get('accept') ?? '').split(',').filter(Boolean)
         if (stage) {
           const workspaces = new WorkspaceRepository(options.db)
-          const into = intoKey && UUID.test(intoKey) ? await workspaces.byKey(intoKey) : undefined
-          if (intoKey && (!into?.stagedReadOnly || into.state !== 'open'))
+          const found = intoKey && UUID.test(intoKey) ? await workspaces.byKey(intoKey) : undefined
+          // Story 658: only into a staged change the person is in.
+          const into =
+            found && isWorkspaceMember(found, principal.id, principal.groupKeys ?? [])
+              ? found
+              : undefined
+          if (intoKey && (!into?.stagedAsCame || !into.stagedChanges || into.state !== 'open'))
             return problem(404, { code: 'not-found', title: 'There is no such staged change here' })
           // Story 458: a change sent back is worked in where it arrives, in a workspace of its own.
           if (intoKey && received.change.kind === SENT_BACK)
@@ -516,6 +548,33 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
         const outcome = await transfer.apply([received], principal, { accepted })
         return Response.json(outcome, { status: outcome.ok ? 200 : 409 })
       }),
+    ),
+    // Story 690: an import declared before the restart onto its files, or no longer coming.
+    write(
+      'PUT',
+      'changes/expected',
+      'allowed',
+      expecting(async ({ request }) => {
+        const body = ((await request.json().catch(() => null)) ?? {}) as { bundle?: unknown }
+        const bundle = typeof body.bundle === 'string' ? body.bundle.trim() : ''
+        if (!bundle || bundle.length > 64)
+          return problem(400, {
+            code: 'bundle-required',
+            title: 'Name the bundle by its id, as bundle',
+          })
+        const id = await expectImport(options.db, bundle, options.config.nodeId)
+        return Response.json({ id, bundle })
+      }),
+    ),
+    write(
+      'DELETE',
+      'changes/expected',
+      'allowed',
+      expecting(async () =>
+        Response.json({
+          cancelled: (await cancelExpected(options.db, options.config.nodeId)) ?? null,
+        }),
+      ),
     ),
     any(
       'changes/*rest',

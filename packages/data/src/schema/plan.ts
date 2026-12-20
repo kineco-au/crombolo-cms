@@ -15,8 +15,10 @@
 import { MigrationPlan } from '../migrations.ts'
 import { agentSignInMigration } from './agent-sign-in.ts'
 import { analyticsFiguresMigration } from './analytics-figures.ts'
+import { approvalNoticesMigration } from './approval-notices.ts'
 import { approvalSchedulesMigration } from './approval-schedules.ts'
 import { approvalsMigration } from './approvals.ts'
+import { areaNamesMigration } from './area-names.ts'
 import { assistantMigration } from './assistant.ts'
 import { auditLogMigration } from './audit-log.ts'
 import { bundleComponentsMigration } from './bundle-components.ts'
@@ -88,6 +90,8 @@ import { memberManagerMigration } from './member-manager.ts'
 import { memberPasswordResetMigration } from './member-password-reset.ts'
 import { memberPropertyTypeMigration } from './member-property-type.ts'
 import { membersMigration } from './members.ts'
+import { mergedCommentsMigration } from './merged-comments.ts'
+import { ownWorkspacesNamedMigration } from './own-workspaces-named.ts'
 import { pageCommentsMigration } from './page-comments.ts'
 import { pageTemplatesDroppedMigration } from './page-templates-dropped.ts'
 import { propertyAfterVersionMigration } from './property-after-version.ts'
@@ -101,7 +105,9 @@ import { redirectsMigration } from './redirects.ts'
 import { remoteMigration } from './remote.ts'
 import { remoteExchangeMigration } from './remote-exchange.ts'
 import { remoteTrustMigration } from './remote-trust.ts'
+import { remoteTrustGroupsMigration } from './remote-trust-groups.ts'
 import { richTextUiMigration } from './rich-text-ui.ts'
+import { rolledBackToMigration } from './rolled-back-to.ts'
 import { searchIndexMigration } from './search-index.ts'
 import { searchQueueOutsideMigration } from './search-queue-outside.ts'
 import { searchRemovalsMigration } from './search-removals.ts'
@@ -138,17 +144,21 @@ import { valuesMigration } from './values.ts'
 import { versionHistoryMigration } from './version-history.ts'
 import { webhookEventNamesMigration } from './webhook-event-names.ts'
 import { webhooksMigration } from './webhooks.ts'
+import { workflowsInMainMigration } from './workflows-in-main.ts'
 import { workspaceAccessMigration } from './workspace-access.ts'
 import { workspaceColourMigration } from './workspace-colour.ts'
 import { workspaceConflictsMigration } from './workspace-conflicts.ts'
 import { workspaceDescriptionMigration } from './workspace-description.ts'
 import { workspaceErrorsMigration } from './workspace-errors.ts'
 import { workspaceGroupsMigration } from './workspace-groups.ts'
+import { workspaceHandoversMigration } from './workspace-handovers.ts'
 import { workspaceLinksMigration } from './workspace-links.ts'
+import { workspaceMarksMigration } from './workspace-marks.ts'
 import { workspaceMergeMigration } from './workspace-merge.ts'
 import { workspacePlacesMigration } from './workspace-places.ts'
 import { workspacePrivacyMigration } from './workspace-privacy.ts'
 import { workspaceProcessesMigration } from './workspace-processes.ts'
+import { workspaceRequestsMigration } from './workspace-requests.ts'
 import { workspaceSchedulesMigration } from './workspace-schedules.ts'
 import { workspaceSchemaMigration } from './workspace-schema.ts'
 import { workspacesMigration } from './workspaces.ts'
@@ -292,5 +302,15 @@ export const cromboloPlan = new MigrationPlan([
   translationServiceMigration,
   mainWorkspaceMigration,
   agentSignInMigration,
+  remoteTrustGroupsMigration,
+  areaNamesMigration,
+  workspaceRequestsMigration,
+  workspaceMarksMigration,
+  mergedCommentsMigration,
+  workspaceHandoversMigration,
+  workflowsInMainMigration,
+  approvalNoticesMigration,
+  ownWorkspacesNamedMigration,
+  rolledBackToMigration,
   analyticsFiguresMigration,
 ])

@@ -72,7 +72,7 @@ export default class CromboloWorkspacesListElement extends UmbLitElement {
     _mergedOpen: { state: true },
   }
 
-  #mine = { enabled: false, required: false }
+  #mine = { enabled: false }
   #workspaces = []
   #merged = []
   #stop
@@ -113,7 +113,7 @@ export default class CromboloWorkspacesListElement extends UmbLitElement {
     if (this.#mine.enabled) {
       await this.#list()
       if (chosenWorkspace() === undefined && !(chosenView() === 'merged' && chosenChange()))
-        showWorkspace(here(this.#mine)?.key ?? 'main', 'info', true)
+        showWorkspace(here()?.key ?? 'main', 'info', true)
       this.#merged = await this.#mergedLately()
     }
     this._ready = true
@@ -250,7 +250,7 @@ export default class CromboloWorkspacesListElement extends UmbLitElement {
 
   render() {
     if (!this._ready || !this.#mine.enabled) return nothing
-    const current = here(this.#mine)
+    const current = here()
     const [shared, ...rows] = workspaceRows({
       current,
       workspaces: named(filtered(this.#workspaces, this._filter), this._query),

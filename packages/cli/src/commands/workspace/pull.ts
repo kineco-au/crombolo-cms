@@ -26,7 +26,7 @@ export default class WorkspacePull extends BaseCommand {
     yes: Flags.boolean({ summary: 'bring it, rather than only saying what would come' }),
   }
   static override access = 'site' as const
-  static override section = 'content' as const
+  static override section = 'site' as const
   static override spec = {
     effects: 'non_idempotent',
     cardinality: 'single',
@@ -51,8 +51,13 @@ export default class WorkspacePull extends BaseCommand {
         if (args.workspace) {
           const chosen = await workspaceNamed(there, args.workspace)
           const taken = await there.call('GET', `workspaces/${chosen.key}/change`)
-          if (!taken.ok)
-            this.fail('refused', `"${chosen.name}" could not be taken: ${taken.status}.`)
+          if (!taken.ok) {
+            const said = ((await taken.json().catch(() => ({}))) as { title?: string }).title
+            this.fail(
+              taken.status === 404 ? 'not_found' : 'refused',
+              `"${chosen.name}" could not be taken: ${said ?? taken.status}.`,
+            )
+          }
           if (!flags.yes) {
             this.say(`  would bring "${chosen.name}" here: --yes brings it.`)
             this.changedNothing = true

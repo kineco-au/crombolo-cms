@@ -286,25 +286,7 @@ describe(`a site whose list 0.92 took, converted on a copy (story 541, ${dialect
     expect((await h.post(workspaces, { name: 'Another' })).status).toBe(201)
     expect(await changes()).toBe(before)
 
-    // A person's own, opened at their first change.
     const typeKey = (await new ContentTypeRepository(db).byAlias('contentPage'))?.key as string
-    const page = await h.call(`${V1}/document`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'crombolo-workspace': 'mine' },
-      body: JSON.stringify({
-        documentType: { id: typeKey },
-        parent: null,
-        values: [{ alias: 'title', culture: null, segment: null, value: 'Hello' }],
-        variants: [{ culture: null, segment: null, name: 'Hello' }],
-      }),
-    })
-    expect(page.status, await page.clone().text()).toBe(201)
-    const own = await db.q
-      .selectFrom('workspace')
-      .select('id')
-      .where('name', 'like', 'Changes by %')
-      .executeTakeFirstOrThrow()
-    expect(toml((await files.files(Number(own.id))).keys())).toEqual([])
 
     // A type saved there merges into its file.
     const url = `${V1}/document-type/${typeKey}`

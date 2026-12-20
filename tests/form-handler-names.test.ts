@@ -138,6 +138,16 @@ describe(`migration 117 (${dialectUnderTest})`, () => {
       'AddTranslationService',
       'RenameWorkspacesCalledMain',
       'AddAgentSignIn',
+      'AddRemoteTrustRuleGroups',
+      'RenameAreasAndPermissions',
+      'AddWorkspaceRequests',
+      'AddWorkspaceMarks',
+      'AddMergedComments',
+      'AddWorkspaceHandovers',
+      'TakeWorkflowsOutOfWorkspaces',
+      'AddApprovalNotices',
+      'NameOwnWorkspaces',
+      'AddRolledBackTo',
       'AddAnalyticsFigures',
     ])
 

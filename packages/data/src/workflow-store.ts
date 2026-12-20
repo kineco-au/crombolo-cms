@@ -7,6 +7,7 @@ import { type SchemaWorkflow, startStages } from '@crombolo/core'
 import type { Db } from './database.ts'
 import { now } from './query.ts'
 import { ApprovalRepository } from './repositories/approvals.ts'
+import { WorkspaceRequestRepository } from './repositories/workspace-requests.ts'
 
 export const WORKFLOWS_KEY = 'crombolo:workflows'
 
@@ -31,7 +32,8 @@ export function parseStoredWorkflows(value: string | undefined): StoredWorkflow[
   }
 }
 
-export async function readWorkflows(db: Db): Promise<StoredWorkflow[]> {
+/** Every workflow kept, on or off: what the Workflows card lists and a sync compares. */
+export async function readAllWorkflows(db: Db): Promise<StoredWorkflow[]> {
   const row = await db.q
     .selectFrom('key_value')
     .select('value')
@@ -40,13 +42,89 @@ export async function readWorkflows(db: Db): Promise<StoredWorkflow[]> {
   return parseStoredWorkflows(row?.value ?? undefined)
 }
 
+/**
+ * The workflows that apply (story 687): none while workflows are off for the site, and never
+ * one whose file says `enabled: false`. Everything that covers, refuses or asks reads these.
+ */
+export async function readWorkflows(db: Db): Promise<StoredWorkflow[]> {
+  if (!(await workflowsAreOn(db))) return []
+  return (await readAllWorkflows(db)).filter((s) => s.workflow.enabled !== false)
+}
+
+/** Story 687: whether workflows are on for the site, and what set it. */
+export const WORKFLOWS_SWITCH_KEY = 'crombolo:workflows-switch'
+
+export interface WorkflowsSwitch {
+  /** What applies: the configuration's setting where it has one, else the toggle. */
+  on: boolean
+  /** The toggle on the Workflows card, or `crombolo workflows off|on`. */
+  toggle: boolean
+  /** Set by `crombolo.config.ts` or the environment, which wins over the toggle. */
+  fixed: boolean | null
+}
+
+/** The switch as stored, read leniently: anything unreadable is on. Pure. */
+export function parseWorkflowsSwitch(value: string | undefined): WorkflowsSwitch {
+  let stored: { toggle?: unknown; fixed?: unknown } = {}
+  try {
+    stored = value ? (JSON.parse(value) as typeof stored) : {}
+  } catch {
+    stored = {}
+  }
+  const toggle = stored.toggle !== false
+  const fixed = typeof stored.fixed === 'boolean' ? stored.fixed : null
+  return { on: fixed ?? toggle, toggle, fixed }
+}
+
+export async function readWorkflowsSwitch(db: Db): Promise<WorkflowsSwitch> {
+  const row = await db.q
+    .selectFrom('key_value')
+    .select('value')
+    .where('key', '=', WORKFLOWS_SWITCH_KEY)
+    .executeTakeFirst()
+  return parseWorkflowsSwitch(row?.value ?? undefined)
+}
+
+export const workflowsAreOn = async (db: Db): Promise<boolean> => (await readWorkflowsSwitch(db)).on
+
+async function writeSwitch(db: Db, toggle: boolean, fixed: boolean | null): Promise<void> {
+  const value = JSON.stringify({ toggle, ...(fixed === null ? {} : { fixed }) })
+  const updated = await db.q
+    .updateTable('key_value')
+    .set({ value, update_date: now(db) })
+    .where('key', '=', WORKFLOWS_SWITCH_KEY)
+    .returning('key')
+    .execute()
+  if (updated.length === 0)
+    await db.q
+      .insertInto('key_value')
+      .values({ key: WORKFLOWS_SWITCH_KEY, value, update_date: now(db) })
+      .execute()
+}
+
+/** The toggle turned, keeping what the configuration fixes. */
+export async function setWorkflowsToggle(db: Db, on: boolean): Promise<void> {
+  const current = await readWorkflowsSwitch(db)
+  await writeSwitch(db, on, current.fixed)
+}
+
+/**
+ * What the configuration fixes, written as the server starts, so every node and command
+ * reading the database agrees; `undefined` leaves it to the toggle.
+ */
+export async function fixWorkflowsSwitch(db: Db, fixed: boolean | undefined): Promise<void> {
+  const current = await readWorkflowsSwitch(db)
+  if (current.fixed === (fixed ?? null)) return
+  await writeSwitch(db, current.toggle, fixed ?? null)
+}
+
 /** Stores the workflows; answers what was there before. */
 export async function writeWorkflows(
   db: Db,
   workflows: readonly StoredWorkflow[],
 ): Promise<StoredWorkflow[]> {
   return db.transaction(async (tx) => {
-    const before = await readWorkflows(tx)
+    const before = await readAllWorkflows(tx)
     const value = JSON.stringify(workflows)
     const updated = await tx.q
       .updateTable('key_value')
@@ -67,7 +145,13 @@ export interface WorkflowSyncReport {
   /** Aliases whose meaning changed, or that are new or gone. */
   changed: string[]
   /** What `on-change` did to requests in flight, by request key. */
-  requests: Array<{ key: string; workflow: string; outcome: 'kept' | 'restarted' | 'withdrawn' }>
+  requests: Array<{
+    key: string
+    workflow: string
+    outcome: 'kept' | 'restarted' | 'withdrawn'
+    /** Story 674: the workspace's request a part belongs to, by its key. */
+    workspaceRequest?: string
+  }>
 }
 
 /**
@@ -113,6 +197,39 @@ export async function syncWorkflows(
         comment: now ? 'the workflow changed' : 'the workflow was removed',
       })
       report.requests.push({ key: request.key, workflow: id, outcome: 'withdrawn' })
+    }
+    // Story 674: a workspace's part, likewise; withdrawn, the whole workspace's request ends.
+    for (const part of await requests.waitingPartsUnder(id)) {
+      if (part.workflowVersion === now?.version || part.workspaceRequestId === null) continue
+      const workspaceRequest = await new WorkspaceRequestRepository(db).byId(
+        part.workspaceRequestId,
+      )
+      if (workspaceRequest?.state !== 'waiting') continue
+      const said = { workflow: id, workspaceRequest: workspaceRequest.key }
+      if (rule === 'keep') {
+        report.requests.push({ key: part.key, ...said, outcome: 'kept' })
+        continue
+      }
+      if (rule === 'restart' && now) {
+        await requests.rebase(part.id, now.workflow, now.version)
+        for (const stage of startStages(now.workflow)) await requests.addStep(part.id, stage)
+        await requests.record(part.id, { kind: 'restarted', comment: 'the workflow changed' })
+        report.requests.push({ key: part.key, ...said, outcome: 'restarted' })
+        continue
+      }
+      const comment = now ? 'the workflow changed' : 'the workflow was removed'
+      for (const each of await requests.ofWorkspaceRequest(workspaceRequest.id)) {
+        if (each.state !== 'waiting') continue
+        await requests.setState(each.id, 'withdrawn')
+        await requests.record(each.id, { kind: 'withdrawn', comment })
+      }
+      const name = (now ?? was)?.workflow.name ?? id
+      await new WorkspaceRequestRepository(db).finish(
+        workspaceRequest.id,
+        'withdrawn',
+        `Withdrawn: the workflow "${name}" ${now ? 'changed' : 'was removed'}.`,
+      )
+      report.requests.push({ key: part.key, ...said, outcome: 'withdrawn' })
     }
   }
   return report

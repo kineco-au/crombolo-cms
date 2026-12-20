@@ -36,6 +36,10 @@ import {
   readWorkflows,
   TransferRunRepository,
   type TrustRule,
+  type TrustRuleInput,
+  UserGroupRepository,
+  type Workspace,
+  WorkspaceRepository,
 } from '@crombolo/data'
 import type { SiteSearchPort } from '@crombolo/render'
 import {
@@ -53,6 +57,7 @@ import type { MemberPortOptions } from './adapters/members.ts'
 import { createUserPorts } from './adapters/users.ts'
 import { ANALYTICS, type AnalyticsHost } from './analytics.ts'
 import type { Approvals } from './approvals.ts'
+import { workflowsSwitchFor } from './approvals-api.ts'
 import { type BundleAdmin, settingsIn } from './bundle-admin.ts'
 import { userKeyOf } from './bundle-api.ts'
 import { codeChanges, installedCode, planCode } from './bundle-code-install.ts'
@@ -74,6 +79,7 @@ import {
 } from './bundle-sections.ts'
 import {
   type CromboloConfig,
+  contentFilesLocked,
   contentLocked,
   REMOTE_ACCESS_LEVELS,
   type RemoteAccess,
@@ -123,6 +129,7 @@ import { createUndoRoutes } from './remote-undo.ts'
 import { createUserRoutes } from './remote-users.ts'
 import { createWorkspaceRoutes, type WorkspaceRouteOptions } from './remote-workspaces.ts'
 import { any, lockGate, mount, type RouteTable, read, routeTable, write } from './route-table.ts'
+import { publishSchema, type SchemaStore } from './schema-store.ts'
 import { openSecret, sealSecret, usableSecretKey } from './secrets.ts'
 import type { SettingsScope } from './settings-edits.ts'
 import { exportSite } from './site-file.ts'
@@ -140,7 +147,8 @@ import {
   TRANSLATION_SERVICE,
 } from './translation-routes.ts'
 import type { UserPorts } from './user-admin.ts'
-import { lockedRefusal } from './workspaces.ts'
+import { workspaceHeaderOf } from './workspace-header.ts'
+import { lockedRefusal, mayUse, SENT_READ_ONLY, STAGED_WHOLE } from './workspaces.ts'
 
 export const REMOTE_PROTOCOL_VERSION = '1'
 export { REMOTE_DISCOVERY_PATH }
@@ -189,6 +197,8 @@ export interface RemoteOptions {
    */
   operations?: {
     documents: DocumentOperations
+    /** Story 683: a workspace's own, for a request its header names. */
+    documentsIn?: (workspace: Workspace) => DocumentOperations
     media: MediaOperations
     /** Story 592: a Library item's history rolled back as a page's is. */
     elements?: ElementOperations
@@ -219,6 +229,8 @@ export interface RemoteOptions {
   settingsScope?: SettingsScope
   /** The site's schema files, read and changed by the definition (story 374); absent, those routes are not offered. */
   schema?: SchemaRouteOptions['transfer']
+  /** Story 684: the gate a workflow naming types and code or settings holds Main's files by. */
+  kindsInMain?: SchemaRouteOptions['kindsInMain']
   /** The workspace routes, for a host to merge one (story 380); absent, that route is not offered. */
   workspaces?: WorkspaceRouteOptions['workspaces']
   /** Moving changes between sites (story 383): absent where workspaces are off. */
@@ -444,6 +456,28 @@ export function createRemote(options: RemoteOptions): Remote {
     ? createApprovalRoutes({
         db,
         approvals: options.operations.approvals,
+        // Story 664: a workspace sent for approval, where workspaces are on.
+        workspaceRequests: () =>
+          workspacesOn(config) ? options.workspaces?.()?.requests : undefined,
+        // Story 687: workflows turned off and on, from the command line.
+        workflowsSwitch: () =>
+          workflowsSwitchFor({
+            db,
+            schemaDir: config.schemaDir,
+            componentsDir: config.componentsDir,
+            codeLocked: contentFilesLocked(config),
+            writable: config.schemaWritable,
+            requests: () => (workspacesOn(config) ? options.workspaces?.()?.requests : undefined),
+            onChanged: config.schemaStore
+              ? async () => {
+                  await publishSchema(config.schemaStore as SchemaStore, config.schemaDir)
+                }
+              : undefined,
+          }),
+        lockedRefusal: (workspace) =>
+          contentLocked(config) && !workspace.stagedChanges
+            ? lockedRefusal(config.contentEditedAt ?? null)
+            : undefined,
         problem,
         levelRefusal: () =>
           atLeast('content') ? undefined : notAtLevel('content', 'changes to content'),
@@ -486,8 +520,10 @@ export function createRemote(options: RemoteOptions): Remote {
   const inbox = createInbox({
     db,
     approvals: options.operations?.approvals,
+    workspaceRequests: () => (workspacesOn(config) ? options.workspaces?.()?.requests : undefined),
     comments: options.operations?.comments,
     translations: options.operations?.translations,
+    handovers: () => workspacesOn(config),
     forms: () => options.formEntries?.forms() ?? [],
   })
 
@@ -506,6 +542,7 @@ export function createRemote(options: RemoteOptions): Remote {
         notAtLevel,
         may,
         mayChange,
+        kindsInMain: options.kindsInMain,
       })
     : undefined
 
@@ -546,6 +583,33 @@ export function createRemote(options: RemoteOptions): Remote {
     minPassphrase: MIN_PASSPHRASE,
   })
 
+  /** Story 683: the workspace a page's request names, its own operations, or why not. */
+  const pageWorkspace = async (
+    request: Request,
+    principal: Principal,
+  ): Promise<DocumentOperations | Response | undefined> => {
+    const named = workspaceHeaderOf(request)
+    const documentsIn = options.operations?.documentsIn
+    if (!named || !documentsIn) return undefined
+    if (!workspacesOn(config))
+      return problem(400, {
+        code: 'not-enabled',
+        title: 'Workspaces are not turned on for this site',
+      })
+    const found = /^[0-9a-f-]{36}$/i.test(named)
+      ? await new WorkspaceRepository(db).byKey(named.toLowerCase())
+      : undefined
+    if (!found || !mayUse(found, principal))
+      return problem(404, { code: 'no-such-workspace', title: 'There is no such workspace' })
+    if (found.state === 'merged')
+      return problem(409, { code: 'conflict', title: 'This workspace was merged' })
+    if (request.method !== 'GET' && found.sent)
+      return problem(409, { code: 'conflict', title: SENT_READ_ONLY })
+    if (request.method !== 'GET' && found.stagedReadOnly)
+      return problem(409, { code: 'conflict', title: STAGED_WHOLE })
+    return documentsIn(found)
+  }
+
   const memberRoutes = createMemberRoutes({
     db,
     ports: () =>
@@ -555,6 +619,9 @@ export function createRemote(options: RemoteOptions): Remote {
         source: options.membersSource,
       }),
     operations: options.operations?.documents,
+    inWorkspace: options.operations?.documentsIn
+      ? (request, principal) => pageWorkspace(request, principal)
+      : undefined,
     problem,
     levelRefusal: () =>
       atLeast('content') ? undefined : notAtLevel('content', 'changes to members or pages'),
@@ -671,8 +738,8 @@ export function createRemote(options: RemoteOptions): Remote {
       }),
   })
 
-  /** A rule as the trust endpoints show it. */
-  const ruleView = (rule: TrustRule) => ({
+  /** A rule as the trust endpoints show it, its groups by alias. */
+  const ruleView = (rule: TrustRule, groupAliases: ReadonlyMap<string, string>) => ({
     key: rule.key,
     name: rule.name,
     issuer: rule.issuer,
@@ -680,11 +747,50 @@ export function createRemote(options: RemoteOptions): Remote {
     refKind: rule.refKind,
     refValue: rule.refValue,
     permissions: rule.permissions,
+    groups: rule.groups.map((key) => groupAliases.get(key) ?? key),
     disabled: rule.disabled,
     createdBy: rule.createdBy,
     createDate: rule.createDate.toISOString(),
     lastUsedDate: rule.lastUsedDate?.toISOString() ?? null,
   })
+
+  const viewsOf = async (rules: readonly TrustRule[]) => {
+    const aliases = new Map(
+      (await new UserGroupRepository(db).all()).map((g) => [g.key, g.alias] as const),
+    )
+    return rules.map((rule) => ruleView(rule, aliases))
+  }
+
+  /**
+   * Story 655: a rule's groups as named, by key or alias, kept by key. Administrators is
+   * refused: what only an administrator does stays a person's.
+   */
+  async function groupsNamed(
+    input: TrustRuleInput,
+  ): Promise<{ input: TrustRuleInput } | { refused: Response }> {
+    if (!input.groups) return { input }
+    const all = await new UserGroupRepository(db).all()
+    const keys: string[] = []
+    const problems: string[] = []
+    for (const named of input.groups) {
+      const group = all.find(
+        (g) => g.key.toLowerCase() === named.toLowerCase() || g.alias === named,
+      )
+      if (!group) problems.push(`There is no user group "${named}".`)
+      else if (group.alias === 'admin')
+        problems.push('A CI job cannot act as an administrator: choose a group of its own.')
+      else keys.push(group.key)
+    }
+    return problems.length > 0
+      ? {
+          refused: problem(400, {
+            code: 'invalid-rule',
+            title: 'That rule cannot be saved',
+            items: problems,
+          }),
+        }
+      : { input: { ...input, groups: keys } }
+  }
 
   /** The trust rules, for administrators: a person, never CI, and never over a cross-site write. */
   async function trustRoute(
@@ -710,7 +816,7 @@ export function createRemote(options: RemoteOptions): Remote {
           remoteEnabled: settings.enabled,
           issuers: ci.issuers,
           permissions: Object.values(RemotePermissions),
-          items: (await trust.all()).map(ruleView),
+          items: await viewsOf(await trust.all()),
         })
       if (request.method === 'POST') {
         const { input, problems } = readRuleInput(
@@ -723,9 +829,11 @@ export function createRemote(options: RemoteOptions): Remote {
             title: 'That rule cannot be saved',
             items: problems,
           })
-        const rule = await trust.create(input, principal.name)
+        const grouped = await groupsNamed(input)
+        if ('refused' in grouped) return grouped.refused
+        const rule = await trust.create(grouped.input, principal.name)
         await changed('RemoteTrustRuleAdded', rule)
-        return Response.json(ruleView(rule), { status: 201 })
+        return Response.json((await viewsOf([rule]))[0], { status: 201 })
       }
       return new Response(null, { status: 405 })
     }
@@ -740,7 +848,7 @@ export function createRemote(options: RemoteOptions): Remote {
         action === 'disable' ? 'RemoteTrustRuleDisabled' : 'RemoteTrustRuleEnabled',
         rule,
       )
-      return Response.json(ruleView(rule))
+      return Response.json((await viewsOf([rule]))[0])
     }
     if (!action && request.method === 'PUT') {
       const { input, problems } = readRuleInput(await request.json().catch(() => ({})), ci.issuers)
@@ -750,9 +858,11 @@ export function createRemote(options: RemoteOptions): Remote {
           title: 'That rule cannot be saved',
           items: problems,
         })
-      const rule = (await trust.update(key, input)) as TrustRule
+      const grouped = await groupsNamed(input)
+      if ('refused' in grouped) return grouped.refused
+      const rule = (await trust.update(key, grouped.input)) as TrustRule
       await changed('RemoteTrustRuleChanged', rule)
-      return Response.json(ruleView(rule))
+      return Response.json((await viewsOf([rule]))[0])
     }
     if (!action && request.method === 'DELETE') {
       await trust.remove(key)
@@ -1045,6 +1155,7 @@ export function createRemote(options: RemoteOptions): Remote {
       publish: raw.publish === true,
       replaceFiles: raw.replaceFiles === true,
       allowDowngrade: raw.allowDowngrade === true,
+      skipWorkflows: raw.skipWorkflows === true,
       label: typeof raw.label === 'string' ? raw.label.slice(0, 200) : undefined,
       resolutions,
       resolveAll,
@@ -1055,7 +1166,7 @@ export function createRemote(options: RemoteOptions): Remote {
    * A bundle applied here (story 167): checked, and unless a dry run backed up
    * and applied in one transaction as `site apply` does on a site's own
    * machine. Content needs the `content` level and the right to change this
-   * site; schema, views or code need `all` and Crombolo.Remote.ApplyStructure.
+   * site; schema, views or code need `all` and Crombolo.Remote.ApplyTypes.
    */
   /**
    * The refusal for a tool acting for a person where a workflow exists (stories 367, 488):
@@ -1146,12 +1257,12 @@ export function createRemote(options: RemoteOptions): Remote {
         })
       if (structural && !atLeast('all'))
         return notAtLevel('all', 'bundles that change content types, views or code')
-      if (structural && !may(principal, RemotePermissions.ApplyStructure))
+      if (structural && !may(principal, RemotePermissions.ApplyTypes))
         return problem(403, {
           code: 'forbidden-structure',
           title: "You may not change this site's structure",
           detail:
-            'The bundle carries content types, views or code, which needs Crombolo.Remote.ApplyStructure.',
+            'The bundle carries content types, views or code, which needs Crombolo.Remote.ApplyTypes.',
         })
       // Story 482: a group's rights arrive only from an administrator, signed in.
       const groups = mayChangeGroups(principal) ? [] : groupChanges(config, carried)
@@ -1175,10 +1286,18 @@ export function createRemote(options: RemoteOptions): Remote {
           detail: `The bundle would change ${code.length} code file(s) here, which needs Crombolo.Remote.InstallCode, given by a group.`,
           items: code.map((file) => file.path),
         })
+      // Story 669: an administrator's choice, or a CI deploy's, each time, and audited.
+      if (asked.skipWorkflows && !(principal.ci || (principal.isAdmin && !principal.viaExchange)))
+        return problem(403, {
+          code: 'forbidden-skip-workflows',
+          title: 'Only an administrator can skip the workflows',
+          detail: 'Leave it out: what a workflow covers is left out.',
+        })
       const input = {
         bundle: dir,
         expects: 'site' as const,
         publish: asked.publish,
+        skipWorkflows: asked.skipWorkflows,
         replaceFiles: asked.replaceFiles,
         installCode: code.length > 0,
         resolutions: asked.resolutions,
@@ -1213,6 +1332,8 @@ export function createRemote(options: RemoteOptions): Remote {
           clean: checked.clean,
           problems: checked.problems,
           mediaReplaced: checked.media.replaced,
+          leftOut: asked.skipWorkflows ? [] : checked.covered,
+          covered: checked.covered,
         })
       }
       // A backup wherever this server can take one; on Postgres that needs CROMBOLO_PG_DUMP.
@@ -1246,6 +1367,8 @@ export function createRemote(options: RemoteOptions): Remote {
           mediaReplaced: result.mediaReplaced ?? [],
           published: result.published,
           notPublished: result.publishFailures,
+          leftOut: result.leftOut,
+          withoutApproval: result.withoutApproval ?? [],
         },
         { status: result.runId ? 200 : 409 },
       )
@@ -1284,7 +1407,7 @@ export function createRemote(options: RemoteOptions): Remote {
    * Installed bundles (story 241), as Settings → Bundles manages them: listed
    * at `read`; installed, removed, disabled and enabled at `all`. Installing or
    * removing changes the code the server loads, so it also needs
-   * ApplyStructure and InstallCode, which an administrator holds only when a
+   * ApplyTypes and InstallCode, which an administrator holds only when a
    * group gives it to them, and a site that installs at runtime.
    */
   async function manageBundles(
@@ -1377,7 +1500,7 @@ export function createRemote(options: RemoteOptions): Remote {
     }
     const switched = /^installed\/(.+)\/(disable|enable)$/.exec(what)
     if (switched && request.method === 'POST') {
-      if (principal.ci ? !may(principal, RemotePermissions.ApplyStructure) : !principal.isAdmin)
+      if (principal.ci ? !may(principal, RemotePermissions.ApplyTypes) : !principal.isAdmin)
         return problem(403, {
           code: 'forbidden',
           title: 'Only an administrator turns bundles off and on',
@@ -1394,11 +1517,11 @@ export function createRemote(options: RemoteOptions): Remote {
     const installing = what === 'installed' && request.method === 'POST'
     const removing = /^installed\/[^/]/.test(what) && request.method === 'DELETE'
     if (!installing && !removing) return new Response(null, { status: 405 })
-    if (!mayChange(principal) || !may(principal, RemotePermissions.ApplyStructure))
+    if (!mayChange(principal) || !may(principal, RemotePermissions.ApplyTypes))
       return problem(403, {
         code: 'forbidden-structure',
         title: "You may not change this site's structure",
-        detail: 'Installing or removing a bundle needs Crombolo.Remote.ApplyStructure.',
+        detail: 'Installing or removing a bundle needs Crombolo.Remote.ApplyTypes.',
       })
     if (!may(principal, RemotePermissions.InstallCode))
       return problem(403, {
@@ -1489,25 +1612,22 @@ export function createRemote(options: RemoteOptions): Remote {
     if (
       (installedCode(config, runId) || swappedSections(config, runId).includes('components')) &&
       (!atLeast('all') ||
-        !may(principal, RemotePermissions.ApplyStructure) ||
+        !may(principal, RemotePermissions.ApplyTypes) ||
         !may(principal, RemotePermissions.InstallCode))
     )
       return problem(403, {
         code: 'forbidden-code',
         title: "Reverting that run changes this site's code",
         detail:
-          'It needs CROMBOLO_REMOTE_ACCESS=all, Crombolo.Remote.ApplyStructure and Crombolo.Remote.InstallCode.',
+          'It needs CROMBOLO_REMOTE_ACCESS=all, Crombolo.Remote.ApplyTypes and Crombolo.Remote.InstallCode.',
       })
     // A run that replaced files changes structure back, which needs the same as it did.
     const swapped = swappedSections(config, runId)
-    if (
-      swapped.length > 0 &&
-      (!atLeast('all') || !may(principal, RemotePermissions.ApplyStructure))
-    )
+    if (swapped.length > 0 && (!atLeast('all') || !may(principal, RemotePermissions.ApplyTypes)))
       return problem(403, {
         code: 'forbidden-structure',
         title: "Reverting that run changes this site's structure",
-        detail: 'It needs CROMBOLO_REMOTE_ACCESS=all and Crombolo.Remote.ApplyStructure.',
+        detail: 'It needs CROMBOLO_REMOTE_ACCESS=all and Crombolo.Remote.ApplyTypes.',
       })
     const result = await revertRun(db, runId, {
       force: body.force === true,
@@ -1882,12 +2002,12 @@ export function createRemote(options: RemoteOptions): Remote {
   const pushRefusal = (principal: Principal) => {
     if (!atLeast('all')) return notAtLevel('all', 'whole-site pushes')
     // Push and protection are refused by their own routes first, as before story 167.
-    if (mayChange(principal) && !may(principal, RemotePermissions.ApplyStructure))
+    if (mayChange(principal) && !may(principal, RemotePermissions.ApplyTypes))
       return problem(403, {
         code: 'forbidden-structure',
         title: 'You may not push a whole site here',
         detail:
-          "A push replaces the site's content types, views and code, which needs Crombolo.Remote.ApplyStructure.",
+          "A push replaces the site's content types, views and code, which needs Crombolo.Remote.ApplyTypes.",
       })
     // Its templates are code, and what a push will change is not known until it is uploaded (story 336).
     if (mayChange(principal) && !may(principal, RemotePermissions.InstallCode))
@@ -1959,7 +2079,7 @@ export function createRemote(options: RemoteOptions): Remote {
     // Story 588: a visitor's search of the published pages, whoever asks.
     read(SITE_SEARCH, async ({ url, principal }) => {
       if (!options.siteSearch) return nothingHere()
-      if (!hasSection(principal, 'content'))
+      if (!hasSection(principal, 'site'))
         return problem(403, { code: 'forbidden', title: 'You may not search content here' })
       return answerSiteSearch(
         db,
@@ -1993,7 +2113,7 @@ export function createRemote(options: RemoteOptions): Remote {
     ),
     // Finding pages by their facts (story 183), as the signed-in user, as in the back office.
     write('POST', 'content/query', 'allowed', async ({ request, principal }) => {
-      if (!hasSection(principal, 'content'))
+      if (!hasSection(principal, 'site'))
         return problem(403, { code: 'forbidden', title: 'You may not search content here' })
       return answerContentQuery(
         db,
@@ -2138,13 +2258,13 @@ export function createRemote(options: RemoteOptions): Remote {
             push:
               atLeast('all') &&
               mayChange(principal) &&
-              may(principal, RemotePermissions.ApplyStructure) &&
+              may(principal, RemotePermissions.ApplyTypes) &&
               may(principal, RemotePermissions.InstallCode),
             apply: atLeast('content') && mayChange(principal),
             applyStructure:
               atLeast('all') &&
               mayChange(principal) &&
-              may(principal, RemotePermissions.ApplyStructure),
+              may(principal, RemotePermissions.ApplyTypes),
             audit: mayReadAudit(principal),
             backgroundJobs: backgroundJobRoutes.may(principal),
             extensionActivity: activityRoutes?.may(principal) ?? false,

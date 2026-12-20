@@ -17,7 +17,7 @@ export default class ChangesCheck extends BaseCommand {
     all: Flags.boolean({ summary: 'render every published page' }),
   }
   static override access = 'site' as const
-  static override section = 'content' as const
+  static override section = 'site' as const
   static override spec = {
     effects: 'read_only',
     cardinality: 'single',

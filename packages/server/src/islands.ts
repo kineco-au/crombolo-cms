@@ -5,15 +5,30 @@
  * docs/rendering.md, "Islands".
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { dirname, join, relative, resolve, sep } from 'node:path'
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { ACTIONS_DIR } from '@crombolo/common'
 import { ISLANDS_DIR, ISLANDS_PATH, type IslandManifest } from '@crombolo/render'
 
 /** What a client module may not import: code that only runs on the server. */
 const SERVER_ONLY =
-  /^(@crombolo\/(crombolo|render|server|core|data|content|auth|schema|transfer|api-delivery|api-management)(\/.*)?|#actions\/.*|node:.*|bun(:.*)?)$/
+  /^(@crombolo\/(crombolo|render|server|core|data|content|auth|schema|transfer|api-delivery|api-management)(\/.*)?|node:.*|bun(:.*)?)$/
 /** Whether a client module importing this would pull server code into the browser. */
 export const isServerOnly = (specifier: string): boolean =>
   SERVER_ONLY.test(specifier) && !BROWSER_ENTRIES.has(specifier)
+
+/**
+ * Whether a relative import from `from`, a file under `componentsDir`, reaches a
+ * server action module (story 644): browser code is given an action as a prop.
+ */
+export function importsAction(componentsDir: string, from: string, specifier: string): boolean {
+  if (!specifier.startsWith('.')) return false
+  const target = relative(join(componentsDir, ACTIONS_DIR), resolve(dirname(from), specifier))
+  return !target.startsWith('..') && !isAbsolute(target)
+}
+
+/** What a browser module is told when it imports an action. */
+export const actionImportRefusal = (file: string, specifier: string) =>
+  `${file} imports ${specifier}, a server action. Code that runs in the browser is given an action as a prop instead.`
 
 /** The parts of `@crombolo/crombolo` a browser runs: React's mount, and revived actions. */
 const BROWSER_ENTRY = '@crombolo/crombolo/islands-react'
@@ -95,15 +110,23 @@ export async function buildIslands(generation: {
             if (key.startsWith('..') || !client.has(key)) return undefined
             const source = readFileSync(join(islands, 'src', ...key.split('/')), 'utf8')
             // From the source too: the bundler drops an unused import before resolving it.
-            for (const specifier of scanner.scanImports(source))
+            for (const specifier of scanner.scanImports(source)) {
               if (isServerOnly(specifier.path))
                 refused.push(
                   `components/${key} imports ${specifier.path}, which only runs on the server. A 'use client' component cannot use it.`,
                 )
+              if (importsAction(dir, args.path, specifier.path))
+                refused.push(actionImportRefusal(`components/${key}`, specifier.path))
+            }
             const pragma = /@jsxImportSource\s/.test(source)
               ? ''
               : '/** @jsxImportSource react */\n'
             return { contents: `${pragma}${source}`, loader: key.endsWith('x') ? 'tsx' : 'ts' }
+          })
+          build.onResolve({ filter: /^\.\.?\// }, (args) => {
+            if (!importsAction(dir, args.importer, args.path)) return undefined
+            refused.push(actionImportRefusal(`components/${keyOf(args.importer)}`, args.path))
+            return { path: args.path, external: true }
           })
           build.onResolve({ filter: SERVER_ONLY }, (args) => {
             if (BROWSER_ENTRIES.has(args.path)) return undefined

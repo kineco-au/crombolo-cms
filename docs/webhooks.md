@@ -37,25 +37,27 @@ through the Management API's webhook operations.
 | `Crombolo.ElementMovedToRecycleBin` | moving a Library item to the bin |
 | `Crombolo.ElementEmptiedRecycleBin` | emptying the Library's bin, once, with `Keys` |
 | `Crombolo.ElementRolledBack` | rolling a Library item back to an earlier version |
-| `Crombolo.ApprovalSent` | a page sent for approval, or a request restarted (story 441) |
-| `Crombolo.ApprovalStageReached` | a stage now waiting, naming it and its groups |
-| `Crombolo.ApprovalApproved` | a stage approved, by whom |
-| `Crombolo.ApprovalSentBack` | sent back, from which stage, by whom |
-| `Crombolo.ApprovalWithdrawn` | withdrawn, superseded, or restarted (then Sent again) |
-| `Crombolo.ApprovalStalled` | a waiting stage left with nobody who could approve it (story 229) |
-| `Crombolo.ApprovalFinished` | published, taken down or scheduled, as `Outcome` |
-| `Crombolo.ChangePublished` | a person's publish, or setting or clearing a page's schedule, finishing their change, and a publish in their own workspace merging that page (stories 388, 395, 397); and their unpublish, move, reorder or delete, the same way (story 411): the page's facts, and `Change: { Key, Name, By, Tool?, Needs?, From?, Kind?, Page?, Schedule?, ApprovedBy?, Workflow? }` for a host to take and apply elsewhere. `By` is `person`, or `tool` for a sign-in exchanged with an actor, named in `Tool: { Id, Name }`; `Needs`, once a host reports what the served copy holds, lists each change not yet there that the page's type, template or blocks need, as `{ Key, Name, Items: [{ Kind, Alias }] }`; `From` is `own-workspace` for the merge of a publish in the person's own workspace, and absent for a publish straight in Main. `Kind` says what it did: `unpublish`, `move` (a restore from the recycle bin too), `reorder`, `delete` (to the recycle bin, or for good from outside it) `schedule` (a time set or cleared with nothing published now, story 417) or `access` (who may see the page set, changed or removed straight in Main, story 460), and is absent for a publish; `Schedule: [{ Culture, PublishTime, UnpublishTime }]` (UTC) carries the times a change set, empty when it cleared them, beside a `schedule` kind or a publish that set a time too; a delete names the page it took as `Page: { Key, Name }`, named as it was. A page with pages below it raises one, for the page acted on. Emptying the recycle bin raises none. An approval that publishes, takes down or schedules a page raises it twice, in order: for the editor's change, then for the approval's own change, which holds what the approval did and carries `ApprovedBy: { Key, Name }` and `Workflow` (stories 413, 593, [`workflows.md`](workflows.md)); an editor's change raised before is not raised again. A schedule firing raises it too, naming the change that set the schedule, with `Kind: unpublish` for a page coming down, beside the page's ordinary published or unpublished webhook (story 414); since both the site where content is made and the serving site fire a schedule, a host may hear of a change it has applied already. A named workspace's merge raises none |
-| `Crombolo.WorkspaceOpened` | a workspace opened, by name, as a person's own, for a staged change, or for a change reopened (story 400) |
-| `Crombolo.WorkspaceMerged` | a merge that closed a workspace, with `Change: { Key, Name }`, the change it made. A person's own workspace's one-page merges do not close it, and raise `ChangePublished` only |
+| `Crombolo.ApprovalSent` | a workspace sent for approval (stories 441, 676) |
+| `Crombolo.ApprovalStageReached` | a stage of one of its workflows now waiting, naming it and its groups |
+| `Crombolo.ApprovalApproved` | a stage of one of its workflows approved, by whom |
+| `Crombolo.ApprovalSentBack` | sent back, through which workflow and from which stage, by whom; or, with no workflow, at the last approval because Main changed or its sender may no longer make it |
+| `Crombolo.ApprovalWithdrawn` | withdrawn by its sender |
+| `Crombolo.ApprovalSkipped` | a workflow its sender skipped as they sent it (story 671), by whom |
+| `Crombolo.MergedWithoutApproval` | merged by an administrator without the approval of the workflows still waiting (story 672), by whom |
+| `Crombolo.ApprovalFinished` | merged at the last approval, or with every workflow skipped, `Outcome: merged` |
+| `Crombolo.ApprovalStalled` | a page's request from before, waiting at a stage left with nobody who could approve it (story 229) |
+| `Crombolo.ChangePublished` | a person's publish, or setting or clearing a page's schedule, finishing their change (stories 388, 395); and their unpublish, move, reorder or delete, the same way (story 411): the page's facts, and `Change: { Key, Name, By, Tool?, Needs?, Kind?, Page?, Schedule?, ApprovedBy?, Workflow? }` for a host to take and apply elsewhere. `By` is `person`, or `tool` for a sign-in exchanged with an actor, named in `Tool: { Id, Name }`; `Needs`, once a host reports what the served copy holds, lists each change not yet there that the page's type, template or blocks need, as `{ Key, Name, Items: [{ Kind, Alias }] }`; `Kind` says what it did: `unpublish`, `move` (a restore from the recycle bin too), `reorder`, `delete` (to the recycle bin, or for good from outside it) `schedule` (a time set or cleared with nothing published now, story 417) or `access` (who may see the page set, changed or removed straight in Main, story 460), and is absent for a publish; `Schedule: [{ Culture, PublishTime, UnpublishTime }]` (UTC) carries the times a change set, empty when it cleared them, beside a `schedule` kind or a publish that set a time too; a delete names the page it took as `Page: { Key, Name }`, named as it was. A page with pages below it raises one, for the page acted on. Emptying the recycle bin raises none. A page's approval from before (story 669) that publishes, takes down or schedules it raises it twice, in order: for the editor's change, then for the approval's own change, which holds what the approval did and carries `ApprovedBy: { Key, Name }` and `Workflow` (stories 413, 593, [`workflows.md`](workflows.md)); an editor's change raised before is not raised again. A schedule firing raises it too, naming the change that set the schedule, with `Kind: unpublish` for a page coming down, beside the page's ordinary published or unpublished webhook (story 414); since both the site where content is made and the serving site fire a schedule, a host may hear of a change it has applied already. A named workspace's merge raises none |
+| `Crombolo.WorkspaceOpened` | a workspace opened, by name, for a staged change, or for a change reopened (story 400) |
+| `Crombolo.WorkspaceMerged` | a merge that closed a workspace, with `Change: { Key, Name }`, the change it made |
 | `Crombolo.WorkspaceDiscarded` | a workspace discarded, by its owner, an administrator, or the discard of idle ones |
 | `Crombolo.WorkspaceConflicted` | a write to Main that brought an item an open workspace holds into conflict with it, with `Items: [{ Kind, Key?, Path?, Name }]`: a page, media or Library item by key, a file by path. Each item is raised once until it is settled in the workspace |
 | `Crombolo.CommerceProductChanged` | the shop said a product changed, with `Commerce: { Kind, Id, Handle, Tags }`, `Tags` the purge tags of the pages that read it. Sent at once, and again about 30 seconds later, when the shop has settled: purge both times. Only on a site that names a shop (story 568, [`commerce.md`](commerce.md)) |
 | `Crombolo.CommerceCollectionChanged` | the same for a collection |
 | `Crombolo.SiteUpgraded` | `crombolo upgrade` ran a step servers on the last release could not follow, with `Upgrade: { Release, Steps }`: every page may have changed, so purge everything a CDN holds (story 636, [`operations.md`](operations.md), "Upgrading a site on several servers") |
 
-A workspace event's payload is `{ Id, Workspace: { Key, Name, Personal, Owner, State }, By, Tool? }`
-with what the event names, whichever payload the webhook asks for: `Personal` is `true`
-for a person's own workspace, so a host can leave those out (`docs/workspaces.md`).
+A workspace event's payload is `{ Id, Workspace: { Key, Name, Owner, State }, By, Tool? }`
+with what the event names, whichever payload the webhook asks for. `Personal`, and
+`ChangePublished`'s `From: "own-workspace"`, went with the own workspace (story 670).
 
 **Every event is `Crombolo.` and Umbraco's word for it** (story 440), whatever names it: a
 webhook, the site's `events` in `crombolo.config.ts`, an extension's handlers. An old name,
@@ -64,13 +66,54 @@ written, naming the new one: in a webhook file at boot, in a save, in an import,
 config at boot, and in an extension at install and by `crombolo extension check`. Webhooks
 kept in the database were renamed by migration 104.
 
-**An approval's event** (story 441) is `{ "Id": "<request>", "Approval": { Request, Page:
-{ Key, Name }, Workflow: { Alias, Name }, Stage?: { Alias, Name, Groups }, By?: { Key, Name },
-At, Action, Schedule?, Outcome? } }`, whichever payload the webhook asks for: facts only,
-never a comment, and nothing of the page's unpublished content. It is raised in the step's
-own transaction, from wherever the step is recorded. The page's type narrows it as a page's
-events are narrowed, and a webhook may also name workflows, `workflows = ["sign-off"]` in
-its file or its **Workflows** panel in the back office, and then hears only theirs.
+**An approval's event** is raised once for a workspace's request (story 676), whichever
+payload the webhook asks for:
+
+```json
+{
+  "Id": "<request>",
+  "Approval": {
+    "Request": "<request>",
+    "Workspace": { "Key": "…", "Name": "Spring sale" },
+    "Workflows": [{ "Alias": "legalReview", "Name": "Legal" }, { "Alias": "brandReview", "Name": "Brand" }],
+    "Pages": [{ "Key": "…", "Name": "Privacy" }, { "Key": "…", "Name": "Banner" }],
+    "Workflow": { "Alias": "legalReview", "Name": "Legal" },
+    "Stage": { "Alias": "legal", "Name": "Legal review", "Groups": ["legal"] },
+    "By": { "Key": "…", "Name": "Ada" },
+    "At": "2026-12-20T09:30:00.000Z",
+    "PublishAt": "2026-12-21T08:00:00.000Z",
+    "Outcome": "merged"
+  }
+}
+```
+
+`Workflows` is every workflow its request runs, skipped ones included; `Pages` every page it
+makes, changes, publishes, takes down, moves or deletes, covered or riding along. `Workflow`
+and `Stage` name the workflow and stage that took the step, where one did; `By` who took it;
+`PublishAt` the time its sender chose, where they chose one; `Outcome` is on
+`ApprovalFinished`. Facts only: never a note, a comment, a rejection's note or an
+administrator's reason, and nothing of the workspace's content. A webhook naming workflows,
+`workflows = ["legalReview"]` in its file or its **Workflows** panel in the back office, hears
+a step taken by one of them, and a step of the whole request (sent, withdrawn, merged) when it
+runs one of them. A webhook naming content types hears it when one of its pages is of one of
+them. The merge at the last approval also raises `Crombolo.WorkspaceMerged`, as any merge.
+
+**What changed in 0.106** (story 676), for an integration reading approval events: a request is
+a workspace's, so there is one event per step for the workspace rather than one per page.
+`Approval.Page` and `Approval.Action` are gone from these events; read `Workspace`, `Pages` and
+`Workflows`, and `Workflow` for the workflow that acted. `ApprovalFinished` says `merged`,
+not `published`, `unpublished` or `scheduled`: what the merge publishes is in `Pages`, and
+`PublishAt` says when it goes live. `ApprovalSkipped` and `MergedWithoutApproval` are new, and
+a webhook hears them only once they are among its events. A restart or a supersede no longer
+raises anything for a workspace's request. `ApprovalStalled` is raised only for a page's request
+from before.
+
+**A page's request from before** (stories 441, 669) still raises the page's events until it is
+decided: `{ "Id": "<request>", "Approval": { Request, Page: { Key, Name }, Workflow: { Alias,
+Name }, Stage?: { Alias, Name, Groups }, By?: { Key, Name }, At, Action, Schedule?, Outcome? }
+}`, `Outcome` `published`, `unpublished` or `scheduled`, the page's type narrowing it. A
+superseded or restarted one raises Withdrawn, then Sent. Each is raised in the step's own
+transaction.
 
 **A bin emptied** raises one event, with `{ "Keys": [...] }`, every item it deleted and
 everything below them, 1,000 to a delivery, each delivery carrying the same

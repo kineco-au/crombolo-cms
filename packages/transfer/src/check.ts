@@ -215,6 +215,11 @@ export interface CheckOptions {
    * brings types of its own. Where a page may go is asked of these, not of the site's now.
    */
   typesAfter?: ReadonlyMap<string, { name: string; allowAtRoot: boolean; allowChildren: string[] }>
+  /** Story 651: the media types likewise, for where a media item may go. */
+  mediaTypesAfter?: ReadonlyMap<
+    string,
+    { name: string; allowAtRoot: boolean; allowChildren: string[] }
+  >
   /** Re-root the bundle here instead of at the parents it names. */
   under?: NodeRow | undefined
   /**
@@ -539,36 +544,41 @@ export async function checkBundle(
    */
   const carriedNodes = new Map(set.nodes.map((n) => [n.key, n]))
   /**
-   * Why a new page may not sit where the bundle has it. Asked of the types as the import
-   * leaves them where the bundle brings types (`typesAfter`), and of the site's otherwise;
-   * its parent is the one the site has, or the one the bundle brings.
+   * Why a page or a media item may not sit under `parentKey`, a new one or one the bundle moves
+   * there (story 651). Asked of the types as the import leaves them where the bundle brings types
+   * (`typesAfter`, `mediaTypesAfter`), and of the site's otherwise; its parent is the one the site
+   * has, or the one the bundle brings.
    */
   const misplacedUnder = async (
     node: BundleNode,
     parentKey: string | null,
+    typeKey = node.contentType.key,
   ): Promise<string | undefined> => {
+    const media = node.kind === 'media'
+    const kindTypes = media ? mediaTypes : types
     const carriedParent = parentKey === null ? undefined : carriedNodes.get(parentKey)
-    const siteParent = parentKey === null || carriedParent ? undefined : await docs.byKey(parentKey)
+    const siteParent =
+      parentKey === null || carriedParent ? undefined : await repoFor(node.kind).byKey(parentKey)
     const parent = carriedParent
       ? {
           alias: carriedParent.contentType.alias,
           key: carriedParent.contentType.key,
           name: carriedParent.variants[0]?.name ?? carriedParent.key,
-          page: carriedParent.kind === 'document',
+          same: carriedParent.kind === node.kind,
         }
       : siteParent
         ? {
             alias: siteParent.contentTypeAlias,
             key: siteParent.contentTypeKey,
             name: siteParent.variants[0]?.name ?? siteParent.key,
-            page: true,
+            same: true,
           }
         : undefined
-    if (parentKey !== null && !parent?.page) return undefined
-    const after = options.typesAfter
+    if (parentKey !== null && !parent?.same) return undefined
+    const after = media ? options.mediaTypesAfter : options.typesAfter
     const type = after?.get(node.contentType.alias)
     const parentType = parent ? after?.get(parent.alias) : undefined
-    if (shopPlacementAllowed(node.contentType.alias, parent?.alias)) return undefined
+    if (!media && shopPlacementAllowed(node.contentType.alias, parent?.alias)) return undefined
     if (after && type && (parent === undefined || parentType)) {
       if (!parent)
         return type.allowAtRoot ? undefined : `"${type.name}" isn't allowed at the top level.`
@@ -576,8 +586,8 @@ export async function checkBundle(
         ? undefined
         : `"${type.name}" isn't allowed under "${parent.name}".`
     }
-    if (!parent || siteParent) return types.placementRefusal(node.contentType.key, parentKey)
-    const [mine, theirs] = [await types.byKey(node.contentType.key), await types.byKey(parent.key)]
+    if (!parent || siteParent) return kindTypes.placementRefusal(typeKey, parentKey)
+    const [mine, theirs] = [await kindTypes.byKey(typeKey), await kindTypes.byKey(parent.key)]
     if (!mine || !theirs) return undefined
     return theirs.allowedContentTypes.some((c) => c.contentTypeKey === mine.key)
       ? undefined
@@ -986,9 +996,10 @@ export async function checkBundle(
       if (decision === 'take') {
         const refused =
           node.kind === 'document' || node.kind === 'media'
-            ? await (node.kind === 'media' ? mediaTypes : types).placementRefusal(
-                current?.contentTypeKey ?? node.contentType.key ?? '',
+            ? await misplacedUnder(
+                node,
                 node.parent,
+                current?.contentTypeKey ?? node.contentType.key ?? '',
               )
             : undefined
         if (refused)

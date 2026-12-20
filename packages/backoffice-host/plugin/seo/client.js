@@ -4,6 +4,7 @@
  * endpoints; the base comes from `<base href>` because the backoffice path is
  * configurable.
  */
+import { coveredFetch } from '../covered-fetch.js'
 import { workspaceHeaders } from '../workspace-client.js'
 
 const base = () => {
@@ -12,7 +13,7 @@ const base = () => {
 }
 
 const json = async (path, init) => {
-  const response = await fetch(`${base()}${path}`, {
+  const response = await coveredFetch(`${base()}${path}`, {
     credentials: 'include',
     headers: {
       accept: 'application/json',

@@ -2,6 +2,7 @@
  * Reads and drives the Forms endpoints the server keeps at
  * <backoffice>/crombolo/api/forms/*. The session cookie carries the auth.
  */
+import { coveredFetch } from './covered-fetch.js'
 import { workspaceHeaders } from './workspace-client.js'
 
 const base = () => {
@@ -10,7 +11,7 @@ const base = () => {
 }
 
 const call = async (path, init) => {
-  const response = await fetch(`${base()}${path}`, {
+  const response = await coveredFetch(`${base()}${path}`, {
     credentials: 'include',
     headers: {
       accept: 'application/json',

@@ -100,46 +100,29 @@ describe('section requirements', () => {
   test("each area asks for Umbraco's sections, with the places under Content each a grant (story 385)", () => {
     expect(need('GetDocumentById')).toEqual([['pages']])
     expect(need('GetTreeDocumentRoot')).toEqual([
-      [
-        'content',
-        'pages',
-        'media',
-        'users',
-        'settings',
-        'structure',
-        'components',
-        'members',
-        'library',
-      ],
+      ['site', 'pages', 'media', 'users', 'settings', 'types', 'code', 'members', 'library'],
     ])
-    expect(need('GetDocumentTypeById')).toEqual([['content', 'library', 'structure']])
-    expect(need('PutDocumentTypeById')).toEqual([
-      ['content', 'library', 'structure'],
-      ['structure'],
-      ['components'],
-    ])
-    expect(need('GetDocumentTypeConfiguration')).toEqual([
-      ['content', 'library', 'structure'],
-      ['structure'],
-    ])
-    expect(need('GetTreeDocumentTypeRoot')).toEqual([['structure']])
+    expect(need('GetDocumentTypeById')).toEqual([['site', 'library', 'types']])
+    expect(need('PutDocumentTypeById')).toEqual([['site', 'library', 'types'], ['types'], ['code']])
+    expect(need('GetDocumentTypeConfiguration')).toEqual([['site', 'library', 'types'], ['types']])
+    expect(need('GetTreeDocumentTypeRoot')).toEqual([['types']])
     expect(need('PostDataType')).toEqual([
-      ['content', 'library', 'media', 'members', 'structure'],
-      ['structure'],
-      ['components'],
+      ['site', 'library', 'media', 'members', 'types'],
+      ['types'],
+      ['code'],
     ])
-    expect(need('GetTemplateById')).toEqual([['components', 'content']])
-    expect(need('PutTemplateById')).toEqual([['components', 'content'], ['components']])
-    expect(need('PostPartialView')).toEqual([['components']])
+    expect(need('GetTemplateById')).toEqual([['code', 'site']])
+    expect(need('PutTemplateById')).toEqual([['code', 'site'], ['code']])
+    expect(need('PostPartialView')).toEqual([['code']])
     expect(need('GetMediaById')).toEqual([['media']])
     expect(need('GetDictionary')).toEqual([['translation']])
     expect(need('GetTreeDictionaryRoot')).toEqual([['translation', 'settings']])
     expect(need('GetUser')).toEqual([['users']])
     expect(need('GetUserGroup')).toEqual([['users']])
     expect(need('GetFilterUser')).toEqual([['users']])
-    expect(need('PostDocumentBlueprintFromDocument')).toEqual([['content']])
-    expect(need('PostDocumentBlueprint')).toEqual([['structure', 'library']])
-    expect(need('GetDocumentBlueprintById')).toEqual([['structure', 'library']])
+    expect(need('PostDocumentBlueprintFromDocument')).toEqual([['site']])
+    expect(need('PostDocumentBlueprint')).toEqual([['types', 'library']])
+    expect(need('GetDocumentBlueprintById')).toEqual([['types', 'library']])
     expect(need('GetRelationTypeById')).toEqual([['settings']])
     expect(need('GetUpgradeSettings')).toEqual(['admin'])
     // Open to every signed-in user

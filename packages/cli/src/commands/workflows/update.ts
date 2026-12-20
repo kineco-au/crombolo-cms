@@ -1,18 +1,23 @@
 import {
   WORKFLOW_COMMENTS,
+  WORKFLOW_KINDS,
   WORKFLOW_ON_CHANGE,
   WORKFLOW_ON_EDIT,
   WORKFLOW_SELF_APPROVAL,
+  type WorkflowKind,
 } from '@crombolo/core'
 import { updateWorkflow } from '@crombolo/schema'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { CliError } from '../../errors.ts'
+import { keyIn } from '../../support/pages.ts'
+import { resolveItem, withSite } from '../../support/tree.ts'
 import { editSpec } from '../../support/type-edit.ts'
 import {
   commitWorkflowEdit,
   findWorkflow,
   refuseUnknownApprovers,
+  refuseWorkflowChange,
   workflowEditFlags,
   workflowTexts,
 } from '../../support/workflows.ts'
@@ -20,6 +25,21 @@ import {
 const many = (summary: string, helpValue: string) =>
   Flags.string({ summary, helpValue, multiple: true })
 const yesNo = (summary: string) => Flags.boolean({ summary, allowNo: true })
+
+/** A branch is kept by its root page's key: a path is looked up in the site's database. */
+async function branchKeys(refs: readonly string[] | undefined): Promise<string[] | undefined> {
+  if (!refs) return undefined
+  const paths = refs.filter((ref) => !keyIn(ref))
+  const found =
+    paths.length === 0
+      ? new Map<string, string>()
+      : await withSite(async (db) => {
+          const out = new Map<string, string>()
+          for (const ref of paths) out.set(ref, (await resolveItem(db, 'content', ref)).key)
+          return out
+        })
+  return refs.map((ref) => keyIn(ref) ?? (found.get(ref) as string))
+}
 
 /** An approval workflow's name, rules and what it covers (story 251). */
 export default class WorkflowsUpdate extends BaseCommand {
@@ -36,8 +56,18 @@ export default class WorkflowsUpdate extends BaseCommand {
     name: Flags.string({ summary: 'its name', helpValue: '<name>' }),
     'content-type': many('cover this content type too', '<type>'),
     'remove-content-type': many('stop covering this content type', '<type>'),
-    branch: many('cover this branch too', '<branch>'),
-    'remove-branch': many('stop covering this branch', '<branch>'),
+    branch: many('cover the branch under this page too', '<path|uuid>'),
+    'remove-branch': many('stop covering the branch under this page', '<path|uuid>'),
+    kind: Flags.string({
+      summary: 'cover everything of this kind too',
+      options: [...WORKFLOW_KINDS],
+      multiple: true,
+    }),
+    'remove-kind': Flags.string({
+      summary: 'stop covering this kind',
+      options: [...WORKFLOW_KINDS],
+      multiple: true,
+    }),
     'publishers-may-skip': yesNo('people who may publish skip it'),
     'on-edit': Flags.string({
       summary: 'what saving a page does while it waits',
@@ -60,18 +90,21 @@ export default class WorkflowsUpdate extends BaseCommand {
     ...workflowEditFlags,
   }
   static override access = 'site' as const
-  static override section = ['content', 'workflow'] as const
+  static override section = 'settings' as const
   static override spec = editSpec
 
   async run() {
     const { args, flags } = await this.parse(WorkflowsUpdate)
+    refuseWorkflowChange(flags)
     const found = await findWorkflow(args.alias)
     const result = updateWorkflow(found.workflow, {
       name: flags.name,
       addContentTypes: flags['content-type'],
       removeContentTypes: flags['remove-content-type'],
-      addBranches: flags.branch,
-      removeBranches: flags['remove-branch'],
+      addBranches: await branchKeys(flags.branch),
+      removeBranches: await branchKeys(flags['remove-branch']),
+      addKinds: flags.kind as WorkflowKind[] | undefined,
+      removeKinds: flags['remove-kind'] as WorkflowKind[] | undefined,
       publishersMaySkip: flags['publishers-may-skip'],
       onEdit: flags['on-edit'] as never,
       selfApproval: flags['self-approval'] as never,
@@ -84,8 +117,7 @@ export default class WorkflowsUpdate extends BaseCommand {
     await refuseUnknownApprovers(found.config, result.workflow)
     const named = Object.entries(flags)
       .filter(
-        ([flag, value]) =>
-          value !== undefined && !['kind', 'dry-run', 'no-apply', 'json'].includes(flag),
+        ([flag, value]) => value !== undefined && !['dry-run', 'no-apply', 'json'].includes(flag),
       )
       .map(
         ([flag, value]) => `  ${flag} ${Array.isArray(value) ? value.join(', ') : String(value)}`,

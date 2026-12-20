@@ -8,6 +8,7 @@
  */
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
+import { RENAMED_SECTION_ALIASES } from '@crombolo/core'
 import type { InstalledExtension } from './extensions.ts'
 import type { BackOfficePaths } from './paths.ts'
 import { PLUGIN_PATH_PLACEHOLDER, VENDORED_ASSETS_PATH } from './paths.ts'
@@ -110,9 +111,11 @@ export function collectManifests(
     ...[...extensions.map((extension) => extension.manifest), ...(options.more ?? [])].map(
       (manifest) =>
         JSON.parse(
-          JSON.stringify(manifest).replaceAll(
-            `"${PLUGIN_PATH_PLACEHOLDER}/`,
-            `"${paths.pluginPath}/`,
+          withSectionsAsNow(
+            JSON.stringify(manifest).replaceAll(
+              `"${PLUGIN_PATH_PLACEHOLDER}/`,
+              `"${paths.pluginPath}/`,
+            ),
           ),
         ) as PackageManifest,
     ),
@@ -138,6 +141,23 @@ export function collectManifests(
   const importmap: PackageManifestImportmap = { imports }
   if (Object.keys(scopes).length > 0) importmap.scopes = scopes
   return { all, importmap }
+}
+
+/**
+ * A manifest's text with each section alias from before story 663 as the one that replaced it,
+ * so an extension's condition written then still matches.
+ */
+export function withSectionsAsNow(manifestJson: string): string {
+  let text = manifestJson
+  for (const [before, after] of Object.entries(RENAMED_SECTION_ALIASES))
+    text = text.replaceAll(`"${before}"`, `"${after}"`)
+  return text
+}
+
+/** The section aliases from before story 663 that a manifest names, for telling its author. */
+export function renamedSectionsIn(manifest: unknown): string[] {
+  const text = JSON.stringify(manifest ?? null)
+  return Object.keys(RENAMED_SECTION_ALIASES).filter((before) => text.includes(`"${before}"`))
 }
 
 /** Where `cromboloSectionSide` extensions are declared, for sections registered in code. */

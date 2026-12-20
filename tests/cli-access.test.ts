@@ -160,7 +160,7 @@ describe('what each command declares', () => {
       expect(declared(id), id).toEqual({ access: 'site', section: 'media', adminOnly: false })
     expect(declared('content:show')).toEqual({
       access: 'site',
-      section: ['content', 'library'],
+      section: ['site', 'library'],
       adminOnly: false,
     })
     // Story 362: what an extension did, as Installed's Activity view; not an administrator's.
@@ -186,7 +186,7 @@ describe('what each command declares', () => {
     ])
       expect(declared(id), id).toEqual({
         access: 'site',
-        section: ['content', 'library'],
+        section: ['site', 'library'],
         adminOnly: false,
       })
     for (const id of [
@@ -303,12 +303,17 @@ describe('acting as the person', () => {
     expect(actor).toMatchObject({ kind: 'user', origin: { source: 'cli' } })
   })
 
-  test('--skip-approval is an administrator’s once someone is signed in', () => {
-    expect(commandActor({ skipApproval: true })).toMatchObject({ skipApproval: true })
-    actAs(person(false))
-    expect(() => commandActor({ skipApproval: true })).toThrow('Only an administrator')
+  test('--skip-approval is retired, naming what an administrator uses now (story 672)', () => {
+    expect(() => commandActor({ skipApproval: true })).toThrow('--without-approval --reason')
     actAs(person(true))
-    expect(commandActor({ skipApproval: true })).toMatchObject({ kind: 'user', skipApproval: true })
+    expect(() => commandActor({ skipApproval: true })).toThrow('--skip-approval is retired')
+    expect(commandActor({ withoutApproval: true, reason: 'Recall' })).toMatchObject({
+      kind: 'user',
+      withoutApproval: { workflows: [], reason: 'Recall' },
+    })
+    expect(() => commandActor({ reason: 'Recall' })).toThrow(
+      '--reason goes with --without-approval',
+    )
   })
 })
 

@@ -14,6 +14,7 @@ import type {
 } from '@crombolo/content'
 import { currentSchemaState, type Db, type Workspace, WorkspaceRepository } from '@crombolo/data'
 import { PublishedCache } from '@crombolo/render'
+import { recordAudit } from './adapters/audit.ts'
 import { createPublishedContentSource } from './adapters/documents.ts'
 import { backOfficeUrl } from './back-office-url.ts'
 import type { CromboloConfig } from './config.ts'
@@ -24,6 +25,8 @@ import { siteEmail } from './email-settings.ts'
 import { MediaFileStore, mediaStoreFor } from './media-files.ts'
 import { createNodeOperations } from './node-operations.ts'
 import { createWebhookService } from './webhooks.ts'
+import { tellApprovers } from './without-approval.ts'
+import { createWorkspaceSchema } from './workspace-schema.ts'
 
 export interface SiteOperations {
   operations: DocumentOperations
@@ -31,20 +34,34 @@ export interface SiteOperations {
   events: EventSink
 }
 
-/** A person's own workspace, opened for them when they have none. */
-export async function ownWorkspace(
+/**
+ * Story 669: a named workspace opened for a change made outside the back office, as the
+ * back office opens one: its copy of the schema files taken, and the opening audited.
+ */
+export async function openWorkspaceFor(
   db: Db,
+  config: CromboloConfig,
+  name: string,
   owner: { key: string; name: string },
 ): Promise<Workspace> {
-  const workspaces = new WorkspaceRepository(db)
-  return (
-    (await workspaces.ownOf(owner.key)) ??
-    (await workspaces.open({
-      name: `Changes by ${owner.name}`,
-      ownerKey: owner.key,
-      personal: true,
-    }))
-  )
+  const opened = await new WorkspaceRepository(db).open({ name, ownerKey: owner.key })
+  const state = await currentSchemaState(db)
+  await createWorkspaceSchema(db, config, {
+    nodeId: config.nodeId ?? 'cli',
+    nodeState: { version: state.version, revision: state.revision },
+  }).snapshot(opened.id)
+  await recordAudit(db, {
+    category: 'content',
+    action: 'Open',
+    source: 'cli',
+    userKey: owner.key,
+    userName: owner.name,
+    entityType: 'Workspace',
+    entityKey: opened.key,
+    entityName: opened.name,
+    detail: `Opened "${opened.name}"`,
+  })
+  return opened
 }
 
 export async function siteDocumentOperations(
@@ -68,7 +85,12 @@ export async function siteDocumentOperations(
     bundles: config.bundles,
   })
   // Recorded only: a running server's dispatcher sends what this records (story 171).
-  const events = createContentEventSink({ webhooks, notifier })
+  const events = createContentEventSink({
+    webhooks,
+    notifier,
+    // Story 672: the approvers an administrator's publish without approval passed over.
+    tell: (tx, told) => tellApprovers(tx, { email, backOfficeUrl: backOfficeUrl(config) }, told),
+  })
   const cache = new PublishedCache(createPublishedContentSource(db, { nodeState }))
   // The routes a redirect is tracked from are read from this cache once a change
   // has committed, so the change drops it first.
@@ -99,6 +121,10 @@ export async function siteDocumentOperations(
 export async function siteMediaOperations(
   db: Db,
   config: CromboloConfig,
+  options: {
+    /** Story 684: the change goes into this workspace, as `--workspace` asks. */
+    workspace?: Workspace
+  } = {},
 ): Promise<MediaOperations> {
   const state = await currentSchemaState(db)
   const files = new MediaFileStore(await mediaStoreFor(config))
@@ -110,14 +136,15 @@ export async function siteMediaOperations(
     secretKey: config.secretKey,
     bundles: config.bundles,
   })
-  return createNodeOperations({
+  const made = createNodeOperations({
     db,
     config,
     nodeState: { version: state.version, revision: state.revision },
     nodeId: config.nodeId,
     mediaFiles: files,
     webhooks,
-  }).media
+  })
+  return options.workspace && config.workspaces ? made.mediaIn(options.workspace) : made.media
 }
 
 /**
@@ -128,14 +155,19 @@ export async function siteMediaOperations(
 export async function siteElementOperations(
   db: Db,
   config: CromboloConfig,
+  options: {
+    /** Story 684: the change goes into this workspace, as `--workspace` asks. */
+    workspace?: Workspace
+  } = {},
 ): Promise<ElementOperations> {
   const state = await currentSchemaState(db)
-  return createNodeOperations({
+  const made = createNodeOperations({
     db,
     config,
     nodeState: { version: state.version, revision: state.revision },
     nodeId: config.nodeId,
     instructedBy: `cli:${config.nodeId}`,
     mediaFiles: new MediaFileStore(await mediaStoreFor(config)),
-  }).elements
+  })
+  return options.workspace && config.workspaces ? made.elementsIn(options.workspace) : made.elements
 }

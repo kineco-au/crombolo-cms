@@ -236,6 +236,8 @@ describe(`migrations (${dialectUnderTest})`, () => {
       'ConvertDataTypeSettings',
       // Reads the workspaces' names to number a renamed one (story 642).
       'RenameWorkspacesCalledMain',
+      // Reads which own workspaces hold changes, and their people's names (story 670).
+      'NameOwnWorkspaces',
     ])
     expect(steps[2]?.statements?.some((sql) => /CREATE TABLE property_value/.test(sql))).toBe(true)
     // Nothing ran

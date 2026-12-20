@@ -1,16 +1,32 @@
+import { retiredSettings } from '@crombolo/server'
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import * as ops from '../../operations/commands.ts'
 import { findingsOf, printFindings } from '../../support/describe.ts'
 import { backupTaken, many } from '../../support/flags.ts'
-import { siteConfig } from '../../support/site.ts'
-import { parseSet, upgradeCheck } from '../../support/types.ts'
+import { type Io, siteConfig } from '../../support/site.ts'
+import { loadTypes, parseSet, upgradeCheck } from '../../support/types.ts'
+import {
+  type ActionsMovePlan,
+  actionsReport,
+  applyActionsMove,
+  planActionsMove,
+} from '../../support/upgrade-actions.ts'
+import {
+  applyRenamedNames,
+  planRenamedNames,
+  renamedNamesLines,
+  renamedNamesReport,
+} from '../../support/upgrade-names.ts'
+import { unstatedSkipLine, unstatedSkips } from '../../support/upgrade-skips.ts'
 
 export default class UpgradeCheck extends BaseCommand {
   static override summary = "what the deployed definitions would do to this database's data"
   static override description = [
     'Exits 21 when a finding needs a person first.',
     '--fix backs up, then applies the additive part and every conversion early, so the cut-over is short.',
+    'A site keeping server actions in actions/ is named with each module and what imports it; --fix moves them into components/actions/, unless one is already there.',
+    'A group file or an extension naming an area or permission as it was before 0.105 is named with what each is now; --fix rewrites the group files.',
   ].join('\n\n')
   static override flags = {
     fix: Flags.boolean({
@@ -30,6 +46,83 @@ export default class UpgradeCheck extends BaseCommand {
       { name: 'blocking', type: 'boolean' },
       { name: 'applied', type: 'array', items: { type: 'string' } },
       { name: 'backup', type: 'string', nullable: true },
+      { name: 'actions', type: 'object', nullable: true },
+      {
+        name: 'renamed',
+        type: 'object',
+        fields: [
+          { name: 'groupFiles', type: 'array', items: { type: 'object' } },
+          { name: 'extensions', type: 'array', items: { type: 'object' } },
+          { name: 'written', type: 'array', items: { type: 'string' } },
+        ],
+      },
+      {
+        name: 'ciWithoutGroup',
+        type: 'array',
+        items: {
+          type: 'object',
+          fields: [
+            { name: 'name', type: 'string' },
+            { name: 'repository', type: 'string' },
+          ],
+        },
+      },
+      {
+        name: 'perPageRequests',
+        type: 'array',
+        items: {
+          type: 'object',
+          fields: [
+            { name: 'key', type: 'string' },
+            { name: 'page', type: 'string' },
+            { name: 'workflow', type: 'string' },
+            { name: 'action', type: 'string' },
+            { name: 'state', type: 'string' },
+          ],
+        },
+      },
+      {
+        name: 'workflowChanges',
+        type: 'array',
+        items: {
+          type: 'object',
+          fields: [
+            { name: 'workspace', type: 'string' },
+            { name: 'files', type: 'array', items: { type: 'string' } },
+          ],
+        },
+      },
+      {
+        name: 'unstatedSkip',
+        type: 'array',
+        description: 'each workflow whose file does not say publishersMaySkip, now off (story 671)',
+        items: {
+          type: 'object',
+          fields: [
+            { name: 'workflow', type: 'string' },
+            { name: 'file', type: 'string' },
+          ],
+        },
+      },
+      {
+        name: 'retiredSettings',
+        type: 'array',
+        description:
+          'each setting this release no longer reads that the site still sets (story 670)',
+        items: { type: 'string' },
+      },
+      {
+        name: 'deprecated',
+        type: 'array',
+        items: {
+          type: 'object',
+          fields: [
+            { name: 'group', type: 'string' },
+            { name: 'permission', type: 'string' },
+            { name: 'goesIn', type: 'string' },
+          ],
+        },
+      },
     ],
     outcomes: ['blocked'],
   } as const
@@ -38,16 +131,35 @@ export default class UpgradeCheck extends BaseCommand {
     const { flags } = await this.parse(UpgradeCheck)
     const config = await siteConfig()
     const set = parseSet(flags.set)
+    const actions = planActionsMove(config)
+    const names = () => planRenamedNames(config, loadTypes(config))
     if (!flags.fix) {
       this.changedNothing = true
+      printActions(this, actions)
+      const renamed = names()
+      for (const line of renamedNamesLines(renamed)) this.say(line)
       const report = await upgradeCheck(this, config, set)
-      if (report.blocking) this.outcome = 'blocked'
+      // Story 687: workflows off, nothing of them is listed.
+      const unstatedSkip = report.workflowsOn ? unstatedSkips(config, loadTypes(config)) : []
+      for (const held of unstatedSkip) this.say(unstatedSkipLine(held))
+      const retired = retiredSettings(config)
+      for (const name of retired) this.say(`  setting  ${name} is no longer read: remove it`)
+      const blocking = report.blocking || actions.blocks.length > 0
+      if (blocking) this.outcome = 'blocked'
       return {
         classification: report.classification,
         findings: findingsOf(report.findings),
-        blocking: report.blocking,
+        blocking,
         applied: [],
         backup: null,
+        actions: actionsReport(actions),
+        renamed: renamedNamesReport(renamed),
+        deprecated: report.deprecated,
+        ciWithoutGroup: report.ciWithoutGroup,
+        perPageRequests: report.perPageRequests,
+        workflowChanges: report.workflowChanges,
+        unstatedSkip,
+        retiredSettings: retired,
       }
     }
     const fix = await ops.upgradeFix(config, { set, backupTaken: flags['backup-taken'] })
@@ -59,12 +171,52 @@ export default class UpgradeCheck extends BaseCommand {
     if (fix.skipped > 0)
       this.say(`  skipped  ${fix.skipped} value(s) a converter refused; see the findings`)
     printFindings(this, fix)
+    const moved = applyActionsMove(config, actions)
+    printActions(this, actions, moved)
+    // After the sync above, which took the files' hash as an earlier release wrote it.
+    const renamed = names()
+    const written = applyRenamedNames(config, renamed)
+    for (const line of renamedNamesLines(renamed, written)) this.say(line)
+    const blocking = fix.findings.some((f) => f.kind === 'blocking') || actions.blocks.length > 0
+    if (actions.blocks.length > 0) this.outcome = 'blocked'
     return {
       classification: fix.classification,
       findings: findingsOf(fix.findings),
-      blocking: fix.findings.some((f) => f.kind === 'blocking'),
+      blocking,
       applied: fix.applied,
       backup: fix.backup.path ?? null,
+      actions: actionsReport(actions, moved),
+      renamed: renamedNamesReport(renamed, written),
+      deprecated: [],
     }
   }
+}
+
+/** Story 646: the site's actions still in `actions/`, and what became of them. */
+function printActions(io: Io, plan: ActionsMovePlan, moved?: boolean) {
+  const report = actionsReport(plan, moved)
+  if (!report) return
+  if (moved) {
+    for (const to of report.moved) io.say(`  moved    ${to}`)
+    for (const importer of report.importers) io.say(`  imports  ${importer.file} rewritten`)
+    if (report.config) io.say('  config   actions taken out of crombolo.config.ts')
+    if (report.packageImport) io.say('  package  #actions/* taken out of package.json')
+    return
+  }
+  io.say(
+    'Server actions are kept in components/actions/ now; this site still keeps them in their old place, and will not start until they move:',
+  )
+  for (const module of report.modules) io.say(`  action   ${module}`)
+  for (const importer of report.importers)
+    io.say(`  imports  ${importer.file}: ${importer.modules.join(', ')}`)
+  if (report.config) io.say('  config   crombolo.config.ts lists actions')
+  if (report.packageImport) io.say('  package  package.json maps #actions/*')
+  for (const block of report.blocks) io.say(`  stops    ${block.file} ${block.reason}`)
+  io.say(
+    report.blocks.length === 0
+      ? 'Run `crombolo upgrade check --fix` to move them.'
+      : moved === false
+        ? 'Nothing was moved: settle each of these, then run `crombolo upgrade check --fix` again.'
+        : '`--fix` moves nothing until each of these is settled.',
+  )
 }

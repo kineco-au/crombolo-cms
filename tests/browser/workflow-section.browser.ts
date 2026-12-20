@@ -1,7 +1,7 @@
 /**
  * The Inbox (story 632): one list with filters and the chosen item beside it, where requests,
- * form entries and comments are read and decided. Workflows are set up in Structure
- * (story 234).
+ * form entries and comments are read and decided. Workflows are set up on their Settings
+ * card (story 674).
  */
 import type { Page } from '@playwright/test'
 import { expect, signIn, test } from './fixtures.ts'
@@ -70,7 +70,7 @@ test('the Inbox says when no workflow is set up, and where to make one', async (
   await expect(page.locator('crombolo-workflow-designer')).toHaveCount(0)
 
   // Deleted from the designer: Approvals says so again.
-  await page.goto('/crombolo/section/content/structure/workflows')
+  await page.goto('/crombolo/section/settings/dashboard/workflows')
   const designer = page.locator('crombolo-workflow-designer')
   await expect(designer.getByText('Browser check')).toBeVisible({ timeout: 30_000 })
   await designer.getByRole('button', { name: 'Delete' }).click()
@@ -83,11 +83,169 @@ test('the Inbox says when no workflow is set up, and where to make one', async (
   })
 })
 
-test('the addresses Workflows had open them in Structure', async ({ page }) => {
+test('the Workflows card is in Settings; Components has no Workflows, and its addresses lead to the card (story 674)', async ({
+  page,
+}) => {
   await signIn(page)
-  await page.goto('/crombolo/section/settings/dashboard/workflows')
-  await expect(page).toHaveURL(/\/section\/content\/structure\/workflows$/, { timeout: 30_000 })
-  await expect(page.locator('crombolo-workflow-designer')).toBeVisible()
+  const saved = await page.request.put(`${API}/workflows/${WORKFLOW.alias}`, {
+    data: { workflow: WORKFLOW },
+  })
+  expect(saved.status(), await saved.text()).toBe(200)
+
+  await page.goto('/crombolo/section/settings')
+  const card = page.locator('crombolo-settings-landing').getByText('Workflows', { exact: true })
+  await expect(card).toBeVisible({ timeout: 30_000 })
+  await card.click()
+  await expect(page).toHaveURL(/\/section\/settings\/dashboard\/workflows$/, { timeout: 30_000 })
+  const designer = page.locator('crombolo-workflow-designer')
+  await expect(designer.getByText('Browser check')).toBeVisible({ timeout: 30_000 })
+  await expect(designer.getByRole('button', { name: 'Create workflow' })).toBeVisible()
+
+  for (const old of [
+    '/crombolo/section/content/structure/workflows',
+    '/crombolo/section/settings/workflows',
+  ]) {
+    await page.goto(old)
+    await expect(page).toHaveURL(/\/section\/settings\/dashboard\/workflows$/, {
+      timeout: 30_000,
+    })
+    await expect(page.locator('crombolo-workflow-designer')).toBeVisible()
+  }
+
+  await page.goto('/crombolo/section/content/structure')
+  await expect(page.locator('crombolo-type-tree').first()).toBeVisible({ timeout: 30_000 })
+  await expect(
+    page.locator('umb-section-sidebar').getByText('Workflows', { exact: true }),
+  ).toHaveCount(0)
+
+  const deleted = await page.request.delete(`${API}/workflows/${WORKFLOW.alias}`, {
+    data: { accept: ['workflow-requests-withdrawn'] },
+  })
+  expect(deleted.status(), await deleted.text()).toBe(200)
+})
+
+test('without Code the Workflows card is read only, saying so (story 674)', async ({
+  page,
+  browser,
+}) => {
+  await signIn(page)
+  const saved = await page.request.put(`${API}/workflows/${WORKFLOW.alias}`, {
+    data: { workflow: WORKFLOW },
+  })
+  expect(saved.status(), await saved.text()).toBe(200)
+  const login = `${Math.random().toString(36).slice(2, 9)}@example.com`
+  const alias = `settingsOnly${Math.random().toString(36).slice(2, 7)}`
+  const group = await page.request.post('/crombolo/management/api/v1/user-group', {
+    data: {
+      name: alias,
+      alias,
+      sections: ['Umb.Section.Settings'],
+      languages: [],
+      hasAccessToAllLanguages: true,
+      documentRootAccess: true,
+      documentStartNode: null,
+      mediaRootAccess: true,
+      mediaStartNode: null,
+      elementRootAccess: false,
+      elementStartNode: null,
+      fallbackPermissions: ['Umb.Document.Read'],
+      permissions: [],
+    },
+  })
+  expect(group.status(), await group.text()).toBe(201)
+  const groupKey = group.headers()['umb-generated-resource'] as string
+  const user = await page.request.post('/crombolo/management/api/v1/user', {
+    data: {
+      kind: 'Default',
+      email: login,
+      userName: login,
+      name: 'Sam',
+      userGroupIds: [{ id: groupKey }],
+    },
+  })
+  expect(user.status(), await user.text()).toBe(201)
+  const userKey = user.headers()['umb-generated-resource'] as string
+  const { resetPassword: password } = (await (
+    await page.request.post(`/crombolo/management/api/v1/user/${userKey}/reset-password`)
+  ).json()) as { resetPassword: string }
+
+  const context = await browser.newContext()
+  const other = await context.newPage()
+  await signIn(other, { login, password })
+  await other.goto('/crombolo/section/settings/dashboard/workflows')
+  const designer = other.locator('crombolo-workflow-designer')
+  await expect(designer.getByText("You don't have permissions to edit this page")).toBeVisible({
+    timeout: 30_000,
+  })
+  await expect(designer.getByText('Browser check')).toBeVisible()
+  await expect(designer.getByRole('button', { name: 'Create workflow' })).toHaveCount(0)
+  await expect(designer.getByRole('button', { name: 'Delete' })).toHaveCount(0)
+  await context.close()
+
+  const deleted = await page.request.delete(`${API}/workflows/${WORKFLOW.alias}`, {
+    data: { accept: ['workflow-requests-withdrawn'] },
+  })
+  expect(deleted.status(), await deleted.text()).toBe(200)
+})
+
+test('workflows are turned off and on from the card, and a workflow opens as its own page (story 687)', async ({
+  page,
+}) => {
+  await signIn(page)
+  const saved = await page.request.put(`${API}/workflows/${WORKFLOW.alias}`, {
+    data: { workflow: WORKFLOW },
+  })
+  expect(saved.status(), await saved.text()).toBe(200)
+  try {
+    await page.goto('/crombolo/section/settings/dashboard/workflows')
+    const designer = page.locator('crombolo-workflow-designer')
+    await expect(designer.getByText('Browser check')).toBeVisible({ timeout: 30_000 })
+    await expect(designer.getByRole('switch', { name: 'Browser check' })).toBeChecked()
+
+    // All of them: nothing waits, so the view asks only what becomes of the configuration.
+    await designer.getByRole('switch', { name: 'On', exact: true }).click()
+    await expect(designer.getByRole('heading', { name: 'Turn off workflows' })).toBeVisible()
+    const turnOff = designer.getByRole('button', { name: 'Turn off workflows' })
+    await expect(turnOff).toBeDisabled()
+    await designer.getByRole('radio', { name: 'Keep it' }).click()
+    await turnOff.click()
+    await expect(
+      designer.getByRole('status').filter({ hasText: 'Workflows are off.' }),
+    ).toBeVisible()
+    await expect(designer.getByText('Browser check')).toBeVisible()
+    await expect(designer.getByRole('button', { name: 'Create workflow' })).toBeVisible()
+    await designer.getByRole('switch', { name: 'Off', exact: true }).click()
+    await expect(designer.getByText('Workflows are off.')).toHaveCount(0)
+
+    // One of them, nothing waiting on it: off at once, and on again.
+    await designer.getByRole('switch', { name: 'Browser check' }).click()
+    await expect(designer.getByRole('switch', { name: 'Browser check' })).not.toBeChecked()
+    await designer.getByRole('switch', { name: 'Browser check' }).click()
+    await expect(designer.getByRole('switch', { name: 'Browser check' })).toBeChecked()
+
+    // Its own page: name and alias in the header, three tabs, Delete and Save in the footer.
+    await designer.getByRole('button', { name: 'Edit' }).click()
+    await expect(page).toHaveURL(/workflows\?workflow=browserCheck$/)
+    await expect(designer.locator('umb-input-with-alias')).toHaveJSProperty('alias', 'browserCheck')
+    for (const tab of ['Details', 'Stages', 'Settings'])
+      await expect(designer.getByRole('tab', { name: tab })).toBeVisible()
+    await expect(designer.getByText('Also include')).toBeVisible()
+    await designer.getByRole('tab', { name: 'Stages' }).click()
+    await expect(designer.getByRole('button', { name: 'Add a stage' })).toBeVisible()
+    await expect(designer.getByText('Merged', { exact: true })).toBeVisible()
+    await designer.getByRole('tab', { name: 'Settings' }).click()
+    await expect(designer.getByText('Publishing', { exact: true })).toBeVisible()
+    await expect(designer.getByText('Decisions', { exact: true })).toBeVisible()
+    await expect(designer.getByRole('button', { name: 'Save' })).toBeVisible()
+    await expect(designer.getByRole('button', { name: 'Delete' })).toBeVisible()
+    await designer.getByRole('button', { name: 'Back', exact: true }).click()
+    await expect(page).toHaveURL(/dashboard\/workflows$/)
+  } finally {
+    await page.request.post(`${API}/switch`, { data: { on: true } })
+    await page.request.delete(`${API}/workflows/${WORKFLOW.alias}`, {
+      data: { accept: ['workflow-requests-withdrawn'] },
+    })
+  }
 })
 
 const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString()
@@ -285,84 +443,5 @@ test('the addresses the Inbox had open the same things', async ({ page }) => {
     await page.goto(`/crombolo/${old}`)
     await expect(page, old).toHaveURL(now, { timeout: 30_000 })
     await expect(page.locator('crombolo-inbox .row').first()).toBeVisible()
-  }
-})
-
-test('a page sent for approval shows what it changes, and is approved and sent back there', async ({
-  page,
-}) => {
-  const V1 = '/crombolo/management/api/v1'
-  await signIn(page)
-  const types = (await (
-    await page.request.get(`${V1}/document-type/allowed-at-root?skip=0&take=10`)
-  ).json()) as { items: Array<{ id: string; name: string }> }
-  const home = types.items.find((t) => t.name === 'Home Page') as { id: string }
-  const detail = (await (await page.request.get(`${V1}/document-type/${home.id}`)).json()) as {
-    defaultTemplate: { id: string } | null
-  }
-  const name = `Approved here ${Math.random().toString(36).slice(2, 7)}`
-  const id = crypto.randomUUID()
-  const body = (title: string) => ({
-    template: detail.defaultTemplate,
-    values: [{ alias: 'title', culture: null, segment: null, value: title }],
-    variants: [{ culture: null, segment: null, name }],
-  })
-  const created = await page.request.post(`${V1}/document`, {
-    data: { id, documentType: { id: home.id }, parent: null, ...body('First words') },
-  })
-  expect(created.status(), await created.text()).toBe(201)
-  // Its own page alone, so nothing else in the suite is held for approval.
-  const saved = await page.request.put(`${API}/workflows/inboxCheck`, {
-    data: {
-      workflow: {
-        ...WORKFLOW,
-        alias: 'inboxCheck',
-        name: 'Inbox check',
-        appliesTo: { branches: [id], contentTypes: [] },
-        selfApproval: 'allowed',
-      },
-    },
-  })
-  expect(saved.status(), await saved.text()).toBe(200)
-  const send = async () => {
-    const answer = await page.request.post(`${API}/page/${id}/send`, {
-      data: { action: 'publish', comment: 'Please look' },
-    })
-    expect(answer.status(), await answer.text()).toBe(200)
-  }
-  try {
-    await send()
-    await page.goto('/crombolo/section/inbox/view/items?kind=approval')
-    const inbox = page.locator('crombolo-inbox')
-    const open = inbox.locator('crombolo-inbox-item')
-    await inbox.locator('.row').filter({ hasText: name }).click({ timeout: 30_000 })
-    await expect(open).toContainText('This page is new.')
-    await expect(open).toContainText('Please look')
-    await expect(open.locator('table')).toContainText('First words')
-    await open.getByRole('button', { name: 'Approve' }).click()
-    await expect(inbox.getByRole('status')).toContainText('Approved')
-    await expect(inbox.locator('.row').filter({ hasText: name })).toHaveCount(0)
-
-    const read = await page.request.get(`${V1}/document/${id}`)
-    const edited = await page.request.put(`${V1}/document/${id}`, {
-      headers: { 'if-match': read.headers().etag ?? '*' },
-      data: body('Second words'),
-    })
-    expect(edited.status(), await edited.text()).toBe(200)
-    await send()
-    await page.goto('/crombolo/section/inbox/view/items?kind=approval')
-    await inbox.locator('.row').filter({ hasText: name }).click({ timeout: 30_000 })
-    const row = open.locator('tbody tr')
-    await expect(row).toHaveCount(1)
-    await expect(row).toContainText('First words')
-    await expect(row).toContainText('Second words')
-    await open.getByRole('textbox', { name: 'Note' }).fill('Not yet')
-    await open.getByRole('button', { name: 'Send back' }).click()
-    await expect(inbox.getByRole('status')).toContainText('Sent back')
-    await inbox.getByRole('button', { name: 'Done' }).click()
-    await expect(inbox.locator('.row').filter({ hasText: name })).toHaveCount(2)
-  } finally {
-    await page.request.delete(`${API}/workflows/inboxCheck`)
-    await page.request.delete(`${V1}/document/${id}`)
   }
 })

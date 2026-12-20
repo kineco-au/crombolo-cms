@@ -11,12 +11,14 @@
 import { afterAll, afterEach, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { SYSTEM_MEDIA_TYPE_KEYS, typeTemplateKey } from '@crombolo/core'
+import { RemotePermissions, SYSTEM_MEDIA_TYPE_KEYS, typeTemplateKey } from '@crombolo/core'
 import {
+  ChangeRepository,
   ContentTypeRepository,
   DataTypeRepository,
   NodeRepository,
   PublicAccessRepository,
+  UserGroupRepository,
 } from '@crombolo/data'
 import {
   checkBundleContent,
@@ -117,6 +119,8 @@ async function site(
     maxUpload?: number
     /** Story 494: the live site, which holds this one's members (545). */
     liveSite?: { address: string; client: { id: string; secret: string } }
+    /** Story 669: its pages made in Main though a workflow covers them, as before. */
+    asBefore669?: boolean
   } = {},
 ) {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
@@ -135,6 +139,7 @@ async function site(
     writeFileSync(join(root, 'css', 'site.css'), options.styles)
   }
   const h = await signedInServer({
+    ...(options.asBefore669 ? { server: { asBefore669: true } } : {}),
     config: {
       // Every folder a replace may clear is the test's own: the defaults are this repository's.
       stylesheetsDir: join(root, 'css'),
@@ -712,6 +717,8 @@ describe(`a change moved between sites (${dialectUnderTest})`, () => {
     await target.merge(workspace)
     expect(await target.fieldValue(HOME, 'title')).toBe('Spring sale')
     expect(await target.held([made.key])).toEqual([made.key])
+    // Applied as it came, it is recorded as the staged change itself (story 681).
+    expect((await target.changes())[0]?.key).toBe(made.key)
   }, 20_000)
 
   test('several changes staged together are applied together', async () => {
@@ -917,6 +924,38 @@ describe(`a change moved between sites (${dialectUnderTest})`, () => {
     expect((await target.put(bundle)).status).toBe(200)
     expect(await target.fieldValue(HOME, 'title')).toBe('Spring sale')
     expect(await target.held([workspace.key])).toEqual([workspace.key])
+  }, 20_000)
+
+  test('a workspace is taken only by someone it is shared with, or an administrator (story 660)', async () => {
+    const source = await site()
+    const workspace = await source.opened('Spring sale')
+    await source.edit(HOME, { title: 'Spring sale' }, workspace.key)
+    const groups = new UserGroupRepository(source.h.server.db)
+    const editors = await groups.byAlias('editor')
+    await groups.save({
+      ...(editors as NonNullable<typeof editors>),
+      permissions: [...(editors?.permissions ?? []), RemotePermissions.Pull],
+    })
+    const editor = await signInAsGroup(source.h, 'editor')
+    const pull = (as: Harness) =>
+      as.server.fetch(
+        new Request(
+          `${ORIGIN}${REMOTE_API_PATH}/environments/production/workspaces/${workspace.key}/change`,
+          { headers: { cookie: as.cookie() } },
+        ),
+      )
+    const outside = await pull(editor)
+    expect(outside.status).toBe(404)
+    expect(((await outside.json()) as { title: string }).title).toBe(
+      'There is no such open workspace here',
+    )
+    expect((await pull(source.h)).status).toBe(200)
+    const shared = await source.send('POST', `${WORKSPACES}/${workspace.key}/members`, {
+      email: 'editor@example.com',
+    })
+    expect(shared.status, await shared.clone().text()).toBeLessThan(300)
+    expect((await pull(editor)).status).toBe(200)
+    await source.close()
   }, 20_000)
 
   test('a new page arrives; one made separately at the same address is a conflict', async () => {
@@ -1271,7 +1310,7 @@ describe(`changes staged one by one into one workspace (${dialectUnderTest}, sto
 })
 
 describe('story 434: workspaces that make the same page, and a type staged elsewhere', () => {
-  /** A type made and merged, then a page of it made and published in an own workspace. */
+  /** A type made and merged, then a page of it made, published and merged in another. */
   async function typeThenPage() {
     const source = await site()
     const shared = (await (await source.send('GET', `${V1}/document/${HOME}`)).json()) as {
@@ -1297,6 +1336,7 @@ describe('story 434: workspaces that make the same page, and a type staged elsew
     )
     expect(madeType.status, await madeType.clone().text()).toBe(201)
     await source.merge(types.key)
+    const pages = await source.opened('Proof page')
     const proof = await source.send(
       'POST',
       `${V1}/document`,
@@ -1306,7 +1346,7 @@ describe('story 434: workspaces that make the same page, and a type staged elsew
         values: [],
         variants: [{ culture: null, segment: null, name: 'Proof page X' }],
       },
-      { 'crombolo-workspace': 'mine' },
+      { 'crombolo-workspace': pages.key },
     )
     expect(proof.status, await proof.clone().text()).toBe(201)
     const pageKey = proof.headers.get('umb-generated-resource') as string
@@ -1314,12 +1354,13 @@ describe('story 434: workspaces that make the same page, and a type staged elsew
       'PUT',
       `${V1}/document/${pageKey}/publish`,
       { publishSchedules: [{ culture: null }] },
-      { 'crombolo-workspace': 'mine' },
+      { 'crombolo-workspace': pages.key },
     )
     expect(published.status, await published.clone().text()).toBe(200)
+    await source.merge(pages.key)
     const listed = (await source.changes()).slice().reverse()
     const typeChange = listed.find((c) => c.name === 'Proof type')
-    const pageChange = listed.find((c) => c.name?.startsWith('Published'))
+    const pageChange = listed.find((c) => c.name === 'Proof page')
     const bundles = {
       type: await source.take(`changes/${typeChange?.id}/bundle`),
       page: await source.take(`changes/${pageChange?.id}/bundle`),
@@ -3107,5 +3148,240 @@ export const landing = pageType({ key: '${LANDING}', name: 'Landing', allowAtRoo
     const undone = await s.revert(s.id)
     expect(undone.status, await undone.clone().text()).toBe(200)
     expect(await s.state()).toMatchObject({ trashed: true, type: false, template: false })
+  }, 60_000)
+})
+
+describe(`a change's media waits for the merge (${dialectUnderTest}, story 659)`, () => {
+  /**
+   * A change adding an image, made on a source site before the target exists: on Postgres both
+   * are the one database. What it answers rewrites the change so its file is at `at`, carrying
+   * `bytes` there.
+   */
+  async function imageChange() {
+    let src = ''
+    const made = await madeThere(async (s, w) => {
+      src = (await s.image('Banner', w)).src
+    })
+    const files = untar(made.bundle.bytes as Uint8Array<ArrayBuffer>)
+    return (at: string, bytes: Uint8Array, named = true): Bytes => {
+      const change = JSON.parse(new TextDecoder().decode(files.get('change.json'))) as ChangeBundle
+      const media = new Map<string, Uint8Array>()
+      for (const url of change.media) {
+        const own = files.get(`media/${url.replace(/^\/media\//, '')}`)
+        if (own) media.set(url, own)
+      }
+      if (named) {
+        for (const page of change.pages)
+          if (page.after)
+            page.after = JSON.parse(
+              JSON.stringify(page.after).split(src).join(at),
+            ) as typeof page.after
+        media.delete(src)
+      }
+      media.set(at, bytes)
+      change.media = [...media.keys()]
+      const packed = packChange(change, media)
+      return { bytes: packed, sha: new Bun.CryptoHasher('sha256').update(packed).digest('hex') }
+    }
+  }
+  const servedBytes = async (s: Site, src: string) =>
+    new Uint8Array(
+      await (await s.h.server.fetch(new Request(`http://localhost${src}`))).arrayBuffer(),
+    )
+
+  test('checking or staging a change leaves a live file as it was; its merge replaces it', async () => {
+    const replacing = await imageChange()
+    const target = await site()
+    const own = await target.image('Ours')
+    const before = await servedBytes(target, own.src)
+    const other = new TextEncoder().encode('not the image it was')
+    const bundle = replacing(own.src, other)
+    expect((await target.put(bundle, '?check=true')).status).toBeLessThan(500)
+    expect(await servedBytes(target, own.src)).toEqual(before)
+    const staged = await target.put(bundle, '?stage=true')
+    expect(staged.status, await staged.clone().text()).toBe(200)
+    const { workspace } = (await staged.json()) as { workspace: string }
+    expect(await servedBytes(target, own.src)).toEqual(before)
+    await target.merge(workspace)
+    expect(await servedBytes(target, own.src)).toEqual(other)
+  }, 60_000)
+
+  test('a discarded staged change leaves a live file as it was', async () => {
+    const replacing = await imageChange()
+    const target = await site()
+    const own = await target.image('Kept')
+    const before = await servedBytes(target, own.src)
+    const staged = await target.put(
+      replacing(own.src, new TextEncoder().encode('discarded')),
+      '?stage=true',
+    )
+    const { workspace } = (await staged.json()) as { workspace: string }
+    const discarded = await target.h.call(`${BACKOFFICE}/crombolo/api/workspaces/${workspace}`, {
+      method: 'DELETE',
+    })
+    expect(discarded.status).toBeLessThan(300)
+    expect(await servedBytes(target, own.src)).toEqual(before)
+  }, 60_000)
+
+  test('replacing a live file is a change to its media item, refused to someone without Media', async () => {
+    const replacing = await imageChange()
+    const target = await site()
+    const own = await target.image('Theirs')
+    const staged = await target.put(
+      replacing(own.src, new TextEncoder().encode('replaced')),
+      '?stage=true',
+    )
+    const { workspace } = (await staged.json()) as { workspace: string }
+    const groups = new UserGroupRepository(target.h.server.db)
+    const writer = await groups.byAlias('writer')
+    await groups.save({
+      ...(writer as NonNullable<typeof writer>),
+      permissions: [...(writer?.permissions ?? []), RemotePermissions.ApplyChanges],
+    })
+    const who = await signInAsGroup(target.h, 'writer')
+    const userKey = (await who.json<{ id: string }>(`${V1}/user/current`)).id
+    const added = await target.h.call(`${WORKSPACES}/${workspace}/members`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ userKey }),
+    })
+    expect(added.status, await added.clone().text()).toBe(200)
+    const preview = await who.json<{ refusals: string[] }>(`${WORKSPACES}/${workspace}/merge`)
+    expect(preview.refusals.join(' ')).toContain(
+      'replaces the file of a media item you may not change',
+    )
+    await who.db.close().catch(() => {})
+  }, 60_000)
+
+  test('a file nothing in the change names is left out, and said', async () => {
+    const replacing = await imageChange()
+    const target = await site()
+    const own = await target.image('Unnamed')
+    const before = await servedBytes(target, own.src)
+    const staged = await target.put(
+      replacing(own.src, new TextEncoder().encode('unnamed'), false),
+      '?stage=true',
+    )
+    const body = (await staged.json()) as {
+      workspace: string
+      notes?: Array<{ item: string; says: string }>
+    }
+    expect(body.notes?.find((n) => n.item === own.src)?.says).toContain('named by nothing')
+    await target.merge(body.workspace)
+    expect(await servedBytes(target, own.src)).toEqual(before)
+  }, 60_000)
+})
+
+// Story 662: a page is rendered only for someone who may read it, on Main and in a workspace.
+describe(`a render held to what the person may read (${dialectUnderTest}, story 662)`, () => {
+  test('Main and a workspace shown to editors refuse a page outside their start place, members-only or not, however its path is written', async () => {
+    const target = await site()
+    await target.page('Offers', { title: 'Offers' }, { parent: HOME })
+    const corner = await target.page('Corner', { title: 'Corner' })
+    await membersArea(target)
+    expect(await protect(target, ['Gold'])).toBeLessThan(300)
+    const workspace = await target.opened('Spring sale')
+    await target.h.server.db.q
+      .updateTable('workspace')
+      .set({ visibility: 'editors' })
+      .where('key', '=', workspace.key)
+      .execute()
+    const asked = (h: Harness, path: string) => h.call(path, { method: 'GET' })
+    const mainAt = (path: string) => `${WORKSPACES}/main/render?path=${path}`
+    const ownAt = (path: string) => `${WORKSPACES}/${workspace.key}/render?path=${path}`
+    for (const path of ['/', '/offers', '/%256Fffers'])
+      expect((await asked(target.h, mainAt(path))).status, path).toBe(200)
+
+    const made = await target.h.post(`${V1}/user-group`, {
+      name: 'Corner',
+      alias: 'corner',
+      sections: ['Umb.Section.Content', 'Crombolo.Section.Pages'],
+      languages: [],
+      hasAccessToAllLanguages: true,
+      documentRootAccess: false,
+      documentStartNode: { id: corner },
+      mediaRootAccess: false,
+      mediaStartNode: null,
+      elementRootAccess: false,
+      elementStartNode: null,
+      fallbackPermissions: ['Umb.Document.Read', 'Umb.Document.Update'],
+      permissions: [],
+    })
+    expect(made.status, await made.clone().text()).toBe(201)
+    const held = await signInAsGroup(target.h, 'corner')
+    expect((await asked(held, mainAt('/corner'))).status).toBe(200)
+    for (const path of ['/', '/offers', '/%256Fffers']) {
+      expect((await asked(held, mainAt(path))).status, `main ${path}`).toBe(404)
+      expect((await asked(held, ownAt(path))).status, `workspace ${path}`).toBe(404)
+    }
+    const nowhere = (await (await asked(held, mainAt('/nowhere'))).json()) as { status: string }
+    expect(nowhere.status).toBe('notFound')
+    await target.close()
+  }, 30_000)
+})
+
+/** Story 681: a workflow covering every page, which an administrator may approve themself. */
+const PAGE_REVIEW_TS = `import { workflow } from '@crombolo/crombolo/schema'
+import { contentPage } from '../../components/content-types/contentPage.type.ts'
+
+export const pageReview = workflow({
+  name: 'Page review',
+  appliesTo: { contentTypes: [contentPage] },
+  publishersMaySkip: true,
+  selfApproval: 'allowed',
+  stages: [{ alias: 'review', name: 'Review', approvers: ['admin'], sendBack: 'editor' }],
+})
+`
+
+describe(`an opened staged change merged on approval (${dialectUnderTest}, story 681)`, () => {
+  test('it is recorded as a change of its own, approved, and the staged change as applied', async () => {
+    const source = await site()
+    const work = await source.opened('Spring sale')
+    await source.edit(HOME, { title: 'Spring sale' }, work.key)
+    await source.merge(work.key)
+    const a = await newest(source)
+    await source.close()
+
+    const target = await siteBeside({
+      files: { 'components/workflows/pageReview.ts': PAGE_REVIEW_TS },
+      asBefore669: true,
+    })
+    const staged = await target.put(a.bundle, '?stage=true')
+    expect(staged.status, await staged.clone().text()).toBe(200)
+    const { workspace } = (await staged.json()) as { workspace: string }
+    expect((await target.send('POST', `${WORKSPACES}/${workspace}/editable`)).status).toBe(200)
+    await target.edit(HOME, { intro: 'Spring intro' }, workspace)
+    const { findings } = (await (
+      await target.send('GET', `${WORKSPACES}/${workspace}/merge`)
+    ).json()) as { findings: Array<{ id: string }> }
+    const sent = await target.send('POST', `${WORKSPACES}/${workspace}/send`, {
+      accept: findings.map((f) => f.id),
+    })
+    expect(sent.status, await sent.clone().text()).toBe(201)
+    // Waiting, it is still one opened to work in: nothing is staged into it.
+    expect((await target.put(a.bundle, `?stage=true&into=${workspace}`)).status).toBe(404)
+
+    const approved = await target.remote(`approvals/workspaces/${workspace}/approve`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: '{}',
+    })
+    expect(approved.status, await approved.clone().text()).toBe(200)
+    const decided = (await approved.json()) as { state: string; changeKey: string | null }
+    expect(decided.state).toBe('merged')
+    expect(decided.changeKey).toBe(workspace)
+    expect(await target.fieldValue(HOME, 'title')).toBe('Spring sale')
+    expect(await target.fieldValue(HOME, 'intro')).toBe('Spring intro')
+
+    const change = (await new ChangeRepository(target.h.server.db).list(0, 10)).items.find(
+      (c) => c.key === decided.changeKey,
+    )
+    expect(change?.approvals?.map((x) => [x.workflow, x.approvedBy.length])).toEqual([
+      ['Page review', 1],
+    ])
+    expect(await target.held([a.key])).toEqual([a.key])
+    const again = await target.put(a.bundle)
+    expect(again.status, await again.clone().text()).toBe(200)
+    expect(((await again.json()) as { skipped: string[] }).skipped).toEqual([a.key])
   }, 60_000)
 })

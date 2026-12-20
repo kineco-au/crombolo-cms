@@ -432,8 +432,13 @@ export const enGB = language({ iso: 'en-GB', name: 'English (UK)', fallback: enU
 - **A save keeps the file's comments,** from the back office and the command line, as a
   type's does.
 - **A type moved or renamed** is followed into the webhooks that import it.
-- **In a workspace,** languages, forms and workflows are changed in the workspace's
-  copy, and changes carry them (story 505).
+- **A workflow's kinds are strings** (story 673): `appliesTo: { kinds: ['media',
+  'settings'] }`, any of `media`, `library`, `types` and `settings`, beside its branches and
+  types; another word is an error. Several workflows may name the same kind
+  ([workflows](workflows.md#what-it-covers)).
+- **In a workspace,** languages and forms are changed in the workspace's copy, and changes
+  carry them (story 505). Workflows are set in Main only, on the Settings card, and no change
+  carries one (story 674).
 
 ## Converting a site (story 507)
 
@@ -627,6 +632,7 @@ crombolo types property add blog blocks --type pageBlocks
 crombolo languages add fr-FR --fallback en-US
 crombolo forms new contact
 crombolo workflows new articleSignOff --content-type article --approver editor
+crombolo workflows new mediaReview --kind media --approver editor
 crombolo webhooks new searchIndex --url https://search.example/hook --event Crombolo.ContentPublish --content-type article
 ```
 

@@ -16,6 +16,7 @@ import { isFileObjectKey, normaliseUuid, ObjectTypes, validationPath } from '@cr
 import {
   ACCESS_PREFIX,
   appliedWith,
+  type ChangeApproval,
   ChangeRepository,
   ChangeSourceRepository,
   type ContentKind,
@@ -28,6 +29,7 @@ import {
   grouped,
   inChunks,
   isDatabaseFile,
+  isWorkspaceMember,
   LEFT_OUT_PREFIX,
   type NodeRow,
   ORDER_PREFIX,
@@ -66,6 +68,7 @@ import {
   loadBundle,
   type PageSchedule,
 } from '@crombolo/transfer'
+import { type ChangedActions, changedActions, isActionPath } from './action-modules.ts'
 import { fileClass } from './adapters/change-recording.ts'
 import { WORKSPACE_SCHEMA_PREFIX } from './adapters/schema-files.ts'
 import {
@@ -74,7 +77,7 @@ import {
   writeDictionaryLines,
 } from './adapters/workspace-dictionary.ts'
 import { openPagesOf } from './changes-api.ts'
-import { DefinitionsRefused, isDefinitionKey } from './definition-tree.ts'
+import { DefinitionsRefused, isDefinitionKey, isWorkflowKey } from './definition-tree.ts'
 import {
   checkVersions,
   extensionsNamed,
@@ -87,7 +90,11 @@ import { logger } from './logging.ts'
 import type { MediaFileStore } from './media-files.ts'
 import { groupLackingAt, groupsNotLookedUp, openPageSaid } from './members-remote.ts'
 import type { WorkspaceMerging } from './node-operations.ts'
+import { holdStaged, sweepStaged } from './staged-media.ts'
 import { readUdt, type UdtItem } from './udt.ts'
+import { fileName } from './workspace-marks.ts'
+import { changeFileProblem, MEMBER_TYPE_PLACE, WORKFLOW_PLACE } from './workspace-schema.ts'
+import { fileRefusals, mergeRefusals } from './workspaces.ts'
 
 /** A content or media type's file, by its alias, at any depth in its folder (stories 509, 527). */
 const log = logger('Changes')
@@ -162,8 +169,14 @@ export type SiteStageOutcome =
       conflicts: ChangeConflict[]
       pages: Array<{ key: string; name: string; action: string }>
       files: Array<{ path: string; class: string }>
+      /** Story 645: the action modules among its files, with their actions: endpoints anyone can post to. */
+      actions: ChangedActions[]
       /** What the bundle carries that this does not stage, by its path in the bundle. */
       leftOut: string[]
+      /** Story 680: the member types it carries, by name, which a change never stages. */
+      memberTypes: string[]
+      /** Story 674: the workflows it carries, by name, which are set in Main and never staged. */
+      workflows: string[]
     }
   | { ok: false; status: number; code: string; title: string; detail?: string }
 
@@ -348,6 +361,9 @@ export function parentsFirst(pages: readonly ChangeBundlePage[]): ChangeBundlePa
   return pages.map((p) => (p.action === 'delete' ? p : (sorted[next++] as ChangeBundlePage)))
 }
 
+/** A group's definition, whatever its folder's casing on a disk that ignores case (story 657). */
+const isGroupFile = (path: string) => path.toLowerCase().startsWith('schema/user-groups/')
+
 export interface ChangeConflict {
   change: string
   item: string
@@ -409,6 +425,8 @@ export interface ChangeTransferOptions {
           conflicts: ReadonlyArray<{ path: string; definition: boolean; base: string | null }>
           /** Story 544: what the merge finds, settings a locked site would see replaced among them. */
           items?: ReadonlyArray<{ kind: string; subject: string }>
+          /** Story 655: each file the merge writes, asked of the person applying it. */
+          writes?: Record<string, unknown>
         }>
       }
     | undefined
@@ -421,11 +439,14 @@ export interface ChangeTransferOptions {
   memberGroups?: () => Promise<readonly string[]>
   /** Story 494: the site that holds the members, where another does. */
   membersHeldAt?: () => string | undefined
-  /** Story 598: which of these pages a workflow here decides the publishing, or unpublishing, of. */
+  /**
+   * Story 598: which of these pages a workflow here decides the publishing, or unpublishing,
+   * of, each with that workflow's name (story 676).
+   */
   covers?: (
     keys: readonly string[],
     action: 'publish' | 'unpublish',
-  ) => Promise<ReadonlySet<string>>
+  ) => Promise<ReadonlyMap<string, string>>
   /** Story 462: the extensions installed here, by id; none when not given. */
   installed?: () => ReadonlyMap<string, InstalledExtension>
 }
@@ -501,6 +522,12 @@ const FILE_OBJECT = /files\/[0-9a-f-]{36}\/\d+\/[^"'\s?#\\]+/g
 export const carriedFilesIn = (state: Pick<ChangePageState, 'values'> | null) => {
   const text = JSON.stringify(state?.values ?? [])
   return new Set([...(text.match(MEDIA_URL) ?? []), ...(text.match(FILE_OBJECT) ?? [])])
+}
+/** Story 659: the files a change's own items name, the only ones of its media it brings. Pure. */
+const namedByChange = (change: Pick<ChangeBundle, 'pages'>) => {
+  const named = new Set(change.pages.flatMap((page) => [...carriedFilesIn(page.after)]))
+  // A File's upload travels under media/ beside the media files, as its own key.
+  return { has: (url: string) => named.has(url) || named.has(url.replace(/^\/media\//, '')) }
 }
 /** The store key a carried file is kept under: a media URL's, or a File upload's own. */
 const carriedKey = (media: MediaFileStore, url: string) =>
@@ -661,6 +688,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     name: string | null
     kind: string
     covered?: CoveredPages
+    approvals?: ChangeApproval[]
     madeBy: string | null
     createdAt: Date
     depends: Iterable<string>
@@ -684,6 +712,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       name: input.name,
       kind: input.kind,
       ...(input.covered ? { covered: input.covered } : {}),
+      ...(input.approvals ? { approvals: input.approvals } : {}),
       madeBy: input.madeBy,
       createdAt: input.createdAt.toISOString(),
       source: options.siteName(),
@@ -727,12 +756,23 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     }
   }
 
-  /** Story 598: which of a change's pages a workflow covers here, by what it covers. */
-  async function coveredIn(pages: readonly ChangeBundlePage[]): Promise<CoveredPages> {
+  /**
+   * Story 598: which of a change's pages a workflow covers here, by what it covers. Story 676:
+   * for a change workflows let through, only the pages those workflows cover.
+   */
+  async function coveredIn(
+    pages: readonly ChangeBundlePage[],
+    approvals?: readonly ChangeApproval[],
+  ): Promise<CoveredPages> {
     const keys = pages.filter((p) => p.kind === 'document').map((p) => normaliseUuid(p.key))
+    const through = approvals?.length ? new Set(approvals.map((a) => a.workflow)) : undefined
     const of = async (action: 'publish' | 'unpublish') => {
       const covered = await options.covers?.(keys, action)
-      return covered ? keys.filter((key) => covered.has(key)) : []
+      if (!covered) return []
+      return keys.filter((key) => {
+        const workflow = covered.get(key)
+        return workflow !== undefined && (!through || through.has(workflow))
+      })
     }
     return { publish: await of('publish'), unpublish: await of('unpublish') }
   }
@@ -891,7 +931,8 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       key: change.key,
       name: change.name,
       kind: change.kind,
-      covered: await coveredIn(pages),
+      covered: await coveredIn(pages, change.approvals),
+      ...(change.approvals?.length ? { approvals: change.approvals } : {}),
       madeBy: change.madeBy,
       createdAt: change.startedAt,
       depends,
@@ -910,16 +951,17 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
 
   /** An open workspace, as the change its merge will be: it keeps the workspace's key. */
   async function exportWorkspace(workspace: Workspace) {
-    const files: ChangeBundleFile[] = (
-      await new WorkspaceFileRepository(db).changes(workspace.id)
-    ).map((c) => ({
-      path: c.path,
-      kind: c.path.startsWith('schema/') ? 'definition' : 'file',
-      class: c.class ?? 'none',
-      before: c.base,
-      after: c.now,
-      lastChange: null,
-    }))
+    // Story 645: an action the workspace changed itself goes nowhere; a staged change's does.
+    const files: ChangeBundleFile[] = (await new WorkspaceFileRepository(db).changes(workspace.id))
+      .filter((c) => (workspace.stagedChanges || !isActionPath(c.path)) && !isWorkflowKey(c.path))
+      .map((c) => ({
+        path: c.path,
+        kind: c.path.startsWith('schema/') ? 'definition' : 'file',
+        class: c.class ?? 'none',
+        before: c.base,
+        after: c.now,
+        lastChange: null,
+      }))
     const pages: ChangeBundlePage[] = []
     const made = (
       await Promise.all(PAGE_KINDS.map((kind) => repo(kind, workspace.id).workspaceMergePages()))
@@ -1076,9 +1118,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
 
     // Story 405: a group's definition is the directory's, never a change's.
     if (options.groupsManaged?.()) {
-      const carrying = todo.filter((b) =>
-        b.change.files.some((f) => f.path.startsWith('schema/user-groups/')),
-      )
+      const carrying = todo.filter((b) => b.change.files.some((f) => isGroupFile(f.path)))
       if (carrying.length > 0)
         return {
           workspace: undefined,
@@ -1091,12 +1131,24 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
           })),
         }
     }
+    // Story 674: workflows are set in Main, so no change brings one into a workspace.
+    const workflowFiles = todo.flatMap((b) =>
+      b.change.files
+        .filter((f) => isWorkflowKey(f.path))
+        .map((f) => ({
+          change: b.change.key,
+          item: f.path,
+          says: `"${b.change.name ?? b.change.key}": its file "${f.path}" ${WORKFLOW_PLACE}.`,
+        })),
+    )
+    if (workflowFiles.length > 0)
+      return { workspace: undefined, skipped, refused: true, conflicts: workflowFiles }
     // Story 482: a group's rights arrive only from an administrator, signed in.
     if (!mayChangeGroups(principal)) {
       const carrying: ChangeConflict[] = []
       for (const b of todo)
         for (const f of b.change.files) {
-          if (!f.path.startsWith('schema/user-groups/') || f.after === null) continue
+          if (!isGroupFile(f.path) || f.after === null) continue
           if (((await options.schema()?.textNow?.(f.path)) ?? null) === f.after) continue
           carrying.push({
             change: b.change.key,
@@ -1295,10 +1347,16 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
             })),
           }
         }
-      for (const [url, bytes] of media) {
-        const key = carriedKey(options.media, url)
-        if (key) await options.media.store.put(key, bytes)
-      }
+      // Story 659: held under the workspace's own key; nothing live changes until the merge,
+      // and a change staged only to see what it would do holds none.
+      await sweepStaged(db, options.media.store)
+      const carried = namedByChange(change)
+      if (!quiet)
+        for (const [url, bytes] of media) {
+          if (!carried.has(url)) continue
+          const key = carriedKey(options.media, url)
+          if (key) await holdStaged(options.media.store, workspace.key, key, bytes)
+        }
       // Story 430: a branch is binned whole, so a page it deletes goes before those below it.
       const deleted = new Map(
         change.pages.filter((p) => p.action === 'delete').map((p) => [normaliseUuid(p.key), p]),
@@ -1393,6 +1451,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
           key: change.key,
           name: change.name,
           ...(change.covered ? { covered: change.covered } : {}),
+          ...(change.approvals?.length ? { approvals: change.approvals } : {}),
           ...(schedules.length > 0 ? { schedules } : {}),
           ...(Object.keys(bases).length > 0 ? { bases } : {}),
           ...(filedOf.get(change.key)?.length ? { filed: filedOf.get(change.key) } : {}),
@@ -1431,6 +1490,17 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
           says: `"${change.name ?? change.key}": ${openPageSaid(page.name)}`,
         })),
       ),
+      // Story 659: a file in its media that nothing it carries names is left out.
+      ...todo.flatMap(({ change, media }) => {
+        const named = namedByChange(change)
+        return [...media.keys()]
+          .filter((url) => !named.has(url))
+          .map((url) => ({
+            change: change.key,
+            item: url,
+            says: `"${change.name ?? change.key}": ${url} is named by nothing it carries, and was left out.`,
+          }))
+      }),
       // Story 492: what a site file wrote that its change does not carry.
       ...todo.flatMap(({ change }) =>
         (change.leftOut ?? []).map((item) => ({
@@ -2308,11 +2378,27 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     const merging = options.merge()
     if (!merging) throw new Error('Workspaces are not turned on for this site.')
     const staged = workspace.stagedChanges ?? []
+    // Story 655: what merging it asks, of everyone applying it, before anything is written.
+    const refusals = [
+      ...(await mergeRefusals(db, principal, await merging.preview(workspace), workspace)),
+      ...fileRefusals(
+        principal,
+        (await options.schema()?.plan?.(workspace.id))?.writes ?? {},
+        true,
+      ),
+    ]
+    if (refusals.length > 0)
+      return {
+        ok: false,
+        skipped,
+        conflicts: refusals.map((says) => ({ change: workspace.key, item: '', says })),
+        workspace: workspace.key,
+      }
     const outcome = await merging.run(workspace, principal, {
       ...(run.userId === undefined ? {} : { userId: run.userId }),
       ...(run.accepted ? { accepted: run.accepted } : {}),
       // Story 458: one opened to work in is a change of its own, including those staged.
-      ...(staged.length === 1 && workspace.stagedReadOnly ? { changeKey: staged[0]?.key } : {}),
+      ...(staged.length === 1 && workspace.stagedAsCame ? { changeKey: staged[0]?.key } : {}),
       appliedChanges: appliedWith(staged),
     })
     if (!outcome.ok)
@@ -2701,9 +2787,30 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
 
     // What the bundle carries, as this site would hold it.
     const leftOut: string[] = []
+    const memberTypes = new Set<string>()
+    const workflows = new Set<string>()
     const after: SiteSnapshot = { files: {}, pages: {} }
     for (const [path, onDisk] of loaded.files) {
       const key = siteFileKey(path)
+      // Story 657: held to what any change may carry, or the whole site is refused.
+      const problem = key ? changeFileProblem(key) : undefined
+      // Story 680: but a site's own member types are left out, as a workspace's change leaves them.
+      if (key && problem === MEMBER_TYPE_PLACE) {
+        memberTypes.add(fileName(await Bun.file(onDisk).text(), key.replace(/\.type\.ts$/, '')))
+        continue
+      }
+      // Story 674: and its workflows, which are set in Main.
+      if (key && problem === WORKFLOW_PLACE) {
+        workflows.add(fileName(await Bun.file(onDisk).text(), key.replace(/\.ts$/, '')))
+        continue
+      }
+      if (problem)
+        return refused(
+          400,
+          'bad-path',
+          'It carries a file no change may',
+          `Its file "${path}" ${problem}.`,
+        )
       if (key) after.files[key] = await Bun.file(onDisk).text()
       else if (path === SITE_DICTIONARY) {
         const lines = siteDictionaryLines(await Bun.file(onDisk).text())
@@ -2906,27 +3013,75 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         action: p.action,
       })),
       files: change.files.map((f) => ({ path: f.path, class: f.class })),
+      actions: changedActions(change.files),
       leftOut,
+      memberTypes: [...memberTypes].sort(),
+      workflows: [...workflows].sort(),
     }
+    const memberTypesNote: ChangeConflict[] = [
+      ...(memberTypes.size > 0
+        ? [
+            {
+              change: change.key,
+              item: 'member types',
+              says: `Member types can't be staged, so these were left out: ${told.memberTypes.join(', ')}.`,
+            },
+          ]
+        : []),
+      ...(workflows.size > 0
+        ? [
+            {
+              change: change.key,
+              item: 'workflows',
+              says: `Workflows are set in Main, so these were left out: ${told.workflows.join(', ')}.`,
+            },
+          ]
+        : []),
+    ]
 
     const workspaces = new WorkspaceRepository(db)
     if (input.check) {
       const outcome = await stage([{ change, media }], principal, undefined, true)
       if (outcome.workspace)
         await workspaces.discard(outcome.workspace.id, principal.id, { quiet: true })
-      return { ok: true, ...outcome, workspace: undefined, ...told }
+      const notes = [...(outcome.notes ?? []), ...memberTypesNote]
+      return {
+        ok: true,
+        ...outcome,
+        workspace: undefined,
+        ...(notes.length > 0 ? { notes } : {}),
+        ...told,
+      }
     }
 
     // Into the workspace named, replacing what this source staged there before.
+    // Story 658: into one the person is in; an earlier one of the source's discarded only by
+    // its owner or an administrator.
+    const yours = (w: Workspace | undefined) =>
+      w && isWorkspaceMember(w, principal.id, principal.groupKeys ?? []) ? w : undefined
+    const discardable = (w: Workspace) =>
+      principal.isAdmin || w.ownerKey === normaliseUuid(principal.id)
     const named = /^[0-9a-f-]{36}$/i.test(input.into)
-      ? await workspaces.byKey(input.into)
+      ? yours(await workspaces.byKey(input.into))
       : (await workspaces.forUser(principal.id, principal.groupKeys)).find(
           (w) => w.state === 'open' && w.name === input.into,
         )
-    const before = await sources.stagedFrom(input.source)
+    const earlier = (
+      await Promise.all(
+        (await sources.stagedAllFrom(input.source)).map((id) => workspaces.byId(id)),
+      )
+    ).filter((w): w is Workspace => w !== undefined)
     let into = named?.state === 'open' ? named : undefined
-    if (before !== undefined && (!into || into.id === before)) {
-      await workspaces.discard(before, principal.id)
+    const besides: ChangeConflict[] = []
+    if (earlier.length > 0 && (!into || earlier.some((w) => w.id === into?.id))) {
+      for (const before of earlier)
+        if (discardable(before)) await workspaces.discard(before.id, principal.id)
+        else if (!besides.length)
+          besides.push({
+            change: change.key,
+            item: input.source,
+            says: `"${input.source}" was staged before into a workspace that is not yours; this is staged beside it.`,
+          })
       into = undefined
     }
     const outcome = await stage([{ change, media }], principal, into)
@@ -2934,7 +3089,8 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       if (!into) await workspaces.rename(outcome.workspace.id, named?.name ?? input.into)
       await sources.staged(outcome.workspace.id, input.source, JSON.stringify(remembered))
     }
-    return { ok: true, ...outcome, ...told }
+    const notes = [...(outcome.notes ?? []), ...besides, ...memberTypesNote]
+    return { ok: true, ...outcome, ...(notes.length > 0 ? { notes } : {}), ...told }
   }
 
   return {

@@ -6,6 +6,591 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **The demo site sells approvals per workspace (694).** The Crombolo demo's home page point,
+  *Publishing and approvals*, *The Inbox*, *Forms and workflows* and *History* say what approvals
+  per workspace do, in English and Spanish, and a new feature page, *Approval workflows*, follows
+  *Publishing and approvals*. Five new screenshots of the back office show a reviewer's Inbox, a
+  workflow's stages, the workspaces in progress, the prompt that opens a workspace for a covered
+  change, and a workspace sent back. A site made from the demo template before this keeps its own
+  pages. No migration.
+
+- **A workflow's page lists the workspaces in it (693).** For administrators, an *In progress*
+  tab on a workflow's own page lists each workspace waiting at a stage of it, sent back by it,
+  or approved and scheduled, with who sent it, its stage and how many have approved, its state
+  and when it was sent, filtered by *All*, *Waiting*, *Sent back* and *Scheduled*; *Open* opens
+  the workspace read only, as an approver looks round. The *Workflows* card's list gains an
+  *In progress* column, the count, linking to the tab. `crombolo workflows show` lists them
+  (`--json` as `workspaces`), and the remote protocol's new `workflows/{workflow}` route, offered
+  as `workflow-workspaces`, carries them for an administrator's credential. No migration.
+
+- **The workflow journeys are tested end to end (686).** Two integration files drive the real
+  command line beside a started site, on SQLite and Postgres: every main journey of approvals
+  per workspace, and a site with no workflow, never set up or turned off, working as before,
+  approval webhooks silent. `crombolo workflows update --branch` and `--remove-branch` now take
+  the branch's root page by its path as well as its key; a path was written as it was typed
+  before and covered nothing. `crombolo workflows list` no longer prints a warning about its
+  arguments. No migration.
+
+- **Workflows are turned off, for the whole site or one at a time (687).** A toggle on the
+  *Workflows* card, for administrators, turns approval workflows off with workflows set up and
+  workspaces waiting: each workspace waiting or sent back is first accepted (merged without
+  approval, or left to carry on under another workflow) or rejected (sent back), and the
+  workflow configuration kept or removed, in one operation that a merge which cannot go ahead
+  stops. Off, the site works as if no workflow were set up. Each workflow also has an *On*
+  switch on its row, `enabled: false` in its file. `crombolo workflows off|on [<workflow>]`
+  (`--accept`, `--reject`, `--keep`, `--remove`) do the same from the command line, and
+  `workflows: false` in `crombolo.config.ts` or `CROMBOLO_WORKFLOWS=false` fixes it, the toggle
+  then read only. *Create workflow* and *Edit* now open a workflow as a page of its own, with
+  its name and alias in the header, *Details*, *Stages* and *Settings* tabs (*Everything in*
+  is now *Also include*; the stages show the flow from *Sent* to *Merged*), and *Delete* and
+  *Save* in the footer. A new workflow's alias follows its name in camel case. The remote
+  protocol's `workflows-switch` routes are offered as `workflows-switch` in discovery. No
+  migration.
+
+  **Upgrade notes:** none. A hosted site from before this release refuses `crombolo workflows
+  off|on`, saying it needs upgrading.
+
+- **A page's access is changed in a workspace on a hosted site (683).**
+  `crombolo content access set|clear --workspace <name> --profile <site>` now works, opening
+  the workspace when none is named so, where it was refused; a page a workflow covers is
+  changed this way, as on the site itself. The remote protocol's page access routes take the
+  `Crombolo-Workspace` header and read and write the rule in that workspace; a site offering
+  this says `public-access-workspaces` in discovery. No migration.
+
+  **Upgrade notes:** none. A hosted site from before this release refuses `--workspace`,
+  saying it needs upgrading.
+
+- **A covered page or Library item is rolled back through a workspace (691).** Main still
+  refuses rolling back a page or Library item a workflow covers; the back office now offers to
+  make it in a new workspace, as for any covered change, and `crombolo content rollback` names
+  `--workspace <name>`. In a workspace, *Rollback* lists Main's versions and the workspace's
+  own, newest first, tagged *Main* or *This workspace*; picking one shows what *Rolls back*,
+  each field's value now struck through beside the version's, a field Main changed since tagged
+  *Changed in Main since*. *Roll back* brings the whole version back as the workspace's newest
+  version, listed as *rolled back to <when>*, removing none; Main is untouched until the merge,
+  where a change Main makes afterwards is a conflict. The History tab and
+  `crombolo content history --workspace` list both histories. An uncovered item, and a site
+  without workflows, roll back in Main as before. Migration 148 (`AddRolledBackTo`) adds
+  `content_version.rolled_back_to`, the date of the version a rollback brought back, set by
+  rollbacks from now on, in Main too.
+
+  **Upgrade notes:** none beyond the migration, which runs at start-up. API clients that
+  rolled back a covered item in a workspace were refused before and are now answered.
+
+- **A site's file carries its workflows whole (689).** An export of a site with workflow files
+  and no schema files of its own carried each workflow twice, and was refused on import as
+  incomplete; it now carries each once, as the site wrote it, and the export no longer writes
+  the database's copy over the site's own file. A whole-site replace keeps the site's workflows
+  its file does not carry, and writes those it does; removing one stays an act of its own (the
+  *Workflows* card, `crombolo workflows remove`). Workflows a file carries are synced as the
+  import applies, an overlay's included, so a changed one's `onChange` reaches waiting pages
+  and workspaces. No migration.
+
+  **Upgrade notes:** a site file exported from a site with workflows and no schema files by
+  an earlier release cannot be imported: export it again.
+
+- **A deploy declares its import before the restart (690).** A host that places a bundle's
+  files and restarts onto them before importing it runs `crombolo changes expect <bundle>`
+  first, or `PUT …/changes/expected` `{ bundle }` with the bundle's id on the remote protocol.
+  The start-up files what it finds into the run expected for that bundle, and the import fills
+  the same run, so reporting its change served covers the files the restart found, rather than
+  leaving a "Changed outside the back office" change holding pages back. `crombolo changes`
+  lists the run as `expected` until the import, or `crombolo changes expect --cancel`, which
+  leaves what it recorded as changed outside the back office. No migration.
+
+- **The files an import brings with a restart are its change's (685).** An import or install
+  stays pending until the next start-up, whose sync records the files it finds, the code the
+  import brought, in that import's change rather than as "Changed outside the back office".
+  So a host reporting the import served to `PUT …/changes/served` covers its types and
+  templates, and pages of those types are no longer held back for ever. A bundle's change is
+  now reported by the key the site's changes give it, its bundle's id, which was refused
+  before. A file changed outside the back office with no import pending is still its own
+  change, held back as before. No migration.
+
+  **Upgrade notes:** a "Changed outside the back office" change an earlier restart recorded
+  for an import's files still holds pages of its types: once the served copy has that import,
+  report that change's key served as well.
+
+- **Main refuses a change of a kind a workflow covers (684).** With a workflow naming media,
+  the Library, *Types and code* or *Settings*, a change to them in Main is refused, naming the
+  workflow (*Brand covers Media*), administrators included, on the Management API, the back
+  office's own screens, the remote protocol and the command line; the back office offers to
+  make it in a new workspace. An administrator may still make or change one with a reason, on
+  the record. Bundles and imports leave such items and files out and list them;
+  `--skip-workflows` writes them. Commands that change them take `--workspace <name>`, and
+  `content … --library` now does too. No migration.
+
+  **Upgrade notes:** on a site whose workflows name kinds, edits of media, Library items, types
+  and code or settings made straight in Main (scripts and API clients included) are refused
+  from this release: make them in a workspace. A site with no such workflow is unchanged.
+
+- **Breaking: approval webhooks are per workspace request (676).** A workspace's request
+  raises `Crombolo.ApprovalSent`, `ApprovalStageReached`, `ApprovalApproved`,
+  `ApprovalSentBack`, `ApprovalWithdrawn` and `ApprovalFinished` once for the request, and two
+  new events, `Crombolo.ApprovalSkipped` (a workflow its sender skipped) and
+  `Crombolo.MergedWithoutApproval` (an administrator's merge with a reason), each naming the
+  workspace, every workflow its request runs and the pages it touches:
+  `Approval: { Request, Workspace, Workflows, Pages, Workflow?, Stage?, By?, At, PublishAt?,
+  Outcome? }`. A webhook naming workflows hears a step one of them took, or one of the whole
+  request when it runs one of them; one naming content types hears it when one of its pages is
+  of them. Facts only: no note, comment or reason. A page's request from before still raises
+  the page's events, `ApprovalStalled` among them, until it is decided.
+
+  **Upgrade notes:** an integration reading approval webhooks reads `Approval.Workspace`,
+  `Approval.Pages` and `Approval.Workflows` (and `Approval.Workflow` for the one that acted) in
+  place of `Approval.Page` and `Approval.Action`, and expects one event per workspace rather
+  than one per page. `ApprovalFinished` says `Outcome: "merged"` (with `PublishAt` when its
+  sender chose a time), not `published`, `unpublished` or `scheduled`. Add
+  `Crombolo.ApprovalSkipped` and `Crombolo.MergedWithoutApproval` to a webhook's events to hear
+  them. Until the requests open at the upgrade are decided (`crombolo upgrade check` lists
+  them), both shapes arrive.
+
+- **What carries over to approvals per workspace (676).** A change a workspace's approval
+  merged carries who let it through (`approvals` in its bundle: approved, skipped, or merged
+  without approval), and a locked site (`CROMBOLO_CONTENT=locked`) with the same workflows takes
+  it without asking them again, naming as covered only the pages those workflows cover; it
+  records them on its own change. `crombolo workflows check` names each workflow stage nobody
+  could approve, with what waits there, and exits 20 when there is one; sending a workspace
+  through one is refused naming the stage, and the Content status check counts the workspaces
+  waiting there. `crombolo approvals withdraw` takes a workspace by its name or key, as
+  `approve` and `send-back` do; each takes a page only for a request from before, and the
+  remote protocol gains `approvals/workspaces/{workspace}/withdraw`. The MCP server's Pages
+  and media set offers `workspace_send` and `workspace_withdraw`.
+
+- **Breaking: the workspace of one's own is removed (670).** `CROMBOLO_WORKSPACES_REQUIRED`
+  (`workspacesRequired`) is no longer read: every edit naming no workspace goes to Main, and
+  every workspace is opened by name. The one-page publish from an own workspace goes, and the
+  `mine` workspace header value is now an unknown workspace. Migration 147 `NameOwnWorkspaces`
+  makes each person's own workspace holding changes a named workspace of theirs,
+  "<Name>'s changes, <date>" (the day of the upgrade), still open and theirs, shown by
+  `crombolo workspace list`; an empty one is removed. Comments written in one stay Main's.
+  Webhooks lose `Workspace.Personal` and `ChangePublished`'s `From: "own-workspace"`; the
+  workspace list and remote protocol lose `personal`; `GET workspaces/mine` answers only
+  `enabled`, `contentLocked` and `editedAt`. A site still setting the old setting starts,
+  warns, and `crombolo upgrade check` names it (`retiredSettings` in its JSON).
+
+  **Upgrade notes:** remove `CROMBOLO_WORKSPACES_REQUIRED` and `workspacesRequired`. After the
+  upgrade, people with unmerged own changes find them in a workspace called "<Name>'s
+  changes, <date>", to merge or discard. Scripts using `crombolo content … ` that relied on
+  the setting add `--workspace <name>`. Hosts filtering webhooks or workspace lists on
+  `Personal`/`personal` or `From` drop that filter.
+
+- **An administrator publishes without approval, with a reason (672).** Where waiting is not
+  possible, an administrator may go past every workflow covering a change, typing why: *Publish
+  without approval* on a workspace waiting for approval (it lists each workflow *Not approved*
+  and asks a *Reason*), in Main's prompt for a covered page where the publisher's skip is not
+  offered (a *Reason* field beside it), `crombolo workspace merge <workspace> --without-approval
+  --reason <text>`, and `--reason` beside `--without-approval` on `content
+  new|update|publish|unpublish|unschedule` and `content block …` (the Management API's
+  `Crombolo-Without-Approval-Reason`, beside `Crombolo-Without-Approval: true`). The merge
+  rehearses as any other. The change records each workflow passed over as not approved, with
+  who and why; the audit log has `Merged without approval`; the request's workflows say *Not
+  approved*. Each passed-over workflow's approvers are told once, in a new *Not approved* Inbox
+  item and by e-mail where the site's e-mail is set up (`crombolo inbox --kind not-approved`).
+  Never CI, an API client or a sign-in through a provider. On unless a site sets
+  `CROMBOLO_MERGE_WITHOUT_APPROVAL=false` (`mergeWithoutApproval`). Migration 146
+  `AddApprovalNotices`.
+
+  **Breaking:** `--skip-approval` on `content publish|unpublish|new|update|unschedule|rollback`
+  and `content block …` is retired: it fails, naming `--without-approval --reason <text>`.
+
+  **Upgrade notes:** scripts using `--skip-approval` change to `--without-approval --reason
+  <text>`, run as a signed-in administrator. To keep anyone from publishing without approval,
+  set `CROMBOLO_MERGE_WITHOUT_APPROVAL=false`.
+
+- **Breaking: skipping a workflow is chosen each time (671).** `publishersMaySkip` is now off
+  unless a workflow's file says `publishersMaySkip: true`, in the schema, the designer's new
+  workflow and `crombolo workflows new`. Where it is on, a sender who may publish every page a
+  workflow covers in a workspace may skip that workflow alone: *Skip this approval* on the send
+  view, unticked (with every workflow skipped *Send* is *Merge*, and it merges at once by the
+  sender's own permissions), `crombolo workspace send --without-approval <workflow>`, or the
+  `skip` list on `POST workspaces/{key}/send`; every other covering workflow still runs. In
+  Main, the prompt for a covered page offers *Publish without approval* to the same people, and
+  `content new|update|publish|unpublish|unschedule` and `content block …` take
+  `--without-approval` (the Management API's `Crombolo-Without-Approval: true`). A workflow
+  that covers a kind has no publisher's skip. A skip not allowed is refused, naming why. Each
+  skip is recorded on the change (`skippedBy`), in the audit log (`Skipped approval`, or
+  *Skipped "<workflow>"* on a write to Main) and as *Skipped* on the request and the waiting
+  panel. No migration.
+
+  **Upgrade notes:** a workflow whose file does not state `publishersMaySkip` stops being
+  skippable: its publishers' saves and publishes now go through a workspace and its approval.
+  There is no setting that keeps the old value: run `crombolo upgrade check`, which names each
+  such workflow and changes nothing, and add `publishersMaySkip: true` to each one whose
+  publishers should still be able to choose to skip it. The value is part of a workflow's
+  version, so a request waiting under one of these meets its `onChange` at the upgrade.
+
+- **Workflows are set in Settings, in Main (674).** A *Workflows* card in Settings replaces the
+  Workflows node in the Components tab, and its old addresses lead to the card; nothing of
+  `components/workflows/` shows in the Components tab, its search or a workspace's changes.
+  Workflows are no longer changed in a workspace: a save takes effect at once, whatever
+  workspace is open, and a waiting workspace request is judged by Main's workflows when each
+  decision is made; a workflow's *On change* now restarts or withdraws workspace requests as it
+  does pages' (a withdrawn part withdraws the whole request). Deleting a workflow with requests
+  waiting under it is refused (409) until `workflow-requests-withdrawn` is accepted. Reading
+  workflows needs Settings, changing them Settings and Code; Types and forms no longer gives
+  them. Without Code the card is read only. The group editor's lines now read *Content, media
+  and member types, data types and forms.* and *Templates, components, stylesheets, scripts
+  and workflows.* A workflow file written to a workspace, or carried by a change staged into
+  one, is refused, naming it; a site staged as a change leaves its workflows out and names
+  them. `crombolo workflows new|update|remove` and `workflows stage …` refuse `--workspace`,
+  and need Code as well as Settings. Migration 145 `TakeWorkflowsOutOfWorkspaces`.
+
+  **Upgrade notes:** the upgrade takes workflow changes out of every open workspace; run
+  `crombolo upgrade check` first; it names each workspace whose workflow changes will go, so
+  they can be made again in Main. Give Code to any group that set workflows through Types and
+  forms. Scripts saving a workflow with a `Crombolo-Workspace` header now change Main's.
+
+- **A workflow covers media, the Library, types and code, and settings (673).** A workflow's
+  `appliesTo` takes `kinds: ['media' | 'library' | 'types' | 'settings']` beside its branches
+  and types, and the designer's *Covers* box has *Everything in* with *Media*, *Library*,
+  *Types and code* and *Settings*. A workspace changing a kind a workflow names is sent for
+  approval to it, even with no page in it, its changes grouped under it in the request; a kind
+  several workflows name needs each of their approvals. Types, data types, forms, templates,
+  shared code, stylesheets and scripts are *Types and code*; webhooks and the Settings cards'
+  values are *Settings*. `crombolo workflows new --kind`, `workflows update --kind|--remove-kind`,
+  and `workflows show` and `list` name them. Requests and a workspace's review now list its
+  changed files of these kinds, under no workflow where none covers them. No migration.
+
+- **A person's open workspaces get a new owner when their rights are taken away (682).**
+  Saving a user's groups, a group's permissions, start pages or languages, removing people from
+  a group, deleting one or disabling someone, where it would leave a person's open workspace
+  with a change they could no longer make, asks for one new owner from those who could make
+  every change in all of them; *Reassign workspaces* saves the change and hands them over
+  together, and *Cancel* keeps the rights as they were. A workspace waiting for approval is
+  the new owner's request too, merged in their rights. Each handover is audited and is an
+  item in the new owner's Inbox, under *Workspaces*. `crombolo users update`, `users disable`,
+  `users groups update` and `users groups remove` take `--new-owner <user>` and refuse
+  without it; `crombolo inbox --kind handover` lists them. Sign-in sync and directories are
+  not asked: the last approval's check still sends back what a sender can no longer make.
+  Scripts and API clients that take rights away may now be refused (409) until they name a new
+  owner (`--new-owner`, `Crombolo-New-Owner` or `newOwner`). Migration 144 `AddWorkspaceHandovers`.
+
+- **Approvers take part in a workspace's comments (675).** From when a workspace is sent until
+  it merges or is discarded, after it is sent back too, its approvers read, write, answer,
+  resolve and reopen its comments, can be mentioned and hear of replies; comments are written
+  while the workspace is read only. The panel is each thread with one reply field, and a page
+  with no thread has one field that starts it. The request and the workspace's Changes list
+  show each page's count of comments, which opens the page with them beside it. An open thread
+  no longer holds a merge back: the merge resolves it and keeps it with the page, read only,
+  until the page is deleted for good; a discard deletes them as before. A page's Info tab has
+  *General* at the top, with its link, and *Changes* below: each merge, with its fields before
+  and after and the comments it kept, and each save or publish in Main, newest first, five a
+  page, each read as it is opened. `crombolo content comments <page> --merged` lists the kept
+  threads; `--workspace` works for an approver. `GET comments/counts`, `GET comments/merged`
+  and `GET content/{key}/changes` are new. Migration 143 `AddMergedComments`.
+- **`--accept open-comments` is taken and ignored (675).** A merge no longer finds open
+  comments; the kind is accepted until 1.0 (story 619) so scripts that pass it keep working.
+
+- **The workspace shows what was accepted and rejected (667).** Once a workspace was sent for
+  approval, its trees mark each change accepted (a tick in a circle), rejected (a cross in a
+  square) or changed and not marked (a ring), each with a label a screen reader says. *Look
+  round its site* on a request opens the workspace in the back office, read only, with a review
+  bar on each page the approver decides: its workflow, "N of M marked, K rejected", *Accept*,
+  *Reject*, *Next* and a note, and *Back to the request*; a page under another workflow shows
+  that workflow's state. Marks made there are the request's. A rejected page shows who
+  rejected it, in which workflow, when and why above its fields, with *Undo change*, which is
+  how a rejected take-down is undone. The Changes panel filters by *All*, *Rejected*,
+  *Accepted* and *Not marked*, each row with its workflow, mark and *Changed since*, and the
+  chosen item's mark with *Back to the request*; the sent-back view offers *Undo change* on
+  each rejected item. Marks carry to the next round: an accepted item nobody touched stays
+  accepted, one edited since shows *Changed since* beside its old mark, to the approver too.
+  `crombolo workspace status` lists each change with its mark, workflow, note and whether it
+  changed since (`-o json` too); `GET workspaces/{key}/marks` answers `review`. No migration.
+- **A workspace's request in the Inbox, with each item marked (666).** A workspace sent for
+  approval is one Inbox item for whoever decides one of its current stages, counted once. It
+  shows who sent it, when and their note, *Look round its site*, each covering workflow with
+  its stage and state, and the changes grouped under each workflow, with what happens to each
+  and *Compare*; what no workflow covers is *Under no workflow*. An approver marks each item of
+  their workflow *Accept* or *Reject*, a rejection with a note. A mark is the stage's: every
+  approver there sees it, the latest standing, and it is kept with the workspace, so it
+  survives leaving the page. Marks are optional; any rejection holds *Approve* back, which the
+  server refuses too, and *Send back* carries the marks and notes to the workspace's owner,
+  whose *Sent back* view lists them. An approver not in the workspace may look round it and
+  compare its changes while it waits. On the command line, `crombolo approvals show
+  <workspace>` and `crombolo approvals mark <workspace> <item> --accept|--reject [--note]`,
+  through the remote protocol's `approvals/workspaces/{workspace}` and `…/mark`
+  (`workspace-marks`); `crombolo inbox` lists the workspace (`kind: "workspace"`).
+- **Sending a workspace from its bar (668).** Where a workflow covers a workspace, its main
+  button is *Send for approval* in Merge's place, opening a view that lists who is asked and
+  what each covers there, takes a note, and publishes when approved or at a time; anything
+  that stops it being sent is listed there first. While it waits the switch says
+  "<workspace> · Waiting for approval", every item in it opens read only under "Waiting for
+  approval, so it can't be changed." with *View request*, and its sender can *Withdraw* it;
+  the request view shows each workflow waiting, approved or skipped, who decided and when, and
+  when its publishes go live. Sent back, it says who sent it back, why, and each workflow's
+  state. The "Changed in Main" line on an item's screen gains *See changes*. The send check
+  (`check: true`, `crombolo workspace send --dry-run -o json`) now answers each workflow's
+  covered `items`, and a refusal carries `workflows`; the marks answer `sent`. No migration.
+- **Undo change (677).** Any page or file a workspace changed is put back as Main has it, from
+  the workspace's Changes panel, the Workspaces page, the item's own Actions or its tree menu,
+  after asking; a page or file made in the workspace goes from it. It replaces *Drop this
+  change*, which did pages only. Putting back a file clears its conflict with Main; a type
+  pages in the workspace still use is kept, naming them; each is in the audit log. On the
+  command line, `crombolo workspace undo <workspace> <page or path>` (`-o json`), through
+  the remote protocol's `DELETE workspaces/{key}/changes`. No migration.
+- **Copy to workspace (678).** Any page, file or other item a workspace changed is copied, or
+  moved, into another open workspace of the site the person is in, from *Copy to workspace…*
+  beside *Undo change* in the Changes panel, the item's own Actions and its tree menu. A type,
+  block type or media item only the first workspace made comes along, named in the ask; a
+  change the other workspace already made to the item is said, and replaced. A move undoes it
+  in the first workspace, with what came along wherever nothing there still uses it. A new
+  page keeps its key and merges once. Into or from Main, into a staged or merged workspace,
+  code while the code is locked, and an item the person may not change are refused; both
+  workspaces' audit history names the other. On the command line, `crombolo workspace copy
+  <from> <to> <page or path>` (`--move`, `--yes`, `-o json`), through the remote protocol's
+  `POST workspaces/{key}/changes/copy`; without `--yes` it refuses, listing what would come
+  along or be replaced. For MCP clients `workspace undo` and `workspace copy` are now marked
+  destructive, as an undo deletes what a workspace made and a copy can replace or move work;
+  `domains undo` is unchanged. No migration.
+- **Update from Main for one item (679).** A page or file a workspace changed is marked
+  *Changed in Main* once Main has changed it since, in the Changes panel and as a line at the top
+  of the item's own screen, and *Update from Main* there (and in the item's Actions) brings Main's
+  changes into just that item: what only Main changed comes in at once; where both changed a
+  field or the same lines, a view in the item's place asks each, *Keep mine* or *Keep Main's*,
+  and for a file's block *Edit* by hand, side by side or combined. Nothing else in the workspace
+  moves. The Changes panel is now a list of the changes beside the one chosen, with its actions
+  and a card per field or block of lines it changed, Main's and mine. A read-only workspace shows
+  the mark with the action disabled; a code file while the code is locked, and an item the
+  person may not change, are refused; each update is in the audit log. On the command line,
+  `crombolo workspace update <workspace> <page or path>` (`--keep mine|main`, `-o json`), through
+  the remote protocol's `POST workspaces/{key}/changes/update`; where both changed something it
+  refuses, naming each, unless `--keep` says whose. `workspace status` lists the items Main
+  changed. For MCP clients `workspace update` is marked destructive. No migration.
+- **A site's own member types no longer refuse its staging (680).** A whole site staged as a
+  change (`crombolo changes stage`, `changes/from-site`) leaves out the member types its export
+  carries, as a workspace's change does, and stages the rest, rather than refusing the site.
+  Each is named in the answer's notes ("Member types can't be staged, so these were left out:
+  …") and, for `-o json` and the API, as `memberTypes`. A packed change carrying one is still
+  refused, as is any other file a change may not carry. No migration.
+- **A workspace sent for approval as one request (664).** `crombolo workspace send <workspace>
+  [--note] [--at]` sends everything a workspace changes through every workflow covering it, side
+  by side, after checking it as a merge would. While it waits the workspace is read only; its
+  sender takes it back with `crombolo workspace withdraw`. Approvers decide it by its name with
+  `crombolo approvals approve|send-back <workspace> [--workflow] [--note]`, and `approvals list`
+  shows it after the pages. Any workflow sending it back to its editor sends all of it back; the
+  last approval checks it against Main again and merges it as its sender, with what it publishes
+  live then or, with `--at`, scheduled for that time. The change it makes names each workflow and
+  who approved it. A workspace a workflow covers is no longer merged directly: Merge, `crombolo
+  workspace merge` and the remote's merge refuse it, *A workflow covers this workspace: send it
+  for approval.* Remote protocol: `workspaces/{key}/send|withdraw|request` and
+  `approvals/workspaces/{workspace}/approve|send-back` (`workspace-approvals`). The back office
+  shows none of it yet (stories 666, 668).
+- **An opened staged change merged on approval is recorded as applied (681).** A change from
+  another site, staged, opened to work in and then sent for approval, merges at the last
+  approval as a change of its own carrying its approvals, and the staged change it came from
+  (and each change it includes) is recorded as applied, so staging it again skips it. While
+  such a workspace waits, nothing is staged into it. No migration.
+- **Approval stands in for Publish when a workspace is sent (665).** Anyone working in a
+  workspace may send it, and needs each change's own permission except publishing and taking
+  down a page a covering workflow approves, schedules on it included: a writer without Publish
+  sends their own work. A page no workflow covers, or a take-down its workflow does not cover,
+  still needs Publish or Unpublish. It is checked as it is sent and again at the last approval;
+  a permission lost while it waited sends it back, naming each change. `crombolo workspace send
+  --dry-run` makes the same checks and sends nothing; the remote's send takes `check: true`.
+  Inside a named workspace, publishing, scheduling or taking down a page a workflow covers
+  needs Update rather than Publish or Unpublish (a take-down only where the workflow covers
+  take-downs), and a workspace holding only a schedule on such a page is sent for approval
+  rather than merged. A page no workflow covers, and Main, are unchanged. No migration.
+- **A covered change is made in a workspace, never onto Main (669).** Making, saving,
+  publishing, scheduling, taking down, moving, copying, sorting, deleting, rolling back or
+  changing who may see a page a workflow covers is refused in Main, administrators included,
+  naming the workflow: from the back office, the Management API (`409`,
+  `operationStatus: "Covered"`), the remote protocol, site code and the command line alike.
+  In the back office, Save or Publish on such a page asks for a workspace, named as the page to
+  start with; *Create workspace* saves the change there and switches to it. On the command line
+  `--workspace <name>` opens the workspace when there is none, `content access set` and
+  `clear` included. A merge that would publish or
+  take down a covered page without its workspace's approval is refused, naming the workflow.
+  A bundle install or site import leaves the covered pages out and lists them (`leftOut` in
+  `-o json`); an administrator may choose *Skip the workflows* on the Changes dashboard, or
+  `--skip-workflows` on `crombolo site apply`, `crombolo site import` and `crombolo start
+  --bundle`, to write them to Main
+  without approval, recorded in the audit log each time. No page is sent for approval on its
+  own any more: the per-page send answers `410`, and *Send for approval* and *Request
+  unpublish* no longer show on a page. Story 656's rule, that a merge kept to a page's open
+  request, is gone. No migration.
+
+**Migrations**
+
+- 141 `AddWorkspaceRequests`: the `workspace_request` table; an approval request's page made
+  optional, with `workspace_request_id`; a change's `approvals`.
+- 142 `AddWorkspaceMarks` (story 666): the `workspace_mark` table, each item of a workspace
+  sent for approval marked at a stage.
+
+**Upgrade notes**
+
+- **`--for-approval` is retired (story 669).** `crombolo content publish|unpublish
+  --for-approval` now fails, saying what to use: make the change with `--workspace <name>`,
+  then send it with `crombolo workspace send <name>`. Scripts that use it need changing.
+  `--skip-approval` no longer gets a covered page into Main either.
+- Requests for a single page still waiting or scheduled at this upgrade finish as they were
+  sent, decided in the Inbox or with `crombolo approvals`; `crombolo upgrade check` lists them.
+  Story 619 will refuse the 1.0 upgrade while any is still open.
+- Scripts that write covered pages to Main through the Management API or the remote protocol
+  now get `409`: send the `Crombolo-Workspace` header naming a workspace.
+
+## v0.105.0 — 2026-12-19
+
+Tried beside 0.104.0.
+
+- **Every area and permission has one name (663).** The group editor, the command line, a
+  group's file and the API now say the same thing for each. Two pairs were swapped before:
+  the name `content` opened what the editor called Site while the editor's Content was
+  `pages`, and `components` opened Code while Components was `structure`. Each changed name
+  is one that was never used, so no old name means something new:
+  - Areas: `content` is `site`; `structure` is `types`, shown as **Types and forms** (was
+    Components); `components` is `code`; `workflow` is `approvals`, shown as **Approvals**
+    (was Page approvals). The area shown as Content is now **Pages**, still `pages`.
+  - Section aliases: `Crombolo.Section.Structure`, `.Components` and `.Workflow` are
+    `Crombolo.Section.Types`, `.Code` and `.Approvals`. `Umb.*` aliases are unchanged.
+  - Permissions: `content:read` … `content:recycle-bin-restore` are `pages:…`;
+    `form-entries:view` is `form-entries:read`; `remote:apply-structure`
+    (`Crombolo.Remote.ApplyStructure`, `--may apply-structure`) is `remote:apply-types`
+    (`Crombolo.Remote.ApplyTypes`, `--may apply-types`); the verb behind `tokens:create` is
+    `Crombolo.Tokens.Create`, was `Crombolo.CliTokens.Create`.
+  - On the group editor's Data Transfer tab, *Content* is **Pull and push** and *Structure
+    and code* is **Types and code**.
+  - The names from before are still read, with the meaning they had, in a group file, on
+    the command line, from an API client saving a group, in a change, a users file or a
+    trust rule, and in an extension's section and its manifest's conditions. Everything
+    Crombolo writes uses the new ones. `crombolo upgrade check` names each group file and
+    extension still using an old one, and `--fix` rewrites the group files
+    (`docs/permissions.md`, "Names from before 0.105").
+- Replacing a site from a whole-site file no longer refuses to put a page or a media item back
+  under a parent that the file's own types allow, where the site's types before the replace did
+  not: `crombolo site import --replace` said `move-refused` beforehand, for a page moved or recycled since
+  an earlier import. A move is now asked of the types as the import leaves them, as a new page's
+  place already was, and of the site's own where the file brings no types. A move those types
+  refuse is refused as before (story 651).
+- Leaving Media, or any list in the back office, before it has loaded no longer raises the error
+  "Missing repository": the list's waiting load is cancelled when it is left (story 652).
+
+### Security
+
+The fixes below come from the security scan of 2026-12-19 (`docs/scans/2026-12-19-scan.md`).
+
+- A workspace's file conflict is answered only for a file that is in conflict, by someone who may
+  change that file, and not while the site's code is locked. Before, a person with the Content area
+  could put a template into a workspace they opened (story 653).
+- A workspace's files are kept only in one place inside its own folders. Before, a person with the
+  Code area could have a file made in a workspace written outside it, past the merge (story 654).
+- **A site staged as a change carries only what a change may (657).** A whole site staged
+  through `changes/from-site` was not held to the rules every other change is: a person or
+  pipeline with "Apply changes" and not "Install code on this site" could bring a value
+  migration that the server ran at its next start, a member type, or a group's file in a
+  folder written in another casing. Each file is now checked as a change's are, and one
+  that is not allowed refuses the whole site, naming it. A group's folder is recognised in
+  any casing.
+- **A change is staged only into a workspace that is yours (658).** A person with "Apply
+  changes" could stage a change into someone else's workspace by its key, discard another
+  person's earlier staging from the same source, or add to and open another person's
+  staged change. `into` now names a workspace the person is in; an earlier staging from a
+  source is replaced only by its owner or an administrator, and anyone else's is staged
+  beside it.
+- **Only the people in a workspace take it (660).** A person with "Pull" could take any
+  open workspace, private ones included, as a change by its key. It is now answered to
+  someone the workspace is shared with, or an administrator, and is 404 to anyone else,
+  from the remote and the command line (`crombolo workspace pull`) alike.
+- **Applying only by an exchange holds for a staged change (661).** With
+  `CROMBOLO_APPLY_CHANGES_BY=exchange`, a person's own sign-in could still merge, open to
+  work in or send back a staged change from the back office. Those now ask what staging
+  and applying ask.
+- **A page is rendered only for someone who may read it (662).** A person with the Site
+  area could read any published page through Main's render in the back office, members-
+  only pages included, and someone a workspace is shown to could reach a page they may
+  not read by writing its path another way. Both now check the page the path resolves to.
+- **A merge keeps to a page's approval (656).** Someone with Update on a page could change it
+  in a workspace and merge it after it was approved, so that the approved schedule published
+  words nobody approved. A merge now follows the workflow's `onEdit` as a save does: refused under
+  `lock`, ending the request under `withdraw`; and a merge that would send a page for approval
+  while one is open is refused before anything is written.
+- **A change's media waits for its merge (659).** Someone with Apply changes could replace a
+  published media file's bytes by staging, or only checking, a change. Its files are now held
+  apart and served only on the workspace's own site until the merge, which checks each
+  replacement as a change to that media item; a file none of the change's items names is left
+  out, and staging says which.
+- **Applying a change asks what merging it asks (655).** Someone or a CI job with Apply
+  changes could apply in one step what merging the same change would refuse them: pages
+  outside their start place or languages, types, languages, webhooks, settings and, with
+  Install code, the site's own code. Applying now asks each change's own permission first,
+  of everyone; a CI job has the areas, start places and languages of the user groups its
+  trust rule names, never Administrators (`crombolo remote trust add|groups --group`).
+
+**Migrations**
+
+- 139 `AddRemoteTrustRuleGroups`: a CI trust rule's user groups, none for each rule there.
+- 140 `RenameAreasAndPermissions`: every group's areas and verbs, and every CI trust rule's
+  verbs, by the names they have now (story 663).
+
+**Upgrade notes**
+
+- **To act on before 1.0: the names of areas and permissions changed (story 663).** Nothing
+  breaks at this upgrade: migration 140 renames what the database holds, and the names from
+  before are read until 1.0, which refuses them. Before then:
+  - run `crombolo upgrade check --fix`, which rewrites the site's group files
+    (`schema/user-groups/`), and commit them. The definitions' version does not need raising
+    for it;
+  - change scripts and pipelines that give `--section content|structure|components|workflow`,
+    `--permission content:…`, `form-entries:view` or `remote:apply-structure`, or
+    `--may apply-structure`, and anything reading those names from `-o json` output, which
+    gives the new ones from this release;
+  - change API clients that save a group with `Crombolo.Section.Structure`, `.Components` or
+    `.Workflow`, or the verbs `Crombolo.Remote.ApplyStructure` or `Crombolo.CliTokens.Create`,
+    and anything matching those in what the API answers: `allowedSections` and a group's
+    sections and permissions carry the new ones from this release;
+  - ask the author of each extension `upgrade check` names to change its section and its
+    manifest's conditions.
+- On several servers, replace them all promptly at this upgrade. A server still on an earlier
+  release serves the site as before, but does not know the new area names: in its back office,
+  anyone who is not an administrator is without Site and the places under it, Types and forms,
+  Code and Approvals until that server is replaced. Migration 140 is not a contract, so
+  `crombolo upgrade` does not hold those servers (story 663).
+- Upgrade a site before the command line used against it. A 0.105 command line adding a trust
+  rule with `--may apply-types` sends `Crombolo.Remote.ApplyTypes`, which an earlier server
+  refuses. A rule already there is renamed by the migration.
+- Security fixes (stories 657, 658, 660, 661, 662) refuse what a script may have relied
+  on: `changes/from-site` refuses a site carrying a file no change may carry (400), where
+  it staged it; `into=<key>` stages into a workspace the caller is in, and otherwise into
+  a new one, and `PUT changes?stage=true&into=` answers 404 for a staged change the
+  caller is not in; `GET …/workspaces/{key}/change` is 404 to someone not in the
+  workspace, administrators aside; under `CROMBOLO_APPLY_CHANGES_BY=exchange`, merging,
+  opening and sending back a staged change need the exchanged sign-in; and
+  `…/workspaces/main/render` is 404 for a page the caller may not read.
+- A merge that changes or publishes a page waiting for approval may now be refused where it
+  went through before: decide or withdraw the request, then merge (story 656).
+- A change staged before this release already wrote its files live; nothing to undo. Files of
+  changes staged from now on wait under `.staged/` in the media store until their merge: a
+  web server or CDN serving the media folder directly must not serve folders starting with
+  `.`, as for `.temp` already (story 659).
+- Give each CI trust rule that applies changes a user group before upgrading, or its deploys
+  are refused: make a group with the areas, start places and languages its changes need,
+  and give it with `crombolo remote trust groups <rule> --group <alias>`. `crombolo upgrade
+  check` names each rule that may apply changes and has none. A change to the site's own code
+  (`site/`) is applied only by an administrator, never by CI (story 655).
+
+## v0.104.0 — 2026-12-18
+
+Tried beside 0.103.0.
+
+Server actions live with the components and are edited in the back office, and merging a workspace
+asks what making each change directly asks. Translation can go through DeepL, an agent can sign in
+to a site over MCP, Shared is called Main, and a group can be kept to one Library folder.
+
+- One node serving the back office is what is supported. Two `api` or `all` nodes live together
+  for longer than ten minutes are named in a warning: once in the log, in the Servers health check
+  in Settings, and in `crombolo status`, whose JSON gives them as `backOffice` with since when.
+  Nothing is refused and `/health` stays 200, so a deploy that starts the new node before stopping
+  the old warns nobody. `docs/operations.md`, "One `api` node", says what to expect while that node
+  is down (story 623).
+- A site's server actions are in Components: an Actions row lists each module under
+  `components/actions/` with its count, and one opens in the code editor with its actions and
+  the templates and components that use each. It is saved with the Code permission, audited,
+  and never while code is locked. A type's Template tab lists the actions it uses, each linked
+  to its module. Actions are changed in Main only: a workspace takes no copy, shows them greyed
+  and opens one read-only, and its pages post to Main's. A change that adds, changes or removes
+  an action lists it apart, under Actions, "Anyone can send to these from the site.";
+  `crombolo components list`, `changes stage` and `workspace diff` report them (story 645).
 - Crombolo's own back-office screens work from the keyboard and with a screen reader, in Light,
   Dark and High contrast. A workflow stage moves with the arrow keys and connects with Enter; a
   form's field or page moves with Alt and the up or down arrow; each move is announced. A refused
@@ -106,24 +691,37 @@ point at `docs/stories/`.
   person's, with "through Claude, over MCP" in the audit log, and an allowed agent is listed in the
   profile, now "Signed in as you", beside terminals, and signed out there.
 - The walkthrough "Make a page with Claude" and an Agents guide on the product site (story 643).
-- Analytics: a site names its tool in `crombolo.config.ts` as `analytics`, with its key from the
-  environment, and a person gives its site in Settings, Analytics. `@crombolo/plausible` is the first. Every published page then
-  carries a small script from the site's own address, with no template changed, that loads the tool
-  only once the site's cookie banner calls `crombolo.analytics.allow()`, or at once with
-  `consent: 'always'`; none in a preview or a workspace's site. Each page has an Analytics tab: views
-  and visitors for 7, 30 or 90 days against the period before, a chart by day, where visitors came
-  from and their devices, for each language apart or together, with its earlier addresses included.
-  Insights lists the top pages, leaving out those a person may not open. The key,
-  `PLAUSIBLE_API_KEY` for Plausible, serves every website and is never kept or shown: Settings says
-  whether the environment sets it. Figures are kept for 15 minutes. With more than one website,
-  Settings lists them, each counting as every website does, with a Plausible site of its own, or not
-  at all, and Top pages shows one or all. `crombolo analytics show`, `set`, `clear`, `check`, `page`
-  and `top`; `set --key` writes the key into the site's `.env` (story 602).
-- Settings marks each card whose feature needs a secret that is not set, with the reason, as E-mail
-  was marked already: Search ("Search needs an API key"), Commerce ("Commerce needs an access
-  token"), Analytics ("Figures need an API key") and Trusted signers ("Signing needs a secret key").
-  `crombolo status` lists the same. A Shopify store with a token not set now starts, its calls
-  refused until it is (story 602).
+- Server actions live in `components/actions/` and load with the views that use them, so a page and
+  the action it posts to change together, on every node, without a restart, and travel in every
+  bundle. Each export is an action, its id the module's path and the export's name, subfolders
+  included (`shop/cart.add`); nothing lists them in the config, and views import them by relative
+  path. A change whose actions cannot serve is not taken, and the views before it keep serving,
+  saying why. A timer, listener or connection started as a module loads is warned of, by file and
+  line, and a module may export `dispose()`, called when its views stop serving. A browser module
+  importing an action is refused by the islands' build and `crombolo components check`.
+  `crombolo commerce add` writes `components/actions/cart.ts` and leaves the config alone, and new
+  sites get `components/actions/` (story 644).
+- A site still keeping server actions in `actions/`, listing them as `actions` in
+  `crombolo.config.ts` or mapping `#actions/*` in `package.json` does not start, and says to run
+  `crombolo upgrade check --fix`. `crombolo upgrade check` names each module in `actions/` and each
+  file importing one; `--fix`, after its backup, moves each module to the same path under
+  `components/actions/`, rewrites the imports that reach it to relative ones, and takes `actions` out
+  of the config and `#actions/*` out of `package.json`. A module already in `components/actions/` at
+  the same path, or one that would then import from outside `components/`, moves nothing: it is
+  named, and the command exits 21 (story 646).
+- One set of permissions, directly and at a merge (story 650). Whoever may work in a workspace, its
+  owner, a member or someone in a group it is shared with, merges it, and an administrator merges
+  any; an editor it is only shown to does not. Each change in it needs what making it directly
+  needs: media is checked against Media and its start place, and Library items against the
+  Library's permissions and folder, no longer against pages'; types, data types, forms and workflows
+  need Components and Code; languages and the dictionary need Translation; settings need Settings; a
+  schedule needs Publish; a site's own table rows need an administrator, or Apply changes in a staged
+  change. A refused merge names each change, in the back office, the preview and
+  `crombolo workspace merge`. A staged change is applied, sent back and opened to work in with
+  "Apply changes from another copy of the site". `docs/permissions.md` lists every area, level and
+  permission and what each change asks.
+- Data Transfer in the group editor has Members: "Import members to this site" (story 650).
+- `crombolo upgrade check` names each group that still holds the merge permission (story 650).
 
 **Migrations**
 
@@ -136,8 +734,6 @@ point at `docs/stories/`.
   called Main is renamed "Main (2)", or the next number free.
 - 138 `AddAgentSignIn`: tables for the agents that registered to sign in to the MCP endpoint, and for
   each sign-in a person is asked to allow.
-- 139 `AddAnalyticsFigures`: a table for the figures asked of a site's analytics tool, kept for 15
-  minutes and removed after 30 days.
 
 **Upgrade notes**
 
@@ -150,10 +746,15 @@ point at `docs/stories/`.
   `--against shared`, or reads `shared: true` from the workspace list must use `main` instead.
   Back-office extensions import `MAIN` from `@crombolo/backoffice-host/workspace` in place of
   `SHARED`; `MAIN_WORKSPACE_KEY` and `MAIN_VIEW` replace `SHARED_WORKSPACE_KEY` and `SHARED_VIEW`.
-- Nothing is counted until a site names an analytics tool in `crombolo.config.ts` and it is set up in
-  Settings, Analytics. For figures, set the tool's key in the environment, `PLAUSIBLE_API_KEY` for
-  Plausible, and pass it: `plausible({ key: process.env.PLAUSIBLE_API_KEY })`. A site with a content security policy must allow the tool's address, which
-  Settings shows, and its cookie banner must call `crombolo.analytics.allow()` (`docs/analytics.md`).
+- Server actions are no longer read from `actions/` or the config's `actions`, and a site that still
+  has `actions/`, the config's `actions` or `"#actions/*"` in `package.json` does not start. Run
+  `crombolo upgrade check` to see what moves, then `crombolo upgrade check --fix` with this
+  release's CLI before starting it: it moves each module into `components/actions/`, rewrites the
+  `#actions/…` imports to relative ones and tidies the config and `package.json`. Where it names a
+  clash, rename or merge the module already in `components/actions/`, and run it again (story 646).
+  An action module that keeps a timer, a pool or a cache at its top level now runs that
+  code again with each change to the components: move it into the action, or stop it in
+  `dispose()` (story 644).
 - A group limited to a Library folder loses what is outside it. Check each group's Library folder in
   Users before upgrading.
 - Servers stepping aside need this release on both sides: servers still on 0.103 or earlier do not know
@@ -164,6 +765,15 @@ point at `docs/stories/`.
   `.gitignore` by its first `crombolo backup`; add it yourself if an upgrade comes first.
 - On Postgres that backup needs `pg_dump` at least the server's version, or Docker; without either a
   write is refused, as before, unless `CROMBOLO_PG_DUMP` is set or `--backup-taken` is passed.
+- Who may merge a workspace has changed (story 650): whoever may work in it, and any administrator.
+  `Crombolo.Workspace.Merge` (`workspaces:merge`) is no longer checked, and goes in 1.0; run
+  `crombolo upgrade check` to see which groups name it, and nothing needs doing to them now. Each
+  workspace answers `mayMerge` for the person asking, and `GET …/workspaces/mine` no longer does: a
+  script or extension reading it there reads it from the workspace instead. Merges that passed before
+  may now be refused: a workspace changing types, data types, forms or workflows needs both
+  Components and Code, one changing languages needs Translation, and one with media or Library items
+  needs Media or the Library. Give those groups what they need, or merge as an
+  administrator.
 
 ## v0.103.0 — 2026-12-17
 

@@ -7,6 +7,7 @@ import { readFile } from 'node:fs/promises'
 import { expect, settle, signIn, test } from './fixtures.ts'
 
 const API = '/umbraco/management/api/v1'
+const CROMBOLO = '/crombolo/crombolo/api'
 
 test('a page is sent, and its translation taken back for review', async ({ page, diagnostics }) => {
   diagnostics.allowed.push('Tree context is not set', 'repository is missing')
@@ -43,6 +44,7 @@ test('a page is sent, and its translation taken back for review', async ({ page,
 
   // Send goes to the list, with the job made open.
   await expect(page).toHaveURL(/dashboard\/translations\?job=/)
+  const jobUrl = page.url()
   const screen = page.locator('crombolo-translations')
   await expect(screen).toContainText(name)
   const downloading = page.waitForEvent('download')
@@ -61,4 +63,12 @@ test('a page is sent, and its translation taken back for review', async ({ page,
   await screen.getByRole('button', { name: 'In review', exact: true }).click()
   await expect(page).toHaveURL(/section\/content\/workspaces\?workspace=/)
   await expect(page.getByText(`Translation: ${name}`).first()).toBeVisible()
+
+  // Left in review it would wait in everyone's Inbox for the rest of the suite.
+  const job = new URL(jobUrl).searchParams.get('job')
+  const workspace = new URL(page.url()).searchParams.get('workspace')
+  const discarded = await page.request.delete(`${CROMBOLO}/workspaces/${workspace}`)
+  expect(discarded.status(), await discarded.text()).toBe(204)
+  const cancelled = await page.request.post(`${CROMBOLO}/translation/jobs/${job}/cancel`)
+  expect(cancelled.status(), await cancelled.text()).toBe(200)
 })

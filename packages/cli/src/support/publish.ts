@@ -15,10 +15,18 @@ import { bootstrapDatabase, siteDocumentOperations } from '@crombolo/server'
 import { Args, Flags } from '@oclif/core'
 import { CliError } from '../errors.ts'
 import { chooseSite } from '../profiles/choose.ts'
-import { commandActor } from './acting.ts'
-import { onApprovals, pageRoute, requestLine, type ShownRequest } from './approvals.ts'
+import { approvalHint, commandActor } from './acting.ts'
 import { many } from './flags.ts'
-import { heldIn, workspaceField, workspaceFlag, workspaceForPages } from './in-workspace.ts'
+import {
+  heldIn,
+  reasonFlag,
+  refusalWords,
+  skipApprovalFlag,
+  withoutApprovalFlag,
+  workspaceField,
+  workspaceFlag,
+  workspaceForPages,
+} from './in-workspace.ts'
 import { libraryHint } from './library.ts'
 import { profileFlags } from './remote.ts'
 import { type Io, siteConfig } from './site.ts'
@@ -32,18 +40,12 @@ export const publishFlags = {
   culture: many('only this culture; repeatable', '<iso>'),
   at: Flags.string({ summary: 'schedule it for this time instead', helpValue: '<time>' }),
   until: Flags.string({ summary: 'schedule the opposite for this time', helpValue: '<time>' }),
-  'skip-approval': Flags.boolean({
-    summary: 'go ahead without the approval a page needs; the audit log records it',
-  }),
-  // Story 240: through the page's workflow instead, here or on a hosted site.
+  'skip-approval': skipApprovalFlag,
+  'without-approval': withoutApprovalFlag,
+  reason: reasonFlag,
+  // Story 669: retired; answered with what to use instead.
   'for-approval': Flags.boolean({
-    summary: 'send it for approval through its workflow instead',
-    exclusive: ['skip-approval', 'descendants', 'workspace'],
-  }),
-  comment: Flags.string({
-    summary: 'what its approvers read, with --for-approval',
-    helpValue: '<text>',
-    dependsOn: ['for-approval'],
+    summary: 'retired: make the change with --workspace, then `crombolo workspace send` it',
   }),
   workspace: workspaceFlag,
   ...profileFlags,
@@ -67,7 +69,6 @@ export const publishSpec = {
     },
     { name: 'scheduled', type: 'boolean' },
     { name: 'cultures', type: 'array', items: { type: 'string' } },
-    { name: 'request', type: 'object', nullable: true },
     workspaceField,
   ],
   errors: ['not_found', 'refused', 'usage'],
@@ -95,55 +96,16 @@ export function scheduleTimes(
     : { publishTime: until, unpublishTime: at }
 }
 
-/**
- * Story 240: the page sent for approval through its workflow, as the person signed in or
- * their token, here or on a hosted site: its publish or unpublish, and when.
- */
-export async function sendForApproval(
-  io: Io,
-  publishing: boolean,
-  ref: string,
-  flags: {
-    culture: string[]
-    at?: string
-    until?: string
-    comment?: string
-    profile?: string
-    env?: string
-  },
-) {
-  const { publishTime, unpublishTime } = scheduleTimes(publishing, flags)
-  const timed = publishTime || unpublishTime
-  const schedule = timed
-    ? (flags.culture.length > 0 ? flags.culture : [null]).map((culture) => ({
-        culture,
-        publishTime: publishTime?.toISOString() ?? null,
-        unpublishTime: unpublishTime?.toISOString() ?? null,
-      }))
-    : null
-  return onApprovals(io, flags, async (site) => {
-    const request = await site.json<ShownRequest>('POST', pageRoute(ref, 'send'), {
-      action: publishing ? 'publish' : 'unpublish',
-      cultures: flags.culture,
-      ...(flags.comment ? { comment: flags.comment } : {}),
-      ...(schedule ? { schedule } : {}),
-    })
-    io.say(requestLine(request))
-    return {
-      pages: [{ key: request.page.key, name: request.page.name, changed: false }],
-      scheduled: Boolean(timed),
-      cultures: flags.culture,
-      request,
-    }
-  })
-}
+/** Story 669: what `--for-approval` answers now. */
+export const FOR_APPROVAL_RETIRED =
+  '--for-approval is retired: make the change with --workspace <name>, then send it with `crombolo workspace send <name>`.'
 
-/** Story 240: a hosted site is published through its workflow, never directly from here. */
+/** Story 240: a hosted site is never published directly from here. */
 export function refuseHostedPublish(flags: { profile?: string }) {
   const site = chooseSite(flags, { mayDefault: false })
   if (site?.kind === 'hosted')
-    throw new CliError('usage', 'A hosted site is published here only through its workflow.', {
-      hint: 'Add --for-approval, or publish it in its back office.',
+    throw new CliError('usage', 'A hosted site is not published from here.', {
+      hint: 'Publish it in its back office.',
     })
 }
 
@@ -157,14 +119,21 @@ export async function publishPages(
     at?: string
     until?: string
     'skip-approval'?: boolean
+    'without-approval'?: boolean
+    reason?: string
     workspace?: string
   },
 ) {
   const cultures = flags.culture
   const { publishTime, unpublishTime } = scheduleTimes(publishing, flags)
   // The rules a backoffice publish follows, as the person at this command line
-  // (stories 170, 350): approvals apply unless --skip-approval, which the audit records.
-  const actor = commandActor({ skipApproval: flags['skip-approval'] })
+  // (stories 170, 350, 672): an administrator's --without-approval --reason is audited.
+  const actor = commandActor({
+    skipApproval: flags['skip-approval'],
+    withoutApproval: flags['without-approval'],
+    ...(flags.reason !== undefined ? { reason: flags.reason } : {}),
+    ...(flags.reason !== undefined ? { reason: flags.reason } : {}),
+  })
   const config = await siteConfig()
   const { db } = await bootstrapDatabase(config)
   try {
@@ -188,9 +157,7 @@ export async function publishPages(
     const refused = (result: Refusal & { blocked?: Array<{ key: string; reasons: string[] }> }) =>
       new CliError(
         result.kind === 'notFound' ? 'not_found' : 'refused',
-        result.kind === 'needsApproval'
-          ? `${result.reason} To go ahead anyway, add --skip-approval; the audit log records that you did.`
-          : result.reason,
+        result.kind === 'needsApproval' ? approvalHint(result.reason) : refusalWords(result),
         result.blocked
           ? {
               details: result.blocked.map(
@@ -270,10 +237,16 @@ export async function unschedulePages(
     only?: string
     'dry-run': boolean
     'skip-approval': boolean
+    'without-approval'?: boolean
+    reason?: string
     workspace?: string
   },
 ): Promise<Unscheduled> {
-  const actor = commandActor({ skipApproval: flags['skip-approval'] })
+  const actor = commandActor({
+    skipApproval: flags['skip-approval'],
+    withoutApproval: flags['without-approval'],
+    ...(flags.reason !== undefined ? { reason: flags.reason } : {}),
+  })
   const config = await siteConfig()
   const { db } = await bootstrapDatabase(config)
   try {
@@ -321,8 +294,8 @@ export async function unschedulePages(
           throw new CliError(
             result.kind === 'notFound' ? 'not_found' : 'refused',
             result.kind === 'needsApproval'
-              ? `${result.reason} To go ahead anyway, add --skip-approval; the audit log records that you did.`
-              : `${name}: ${result.reason}`,
+              ? approvalHint(result.reason)
+              : `${name}: ${refusalWords(result)}`,
           )
       }
       pages.push({ key: node.key, name, cleared })

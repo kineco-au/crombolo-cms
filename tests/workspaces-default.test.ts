@@ -1,10 +1,11 @@
 /**
  * Story 420: workspaces are on unless turned off. `CROMBOLO_WORKSPACES` is `true`
  * unless set; `false` turns them off; anything else stops the site starting. A locked
- * site has them whatever it says. `crombolo status` and the overview say which.
+ * site has them whatever it says. `crombolo status` and the overview say which. Story 670:
+ * `CROMBOLO_WORKSPACES_REQUIRED` is gone; a site still setting it starts.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { loadConfig, siteStatus, workspacesOn } from '@crombolo/server'
+import { loadConfig, retiredSettings, siteStatus, workspacesOn } from '@crombolo/server'
 import { workspacesSettingOf } from '../packages/backoffice-host/plugin/overview-format.js'
 import { BACKOFFICE, type Harness, signedInServer } from './support/harness.ts'
 
@@ -38,15 +39,31 @@ describe('the switch', () => {
     expect(() => withSetting('sometimes', () => loadConfig({}))).toThrow('it is true or false')
   })
 
-  test('a locked site has them, whatever it says; required stays off unless set', () => {
+  test('a locked site has them, whatever it says', () => {
     const locked = withSetting('false', () => loadConfig({ contentEditing: 'locked' }))
     expect(workspacesOn(locked)).toBe(true)
-    expect(withSetting(undefined, () => loadConfig({}).workspacesRequired)).toBe(false)
+  })
+
+  test('the setting that required one is gone: a site still setting it starts, and is told to remove it (story 670)', () => {
+    const before = env.CROMBOLO_WORKSPACES_REQUIRED
+    try {
+      delete env.CROMBOLO_WORKSPACES_REQUIRED
+      expect(retiredSettings(loadConfig({}))).toEqual([])
+      env.CROMBOLO_WORKSPACES_REQUIRED = 'true'
+      const config = loadConfig({ workspacesRequired: true, workspaces: false } as never)
+      expect('workspacesRequired' in loadConfig({})).toBe(false)
+      expect(retiredSettings(config)).toEqual([
+        'CROMBOLO_WORKSPACES_REQUIRED',
+        'workspacesRequired (crombolo.config.ts)',
+      ])
+    } finally {
+      if (before === undefined) delete env.CROMBOLO_WORKSPACES_REQUIRED
+      else env.CROMBOLO_WORKSPACES_REQUIRED = before
+    }
   })
 
   test('the overview says which', () => {
-    expect(workspacesSettingOf({ enabled: true, required: false })).toBe('On')
-    expect(workspacesSettingOf({ enabled: true, required: true })).toBe('On, every edit in one')
+    expect(workspacesSettingOf({ enabled: true })).toBe('On')
     expect(workspacesSettingOf({ enabled: false })).toBe('Off')
   })
 })
@@ -59,7 +76,7 @@ describe('a site with nothing set', () => {
     const mine = await h.json<{ enabled: boolean }>(`${BACKOFFICE}/crombolo/api/workspaces/mine`)
     expect(mine.enabled).toBe(true)
     const status = await siteStatus(h.server.config)
-    expect(status.site.workspaces).toEqual({ on: true, required: false })
+    expect(status.site.workspaces).toEqual({ on: true })
   })
 
   test('turned off, every workspace route is refused, and status says so', async () => {

@@ -581,11 +581,50 @@ describe('the Crombolo demo, in English', () => {
     expect(one.html).toContain('Site search works over published pages')
   })
 
+  test('it sells approvals per workspace, with a picture of each, in both languages (story 694)', async () => {
+    const home = mainOf((await page('/')).html)
+    expect(home).toContain('the right people approve each change before it goes live')
+    for (const [path, words, picture] of [
+      [
+        '/features/publishing-and-approvals',
+        'send them for approval as one piece of work',
+        'approvals-inbox',
+      ],
+      [
+        '/features/approval-workflows',
+        'Managers see every piece of work in progress',
+        'workflow-stages',
+      ],
+      ['/es/funciones/publicacion-y-aprobaciones', 'como un solo trabajo', 'approvals-inbox'],
+      [
+        '/es/funciones/flujos-de-aprobacion',
+        'Los responsables ven cada trabajo en curso',
+        'workflow-stages',
+      ],
+      [
+        '/features/forms-and-workflows',
+        'give each change the right reviewers',
+        'workflow-in-progress',
+      ],
+      ['/features/history', 'Roll it back in your workspace', 'covered-prompt'],
+      ['/features/the-inbox', 'work to approve, form entries to check', 'inbox'],
+      ['/for-editors', 'Work together', 'approvals-sent-back'],
+    ] as const) {
+      const { status, html } = await page(path)
+      expect(status, path).toBe(200)
+      expect(mainOf(html), path).toContain(words)
+      expect(mainOf(html), path).toMatch(new RegExp(`<img[^>]*src="[^"]*${picture}`))
+    }
+    const listed = linksIn(mainOf((await page('/features?role=editors')).html))
+    const at = (path: string) => listed.indexOf(path)
+    expect(at('/features/approval-workflows')).toBe(at('/features/publishing-and-approvals') + 1)
+  })
+
   test('Next leads from the first feature of each path to its end, in both languages', async () => {
     for (const [first, length, end, start, language] of [
-      ['/features/blocks', 14, '/contact', '/for-editors', 'en'],
+      ['/features/blocks', 15, '/contact', '/for-editors', 'en'],
       ['/features/next-js-front-ends', 7, '/documentation', '/for-developers', 'en'],
-      ['/es/funciones/bloques', 14, '/es/contacto', '/es/para-editores', 'es'],
+      ['/es/funciones/bloques', 15, '/es/contacto', '/es/para-editores', 'es'],
       [
         '/es/funciones/sitios-con-next-js',
         7,
@@ -646,7 +685,7 @@ describe('the Crombolo demo, in English', () => {
     const features = linksIn(mainOf((await page('/features')).html)).filter((href) =>
       href.startsWith('/features/'),
     )
-    expect(new Set(features).size).toBe(21)
+    expect(new Set(features).size).toBe(22)
     for (const path of ['/', '/for-editors', '/for-developers', '/shopify', ...new Set(features)]) {
       const main = mainOf((await page(path)).html)
       const alts = [...main.matchAll(/<img [^>]*alt="([^"]*)"/g)].map((m) => m[1] as string)

@@ -11,7 +11,7 @@ export default async function CartLink() {
   const href = await site().commerce.cartPath()
   if (!href) return null
   // Read once there is a cart to link to: a site with no shop has no cart's actions.
-  const cartActions = await import('#actions/cart.ts')
+  const cartActions = await import('../actions/cart.ts')
   return (
     <Island name="cart-link" props={{ count: cartActions.count }} load="idle">
       <a class="cart-link" href={href}>

@@ -299,7 +299,7 @@ describe(`comments on a page (${dialectUnderTest}, story 583)`, () => {
     expect(nobody.status).toBe(400)
   }, 60_000)
 
-  test('each workspace has its own, for its members alone, and a merge asks before ending them', async () => {
+  test('each workspace has its own, for its members alone, and an open one blocks no merge', async () => {
     const s = await site()
     const spring = await s.workspace('sam@example.com')
     await s.say(s.sam, { text: 'In Main' })
@@ -329,28 +329,16 @@ describe(`comments on a page (${dialectUnderTest}, story 583)`, () => {
     )
     expect(shared.items.map((p) => p.name)).toEqual(['kit@example.com'])
 
-    const plan = await s.ok<{ findings: Array<{ id: string; says: string }> }>(
+    // Story 675: an open thread blocks nothing; the merge closes it.
+    const plan = await s.ok<{ findings: Array<{ id: string }> }>(
       s.call(s.sam, 'GET', `${API}/workspaces/${spring.key}/merge`),
     )
-    expect(plan.findings).toEqual([
-      expect.objectContaining({
-        id: `open-comments:${s.page}`,
-        says: '"Home" has an open comment, deleted with the workspace.',
-      }),
-    ])
-    await s.ok(s.call(s.sam, 'POST', `${COMMENTS}/threads/${inside.id}/resolve`))
-    const after = await s.ok<{ findings: unknown[] }>(
-      s.call(s.sam, 'GET', `${API}/workspaces/${spring.key}/merge`),
-    )
-    expect(after.findings).toEqual([])
+    expect(plan.findings).toEqual([])
   }, 60_000)
 
-  test('go with a workspace merged or discarded, and with a page deleted for good', async () => {
+  test('go with a workspace discarded, and with a page deleted for good', async () => {
     const s = await site()
     const workspaces = new WorkspaceRepository(s.db)
-    const merged = await s.workspace('sam@example.com')
-    await s.say(s.sam, { text: 'A' }, merged.key)
-    await s.db.transaction((tx) => new WorkspaceRepository(tx).closeMerged(merged.id, s.page))
     const discarded = await s.workspace('sam@example.com')
     await s.say(s.sam, { text: 'B' }, discarded.key)
     await workspaces.discard(discarded.id)

@@ -14,6 +14,7 @@
  *   `.temp/<uuid>/photo.jpg`    an upload not yet placed, with `meta.json` beside it
  *   `.cache/ab/<hash>.webp`     a processed image variant
  *   `.remote/<job>/site.tgz`    a remote pull's or push's file (story 107), never public
+ *   `.staged/<workspace>/<key>` a staged change's file until its merge (story 659), never public
  *
  * A site picks a store in `crombolo.config.ts` — `fileSystemMediaStore`,
  * `s3MediaStore` or `azureMediaStore` — or leaves it to the environment, which
@@ -113,7 +114,8 @@ export function isSafeMediaKey(key: string): boolean {
       part !== '.' &&
       part !== '..' &&
       (!part.startsWith('.') ||
-        (index === 0 && (part === '.temp' || part === '.cache' || part === '.remote'))),
+        (index === 0 &&
+          (part === '.temp' || part === '.cache' || part === '.remote' || part === '.staged'))),
   )
 }
 

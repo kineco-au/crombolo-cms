@@ -520,7 +520,10 @@ then the server will not open or merge it (story 529). A 0.92 database holds the
 that 0.93 dropped and renamed. So the conversion records that hash and the converted
 one as `upgradedFrom` in `schema.ts`, and a production upgrade takes the definitions as
 unchanged rather than refusing them for want of a new version (story 539,
-[`schema-as-code.md`](schema-as-code.md)).
+[`schema-as-code.md`](schema-as-code.md)). The areas and verbs story 663 renamed need no
+record: a group is hashed by its names from before as well, whichever its file gives, and a
+database holding that hash is taken as holding the definitions
+([`permissions.md`](permissions.md), "Names from before 0.105").
 
 ## Part 3 — Decisions taken when stories `012`–`015` were planned against story `011`'s code
 
@@ -657,6 +660,33 @@ Migration 020 renames API users' client IDs from `umbraco-back-office-<name>` to
 its secret and needs only its client ID updated — but it will get
 `invalid_client` until it is. The backoffice's own `client_id` is unrelated and
 unchanged; see `docs/backoffice-hosting.md`.
+
+### Server actions in their old place
+
+Sites made since story `219` kept server actions in `actions/` beside `components/`, listed them
+as `actions` in `crombolo.config.ts`, and imported them as `#actions/…` through a subpath import
+in `package.json`. From story `644` they live in `components/actions/`, and from 1.0 (story `646`)
+a site still keeping any of the three does not start: `createServer` throws `ActionsBeforeError`
+(`actions-before.ts` in `@crombolo/server`), and `crombolo start`'s page says to run
+`crombolo upgrade check --fix`. There is no second loader, so 1.x has one place for actions.
+
+`crombolo upgrade check` names each file in `actions/`, each file that imports one (by the
+modules it reaches), the config's list and the `package.json` mapping, and changes nothing.
+`--fix`, after its backup, which carries `actions/`, the config and `package.json`:
+
+- moves each file to the same path under `components/actions/`, so `actions/shop/cart.ts`
+  becomes `components/actions/shop/cart.ts` and its actions `shop/cart.add`;
+- rewrites every `#actions/…` import, and every relative one into `actions/`, to a relative
+  import of the moved module, and a moved module's own relative imports to follow it;
+- takes `actions` out of the config, with the comment just above it and the imports that only
+  fed it, and `#actions/*` out of `package.json`'s `imports`, dropping `imports` when it is left
+  empty.
+
+It is all or nothing (`upgrade-actions.ts` in the CLI). Nothing is written, the clash is named and
+the command exits 21 when a file would land on one already in `components/actions/`, when a moved
+module would import something outside `components/` (a view is rendered from a snapshot of the
+tree, and nothing above it, `rendering.md`), or when the config's `actions` is not a plain
+`actions: { … }` to take out. A site with none of the three is left untouched.
 
 ## Templates
 
@@ -831,8 +861,11 @@ message says:
   of the minor before the candidate's. Where they are the same one, the second job says so
   and passes.
 - **What is tried:** the older release, installed from npm, runs as a server and a
-  renderer. The candidate, installed from its packed packages, upgrades the database under
-  them. The old server then publishes a new page and a change to an earlier one, the
+  renderer. The candidate, installed from its packed packages on a copy of the site, upgrades
+  the database under them. Its copy is then brought up to it with `crombolo upgrade check --fix`,
+  as the new nodes of a rolling deploy carry the site's files as that release wants them (from
+  0.104.0, server actions in `components/actions/`); the old release's site is left as it was.
+  The old server then publishes a new page and a change to an earlier one, the
   candidate's server publishes another beside it, and the old renderer serves all three.
   Both old nodes are then restarted on the upgraded database. Only the renderer is for
   releases before 0.101.0, whose server refuses one.

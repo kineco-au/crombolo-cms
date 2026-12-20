@@ -1,6 +1,6 @@
 {
   "name": "@crombolo/commerce-sample",
-  "version": "0.104.0",
+  "version": "0.106.0",
   "description": "A sample commerce platform for Crombolo: a small catalogue held in memory, to build and test a shop against before it has a store.",
   "license": "Apache-2.0",
   "author": "Crombolo",

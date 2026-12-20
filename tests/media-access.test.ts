@@ -1175,6 +1175,16 @@ describe(`the migration (${dialectUnderTest})`, () => {
       'AddTranslationService',
       'RenameWorkspacesCalledMain',
       'AddAgentSignIn',
+      'AddRemoteTrustRuleGroups',
+      'RenameAreasAndPermissions',
+      'AddWorkspaceRequests',
+      'AddWorkspaceMarks',
+      'AddMergedComments',
+      'AddWorkspaceHandovers',
+      'TakeWorkflowsOutOfWorkspaces',
+      'AddApprovalNotices',
+      'NameOwnWorkspaces',
+      'AddRolledBackTo',
       'AddAnalyticsFigures',
     ])
     const found = await new MediaAccessRepository(db).byUrl(photo.src)

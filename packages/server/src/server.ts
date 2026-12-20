@@ -71,6 +71,7 @@ import {
 import { servedContract } from '@crombolo/contracts'
 import {
   ADMIN_GROUP_ALIAS,
+  type AreaName,
   CACHE_KEEP_FOR_ALIAS,
   CHOICE_SOURCE_KINDS,
   type ChoiceSourceKind,
@@ -98,6 +99,7 @@ import {
   SERVER_EVENT_HUB_PATH,
 } from '@crombolo/core'
 import {
+  ApprovalNoticeRepository,
   appendCacheInstruction,
   byActor,
   ContentTypeRepository,
@@ -110,6 +112,7 @@ import {
   ensureKeyValue,
   externalLoginProvider,
   FormHandlerSecretRepository,
+  fixWorkflowsSwitch,
   type HoldingAnnouncement,
   inRequest,
   isWorkspaceMember,
@@ -120,6 +123,7 @@ import {
   MediaAccessRepository,
   PublicAccessRepository,
   RedirectRepository,
+  readAllWorkflows,
   readLedger,
   readReport,
   readUrlOptions,
@@ -135,6 +139,7 @@ import {
   UserGroupRepository,
   UserRepository,
   WorkspaceFileRepository,
+  WorkspaceHandoverRepository,
   WorkspaceLinkRepository,
   WorkspaceProcessRepository,
   WorkspaceRepository,
@@ -192,7 +197,8 @@ import { loadSchemaDirectory, type SyncReport, validateForms } from '@crombolo/s
 import { choicesFor } from '@crombolo/transfer'
 import type { Server } from 'bun'
 import { createNodeLookup } from './access.ts'
-import { ACTION_FLASH_COOKIE, actionRegistry, actionRoutes } from './actions.ts'
+import { ACTION_FLASH_COOKIE, actionRoutes } from './actions.ts'
+import { actionModuleText, readActions } from './actions-api.ts'
 import { createAuditHost, createAuditSink, pluginAuditPlan, recordAudit } from './adapters/audit.ts'
 import {
   carriedSchemaPicks,
@@ -231,6 +237,7 @@ import { createTranslationRoutes } from './translation-routes.ts'
 const SITEMAP_PATH = /^\/sitemap(-pages|-products-\d+)?\.xml$/
 
 import { setsAllowed } from '@crombolo/mcp'
+import { refuseActionsBefore } from './actions-before.ts'
 import { deliveryCommerce } from './commerce-site.ts'
 import { COMMERCE_WEBHOOK_PATH, handleCommerceWebhook } from './commerce-webhooks.ts'
 import { checkComponents, checkTypes, listEmailTemplates, siteLayouts } from './components.ts'
@@ -242,6 +249,7 @@ import {
   listeningBodyLimit,
   loadConfig,
   replacedLinkSetting,
+  retiredSettings,
   type ServerRole,
   usersManaged,
   VERSION,
@@ -366,10 +374,11 @@ import { settingsAttention } from './settings-attention.ts'
 import { SETTINGS_OPERATION, type SettingsScope } from './settings-edits.ts'
 import { SiteAssets } from './site-assets.ts'
 import { unknownHostProvided } from './site-file.ts'
-import { reconcileSiteFilesLocked } from './site-files.ts'
+import { clearPendingRun, reconcileSiteFilesLocked } from './site-files.ts'
 import { PublicFiles } from './site-public.ts'
 import type { TablesSource } from './site-tables.ts'
 import { signerTrusted } from './site-trust.ts'
+import { openStaged } from './staged-media.ts'
 import { createSynonyms, SYNONYMS } from './synonyms.ts'
 import { SiteTailwind, TAILWIND_PATH, tailwindClassesResponse, tailwindPlace } from './tailwind.ts'
 import {
@@ -408,6 +417,14 @@ export { PREVIEW_COOKIE }
 export const PREVIEW_MEMBER_COOKIE = 'crombolo-preview-member'
 
 import { ACTIONS_PATH, type SiteRoute } from '@crombolo/common'
+import {
+  type ContentPrincipal,
+  reasonFromHeader,
+  userActor,
+  WITHOUT_APPROVAL_HEADER,
+  WITHOUT_APPROVAL_REASON_HEADER,
+} from '@crombolo/content/rules'
+import { backOfficeUrl } from './back-office-url.ts'
 import { backofficeAudience } from './backoffice-external.ts'
 import { createChangeTransfer } from './change-transfer.ts'
 import { createChangesApi } from './changes-api.ts'
@@ -425,6 +442,13 @@ import {
   viteIslandManifest,
   viteOutDir,
 } from './islands.ts'
+import {
+  fileItem,
+  gateKindRequest,
+  type KindItem,
+  kindOfOperation,
+  runGatedAny,
+} from './kinds-in-main.ts'
 import { createMaintenanceApi } from './maintenance-api.ts'
 import { createMemberManagerApi } from './managed-members.ts'
 import { managedGroupHref, managedHref } from './managed-users.ts'
@@ -512,6 +536,7 @@ import { summariseUpgrades } from './upgrade-summary.ts'
 import { createUserLogins } from './user-logins.ts'
 import { createViewAs } from './view-as.ts'
 import { webhookStoreView } from './webhooks.ts'
+import { tellApprovers } from './without-approval.ts'
 import {
   accessCookie,
   linkSecretHash,
@@ -531,6 +556,7 @@ import {
 } from './workspace-access.ts'
 import { createWorkspaceChecks, type WorkspaceRendered } from './workspace-checks.ts'
 import { withConflictWatch } from './workspace-conflicts.ts'
+import { createWorkspaceHandover, type WorkspaceHandover } from './workspace-handover.ts'
 import {
   createWorkspaceProcesses,
   PROCESS_FAILURES_REPORTED,
@@ -538,17 +564,21 @@ import {
   type WorkspaceProcessReports,
   workspaceProcessList,
 } from './workspace-processes.ts'
+import { coveredInMain, workflowApproves } from './workspace-requests.ts'
 import { createWorkspaceSchema } from './workspace-schema.ts'
 import { createWorkspaceSites } from './workspace-sites.ts'
 import {
   createWorkspaceScope,
   createWorkspacesApi,
   currentWorkspace,
+  inWorkspaces,
   lockedRefusal,
   mayUse,
-  OWN_WORKSPACE,
   onOrigin,
   pageSitePath,
+  runInWorkspace,
+  SENT_READ_ONLY,
+  STAGED_WHOLE,
   workspaceHeaderOf,
   workspaceOriginOf,
 } from './workspaces.ts'
@@ -632,6 +662,8 @@ export interface ServerHandle {
   close(): Promise<void>
   /** Where workspaces that changed their views render (story 378); none on a database in memory. */
   workspaceProcesses: WorkspaceProcesses | undefined
+  /** Story 682: hands open workspaces over as a change takes their owner's rights away. */
+  workspaceHandover: WorkspaceHandover
   /**
    * A remote-protocol request as `principal`, in this process (story 386): how a
    * command run in a site's folder reaches its workspaces and changes, as it would a
@@ -656,6 +688,11 @@ export interface ServerOptions {
   openDatabase?: () => Promise<Db>
   /** Runs the MCP endpoint's `crombolo` calls (story 643); a test gives its own. */
   mcpRunner?: McpRunner
+  /**
+   * Test only: Main is written, and a page sent for approval on its own, as before story 669,
+   * standing for the site an upgrade finds with such requests open. Never set by a site.
+   */
+  asBefore669?: boolean
 }
 
 export async function createServer(
@@ -664,6 +701,8 @@ export async function createServer(
 ): Promise<ServerHandle> {
   if (config.role === 'worker')
     throw new Error('A worker serves no site: start it with createWorker (story 223).')
+  // Story 646: actions kept where they were before 0.104 are moved by `upgrade check --fix`.
+  refuseActionsBefore(config)
   configureLogging({
     logsDir: config.logsDir,
     level: config.logLevel,
@@ -696,6 +735,7 @@ export async function createServer(
   const pageStylesheet = () => tailwind?.current()?.address
   const core = await createCore(config, {
     openDatabase: serverOptions.openDatabase,
+    asBefore669: serverOptions.asBefore669,
     // Declared further down; read only as a request is answered.
     settingsScope: () => settingsScope,
     onSiteFiles: (change) => siteFilesChanged?.(change),
@@ -925,6 +965,9 @@ export async function createServer(
     const replaced = replacedLinkSetting()
     if (replaced) log.warning('{replaced}', { replaced })
   }
+  // Story 670: a setting gone, which the site still sets, started without.
+  for (const name of retiredSettings(config))
+    log.warning('{name} is no longer read: remove it.', { name })
   // The request a site request came as, before the back office's cookies were taken
   // from it: crombolo's own preview reads them, and the site's code never does.
   const siteRequestAsked = new AsyncLocalStorage<Request>()
@@ -940,6 +983,30 @@ export async function createServer(
     ipAddress: peers.get(request) ?? null,
     forwardedFor: request.headers.get('x-forwarded-for'),
   })
+  /** Story 684: whoever a request to Main is from, as the kinds' gate asks them. */
+  const requestActorOf = (request: Request, principal: unknown) => {
+    const reason = reasonFromHeader(request.headers.get(WITHOUT_APPROVAL_REASON_HEADER))
+    return userActor(principal as ContentPrincipal, clientAddress(request), {
+      withoutApproval: request.headers.get(WITHOUT_APPROVAL_HEADER) === 'true',
+      ...(reason !== undefined ? { reason } : {}),
+    })
+  }
+  const tellOptions = { email, backOfficeUrl: backOfficeUrl(config) }
+  const asBefore669 = serverOptions.asBefore669 === true
+  /** Story 684: the kinds' gate, for a route writing files of these kinds in Main. */
+  const gateFiles = (
+    request: Request,
+    principal: unknown,
+    items: ReadonlyArray<KindItem | undefined>,
+  ) => {
+    const listed = items.filter((item): item is KindItem => item !== undefined)
+    return asBefore669 || listed.length === 0
+      ? Promise.resolve(undefined)
+      : gateKindRequest(db, requestActorOf(request, principal), listed, {
+          on: config.mergeWithoutApproval !== false,
+          tell: tellOptions,
+        })
+  }
   const siteSearches = createSiteSearches({ db, config, counter: searchCounter, clientAddress })
   // Story 602: the analytics tool, its script on published pages, and its figures.
   const analytics = await createAnalytics({
@@ -1540,6 +1607,14 @@ export async function createServer(
     settingsScope: (request, principal) => settingsScope(request, principal),
     // Made further down, and asked only once a request comes.
     schema: () => schemaTransfer,
+    kindsInMain: (request, principal, files) =>
+      gateFiles(
+        request,
+        principal,
+        Object.entries(files).map(([path, text]) =>
+          fileItem(path, text === null ? 'delete' : 'change'),
+        ),
+      ),
     workspaces: () => workspacesApi,
     changes: () => (workspacesOn(config) ? changeTransfer : undefined),
     changeRoutes: () => ({
@@ -2107,11 +2182,8 @@ export async function createServer(
     remove: (owner) => siteRoutes.remove(owner),
   })
 
-  // Story 219: the site's server actions, a module at a time.
-  const { registry: actionList, problems: actionProblems } = actionRegistry(config.actions)
-  if (actionProblems.length > 0)
-    throw new Error(`The site's actions cannot be mounted:\n- ${actionProblems.join('\n- ')}`)
-  const siteActions = actionRoutes(actionList, formSecret, config.secureCookies)
+  // Story 219: the site's server actions; story 644: the serving generation's, from components/actions/.
+  const siteActions = actionRoutes(core.currentActions, formSecret, config.secureCookies)
 
   const notImplementedLog = logger('not-implemented')
   const notImplemented = new NotImplementedLog((line, entry) => {
@@ -2213,7 +2285,14 @@ export async function createServer(
       renderLog.error('Could not announce the template {alias}: {error}', { alias, error })
     })
   }
+  // Story 682: a change taking someone's rights away hands their open workspaces over.
+  const workspaceHandover = createWorkspaceHandover({
+    db,
+    merge: () => core.operations.merge,
+    schema: () => workspaceSchema,
+  })
   const managementDeps = createDeps({
+    handover: () => (workspacesOn(config) ? workspaceHandover : undefined),
     config,
     paths,
     siteSettingsFindings: () => cache.settingsFindings(),
@@ -2268,20 +2347,29 @@ export async function createServer(
   // Story 375: a request in a workspace, with the workspace held while it runs.
   const workspaceScope = createWorkspaceScope(db, {
     enabled: () => workspacesOn(config),
-    required: () => config.workspacesRequired,
     locked: () => contentLocked(config),
     editedAt: () => config.contentEditedAt ?? null,
     groupsManagedBy: () => config.groups?.managedBy ?? [],
-    merge: () => core.operations.merge,
     schema: () => workspaceSchema,
+    approves: (workspace, principal) => workspacesApi.looksRound(principal, workspace),
   })
-  /** Story 544: a settings request, in the workspace it names; a locked site's are Main's. */
-  const settingsScope: SettingsScope = (request, principal) =>
-    contentLocked(config)
-      ? Promise.resolve(undefined)
-      : workspaceScope(request, principal as unknown as Principal, {
+  /**
+   * Story 544: a settings request, in the workspace it names; a locked site's are Main's.
+   * Story 684: a write in Main is held by a workflow naming settings.
+   */
+  const settingsScope: SettingsScope = async (request, principal) => {
+    const scope = contentLocked(config)
+      ? undefined
+      : await workspaceScope(request, principal as unknown as Principal, {
           operationId: SETTINGS_OPERATION,
         })
+    if (scope || request.method === 'GET' || request.method === 'HEAD') return scope
+    const gate = await gateFiles(request, principal, [
+      { kind: 'settings', key: null, does: 'change' },
+    ])
+    if (gate instanceof Response) return gate
+    return gate ? { main: true, run: (fn) => runGatedAny(gate, fn) } : undefined
+  }
   /** Story 392: a designer's request, in the workspace it names, against its `schema/`. */
   const inDesignerPlace = async (
     request: Request,
@@ -2305,7 +2393,18 @@ export async function createServer(
   const api = createManagementApiRouter({
     deps: managementDeps,
     authenticate,
-    nodes: nodeLookup,
+    nodes: {
+      ...nodeLookup,
+      // Story 665: the same rule the workspace's own operations ask.
+      async approvedHere(request, principal, key, act) {
+        const named = workspaceHeaderOf(request)
+        const workspace =
+          named && UUID_PATTERN.test(named)
+            ? await new WorkspaceRepository(db).byKey(named)
+            : undefined
+        return workspace ? workflowApproves(db, workspace, principal, key, act) : false
+      },
+    },
     allowLocalLogin: config.allowLocalLogin,
     audit: createAuditSink(db),
     clientAddress,
@@ -2326,9 +2425,32 @@ export async function createServer(
     // Story 395: outside a named one, schema is refused and what is not served is not offered.
     scope: async (request, principal, operation) => {
       const named = workspaceHeaderOf(request)
-      const view = named && named.toLowerCase() !== OWN_WORKSPACE ? undefined : await servedView(db)
+      const view = named ? undefined : await servedView(db)
       if (view && isSchemaWrite(operation.operationId, request.method)) return schemaInWorkspace()
       const scope = await workspaceScope(request, principal, operation)
+      // Story 684: in Main, a workflow naming types and code or settings holds their writes.
+      const ofKind = scope ? undefined : kindOfOperation(operation.operationId, request.method)
+      if (ofKind && !asBefore669) {
+        const body = (await request
+          .clone()
+          .json()
+          .catch(() => undefined)) as { name?: unknown } | undefined
+        const id = new URL(request.url).pathname.split('/').find((part) => UUID_PATTERN.test(part))
+        const gate = await gateKindRequest(
+          db,
+          requestActorOf(request, principal),
+          [
+            {
+              ...ofKind,
+              key: id ?? null,
+              ...(typeof body?.name === 'string' && body.name ? { name: body.name } : {}),
+            },
+          ],
+          { on: config.mergeWithoutApproval !== false, tell: tellOptions },
+        )
+        if (gate instanceof Response) return gate
+        if (gate) return { main: true, run: (fn) => runGatedAny(gate, fn) }
+      }
       if (!view || scope instanceof Response) return scope
       const making = request.headers.get(PURPOSE_HEADER)?.trim().toLowerCase() === 'content'
       const filtered = async <T>(answer: T): Promise<T> =>
@@ -2542,6 +2664,8 @@ export async function createServer(
     `${REMOTE_API_PATH}/environments/${config.remote.environment}`,
   ]
   const environmentValuesPath = `${paths.pluginPath}/api/environment-values`
+  // Story 687: what the configuration says of workflows wins over the toggle, on every node.
+  await fixWorkflowsSwitch(db, config.workflows)
   // Story 376: a workspace's copy of the schema files.
   const workspaceSchema = createWorkspaceSchema(db, config, {
     nodeId: core.schema.nodeId,
@@ -2550,8 +2674,12 @@ export async function createServer(
   })
   // Story 493: the list of the site's files, brought to the disk as it is. A server on
   // older files than the database, or one that leaves the sync to a deploy step, records nothing.
-  if (!core.schema.compatibilityMode && (config.syncSchemaAtBoot || !existsSync(config.schemaDir)))
-    await reconcileSiteFilesLocked(db, workspaceSchema, { by: core.schema.nodeId })
+  // Story 685: either way, an import's run waits no longer for the code it brought.
+  if (!core.schema.compatibilityMode) {
+    if (config.syncSchemaAtBoot || !existsSync(config.schemaDir))
+      await reconcileSiteFilesLocked(db, workspaceSchema, { by: core.schema.nodeId, start: true })
+    else await clearPendingRun(db)
+  }
   // Story 378: a workspace that changed its views renders in a process of its own.
   // A database in memory cannot be opened from another process: it renders here then.
   const sharedDatabase = config.dialect === 'postgres' || config.sqliteFile !== ':memory:'
@@ -2562,6 +2690,7 @@ export async function createServer(
         nodeState: core.schema.nodeState,
         nodeId: core.schema.nodeId,
         componentsCacheDir: config.componentsCacheDir,
+        componentsDir: config.componentsDir,
         environment: config.environment,
         stylesheet: pageStylesheet,
         limit: config.workspaceProcesses,
@@ -2581,18 +2710,27 @@ export async function createServer(
     // Story 458: a staged workspace sent back to where its changes were made.
     changes: () => (workspacesOn(config) ? changeTransfer : undefined),
     mayPull: (principal) => may(principal, RemotePermissions.Pull),
+    mayApplyChanges: (principal) => mayApplyChanges(principal, config.applyChangesBy, may),
     locked: () => contentLocked(config),
     editedAt: () => config.contentEditedAt ?? null,
     checks: () => workspaceChecks,
     merge: () => core.operations.merge,
+    // Story 664: a workspace sent for approval goes through the same engine as a page.
+    approvals: () => core.operations.approvals,
+    // Story 672: an administrator's publish without approval, and the approvers told.
+    withoutApproval: () => config.mergeWithoutApproval,
+    tell: (told) => tellApprovers(db, { email, backOfficeUrl: backOfficeUrl(config) }, told),
+    nudgeEvents: () => wake('events'),
     nodeState: core.schema.nodeState,
-    required: () => config.workspacesRequired,
     schema: () => workspaceSchema,
     // From the workspace's own site: its published pages, with its views (stories 377, 379).
-    render: async (workspace, path) => {
+    render: async (workspace, path, mayRead) => {
       const site = await workspaceSites.siteFor(workspace)
       const result = await site.renderer.render(path)
       const views = site.views
+      // Story 662: held to the page the renderer found, not to a second reading of the path.
+      const content = 'content' in result ? result.content : undefined
+      if (mayRead && content && !(await mayRead(content.key))) return { status: 'hidden' }
       if (result.status === 'ok') return { status: 'ok', html: result.html, views }
       if (result.status === 'error') return { status: 'error', error: result.error.message, views }
       // Story 418: whether a page with no template is meant to have none.
@@ -2634,9 +2772,12 @@ export async function createServer(
     renderer: Pick<Renderer, 'render'>,
     path: string,
     workspace?: { id: number },
+    mayRead?: (key: string) => Promise<boolean>,
   ): Promise<WorkspaceRendered> {
     let result = await renderer.render(path)
     const content = 'content' in result ? result.content : undefined
+    // Story 662: held to the page the renderer found, not to a second reading of the path.
+    if (mayRead && content && !(await mayRead(content.key))) return { status: 'hidden' }
     const entry = content
       ? await new PublicAccessRepository(db).entryFor(content.key, workspace?.id)
       : undefined
@@ -2683,8 +2824,16 @@ export async function createServer(
     memberGroups: async () => (await memberGroupsNamed()).map((g) => g.name),
     membersHeldAt: () => membersSource?.source,
     installed: () => installedExtensions(config.siteDir),
-    covers: async (keys, action) =>
-      new Set((await core.operations.approvals.publishRefusals(undefined, keys, action)).keys()),
+    covers: async (keys, action) => {
+      const out = new Map<string, string>()
+      const workflows = await readWorkflows(db)
+      if (workflows.length === 0) return out
+      for (const key of keys) {
+        const by = await coveredInMain(db, [{ key, does: action }], workflows)
+        if (by) out.set(key, by.workflow)
+      }
+      return out
+    },
   })
   // Story 394: the remote's change routes, on the Management API for a bearer token.
   const managementChanges = createChangeRoutes({
@@ -3325,12 +3474,13 @@ export async function createServer(
   /** Whether someone may still make or keep a way into Main: Content, approved and not locked out. */
   async function mayLookAtShared(userKey: string) {
     const principal = await userPrincipalByKey(db, userKey)
-    return principal && hasSection(principal, 'content') ? principal : undefined
+    return principal && hasSection(principal, 'site') ? principal : undefined
   }
 
   const sharedLinks = new SharedLinkRepository(db)
   const sharedRoutes = {
-    render: (path: string) => renderForCheck(sharedRenderer, path),
+    render: (path: string, mayRead?: (key: string) => Promise<boolean>) =>
+      renderForCheck(sharedRenderer, path, undefined, mayRead),
     check: (since: string | undefined, all: boolean) => sharedCheck.check(since, all),
     open: sharedOpenUrl,
     links: {
@@ -4233,7 +4383,7 @@ export async function createServer(
     if (pathname.startsWith(`${paths.pluginPath}/api/types`)) {
       const principal = await authenticate(request)
       if (!principal) return new Response('Unauthorized', { status: 401 })
-      if (!hasSection(principal, 'structure')) return new Response('Forbidden', { status: 403 })
+      if (!hasSection(principal, 'types')) return new Response('Forbidden', { status: 403 })
       const action = pathname.slice(`${paths.pluginPath}/api/types`.length).replace(/^\//, '')
       const files = schemaFiles(config)
       const named = workspaceHeaderOf(request)
@@ -4242,16 +4392,16 @@ export async function createServer(
         config.schemaWritable &&
         !contentFilesLocked(config) &&
         existsSync(config.schemaDir) &&
-        hasSection(principal, 'components')
+        hasSection(principal, 'code')
       const editable = creatable
       /**
        * Story 505: in a named workspace the tree and its moves are the workspace's own copy,
-       * its rows built again from what moved; in a person's own they are Main's.
+       * its rows built again from what moved.
        */
       const inOwnCopy = async (
         use: (own: SchemaFiles, workspace?: WorkspaceScope) => Promise<Response>,
       ): Promise<Response> => {
-        if (!named || named.toLowerCase() === OWN_WORKSPACE) return use(files)
+        if (!named) return use(files)
         const scope = await workspaceScope(request, principal, { operationId: 'CromboloTypeFiles' })
         if (scope instanceof Response) return scope
         const run = async () => {
@@ -4292,7 +4442,7 @@ export async function createServer(
         const [, of, key, part] = own as unknown as [string, SourceKind | undefined, string, string]
         const scope = await workspaceScope(request, principal, { operationId: 'CromboloTypeFiles' })
         if (scope instanceof Response) return scope
-        const code = hasSection(principal, 'components') && !contentFilesLocked(config)
+        const code = hasSection(principal, 'code') && !contentFilesLocked(config)
         const options: TypeFilesOptions = {
           db,
           schemaDir: config.schemaDir,
@@ -4414,7 +4564,7 @@ export async function createServer(
       if (!principal) return new Response('Unauthorized', { status: 401 })
       // Structure: this applies type changes to the database, which is what every
       // `document-type` write requires (story 385).
-      if (!hasSection(principal, 'structure')) return new Response('Forbidden', { status: 403 })
+      if (!hasSection(principal, 'types')) return new Response('Forbidden', { status: 403 })
       if (request.method !== 'GET' && request.method !== 'POST') {
         return new Response('Method Not Allowed', { status: 405 })
       }
@@ -4510,7 +4660,7 @@ export async function createServer(
       if (found) {
         const principal = await authenticate(request)
         if (!principal) return new Response('Unauthorized', { status: 401 })
-        if (found.grant && !hasSection(principal, found.grant))
+        if (found.grant && !hasSection(principal, found.grant as AreaName))
           return new Response('Forbidden', { status: 403 })
         if (!found.route) return new Response('Not Found', { status: 404 })
         return siteRoutes.invoke(
@@ -5297,7 +5447,7 @@ export async function createServer(
     if (pathname === changesPath || pathname.startsWith(`${changesPath}/`)) {
       const principal = await authenticate(request)
       if (!principal) return new Response('Unauthorized', { status: 401 })
-      if (!hasSection(principal, 'content'))
+      if (!hasSection(principal, 'site'))
         return Response.json(
           { message: 'Changes are for people who look after content.' },
           { status: 403 },
@@ -5315,26 +5465,46 @@ export async function createServer(
   const historyPath = `${paths.pluginPath}/api/history`
   const historyRoutes = createUndoRoutes({
     db,
-    operations: core.operations,
+    // Story 691: in the workspace the request names, its history and its rollbacks.
+    operations: {
+      ...core.operations,
+      documents: inWorkspaces(core.operations.documents, core.operations.documentsIn),
+      elements: inWorkspaces(core.operations.elements, core.operations.elementsIn),
+    },
+    workspace: () => currentWorkspace()?.id,
     problem: (status, problem) => Response.json({ message: problem.title }, { status }),
     levelRefusal: () => undefined,
     gate: pluginGate,
   })
   const HISTORY_ROUTE =
-    /^\/content\/(?:[0-9a-f-]{36}\/(?:history|compare)|versions\/\d+\/(?:plan|rollback))$/i
+    /^\/content\/(?:[0-9a-f-]{36}\/(?:history|compare|changes(?:\/(?:merge|version)-[0-9a-f-]+(?:\/comments)?)?)|versions\/\d+\/(?:plan|rollback|rolls-back))$/i
   const apiHistory: PluginApiHandler = async ({ request, pathname }) => {
     const rest = pathname.slice(historyPath.length)
     if (!HISTORY_ROUTE.test(rest)) return undefined
     const principal = await authenticate(request)
     if (!principal) return new Response('Unauthorized', { status: 401 })
-    return historyRoutes.handle(request, new URL(request.url), principal, rest.slice(1))
+    const answer = () =>
+      historyRoutes.handle(request, new URL(request.url), principal, rest.slice(1))
+    const named = workspaceHeaderOf(request)
+    if (!named) return answer()
+    const said = (status: number, message: string) => Response.json({ message }, { status })
+    if (!workspacesOn(config)) return said(400, 'Workspaces are not turned on for this site.')
+    const found = /^[0-9a-f-]{36}$/i.test(named)
+      ? await new WorkspaceRepository(db).byKey(named)
+      : undefined
+    if (!found || !mayUse(found, principal)) return said(404, 'There is no such workspace.')
+    if (found.state === 'merged') return said(409, 'This workspace was merged.')
+    const writes = request.method !== 'GET' && !rest.endsWith('/plan')
+    if (writes && found.sent) return said(409, SENT_READ_ONLY)
+    if (writes && found.stagedReadOnly) return said(409, STAGED_WHOLE)
+    return runInWorkspace(found, answer)
   }
   const apiEnvironmentValues: PluginApiHandler = async ({ request, pathname }) => {
     // Story 387: a property's value per environment, edited beside its field.
     if (pathname === environmentValuesPath || pathname.startsWith(`${environmentValuesPath}/`)) {
       const principal = await authenticate(request)
       if (!principal) return new Response('Unauthorized', { status: 401 })
-      if (!hasSection(principal, 'content'))
+      if (!hasSection(principal, 'site'))
         return Response.json(
           { message: 'Values per environment are for people who look after content.' },
           { status: 403 },
@@ -5417,7 +5587,7 @@ export async function createServer(
       if (!hasSection(principal, 'settings')) return new Response('Forbidden', { status: 403 })
       const webhook = await webhooks.get((heard[1] as string).toLowerCase())
       if (!webhook) return new Response('Not Found', { status: 404 })
-      const available = (await readWorkflows(db)).map((s) => ({
+      const available = (await readAllWorkflows(db)).map((s) => ({
         alias: s.workflow.alias,
         name: s.workflow.name,
       }))
@@ -5511,7 +5681,7 @@ export async function createServer(
           (await entryRoutes.handle(request, url, principal, access, '')) as Response
         ).json()) as { forms: unknown[]; toReview: number }
         return Response.json(
-          { access, pageApprovals: hasSection(principal, 'workflow'), ...own },
+          { access, pageApprovals: hasSection(principal, 'approvals'), ...own },
           { headers: noStore },
         )
       }
@@ -5542,6 +5712,30 @@ export async function createServer(
     if (typeof read.toReview === 'number') core.liveSite.client.heardToReview(read.toReview)
     return Response.json({ ...read, access, pageApprovals: false }, { headers: noStore })
   }
+  // Story 645: the site's action modules, always Main's; their text goes through the components' API.
+  const apiActions: PluginApiHandler = async ({ request, url }) => {
+    const principal = await authenticate(request)
+    if (!principal) return new Response('Unauthorized', { status: 401 })
+    if (!principal.isAdmin && !hasSection(principal, 'code'))
+      return new Response('Forbidden', { status: 403 })
+    const named = workspaceHeaderOf(request)
+    const readOnlyBecause = contentFilesLocked(config)
+      ? ('locked' as const)
+      : named
+        ? ('workspace' as const)
+        : null
+    const headers = { 'cache-control': 'no-store' }
+    const module = url.searchParams.get('module')
+    if (module !== null) {
+      const content = actionModuleText(config.componentsDir, module)
+      if (content === undefined) return new Response('Not Found', { status: 404 })
+      return Response.json({ path: module, content, readOnlyBecause }, { headers })
+    }
+    return Response.json(
+      await readActions({ db, componentsDir: config.componentsDir, readOnlyBecause }),
+      { headers },
+    )
+  }
   const apiForms: PluginApiHandler = async ({ request, url, pathname }) => {
     if (pathname.startsWith(`${paths.pluginPath}/api/forms`)) {
       const principal = await authenticate(request)
@@ -5555,9 +5749,9 @@ export async function createServer(
       }
       // Story 542: designing a form is Components' (Structure); story 527: a form is code, so
       // it needs Code as well.
-      const mayDesign = () => principal.isAdmin || hasSection(principal, 'structure')
+      const mayDesign = () => principal.isAdmin || hasSection(principal, 'types')
       const mayDesignForms = () =>
-        mayDesign() && hasSection(principal, 'components') && !contentFilesLocked(config)
+        mayDesign() && hasSection(principal, 'code') && !contentFilesLocked(config)
       const formsReadOnlyBecause = (place: SchemaPlace) =>
         contentFilesLocked(config)
           ? 'locked'
@@ -5565,7 +5759,7 @@ export async function createServer(
             ? 'site'
             : !mayDesign()
               ? 'permission'
-              : !hasSection(principal, 'components')
+              : !hasSection(principal, 'code')
                 ? 'code'
                 : null
       const formsIn = async (place: SchemaPlace): Promise<Response> => {
@@ -5673,7 +5867,7 @@ export async function createServer(
             schemaDir: place.schemaDir,
             componentsDir: config.componentsDir,
             components: managementDeps.components as FileSystemPort,
-            may: hasSection(principal, 'components') && !contentFilesLocked(config),
+            may: hasSection(principal, 'code') && !contentFilesLocked(config),
             onChange: onViewsChange,
             by: principal.id,
           }
@@ -6016,7 +6210,7 @@ export async function createServer(
     if (pathname === contentQueryPath) {
       const principal = await authenticate(request)
       if (!principal) return new Response('Unauthorized', { status: 401 })
-      if (!hasSection(principal, 'content')) return new Response('Forbidden', { status: 403 })
+      if (!hasSection(principal, 'site')) return new Response('Forbidden', { status: 403 })
       if (request.method !== 'POST') return new Response('Method Not Allowed', { status: 405 })
       const body = await request.json().catch(() => undefined)
       return answerContentQuery(db, contentQueryScope(principal), body)
@@ -6057,7 +6251,7 @@ export async function createServer(
     if (pathname === `${paths.pluginPath}/api/overview` && request.method === 'GET') {
       const principal = await authenticate(request)
       if (!principal) return new Response('Unauthorized', { status: 401 })
-      if (!hasSection(principal, 'content')) return new Response('Forbidden', { status: 403 })
+      if (!hasSection(principal, 'site')) return new Response('Forbidden', { status: 403 })
       return Response.json(await overview(db, principal, readOverviewQuery(url)), {
         headers: { 'cache-control': 'no-store' },
       })
@@ -6067,10 +6261,30 @@ export async function createServer(
   const inbox = createInbox({
     db,
     approvals: core.operations.approvals,
+    workspaceRequests: () => (workspacesOn(config) ? workspacesApi.requests : undefined),
     comments: core.operations.comments,
     translations: core.operations.translations,
+    handovers: () => workspacesOn(config),
     forms: entryDeps.forms,
   })
+  // Story 682: a workspace handed to the person reading it, marked read.
+  const apiHandoverRead: PluginApiHandler = async ({ request, pathname }) => {
+    const principal = await authenticate(request)
+    if (!principal) return new Response('Unauthorized', { status: 401 })
+    const id = Number(/\/handovers\/(\d+)\/read$/.exec(pathname)?.[1])
+    if (!Number.isInteger(id)) return new Response('Bad Request', { status: 400 })
+    const done = await new WorkspaceHandoverRepository(db).markRead(id, principal.id)
+    return done ? new Response(null, { status: 204 }) : new Response('Not Found', { status: 404 })
+  }
+  // Story 672: a publish without approval told to the person reading it, marked read.
+  const apiNotApprovedRead: PluginApiHandler = async ({ request, pathname }) => {
+    const principal = await authenticate(request)
+    if (!principal) return new Response('Unauthorized', { status: 401 })
+    const id = Number(/\/not-approved\/(\d+)\/read$/.exec(pathname)?.[1])
+    if (!Number.isInteger(id)) return new Response('Bad Request', { status: 400 })
+    const done = await new ApprovalNoticeRepository(db).markRead(id, principal.id)
+    return done ? new Response(null, { status: 204 }) : new Response('Not Found', { status: 404 })
+  }
   // Story 595: what waits on this person, for the Inbox and the count on its tab.
   const apiInbox: PluginApiHandler = async ({ request, url }) => {
     const principal = await authenticate(request)
@@ -6112,16 +6326,25 @@ export async function createServer(
     )
   }
   const apiApprovals: PluginApiHandler = async ({ request, pathname }) => {
-    // Non-contract: approval workflows (story 028) — the page's Workflow tab, the
-    // Workflows section and its designer. Content or Workflows, as either screen is.
+    // Non-contract: approval workflows (story 028) — the page's Workflow tab and the Inbox,
+    // for Site or Approvals; the Workflows card and its designer, for Settings (story 674).
     if (pathname.startsWith(`${paths.pluginPath}/api/approvals/`)) {
       const principal = await authenticate(request)
       if (!principal) return new Response('Unauthorized', { status: 401 })
-      if (!hasSection(principal, 'content') && !hasSection(principal, 'workflow'))
+      const rest = pathname.slice(`${paths.pluginPath}/api/approvals/`.length)
+      const designing =
+        rest === 'workflows' ||
+        rest.startsWith('workflows/') ||
+        rest === 'switch' ||
+        rest.startsWith('switch/')
+      if (
+        designing
+          ? !principal.isAdmin && !hasSection(principal, 'settings')
+          : !hasSection(principal, 'site') && !hasSection(principal, 'approvals')
+      )
         return new Response('Forbidden', { status: 403 })
       const approvals = managementDeps.approvals as Approvals | undefined
       if (!approvals) return new Response('Not Found', { status: 404 })
-      const rest = pathname.slice(`${paths.pluginPath}/api/approvals/`.length)
       const approvalsIn = async (place: SchemaPlace) =>
         (await handleApprovalsApi(request, rest, {
           db,
@@ -6133,6 +6356,11 @@ export async function createServer(
           inWorkspace: place.inWorkspace,
           codeLocked: contentFilesLocked(config),
           gate: pluginGate,
+          workspaceRequests: workspacesOn(config) ? workspacesApi.requests : undefined,
+          lockedRefusal: (workspace) =>
+            contentLocked(config) && !workspace.stagedChanges
+              ? lockedRefusal(config.contentEditedAt ?? null)
+              : undefined,
           onChanged:
             config.schemaStore && !place.inWorkspace
               ? async () => {
@@ -6140,24 +6368,13 @@ export async function createServer(
                 }
               : undefined,
         })) ?? new Response('Not Found', { status: 404 })
-      // Story 392: setting up a workflow in a workspace changes its copy; deciding is Main's.
-      const response = rest.startsWith('workflows')
-        ? await inDesignerPlace(
-            request,
-            principal,
-            'CromboloWorkflowDesigner',
-            {
-              schemaDir: config.schemaDir,
-              writable: config.schemaWritable && !contentFilesLocked(config),
-            },
-            approvalsIn,
-          )
-        : await approvalsIn({
-            schemaDir: config.schemaDir,
-            componentsDir: config.componentsDir,
-            writable: config.schemaWritable,
-            inWorkspace: false,
-          })
+      // Story 674: workflows are set in Main whatever workspace the request names.
+      const response = await approvalsIn({
+        schemaDir: config.schemaDir,
+        componentsDir: config.componentsDir,
+        writable: config.schemaWritable,
+        inWorkspace: false,
+      })
       if (response.status !== 404) {
         if (request.method !== 'GET')
           log.info('{user} {verb} on approvals: {status}', {
@@ -6184,6 +6401,7 @@ export async function createServer(
         config,
         user: principal.email,
         mayInstallCode: may(principal, RemotePermissions.InstallCode),
+        isAdmin: principal.isAdmin,
         gate: pluginGate,
         onApplied: () => {
           cache.invalidate()
@@ -6244,6 +6462,8 @@ export async function createServer(
         schemaImport: principal.isAdmin ? ((await schemaTransfer.pending()) ?? null) : null,
         mayImport,
         mayApplySchema: principal.isAdmin,
+        // Story 669: whether the import screen offers "Skip the workflows".
+        maySkipWorkflows: principal.isAdmin,
       })
     }
     return undefined
@@ -6267,9 +6487,75 @@ export async function createServer(
     any('signers/:key', 'allowed', apiExtensions),
     any('*rest', 'content', apiExtensions),
   ])
+  /**
+   * Story 684: a plugin route writing types and code or settings in Main, held by a workflow
+   * naming its kind. `classify` reads the write, or undefined for a read or a check; a write
+   * a workspace may hold is the workspace's while the request names one.
+   */
+  const kinded =
+    (
+      classify: (
+        request: Request,
+        rest: string,
+      ) => (Omit<KindItem, 'key'> & { key?: string | null; inWorkspace?: boolean }) | undefined,
+      handler: PluginApiHandler,
+    ): PluginApiHandler =>
+    async (call) => {
+      const { request } = call
+      if (request.method === 'GET' || request.method === 'HEAD') return handler(call)
+      const item = classify(request, call.pathname.slice(pluginApiPrefix.length))
+      if (!item || (item.inWorkspace && workspaceHeaderOf(request))) return handler(call)
+      const principal = await authenticate(request)
+      if (!principal) return handler(call)
+      const { inWorkspace: _, ...write } = item
+      const gate = await gateFiles(request, principal, [{ ...write, key: write.key ?? null }])
+      if (gate instanceof Response) return gate
+      const answer = await handler(call)
+      if (gate && answer?.ok) await gate.after()
+      return answer
+    }
+  /** What a write does, by its method, where its path does not say. */
+  const doingOf = (request: Request): KindItem['does'] =>
+    request.method === 'DELETE' ? 'delete' : request.method === 'POST' ? 'make' : 'change'
+  /** Types and code, by the type designer's routes (story 500): a check is a read. */
+  const typesWrite = (request: Request, rest: string) => {
+    const action = rest.replace(/^types\/?/, '')
+    if (/template\/check$/.test(action)) return undefined
+    const key = /[0-9a-f-]{36}/i.exec(action)?.[0] ?? null
+    return {
+      kind: 'types' as const,
+      key,
+      does: action.startsWith('tree-') ? ('move' as const) : doingOf(request),
+      // Story 510: a kind is changed in Main alone.
+      inWorkspace: !action.endsWith('/kind'),
+    }
+  }
+  /** Forms are types and code (story 527): choices and checks are reads, a secret the site's. */
+  const formsWrite = (request: Request, rest: string) => {
+    const action = rest.replace(/^forms\/?/, '')
+    if (action === 'choices' || /template\/check$/.test(action) || /\/secrets\//.test(action))
+      return undefined
+    const name = decodeURIComponent(action.split('/')[0] ?? '')
+    return {
+      kind: 'types' as const,
+      key: name ? `form:${name}` : null,
+      ...(name ? { name } : {}),
+      does: doingOf(request),
+      // Story 503: a form's source is saved in Main alone.
+      inWorkspace: !action.endsWith('/source'),
+    }
+  }
   const pluginApiRoutes = routeTable<PluginApiCall>([
     // classified inside seo
-    any('seo/*rest', 'allowed', apiSeo),
+    any(
+      'seo/*rest',
+      'allowed',
+      // Story 684: a page type's SEO fields are part of its file; the settings go by their scope.
+      kinded(
+        (_request, rest) => (rest === 'seo/type' ? { kind: 'types', does: 'change' } : undefined),
+        apiSeo,
+      ),
+    ),
     any('page-sharing/*rest', 'allowed', apiPageSharing),
     any('file-item/*rest', 'allowed', apiFileItem),
     any('preview-member', 'allowed', apiPreviewMember),
@@ -6278,9 +6564,10 @@ export async function createServer(
     // classified inside git-routes
     any('git/*rest', 'allowed', apiGit),
     write('POST', 'csp-report', 'allowed', apiCspReport),
+    read('actions', apiActions),
     read('types/*rest', apiTypes),
     write('POST', 'types/:key/template/check', 'allowed', apiTypes),
-    any('types/*rest', 'content', apiTypes),
+    any('types/*rest', 'content', kinded(typesWrite, apiTypes)),
     // classified inside dictionary-words-api
     any('dictionary/*rest', 'allowed', apiDictionary),
     // classified inside commerce-api: it reads the platform and changes nothing
@@ -6323,7 +6610,11 @@ export async function createServer(
     read('schema-transfer/import', apiSchemaTransfer),
     any('schema-transfer/export', 'content', apiSchemaTransfer),
     any('schema-transfer/import', 'content', apiSchemaTransfer),
-    any('schema-transfer/import/apply', 'content', apiSchemaTransfer),
+    any(
+      'schema-transfer/import/apply',
+      'content',
+      kinded(() => ({ kind: 'types', does: 'change' }), apiSchemaTransfer),
+    ),
     read('users-managed', apiUsersManaged),
     // classified inside maintenance-api
     any('maintenance', 'allowed', apiMaintenance),
@@ -6365,8 +6656,16 @@ export async function createServer(
     any('email/settings', 'allowed', apiEmailSettings),
     // 544
     any('email/test', 'allowed', apiEmailSettings),
-    any('webhooks/:key/workflows', 'allowed', apiWebhookWorkflows),
-    any('webhooks/:key/store', 'allowed', apiWebhookStore),
+    any(
+      'webhooks/:key/workflows',
+      'allowed',
+      kinded(() => ({ kind: 'settings', does: 'change' }), apiWebhookWorkflows),
+    ),
+    any(
+      'webhooks/:key/store',
+      'allowed',
+      kinded(() => ({ kind: 'settings', does: 'change' }), apiWebhookStore),
+    ),
     any('remote-trust/*rest', 'allowed', apiRemoteTrust),
     // classified inside form-entries-routes
     any('form-entries/*rest', 'allowed', apiFormEntries),
@@ -6377,7 +6676,7 @@ export async function createServer(
     write('PUT', 'forms/:key/handlers/:handler/secrets/:header', 'allowed', apiForms),
     // 544
     write('DELETE', 'forms/:key/handlers/:handler/secrets/:header', 'allowed', apiForms),
-    any('forms/*rest', 'content', apiForms),
+    any('forms/*rest', 'content', kinded(formsWrite, apiForms)),
     any('audit/*rest', 'allowed', apiAudit),
     read('media-jobs/:key', apiMediaJob),
     any('jobs/*rest', 'allowed', apiJobs),
@@ -6388,6 +6687,9 @@ export async function createServer(
     // classified inside approvals-api
     any('approvals/*rest', 'allowed', apiApprovals),
     read('inbox', apiInbox),
+    // Marks the reader's own notice read, as reading a comment does on a locked site too.
+    write('POST', 'inbox/handovers/:id/read', 'allowed', apiHandoverRead),
+    write('POST', 'inbox/not-approved/:id/read', 'allowed', apiNotApprovedRead),
     // classified inside page-comments-routes
     any('comments/*rest', 'allowed', apiComments),
     // classified inside translation-routes
@@ -6713,6 +7015,23 @@ export async function createServer(
     const isProtected = owner ? mediaAccess.isProtected(owner) : false
     if (owner && isProtected && !(await mediaAccess.mayRead(request, owner)))
       return new Response('Not Found', { status: 404 })
+    // Story 659: on a workspace's site, a file its staged change carries, held apart until merged.
+    const staged = site?.workspace
+      ? await openStaged(mediaStore, site.workspace.key, key)
+      : undefined
+    if (staged)
+      return new Response((await staged.bytes()) as Uint8Array<ArrayBuffer>, {
+        headers: {
+          'cache-control': PRIVATE_NO_STORE,
+          'x-content-type-options': 'nosniff',
+          'content-type': staged.contentType,
+          ...(/^(?:image\/svg\+xml|text\/html|application\/xhtml\+xml|(?:text|application)\/xml)\b/.test(
+            staged.contentType,
+          )
+            ? { 'content-security-policy': 'sandbox' }
+            : {}),
+        },
+      })
     // Media is what someone else uploaded, served from this origin, so a browser
     // must not guess a type the store did not give.
     // A file's bytes never change at its address — a replacement is placed in a
@@ -7280,7 +7599,7 @@ export async function createServer(
           member,
           antiforgery: session?.antiforgery,
           submission,
-          actions: { idOf: actionList.idOf, flash: actionFlash },
+          actions: { flash: actionFlash },
           access: async (content) => {
             if ((await members.decide(content, undefined)).status !== 'allowed') personal = true
             return members.decide(content, member)
@@ -7606,6 +7925,7 @@ export async function createServer(
     cache: sharedCache,
     renderer: sharedRenderer,
     workspaceProcesses,
+    workspaceHandover,
     pluginApiRoutes,
     remoteRoutes: remote.routes,
     async remoteAs(request, principal) {
@@ -7696,6 +8016,7 @@ export async function createServer(
       typeWatch?.stop()
       live?.close()
       poller.stop()
+      await core.disposeActions()
       await closeTables(chains)
       await db.close()
       await stopTelemetry()

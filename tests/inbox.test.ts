@@ -109,6 +109,8 @@ async function site() {
     'components/forms/news.form.ts': formFile('news', NEWS, false),
   })
   const admin = await signedInServer({
+    // Story 669: its pages are made in Main, as a site an upgrade finds has them.
+    server: { asBefore669: true },
     config: {
       schemaDir: join(root, 'schema'),
       componentsDir: join(root, 'components'),
@@ -150,8 +152,8 @@ async function site() {
   const people = {
     writer: await signInAsGroup(admin, 'writer', 'writer@example.com'),
     legal: await group('legal', ['workflow'], []),
-    forms: await group('reviewers', [], [FormPermissions.EntriesView]),
-    entriesOnly: await group('entries-only', [], [FormPermissions.EntriesView]),
+    forms: await group('reviewers', [], [FormPermissions.EntriesRead]),
+    entriesOnly: await group('entries-only', [], [FormPermissions.EntriesRead]),
   }
   open.push(people.writer)
   const typeKey = (await new ContentTypeRepository(db).byAlias('policy'))?.key as string

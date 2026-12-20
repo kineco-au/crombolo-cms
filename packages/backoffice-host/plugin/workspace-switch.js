@@ -11,6 +11,7 @@ import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import { ask } from './ask.js'
 import { actionElement } from './dialog-actions.js'
 import { pageDialog } from './dialog-styles.js'
+import { changesPanel } from './workspace-changes.js'
 import { switchWorkspace } from './workspace-choosing.js'
 import {
   chooseWorkspace,
@@ -22,6 +23,8 @@ import {
   WORKSPACES_CHANGED,
   workspacesApi,
 } from './workspace-client.js'
+import { requestOf, withdrawWorkspace } from './workspace-request.js'
+import { barLabel, mainButtonFor } from './workspace-request-model.js'
 import { showWorkspace } from './workspaces-state.js'
 
 export const el = (tag, attrs = {}, ...children) => {
@@ -38,14 +41,6 @@ export const el = (tag, attrs = {}, ...children) => {
 const dialog = (title, ...body) => pageDialog(title, body, 'crombolo-workspace-dialog')
 /** One that makes something, dismissed with Cancel rather than Close. */
 const asking = (title, ...body) => pageDialog(title, body, 'crombolo-workspace-dialog', 'Cancel')
-
-const fieldLabel = (field) => field.split('|')[0].replace(/^@name/, 'Name')
-const shown = (value) =>
-  value === null || value === undefined
-    ? '(empty)'
-    : typeof value === 'string'
-      ? value
-      : JSON.stringify(value)
 
 /**
  * An autocomplete box: what is chosen as tags, each removable, and a box that offers the
@@ -304,8 +299,8 @@ export const sharedFrom = (members) => ({
   groups: (members.groups ?? []).map((g) => ({ key: g.key, name: g.name })),
 })
 
-/** The workspace a tab is in: the one chosen, or with one required, the person's own. */
-export const here = (mine) => tabWorkspace(mine)
+/** The workspace a tab is in: the one chosen, null for Main. */
+export const here = () => tabWorkspace()
 
 /** Switches the tab to a workspace, by key, or `'main'`; staying on unsaved changes leaves it. */
 const enter = (key, options) => switchWorkspace(key, options).catch(() => {})
@@ -389,54 +384,8 @@ export async function sharePanel(current, view) {
   )
 }
 
-/** What a workspace changed, each change dropped from there. */
-export async function changesPanel(current) {
-  const [{ items }, diff] = await Promise.all([
-    workspacesApi.changes(current.key),
-    workspacesApi.diff(current.key).catch(() => ({ pages: [], files: [] })),
-  ])
-  const list = el('ul')
-  for (const change of items) {
-    const fields = (diff.pages ?? []).find((p) => p.key === change.key)?.fields ?? []
-    const row = el(
-      'li',
-      {},
-      el('strong', {}, change.name),
-      ` ${change.kind === 'made' ? 'made here' : change.kind === 'changed' ? 'changed' : `to ${change.kind}`}`,
-      fields.length > 0
-        ? el(
-            'ul',
-            {},
-            fields.map((f) =>
-              el('li', {}, `${fieldLabel(f.field)}: ${shown(f.theirs)} → ${shown(f.mine)}`),
-            ),
-          )
-        : '',
-      el(
-        'button',
-        {
-          type: 'button',
-          on: {
-            click: async () => {
-              await workspacesApi.drop(current.key, change.key).catch(() => {})
-              row.remove()
-            },
-          },
-        },
-        'Drop this change',
-      ),
-    )
-    list.append(row)
-  }
-  for (const file of diff.files ?? [])
-    list.append(el('li', {}, el('strong', {}, file.path), ' changed'))
-  dialog(
-    `Changes in ${current.name}`,
-    items.length + (diff.files ?? []).length > 0
-      ? list
-      : el('p', {}, 'Nothing has changed here yet.'),
-  )
-}
+/** Story 679: the Changes panel, a list of what the workspace changed and the one chosen. */
+export { changesPanel }
 
 export default class CromboloWorkspaceSwitchElement extends UmbLitElement {
   static properties = {
@@ -444,9 +393,10 @@ export default class CromboloWorkspaceSwitchElement extends UmbLitElement {
     _at: { state: true },
     _items: { state: true },
     _changes: { state: true },
+    _state: { state: true },
   }
 
-  #mine = { enabled: false, required: false, mayMerge: false }
+  #mine = { enabled: false }
   #workspaces = []
 
   constructor() {
@@ -454,6 +404,7 @@ export default class CromboloWorkspaceSwitchElement extends UmbLitElement {
     this._open = false
     this._items = []
     this._changes = 0
+    this._state = 'open'
   }
 
   async connectedCallback() {
@@ -498,17 +449,20 @@ export default class CromboloWorkspaceSwitchElement extends UmbLitElement {
     this._changes = current
       ? ((await workspacesApi.changes(current.key).catch(() => ({ items: [] }))).items ?? []).length
       : 0
+    // Story 668: sent for approval, or sent back, the bar says so.
+    this._state = (
+      await requestOf(current ? this.#workspaces.find((w) => w.key === current.key) : undefined)
+    ).state
     this._items = menuFor({
       current,
       workspaces: this.#workspaces,
-      mayMerge: this.#mine.mayMerge,
       changes: this._changes,
-      required: this.#mine.required,
+      state: this._state,
     })
   }
 
   #current() {
-    return here(this.#mine)
+    return here()
   }
 
   async #act(item) {
@@ -516,8 +470,10 @@ export default class CromboloWorkspaceSwitchElement extends UmbLitElement {
     const current = this.#current()
     if (item.action === 'main') return enter('main')
     if (item.action === 'enter') return enter(item.workspace.key)
-    if (item.action === 'changes') return changesPanel(current)
+    if (item.action === 'changes') return changesPanel(current, this)
     if (item.action === 'merge') return showWorkspace(current.key, 'merge')
+    if (item.action === 'send') return showWorkspace(current.key, 'send')
+    if (item.action === 'request') return showWorkspace(current.key, 'request')
     if (item.action === 'address') {
       const opened = await workspacesApi.address(current.key).catch((e) => ({ error: e.message }))
       if (opened.url) window.open(opened.url, '_blank', 'noopener')
@@ -527,7 +483,7 @@ export default class CromboloWorkspaceSwitchElement extends UmbLitElement {
   render() {
     if (!this.#mine.enabled) return nothing
     const current = this.#current()
-    const label = current ? current.name : 'Main'
+    const label = current ? barLabel(current.name, this._state) : 'Main'
     return html`<div class="switch">
       <button
         type="button"
@@ -544,7 +500,7 @@ export default class CromboloWorkspaceSwitchElement extends UmbLitElement {
         }}
       >
         <span class="dot" style=${`background:${current ? colourOf(current.key) : 'transparent'}`}></span>
-        ${label}${current && this._changes > 0 ? html` <span class="count">${this._changes}</span>` : nothing}
+        ${label}${current && this._state === 'open' && this._changes > 0 ? html` <span class="count">${this._changes}</span>` : nothing}
       </button>
       ${
         this._open
@@ -656,7 +612,7 @@ customElements.define('crombolo-workspace-switch', CromboloWorkspaceSwitchElemen
  * Deletes a workspace once the person has said so, knowing how many changes go with it.
  * Answers whether it went; the one the tab is in leaves the tab in Main.
  */
-export async function deleteWorkspace(host, workspace, mine) {
+export async function deleteWorkspace(host, workspace) {
   const changes = (
     (await workspacesApi.changes(workspace.key).catch(() => ({ items: [] }))).items ?? []
   ).length
@@ -672,7 +628,7 @@ export async function deleteWorkspace(host, workspace, mine) {
     dialog(`Delete ${workspace.name}`, el('p', {}, error.message))
     return false
   }
-  if (here(mine)?.key === workspace.key) await enter('main', { force: true })
+  if (here()?.key === workspace.key) await enter('main', { force: true })
   return true
 }
 
@@ -687,9 +643,10 @@ export class CromboloWorkspaceControlsElement extends UmbLitElement {
     _tip: { state: true },
   }
 
-  #mine = { enabled: false, required: false }
+  #mine = { enabled: false }
   #workspaces = []
   #changes = 0
+  #request = { state: 'open' }
 
   constructor() {
     super()
@@ -722,27 +679,40 @@ export class CromboloWorkspaceControlsElement extends UmbLitElement {
     this.#reading = true
     try {
       this.#workspaces = (await workspacesApi.list().catch(() => ({ items: [] }))).items ?? []
-      const current = here(this.#mine)
+      const current = here()
       this.#changes = current
         ? ((await workspacesApi.changes(current.key).catch(() => ({ items: [] }))).items ?? [])
             .length
         : 0
+      this.#request = await requestOf(
+        current ? this.#workspaces.find((w) => w.key === current.key) : undefined,
+      )
       this.requestUpdate()
     } finally {
       this.#reading = false
     }
   }
 
+  async #main(main, current) {
+    if (main.action === 'send') return showWorkspace(current.key, 'send')
+    try {
+      await withdrawWorkspace(this, current)
+    } catch (error) {
+      dialog(main.label, el('p', {}, error.message))
+    }
+  }
+
   render() {
     if (!this._ready || !this.#mine.enabled) return nothing
-    const current = here(this.#mine)
+    const current = here()
     const { merge, share, remove } = controlsFor({
       current,
       workspaces: this.#workspaces,
-      mayMerge: this.#mine.mayMerge === true,
       changes: this.#changes,
     })
     const view = current ? this.#workspaces.find((w) => w.key === current.key) : undefined
+    // Story 668: Send for approval where a workflow covers it, Withdraw while it waits.
+    const main = mainButtonFor({ view, changes: this.#changes, ...this.#request })
     // Its words beside it while the pointer or the keyboard is on it, a greyed one too.
     const tip = (text) => (event) => {
       const { right, bottom } = event.currentTarget.getBoundingClientRect()
@@ -775,18 +745,22 @@ export class CromboloWorkspaceControlsElement extends UmbLitElement {
       </span>`
     return html`<div class="controls" @mouseenter=${this.#refresh} @focusin=${this.#refresh}>
       ${button('New workspace', 'icon-add', () => newWorkspace())}
-      ${button(
-        'Merge into Main',
-        'icon-merge',
-        () => showWorkspace(current.key, 'merge'),
-        merge.enabled,
-        merge.why,
-      )}
+      ${
+        main
+          ? button(main.label, main.icon, () => this.#main(main, current), main.enabled, main.why)
+          : button(
+              'Merge into Main',
+              'icon-merge',
+              () => showWorkspace(current.key, 'merge'),
+              merge.enabled,
+              merge.why,
+            )
+      }
       ${button('Share this workspace', 'icon-share', () => sharePanel(current, view), share.enabled, share.why)}
       ${button(
         'Delete this workspace',
         'icon-trash',
-        () => deleteWorkspace(this, current, this.#mine),
+        () => deleteWorkspace(this, current),
         remove.enabled,
         remove.why,
         'danger',

@@ -117,9 +117,9 @@ describe('a section’s side', () => {
       // Listed by the plugin's own package on a site; not among these.
       {
         type: 'cromboloSectionSide',
-        alias: 'Crombolo.SectionSide.Crombolo.Section.Workflow',
-        name: 'The side Crombolo.Section.Workflow is on',
-        forSection: 'Crombolo.Section.Workflow',
+        alias: 'Crombolo.SectionSide.Crombolo.Section.Approvals',
+        name: 'The side Crombolo.Section.Approvals is on',
+        forSection: 'Crombolo.Section.Approvals',
         meta: { cromboloSide: 'both' },
       },
       {
@@ -145,7 +145,7 @@ describe('the manifests a site serves', () => {
     entries(await h.json<Array<{ extensions: unknown[] }>>(`${V1}/manifest/manifest/private`)).find(
       (entry) => entry.type === 'section' && entry.alias === alias,
     )
-  const approvals = (h: Harness) => sectionOf(h, 'Crombolo.Section.Workflow')
+  const approvals = (h: Harness) => sectionOf(h, 'Crombolo.Section.Approvals')
 
   test('with a live site named, Members are on the live side, and Approvals on both (547)', async () => {
     const h = await signedInServer({

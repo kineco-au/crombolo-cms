@@ -7,7 +7,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { AuthService, AuthStore, REMOTE_CLIENT_ID } from '@crombolo/auth'
 import { connect, type Db } from '@crombolo/data'
-import { type CromboloConfig, fileKeychain, loadConfig } from '@crombolo/server'
+import { type CromboloConfig, fileKeychain, loadConfig, type ServerOptions } from '@crombolo/server'
 import { type SiteSignIn, signInName } from '../../packages/cli/src/support/local-sign-in.ts'
 import { ROOT } from '../../scripts/packages.ts'
 import { ADMIN, bootServer, type Harness, signIn } from './harness.ts'
@@ -77,9 +77,11 @@ export function cli(site: LocalSite, args: string[], extra: Record<string, strin
 export async function serveSite(
   site: LocalSite,
   extra: Partial<CromboloConfig> = {},
+  options: ServerOptions = {},
 ): Promise<Harness> {
   const server = await bootServer({
     keepDatabase: true,
+    server: options,
     config: {
       siteDir: site.config.siteDir,
       schemaDir: site.config.schemaDir,

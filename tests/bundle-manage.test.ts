@@ -228,7 +228,7 @@ describe(`installed bundles on a remote (${dialectUnderTest})`, () => {
       fallbackPermissions: [
         'Crombolo.Remote.Pull',
         'Crombolo.Remote.Push',
-        'Crombolo.Remote.ApplyStructure',
+        'Crombolo.Remote.ApplyTypes',
         ...(installCode ? ['Crombolo.Remote.InstallCode'] : []),
       ],
       permissions: [],

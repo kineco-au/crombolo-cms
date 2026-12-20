@@ -43,6 +43,8 @@ beforeAll(async () => {
     withoutFiles: true,
     backupTaken: true,
     publish: true,
+    // Story 669: its articles are covered by its workflow, and its seed writes them all.
+    skipWorkflows: true,
   })
   h.server.cache.invalidate()
   await h.server.cache.fresh()
@@ -133,13 +135,13 @@ describe('Plain Signal', () => {
     expect(writers?.permissions).not.toContain('Umb.Document.Publish')
   })
 
-  test('an article is sent for approval rather than published, administrators included', async () => {
+  test('an article is changed in a workspace, never published in Main, administrators included', async () => {
     // A seeded page's key comes from its path.
     const key = seedKey('content/plain-signal/health/antibiotics-designed-from-scratch')
     const published = await h.put(`${V1}/document/${key}/publish`, {
       publishSchedules: [{ culture: null }],
     })
-    expect(published.status).toBeGreaterThanOrEqual(400)
-    expect(await published.text()).toContain('Article approval')
+    expect(published.status).toBe(409)
+    expect(await published.text()).toContain('Article approval covers this page')
   })
 })

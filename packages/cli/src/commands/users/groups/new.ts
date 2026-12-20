@@ -21,8 +21,8 @@ export default class UsersGroupsNew extends UserCommand {
   static override description =
     "It travels with the site. Who is in it, where in the tree it starts and who owns it are kept with each environment's database: the start node and owner flags set them here once the group is applied."
   static override examples = [
-    '<%= config.bin %> users groups new reviewers --name Reviewers --section content --permission content:read --language all',
-    '<%= config.bin %> users groups new bloggers --name Bloggers --section content --start-at /Home/Blog --owner editor',
+    '<%= config.bin %> users groups new reviewers --name Reviewers --section site --permission pages:read --language all',
+    '<%= config.bin %> users groups new bloggers --name Bloggers --section site --start-at /Home/Blog --owner editor',
   ]
   static override args = {
     alias: Args.string({ required: true, description: "the group's alias" }),

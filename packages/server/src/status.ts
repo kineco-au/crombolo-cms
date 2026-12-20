@@ -27,6 +27,7 @@ import {
   TransferRunRepository,
 } from '@crombolo/data'
 import { loadSchemaDirectory } from '@crombolo/schema'
+import { overlapWarning, readBackOfficeOverlap } from './back-office-nodes.ts'
 import { type CromboloConfig, describeDatabase, VERSION, workspacesOn } from './config.ts'
 import { BundleConfigurationError, pendingTablesSteps, tablesChainsFor } from './custom-tables.ts'
 import { frameworkStanding } from './database.ts'
@@ -44,8 +45,8 @@ export interface SiteStatus {
     schema: string
     /** Where views are snapshotted so an edit needs no restart. */
     componentsCache: string
-    /** Story 420: whether people may open workspaces, and whether every edit is in one. */
-    workspaces: { on: boolean; required: boolean }
+    /** Story 420: whether people may open workspaces. */
+    workspaces: { on: boolean }
   }
   database: {
     dialect: string
@@ -86,6 +87,11 @@ export interface SiteStatus {
   versions: { crombolo: string; backoffice?: string; bun: string }
   /** Story 636: each server seen running lately, and its release; null from before releases were recorded. */
   servers: Array<{ nodeId: string; role: string | null; release: string | null; older: boolean }>
+  /**
+   * Story 623: two or more servers serving the back office together past a deploy's length,
+   * and since when; null otherwise. A warning: it changes nothing the command exits with.
+   */
+  backOffice: { nodes: string[]; since: string; warning: string } | null
   /**
    * Whether e-mail can leave this site, and what is unavailable when it cannot.
    * Not a problem — no e-mail is a valid configuration — so it is reported
@@ -155,7 +161,6 @@ export async function siteStatus(config: CromboloConfig): Promise<SiteStatus> {
       componentsCache: config.componentsCacheDir,
       workspaces: {
         on: workspacesOn(config),
-        required: workspacesOn(config) && config.workspacesRequired,
       },
     },
     database: {
@@ -176,6 +181,7 @@ export async function siteStatus(config: CromboloConfig): Promise<SiteStatus> {
     findings: { blocking: 0, person: 0, auto: 0, resolved: 0 },
     versions: { crombolo: VERSION, backoffice: backofficeVersion(), bun: Bun.version },
     servers: [],
+    backOffice: null,
     email: emailAvailability(resolveEmailPort(config)),
     attention: [],
     problems: [],
@@ -238,6 +244,13 @@ export async function siteStatus(config: CromboloConfig): Promise<SiteStatus> {
             `the server ${node.nodeId} runs ${node.cromboloVersion ?? 'an earlier release'}: replace it with one on ${VERSION}`,
           )
       }
+      const overlap = await readBackOfficeOverlap(db).catch(() => undefined)
+      if (overlap)
+        status.backOffice = {
+          nodes: overlap.nodes,
+          since: overlap.since,
+          warning: overlapWarning(overlap),
+        }
     }
     if (!status.database.installed) {
       status.problems.push('the database is not installed yet; `crombolo start` will install it')

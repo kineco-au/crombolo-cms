@@ -263,9 +263,9 @@ describe('at sign-in', () => {
       '--name',
       'Readers',
       '--section',
-      'content',
+      'site',
       '--permission',
-      'content:read',
+      'pages:read',
       '--language',
       'all',
     ])

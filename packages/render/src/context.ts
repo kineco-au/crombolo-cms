@@ -12,6 +12,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import type { ActionState } from '@crombolo/common'
 import type { Product } from '@crombolo/core'
+import { knownActionId } from './action-ids.ts'
 import type { DeferredScope } from './deferred.ts'
 import type { Child } from './jsx-runtime.ts'
 import type { PageProps } from './model.ts'
@@ -81,9 +82,12 @@ export function commerceReads(): CommerceReads | undefined {
   return store.getStore()?.commerce
 }
 
-/** A page's server actions: each one's id, and the result the visitor returned with. */
+/**
+ * A page's server actions: the result the visitor returned with, and, where a
+ * caller says so itself, each one's id; otherwise any action this process loaded.
+ */
 export interface PageActions {
-  idOf(action: unknown): string | undefined
+  idOf?(action: unknown): string | undefined
   flash?: { id: string; state: ActionState }
 }
 
@@ -197,18 +201,19 @@ export function currentSiteSearch(): { page: PageProps; search: SiteSearchPort |
 
 /** The id a server action answers at, or undefined for any other function. */
 export function actionIdOf(action: unknown): string | undefined {
-  return store.getStore()?.actions?.idOf(action)
+  const own = store.getStore()?.actions?.idOf
+  return own ? own(action) : knownActionId(action)
 }
 
 /**
  * The id a server action answers at, for `<form action={…}>` and an island's
- * props (story 219); an action the config does not list fails the render.
+ * props (story 219); a function from anywhere but `components/actions/` fails the render.
  */
 export function actionIdFor(action: unknown, where: string): string {
-  const id = store.getStore()?.actions?.idOf(action)
+  const id = actionIdOf(action)
   if (id) return id
   throw new Error(
-    `${where} is given a function that is not one of the site's server actions. List its module in \`actions\` in crombolo.config.ts (\`actions: { profile }\` after \`import * as profile from '#actions/profile.ts'\`), and import it from there.`,
+    `${where} is given a function that is not one of the site's server actions. An action is exported from a module under components/actions/, and imported from there.`,
   )
 }
 

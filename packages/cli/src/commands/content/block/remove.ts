@@ -21,7 +21,7 @@ export default class ContentBlockRemove extends BaseCommand {
   }
   static override flags = blockFlags
   static override access = 'site' as const
-  static override section = 'content' as const
+  static override section = 'site' as const
   static override spec = blockSpec
 
   async run() {

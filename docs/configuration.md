@@ -161,7 +161,8 @@ rather than the running server. Secret ones are never printed or logged.
 | `CROMBOLO_WORKSPACE_PROCESS_IDLE_MINUTES` | number | `30` | How long a workspace with changed templates is kept running after the last time it was looked at. |
 | `CROMBOLO_WORKSPACE_PROCESS_MEMORY_MB` | number | `1024` | How much memory a workspace with changed templates may use before it is stopped, to start again when next asked for. |
 | `CROMBOLO_WORKSPACE_RENDER_SECONDS` | number | `30` | How long a page of a workspace with changed templates may take to show before it is stopped and the page answers with an error. |
-| `CROMBOLO_WORKSPACES_REQUIRED` | `true` / `false` | `false` | Whether every change to a page is made in a workspace. What everyone sees then changes only when a workspace is merged; someone who edits without choosing one works in their own. Needs `CROMBOLO_WORKSPACES=true`. |
+| `CROMBOLO_MERGE_WITHOUT_APPROVAL` | `true` / `false` | `true` | Whether an administrator may publish without approval, typing a reason, past the workflows covering a change: on a workspace waiting for approval, on a page in Main and from the command line. The approvers passed over are told. Read by the server and the command line. |
+| `CROMBOLO_WORKFLOWS` | `true` / `false` | — | Turns approval workflows on or off for the whole site, winning over the toggle on the Workflows card. Unset, the toggle decides. Read by the server and the command line. |
 | `CROMBOLO_APPLY_CHANGES_BY` | `any`, `exchange` | `any` | Who may stage or apply a change from another copy of the site. `exchange`: only a sign-in exchanged through an identity provider's `applyAudience`, so a person's own sign-in never can. |
 | `CROMBOLO_SYNC_SCHEMA_AT_BOOT` | `true` / `false` | `true` | Syncs the schema files when the server starts. Turn it off when a deploy runs `crombolo types sync` itself. |
 
@@ -447,7 +448,6 @@ is code rather than a value:
 | `routes` | the site's route handlers, `route(path, handlers, options)`, answered at their paths ahead of content finding; limits `CROMBOLO_ROUTE_TIMEOUT_MS` and `CROMBOLO_ROUTE_RATE_LIMIT_PER_MINUTE` ([`rendering.md`](rendering.md#route-handlers)) |
 | `liveReload` | open pages reload when the components, the schema or the content change, and show the background type check's findings; `CROMBOLO_LIVE_RELOAD`, on in development except under `bun test` ([`writing-components.md`](writing-components.md#the-development-loop)) |
 | `pages` | the pages in the content tree, by path, that answer `notFound`, `unauthorized` and `error` outcomes from a page's code, per hostname or language if need be ([`rendering.md`](rendering.md#status-pages)) |
-| `actions` | the site's server actions, a module at a time ([`rendering.md`](rendering.md#server-actions)) |
 | `events` | handlers for content events, by the names webhooks use, each run as a site job |
 | `commerceMarkets` | the country each culture's prices are in, where its name has no region: `{ en: 'AU' }` ([`commerce.md`](commerce.md#markets)) |
 | `search` | the search providers, `{ backoffice, site, matchLimit }`: each a factory given the database, the database's own search when unset ([`search.md`](search.md#providers)) |
@@ -802,7 +802,7 @@ A content write is refused, saying where content is edited (`CROMBOLO_CONTENT_ED
 It takes from where content is made, by a change: pages, media, the Library, blueprints,
 types, data types, member types, user groups (but those defined outside the site), languages,
 the dictionary, templates,
-components, stylesheets, scripts, form definitions, workflows, a page's public access,
+components, stylesheets, scripts, form definitions, a page's public access,
 domains and notifications; and since story 544 the settings that are content: search and
 sharing's site name, title suffix, default image and page-not-found page, each extension's
 settings but its secrets, media access rules and item policies, and the redirects added by

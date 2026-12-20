@@ -48,8 +48,8 @@ All of it, 1.0 included, is grouped here by what it is for:
   block editors (`272`); Crombolo's own screens made accessible (`275`); who else is
   editing a page (`274`).
 - **Rendering:** streaming and Suspense (`212`); Image, Link and Script components
-  (`213`); islands built ahead of time (`218`); pages only an app renders (`217`); a
-  site's bundle carrying its server actions (`227`).
+  (`213`); islands built ahead of time (`218`); pages only an app renders (`217`);
+  server actions in the back office (`645`), and sites moving theirs into `components/` (`646`).
 - **Running at scale:** several API nodes behind one load balancer (`185`); reads from a
   Postgres replica (`121`); version cleanup on a big site (`082`); file storage for
   server bundles (`188`).

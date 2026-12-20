@@ -7,8 +7,16 @@
  */
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
 import { randomUUID } from 'node:crypto'
-import { AuditLog, DbDate, RemoteTrustRepository, type TrustRule } from '@crombolo/data'
 import {
+  AuditLog,
+  DbDate,
+  RemoteTrustRepository,
+  type TrustRule,
+  UserGroupRepository,
+} from '@crombolo/data'
+import {
+  ciAccess,
+  ciPrincipal,
   GITHUB_ISSUER,
   GITLAB_ISSUER,
   issuerKeys,
@@ -21,6 +29,7 @@ import {
   TOKEN_EXCHANGE_GRANT,
 } from '@crombolo/server'
 import { exportJWK, generateKeyPair, SignJWT } from 'jose'
+import { ciRulesWithoutGroup } from '../packages/cli/src/operations/commands.ts'
 import { ciIdentityToken, ciTokenSource, inCiWithIdentity } from '../packages/cli/src/remote/ci.ts'
 import { discover, RemoteClient, RemoteError } from '../packages/cli/src/remote/client.ts'
 import {
@@ -291,7 +300,7 @@ describe('signing in from CI', () => {
     await rule([
       'Crombolo.Remote.Push',
       'Crombolo.Remote.PushProtected',
-      'Crombolo.Remote.ApplyStructure',
+      'Crombolo.Remote.ApplyTypes',
       'Crombolo.Remote.InstallCode',
     ])
     const token = await ciToken()
@@ -501,5 +510,87 @@ describe('the CLI in a CI job', () => {
   test('a remote is reached over HTTPS, or on this machine', async () => {
     const error = await discover('http://cms.example.com').catch((e: unknown) => e)
     expect((error as RemoteError).problem.code).toBe('insecure-remote')
+  })
+})
+
+describe('a CI rule acts as user groups (story 655)', () => {
+  test('a rule names its groups by alias, never Administrators, and is shown with them', async () => {
+    const { h } = await site()
+    const base = {
+      name: 'Content',
+      issuer,
+      repository: 'acme/site',
+      refKind: 'branch',
+      refValue: 'main',
+      permissions: ['Crombolo.Remote.ApplyChanges'],
+    }
+    const added = await h.post(TRUST, { ...base, groups: ['editor'] })
+    expect(added.status, await added.clone().text()).toBe(201)
+    const rule = (await added.json()) as { key: string; groups: string[] }
+    expect(rule.groups).toEqual(['editor'])
+    const editor = await new UserGroupRepository(h.server.db).byAlias('editor')
+    expect((await new RemoteTrustRepository(h.server.db).byKey(rule.key))?.groups).toEqual([
+      editor?.key as string,
+    ])
+    // Changing what it matches keeps its groups when none are sent.
+    const changed = await h.call(`${TRUST}/${rule.key}`, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ ...base, refValue: 'release' }),
+    })
+    expect(((await changed.json()) as { groups: string[] }).groups).toEqual(['editor'])
+    for (const [groups, says] of [
+      [['admin'], 'cannot act as an administrator'],
+      [['nobody'], 'There is no user group "nobody".'],
+    ] as const) {
+      const refused = await h.post(TRUST, { ...base, groups })
+      expect(refused.status).toBe(400)
+      expect(((await refused.json()) as { items: string[] }).items.join(' ')).toContain(says)
+    }
+  })
+
+  test('its principal has its groups’ areas, start places and languages, and only the rule’s remote verbs', async () => {
+    const { h, rule } = await site()
+    const groups = new UserGroupRepository(h.server.db)
+    const editor = (await groups.byAlias('editor')) as NonNullable<
+      Awaited<ReturnType<typeof groups.byAlias>>
+    >
+    await groups.save({
+      ...editor,
+      permissions: [...editor.permissions, 'Crombolo.Remote.ImportMembers'],
+    })
+    const made = await rule(['Crombolo.Remote.ApplyChanges'], {
+      groups: [editor.key],
+    })
+    const token = { rule: made, claims: {}, expiresAt: new Date() }
+    const bare = ciPrincipal(token)
+    expect(bare).toMatchObject({ allowedSections: [], groups: [], languages: [] })
+    expect(bare.startNodes.document).toEqual({ root: false, keys: [] })
+    const grouped = ciPrincipal(token, await ciAccess(h.server.db, made.groups))
+    expect(grouped.isAdmin).toBe(false)
+    expect(grouped.allowedSections).toContain('Umb.Section.Content')
+    expect(grouped.startNodes.document.root).toBe(true)
+    expect(grouped.groups.map((g) => g.key)).toEqual([editor.key])
+    expect(grouped.permissions).toContain('Crombolo.Remote.ApplyChanges')
+    expect(grouped.permissions).not.toContain('Crombolo.Remote.ImportMembers')
+    // Administrators gives nothing, even stored by hand.
+    const admin = await groups.byAlias('admin')
+    expect((await ciAccess(h.server.db, [admin?.key as string])).groups).toEqual([])
+  })
+
+  test('the upgrade check names each live rule that may apply changes and acts as no group', async () => {
+    const { h, rule, rules } = await site()
+    const editor = await new UserGroupRepository(h.server.db).byAlias('editor')
+    await rule(['Crombolo.Remote.ApplyChanges'], { name: 'Bare' })
+    await rule(['Crombolo.Remote.ApplyChanges'], {
+      name: 'Grouped',
+      groups: [editor?.key as string],
+    })
+    await rule(['Crombolo.Remote.Pull'], { name: 'Pulls' })
+    const off = await rule(['Crombolo.Remote.ApplyChanges'], { name: 'Off' })
+    await rules.setDisabled(off.key, true)
+    expect(await ciRulesWithoutGroup(h.server.db)).toEqual([
+      { name: 'Bare', repository: 'acme/site' },
+    ])
   })
 })

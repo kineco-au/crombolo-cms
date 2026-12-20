@@ -35,7 +35,7 @@ const groupFile = (lines = '') => `import { userGroup } from '@crombolo/crombolo
 
 export const translators = userGroup({
   name: 'Translators',
-  sections: ['content'],
+  sections: ['site'],
   permissions: ['Umb.Document.Read'],
   languages: [],${lines}
 })
@@ -370,20 +370,43 @@ test('an upgrade keeps what each group could do', async () => {
     const {
       agentSignInMigration,
       analyticsFiguresMigration,
+      areaNamesMigration,
       groupLibraryStartMigration,
       groupSharedFieldsMigration,
       mainWorkspaceMigration,
+      remoteTrustGroupsMigration,
       translationServiceMigration,
+      workspaceRequestsMigration,
+      workspaceMarksMigration,
+      mergedCommentsMigration,
+      workspaceHandoversMigration,
+      workflowsInMainMigration,
+      approvalNoticesMigration,
+      ownWorkspacesNamedMigration,
+      rolledBackToMigration,
     } = await import('@crombolo/data')
     // Undoing 134 undoes what came after it too.
-    await db.exec('UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?)', [
-      groupSharedFieldsMigration.from,
-      groupLibraryStartMigration.to,
-      translationServiceMigration.to,
-      mainWorkspaceMigration.to,
-      agentSignInMigration.to,
-      analyticsFiguresMigration.to,
-    ])
+    await db.exec(
+      'UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [
+        groupSharedFieldsMigration.from,
+        groupLibraryStartMigration.to,
+        translationServiceMigration.to,
+        mainWorkspaceMigration.to,
+        agentSignInMigration.to,
+        remoteTrustGroupsMigration.to,
+        areaNamesMigration.to,
+        workspaceRequestsMigration.to,
+        workspaceMarksMigration.to,
+        mergedCommentsMigration.to,
+        workspaceHandoversMigration.to,
+        workflowsInMainMigration.to,
+        approvalNoticesMigration.to,
+        ownWorkspacesNamedMigration.to,
+        rolledBackToMigration.to,
+        analyticsFiguresMigration.to,
+      ],
+    )
     await migrate(db, cromboloPlan, { by: 'test' })
     expect(await groups.byAlias('designers')).toMatchObject({
       sharedFields: true,

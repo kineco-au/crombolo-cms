@@ -44,6 +44,14 @@ export interface MemberRouteOptions {
   ports: () => Promise<MemberPorts>
   /** Absent, a page's access is not offered. */
   operations?: DocumentOperations
+  /**
+   * Story 683: the operations of the workspace a request's `Crombolo-Workspace` header
+   * names, a refusal, or undefined for Main. Absent, the header is not read.
+   */
+  inWorkspace?(
+    request: Request,
+    principal: Principal,
+  ): Promise<DocumentOperations | Response | undefined>
   problem(status: number, body: Problem): Response
   /** A refusal when the site's remote access level takes no changes. */
   levelRefusal(): Response | undefined
@@ -216,10 +224,13 @@ export function createMemberRoutes(options: MemberRouteOptions) {
     key: string,
   ) {
     const method = request.method
+    const there = await options.inWorkspace?.(request, principal)
+    if (there instanceof Response) return there
     const ports = await options.ports()
-    if (method === 'GET') return Response.json(await pageAccess(ports, key))
+    if (method === 'GET') return Response.json(await pageAccess(ports, key, there))
     const level = options.levelRefusal()
     if (level) return level
+    const writing = there ?? operations
     const actor = userActor(principal, {
       source: 'request',
       forwardedFor: request.headers.get('x-forwarded-for'),
@@ -232,10 +243,9 @@ export function createMemberRoutes(options: MemberRouteOptions) {
         ...(text(asked.loginPage) ? { loginPage: text(asked.loginPage) } : {}),
         ...(text(asked.noAccessPage) ? { noAccessPage: text(asked.noAccessPage) } : {}),
       }
-      return Response.json(await setPageAccess(ports, operations, actor, key, input))
+      return Response.json(await setPageAccess(ports, writing, actor, key, input))
     }
-    if (method === 'DELETE')
-      return Response.json(await clearPageAccess(ports, operations, actor, key))
+    if (method === 'DELETE') return Response.json(await clearPageAccess(ports, writing, actor, key))
     return new Response(null, { status: 405 })
   }
 
@@ -302,7 +312,7 @@ export function createMemberRoutes(options: MemberRouteOptions) {
       if (!options.operations || !pageKey.test(key as string)) return undefined
       if (principal.ci) return ciRefused()
       try {
-        if (!hasSection(principal, 'content')) return noSection('change who may see pages')
+        if (!hasSection(principal, 'site')) return noSection('change who may see pages')
         return await access(request, principal, options.operations, key as string)
       } catch (error) {
         return refused(error)
@@ -312,7 +322,11 @@ export function createMemberRoutes(options: MemberRouteOptions) {
 
   return {
     /** The capabilities these routes add to discovery. */
-    capabilities: ['members', ...(options.operations ? ['public-access'] : [])],
+    capabilities: [
+      'members',
+      ...(options.operations ? ['public-access'] : []),
+      ...(options.operations && options.inWorkspace ? ['public-access-workspaces'] : []),
+    ],
 
     routes,
 

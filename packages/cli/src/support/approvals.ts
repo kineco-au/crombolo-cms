@@ -3,23 +3,19 @@
  * process for this folder's site or over the remote protocol with `--profile`, always as the
  * person signed in; and a request as a line of text.
  */
-import { Args } from '@oclif/core'
+import { Args, Flags } from '@oclif/core'
 import { CliError } from '../errors.ts'
 import { problemOf } from '../remote/client.ts'
 import { profileFlags } from './remote.ts'
 import type { Io } from './site.ts'
 import type { WorkSite } from './work-site.ts'
+import { type ShownWorkspaceRequest, workspaceRequestLines } from './workspace-requests.ts'
 
 /** The capability a site offers its page approvals under. */
 export const APPROVAL_REQUESTS = 'approval-requests'
 
 /** `--profile` and `--env`: a hosted site, or this folder's when left out. */
 export const approvalSiteFlags = profileFlags
-
-export const approvalPageArg = Args.string({
-  required: true,
-  description: 'the page: a path or a uuid',
-})
 
 /** A request as the site's approval routes answer it. */
 export interface ShownRequest {
@@ -98,17 +94,7 @@ export function withRefusals(site: WorkSite): WorkSite {
     async json<T>(method: string, path: string, body?: unknown): Promise<T> {
       const response = await site.call(method, path, body)
       if (response.ok) return (await response.json()) as T
-      const problem = await problemOf(response)
-      throw new CliError(
-        response.status === 401
-          ? 'auth'
-          : response.status === 404
-            ? 'not_found'
-            : response.status === 409
-              ? 'conflict'
-              : 'refused',
-        problem.message,
-      )
+      throw withRefusalsError(response.status, (await problemOf(response)).message)
     },
   }
 }
@@ -116,3 +102,90 @@ export function withRefusals(site: WorkSite): WorkSite {
 /** The approval route for a page and what is done to it. */
 export const pageRoute = (page: string, verb: string) =>
   `approvals/pages/${encodeURIComponent(page)}/${verb}`
+
+/** Story 664: the capability a site offers a workspace's request under. */
+export const WORKSPACE_APPROVALS = 'workspace-approvals'
+
+/** Story 664: the page or the workspace a decision is about. */
+export const approvalSubjectArg = Args.string({
+  required: true,
+  description:
+    'the workspace sent for approval, by its name or key; or a page with a request from before, by its path or uuid',
+})
+
+/** Story 664: `--workflow` and `--note`, for a workspace's request. */
+export const workspaceDecisionFlags = {
+  workflow: Flags.string({
+    summary: 'for a workspace, the workflow you decide it in, where you may decide several',
+    helpValue: '<name>',
+  }),
+  note: Flags.string({ summary: 'what you say with it', helpValue: '<text>' }),
+}
+
+/** Story 664: what a decision answers, a page's request or a workspace's. */
+export const decisionFields = [
+  ...requestFields,
+  { name: 'workspace', type: 'object', description: 'for a workspace: its key and name' },
+  { name: 'workflows', type: 'array', items: { type: 'object' }, description: 'for a workspace' },
+] as const
+
+/**
+ * Story 664: approves or sends back a page's request, or a workspace's: a path is a page; a
+ * name or a key is a workspace waiting for approval, or failing that a page. Story 676:
+ * withdraws one the same way. A page has a request only from before workspaces were sent.
+ */
+export async function decide(
+  io: Io,
+  site: WorkSite,
+  subject: string,
+  verb: 'approve' | 'send-back' | 'withdraw',
+  flags: { stage?: string; comment?: string; note?: string; workflow?: string },
+): Promise<object> {
+  const said = flags.note ?? flags.comment
+  if (!subject.startsWith('/') && site.offers(WORKSPACE_APPROVALS)) {
+    const response = await site.call(
+      'POST',
+      `approvals/workspaces/${encodeURIComponent(subject)}/${verb}`,
+      {
+        ...(flags.workflow ? { workflow: flags.workflow } : {}),
+        ...(flags.stage ? { stage: flags.stage } : {}),
+        ...(said ? { note: said } : {}),
+      },
+    )
+    const problem = response.ok ? undefined : await problemOf(response)
+    if (response.ok || problem?.problem.code !== 'no-such-workspace' || flags.workflow) {
+      if (problem) throw withRefusalsError(response.status, problem.message)
+      const done = (await response.json()) as ShownWorkspaceRequest
+      for (const line of workspaceRequestLines(done)) io.say(line)
+      return done
+    }
+  }
+  if (flags.workflow)
+    throw new CliError('usage', '--workflow is for a workspace sent for approval.')
+  const done = await site.json<ShownRequest>(
+    'POST',
+    pageRoute(subject, verb),
+    verb === 'withdraw'
+      ? {}
+      : {
+          ...(flags.stage ? { stage: flags.stage } : {}),
+          ...(said ? { comment: said } : {}),
+        },
+  )
+  io.say(requestLine(done))
+  return done
+}
+
+/** A refusal as `withRefusals` words it, by the status the site answered. */
+function withRefusalsError(status: number, message: string): CliError {
+  return new CliError(
+    status === 401
+      ? 'auth'
+      : status === 404
+        ? 'not_found'
+        : status === 409
+          ? 'conflict'
+          : 'refused',
+    message,
+  )
+}

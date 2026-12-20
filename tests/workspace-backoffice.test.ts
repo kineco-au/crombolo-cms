@@ -111,16 +111,24 @@ async function site(workspaces = true) {
 }
 
 import {
+  CHANGED_IN_MAIN,
+  changedInMainLine,
+  changedInMainOf,
+  changedPieces,
+  chooseSideBySide,
   chooseWorkspace,
   colourOf,
   contrast,
   controlsFor,
+  copyAsk,
+  copyTargets,
   currentWorkspace,
   fileLink,
   filtered,
   headerFor,
   inkOn,
   inWorkspace,
+  itemQuery,
   markOf,
   menuFor,
   mergedWithin,
@@ -130,6 +138,12 @@ import {
   onceKnown,
   PALETTE,
   pageOf,
+  sideBySide,
+  UPDATE_LABEL,
+  undoOf,
+  undoRows,
+  updateAnswers,
+  VIEW_CHOICE_KEY,
   WORKSPACE_HEADER,
   whoSees,
   workspaceFacts,
@@ -159,26 +173,23 @@ describe('the switch, in the browser', () => {
     chooseWorkspace({ key: 'abc', name: 'Sale' }, storage)
     expect(currentWorkspace(storage)).toEqual({ key: 'abc', name: 'Sale' })
     const api = 'http://local/umbraco/management/api/v1/document/x'
-    expect(inWorkspace(false, storage)(new Request(api)).headers.get(WORKSPACE_HEADER)).toBe('abc')
+    expect(inWorkspace(storage)(new Request(api)).headers.get(WORKSPACE_HEADER)).toBe('abc')
     expect(
-      inWorkspace(
-        false,
-        storage,
-      )(new Request('http://local/umbraco/crombolo/api/x')).headers.has(WORKSPACE_HEADER),
+      inWorkspace(storage)(new Request('http://local/umbraco/crombolo/api/x')).headers.has(
+        WORKSPACE_HEADER,
+      ),
     ).toBe(false)
     // Story 459: an extension's routes and screens write as the person, in the tab's workspace.
     for (const path of ['bundle/shop/make', 'bundle/shop/_screen/orders'])
       expect(
-        inWorkspace(
-          false,
-          storage,
-        )(new Request(`http://local/umbraco/crombolo/api/${path}`)).headers.get(WORKSPACE_HEADER),
+        inWorkspace(storage)(new Request(`http://local/umbraco/crombolo/api/${path}`)).headers.get(
+          WORKSPACE_HEADER,
+        ),
       ).toBe('abc')
     expect(workspaceHeaders(storage)).toEqual({ [WORKSPACE_HEADER]: 'abc' })
     chooseWorkspace(null, storage)
-    expect(headerFor(null, false)).toBeUndefined()
-    expect(headerFor(null, true)).toBe('mine')
-    expect(headerFor({ key: 'main' } as never, true)).toBeUndefined()
+    expect(headerFor(null)).toBeUndefined()
+    expect(headerFor({ key: 'main' } as never)).toBeUndefined()
   })
 
   test('a request waits for the server to say which workspace the tab works in', async () => {
@@ -198,7 +209,7 @@ describe('the switch, in the browser', () => {
     })
     await Promise.resolve()
     expect(sent).toBeUndefined()
-    answer({ enabled: true, required: false })
+    answer({ enabled: true })
     await sending
     expect(sent?.headers.get(WORKSPACE_HEADER)).toBe('abc')
     // With workspaces off, or no answer, it goes as it is.
@@ -206,20 +217,18 @@ describe('the switch, in the browser', () => {
     expect(off.headers.has(WORKSPACE_HEADER)).toBe(false)
   })
 
-  test('the menu offers Merge only to who may merge; a new workspace, sharing and every workspace are not in it', () => {
+  test('the menu offers Merge only where its person may merge that workspace; a new workspace, sharing and every workspace are not in it', () => {
     const workspaces = [
-      { key: 'a', name: 'Sale', state: 'open', member: true, mine: true },
-      { key: 'b', name: 'Footer', state: 'open', member: true, mine: false },
-      { key: 'c', name: 'Theirs', state: 'open', member: false, mine: false },
+      { key: 'a', name: 'Sale', state: 'open', member: true, mine: true, mayMerge: true },
+      { key: 'b', name: 'Footer', state: 'open', member: true, mine: false, mayMerge: false },
+      { key: 'c', name: 'Theirs', state: 'open', member: false, mine: false, mayMerge: false },
     ]
     const actions = (o: Record<string, unknown>) =>
       (
         menuFor({
           current: null,
           workspaces,
-          mayMerge: true,
           changes: 0,
-          required: false,
           ...o,
         } as never) as Array<{ action: string }>
       ).map((i) => i.action)
@@ -232,17 +241,20 @@ describe('the switch, in the browser', () => {
       'merge',
       'address',
     ])
-    expect(actions({ current: { key: 'b', name: 'Footer' }, changes: 2, mayMerge: false })).toEqual(
-      ['main', 'enter', 'enter', 'changes', 'address'],
-    )
+    // Story 650: each workspace says whether its person may merge it.
+    expect(actions({ current: { key: 'b', name: 'Footer' }, changes: 2 })).toEqual([
+      'main',
+      'enter',
+      'enter',
+      'changes',
+      'address',
+    ])
     // Main is a section of its own, apart from the workspaces and from what to do.
     const sections = (
       menuFor({
         current: { key: 'a', name: 'Sale' },
         workspaces,
-        mayMerge: true,
         changes: 1,
-        required: false,
       } as never) as Array<{ section: string }>
     ).map((i) => i.section)
     expect(sections).toEqual(['main', 'workspaces', 'workspaces', 'actions', 'actions', 'actions'])
@@ -250,12 +262,12 @@ describe('the switch, in the browser', () => {
 
   test('the buttons beside the menu: merging, sharing and deleting need a workspace, and say why not (story 428)', () => {
     const workspaces = [
-      { key: 'a', name: 'Sale', mine: true, personal: false },
-      { key: 'b', name: 'Footer', mine: false, personal: false },
-      { key: 'c', name: 'Mine', mine: true, personal: true },
+      { key: 'a', name: 'Sale', mine: true, mayMerge: true },
+      { key: 'b', name: 'Footer', mine: false, mayMerge: true },
+      { key: 'd', name: 'Shown', mine: false, mayMerge: false },
     ]
     type Control = { enabled: boolean; why?: string }
-    const at = (key?: string, more: Record<string, unknown> = { mayMerge: true, changes: 2 }) =>
+    const at = (key?: string, more: Record<string, unknown> = { changes: 2 }) =>
       controlsFor({
         current: key ? { key, name: key } : null,
         workspaces,
@@ -271,13 +283,233 @@ describe('the switch, in the browser', () => {
       remove: { enabled: true },
     })
     // Nothing to merge, or not theirs to merge.
-    expect(at('a', { mayMerge: true, changes: 0 }).merge.why).toContain('no changes')
-    expect(at('a', { mayMerge: false, changes: 2 }).merge.why).toContain('may not merge')
+    expect(at('a', { changes: 0 }).merge.why).toContain('no changes')
+    expect(at('d', { changes: 2 }).merge.why).toContain('may not merge')
     // Someone else's: only its owner shares it; the site says who may delete it.
     expect(at('b').share).toEqual({ enabled: false, why: expect.stringContaining('owner') })
     expect(at('b').remove).toEqual({ enabled: true })
-    // The workspace every edit of theirs goes in stays.
-    expect(at('c').remove.enabled).toBe(false)
+  })
+})
+
+describe('Copy to workspace, as its dialog offers it (story 678)', () => {
+  test('the workspaces offered are the open ones the person is in, but this one', () => {
+    const offered = copyTargets(
+      [
+        { key: 'here', name: 'Spring', member: true, state: 'open', staged: false },
+        { key: 'a', name: 'Summer', member: true, state: 'open', staged: false },
+        { key: 'b', name: 'Shown to all', member: false, state: 'open', staged: false },
+        { key: 'c', name: 'Merged', member: true, state: 'merged', staged: false },
+        { key: 'd', name: 'Staged', member: true, state: 'open', staged: true },
+      ],
+      'here',
+    )
+    expect(offered.map((w: { name: string }) => w.name)).toEqual(['Summer'])
+    expect(copyTargets(undefined, 'here')).toEqual([])
+  })
+
+  test('the ask names what comes too and a change it replaces, in the approved words', () => {
+    expect(
+      copyAsk(true, 'Spring menu', {
+        to: { name: 'Summer events' },
+        comes: ['Seasonal menu'],
+        replaces: true,
+      }),
+    ).toEqual({
+      verb: 'Move',
+      headline: 'Move Spring menu to Summer events?',
+      lines: [
+        'Seasonal menu comes too.',
+        'Summer events already changed Spring menu. Its change will be replaced.',
+      ],
+    })
+    expect(
+      copyAsk(false, 'Spring menu', { to: { name: 'Summer' }, comes: [], replaces: false }).lines,
+    ).toEqual([])
+  })
+})
+
+describe('Undo change, as the Changes panel and the menus offer it (story 677)', () => {
+  test('each page once, by what says most of it, then each file, with where it is', () => {
+    const rows = undoRows(
+      [
+        { key: 'a', name: 'Summer opening hours', kind: 'changed', where: ['Home', 'Visit'] },
+        { key: 'a', name: 'Summer opening hours', kind: 'move', where: ['Home', 'Visit'] },
+        { key: 'b', name: 'Spring menu', kind: 'made', where: ['Home'] },
+        { key: 'c', name: 'Christmas menu', kind: 'trash', where: [] },
+      ],
+      [
+        { path: 'components/content-types/menu.type.ts', name: 'Menu page', where: 'Types' },
+        {
+          path: 'stylesheets/seasonal.css',
+          name: 'seasonal.css',
+          where: 'Stylesheets',
+          added: true,
+        },
+        { path: 'scripts/old.js', name: 'old.js', where: 'Scripts', removed: true },
+      ],
+    )
+    expect(rows.map((r) => [r.name, r.where, r.stateLabel])).toEqual([
+      ['Summer opening hours', 'Home › Visit', 'Changed'],
+      ['Spring menu', 'Home', 'Made here'],
+      ['Christmas menu', '', 'Removed'],
+      ['Menu page', 'Types', 'Changed'],
+      ['seasonal.css', 'Stylesheets', 'Made here'],
+      ['old.js', 'Scripts', 'Removed'],
+    ])
+    expect(rows.map((r) => r.item)).toEqual([
+      { page: 'a' },
+      { page: 'b' },
+      { page: 'c' },
+      { path: 'components/content-types/menu.type.ts' },
+      { path: 'stylesheets/seasonal.css' },
+      { path: 'scripts/old.js' },
+    ])
+    expect(undoRows([], [])).toEqual([])
+  })
+
+  test('a tree’s item finds what it puts back by its key or its path, and others find none', () => {
+    const marks = {
+      items: {},
+      below: [],
+      undo: {
+        'aaaaaaaa-0000-4000-8000-000000000001': {
+          page: 'aaaaaaaa-0000-4000-8000-000000000001',
+          name: 'Home',
+        },
+        '/site.css': { path: 'stylesheets/site.css', name: 'site.css' },
+      },
+    }
+    expect(undoOf(marks, 'AAAAAAAA-0000-4000-8000-000000000001')).toEqual({
+      page: 'aaaaaaaa-0000-4000-8000-000000000001',
+      name: 'Home',
+    })
+    expect(undoOf(marks, '%2Fsite%dot%css')).toEqual({
+      path: 'stylesheets/site.css',
+      name: 'site.css',
+    })
+    expect(undoOf(marks, 'aaaaaaaa-0000-4000-8000-000000000002')).toBeUndefined()
+    expect(undoOf({ items: {}, below: [] }, '/site.css')).toBeUndefined()
+    expect(undoOf(marks, null)).toBeUndefined()
+  })
+})
+
+describe('Changed in Main and Update from Main, as the Changes panel offers them (story 679)', () => {
+  test('the words, and each row says whether Main changed it since, a page listed twice once', () => {
+    expect(CHANGED_IN_MAIN).toBe('Changed in Main')
+    expect(UPDATE_LABEL).toBe('Update from Main')
+    const rows = undoRows(
+      [
+        { key: 'a', name: 'Summer opening hours', kind: 'changed', changedInMain: true },
+        { key: 'a', name: 'Summer opening hours', kind: 'move' },
+        { key: 'b', name: 'Spring menu', kind: 'changed' },
+      ],
+      [
+        { path: 'components/menu.tsx', name: 'Menu page', where: 'Templates', changedInMain: true },
+        { path: 'stylesheets/seasonal.css', name: 'seasonal.css', added: true },
+      ],
+    )
+    expect(rows.map((r) => [r.name, r.stateLabel, r.changedInMain])).toEqual([
+      ['Summer opening hours', 'Changed', true],
+      ['Spring menu', 'Changed', false],
+      ['Menu page', 'Changed', true],
+      ['seasonal.css', 'Made here', false],
+    ])
+  })
+
+  test('an item’s screen finds whether Main changed it by its key or its path', () => {
+    const marks = {
+      items: {},
+      below: [],
+      main: ['aaaaaaaa-0000-4000-8000-000000000001', '/site.css'],
+    }
+    expect(changedInMainOf(marks, 'AAAAAAAA-0000-4000-8000-000000000001')).toBe(true)
+    expect(changedInMainOf(marks, '%2Fsite%dot%css')).toBe(true)
+    expect(changedInMainOf(marks, 'aaaaaaaa-0000-4000-8000-000000000002')).toBe(false)
+    expect(changedInMainOf({ items: {}, below: [] }, '/site.css')).toBe(false)
+    expect(changedInMainOf(marks, null)).toBe(false)
+  })
+
+  test('an item’s screen shows the line where Main changed an item of a kind it updates, read only or not', () => {
+    const workspace = { key: 'w1', name: 'Spring' }
+    const home = { page: 'aaaaaaaa-0000-4000-8000-000000000001', name: 'Home' }
+    const marks = {
+      items: {},
+      below: [],
+      main: [home.page],
+      undo: {
+        [home.page]: home,
+        'aaaaaaaa-0000-4000-8000-000000000002': { page: 'x', name: 'Other' },
+      },
+    }
+    expect(changedInMainLine({ workspace, marks }, 'document', home.page)).toEqual({
+      workspace,
+      target: home,
+      readOnly: false,
+    })
+    expect(
+      changedInMainLine({ workspace, marks: { ...marks, readOnly: true } }, 'document', home.page)
+        ?.readOnly,
+    ).toBe(true)
+    expect(
+      changedInMainLine({ workspace, marks }, 'document', 'aaaaaaaa-0000-4000-8000-000000000002'),
+    ).toBeUndefined()
+    expect(changedInMainLine({ workspace, marks }, 'user', home.page)).toBeUndefined()
+    expect(changedInMainLine({ workspace: null, marks }, 'document', home.page)).toBeUndefined()
+    expect(
+      changedInMainLine({ workspace, marks: { ...marks, undo: {} } }, 'document', home.page),
+    ).toBeUndefined()
+  })
+
+  test('what differs between Main’s and mine is the words between what they share', () => {
+    expect(changedPieces('Every day, 9 to 7', 'Every day, 9 to 6')).toEqual([
+      { text: 'Every day, 9 to ', changed: false },
+      { text: '7', changed: true },
+    ])
+    expect(changedPieces('Open until 7 every day', 'Open until 6 every day')).toEqual([
+      { text: 'Open until ', changed: false },
+      { text: '7', changed: true },
+      { text: ' every day', changed: false },
+    ])
+    expect(changedPieces('Spring menu', '')).toEqual([{ text: 'Spring menu', changed: true }])
+    expect(changedPieces('', 'Spring menu')).toEqual([])
+    expect(changedPieces('Same', 'Same')).toEqual([{ text: 'Same', changed: false }])
+  })
+
+  test('side by side or combined is remembered, side by side at first', () => {
+    const storage = memory()
+    expect(sideBySide(storage)).toBe(true)
+    chooseSideBySide(false, storage)
+    expect(storage.getItem(VIEW_CHOICE_KEY)).toBe('combined')
+    expect(sideBySide(storage)).toBe(false)
+    chooseSideBySide(true, storage)
+    expect(sideBySide(storage)).toBe(true)
+    expect(sideBySide(undefined)).toBe(true)
+  })
+
+  test('each clash is answered, mine unless chosen, an edited block by its text', () => {
+    const clashes = [
+      { id: 'title||', field: 'Title', mine: 'Spring', theirs: 'Summer' },
+      { id: 'lines:0', field: 'Line 2', mine: '  color: red;', theirs: '  color: blue;' },
+      { id: 'lines:1', field: 'Line 9', mine: 'a', theirs: 'b' },
+    ]
+    expect(updateAnswers(clashes)).toEqual({
+      'title||': 'mine',
+      'lines:0': 'mine',
+      'lines:1': 'mine',
+    })
+    expect(
+      updateAnswers(
+        clashes,
+        { 'title||': 'theirs', 'lines:0': 'edit', 'lines:1': 'edit' },
+        { 'lines:0': '  color: purple;' },
+      ),
+    ).toEqual({
+      'title||': 'theirs',
+      'lines:0': { text: '  color: purple;' },
+      'lines:1': { text: 'a' },
+    })
+    expect(itemQuery({ page: 'aaaa' })).toBe('page=aaaa')
+    expect(itemQuery({ path: 'stylesheets/site.css' })).toBe('path=stylesheets%2Fsite.css')
   })
 })
 
@@ -314,7 +546,6 @@ describe('the Workspaces page', () => {
     updatedAt: '2026-11-25T04:00:00.000Z',
     conflicts: 0,
     staged: false,
-    personal: false,
   }
   type Fact = { label: string; value: string; note: string }
   const facts = (...args: unknown[]) =>
@@ -356,19 +587,17 @@ describe('the Workspaces page', () => {
       ['Shared with', 'Nobody else', ''],
     ])
     expect(facts({ ...view, staged: true })[2]?.[2]).toContain('another site')
-    expect(facts({ ...view, personal: true })[2]?.[2]).toContain('Your own')
   })
 })
 
 describe(`workspaces in the back office, on the server (${dialectUnderTest})`, () => {
-  test('the switch is told whether workspaces are on and whether its person may merge', async () => {
+  test('the switch is told whether workspaces are on; whether its person may merge is each workspace’s (story 650)', async () => {
     const { h } = await site()
-    expect(await h.json(`${WORKSPACES}/mine`)).toMatchObject({ enabled: true, mayMerge: true })
+    const mine = await h.json<Record<string, unknown>>(`${WORKSPACES}/mine`)
+    expect(mine).toMatchObject({ enabled: true })
+    expect('mayMerge' in mine).toBe(false)
     const off = await site(false)
-    expect(await off.h.json(`${WORKSPACES}/mine`)).toMatchObject({
-      enabled: false,
-      mayMerge: false,
-    })
+    expect(await off.h.json(`${WORKSPACES}/mine`)).toMatchObject({ enabled: false })
   })
 
   test('its owner chooses who sees it: shown to every editor, it is read by them and changed by its members', async () => {
@@ -445,8 +674,22 @@ describe(`workspaces in the back office, on the server (${dialectUnderTest})`, (
       (await (await send(h, 'GET', `${WORKSPACES}/${sale.key}/marks`)).json()) as {
         items: Record<string, string>
         below: string[]
+        undo: Record<string, unknown>
+        main: string[]
+        readOnly: boolean
+        sent: boolean
+        review: unknown
       }
-    expect(await marks()).toEqual({ items: {}, below: [] })
+    expect(await marks()).toEqual({
+      items: {},
+      below: [],
+      undo: {},
+      main: [],
+      readOnly: false,
+      sent: false,
+      // Story 667: never sent, so nothing reviewed.
+      review: null,
+    })
 
     await save(h, home, 'Sale on', sale.key)
     const made = await h.call(`${V1}/document`, {
@@ -511,23 +754,20 @@ describe("a workspace's colour and Main's grid", () => {
   })
 
   test('shows each open workspace with its status, and merges only those without conflicts', () => {
-    const at = { state: 'open', member: true, conflicts: 0, staged: false }
+    const at = { state: 'open', member: true, conflicts: 0, staged: false, mayMerge: true }
     type Row = {
       name: string
       colour: string
       status: { icon: string; label: string }
       merge: { enabled: boolean; why: string }
     }
-    const rows: Row[] = mergeRows(
-      [
-        { ...at, key: 'a', name: 'Ready' },
-        { ...at, key: 'b', name: 'Clashing', conflicts: 2 },
-        { ...at, key: 'c', name: 'Imported', staged: true },
-        { ...at, key: 'd', name: 'Theirs', member: false },
-        { ...at, key: 'e', name: 'Gone', state: 'merged' },
-      ],
-      true,
-    )
+    const rows: Row[] = mergeRows([
+      { ...at, key: 'a', name: 'Ready' },
+      { ...at, key: 'b', name: 'Clashing', conflicts: 2 },
+      { ...at, key: 'c', name: 'Imported', staged: true },
+      { ...at, key: 'd', name: 'Theirs', member: false },
+      { ...at, key: 'e', name: 'Gone', state: 'merged' },
+    ])
     expect(rows.map((r: Row) => [r.name, r.status.icon, r.status.label, r.merge.enabled])).toEqual([
       ['Ready', 'icon-check', 'Ready to merge', true],
       ['Clashing', 'icon-alert', '2 conflicts with Main', false],
@@ -536,9 +776,9 @@ describe("a workspace's colour and Main's grid", () => {
     ])
     expect(rows[1]?.merge.why).toBe('Settle its conflicts in the workspace first.')
     expect(rows[0]?.colour).toBe(colourOf('a') as string)
-    expect(mergeRows([{ ...at, key: 'a', name: 'Ready' }], false)[0].merge).toEqual({
+    expect(mergeRows([{ ...at, key: 'a', name: 'Ready', mayMerge: false }])[0].merge).toEqual({
       enabled: false,
-      why: 'You may not merge workspaces.',
+      why: 'You may not merge this workspace.',
     })
   })
 })
@@ -661,5 +901,356 @@ describe('who sees a workspace (story 451)', () => {
     expect(facts.find((f: { label: string }) => f.label === 'Shared with')?.value).toBe(
       'Editors, Bo',
     )
+  })
+})
+
+import {
+  barLabel,
+  coversWords,
+  MERGE,
+  mainButtonFor,
+  notApprovedRows,
+  partRow,
+  READ_ONLY_LINE,
+  reasonTyped,
+  refusalOf,
+  requestModel,
+  requestState,
+  SEND,
+  SEND_LABEL,
+  SKIP_LABEL,
+  SKIPPED_LABEL,
+  sendBody,
+  sendLabel,
+  shownRequest,
+  WITHOUT_APPROVAL_WORDS,
+  whenWords,
+  whoIsAsked,
+} from '../packages/backoffice-host/plugin/workspace-request-model.js'
+
+describe('story 668: sending a workspace from its bar', () => {
+  const now = new Date('2026-12-19T12:00:00Z')
+  const sentBy = { key: 'p', name: 'Priya Nair' }
+  const part = (state: string, more: Record<string, unknown> = {}) => ({
+    key: state,
+    workflow: { alias: state, name: `${state} review` },
+    state,
+    stages: [],
+    waitingOn: [],
+    history: [],
+    can: { approve: [], sendBack: [] },
+    ...more,
+  })
+  const request = (state: string, workflows: unknown[], more: Record<string, unknown> = {}) => ({
+    key: 'r',
+    workspace: { key: 'w', name: 'Spring campaign' },
+    state,
+    sentBy,
+    sentAt: '2026-12-19T09:42:00Z',
+    note: 'Ready',
+    publishAt: null,
+    outcome: null,
+    changeKey: null,
+    finishedAt: null,
+    workflows,
+    can: { withdraw: true, decide: false },
+    ...more,
+  })
+
+  test('where it stands: waiting while sent, sent back once its last request came back', () => {
+    expect(requestState({ sent: true }, undefined)).toBe('waiting')
+    expect(requestState({ sent: false }, { request: null, past: [] })).toBe('open')
+    expect(requestState({}, { request: null, past: [{ state: 'sent-back' }] })).toBe('sent-back')
+    expect(
+      requestState({}, { request: null, past: [{ state: 'withdrawn' }, { state: 'sent-back' }] }),
+    ).toBe('open')
+    const back = { state: 'sent-back' }
+    expect(shownRequest({ request: null, past: [back] })).toBe(back)
+    expect(shownRequest({ request: null, past: [{ state: 'merged' }] })).toBeUndefined()
+    expect(barLabel('Spring campaign', 'waiting')).toBe('Spring campaign · Waiting for approval')
+    expect(barLabel('Spring campaign', 'sent-back')).toBe('Spring campaign · Sent back')
+    expect(barLabel('Spring campaign', 'open')).toBe('Spring campaign')
+  })
+
+  test('the bar’s main button: Send for approval where a workflow covers it, Withdraw while it waits, else Merge', () => {
+    const covered = { key: 'w', covered: true, member: true }
+    expect(mainButtonFor({ view: covered, changes: 3, state: 'open' })).toEqual({
+      action: 'send',
+      label: SEND_LABEL,
+      icon: 'icon-paper-plane',
+      enabled: true,
+    })
+    expect(mainButtonFor({ view: covered, changes: 0, state: 'open' })?.enabled).toBe(false)
+    expect(mainButtonFor({ view: covered, changes: 3, state: 'sent-back' })?.action).toBe('send')
+    expect(mainButtonFor({ view: { key: 'w', covered: false }, changes: 3, state: 'open' })).toBe(
+      undefined,
+    )
+    expect(
+      mainButtonFor({
+        view: { key: 'w', sent: true },
+        state: 'waiting',
+        request: { can: { withdraw: true } },
+      }),
+    ).toEqual({ action: 'withdraw', label: 'Withdraw', icon: 'icon-undo', enabled: true })
+    // Someone else's request: Withdraw is there, off, saying whose it is.
+    expect(
+      mainButtonFor({
+        view: { key: 'w', sent: true },
+        state: 'waiting',
+        request: { can: { withdraw: false } },
+      }),
+    ).toMatchObject({ enabled: false, why: 'Only the person who sent it can withdraw it.' })
+  })
+
+  test('the switch offers Send for approval in Merge’s place, and the request once sent', () => {
+    const workspaces = [
+      { key: 'a', name: 'Sale', state: 'open', member: true, covered: true, mayMerge: false },
+    ]
+    const actions = (state: string, changes = 2) =>
+      (
+        menuFor({
+          current: { key: 'a', name: 'Sale' },
+          workspaces,
+          changes,
+          state,
+        } as never) as Array<{ action: string; label: string }>
+      ).map((i) => i.action)
+    expect(actions('open')).toEqual(['main', 'enter', 'changes', 'send', 'address'])
+    expect(actions('waiting')).toEqual(['main', 'enter', 'changes', 'request', 'address'])
+    expect(actions('sent-back')).toEqual(['main', 'enter', 'changes', 'request', 'send', 'address'])
+    expect(actions('open', 0)).toEqual(['main', 'enter', 'changes', 'address'])
+  })
+
+  test('who is asked, each workflow with what it covers here', () => {
+    const items = (kind: string, n: number) =>
+      Array.from({ length: n }, (_, i) => ({ kind, key: `${kind}${i}`, name: '', does: [] }))
+    expect(coversWords(items('page', 4))).toBe('4 pages')
+    expect(coversWords(items('page', 1))).toBe('1 page')
+    expect(coversWords([...items('media', 2), ...items('page', 1)])).toBe('1 page, 2 files')
+    expect(coversWords(items('library', 1))).toBe('1 Library item')
+    expect(
+      whoIsAsked([
+        { alias: 'ed', name: 'Editorial review', items: items('page', 4) },
+        { alias: 'legal', name: 'Legal review', items: items('page', 1) },
+      ]),
+    ).toEqual([
+      { alias: 'ed', name: 'Editorial review', covers: '4 pages', maySkip: false, skipped: false },
+      { alias: 'legal', name: 'Legal review', covers: '1 page', maySkip: false, skipped: false },
+    ])
+  })
+
+  test('a refusal from the check names each thing to settle', () => {
+    const error = Object.assign(new Error('You may not make every change it holds.'), {
+      body: { blockers: ['You may not make these changes to the page "Memo".'] },
+    })
+    expect(refusalOf(error)).toEqual({
+      says: 'You may not make every change it holds.',
+      items: ['You may not make these changes to the page "Memo".'],
+    })
+    expect(refusalOf(new Error('Pick a time in the future.')).items).toEqual([])
+  })
+
+  test('Send posts the note and, at a time, that time; when approved, none', () => {
+    expect(sendBody({ note: '  Ready  ', when: 'approved', at: '2026-12-21T08:00' })).toEqual({
+      note: 'Ready',
+      at: null,
+      skip: [],
+    })
+    const timed = sendBody({ note: '', when: 'time', at: '2026-12-21T08:00' })
+    expect(timed.at).toBe(new Date('2026-12-21T08:00').toISOString())
+    expect(sendBody({ when: 'time', at: 'soon' }).at).toBeNull()
+  })
+
+  test('times are said as the board says them', () => {
+    expect(whenWords('2026-12-19T09:42:00Z', now, 'UTC')).toBe('today 09:42')
+    expect(whenWords('2026-12-21T08:00:00Z', now, 'UTC')).toBe('Monday 21 December, 08:00')
+    expect(whenWords('not a time', now, 'UTC')).toBe('')
+  })
+
+  test('while it waits: who sent it and when, when it publishes, and each workflow’s state', () => {
+    const shown = requestModel(
+      request(
+        'waiting',
+        [
+          part('waiting', {
+            workflow: { alias: 'legal', name: 'Legal review' },
+            stages: [
+              { alias: 'legal', name: 'Legal', state: 'waiting' },
+              { alias: 'brand', name: 'Brand', state: 'pending' },
+            ],
+          }),
+          part('approved', {
+            workflow: { alias: 'media', name: 'Media review' },
+            history: [
+              { kind: 'sent', stage: null, by: sentBy, comment: null, at: '2026-12-19T09:42:00Z' },
+              {
+                kind: 'approved',
+                stage: 'media',
+                by: { key: 't', name: 'Tom Reyes' },
+                comment: null,
+                at: '2026-12-19T10:05:00Z',
+              },
+            ],
+          }),
+        ],
+        { publishAt: '2026-12-21T08:00:00Z' },
+      ),
+      now,
+      'UTC',
+    )
+    expect(shown).toEqual({
+      heading: 'Waiting for approval',
+      sent: 'Sent by Priya Nair, today 09:42',
+      publishes: 'Publishes Monday 21 December, 08:00',
+      rows: [
+        { name: 'Legal review', state: 'Waiting', color: 'warning', detail: 'At Legal' },
+        {
+          name: 'Media review',
+          state: 'Approved',
+          color: 'positive',
+          detail: 'Tom Reyes, today 10:05',
+        },
+      ],
+      sentBack: undefined,
+      marked: [],
+      mayWithdraw: true,
+      mayMergeWithoutApproval: false,
+    })
+    // Skipped (story 671) is said with who skipped it.
+    expect(
+      partRow(
+        part('skipped', {
+          history: [{ kind: 'skipped', by: sentBy, at: '2026-12-19T09:42:00Z' }],
+        }),
+        now,
+        'UTC',
+      ),
+    ).toMatchObject({ state: 'Skipped', detail: 'Priya Nair, today 09:42' })
+  })
+
+  test('sent back: who sent it back, through which workflow, when, and their note', () => {
+    const shown = requestModel(
+      request('sent-back', [
+        part('sent-back', {
+          workflow: { alias: 'ed', name: 'Editorial review' },
+          history: [
+            {
+              kind: 'sent-back',
+              stage: 'ed',
+              by: { key: 'j', name: 'Jonas Berg' },
+              comment: 'Two things before Monday.',
+              at: '2026-12-19T11:20:00Z',
+            },
+          ],
+        }),
+        // Ended by the other's sending back, undecided: no state is claimed for it.
+        part('withdrawn', { workflow: { alias: 'legal', name: 'Legal review' } }),
+      ]),
+      now,
+      'UTC',
+    )
+    expect(shown.heading).toBe('Sent back')
+    expect(shown.sentBack).toEqual({
+      line: 'Jonas Berg, Editorial review, today 11:20',
+      note: 'Two things before Monday.',
+    })
+    expect(shown.rows.map((r) => [r.name, r.state])).toEqual([
+      ['Editorial review', 'Sent back'],
+      ['Legal review', ''],
+    ])
+    expect(shown.mayWithdraw).toBe(false)
+    expect(READ_ONLY_LINE).toBe("Waiting for approval, so it can't be changed.")
+  })
+
+  test('story 672: an administrator’s Publish without approval lists what is not yet approved', () => {
+    const waiting = request(
+      'waiting',
+      [
+        part('skipped', { history: [{ kind: 'skipped', by: sentBy, at: '2026-12-19T09:42:00Z' }] }),
+        part('waiting', {
+          workflow: { alias: 'legal', name: 'Legal review' },
+          stages: [{ alias: 'legal', name: 'Legal', state: 'waiting' }],
+        }),
+        part('approved', { workflow: { alias: 'media', name: 'Media review' } }),
+      ],
+      { can: { withdraw: false, decide: false, mergeWithoutApproval: true } },
+    )
+    expect(requestModel(waiting, now, 'UTC').mayMergeWithoutApproval).toBe(true)
+    expect(
+      requestModel({ ...waiting, can: { withdraw: false, decide: false } }, now, 'UTC')
+        .mayMergeWithoutApproval,
+    ).toBe(false)
+    expect(notApprovedRows(waiting, now, 'UTC')).toEqual([
+      { name: 'Legal review', state: 'Waiting', color: 'warning', detail: 'At Legal' },
+    ])
+    expect(WITHOUT_APPROVAL_WORDS).toEqual({
+      action: 'Publish without approval',
+      notApproved: 'Not approved',
+      reason: 'Reason',
+      cancel: 'Cancel',
+    })
+    expect(reasonTyped('  Recall ')).toBe('Recall')
+    expect(reasonTyped(' ')).toBeUndefined()
+    // Once merged so, each workflow passed over says Not approved.
+    expect(
+      partRow(
+        part('not-approved', {
+          history: [
+            { kind: 'not-approved', by: { key: 'a', name: 'Ada' }, at: '2026-12-19T10:00:00Z' },
+          ],
+        }),
+        now,
+        'UTC',
+      ),
+    ).toMatchObject({ state: 'Not approved', color: 'danger', detail: 'Ada, today 10:00' })
+  })
+})
+
+describe('story 671: skipping a workflow on the send view', () => {
+  const items = (n: number) =>
+    Array.from({ length: n }, (_, i) => ({ kind: 'page', key: `${i}`, name: `${i}`, does: [] }))
+  const workflows = [
+    { alias: 'ed', name: 'Editorial review', items: items(4), maySkip: true },
+    { alias: 'legal', name: 'Legal review', items: items(1), maySkip: false },
+  ]
+
+  test('the skip is offered only where it may be, and is unticked until chosen', () => {
+    expect(SKIP_LABEL).toBe('Skip this approval')
+    expect(SKIPPED_LABEL).toBe('Skipped')
+    const rows = whoIsAsked(workflows)
+    expect(rows.map((r) => [r.alias, r.maySkip, r.skipped])).toEqual([
+      ['ed', true, false],
+      ['legal', false, false],
+    ])
+    // Asking to skip one that may not be skipped is not shown as skipped.
+    const ticked = whoIsAsked(workflows, ['ed', 'legal'])
+    expect(ticked.map((r) => r.skipped)).toEqual([true, false])
+  })
+
+  test('Send stays Send while any workflow is asked, and is Merge once all are skipped', () => {
+    expect(sendLabel(whoIsAsked(workflows, ['ed']))).toBe(SEND)
+    expect(sendLabel([])).toBe(SEND)
+    const one = [workflows[0] as (typeof workflows)[number]]
+    expect(sendLabel(whoIsAsked(one, ['ed']))).toBe(MERGE)
+    expect(sendBody({ note: '', skip: ['ed'] }).skip).toEqual(['ed'])
+  })
+
+  test('a skipped workflow is shown as Skipped, with who chose it and when', () => {
+    const row = partRow(
+      {
+        workflow: { alias: 'ed', name: 'Editorial review' },
+        state: 'skipped',
+        stages: [],
+        history: [{ kind: 'skipped', by: { name: 'Priya Nair' }, at: '2026-12-19T09:42:00Z' }],
+      },
+      new Date('2026-12-19T12:00:00Z'),
+      'UTC',
+    )
+    expect(row).toEqual({
+      name: 'Editorial review',
+      state: 'Skipped',
+      color: 'default',
+      detail: 'Priya Nair, today 09:42',
+    })
   })
 })

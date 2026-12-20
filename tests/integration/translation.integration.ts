@@ -34,7 +34,16 @@ let served: ReturnType<typeof Bun.spawn> | undefined
 let origin = ''
 
 const run = (...args: string[]) => {
-  const ran = cli(here, args, ENV)
+  let ran = cli(here, args, ENV)
+  // The running site may still hold the database after a merge; the command says to try again.
+  for (
+    let tries = 0;
+    ran.code !== 0 && tries < 3 && /Try again in a moment/.test(ran.out + ran.err);
+    tries++
+  ) {
+    Bun.sleepSync(2_000)
+    ran = cli(here, args, ENV)
+  }
   expect(ran.code, `crombolo ${args.join(' ')}\n${ran.out}${ran.err}`).toBe(0)
   return ran.out
 }

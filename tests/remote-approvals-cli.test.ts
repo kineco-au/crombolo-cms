@@ -1,5 +1,5 @@
 /**
- * `crombolo remote trust add|remove|enable|disable` and `remote approve|decline|job`
+ * `crombolo remote trust add|groups|remove|enable|disable` and `remote approve|decline|job`
  * run against a hosted site answering in this process, signed in as its
  * administrator through a device sign-in kept in a credentials file of the test's own.
  */
@@ -8,7 +8,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DEVICE_CODE_GRANT, REMOTE_CLIENT_ID } from '@crombolo/auth'
-import { RemoteJobRepository, RemoteTrustRepository } from '@crombolo/data'
+import { RemoteJobRepository, RemoteTrustRepository, type TrustRule } from '@crombolo/data'
 import { fileKeychain, saveSignIn } from '@crombolo/server/remote-credentials'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { ROOT } from '../scripts/packages.ts'
@@ -260,6 +260,66 @@ describe('remote trust', () => {
       'install-code',
     )
     expect(env.out).toContain('Staging: GitHub acme/site environment staging; may install-code')
+    for (const rule of await trust().all()) await trust().remove(rule.key)
+  }, 30_000)
+
+  test('add names the groups a rule acts as, and list shows them (story 655)', async () => {
+    const added = await ok(
+      'remote',
+      'trust',
+      'add',
+      '--name',
+      'Content',
+      '--provider',
+      'github',
+      '--repository',
+      'acme/site',
+      '--branch',
+      'main',
+      '--may',
+      'apply-changes',
+      '--group',
+      'editor',
+      '--group',
+      'writer',
+    )
+    expect(added.out).toContain('may apply-changes; as editor, writer;')
+    const listed = await ok('remote', 'trust', 'list')
+    expect(listed.out).toContain('as editor, writer')
+    const admin = await cli([
+      'remote',
+      'trust',
+      'add',
+      '--name',
+      'Everything',
+      '--provider',
+      'github',
+      '--repository',
+      'acme/site',
+      '--branch',
+      'main',
+      '--may',
+      'apply-changes',
+      '--group',
+      'admin',
+    ])
+    expect(admin.code).toBe(ERROR_KINDS.refused.exitCode)
+    expect(admin.err).toContain('A CI job cannot act as an administrator')
+    const content = (await trust().all())[0] as TrustRule
+    expect((await trust().all()).map((r) => r.name)).toEqual(['Content'])
+    const regrouped = await ok(
+      'remote',
+      'trust',
+      'groups',
+      content.key.slice(0, 8),
+      '--group',
+      'editor',
+    )
+    expect(regrouped.out).toContain('changed  Content:')
+    expect(regrouped.out).toContain('; as editor;')
+    const refusedAdmin = await cli(['remote', 'trust', 'groups', content.key, '--group', 'admin'])
+    expect(refusedAdmin.code).toBe(ERROR_KINDS.refused.exitCode)
+    expect(refusedAdmin.err).toContain('A CI job cannot act as an administrator')
     for (const rule of await trust().all()) await trust().remove(rule.key)
   }, 30_000)
 

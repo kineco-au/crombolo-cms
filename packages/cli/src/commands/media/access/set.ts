@@ -1,5 +1,6 @@
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../../base.ts'
+import { kindFlags } from '../../../support/kinds.ts'
 import { accessFields, withMediaLibrary } from '../../../support/media-library.ts'
 import { profileFlags } from '../../../support/remote.ts'
 
@@ -45,6 +46,7 @@ export default class MediaAccessSet extends BaseCommand {
       allowNo: true,
     }),
     ...profileFlags,
+    ...kindFlags,
   }
   static override audit = {
     category: 'media',

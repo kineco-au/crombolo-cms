@@ -277,19 +277,42 @@ describe('groups with the Library and no folder', () => {
       const {
         agentSignInMigration,
         analyticsFiguresMigration,
+        areaNamesMigration,
         groupLibraryStartMigration,
         mainWorkspaceMigration,
+        remoteTrustGroupsMigration,
         translationServiceMigration,
+        workspaceRequestsMigration,
+        workspaceMarksMigration,
+        mergedCommentsMigration,
+        workspaceHandoversMigration,
+        workflowsInMainMigration,
+        approvalNoticesMigration,
+        ownWorkspacesNamedMigration,
+        rolledBackToMigration,
       } = await import('@crombolo/data')
       // Undoing 135 undoes what came after it too.
-      await db.exec('UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?)', [
-        groupLibraryStartMigration.from,
-        groupLibraryStartMigration.to,
-        translationServiceMigration.to,
-        mainWorkspaceMigration.to,
-        agentSignInMigration.to,
-        analyticsFiguresMigration.to,
-      ])
+      await db.exec(
+        'UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        [
+          groupLibraryStartMigration.from,
+          groupLibraryStartMigration.to,
+          translationServiceMigration.to,
+          mainWorkspaceMigration.to,
+          agentSignInMigration.to,
+          remoteTrustGroupsMigration.to,
+          areaNamesMigration.to,
+          workspaceRequestsMigration.to,
+          workspaceMarksMigration.to,
+          mergedCommentsMigration.to,
+          workspaceHandoversMigration.to,
+          workflowsInMainMigration.to,
+          approvalNoticesMigration.to,
+          ownWorkspacesNamedMigration.to,
+          rolledBackToMigration.to,
+          analyticsFiguresMigration.to,
+        ],
+      )
       await migrate(db, cromboloPlan, { by: 'test' })
       expect(await groups.byAlias('shelvers')).toMatchObject({
         startNodes: { element: { root: true } },

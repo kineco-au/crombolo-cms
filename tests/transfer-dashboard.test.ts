@@ -4,6 +4,7 @@
  */
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
   answersByNode,
@@ -266,13 +267,20 @@ describe(`answering and importing from the dashboard (${dialectUnderTest})`, () 
     await act('answer', { nodeKey: key, handle: 'title', resolution: 'keep-local' })
     await act('answer', { nodeKey: key, handle: 'summary', resolution: 'take-bundle' })
 
-    let imported = await act('import')
+    let imported: Response
     if (dialectUnderTest === 'postgres') {
-      // No backup command is configured, so a person has to confirm one was taken.
+      // Neither pg_dump nor Docker to take a backup with, so a person has to confirm one was taken.
+      const path = process.env.PATH
+      process.env.PATH = join(mkdtempSync(join(tmpdir(), 'no-tools-')), 'nothing-here')
+      try {
+        imported = await act('import')
+      } finally {
+        process.env.PATH = path
+      }
       expect(imported.status).toBe(409)
       expect(await imported.json()).toMatchObject({ needsBackup: true })
       imported = await act('import', { backupTaken: true })
-    }
+    } else imported = await act('import')
     expect(imported.status).toBe(200)
     expect(await imported.json()).toMatchObject({ ok: true, counts: { update: 1 } })
     expect(await value('title')).toBe('Local title')
@@ -370,5 +378,62 @@ describe(`an encrypted import from the dashboard (${dialectUnderTest})`, () => {
     const imported = await act('import', { backupTaken: true, passphrase: PASS })
     expect(imported.status).toBe(200)
     expect(await value('title')).toBe('Bundle title')
+  })
+})
+
+describe(`a page a workflow covers, at an import from the dashboard (${dialectUnderTest}, story 669)`, () => {
+  const covered = async (skipWorkflows: boolean) => {
+    const site = await conflicted()
+    await site.act('answer', { nodeKey: site.key, handle: 'title', resolution: 'keep-local' })
+    await site.act('answer', { nodeKey: site.key, handle: 'summary', resolution: 'take-bundle' })
+    const saved = await site.h.put(`${API}/approvals/workflows/pageCheck`, {
+      workflow: {
+        alias: 'pageCheck',
+        name: 'Page check',
+        appliesTo: { branches: [site.key], contentTypes: [] },
+        publishersMaySkip: false,
+        onEdit: 'withdraw',
+        selfApproval: 'allowed',
+        comments: 'optional',
+        unpublish: true,
+        onChange: 'keep',
+        stages: [
+          {
+            alias: 'review',
+            name: 'Review',
+            approvers: ['admin'],
+            required: 'one',
+            next: [],
+            sendBack: 'editor',
+            position: { x: 0, y: 0 },
+          },
+        ],
+      },
+    })
+    expect(saved.status, await saved.clone().text()).toBe(200)
+    await checkBundleContent(site.h.server.db, site.h.server.config, { bundle: site.dir })
+    const report = await site.h.json<
+      Report & { maySkipWorkflows?: boolean; findings: Array<{ message?: string }> }
+    >(`${API}/change-report`)
+    expect(report.maySkipWorkflows).toBe(true)
+    expect(report.findings.find((f) => f.code === 'workflow-covers')).toMatchObject({
+      subjectKey: site.key,
+      message: 'Page check',
+    })
+    const imported = await site.act('import', { backupTaken: true, skipWorkflows })
+    expect(imported.status, await imported.clone().text()).toBe(200)
+    return { ...site, imported: (await imported.json()) as { leftOut: Array<{ name: string }> } }
+  }
+
+  test('it is listed and left out; the rest is written', async () => {
+    const { imported, value } = await covered(false)
+    expect(imported.leftOut.map((page) => page.name)).toEqual(['Page'])
+    expect(await value('summary')).toBe('Local summary')
+  })
+
+  test('an administrator skipping the workflows writes it to Main without approval', async () => {
+    const { imported, value } = await covered(true)
+    expect(imported.leftOut).toEqual([])
+    expect(await value('summary')).toBe('Bundle summary')
   })
 })

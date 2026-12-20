@@ -10,14 +10,18 @@
 
 import { AsyncLocalStorage } from 'node:async_hooks'
 import {
+  type ChangeAct,
+  type ChangeKind,
   hasCultureAccess,
   hasSection,
+  mayChangeArea,
+  mayChangeAt,
   mayDocumentAt,
   type Principal,
   WORKSPACE_OPERATIONS,
   WORKSPACE_REFUSALS,
 } from '@crombolo/api-management/domain'
-import { fieldWords, type MergePlan, type OnlyKind } from '@crombolo/content'
+import { fieldWords, type MergePlan } from '@crombolo/content'
 import {
   ADMIN_GROUP_ALIAS,
   DocumentPermissions as D,
@@ -25,18 +29,24 @@ import {
   ObjectTypes,
   problemDetails,
   problemResponse,
-  SystemNodes,
-  WorkspacePermissions,
+  RemotePermissions,
 } from '@crombolo/core'
 import {
   appliedWith,
+  ContentTypeRepository,
   type Db,
   DocumentRepository,
+  describeRefFailure,
   inChunks,
+  isPlainKey,
   isWorkspaceMember,
   MAIN_WORKSPACE_KEY,
   NodeRepository,
   type NodeSchemaState,
+  readWorkflows,
+  resolveNodeRef,
+  type StoredWorkflow,
+  UnknownPropertyError,
   UserGroupRepository,
   UserRepository,
   type Workspace,
@@ -44,9 +54,14 @@ import {
   WorkspaceRefusedError,
   WorkspaceRepository,
 } from '@crombolo/data'
+import { actionLeftOutSaid } from './action-modules.ts'
 import { recordAudit } from './adapters/audit.ts'
+import { WORKSPACE_SCHEMA_PREFIX } from './adapters/schema-files.ts'
+import { ApprovalRefused, type Approvals } from './approvals.ts'
 import { vouchedWorkspaceOf } from './bundle-api.ts'
+import { areaOfFile } from './change-areas.ts'
 import type { ChangeTransfer } from './change-transfer.ts'
+import { DefinitionsRefused, isWorkflowKey } from './definition-tree.ts'
 import { lockedWrite } from './locked-writes.ts'
 import { GROUPS_DEFINED_OUTSIDE } from './managed-users.ts'
 import { groupLackingAt, groupsNotLookedUp, openPageSaid } from './members-remote.ts'
@@ -55,15 +70,41 @@ import { packChange } from './remote-changes.ts'
 import { any, type Gate, type Params, read, routeTable, write, writes } from './route-table.ts'
 import { originOf } from './seo.ts'
 import type { SharedCheckResult } from './shared-check.ts'
+import type { Told } from './without-approval.ts'
+import { approverIn, inAWorkflow } from './workspace-approvers.ts'
 import {
   type PageResult,
   pageVerdict,
   type WorkspaceChecks,
   type WorkspaceRendered,
 } from './workspace-checks.ts'
-import { OWN_WORKSPACE, WORKSPACE_HEADER, workspaceHeaderOf } from './workspace-header.ts'
-import { workspaceMarks } from './workspace-marks.ts'
+import {
+  type Copied,
+  type CopiedFile,
+  type CopyPlan,
+  CopyRefused,
+  createWorkspaceCopy,
+  isPage as isCopiedPage,
+} from './workspace-copy.ts'
+import { WORKSPACE_HEADER, workspaceHeaderOf } from './workspace-header.ts'
+import { fileName, workspaceMarks } from './workspace-marks.ts'
+import {
+  type ApprovedActs,
+  approvedActs,
+  createWorkspaceRequests,
+  RequestRefused,
+  type WorkspaceRequests,
+  workspaceCoverage,
+} from './workspace-requests.ts'
 import { FileMergeRefused, type WorkspaceSchema } from './workspace-schema.ts'
+import {
+  answersOf,
+  fileCards,
+  pageCards,
+  pageClashes,
+  type UpdateAnswer,
+  type UpdateCard,
+} from './workspace-update.ts'
 
 export { WORKSPACE_HEADER, workspaceHeaderOf }
 
@@ -71,6 +112,10 @@ const held = new AsyncLocalStorage<Workspace>()
 
 /** The workspace the request being answered works in; undefined for Main. */
 export const currentWorkspace = (): Workspace | undefined => held.getStore()
+
+/** Story 684: `work` run in a workspace, as a request naming it is: the command line's `--workspace`. */
+export const runInWorkspace = <T>(workspace: Workspace, work: () => Promise<T>): Promise<T> =>
+  held.run(workspace, work)
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -100,51 +145,34 @@ const WORKSPACE_READS = new Set([
   'files',
   'render',
   'members',
+  // Story 667: what its trees and pages mark, and its request, for an approver looking round.
+  'marks',
+  'request',
 ])
 const POSTED_READS = new Set(['check', 'open'])
 
-export { OWN_WORKSPACE }
-
-/**
- * What merges a person's own page at once, by what it does: a publish (story 380), and an
- * unpublish, a move, a reorder and a delete, which no publish follows (story 411).
- */
-const MERGED_AT_ONCE = new Map<string, OnlyKind>([
-  ['PutDocumentByIdPublish', 'publish'],
-  ['PutDocumentByIdUpdateAndPublish', 'publish'],
-  ['PutDocumentByIdUnpublish', 'unpublish'],
-  ['PutDocumentByIdMove', 'move'],
-  ['PutDocumentByIdMoveToRecycleBin', 'delete'],
-  ['DeleteDocumentById', 'delete'],
-  ['PutDocumentSort', 'reorder'],
-  ['PutDocumentByIdSortChildren', 'reorder'],
-  ['PutDocumentRootSortChildren', 'reorder'],
-])
-const PAGE_IN_PATH = /\/document\/([0-9a-f-]{36})(?:\/|$)/i
+/** Story 650: what applying, sending back or opening a staged change needs. */
+const APPLY_REFUSED = 'This needs "Apply changes from another copy of the site".'
 
 /** The settings a scope reads, each request. */
 export interface WorkspaceScopeOptions {
   enabled: () => boolean
-  /** Main takes no direct edit of a page; a person edits in a workspace (story 380). */
-  required?: () => boolean
   /** Story 388: the site takes its content only by a change. */
   locked?: () => boolean
   /** Where a locked site's content is edited, to name in its refusals (story 412). */
   editedAt?: () => string | null
   /** Story 552: the API clients that define the site's user groups, locked or not. */
   groupsManagedBy?: () => readonly string[]
-  /** The merge a publish in a person's own workspace makes, of that page alone. */
-  merge?: () => WorkspaceMerging
   /** The workspace's copy of the schema files, taken as it opens (story 376). */
   schema?: () => WorkspaceSchema | undefined
+  /** Story 667: whether this person decides its waiting request, so may look round it. */
+  approves?: (workspace: Workspace, principal: Principal) => Promise<boolean>
 }
 
 /**
  * The router's scope for a request: undefined without the header, or for an
  * operation the workspace does not change; a refusal where workspaces are off,
  * the workspace is not the caller's, or it cannot hold what the operation does.
- * `mine` names the caller's own workspace, opened at their first change; where a
- * workspace is required, a page changed with none named is refused.
  */
 /**
  * Story 529: a workspace still holding files from before 0.94, which merging would write
@@ -182,46 +210,33 @@ export function createWorkspaceScope(db: Db, settings: WorkspaceScopeOptions | (
           }),
         )
     }
-    if (!key) {
-      if (options.enabled() && options.required?.() && pages && request.method !== 'GET')
-        return problem(
-          409,
-          'This site takes changes in a workspace',
-          `Name one with the ${WORKSPACE_HEADER} header, or "${OWN_WORKSPACE}" for your own.`,
-        )
-      return undefined
-    }
+    if (!key) return undefined
     if (!options.enabled())
       return problem(400, 'Workspaces are not turned on for this site.', 'Leave out the workspace.')
     const refusal = WORKSPACE_REFUSALS.get(operation.operationId)
     if (!pages && !refusal) return undefined
-    const own = key.toLowerCase() === OWN_WORKSPACE
-    // A person's own workspace holds their pages; what it cannot hold yet goes to Main.
-    if (own && (refusal || !principal)) return undefined
-    let found: Workspace | undefined
-    if (own && principal) {
-      found = await workspaces.ownOf(principal.id)
-      if (!found && request.method === 'GET') return undefined
-      if (!found) {
-        found = await workspaces.open({
-          name: `Changes by ${principal.name}`,
-          ownerKey: principal.id,
-          personal: true,
-        })
-        await options.schema?.()?.snapshot(found.id)
-      }
-    } else found = principal && UUID.test(key) ? await workspaces.byKey(key) : undefined
+    const found = principal && UUID.test(key) ? await workspaces.byKey(key) : undefined
     // Someone else's workspace answers as one that is not there, so none is revealed.
     // Story 459: an extension answering a visitor on this workspace's site reads it there.
     const vouched =
       request.method === 'GET' && found !== undefined && vouchedWorkspaceOf(request) === found.key
-    if (!found || !principal || !(vouched || mayUse(found, principal)))
+    // Story 667: whoever decides its waiting request reads it, to look round it; story 675:
+    // and its approvers once it is sent back, to take part in its comments.
+    const reviewing =
+      request.method === 'GET' &&
+      found !== undefined &&
+      principal !== undefined &&
+      !mayUse(found, principal) &&
+      (await options.approves?.(found, principal)) === true
+    if (!found || !principal || !(vouched || reviewing || mayUse(found, principal)))
       return problem(404, 'There is no such workspace.')
     if (found.state === 'merged')
       return problem(409, 'This workspace was merged', 'Open another to go on working.')
     if ((await files.leftBehind(found.id)).length > 0)
       return problem(409, LEFT_BEHIND.title, LEFT_BEHIND.detail)
     if (refusal) return problem(409, 'Not in a workspace', refusal)
+    // Story 664: one waiting for approval changes only once it is decided, sent back or withdrawn.
+    if (found.sent && request.method !== 'GET') return problem(409, SENT.title, SENT.detail)
     // Story 383: a staged change is looked at and applied, never edited where it is staged.
     if (found.stagedReadOnly && request.method !== 'GET')
       return problem(
@@ -230,34 +245,11 @@ export function createWorkspaceScope(db: Db, settings: WorkspaceScopeOptions | (
         'A staged change is not edited here: change it where it was made and stage it again.',
       )
     const workspace = found
-    const kind = MERGED_AT_ONCE.get(operation.operationId)
-    const inPath = new URL(request.url).pathname.match(PAGE_IN_PATH)?.[1]
-    // A reorder names its parent: in the path, in the body, or the top level.
-    const sortParent =
-      operation.operationId === 'PutDocumentSort'
-        ? await request
-            .clone()
-            .json()
-            .then((b: { parent?: { id?: string } | null }) => b?.parent?.id ?? null)
-            .catch(() => null)
-        : (inPath ?? null)
     return {
       run: async <T>(fn: () => Promise<T>): Promise<T> => {
         // Story 558: the types it has not changed are read as Main has them now.
         await options.schema?.()?.follow({ id: workspace.id, key: workspace.key })
-        const answered = await held.run(workspace, fn)
-        const merging = options.merge?.()
-        if (!workspace.personal || !kind || !merging || !(answered instanceof Response))
-          return answered
-        if (answered.status < 200 || answered.status >= 300) return answered
-        const what =
-          kind === 'reorder'
-            ? { kind, parentKey: sortParent }
-            : inPath
-              ? { kind, page: inPath }
-              : undefined
-        if (!what) return answered
-        return (await mergeOwnPage(db, merging, workspace, principal, what)) ?? answered
+        return held.run(workspace, fn)
       },
     }
   }
@@ -276,73 +268,6 @@ export function usedElsewhereWords(
     )
   const more = uses.length > 5 ? `, and ${uses.length - 5} more` : ''
   return `"${workspace.name}" cannot be discarded: content types it made are used by ${shown.join(', ')}${more}. Change or remove those first.`
-}
-
-const DONE_WORDS: Record<OnlyKind, string> = {
-  publish: 'Published',
-  unpublish: 'Unpublished',
-  move: 'Moved',
-  reorder: 'Reordered',
-  delete: 'Deleted',
-}
-
-/**
- * A publish in a person's own workspace is the merge of that page alone, at once
- * (story 380); so are an unpublish, a move, a reorder and a delete of a page Main has
- * (story 411). A page made in the workspace and never merged has nothing in Main to
- * change, so nothing goes. Where it cannot go, it stays there, and why is said.
- */
-async function mergeOwnPage<T>(
-  db: Db,
-  merging: WorkspaceMerging,
-  workspace: Workspace,
-  principal: Principal,
-  what: { kind: OnlyKind; page?: string; parentKey?: string | null },
-): Promise<T | undefined> {
-  const plan = await merging.preview(workspace)
-  let keys: string[]
-  if (what.kind === 'reorder') {
-    const parentId = what.parentKey
-      ? (await new NodeRepository(db, { workspace: workspace.id }).byKey(what.parentKey))?.id
-      : SystemNodes.Root
-    keys = plan.pending
-      .filter((p) => p.pending.kind === 'sort' && p.pending.baseParentId === parentId)
-      .flatMap((p) => (p.pending.key ? [p.pending.key] : []))
-  } else keys = what.page ? [normaliseUuid(what.page)] : []
-  const only = new Set(keys)
-  const pages = plan.pages.filter((p) => only.has(p.page.key))
-  if (what.kind !== 'publish' && pages.some((p) => p.page.made)) return undefined
-  const one: MergePlan = {
-    pages,
-    pending:
-      what.kind === 'publish'
-        ? []
-        : plan.pending.filter((p) => p.pending.key !== null && only.has(p.pending.key)),
-    conflicts: plan.conflicts.filter((c) => c.key !== null && only.has(c.key)),
-    findings: plan.findings.filter((f) => f.key !== null && only.has(f.key)),
-  }
-  // Story 414: a schedule set there goes too, though nothing else did.
-  const scheduled =
-    what.kind === 'publish' &&
-    (await new WorkspaceRepository(db).scheduled(workspace.id)).some((r) => only.has(r.key))
-  if (one.pages.length === 0 && one.pending.length === 0 && !scheduled) return undefined
-  const refusals = await mergeRefusals(db, principal, one)
-  const outcome =
-    refusals.length > 0
-      ? undefined
-      : await merging.run(workspace, principal, {
-          only: what.kind === 'publish' ? (keys[0] as string) : keys,
-          ...(what.kind === 'publish' ? {} : { onlyKind: what.kind }),
-          // Deleting it is what the person asked: they need not accept it again.
-          ...(what.kind === 'delete' ? { accepted: ['page-deleted'] } : {}),
-          ...(await userIdOf(db, principal)),
-        })
-  if (outcome?.ok) return undefined
-  return problem(
-    409,
-    `${DONE_WORDS[what.kind]} in your own changes, not yet for everyone`,
-    [...refusals, ...(outcome?.blockers ?? [])].join(' '),
-  ) as T
 }
 
 const userIdOf = async (db: Db, principal: Principal): Promise<{ userId?: number }> => {
@@ -386,13 +311,22 @@ export interface WorkspaceView {
   /** The user groups it is shared with (story 451). */
   groupKeys: string[]
   mine: boolean
-  /** Story 398: a person's own unnamed workspace, rather than a named one. */
-  personal: boolean
   /** Story 407: whether it is in conflict with Main, and over how many items, as last found. */
   conflicted: boolean
   conflicts: number
   /** Story 416: a change from another site, staged to be looked at and applied. */
   staged: boolean
+  /** Story 664: sent for approval and waiting, so read only until it is decided. */
+  sent: boolean
+  /** Story 667: listed because the person asking decides its waiting request, to look round it. */
+  reviewing?: boolean
+  /**
+   * Story 650: whether the person asking may merge it; each change still asks its own.
+   * Story 664: never one a workflow covers, which is sent for approval instead.
+   */
+  mayMerge: boolean
+  /** Story 664: a workflow covers what it would merge, so it is sent for approval. */
+  covered: boolean
   state: 'open' | 'merged'
   mergedAt: string | null
   createdAt: string
@@ -422,7 +356,13 @@ function descriptionOf(asked: Record<string, unknown>): string | null | undefine
   return asked.description.trim().slice(0, 1000) || null
 }
 
-const viewOf = (workspace: Workspace, principal: Principal, conflicts = 0): WorkspaceView => ({
+const viewOf = (
+  workspace: Workspace,
+  principal: Principal,
+  conflicts: number,
+  mayApply: (principal: Principal) => boolean,
+  covered = false,
+): WorkspaceView => ({
   key: workspace.key,
   visibility: workspace.visibility,
   description: workspace.description,
@@ -433,10 +373,12 @@ const viewOf = (workspace: Workspace, principal: Principal, conflicts = 0): Work
   memberKeys: workspace.memberKeys,
   groupKeys: workspace.groupKeys,
   mine: workspace.ownerKey === normaliseUuid(principal.id),
-  personal: workspace.personal,
   conflicted: conflicts > 0,
   conflicts,
-  staged: workspace.stagedReadOnly === true,
+  staged: workspace.stagedReadOnly === true && !!workspace.stagedChanges,
+  sent: workspace.sent === true,
+  mayMerge: !covered && mayMerge(workspace, principal, mayApply),
+  covered,
   state: workspace.state,
   mergedAt: workspace.mergedAt?.toISOString() ?? null,
   createdAt: workspace.createdAt.toISOString(),
@@ -458,10 +400,12 @@ export const MAIN_VIEW = {
   memberKeys: [],
   groupKeys: [],
   mine: false,
-  personal: false,
   conflicted: false,
   conflicts: 0,
   staged: false,
+  sent: false,
+  mayMerge: false,
+  covered: false,
   state: 'open',
   mergedAt: null,
   createdAt: null,
@@ -496,8 +440,11 @@ export interface SharedLinkView {
 
 /** What the workspace routes ask of Main (story 447). */
 export interface SharedRoutes {
-  /** One of Main's pages, as the site serves it. */
-  render(path: string): Promise<WorkspaceRendered>
+  /**
+   * One of Main's pages, as the site serves it; `hidden` where `mayRead` refuses the page the
+   * path resolves to (story 662).
+   */
+  render(path: string, mayRead?: (key: string) => Promise<boolean>): Promise<WorkspaceRendered>
   /** Main's own check (story 406). */
   check(since: string | undefined, all: boolean): Promise<SharedCheckResult | undefined>
   /** A single-use way in at the site's own address, for the person asking. */
@@ -521,6 +468,49 @@ const refused = (message: string, status: number) => json({ message }, status)
 /** Story 642: the site's own workspace is Main, so no other may be called so. */
 const MAIN_NAME_TAKEN = "Main is the site's own workspace: choose another name."
 const isMainName = (name: string) => name.trim().toLowerCase() === 'main'
+
+/** Story 678: a change goes between workspaces by a copy, and into Main only by a merge. */
+const COPY_MAIN = 'A change is copied between workspaces, never to or from Main.'
+
+/** Story 678: the changes of a page a copy carries; a new order alone, or a page Main lost, is not. */
+const COPIED_KINDS = new Set(['changed', 'made', 'move', 'trash', 'delete'])
+
+/** Story 664: why a workspace waiting for approval takes no change. */
+export const SENT_READ_ONLY = "Waiting for approval, so it can't be changed."
+
+/** Story 664: the same, as a problem's title and detail. */
+export const SENT = { title: 'Waiting for approval', detail: SENT_READ_ONLY } as const
+
+/** Story 664: what is still done to a workspace waiting for approval: looking, sharing, its request. */
+const OPEN_WHILE_SENT = new Set([
+  'check',
+  'open',
+  'links',
+  'members',
+  'groups',
+  'send',
+  'withdraw',
+  'without-approval',
+  'request',
+  'render',
+])
+
+/** Story 664: whether a route on a workspace waiting for approval would change it. Pure. */
+export const sentRefuses = (
+  method: string,
+  sub: string | undefined,
+  member: string | undefined,
+): boolean =>
+  method !== 'GET' &&
+  method !== 'HEAD' &&
+  // Its name, description, colour and who sees it are not what is approved.
+  !(sub === undefined && method === 'PATCH') &&
+  // A copy takes nothing from it; a move is refused where it is made.
+  !(sub === 'changes' && member === 'copy') &&
+  !OPEN_WHILE_SENT.has(sub ?? '')
+
+/** Story 664: why a workspace a workflow covers is not merged directly. */
+export const COVERED = 'A workflow covers this workspace: send it for approval.'
 
 /** Story 457: what a staged workspace offers instead of being settled where it is staged. */
 export const STAGED_WHOLE =
@@ -681,9 +671,24 @@ async function filesNamedBy(db: Db, workspaceId: number): Promise<string[]> {
   return [...found]
 }
 
-/** Whether someone may merge workspaces at all: the permission of its own, which an administrator holds. */
-export const mayMerge = (principal: Principal): boolean =>
-  principal.isAdmin || principal.permissions.includes(WorkspacePermissions.Merge)
+/** Whether someone holds "Apply changes from another copy of the site", as a remote asks. */
+export const holdsApplyChanges = (principal: Principal): boolean =>
+  principal.isAdmin || principal.permissions.includes(RemotePermissions.ApplyChanges)
+
+/**
+ * Whether someone may merge a workspace (story 650): whoever may work in it, or an
+ * administrator; a staged change needs Apply changes as well. Each change it holds still
+ * needs its own permission, which `mergeRefusals` and `fileRefusals` ask.
+ */
+export const mayMerge = (
+  workspace: Workspace,
+  principal: Principal,
+  mayApply: (principal: Principal) => boolean,
+): boolean =>
+  workspace.state === 'open' &&
+  !workspace.sent &&
+  (principal.isAdmin || mayUse(workspace, principal)) &&
+  (!workspace.stagedChanges || mayApply(principal))
 
 /**
  * What someone not in a workspace may read of it (story 416): the pages they may read in
@@ -729,6 +734,8 @@ function readsOf(db: Db, principal: Principal) {
   }
   return {
     hold,
+    /** Whether the page with this key is one they may read; anything else is (story 662). */
+    page,
     /** Whether the page at a path on the workspace's site is one they may read. */
     async path(
       workspace: { id: number; key: string },
@@ -770,28 +777,104 @@ async function chainsOf(db: Db, nodeIds: Iterable<number>): Promise<Map<number, 
   return new Map([...paths].map(([id, ids]) => [id, ids.flatMap((each) => keys.get(each) ?? [])]))
 }
 
+/** The kind a node is, by its object type; undefined for one nobody changes in a workspace. */
+const KIND_OF: Record<string, ChangeKind> = {
+  [ObjectTypes.Document]: 'document',
+  [ObjectTypes.WorkspaceDocument]: 'document',
+  [ObjectTypes.Media]: 'media',
+  [ObjectTypes.WorkspaceMedia]: 'media',
+  [ObjectTypes.Element]: 'element',
+  [ObjectTypes.WorkspaceElement]: 'element',
+  [ObjectTypes.ElementContainer]: 'element',
+  [ObjectTypes.DocumentBlueprint]: 'blueprint',
+  [ObjectTypes.WorkspaceDocumentBlueprint]: 'blueprint',
+  [ObjectTypes.DocumentBlueprintContainer]: 'blueprint',
+}
+
+const KIND_WORDS: Record<ChangeKind, string> = {
+  document: 'page',
+  media: 'media item',
+  element: 'Library item',
+  blueprint: 'blueprint',
+}
+
+/** Story 679: a page or a file a workspace changed, as *Update from Main* names it. */
+interface UpdatedPage {
+  page: string
+  kind: ChangeKind
+  nodeId: number
+  name: string
+}
+type UpdatedItem = UpdatedPage | { path: string; name: string }
+const isUpdatedPage = (item: UpdatedItem): item is UpdatedPage => 'page' in item
+
+const asKind = (kind: string | undefined): ChangeKind | undefined =>
+  kind === 'document' || kind === 'media' || kind === 'element' || kind === 'blueprint'
+    ? kind
+    : undefined
+
 /**
- * What a merge would do that the person could not do directly (story 380): each
- * change needs its own verbs, languages and start nodes at its place.
+ * What a merge would do that the person could not do directly (stories 380, 650): each
+ * change asks what the same change made directly asks, of its own kind: its area, its
+ * start place, its verbs and, for a page, its languages. Schedules need Publish; a staged
+ * change's folders need Create where they are made. `approved` (story 665): what covering
+ * workflows approve of a workspace sent for approval, which then needs no Publish or
+ * Unpublish, its schedules included.
  */
 export async function mergeRefusals(
   db: Db,
   principal: Principal,
   plan: MergePlan,
+  workspace?: Pick<Workspace, 'id' | 'stagedChanges'>,
+  asked: { approved?: ApprovedActs } = {},
 ): Promise<string[]> {
   const out: string[] = []
+  const approves = (key: string, act: 'publish' | 'unpublish') =>
+    asked.approved?.get(normaliseUuid(key))?.has(act) === true
+  const nodes = new NodeRepository(db)
+  const scheduled = workspace
+    ? await new WorkspaceRepository(db).scheduled(workspace.id).catch(() => [])
+    : []
+  const staged = (workspace?.stagedChanges ?? []).flatMap((c) => c.schedules ?? [])
+  const filed = (workspace?.stagedChanges ?? []).flatMap((c) => c.filed ?? [])
+  const byKey = new Map<string, { id: number; objectType: string | null; name: string }>()
+  for (const key of new Set([
+    ...staged.map((s) => normaliseUuid(s.key)),
+    ...filed.flatMap((f) => [f.key, ...f.folders.map((d) => d.key)].map(normaliseUuid)),
+  ])) {
+    const node = await nodes.byKey(key)
+    if (node) byKey.set(key, { id: node.id, objectType: node.objectType, name: node.text ?? '' })
+  }
+  const kinds = new Map<number, ChangeKind>()
+  for (const row of scheduled) {
+    const node = await nodes.byId(row.nodeId)
+    const kind = node?.objectType ? KIND_OF[node.objectType] : undefined
+    if (kind) kinds.set(row.nodeId, kind)
+  }
   const chains = await chainsOf(db, [
     ...plan.pages.map(({ page }) => page.nodeId),
     ...plan.pending.flatMap(({ pending }) => [pending.nodeId, pending.targetParentId ?? 0]),
+    ...scheduled.map((row) => row.nodeId),
+    ...[...byKey.values()].map((n) => n.id),
   ])
   const chainOf = (nodeId: number) => chains.get(nodeId) ?? []
+  const may = (kind: ChangeKind, nodeId: number, acts: readonly ChangeAct[]) =>
+    mayChangeAt(principal, kind, chainOf(nodeId), acts)
+
   for (const { page, name, take, publish, unpublish } of plan.pages) {
-    const verbs: string[] = []
-    if (page.made || take.length > 0) verbs.push(page.made ? D.Create : D.Update)
-    if (publish) verbs.push(D.Publish)
-    if (unpublish) verbs.push(D.Unpublish)
-    if (verbs.length > 0 && !mayDocumentAt(principal, chainOf(page.nodeId), verbs))
-      out.push(`You may not make these changes to "${name}".`)
+    const kind = asKind(page.kind)
+    if (!kind) continue
+    const acts: ChangeAct[] = []
+    const access = take.find((f) => f.field === '@access')
+    const fields = take.filter((f) => f !== access)
+    if (page.made) acts.push('create')
+    else if (fields.length > 0) acts.push('update')
+    if (access && (!page.made || access.mine != null)) acts.push('access')
+    if (publish && !approves(page.key, 'publish')) acts.push('publish')
+    if (unpublish && !approves(page.key, 'unpublish')) acts.push('unpublish')
+    if (!may(kind, page.nodeId, acts))
+      out.push(`You may not make these changes to the ${KIND_WORDS[kind]} "${name}".`)
+    if (kind !== 'document') continue
     const cultures = new Set<string>([
       ...take.flatMap((f) => (f.value?.culture ? [f.value.culture] : [])),
       ...take.flatMap((f) => (f.field.startsWith('@name:') ? [f.field.slice(6)] : [])),
@@ -801,39 +884,146 @@ export async function mergeRefusals(
     if (!hasCultureAccess(principal, [...cultures]))
       out.push(`"${name}" changes a language you do not work in.`)
   }
-  const VERB = { move: D.Move, sort: D.Sort, trash: D.Delete, delete: D.Delete } as const
+
+  const ACT = { move: 'move', sort: 'sort', trash: 'delete', delete: 'delete' } as const
   for (const { pending } of plan.pending) {
     if (pending.kind === 'gone' || pending.kind === 'orphaned' || pending.key === null) continue
-    const verbs = [VERB[pending.kind]]
-    const chain = chainOf(pending.nodeId)
-    let allowed = mayDocumentAt(principal, chain, verbs)
+    const kind = asKind(pending.objectKind) ?? 'document'
+    let allowed = may(kind, pending.nodeId, [ACT[pending.kind]])
     if (allowed && pending.kind === 'move' && pending.targetParentId !== null)
-      allowed = mayDocumentAt(principal, chainOf(pending.targetParentId), [D.Create])
+      allowed = may(kind, pending.targetParentId, ['into'])
     if (!allowed)
       out.push(
-        `You may not ${pending.kind === 'sort' ? 'reorder' : pending.kind} "${pending.name}".`,
+        `You may not ${pending.kind === 'sort' ? 'reorder' : pending.kind} the ${KIND_WORDS[kind]} "${pending.name}".`,
       )
+  }
+
+  // A schedule is set as publishing with one is: Publish at the page, in its languages.
+  const scheduleRefusal = (
+    kind: ChangeKind,
+    page: { nodeId: number; key: string },
+    name: string,
+    cultures: string[],
+  ) => {
+    if (!approves(page.key, 'publish') && !may(kind, page.nodeId, ['publish']))
+      out.push(`You may not schedule the ${KIND_WORDS[kind]} "${name}".`)
+    else if (kind === 'document' && !hasCultureAccess(principal, cultures))
+      out.push(`"${name}" is scheduled in a language you do not work in.`)
+  }
+  for (const row of scheduled) {
+    const kind = kinds.get(row.nodeId)
+    if (!kind) continue
+    const entries = await new DocumentRepository(db)
+      .ofKind(kind)
+      .inWorkspace(workspace?.id as number)
+      .scheduleEntries(row.key)
+    scheduleRefusal(
+      kind,
+      { nodeId: row.nodeId, key: row.key },
+      row.name,
+      entries.flatMap((e) => (e.culture ? [e.culture] : [])),
+    )
+  }
+  for (const page of staged) {
+    const node = byKey.get(normaliseUuid(page.key))
+    const kind = node
+      ? (asKind(page.kind) ?? (node.objectType ? KIND_OF[node.objectType] : undefined))
+      : undefined
+    if (node && kind)
+      scheduleRefusal(
+        kind,
+        { nodeId: node.id, key: page.key },
+        node.name,
+        page.entries.flatMap((e) => (e.culture ? [e.culture] : [])),
+      )
+  }
+
+  // Story 616: the folders a staged change files its items in, made where Main lacks them.
+  for (const item of filed) {
+    const kind = item.kind
+    let parent: number | null = null
+    let missing = false
+    for (const folder of item.folders) {
+      const here = byKey.get(normaliseUuid(folder.key))
+      if (!here) {
+        missing = true
+        break
+      }
+      parent = here.id
+    }
+    if (!missing) continue
+    const allowed =
+      parent === null ? mayChangeAt(principal, kind, [], ['create']) : may(kind, parent, ['create'])
+    if (!allowed) {
+      const name = byKey.get(normaliseUuid(item.key))?.name || item.key
+      out.push(`You may not make the folders the ${KIND_WORDS[kind]} "${name}" is filed in.`)
+    }
   }
   return out
 }
 
+/** Names joined as said: `A`, `A and B`, `A, B and C`. Pure. */
+const namesJoined = (names: readonly string[]): string =>
+  names.length <= 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
+
+/** Story 677: the tree each area of file is listed in, as a Changes row says where it is. */
+const FILE_PLACES: Partial<Record<ReturnType<typeof areaOfFile>, string>> = {
+  type: 'Types',
+  form: 'Forms',
+  workflow: 'Workflows',
+  dictionary: 'Dictionary',
+  settings: 'Settings',
+  mediaAccess: 'Settings',
+  language: 'Languages',
+}
+
+/** Where a file is listed in the back office, by its key; empty where it is in no tree. Pure. */
+function filePlace(key: string): string {
+  const area = areaOfFile(key)
+  if (area === 'code')
+    return key.startsWith('stylesheets/')
+      ? 'Stylesheets'
+      : key.startsWith('scripts/')
+        ? 'Scripts'
+        : 'Templates'
+  return FILE_PLACES[area] ?? ''
+}
+
+/** The areas whose files are code, which a lock on the site's code keeps as they are (story 653). */
+const CODE_FILE_AREAS = new Set<ReturnType<typeof areaOfFile>>(['code', 'type', 'form', 'workflow'])
+
+const AREA_REFUSALS: Record<ReturnType<typeof areaOfFile>, string> = {
+  type: 'You may not change the site’s types.',
+  memberType: 'You may not change the site’s member types.',
+  code: 'You may not change the site’s templates, stylesheets or scripts.',
+  form: 'You may not change the site’s forms.',
+  workflow: 'You may not change the site’s approval workflows.',
+  language: 'You may not change the site’s languages.',
+  dictionary: 'You may not change the dictionary.',
+  webhook: 'You may not change the site’s webhooks.',
+  settings: 'You may not change the site’s settings.',
+  mediaAccess: 'You may not change who may see media.',
+  admin: 'Only an administrator merges a change to the site’s own code or settings.',
+  tableRows: 'Only an administrator merges a change to the site’s own tables.',
+}
+
 /**
- * What a workspace's files ask of the person merging them (stories 376, 377):
- * Structure for definitions, Code for templates, stylesheets and scripts, and an
- * administrator for the files the site reads only as it starts.
+ * What a workspace's files ask of the person merging them (stories 376, 377, 650): what
+ * changing each directly would, by its area. A site's own table rows come in with a staged
+ * change, which Apply changes covers, and otherwise only with an administrator.
  */
-export function fileRefusals(principal: Principal, writes: Record<string, unknown>): string[] {
-  const keys = Object.keys(writes)
+export function fileRefusals(
+  principal: Principal,
+  writes: Record<string, unknown>,
+  staged = false,
+): string[] {
+  const areas = new Set(Object.keys(writes).map(areaOfFile))
   const out: string[] = []
-  if (keys.some((k) => k.startsWith('schema/')) && !hasSection(principal, 'structure'))
-    out.push('You may not change the site’s definitions.')
-  if (
-    keys.some((k) => /^(components|stylesheets|scripts)\//.test(k)) &&
-    !hasSection(principal, 'components')
-  )
-    out.push('You may not change the site’s templates, stylesheets or scripts.')
-  if (keys.some((k) => k.startsWith('site/')) && !principal.isAdmin)
-    out.push('Only an administrator merges a change to the site’s own code.')
+  for (const area of areas) {
+    const allowed =
+      area === 'tableRows' ? staged || principal.isAdmin : mayChangeArea(principal, area)
+    if (!allowed) out.push(AREA_REFUSALS[area])
+  }
   return out
 }
 
@@ -918,8 +1108,7 @@ const planView = (plan: MergePlan) => ({
  * a page's conflicts in the workspace; `DELETE /{key}/pending/{id}` drops a move,
  * reorder or delete, or a marker, so it does not go; `GET /{key}/beneath/{page}` says how
  * many pages a delete takes with one made there; `POST /merge { workspaces }`
- * merges several as one; `GET /mine` says whether a workspace is required, and
- * the caller's own.
+ * merges several as one; `GET /mine` says whether workspaces are on for the caller.
  */
 export function createWorkspacesApi(
   db: Db,
@@ -927,7 +1116,6 @@ export function createWorkspacesApi(
     enabled: () => boolean
     merge?: () => WorkspaceMerging
     nodeState?: NodeSchemaState
-    required?: () => boolean
     /** Story 460: the member groups a rule may name here. */
     memberGroups?: () => Promise<readonly string[]>
     /** Story 494: the site that holds the members, where another does. */
@@ -939,7 +1127,11 @@ export function createWorkspacesApi(
     editedAt?: () => string | null
     schema?: () => WorkspaceSchema | undefined
     /** Renders one page with the workspace's views (story 377). */
-    render?: (workspace: { id: number; key: string }, path: string) => Promise<unknown>
+    render?: (
+      workspace: { id: number; key: string },
+      path: string,
+      mayRead?: (key: string) => Promise<boolean>,
+    ) => Promise<unknown>
     /** Story 416: the page at a path on a workspace's site, to hold a reader to their access. */
     pageAt?: (workspace: { id: number; key: string }, path: string) => Promise<string | undefined>
     /** Told when a workspace is merged or discarded, for what is held for it. */
@@ -981,11 +1173,25 @@ export function createWorkspacesApi(
     changes?: () => Pick<ChangeTransfer, 'sendBack' | 'lastChanges'> | undefined
     /** Story 458: whether someone may take changes from this site, as a send-back does. */
     mayPull?: (principal: Principal) => boolean
+    /**
+     * Story 650: whether someone may apply a staged change, as the remote asks; story 661:
+     * required, so `CROMBOLO_APPLY_CHANGES_BY=exchange` holds here too.
+     */
+    mayApplyChanges: (principal: Principal) => boolean
     /** Story 543: asked before each write; refuses a content write on a locked site. */
     gate?: Gate
+    /** Story 664: the approval engine a workspace sent for approval goes through. */
+    approvals?: () => Approvals | undefined
+    /** Story 672: whether an administrator may publish without approval here. */
+    withoutApproval?: () => boolean
+    /** Story 672: the approvers an administrator's publish without approval passed over, told. */
+    tell?: (told: Told) => Promise<void>
+    /** Story 676: an approval webhook was written to the outbox: send it soon. */
+    nudgeEvents?: () => void
   },
 ) {
   const workspaces = new WorkspaceRepository(db)
+  const mayApply = options.mayApplyChanges
 
   const audit = (
     by: Principal,
@@ -1021,7 +1227,19 @@ export function createWorkspacesApi(
     asked: Record<string, unknown>,
     client: Client,
   ): Promise<Response> => {
-    if (!mayMerge(principal)) return refused('You may not merge workspaces.', 403)
+    for (const one of chosen)
+      if (!mayMerge(one, principal, mayApply))
+        return refused(
+          one.stagedChanges
+            ? `Applying "${one.name}" needs "Apply changes from another copy of the site".`
+            : `You may not merge "${one.name}".`,
+          403,
+        )
+    // Story 664: what a workflow covers reaches Main only by being sent for approval.
+    const stored = await readWorkflows(db)
+    for (const one of chosen)
+      if (await coveredByWorkflow(one, stored))
+        return refused(chosen.length > 1 ? `In "${one.name}": ${COVERED}` : COVERED, 409)
     const accepted = Array.isArray(asked.accept)
       ? asked.accept.filter((a): a is string => typeof a === 'string')
       : []
@@ -1038,9 +1256,12 @@ export function createWorkspacesApi(
           },
           409,
         )
-      const own = await mergeRefusals(db, principal, await merging.preview(one))
-      // Its files need what saving them directly would (stories 376, 377).
-      if (schema) own.push(...fileRefusals(principal, (await schema.plan(one.id)).writes))
+      const own = await mergeRefusals(db, principal, await merging.preview(one), one)
+      // Its files need what saving them directly would (stories 376, 377, 650).
+      if (schema)
+        own.push(
+          ...fileRefusals(principal, (await schema.plan(one.id)).writes, !!one.stagedChanges),
+        )
       for (const refusal of own)
         refusals.push(chosen.length > 1 ? `In "${one.name}": ${refusal}` : refusal)
     }
@@ -1056,7 +1277,7 @@ export function createWorkspacesApi(
         ...(await userIdOf(db, principal)),
         ...(appliedChanges.length > 0 ? { appliedChanges } : {}),
         // Story 458: a staged workspace opened to work in merges as a change of its own.
-        ...(staged.length === 1 && chosen.length === 1 && chosen[0]?.stagedReadOnly
+        ...(staged.length === 1 && chosen.length === 1 && chosen[0]?.stagedAsCame
           ? { changeKey: staged[0]?.key }
           : {}),
       })
@@ -1084,11 +1305,165 @@ export function createWorkspacesApi(
           principal,
           'Merge',
           one,
-          `Merged "${one.name}"${together}: ${outcome.merged.length} page(s), ${outcome.done.length} move(s) or delete(s)${outcome.forApproval.length > 0 ? `, ${outcome.forApproval.length} sent for approval` : ''}`,
+          `Merged "${one.name}"${together}: ${outcome.merged.length} page(s), ${outcome.done.length} move(s) or delete(s)`,
           client,
         )
     }
     return json(outcome)
+  }
+
+  /**
+   * Story 664: a workspace sent for approval: rehearsed as a merge by its sender as it is
+   * sent, and merged as them, approved, at the last approval. Story 665: both times without
+   * Publish or Unpublish for what its covering workflows approve.
+   */
+  const checkedMerge = async (
+    one: Workspace,
+    principal: Principal,
+    run: {
+      accepted: readonly string[]
+      rehearse: boolean
+      publishAt?: Date | null
+      /** Story 671: the workflows skipped, which approve nothing. */
+      skipped?: readonly string[]
+    },
+  ): Promise<{
+    refusals: string[]
+    blockers: string[]
+    changeId?: string
+    merged?: number
+    done?: number
+  }> => {
+    const merging = options.merge?.()
+    if (!merging) return { refusals: [], blockers: ['Merging is not available here.'] }
+    if ((await new WorkspaceFileRepository(db).leftBehind(one.id)).length > 0)
+      return { refusals: [], blockers: [LEFT_BEHIND.detail] }
+    const plan = await merging.preview(one)
+    const approved = approvedActs(await workspaceCoverage(db, one, plan), run.skipped)
+    const refusals = await mergeRefusals(db, principal, plan, one, { approved })
+    const schema = options.schema?.()
+    if (schema)
+      refusals.push(
+        ...fileRefusals(principal, (await schema.plan(one.id)).writes, !!one.stagedChanges),
+      )
+    if (refusals.length > 0) return { refusals, blockers: [] }
+    // Story 681: the changes from other sites it holds are applied by it, as the merge route's.
+    const appliedChanges = appliedWith(one.stagedChanges ?? [])
+    const outcome = await merging
+      .run(one, principal, {
+        accepted: run.accepted,
+        rehearse: run.rehearse,
+        ...(await userIdOf(db, principal)),
+        ...(appliedChanges.length > 0 ? { appliedChanges } : {}),
+        // Rehearsed as it will be made: on its approval (story 669).
+        approved: { publishAt: run.publishAt ?? null },
+      })
+      .catch((error: unknown) => {
+        if (!(error instanceof FileMergeRefused)) throw error
+        return { ok: false as const, blockers: [error.message] }
+      })
+    if (!outcome.ok) return { refusals: [], blockers: outcome.blockers }
+    return {
+      refusals: [],
+      blockers: [],
+      ...(outcome.changeId ? { changeId: outcome.changeId } : {}),
+      merged: outcome.merged.length,
+      done: outcome.done.length,
+    }
+  }
+
+  const requests: WorkspaceRequests = createWorkspaceRequests({
+    db,
+    approvals: () => options.approvals?.(),
+    ...(options.withoutApproval ? { withoutApproval: options.withoutApproval } : {}),
+    ...(options.tell ? { tell: options.tell } : {}),
+    ...(options.nudgeEvents ? { nudge: options.nudgeEvents } : {}),
+    preview: async (one) => {
+      const merging = options.merge?.()
+      if (!merging) throw new Error('Merging is not available here.')
+      return merging.preview(one)
+    },
+    rehearse: (one, principal, accepted, skipped) =>
+      checkedMerge(one, principal, { accepted, rehearse: true, ...(skipped ? { skipped } : {}) }),
+    places: async (one, keys) => {
+      const found = await placesOf(
+        one.id,
+        keys.filter((k) => UUID.test(k)),
+      )
+      // Story 673: a file is in the tree its area lists it in.
+      for (const key of keys.filter((k) => !UUID.test(k))) {
+        const place = filePlace(key) || filePlace(`${WORKSPACE_SCHEMA_PREFIX}${key}`)
+        if (place) found.set(key, [place])
+      }
+      return found
+    },
+    merge: async (one, sender, run) => {
+      const fresh = (await workspaces.byId(one.id)) ?? one
+      const done = await checkedMerge(fresh, sender, { ...run, rehearse: false })
+      if (done.refusals.length > 0 || done.blockers.length > 0 || !done.changeId)
+        return { ok: false, refusals: done.refusals, blockers: done.blockers }
+      options.onClosed?.(fresh.key)
+      await audit(
+        sender,
+        'Merge',
+        fresh,
+        `Merged "${fresh.name}" ${run.withoutApproval ? 'without the approval of' : 'on approval through'} ${run.approvals}: ${done.merged ?? 0} page(s), ${done.done ?? 0} move(s) or delete(s)`,
+        { ipAddress: null, forwardedFor: null },
+      )
+      return { ok: true, changeId: done.changeId }
+    },
+  })
+
+  /**
+   * Story 667: whoever decides its waiting request looks round it; story 675: its approvers
+   * too while it is sent back, to take part in its comments. Never a write.
+   */
+  const looksRound = async (principal: Principal, workspace: Workspace): Promise<boolean> =>
+    (workspace.sent === true && (await requests.approves(principal, workspace))) ||
+    (await approverIn(db, workspace, principal)) ||
+    // Story 693: an administrator opens one in progress from its workflow's page.
+    (principal.isAdmin && !principal.ci && (await inAWorkflow(db, workspace)))
+
+  /** Story 664: a refusal of a workspace's request, with what stands in the way. */
+  const requestRefused = (error: unknown): Response => {
+    if (!(error instanceof ApprovalRefused)) throw error
+    return json(
+      {
+        message: error.message,
+        ...(error instanceof RequestRefused && error.items.length > 0
+          ? { blockers: error.items }
+          : {}),
+        // Story 668: who it would go to, where that was known before it was refused.
+        ...(error instanceof ApprovalRefused && 'workflows' in error
+          ? { workflows: error.workflows }
+          : {}),
+      },
+      error.status,
+    )
+  }
+
+  /**
+   * Story 664: whether a workflow covers what this workspace would merge, so it goes to Main
+   * only by being sent for approval. A staged change applied whole is not asked: it is applied
+   * as it came. Story 672 lets an administrator past this.
+   */
+  const coveredByWorkflow = async (
+    one: Workspace,
+    stored?: readonly StoredWorkflow[],
+    plan?: MergePlan,
+  ): Promise<boolean> => {
+    if (one.state !== 'open' || (one.stagedChanges && one.stagedReadOnly)) return false
+    const merging = options.merge?.()
+    if (!merging) return false
+    const workflows = stored ?? (await readWorkflows(db))
+    if (workflows.length === 0) return false
+    const coverage = await workspaceCoverage(
+      db,
+      one,
+      plan ?? (await merging.preview(one)),
+      workflows,
+    )
+    return coverage.workflows.length > 0
   }
 
   /** A workspace as its routes answer it, with what it has in conflict (story 407). */
@@ -1097,6 +1472,8 @@ export function createWorkspacesApi(
       workspace,
       principal,
       (await workspaces.conflictCounts([workspace.id])).get(workspace.id) ?? 0,
+      mayApply,
+      mayMerge(workspace, principal, mayApply) && (await coveredByWorkflow(workspace)),
     )
 
   /** A page Main rendered that failed, kept with its errors under the key `shared`. */
@@ -1137,6 +1514,9 @@ export function createWorkspacesApi(
     if (sub in SHARED_REFUSALS && sub !== 'rename' && sub !== 'discard') return no(sub)
     if (!shared) return refused('There is nothing here.', 404)
     if (sub === 'changes' && !member && method === 'GET') return json({ items: [] })
+    if (sub === 'changes' && member === 'copy') return refused(COPY_MAIN, 400)
+    // Story 679: Main is what an item is brought up to.
+    if (sub === 'changes' && member === 'update') return no('update')
     if (sub === 'diff' && !member && method === 'GET')
       // Main is its own base, and what a merge into it would change is nothing.
       return json({
@@ -1147,7 +1527,9 @@ export function createWorkspacesApi(
       })
     if (sub === 'render' && !member && method === 'GET') {
       const path = query.get('path') ?? '/'
-      const rendered = await shared.render(path)
+      // Story 662: Main's pages are read by what the person may read, as a workspace's are.
+      const rendered = await shared.render(path, readsOf(db, principal).page)
+      if (rendered.status === 'hidden') return refused('There is no such page.', 404)
       const verdict = pageVerdict(rendered)
       if (!verdict.ok) await noteShared([{ ok: false, url: path, error: verdict.says }])
       return json(rendered)
@@ -1276,25 +1658,42 @@ export function createWorkspacesApi(
         (sub === undefined || WORKSPACE_READS.has(sub)) &&
         (sub !== 'changes' || !member)) ||
       (request.method === 'POST' && !member && sub !== undefined && POSTED_READS.has(sub))
-    // An administrator reads any, whoever it is shared with.
-    const adminRead = !usable && principal.isAdmin && aRead
+    // An administrator reads any, whoever it is shared with, and merges any (story 650).
+    // Story 672: and merges one without approval, whoever it is shared with.
+    const adminMerge =
+      request.method === 'POST' &&
+      (sub === 'merge' || sub === 'without-approval') &&
+      !member &&
+      principal.isAdmin
+    const adminRead = !usable && principal.isAdmin && (aRead || adminMerge)
+    // Story 666: whoever decides its waiting request looks round it and compares its changes.
+    const approverRead =
+      found !== undefined &&
+      !usable &&
+      !adminRead &&
+      (aRead || (request.method === 'GET' && sub === 'changes' && member === 'diff')) &&
+      (await looksRound(principal, found))
     // Story 384: one its owner shows to every editor is read by them, and changed by its
     // members; story 416: every read, by someone with the Content section.
-    const readable = found?.visibility === 'editors' && hasSection(principal, 'content') && aRead
+    const readable = found?.visibility === 'editors' && hasSection(principal, 'site') && aRead
     // Story 416: an editor not in it sees only the pages and files they may in Main.
-    const heldToAccess = !usable && !adminRead && readable
+    const heldToAccess = !usable && !adminRead && !approverRead && readable
     const mayRead = readsOf(db, principal)
     const answer = async (value: unknown, status = 200) =>
       json(heldToAccess ? await mayRead.hold(value) : value, status)
     if (
       !found ||
-      (!usable && !readable && !adminRead && !(discardable && request.method === 'DELETE' && !sub))
+      (!usable &&
+        !readable &&
+        !adminRead &&
+        !approverRead &&
+        !(discardable && request.method === 'DELETE' && !sub))
     )
       return refused('There is no such workspace.', 404)
     return {
       found,
       usable: Boolean(usable),
-      adminRead,
+      adminRead: adminRead || approverRead,
       heldToAccess,
       owner: found.ownerKey === normaliseUuid(principal.id),
       mayRead,
@@ -1323,12 +1722,565 @@ export function createWorkspacesApi(
       const w = await call.workspace()
       if (w instanceof Response) return w
       const [, sub, member] = call.parts()
+      if (w.found.sent && sentRefuses(call.request.method, sub, member))
+        return refused(SENT_READ_ONLY, 409)
       return handle(call, w, sub, member)
     })
 
   /** Story 457: nothing is settled in a staged workspace until someone opens it to work in. */
   const stagedRefusal = (found: Workspace, request: Request) =>
     found.stagedReadOnly && request.method === 'POST' ? refused(STAGED_WHOLE, 409) : undefined
+
+  /**
+   * Story 677: one item the workspace changed put back as Main has it, by someone who may
+   * change it there; a page or file made there goes. Recorded in the audit log under the
+   * workspace, as its history.
+   */
+  const undoChange = async (
+    { found, usable }: Opened,
+    principal: Principal,
+    item: { page: string } | { path: string },
+    client: Client,
+  ): Promise<Response> => {
+    if (!usable) return refused('Only its members change a workspace.', 403)
+    if (found.state === 'merged') return refused('This workspace was merged already.', 409)
+    if (found.stagedReadOnly) return refused(STAGED_WHOLE, 409)
+    const undone =
+      'page' in item
+        ? await undoPage(found, principal, item.page)
+        : await undoFile(found, principal, item.path)
+    if (undone instanceof Response) return undone
+    await audit(principal, 'Undo', found, `Undid the changes to "${undone.name}"`, client)
+    return json({ undone })
+  }
+
+  const undoPage = async (
+    found: Workspace,
+    principal: Principal,
+    ref: string,
+  ): Promise<Response | { page: string; name: string }> => {
+    const changes = await workspaces.changes(found.id)
+    // A page Main deleted since is named by its node (`gone:<id>`), and only waits there.
+    const gone = /^gone:(\d+)$/.exec(ref)
+    if (gone) {
+      const change = changes.find((c) => c.key === ref)
+      if (!change) return refused('The workspace has not changed that page.', 404)
+      await workspaces.dropPending(found.id, Number(gone[1]))
+      return { page: ref, name: change.name }
+    }
+    // Paths name pages; a key names a page, a media item or a Library item.
+    const resolved = await resolveNodeRef(db, [ObjectTypes.Document], ref, found.id)
+    if (!resolved.ok) return refused(describeRefFailure(ref, resolved), 404)
+    const node = resolved.node
+    const kind = node.objectType ? KIND_OF[node.objectType] : undefined
+    const key = normaliseUuid(node.key)
+    const listed = changes.filter((c) => c.key === key)
+    if (!kind || listed.length === 0)
+      return refused('The workspace has not changed that page.', 404)
+    const name = listed[0]?.name || key
+    const chain = (await chainsOf(db, [Number(node.id)])).get(Number(node.id)) ?? []
+    if (!mayChangeAt(principal, kind, chain, ['update']))
+      return refused(`You may not change the ${KIND_WORDS[kind]} "${name}".`, 403)
+    if (node.workspaceId === found.id)
+      await new DocumentRepository(db, { nodeState: options.nodeState })
+        .ofKind(kind)
+        .inWorkspace(found.id)
+        .delete(key)
+    else {
+      await workspaces.dropPage(found.id, Number(node.id))
+      await workspaces.dropPending(found.id, Number(node.id))
+      await workspaces.dropSchedule(found.id, Number(node.id))
+    }
+    await workspaces.settled(found.id, { key })
+    return { page: key, name }
+  }
+
+  const undoFile = async (
+    found: Workspace,
+    principal: Principal,
+    path: string,
+  ): Promise<Response | { path: string; name: string }> => {
+    const schema = options.schema?.()
+    if (!schema) return refused('There is no such file here.', 404)
+    const key = schema.keyFor(path)
+    if (!isPlainKey(key)) return refused('That file is not in one place.', 400)
+    const change = (await new WorkspaceFileRepository(db).changes(found.id, key)).find(
+      (c) => c.path === key,
+    )
+    if (!change) return refused('The workspace has not changed that file.', 404)
+    const own = fileRefusals(principal, { [key]: true }, !!found.stagedChanges)
+    if (own.length > 0) return json({ message: own[0], refusals: own }, 403)
+    if (schema.codeLocked() && CODE_FILE_AREAS.has(areaOfFile(key)))
+      return refused('The site’s code is locked, so this file is not changed here.', 409)
+    try {
+      await schema.putBack({ id: found.id, key: found.key }, path)
+    } catch (error) {
+      if (!(error instanceof DefinitionsRefused)) throw error
+      if (error.inUse)
+        return refused(
+          `${error.inUse.name} is used by ${namesJoined(error.inUse.items)}, so its changes can't be undone.`,
+          409,
+        )
+      return json(
+        {
+          message: `The changes to ${schema.shown(key)} can't be undone: ${error.problems.map((p) => p.message).join('; ')}`,
+          refusals: error.problems.map((p) => p.message),
+        },
+        409,
+      )
+    }
+    const still = (await schema.plan(found.id)).conflicts.map((c) => c.path)
+    await workspaces.settled(found.id, { files: { keep: still } })
+    return { path: schema.shown(key), name: fileName(change.now ?? change.base, key) }
+  }
+
+  const copier = createWorkspaceCopy(
+    db,
+    () => new DocumentRepository(db, { nodeState: options.nodeState }),
+    async (workspace, files) => {
+      if (files.length === 0) return
+      const schema = options.schema?.()
+      if (!schema) throw new CopyRefused('There is no such file here.')
+      await schema.copyIn(
+        { id: workspace.id, key: workspace.key },
+        files.map((f) => ({ key: f.path, text: f.text, class: f.class })),
+      )
+    },
+  )
+
+  /** Story 678: the item a copy names, as the first workspace changed it, or why not. */
+  const copiedItem = async (
+    found: Workspace,
+    principal: Principal,
+    asked: Record<string, unknown>,
+  ): Promise<Response | Copied> => {
+    const page = typeof asked.page === 'string' ? asked.page.trim() : ''
+    const path = typeof asked.path === 'string' ? asked.path.trim() : ''
+    if (page) {
+      const resolved = await resolveNodeRef(db, [ObjectTypes.Document], page, found.id)
+      if (!resolved.ok) return refused(describeRefFailure(page, resolved), 404)
+      const node = resolved.node
+      const kind = node.objectType ? KIND_OF[node.objectType] : undefined
+      const key = normaliseUuid(node.key)
+      const listed = (await workspaces.changes(found.id)).filter((c) => c.key === key)
+      if (!kind || listed.length === 0)
+        return refused('The workspace has not changed that page.', 404)
+      const name = listed[0]?.name || key
+      if (listed.every((c) => !COPIED_KINDS.has(c.kind)))
+        return refused("That change can't be copied.", 409)
+      const chain = (await chainsOf(db, [Number(node.id)])).get(Number(node.id)) ?? []
+      if (!mayChangeAt(principal, kind, chain, ['update']))
+        return refused(`You may not change the ${KIND_WORDS[kind]} "${name}".`, 403)
+      return { page: key, kind, name }
+    }
+    if (!path) return refused('Name the page or the file to copy.', 400)
+    const schema = options.schema?.()
+    if (!schema) return refused('There is no such file here.', 404)
+    const key = schema.keyFor(path)
+    if (!isPlainKey(key)) return refused('That file is not in one place.', 400)
+    const change = (await new WorkspaceFileRepository(db).changes(found.id, key)).find(
+      (c) => c.path === key,
+    )
+    if (!change) return refused('The workspace has not changed that file.', 404)
+    return { path: key, name: fileName(change.now ?? change.base, key) }
+  }
+
+  /** Story 678: whether the person may change each file and page a copy writes, or why not. */
+  const copyRights = async (principal: Principal, items: readonly Copied[]) => {
+    const files = items.filter((c): c is CopiedFile => !isCopiedPage(c)).map((c) => c.path)
+    const own = fileRefusals(principal, Object.fromEntries(files.map((f) => [f, true])))
+    if (own.length > 0) return json({ message: own[0], refusals: own }, 403)
+    if (options.schema?.()?.codeLocked() && files.some((f) => CODE_FILE_AREAS.has(areaOfFile(f))))
+      return refused('The site’s code is locked, so this file is not changed here.', 409)
+    for (const page of items.filter(isCopiedPage)) {
+      const node = await new NodeRepository(db).byKey(page.page)
+      const chain = node ? ((await chainsOf(db, [Number(node.id)])).get(Number(node.id)) ?? []) : []
+      if (!mayChangeAt(principal, page.kind, chain, ['update']))
+        return refused(`You may not change the ${KIND_WORDS[page.kind]} "${page.name}".`, 403)
+    }
+    return undefined
+  }
+
+  /**
+   * Story 678: one item the workspace changed, copied into another open workspace the
+   * person is in, as their own edits there, with what it needs that only this one has;
+   * with `move`, then undone here, and what came along with it where nothing else here
+   * uses it. `check` only says what it would bring and replace; without `confirm`, a copy
+   * that brings or replaces anything is refused, saying what.
+   */
+  const copyChange = async (
+    { found, usable }: Opened,
+    principal: Principal,
+    asked: Record<string, unknown>,
+    client: Client,
+  ): Promise<Response> => {
+    if (!usable) return refused('Only its members change a workspace.', 403)
+    const toKey = typeof asked.to === 'string' ? asked.to.trim() : ''
+    if (toKey.toLowerCase() === MAIN_WORKSPACE_KEY) return refused(COPY_MAIN, 400)
+    if (!toKey) return refused('Choose the workspace to copy it to.', 400)
+    const to = UUID.test(toKey) ? await workspaces.byKey(toKey) : undefined
+    if (!to || (!mayUse(to, principal) && to.visibility !== 'editors'))
+      return refused('There is no such workspace.', 404)
+    if (!mayUse(to, principal)) return refused('Only its members change a workspace.', 403)
+    if (to.id === found.id) return refused('Choose another workspace to copy it to.', 400)
+    if (found.state === 'merged') return refused('This workspace was merged already.', 409)
+    if (to.state === 'merged') return refused(`${to.name} was merged already.`, 409)
+    if (to.sent)
+      return refused(`${to.name} is waiting for approval, so nothing is copied into it.`, 409)
+    if (to.stagedReadOnly)
+      return refused(`${to.name} holds a staged change, so nothing is copied into it.`, 409)
+    const move = asked.move === true
+    if (move && found.sent) return refused(SENT_READ_ONLY, 409)
+    if (move && found.stagedReadOnly) return refused(STAGED_WHOLE, 409)
+    const item = await copiedItem(found, principal, asked)
+    if (item instanceof Response) return item
+    let planned: CopyPlan
+    try {
+      planned = await copier.plan(found, to, item)
+    } catch (error) {
+      if (error instanceof CopyRefused) return refused(error.message, 409)
+      throw error
+    }
+    const rights = await copyRights(principal, [planned.item, ...planned.along])
+    if (rights) return rights
+    if (move) {
+      if (isCopiedPage(item) && (await copier.hasPagesBelow(found, item.page)))
+        return refused(`${item.name} has pages below it, so it can only be copied.`, 409)
+      const using = isCopiedPage(item) ? [] : await copier.pagesOfType(found, item.path)
+      if (using.length > 0)
+        return refused(
+          `${item.name} is used by ${namesJoined(using)}, so it can only be copied.`,
+          409,
+        )
+    }
+    const schema = options.schema?.()
+    const shownItem = (c: Copied) =>
+      isCopiedPage(c)
+        ? { page: c.page, name: c.name }
+        : { path: schema?.shown(c.path) ?? c.path, name: c.name }
+    const verb = move ? 'Move' : 'Copy'
+    const comes = planned.along.map((c) => c.name)
+    const said = {
+      item: shownItem(item),
+      to: { key: to.key, name: to.name },
+      move,
+      comes,
+      replaces: planned.replaces,
+    }
+    if (asked.check === true) return json(said)
+    if ((comes.length > 0 || planned.replaces) && asked.confirm !== true)
+      return json(
+        {
+          message: `${verb} ${item.name} to ${to.name}?`,
+          refusals: [
+            ...comes.map((name) => `${name} comes too.`),
+            ...(planned.replaces
+              ? [`${to.name} already changed ${item.name}. Its change will be replaced.`]
+              : []),
+          ],
+          ...said,
+        },
+        409,
+      )
+    try {
+      await copier.apply(found, to, planned)
+    } catch (error) {
+      if (error instanceof CopyRefused) return refused(error.message, 409)
+      if (error instanceof DefinitionsRefused)
+        return json(
+          {
+            message: `${item.name} can't be copied: ${error.problems.map((p) => p.message).join('; ')}`,
+            refusals: error.problems.map((p) => p.message),
+          },
+          409,
+        )
+      if (error instanceof UnknownPropertyError) return refused(error.message, 409)
+      throw error
+    }
+    if (isCopiedPage(item)) await workspaces.settled(to.id, { key: item.page })
+    if (schema && [item, ...planned.along].some((c) => !isCopiedPage(c))) {
+      const still = (await schema.plan(to.id)).conflicts.map((c) => c.path)
+      await workspaces.settled(to.id, { files: { keep: still } })
+    }
+
+    const kept: string[] = []
+    if (move) {
+      const undone = isCopiedPage(item)
+        ? await undoPage(found, principal, item.page)
+        : await undoFile(found, principal, schema?.shown(item.path) ?? item.path)
+      if (undone instanceof Response) kept.push(item.name)
+      // What came along goes from here where nothing left here needs it: a type its pages
+      // still use is refused by the undo itself, and kept.
+      const along = [...planned.along].reverse()
+      const ordered = [
+        ...along.filter((c) => isCopiedPage(c) || !c.path.endsWith('.tsx')),
+        ...along.filter((c) => !isCopiedPage(c) && c.path.endsWith('.tsx')),
+      ]
+      const files = new WorkspaceFileRepository(db)
+      for (const c of ordered) {
+        if (isCopiedPage(c)) {
+          if (await copier.stillNamed(found, c.page, isCopiedPage(item) ? item.page : ''))
+            kept.push(c.name)
+          else if ((await undoPage(found, principal, c.page)) instanceof Response) kept.push(c.name)
+          continue
+        }
+        const sibling = c.path.endsWith('.tsx') ? c.path.replace(/\.tsx$/, '.type.ts') : undefined
+        const typeStays =
+          sibling !== undefined && ((await files.held(found.id, sibling))?.text ?? null) !== null
+        if (typeStays || (await copier.stillImported(found, c.path))) kept.push(c.name)
+        else if (
+          (await undoFile(found, principal, schema?.shown(c.path) ?? c.path)) instanceof Response
+        )
+          kept.push(c.name)
+      }
+    }
+
+    const brought = comes.length > 0 ? `, with ${comes.map((n) => `"${n}"`).join(', ')}` : ''
+    const past = move ? 'Moved' : 'Copied'
+    await audit(principal, verb, found, `${past} "${item.name}" to "${to.name}"${brought}`, client)
+    await audit(
+      principal,
+      verb,
+      to,
+      `${past} "${item.name}" from "${found.name}"${brought}`,
+      client,
+    )
+    return json({
+      copied: shownItem(item),
+      to: said.to,
+      move,
+      comes,
+      replaced: planned.replaces,
+      kept,
+    })
+  }
+
+  /** Story 679: the files the workspace changed that Main has changed since, by key. */
+  const filesBehind = async (found: Workspace): Promise<Set<string>> =>
+    (await options.schema?.()?.behindMain(found.id)) ?? new Set()
+
+  /** Story 679: the page or file a request names, as the workspace changed it, or why not. */
+  const changedItem = async (
+    found: Workspace,
+    asked: { page?: unknown; path?: unknown },
+  ): Promise<Response | UpdatedItem> => {
+    const page = typeof asked.page === 'string' ? asked.page.trim() : ''
+    const path = typeof asked.path === 'string' ? asked.path.trim() : ''
+    if (page) {
+      const resolved = await resolveNodeRef(db, [ObjectTypes.Document], page, found.id)
+      if (!resolved.ok) return refused(describeRefFailure(page, resolved), 404)
+      const node = resolved.node
+      const kind = node.objectType ? KIND_OF[node.objectType] : undefined
+      const key = normaliseUuid(node.key)
+      const listed = (await workspaces.changes(found.id)).filter((c) => c.key === key)
+      if (!kind || listed.length === 0)
+        return refused('The workspace has not changed that page.', 404)
+      return { page: key, kind, nodeId: Number(node.id), name: listed[0]?.name || key }
+    }
+    if (!path) return refused('Name the page or the file.', 400)
+    const schema = options.schema?.()
+    if (!schema) return refused('There is no such file here.', 404)
+    const key = schema.keyFor(path)
+    if (!isPlainKey(key)) return refused('That file is not in one place.', 400)
+    const change = (await new WorkspaceFileRepository(db).changes(found.id, key)).find(
+      (c) => c.path === key,
+    )
+    if (!change) return refused('The workspace has not changed that file.', 404)
+    return { path: key, name: fileName(change.now ?? change.base, key) }
+  }
+
+  /** Story 679: a page as the workspace's merge reads it, with its properties' names. */
+  const pageAgainstMain = async (found: Workspace, item: UpdatedPage) => {
+    const docs = new DocumentRepository(db, { nodeState: options.nodeState })
+      .ofKind(item.kind)
+      .inWorkspace(found.id)
+    const [merge] = await docs.workspaceMergePages([item.nodeId])
+    const names = new Map<string, string>()
+    if (merge)
+      for (const p of await new ContentTypeRepository(db, {
+        workspace: { id: found.id, key: found.key },
+      })
+        .resolveProperties(merge.contentTypeKey)
+        .catch(() => []))
+        names.set(p.alias, p.name)
+    const behind =
+      merge !== undefined &&
+      !merge.made &&
+      merge.sharedHead !== null &&
+      merge.baseEvent !== null &&
+      merge.sharedHead > merge.baseEvent
+    return { docs, merge, names, behind }
+  }
+
+  /**
+   * Story 679: what one item the workspace changed differs from Main's by, field by field
+   * or block by block, for the Changes view; and where Main changed it since, what both
+   * changed apart, for the update view to ask.
+   */
+  const changeDiff = async (found: Workspace, asked: URLSearchParams): Promise<Response> => {
+    const item = await changedItem(found, {
+      page: asked.get('page') ?? undefined,
+      path: asked.get('path') ?? undefined,
+    })
+    if (item instanceof Response) return item
+    if (isUpdatedPage(item)) {
+      const { merge, names, behind } = await pageAgainstMain(found, item)
+      return json({
+        item: { page: item.page, name: item.name },
+        code: false,
+        changedInMain: behind,
+        cards: merge ? pageCards(merge.fields, names) : [],
+        clashes: merge && behind ? pageClashes(merge.fields, names) : [],
+      })
+    }
+    const schema = options.schema?.() as WorkspaceSchema
+    const against = await schema.fileAgainstMain(found.id, item.path)
+    const asking = against?.behind ? await schema.fileClashes(found.id, item.path) : undefined
+    return json({
+      item: { path: schema.shown(item.path), name: item.name },
+      code: true,
+      changedInMain: against?.behind === true,
+      cards: against ? fileCards(against.now, against.mine) : [],
+      clashes: asking?.clashes ?? [],
+    })
+  }
+
+  /**
+   * Story 679: Main's changes brought into one item the workspace changed, by someone who
+   * may change it there: a file merged as *Update from Main* merges it, a page field by
+   * field, beginning again from Main's latest. Where both changed the same lines or field,
+   * each is answered (`answers`, by clash, or `keep` for all); unanswered, nothing changes
+   * and the clashes are named. Recorded in the audit log under the workspace.
+   */
+  const updateChange = async (
+    { found, usable }: Opened,
+    principal: Principal,
+    asked: Record<string, unknown>,
+    client: Client,
+  ): Promise<Response> => {
+    if (!usable) return refused('Only its members change a workspace.', 403)
+    if (found.state === 'merged') return refused('This workspace was merged already.', 409)
+    if (found.stagedReadOnly) return refused(STAGED_WHOLE, 409)
+    const keep = asked.keep === 'mine' ? 'mine' : asked.keep === 'main' ? 'theirs' : undefined
+    if (asked.keep !== undefined && !keep) return refused('Keep "mine" or "main".', 400)
+    const item = await changedItem(found, asked)
+    if (item instanceof Response) return item
+    const clashed = (clashes: readonly UpdateCard[]) =>
+      json(
+        {
+          message: `Main and this workspace both changed ${item.name}. Choose which to keep for each.`,
+          refusals: clashes.map((c) => c.field),
+          clashes,
+        },
+        409,
+      )
+    const upToDate = refused(`${item.name} is up to date with Main.`, 409)
+    if (isUpdatedPage(item)) {
+      const chain = (await chainsOf(db, [item.nodeId])).get(item.nodeId) ?? []
+      if (!mayChangeAt(principal, item.kind, chain, ['update']))
+        return refused(`You may not change the ${KIND_WORDS[item.kind]} "${item.name}".`, 403)
+      const { docs, merge, names, behind } = await pageAgainstMain(found, item)
+      if (!merge || !behind) return upToDate
+      const clashes = pageClashes(merge.fields, names)
+      const given = answersOf(asked.answers, false)
+      const answers: Record<string, 'mine' | 'theirs'> = {}
+      for (const c of clashes) {
+        const answer = keep ?? given[c.id]
+        if (answer === 'mine' || answer === 'theirs') answers[c.id] = answer
+      }
+      const unanswered = clashes.filter((c) => !(c.id in answers))
+      if (unanswered.length > 0) return clashed(unanswered)
+      try {
+        if (!(await docs.rebaseWorkspacePage(item.page, answers))) return upToDate
+      } catch (error) {
+        if (error instanceof WorkspaceRefusedError) return refused(error.message, 409)
+        throw error
+      }
+      await workspaces.settled(found.id, { key: item.page })
+    } else {
+      const schema = options.schema?.() as WorkspaceSchema
+      const own = fileRefusals(principal, { [item.path]: true }, !!found.stagedChanges)
+      if (own.length > 0) return json({ message: own[0], refusals: own }, 403)
+      if (schema.codeLocked() && CODE_FILE_AREAS.has(areaOfFile(item.path)))
+        return refused('The site’s code is locked, so this file is not changed here.', 409)
+      const asking = await schema.fileClashes(found.id, item.path)
+      if (!asking) return upToDate
+      const given = answersOf(asked.answers, true)
+      const answers: Record<string, UpdateAnswer> = {}
+      for (const c of asking.clashes) {
+        const answer = keep ?? given[c.id]
+        if (answer !== undefined) answers[c.id] = answer
+      }
+      if (
+        Object.values(answers).some(
+          (a) => typeof a === 'object' && /^(<{7}|={7}|>{7})/m.test(a.text),
+        )
+      )
+        return refused('The text still holds conflict markers.', 400)
+      let done: Awaited<ReturnType<WorkspaceSchema['updateFile']>>
+      try {
+        done = await schema.updateFile({ id: found.id, key: found.key }, item.path, answers)
+      } catch (error) {
+        if (!(error instanceof DefinitionsRefused)) throw error
+        return json(
+          {
+            message: `${item.name} can't be updated from Main: ${error.problems.map((p) => p.message).join('; ')}`,
+            refusals: error.problems.map((p) => p.message),
+          },
+          409,
+        )
+      }
+      if (done === false) return upToDate
+      if (done !== true) return clashed(done.unanswered)
+      const still = (await schema.plan(found.id)).conflicts.map((c) => c.path)
+      await workspaces.settled(found.id, { files: { keep: still } })
+    }
+    await audit(principal, 'Update', found, `Updated "${item.name}" from Main`, client)
+    const schema = options.schema?.()
+    return json({
+      updated: isUpdatedPage(item)
+        ? { page: item.page, name: item.name }
+        : { path: schema?.shown(item.path) ?? item.path, name: item.name },
+    })
+  }
+
+  /** The names of the pages above each page, from the top, by key, as the workspace has them. */
+  const placesOf = async (workspaceId: number, keys: readonly string[]) => {
+    const out = new Map<string, string[]>()
+    if (keys.length === 0) return out
+    const nodes = new NodeRepository(db, { workspace: workspaceId })
+    const found = await nodes.byKeys([...keys])
+    const ids = new Set(
+      found.flatMap((n) =>
+        String(n.path)
+          .split(',')
+          .map(Number)
+          .filter((id) => id > 0 && id !== Number(n.id)),
+      ),
+    )
+    const names = new Map<number, string>()
+    for (const some of inChunks(ids))
+      for (const row of await db.q
+        .selectFrom('node')
+        .select(['id', 'text'])
+        .where('id', 'in', some)
+        .execute())
+        names.set(Number(row.id), String(row.text ?? ''))
+    // A page's place is its pages above; any other kind's starts with the section it is in.
+    const SECTIONS: Partial<Record<ChangeKind, string>> = { media: 'Media', element: 'Library' }
+    for (const n of found) {
+      const section = SECTIONS[(n.objectType && KIND_OF[n.objectType]) || 'document']
+      out.set(normaliseUuid(n.key), [
+        ...(section ? [section] : []),
+        ...String(n.path)
+          .split(',')
+          .map(Number)
+          .filter((id) => id > 0 && id !== Number(n.id))
+          .map((id) => names.get(id) ?? ''),
+      ])
+    }
+    return out
+  }
 
   /** Merging, a page's conflict and a pending item all need a merge that can still happen. */
   const mergeable = async (found: Workspace) => {
@@ -1350,18 +2302,14 @@ export function createWorkspacesApi(
       : undefined
 
   const routes = routeTable<Call>([
-    // What the back office asks at sign-in (story 380): must it work in the person's own?
-    // Answered for everyone, so a site without workspaces says no rather than refusing.
-    read(OWN_WORKSPACE, async ({ principal }) => {
-      const on = options.enabled() && hasSection(principal, 'content')
-      const own = on ? await workspaces.ownOf(principal.id) : undefined
+    // What the back office asks at sign-in (story 380). Answered for everyone, so a site
+    // without workspaces says no rather than refusing.
+    read('mine', async ({ principal }) => {
+      const on = options.enabled() && hasSection(principal, 'site')
       const locked = options.locked?.() === true
       return json({
-        required: on && !locked && options.required?.() === true,
-        workspace: own ? await viewed(own, principal) : null,
-        // Story 384: whether the switch shows at all, and whether Merge is offered.
+        // Story 384: whether the switch shows at all; story 650: Merge is each workspace's.
         enabled: on,
-        mayMerge: on && mayMerge(principal),
         // Story 388: what the back office shows each item as, and where it links.
         contentLocked: locked,
         editedAt: locked ? (options.editedAt?.() ?? null) : null,
@@ -1376,21 +2324,41 @@ export function createWorkspacesApi(
         const mine = all
           ? await workspaces.all()
           : await workspaces.forUser(principal.id, principal.groupKeys)
+        const every = all ? [] : await workspaces.all()
         // Story 384: and those their owners show to every editor.
-        const shown = all
-          ? []
-          : (await workspaces.all()).filter(
-              // An administrator sees every one, whoever it is shared with.
-              (w) =>
-                (w.visibility === 'editors' || principal.isAdmin) &&
-                w.state === 'open' &&
-                !mayUse(w, principal),
-            )
-        const listed = [...mine, ...shown]
+        const shown = every.filter(
+          // An administrator sees every one, whoever it is shared with.
+          (w) =>
+            (w.visibility === 'editors' || principal.isAdmin) &&
+            w.state === 'open' &&
+            !mayUse(w, principal),
+        )
+        // Story 667: one waiting on this person's decision, to look round in the back office.
+        const reviewing = new Set<number>()
+        for (const w of every)
+          if (w.state === 'open' && !mayUse(w, principal) && (await looksRound(principal, w)))
+            reviewing.add(w.id)
+        const listed = [
+          ...mine,
+          ...shown,
+          ...every.filter((w) => reviewing.has(w.id) && !shown.includes(w)),
+        ]
         const counts = await workspaces.conflictCounts(listed.map((w) => w.id))
+        // Story 664: asked only of those this person could otherwise merge.
+        const stored = await readWorkflows(db)
+        const covered = new Set<number>()
+        for (const w of listed)
+          if (mayMerge(w, principal, mayApply) && (await coveredByWorkflow(w, stored)))
+            covered.add(w.id)
         // Story 447: Main first, so a list of places to work starts with it.
         return json({
-          items: [MAIN_VIEW, ...listed.map((w) => viewOf(w, principal, counts.get(w.id) ?? 0))],
+          items: [
+            MAIN_VIEW,
+            ...listed.map((w) => ({
+              ...viewOf(w, principal, counts.get(w.id) ?? 0, mayApply, covered.has(w.id)),
+              ...(reviewing.has(w.id) ? { reviewing: true } : {}),
+            })),
+          ],
         })
       }),
     ),
@@ -1458,8 +2426,10 @@ export function createWorkspacesApi(
         const chosen: Workspace[] = []
         for (const k of new Set(keys.map(normaliseUuid))) {
           const one = await workspaces.byKey(k)
-          if (!one || !mayUse(one, principal)) return refused('There is no such workspace.', 404)
+          if (!one || !(mayUse(one, principal) || principal.isAdmin))
+            return refused('There is no such workspace.', 404)
           if (one.state === 'merged') return refused(`"${one.name}" was merged already.`, 409)
+          if (one.sent) return refused(`"${one.name}" is waiting for approval.`, 409)
           chosen.push(one)
         }
         if (chosen.length === 0) return refused('Name the workspaces to merge.', 400)
@@ -1614,28 +2584,88 @@ export function createWorkspacesApi(
 
     read(
       ':key/changes',
-      inOne(async (_call, { found, answer }) =>
-        answer({ items: await workspaces.changes(found.id) }),
-      ),
+      inOne(async (_call, { found, answer }) => {
+        const items = await workspaces.changes(found.id)
+        // Story 677: the pages above each, by name, as the Changes panel says where it is.
+        const above = await placesOf(
+          found.id,
+          items.flatMap((c) => (UUID.test(c.key) ? [c.key] : [])),
+        )
+        // Story 679: a page Main has changed since the workspace's copy of it began.
+        const behind = await workspaces.pagesBehindMain(found.id)
+        return answer({
+          items: items.map((c) => ({
+            ...c,
+            where: above.get(c.key) ?? [],
+            ...(c.kind === 'changed' && behind.has(c.key) ? { changedInMain: true } : {}),
+          })),
+        })
+      }),
     ),
     // What it holds, by the name each tree knows an item by, for the trees to mark.
     read(
       ':key/marks',
-      inOne(async (_call, { found, answer }) => answer(await workspaceMarks(db, found.id))),
+      inOne(async (_call, { found, answer, heldToAccess }) =>
+        // Story 667: read by an approver or an administrator not in it, not by every editor.
+        heldToAccess
+          ? refused('There is no such workspace.', 404)
+          : answer({
+              ...(await workspaceMarks(db, found.id, {
+                behindFiles: await filesBehind(found),
+                readOnly: found.stagedReadOnly === true || found.state === 'merged',
+              })),
+              // Story 668: waiting for approval, which the item screens and the Changes view say.
+              sent: found.sent === true,
+              // Story 667: each change's workflows and the mark standing on it, once it was sent.
+              review: await requests.review(found),
+            }),
+      ),
     ),
-    // Story 384: "Drop this change": the page goes back to Main's, here.
+    // Story 679: what one change differs from Main's by, and what both changed since it began.
+    read(
+      ':key/changes/diff',
+      inOne(async ({ request }, w) => changeDiff(w.found, new URL(request.url).searchParams)),
+    ),
+    // Story 679: "Update from Main" for one item: `{ page | path, answers?, keep? }`.
+    write(
+      'POST',
+      ':key/changes/update',
+      'content',
+      inOne(async ({ principal, body, client }, w) =>
+        updateChange(w, principal, await body(), client),
+      ),
+    ),
+    // Story 678: one change copied, or moved, into another workspace: `{ to, page | path, move,
+    // check, confirm }`.
+    write(
+      'POST',
+      ':key/changes/copy',
+      'content',
+      inOne(async ({ principal, body, client }, w) =>
+        copyChange(w, principal, await body(), client),
+      ),
+    ),
+    // Story 677: "Undo change": a page, `{ page }` by key or path, or a file, `{ path }`, put
+    // back as Main has it. Story 384's `changes/{page}` does the same for a page, answering 204.
     write(
       'DELETE',
       ':key/changes/*member',
       'content',
-      inOne(async (_call, { found, usable }, _sub, member) => {
-        if (!member || !UUID.test(member)) return undefined
-        if (!usable) return refused('Only its members change a workspace.', 403)
-        // Story 436: this workspace's own under the key, else Main's.
-        const node = await new NodeRepository(db, { workspace: found.id }).byKey(member)
-        if (!node) return refused('There is no such page.', 404)
-        await workspaces.dropPage(found.id, Number(node.id))
-        return new Response(null, { status: 204 })
+      inOne(async ({ principal, body, client }, w, _sub, member) => {
+        if (member) {
+          if (!UUID.test(member)) return undefined
+          const undone = await undoChange(w, principal, { page: member }, client)
+          return undone.ok ? new Response(null, { status: 204 }) : undone
+        }
+        const asked = await body()
+        const item =
+          typeof asked.page === 'string' && asked.page.trim()
+            ? { page: asked.page.trim() }
+            : typeof asked.path === 'string' && asked.path.trim()
+              ? { path: asked.path.trim() }
+              : undefined
+        if (!item) return refused('Name the page or the file to put back.', 400)
+        return undoChange(w, principal, item, client)
       }),
     ),
 
@@ -1722,18 +2752,25 @@ export function createWorkspacesApi(
         const schema = options.schema?.()
         if (!schema) return undefined
         const planned = await schema.plan(found.id)
+        const behind = await schema.behindMain(found.id)
         return json({
           changes: (await new WorkspaceFileRepository(db).changes(found.id))
+            .filter((c) => !isWorkflowKey(c.path))
             .filter(
               (c) => !heldToAccess || fileRefusals(principal, { [c.path]: true }).length === 0,
             )
             .map((c) => ({
               path: schema.shown(c.path),
+              // Story 677: as the Changes panel names it, and the tree it is in.
+              name: fileName(c.now ?? c.base, c.path),
+              where: filePlace(c.path),
               class: c.class ?? 'none',
               added: c.base === null,
               removed: c.now === null,
               // Read only as the site starts (story 377): it takes effect when merged.
               ...(c.path.startsWith('site/') ? { takesEffect: 'at merge' } : {}),
+              // Story 679: Main has changed it since the workspace's copy began.
+              ...(behind.has(c.path) ? { changedInMain: true } : {}),
             })),
           conflicts: planned.conflicts,
           problems: [...planned.problems, ...planned.refusals],
@@ -1841,9 +2878,14 @@ export function createWorkspacesApi(
       inOne(async ({ request }, { found, heldToAccess, mayRead }) => {
         if (!options.render) return undefined
         const path = new URL(request.url).searchParams.get('path') ?? '/'
-        if (heldToAccess && !(await mayRead.path(found, path, options.pageAt)))
+        // Story 662: held to the page the renderer finds at the path, however it is written.
+        const rendered = await options.render(
+          { id: found.id, key: found.key },
+          path,
+          heldToAccess ? mayRead.page : undefined,
+        )
+        if ((rendered as WorkspaceRendered | undefined)?.status === 'hidden')
           return refused('There is no such page.', 404)
-        const rendered = await options.render({ id: found.id, key: found.key }, path)
         // Story 408: a page that fails when asked for is one of the workspace's errors;
         // story 418: by the checks' own rule, so a page with nothing to render is none.
         const verdict = pageVerdict((rendered ?? { status: 'error' }) as WorkspaceRendered)
@@ -1864,7 +2906,7 @@ export function createWorkspacesApi(
           return refused('It holds no staged change: there is nothing to send back.', 409)
         if (!found.stagedReadOnly)
           return refused('It was opened to work in: its conflicts are settled here.', 409)
-        if (!mayMerge(principal)) return refused('You may not apply changes here.', 403)
+        if (!mayApply(principal)) return refused(APPLY_REFUSED, 403)
         if (options.mayPull && !options.mayPull(principal))
           return refused('Sending changes back takes them from this site, which needs Pull.', 403)
         if (!owner && !principal.isAdmin)
@@ -1894,6 +2936,93 @@ export function createWorkspacesApi(
         })
       }),
     ),
+    // Story 664: sent for approval, by someone working in it: `{ note, at, accept, skip }`;
+    // story 665: with `check`, only asked, nothing sent.
+    write(
+      'POST',
+      ':key/send',
+      // As a merge: where content is locked, a staged change is still sent (story 593).
+      'allowed',
+      inOne(async ({ principal, body }, { found, usable }) => {
+        const locked = lockedMerge([found])
+        if (locked) return locked
+        if (!usable) return refused('Only its members send a workspace for approval.', 403)
+        const asked = await body()
+        const at = typeof asked.at === 'string' && asked.at.trim() ? new Date(asked.at) : null
+        if (at && Number.isNaN(at.getTime()))
+          return refused('Give the time as an ISO date and time.', 400)
+        const accept = Array.isArray(asked.accept)
+          ? asked.accept.filter((a): a is string => typeof a === 'string')
+          : []
+        // Story 671: the workflows its sender skips, by alias, name or key.
+        const skip = Array.isArray(asked.skip)
+          ? asked.skip.filter((a): a is string => typeof a === 'string')
+          : []
+        try {
+          if (asked.check === true)
+            return json(await requests.check(principal, found, { at, accept, skip }))
+          const sent = await requests.send(principal, found, {
+            ...(typeof asked.note === 'string' ? { note: asked.note } : {}),
+            at,
+            accept,
+            skip,
+          })
+          return json(sent, 201)
+        } catch (error) {
+          return requestRefused(error)
+        }
+      }),
+    ),
+    // Story 664: taken back by whoever sent it; the workspace opens again as it was.
+    write(
+      'POST',
+      ':key/withdraw',
+      'allowed',
+      inOne(async ({ principal }, { found }) => {
+        const locked = lockedMerge([found])
+        if (locked) return locked
+        try {
+          return json(await requests.withdraw(principal, found))
+        } catch (error) {
+          return requestRefused(error)
+        }
+      }),
+    ),
+    // Story 672: an administrator merges it without approval, saying why:
+    // `{ reason, accept, rehearse }`; with `rehearse`, only asked.
+    write(
+      'POST',
+      ':key/without-approval',
+      'allowed',
+      inOne(async ({ principal, body }, { found }) => {
+        const locked = lockedMerge([found])
+        if (locked) return locked
+        const asked = await body()
+        const accept = Array.isArray(asked.accept)
+          ? asked.accept.filter((a): a is string => typeof a === 'string')
+          : []
+        try {
+          return json(
+            await requests.mergeWithoutApproval(principal, found, {
+              reason: typeof asked.reason === 'string' ? asked.reason : '',
+              accept,
+              rehearse: asked.rehearse === true,
+            }),
+          )
+        } catch (error) {
+          return requestRefused(error)
+        }
+      }),
+    ),
+    // Story 664: the request it waits on, if any, and its earlier ones.
+    read(
+      ':key/request',
+      inOne(async ({ principal }, { found, heldToAccess }) =>
+        heldToAccess
+          ? refused('There is no such workspace.', 404)
+          : json(await requests.ofWorkspace(principal, found)),
+      ),
+    ),
     // A staged change opened to work in.
     write(
       'POST',
@@ -1903,9 +3032,9 @@ export function createWorkspacesApi(
         if (found.state !== 'open') return refused('This workspace was merged already.', 409)
         if (!found.stagedChanges)
           return refused('It holds no staged change: it is one to work in.', 409)
-        if (!mayMerge(principal)) return refused('You may not apply changes here.', 403)
+        if (!mayApply(principal)) return refused(APPLY_REFUSED, 403)
         if (found.stagedReadOnly) await workspaces.setStaged(found.id, found.stagedChanges, false)
-        return json(viewOf((await workspaces.byKey(found.key)) ?? found, principal))
+        return json(viewOf((await workspaces.byKey(found.key)) ?? found, principal, 0, mayApply))
       }),
     ),
     write(
@@ -1930,7 +3059,7 @@ export function createWorkspacesApi(
       'POST',
       ':key/files/*member',
       'content',
-      inOne(async ({ request, body }, { found }, _sub, member) => {
+      inOne(async ({ request, body, principal }, { found }, _sub, member) => {
         if (member !== 'resolve') return undefined
         const staged = stagedRefusal(found, request)
         if (staged) return staged
@@ -1946,6 +3075,15 @@ export function createWorkspacesApi(
               : undefined
         if (!path || !answer)
           return refused('Name the file, and keep "mine", "theirs" or a text.', 400)
+        // Stories 653, 654: only a file in conflict, in one place, by someone who may change it.
+        const key = schema.keyFor(path)
+        if (!isPlainKey(key)) return refused('That file is not in one place.', 400)
+        if (!(await schema.plan(found.id)).conflicts.some((c) => schema.keyFor(c.path) === key))
+          return refused('That file has no conflict to answer.', 409)
+        const own = fileRefusals(principal, { [key]: true }, !!found.stagedChanges)
+        if (own.length > 0) return json({ message: own[0], refusals: own }, 403)
+        if (schema.codeLocked() && CODE_FILE_AREAS.has(areaOfFile(key)))
+          return refused('The site’s code is locked, so this file is not changed here.', 409)
         if (!(await schema.resolve({ id: found.id, key: found.key }, path, answer)))
           return refused('The text still holds conflict markers.', 400)
         const still = (await schema.plan(found.id)).conflicts.map((c) => c.path)
@@ -1965,6 +3103,7 @@ export function createWorkspacesApi(
         if (request.method === 'GET') {
           const schema = options.schema?.()
           const plan = await merging.preview(found)
+          const covered = await coveredByWorkflow(found, undefined, plan)
           const files = schema ? await schema.plan(found.id) : undefined
           // Story 458: in a staged workspace, the change here that last changed each item in conflict.
           const last = found.stagedChanges
@@ -1976,6 +3115,12 @@ export function createWorkspacesApi(
             ...(found.stagedChanges ?? []).flatMap((change) =>
               (change.openPages ?? []).map((page) => ({ ...page, says: openPageSaid(page.name) })),
             ),
+            // Story 645: an action this workspace changed itself is left out of the merge.
+            ...(files?.actionsLeftOut ?? []).map((path) => ({
+              key: path,
+              name: path,
+              says: actionLeftOutSaid(path),
+            })),
           ]
           // Story 462: a staged change waiting for this site to run the extension version it names.
           const waiting = found.stagedChanges ? ((await merging.waiting?.(found)) ?? []) : []
@@ -2006,10 +3151,14 @@ export function createWorkspacesApi(
                   items: files.items,
                 }
               : { writes: [], conflicts: [], problems: [], class: 'none', items: [] },
-            mayMerge: mayMerge(principal),
+            mayMerge: mayMerge(found, principal, mayApply) && !covered,
+            covered,
             refusals: [
-              ...(await mergeRefusals(db, principal, plan)),
-              ...(files ? fileRefusals(principal, files.writes) : []),
+              ...(covered ? [COVERED] : []),
+              ...(await mergeRefusals(db, principal, plan, found)),
+              ...(files ? fileRefusals(principal, files.writes, !!found.stagedChanges) : []),
+              // Stories 656 and 659: a page's open request; a live file a staged one replaces.
+              ...((await merging.stateRefusals?.(found, plan, principal)) ?? []),
             ],
           })
         }
@@ -2182,6 +3331,9 @@ export function createWorkspacesApi(
 
   return {
     routes,
+    /** Story 664: workspaces sent for approval, for the approval routes to decide. */
+    requests,
+    looksRound,
 
     async handle(
       request: Request,
@@ -2191,7 +3343,7 @@ export function createWorkspacesApi(
     ): Promise<Response> {
       const refusal = !options.enabled()
         ? refused('Workspaces are not turned on for this site.', 404)
-        : !hasSection(principal, 'content')
+        : !hasSection(principal, 'site')
           ? refused('Workspaces are for people who look after content.', 403)
           : undefined
       let parts: string[] | undefined

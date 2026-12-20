@@ -12,7 +12,13 @@ import {
   WorkspaceRepository,
 } from '@crombolo/data'
 import { CONTENT_TYPES_DIR } from '@crombolo/schema'
+import { WORKSPACE_SCHEMA_PREFIX } from './adapters/schema-files.ts'
 import { readDictionaryLines, WORKSPACE_DICTIONARY } from './adapters/workspace-dictionary.ts'
+import { isWorkflowKey } from './definition-tree.ts'
+
+/** A file's path as the workspace's routes show it: a definition by its place in the schema folder. */
+export const shownPath = (key: string) =>
+  key.startsWith(WORKSPACE_SCHEMA_PREFIX) ? key.slice(WORKSPACE_SCHEMA_PREFIX.length) : key
 
 export type WorkspaceMark = 'changed' | 'new' | 'moved' | 'deleted'
 
@@ -21,6 +27,18 @@ export interface WorkspaceMarks {
   items: Record<string, WorkspaceMark>
   /** The keys of items that hold a marked one below them, and are not marked themselves. */
   below: string[]
+  /**
+   * Story 677: what "Undo change" puts back for a marked item, by the same name: a page by
+   * its key, a file by its path as the workspace shows it, with the name it is asked by.
+   */
+  undo: Record<string, { page: string; name: string } | { path: string; name: string }>
+  /**
+   * Story 679: the marked items Main has changed since the workspace's copy of them began,
+   * by the same names, "Changed in Main".
+   */
+  main: string[]
+  /** Story 679: whether the workspace is read only, so *Update from Main* is not offered. */
+  readOnly: boolean
 }
 
 /** What says most of an item that is marked twice: gone, then new, then moved. */
@@ -38,17 +56,30 @@ const OF_CHANGE: Record<string, WorkspaceMark | undefined> = {
 const KEY_IN_FILE = /^key\s*=\s*"([0-9a-fA-F-]{36})"/m
 const ALIAS_IN_FILE = /^alias\s*=\s*"([^"]+)"/m
 
-/** Forms and workflows are also known by their alias, where their file holds no key. */
+/** Forms are also known by their alias, where their file holds no key. */
 const BY_ALIAS: Record<string, string> = {
   'components/forms/': 'form',
-  'components/workflows/': 'workflow',
 }
 
 /** The areas of files a tree lists by path: each file is named from its area's folder. */
 const FILE_TREES = ['components/', 'stylesheets/', 'scripts/']
 
-export async function workspaceMarks(db: Db, workspaceId: number): Promise<WorkspaceMarks> {
+/** A file as a person knows it: the name its text gives, else its own name. Pure. */
+export function fileName(text: string | null, key: string): string {
+  const named = /^\s*name\s*[:=]\s*['"]([^'"\n]+)['"]/m.exec(text ?? '')?.[1]
+  return named ?? key.split('/').at(-1) ?? key
+}
+
+export async function workspaceMarks(
+  db: Db,
+  workspaceId: number,
+  /** Story 679: the files Main changed since, by key, and whether it is read only. */
+  also: { behindFiles?: ReadonlySet<string>; readOnly?: boolean } = {},
+): Promise<WorkspaceMarks> {
   const items = new Map<string, WorkspaceMark>()
+  const undo = new Map<string, WorkspaceMarks['undo'][string]>()
+  const main = new Set<string>()
+  const behindPages = await new WorkspaceRepository(db).pagesBehindMain(workspaceId)
   const mark = (id: string, as: WorkspaceMark) => {
     const had = items.get(id)
     if (!had || WEIGHT[as] > WEIGHT[had]) items.set(id, as)
@@ -57,7 +88,11 @@ export async function workspaceMarks(db: Db, workspaceId: number): Promise<Works
   // Pages, media and Library items: what it saved of them, and what waits for its merge.
   for (const change of await new WorkspaceRepository(db).changes(workspaceId)) {
     const as = OF_CHANGE[change.kind]
-    if (as && !change.key.startsWith('gone:')) mark(change.key, as)
+    if (as && !change.key.startsWith('gone:')) {
+      mark(change.key, as)
+      undo.set(change.key, { page: change.key, name: change.name })
+      if (behindPages.has(change.key)) main.add(change.key)
+    }
   }
   const made = await db.q
     .selectFrom('node')
@@ -103,6 +138,8 @@ export async function workspaceMarks(db: Db, workspaceId: number): Promise<Works
     [...(await new ContentTypeRepository(db).aliasesByKey())].map(([key, alias]) => [alias, key]),
   )
   for (const file of await new WorkspaceFileRepository(db).changes(workspaceId)) {
+    // Story 674: workflows are set in Main; a copy from before is not marked.
+    if (isWorkflowKey(file.path)) continue
     if (file.path === WORKSPACE_DICTIONARY) {
       const before = new Map(readDictionaryLines(file.base ?? '').map((i) => [i.key, i]))
       const after = new Map(readDictionaryLines(file.now ?? '').map((i) => [i.key, i]))
@@ -114,16 +151,23 @@ export async function workspaceMarks(db: Db, workspaceId: number): Promise<Works
       continue
     }
     const as: WorkspaceMark = file.base === null ? 'new' : file.now === null ? 'deleted' : 'changed'
-    mark(file.path, as)
+    const target = { path: shownPath(file.path), name: fileName(file.now ?? file.base, file.path) }
+    const behind = also.behindFiles?.has(file.path) === true
+    const marked = (id: string) => {
+      mark(id, as)
+      undo.set(id, target)
+      if (behind) main.add(id)
+    }
+    marked(file.path)
     const key = KEY_IN_FILE.exec(file.now ?? file.base ?? '')?.[1]
-    if (key) mark(normaliseUuid(key), as)
+    if (key) marked(normaliseUuid(key))
     const named = Object.entries(BY_ALIAS).find(([prefix]) => file.path.startsWith(prefix))
     const alias = named ? ALIAS_IN_FILE.exec(file.now ?? file.base ?? '')?.[1] : undefined
-    if (named && alias) mark(`${named[1]}:${alias}`, as)
+    if (named && alias) marked(`${named[1]}:${alias}`)
     const area = FILE_TREES.find((prefix) => file.path.startsWith(prefix))
     if (!area) continue
     const within = file.path.slice(area.length)
-    mark(`/${within}`, as)
+    marked(`/${within}`)
     if (area === 'components/') {
       const type = within.startsWith(`${CONTENT_TYPES_DIR}/`)
         ? typeKeys.get(
@@ -133,9 +177,15 @@ export async function workspaceMarks(db: Db, workspaceId: number): Promise<Works
               .at(-1) ?? '',
           )
         : undefined
-      if (type) mark(typeTemplateKey(type), as)
+      if (type) marked(typeTemplateKey(type))
     }
   }
 
-  return { items: Object.fromEntries(items), below: [...below] }
+  return {
+    items: Object.fromEntries(items),
+    below: [...below],
+    undo: Object.fromEntries(undo),
+    main: [...main],
+    readOnly: also.readOnly === true,
+  }
 }

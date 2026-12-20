@@ -2264,10 +2264,12 @@ with 404.
 ## Server actions
 
 A form, or an island, calls a function on the server directly, as a Next.js
-`'use server'` function does (story 219). A form works without JavaScript.
+`'use server'` function does (story 219). A form works without JavaScript. An
+action is a module under `components/actions/`, loaded with the views that use it
+(story 644).
 
 ```ts
-// actions/profile.ts
+// components/actions/profile.ts
 import { type ActionContext, Outcome, ok } from '@crombolo/crombolo/routes'
 
 export async function save(formData: FormData, { site, member }: ActionContext) {
@@ -2277,16 +2279,10 @@ export async function save(formData: FormData, { site, member }: ActionContext) 
 }
 ```
 
-```ts
-// crombolo.config.ts
-import * as profile from '#actions/profile.ts'
-export default defineConfig({ actions: { profile } })
-```
-
 ```tsx
 // components/content-types/profilePage.tsx
 import { actionState } from '@crombolo/crombolo'
-import * as profile from '#actions/profile.ts'
+import * as profile from '../actions/profile.ts'
 
 export default function ProfilePage() {
   const state = actionState(profile.save)
@@ -2300,15 +2296,39 @@ export default function ProfilePage() {
 }
 ```
 
-- **Listed a module at a time.** `actions: { profile }` makes every export of
-  the module an action, its id the key and the export's name: `profile.save`.
-  An export that is not a function, a key with a dot, or one function listed
-  twice stops the boot, named.
-- **Imported as `#actions/…`.** Views render from a copy of `components/`, where a
-  relative path to `actions/` would break; the site's `package.json` maps
-  `"#actions/*": "./actions/*"`, which resolves to the same module from the copy
-  and from the config. `crombolo init` writes it. A function the config does not
-  list fails the render, naming the fix.
+- **Every export of a module under `components/actions/` is an action,** its id the
+  module's path there and the export's name: `components/actions/profile.ts`'s `save`
+  is `profile.save`, and `components/actions/shop/cart.ts`'s `add` is `shop/cart.add`,
+  posted to at `/crombolo/actions/shop/cart.add`. A folder or module name holds letters,
+  digits, `-` and `_`, never a dot. `dispose` is no action (below). Nothing lists them:
+  the config has no `actions`, and there is no `#actions/*` import. A view imports one by
+  its relative path, as any other component.
+- **Only there.** A function from anywhere else given to `<form action>`, `formAction`,
+  `actionState()` or an island fails the render, naming the folder; `crombolo components
+  check` refuses a folder named `actions` deeper in the tree.
+- **Loaded with the views.** Each generation of the views ([A changed view, without a
+  restart](#a-changed-view-without-a-restart)) loads its own actions, so a page and the
+  action it posts to always change together, on every node. An export that is not a
+  function, a name with a dot, two modules answering one id (`cart.ts` and `cart.tsx`), one
+  function exported as two actions, or a module that does not load, keeps the generation
+  from being taken: the views before it keep serving, the log and `/health` say why, and
+  `crombolo components check` names the file. On the first generation, at a start, the
+  start fails, naming it. A bundle install counts an action as code, as it does a template.
+- **A post runs the current code.** A visitor whose page came before a change posts to the
+  action as it is now, on whichever node answers: actions should refuse input they do not
+  expect. An id that is gone, after its module was moved or renamed, answers 404, as an
+  action that never existed does.
+- **Keep nothing between calls.** A module is imported again with each generation, and the
+  one before stays loaded until the process exits, so code at its top level runs again
+  with every change. Start nothing there: open what an action needs inside it. `crombolo
+  components check`, the start and every generation warn, naming the file and line, of a
+  timer, a listener or a connection started at a module's top level; a warning never
+  refuses. A module that must start something exports `dispose()`, called when its
+  generation stops serving or the node stops; an error in it is logged and changes nothing
+  else. A generation that is returned to, after a change is undone, is not loaded again:
+  what its `dispose()` stopped stays stopped. Running actions in workers of their own,
+  which would unload them, is proposed for after 1.0
+  ([`actions-in-workers.md`](proposals/actions-in-workers.md)).
 - **The form.** `<form action={fn}>` renders `method="post"
   action="/crombolo/actions/{id}"` and two hidden fields: `__return`, the page's
   own path, and `__antiforgery`, the member's token while one is signed in. Both
@@ -2331,8 +2351,9 @@ export default function ProfilePage() {
   token, and resolves to a `Result`; a redirect navigates. It works with React
   19's `<form action>` and `useActionState`. Type the prop as
   `ClientAction<typeof profile.save>`, from `@crombolo/crombolo/client` (or
-  `@crombolo/common`), which a client module may import; it may import
-  `#actions/…` for its types alone (`import type`), never its code. An
+  `@crombolo/common`), which a client module may import; it may import an action
+  module for its types alone (`import type`), never its code, which the islands' build
+  and `crombolo components check` refuse. An
   `<Island>` mount module calls `reviveActions(props)` from the same to get the
   same. An action taking its `context` as well is passed as
   `clientAction(profile.save)`, which types it as the browser calls it.

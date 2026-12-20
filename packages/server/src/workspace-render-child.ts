@@ -32,6 +32,8 @@ export interface ChildInit {
   environment?: string
   /** Where its views are written: `<componentsCacheDir>-workspaces`. */
   componentsCacheDir: string
+  /** Main's components, whose actions it renders with (story 645). */
+  componentsDir: string
   renderTimeoutMs: number
 }
 
@@ -98,6 +100,7 @@ async function init(message: ChildInit) {
     db,
     config: {
       componentsCacheDir: message.componentsCacheDir,
+      componentsDir: message.componentsDir,
       renderTimeoutMs: message.renderTimeoutMs,
     } as CromboloConfig,
     cache,

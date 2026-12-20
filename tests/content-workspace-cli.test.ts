@@ -6,12 +6,23 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { connect, type Db, WorkspaceRepository } from '@crombolo/data'
+import {
+  approvalNoticesMigration,
+  connect,
+  cromboloPlan,
+  type Db,
+  DbDate,
+  migrate,
+  ownWorkspaceName,
+  rolledBackToMigration,
+  WorkspaceRepository,
+} from '@crombolo/data'
 import { type CromboloConfig, STAGED_WHOLE } from '@crombolo/server'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { actAs } from '../packages/cli/src/support/acting.ts'
 import { workspaceHere } from '../packages/cli/src/support/in-workspace.ts'
 import { ROOT } from '../scripts/packages.ts'
+import { undoRolledBackTo } from './support/db.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const BIN = join(ROOT, 'packages/cli/bin/crombolo.ts')
@@ -199,20 +210,21 @@ describe('content commands in a named workspace', () => {
 
   test('what cannot be done there is refused, with its reason', () => {
     const update = ['content', 'update', '/Home', '--set', 'title=No']
-    refused([...update, '--workspace', 'Autumn'], 'not_found', 'no open workspace "Autumn"')
-    expect(cli([...update, '--workspace', 'Autumn']).err).toContain('Open ones: Spring')
+    const unknown = crypto.randomUUID()
+    refused([...update, '--workspace', unknown], 'not_found', `no open workspace "${unknown}"`)
+    expect(cli([...update, '--workspace', unknown]).err).toContain('Open ones: Spring')
     const off = cli([...update, ...IN], { CROMBOLO_WORKSPACES: 'false' })
     expect(off.code).toBe(ERROR_KINDS.refused.exitCode)
     expect(off.out + off.err).toContain('workspaces turned off')
-    refused(['content', 'show', 'library:/Footer', ...IN], 'usage', 'is for pages')
-    refused(['content', 'delete', 'library:/Footer', ...IN], 'usage', 'is for pages')
+    // Story 684: Library items change in a workspace; showing and copying one are Main's.
+    refused(['content', 'show', 'library:/Footer', ...IN], 'usage', 'shown and copied in Main only')
     refused(['content', 'show', '/Home', '--references', ...IN], 'usage', 'what the site holds')
-    expect(cli(['content', 'publish', '/Home', '--for-approval', ...IN]).code).not.toBe(0)
+    refused(['content', 'publish', '/Home', '--for-approval', ...IN], 'usage', 'is retired')
   }, 120_000)
 
   test('someone not in the workspace cannot name it, nor anyone change one staged or merged', async () => {
     await database(async (db) => {
-      const config = { workspaces: true, workspacesRequired: false } as CromboloConfig
+      const config = { workspaces: true } as CromboloConfig
       const workspaces = new WorkspaceRepository(db)
       const spring = (await workspaces.all()).find((w) => w.name === 'Spring')
       if (!spring) throw new Error('no workspace')
@@ -222,9 +234,7 @@ describe('content commands in a named workspace', () => {
       as(spring.ownerKey)
       expect((await workspaceHere(db, config, spring.key))?.id).toBe(spring.id)
       actAs(undefined)
-      await expect(
-        workspaceHere(db, { ...config, workspacesRequired: true }, 'main'),
-      ).rejects.toThrow('changed in a workspace')
+      expect(await workspaceHere(db, config, 'main')).toBeUndefined()
 
       await workspaces.setStaged(spring.id, [], true)
       await expect(workspaceHere(db, config, 'Spring')).rejects.toThrow(STAGED_WHOLE)
@@ -243,29 +253,62 @@ describe('content commands in a named workspace', () => {
     refused(['content', 'show', '/Home', ...IN], 'not_found', 'no open workspace "Spring"')
   }, 120_000)
 
-  test("where the site requires a workspace, a page made in one's own is found by its path", () => {
-    const required = { CROMBOLO_WORKSPACES_REQUIRED: 'true' }
-    const run = (...args: string[]) => {
-      const done = cli([...args, '-o', 'json'], required)
-      expect(done.code, done.out + done.err).toBe(0)
-      return JSON.parse(done.out)
-    }
-    const made = run('content', 'new', '/Home/Mine', '--type', 'contentPage')
-    expect(made.workspace).toMatch(/^Changes by /)
-    run('content', 'update', '/Home/Mine', '--set', 'title=Found')
-    expect(title(run('content', 'show', '/Home/Mine'))).toBe('Found')
-    refused(['content', 'show', '/Home/Mine'], 'not_found', 'named "Mine"')
+  test('a site still setting CROMBOLO_WORKSPACES_REQUIRED changes Main, and upgrade check names it (story 670)', () => {
+    const retired = { CROMBOLO_WORKSPACES_REQUIRED: 'true' }
+    const made = cli(
+      ['content', 'new', '/Home/Mine', '--type', 'contentPage', '-o', 'json'],
+      retired,
+    )
+    expect(made.code, made.out + made.err).toBe(0)
+    expect(JSON.parse(made.out).workspace).toBeNull()
+    expect(show('/Home/Mine').path).toBe('/Home/Mine')
+    const check = cli(['upgrade', 'check'], retired)
+    expect(check.out).toContain(
+      '  setting  CROMBOLO_WORKSPACES_REQUIRED is no longer read: remove it',
+    )
+    const json = cli(['upgrade', 'check', '-o', 'json'], retired)
+    expect(JSON.parse(json.out).retiredSettings).toEqual(['CROMBOLO_WORKSPACES_REQUIRED'])
+    expect(JSON.parse(cli(['upgrade', 'check', '-o', 'json']).out).retiredSettings).toEqual([])
+  }, 120_000)
 
-    // Publishing, moving, sorting and deleting follow it there too, the site keeping its own.
-    expect(run('content', 'publish', '/Home/Mine').workspace).toBe(made.workspace)
-    expect(run('content', 'show', '/Home/Mine').variants[0].state).toBe('Published')
-    run('content', 'unpublish', '/Home/One')
-    run('content', 'publish', '/Home/One', '--at', '2090-01-01T09:00')
-    expect(run('content', 'unschedule', '/Home/One').workspace).toBe(made.workspace)
-    run('content', 'sort', '/Home', 'Two', 'One')
-    expect(run('content', 'copy', '/Home/Mine', '--to', '/Home/Two').workspace).toBe(made.workspace)
-    expect(run('content', 'move', '/Home/Mine', '--to', '/Home/Two').workspace).toBe(made.workspace)
-    expect(run('content', 'delete', '/Home/One').workspace).toBe(made.workspace)
-    expect(show('/Home/One').path).toBe('/Home/One')
+  test('workspace list shows each own workspace the upgrade named (story 670)', async () => {
+    await database(async (db) => {
+      const owner = String(
+        (await db.q.selectFrom('user_account').select('key').executeTakeFirstOrThrow()).key,
+      )
+      const own = await new WorkspaceRepository(db).open({
+        name: 'Changes by Administrator',
+        ownerKey: owner,
+        quiet: true,
+      })
+      const node = Number(
+        (await db.q.selectFrom('node').select('id').orderBy('id').executeTakeFirstOrThrow()).id,
+      )
+      await db.q
+        .insertInto('workspace_pending')
+        .values({
+          workspace_id: own.id,
+          node_id: node,
+          kind: 'trash',
+          recorded_at: DbDate.toDb(new Date()),
+        })
+        .execute()
+      await db.q
+        .updateTable('workspace')
+        .set({ personal: db.dialect.boolValue(true) as boolean })
+        .where('id', '=', own.id)
+        .execute()
+      await undoRolledBackTo(db)
+      await db.exec("DELETE FROM migration_history WHERE name = 'NameOwnWorkspaces'")
+      await db.exec('UPDATE key_value SET value = ? WHERE value = ?', [
+        approvalNoticesMigration.to,
+        rolledBackToMigration.to,
+      ])
+      await migrate(db, cromboloPlan, { by: 'test' })
+    })
+    const name = ownWorkspaceName('Administrator', new Date())
+    const listed = json<{ items: Array<{ name: string }> }>('workspace', 'list', '--all')
+    expect(listed.items.map((w) => w.name)).toContain(name)
+    expect(ok('workspace', 'list', '--all')).toContain(name)
   }, 120_000)
 })

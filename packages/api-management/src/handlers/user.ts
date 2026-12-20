@@ -15,6 +15,9 @@ import {
 import type { CurrentUserPort, UserItemPort } from '../ports.ts'
 import {
   GROUPS_DEFINED_OUTSIDE,
+  type HandoverAsked,
+  NEW_OWNER_HEADER,
+  NewOwnerRefused,
   type UserDataPort,
   type UserFilter,
   type UserGroupInput,
@@ -24,6 +27,7 @@ import {
   type UserPort,
   type UserStatus,
   type UserUpdateInput,
+  WorkspacesNeedNewOwner,
 } from '../ports-users.ts'
 import type { ManagementApiRouter, Principal, RequestContext } from '../router.ts'
 import { created } from './content-type.ts'
@@ -245,6 +249,35 @@ function skipTake(ctx: RequestContext): { skip: number; take: number } | Respons
 
 const me = (ctx: RequestContext) => ctx.principal as Principal
 
+const askedOf = (ctx: RequestContext): HandoverAsked => {
+  const newOwner = ctx.request.headers.get(NEW_OWNER_HEADER)?.trim()
+  return newOwner ? { newOwner } : {}
+}
+
+/**
+ * Story 682: a change to rights that would strand open workspaces answers which, and who
+ * could take each person's over; one given who could not is refused.
+ */
+async function handingOver(work: () => Promise<Response>): Promise<Response> {
+  try {
+    return await work()
+  } catch (error) {
+    if (error instanceof WorkspacesNeedNewOwner)
+      return problemResponse({
+        ...problemDetails({
+          title: error.message,
+          status: 409,
+          detail: error.message,
+          operationStatus: 'NeedsNewOwner',
+        }),
+        owners: error.owners,
+      } as ReturnType<typeof problemDetails>)
+    if (error instanceof NewOwnerRefused)
+      return bad('The new owner was refused', error.message, 'NewOwnerRefused', 409)
+    throw error
+  }
+}
+
 function readGroup(b: Record<string, unknown>): UserGroupInput {
   return {
     key: typeof b.id === 'string' ? b.id : undefined,
@@ -413,7 +446,9 @@ function registerUsers(router: ManagementApiRouter, users: UserPort): void {
       elementStartNodeKeys: refIds(b.elementStartNodeIds),
       hasElementRootAccess: b.hasElementRootAccess === true,
     }
-    return status(await users.update(me(ctx), ctx.params.id as string, input))
+    return handingOver(async () =>
+      status(await users.update(me(ctx), ctx.params.id as string, input, askedOf(ctx))),
+    )
   })
 
   router.handle('DeleteUserById', async (ctx) =>
@@ -422,9 +457,12 @@ function registerUsers(router: ManagementApiRouter, users: UserPort): void {
   router.handle('DeleteUser', async (ctx) =>
     status(await users.delete(me(ctx), refIds((await body(ctx)).userIds))),
   )
-  router.handle('PostUserDisable', async (ctx) =>
-    status(await users.setApproved(me(ctx), refIds((await body(ctx)).userIds), false)),
-  )
+  router.handle('PostUserDisable', async (ctx) => {
+    const keys = refIds((await body(ctx)).userIds)
+    return handingOver(async () =>
+      status(await users.setApproved(me(ctx), keys, false, askedOf(ctx))),
+    )
+  })
   router.handle('PostUserEnable', async (ctx) =>
     status(await users.setApproved(me(ctx), refIds((await body(ctx)).userIds), true)),
   )
@@ -433,7 +471,11 @@ function registerUsers(router: ManagementApiRouter, users: UserPort): void {
   )
   router.handle('PostUserSetUserGroups', async (ctx) => {
     const b = await body(ctx)
-    return status(await users.setGroups(me(ctx), refIds(b.userIds), refIds(b.userGroupIds)))
+    return handingOver(async () =>
+      status(
+        await users.setGroups(me(ctx), refIds(b.userIds), refIds(b.userGroupIds), askedOf(ctx)),
+      ),
+    )
   })
 
   router.handle('PostUserByIdChangePassword', async (ctx) =>
@@ -668,32 +710,38 @@ function registerGroups(router: ManagementApiRouter, groups: UserGroupPort): voi
     const group = readGroup(await body(ctx))
     const refused = withoutContent(group)
     if (refused) return refused
-    const result = await groups.update(me(ctx), ctx.params.id as string, group)
-    if (result === 'Success')
-      ctx.notifications.push({
-        message: 'User group saved',
-        category: 'User Group',
-        type: 'Success',
-      })
-    return status(result)
+    return handingOver(async () => {
+      const result = await groups.update(me(ctx), ctx.params.id as string, group, askedOf(ctx))
+      if (result === 'Success')
+        ctx.notifications.push({
+          message: 'User group saved',
+          category: 'User Group',
+          type: 'Success',
+        })
+      return status(result)
+    })
   })
   router.handle('DeleteUserGroupById', async (ctx) =>
-    status(await groups.delete(me(ctx), [ctx.params.id as string])),
+    handingOver(async () =>
+      status(await groups.delete(me(ctx), [ctx.params.id as string], askedOf(ctx))),
+    ),
   )
-  router.handle('DeleteUserGroup', async (ctx) =>
-    status(await groups.delete(me(ctx), refIds((await body(ctx)).userGroupIds))),
-  )
+  router.handle('DeleteUserGroup', async (ctx) => {
+    const keys = refIds((await body(ctx)).userGroupIds)
+    return handingOver(async () => status(await groups.delete(me(ctx), keys, askedOf(ctx))))
+  })
   // The body is a bare array of references
   router.handle('PostUserGroupByIdUsers', async (ctx) =>
     status(
       await groups.addUsers(me(ctx), ctx.params.id as string, refIds(await ctx.request.json())),
     ),
   )
-  router.handle('DeleteUserGroupByIdUsers', async (ctx) =>
-    status(
-      await groups.removeUsers(me(ctx), ctx.params.id as string, refIds(await ctx.request.json())),
-    ),
-  )
+  router.handle('DeleteUserGroupByIdUsers', async (ctx) => {
+    const keys = refIds(await ctx.request.json())
+    return handingOver(async () =>
+      status(await groups.removeUsers(me(ctx), ctx.params.id as string, keys, askedOf(ctx))),
+    )
+  })
 }
 
 function registerUserData(router: ManagementApiRouter, data: UserDataPort): void {

@@ -1,5 +1,6 @@
 import { Args } from '@oclif/core'
 import { BaseCommand } from '../../../base.ts'
+import { heldIn, workspaceFlag } from '../../../support/in-workspace.ts'
 import { accessFields, describeAccess, withMembers } from '../../../support/members.ts'
 import { profileFlags } from '../../../support/remote.ts'
 
@@ -12,9 +13,9 @@ export default class ContentAccessClear extends BaseCommand {
       description: 'the page: a path or a uuid; a uuid on a hosted site',
     }),
   }
-  static override flags = { ...profileFlags }
+  static override flags = { workspace: workspaceFlag, ...profileFlags }
   static override access = 'site' as const
-  static override section = 'content' as const
+  static override section = 'site' as const
   static override spec = {
     effects: 'idempotent',
     cardinality: 'single',
@@ -22,7 +23,7 @@ export default class ContentAccessClear extends BaseCommand {
       { name: 'access', type: 'object', fields: accessFields },
       { name: 'changed', type: 'boolean' },
     ],
-    errors: ['not_found', 'refused', 'usage', 'unavailable'],
+    errors: ['not_found', 'refused', 'conflict', 'usage', 'unavailable'],
   } as const
 
   async run() {
@@ -32,6 +33,8 @@ export default class ContentAccessClear extends BaseCommand {
       if (!cleared.changed)
         this.say(`  ${cleared.access.page.path} had no rule of its own: no change`)
       for (const line of describeAccess(cleared.access)) this.say(`  ${line}`)
+      if (cleared.changed && flags.workspace && flags.workspace.toLowerCase() !== 'main')
+        this.say(heldIn({ name: flags.workspace }))
       return cleared
     })
   }

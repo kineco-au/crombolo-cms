@@ -55,7 +55,7 @@ Let a job on your repository's `main` branch deploy. It proves who it is with Gi
 ```sh
 bunx crombolo remote trust add --profile production --name Deploys --provider github \
   --repository you/riverside-bakery --branch main \
-  --may push --may push-protected --may apply-structure --may install-code
+  --may push --may push-protected --may apply-types --may install-code
 ```
 
 > You'll see `added  Deploys: GitHub you/riverside-bakery branch main`, then what it may do, and `never used`.

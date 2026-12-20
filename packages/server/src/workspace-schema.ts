@@ -61,11 +61,12 @@ import {
 } from '@crombolo/schema'
 import { isPlainFilePath } from '@crombolo/transfer'
 import { merge as mergeLines } from 'node-diff3'
+import { isActionPath } from './action-modules.ts'
 import { WORKSPACE_SCHEMA_PREFIX } from './adapters/schema-files.ts'
 import { applyDictionaryLines, WORKSPACE_DICTIONARY } from './adapters/workspace-dictionary.ts'
 import { WORKSPACE_FILE_LIMIT } from './adapters/workspace-file-port.ts'
 import { aliasOf, checkComponents } from './components.ts'
-import { type CromboloConfig, contentLocked } from './config.ts'
+import { type CromboloConfig, contentFilesLocked, contentLocked } from './config.ts'
 import {
   afterDatabaseFile,
   applyDatabaseFile,
@@ -81,13 +82,15 @@ import {
   type DefinitionTree,
   definedKindOfKey,
   isDefinitionKey,
+  isMainOnlyKey,
   isMemberTypeKey,
+  isWorkflowKey,
   mergeTypeDefinition,
   openDefinitionTree,
   saidOf,
   shownProblems,
   unreadable,
-  withSharedMemberTypes,
+  withMainOnly,
 } from './definition-tree.ts'
 import { formTypesFor } from './form-types.ts'
 import { logger } from './logging.ts'
@@ -99,6 +102,12 @@ import { mergeSynonyms, settingsLabel } from './settings-files.ts'
 import { reconcileSiteFiles } from './site-files.ts'
 import { tableRowsLeftOut, tableRowsRefusal } from './table-rows-files.ts'
 import { withLosses } from './workspace-losses.ts'
+import {
+  fileAnswered,
+  fileClashes,
+  type UpdateAnswer,
+  type UpdateCard,
+} from './workspace-update.ts'
 
 /** A file both the workspace and Main changed, where the lines overlap. */
 export interface FileConflict {
@@ -129,6 +138,11 @@ export interface FileMergePlan {
   befores: Record<string, string | null>
   /** Story 604: the pages the merge deletes, by key. */
   leaving?: string[]
+  /**
+   * Story 645: the action modules the workspace holds changed that the merge leaves out:
+   * actions are changed in Main, so only a change staged from another site carries one.
+   */
+  actionsLeftOut?: string[]
 }
 
 /** An area of files a workspace holds, besides its definitions (story 377). */
@@ -176,6 +190,9 @@ export const OLD_LAYOUT_PLACE =
 export const MEMBER_TYPE_PLACE =
   "is a member type, which is the site's own setting and changed only in Main, so a change does not carry it"
 
+/** Story 674: workflows are set in Main, so a change never carries one. */
+export const WORKFLOW_PLACE = 'is a workflow, and workflows are set in Main, in Settings'
+
 /**
  * Why a change may not carry a file under this key, or undefined (story 481): written as
  * one place, in an area a workspace holds, and a file that area takes. A change read from
@@ -185,6 +202,7 @@ export function changeFileProblem(key: string): string | undefined {
   if (!isPlainFilePath(key)) return 'is not written as one place inside the site'
   if (oldLayoutFolder(key)) return OLD_LAYOUT_PLACE
   if (isMemberTypeBefore(key) || isMemberTypeKey(key)) return MEMBER_TYPE_PLACE
+  if (isWorkflowKey(key)) return WORKFLOW_PLACE
   if (isDatabaseFile(key)) return undefined
   if (key.startsWith(WORKSPACE_SCHEMA_PREFIX)) {
     const rest = key.slice(WORKSPACE_SCHEMA_PREFIX.length)
@@ -332,7 +350,7 @@ export function createWorkspaceSchema(
     handle: Db,
   ): Promise<Map<string, { hash: string } | { text: string }>> {
     const out = new Map<string, { hash: string } | { text: string }>()
-    const followed = (key: string) => isDefinitionKey(key) && !isMemberTypeKey(key)
+    const followed = (key: string) => isDefinitionKey(key) && !isMainOnlyKey(key)
     const list = new SiteFileRepository(handle)
     if (existsSync(config.schemaDir) && (await list.currentTree()) !== undefined) {
       for (const [key, hash] of await list.list()) if (followed(key)) out.set(key, { hash })
@@ -352,7 +370,7 @@ export function createWorkspaceSchema(
     const shared = await sharedDefinitionsNow(handle)
     const out: Array<[string, { hash: string } | { text: string } | null]> = []
     for (const key of new Set([...shared.keys(), ...own.keys()])) {
-      if (!isDefinitionKey(key) || isMemberTypeKey(key)) continue
+      if (!isDefinitionKey(key) || isMainOnlyKey(key)) continue
       const mine = own.get(key)
       if (mine && mine.base !== mine.now) continue
       const now = shared.get(key) ?? null
@@ -426,7 +444,7 @@ export function createWorkspaceSchema(
     return false
   }
 
-  /** Every file a workspace copies, as Main has it now, by its key: no member type (story 540). */
+  /** Every file a workspace copies, as Main has it now, by its key: no member type or workflow. */
   async function sharedCopied(handle: Db = db): Promise<Map<string, string>> {
     const out = new Map<string, string>()
     for (const [path, text] of await sharedFiles(handle)) {
@@ -434,7 +452,8 @@ export function createWorkspaceSchema(
       if (!isMemberTypeKey(key)) out.set(key, text)
     }
     for (const area of areas.filter((a) => a.copied))
-      for (const [path, text] of filesOfArea(area)) out.set(`${area.prefix}${path}`, text)
+      for (const [path, text] of filesOfArea(area))
+        if (!isWorkflowKey(`${area.prefix}${path}`)) out.set(`${area.prefix}${path}`, text)
     return out
   }
 
@@ -548,10 +567,12 @@ export function createWorkspaceSchema(
   ): Promise<void> {
     const leaving = new Set([...(await leavingWith(handle, workspace.id)), ...deleting])
     const all = await new WorkspaceFileRepository(handle).files(workspace.id)
-    const definitions = withSharedMemberTypes(
+    const definitions = withMainOnly(
       new Map([...all].filter(([key]) => isDefinitionKey(key))),
       config.schemaDir,
+      config.componentsDir,
     )
+    let inUse: SyncReport['inUse']
     const refused = await inTree(definitions, async (tree) => {
       const report = await syncSchema(
         handle,
@@ -569,6 +590,7 @@ export function createWorkspaceSchema(
         },
       )
       if (report.action !== 'refused') return undefined
+      inUse = report.inUse
       const shown = (text: string) => shownProblems(tree, [text])[0] ?? text
       return report.problems.length > 0
         ? report.problems.map((p) => ({
@@ -578,7 +600,7 @@ export function createWorkspaceSchema(
           }))
         : [{ file: '', path: '', message: report.reason ?? 'the definitions cannot be used' }]
     })
-    if (refused) throw new DefinitionsRefused(refused)
+    if (refused) throw new DefinitionsRefused(refused, inUse)
     await new WorkspaceRepository(handle).setSchemaBuilt(workspace.id, true)
   }
 
@@ -703,6 +725,40 @@ export function createWorkspaceSchema(
     if (isDatabaseFile(key)) return databaseFileText(db, key)
     return sharedText(key, await sharedFiles())
   }
+  /** Story 679: see `fileAgainstMain` below. */
+  async function fileAgainstMain(
+    workspaceId: number,
+    path: string,
+  ): Promise<
+    | { key: string; base: string | null; mine: string | null; now: string | null; behind: boolean }
+    | undefined
+  > {
+    const key = keyFor(path)
+    if (key.startsWith('site/') || !isPlainFilePath(key)) return undefined
+    const change = (await new WorkspaceFileRepository(db).changes(workspaceId, key)).find(
+      (c) => c.path === key,
+    )
+    if (!change) return undefined
+    const now = await sharedTextNow(key)
+    return { key, base: change.base, mine: change.now, now, behind: now !== change.base }
+  }
+
+  /** Story 679: one file merged as *Update from Main* merges it; undefined where it does not. */
+  async function mergedForUpdate(found: {
+    key: string
+    base: string | null
+    mine: string | null
+    now: string | null
+  }): Promise<{ text: string | null } | undefined> {
+    const shared = lazyTree(() => sharedDefinitions())
+    try {
+      const tree = definedKindOfKey(found.key) ? await shared.get() : undefined
+      return mergeOf(found.key, found.base, found.mine, found.now, 'update', tree)
+    } finally {
+      shared.close()
+    }
+  }
+
   /** Whether the site keeps its list of files; when it does, it is brought to the disk first. */
   const reconcile = async (): Promise<boolean> => {
     if ((await new SiteFileRepository(db).currentTree()) === undefined) return false
@@ -717,6 +773,10 @@ export function createWorkspaceSchema(
   return {
     sharedFiles,
     shown,
+    /** A path as a person names it, back to its key (story 653). */
+    keyFor,
+    /** Whether the site's code is locked, so no file of code changes here (story 653). */
+    codeLocked: () => contentFilesLocked(config),
 
     /** Story 399: every file a workspace copies, as Main has it now, by its key. */
     copiedNow: (handle: Db = db) => sharedCopied(handle),
@@ -743,11 +803,15 @@ export function createWorkspaceSchema(
         : await reconcile()
       if (kept) {
         const listed = await new SiteFileRepository(db).list()
-        for (const path of [...listed.keys()]) if (isDatabaseFile(path)) listed.delete(path)
+        for (const path of [...listed.keys()])
+          if (isDatabaseFile(path) || isActionPath(path) || isWorkflowKey(path)) listed.delete(path)
         await new WorkspaceFileRepository(db).snapshotListed(workspaceId, listed)
         return
       }
-      await new WorkspaceFileRepository(db).snapshot(workspaceId, await sharedCopied())
+      // Story 645: a workspace takes no copy of the actions; they are Main's only.
+      const copied = await sharedCopied()
+      for (const key of [...copied.keys()]) if (isActionPath(key)) copied.delete(key)
+      await new WorkspaceFileRepository(db).snapshot(workspaceId, copied)
     },
 
     /** Builds the workspace's rows the first time it changes its schema. */
@@ -802,7 +866,17 @@ export function createWorkspaceSchema(
 
     /** Each changed file merged with Main's now: what would be written, and what conflicts. */
     async plan(workspaceId: number, handle: Db = db): Promise<FileMergePlan> {
-      const changes = await new WorkspaceFileRepository(handle).changes(workspaceId)
+      const held = await new WorkspaceFileRepository(handle).changes(workspaceId)
+      // Story 645: an action a workspace changed itself, as one opened before it could, is
+      // never merged; one a staged change carries is the change's own, and is.
+      const staged = Boolean(
+        (await new WorkspaceRepository(handle).byId(workspaceId))?.stagedChanges,
+      )
+      const actionsLeftOut = staged
+        ? []
+        : held.filter((c) => isActionPath(c.path)).map((c) => c.path)
+      // Story 674: a workflow is set in Main; a copy a workspace holds from before is never merged.
+      const changes = held.filter((c) => !actionsLeftOut.includes(c.path) && !isWorkflowKey(c.path))
       const schema = await sharedFiles(handle)
       // Stories 392, 544: the dictionary and the settings are rows, read as the workspace's file holds them.
       const rows = new Map<string, string | null>()
@@ -942,6 +1016,7 @@ export function createWorkspaceSchema(
         items: costed,
         befores,
         leaving: [...leaving],
+        actionsLeftOut,
       }
     },
 
@@ -1139,6 +1214,142 @@ export function createWorkspaceSchema(
       )
         await build(workspace)
       return { updated, conflicts }
+    },
+
+    /**
+     * Story 679: one file the workspace changed, against Main's now: as it began, as the
+     * workspace has it, as Main has it, and whether Main changed it since. Undefined for one
+     * it has not changed, and for a file carried to the merge, which follows no Main copy.
+     */
+    fileAgainstMain,
+
+    /** Story 679: the files the workspace changed that Main has changed since, by key. */
+    async behindMain(workspaceId: number): Promise<Set<string>> {
+      const out = new Set<string>()
+      const changes = await new WorkspaceFileRepository(db).changes(workspaceId)
+      if (changes.length === 0) return out
+      const schema = await sharedFiles()
+      for (const c of changes) {
+        if (c.path.startsWith('site/') || !isPlainFilePath(c.path)) continue
+        const now = isDatabaseFile(c.path)
+          ? await databaseFileText(db, c.path)
+          : sharedText(c.path, schema)
+        if (now !== c.base) out.add(c.path)
+      }
+      return out
+    },
+
+    /**
+     * Story 679: what bringing Main's changes into one file would ask: each block of lines
+     * both changed apart, none where it merges as *Update from Main* merges it. `whole` where
+     * the lines merge but the file would not be taken so: it is then asked as one.
+     */
+    async fileClashes(
+      workspaceId: number,
+      path: string,
+    ): Promise<{ clashes: UpdateCard[]; whole: boolean } | undefined> {
+      const found = await fileAgainstMain(workspaceId, path)
+      if (!found?.behind) return undefined
+      if (await mergedForUpdate(found)) return { clashes: [], whole: false }
+      const clashes = fileClashes(found.base, found.mine, found.now)
+      return clashes.length > 0
+        ? { clashes, whole: false }
+        : { clashes: fileClashes(found.base, found.mine, found.now, true), whole: true }
+    },
+
+    /**
+     * Story 679: Main's changes brought into one file the workspace changed, as *Update from
+     * Main* merges it; where both changed the same lines, `answers` say which to keep, by
+     * clash. Its base moves to Main's now and its rows are built again; where they would not
+     * build, nothing changes and `DefinitionsRefused` says why. Answers the clashes still
+     * unanswered, writing nothing while any is, or false when Main has not changed it.
+     */
+    async updateFile(
+      workspace: WorkspaceScope,
+      path: string,
+      answers: Readonly<Record<string, UpdateAnswer>>,
+    ): Promise<{ unanswered: UpdateCard[] } | boolean> {
+      const found = await fileAgainstMain(workspace.id, path)
+      if (!found?.behind) return false
+      let text = (await mergedForUpdate(found))?.text
+      if (text === undefined) {
+        let whole = false
+        let clashes = fileClashes(found.base, found.mine, found.now)
+        if (clashes.length === 0) {
+          whole = true
+          clashes = fileClashes(found.base, found.mine, found.now, true)
+        }
+        const unanswered = clashes.filter((c) => !(c.id in answers))
+        if (unanswered.length > 0) return { unanswered }
+        text = fileAnswered(found.base, found.mine, found.now, answers, whole)
+      }
+      const written = text
+      await db.locks.withLock(Locks.Schema, () =>
+        db.transaction(async (tx) => {
+          await new WorkspaceFileRepository(tx).rebase(workspace.id, found.key, found.now, written)
+          if (
+            isDefinitionKey(found.key) &&
+            (await new WorkspaceRepository(tx).schemaBuilt(workspace.id))
+          )
+            await build(workspace, tx)
+        }),
+      )
+      return true
+    },
+
+    /**
+     * Story 677: a file the workspace changed, made or removed, put back as Main has it
+     * now; one Main has not got goes from it. A file it copies takes Main's text; any other
+     * (the dictionary, the settings, a site file carried to the merge) is read from Main
+     * again once its own is gone. Its rows are built again; where they would not build,
+     * nothing changes and `DefinitionsRefused` says why. Answers false for a file it has
+     * not changed.
+     */
+    async putBack(workspace: WorkspaceScope, path: string): Promise<boolean> {
+      const key = keyFor(path)
+      const changed = (await new WorkspaceFileRepository(db).changes(workspace.id, key)).some(
+        (c) => c.path === key,
+      )
+      if (!changed) return false
+      const copied =
+        !isDatabaseFile(key) &&
+        !isMainOnlyKey(key) &&
+        !isActionPath(key) &&
+        (key.startsWith(WORKSPACE_SCHEMA_PREFIX) ||
+          areas.some((a) => a.copied && key.startsWith(a.prefix)))
+      const now = copied ? await sharedTextNow(key) : null
+      await db.locks.withLock(Locks.Schema, () =>
+        db.transaction(async (tx) => {
+          await new WorkspaceFileRepository(tx).follow(
+            workspace.id,
+            key,
+            now === null ? null : { text: now },
+          )
+          if (isDefinitionKey(key) && (await new WorkspaceRepository(tx).schemaBuilt(workspace.id)))
+            await build(workspace, tx)
+        }),
+      )
+      return true
+    },
+
+    /**
+     * Story 678: files another workspace changed, written into this one as its own edits,
+     * each keeping this workspace's base. Its rows are built where a definition came;
+     * where they would not build, nothing changes and `DefinitionsRefused` says why.
+     */
+    async copyIn(
+      workspace: WorkspaceScope,
+      files: ReadonlyArray<{ key: string; text: string | null; class: string | null }>,
+    ): Promise<void> {
+      if (files.length === 0) return
+      await db.locks.withLock(Locks.Schema, () =>
+        db.transaction(async (tx) => {
+          const store = new WorkspaceFileRepository(tx)
+          for (const file of files)
+            await store.write(workspace.id, file.key, file.text, file.class ?? 'none')
+          if (files.some((f) => isDefinitionKey(f.key))) await build(workspace, tx)
+        }),
+      )
     },
 
     /** Answers a file's conflict: the workspace's, Main's, or a text written for it. */

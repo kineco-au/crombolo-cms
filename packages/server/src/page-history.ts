@@ -50,6 +50,10 @@ export interface HistoryVersion {
   changes: Changed[]
   /** The languages it published or brought back. */
   cultures: string[]
+  /** Story 691: read in a workspace, whose version it is: Main's or the workspace's own. */
+  where?: 'main' | 'workspace'
+  /** Story 691: for a rollback, when the version it brought back was made. */
+  rolledBackTo?: string
 }
 
 export interface RemovedSave {
@@ -92,6 +96,8 @@ export interface HistoryPage {
   skip?: number
   /** The most entries, of all three, newest first; all of them when left out. */
   take?: number
+  /** Story 691: read in this workspace, by its id: Main's versions and its own. */
+  workspace?: number
 }
 
 /** Audit actions that mark something done to a page without a version of its own. */
@@ -145,18 +151,26 @@ async function eventsOf(
   })
 }
 
-async function repoFor(db: Db, kind: HistoryKind) {
+async function repoFor(db: Db, kind: HistoryKind, workspace?: number) {
   const state = await currentSchemaState(db)
-  return new DocumentRepository(db, {
+  const repo = new DocumentRepository(db, {
     nodeState: { version: state.version, revision: state.revision },
   }).ofKind(kind)
+  return workspace === undefined ? repo : repo.inWorkspace(workspace)
 }
 
-/** Which kind of item a key names, of those with a history here. */
-export async function historyKindOf(db: Db, key: string): Promise<HistoryKind | undefined> {
-  const node = await new NodeRepository(db).byKey(normaliseUuid(key))
+/** Which kind of item a key names, of those with a history here (in a workspace, its own too). */
+export async function historyKindOf(
+  db: Db,
+  key: string,
+  workspace?: number,
+): Promise<HistoryKind | undefined> {
+  const node = await new NodeRepository(db, { workspace }).byKey(normaliseUuid(key))
+  const own = workspace !== undefined && node?.workspaceId === workspace
   if (node?.objectType === ObjectTypes.Document) return 'document'
+  if (own && node?.objectType === ObjectTypes.WorkspaceDocument) return 'document'
   if (node?.objectType === ObjectTypes.Element) return 'element'
+  if (own && node?.objectType === ObjectTypes.WorkspaceElement) return 'element'
   return undefined
 }
 
@@ -174,10 +188,15 @@ export async function itemHistory(
   key: string,
   asked: HistoryShow | HistoryPage = 'all',
 ): Promise<ItemHistory | undefined> {
-  const { show = 'all', skip = 0, take } = typeof asked === 'string' ? { show: asked } : asked
-  const kind = await historyKindOf(db, key)
+  const {
+    show = 'all',
+    skip = 0,
+    take,
+    workspace,
+  } = typeof asked === 'string' ? ({ show: asked } as HistoryPage) : asked
+  const kind = await historyKindOf(db, key, workspace)
   if (!kind) return undefined
-  const repo = await repoFor(db, kind)
+  const repo = await repoFor(db, kind, workspace)
   const history = await repo.history(key)
   if (!history) return undefined
   const doc = await repo.byKey(key)
@@ -214,6 +233,8 @@ export async function itemHistory(
       kept: v.preventCleanup,
       changes: v.changes.map(name),
       cultures: v.cultures,
+      ...(workspace === undefined ? {} : { where: v.workspace ? 'workspace' : 'main' }),
+      ...(v.rolledBackTo ? { rolledBackTo: v.rolledBackTo.toISOString() } : {}),
     })),
     removed: [...history.records].reverse().map((r) => ({
       date: r.versionDate.toISOString(),
@@ -321,10 +342,11 @@ export async function compareVersions(
   from: string | undefined,
   to: string | undefined,
   show: HistoryShow = 'all',
+  workspace?: number,
 ): Promise<Compared | undefined> {
-  const kind = await historyKindOf(db, key)
+  const kind = await historyKindOf(db, key, workspace)
   if (!kind) return undefined
-  const repo = await repoFor(db, kind)
+  const repo = await repoFor(db, kind, workspace)
   const draft = await repo.byKey(key)
   const nothing = draft && {
     versionId: '',
@@ -419,6 +441,64 @@ export async function compareVersions(
     from: a.versionId,
     to: to ?? 'draft',
     rows: ordered,
+  }
+}
+
+/** Story 691: one field a rollback changes: its value now, and the version's. */
+export interface RollsBackRow {
+  property: string
+  /** The property's name; `Name` for the item's name. */
+  name: string
+  culture: string | null
+  now: unknown
+  atVersion: unknown
+  /** Main has changed it since that version, in a workspace. */
+  changedInMain: boolean
+}
+
+/**
+ * Story 691: what rolling back to a version changes, as the draft stands in this scope: each
+ * field whose value now differs from the version's, those Main changed since first.
+ */
+export async function rollsBack(
+  db: Db,
+  versionId: string,
+  workspace?: number,
+): Promise<{ key: string; version: string; rows: RollsBackRow[] } | undefined> {
+  const owner = await db.q
+    .selectFrom('content_version as v')
+    .innerJoin('node as n', 'n.id', 'v.node_id')
+    .select(['n.unique_id', 'v.workspace_id'])
+    .where('v.id', '=', Number(versionId))
+    .executeTakeFirst()
+  if (!owner) return undefined
+  if (owner.workspace_id !== null && Number(owner.workspace_id) !== workspace) return undefined
+  const key = normaliseUuid(String(owner.unique_id))
+  const kind = await historyKindOf(db, key, workspace)
+  if (!kind) return undefined
+  const compared = await compareVersions(db, key, versionId, undefined, 'all', workspace)
+  if (!compared) return undefined
+  const since =
+    workspace === undefined
+      ? []
+      : await (await repoFor(db, kind, workspace)).changedInMainSince(versionId)
+  const lower = (culture: string | null) => culture?.toLowerCase() ?? null
+  const rows = compared.rows
+    .filter((row) => !row.same && !row.removed)
+    .map((row) => ({
+      property: row.property,
+      name: row.name,
+      culture: row.culture,
+      now: row.to,
+      atVersion: row.from,
+      changedInMain: since.some(
+        (c) => c.alias === row.property && lower(c.culture) === lower(row.culture),
+      ),
+    }))
+  return {
+    key,
+    version: versionId,
+    rows: [...rows.filter((r) => r.changedInMain), ...rows.filter((r) => !r.changedInMain)],
   }
 }
 

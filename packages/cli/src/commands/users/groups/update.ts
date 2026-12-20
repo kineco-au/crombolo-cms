@@ -1,8 +1,11 @@
+import { sectionAppAlias } from '@crombolo/core'
+import { UserGroupRepository } from '@crombolo/data'
 import { updateUserGroup } from '@crombolo/schema'
 import { Args, Flags } from '@oclif/core'
 import { CliError } from '../../../errors.ts'
 import { hostedOrHere } from '../../../profiles/choose.ts'
 import { permissionVerbs, sectionNames } from '../../../support/names.ts'
+import { rehearseGroupChange } from '../../../support/people.ts'
 import { profileFlags } from '../../../support/remote.ts'
 import { groupEdit, ownGroup, siteDefinitions } from '../../../support/site-definitions.ts'
 import { commitDefinitionEditUnnamed, type EditOutcome } from '../../../support/type-edit.ts'
@@ -49,7 +52,7 @@ export default class UsersGroupsUpdate extends UserCommand {
     "Where it starts, whether it changes shared fields and who owns it are kept with this environment's database, for any group; its blueprints, shared fields and owners are its file's when the file names them. On a hosted site, with --profile, only those change.",
   ].join('\n\n')
   static override examples = [
-    '<%= config.bin %> users groups update editors --section media --permission content:publish',
+    '<%= config.bin %> users groups update editors --section media --permission pages:publish',
     '<%= config.bin %> users groups update translators --no-all-languages --language fr-FR',
     '<%= config.bin %> users groups update translators --no-shared-fields --blueprints-start-at none',
     '<%= config.bin %> users groups update writers --start-at /Home/Blog --media-start-at root --owner editors',
@@ -69,6 +72,10 @@ export default class UsersGroupsUpdate extends UserCommand {
     language: many('a language it may edit', '<iso>'),
     'remove-language': many('a language it may no longer edit', '<iso>'),
     ...placeFlags,
+    'new-owner': Flags.string({
+      summary: "who takes the open workspaces of the group's people the change takes rights from",
+      helpValue: '<user>',
+    }),
     'dry-run': Flags.boolean({ summary: 'say what would change, and change nothing' }),
     'no-apply': Flags.boolean({
       summary: 'change it, and leave applying it to `crombolo types sync`',
@@ -99,7 +106,7 @@ export default class UsersGroupsUpdate extends UserCommand {
           },
         )
       if (flags['no-apply']) throw new CliError('usage', '--no-apply is for a site folder.')
-      return this.placed(flags, args.alias, place, [], flags['dry-run'])
+      return this.placed(flags, args.alias, place, [], flags['dry-run'], flags['new-owner'])
     }
     const { config, loaded } = await siteDefinitions()
     const declared = (loaded.set.userGroups ?? []).find(
@@ -123,7 +130,7 @@ export default class UsersGroupsUpdate extends UserCommand {
     refuseUnapplied(database, flags)
     const lines = placeLines(database)
     if (!fileFlagged && !placesAnything(inFile))
-      return this.placed(flags, args.alias, database, lines, flags['dry-run'])
+      return this.placed(flags, args.alias, database, lines, flags['dry-run'], flags['new-owner'])
     // Checked first, so a place that is not there stops the change before its file is written.
     if (placesAnything(database))
       await withUsers(flags, (site) => site.placeGroup(args.alias, database, true))
@@ -147,6 +154,25 @@ export default class UsersGroupsUpdate extends UserCommand {
         : {}),
     })
     if (!result.ok) throw new CliError('refused', `Nothing was changed: ${result.reason}.`)
+    // Story 682: what its people may do is asked of the database before the file changes.
+    if (!flags['dry-run'] && !flags['no-apply']) {
+      const edited = result.group
+      await rehearseGroupChange(
+        config,
+        group.alias,
+        async (tx, now) => {
+          await new UserGroupRepository(tx).save({
+            ...now,
+            sections: edited.sections.map(sectionAppAlias),
+            permissions: [...edited.permissions],
+            hasAccessToAllLanguages: edited.languages === 'all',
+            languages: edited.languages === 'all' ? [] : [...edited.languages],
+            holdStartNodes: true,
+          })
+        },
+        flags['new-owner'],
+      )
+    }
     const change = [
       `The user group "${group.name}" (${group.alias}):`,
       ...(flags.name ? [`  named "${flags.name}"`] : []),
@@ -174,7 +200,9 @@ export default class UsersGroupsUpdate extends UserCommand {
     )
     this.changedNothing = true
     if (!placesAnything(database) || flags['dry-run']) return { ...outcome, placed: null }
-    const placed = await withUsers(flags, (site) => this.place(site, args.alias, database, false))
+    const placed = await withUsers(flags, (site) =>
+      this.place(site, args.alias, database, false, flags['new-owner']),
+    )
     return { ...outcome, placed: placed.group }
   }
 
@@ -185,13 +213,14 @@ export default class UsersGroupsUpdate extends UserCommand {
     change: GroupPlaceChange,
     lines: string[],
     dryRun: boolean,
+    newOwner?: string,
   ): Promise<EditOutcome & { placed: GroupPlaced['group'] | null }> {
     if (!placesAnything(change))
       throw new CliError('usage', 'Nothing to change.', {
         hint: '`crombolo users groups update --help` lists what it changes.',
       })
     return withUsers(flags, async (site) => {
-      const placed = await this.place(site, alias, change, dryRun)
+      const placed = await this.place(site, alias, change, dryRun, newOwner)
       this.say(`The user group "${placed.group.name}" (${placed.group.alias}):`)
       for (const line of lines.length > 0 ? lines : placeLines(change)) this.say(line)
       if (dryRun) this.say('\nNothing was changed (--dry-run).')
@@ -214,8 +243,9 @@ export default class UsersGroupsUpdate extends UserCommand {
     alias: string,
     change: GroupPlaceChange,
     dryRun: boolean,
+    newOwner?: string,
   ): Promise<GroupPlaced> {
-    const placed = await site.placeGroup(alias, change, dryRun)
+    const placed = await site.placeGroup(alias, change, dryRun, newOwner)
     this.noted(site, placed.group.key, !dryRun && placed.changed.length > 0)
     return placed
   }

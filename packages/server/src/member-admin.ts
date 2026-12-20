@@ -856,12 +856,39 @@ async function pageKeyOf(db: Db, key: string): Promise<string> {
   return node.key
 }
 
-/** Who may see a page, by its own rule or the nearest ancestor's. */
-export async function pageAccess(ports: MemberPorts, key: string): Promise<PageAccess> {
+/**
+ * Who may see a page, by its own rule or the nearest ancestor's. With `operations`, the
+ * page's own rule is theirs: a workspace's where it set one (story 669).
+ */
+export async function pageAccess(
+  ports: MemberPorts,
+  key: string,
+  operations?: Pick<DocumentOperations, 'publicAccessOf'>,
+): Promise<PageAccess> {
   const { db } = ports
   const page = await pageKeyOf(db, key)
-  const entry = await new PublicAccessRepository(db).entryFor(page)
   const place = await placeOf(db, page)
+  const own = operations ? await operations.publicAccessOf(page) : undefined
+  if (own) {
+    const groups = await ports.memberLookup.groupNames()
+    return {
+      page: place,
+      rule: 'own',
+      protectedBy: place,
+      groups: own.memberGroups.filter((name) => groups.has(name)),
+      members: await ports.memberLookup.logins(own.memberUserNames),
+      loginPage: await placeOf(db, own.loginNode),
+      noAccessPage: await placeOf(db, own.errorNode),
+    }
+  }
+  const rules = new PublicAccessRepository(db)
+  let entry = await rules.entryFor(page)
+  // A workspace that cleared the page's own rule leaves it to the pages above it.
+  if (operations && own === null && entry?.nodeKey === page) {
+    const parent = await new NodeRepository(db).byKey(page)
+    const above = parent ? await new NodeRepository(db).byId(parent.parentId) : undefined
+    entry = above ? await rules.entryFor(above.key) : undefined
+  }
   if (!entry)
     return {
       page: place,
@@ -911,7 +938,8 @@ export async function setPageAccess(
   input: AccessInput,
 ): Promise<PageAccess> {
   const page = await pageKeyOf(ports.db, key)
-  const own = await new PublicAccessRepository(ports.db).byNodeKey(page)
+  const rule = await operations.publicAccessOf(page)
+  const own = rule ? { loginNodeKey: rule.loginNode, errorNodeKey: rule.errorNode } : undefined
   const groups: string[] = []
   for (const name of input.groups ?? []) groups.push((await groupNamed(ports, name)).name)
   const members: string[] = []
@@ -945,13 +973,18 @@ export async function setPageAccess(
     own ? 'set' : 'added',
   )
   accessStatus(status, page)
-  return pageAccess(ports, page)
+  return pageAccess(ports, page, operations)
 }
 
 function accessStatus(status: string, page: string): void {
   if (status === 'ok' || status === 'entry-not-found') return
   if (status === 'forbidden')
     throw new MemberAdminError('refused', 'You may not change who may see this page.')
+  if (status === 'covered')
+    throw new MemberAdminError(
+      'conflict',
+      'A workflow covers this page: change who may see it in a workspace.',
+    )
   throw new MemberAdminError(
     'not_found',
     status === 'login-node-not-found'
@@ -972,7 +1005,7 @@ export async function clearPageAccess(
   const page = await pageKeyOf(ports.db, key)
   const status = await operations.removePublicAccess(actor, page)
   accessStatus(status, page)
-  return { access: await pageAccess(ports, page), changed: status === 'ok' }
+  return { access: await pageAccess(ports, page, operations), changed: status === 'ok' }
 }
 
 /**

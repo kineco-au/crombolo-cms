@@ -34,7 +34,7 @@ describe('Install code on this site', () => {
   const admin = { isAdmin: true, global: new Set<string>(), granular: new Map() }
 
   test('an administrator holds every permission but this one', () => {
-    expect(hasPermission(admin, RemotePermissions.ApplyStructure)).toBe(true)
+    expect(hasPermission(admin, RemotePermissions.ApplyTypes)).toBe(true)
     expect(hasPermission(admin, RemotePermissions.InstallCode)).toBe(false)
   })
 

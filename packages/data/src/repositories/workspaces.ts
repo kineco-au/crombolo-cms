@@ -10,6 +10,7 @@ import { DbDate, fromDbBool } from '../dialect.ts'
 import { Locks } from '../locks.ts'
 import { inChunks } from '../read-ahead.ts'
 import { ChangeSourceRepository } from './change-sources.ts'
+import type { ChangeApproval } from './changes.ts'
 import { type ContentKind, deleteNodeRows } from './documents.ts'
 import { dropWorkspaceComments } from './page-comments.ts'
 import { reopenTranslationJob, settleTranslationJob } from './translation-jobs.ts'
@@ -36,6 +37,8 @@ export interface StagedChange {
   name: string | null
   /** Story 598: the pages a workflow covers where it was made, for a change that took effect there. */
   covered?: { publish: string[]; unpublish: string[] }
+  /** Story 676: the workflows that let it through where it was made, recorded with its merge. */
+  approvals?: ChangeApproval[]
   /** Story 458: the changes whose effect it carries, recorded as applied with it. */
   includes?: string[]
   /**
@@ -79,8 +82,6 @@ export interface Workspace {
   memberKeys: string[]
   /** The user groups it is shared with (story 451): everyone in one is a member. */
   groupKeys: string[]
-  /** A person's own, which `workspaces.required` opens for them (story 380). */
-  personal: boolean
   /** Open, or merged into Main (story 380), when it takes nothing more. */
   state: 'open' | 'merged'
   mergedAt: Date | null
@@ -89,8 +90,18 @@ export interface Workspace {
   updatedAt: Date
   /** Changes from another site it holds (story 383), which its merge applies. */
   stagedChanges: StagedChange[] | null
-  /** Staged to be looked at and applied: nobody edits it. A refused apply's is open to edit. */
+  /**
+   * Staged to be looked at and applied: nobody edits it. A refused apply's is open to edit.
+   * Story 664: set too while it waits for approval, which `sent` says.
+   */
   stagedReadOnly: boolean
+  /**
+   * Story 681: the staged change's own flag, not raised by a waiting request: locked as it
+   * came, so its merge applies it under its own key. False once it is opened to work in.
+   */
+  stagedAsCame: boolean
+  /** Story 664: sent for approval and waiting, so read only until it is decided. */
+  sent?: boolean
   /** Who can see it (story 384): its members, or everyone who may edit, reading only. */
   visibility: 'members' | 'editors'
   /** No longer chosen: anyone opening an item it changed lately is told so. Kept as stored. */
@@ -150,7 +161,6 @@ export function isWorkspaceMember(
 const factsOf = (workspace: Workspace): WorkspaceFacts => ({
   key: workspace.key,
   name: workspace.name,
-  personal: workspace.personal,
   owner: workspace.ownerKey,
   state: workspace.state,
 })
@@ -165,7 +175,6 @@ export class WorkspaceRepository {
   async open(input: {
     name: string
     ownerKey: string
-    personal?: boolean
     visibility?: 'members' | 'editors'
     tellOthers?: boolean
     description?: string | null
@@ -181,7 +190,6 @@ export class WorkspaceRepository {
         key,
         name: input.name,
         owner_key: normaliseUuid(input.ownerKey),
-        personal: this.#db.dialect.boolValue(input.personal === true) as boolean,
         visibility: input.visibility ?? 'members',
         tell_others: this.#db.dialect.boolValue(input.tellOthers !== false) as boolean,
         description: input.description?.trim() || null,
@@ -195,18 +203,6 @@ export class WorkspaceRepository {
         by: input.ownerKey,
       })
     return opened
-  }
-
-  /** A person's own unnamed workspace, while it is open (story 380). */
-  async ownOf(userKey: string): Promise<Workspace | undefined> {
-    const rows = await this.#db.q
-      .selectFrom('workspace')
-      .selectAll()
-      .where('owner_key', '=', normaliseUuid(userKey))
-      .where('personal', '=', this.#db.dialect.boolValue(true) as boolean)
-      .where('state', '=', 'open')
-      .execute()
-    return (await this.#withMembers(rows))[0]
   }
 
   async byId(id: number): Promise<Workspace | undefined> {
@@ -266,6 +262,21 @@ export class WorkspaceRepository {
       .orderBy('id', 'desc')
       .execute()
     return this.#withMembers(rows)
+  }
+
+  /** Story 682: given a new owner, who is no longer listed as a member besides. */
+  async setOwner(id: number, ownerKey: string): Promise<void> {
+    const owner = normaliseUuid(ownerKey)
+    await this.#db.q
+      .updateTable('workspace')
+      .set({ owner_key: owner, updated_at: DbDate.toDb(new Date()) })
+      .where('id', '=', id)
+      .execute()
+    await this.#db.q
+      .deleteFrom('workspace_member')
+      .where('workspace_id', '=', id)
+      .where('user_key', '=', owner)
+      .execute()
   }
 
   async rename(id: number, name: string): Promise<void> {
@@ -376,6 +387,33 @@ export class WorkspaceRepository {
         kind: String(row.kind) as WorkspaceChange['kind'],
       })),
     ]
+  }
+
+  /**
+   * Story 679: the keys of the pages it changed (not made) that Main has an event for since
+   * the one the workspace's copy began from.
+   */
+  async pagesBehindMain(id: number): Promise<Set<string>> {
+    const rows = await this.#db.q
+      .selectFrom('workspace_document as wd')
+      .innerJoin('node as n', 'n.id', 'wd.node_id')
+      .select('n.unique_id')
+      .where('wd.workspace_id', '=', id)
+      .where('wd.created', '=', this.#db.dialect.boolValue(false) as boolean)
+      .where('wd.base_event_id', 'is not', null)
+      .where((eb) =>
+        eb.exists(
+          eb
+            .selectFrom('content_version as v')
+            .innerJoin('document_version as dv', 'dv.id', 'v.id')
+            .select('v.id')
+            .whereRef('v.node_id', '=', 'wd.node_id')
+            .where('v.workspace_id', 'is', null)
+            .whereRef('v.id', '>', 'wd.base_event_id'),
+        ),
+      )
+      .execute()
+    return new Set(rows.map((row) => normaliseUuid(String(row.unique_id))))
   }
 
   /** Removes the workspace and everything carrying it; Main is as it was. `by` discarded it. */
@@ -526,7 +564,7 @@ export class WorkspaceRepository {
   /**
    * Story 546: for each of these pages or media items, by key, an open workspace that holds a
    * version of it or a move, reorder or delete waiting, and that `viewer` may see: one they
-   * are in first, else one shown to every editor that is nobody's own; however long ago.
+   * are in first, else one shown to every editor; however long ago.
    */
   async holdingPages(
     keys: readonly string[],
@@ -564,11 +602,7 @@ export class WorkspaceRepository {
       .where('state', '=', 'open')
       .execute()
     const rank = (w: Workspace) =>
-      isWorkspaceMember(w, viewer.key, viewer.groupKeys)
-        ? 2
-        : w.visibility === 'editors' && !w.personal
-          ? 1
-          : 0
+      isWorkspaceMember(w, viewer.key, viewer.groupKeys) ? 2 : w.visibility === 'editors' ? 1 : 0
     const seen = new Map(
       (await this.#withMembers(rows)).filter((w) => rank(w) > 0).map((w) => [w.id, w]),
     )
@@ -740,7 +774,7 @@ export class WorkspaceRepository {
     await rows.execute()
   }
 
-  /** A page merged alone from a person's own workspace (story 380): its rows there go. */
+  /** A page's rows in the workspace go: its versions, values and state there. */
   async dropPage(id: number, nodeId: number): Promise<void> {
     const versions = () =>
       this.#db.q
@@ -812,7 +846,7 @@ export class WorkspaceRepository {
       'workspace_conflict_raised',
     ] as const)
       await this.#db.q.deleteFrom(table).where('workspace_id', '=', id).execute()
-    await dropWorkspaceComments(this.#db, id)
+    // Story 675: its comments stay, kept with the change its merge makes (keepMergedComments).
     await dropWorkspaceSchema(this.#db, id)
     // Story 399: what it staged from a source is now that source's base.
     await new ChangeSourceRepository(this.#db).merged(id)
@@ -924,7 +958,6 @@ export class WorkspaceRepository {
       key: string
       name: string
       owner_key: string
-      personal?: unknown
       state?: string | null
       merged_at?: unknown
       merged_by?: string | null
@@ -959,6 +992,21 @@ export class WorkspaceRepository {
       .orderBy('added_at')
       .orderBy('group_key')
       .execute()
+    // Story 664: one waiting for approval is read only, as a staged change is.
+    const sent = new Set(
+      (
+        await this.#db.q
+          .selectFrom('workspace_request')
+          .select('workspace_id')
+          .where(
+            'workspace_id',
+            'in',
+            rows.map((row) => Number(row.id)),
+          )
+          .where('state', '=', 'waiting')
+          .execute()
+      ).map((row) => Number(row.workspace_id)),
+    )
     return rows.map((row) => ({
       id: Number(row.id),
       key: normaliseUuid(String(row.key)),
@@ -970,13 +1018,12 @@ export class WorkspaceRepository {
       groupKeys: groups
         .filter((g) => Number(g.workspace_id) === Number(row.id))
         .map((g) => normaliseUuid(String(g.group_key))),
-      personal: fromDbBool(row.personal),
       state: row.state === 'merged' ? 'merged' : 'open',
       mergedAt: DbDate.fromDb(row.merged_at) ?? null,
       mergedBy: row.merged_by ? normaliseUuid(String(row.merged_by)) : null,
       createdAt: DbDate.fromDb(row.created_at) ?? new Date(0),
       updatedAt: DbDate.fromDb(row.updated_at) ?? new Date(0),
-      ...stagedOf(row.staged_changes),
+      ...readOnlyOf(stagedOf(row.staged_changes), sent.has(Number(row.id))),
       visibility: row.visibility === 'editors' ? 'editors' : 'members',
       tellOthers: row.tell_others === undefined ? true : fromDbBool(row.tell_others),
       description: row.description ?? null,
@@ -1050,6 +1097,17 @@ export function appliedWith(
   }
   return [...out.values()]
 }
+
+/** A staged change's own read-only flag, held up too while the workspace waits for approval. */
+const readOnlyOf = (
+  staged: Pick<Workspace, 'stagedChanges' | 'stagedReadOnly'>,
+  sent: boolean,
+): Pick<Workspace, 'stagedChanges' | 'stagedReadOnly' | 'stagedAsCame' | 'sent'> => ({
+  ...staged,
+  stagedReadOnly: staged.stagedReadOnly || sent,
+  stagedAsCame: !!staged.stagedChanges && staged.stagedReadOnly,
+  ...(sent ? { sent } : {}),
+})
 
 function stagedOf(
   text: string | null | undefined,

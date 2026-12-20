@@ -188,6 +188,11 @@ export function NewsletterForm({ topics }: { topics: string[] }) {
   `components/forms/<alias>.tsx`, typed from the form's file: `{fields.email}`
   places a field, and its `label`, `input` and `error` place it in parts
   ([`forms.md`](forms.md), "A form's component").
+- **A form that posts to the site's own code** posts to a server action: a function
+  exported from a module under `components/actions/`, imported by its relative path and
+  given as `<form action={newsletter.join}>`. It changes with the views that use it, keeps
+  nothing between calls, and starts nothing as it loads ([`rendering.md`](rendering.md),
+  "Server actions").
 
 ## Blocks
 
@@ -584,10 +589,26 @@ export default async function Photos({ member, searchParams }: PageProps) {
 | fetching in a server component | `site()`, the site's services as the visitor, returning `Result`s you `unwrap()` |
 | `middleware.ts` | `middleware` in the config, by stage; `fromNextMiddleware` runs a Next.js one ([`rendering.md`](rendering.md#middleware)) |
 | `app/api/…/route.ts` | `routes` in the config, `route(path, { GET, POST })` from `@crombolo/crombolo/routes`; `fromRouteModule` takes a `route.ts` as it is ([`rendering.md`](rendering.md#route-handlers)) |
-| server actions | the same: `'use server'` modules named in `actions` in the config ([`rendering.md`](rendering.md#server-actions)) |
+| server actions | modules under `components/actions/`, each export one, as a `'use server'` file's ([`rendering.md`](rendering.md#server-actions)) |
 
 A page that awaits `searchParams` or reads `cookies()` or `headers()` is never
 shared by a cache; one that reads none is kept as the site is configured.
+
+### Actions in the back office
+
+The Actions row of Components lists each module under `components/actions/`, with its
+actions and the templates and components that use each (story 645). A module opens in the
+code editor and is saved with the Code permission, never while `CROMBOLO_CODE=locked`; the
+save is audited and recorded as a change, as a template's is. A type's Template tab lists
+"Actions it uses", each linked to its module, and the same names in the code are links
+(Ctrl or Cmd and click). The links follow the template's imports from `actions/`: a
+namespace import's `cart.add`, or a name imported by itself.
+
+Actions are changed in Main only. In a workspace they show greyed and open read-only, and a
+workspace's preview posts to Main's actions ([`workspaces.md`](workspaces.md)). A change that
+adds, changes or removes one lists it apart from its templates, as an endpoint anyone can
+post to ([`changes.md`](changes.md)). `crombolo components list` names each module as
+`action`, with its ids.
 
 ## An e-mail
 
@@ -700,8 +721,8 @@ export default function Page() {
 - **`load`**: `visible` (the default, as it scrolls into view), `idle`, or
   `load` for at once.
 - **The boundary:** browser code cannot import
-  `@crombolo/crombolo/server`, `/headers` or `/navigation`, `#actions/…`, or
-  anything else that runs only on the server. The build refuses it, naming both files, and
+  `@crombolo/crombolo/server`, `/headers` or `/navigation`, a module under
+  `components/actions/`, or anything else that runs only on the server. The build refuses it, naming both files, and
   `crombolo components check` says so too.
 
 **Other frameworks.** `<Island name="species-map" props={{ speciesId }} />`

@@ -34,6 +34,7 @@ import {
   WorkspaceFileRepository,
 } from '@crombolo/data'
 import { nobodyWords, stagesNobodyCanApprove } from '../approvals.ts'
+import { backOfficeOverlap, overlapWarning, readBackOfficeSeen } from '../back-office-nodes.ts'
 import { type CromboloConfig, describeDatabase, groupsManaged, VERSION } from '../config.ts'
 import { BundleConfigurationError, pendingTablesSteps, tablesChainsFor } from '../custom-tables.ts'
 import { frameworkStanding } from '../database.ts'
@@ -409,6 +410,9 @@ export function createDiagnosticsPort(options: HealthCheckOptions): DiagnosticsP
       ),
     )
     results.unshift(...freshnessResults(live, latest, since, at))
+    // Story 623: two serving the back office together past a deploy's length, named; never an error.
+    const overlap = backOfficeOverlap(live, await readBackOfficeSeen(db).catch(() => undefined), at)
+    if (overlap) results.unshift(result('Warning', overlapWarning(overlap)))
     return results
   }
 
@@ -483,19 +487,30 @@ export function createDiagnosticsPort(options: HealthCheckOptions): DiagnosticsP
       const out: HealthCheckResult[] = missing.map((alias) =>
         result('Warning', `Group ${alias}: missing in this site`),
       )
-      for (const stage of stuck) {
+      const waitingAt = async (stage: (typeof stuck)[number], parts: boolean) => {
         let waiting = 0
-        for (const request of await approvals.waitingUnder(stage.workflowKey))
+        for (const request of parts
+          ? await approvals.waitingPartsUnder(stage.workflowKey)
+          : await approvals.waitingUnder(stage.workflowKey))
           if (
             (await approvals.steps(request.id)).some(
               (s) => s.state === 'waiting' && s.stage === stage.stage,
             )
           )
             waiting++
+        return waiting
+      }
+      for (const stage of stuck) {
+        // Story 676: workspaces wait there now; pages only from before.
+        const [workspaces, pages] = [await waitingAt(stage, true), await waitingAt(stage, false)]
+        const waiting = [
+          ...(workspaces > 0 ? [`${workspaces} workspace(s)`] : []),
+          ...(pages > 0 ? [`${pages} page(s)`] : []),
+        ]
         out.push(
           result(
-            waiting > 0 ? 'Error' : 'Warning',
-            `"${stage.workflow}": ${nobodyWords(stage)}${waiting > 0 ? ` ${waiting} page(s) wait there.` : ' A page sent through it is refused.'}`,
+            waiting.length > 0 ? 'Error' : 'Warning',
+            `"${stage.workflow}": ${nobodyWords(stage)}${waiting.length > 0 ? ` ${waiting.join(' and ')} wait there.` : ' A workspace sent through it is refused.'}`,
           ),
         )
       }

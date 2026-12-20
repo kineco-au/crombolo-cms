@@ -82,6 +82,7 @@ export function createWorkspaceSites(options: {
         db: options.db,
         config: {
           componentsCacheDir: options.componentsCacheDir,
+          componentsDir: options.componentsDir,
           renderTimeoutMs: options.renderTimeoutMs,
         } as CromboloConfig,
         cache: undefined as never,

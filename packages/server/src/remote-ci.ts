@@ -7,7 +7,7 @@
  * do. docs/remote-protocol.md, "Signing in from CI".
  */
 import type { Principal } from '@crombolo/api-management/domain'
-import { RemotePermissions } from '@crombolo/core'
+import { currentVerb, RemotePermissions, toSectionAliases } from '@crombolo/core'
 import {
   type CiToken,
   type Db,
@@ -15,8 +15,10 @@ import {
   type TrustRefKind,
   type TrustRule,
   type TrustRuleInput,
+  UserGroupRepository,
 } from '@crombolo/data'
 import { createRemoteJWKSet, type JWTPayload, jwtVerify } from 'jose'
+import { loadAccess } from './access.ts'
 import { AttemptLimiter } from './setup.ts'
 
 export const GITHUB_ISSUER = 'https://token.actions.githubusercontent.com'
@@ -171,20 +173,70 @@ export function readRuleInput(
   if (!refValue || /[*?[\]]/.test(refValue))
     problems.push('Name the branch, tag or environment exactly, with no wildcards.')
   const permissions = Array.isArray(b.permissions)
-    ? [...new Set(b.permissions.filter((p): p is string => typeof p === 'string'))]
+    ? [...new Set(b.permissions.filter((p): p is string => typeof p === 'string').map(currentVerb))]
     : []
   if (permissions.length === 0) problems.push('Choose what it may do.')
   const unknown = permissions.filter((p) => !TRUSTABLE_PERMISSIONS.includes(p))
   if (unknown.length > 0) problems.push(`Not remote permissions: ${unknown.join(', ')}.`)
+  // Story 655: the groups it acts as, by key or alias; absent leaves a rule's own as they are.
+  const groups = Array.isArray(b.groups)
+    ? [...new Set(b.groups.filter((g): g is string => typeof g === 'string' && g.trim() !== ''))]
+    : undefined
   if (problems.length > 0) return { problems }
   return {
-    input: { name, issuer, repository, refKind: refKind as TrustRefKind, refValue, permissions },
+    input: {
+      name,
+      issuer,
+      repository,
+      refKind: refKind as TrustRefKind,
+      refValue,
+      permissions,
+      ...(groups ? { groups } : {}),
+    },
     problems,
   }
 }
 
-/** The principal a CI token acts as: the rule, holding its remote permissions and nothing else. */
-export function ciPrincipal(token: CiToken): Principal {
+/** Story 655: what the groups a rule acts as give it, as a person in exactly them has. */
+export type CiAccess = Pick<
+  Principal,
+  | 'allowedSections'
+  | 'permissions'
+  | 'groupKeys'
+  | 'hasAccessToAllLanguages'
+  | 'languages'
+  | 'startNodes'
+  | 'groups'
+>
+
+const REMOTE_VERBS: readonly string[] = Object.values(RemotePermissions)
+
+/**
+ * The areas, verbs, start places and languages of a rule's groups. Administrators is never
+ * one: what only an administrator does stays a person's. A remote verb comes from the rule.
+ */
+export async function ciAccess(db: Db, groupKeys: readonly string[]): Promise<CiAccess> {
+  const groups = (await new UserGroupRepository(db).byKeys(groupKeys)).filter(
+    (group) => group.alias !== 'admin',
+  )
+  const keys = groups.map((group) => group.key)
+  const access = await loadAccess(db, 0, keys)
+  return {
+    allowedSections: toSectionAliases([...new Set(groups.flatMap((g) => g.sections))]),
+    permissions: [
+      ...new Set(groups.flatMap((g) => g.permissions).filter((p) => !REMOTE_VERBS.includes(p))),
+    ],
+    groupKeys: keys,
+    hasAccessToAllLanguages: groups.some((g) => g.hasAccessToAllLanguages),
+    ...access,
+  }
+}
+
+/**
+ * The principal a CI token acts as: the rule, holding its remote permissions, and what its
+ * groups give it (story 655); with none, no area, start place or language.
+ */
+export function ciPrincipal(token: CiToken, access?: CiAccess): Principal {
   const none = { root: false, keys: [] }
   return {
     id: token.rule.key,
@@ -194,13 +246,16 @@ export function ciPrincipal(token: CiToken): Principal {
     isAdmin: false,
     languageIsoCode: undefined,
     avatarUrls: [],
-    allowedSections: [],
-    permissions: token.rule.permissions.filter((p) => TRUSTABLE_PERMISSIONS.includes(p)),
-    groupKeys: [],
-    hasAccessToAllLanguages: false,
-    languages: [],
-    startNodes: { document: none, media: none, element: none },
-    groups: [],
+    allowedSections: access?.allowedSections ?? [],
+    permissions: [
+      ...token.rule.permissions.filter((p) => TRUSTABLE_PERMISSIONS.includes(p)),
+      ...(access?.permissions ?? []),
+    ],
+    groupKeys: access?.groupKeys ?? [],
+    hasAccessToAllLanguages: access?.hasAccessToAllLanguages ?? false,
+    languages: access?.languages ?? [],
+    startNodes: access?.startNodes ?? { document: none, media: none, element: none },
+    groups: access?.groups ?? [],
     ci: { rule: token.rule.key, claims: token.claims },
   }
 }
@@ -346,7 +401,7 @@ export function createCiSignIn(options: {
       const match = /^Bearer\s+(crci_\S+)$/i.exec(header)
       if (!match) return undefined
       const token = await rules.resolve(match[1] as string)
-      return token ? ciPrincipal(token) : undefined
+      return token ? ciPrincipal(token, await ciAccess(options.db, token.rule.groups)) : undefined
     },
   }
 }

@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
+  AREAS_RENAMED_IN_140,
   CHANGE_RUN_COLUMNS,
   connect,
   cromboloPlan,
@@ -17,6 +18,7 @@ import {
   pendingMigrations,
   resolveDialectName,
   SITE_FILE_TABLES,
+  VERBS_RENAMED_IN_140,
   WORKSPACE_COLUMNS,
   WORKSPACE_MERGE_COLUMNS,
   WORKSPACE_SCHEMA_COLUMNS,
@@ -209,15 +211,157 @@ export const TRANSLATION_SERVICE_COLUMNS = [
   'returned_at',
 ]
 
-/** Undoes 139 (story 602): the analytics tool's kept figures go. */
+/** The statements that put the names of before 140 (story 663) back, for a rewind. */
+export const AREA_NAMES_REWIND: readonly string[] = [
+  ...AREAS_RENAMED_IN_140.map(
+    ([before, after]) =>
+      `UPDATE user_group_section SET app_alias = '${before}' WHERE app_alias = '${after}'`,
+  ),
+  ...VERBS_RENAMED_IN_140.flatMap(([before, after]) => [
+    `UPDATE user_group_permission SET permission = '${before}' WHERE permission = '${after}'`,
+    `UPDATE user_group_granular_permission SET permission = '${before}' WHERE permission = '${after}'`,
+    `UPDATE remote_trust_rule SET permissions = REPLACE(permissions, '"${after}"', '"${before}"')`,
+  ]),
+  "DELETE FROM migration_history WHERE name = 'RenameAreasAndPermissions'",
+]
+
+/**
+ * The statements that undo 141 (story 664), for a rewind: a workspace's requests go. A
+ * request's page stays optional, which 141 run again leaves as it is.
+ */
+export const WORKSPACE_REQUESTS_REWIND: readonly string[] = [
+  'DROP INDEX IF EXISTS ix_approval_request_workspace',
+  'ALTER TABLE approval_request DROP COLUMN workspace_request_id',
+  'ALTER TABLE content_transfer_run DROP COLUMN approvals',
+  'DROP TABLE IF EXISTS workspace_request',
+  "DELETE FROM migration_history WHERE name = 'AddWorkspaceRequests'",
+]
+
+/** The statements that undo 142 (story 666): each item's mark goes. */
+export const WORKSPACE_MARKS_REWIND: readonly string[] = [
+  'DROP INDEX IF EXISTS ux_workspace_mark_item',
+  'DROP TABLE IF EXISTS workspace_mark',
+  "DELETE FROM migration_history WHERE name = 'AddWorkspaceMarks'",
+]
+
+/** The statements that undo 143 (story 675): a merged workspace's threads name no change. */
+export const MERGED_COMMENTS_REWIND: readonly string[] = [
+  'DROP INDEX IF EXISTS ix_page_comment_thread_change',
+  'ALTER TABLE page_comment_thread DROP COLUMN change_id',
+  "DELETE FROM migration_history WHERE name = 'AddMergedComments'",
+]
+
+/** The statements that undo 144 (story 682): no workspace was handed over. */
+export const WORKSPACE_HANDOVERS_REWIND: readonly string[] = [
+  'DROP INDEX IF EXISTS ix_workspace_handover_to',
+  'DROP TABLE IF EXISTS workspace_handover',
+  "DELETE FROM migration_history WHERE name = 'AddWorkspaceHandovers'",
+]
+
+/**
+ * The statements that undo 145 (story 674): the step is forgotten. The workflow copies it
+ * took out of open workspaces are not put back; a workspace holds none since.
+ */
+export const WORKFLOWS_IN_MAIN_REWIND: readonly string[] = [
+  "DELETE FROM migration_history WHERE name = 'TakeWorkflowsOutOfWorkspaces'",
+]
+
+/** The statements that undo 146 (story 672): nobody was told of a publish without approval. */
+export const APPROVAL_NOTICES_REWIND: readonly string[] = [
+  'DROP INDEX IF EXISTS ix_approval_notice_to',
+  'DROP TABLE IF EXISTS approval_notice',
+  "DELETE FROM migration_history WHERE name = 'AddApprovalNotices'",
+]
+
+/**
+ * The statements that undo 147 (story 670): the step is forgotten. The workspaces it named stay
+ * named, and the empty ones it removed are not put back.
+ */
+export const OWN_WORKSPACES_NAMED_REWIND: readonly string[] = [
+  "DELETE FROM migration_history WHERE name = 'NameOwnWorkspaces'",
+]
+
+/** The statements that undo 148 (story 691): no rollback says when it rolled back to. */
+export const ROLLED_BACK_TO_REWIND: readonly string[] = [
+  'ALTER TABLE content_version DROP COLUMN rolled_back_to',
+  "DELETE FROM migration_history WHERE name = 'AddRolledBackTo'",
+]
+
+/** The statements that undo 149 (story 602): the analytics tool's kept figures go. */
+export const ANALYTICS_FIGURES_REWIND: readonly string[] = [
+  'DROP TABLE IF EXISTS analytics_figure',
+  "DELETE FROM migration_history WHERE name = 'AddAnalyticsFigures'",
+]
+
+/** Undoes 149 (story 602): an analytics tool's figures kept. */
 export async function undoAnalyticsFigures(db: Db): Promise<void> {
-  await db.exec('DROP TABLE IF EXISTS analytics_figure')
-  await db.exec("DELETE FROM migration_history WHERE name = 'AddAnalyticsFigures'")
+  for (const statement of ANALYTICS_FIGURES_REWIND) await db.exec(statement)
+}
+
+/** Undoes 148 (story 691): when each rollback's version was made. */
+export async function undoRolledBackTo(db: Db): Promise<void> {
+  await undoAnalyticsFigures(db)
+  for (const statement of ROLLED_BACK_TO_REWIND) await db.exec(statement)
+}
+
+/** Undoes 147 (story 670): each person's own workspace named. */
+export async function undoOwnWorkspacesNamed(db: Db): Promise<void> {
+  await undoRolledBackTo(db)
+  for (const statement of OWN_WORKSPACES_NAMED_REWIND) await db.exec(statement)
+}
+
+/** Undoes 146 (story 672): approvers told of a publish without approval. */
+export async function undoApprovalNotices(db: Db): Promise<void> {
+  await undoOwnWorkspacesNamed(db)
+  for (const statement of APPROVAL_NOTICES_REWIND) await db.exec(statement)
+}
+
+/** Undoes 145 (story 674): workflows taken out of open workspaces. */
+export async function undoWorkflowsInMain(db: Db): Promise<void> {
+  await undoApprovalNotices(db)
+  for (const statement of WORKFLOWS_IN_MAIN_REWIND) await db.exec(statement)
+}
+
+/** Undoes 144 (story 682): workspaces handed to a new owner. */
+export async function undoWorkspaceHandovers(db: Db): Promise<void> {
+  await undoWorkflowsInMain(db)
+  for (const statement of WORKSPACE_HANDOVERS_REWIND) await db.exec(statement)
+}
+
+/** Undoes 143 (story 675): a merged workspace's comments kept with the change it made. */
+export async function undoMergedComments(db: Db): Promise<void> {
+  await undoWorkspaceHandovers(db)
+  for (const statement of MERGED_COMMENTS_REWIND) await db.exec(statement)
+}
+
+/** Undoes 142 (story 666): each item of a workspace sent for approval marked. */
+export async function undoWorkspaceMarks(db: Db): Promise<void> {
+  await undoMergedComments(db)
+  for (const statement of WORKSPACE_MARKS_REWIND) await db.exec(statement)
+}
+
+/** Undoes 141 (story 664): a workspace sent for approval. */
+export async function undoWorkspaceRequests(db: Db): Promise<void> {
+  await undoWorkspaceMarks(db)
+  for (const statement of WORKSPACE_REQUESTS_REWIND) await db.exec(statement)
+}
+
+/** Undoes 140 (story 663): every group's areas and verbs by the names they had. */
+export async function undoAreaNames(db: Db): Promise<void> {
+  await undoWorkspaceRequests(db)
+  for (const statement of AREA_NAMES_REWIND) await db.exec(statement)
+}
+
+/** Undoes 139 (story 655): a CI trust rule's groups. */
+export async function undoRemoteTrustGroups(db: Db): Promise<void> {
+  await undoAreaNames(db)
+  await db.exec('ALTER TABLE remote_trust_rule DROP COLUMN group_keys')
+  await db.exec("DELETE FROM migration_history WHERE name = 'AddRemoteTrustRuleGroups'")
 }
 
 /** Undoes 138 (story 643): the agents and their sign-ins go. */
 export async function undoAgentSignIn(db: Db): Promise<void> {
-  await undoAnalyticsFigures(db)
+  await undoRemoteTrustGroups(db)
   await db.exec('DROP TABLE IF EXISTS agent_authorization')
   await db.exec('DROP TABLE IF EXISTS agent_client')
   await db.exec("DELETE FROM migration_history WHERE name = 'AddAgentSignIn'")

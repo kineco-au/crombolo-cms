@@ -38,13 +38,16 @@ import {
   DocumentRepository,
   type NewContentEvent,
   NOTHING_BEFORE,
+  NodeRepository,
   type PageMarkers,
   ReadAhead,
   ReferenceRepository,
+  readWorkflows,
 } from '@crombolo/data'
 import type { ContentNotifier } from './content-notifications.ts'
 import { neededBy, servedView } from './served-schema.ts'
 import type { WebhookService } from './webhooks.ts'
+import type { Told } from './without-approval.ts'
 
 export interface ContentEventSinkOptions {
   webhooks?: Pick<WebhookService, 'factsFor'>
@@ -58,6 +61,8 @@ export interface ContentEventSinkOptions {
    * raises `Crombolo.ChangePublished` naming it, for a host to pass on.
    */
   changes?: boolean
+  /** Story 672: tells the approvers an administrator's publish without approval passed over. */
+  tell?(tx: Db, told: Told): Promise<void>
 }
 
 const SAVES = new Set(['created', 'saved', 'createdAndPublished', 'savedAndPublished'])
@@ -292,6 +297,50 @@ export function createContentEventSink(options: ContentEventSinkOptions): EventS
       )
   }
 
+  /**
+   * Story 671: the workflows a publisher skipped writing a page in Main, on their change that
+   * holds it, with who chose to.
+   */
+  async function recordSkipped(tx: Db, event: DocumentEvent, actor: Actor) {
+    if (actor.kind !== 'user' && actor.kind !== 'operator') return
+    const workflows = actor.withoutApproval?.workflows ?? []
+    const key = subjectOf(event)
+    const userKey = actorUserKey(actor)
+    if (workflows.length === 0 || !key || !userKey) return
+    const by = { key: userKey, name: actorName(actor) }
+    // Story 672: an administrator's reason makes it not approved, rather than skipped.
+    const reason = actor.withoutApproval?.reason
+    await new ChangeRepository(tx).skippedOn(
+      userKey,
+      key,
+      workflows.map((workflow) =>
+        reason !== undefined
+          ? { workflow, approvedBy: [], notApproved: { by, reason } }
+          : { workflow, approvedBy: [], skippedBy: by },
+      ),
+    )
+  }
+
+  /** Story 672: the approvers of the workflows an administrator went past in Main, told once. */
+  async function tellPassedOver(tx: Db, event: DocumentEvent, actor: Actor) {
+    if (!options.tell || (actor.kind !== 'user' && actor.kind !== 'operator')) return
+    const reason = actor.withoutApproval?.reason
+    const names = actor.withoutApproval?.workflows ?? []
+    const key = subjectOf(event)
+    const userKey = actorUserKey(actor)
+    if (reason === undefined || names.length === 0 || !key || !userKey) return
+    const workflows = (await readWorkflows(tx))
+      .map((s) => s.workflow)
+      .filter((w) => names.includes(w.name))
+    const node = await new NodeRepository(tx).byKey(key)
+    await options.tell(tx, {
+      subject: { kind: 'page', key, name: node?.text ?? key },
+      workflows,
+      reason,
+      by: { key: userKey, name: actorName(actor) },
+    })
+  }
+
   /** `Crombolo.ChangePublished` for a page's change, as an outbox event in its transaction. */
   async function announceChange(
     tx: Db,
@@ -299,7 +348,6 @@ export function createContentEventSink(options: ContentEventSinkOptions): EventS
     closed: {
       key: string
       name: string | null
-      from?: 'own-workspace'
       kind?: ChangeKind
       page?: { key: string; name: string | null }
       schedule?: ScheduleTimes
@@ -374,7 +422,6 @@ export function createContentEventSink(options: ContentEventSinkOptions): EventS
     })
     if (!approved) return
     if (times) await docs.scheduleSetBy(event.key, approved.key)
-    const from = held?.merged ? { from: 'own-workspace' as const } : {}
     // The editor's change goes out first: the outbox sends by time, and two at once in any order.
     const now = Date.now()
     // A change closed and passed on before, by an earlier publish of the editor's, is not again.
@@ -382,7 +429,7 @@ export function createContentEventSink(options: ContentEventSinkOptions): EventS
       await announceChange(
         tx,
         event.key,
-        { key: held.key, name: held.name, ...from, workflow: approval.workflow },
+        { key: held.key, name: held.name, workflow: approval.workflow },
         actor,
         new Date(now),
       )
@@ -392,7 +439,6 @@ export function createContentEventSink(options: ContentEventSinkOptions): EventS
       {
         key: approved.key,
         name: approved.name,
-        ...from,
         ...(event.type === 'unpublished' ? { kind: 'unpublish' as const } : {}),
         ...(event.type === 'scheduled' ? { kind: 'schedule' as const } : {}),
         ...(times ? { schedule: times } : {}),
@@ -463,26 +509,10 @@ export function createContentEventSink(options: ContentEventSinkOptions): EventS
   }
 
   return {
-    async ownPublished(tx, published, actor) {
-      if (!options.changes) return
-      const change = await new ChangeRepository(tx).byId(published.changeId)
-      if (!change) return
-      await announceChange(
-        tx,
-        published.key,
-        {
-          key: change.key,
-          name: change.name,
-          from: 'own-workspace',
-          ...(published.kind ? { kind: published.kind } : {}),
-          ...(published.page ? { page: published.page } : {}),
-          ...(published.schedule ? { schedule: [...published.schedule] } : {}),
-        },
-        actor,
-      )
-    },
     async record(tx: Db, event, actor) {
       if (options.changes) await recordInChange(tx, event, actor as Actor)
+      if (options.changes) await recordSkipped(tx, event, actor as Actor)
+      await tellPassedOver(tx, event, actor as Actor)
       // Story 413: an approval's publish, unpublish or times pass the editor's change on.
       const approval = actor.kind === 'system' ? actor.approval : undefined
       if (options.changes && approval) await passOnApproval(tx, event, actor as Actor, approval)

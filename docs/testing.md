@@ -14,6 +14,7 @@
 | `bun run test:sqlite` / `test:postgres` | pin the dialect explicitly; `test:postgres` starts the `db` container first |
 | `bun run test:all` | both dialects in sequence — the real gate |
 | `bun run docker:test` / `docker:test:sqlite` / `docker:test:postgres` / `docker:test:all` | the same four, inside a container over the mounted source |
+| `bun run docker:test:first` | the SQLite suite in a container, the test files changed since `main` first; a failure there stops the run |
 | `bun run test:integration` / `docker:test:integration` | the CLI suites: creating a site, content transfer, a split deployment and the upgrade, spawned per step |
 | `bun run smoke:next --next 15\|16 [--template next\|demo/harbourstone-next]` | the Next.js front end (story 208): the packages packed as they publish, a site scaffolded under `output/`, its CMS and its built app answering real requests; CI runs both majors and both templates. Needs Node.js |
 | `bun run smoke:spa [--keep]` | the single-page Harbourstone (story 347): the delivery client packed as it publishes, `demo/harbourstone-spa` scaffolded under `output/`, its static build served beside its CMS, and Chromium following links, going back and forward, opening an address directly, sending the contact form, signing a member in and out and opening a draft by preview token; CI runs it. Needs Node.js and Playwright's Chromium |
@@ -34,6 +35,13 @@ side by side. `tests/support/isolate.ts` gives each process its own directories
 and Postgres database, so they share nothing. Half the processors, at most six;
 `CROMBOLO_TEST_SHARDS=n` sets it, and `1` runs one process. Each shard's output
 prints as it finishes, then the totals.
+
+**A branch's own tests first.** `CROMBOLO_TEST_FIRST` names test files the runner takes
+first, in one process; if they fail, the rest are not run, so a broken story fails in
+seconds rather than at the end of a full run. `bun run docker:test:first` sets it to the
+unit test files changed since `main` (committed on the branch, changed or new in the
+tree), then runs the rest sharded as usual; the totals add both. CI's `--shard` jobs
+ignore it.
 
 **What a test run writes stays in its container.** `cms-test-sqlite` and `cms-test`
 mount a volume of their own over `output/` and `.crombolo/`, which `--rm` removes: on
@@ -245,6 +253,23 @@ calls the functions directly.
   its administrator, signed in as themselves, runs `remote approve`, which the job cannot;
   and a `pull --lazy-media` that brings no media files, which `media fetch` then fetches
   once.
+- `workflows.integration.ts` — approvals per workspace (story 686) through the folder's
+  command line beside a site run with `crombolo start`, each step spawned as the person taking
+  it, signed in by the device grant through the running site (`support/started-site.ts`): a
+  covered change refused in Main and made in a workspace, sent, marked and approved through a
+  branch's two stages, merged and served, its change naming who approved; sent back with a
+  rejected mark and sent again; two workflows on one workspace, one sending all of it back; a
+  publisher's skip allowed and refused; an administrator's merge without approval, refused
+  without a reason; a media workflow over a workspace of media only; a group's permission taken
+  away, refused until `--new-owner`, the waiting workspace then merged as the new owner; and an
+  import leaving a covered page out until `--skip-workflows`. The approval webhook hears each
+  step.
+- `no-workflows.integration.ts` — the negative case (story 686), run on a site that never set a
+  workflow up and on one whose workflows are set up but turned off (story 687): content made,
+  saved, published, scheduled, moved and deleted in Main, media added there, a workspace merged
+  with no send, a group's rights changed with no new owner asked, nothing of approvals in
+  `workspace status`, `inbox`, `approvals list` or `upgrade check`, no approval webhook raised
+  while publishing is heard, and `site apply` and `site import` writing every page.
 - `from-packages.integration.ts` — every demo template from packed packages and a global
   CLI (story 536); Harbourstone's redirects extension, installed in a root of its own,
   stores a rule an administrator adds through its route, and the started site follows it.
@@ -637,7 +662,10 @@ ordering, paging, the 100 MB cap (a sparse file) and saved searches.
 
 **The command line's docs** — `tests/cli-spec.test.ts`: `docs/cli/clispec.json`
 and `docs/cli/commands.md` are what the commands say now, and a deliberate
-change runs `bun run cli:spec` and commits the result.
+change runs `bun run cli:spec` and commits the result. `cli:spec` leaves a file already
+holding its text alone (story `689`): renamed over on the host, a file is new, and the suite's
+container, reading through the bind mount, can find the name gone for a moment (`ENOENT`), so
+running it beside a full run made this test fail.
 `tests/docs-commands.test.ts`: every `crombolo` command line in the Crombolo
 demo's docs names a command the CLI has and only flags that command takes,
 with continued lines, quotes and comments read as a shell reads them.
@@ -1169,6 +1197,12 @@ starting each site (story `200`), as does the server-bundle routes fixture;
 otherwise pending source notifications can deadlock with the target's
 `TRUNCATE`.
 
+A site's stylesheets, scripts and public files default to its own `css/`, `scripts/` and
+`public/` when a test gives a `siteDir` and not them (`siteFolders`, story `689`). Their
+config defaults resolve against the working directory, which in the suite is the checkout,
+so a whole-site replace in a test that left them out swapped the repository's own `scripts/`
+out from under every other test.
+
 ### Two suites at once
 
 The harness gives each test **process** its own views cache
@@ -1204,12 +1238,16 @@ outright, since it passes without running.
 The browser suite runs on SQLite alone: it proves the back office's screens, which reach
 the database only through the API both unit suites prove. Of the integration suite,
 `bun run test:integration:postgres` runs `first-boot`, `upgrade`, `server-roles`, `restart`,
-`workspaces`, `change-transfer` and `cli-site` on Postgres, each site with a database of its own
+`workspaces`, `change-transfer`, `cli-site`, `workflows` and `no-workflows` on Postgres, each site with a database of its own
 (`tests/integration/support/database.ts`); the rest drive the command line, its output and
 files, where the database plays no part.
 
 | File | Test | Runs on | Why |
 | --- | --- | --- | --- |
+| `tests/back-office-nodes.test.ts` | two api nodes past the limit are named once in the log and in the Servers check | postgres | roles split across processes sharing one database, which the suite's in-memory SQLite, one per process, cannot be; the words and the counting are proven on both, without a database |
+| `tests/back-office-nodes.test.ts` | a node replaced by another within the limit warns nobody | postgres | roles split across processes sharing one database, which the suite's in-memory SQLite, one per process, cannot be; the words and the counting are proven on both, without a database |
+| `tests/back-office-nodes.test.ts` | a node that crashed, and is still listed until it ages out, is not live | postgres | roles split across processes sharing one database, which the suite's in-memory SQLite, one per process, cannot be; the words and the counting are proven on both, without a database |
+| `tests/back-office-nodes.test.ts` | crombolo status names them, and /health stays 200 | postgres | roles split across processes sharing one database, which the suite's in-memory SQLite, one per process, cannot be; the words and the counting are proven on both, without a database |
 | `tests/cache-notify.test.ts` | SQLite (sqlite) | sqlite | SQLite has nothing to listen on: this proves appending notifies nobody, where Postgres's twin below proves it notifies |
 | `tests/cache-notify.test.ts` | two nodes over one database (postgres) | postgres | LISTEN/NOTIFY between two nodes is Postgres's; SQLite's nodes poll, which the row above covers |
 | `tests/concurrency.test.ts` | another node holding the lock times the wait out through Postgres itself | postgres | the wait is Postgres's `lock_timeout` on an advisory lock; SQLite's locks are in-process, proven by the rest of the file on both |

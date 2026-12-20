@@ -13,7 +13,7 @@ export default class WorkspacePages extends BaseCommand {
     all: Flags.boolean({ summary: 'every affected page, not a sample per type and template' }),
   }
   static override access = 'site' as const
-  static override section = 'content' as const
+  static override section = 'site' as const
   static override spec = {
     effects: 'read_only',
     cardinality: 'bounded',

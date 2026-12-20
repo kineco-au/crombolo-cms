@@ -3,7 +3,7 @@ import { expect } from 'bun:test'
 import { parseCookies } from '@crombolo/auth'
 import { DEFAULT_BACKOFFICE_PATH, managementApiPath } from '@crombolo/core'
 
-const API = managementApiPath(DEFAULT_BACKOFFICE_PATH)
+export const API = managementApiPath(DEFAULT_BACKOFFICE_PATH)
 export const SECURITY = `${API}/security/back-office`
 export const WORKSPACES = `${DEFAULT_BACKOFFICE_PATH}/crombolo/api/workspaces`
 

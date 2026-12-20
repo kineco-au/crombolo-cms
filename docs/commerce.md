@@ -412,13 +412,13 @@ cart's `checkoutUrl` sends the visitor there.
   one's address in the page's language. A site that later drops its shop keeps the type,
   unused.
 - **`crombolo commerce add`** writes the parts into the site, the site's to change:
-  `actions/cart.ts`, `<AddToCart>`, `<Cart>`, `<CartLink>`, `<Price>`, `<ProductJsonLd>`
+  `components/actions/cart.ts`, `<AddToCart>`, `<Cart>`, `<CartLink>`, `<Price>`, `<ProductJsonLd>`
   and the Cart page's template,
   with their browser parts as plain modules (`components/client/`), or as React `'use
   client'` components with `--react`. Run again, it refreshes a file it wrote that has not
   been changed, and names, and leaves, one that has (`.crombolo/commerce-files.json` holds
-  what it wrote). It adds `cart` to the config's actions where it can find them, and
-  otherwise says what to add.
+  what it wrote). The cart's actions answer as `cart.add` and the rest as soon as the file is
+  there, as any module under `components/actions/` does (story 644).
 - **Every part works without JavaScript:** each is a form posting to an action and coming
   back. With it, `<AddToCart>` adds without leaving the page and says "Added", and
   `<CartLink>` asks for its count after the page has loaded, so neither makes a product

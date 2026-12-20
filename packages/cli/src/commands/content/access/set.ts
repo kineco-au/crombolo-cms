@@ -1,6 +1,7 @@
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../../base.ts'
 import { CliError } from '../../../errors.ts'
+import { heldIn, workspaceFlag } from '../../../support/in-workspace.ts'
 import { accessFields, whoFor, withMembers } from '../../../support/members.ts'
 import { profileFlags } from '../../../support/remote.ts'
 
@@ -14,6 +15,7 @@ export default class ContentAccessSet extends BaseCommand {
   static override examples = [
     '<%= config.bin %> content access set /Members --group Subscribers --login-page "/Sign in" --no-access-page /Subscribe',
     '<%= config.bin %> content access set /Members --member ana@example.com',
+    '<%= config.bin %> content access set /Members --group Subscribers --workspace members-area',
   ]
   static override args = {
     page: Args.string({
@@ -42,15 +44,16 @@ export default class ContentAccessSet extends BaseCommand {
       summary: 'where a member it is not for is sent; needed unless the page has a rule already',
       helpValue: '<page>',
     }),
+    workspace: workspaceFlag,
     ...profileFlags,
   }
   static override access = 'site' as const
-  static override section = 'content' as const
+  static override section = 'site' as const
   static override spec = {
     effects: 'idempotent',
     cardinality: 'single',
     outputFields: accessFields,
-    errors: ['not_found', 'refused', 'usage', 'unavailable'],
+    errors: ['not_found', 'refused', 'conflict', 'usage', 'unavailable'],
   } as const
 
   async run() {
@@ -73,6 +76,8 @@ export default class ContentAccessSet extends BaseCommand {
       this.say(
         `  ${access.page.path} is now for ${whoFor(access)}. Others are sent to ${access.loginPage?.path} to sign in, or to ${access.noAccessPage?.path}.`,
       )
+      if (flags.workspace && flags.workspace.toLowerCase() !== 'main')
+        this.say(heldIn({ name: flags.workspace }))
       return access
     })
   }

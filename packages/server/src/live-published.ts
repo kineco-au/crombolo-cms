@@ -398,7 +398,8 @@ export function createLivePublished(options: LivePublishedOptions) {
   const guarded =
     (kind: LiveKind, answer: (call: Call, params: Params) => Promise<Response>) =>
     async (call: Call, params: Params): Promise<Response> => {
-      if (!hasSection(call.principal, kind)) return refusedSection(kind)
+      if (!hasSection(call.principal, kind === 'content' ? 'site' : 'media'))
+        return refusedSection(kind)
       try {
         return await answer(call, params)
       } catch (error) {

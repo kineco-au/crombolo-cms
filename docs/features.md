@@ -121,6 +121,7 @@ tail of 1–3 each.
 - Bundles: exporting a slice of the site — schema, files, content, media — as a zip, and installable bundles added as npm dependencies. A bundle may carry server endpoints too, which the site opts into by importing them ([`bundles.md`](bundles.md))
 - Comments on a page and its fields, with mentions, kept with the workspace they were written in ([`comments.md`](comments.md))
 - Translation: which languages of a page are behind their source and by what, pages and dictionary items sent out as XLIFF files or to a translation service such as DeepL, and what comes back reviewed in a workspace ([`translation.md`](translation.md))
+- Server actions: a form, or an island, posting to a function in `components/actions/`, which changes with the views that use it on every node and travels in every bundle (stories `219`, `644`, [`rendering.md`](rendering.md#server-actions)); listed in Components with the templates using each, edited with Code in Main only, and shown apart in a change (story `645`)
 - Approval before publishing: workflows as graphs of stages approved by user groups, kept in `components/workflows/` and drawn in a Workflows section ([`workflows.md`](workflows.md)); Umbraco Workflow is a paid add-on
 - Background jobs: version cleanup, scheduled publishing, temp-file cleanup, log scrubbing
 - Notification/event bus decoupling publishing, caching, indexing and webhooks

@@ -88,9 +88,9 @@ describe(`changes dashboard (${dialectUnderTest})`, () => {
       'entityUserPermission:Crombolo.UserPermission.Remote.Pull',
       'entityUserPermission:Crombolo.UserPermission.Remote.Push',
       'entityUserPermission:Crombolo.UserPermission.Remote.PushProtected',
-      'entityUserPermission:Crombolo.UserPermission.Remote.ApplyStructure',
+      'entityUserPermission:Crombolo.UserPermission.Remote.ApplyTypes',
       'entityUserPermission:Crombolo.UserPermission.Remote.InstallCode',
-      'entityUserPermission:Crombolo.UserPermission.CliTokens.Create',
+      'entityUserPermission:Crombolo.UserPermission.Tokens.Create',
       'entityUserPermission:Crombolo.UserPermission.Media.Read',
       'entityUserPermission:Crombolo.UserPermission.Media.Update',
       'backofficeEntryPoint:Crombolo.EntryPoint.MediaPermissions',
@@ -98,7 +98,6 @@ describe(`changes dashboard (${dialectUnderTest})`, () => {
       'backofficeEntryPoint:Crombolo.EntryPoint.PreviewMember',
       'backofficeEntryPoint:Crombolo.EntryPoint.ViewAs',
       'backofficeEntryPoint:Crombolo.EntryPoint.MediaAccess',
-      'backofficeEntryPoint:Crombolo.EntryPoint.OwnWorkspace',
       'backofficeEntryPoint:Crombolo.EntryPoint.Workspaces',
       'backofficeEntryPoint:Crombolo.EntryPoint.ContentLocked',
       'backofficeEntryPoint:Crombolo.EntryPoint.Notices',
@@ -123,6 +122,7 @@ describe(`changes dashboard (${dialectUnderTest})`, () => {
       'userProfileApp:Crombolo.UserProfileApp.Comments',
       'workspaceContext:Crombolo.WorkspaceContext.User.ServiceAccountRedirect',
       'dashboard:Crombolo.Dashboard.CiAccess',
+      'dashboard:Crombolo.Dashboard.Workflows',
       'dashboard:Crombolo.Dashboard.Email',
       'dashboard:Crombolo.Dashboard.Analytics',
       // Settings → Schema, in place of Umbraco's Models Builder (story 342).
@@ -153,8 +153,8 @@ describe(`changes dashboard (${dialectUnderTest})`, () => {
       // Settings' own layout, in place of the welcome dashboard (story 234).
       'sectionLayout:Crombolo.SectionLayout.Settings',
       // Structure and Code, places under Content drawn by the same layout (story 385).
-      'section:Crombolo.Section.Structure',
-      'section:Crombolo.Section.Components',
+      'section:Crombolo.Section.Types',
+      'section:Crombolo.Section.Code',
       // Workspaces, a place under Content with a layout of its own.
       'section:Crombolo.Section.Workspaces',
       'sectionLayout:Crombolo.SectionLayout.Workspaces',
@@ -181,7 +181,7 @@ describe(`changes dashboard (${dialectUnderTest})`, () => {
       'menuItem:Crombolo.MenuItem.DataTypes',
       'menuItem:Crombolo.MenuItem.SharedCode',
       'menuItem:Crombolo.MenuItem.Forms',
-      'menuItem:Crombolo.MenuItem.Workflows',
+      'menuItem:Crombolo.MenuItem.Actions',
       'propertyEditorSchema:Crombolo.FormPicker',
       'propertyEditorUi:Crombolo.PropertyEditorUi.FormPicker',
       // A File's body (story 450).
@@ -215,7 +215,7 @@ describe(`changes dashboard (${dialectUnderTest})`, () => {
       'condition:Crombolo.Condition.ApprovalsActive',
       'condition:Crombolo.Condition.Analytics',
       'condition:Crombolo.Condition.Side',
-      'section:Crombolo.Section.Workflow',
+      'section:Crombolo.Section.Approvals',
       // One list since story 632, at each address its views had.
       'sectionView:Crombolo.SectionView.Inbox',
       'sectionView:Crombolo.SectionView.Inbox.Approvals',
@@ -271,20 +271,20 @@ describe(`changes dashboard (${dialectUnderTest})`, () => {
       'Crombolo.UserPermission.Remote.Pull',
       'Crombolo.UserPermission.Remote.Push',
       'Crombolo.UserPermission.Remote.PushProtected',
-      'Crombolo.UserPermission.Remote.ApplyStructure',
+      'Crombolo.UserPermission.Remote.ApplyTypes',
       'Crombolo.UserPermission.Remote.InstallCode',
-      'Crombolo.UserPermission.CliTokens.Create',
+      'Crombolo.UserPermission.Tokens.Create',
       'Crombolo.UserPermission.Media.Read',
       'Crombolo.UserPermission.Media.Update',
-      'Crombolo.Section.Structure',
-      'Crombolo.Section.Components',
+      'Crombolo.Section.Types',
+      'Crombolo.Section.Code',
       'Crombolo.Section.Workspaces',
       'Crombolo.SectionSidebarMenu.Structure',
       'Crombolo.SectionSidebarMenu.Code',
       'Crombolo.HeaderApp.Settings',
       'Crombolo.FormPicker',
       'Crombolo.FileBody',
-      'Crombolo.Section.Workflow',
+      'Crombolo.Section.Approvals',
       'Crombolo.Section.Insights',
       'Crombolo.Section.Data',
     ])
@@ -549,7 +549,7 @@ describe('the plugin views', () => {
       .filter(
         (e) =>
           e.type === 'sectionView' &&
-          e.conditions?.some((c) => c.match === 'Crombolo.Section.Workflow'),
+          e.conditions?.some((c) => c.match === 'Crombolo.Section.Approvals'),
       )
       .sort((a, b) => (b.weight ?? 0) - (a.weight ?? 0))
     expect(views.map((v) => v.alias)).toEqual([
@@ -562,7 +562,7 @@ describe('the plugin views', () => {
     expect(
       manifest.extensions.find((e) => e.alias === 'Crombolo.SectionView.Workflows'),
     ).toBeUndefined()
-    const approvals = manifest.extensions.find((e) => e.alias === 'Crombolo.Section.Workflow')
+    const approvals = manifest.extensions.find((e) => e.alias === 'Crombolo.Section.Approvals')
     expect(approvals?.conditions).toBeUndefined()
   })
 

@@ -1,4 +1,4 @@
-import { PERMISSION_NAMES } from '@crombolo/core'
+import { LISTED_PERMISSION_NAMES } from '@crombolo/core'
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../../base.ts'
 
@@ -40,13 +40,13 @@ export default class UsersGroupsPermissions extends BaseCommand {
   async run() {
     const { flags } = await this.parse(UsersGroupsPermissions)
     let area = ''
-    for (const p of PERMISSION_NAMES) {
+    for (const p of LISTED_PERMISSION_NAMES) {
       if (p.area !== area) {
         this.say(`${area ? '\n' : ''}${p.area}`)
         area = p.area
       }
       this.say(`  ${p.name.padEnd(32)} ${p.says}${flags.verbs ? `   (${p.verb})` : ''}`)
     }
-    return { items: PERMISSION_NAMES.map((p) => ({ ...p })) }
+    return { items: LISTED_PERMISSION_NAMES.map(({ deprecated: _, ...p }) => p) }
   }
 }

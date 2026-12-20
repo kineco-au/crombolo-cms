@@ -819,7 +819,10 @@ export interface WorkflowDefinition {
     /** Branch roots, by key. */
     branches?: readonly string[]
     contentTypes?: readonly ContentType<'page' | 'block' | 'composition'>[]
+    /** Everything of a kind, beside the pages it covers (story 673). */
+    kinds?: readonly ('media' | 'library' | 'types' | 'settings')[]
   }
+  /** Whether a publisher may choose to skip it, each time (story 671); off unless set. */
   publishersMaySkip?: boolean
   onEdit?: 'withdraw' | 'approve-latest' | 'lock' | 'lock-after-first-approval'
   selfApproval?: 'refused' | 'allowed' | 'automatic'
@@ -827,6 +830,8 @@ export interface WorkflowDefinition {
   unpublish?: boolean
   onChange?: 'keep' | 'restart' | 'withdraw'
   scheduling?: boolean
+  /** False turns it off on its own, so it covers nothing (story 687); on unless set. */
+  enabled?: boolean
   stages: readonly WorkflowStageDefinition[]
 }
 

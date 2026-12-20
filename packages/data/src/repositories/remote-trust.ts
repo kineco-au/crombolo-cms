@@ -5,6 +5,7 @@
  * tokens stop working at once. docs/remote-protocol.md, "Signing in from CI".
  */
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
+import { currentVerb } from '@crombolo/core'
 import type { Db } from '../database.ts'
 import { DbDate } from '../dialect.ts'
 
@@ -22,6 +23,8 @@ export interface TrustRule {
   refValue: string
   /** Remote permission verbs, and nothing else. */
   permissions: string[]
+  /** Story 655: the user groups it acts as, by key: their areas, start places and languages. */
+  groups: string[]
   disabled: boolean
   createdBy: string | null
   createDate: Date
@@ -32,7 +35,7 @@ export interface TrustRule {
 export type TrustRuleInput = Pick<
   TrustRule,
   'name' | 'issuer' | 'repository' | 'refKind' | 'refValue' | 'permissions'
->
+> & { groups?: string[] }
 
 /** A CI token, as a request presenting it resolves to. */
 export interface CiToken {
@@ -75,6 +78,8 @@ interface RuleRow {
   ref_kind: string
   ref_value: string
   permissions: unknown
+  /** Absent before migration 139. */
+  group_keys?: unknown
   disabled_at: unknown
   created_by: string | null
   create_date: unknown
@@ -91,7 +96,8 @@ const ruleOf = (row: RuleRow): TrustRule => ({
     ? row.ref_kind
     : 'branch') as TrustRefKind,
   refValue: row.ref_value,
-  permissions: listOf(row.permissions),
+  permissions: listOf(row.permissions).map(currentVerb),
+  groups: listOf(row.group_keys),
   disabled: row.disabled_at !== null && row.disabled_at !== undefined,
   createdBy: row.created_by,
   createDate: DbDate.fromDb(row.create_date) ?? new Date(0),
@@ -143,7 +149,8 @@ export class RemoteTrustRepository {
         repository: input.repository,
         ref_kind: input.refKind,
         ref_value: input.refValue,
-        permissions: JSON.stringify(input.permissions),
+        permissions: JSON.stringify(input.permissions.map(currentVerb)),
+        group_keys: JSON.stringify(input.groups ?? []),
         disabled_at: null,
         created_by: by,
         create_date: now,
@@ -163,7 +170,8 @@ export class RemoteTrustRepository {
         repository: input.repository,
         ref_kind: input.refKind,
         ref_value: input.refValue,
-        permissions: JSON.stringify(input.permissions),
+        permissions: JSON.stringify(input.permissions.map(currentVerb)),
+        ...(input.groups ? { group_keys: JSON.stringify(input.groups) } : {}),
         update_date: DbDate.toDb(new Date()),
       })
       .where('key', '=', key)

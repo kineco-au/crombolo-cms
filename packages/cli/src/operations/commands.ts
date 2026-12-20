@@ -10,6 +10,7 @@ import { rm } from 'node:fs/promises'
 import { userInfo } from 'node:os'
 import { basename, join, resolve } from 'node:path'
 import { createMediaOperations, systemActor } from '@crombolo/content'
+import { DEPRECATED_PERMISSIONS, permissionName, RemotePermissions } from '@crombolo/core'
 import {
   type AuditCategory,
   blockMinimumMessage,
@@ -27,12 +28,16 @@ import {
   pendingMigrations,
   planUpgrade,
   purgeOwnerTables,
+  RemoteTrustRepository,
+  readWorkflowsSwitch,
   readWritesPaused,
   recordedOwner,
   resolveNodeRef,
   resumeWrites,
   tablesStateKey,
+  UserGroupRepository,
   type WritesPaused,
+  workflowChangesInWorkspaces,
   writeReport,
 } from '@crombolo/data'
 import { loadSchemaDirectory, loadValueMigrations, runFix, runUpgrade } from '@crombolo/schema'
@@ -76,6 +81,7 @@ import {
   type OlderServer,
   olderServers,
   pendingTablesSteps,
+  perPageRequestsOpen,
   planTablesUpgrades,
   type ReplaceMode,
   type ReplaceSummary,
@@ -623,7 +629,14 @@ export async function upgradeCheck(
     const report = await checkSchemaDirectory(db, config, node, { set: input.set ?? {} })
     if (report.siteChecked) await writeReport(db, report.findings, { source: 'upgrade' })
     const bundles = await pendingTablesSteps(db, chains)
+    // Story 687: workflows off, nothing of them is listed.
+    const workflowsOn = config.workflows ?? (await readWorkflowsSwitch(db)).on
     return {
+      deprecated: await deprecatedPermissionsHeld(db),
+      ciWithoutGroup: await ciRulesWithoutGroup(db),
+      workflowsOn,
+      perPageRequests: workflowsOn ? await perPageRequestsOpen(db) : [],
+      workflowChanges: workflowsOn ? await workflowChangesInWorkspaces(db) : [],
       bundles: bundles.map((bundle) => ({
         id: bundle.id,
         name: bundle.name,
@@ -638,6 +651,41 @@ export async function upgradeCheck(
   } finally {
     await db.close()
   }
+}
+
+/**
+ * Story 650: each group naming a permission nothing checks any more, with the release it
+ * goes in. None where the groups cannot be read yet, before the first migration.
+ */
+async function deprecatedPermissionsHeld(
+  db: Db,
+): Promise<Array<{ group: string; permission: string; goesIn: string }>> {
+  const groups = await new UserGroupRepository(db).all().catch(() => [])
+  return groups.flatMap((group) =>
+    group.permissions.flatMap((verb) => {
+      const goesIn = DEPRECATED_PERMISSIONS.get(verb)
+      return goesIn ? [{ group: group.name, permission: permissionName(verb), goesIn }] : []
+    }),
+  )
+}
+
+/**
+ * Story 655: each live CI rule that may apply changes and acts as no group. Applying asks
+ * what merging asks, so its deploys are refused until it is given one. None before the
+ * rules can be read.
+ */
+export async function ciRulesWithoutGroup(
+  db: Db,
+): Promise<Array<{ name: string; repository: string }>> {
+  const rules = await new RemoteTrustRepository(db).all().catch(() => [])
+  return rules
+    .filter(
+      (rule) =>
+        !rule.disabled &&
+        rule.permissions.includes(RemotePermissions.ApplyChanges) &&
+        rule.groups.length === 0,
+    )
+    .map((rule) => ({ name: rule.name, repository: rule.repository }))
 }
 
 /** Back up, then apply the additive part of an upgrade and every conversion, early. */

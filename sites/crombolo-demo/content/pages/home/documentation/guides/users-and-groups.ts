@@ -14,8 +14,8 @@ export default page(contentPage, {
       intro: `Groups and what they may do, inviting the people in them, approval workflows that ask a group to sign a page off, and webhooks that tell other systems what changed.`,
       body: html`<p>The people who work in the back office are users, and what they may do comes from the groups they are in. A group&#39;s name, sections, permissions and languages are part of the site&#39;s definitions: built with commands and kept in files you commit. Who is in each group, and where in the tree they start, stay with each environment.</p>
 <h2 id="groups">Groups</h2>
-<pre><code class="language-sh">bunx crombolo users groups new editors --name Editors --section content --section media \\
-  --permission content:read --permission content:update --permission content:publish \\
+<pre><code class="language-sh">bunx crombolo users groups new editors --name Editors --section site --section media \\
+  --permission pages:read --permission pages:update --permission pages:publish \\
   --language all
 bunx crombolo users groups show editors
 bunx crombolo users groups list
@@ -24,9 +24,9 @@ bunx crombolo users groups list
 <pre><code class="language-sh">bunx crombolo users groups sections       # each section, and what it holds
 bunx crombolo users groups permissions    # each permission, and what it allows
 </code></pre>
-<p>A permission is named for its area and its action: <code>content:publish</code> publishes pages, <code>library:publish</code> publishes Library items, <code>media:update</code> changes media, <code>forms:manage</code> designs forms and <code>form-entries:view</code> reads their entries. A bare <code>publish</code> is refused with the areas it could mean. The names the back office keeps, such as <code>Umb.Document.Publish</code>, are accepted too; <code>users groups permissions --verbs</code> shows each one.</p>
+<p>A permission is named for its area and its action: <code>pages:publish</code> publishes pages, <code>library:publish</code> publishes Library items, <code>media:update</code> changes media, <code>forms:manage</code> designs forms and <code>form-entries:read</code> reads their entries. A bare <code>publish</code> is refused with the areas it could mean. The names the back office keeps, such as <code>Umb.Document.Publish</code>, are accepted too; <code>users groups permissions --verbs</code> shows each one.</p>
 <h2 id="changing-a-group">Changing a group</h2>
-<pre><code class="language-sh">bunx crombolo users groups update editors --permission content:delete --remove-section media
+<pre><code class="language-sh">bunx crombolo users groups update editors --permission pages:delete --remove-section media
 bunx crombolo users groups update translators --no-all-languages --language fr-FR
 bunx crombolo users groups export marketing           # a group made in the back office becomes the site&#39;s
 bunx crombolo users groups remove reviewers --move-users-to editors
@@ -71,8 +71,8 @@ bunx crombolo webhooks events
       intro: `Groups and what they may do, inviting the people in them, approval workflows that ask a group to sign a page off, and webhooks that tell other systems what changed.`,
       body: html`<p>The people who work in the back office are users, and what they may do comes from the groups they are in. A group&#39;s name, sections, permissions and languages are part of the site&#39;s definitions: built with commands and kept in files you commit. Who is in each group, and where in the tree they start, stay with each environment.</p>
 <h2 id="groups">Groups</h2>
-<pre><code class="language-sh">bunx crombolo users groups new editors --name Editors --section content --section media \\
-  --permission content:read --permission content:update --permission content:publish \\
+<pre><code class="language-sh">bunx crombolo users groups new editors --name Editors --section site --section media \\
+  --permission pages:read --permission pages:update --permission pages:publish \\
   --language all
 bunx crombolo users groups show editors
 bunx crombolo users groups list
@@ -81,9 +81,9 @@ bunx crombolo users groups list
 <pre><code class="language-sh">bunx crombolo users groups sections       # each section, and what it holds
 bunx crombolo users groups permissions    # each permission, and what it allows
 </code></pre>
-<p>A permission is named for its area and its action: <code>content:publish</code> publishes pages, <code>library:publish</code> publishes Library items, <code>media:update</code> changes media, <code>forms:manage</code> designs forms and <code>form-entries:view</code> reads their entries. A bare <code>publish</code> is refused with the areas it could mean. The names the back office keeps, such as <code>Umb.Document.Publish</code>, are accepted too; <code>users groups permissions --verbs</code> shows each one.</p>
+<p>A permission is named for its area and its action: <code>pages:publish</code> publishes pages, <code>library:publish</code> publishes Library items, <code>media:update</code> changes media, <code>forms:manage</code> designs forms and <code>form-entries:read</code> reads their entries. A bare <code>publish</code> is refused with the areas it could mean. The names the back office keeps, such as <code>Umb.Document.Publish</code>, are accepted too; <code>users groups permissions --verbs</code> shows each one.</p>
 <h2 id="changing-a-group">Changing a group</h2>
-<pre><code class="language-sh">bunx crombolo users groups update editors --permission content:delete --remove-section media
+<pre><code class="language-sh">bunx crombolo users groups update editors --permission pages:delete --remove-section media
 bunx crombolo users groups update translators --no-all-languages --language fr-FR
 bunx crombolo users groups export marketing           # a group made in the back office becomes the site&#39;s
 bunx crombolo users groups remove reviewers --move-users-to editors

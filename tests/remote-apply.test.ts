@@ -3,7 +3,7 @@
  * takes nothing from the remote protocol until CROMBOLO_REMOTE_ACCESS says so:
  * `read` pulls, `content` applies bundles of content, `all` takes whole-site
  * pushes and bundles that change structure, which also need
- * Crombolo.Remote.ApplyStructure.
+ * Crombolo.Remote.ApplyTypes.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
 import { createHash } from 'node:crypto'
@@ -171,7 +171,7 @@ async function deployers(h: Harness, installCode: boolean) {
     fallbackPermissions: [
       'Crombolo.Remote.Pull',
       'Crombolo.Remote.Push',
-      'Crombolo.Remote.ApplyStructure',
+      'Crombolo.Remote.ApplyTypes',
       ...(installCode ? ['Crombolo.Remote.InstallCode'] : []),
     ],
     permissions: [],
@@ -293,6 +293,23 @@ describe(`applying a bundle to a remote (${dialectUnderTest})`, () => {
     }>
     expect(contentEnv?.may).toMatchObject({ apply: true, push: false, applyStructure: false })
   })
+
+  test('only an administrator may skip the workflows (story 669)', async () => {
+    const atContent = await remote({ access: 'content' })
+    const deployer = await deployers(atContent.h, false)
+    const bytes = await packed(siteDirectory())
+    const forbidden = await atContent.apply(deployer, bytes, { skipWorkflows: true })
+    expect(forbidden.status).toBe(403)
+    expect(await forbidden.json()).toMatchObject({
+      code: 'forbidden-skip-workflows',
+      title: 'Only an administrator can skip the workflows',
+    })
+    // Without it, the same deployer applies the bundle.
+    expect((await atContent.apply(deployer, bytes, { dryRun: true })).status).toBe(200)
+    expect(
+      (await atContent.apply(atContent.h, bytes, { dryRun: true, skipWorkflows: true })).status,
+    ).toBe(200)
+  }, 15_000)
 
   test('a request cannot vouch for its own bundle (story 319)', async () => {
     const { h, apply } = await remote({ access: 'content' })

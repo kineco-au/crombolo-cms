@@ -381,11 +381,11 @@ describe(`form entries in Approvals (${dialectUnderTest}, story 542)`, () => {
       )
     }
     const me = await nobody.json<{ allowedSections: string[] }>(`${V1}/user/current`)
-    expect(me.allowedSections).not.toContain('Crombolo.Section.Workflow')
+    expect(me.allowedSections).not.toContain('Crombolo.Section.Approvals')
 
     const reader = await asGroup(s.h, 'entryReader', ['Crombolo.FormEntry.Read'])
     const shown = await reader.json<{ allowedSections: string[] }>(`${V1}/user/current`)
-    expect(shown.allowedSections).toContain('Crombolo.Section.Workflow')
+    expect(shown.allowedSections).toContain('Crombolo.Section.Approvals')
     const overview = await reader.json<Overview>(ENTRIES)
     expect(overview).toMatchObject({
       access: { read: true, manage: false, sensitive: false },

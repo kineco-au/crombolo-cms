@@ -149,15 +149,13 @@ class Site extends BackOffice {
 let served: Site
 const local = () => join(dir, 'local')
 
-/** The real command line in the local site's folder, with a workspace required there. */
+/** The real command line in the local site's folder, with workspaces on there. */
 async function crombolo(...args: string[]) {
   const proc = Bun.spawn(['bun', CLI, ...args, '-o', 'json'], {
     cwd: local(),
     env: {
       ...environment(),
       CROMBOLO_WORKSPACES: 'true',
-      // Story 420: a local change goes into one's own workspace where the site requires one.
-      CROMBOLO_WORKSPACES_REQUIRED: 'true',
       CROMBOLO_CREDENTIALS: 'file',
       CROMBOLO_CREDENTIALS_FILE: join(dir, 'credentials'),
     },
@@ -241,11 +239,20 @@ afterAll(async () => {
 
 describe('a workspace from the command line, to a running site', () => {
   test('opened and changed here, pushed there unmerged, and merged there', async () => {
-    await crombolo('content', 'update', '/Home', '--set', 'title=Spring sale', '--publish')
+    await crombolo(
+      'content',
+      'update',
+      '/Home',
+      '--set',
+      'title=Spring sale',
+      '--publish',
+      '--workspace',
+      'Spring sale',
+    )
     const listed = (await crombolo('workspace', 'list')) as {
       items: Array<{ key: string; name: string }>
     }
-    const mine = listed.items.find((w) => w.name.startsWith('Changes by')) as { key: string }
+    const mine = listed.items.find((w) => w.name === 'Spring sale') as { key: string }
     expect(mine).toBeDefined()
     const check = (await crombolo('workspace', 'check', mine.key)) as { ok: boolean; where: string }
     expect(check.ok).toBe(true)

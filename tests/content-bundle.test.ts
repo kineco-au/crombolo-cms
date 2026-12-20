@@ -408,7 +408,7 @@ describe('the sections a bundle can carry', () => {
   const sections = (): BundleFile[] => [
     {
       path: SCHEMA,
-      text: "import { userGroup } from '@crombolo/crombolo/schema'\n\nexport const campaigners = userGroup({ name: 'Campaigners', sections: ['content'] })\n",
+      text: "import { userGroup } from '@crombolo/crombolo/schema'\n\nexport const campaigners = userGroup({ name: 'Campaigners', sections: ['site'] })\n",
     },
     { path: VIEW, text: 'export default () => <h1>Campaign</h1>\n' },
   ]

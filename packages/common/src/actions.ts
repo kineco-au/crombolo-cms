@@ -1,12 +1,15 @@
 /**
  * Server actions (story 219): a function on the server that a form posts to,
- * or an island calls. The config lists action modules, and each export is an
- * action whose id is the module's key and the export's name, `profile.save`.
- * docs/rendering.md, "Server actions".
+ * or an island calls. Each export of a module under `components/actions/` is
+ * one, its id the module's path there and the export's name, `profile.save`
+ * (story 644). docs/rendering.md, "Server actions".
  */
 import type { FieldError, OutcomeStatus, Result } from './result.ts'
 import { Outcome, ok } from './result.ts'
 import type { RouteContext } from './routes.ts'
+
+/** The folder under `components/` the site's action modules live in (story 644). */
+export const ACTIONS_DIR = 'actions'
 
 /** The path an action is posted to: `/crombolo/actions/{id}`. */
 export const ACTIONS_PATH = '/crombolo/actions'

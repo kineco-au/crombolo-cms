@@ -5,6 +5,7 @@
  */
 import { WEBHOOK_EVENTS } from '@crombolo/api-management'
 import {
+  areaName,
   eventName,
   isExtensionSectionAlias,
   permissionName,
@@ -24,16 +25,10 @@ export function permissionVerbs(given: readonly string[] | undefined): string[] 
   })
 }
 
-const SECTION_BY_MANIFEST = new Map(
-  Object.entries(SECTION_ALIASES).map(([name, manifest]) => [manifest.toLowerCase(), name]),
-)
-
 /** The stored sections for sections given by name, or by an extension's section alias. */
 export function sectionNames(given: readonly string[] | undefined): string[] | undefined {
   return given?.map((name) => {
-    const wanted = name.trim().toLowerCase()
-    if (wanted in SECTION_ALIASES) return wanted
-    const named = SECTION_BY_MANIFEST.get(wanted)
+    const named = areaName(name)
     if (named) return named
     if (isExtensionSectionAlias(name)) return name
     throw new CliError(

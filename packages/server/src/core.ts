@@ -53,8 +53,10 @@ import {
   ViewSnapshots,
 } from '@crombolo/render'
 import type { SyncReport } from '@crombolo/schema'
+import { actionGenerations } from './actions.ts'
 import { attributed, recordAudit } from './adapters/audit.ts'
 import { createMediaSource, createPublishedContentSource } from './adapters/documents.ts'
+import { createBackOfficeWatch } from './back-office-nodes.ts'
 import { backOfficeUrl, documentEditUrl } from './back-office-url.ts'
 import { BACKOFFICE_EXTERNAL_PATH } from './backoffice-external.ts'
 import { createBundleApi, extensionPrincipal } from './bundle-api.ts'
@@ -163,8 +165,8 @@ import { TRANSLATION_SERVICE_JOB } from './translation.ts'
 import { redirectAfterUrlChange, type UrlChangeContext } from './url-settings.ts'
 import { assertViewRuntime } from './view-runtime.ts'
 import { bundleEventProblems, createWebhookService } from './webhooks.ts'
+import { tellApprovers } from './without-approval.ts'
 import { createWorkerWatch } from './worker-watch.ts'
-import { OWN_WORKSPACE } from './workspace-header.ts'
 import { servingWorkspace } from './workspace-site-scope.ts'
 import { CONTENT_LOCKED, editedAtDetail, lockedRefusal } from './workspaces.ts'
 
@@ -172,6 +174,11 @@ import { CONTENT_LOCKED, editedAtDetail, lockedRefusal } from './workspaces.ts'
 export interface CoreHooks {
   /** Opens the database in place of connecting to the configured one. */
   openDatabase?: () => Promise<Db>
+  /**
+   * Test only: Main is written, and a page sent for approval on its own, as before story 669,
+   * standing for the site an upgrade finds with such requests open. Never set by a site.
+   */
+  asBefore669?: boolean
   /** Story 544: where a settings request works, for an extension's redirects. */
   settingsScope?: () => SettingsScope
   /** A site's stylesheets and scripts, or its `public/` folder, changed elsewhere (story 285). */
@@ -523,6 +530,12 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
   // node. `assertViewRuntime` first, because a cache directory the JSX runtime
   // cannot be resolved from fails every render rather than the boot.
   assertViewRuntime(config.componentsCacheDir)
+  // Story 644: the site's server actions, loaded with each generation of the views.
+  let bootRefused = false
+  const actions = actionGenerations({
+    warn: (message) => renderLog.warning('{message}', { message }),
+    error: (message) => renderLog.error('{message}', { message }),
+  })
   const snapshots = new ViewSnapshots({
     sourceDir: config.componentsDir,
     cacheDir: config.componentsCacheDir,
@@ -532,6 +545,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     // noise. The start banner names the one a node came up on.
     onSwap: (hash, previous) => {
       if (!previous) return
+      void actions.retire(join(config.componentsCacheDir, previous))
       renderLog.info('Views changed: generation {previous} to {hash}', {
         previous: previous.slice(0, 8),
         hash: hash.slice(0, 8),
@@ -542,6 +556,11 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     // code is built with the generation, unless a site's Vite build supplies it.
     // Story 263: a `'use deferred'` view is a placeholder in the page, its source kept beside it.
     transform: (key, bytes) => islandTransform(key, bytes) ?? deferredTransform(key, bytes),
+    check: async (generation) => {
+      const problems = await actions.check(generation)
+      if (problems.length > 0 && !snapshots.status().hash) bootRefused = true
+      return problems
+    },
     beforeSwap: async (generation) => {
       if (!hooks.buildIslands) return
       if (config.islands?.manifest || (config.development && config.islands?.devServer)) return
@@ -558,6 +577,9 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     },
   })
   await snapshots.prepare()
+  const views = snapshots.status()
+  // A first generation whose actions are broken stops the boot; one over the size limits does not.
+  if (bootRefused && !views.hash && views.refused) throw new Error(views.refused)
   // Before the poller, which tells it to look again on a `views` instruction
   // from another node: a closure over a `const` declared later would be a
   // temporal dead zone waiting for the first instruction to land.
@@ -686,6 +708,8 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     },
     nudge: () => wake('events'),
     changes: true,
+    // Story 672: the approvers an administrator's publish without approval passed over.
+    tell: (tx, told) => tellApprovers(tx, { email, backOfficeUrl: backOfficeUrl(config) }, told),
   })
   const operations = createNodeOperations({
     db,
@@ -693,6 +717,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     cache,
     nodeState: schema.nodeState,
     nodeId: schema.nodeId,
+    asBefore669: hooks.asBefore669,
     mediaFiles,
     email,
     notifier,
@@ -860,16 +885,13 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
           backOfficePath: config.backOfficePath,
           granted,
           dispatch: () => bundleDispatch,
-          // Story 459: the person's workspace, as the back office named it; their own where one is required.
+          // Story 459: the person's workspace, as the back office named it.
           workspace: () => {
             if (caller.kind !== 'backoffice') {
               const serving = servingWorkspace()
               return serving ? { key: serving.key, vouched: true } : undefined
             }
-            const key =
-              caller.workspace ??
-              (config.workspaces && config.workspacesRequired ? OWN_WORKSPACE : undefined)
-            return key ? { key } : undefined
+            return caller.workspace ? { key: caller.workspace } : undefined
           },
           principal: async () => {
             const itself = extensionPrincipal(
@@ -1448,6 +1470,8 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
   }
   // Where jobs are left to a worker: whether one is running them (decision 4).
   const workerWatch = createWorkerWatch({ db, config })
+  // Story 623: two nodes serving the back office together too long are named.
+  const backOfficeWatch = createBackOfficeWatch({ db, config })
   return {
     /** What each extension does, recorded for the Activity view (story 327). */
     activity,
@@ -1503,6 +1527,13 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     afterSync,
     urlChange,
     snapshots,
+    /** The server actions of the generation serving now (story 644). */
+    currentActions: () => actions.of(snapshots.directory()),
+    /** Stops what the serving generation's actions started, as the node stops. */
+    disposeActions: async () => {
+      const dir = snapshots.directory()
+      if (dir) await actions.retire(dir)
+    },
     renderer,
     mediaStore,
     email,
@@ -1532,6 +1563,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     jobs,
     wake,
     workerWatch,
+    backOfficeWatch,
     /** Whether this node runs the jobs: an owner unless told not to, and a worker always. */
     runsJobs: runsJobs(config),
     /**
@@ -1540,6 +1572,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
      * poll; Postgres only, as a worker is.
      */
     async startJobs(): Promise<void> {
+      backOfficeWatch.start()
       if (!runsJobs(config)) return workerWatch.start()
       jobs.start()
       commerceHandles?.start()
@@ -1555,6 +1588,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     /** Stops listening, the jobs and the runner, letting what is running finish or go back; then the extensions' processes. */
     async stopJobs(): Promise<void> {
       workerWatch.stop()
+      backOfficeWatch.stop()
       await listening?.()
       listening = undefined
       await jobRunner.stop()

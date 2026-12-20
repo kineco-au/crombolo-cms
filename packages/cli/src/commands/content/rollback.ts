@@ -1,6 +1,7 @@
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { CliError } from '../../errors.ts'
+import { heldIn, workspaceField, workspaceFlag } from '../../support/in-workspace.ts'
 import { profileFlags } from '../../support/remote.ts'
 import { describeVersion, pickVersion, saidPlan, withUndo } from '../../support/undo.ts'
 
@@ -13,6 +14,7 @@ export default class ContentRollback extends BaseCommand {
     '--culture restores that language alone (repeatable); what every language shares is left. --property restores one property (repeatable): with --culture, in those languages; without, a shared one. `@name` is the name. Each language it writes must be one you may edit.',
     'Where the page type has changed since, it first says what is emptied, replaced or kept, and what cannot be brought back; --dry-run stops there.',
     'With --publish it is then published as `content publish` publishes it, approvals included.',
+    'A page or Library item a workflow covers is rolled back in a workspace: --workspace names it, opened if there is none, and the site stays as it is until that is merged. There the versions are Main’s and the workspace’s own, and the rollback is the workspace’s newest version.',
   ].join('\n\n')
   static override examples = [
     '<%= config.bin %> content rollback /Home previous',
@@ -21,6 +23,7 @@ export default class ContentRollback extends BaseCommand {
     '<%= config.bin %> content rollback /Home 1040 --property hero',
     '<%= config.bin %> content rollback /Home 1040 --property title --culture fr-FR',
     '<%= config.bin %> content rollback /Home latest-published --publish',
+    '<%= config.bin %> content rollback /Policies/Terms 1040 --workspace "Undo terms"',
   ]
   static override args = {
     page: Args.string({
@@ -44,14 +47,13 @@ export default class ContentRollback extends BaseCommand {
       exclusive: ['publish'],
     }),
     publish: Flags.boolean({ summary: 'publish it too, as `content publish` would' }),
-    'skip-approval': Flags.boolean({
-      summary: 'with --publish: publish without the approval its workflow asks for; audited',
-      dependsOn: ['publish'],
-    }),
+    workspace: workspaceFlag,
+    // Story 672: retired; a page a workflow covers is not rolled back in Main.
+    'skip-approval': Flags.boolean({ summary: 'retired' }),
     ...profileFlags,
   }
   static override access = 'site' as const
-  static override section = 'content' as const
+  static override section = 'site' as const
   static override spec = {
     effects: 'non_idempotent',
     cardinality: 'single',
@@ -69,6 +71,7 @@ export default class ContentRollback extends BaseCommand {
       { name: 'properties', type: 'array', description: 'the properties restored, when chosen' },
       { name: 'published', type: 'boolean' },
       { name: 'dryRun', type: 'boolean' },
+      workspaceField,
       {
         name: 'kept',
         type: 'array',
@@ -105,56 +108,65 @@ export default class ContentRollback extends BaseCommand {
 
   async run() {
     const { args, flags } = await this.parse(ContentRollback)
-    return withUndo(flags, 'content-history', async (site) => {
-      const history = await site.history(args.page)
-      const entry = pickVersion(history, args.version)
-      const cultures = flags.culture
-      for (const culture of cultures ?? [])
-        if (!history.languages.some((l) => l.culture.toLowerCase() === culture.toLowerCase()))
-          throw new CliError('usage', `This site has no language ${culture}.`, {
-            hint: history.languages.map((l) => `${l.culture}  ${l.name}`).join('\n'),
-          })
-      const properties = flags.property?.flatMap(
-        (alias): Array<{ alias: string; culture: string | null }> =>
-          cultures ? cultures.map((culture) => ({ alias, culture })) : [{ alias, culture: null }],
-      )
-      const scope = properties ? { properties } : cultures ? { cultures } : {}
-      const plan = await site.plan(history.page, entry.id, scope)
-      const notes = plan ? saidPlan(plan) : ['this site is too old to list what else changes']
-      for (const note of notes) this.say(`  ${note}`)
-      const dryRun = flags['dry-run'] === true
-      if (dryRun) this.changedNothing = true
-      else
-        await site.rollback(history.page, entry.id, {
-          publish: flags.publish,
-          skipApproval: flags['skip-approval'],
-          ...scope,
-        })
-      const what = properties
-        ? properties.map((p) => `${p.alias}${p.culture ? ` (${p.culture})` : ''}`).join(', ')
-        : cultures
-          ? cultures.join(', ')
-          : 'all of it'
-      this.say(
-        `  ${dryRun ? 'would restore' : 'restored'} ${what} of ${history.page.name} from version ${entry.id} (${describeVersion(entry)}) as its draft`,
-      )
-      if (!dryRun)
-        this.say(
-          flags.publish ? '  published' : '\nA draft: `crombolo content publish` takes it live.',
+    if (flags['skip-approval']) this.fail('usage', '--skip-approval is retired.')
+    const inWorkspace = flags.workspace ? { named: flags.workspace, reading: false } : undefined
+    return withUndo(
+      flags,
+      'content-history',
+      async (site) => {
+        const history = await site.history(args.page)
+        const entry = pickVersion(history, args.version)
+        const cultures = flags.culture
+        for (const culture of cultures ?? [])
+          if (!history.languages.some((l) => l.culture.toLowerCase() === culture.toLowerCase()))
+            throw new CliError('usage', `This site has no language ${culture}.`, {
+              hint: history.languages.map((l) => `${l.culture}  ${l.name}`).join('\n'),
+            })
+        const properties = flags.property?.flatMap(
+          (alias): Array<{ alias: string; culture: string | null }> =>
+            cultures ? cultures.map((culture) => ({ alias, culture })) : [{ alias, culture: null }],
         )
-      return {
-        page: history.page,
-        version: entry.id,
-        ...(cultures && !properties ? { cultures } : {}),
-        ...(properties ? { properties } : {}),
-        published: flags.publish === true,
-        dryRun,
-        kept: plan?.kept ?? null,
-        emptied: plan?.emptied ?? null,
-        replaced: plan?.replaced ?? null,
-        notRestored: plan?.notRestored ?? null,
-        refused: plan?.refused ?? null,
-      }
-    })
+        const scope = properties ? { properties } : cultures ? { cultures } : {}
+        const plan = await site.plan(history.page, entry.id, scope)
+        const notes = plan ? saidPlan(plan) : ['this site is too old to list what else changes']
+        for (const note of notes) this.say(`  ${note}`)
+        const dryRun = flags['dry-run'] === true
+        if (dryRun) this.changedNothing = true
+        else
+          await site.rollback(history.page, entry.id, {
+            publish: flags.publish,
+            skipApproval: false,
+            ...scope,
+          })
+        const what = properties
+          ? properties.map((p) => `${p.alias}${p.culture ? ` (${p.culture})` : ''}`).join(', ')
+          : cultures
+            ? cultures.join(', ')
+            : 'all of it'
+        this.say(
+          `  ${dryRun ? 'would restore' : 'restored'} ${what} of ${history.page.name} from version ${entry.id} (${describeVersion(entry)}) as its draft`,
+        )
+        if (!dryRun && site.workspace) this.say(heldIn(site.workspace))
+        else if (!dryRun)
+          this.say(
+            flags.publish ? '  published' : '\nA draft: `crombolo content publish` takes it live.',
+          )
+        return {
+          page: history.page,
+          version: entry.id,
+          workspace: site.workspace?.name ?? null,
+          ...(cultures && !properties ? { cultures } : {}),
+          ...(properties ? { properties } : {}),
+          published: flags.publish === true,
+          dryRun,
+          kept: plan?.kept ?? null,
+          emptied: plan?.emptied ?? null,
+          replaced: plan?.replaced ?? null,
+          notRestored: plan?.notRestored ?? null,
+          refused: plan?.refused ?? null,
+        }
+      },
+      inWorkspace,
+    )
   }
 }

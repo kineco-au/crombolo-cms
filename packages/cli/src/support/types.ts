@@ -91,9 +91,14 @@ export async function applySchema(
     if (report.action !== 'skipped-older') {
       const recorded = await reconcileSiteFiles(db, await siteFileSourceFor(db, config), {
         by: config.nodeId,
+        start: true,
       })
       if (recorded.differences.length > 0)
-        io.say(`  recorded ${recorded.differences.length} file(s) changed outside the back office`)
+        io.say(
+          recorded.pendingRun
+            ? `  recorded ${recorded.differences.length} file(s) with the import that brought them`
+            : `  recorded ${recorded.differences.length} file(s) changed outside the back office`,
+        )
     }
     return report
   } finally {
@@ -150,6 +155,22 @@ export async function upgradeCheck(io: Io, config: CromboloConfig, set: Record<s
         `  bundle   ${bundle.id}: ${bundle.pending.map((step) => `${step.name} (${step.kind})`).join(', ')}`,
       )
   printFindings(io, report)
+  for (const held of report.deprecated)
+    io.say(
+      `  deprecated  the group "${held.group}" names ${held.permission}, which nothing checks; it goes in ${held.goesIn}`,
+    )
+  for (const rule of report.ciWithoutGroup)
+    io.say(
+      `  ci  the CI rule "${rule.name}" (${rule.repository}) may apply changes but acts as no group: its changes are refused until \`crombolo remote trust groups\` gives it one`,
+    )
+  for (const open of report.perPageRequests)
+    io.say(
+      `  approval  "${open.page}" waits on ${open.workflow} (${open.action}, ${open.state}): it finishes as it was sent; a change to it now is made in a workspace`,
+    )
+  for (const held of report.workflowChanges)
+    io.say(
+      `  workflows  the workspace "${held.workspace}" changes ${held.files.join(', ')}: the upgrade takes its changes out, since workflows are set in Main`,
+    )
   if (!report.siteChecked)
     io.say(
       'The site schema is checked once the framework migrations have run (`crombolo upgrade`).',

@@ -42,6 +42,7 @@ export default page(contentPage, {
             title: "What's in a site",
             body: html`<p>Every new site has these folders. Crombolo looks for them by name.</p><pre><code>my-site/
 ├── components/         views, in any folders you like
+│   ├── actions/        code your pages call on the server
 │   ├── content-types/  each type of page and block, beside its view
 │   ├── data-types/     the editors fields use
 │   ├── forms/          forms and their fields, beside their views
@@ -56,14 +57,13 @@ export default page(contentPage, {
 ├── css/                stylesheets
 ├── scripts/            scripts for the browser
 ├── public/             files served as they are
-├── actions/            code your pages call on the server
 ├── crombolo.config.ts  the site's settings
 ├── package.json        packages and scripts
 ├── server.ts           starts the site for development
 ├── tsconfig.json       TypeScript settings
 ├── AGENTS.md           a guide for coding agents
 ├── .env                secrets and local settings: never commit it
-└── .gitignore          what git leaves out</code></pre><p>Optional, when you need them: <code>schema/languages.ts</code>, <code>domains.ts</code>, <code>content/dictionary.ts</code>. A site with a front end of its own in <code>web/</code> has no <code>actions/</code>.</p><p>The first start adds the database, <code>media/</code>, <code>logs/</code> and <code>.crombolo/</code>.</p>`,
+└── .gitignore          what git leaves out</code></pre><p>Optional, when you need them: <code>schema/languages.ts</code>, <code>domains.ts</code>, <code>content/dictionary.ts</code>. A site with a front end of its own in <code>web/</code> has no <code>components/actions/</code>.</p><p>The first start adds the database, <code>media/</code>, <code>logs/</code> and <code>.crombolo/</code>.</p>`,
           },
         },
       ],
@@ -102,6 +102,7 @@ export default page(contentPage, {
             title: 'Qué hay en un sitio',
             body: html`<p>Todo sitio nuevo tiene estas carpetas. Crombolo las busca por su nombre.</p><pre><code>my-site/
 ├── components/         vistas, en las carpetas que quieras
+│   ├── actions/        código que tus páginas llaman en el servidor
 │   ├── content-types/  cada tipo de página y de bloque, junto a su vista
 │   ├── data-types/     los editores que usan los campos
 │   ├── forms/          formularios y sus campos, junto a sus vistas
@@ -116,14 +117,13 @@ export default page(contentPage, {
 ├── css/                hojas de estilo
 ├── scripts/            scripts para el navegador
 ├── public/             archivos que se sirven tal cual
-├── actions/            código que tus páginas llaman en el servidor
 ├── crombolo.config.ts  los ajustes del sitio
 ├── package.json        paquetes y scripts
 ├── server.ts           arranca el sitio para desarrollo
 ├── tsconfig.json       ajustes de TypeScript
 ├── AGENTS.md           una guía para agentes de código
 ├── .env                secretos y ajustes locales: no lo confirmes nunca
-└── .gitignore          lo que git deja fuera</code></pre><p>Opcionales, cuando los necesites: <code>schema/languages.ts</code>, <code>domains.ts</code>, <code>content/dictionary.ts</code>. Un sitio con su propio front end en <code>web/</code> no tiene <code>actions/</code>.</p><p>El primer arranque añade la base de datos, <code>media/</code>, <code>logs/</code> y <code>.crombolo/</code>.</p>`,
+└── .gitignore          lo que git deja fuera</code></pre><p>Opcionales, cuando los necesites: <code>schema/languages.ts</code>, <code>domains.ts</code>, <code>content/dictionary.ts</code>. Un sitio con su propio front end en <code>web/</code> no tiene <code>components/actions/</code>.</p><p>El primer arranque añade la base de datos, <code>media/</code>, <code>logs/</code> y <code>.crombolo/</code>.</p>`,
           },
         },
       ],

@@ -4,14 +4,51 @@
  * own: its full copy of the components, written from its file list into a folder
  * of its own, with a snapshot over it, so each save is read fresh at a new path,
  * as Main's views are. One that changed none renders with Main's, on the node.
+ * Its actions are always Main's (story 645): a workspace holds no copy of them.
  */
-import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
-import { type Db, fileHash, WorkspaceFileRepository, type WorkspaceScope } from '@crombolo/data'
-import { type PublishedCache, Renderer, ViewSnapshots } from '@crombolo/render'
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs'
+import { dirname, join, relative, resolve, sep } from 'node:path'
+import { ACTIONS_DIR } from '@crombolo/common'
+import {
+  type Db,
+  fileHash,
+  isPlainKey,
+  WorkspaceFileRepository,
+  type WorkspaceScope,
+} from '@crombolo/data'
+import { loadActions, type PublishedCache, Renderer, ViewSnapshots } from '@crombolo/render'
 import type { CromboloConfig } from './config.ts'
 
 const PREFIX = 'components/'
+const ACTIONS = `${PREFIX}${ACTIONS_DIR}/`
+
+/** Main's action modules now, by their key under `components/`. */
+function mainActions(componentsDir: string): Map<string, string> {
+  const out = new Map<string, string>()
+  const root = join(componentsDir, ACTIONS_DIR)
+  const walk = (dir: string) => {
+    if (!existsSync(dir)) return
+    for (const name of readdirSync(dir)) {
+      const path = join(dir, name)
+      if (statSync(path).isDirectory()) walk(path)
+      else
+        out.set(
+          `${ACTIONS}${relative(root, path).split(sep).join('/')}`,
+          readFileSync(path, 'utf8'),
+        )
+    }
+  }
+  walk(root)
+  return out
+}
 
 interface Tree {
   renderer: Renderer
@@ -24,6 +61,14 @@ interface Tree {
 /** Whether a workspace changed any view: only then does it render in a process of its own. */
 export async function changedViews(db: Db, workspace: number): Promise<boolean> {
   return (await new WorkspaceFileRepository(db).changes(workspace, PREFIX)).length > 0
+}
+
+/** Where a key's file goes in a tree, or undefined for one that names no one place inside it. */
+export function insideTree(root: string, rel: string): string | undefined {
+  if (!isPlainKey(rel)) return undefined
+  const target = resolve(root, ...rel.split('/'))
+  const from = relative(resolve(root), target)
+  return from && !from.startsWith('..') && !from.includes(`..${sep}`) ? target : undefined
 }
 
 export function createWorkspaceViews(options: {
@@ -55,13 +100,20 @@ export function createWorkspaceViews(options: {
   ): Promise<Renderer | undefined> {
     if ((await store.changes(workspace.id, PREFIX)).length === 0) return undefined
     const files = await store.files(workspace.id, PREFIX)
+    for (const key of [...files.keys()]) if (key.startsWith(ACTIONS)) files.delete(key)
+    for (const [key, text] of mainActions(options.config.componentsDir)) files.set(key, text)
     let tree = trees.get(workspace.key)
     const created = !tree
     if (!tree) {
       const root = join(base, workspace.key)
       const src = join(root, 'src')
       mkdirSync(src, { recursive: true })
-      const snapshots = new ViewSnapshots({ sourceDir: src, cacheDir: join(root, 'gen') })
+      const snapshots = new ViewSnapshots({
+        sourceDir: src,
+        cacheDir: join(root, 'gen'),
+        // Story 644: its pages' forms name their actions by id; a post goes to Main's.
+        check: async (generation) => (await loadActions(generation.dir)).problems,
+      })
       tree = {
         root,
         snapshots,
@@ -82,7 +134,9 @@ export function createWorkspaceViews(options: {
     for (const [key, text] of files) {
       const hash = fileHash(text)
       if (tree.written.get(key) === hash) continue
-      const target = join(src, ...key.slice(PREFIX.length).split('/'))
+      // Story 654: a key that names no one place inside the tree is never written; the merge names it.
+      const target = insideTree(src, key.slice(PREFIX.length))
+      if (!target) continue
       mkdirSync(dirname(target), { recursive: true })
       writeFileSync(target, text)
       tree.written.set(key, hash)

@@ -3,6 +3,7 @@
  * person types at the command line, beside the verbs and aliases that are
  * stored. A permission's plain name is always `area:action`, since read,
  * publish and the rest exist for pages, Library items, media and forms alike.
+ * A name from before story 663 is read as the one that replaced it.
  */
 import {
   CliTokenPermissions,
@@ -14,16 +15,19 @@ import {
   RemotePermissions,
   WorkspacePermissions,
 } from './permissions.ts'
-import type { SECTION_ALIASES } from './sections.ts'
+import { currentArea, currentPermissionName, currentVerb } from './renamed-names.ts'
+import { SECTION_ALIASES } from './sections.ts'
 
 export interface PermissionName {
-  /** `content:publish` */
+  /** `pages:publish` */
   name: string
   area: string
   /** `Umb.Document.Publish`, as a group stores it. */
   verb: string
   /** What it allows, in a line. */
   says: string
+  /** Story 650: still read where a group names it, but nothing checks it. */
+  deprecated?: true
 }
 
 const kebab = (text: string) =>
@@ -46,7 +50,7 @@ const area = (
   }))
 
 export const PERMISSION_NAMES: readonly PermissionName[] = [
-  ...area('content', DocumentPermissions, {
+  ...area('pages', DocumentPermissions, {
     Read: 'See pages',
     Create: 'Create pages',
     Update: 'Change pages',
@@ -79,7 +83,7 @@ export const PERMISSION_NAMES: readonly PermissionName[] = [
     'form-entries',
     FormPermissions,
     {
-      EntriesView: 'Read form entries',
+      EntriesRead: 'Read form entries',
       EntriesManage: 'Approve, reject and delete form entries',
       EntriesSensitive: 'See the answers a form marks sensitive',
     },
@@ -90,7 +94,7 @@ export const PERMISSION_NAMES: readonly PermissionName[] = [
     Pull: "Pull a site's content",
     Push: 'Push a site',
     PushProtected: 'Push to a protected environment',
-    ApplyStructure: "Change a site's definitions, views, styles or code from a bundle or push",
+    ApplyTypes: "Change a site's definitions, views, styles or code from a bundle or push",
     InstallCode: 'Install the code a bundle carries',
     ApplyChanges: 'Apply a change from another copy of the site',
     ImportMembers: 'Import members from a members file',
@@ -99,9 +103,14 @@ export const PERMISSION_NAMES: readonly PermissionName[] = [
     Create: 'Create tokens that let scripts run commands as you',
   }),
   ...area('workspaces', WorkspacePermissions, {
-    Merge: 'Merge a workspace into what everyone sees',
-  }),
+    Merge: 'No longer checked: whoever may work in a workspace merges it. Goes in 1.0',
+  }).map((p) => ({ ...p, deprecated: true as const })),
 ]
+
+/** The permissions a group may be given, as lists show them: none deprecated. */
+export const LISTED_PERMISSION_NAMES: readonly PermissionName[] = PERMISSION_NAMES.filter(
+  (p) => !p.deprecated,
+)
 
 export type PermissionLookup =
   | { ok: true; verb: string }
@@ -109,8 +118,10 @@ export type PermissionLookup =
 
 /** The stored verb a plain name or a verb names; a bare action is refused with the names it could mean. */
 export function permissionVerb(given: string): PermissionLookup {
-  const wanted = given.trim().toLowerCase()
-  const found = PERMISSION_NAMES.find((p) => p.name === wanted || p.verb.toLowerCase() === wanted)
+  const typed = given.trim().toLowerCase()
+  const wanted = currentPermissionName(typed)
+  const verb = currentVerb(typed).toLowerCase()
+  const found = PERMISSION_NAMES.find((p) => p.name === wanted || p.verb.toLowerCase() === verb)
   if (found) return { ok: true, verb: found.verb }
   const sameAction = PERMISSION_NAMES.filter((p) => p.name.endsWith(`:${wanted}`))
   if (sameAction.length > 0)
@@ -127,21 +138,23 @@ export function permissionVerb(given: string): PermissionLookup {
 }
 
 /** A stored verb's plain name, or the verb itself when it has none. */
-export const permissionName = (verb: string): string =>
-  PERMISSION_NAMES.find((p) => p.verb === verb)?.name ?? verb
+export const permissionName = (verb: string): string => {
+  const current = currentVerb(verb)
+  return PERMISSION_NAMES.find((p) => p.verb === current)?.name ?? verb
+}
 
 export const SECTION_NAMES: ReadonlyArray<{ name: keyof typeof SECTION_ALIASES; says: string }> = [
   {
-    name: 'content',
+    name: 'site',
     says: 'The places under Content, what a workspace holds: each of the next six is one',
   },
   { name: 'pages', says: 'The pages of the site' },
   { name: 'media', says: 'Images, documents and other files' },
   { name: 'library', says: 'Items kept once and used on many pages' },
   { name: 'translation', says: 'Dictionary items and languages: the words the site shows in each' },
-  { name: 'structure', says: 'Content, media and member types, data types, forms and workflows' },
-  { name: 'components', says: 'Templates, components, stylesheets and scripts' },
-  { name: 'workflow', says: 'Page approvals: pages waiting for someone to approve them' },
+  { name: 'types', says: 'Content, media and member types, data types and forms' },
+  { name: 'code', says: 'Templates, components, stylesheets, scripts and workflows' },
+  { name: 'approvals', says: 'Pages waiting for someone to approve them' },
   { name: 'insights', says: 'What visitors search the site for' },
   { name: 'data', says: "The site's own tables and its extensions', read only" },
   { name: 'members', says: 'The people who sign in to the site' },
@@ -151,6 +164,22 @@ export const SECTION_NAMES: ReadonlyArray<{ name: keyof typeof SECTION_ALIASES; 
     says: 'Redirects, logs, health, extensions, webhooks and the rest of the setup',
   },
 ]
+
+const AREA_NAMES_BY_ALIAS = new Map(
+  Object.entries(SECTION_ALIASES).map(([name, alias]) => [alias.toLowerCase(), name]),
+)
+
+/**
+ * The area a name or a section alias names, whichever way it is typed and whether or not it
+ * is a name from before story 663; undefined for what is no area of the back office's own.
+ */
+export function areaName(given: string): keyof typeof SECTION_ALIASES | undefined {
+  const typed = given.trim()
+  const byAlias = AREA_NAMES_BY_ALIAS.get(currentArea(typed).toLowerCase())
+  if (byAlias) return byAlias as keyof typeof SECTION_ALIASES
+  const bare = currentArea(typed.toLowerCase())
+  return Object.hasOwn(SECTION_ALIASES, bare) ? (bare as keyof typeof SECTION_ALIASES) : undefined
+}
 
 /** An event's plain name from its display name: "Content Published" is `content-published`. */
 export const eventName = (displayName: string): string =>

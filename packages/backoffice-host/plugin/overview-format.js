@@ -86,10 +86,9 @@ export function codeSettingOf(runtimeMode) {
 /**
  * Story 420: whether people may work in workspaces, as the overview says it. Pure.
  *
- * @param {{ enabled?: boolean, required?: boolean } | undefined} mine
+ * @param {{ enabled?: boolean } | undefined} mine
  */
 export function workspacesSettingOf(mine) {
   if (!mine) return '…'
-  if (!mine.enabled) return 'Off'
-  return mine.required ? 'On, every edit in one' : 'On'
+  return mine.enabled ? 'On' : 'Off'
 }

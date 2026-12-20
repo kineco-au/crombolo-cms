@@ -291,15 +291,17 @@ function desiredWorkflow(w: SchemaWorkflow, places: SetupPlaces, imports: Import
             kind: 'list'
           },
         )
+        .some('kinds', values(w.appliesTo.kinds ?? []) as Desired & { kind: 'list' })
         .object(),
     )
-    .flag('publishersMaySkip', w.publishersMaySkip, true)
+    .set('publishersMaySkip', w.publishersMaySkip ?? false)
     .flag('onEdit', w.onEdit, 'withdraw')
     .flag('selfApproval', w.selfApproval, 'refused')
     .flag('comments', w.comments, 'optional')
     .flag('unpublish', w.unpublish, false)
     .flag('onChange', w.onChange, 'keep')
     .flag('scheduling', w.scheduling ?? false, false)
+    .flag('enabled', w.enabled ?? true, true)
     .add('stages', { kind: 'list', items: w.stages.map(stage), match: W.held })
     .object()
 }

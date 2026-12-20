@@ -23,7 +23,7 @@ export function readMarks() {
   reading = (async () => {
     try {
       const mine = await workspacesApi.mine().catch(() => undefined)
-      const workspace = mine?.enabled ? tabWorkspace(mine) : null
+      const workspace = mine?.enabled ? tabWorkspace() : null
       const marks = workspace ? await workspacesApi.marks(workspace.key).catch(() => NONE) : NONE
       state = { workspace, marks }
       for (const listener of listeners) listener()

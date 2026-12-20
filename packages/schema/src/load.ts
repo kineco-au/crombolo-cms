@@ -65,7 +65,12 @@ import {
   MEMBER_TYPES_DIR,
   WORKFLOWS_DIR,
 } from './type-kind.ts'
-import { canonicalUserGroup, type SchemaUserGroup, userGroupFromTable } from './user-groups.ts'
+import {
+  canonicalUserGroup,
+  type SchemaUserGroup,
+  userGroupAsBefore,
+  userGroupFromTable,
+} from './user-groups.ts'
 import { canonicalWorkflow, workflowFromTable } from './workflows.ts'
 
 export interface LoadedSchema {
@@ -82,6 +87,16 @@ export interface LoadedSchema {
    * before Umbraco 19's and was converted as it was read (story 630).
    */
   hashAsWritten?: string
+  /**
+   * The hash an earlier release took of these definitions, where a group names an area or a
+   * verb story 663 renamed: by the names from before, whichever its file gives.
+   */
+  hashByNamesBefore?: string
+  /**
+   * Story 671: the hash an earlier release took of these definitions, where a workflow's file
+   * does not say `publishersMaySkip`, which was `true` then.
+   */
+  hashBySkipBefore?: string
 }
 
 /** A set-up folder's TypeScript files (story 502). */
@@ -350,11 +365,18 @@ export function loadSchemaDirectory(
     }
   }
   const workflows: SchemaWorkflow[] = []
+  /** Story 671: each workflow as an earlier release read it, `publishersMaySkip` true unless said. */
+  const workflowsBefore: SchemaWorkflow[] = []
   for (const file of filesDeep(join(componentsDir, WORKFLOWS_DIR), isSetupFile)) {
     const parsed = setup(file, 'workflow', workflowFromTable)
     problems.push(...parsed.problems)
     if (parsed.value) {
       workflows.push(parsed.value)
+      workflowsBefore.push(
+        /\bpublishersMaySkip\s*:/.test(readFileSync(file, 'utf8'))
+          ? parsed.value
+          : { ...parsed.value, publishersMaySkip: true },
+      )
       claim(`workflow:${parsed.value.alias}`, parsed.value.alias, file)
     }
   }
@@ -389,11 +411,29 @@ export function loadSchemaDirectory(
     ...(upgradedFrom ? { upgradedFrom } : {}),
   }
   const converted = dataTypes.some((dataType, index) => dataType !== dataTypesAsWritten[index])
+  const groupsBefore = userGroups.map(userGroupAsBefore)
+  const namesBefore = userGroups.some((group, index) => group !== groupsBefore[index])
+    ? { userGroups: groupsBefore }
+    : undefined
+  const skipBefore = workflows.some((w, index) => w !== workflowsBefore[index])
+    ? { workflows: workflowsBefore }
+    : undefined
   return {
     set,
     ...(converted
-      ? { hashAsWritten: hashSchemaSet({ ...set, dataTypes: dataTypesAsWritten }) }
+      ? {
+          hashAsWritten: hashSchemaSet({
+            ...set,
+            dataTypes: dataTypesAsWritten,
+            ...namesBefore,
+            ...skipBefore,
+          }),
+        }
       : {}),
+    ...(namesBefore
+      ? { hashByNamesBefore: hashSchemaSet({ ...set, ...namesBefore, ...skipBefore }) }
+      : {}),
+    ...(skipBefore ? { hashBySkipBefore: hashSchemaSet({ ...set, ...skipBefore }) } : {}),
     problems,
     files,
     definitions: index.byFile,
@@ -428,7 +468,8 @@ export function hashSchemaSet092(
 
 /**
  * Whether `stored` is the hash an earlier release took of these very definitions: of their
- * files before they were converted as they are read, or the one `upgradedFrom` records.
+ * files before they were converted as they are read, by the names their groups had before
+ * story 663, or the one `upgradedFrom` records.
  */
 export function storedByEarlier(
   stored: string | null | undefined,
@@ -436,10 +477,15 @@ export function storedByEarlier(
   hash = hashSchemaSet(loaded.set),
 ): boolean {
   if (!stored) return false
-  const { hashAsWritten } = loaded
-  if (stored === hashAsWritten) return true
+  const { hashAsWritten, hashByNamesBefore, hashBySkipBefore } = loaded
+  if (stored === hashAsWritten || stored === hashByNamesBefore || stored === hashBySkipBefore)
+    return true
   const from = loaded.set.upgradedFrom
-  return from !== undefined && stored === from.hash && [hash, hashAsWritten].includes(from.to)
+  return (
+    from !== undefined &&
+    stored === from.hash &&
+    [hash, hashAsWritten, hashByNamesBefore, hashBySkipBefore].includes(from.to)
+  )
 }
 
 function hashOf(

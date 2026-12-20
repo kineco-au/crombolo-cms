@@ -30,7 +30,8 @@ import {
 import { CliError } from '../errors.ts'
 import { type HostedSite, hostedOrHere, type ProfileFlagValues } from '../profiles/choose.ts'
 import { RemoteError } from '../remote/client.ts'
-import { commandActor } from './acting.ts'
+import { approvalHint, commandActor } from './acting.ts'
+import { refusalWords, workspaceForPages } from './in-workspace.ts'
 import { inLibrary, resolveLibrary } from './library.ts'
 import { connectSite, needEnvironment } from './remote.ts'
 import type { Io } from './site.ts'
@@ -56,6 +57,8 @@ export interface Restored {
 }
 
 export interface UndoSite {
+  /** Story 691: the workspace it works in, named by `--workspace`; undefined for Main. */
+  workspace?: { name: string }
   history(page: string, show?: HistoryShow): Promise<History>
   version(id: string, diff: boolean): Promise<PageVersion>
   compare(
@@ -85,15 +88,21 @@ const CAPABILITIES = {
 
 const NOT_PUBLISHED = 'It was rolled back to a draft, and not published:'
 
-const approvalHint = (reason: string) =>
-  `${reason} To go ahead anyway, add --skip-approval; the audit log records that you did.`
-
 function refusal(result: Refusal & { blocked?: Array<{ key: string; reasons: string[] }> }) {
   return new CliError(
     result.kind === 'notFound' ? 'not_found' : 'refused',
-    result.kind === 'needsApproval' ? approvalHint(result.reason) : result.reason,
+    result.kind === 'needsApproval' ? approvalHint(result.reason) : refusalWords(result),
     result.blocked ? { details: result.blocked.flatMap((b) => b.reasons) } : undefined,
   )
+}
+
+/**
+ * Story 691: the workspace `--workspace` names, for history and rollback: read where only
+ * reading, opened where a rollback names one there is none of.
+ */
+export interface UndoWorkspace {
+  named: string
+  reading: boolean
 }
 
 /** Runs `work` on the site chosen: this one, a folder profile's, or a hosted one. */
@@ -101,19 +110,29 @@ export async function withUndo<T>(
   flags: ProfileFlagValues,
   needs: keyof typeof CAPABILITIES,
   work: (site: UndoSite) => Promise<T>,
+  inWorkspace?: UndoWorkspace,
 ): Promise<T> {
   const hosted = hostedOrHere(flags)
+  if (hosted && inWorkspace)
+    throw new CliError('usage', '--workspace is for this site; a hosted site has its own.')
   if (hosted) return work(await hostedUndo(hosted, needs))
   const config = await siteConfig()
   const { db } = await bootstrapDatabase(config)
   try {
+    const workspace = inWorkspace
+      ? await workspaceForPages(db, config, inWorkspace.named, { reading: inWorkspace.reading })
+      : undefined
+    const scoped = workspace ? { workspace } : {}
     return await work({
+      workspace: workspace ? { name: workspace.name } : undefined,
       async history(ref, show = 'all') {
         // Story 592: a Library item, named library:/…, has a history as a page has.
         const node = (await inLibrary(db, ref))
           ? await resolveLibrary(db, ref)
-          : await resolveItem(db, 'content', ref)
-        const found = node ? await itemHistory(db, node.key, show) : undefined
+          : await resolveItem(db, 'content', ref, workspace?.id)
+        const found = node
+          ? await itemHistory(db, node.key, { show, workspace: workspace?.id })
+          : undefined
         if (!found) throw new CliError('not_found', `"${ref}" is not a page or a Library item.`)
         return found
       },
@@ -135,8 +154,8 @@ export async function withUndo<T>(
         const actor = commandActor()
         const planned =
           page.kind === 'element'
-            ? await (await siteElementOperations(db, config)).rollbackPlan(actor, id, scope)
-            : await (await siteDocumentOperations(db, config)).operations.rollbackPlan(
+            ? await (await siteElementOperations(db, config, scoped)).rollbackPlan(actor, id, scope)
+            : await (await siteDocumentOperations(db, config, scoped)).operations.rollbackPlan(
                 actor,
                 id,
                 scope,
@@ -151,7 +170,7 @@ export async function withUndo<T>(
           ...(options.properties ? { properties: options.properties } : {}),
         }
         if (page.kind === 'element') {
-          const elements = await siteElementOperations(db, config)
+          const elements = await siteElementOperations(db, config, scoped)
           const rolled = await elements.rollback(actor, id, scope)
           if (!rolled.ok) throw refusal(rolled)
           if (!options.publish) return
@@ -160,7 +179,7 @@ export async function withUndo<T>(
             throw refusal({ ...published, reason: `${NOT_PUBLISHED} ${published.reason}` })
           return
         }
-        const { operations } = await siteDocumentOperations(db, config)
+        const { operations } = await siteDocumentOperations(db, config, scoped)
         const rolled = await operations.rollback(actor, id, { overwrite: true }, scope)
         if (!rolled.ok) throw refusal(rolled)
         if (!options.publish) return

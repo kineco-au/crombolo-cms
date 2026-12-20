@@ -6,7 +6,13 @@
  * remembering the vocabulary and inventing a uuid. These build the model, which
  * the definition writer turns into the file.
  */
-import type { SchemaForm, SchemaFormField, SchemaWorkflow } from '@crombolo/core'
+import {
+  type SchemaForm,
+  type SchemaFormField,
+  type SchemaWorkflow,
+  WORKFLOW_KINDS,
+  type WorkflowKind,
+} from '@crombolo/core'
 import { pascal } from './generate.ts'
 import type { SchemaContentType, SchemaProperty, SchemaTab, SchemaTypeKind } from './model.ts'
 import { allProperties } from './model.ts'
@@ -196,6 +202,8 @@ export interface NewWorkflowOptions {
   name?: string
   /** The content types it covers, by alias. */
   contentTypes?: string[]
+  /** Story 673: the kinds it covers all of. */
+  kinds?: WorkflowKind[]
   /** The user groups who approve, by alias; editors when absent. */
   approvers?: string[]
 }
@@ -205,8 +213,14 @@ export function newWorkflow(options: NewWorkflowOptions): SchemaWorkflow {
   return {
     alias: options.alias,
     name: options.name ?? nameFor(options.alias),
-    appliesTo: { branches: [], contentTypes: options.contentTypes ?? [] },
-    publishersMaySkip: true,
+    appliesTo: {
+      branches: [],
+      contentTypes: options.contentTypes ?? [],
+      ...(options.kinds?.length
+        ? { kinds: WORKFLOW_KINDS.filter((k) => options.kinds?.includes(k)) }
+        : {}),
+    },
+    publishersMaySkip: false,
     onEdit: 'withdraw',
     selfApproval: 'refused',
     comments: 'optional',

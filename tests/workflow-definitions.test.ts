@@ -7,6 +7,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { followingSetup, loadSchemaDirectory, setupText } from '@crombolo/schema'
+import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { BACKOFFICE, type Harness, signedInServer } from './support/harness.ts'
 import { cli, localSite } from './support/local-site.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
@@ -40,7 +41,7 @@ const SUB_EDITORS = `import { userGroup } from '@crombolo/crombolo/schema'
 
 export const subEditors = userGroup({
   name: 'Sub-editors',
-  sections: ['content'],
+  sections: ['site'],
   permissions: ['Umb.Document.Read'],
   languages: 'all',
 })
@@ -320,5 +321,33 @@ describe('the command line', () => {
     expect(readFileSync(file, 'utf8')).toBe(
       `// Kept by the desk.\n${written.replace("name: 'Desk check'", "name: 'Copy check'")}`,
     )
+  }, 120_000)
+
+  test('covers a branch named by its path, kept by its key (story 686)', () => {
+    const local = localSite('workflow-branch')
+    made.push(local.dir)
+    writeFiles(local.dir, {
+      'components/content-types/article.type.ts': ARTICLE.replace(
+        "name: 'Article'",
+        "name: 'Article', allowAtRoot: true",
+      ),
+      'components/content-types/article.tsx':
+        'export default function Article({ model }) { return <main>{model.name}</main> }\n',
+    })
+    const run = (...args: string[]) => {
+      const done = cli(local, args)
+      expect(done.code, done.out + done.err).toBe(0)
+      return done.out
+    }
+    run('workflows', 'new', 'deskCheck', '--name', 'Desk check')
+    run('content', 'new', '/Desk', '--type', 'article')
+    const key = (JSON.parse(run('content', 'show', '/Desk', '-o', 'json')) as { key: string }).key
+    run('workflows', 'update', 'deskCheck', '--branch', '/Desk')
+    const file = join(local.dir, 'components', 'workflows', 'deskCheck.ts')
+    expect(readFileSync(file, 'utf8')).toContain(`branches: ['${key}']`)
+    const nowhere = cli(local, ['workflows', 'update', 'deskCheck', '--branch', '/Nowhere'])
+    expect(nowhere.code).toBe(ERROR_KINDS.not_found.exitCode)
+    run('workflows', 'update', 'deskCheck', '--remove-branch', '/Desk')
+    expect(readFileSync(file, 'utf8')).not.toContain(key)
   }, 120_000)
 })

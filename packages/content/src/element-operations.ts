@@ -26,6 +26,7 @@ import {
 } from '@crombolo/data'
 import { type Actor, actorUserKey } from './actor.ts'
 import type { ElementEvent, ElementEventSink } from './events.ts'
+import { guardedByKind, type KindGate, type KindWriteTable } from './kind-gate.ts'
 import type { DocumentInput, Refusal, Result, ScheduleEntry } from './operations.ts'
 import {
   deniedSharedWrite,
@@ -117,6 +118,49 @@ export interface ElementOperationsOptions {
   events: ElementEventSink
   /** Told after every committed change, for a cache held in this process. */
   onChange?(): void | Promise<void>
+  /** Story 684: in Main, the gate a workflow covering the Library holds every write to. */
+  coveredKind?: KindGate
+}
+
+/**
+ * Story 684: each Library write as a workflow covering the Library reads it. The recycle bin's
+ * own is Main's alone, as a page's is (story 669).
+ */
+const ELEMENT_WRITES: KindWriteTable = {
+  create: (input: ElementInput) => ({
+    key: input.key || null,
+    name: input.variants[0]?.name,
+    does: 'make',
+  }),
+  save: (key: string, input: ElementInput) => ({
+    key,
+    name: input.variants[0]?.name,
+    does: 'change',
+  }),
+  createAndPublish: (input: ElementInput) => ({
+    key: input.key || null,
+    name: input.variants[0]?.name,
+    does: 'make',
+  }),
+  saveAndPublish: (key: string, input: ElementInput) => ({
+    key,
+    name: input.variants[0]?.name,
+    does: 'change',
+  }),
+  publish: (key: string) => ({ key, does: 'change' }),
+  unpublish: (key: string) => ({ key, does: 'change' }),
+  copy: (key: string) => ({ key, does: 'make' }),
+  move: (key: string) => ({ key, does: 'move' }),
+  trash: (key: string) => ({ key, does: 'delete' }),
+  rollback: () => ({ key: null, does: 'change' }),
+  createFolder: (input: { key?: string; name: string }) => ({
+    key: input.key ?? null,
+    name: input.name,
+    does: 'make',
+  }),
+  renameFolder: (key: string, name: string) => ({ key, name, does: 'change' }),
+  moveFolder: (key: string) => ({ key, does: 'move' }),
+  trashFolder: (key: string) => ({ key, does: 'delete' }),
 }
 
 export type ElementOperations = ReturnType<typeof createElementOperations>
@@ -262,7 +306,7 @@ export function createElementOperations(options: ElementOperationsOptions) {
   const found = (done: boolean, reason: string): { ok: true } | StoreFailure =>
     done ? { ok: true } : { ok: false, reason, status: 404 }
 
-  return {
+  const operations = {
     create: (actor: Actor, input: ElementInput) =>
       commit(
         actor,
@@ -486,4 +530,5 @@ export function createElementOperations(options: ElementOperationsOptions) {
         [key],
       ),
   }
+  return guardedByKind(operations, ELEMENT_WRITES, options.coveredKind)
 }

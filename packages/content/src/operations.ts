@@ -92,10 +92,50 @@ export interface Refusal {
     | 'stale'
     /** A user's write named no revision to check against (428). */
     | 'revisionRequired'
+    /** Story 669: a workflow covers the page, so the change is made in a workspace (409). */
+    | 'covered'
   status: number
   reason: string
   errors?: DocumentValidationError[]
+  /** For `covered`: the workflow, and the page it covers. */
+  covered?: CoveredBy
 }
+
+/** Story 669: a write to Main, as coverage reads it. */
+export type CoveredWrite =
+  | {
+      key: string
+      does: 'change' | 'publish' | 'unpublish' | 'move' | 'delete'
+      /** A move's new parent, null for the top level. */
+      to?: string | null
+    }
+  | { parentKey: string | null; contentTypeKey: string; name: string; does: 'make' }
+
+/** The workflow covering a write, and the page it is about. */
+export interface CoveredBy {
+  workflow: string
+  page: string
+  key: string | null
+  /** Story 684: the kind the workflow covers, for an item that is not a page. */
+  kind?: 'media' | 'library' | 'types' | 'settings'
+  /** Story 671: whoever asked may make it without approval, every covering workflow letting them. */
+  maySkip?: boolean
+  /**
+   * Story 672: where they may not, an administrator may still make it without approval, with
+   * a reason.
+   */
+  mayOverride?: boolean
+}
+
+/**
+ * Story 671: whether a write to Main may go ahead without approval: the workflows it skips, or
+ * why it may not.
+ */
+export type SkipInMain = { workflows: string[] } | { refused: string }
+
+/** Story 669: why a covered write is refused in Main. */
+export const coveredWords = (by: CoveredBy) =>
+  `${by.workflow} covers "${by.page}": make the change in a workspace.`
 
 /** A write that went ahead, and anything it warns of (story 450). */
 export type Done<T extends object = object> = { ok: true; warnings?: string[] } & T
@@ -177,6 +217,38 @@ export interface DocumentOperationsOptions {
    * an installed extension's root, or a page above one.
    */
   protectedPage?(keys: readonly string[], action: ProtectedAction): Promise<string | undefined>
+  /**
+   * Story 665: in a workspace, whether a covering workflow approves this person publishing
+   * (or scheduling) or taking down the page, which then needs Update rather than Publish or
+   * Unpublish: nothing goes live until its approvers decide.
+   */
+  approvedHere?(
+    principal: ContentPrincipal,
+    key: string,
+    act: 'publish' | 'unpublish',
+  ): Promise<boolean>
+  /**
+   * Story 669: in Main, the workflow covering a write, if one does: a covered change is made
+   * in a workspace and sent for approval, whoever makes it.
+   */
+  coveredBy?(writes: readonly CoveredWrite[]): Promise<CoveredBy | undefined>
+  /**
+   * Story 671: whether this person may make a covered write to Main without approval, each
+   * covering workflow letting a publisher skip it; none for an operator.
+   */
+  skipInMain?(
+    principal: ContentPrincipal | undefined,
+    writes: readonly CoveredWrite[],
+  ): Promise<SkipInMain>
+  /**
+   * Story 672: whether this person may make a covered write to Main without approval with this
+   * reason, past every covering workflow; with no reason, whether it would be offered.
+   */
+  withoutApprovalInMain?(
+    principal: ContentPrincipal | undefined,
+    writes: readonly CoveredWrite[],
+    reason?: string,
+  ): Promise<SkipInMain>
 }
 
 /** What a protected page is refused. */
@@ -216,6 +288,7 @@ export interface PublicAccessInput {
 
 export type PublicAccessStatus =
   | 'ok'
+  | 'covered'
   | 'content-not-found'
   | 'login-node-not-found'
   | 'error-node-not-found'
@@ -353,7 +426,13 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
     if (key === 'root' || key === 'bin') return mayAt(actor.principal, WRITE_VERBS[kind], key)
     const place = await placeOf(key)
     if (!place) return true
-    return mayAt(actor.principal, WRITE_VERBS[kind], place.chain, place.trashed)
+    if (mayAt(actor.principal, WRITE_VERBS[kind], place.chain, place.trashed)) return true
+    return (
+      (kind === 'publish' || kind === 'unpublish') &&
+      options.approvedHere !== undefined &&
+      mayAt(actor.principal, WRITE_VERBS.save, place.chain, place.trashed) &&
+      (await options.approvedHere(actor.principal, key, kind))
+    )
   }
 
   const forbidden = () => refuse('forbidden', 403, 'You may not do that to this page.')
@@ -372,20 +451,81 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
     ...new Set([...input.variants, ...input.values].flatMap((v) => (v.culture ? [v.culture] : []))),
   ]
 
-  /** The approval gate, as the actor meets it; `skip` for the system and an operator who chose to. */
+  /** A page being made, as coverage reads it. */
+  const made = (input: DocumentInput): CoveredWrite => ({
+    parentKey: input.parentKey,
+    contentTypeKey: input.contentTypeKey,
+    name: input.variants[0]?.name ?? 'This page',
+    does: 'make',
+  })
+
+  /**
+   * The approval gate, as the actor meets it; `skip` for the system and an operator who chose
+   * to, and (story 672) an administrator the covered check let past every workflow, with a reason.
+   */
   const gateFor = (actor: Actor): { skip: boolean; who: ContentPrincipal | undefined } => {
     if (actor.kind === 'user')
       return {
         skip:
-          actor.skipApproval === true &&
-          actor.principal.isAdmin &&
-          actor.principal.viaExchange === undefined,
+          (actor.skipApproval === true &&
+            actor.principal.isAdmin &&
+            actor.principal.viaExchange === undefined) ||
+          (actor.withoutApproval?.reason !== undefined &&
+            actor.withoutApproval.workflows.length > 0),
         who: actor.principal,
       }
     if (actor.kind === 'operator') return { skip: actor.skipApproval === true, who: undefined }
     return { skip: true, who: undefined }
   }
   const needsApproval = (reason: string) => refuse('needsApproval', 400, reason)
+
+  /**
+   * Story 669: the one refusal of a covered write to Main, for a person and the command line
+   * alike, administrators included. The site itself acts on what was already decided.
+   */
+  const coveredRefusal = async (
+    actor: Actor,
+    ...writes: CoveredWrite[]
+  ): Promise<Refusal | undefined> => {
+    if (workspace !== undefined || !options.coveredBy) return undefined
+    if (actor.kind !== 'user' && actor.kind !== 'operator') return undefined
+    const by = writes.length > 0 ? await options.coveredBy(writes) : undefined
+    if (!by) return undefined
+    const principal = actor.kind === 'user' ? actor.principal : undefined
+    const without = actor.withoutApproval
+    // Story 672: an administrator, with a reason, past every covering workflow.
+    if (without?.reason !== undefined) {
+      const over = await options.withoutApprovalInMain?.(principal, writes, without.reason)
+      if (over && 'workflows' in over) {
+        for (const name of over.workflows)
+          if (!without.workflows.includes(name)) without.workflows.push(name)
+        return undefined
+      }
+      return {
+        ...refuse('covered', 409, over && 'refused' in over ? over.refused : coveredWords(by)),
+        covered: by,
+      }
+    }
+    // Story 671: a publisher the workflows let skip them may, when they ask.
+    const skip = await options.skipInMain?.(principal, writes)
+    if (without && skip && 'workflows' in skip) {
+      for (const name of skip.workflows)
+        if (!without.workflows.includes(name)) without.workflows.push(name)
+      return undefined
+    }
+    if (without)
+      return {
+        ...refuse('covered', 409, skip && 'refused' in skip ? skip.refused : coveredWords(by)),
+        covered: by,
+      }
+    const maySkip = skip !== undefined && 'workflows' in skip
+    const override = maySkip ? undefined : await options.withoutApprovalInMain?.(principal, writes)
+    const mayOverride = override !== undefined && 'workflows' in override
+    return {
+      ...refuse('covered', 409, coveredWords(by)),
+      covered: { ...by, ...(maySkip ? { maySkip } : {}), ...(mayOverride ? { mayOverride } : {}) },
+    }
+  }
 
   /** A user may not change a property their groups only read (story 088). */
   const propertyRefusal = async (
@@ -539,6 +679,11 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
     const denied = await deniedOf(actor, 'move', found)
     if (denied) return denied
     if (!(await permits(actor, 'intoTarget', targetKey ?? 'root'))) return forbidden()
+    const covered = await coveredRefusal(
+      actor,
+      ...found.map((node) => ({ key: node.key, does: 'move' as const, to: targetKey })),
+    )
+    if (covered) return covered
     const blocked: Blocked = []
     for (const node of found) {
       const reasons: string[] = []
@@ -629,9 +774,16 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
     if (guarded) return guarded
     const denied = await deniedOf(actor, 'trash', found)
     if (denied) return denied
-    const covered = (node: NodeRow) =>
+    const refused = await coveredRefusal(
+      actor,
+      ...found
+        .filter((node) => !node.trashed)
+        .map((node) => ({ key: node.key, does: 'delete' as const })),
+    )
+    if (refused) return refused
+    const below = (node: NodeRow) =>
       found.some((other) => other.id !== node.id && `${node.path},`.startsWith(`${other.path},`))
-    const writes = found.filter((node) => !node.trashed && !covered(node))
+    const writes = found.filter((node) => !node.trashed && !below(node))
     const changedKeys = found.filter((node) => !node.trashed).map((node) => node.key)
     const unchanged = found.filter((node) => node.trashed).map((node) => node.key)
     if (many.dryRun || writes.length === 0) return { ok: true, changed: changedKeys, unchanged }
@@ -691,6 +843,8 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
     async create(actor: Actor, input: DocumentInput): Promise<Result<{ key: string }>> {
       if (!(await permits(actor, 'create', input.parentKey ?? 'root'))) return forbidden()
       if (!languagesAllowed(actor, culturesSaved(input))) return forbidden()
+      const covered = await coveredRefusal(actor, made(input))
+      if (covered) return covered
       const unknown = await unknownRefusal({ typeKey: input.contentTypeKey }, input.values)
       if (unknown) return unknown
       const denied = await propertyRefusal(
@@ -732,6 +886,8 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       if (!existing) return refuse('notFound', 404, NOT_FOUND)
       if (!(await permits(actor, 'save', key))) return forbidden()
       if (!languagesAllowed(actor, culturesSaved(input))) return forbidden()
+      const covered = await coveredRefusal(actor, { key, does: 'change' })
+      if (covered) return covered
       const unknown = await unknownRefusal({ key }, input.values)
       if (unknown) return unknown
       const denied = await propertyRefusal(
@@ -790,6 +946,8 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       if (!(await permits(actor, 'publish', input.parentKey ?? 'root'))) return forbidden()
       if (!languagesAllowed(actor, cultures) || !languagesAllowed(actor, culturesSaved(input)))
         return forbidden()
+      const covered = await coveredRefusal(actor, made(input))
+      if (covered) return covered
       const unknown = await unknownRefusal({ typeKey: input.contentTypeKey }, input.values)
       if (unknown) return unknown
       const denied = await propertyRefusal(
@@ -845,6 +1003,8 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       if (!(await permits(actor, 'publish', key))) return forbidden()
       if (!languagesAllowed(actor, cultures) || !languagesAllowed(actor, culturesSaved(input)))
         return forbidden()
+      const covered = await coveredRefusal(actor, { key, does: 'change' }, { key, does: 'publish' })
+      if (covered) return covered
       const unknown = await unknownRefusal({ key }, input.values)
       if (unknown) return unknown
       const denied = await propertyRefusal(
@@ -918,6 +1078,8 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
         ...schedules.flatMap((s) => (s.culture ? [s.culture] : [])),
       ]
       if (!languagesAllowed(actor, named)) return forbidden()
+      const covered = await coveredRefusal(actor, { key, does: 'publish' })
+      if (covered) return covered
       const gate = gateFor(actor)
       if (!gate.skip) {
         const refusal = await options.approvals?.publishRefusal(gate.who, key, 'publish')
@@ -987,6 +1149,8 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       if (!(await repo.byKey(key))) return refuse('notFound', 404, NOT_FOUND)
       if (!(await permits(actor, 'unpublish', key))) return forbidden()
       if (!languagesAllowed(actor, cultures)) return forbidden()
+      const covered = await coveredRefusal(actor, { key, does: 'unpublish' })
+      if (covered) return covered
       const gate = gateFor(actor)
       if (!gate.skip) {
         const refusal = await options.approvals?.publishRefusal(gate.who, key, 'unpublish')
@@ -1032,6 +1196,11 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       targets.sort((a, b) => a.level - b.level)
       for (const node of targets) if (!(await permits(actor, action, node.key))) return forbidden()
       if (!languagesAllowed(actor, cultures)) return forbidden()
+      const covered = await coveredRefusal(
+        actor,
+        ...targets.map((node) => ({ key: node.key, does: action })),
+      )
+      if (covered) return covered
       const gate = gateFor(actor)
       if (!gate.skip)
         for (const node of targets) {
@@ -1109,6 +1278,8 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
         )
       )
         return forbidden()
+      const covered = await coveredRefusal(actor, { key, does: 'publish' })
+      if (covered) return covered
       const gate = gateFor(actor)
       if (!gate.skip) {
         const refusal = await options.approvals?.publishRefusal(gate.who, key, 'publish')
@@ -1150,6 +1321,24 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
             return forbidden()
       }
       if (!languagesAllowed(actor, cultures)) return forbidden()
+      if (workspace === undefined && options.coveredBy) {
+        const below = await db.q
+          .selectFrom('node')
+          .select('unique_id')
+          .where((eb) =>
+            eb.or([eb('id', '=', root.node.id), eb('path', 'like', `${root.node.path},%`)]),
+          )
+          .orderBy('level')
+          .execute()
+        const covered = await coveredRefusal(
+          actor,
+          ...below.map((row) => ({
+            key: normaliseUuid(String(row.unique_id)),
+            does: 'publish' as const,
+          })),
+        )
+        if (covered) return covered
+      }
       const gate = gateFor(actor)
       if (!gate.skip) {
         const refusal = await options.approvals?.branchRefusal(gate.who, key)
@@ -1192,6 +1381,11 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       const guarded = await protectedRefusal([node], 'delete')
       if (guarded) return guarded
       if (!(await permits(actor, 'delete', options_.fromBin ? 'bin' : key))) return forbidden()
+      // The recycle bin is Main's alone: what is in it is deleted there.
+      if (!node.trashed) {
+        const covered = await coveredRefusal(actor, { key, does: 'delete' })
+        if (covered) return covered
+      }
       // Story 411: one deleted from outside the bin, as it stood, for its change to carry.
       const was = node.trashed ? undefined : await repo.byKey(key)
       const removed = await commit(
@@ -1291,6 +1485,17 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       // Only the top page is placed anew: the pages below it keep the parents they had.
       const misplaced = await misplacedAt(actor, key, targetKey)
       if (misplaced) return refuse('invalid', 400, misplaced)
+      const source = await nodes.byKey(key)
+      const typeKey = await typeOf(key)
+      if (source && typeKey) {
+        const covered = await coveredRefusal(actor, {
+          parentKey: targetKey,
+          contentTypeKey: typeKey,
+          name: source.text ?? key,
+          does: 'make',
+        })
+        if (covered) return covered
+      }
       if (copyOptions.dryRun) {
         const target = targetKey ? await nodes.byKey(targetKey) : undefined
         if (targetKey && (!target || !repo.sees(target)))
@@ -1322,6 +1527,11 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
     ): Promise<Result> {
       if (!(await permits(actor, 'sort', parentKey ?? 'root'))) return forbidden()
       for (const item of sorting) if (!(await permits(actor, 'sort', item.key))) return forbidden()
+      const covered = await coveredRefusal(
+        actor,
+        ...sorting.map((item) => ({ key: item.key, does: 'move' as const })),
+      )
+      if (covered) return covered
       if (sortOptions.dryRun) {
         const parentId = parentKey ? (await nodes.byKey(parentKey))?.id : SystemNodes.Root
         const children = await nodes.byKeys(sorting.map((item) => item.key))
@@ -1364,6 +1574,11 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       direction: 'Ascending' | 'Descending',
     ): Promise<Result> {
       if (!(await permits(actor, 'sort', parentKey ?? 'root'))) return forbidden()
+      const covered = await coveredRefusal(
+        actor,
+        ...(await childOrder(parentKey)).map((key) => ({ key, does: 'move' as const })),
+      )
+      if (covered) return covered
       try {
         const before = await options.redirects?.captureChildren(parentKey)
         const order = await childOrder(parentKey)
@@ -1416,10 +1631,13 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       if (barred.length > 0) return refuse('forbidden', 403, rollbackRefusal(barred, scope))
       if (sharedRestore(actor, plan, document.document))
         return refuse('forbidden', 403, SHARED_REFUSAL)
+      const covered = await coveredRefusal(actor, { key: document.document.key, does: 'change' })
+      if (covered) return covered
       try {
+        const userId = await userIdOf(actor)
         const result = await commit(
           actor,
-          (tx) => tx.rollback(versionId, { ...precondition, scope }),
+          (tx) => tx.rollback(versionId, { ...precondition, scope, userId }),
           (done) => (done ? [{ type: 'rolledBack', key: done.key, versionId }] : []),
         )
         if (!result) return refuse('notFound', 404, 'The version could not be found.')
@@ -1473,6 +1691,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
     ): Promise<PublicAccessStatus> {
       if (!(await isDocument(key))) return 'content-not-found'
       if (!(await permits(actor, 'publicAccess', key))) return 'forbidden'
+      if (await coveredRefusal(actor, { key, does: 'change' })) return 'covered'
       if (!(await isDocument(input.loginDocumentKey))) return 'login-node-not-found'
       if (!(await isDocument(input.errorDocumentKey))) return 'error-node-not-found'
       const after = pageAccess({
@@ -1507,6 +1726,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
     async removePublicAccess(actor: Actor, key: string): Promise<PublicAccessStatus> {
       if (!(await isDocument(key))) return 'content-not-found'
       if (!(await permits(actor, 'publicAccess', key))) return 'forbidden'
+      if (await coveredRefusal(actor, { key, does: 'change' })) return 'covered'
       const before = await ruleNow(key)
       if (workspace !== undefined && before === null) return 'entry-not-found'
       const removed = await commit(
@@ -1527,6 +1747,9 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       changed()
       return 'ok'
     },
+
+    /** Story 669: the refusal a covered write to Main meets, for a transport to answer first. */
+    coveredRefusal,
 
     /** Story 460: who may see a page itself, as these operations read it: `null` for none. */
     async publicAccessOf(key: string): Promise<PageAccess | null> {
@@ -1582,7 +1805,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
 export function createWorkspaceOperations(
   options: Pick<
     DocumentOperationsOptions,
-    'db' | 'repository' | 'refusalReason' | 'checkItem' | 'protectedPage'
+    'db' | 'repository' | 'refusalReason' | 'checkItem' | 'protectedPage' | 'approvedHere'
   >,
   workspace: { id: number; name: string },
 ): DocumentOperations {
@@ -1593,6 +1816,7 @@ export function createWorkspaceOperations(
     refusalReason: options.refusalReason,
     checkItem: options.checkItem,
     protectedPage: options.protectedPage,
+    ...(options.approvedHere ? { approvedHere: options.approvedHere } : {}),
   })
 }
 

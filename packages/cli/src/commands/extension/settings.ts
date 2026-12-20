@@ -1,8 +1,10 @@
+import { extensionSettingsFile } from '@crombolo/server'
 import { Args } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { CliError } from '../../errors.ts'
 import { hostedOrHere } from '../../profiles/choose.ts'
 import { cliActor, remoteBundles, withLocalBundles } from '../../support/bundles.ts'
+import { kindFlags, settingWhere } from '../../support/kinds.ts'
 import { profileFlags } from '../../support/remote.ts'
 
 interface Setting {
@@ -36,7 +38,7 @@ export default class ExtensionSettings extends BaseCommand {
   static override args = {
     name: Args.string({ required: true, description: 'the package name, or its bundle id' }),
   }
-  static override flags = { ...profileFlags }
+  static override flags = { ...profileFlags, ...kindFlags }
   static override access = 'site' as const
   static override section = 'settings' as const
   static override adminOnly = true
@@ -52,6 +54,8 @@ export default class ExtensionSettings extends BaseCommand {
     const pairs = (argv as string[]).slice(1)
     const site = hostedOrHere(flags)
     if (site) {
+      if (flags.workspace !== undefined)
+        this.fail('usage', '--workspace is for this site; a hosted site has its own.')
       const remote = await remoteBundles(site)
       return this.#settings(
         async () => (await remote.installed()).items,
@@ -60,10 +64,19 @@ export default class ExtensionSettings extends BaseCommand {
         pairs,
       )
     }
-    return withLocalBundles((admin) =>
+    return withLocalBundles((admin, _siteDir, here) =>
       this.#settings(
         async () => (await admin.installed()).items,
-        (id, values) => admin.setSettings(cliActor(), id, values),
+        async (id, values) =>
+          (
+            await settingWhere(
+              here.db,
+              here.config,
+              flags,
+              { key: extensionSettingsFile(id), name: id },
+              () => admin.setSettings(cliActor(), id, values),
+            )
+          ).value,
         args.name,
         pairs,
       ),

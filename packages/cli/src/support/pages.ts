@@ -40,9 +40,17 @@ import {
 } from '@crombolo/server'
 import { Flags } from '@oclif/core'
 import { CliError } from '../errors.ts'
-import { commandActor } from './acting.ts'
+import { approvalHint, commandActor } from './acting.ts'
 import { shownValue } from './describe.ts'
-import { heldIn, workspaceFlag, workspaceForPages } from './in-workspace.ts'
+import {
+  heldIn,
+  reasonFlag,
+  refusalWords,
+  skipApprovalFlag,
+  withoutApprovalFlag,
+  workspaceFlag,
+  workspaceForPages,
+} from './in-workspace.ts'
 import { libraryHint, notALibraryPath } from './library.ts'
 import { type Io, siteConfig } from './site.ts'
 
@@ -91,7 +99,8 @@ export async function withPages<T>(
 }
 
 /** The person at this command line, under the rules a back office save follows. */
-export const pageActor = (skipApproval = false) => commandActor({ skipApproval })
+export const pageActor = (skipApproval = false, withoutApproval = false, reason?: string) =>
+  commandActor({ skipApproval, withoutApproval, ...(reason !== undefined ? { reason } : {}) })
 
 export interface FoundPage {
   doc: DocumentAggregate
@@ -245,8 +254,8 @@ export function refusedPage(result: Extract<Written, { ok: false }>): CliError {
   return new CliError(
     result.kind === 'notFound' ? 'not_found' : 'refused',
     result.kind === 'needsApproval'
-      ? `${result.reason} To go ahead anyway, add --skip-approval; the audit log records that you did.`
-      : `Nothing was changed: ${result.reason}`,
+      ? approvalHint(result.reason)
+      : `Nothing was changed: ${refusalWords(result)}`,
     errors.length > 0
       ? {
           details: errors.map(
@@ -267,9 +276,14 @@ export async function savePage(
   site: PageSite,
   key: string,
   input: Parameters<PageSite['operations']['save']>[2],
-  flags: { publish?: boolean; 'skip-approval'?: boolean },
+  flags: {
+    publish?: boolean
+    'skip-approval'?: boolean
+    'without-approval'?: boolean
+    reason?: string
+  },
 ) {
-  const actor = pageActor(flags['skip-approval'])
+  const actor = pageActor(flags['skip-approval'], flags['without-approval'], flags.reason)
   // Read and written in one go, so there is no older copy to check a revision against.
   const saved = flags.publish
     ? await site.operations.saveAndPublish(actor, key, input, null, { overwrite: true })
@@ -304,9 +318,9 @@ export const pageFlags = {
     helpValue: '<iso>',
   }),
   publish: Flags.boolean({ summary: 'publish it too, as `content publish` would' }),
-  'skip-approval': Flags.boolean({
-    summary: 'with --publish: publish without the approval its workflow asks for; audited',
-  }),
+  'skip-approval': skipApprovalFlag,
+  'without-approval': withoutApprovalFlag,
+  reason: reasonFlag,
   'dry-run': Flags.boolean({ summary: 'say what would change, and change nothing' }),
   workspace: workspaceFlag,
 }

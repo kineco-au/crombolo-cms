@@ -8,6 +8,7 @@
 import type { Principal } from '@crombolo/api-management/domain'
 import type { RemoteContext } from './remote-context.ts'
 import { any, type Gate, routeTable } from './route-table.ts'
+import type { WorkspaceRequests } from './workspace-requests.ts'
 
 interface Problem {
   code: string
@@ -26,6 +27,8 @@ export interface WorkspaceRouteOptions {
           rest: string,
           client: { ipAddress: string | null; forwardedFor: string | null },
         ): Promise<Response>
+        /** Story 664: workspaces sent for approval, decided through the approval routes. */
+        requests?: WorkspaceRequests
       }
     | undefined
   enabled: () => boolean

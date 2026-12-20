@@ -16,6 +16,7 @@ import {
   route,
   type ServerAction,
 } from '@crombolo/common'
+import { type GenerationActions, loadActions } from '@crombolo/render'
 import { readSignedFlash, writeSignedFlash } from './form-submit.ts'
 import type { DeclaredRoute } from './routes.ts'
 import { withSiteWrites } from './site-content.ts'
@@ -30,10 +31,10 @@ export const ANTIFORGERY_FIELD = '__antiforgery'
 /** Fields whose values are never sent back to the page: what a password field is called. */
 const SECRET_FIELD = /pass(word)?|secret|pin$/i
 
-/** The site's actions, by id and by function. */
+/** The site's actions, by id and by function: the current generation's (story 644). */
 export interface ActionRegistry {
   ids: readonly string[]
-  /** The id a listed function answers at, or undefined for one the config does not list. */
+  /** The id a function answers at, or undefined for one that is no action of this generation. */
   idOf(action: unknown): string | undefined
   byId(id: string): ServerAction | undefined
 }
@@ -42,52 +43,6 @@ export interface ActionRegistry {
 export interface ActionFlash {
   id: string
   state: ActionState
-}
-
-/**
- * The config's action modules as a registry, and why any of it cannot be
- * mounted: an export that is not a function, a module key with a dot in it,
- * or one function listed twice.
- */
-export function actionRegistry(modules: Record<string, Record<string, unknown>> | undefined): {
-  registry: ActionRegistry
-  problems: string[]
-} {
-  const byId = new Map<string, ServerAction>()
-  const ids = new Map<unknown, string>()
-  const problems: string[] = []
-  for (const [moduleKey, exports] of Object.entries(modules ?? {})) {
-    if (moduleKey.includes('.')) {
-      problems.push(
-        `The action module "${moduleKey}" has a dot in its key; an action's id is the key, a dot, and the export's name.`,
-      )
-      continue
-    }
-    for (const [name, action] of Object.entries(exports ?? {})) {
-      const id = `${moduleKey}.${name}`
-      if (typeof action !== 'function') {
-        problems.push(
-          `"${id}" is not a function: every export of an action module is an action, so move anything else to a module of its own.`,
-        )
-        continue
-      }
-      const listed = ids.get(action)
-      if (listed) {
-        problems.push(`One function is listed as two actions, "${listed}" and "${id}".`)
-        continue
-      }
-      ids.set(action, id)
-      byId.set(id, action as ServerAction)
-    }
-  }
-  return {
-    registry: {
-      ids: [...byId.keys()],
-      idOf: (action) => ids.get(action),
-      byId: (id) => byId.get(id),
-    },
-    problems,
-  }
 }
 
 /** Where an action's form returns: a path on this site, else the home page. */
@@ -108,9 +63,12 @@ function submitted(form: FormData): Record<string, string> {
   return values
 }
 
-/** The route each action answers at, through the site's route pipeline. */
+/**
+ * The route each action answers at, through the site's route pipeline: the
+ * current generation's, so a post runs the code its page now has (story 644).
+ */
 export function actionRoutes(
-  registry: ActionRegistry,
+  current: () => ActionRegistry | undefined,
   flashSecret: string,
   secureCookies: boolean,
 ) {
@@ -127,9 +85,7 @@ export function actionRoutes(
       headers: { location, 'set-cookie': flashCookie(flash), 'cache-control': 'no-store' },
     })
 
-  const entries = new Map<string, DeclaredRoute>()
-  for (const id of registry.ids) {
-    const action = registry.byId(id) as ServerAction
+  const declare = (id: string, action: ServerAction): DeclaredRoute => {
     const handler = async (request: Request, context: RouteContext): Promise<Response> => {
       const json = wantsJson(request)
       const form = await request.formData().catch(() => undefined)
@@ -178,17 +134,33 @@ export function actionRoutes(
         ? Response.json({ ok: true, value })
         : back(to, { id, state: { ok: true, value } })
     }
-    entries.set(id, {
+    return {
       route: route(`${ACTIONS_PATH}/${id}`, { POST: handler as never }),
       owner: `the action ${id}`,
-    })
+    }
   }
+  // Each generation's routes made once, and dropped with it.
+  const declared = new WeakMap<ActionRegistry, Map<string, DeclaredRoute>>()
 
   return {
     /** The action a path names, or undefined when it names none. */
     match(pathname: string): DeclaredRoute | undefined {
       if (!pathname.startsWith(`${ACTIONS_PATH}/`)) return undefined
-      return entries.get(decodeURIComponent(pathname.slice(ACTIONS_PATH.length + 1)))
+      const registry = current()
+      if (!registry) return undefined
+      let id: string
+      try {
+        id = decodeURIComponent(pathname.slice(ACTIONS_PATH.length + 1))
+      } catch {
+        return undefined
+      }
+      const action = registry.byId(id)
+      if (!action) return undefined
+      const routes = declared.get(registry) ?? new Map<string, DeclaredRoute>()
+      declared.set(registry, routes)
+      const entry = routes.get(id) ?? declare(id, action)
+      routes.set(id, entry)
+      return entry
     },
     /** The flash a page returned to holds, when its signature holds and it is fresh. */
     readFlash(cookie: string | undefined): ActionFlash | undefined {
@@ -196,3 +168,40 @@ export function actionRoutes(
     },
   }
 }
+
+/**
+ * Each generation's actions (story 644), loaded as its views are taken: a
+ * generation whose actions cannot serve is refused, and a retired one's modules
+ * are given the chance to stop what they started.
+ */
+export function actionGenerations(options: {
+  warn: (message: string) => void
+  error: (message: string) => void
+}) {
+  const byDir = new Map<string, GenerationActions>()
+  const warned = new Set<string>()
+  return {
+    /** The views snapshot's check: what stops this generation's actions serving. */
+    async check(generation: { dir: string }): Promise<string[]> {
+      const loaded = await loadActions(generation.dir)
+      for (const warning of loaded.warnings)
+        if (!warned.has(warning)) {
+          warned.add(warning)
+          options.warn(warning)
+        }
+      if (loaded.problems.length > 0) return loaded.problems
+      byDir.set(generation.dir, loaded)
+      return []
+    },
+    /** The actions of the generation in this directory. */
+    of(dir: string | undefined): ActionRegistry | undefined {
+      return dir === undefined ? undefined : byDir.get(dir)
+    },
+    /** Calls `dispose()` of each module of a generation no longer served. */
+    async retire(dir: string): Promise<void> {
+      await byDir.get(dir)?.dispose(options.error)
+    },
+  }
+}
+
+export type ActionGenerations = ReturnType<typeof actionGenerations>

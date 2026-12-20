@@ -45,6 +45,8 @@ import {
   type ToFlags,
   toFlags,
 } from './hosted-schema.ts'
+import { heldIn } from './in-workspace.ts'
+import { type KindFlags, kindFlags, placeForFiles } from './kinds.ts'
 import type { Io } from './site.ts'
 import { siteConfig } from './site.ts'
 import { applySchema, loadTypes, needSchemaDir, refuseProblems } from './types.ts'
@@ -153,7 +155,7 @@ export async function findType(alias: string, kind?: string): Promise<FoundType>
 }
 
 /** The flags every definition edit takes, here only. */
-export interface LocalEditFlags {
+export interface LocalEditFlags extends KindFlags {
   'dry-run'?: boolean
   'no-apply'?: boolean
 }
@@ -165,6 +167,9 @@ export interface EditFlags extends LocalEditFlags, ToFlags {}
 export const localOnly = (flags: LocalEditFlags): LocalEditFlags => ({
   'dry-run': flags['dry-run'],
   'no-apply': flags['no-apply'],
+  workspace: flags.workspace,
+  'without-approval': flags['without-approval'],
+  reason: flags.reason,
 })
 
 export interface EditOutcome {
@@ -282,6 +287,19 @@ export async function commitFileEdits(
       hosted: hosted?.planned() ?? null,
     }
   }
+  // Story 684: a workflow naming types and code or settings holds them in Main.
+  const place = await placeForFiles(config, edits, flags)
+  if ('workspace' in place) {
+    io.say(heldIn(place.workspace))
+    return {
+      type: alias,
+      changed: true,
+      applied: false,
+      findings,
+      schema: null,
+      hosted: null,
+    }
+  }
   const putBack = () =>
     Promise.all(
       edits.map(({ file }, i) => {
@@ -312,6 +330,7 @@ export async function commitFileEdits(
       await putBack()
       throw error
     }
+  await place.after?.()
   const there = hosted ? await hosted.apply(io, config) : undefined
   // The site's later version came into schema.ts: this database takes it too.
   if (there?.raised && !flags['no-apply']) schema = describeSync(await applySchema(io, config))
@@ -484,6 +503,7 @@ export const editFlags = {
     summary: 'change it, and leave applying it here to `crombolo types sync`',
   }),
   ...toFlags,
+  ...kindFlags,
 }
 
 /** What every type-editing command answers with. */

@@ -4,7 +4,7 @@
  */
 
 import { type ClientAction, reviveActions } from '@crombolo/crombolo/client'
-import type * as cartActions from '#actions/cart.ts'
+import type * as cartActions from '../actions/cart.ts'
 
 export default function mount(element: HTMLElement, props: { add: unknown }) {
   const { add } = reviveActions(props) as { add: ClientAction<typeof cartActions.add> }

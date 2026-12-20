@@ -144,17 +144,17 @@ export const BUILT_IN_GROUPS = [
     icon: 'icon-medal',
     hasAccessToAllLanguages: true,
     sections: [
-      'content',
+      'site',
       'pages',
-      'structure',
-      'components',
+      'types',
+      'code',
       'media',
       'members',
       'settings',
       'users',
       'translation',
       'library',
-      'workflow',
+      'approvals',
       'insights',
     ],
   },
@@ -165,7 +165,7 @@ export const BUILT_IN_GROUPS = [
     name: 'Writers',
     icon: 'icon-edit',
     hasAccessToAllLanguages: true,
-    sections: ['content', 'pages', 'library', 'workflow', 'insights'],
+    sections: ['site', 'pages', 'library', 'approvals', 'insights'],
   },
   {
     id: 3,
@@ -174,7 +174,7 @@ export const BUILT_IN_GROUPS = [
     name: 'Editors',
     icon: 'icon-tools',
     hasAccessToAllLanguages: true,
-    sections: ['content', 'pages', 'media', 'library', 'workflow', 'insights'],
+    sections: ['site', 'pages', 'media', 'library', 'approvals', 'insights'],
   },
   {
     id: 4,
@@ -183,8 +183,8 @@ export const BUILT_IN_GROUPS = [
     name: 'Translators',
     icon: 'icon-globe',
     hasAccessToAllLanguages: true,
-    // Story 419: Translation is a place under Content, which it needs too.
-    sections: ['content', 'translation', 'insights'],
+    // Story 419: Translation is a place under Site, which it needs too.
+    sections: ['site', 'translation', 'insights'],
   },
   {
     id: 5,

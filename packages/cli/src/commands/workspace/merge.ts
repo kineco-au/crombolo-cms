@@ -1,7 +1,13 @@
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { workspaceNamed } from '../../support/work-site.ts'
-import { mergeWorkspaces, onSite, siteFlags, whereField } from '../../support/workspace-commands.ts'
+import {
+  mergeWithoutApproval,
+  mergeWorkspaces,
+  onSite,
+  siteFlags,
+  whereField,
+} from '../../support/workspace-commands.ts'
 
 export default class WorkspaceMerge extends BaseCommand {
   static override summary =
@@ -10,6 +16,7 @@ export default class WorkspaceMerge extends BaseCommand {
     '<%= config.bin %> workspace merge "Spring sale" --dry-run',
     '<%= config.bin %> workspace merge "Spring sale" --yes --accept-lossy property-retired',
     '<%= config.bin %> workspace merge "Spring sale,Footer" --yes',
+    '<%= config.bin %> workspace merge "Recall notice" --without-approval --reason "Product recall" --yes',
   ]
   static override args = {
     workspaces: Args.string({
@@ -26,9 +33,18 @@ export default class WorkspaceMerge extends BaseCommand {
       multiple: true,
       helpValue: '<item>',
     }),
+    'without-approval': Flags.boolean({
+      summary: 'an administrator merges it without the approval it waits for; needs --reason',
+      dependsOn: ['reason'],
+    }),
+    reason: Flags.string({
+      summary: 'why it is merged without approval; recorded, and told to its approvers',
+      helpValue: '<text>',
+      dependsOn: ['without-approval'],
+    }),
   }
   static override access = 'site' as const
-  static override section = 'content' as const
+  static override section = 'site' as const
   static override spec = {
     effects: 'non_idempotent',
     cardinality: 'single',
@@ -40,7 +56,7 @@ export default class WorkspaceMerge extends BaseCommand {
       { name: 'changeId', type: 'string', nullable: true },
     ],
     outcomes: ['conflicts_found', 'lossy_unaccepted'],
-    errors: ['usage', 'auth', 'not_found', 'refused', 'confirmation_required'],
+    errors: ['usage', 'auth', 'not_found', 'refused', 'conflict', 'confirmation_required'],
   } as const
 
   async run() {
@@ -50,6 +66,19 @@ export default class WorkspaceMerge extends BaseCommand {
       .map((n) => n.trim())
       .filter(Boolean)
     const first = names.length === 1 ? names[0] : undefined
+    if (flags['without-approval']) {
+      if (!first) this.fail('usage', 'Merge one workspace at a time without approval.')
+      return onSite(this, flags, first, async (site, chosen) => {
+        const key = (chosen ?? (await workspaceNamed(site, first as string))).key
+        const { outcome, changedNothing, ...merged } = await mergeWithoutApproval(this, site, key, {
+          ...flags,
+          reason: flags.reason as string,
+        })
+        if (outcome) this.outcome = outcome
+        if (changedNothing) this.changedNothing = true
+        return merged
+      })
+    }
     return onSite(this, flags, first, async (site, chosen) => {
       // A name with a comma in it, as a translation job's has, is one workspace.
       const whole = chosen

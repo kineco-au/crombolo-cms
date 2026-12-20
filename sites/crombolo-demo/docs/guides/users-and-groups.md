@@ -9,8 +9,8 @@ The people who work in the back office are users, and what they may do comes fro
 ## Groups
 
 ```sh
-bunx crombolo users groups new editors --name Editors --section content --section media \
-  --permission content:read --permission content:update --permission content:publish \
+bunx crombolo users groups new editors --name Editors --section site --section media \
+  --permission pages:read --permission pages:update --permission pages:publish \
   --language all
 bunx crombolo users groups show editors
 bunx crombolo users groups list
@@ -23,12 +23,12 @@ bunx crombolo users groups sections       # each section, and what it holds
 bunx crombolo users groups permissions    # each permission, and what it allows
 ```
 
-A permission is named for its area and its action: `content:publish` publishes pages, `library:publish` publishes Library items, `media:update` changes media, `forms:manage` designs forms and `form-entries:view` reads their entries. A bare `publish` is refused with the areas it could mean. The names the back office keeps, such as `Umb.Document.Publish`, are accepted too; `users groups permissions --verbs` shows each one.
+A permission is named for its area and its action: `pages:publish` publishes pages, `library:publish` publishes Library items, `media:update` changes media, `forms:manage` designs forms and `form-entries:read` reads their entries. A bare `publish` is refused with the areas it could mean. The names the back office keeps, such as `Umb.Document.Publish`, are accepted too; `users groups permissions --verbs` shows each one.
 
 ## Changing a group
 
 ```sh
-bunx crombolo users groups update editors --permission content:delete --remove-section media
+bunx crombolo users groups update editors --permission pages:delete --remove-section media
 bunx crombolo users groups update translators --no-all-languages --language fr-FR
 bunx crombolo users groups export marketing           # a group made in the back office becomes the site's
 bunx crombolo users groups remove reviewers --move-users-to editors

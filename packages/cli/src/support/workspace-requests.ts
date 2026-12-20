@@ -1,0 +1,211 @@
+/**
+ * What the commands that send a workspace for approval and decide it share (story 664): the
+ * request as the site answers it, as lines of text, and a refusal with what stands in the way.
+ */
+import { CliError } from '../errors.ts'
+import { problemOf } from '../remote/client.ts'
+import type { WorkSite } from './work-site.ts'
+
+/** A workspace's request as the site's routes answer it. */
+export interface ShownWorkspaceRequest {
+  key: string
+  workspace: { key: string; name: string }
+  state: 'waiting' | 'merged' | 'sent-back' | 'withdrawn'
+  sentBy: { key: string; name: string }
+  sentAt: string
+  note: string | null
+  publishAt: string | null
+  outcome: string | null
+  changeKey: string | null
+  workflows: Array<{
+    key: string
+    workflow: { alias: string; name: string }
+    state: string
+    stages: Array<{ alias: string; name: string; state: string; approvals: number; needed: number }>
+    waitingOn: string[]
+  }>
+}
+
+export const workspaceRequestFields = [
+  { name: 'key', type: 'string' },
+  { name: 'workspace', type: 'object' },
+  { name: 'state', type: 'string' },
+  { name: 'sentBy', type: 'object' },
+  { name: 'sentAt', type: 'string' },
+  { name: 'publishAt', type: 'string', nullable: true },
+  { name: 'outcome', type: 'string', nullable: true },
+  { name: 'workflows', type: 'array', items: { type: 'object' } },
+] as const
+
+const STATES: Record<ShownWorkspaceRequest['state'], string> = {
+  waiting: 'waiting for approval',
+  merged: 'approved and merged',
+  'sent-back': 'sent back',
+  withdrawn: 'withdrawn',
+}
+
+/** A minute as a person reads it, in UTC. Pure. */
+const minute = (iso: string) => `${iso.slice(0, 16).replace('T', ' ')} UTC`
+
+/** One workflow's part as a line: its name, where it stands, and the stage waiting. Pure. */
+export function workflowLine(part: ShownWorkspaceRequest['workflows'][number]): string {
+  const stage = part.stages
+    .filter((s) => part.waitingOn.includes(s.alias))
+    .map((s) => `${s.name} (${s.approvals}/${s.needed})`)
+    .join(', ')
+  // Story 672: a workflow an administrator merged without.
+  const state = part.state === 'not-approved' ? 'not approved' : part.state
+  return `    ${part.workflow.name}${stage ? ` › ${stage}` : ''}  ${state}`
+}
+
+/** A workspace's request as lines: the workspace, where it stands, who sent it, and each workflow. Pure. */
+export function workspaceRequestLines(request: ShownWorkspaceRequest): string[] {
+  // Story 671: one whose every workflow was skipped was merged, never approved.
+  const skippedAll =
+    request.state === 'merged' && request.workflows.every((w) => w.state === 'skipped')
+  // Story 672: one an administrator merged without approval.
+  const notApproved =
+    request.state === 'merged' && request.workflows.some((w) => w.state === 'not-approved')
+  return [
+    `  ${request.workspace.name}  ${notApproved ? 'merged without approval' : skippedAll ? 'merged' : STATES[request.state]}  sent by ${request.sentBy.name}, ${minute(request.sentAt)}`,
+    ...(request.publishAt ? [`    goes live at ${minute(request.publishAt)}`] : []),
+    ...(request.outcome ? [`    ${request.outcome}`] : []),
+    ...request.workflows.map(workflowLine),
+  ]
+}
+
+/** Calls a route; a refusal fails with the site's words, each thing in its way its details. */
+export async function requestCall<T>(
+  site: WorkSite,
+  method: string,
+  path: string,
+  body?: unknown,
+): Promise<T> {
+  const response = await site.call(method, path, body)
+  if (response.ok) return (await response.json()) as T
+  const problem = await problemOf(response)
+  const items = problem.problem.items ?? []
+  throw new CliError(
+    response.status === 401
+      ? 'auth'
+      : response.status === 404
+        ? 'not_found'
+        : response.status === 409
+          ? 'conflict'
+          : 'refused',
+    problem.message,
+    items.length > 0 ? { details: items } : {},
+  )
+}
+
+/** Story 666: an item of a workspace's request: what it does, where, and the mark at your stage. */
+export interface ShownRequestItem {
+  kind: string
+  key: string
+  name: string
+  does: string[]
+  where: string[]
+  mark: { mark: 'accepted' | 'rejected'; note: string | null; changedSince: boolean } | null
+}
+
+/** Story 666: a waiting request as its approvers decide it. */
+export interface ShownRequestInFull extends ShownWorkspaceRequest {
+  groups: Array<{
+    key: string
+    workflow: { alias: string; name: string }
+    mine: boolean
+    items: ShownRequestItem[]
+  }>
+  uncovered: ShownRequestItem[]
+  rejected: number
+}
+
+export const requestInFullFields = [
+  ...workspaceRequestFields,
+  { name: 'note', type: 'string', nullable: true },
+  {
+    name: 'groups',
+    type: 'array',
+    items: { type: 'object' },
+    description: 'each covering workflow with its items, mine where you decide it (story 666)',
+  },
+  { name: 'uncovered', type: 'array', items: { type: 'object' }, description: 'under no workflow' },
+  { name: 'rejected', type: 'integer', description: 'items rejected at a stage you decide' },
+] as const
+
+/** What a change does to an item, as the request says it: "New, publish", "Take down". Pure. */
+export function doesWords(does: readonly string[]): string {
+  const words: string[] = []
+  if (does.includes('make')) words.push('new')
+  if (does.includes('publish')) words.push('publish')
+  if (does.includes('unpublish')) words.push('take down')
+  if (does.includes('move')) words.push('move')
+  if (does.includes('delete')) words.push('delete')
+  if (words.length === 0) words.push('changed')
+  const said = words.join(', ')
+  return said.charAt(0).toUpperCase() + said.slice(1)
+}
+
+/** One item as a line: its name, where it is, what happens to it, and its mark. Pure. */
+export function itemLine(item: ShownRequestItem): string {
+  const where = item.where.length > 0 ? `  ${item.where.join(' › ')}` : ''
+  const mark = item.mark
+    ? `  ${item.mark.mark === 'rejected' ? 'Rejected' : 'Accepted'}${item.mark.note ? `: ${item.mark.note}` : ''}${item.mark.changedSince ? ' (changed since)' : ''}`
+    : ''
+  return `      ${item.name}${where}  ${doesWords(item.does)}${mark}`
+}
+
+/** Story 666: a request with its items grouped under each workflow, and what none covers. Pure. */
+export function requestInFullLines(request: ShownRequestInFull): string[] {
+  const parts = new Map(request.workflows.map((w) => [w.key, w]))
+  return [
+    `  ${request.workspace.name}  ${STATES[request.state]}  sent by ${request.sentBy.name}, ${minute(request.sentAt)}`,
+    ...(request.note ? [`    ${request.note}`] : []),
+    ...(request.publishAt ? [`    goes live at ${minute(request.publishAt)}`] : []),
+    ...request.groups.flatMap((group) => {
+      const part = parts.get(group.key)
+      return [
+        `${part ? workflowLine(part) : `    ${group.workflow.name}`}${group.mine ? '  Yours to decide' : ''}`,
+        ...group.items.map(itemLine),
+      ]
+    }),
+    ...(request.uncovered.length > 0
+      ? ['    Under no workflow', ...request.uncovered.map(itemLine)]
+      : []),
+  ]
+}
+
+/** Story 667: a change as a workspace's reviews left it, as `workspaces/{key}/marks` answers it. */
+export interface ItemReview {
+  kind: string
+  key: string
+  name: string
+  workflows: Array<{ alias: string; name: string }>
+  mark: {
+    mark: 'accepted' | 'rejected'
+    note: string | null
+    by: { key: string; name: string }
+    at: string
+    workflow: { alias: string; name: string }
+    changedSince: boolean
+  } | null
+}
+
+/** Story 667: what `workspace status --json` says of a change's review. */
+export const reviewRow = (item: ItemReview) => ({
+  key: item.key,
+  workflows: item.workflows.map((w) => w.name),
+  mark: item.mark?.mark ?? null,
+  note: item.mark?.note ?? null,
+  by: item.mark?.by.name ?? null,
+  at: item.mark?.at ?? null,
+  changedSince: item.mark?.changedSince === true,
+})
+
+/** Story 667: "Rejected (Editorial review): Keep it up (changed since)", or "Not marked (Legal)". */
+export function reviewWords(row: ReturnType<typeof reviewRow>): string {
+  const flows = row.workflows.length > 0 ? ` (${row.workflows.join(', ')})` : ''
+  const said =
+    row.mark === 'rejected' ? 'Rejected' : row.mark === 'accepted' ? 'Accepted' : 'Not marked'
+  return `${said}${flows}${row.note ? `: ${row.note}` : ''}${row.changedSince ? ' (changed since)' : ''}`
+}

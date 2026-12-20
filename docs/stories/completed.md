@@ -98,6 +98,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `640` | A translation job named without its id | should | S | done | — |
 | `600` | Translation through a service, DeepL first | should | M | done | 585 |
 | `275` | Crombolo's own back-office screens are accessible | should | L | done | 235 |
+| `652` | Leaving a list before it loads raises no error | must | S | done | — |
 
 ### Epic D — Members and identity
 
@@ -275,6 +276,19 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `609` | A merge serves its templates at once | must | S | done | 377, 528 |
 | `635` | A group limited to a Library folder works in that folder alone | must | M | done | — |
 | `621` | A way to report a security flaw | must | S | done | — |
+| `650` | One set of permissions, directly and at a merge | must | L | done | — |
+| `653` | A file's conflict is answered by someone who may change the file | must | S | done | — |
+| `654` | A workspace's files stay in the workspace's folder | must | S | done | — |
+| `657` | A staged site carries only the files a change may | should | M | done | — |
+| `680` | A site's own export stages without its member types | should | S | done | 657 |
+| `658` | A change is staged only into a workspace that is yours | should | S | done | — |
+| `660` | Pull exports only a workspace you may open | should | S | done | — |
+| `661` | Exchange-only holds for merging a staged change | should | S | done | — |
+| `662` | Main's render shows only the pages you may read | should | S | done | — |
+| `655` | Applying a change asks what merging it asks | should | M | done | — |
+| `656` | A merge keeps to a page's approval | should | M | done | — |
+| `659` | A change's media waits for the merge | should | M | done | — |
+| `663` | Every area and permission is named as it is shown | must | L | done | 650 |
 
 ### Epic J — Forms
 
@@ -319,6 +333,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `615` | A large change is saved in sets of pages | should | L | done | 607 |
 | `616` | Blueprints in folders move with the rest | must | M | done | 283, 392 |
 | `634` | Content exported before data types took Umbraco 19's settings can still be imported | must | S | done | 630 |
+| `651` | A replace moves a page where the bundle's types allow it | must | S | done | 613 |
 
 ### Epic L — Routing
 
@@ -337,6 +352,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `528` | A changed view copies only what changed | could | S | done | — |
 | `529` | A site converted from TOML takes its open workspaces with it | must | M | done | 521 |
 | `530` | Upgrade definitions on a copy leaves the database alone | should | S | done | 521, 529 |
+| `623` | A second `api` node is noticed | should | S | done | — |
 
 ### Epic N — The assistant (closed with 179)
 
@@ -388,6 +404,8 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `612` | The guides are in the Crombolo demo | should | L | done | 611 |
 | `613` | Walkthroughs a developer picks by topic | should | XL | done | 612 |
 | `614` | One site about Crombolo | should | M | done | 612 |
+| `644` | Server actions load with the components | should | L | done | — |
+| `646` | Sites move their actions into components | should | S | done | 644 |
 
 ### Epic P — The command line
 
@@ -565,6 +583,34 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `594` | Reverting a change puts a live page back live | must | M | done | 592 |
 | `639` | The last import undone without its run id | could | S | done | — |
 | `642` | Shared is named Main | should | S | done | — |
+| `677` | A change in a workspace is put back as Main has it | must | M | done | — |
+| `678` | A change is copied from one workspace to another | should | L | done | 677 |
+| `679` | Main's changes are brought into an item a workspace changed | should | L | done | 677, 678 |
+| `664` | A workspace is sent for approval as one request | must | XL | done | 650, 656 |
+| `681` | An opened staged change, merged on approval, records the change it became | should | S | done | 664 |
+| `665` | Approval stands in for Publish when a workspace is sent | must | M | done | 664 |
+| `668` | Sending a workspace from its bar | must | M | done | 664 |
+| `669` | A covered change is made in a workspace, never onto Main | must | L | done | 664, 668 |
+| `666` | A request in the Inbox, with each item marked | must | L | done | 664 |
+| `667` | The workspace shows what was accepted and rejected | must | L | done | 666 |
+| `675` | Approvers take part in a workspace's comments | must | M | done | 666, 667 |
+| `682` | A person's open workspaces get a new owner when their rights are taken away | must | M | done | 665 |
+| `673` | A workflow covers media, the Library, types and code, and settings | must | L | done | 664 |
+| `674` | Workflows are set in Settings, in Main | must | M | done | 663 |
+| `671` | Skipping a workflow is chosen each time | must | M | done | 668, 669 |
+| `672` | An administrator merges without approval, with a reason | must | M | done | 671 |
+| `670` | The workspace of one's own is removed | must | M | done | 669 |
+| `676` | What carries over to approvals per workspace | must | M | done | 664, 669 |
+| `684` | Main refuses a change of a kind a workflow covers | must | M | done | 669, 673 |
+| `685` | Files a deploy brings belong to the change that brought them | must | M | done | — |
+| `689` | A site bundle carries its workflows whole | must | S | done | 674 |
+| `690` | A deploy declares its import before the restart | must | M | done | 685 |
+| `691` | A covered page is rolled back through a workspace | must | L | done | 669, 679, 684 |
+| `683` | A page's access is changed in a workspace on a hosted site | should | S | done | 669 |
+| `687` | An administrator turns workflows off | must | L | done | 684 |
+| `686` | The workflow journeys are tested end to end | must | M | done | 676, 683, 684, 685, 687, 689 |
+| `693` | A workflow's page lists the workspaces in it | should | S | done | 687 |
+| `694` | The demo site sells approvals per workspace | must | S | done | 686, 687, 691, 693 |
 
 
 ### Epic T — Types and templates
@@ -602,6 +648,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `525` | Media, member and data types as rows of the tree | should | M | done | 522, 523, 527 |
 | `531` | The 0.94 notes say exactly which bundles and extensions are refused | could | S | done | 521 |
 | `532` | Every row of Components has its own icon and a count | should | S | done | 524, 525 |
+| `645` | Server actions in the back office | should | M | done | 644 |
 
 ### Epic V — Commerce
 

@@ -31,7 +31,7 @@ const subEditors = (
 export const subEditors = userGroup({
   name: 'Sub-editors',
   icon: 'icon-edit',
-  sections: ['content', 'media'],
+  sections: ['site', 'media'],
   permissions: ['Umb.Document.Read', 'Umb.Document.Update'],
   languages: 'all',${
     owners === undefined
@@ -155,7 +155,7 @@ describe('a declared group', () => {
       icon: 'icon-edit',
       hasAccessToAllLanguages: true,
     })
-    expect(group.sections.sort()).toEqual(['content', 'media'])
+    expect(group.sections.sort()).toEqual(['media', 'site'])
     expect(group.permissions.sort()).toEqual(['Umb.Document.Read', 'Umb.Document.Update'])
   })
 

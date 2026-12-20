@@ -46,6 +46,17 @@ dialog.crombolo-dialog button:disabled { opacity: 0.5; cursor: default; }
 dialog.crombolo-connection-dialog { width: min(28rem, calc(100vw - 2rem)); }
 dialog.crombolo-connection-dialog::backdrop { background: rgb(0 0 0 / 0.45); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
 dialog.crombolo-connection-dialog .next { font-size: 13px; }
+dialog.crombolo-changes-dialog { width: min(1280px, calc(100vw - 2rem)); height: calc(100vh - 4rem); }
+dialog.crombolo-changes-dialog uui-dialog-layout { height: 100%; }
+dialog.crombolo-handover-dialog ul.workspaces { gap: 0; border-top: 1px solid var(--uui-color-divider, #e9e9eb); }
+dialog.crombolo-handover-dialog ul.workspaces li { display: flex; justify-content: space-between; gap: var(--uui-size-space-4, 16px); padding: var(--uui-size-space-3, 12px) 0; border-bottom: 1px solid var(--uui-color-divider, #e9e9eb); }
+dialog.crombolo-handover-dialog ul.workspaces li span { color: var(--uui-color-text-alt, #515054); }
+dialog.crombolo-handover-dialog label { flex-direction: column; align-items: stretch; gap: var(--uui-size-space-1, 3px); margin-top: var(--uui-size-space-4, 16px); }
+dialog.crombolo-handover-dialog label > span { font-weight: 700; }
+dialog.crombolo-handover-dialog label > input { width: 100%; box-sizing: border-box; min-width: 0; }
+dialog.crombolo-handover-dialog [role='listbox'] { border: 1px solid var(--uui-color-border, #d8d7d9); border-radius: var(--uui-border-radius, 3px); overflow: hidden; }
+dialog.crombolo-handover-dialog [role='listbox'] button { display: block; width: 100%; margin: 0; border: 0; border-radius: 0; text-align: left; font-weight: 400; color: inherit; }
+dialog.crombolo-handover-dialog [role='listbox'] button:hover { background: var(--uui-color-surface-emphasis, #f3f3f5); }
 dialog.crombolo-workspace-dialog label { display: grid; grid-template-columns: 12rem minmax(0, 1fr); align-items: start; column-gap: var(--uui-size-space-4, 16px); }
 dialog.crombolo-workspace-dialog label > span:first-child { padding-top: 7px; }
 dialog.crombolo-workspace-dialog label > input, dialog.crombolo-workspace-dialog label > textarea { min-width: 0; width: 100%; box-sizing: border-box; }
@@ -53,6 +64,25 @@ dialog.crombolo-workspace-dialog label > [role='group'] { justify-self: start; }
 dialog.crombolo-workspace-dialog .field { display: grid; grid-template-columns: 12rem minmax(0, 1fr); align-items: start; column-gap: var(--uui-size-space-4, 16px); }
 dialog.crombolo-workspace-dialog .field > span:first-child { padding-top: 0; }
 dialog.crombolo-workspace-dialog .field .audience > [role='group'] { justify-self: start; }
+dialog.crombolo-without-approval-dialog { width: min(36rem, calc(100vw - 2rem)); }
+dialog.crombolo-without-approval-dialog h3 { margin: 0 0 var(--uui-size-space-2, 6px); font-size: 15px; font-weight: 700; }
+dialog.crombolo-without-approval-dialog ul.rows { gap: 0; border-top: 1px solid var(--uui-color-divider, #e9e9eb); }
+dialog.crombolo-without-approval-dialog li.row { display: flex; justify-content: space-between; align-items: center; gap: var(--uui-size-space-4, 16px); padding: var(--uui-size-space-3, 12px) 0; border-bottom: 1px solid var(--uui-color-divider, #e9e9eb); }
+dialog.crombolo-without-approval-dialog .name { display: flex; flex-direction: column; }
+dialog.crombolo-without-approval-dialog .hint { color: var(--uui-color-text-alt, #515054); }
+dialog.crombolo-rollback-dialog { width: min(48rem, calc(100vw - 2rem)); }
+dialog.crombolo-rollback-dialog .versions { border: 1px solid var(--uui-color-border, #d8d7d9); border-radius: var(--uui-border-radius, 3px); max-height: 16rem; overflow: auto; }
+dialog.crombolo-rollback-dialog .versions label { display: flex; align-items: center; gap: var(--uui-size-space-3, 12px); margin: 0; padding: var(--uui-size-space-3, 12px); border-bottom: 1px solid var(--uui-color-divider, #e9e9eb); cursor: pointer; }
+dialog.crombolo-rollback-dialog .versions label:last-child { border-bottom: 0; }
+dialog.crombolo-rollback-dialog .versions label.picked { background: var(--uui-color-surface-emphasis, #f3f3f5); }
+dialog.crombolo-rollback-dialog .versions input { min-width: 0; accent-color: var(--uui-color-selected, #3544b1); }
+dialog.crombolo-rollback-dialog .when { display: flex; flex-direction: column; flex: 1; }
+dialog.crombolo-rollback-dialog .when span { color: var(--uui-color-text-alt, #515054); }
+dialog.crombolo-rollback-dialog .fields { display: grid; gap: 0; border-top: 1px solid var(--uui-color-divider, #e9e9eb); }
+dialog.crombolo-rollback-dialog .field { display: grid; grid-template-columns: 14rem minmax(0, 1fr) minmax(0, 1fr); gap: var(--uui-size-space-4, 16px); padding: var(--uui-size-space-3, 12px) 0; border-bottom: 1px solid var(--uui-color-divider, #e9e9eb); }
+dialog.crombolo-rollback-dialog .field .name { display: flex; flex-direction: column; align-items: flex-start; gap: var(--uui-size-space-1, 3px); }
+dialog.crombolo-rollback-dialog .field .now { color: var(--uui-color-text-alt, #515054); overflow-wrap: anywhere; }
+dialog.crombolo-rollback-dialog .field .then { overflow-wrap: anywhere; }
 `
 
 /** Adds the dialogs' look to the page, once. */

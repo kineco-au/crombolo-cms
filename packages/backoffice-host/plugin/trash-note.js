@@ -12,11 +12,7 @@ export const trashNoteFor = (pages) =>
     : undefined
 
 export async function trashNote(unique, api = workspacesApi, chosen = currentWorkspace()) {
-  let key = headerFor(chosen, false)
-  if (!key && chosen?.key !== 'main') {
-    const mine = await api.mine()
-    if (mine.required) key = mine.workspace?.key
-  }
+  const key = headerFor(chosen)
   return key ? trashNoteFor((await api.beneath(key, unique)).pages ?? 0) : undefined
 }
 

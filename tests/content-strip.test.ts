@@ -14,9 +14,9 @@ const CONTENT = 'Umb.Section.Content'
 const PAGES = 'Crombolo.Section.Pages'
 const MEDIA = 'Umb.Section.Media'
 const SETTINGS = 'Umb.Section.Settings'
-const APPROVALS = 'Crombolo.Section.Workflow'
-const STRUCTURE = 'Crombolo.Section.Structure'
-const CODE = 'Crombolo.Section.Components'
+const APPROVALS = 'Crombolo.Section.Approvals'
+const STRUCTURE = 'Crombolo.Section.Types'
+const CODE = 'Crombolo.Section.Code'
 const LIBRARY = 'Umb.Section.Library'
 const TRANSLATION = 'Umb.Section.Translation'
 const EVERY = [CONTENT, PAGES, MEDIA, LIBRARY, TRANSLATION, APPROVALS, STRUCTURE, CODE]
@@ -115,7 +115,9 @@ describe('the retired Forms place’s addresses (story 542)', () => {
   test.each([
     ['section/content/forms/view/entries', 'section/inbox/view/entries'],
     ['section/content/structure/forms/entries', 'section/inbox/view/entries'],
-    ['section/content/forms/view/workflows', 'section/content/structure/workflows'],
+    ['section/content/forms/view/workflows', 'section/settings/dashboard/workflows'],
+    // Story 674: workflows are a Settings card.
+    ['section/content/structure/workflows', 'section/settings/dashboard/workflows'],
     ['section/content/forms', 'section/content/structure/forms'],
     ['section/content/forms/view/forms', 'section/content/structure/forms'],
     ['section/content/forms/workspace/form/edit/1', 'section/content/structure/forms'],

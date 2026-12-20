@@ -620,7 +620,7 @@ describe('crombolo site-searches', () => {
     if (!group) throw new Error('no writer group')
     await groups.save({
       ...group,
-      permissions: [...group.permissions, 'Crombolo.CliTokens.Create'],
+      permissions: [...group.permissions, 'Crombolo.Tokens.Create'],
     })
     const kit = await tokenFor(writer)
     expect((await run(kit, 'list')).code).toBe(0)

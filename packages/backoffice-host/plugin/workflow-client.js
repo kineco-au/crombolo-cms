@@ -4,7 +4,6 @@
  * server's own words in `message`.
  */
 import { inboxChanged } from './inbox-count.js'
-import { workspaceHeaders } from './workspace-client.js'
 
 const apiBase = () =>
   `${(document.querySelector('base')?.getAttribute('href') ?? '/umbraco/').replace(/\/$/, '')}/crombolo/api/approvals`
@@ -16,8 +15,6 @@ async function call(path, init = {}) {
     headers: {
       accept: 'application/json',
       'content-type': 'application/json',
-      // Story 392: setting up a workflow happens in the tab's workspace.
-      ...(path.startsWith('workflows') ? workspaceHeaders() : {}),
       ...init.headers,
     },
   })
@@ -42,7 +39,18 @@ export const decide = (requestKey, verb, body) =>
   told(post(`request/${encodeURIComponent(requestKey)}/${verb}`, body))
 /** A request, with what it changes while it waits (story 632). */
 export const requestInFull = (key) => call(`request/${encodeURIComponent(key)}`)
+/** Story 666: a workspace's request, each workflow's items grouped, with the marks at your stage. */
+export const workspaceRequestInFull = (key) => call(`workspace/${encodeURIComponent(key)}`)
+/** Story 666: one item of it marked, `{ item, mark: 'accepted' | 'rejected' | null, note, workflow }`. */
+export const markWorkspaceItem = (key, body) =>
+  post(`workspace/${encodeURIComponent(key)}/mark`, body)
+/** Story 666: a workspace's request approved or sent back, `{ workflow, note }`. */
+export const decideWorkspace = (key, verb, body) =>
+  told(post(`workspace/${encodeURIComponent(key)}/${verb}`, body))
 export const listWorkflows = () => call('workflows')
+/** Story 693: the workspaces in progress under a workflow, for administrators. */
+export const workflowWorkspaces = (alias) =>
+  call(`workflows/${encodeURIComponent(alias)}/workspaces`)
 export const previewWorkflow = (alias, workflow) =>
   post(`workflows/${encodeURIComponent(alias)}/preview`, { workflow })
 export const saveWorkflow = (alias, workflow, folder) =>
@@ -50,11 +58,6 @@ export const saveWorkflow = (alias, workflow, folder) =>
     method: 'PUT',
     body: JSON.stringify({ workflow, folder }),
   })
-/** A folder made (`POST`), renamed (`PUT`) or deleted (`DELETE`). */
-export const sendWorkflowFolder = (method, body) =>
-  call('workflows/tree-folders', { method, body: JSON.stringify(body) })
-export const moveWorkflow = (alias, folder) =>
-  call('workflows/tree-move', { method: 'POST', body: JSON.stringify({ alias, folder }) })
 /** The file a workflow is kept in, and its Source tab's save (story 503). */
 export const workflowSource = (alias) => call(`workflows/${encodeURIComponent(alias)}/source`)
 export const saveWorkflowSource = (alias, content) =>
@@ -62,8 +65,18 @@ export const saveWorkflowSource = (alias, content) =>
     method: 'PUT',
     body: JSON.stringify({ content }),
   })
-export const deleteWorkflow = (alias) =>
-  call(`workflows/${encodeURIComponent(alias)}`, { method: 'DELETE' })
+/** `accept` names the findings the person accepted, as `workflow-requests-withdrawn`. */
+export const deleteWorkflow = (alias, accept = []) =>
+  call(`workflows/${encodeURIComponent(alias)}`, {
+    method: 'DELETE',
+    body: JSON.stringify({ accept }),
+  })
 export const previewDelete = (alias) =>
   call(`workflows/${encodeURIComponent(alias)}/preview`, { method: 'DELETE' })
 export const approvalsActive = () => call('active')
+/** Story 687: whether workflows are on, and the workspaces to decide before turning them off. */
+export const workflowsSwitch = (alias) =>
+  call(alias ? `switch/${encodeURIComponent(alias)}` : 'switch')
+/** Story 687: turned on, `{ on: true }`, or off with each waiting workspace decided. */
+export const turnWorkflows = (alias, body) =>
+  told(post(alias ? `switch/${encodeURIComponent(alias)}` : 'switch', body))

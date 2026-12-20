@@ -1,6 +1,9 @@
+export { ACTIONS_DIR } from '@crombolo/common'
 export { duplicateTemplates, templatesIn } from '@crombolo/render'
 export { createNodeLookup } from './access.ts'
+export { type ActionModule, actionModules } from './action-modules.ts'
 export * from './actions.ts'
+export * from './actions-before.ts'
 export * from './adapters/audit.ts'
 export * from './adapters/blueprints.ts'
 export * from './adapters/bundles.ts'
@@ -17,7 +20,14 @@ export * from './adapters/references.ts'
 export * from './adapters/template-files.ts'
 export { createUserPorts } from './adapters/users.ts'
 export * from './api-client.ts'
+// Story 676: `crombolo workflows check` names each stage nobody could approve.
+export {
+  nobodyWords,
+  type StageNobodyCanApprove,
+  stagesNobodyCanApprove,
+} from './approvals.ts'
 export * from './atomic-write.ts'
+export * from './back-office-nodes.ts'
 export * from './background-jobs.ts'
 export * from './backup.ts'
 export * from './boot-failure.ts'
@@ -41,6 +51,7 @@ export * from './bundle-reload.ts'
 export * from './bundle-sections.ts'
 export * from './bundles.ts'
 export * from './busy.ts'
+export { areaOfFile, type FileArea } from './change-areas.ts'
 export * from './commerce-cache.ts'
 export { ShopCustomerSessions } from './commerce-customers.ts'
 export * from './commerce-health.ts'
@@ -141,6 +152,14 @@ export * from './imaging.ts'
 export * from './islands.ts'
 export * from './job-wake.ts'
 export * from './jobs.ts'
+export {
+  fileItem,
+  type KindItem,
+  kindCoveredInMain,
+  recordKindPassed,
+  workflowsCovering,
+  writeFileInWorkspace,
+} from './kinds-in-main.ts'
 export * from './listen.ts'
 export * from './live-published.ts'
 export * from './live-reload.ts'
@@ -234,6 +253,8 @@ export {
   serviceAccountUses,
 } from './service-accounts.ts'
 export * from './settings.ts'
+export { settingsPlace } from './settings-edits.ts'
+export { CARRIED_SEO_FIELDS, extensionSettingsFile } from './settings-files.ts'
 export * from './setup.ts'
 export * from './signing-keys.ts'
 export * from './site-assets.ts'
@@ -273,6 +294,49 @@ export * from './view-runtime.ts'
 export * from './webhook-edit.ts'
 export * from './webhook-files.ts'
 export * from './webhooks.ts'
+export {
+  approversOf,
+  tellApprovers,
+  toldWords,
+  WITHOUT_APPROVAL_WORDS,
+  withoutApprovalRefusal,
+} from './without-approval.ts'
 export * from './worker.ts'
 export * from './worker-watch.ts'
-export { STAGED_WHOLE } from './workspaces.ts'
+export {
+  createWorkflowsSwitch,
+  SWITCH_WORDS,
+  type TurnedOff,
+  type TurnOff,
+  type WorkflowsSwitchApi,
+} from './workflows-switch.ts'
+export {
+  createWorkspaceHandover,
+  newOwnersOf,
+  ownsOpenWorkspaces,
+  type RightsChange,
+  type WorkspaceHandover,
+} from './workspace-handover.ts'
+export {
+  type CoveredDoing,
+  type CoveredItem,
+  type CoveredPage,
+  coveredInMain,
+  coveredInSet,
+  type PerPageRequest,
+  perPageRequestsOpen,
+  SKIP_WORDS,
+  skipRefusal,
+  type WorkspaceCoverage,
+  type WorkspaceRequestView,
+  workflowKindOfFile,
+  workspaceCoverage,
+} from './workspace-requests.ts'
+export {
+  fileRefusals,
+  holdsApplyChanges,
+  mayMerge,
+  runInWorkspace,
+  SENT_READ_ONLY,
+  STAGED_WHOLE,
+} from './workspaces.ts'

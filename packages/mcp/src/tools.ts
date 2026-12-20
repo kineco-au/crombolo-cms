@@ -59,6 +59,15 @@ export const CONTENT_TOPICS: ReadonlySet<string> = new Set([
 ])
 
 /**
+ * Story 676: commands of another topic the `content` set offers. A page a workflow covers is
+ * changed in a workspace, then sent for approval, so its sending and withdrawing go with it.
+ */
+export const CONTENT_COMMANDS: ReadonlySet<string> = new Set([
+  'workspace send',
+  'workspace withdraw',
+])
+
+/**
  * The last word of a command that changes something, and whether it can be undone. A command
  * whose verb is in neither list fails `tests/mcp-tools.test.ts`, so a new verb is decided on.
  */
@@ -76,6 +85,7 @@ export const DESTRUCTIVE_VERBS: ReadonlySet<string> = new Set([
   'untrust',
   'revoke',
   'disable',
+  'off',
   'cancel',
   'unset',
   'reset-password',
@@ -112,9 +122,11 @@ export const UNDOABLE_VERBS: ReadonlySet<string> = new Set([
   'merge',
   'apply',
   'sync',
+  'expect',
   'link',
   'refresh',
   'enable',
+  'on',
   'unlock',
   'invite',
   'trust',
@@ -147,6 +159,7 @@ export const UNDOABLE_VERBS: ReadonlySet<string> = new Set([
   'undo',
   'permissions',
   'sections',
+  'groups',
   'push',
   'pull',
   'run',
@@ -200,13 +213,28 @@ export const touchesFiles = (command: CommandInfo): boolean =>
 /** `content publish` → `content_publish`; `recycle-bin empty` → `recycle_bin_empty`. */
 export const toolName = (command: string): string => command.replace(/[\s-]+/g, '_')
 
-/** A flag's property in a tool's input: `--skip-approval` → `skip_approval`. */
+/** A flag's property in a tool's input: `--without-approval` → `without_approval`. */
 export const propertyName = (arg: string): string => arg.replace(/^--/, '').replace(/-/g, '_')
 
 export const verbOf = (command: string): string => command.split(' ').at(-1) ?? command
 
+/**
+ * Commands destructive whatever their verb says. `workspace undo` deletes a page or file the
+ * workspace made, where `domains undo` does not; `workspace copy` replaces the target's own
+ * change, and with `--move` undoes it in the first workspace (story 678); `workspace update`
+ * replaces the workspace's copy of an item with Main's, `--keep main` its own edits (story 679).
+ */
+export const DESTRUCTIVE_COMMANDS: ReadonlySet<string> = new Set([
+  'workspace undo',
+  'workspace copy',
+  'workspace update',
+])
+
 export function isDestructive(command: Pick<CommandInfo, 'name' | 'effects'>): boolean {
-  return command.effects !== 'read_only' && DESTRUCTIVE_VERBS.has(verbOf(command.name))
+  return (
+    command.effects !== 'read_only' &&
+    (DESTRUCTIVE_VERBS.has(verbOf(command.name)) || DESTRUCTIVE_COMMANDS.has(command.name))
+  )
 }
 
 /** Commands for the machine the site runs on, beyond those that declare `access: none`. */
@@ -220,7 +248,7 @@ export function inSet(command: CommandInfo, set: ToolSet): boolean {
   if (command.effects === 'read_only') return true
   if (set === 'read') return false
   if (set === 'all') return true
-  return CONTENT_TOPICS.has(command.name.split(' ')[0] ?? '')
+  return CONTENT_TOPICS.has(command.name.split(' ')[0] ?? '') || CONTENT_COMMANDS.has(command.name)
 }
 
 /** The sets a site's remote access allows: each level the ones before it. */

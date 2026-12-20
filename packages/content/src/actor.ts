@@ -20,6 +20,8 @@ export interface ContentPrincipal {
   groups: readonly GroupGrant[]
   /** Signed in by a token exchanged through a provider (story 364): never skips a workflow (367). */
   viaExchange?: { provider: string }
+  /** CI acting by a trust rule (story 160): never publishes without approval (672). */
+  ci?: unknown
 }
 
 /** Where a write came from, for the audit log. */
@@ -34,18 +36,69 @@ export interface ActorOrigin {
   via?: string
 }
 
+/**
+ * Story 671: a write to Main asked to go ahead without the approval of the workflows covering
+ * it, where they let a publisher skip them; the gate notes each workflow it skipped.
+ */
+export interface WithoutApproval {
+  workflows: string[]
+  /** Story 672: an administrator's reason, which takes the write past every covering workflow. */
+  reason?: string
+}
+
+/** Story 671: the header a back-office write to Main carries to go ahead without approval. */
+export const WITHOUT_APPROVAL_HEADER = 'crombolo-without-approval'
+
+/** Story 672: beside it, an administrator's reason, URI-encoded. */
+export const WITHOUT_APPROVAL_REASON_HEADER = 'crombolo-without-approval-reason'
+
+/** Story 672: the reason a header carries, decoded; undefined where there is none. */
+export function reasonFromHeader(value: string | null): string | undefined {
+  if (value === null) return undefined
+  try {
+    return decodeURIComponent(value)
+  } catch {
+    return value
+  }
+}
+
+/** What a write asks of the workflows covering it: a publisher's skip, or with a reason, more. */
+type WithoutApprovalAsked = { skipApproval?: boolean; withoutApproval?: boolean; reason?: string }
+
+const withoutApprovalOf = (options: WithoutApprovalAsked) =>
+  options.withoutApproval
+    ? {
+        withoutApproval: {
+          workflows: [],
+          ...(options.reason !== undefined ? { reason: options.reason } : {}),
+        },
+      }
+    : {}
+
 export type Actor =
   /**
    * A signed-in user: their permissions, start nodes, languages and approvals.
    * An administrator at the command line may say `skipApproval` (story 350).
    */
-  | { kind: 'user'; principal: ContentPrincipal; origin: ActorOrigin; skipApproval?: boolean }
+  | {
+      kind: 'user'
+      principal: ContentPrincipal
+      origin: ActorOrigin
+      skipApproval?: boolean
+      withoutApproval?: WithoutApproval
+    }
   /**
    * Someone at the command line on the box: no permission checks, since they hold
    * the database, but approvals apply unless they say `skipApproval`, which the
    * audit records.
    */
-  | { kind: 'operator'; name: string; skipApproval?: boolean; origin: ActorOrigin }
+  | {
+      kind: 'operator'
+      name: string
+      skipApproval?: boolean
+      withoutApproval?: WithoutApproval
+      origin: ActorOrigin
+    }
   /**
    * The site acting on what was already decided — a schedule, an approved
    * request, a form's handler: no permission checks and no approval gate.
@@ -96,18 +149,20 @@ export const memberActor = (
 export const userActor = (
   principal: ContentPrincipal,
   origin: Partial<ActorOrigin> = {},
-  options: { skipApproval?: boolean } = {},
+  options: WithoutApprovalAsked = {},
 ): Actor => ({
   kind: 'user',
   principal,
   origin: { source: 'request', ...origin },
   ...(options.skipApproval ? { skipApproval: true } : {}),
+  ...withoutApprovalOf(options),
 })
 
-export const operatorActor = (name: string, options: { skipApproval?: boolean } = {}): Actor => ({
+export const operatorActor = (name: string, options: WithoutApprovalAsked = {}): Actor => ({
   kind: 'operator',
   name,
   skipApproval: options.skipApproval,
+  ...withoutApprovalOf(options),
   origin: { source: 'cli' },
 })
 

@@ -124,18 +124,18 @@ export function permissionsFor(method: string, path: string): string[] {
  * Structure's).
  */
 const SECTIONS: Readonly<Record<string, readonly string[]>> = {
-  content: [SECTION_ALIASES.content, SECTION_ALIASES.pages],
+  content: [SECTION_ALIASES.site, SECTION_ALIASES.pages],
   media: [SECTION_ALIASES.media],
   members: [SECTION_ALIASES.members],
   users: [SECTION_ALIASES.users],
   // Story 542: designing forms is Components' (Structure and Code); entries need no section.
-  forms: [SECTION_ALIASES.structure, SECTION_ALIASES.components],
+  forms: [SECTION_ALIASES.types, SECTION_ALIASES.code],
   formEntries: [],
   dictionary: [SECTION_ALIASES.translation],
-  contentTypes: [SECTION_ALIASES.structure],
+  contentTypes: [SECTION_ALIASES.types],
   webhooks: [SECTION_ALIASES.settings],
-  workflows: [SECTION_ALIASES.workflow],
-  redirects: [SECTION_ALIASES.content, SECTION_ALIASES.pages],
+  workflows: [SECTION_ALIASES.approvals],
+  redirects: [SECTION_ALIASES.site, SECTION_ALIASES.pages],
 }
 
 /** The section an area's permission needs, for acting as the person using it (story 325). */
@@ -157,7 +157,7 @@ function verbsOf(granted: ReadonlySet<string>): string[] {
   if (granted.has('media.read')) verbs.add(MediaPermissions.Read)
   if (granted.has('media.write'))
     for (const verb of Object.values(MediaPermissions)) verbs.add(verb)
-  if (granted.has('formEntries.read')) verbs.add(FormPermissions.EntriesView)
+  if (granted.has('formEntries.read')) verbs.add(FormPermissions.EntriesRead)
   if (granted.has('formEntries.write')) verbs.add(FormPermissions.EntriesManage)
   return [...verbs]
 }

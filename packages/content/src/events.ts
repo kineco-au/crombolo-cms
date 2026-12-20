@@ -68,24 +68,6 @@ export interface EventSink {
     merging: readonly number[],
   ): Promise<void>
   afterCommit?(event: DocumentEvent, actor: Actor): void
-  /** Story 397: a publish in a person's own workspace merged its page, recorded as `changeId`. */
-  ownPublished?(
-    tx: Db,
-    published: {
-      changeId: string
-      key: string
-      /** Story 411: what the page's merge did, other than a publish. */
-      kind?: 'unpublish' | 'move' | 'reorder' | 'delete' | 'schedule' | 'access'
-      page?: { key: string; name: string | null }
-      /** Story 417: the times the merge set, per language, in UTC; empty when cleared. */
-      schedule?: ReadonlyArray<{
-        culture: string | null
-        publishTime: string | null
-        unpublishTime: string | null
-      }>
-    },
-    actor: Actor,
-  ): Promise<void>
 }
 
 /** A sink that hears nothing: for tests and tools that announce nothing. */
@@ -95,9 +77,6 @@ export const SILENT: EventSink = { record: async () => {} }
 export const both = (...sinks: EventSink[]): EventSink => ({
   async record(tx, event, actor) {
     for (const sink of sinks) await sink.record(tx, event, actor)
-  },
-  async ownPublished(tx, published, actor) {
-    for (const sink of sinks) await sink.ownPublished?.(tx, published, actor)
   },
   afterCommit(event, actor) {
     for (const sink of sinks) sink.afterCommit?.(event, actor)
@@ -304,6 +283,14 @@ export function auditEntryFor(event: DocumentEvent, actor: Actor) {
   const entry = auditFor(event)
   const skipped =
     (actor.kind === 'operator' || actor.kind === 'user') && actor.skipApproval === true
+  // Story 671: the workflows a publisher skipped, as they asked.
+  const without =
+    actor.kind === 'operator' || actor.kind === 'user'
+      ? (actor.withoutApproval?.workflows ?? [])
+      : []
+  // Story 672: an administrator's reason, which went past every covering workflow.
+  const reason =
+    actor.kind === 'operator' || actor.kind === 'user' ? actor.withoutApproval?.reason : undefined
   return {
     ...entry,
     source: actor.origin.source,
@@ -311,9 +298,14 @@ export function auditEntryFor(event: DocumentEvent, actor: Actor) {
     userName: actorName(actor),
     ipAddress: actor.origin.ipAddress ?? null,
     forwardedFor: actor.origin.forwardedFor ?? null,
-    detail: skipped
-      ? 'Approval skipped from the command line'
-      : (sentence(actorNote(actor)) ?? entry.detail ?? null),
+    detail:
+      without.length > 0 && reason !== undefined
+        ? `Without the approval of ${without.map((name) => `"${name}"`).join(' and ')}: ${reason}`
+        : without.length > 0
+          ? `Skipped ${without.map((name) => `"${name}"`).join(' and ')}`
+          : skipped
+            ? 'Approval skipped from the command line'
+            : (sentence(actorNote(actor)) ?? entry.detail ?? null),
   }
 }
 

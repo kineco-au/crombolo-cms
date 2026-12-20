@@ -1,0 +1,2346 @@
+/**
+ * A workspace sent for approval as one request (story 664). Every workflow covering
+ * anything in it runs side by side, each with its own stages, through the approval
+ * engine's rules for a stage (`approvals.ts`); the last approval merges it, as its
+ * sender, and any workflow sending it back sends all of it back. While it waits the
+ * workspace is read only (`Workspace.sent`). docs/workflows.md, "A workspace sent for
+ * approval".
+ */
+
+import type { Principal } from '@crombolo/api-management/domain'
+import { AuthService, AuthStore } from '@crombolo/auth'
+import {
+  type ContentPrincipal,
+  type CoveredBy,
+  type CoveredWrite,
+  coveredWords,
+  type MergePlan,
+  type SkipInMain,
+} from '@crombolo/content'
+import {
+  DocumentPermissions,
+  normaliseUuid,
+  ObjectTypes,
+  permissionsForPath,
+  type SchemaWorkflow,
+  type WorkflowKind,
+  workflowFor,
+} from '@crombolo/core'
+import {
+  ApprovalRepository,
+  ChangeRepository,
+  type Db,
+  isWorkspaceMember,
+  NodeRepository,
+  readWorkflows,
+  type StoredWorkflow,
+  UserRepository,
+  type Workspace,
+  WorkspaceFileRepository,
+  type WorkspaceMark,
+  WorkspaceMarkRepository,
+  WorkspaceRepository,
+  type WorkspaceRequest,
+  WorkspaceRequestRepository,
+  type WorkspaceRequestState,
+  workflowsAreOn,
+} from '@crombolo/data'
+import { isActionPath } from './action-modules.ts'
+import { recordAudit } from './adapters/audit.ts'
+import {
+  ApprovalRefused,
+  type Approvals,
+  describeTime,
+  nobodyWords,
+  type RequestView,
+  scheduleRefusal,
+  stagesNobodyCanApprove,
+} from './approvals.ts'
+import { areaOfFile, type FileArea } from './change-areas.ts'
+import { isWorkflowKey } from './definition-tree.ts'
+import { principalOf } from './principal.ts'
+import { type Told, withoutApprovalRefused } from './without-approval.ts'
+import {
+  APPROVAL_SKIPPED,
+  MERGED_WITHOUT_APPROVAL,
+  recordWorkspaceApproval,
+  type WorkspaceApprovalAbout,
+  type WorkspaceApprovalEvent,
+  type WorkspaceApprovalFacts,
+} from './workspace-approval-webhooks.ts'
+import { fileName, shownPath } from './workspace-marks.ts'
+
+/** What a workspace does to an item, as coverage reads it. */
+export type CoveredDoing = 'make' | 'change' | 'publish' | 'unpublish' | 'move' | 'delete'
+
+/**
+ * One item a workspace changes, and what it does to it. A file is `types` or `settings`, the
+ * kind it is of (story 673), keyed by its path as the workspace's routes show it.
+ */
+export interface CoveredItem {
+  kind: 'page' | 'media' | 'library' | 'types' | 'settings'
+  key: string
+  name: string
+  does: CoveredDoing[]
+  /** Story 666: the item as the workspace has it, so a mark knows whether it changed since. */
+  version: string
+}
+
+/** Which workflows a workspace's change asks, and what each covers. */
+export interface WorkspaceCoverage {
+  /** Each covering workflow, as it stands now, with what of the workspace it covers. */
+  workflows: Array<{ workflow: SchemaWorkflow; version: string; items: CoveredItem[] }>
+  /** What no workflow covers: it rides along with what is covered. */
+  uncovered: CoveredItem[]
+}
+
+const KIND_OF = { document: 'page', media: 'media', element: 'library' } as const
+
+/**
+ * Story 673: the kind each area of file is of, by the areas a merge's permissions use
+ * (`areaOfFile`, docs/permissions.md); a file of no kind is not listed.
+ */
+const KIND_OF_AREA: Partial<Record<FileArea, 'types' | 'settings'>> = {
+  type: 'types',
+  memberType: 'types',
+  form: 'types',
+  workflow: 'types',
+  code: 'types',
+  webhook: 'settings',
+  settings: 'settings',
+  mediaAccess: 'settings',
+}
+
+/** Story 673: the kind a workflow names that a workspace's file is of, by its key; none for the rest. Pure. */
+export const workflowKindOfFile = (key: string): 'types' | 'settings' | undefined =>
+  KIND_OF_AREA[areaOfFile(key)]
+
+/** Story 673: the workflows naming an item's kind, for one that is not a page. Pure. */
+function coveringKind(
+  all: readonly SchemaWorkflow[],
+  kind: Exclude<CoveredItem['kind'], 'page'>,
+): Map<string, SchemaWorkflow> {
+  const wanted: WorkflowKind = kind
+  return new Map(
+    all.filter((w) => (w.appliesTo.kinds ?? []).includes(wanted)).map((w) => [w.key ?? w.alias, w]),
+  )
+}
+
+/** Where a workspace's pages stand, as coverage reads them: each one's chain, and its type. */
+function placesIn(db: Db, nodes: NodeRepository) {
+  const chainCache = new Map<number, string[]>()
+
+  const chainOfNode = async (id: number): Promise<string[]> => {
+    const known = chainCache.get(id)
+    if (known) return known
+    const node = (await nodes.byIds([id]))[0]
+    if (!node) return []
+    const ids = node.path
+      .split(',')
+      .map(Number)
+      .filter((n) => n > 0)
+    const byId = new Map((await nodes.byIds(ids)).map((n) => [n.id, n.key]))
+    const chain = ids.flatMap((n) => byId.get(n) ?? [])
+    chainCache.set(id, chain)
+    return chain
+  }
+  const aliasOfType = async (typeKey: string): Promise<string | undefined> => {
+    const row = await db.q
+      .selectFrom('content_type as ct')
+      .innerJoin('node as n', 'n.id', 'ct.node_id')
+      .select('ct.alias')
+      .where('n.unique_id', '=', normaliseUuid(typeKey))
+      .executeTakeFirst()
+    return row?.alias ?? undefined
+  }
+  const aliasOfNode = async (nodeId: number): Promise<string | undefined> => {
+    const row = await db.q
+      .selectFrom('content as c')
+      .innerJoin('content_type as ct', 'ct.node_id', 'c.content_type_id')
+      .select('ct.alias')
+      .where('c.node_id', '=', nodeId)
+      .executeTakeFirst()
+    return row?.alias ?? undefined
+  }
+  return { chainOfNode, aliasOfType, aliasOfNode }
+}
+
+/**
+ * The workflows covering one page, by the rule a page uses: the nearest branch root above it
+ * on any of its chains, else its type. Taking it down, and nothing else, asks only a workflow
+ * that covers unpublishing. Pure.
+ */
+function coveringPage(
+  all: readonly SchemaWorkflow[],
+  chains: readonly string[][],
+  typeAlias: string | undefined,
+  does: readonly CoveredDoing[],
+): Map<string, SchemaWorkflow> {
+  const found = new Map<string, SchemaWorkflow>()
+  for (const chain of chains) {
+    const workflow = workflowFor([...all], [...chain], typeAlias)
+    if (!workflow) continue
+    if (!workflow.unpublish && does.every((d) => d === 'unpublish')) continue
+    found.set(workflow.key ?? workflow.alias, workflow)
+  }
+  return found
+}
+
+/** Story 666: a short fingerprint of what a workspace holds of an item. */
+const versionOf = (facts: readonly unknown[]): string =>
+  new Bun.CryptoHasher('sha1').update(JSON.stringify(facts)).digest('hex').slice(0, 16)
+
+/**
+ * Story 664: every workflow covering anything a workspace makes, changes, publishes, takes
+ * down, moves or deletes, by the rules a page uses: the nearest branch root above the page
+ * (where it stands and, moved, where it goes), else its content type. Taking a page down
+ * asks a workflow only where it covers unpublishing. Media, Library items and the files of
+ * types and code and of settings are covered by each workflow naming their kind (story 673).
+ */
+export async function workspaceCoverage(
+  db: Db,
+  workspace: Pick<Workspace, 'id'>,
+  plan: MergePlan,
+  workflows?: readonly StoredWorkflow[],
+): Promise<WorkspaceCoverage> {
+  const stored = workflows ?? (await readWorkflows(db))
+  const nodes = new NodeRepository(db, { workspace: workspace.id })
+  const items = new Map<string, CoveredItem>()
+  /** What the workspace holds of each item, read into its version. */
+  const facts = new Map<string, unknown[]>()
+  const fact = (key: string, value: unknown) => facts.set(key, [...(facts.get(key) ?? []), value])
+  /** Each page's chains (where it stands, and where a move takes it) and its type. */
+  const where = new Map<string, { chains: string[][]; typeAlias: string | undefined }>()
+  const { chainOfNode, aliasOfType, aliasOfNode } = placesIn(db, nodes)
+  const note = (item: Omit<CoveredItem, 'does' | 'version'>, doing: CoveredDoing) => {
+    const held = items.get(item.key) ?? { ...item, does: [], version: '' }
+    if (!held.does.includes(doing)) held.does.push(doing)
+    items.set(item.key, held)
+  }
+
+  for (const { page, name, take, publish, unpublish } of plan.pages) {
+    const kind = KIND_OF[page.kind as keyof typeof KIND_OF]
+    if (!kind) continue
+    const key = normaliseUuid(page.key)
+    fact(key, {
+      made: page.made === true,
+      fields: page.fields.map((f) => [f.field, f.mine ?? null]),
+      publish: publish ?? null,
+      unpublish: unpublish ?? null,
+    })
+    if (page.made) note({ kind, key, name }, 'make')
+    else if (take.length > 0) note({ kind, key, name }, 'change')
+    if (publish) note({ kind, key, name }, 'publish')
+    if (unpublish) note({ kind, key, name }, 'unpublish')
+    if (kind !== 'page') continue
+    const parent = page.parentKey ? (await nodes.byKey(page.parentKey))?.id : undefined
+    where.set(key, {
+      chains: [[...(parent ? await chainOfNode(parent) : []), key]],
+      typeAlias: await aliasOfType(page.contentTypeKey),
+    })
+  }
+  for (const { pending } of plan.pending) {
+    if (pending.key === null) continue
+    const doing: CoveredDoing | undefined =
+      pending.kind === 'move' || pending.kind === 'sort'
+        ? 'move'
+        : pending.kind === 'trash' || pending.kind === 'delete'
+          ? 'delete'
+          : undefined
+    if (!doing) continue
+    const kind = KIND_OF[(pending.objectKind ?? 'document') as keyof typeof KIND_OF]
+    if (!kind) continue
+    const key = normaliseUuid(pending.key)
+    fact(key, [pending.kind, pending.targetParentId ?? null])
+    note({ kind, key, name: pending.name }, doing)
+    if (kind !== 'page') continue
+    const held = where.get(key) ?? {
+      chains: [] as string[][],
+      typeAlias: await aliasOfNode(pending.nodeId),
+    }
+    held.chains.push(await chainOfNode(pending.nodeId))
+    if (pending.kind === 'move' && pending.targetParentId !== null)
+      held.chains.push([
+        ...(pending.targetParentId > 0 ? await chainOfNode(pending.targetParentId) : []),
+        key,
+      ])
+    where.set(key, held)
+  }
+
+  // Story 665: a schedule set in it publishes or takes down later, so it counts as publishing.
+  for (const row of await new WorkspaceRepository(db).scheduled(workspace.id)) {
+    fact(row.key, row)
+    note({ kind: 'page', key: row.key, name: row.name }, 'publish')
+    if (!where.has(row.key))
+      where.set(row.key, {
+        chains: [await chainOfNode(row.nodeId)],
+        typeAlias: await aliasOfNode(row.nodeId),
+      })
+  }
+
+  // Story 673: its files of types and code, and of settings. An action module is never merged
+  // from a workspace of its own (story 645), so it is not listed.
+  const staged = Boolean((await new WorkspaceRepository(db).byId(workspace.id))?.stagedChanges)
+  for (const change of await new WorkspaceFileRepository(db).changes(workspace.id)) {
+    const kind = workflowKindOfFile(change.path)
+    if (!kind || (!staged && isActionPath(change.path)) || isWorkflowKey(change.path)) continue
+    const key = shownPath(change.path)
+    fact(key, change.now)
+    note(
+      { kind, key, name: fileName(change.now ?? change.base, change.path) },
+      change.base === null ? 'make' : change.now === null ? 'delete' : 'change',
+    )
+  }
+
+  for (const item of items.values()) item.version = versionOf(facts.get(item.key) ?? [])
+  const all = stored.map((s) => s.workflow)
+  const covering = new Map<string, WorkspaceCoverage['workflows'][number]>()
+  const uncovered: CoveredItem[] = []
+  for (const item of items.values()) {
+    const at = item.kind === 'page' ? where.get(item.key) : undefined
+    const found =
+      item.kind === 'page'
+        ? coveringPage(all, at?.chains ?? [], at?.typeAlias, item.does)
+        : coveringKind(all, item.kind)
+    if (found.size === 0) uncovered.push(item)
+    for (const [id, workflow] of found) {
+      const entry = covering.get(id) ?? {
+        workflow,
+        version: stored.find((s) => (s.workflow.key ?? s.workflow.alias) === id)?.version ?? '',
+        items: [],
+      }
+      entry.items.push(item)
+      covering.set(id, entry)
+    }
+  }
+  return { workflows: [...covering.values()], uncovered }
+}
+
+/**
+ * Story 665: whether, in this workspace, a covering workflow approves this person publishing
+ * (or scheduling) or taking down this page, so that it needs no Publish or Unpublish of them.
+ * Only someone working in an open workspace, never Main. Coverage is the page's own, by
+ * `workspaceCoverage`'s rule.
+ */
+export async function workflowApproves(
+  db: Db,
+  workspace: Pick<Workspace, 'id' | 'state' | 'ownerKey' | 'memberKeys' | 'groupKeys'>,
+  principal: { id: string; groupKeys?: readonly string[] },
+  key: string,
+  act: 'publish' | 'unpublish',
+): Promise<boolean> {
+  if (workspace.state !== 'open') return false
+  if (!isWorkspaceMember(workspace, principal.id, principal.groupKeys ?? [])) return false
+  const stored = await readWorkflows(db)
+  if (stored.length === 0) return false
+  const nodes = new NodeRepository(db, { workspace: workspace.id })
+  const node = await nodes.byKey(normaliseUuid(key))
+  if (!node) return false
+  const { chainOfNode, aliasOfNode } = placesIn(db, nodes)
+  const covering = coveringPage(
+    stored.map((s) => s.workflow),
+    [await chainOfNode(node.id)],
+    await aliasOfNode(node.id),
+    [act],
+  )
+  return covering.size > 0
+}
+
+/** Story 669: a write to Main where coverage reads it: its chains, its type and its page. */
+async function placeOfWrite(
+  nodes: NodeRepository,
+  places: ReturnType<typeof placesIn>,
+  write: CoveredWrite,
+): Promise<
+  | { chains: string[][]; typeAlias: string | undefined; page: string; key: string | null }
+  | undefined
+> {
+  const { chainOfNode, aliasOfType, aliasOfNode } = places
+  const parentChain = async (parentKey: string | null): Promise<string[]> => {
+    if (!parentKey) return []
+    const parent = await nodes.byKey(normaliseUuid(parentKey))
+    return parent ? chainOfNode(parent.id) : []
+  }
+  if (write.does === 'make')
+    return {
+      chains: [[...(await parentChain(write.parentKey)), '']],
+      typeAlias: await aliasOfType(write.contentTypeKey),
+      page: write.name,
+      key: null,
+    }
+  const node = await nodes.byKey(normaliseUuid(write.key))
+  if (!node) return undefined
+  const chains = [await chainOfNode(node.id)]
+  if (write.to !== undefined) chains.push([...(await parentChain(write.to)), node.key])
+  return {
+    chains,
+    typeAlias: await aliasOfNode(node.id),
+    page: node.text ?? node.key,
+    key: node.key,
+  }
+}
+
+/**
+ * Story 669: the workflow covering a write to Main, by `workspaceCoverage`'s rule for a page:
+ * the nearest branch root above it (where it stands and, moved, where it goes), else its type;
+ * a take-down only by a workflow covering unpublishing. Undefined where none does.
+ */
+export async function coveredInMain(
+  db: Db,
+  writes: readonly CoveredWrite[],
+  workflows?: readonly StoredWorkflow[],
+): Promise<CoveredBy | undefined> {
+  const stored = workflows ?? (await readWorkflows(db))
+  if (stored.length === 0) return undefined
+  const all = stored.map((s) => s.workflow)
+  const nodes = new NodeRepository(db)
+  const places = placesIn(db, nodes)
+  for (const write of writes) {
+    const at = await placeOfWrite(nodes, places, write)
+    if (!at) continue
+    const workflow = coveringPage(all, at.chains, at.typeAlias, [write.does]).values().next().value
+    if (workflow) return { workflow: workflow.name, page: at.page, key: at.key }
+  }
+  return undefined
+}
+
+/** Story 671: who asks to skip a workflow, as far as the skip needs to know them. */
+export type SkipPrincipal = Pick<ContentPrincipal, 'isAdmin' | 'groups' | 'viaExchange'>
+
+/** Story 671: why a workflow is not skipped, in the site's words. */
+export const SKIP_WORDS = {
+  notAllowed: (name: string) => `"${name}" does not let publishers skip it.`,
+  kinds: (name: string) => `"${name}" covers more than pages, so it cannot be skipped.`,
+  mayNotPublish: (name: string) =>
+    `Skipping "${name}" needs someone signed in who may publish every page it covers.`,
+  exchanged: 'A sign-in through a provider never skips a workflow.',
+} as const
+
+/**
+ * Story 671: why this person may not skip this workflow over the pages standing at these
+ * chains, or undefined where they may: the workflow lets publishers skip it, covers pages
+ * only, and they may publish every one of them. Pure.
+ */
+export function skipRefusal(
+  workflow: SchemaWorkflow,
+  chains: ReadonlyArray<readonly string[]>,
+  principal: SkipPrincipal | undefined,
+): string | undefined {
+  if (!workflow.publishersMaySkip) return SKIP_WORDS.notAllowed(workflow.name)
+  if ((workflow.appliesTo.kinds ?? []).length > 0) return SKIP_WORDS.kinds(workflow.name)
+  if (principal?.viaExchange) return SKIP_WORDS.exchanged
+  const mayPublish = (chain: readonly string[]) =>
+    permissionsForPath(principal?.groups ?? [], chain).has(DocumentPermissions.Publish)
+  if (!principal || (!principal.isAdmin && !chains.every(mayPublish)))
+    return SKIP_WORDS.mayNotPublish(workflow.name)
+  return undefined
+}
+
+/** Story 671: the writes to Main a publisher may make without approval: saving and publishing. */
+const SKIPPABLE: ReadonlySet<CoveredWrite['does']> = new Set([
+  'make',
+  'change',
+  'publish',
+  'unpublish',
+])
+
+/**
+ * Story 671: whether this person may make these writes to Main without approval: every
+ * workflow covering them lets them skip it. Moving, copying, sorting and deleting are made in
+ * a workspace whoever asks.
+ */
+export async function skipInMain(
+  db: Db,
+  principal: SkipPrincipal | undefined,
+  writes: readonly CoveredWrite[],
+): Promise<SkipInMain> {
+  const stored = await readWorkflows(db)
+  const all = stored.map((s) => s.workflow)
+  const nodes = new NodeRepository(db)
+  const places = placesIn(db, nodes)
+  const covering = new Map<string, { workflow: SchemaWorkflow; chains: string[][] }>()
+  for (const write of writes) {
+    const at = await placeOfWrite(nodes, places, write)
+    if (!at) continue
+    for (const [id, workflow] of coveringPage(all, at.chains, at.typeAlias, [write.does])) {
+      if (!SKIPPABLE.has(write.does))
+        return { refused: coveredWords({ workflow: workflow.name, page: at.page, key: at.key }) }
+      const held = covering.get(id) ?? { workflow, chains: [] }
+      held.chains.push(...at.chains)
+      covering.set(id, held)
+    }
+  }
+  for (const { workflow, chains } of covering.values()) {
+    const refused = skipRefusal(workflow, chains, principal)
+    if (refused) return { refused }
+  }
+  return { workflows: [...covering.values()].map((c) => c.workflow.name) }
+}
+
+/**
+ * Story 672: whether this person may make these writes to Main without approval with this
+ * reason, past every workflow covering them, on a site that allows it; with no reason, whether
+ * it would be offered. Saving and publishing only, as a publisher's skip.
+ */
+export async function withoutApprovalInMain(
+  db: Db,
+  principal: ContentPrincipal | undefined,
+  writes: readonly CoveredWrite[],
+  on: boolean,
+  reason?: string,
+): Promise<SkipInMain> {
+  const stored = await readWorkflows(db)
+  const all = stored.map((s) => s.workflow)
+  const nodes = new NodeRepository(db)
+  const places = placesIn(db, nodes)
+  const names: string[] = []
+  for (const write of writes) {
+    const at = await placeOfWrite(nodes, places, write)
+    if (!at) continue
+    for (const workflow of coveringPage(all, at.chains, at.typeAlias, [write.does]).values()) {
+      if (!SKIPPABLE.has(write.does))
+        return { refused: coveredWords({ workflow: workflow.name, page: at.page, key: at.key }) }
+      if (!names.includes(workflow.name)) names.push(workflow.name)
+    }
+  }
+  const refused = await withoutApprovalRefused(db, principal, on, reason)
+  return refused ? { refused } : { workflows: names }
+}
+
+/**
+ * Story 671: for each workflow covering a workspace, why this person may not skip it, or
+ * undefined where they may, by where its pages stand in the workspace.
+ */
+export async function workspaceSkips(
+  db: Db,
+  workspace: Pick<Workspace, 'id'>,
+  coverage: WorkspaceCoverage,
+  principal: SkipPrincipal | undefined,
+): Promise<Map<string, string | undefined>> {
+  const nodes = new NodeRepository(db, { workspace: workspace.id })
+  const { chainOfNode } = placesIn(db, nodes)
+  const chainOf = async (key: string): Promise<string[]> => {
+    const node = await nodes.byKey(key)
+    return node ? chainOfNode(node.id) : [key]
+  }
+  const out = new Map<string, string | undefined>()
+  for (const { workflow, items } of coverage.workflows) {
+    const chains: string[][] = []
+    for (const item of items) if (item.kind === 'page') chains.push(await chainOf(item.key))
+    out.set(workflow.alias, skipRefusal(workflow, chains, principal))
+  }
+  return out
+}
+
+/** Story 669: a page a bundle or an import carries that a workflow covers here. */
+export interface CoveredPage {
+  key: string
+  name: string
+  workflow: string
+}
+
+/**
+ * Story 669: the pages of a bundle or import a workflow covers here, by the rule a page uses,
+ * where each stands in Main and where the bundle puts it; with each new page below one of
+ * them, which cannot stand without it. With `pruned`, a whole site's replace, also each page
+ * here the file leaves out that a workflow covers taking away.
+ */
+export async function coveredInSet(
+  db: Db,
+  set: ReadonlyArray<{ key: string; name: string; parent: string | null; typeAlias: string }>,
+  options: { under?: string | null; pruned?: boolean } = {},
+): Promise<{ carried: CoveredPage[]; kept: CoveredPage[] }> {
+  const stored = await readWorkflows(db)
+  if (stored.length === 0) return { carried: [], kept: [] }
+  const all = stored.map((w) => w.workflow)
+  const nodes = new NodeRepository(db)
+  const { chainOfNode } = placesIn(db, nodes)
+  const byKey = new Map(set.map((n) => [normaliseUuid(n.key), n]))
+  const here = new Map<string, number>()
+  for (const n of set) {
+    const found = await nodes.byKey(normaliseUuid(n.key))
+    if (found) here.set(normaliseUuid(n.key), found.id)
+  }
+  const under = options.under ? await nodes.byKey(normaliseUuid(options.under)) : undefined
+  const placed = new Map<string, string[]>()
+  const placeOf = async (key: string): Promise<string[]> => {
+    const known = placed.get(key)
+    if (known) return known
+    const node = byKey.get(key)
+    const parent = node?.parent ? normaliseUuid(node.parent) : null
+    let above: string[]
+    if (parent && byKey.has(parent)) above = await placeOf(parent)
+    else if (parent) {
+      const there = await nodes.byKey(parent)
+      above = there ? await chainOfNode(there.id) : under ? await chainOfNode(under.id) : []
+    } else above = under ? await chainOfNode(under.id) : []
+    const chain = [...above, key]
+    placed.set(key, chain)
+    return chain
+  }
+  const carried: CoveredPage[] = []
+  const left = new Map<string, string>()
+  // Parents before children, so a new page below one left out goes with it.
+  const depths = new Map<string, number>()
+  for (const n of set)
+    depths.set(normaliseUuid(n.key), (await placeOf(normaliseUuid(n.key))).length)
+  const ordered = [...set].sort(
+    (a, b) => (depths.get(normaliseUuid(a.key)) ?? 0) - (depths.get(normaliseUuid(b.key)) ?? 0),
+  )
+  for (const n of ordered) {
+    const key = normaliseUuid(n.key)
+    const parent = n.parent ? normaliseUuid(n.parent) : null
+    const id = here.get(key)
+    const leftAbove = parent ? left.get(parent) : undefined
+    if (leftAbove && id === undefined) {
+      left.set(key, leftAbove)
+      carried.push({ key, name: n.name, workflow: leftAbove })
+      continue
+    }
+    const chains = [await placeOf(key), ...(id !== undefined ? [await chainOfNode(id)] : [])]
+    const workflow = coveringPage(all, chains, n.typeAlias, ['change']).values().next().value
+    if (!workflow) continue
+    left.set(key, workflow.name)
+    carried.push({ key, name: n.name, workflow: workflow.name })
+  }
+  const kept: CoveredPage[] = []
+  if (options.pruned) {
+    const rows = await db.q
+      .selectFrom('node')
+      .select(['unique_id', 'text'])
+      .where('node_object_type', '=', ObjectTypes.Document)
+      .where('trashed', '=', db.dialect.boolValue(false) as boolean)
+      .execute()
+    for (const row of rows) {
+      const key = normaliseUuid(String(row.unique_id))
+      if (byKey.has(key)) continue
+      const by = await coveredInMain(db, [{ key, does: 'delete' }], stored)
+      if (by) kept.push({ key, name: row.text ? String(row.text) : key, workflow: by.workflow })
+    }
+  }
+  return { carried, kept }
+}
+
+/** What a covering workflow approves of a page: its publish always, its take-down where it covers that. */
+export type ApprovedActs = ReadonlyMap<string, ReadonlySet<'publish' | 'unpublish'>>
+
+/**
+ * Story 665: what a workspace's covering workflows approve, by page key, so that its sender
+ * needs no Publish or Unpublish for it. A workflow skipped approves nothing (story 671). Pure.
+ */
+export function approvedActs(
+  coverage: WorkspaceCoverage,
+  skipped: readonly string[] = [],
+): ApprovedActs {
+  const out = new Map<string, Set<'publish' | 'unpublish'>>()
+  for (const { workflow, items } of coverage.workflows) {
+    if (skipped.includes(workflow.alias)) continue
+    for (const item of items) {
+      if (item.kind !== 'page') continue
+      const acts = out.get(item.key) ?? new Set()
+      acts.add('publish')
+      if (workflow.unpublish) acts.add('unpublish')
+      out.set(item.key, acts)
+    }
+  }
+  return out
+}
+
+/** A workspace's request as the routes and the command line show it. */
+export interface WorkspaceRequestView {
+  key: string
+  workspace: { key: string; name: string }
+  state: WorkspaceRequestState
+  sentBy: { key: string; name: string }
+  sentAt: string
+  note: string | null
+  /** When what it publishes and takes down goes live; null for at the merge. */
+  publishAt: string | null
+  /** How it ended, in words. */
+  outcome: string | null
+  /** The change its merge made. */
+  changeKey: string | null
+  finishedAt: string | null
+  /** Each covering workflow's part, with its stages. */
+  workflows: Array<{
+    key: string
+    workflow: { alias: string; name: string }
+    state: RequestView['state']
+    stages: Array<RequestView['stages'][number] & { name: string; groups: string[] }>
+    waitingOn: string[]
+    history: Array<{
+      kind: string
+      stage: string | null
+      by: { key: string; name: string } | null
+      comment: string | null
+      at: string
+    }>
+    can: { approve: string[]; sendBack: string[] }
+  }>
+  /**
+   * What the person asking may do with it now; story 672: `mergeWithoutApproval`, an
+   * administrator's *Publish without approval*.
+   */
+  can: { withdraw: boolean; decide: boolean; mergeWithoutApproval: boolean }
+  /**
+   * Story 666: each item's marks standing on the workspace, at each stage that made one,
+   * which sending it back carries to whoever works in it.
+   */
+  marks: MarkShown[]
+}
+
+/** Story 666: an item's mark at a stage of a workflow, with who made it and when. */
+export interface MarkShown {
+  workflow: { alias: string; name: string }
+  stage: { alias: string; name: string }
+  item: { kind: string; key: string; name: string }
+  mark: WorkspaceMark['mark']
+  note: string | null
+  by: { key: string; name: string }
+  at: string
+}
+
+/** Story 666: an item as a request lists it: where it is, and the mark standing at your stage. */
+export interface RequestItem extends CoveredItem {
+  /** The places above it, by name: the pages above a page, else its section first. */
+  where: string[]
+  /** Its mark at the stage you decide; none for another workflow's item, or one not marked. */
+  mark: {
+    mark: WorkspaceMark['mark']
+    note: string | null
+    by: { key: string; name: string }
+    at: string
+    /** Made on the item as it was before it was changed (story 667). */
+    changedSince: boolean
+  } | null
+}
+
+/** Story 666: a waiting request as its approvers decide it. */
+export interface WorkspaceRequestInFull extends WorkspaceRequestView {
+  /** Each covering workflow's items, `mine` where you decide a stage of it now. */
+  groups: Array<{
+    key: string
+    workflow: { alias: string; name: string }
+    mine: boolean
+    items: RequestItem[]
+  }>
+  /** What no workflow covers, riding along. */
+  uncovered: RequestItem[]
+  /** Items rejected at a stage you decide: any refuses your approval. */
+  rejected: number
+  /** The workspace may be looked round and compared by whoever reads this. */
+  mayLook: boolean
+}
+
+/**
+ * Story 667: an item the workspace changes, with the workflows covering it now and the mark
+ * that stands on it: a rejection at any stage over an acceptance, the latest of each.
+ */
+export interface ItemReview {
+  kind: CoveredItem['kind']
+  key: string
+  name: string
+  workflows: Array<{ alias: string; name: string }>
+  mark: {
+    mark: WorkspaceMark['mark']
+    note: string | null
+    by: { key: string; name: string }
+    at: string
+    workflow: { alias: string; name: string }
+    stage: { alias: string; name: string }
+    /** Made on the item as it was before it was changed. */
+    changedSince: boolean
+  } | null
+}
+
+/** Story 667: what a workspace's reviews left on its changes; null for one never sent. */
+export interface WorkspaceReview {
+  items: ItemReview[]
+}
+
+/**
+ * Story 667: the mark standing on an item among these: the latest rejection, else the latest
+ * acceptance. Pure.
+ */
+export function standingMark(marks: readonly WorkspaceMark[]): WorkspaceMark | undefined {
+  const latest = (kind: WorkspaceMark['mark']) =>
+    marks
+      .filter((m) => m.mark === kind)
+      .sort((a, b) => a.markedAt.getTime() - b.markedAt.getTime())
+      .at(-1)
+  return latest('rejected') ?? latest('accepted')
+}
+
+/** What sending, deciding and merging need of the workspaces' own routes. */
+/** Story 687: a workspace waiting, or sent back, on workflows being turned off. */
+export interface SwitchWaiting {
+  key: string
+  name: string
+  state: 'waiting' | 'sent-back'
+  sentBy: string
+  /** The other workflows it waits on, which carry on. */
+  alsoWaitingOn: string[]
+}
+
+/**
+ * Story 693: a workspace in progress under one workflow: waiting at a stage of it, sent back
+ * by it, or approved and scheduled. A workspace under two workflows has a row in each.
+ */
+export interface InProgress {
+  workflow: { alias: string; name: string }
+  key: string
+  name: string
+  sentBy: string
+  state: 'waiting' | 'sent-back' | 'scheduled'
+  /** The stages waiting, with how many have approved of how many; the one that sent it back. */
+  stages: Array<{ alias: string; name: string; approvals: number; needed: number }>
+  sentAt: string
+  /** When a scheduled one goes live. */
+  publishAt: string | null
+}
+
+export interface WorkspaceRequestsOptions {
+  db: Db
+  approvals: () => Approvals | undefined
+  /** The merge's plan as it stands. */
+  preview(workspace: Workspace): Promise<MergePlan>
+  /**
+   * What stands in the way of this person merging it now, in a merge's words: what they may
+   * not change, then what a rehearsal of the merge meets.
+   */
+  rehearse(
+    workspace: Workspace,
+    principal: Principal,
+    accepted: readonly string[],
+    skipped?: readonly string[],
+  ): Promise<{ refusals: string[]; blockers: string[] }>
+  /** Story 666: the places above each item, by name, as the Changes panel says them. */
+  places?(workspace: Workspace, keys: readonly string[]): Promise<Map<string, string[]>>
+  /**
+   * Merges it as its sender, approved: published at the merge, or scheduled for `publishAt`;
+   * what only `skipped` workflows cover by the sender's own Publish (story 671).
+   */
+  merge(
+    workspace: Workspace,
+    sender: Principal,
+    run: {
+      accepted: readonly string[]
+      publishAt: Date | null
+      approvals: string
+      skipped: readonly string[]
+      /** Story 672: an administrator merges it without these workflows' approval, saying why. */
+      withoutApproval?: { reason: string }
+    },
+  ): Promise<{ ok: true; changeId: string } | { ok: false; refusals: string[]; blockers: string[] }>
+  /** Story 672: whether this site lets an administrator publish without approval. */
+  withoutApproval?(): boolean
+  /** Story 672: the approvers of the workflows passed over, told. */
+  tell?(told: Told): Promise<void>
+  /** Story 676: an approval webhook was written to the outbox: send it soon. */
+  nudge?(): void
+}
+
+/** A refusal with what stands in the way, as a merge lists it. */
+export class RequestRefused extends ApprovalRefused {
+  constructor(
+    message: string,
+    status: number,
+    readonly items: string[] = [],
+  ) {
+    super(message, status)
+  }
+}
+
+const SAID = {
+  notCovered: 'No workflow covers this workspace: merge it instead.',
+  waiting: 'This workspace is already waiting for approval.',
+  notWaiting: 'This workspace is not waiting for approval.',
+  notTheirs: 'Only the person who sent it can withdraw it.',
+  noStage: 'There is no stage waiting for your decision on this workspace.',
+  past: 'Pick a time in the future.',
+  sendRefused: 'You may not make every change it holds.',
+  sendBlocked: 'It cannot be sent as it is.',
+  staged: 'A staged change is not sent for approval: apply it, or open it to work in.',
+  notYours: 'There is nothing for you to decide in this workspace.',
+  mayNotSee: 'You may not see this request.',
+  mergeBlocked: 'It cannot be merged as it is.',
+} as const
+
+/** Story 666, the board's words: what a rejection does to Approve. */
+export const rejectedWords = (n: number) => `${n} rejected: the whole workspace goes back`
+
+/** A workflow a workspace would be sent to, and what of it that workflow covers. */
+export interface AskedWorkflow {
+  alias: string
+  name: string
+  items: Array<Omit<CoveredItem, 'version'>>
+  /** Story 671: whether whoever asked may skip it. */
+  maySkip: boolean
+}
+
+/**
+ * Story 668: each covering workflow with what it covers, as checking and the send view list
+ * it; story 671: whether it may be skipped, by `skips`. Pure.
+ */
+export const whoIsAsked = (
+  coverage: WorkspaceCoverage,
+  skips: ReadonlyMap<string, string | undefined> = new Map(),
+): AskedWorkflow[] =>
+  coverage.workflows.map(({ workflow, items }) => ({
+    alias: workflow.alias,
+    name: workflow.name,
+    items: items.map(({ version: _version, ...item }) => item),
+    maySkip: skips.has(workflow.alias) && skips.get(workflow.alias) === undefined,
+  }))
+
+/** What sending a workspace is asked with. */
+interface SendAsked {
+  at?: Date | null
+  accept?: readonly string[]
+  /** Story 671: the workflows to skip, by alias, name or key. */
+  skip?: readonly string[]
+}
+
+/** What sending found it may go ahead with. */
+interface Sendable {
+  coverage: WorkspaceCoverage
+  at: Date | null
+  accepted: string[]
+  /** Story 671: the workflows skipped, by alias. */
+  skipped: string[]
+  /** Story 671: why each covering workflow may not be skipped, by alias; undefined where it may. */
+  skips: ReadonlyMap<string, string | undefined>
+}
+
+/** "Legal" and "Brand", for a list of names. Pure. */
+const listed = (names: readonly string[]) =>
+  names.length <= 1
+    ? (names[0] ?? '')
+    : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
+
+export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
+  const { db } = options
+  const records = (tx: Db = db) => new WorkspaceRequestRepository(tx)
+  const workspaces = new WorkspaceRepository(db)
+  const auth = new AuthService(new AuthStore(db))
+
+  const engine = (): Approvals => {
+    const found = options.approvals()
+    if (!found) throw new ApprovalRefused('Approvals are not available here.', 404)
+    return found
+  }
+
+  const audit = (
+    by: { id: string; name: string } | undefined,
+    action: string,
+    workspace: { key: string; name: string },
+    detail: string,
+  ) =>
+    recordAudit(db, {
+      category: 'content',
+      action,
+      source: 'request',
+      userKey: by?.id ?? null,
+      userName: by?.name ?? null,
+      entityType: 'Workspace',
+      entityKey: workspace.key,
+      entityName: workspace.name,
+      detail,
+    })
+
+  const names = async (keys: Iterable<string>) =>
+    new Map(
+      (await new UserRepository(db).byKeys([...new Set(keys)])).map((u) => [
+        normaliseUuid(u.key),
+        u.name,
+      ]),
+    )
+
+  /**
+   * Story 676: what every approval webhook says of a workspace's request: its workflows, from
+   * its parts, and its pages and their types, from its merge as it stands.
+   */
+  async function aboutOf(
+    principal: Principal,
+    request: WorkspaceRequest,
+    workspace: Workspace,
+    held?: Pick<WorkspaceApprovalAbout, 'pages' | 'contentTypeKeys'>,
+  ): Promise<WorkspaceApprovalAbout> {
+    const parts = await engine().ofWorkspace(principal, request.id)
+    return {
+      request: request.key,
+      workspace: { key: workspace.key, name: workspace.name },
+      workflows: parts.map((p) => ({ alias: p.workflow.alias, name: p.workflow.name })),
+      ...(held ?? (await pagesHeld(workspace))),
+      ...(request.publishAt ? { publishAt: request.publishAt.toISOString() } : {}),
+    }
+  }
+
+  /** Story 676: the pages a workspace's merge would touch, and their types. */
+  async function pagesHeld(
+    workspace: Workspace,
+  ): Promise<Pick<WorkspaceApprovalAbout, 'pages' | 'contentTypeKeys'>> {
+    const pages = new Map<string, string>()
+    const types = new Set<string>()
+    try {
+      const plan = await options.preview(workspace)
+      const coverage = await workspaceCoverage(db, workspace, plan)
+      for (const item of [...coverage.workflows.flatMap((w) => w.items), ...coverage.uncovered])
+        if (item.kind === 'page') pages.set(item.key, item.name)
+      const typeOf = new Map(
+        plan.pages.map(({ page }) => [normaliseUuid(page.key), page.contentTypeKey]),
+      )
+      for (const key of pages.keys()) {
+        const known = typeOf.get(key)
+        const found =
+          known ??
+          (
+            await db.q
+              .selectFrom('node as n')
+              .innerJoin('content as c', 'c.node_id', 'n.id')
+              .innerJoin('node as tn', 'tn.id', 'c.content_type_id')
+              .select('tn.unique_id')
+              .where('n.unique_id', '=', key)
+              .executeTakeFirst()
+          )?.unique_id
+        if (found) types.add(normaliseUuid(String(found)))
+      }
+    } catch {
+      // Its merge cannot be read here: the event still names the workspace and its workflows.
+    }
+    return { pages: [...pages].map(([key, name]) => ({ key, name })), contentTypeKeys: [...types] }
+  }
+
+  /** Story 676: one step of a workspace's request, as its approval webhook. */
+  async function announce(
+    alias: WorkspaceApprovalEvent,
+    about: WorkspaceApprovalAbout,
+    step: {
+      workflow?: SchemaWorkflow
+      stage?: string
+      by?: { id: string; name: string }
+      outcome?: WorkspaceApprovalFacts['outcome']
+    } = {},
+  ): Promise<void> {
+    const stage = step.stage ? step.workflow?.stages.find((s) => s.alias === step.stage) : undefined
+    await recordWorkspaceApproval(db, alias, about, {
+      ...(step.workflow
+        ? { workflow: { alias: step.workflow.alias, name: step.workflow.name } }
+        : {}),
+      ...(stage
+        ? {
+            stage: { alias: stage.alias, name: stage.name ?? stage.alias, groups: stage.approvers },
+          }
+        : {}),
+      ...(step.by ? { by: { key: step.by.id, name: step.by.name } } : {}),
+      ...(step.outcome ? { outcome: step.outcome } : {}),
+    })
+    options.nudge?.()
+  }
+
+  /** Story 676: each stage now waiting in a workflow's part that was not before. */
+  async function announceReached(
+    about: WorkspaceApprovalAbout,
+    parts: readonly RequestView[],
+    before: ReadonlyMap<string, ReadonlySet<string>> = new Map(),
+  ): Promise<void> {
+    for (const part of parts) {
+      if (part.state !== 'waiting') continue
+      for (const stage of part.stages)
+        if (stage.state === 'waiting' && !before.get(part.key)?.has(stage.alias))
+          await announce('Crombolo.ApprovalStageReached', about, {
+            workflow: part.workflow,
+            stage: stage.alias,
+          })
+    }
+  }
+
+  /** The stages waiting in each part, by its key. */
+  const waitingIn = (parts: readonly RequestView[]) =>
+    new Map(
+      parts.map((p) => [
+        p.key,
+        new Set(p.stages.filter((s) => s.state === 'waiting').map((s) => s.alias)),
+      ]),
+    )
+
+  /** The sender as a principal, to merge as: undefined when they can no longer sign in. */
+  const senderOf = async (key: string): Promise<Principal | undefined> => {
+    const row = await db.q
+      .selectFrom('user_account')
+      .select('id')
+      .where('key', '=', normaliseUuid(key))
+      .executeTakeFirst()
+    const identity = row ? await auth.identityOf(Number(row.id)) : undefined
+    return identity ? principalOf(db, identity) : undefined
+  }
+
+  async function view(
+    principal: Principal,
+    request: WorkspaceRequest,
+    workspace?: Workspace,
+  ): Promise<WorkspaceRequestView> {
+    const found = workspace ?? (await workspaces.byId(request.workspaceId))
+    const parts = await engine().ofWorkspace(principal, request.id)
+    const marks = await new WorkspaceMarkRepository(db).forWorkspace(request.workspaceId)
+    const people = await names([
+      request.sentBy,
+      ...parts.flatMap((p) => p.history.flatMap((h) => (h.userKey ? [h.userKey] : []))),
+      ...marks.map((m) => m.markedBy),
+    ])
+    const person = (key: string) => ({ key, name: people.get(normaliseUuid(key)) ?? key })
+    const waiting = request.state === 'waiting'
+    return {
+      key: request.key,
+      workspace: { key: found?.key ?? '', name: found?.name ?? '' },
+      state: request.state,
+      sentBy: person(request.sentBy),
+      sentAt: request.sentAt.toISOString(),
+      note: request.note,
+      publishAt: request.publishAt?.toISOString() ?? null,
+      outcome: request.outcome,
+      changeKey: request.changeKey,
+      finishedAt: request.finishedAt?.toISOString() ?? null,
+      workflows: parts.map((part) => ({
+        key: part.key,
+        workflow: { alias: part.workflow.alias, name: part.workflow.name },
+        state: part.state,
+        stages: part.stages.map((stage) => {
+          const declared = part.workflow.stages.find((s) => s.alias === stage.alias)
+          return {
+            ...stage,
+            name: declared?.name ?? stage.alias,
+            groups: declared?.approvers ?? [],
+          }
+        }),
+        waitingOn:
+          part.state === 'waiting'
+            ? part.stages.filter((s) => s.state === 'waiting').map((s) => s.alias)
+            : [],
+        history: part.history.map((h) => ({
+          kind: h.kind,
+          stage: h.stage,
+          by: h.userKey ? person(h.userKey) : null,
+          comment: h.comment,
+          at: h.at,
+        })),
+        can: waiting
+          ? { approve: part.can.approve, sendBack: part.can.sendBack }
+          : { approve: [], sendBack: [] },
+      })),
+      can: {
+        withdraw: waiting && normaliseUuid(principal.id) === request.sentBy,
+        decide: waiting && parts.some((p) => p.can.approve.length + p.can.sendBack.length > 0),
+        mergeWithoutApproval:
+          waiting &&
+          principal.isAdmin &&
+          (await withoutApprovalRefused(db, principal, options.withoutApproval?.() === true)) ===
+            undefined,
+      },
+      marks: marks.map((m) => {
+        const workflow = parts.find((p) => p.workflow.alias === m.workflow)?.workflow
+        const stage = workflow?.stages.find((st) => st.alias === m.stage)
+        return {
+          workflow: { alias: m.workflow, name: workflow?.name ?? m.workflow },
+          stage: { alias: m.stage, name: stage?.name ?? m.stage },
+          item: { kind: m.itemKind, key: m.itemKey, name: m.itemName },
+          mark: m.mark,
+          note: m.note,
+          by: person(m.markedBy),
+          at: m.markedAt.toISOString(),
+        }
+      }),
+    }
+  }
+
+  /** The stages of a workflow's part this person may decide now: theirs to mark. */
+  const decidable = (part: RequestView) => (part.state === 'waiting' ? part.can.sendBack : [])
+
+  /**
+   * Story 666: whether this person reads a request: they decide it now or did, sent it, work
+   * in its workspace, or are an administrator.
+   */
+  async function mayRead(
+    principal: Principal,
+    request: WorkspaceRequest,
+    workspace: Workspace | undefined,
+    parts?: readonly RequestView[],
+  ): Promise<boolean> {
+    const me = normaliseUuid(principal.id)
+    if (principal.isAdmin || request.sentBy === me) return true
+    if (workspace && isWorkspaceMember(workspace, principal.id, principal.groupKeys ?? []))
+      return true
+    const all = parts ?? (await engine().ofWorkspace(principal, request.id))
+    return all.some(
+      (p) =>
+        decidable(p).length > 0 ||
+        p.history.some((h) => h.kind !== 'sent' && h.userKey && normaliseUuid(h.userKey) === me),
+    )
+  }
+
+  /** Story 666: the marks standing at these stages of a workflow, newest last. */
+  const marksAt = (marks: readonly WorkspaceMark[], workflow: string, stages: readonly string[]) =>
+    marks.filter((m) => m.workflow === workflow && stages.includes(m.stage))
+
+  /** Story 666: the items rejected, on the item as it is now, among these marks. */
+  const rejectedNow = (marks: readonly WorkspaceMark[], coverage: WorkspaceCoverage) => {
+    const now = new Map(
+      [...coverage.workflows.flatMap((w) => w.items), ...coverage.uncovered].map((i) => [
+        `${i.kind}:${i.key}`,
+        i.version,
+      ]),
+    )
+    return new Set(
+      marks
+        .filter((m) => m.mark === 'rejected' && now.get(`${m.itemKind}:${m.itemKey}`) === m.version)
+        .map((m) => `${m.itemKind}:${m.itemKey}`),
+    )
+  }
+
+  /**
+   * Story 666: a rejection at a stage refuses its approval, whoever made it; each part with
+   * the stage approved, or the first this person may approve.
+   */
+  async function refuseRejected(
+    workspace: Workspace,
+    approving: ReadonlyArray<readonly [RequestView, string | undefined]>,
+  ): Promise<void> {
+    const all = await new WorkspaceMarkRepository(db).forWorkspace(workspace.id)
+    const marks = approving.flatMap(([part, stage]) =>
+      marksAt(all, part.workflow.alias, [stage ?? part.can.approve[0] ?? '']),
+    )
+    if (!marks.some((m) => m.mark === 'rejected')) return
+    const coverage = await workspaceCoverage(db, workspace, await options.preview(workspace))
+    const rejected = rejectedNow(marks, coverage).size
+    if (rejected > 0) throw new ApprovalRefused(rejectedWords(rejected), 409)
+  }
+
+  /** Story 666: a waiting request as its approvers decide it, each workflow's items grouped. */
+  async function inFull(
+    principal: Principal,
+    request: WorkspaceRequest,
+    workspace: Workspace,
+  ): Promise<WorkspaceRequestInFull> {
+    const parts = await engine().ofWorkspace(principal, request.id)
+    if (!(await mayRead(principal, request, workspace, parts)))
+      throw new ApprovalRefused(SAID.mayNotSee, 403)
+    const shown = await view(principal, request, workspace)
+    if (request.state !== 'waiting')
+      return { ...shown, groups: [], uncovered: [], rejected: 0, mayLook: false }
+    const coverage = await workspaceCoverage(db, workspace, await options.preview(workspace))
+    const marks = await new WorkspaceMarkRepository(db).forWorkspace(workspace.id)
+    const people = await names(marks.map((m) => m.markedBy))
+    const every = [...coverage.workflows.flatMap((w) => w.items), ...coverage.uncovered]
+    const places =
+      (await options.places?.(workspace, [...new Set(every.map((i) => i.key))])) ?? new Map()
+    const asked = new Set(parts.map((p) => p.workflow.alias))
+    const row = (item: CoveredItem, mine: readonly WorkspaceMark[]): RequestItem => {
+      const standing = mine
+        .filter((m) => m.itemKind === item.kind && m.itemKey === item.key)
+        .sort((a, b) => a.markedAt.getTime() - b.markedAt.getTime())
+        .at(-1)
+      return {
+        ...item,
+        where: places.get(item.key) ?? [],
+        mark: standing
+          ? {
+              mark: standing.mark,
+              note: standing.note,
+              by: {
+                key: standing.markedBy,
+                name: people.get(normaliseUuid(standing.markedBy)) ?? standing.markedBy,
+              },
+              at: standing.markedAt.toISOString(),
+              changedSince: standing.version !== item.version,
+            }
+          : null,
+      }
+    }
+    let rejected = 0
+    const groups = parts.map((part) => {
+      const stages = decidable(part)
+      const mine = marksAt(marks, part.workflow.alias, stages)
+      const covered =
+        coverage.workflows.find((w) => w.workflow.alias === part.workflow.alias)?.items ?? []
+      rejected += rejectedNow(mine, coverage).size
+      return {
+        key: part.key,
+        workflow: { alias: part.workflow.alias, name: part.workflow.name },
+        mine: stages.length > 0,
+        items: covered.map((item) => row(item, mine)),
+      }
+    })
+    const onlyOthers = new Set(
+      coverage.workflows
+        .filter((w) => !asked.has(w.workflow.alias))
+        .flatMap((w) => w.items.map((i) => i.key)),
+    )
+    const coveredHere = new Set(
+      coverage.workflows
+        .filter((w) => asked.has(w.workflow.alias))
+        .flatMap((w) => w.items.map((i) => i.key)),
+    )
+    const uncovered = [
+      ...coverage.uncovered,
+      ...every.filter((i) => onlyOthers.has(i.key) && !coveredHere.has(i.key)),
+    ].filter((item, at, all) => all.findIndex((o) => o.key === item.key) === at)
+    return {
+      ...shown,
+      groups,
+      uncovered: uncovered.map((item) => row(item, [])),
+      rejected,
+      mayLook: true,
+    }
+  }
+
+  const waitingOf = async (workspace: Workspace): Promise<WorkspaceRequest> => {
+    const request = await records().waitingFor(workspace.id)
+    if (!request) throw new ApprovalRefused(SAID.notWaiting, 409)
+    return request
+  }
+
+  /** Who approved each workflow, from its history: for the change the merge makes. */
+  const approvalsOf = async (request: WorkspaceRequest, principal: Principal) => {
+    const parts = await engine().ofWorkspace(principal, request.id)
+    const people = await names(parts.flatMap((p) => p.history.flatMap((h) => h.userKey ?? [])))
+    const person = (key: string) => ({ key, name: people.get(normaliseUuid(key)) ?? key })
+    return parts.map((part) => {
+      const skipped = part.history.find((h) => h.kind === 'skipped' && h.userKey)
+      return {
+        workflow: part.workflow.name,
+        approvedBy: [
+          ...new Set(
+            part.history.flatMap((h) => (h.kind === 'approved' && h.userKey ? [h.userKey] : [])),
+          ),
+        ].map(person),
+        ...(part.state === 'skipped' && skipped?.userKey
+          ? { skippedBy: person(skipped.userKey) }
+          : {}),
+      }
+    })
+  }
+
+  /** Sent back whole to whoever works in it, saying why. */
+  const sendBackWhole = async (
+    request: WorkspaceRequest,
+    workspace: Workspace,
+    by: Principal | undefined,
+    outcome: string,
+    partsComment: string,
+    said: { about: WorkspaceApprovalAbout; workflow?: SchemaWorkflow; stage?: string },
+  ) => {
+    await records().finish(request.id, 'sent-back', outcome)
+    await announce('Crombolo.ApprovalSentBack', said.about, {
+      ...(said.workflow ? { workflow: said.workflow } : {}),
+      ...(said.stage ? { stage: said.stage } : {}),
+      ...(by ? { by } : {}),
+    })
+    await engine().endWorkspace(request.id, {
+      state: 'withdrawn',
+      userKey: by?.id ?? null,
+      comment: partsComment,
+    })
+    await audit(by, 'Sent back', workspace, outcome)
+  }
+
+  /**
+   * The last approval: the merge rehearsed again against Main as it is now, then made as
+   * its sender. A new conflict or finding sends it back, naming it.
+   */
+  async function mergeApproved(
+    principal: Principal,
+    request: WorkspaceRequest,
+    workspace: Workspace,
+    about?: WorkspaceApprovalAbout,
+  ): Promise<void> {
+    const said = { about: about ?? (await aboutOf(principal, request, workspace)) }
+    const sender = await senderOf(request.sentBy)
+    if (!sender) {
+      await sendBackWhole(
+        request,
+        workspace,
+        principal,
+        'Approved, but whoever sent it can no longer merge it.',
+        'approved, but whoever sent it can no longer merge it',
+        said,
+      )
+      return
+    }
+    const approvals = await approvalsOf(request, principal)
+    const through = approvals
+      .map((a) =>
+        a.skippedBy
+          ? `"${a.workflow}" (skipped by ${a.skippedBy.name})`
+          : `"${a.workflow}" (${a.approvedBy.map((b) => b.name).join(', ')})`,
+      )
+      .join(', ')
+    const skipped = (await engine().ofWorkspace(principal, request.id))
+      .filter((p) => p.state === 'skipped')
+      .map((p) => p.workflow.alias)
+    const merged = await options.merge(workspace, sender, {
+      accepted: request.accepted,
+      publishAt: request.publishAt,
+      approvals: through,
+      skipped,
+    })
+    if (!merged.ok && merged.refusals.length > 0) {
+      await sendBackWhole(
+        request,
+        workspace,
+        principal,
+        `Approved, but ${sender.name} can no longer make all of its changes: ${merged.refusals.join(' ')}`,
+        `approved, but ${sender.name} can no longer make all of its changes`,
+        said,
+      )
+      return
+    }
+    if (!merged.ok) {
+      await sendBackWhole(
+        request,
+        workspace,
+        principal,
+        `Approved, but Main changed while it waited: ${merged.blockers.join(' ')}`,
+        'approved, but Main changed while it waited',
+        said,
+      )
+      return
+    }
+    const changes = new ChangeRepository(db)
+    await changes.setApprovals(merged.changeId, approvals)
+    const change = await changes.byId(merged.changeId)
+    await records().finish(request.id, 'merged', null, change?.key ?? merged.changeId)
+    await announce('Crombolo.ApprovalFinished', said.about, { by: principal, outcome: 'merged' })
+    const allSkipped = approvals.every((a) => a.skippedBy)
+    await audit(
+      principal,
+      allSkipped ? 'Merged' : 'Merged on approval',
+      workspace,
+      `Merged "${workspace.name}", sent by ${sender.name}, ${allSkipped ? 'through' : 'approved through'} ${through}${request.publishAt && request.publishAt.getTime() > Date.now() ? `; what it publishes goes live at ${describeTime(request.publishAt)}` : ''}`,
+    )
+  }
+
+  /** What sending a workspace meets before anything is written, refused as sending is. */
+  async function sendable(
+    principal: Principal,
+    workspace: Workspace,
+    asked: SendAsked,
+  ): Promise<Sendable> {
+    if (workspace.state !== 'open')
+      throw new ApprovalRefused('This workspace was merged already.', 409)
+    if (workspace.sent || (await records().waitingFor(workspace.id)))
+      throw new ApprovalRefused(SAID.waiting, 409)
+    if (workspace.stagedReadOnly) throw new ApprovalRefused(SAID.staged, 409)
+    const at = asked.at ?? null
+    if (at && (Number.isNaN(at.getTime()) || at.getTime() <= Date.now()))
+      throw new ApprovalRefused(SAID.past, 400)
+    const coverage = await workspaceCoverage(db, workspace, await options.preview(workspace))
+    if (coverage.workflows.length === 0) throw new ApprovalRefused(SAID.notCovered, 409)
+    const skips = await workspaceSkips(db, workspace, coverage, principal)
+    try {
+      return await sendableCovered(principal, workspace, asked, coverage, at, skips)
+    } catch (error) {
+      // Story 668: the send view lists who is asked beside what to settle.
+      if (error instanceof ApprovalRefused)
+        Object.assign(error, { workflows: whoIsAsked(coverage, skips) })
+      throw error
+    }
+  }
+
+  /** Story 671: the workflows asked to be skipped, by alias, each refused where it may not be. */
+  function skippedOf(
+    coverage: WorkspaceCoverage,
+    skips: ReadonlyMap<string, string | undefined>,
+    refs: readonly string[],
+  ): string[] {
+    const skipped: string[] = []
+    for (const ref of refs) {
+      const wanted = ref.trim().toLowerCase()
+      const found = coverage.workflows.find(
+        ({ workflow }) =>
+          workflow.alias.toLowerCase() === wanted ||
+          workflow.name.toLowerCase() === wanted ||
+          workflow.key?.toLowerCase() === wanted,
+      )?.workflow
+      if (!found)
+        throw new ApprovalRefused(`No workflow called "${ref}" covers this workspace.`, 404)
+      const refused = skips.get(found.alias)
+      if (refused) throw new ApprovalRefused(refused, 403)
+      if (!skipped.includes(found.alias)) skipped.push(found.alias)
+    }
+    return skipped
+  }
+
+  /** What sending meets once it is known who is asked. */
+  async function sendableCovered(
+    principal: Principal,
+    workspace: Workspace,
+    asked: SendAsked,
+    coverage: WorkspaceCoverage,
+    at: Date | null,
+    skips: ReadonlyMap<string, string | undefined>,
+  ): Promise<Sendable> {
+    const skipped = skippedOf(coverage, skips, asked.skip ?? [])
+    const askedOf = coverage.workflows.filter((w) => !skipped.includes(w.workflow.alias))
+    if (at)
+      for (const { workflow } of askedOf) {
+        const refusal = scheduleRefusal(workflow, 'publish', null, [
+          { culture: null, publishTime: at, unpublishTime: null },
+        ])
+        if (refusal) throw new ApprovalRefused(refusal, 400)
+      }
+    // Story 229: every stage of each workflow must have someone who could approve it.
+    const nobody = await stagesNobodyCanApprove(
+      db,
+      askedOf.map((w) => w.workflow),
+      principal.id,
+    )
+    if (nobody.length > 0)
+      throw new ApprovalRefused(
+        `${nobody.map(nobodyWords).join(' ')} Ask an administrator to add someone who can approve, or to change the workflow.`,
+        409,
+      )
+    const accepted = [...(asked.accept ?? [])]
+    const rehearsed = await options.rehearse(workspace, principal, accepted, skipped)
+    if (rehearsed.refusals.length > 0)
+      throw new RequestRefused(SAID.sendRefused, 403, rehearsed.refusals)
+    if (rehearsed.blockers.length > 0)
+      throw new RequestRefused(SAID.sendBlocked, 409, rehearsed.blockers)
+    return { coverage, at, accepted, skipped, skips }
+  }
+
+  return {
+    /** The coverage of a workspace as it stands now. */
+    async coverage(workspace: Workspace): Promise<WorkspaceCoverage> {
+      return workspaceCoverage(db, workspace, await options.preview(workspace))
+    },
+
+    /**
+     * Story 665: whether it may be sent, by the checks sending makes, refused in the same
+     * words; nothing is sent. Answers the workflows it would go to.
+     */
+    async check(
+      principal: Principal,
+      workspace: Workspace,
+      asked: SendAsked,
+    ): Promise<{ workflows: AskedWorkflow[] }> {
+      const { coverage, skips } = await sendable(principal, workspace, asked)
+      return { workflows: whoIsAsked(coverage, skips) }
+    },
+
+    /**
+     * Sends a workspace for approval, by someone working in it: the merge rehearsed first,
+     * refused in its words; a workspace no workflow covers is merged instead. Story 671: the
+     * workflows it skips are recorded as skipped; with every one skipped it merges at once.
+     */
+    async send(
+      principal: Principal,
+      workspace: Workspace,
+      asked: SendAsked & { note?: string },
+    ): Promise<WorkspaceRequestView> {
+      const { coverage, at, accepted, skipped } = await sendable(principal, workspace, asked)
+      const asking = coverage.workflows.filter((w) => !skipped.includes(w.workflow.alias))
+      const note = asked.note?.trim() || null
+      const when = at ? `published at ${describeTime(at)}` : undefined
+      const { request, complete } = await db.transaction(async (tx) => {
+        const request = await records(tx).create({
+          workspaceId: workspace.id,
+          sentBy: principal.id,
+          note,
+          publishAt: at,
+          accepted,
+        })
+        const complete = await engine().startWorkspace(
+          principal,
+          {
+            workspaceRequestId: request.id,
+            workspace: { key: workspace.key, name: workspace.name },
+            workflows: coverage.workflows.map(({ workflow, version }) => ({
+              workflow,
+              version,
+              skipped: skipped.includes(workflow.alias),
+            })),
+            note,
+            ...(when ? { when } : {}),
+          },
+          tx,
+        )
+        return { request, complete }
+      })
+      for (const { workflow } of coverage.workflows)
+        if (skipped.includes(workflow.alias))
+          await audit(
+            principal,
+            'Skipped approval',
+            workspace,
+            `Skipped "${workflow.name}" for "${workspace.name}"`,
+          )
+      if (asking.length > 0)
+        await audit(
+          principal,
+          'Sent for approval',
+          workspace,
+          `Sent "${workspace.name}" for approval through ${listed(asking.map((w) => `"${w.workflow.name}"`))}${at ? `, to go live at ${describeTime(at)}` : ''}`,
+        )
+      const sent = (await workspaces.byId(workspace.id)) ?? workspace
+      const about = await aboutOf(principal, request, sent)
+      for (const { workflow } of coverage.workflows)
+        if (skipped.includes(workflow.alias))
+          await announce(APPROVAL_SKIPPED, about, { workflow, by: principal })
+      if (asking.length > 0) {
+        await announce('Crombolo.ApprovalSent', about, { by: principal })
+        await announceReached(about, await engine().ofWorkspace(principal, request.id))
+      }
+      if (complete) await mergeApproved(principal, request, sent, about)
+      return view(principal, (await records().byId(request.id)) as WorkspaceRequest, sent)
+    },
+
+    /**
+     * Story 672: an administrator merges it without the approval of the workflows not yet
+     * approved, saying why: one waiting, or one not sent. Rehearsed first and refused as a
+     * merge is; with `rehearse`, only asked. The request closes merged without approval, the
+     * change and the audit log carry the reason, and the approvers passed over are told.
+     */
+    async mergeWithoutApproval(
+      principal: Principal,
+      workspace: Workspace,
+      asked: {
+        reason: string
+        accept?: readonly string[]
+        rehearse?: boolean
+        /** Story 687: workflows being turned off, by an administrator already checked. */
+        turningOff?: boolean
+      },
+    ): Promise<{ workflows: string[]; request: WorkspaceRequestView | null }> {
+      const reason = asked.reason.trim()
+      const refused = asked.turningOff
+        ? undefined
+        : await withoutApprovalRefused(db, principal, options.withoutApproval?.() === true, reason)
+      if (refused) throw new ApprovalRefused(refused, 403)
+      if (workspace.state !== 'open')
+        throw new ApprovalRefused('This workspace was merged already.', 409)
+      if (workspace.stagedAsCame) throw new ApprovalRefused(SAID.staged, 409)
+      const waiting = await records().waitingFor(workspace.id)
+      const coverage = await workspaceCoverage(db, workspace, await options.preview(workspace))
+      const parts = waiting ? await engine().ofWorkspace(principal, waiting.id) : []
+      const passedOver: SchemaWorkflow[] = waiting
+        ? parts.filter((p) => p.state === 'waiting').map((p) => p.workflow)
+        : coverage.workflows.map((w) => w.workflow)
+      if (passedOver.length === 0) throw new ApprovalRefused(SAID.notCovered, 409)
+      const approved = new Set(
+        parts.filter((p) => p.state === 'approved').map((p) => p.workflow.alias),
+      )
+      const unapproved = [
+        ...new Set([
+          ...passedOver.map((w) => w.alias),
+          ...coverage.workflows.map((w) => w.workflow.alias).filter((a) => !approved.has(a)),
+        ]),
+      ]
+      const accepted = [...new Set([...(waiting?.accepted ?? []), ...(asked.accept ?? [])])]
+      const rehearsed = await options.rehearse(workspace, principal, accepted, unapproved)
+      if (rehearsed.refusals.length > 0)
+        throw new RequestRefused(SAID.sendRefused, 403, rehearsed.refusals)
+      if (rehearsed.blockers.length > 0)
+        throw new RequestRefused(SAID.mergeBlocked, 409, rehearsed.blockers)
+      const names = passedOver.map((w) => w.name)
+      if (asked.rehearse) return { workflows: names, request: null }
+      const held = await pagesHeld(workspace)
+      const without = listed(names.map((n) => `"${n}"`))
+      const merged = await options.merge(workspace, principal, {
+        accepted,
+        publishAt: waiting?.publishAt ?? null,
+        approvals: without,
+        skipped: unapproved,
+        withoutApproval: { reason },
+      })
+      if (!merged.ok)
+        throw merged.refusals.length > 0
+          ? new RequestRefused(SAID.sendRefused, 403, merged.refusals)
+          : new RequestRefused(SAID.mergeBlocked, 409, merged.blockers)
+      const by = { key: normaliseUuid(principal.id), name: principal.name }
+      const notApproved = { by, reason }
+      const passed = new Set(passedOver.map((w) => w.alias))
+      const approvals = waiting
+        ? (await approvalsOf(waiting, principal)).map((a, at) =>
+            passed.has(parts[at]?.workflow.alias ?? '') ? { ...a, notApproved } : a,
+          )
+        : passedOver.map((w) => ({ workflow: w.name, approvedBy: [], notApproved }))
+      const changes = new ChangeRepository(db)
+      await changes.setApprovals(merged.changeId, approvals)
+      const changeKey = (await changes.byId(merged.changeId))?.key ?? merged.changeId
+      const outcome = `Not approved: merged by ${principal.name}. Reason: ${reason}`
+      let request = waiting
+      if (request) {
+        await engine().endWorkspace(request.id, {
+          state: 'not-approved',
+          userKey: principal.id,
+          comment: reason,
+        })
+      } else {
+        request = await db.transaction(async (tx) => {
+          const made = await records(tx).create({
+            workspaceId: workspace.id,
+            sentBy: principal.id,
+            note: null,
+            publishAt: null,
+            accepted,
+          })
+          await engine().startWorkspace(
+            principal,
+            {
+              workspaceRequestId: made.id,
+              workspace: { key: workspace.key, name: workspace.name },
+              workflows: coverage.workflows.map(({ workflow, version }) => ({
+                workflow,
+                version,
+                notApproved: { reason },
+              })),
+              note: null,
+            },
+            tx,
+          )
+          return made
+        })
+      }
+      await records().finish(request.id, 'merged', outcome, changeKey)
+      await announce(MERGED_WITHOUT_APPROVAL, await aboutOf(principal, request, workspace, held), {
+        by: principal,
+      })
+      await audit(
+        principal,
+        'Merged without approval',
+        workspace,
+        `Merged "${workspace.name}" without the approval of ${without}: ${reason}`,
+      )
+      await options.tell?.({
+        subject: { kind: 'workspace', key: workspace.key, name: workspace.name },
+        workflows: passedOver,
+        reason,
+        by,
+      })
+      return {
+        workflows: names,
+        request: await view(principal, (await records().byId(request.id)) as WorkspaceRequest),
+      }
+    },
+
+    /**
+     * Story 687: the workspaces waiting, or sent back, on these workflows (every one where
+     * `aliases` is undefined): each decided before they are turned off.
+     */
+    async waitingOn(principal: Principal, aliases?: readonly string[]): Promise<SwitchWaiting[]> {
+      const on = (alias: string) => !aliases || aliases.includes(alias)
+      const out: SwitchWaiting[] = []
+      const people = await names([
+        ...(await records().waiting()).map((r) => r.sentBy),
+        ...(await workspaces.all()).map((w) => w.ownerKey),
+      ])
+      const person = (key: string) => people.get(normaliseUuid(key)) ?? key
+      for (const request of await records().waiting()) {
+        const workspace = await workspaces.byId(request.workspaceId)
+        if (workspace?.state !== 'open') continue
+        const parts = (await engine().ofWorkspace(principal, request.id)).filter(
+          (p) => p.state === 'waiting',
+        )
+        if (!parts.some((p) => on(p.workflow.alias))) continue
+        out.push({
+          key: workspace.key,
+          name: workspace.name,
+          state: 'waiting',
+          sentBy: person(request.sentBy),
+          alsoWaitingOn: parts.filter((p) => !on(p.workflow.alias)).map((p) => p.workflow.name),
+        })
+      }
+      const requests = new ApprovalRepository(db)
+      for (const workspace of await workspaces.all()) {
+        if (workspace.state !== 'open' || workspace.sent) continue
+        const last = (await records().forWorkspace(workspace.id, 1))[0]
+        if (last?.state !== 'sent-back') continue
+        const parts = await requests.ofWorkspaceRequest(last.id)
+        if (!parts.some((p) => on(p.workflow.alias))) continue
+        out.push({
+          key: workspace.key,
+          name: workspace.name,
+          state: 'sent-back',
+          sentBy: person(last.sentBy),
+          alsoWaitingOn: [],
+        })
+      }
+      return out
+    },
+
+    /**
+     * Story 693: every workspace in progress under a workflow, by workflow: waiting at its
+     * stages, sent back by it, then approved and scheduled, each oldest first.
+     */
+    async inProgress(principal: Principal): Promise<InProgress[]> {
+      const waiting = await records().waiting()
+      const sentBack: Array<{ request: WorkspaceRequest; workspace: Workspace }> = []
+      for (const workspace of await workspaces.all()) {
+        if (workspace.state !== 'open' || workspace.sent) continue
+        const last = (await records().forWorkspace(workspace.id, 1))[0]
+        if (last?.state === 'sent-back') sentBack.push({ request: last, workspace })
+      }
+      const scheduled = await records().scheduledAfter(new Date())
+      const people = await names(
+        [...waiting, ...sentBack.map((s) => s.request), ...scheduled].map((r) => r.sentBy),
+      )
+      const named = (part: RequestView, alias: string) =>
+        part.workflow.stages.find((s) => s.alias === alias)?.name ?? alias
+      const row = (
+        part: RequestView,
+        request: WorkspaceRequest,
+        workspace: Workspace,
+        state: InProgress['state'],
+        stages: InProgress['stages'],
+      ): InProgress => ({
+        workflow: { alias: part.workflow.alias, name: part.workflow.name },
+        key: workspace.key,
+        name: workspace.name,
+        sentBy: people.get(normaliseUuid(request.sentBy)) ?? request.sentBy,
+        state,
+        stages,
+        sentAt: request.sentAt.toISOString(),
+        publishAt: request.publishAt?.toISOString() ?? null,
+      })
+      const out: InProgress[] = []
+      for (const request of waiting) {
+        const workspace = await workspaces.byId(request.workspaceId)
+        if (workspace?.state !== 'open') continue
+        for (const part of await engine().ofWorkspace(principal, request.id)) {
+          if (part.state !== 'waiting') continue
+          const stages = part.stages
+            .filter((s) => s.state === 'waiting')
+            .map((s) => ({
+              alias: s.alias,
+              name: named(part, s.alias),
+              approvals: s.approvals,
+              needed: s.needed,
+            }))
+          out.push(row(part, request, workspace, 'waiting', stages))
+        }
+      }
+      for (const { request, workspace } of sentBack)
+        for (const part of await engine().ofWorkspace(principal, request.id)) {
+          // Only the workflow that sent it back: the others' parts were withdrawn with it.
+          if (part.state !== 'sent-back') continue
+          const from = part.history.findLast((h) => h.kind === 'sent-back')?.stage
+          const stage = part.stages.find((s) => s.alias === from)
+          const stages = from
+            ? [
+                {
+                  alias: from,
+                  name: named(part, from),
+                  approvals: stage?.approvals ?? 0,
+                  needed: stage?.needed ?? 0,
+                },
+              ]
+            : []
+          out.push(row(part, request, workspace, 'sent-back', stages))
+        }
+      for (const request of scheduled) {
+        const workspace = await workspaces.byId(request.workspaceId)
+        if (!workspace) continue
+        for (const part of await engine().ofWorkspace(principal, request.id))
+          if (part.state === 'approved') out.push(row(part, request, workspace, 'scheduled', []))
+      }
+      return out
+    },
+
+    /**
+     * Story 687: one workspace decided as workflows are turned off. Accepted, the workflows
+     * turned off are passed over: with none left waiting it merges, recorded as merged
+     * without approval, else it carries on with the rest. Rejected, it is sent back whole.
+     * `rehearse` only says whether its merge could go ahead.
+     */
+    async decideTurningOff(
+      principal: Principal,
+      workspace: Workspace,
+      asked: {
+        decision: 'accept' | 'reject'
+        aliases?: readonly string[]
+        reason: string
+        rehearse?: boolean
+      },
+    ): Promise<'merged' | 'carried-on' | 'sent-back' | 'left'> {
+      const on = (alias: string) => !asked.aliases || asked.aliases.includes(alias)
+      const waiting = await records().waitingFor(workspace.id)
+      const parts = waiting
+        ? (await engine().ofWorkspace(principal, waiting.id)).filter((p) => p.state === 'waiting')
+        : []
+      const others = parts.filter((p) => !on(p.workflow.alias))
+      if (asked.decision === 'reject') {
+        if (!waiting || asked.rehearse) return waiting ? 'sent-back' : 'left'
+        await sendBackWhole(
+          waiting,
+          workspace,
+          principal,
+          `Sent back by ${principal.name}: ${asked.reason}`,
+          asked.reason,
+          { about: await aboutOf(principal, waiting, workspace) },
+        )
+        return 'sent-back'
+      }
+      if (waiting && others.length > 0) {
+        if (asked.rehearse) return 'carried-on'
+        const repo = new ApprovalRepository(db)
+        for (const part of parts.filter((p) => on(p.workflow.alias))) {
+          const row = await repo.byKey(part.key)
+          if (!row) continue
+          await repo.setState(row.id, 'not-approved')
+          await repo.record(row.id, {
+            kind: 'not-approved',
+            userKey: principal.id,
+            comment: asked.reason,
+          })
+        }
+        await audit(
+          principal,
+          'Passed over',
+          workspace,
+          `"${workspace.name}" goes on without the approval of ${listed(
+            parts.filter((p) => on(p.workflow.alias)).map((p) => `"${p.workflow.name}"`),
+          )}: ${asked.reason}`,
+        )
+        return 'carried-on'
+      }
+      if (!waiting) {
+        const coverage = await workspaceCoverage(db, workspace, await options.preview(workspace))
+        if (
+          coverage.workflows.length === 0 ||
+          coverage.workflows.some((w) => !on(w.workflow.alias))
+        )
+          return 'left'
+      }
+      await this.mergeWithoutApproval(principal, workspace, {
+        reason: asked.reason,
+        rehearse: asked.rehearse === true,
+        turningOff: true,
+      })
+      return 'merged'
+    },
+
+    /** Its sender takes it back: the workspace opens again as it was. */
+    async withdraw(principal: Principal, workspace: Workspace): Promise<WorkspaceRequestView> {
+      if (principal.ci) throw new ApprovalRefused('CI cannot withdraw a request.', 403)
+      const request = await waitingOf(workspace)
+      if (normaliseUuid(principal.id) !== request.sentBy)
+        throw new ApprovalRefused(SAID.notTheirs, 403)
+      const about = await aboutOf(principal, request, workspace)
+      await records().finish(request.id, 'withdrawn', null)
+      await announce('Crombolo.ApprovalWithdrawn', about, { by: principal })
+      await engine().endWorkspace(request.id, {
+        state: 'withdrawn',
+        userKey: principal.id,
+        comment: null,
+      })
+      await audit(principal, 'Withdrew approval request', workspace, `Withdrew "${workspace.name}"`)
+      return view(principal, (await records().byId(request.id)) as WorkspaceRequest)
+    },
+
+    /**
+     * Approves or sends back one workflow's part, at a stage the person may decide. Sent back
+     * to its editor, all of it goes back; the last approval merges it.
+     */
+    async decide(
+      principal: Principal,
+      workspace: Workspace,
+      verb: 'approve' | 'send-back',
+      asked: { workflow?: string; stage?: string; note?: string },
+    ): Promise<WorkspaceRequestView> {
+      const request = await waitingOf(workspace)
+      const parts = await engine().ofWorkspace(principal, request.id)
+      const may = (p: RequestView) =>
+        p.state === 'waiting' &&
+        (verb === 'approve' ? p.can.approve.length > 0 : p.can.sendBack.length > 0)
+      const wanted = asked.workflow?.trim().toLowerCase()
+      const named = wanted
+        ? parts.filter(
+            (p) =>
+              p.workflow.alias.toLowerCase() === wanted ||
+              p.workflow.name.toLowerCase() === wanted ||
+              p.workflow.key?.toLowerCase() === wanted,
+          )
+        : parts.filter(may)
+      if (wanted && named.length === 0)
+        throw new ApprovalRefused(
+          `No workflow called "${asked.workflow}" covers this workspace.`,
+          404,
+        )
+      if (named.length > 1)
+        throw new ApprovalRefused(
+          `Say which workflow: you may decide ${listed(named.map((p) => `"${p.workflow.name}"`))}.`,
+          400,
+        )
+      const part = named[0]
+      if (!part || !may(part)) throw new ApprovalRefused(SAID.noStage, 403)
+      if (verb === 'approve') await refuseRejected(workspace, [[part, asked.stage]])
+      const about = await aboutOf(principal, request, workspace)
+      const before = waitingIn(parts)
+      const decided = await engine().decideWorkspacePart(
+        principal,
+        part.key,
+        verb,
+        asked.stage,
+        asked.note,
+      )
+      // The stage decided: the newest of this person's decisions in its history.
+      const stage = decided.history
+        .filter((h) => h.kind === (verb === 'approve' ? 'approved' : 'sent-back'))
+        .at(-1)?.stage
+      if (decided.state === 'sent-back') {
+        const note = asked.note?.trim()
+        await sendBackWhole(
+          request,
+          workspace,
+          principal,
+          `Sent back through "${part.workflow.name}" by ${principal.name}${note ? `: ${note}` : '.'}`,
+          `sent back through "${part.workflow.name}"`,
+          { about, workflow: part.workflow, ...(stage ? { stage } : {}) },
+        )
+      } else if (verb === 'send-back') {
+        // Sent back to an earlier stage, it keeps waiting there.
+        await announce('Crombolo.ApprovalSentBack', about, {
+          workflow: part.workflow,
+          ...(stage ? { stage } : {}),
+          by: principal,
+        })
+        await announceReached(about, await engine().ofWorkspace(principal, request.id), before)
+      } else {
+        await announce('Crombolo.ApprovalApproved', about, {
+          workflow: part.workflow,
+          ...(stage ? { stage } : {}),
+          by: principal,
+        })
+        const now = await engine().ofWorkspace(principal, request.id)
+        // Story 687: a workflow turned off while it waited was passed over.
+        if (
+          now.every(
+            (p) => p.state === 'approved' || p.state === 'skipped' || p.state === 'not-approved',
+          )
+        )
+          await mergeApproved(principal, request, workspace, about)
+        else await announceReached(about, now, before)
+      }
+      return view(principal, (await records().byId(request.id)) as WorkspaceRequest)
+    },
+
+    /**
+     * Story 666: Approve or Send back in the Inbox, for every workflow this person decides it
+     * in: approved in each, or sent back, which sends all of it back, through the first.
+     */
+    async decideMine(
+      principal: Principal,
+      workspace: Workspace,
+      verb: 'approve' | 'send-back',
+      note?: string,
+    ): Promise<WorkspaceRequestView> {
+      const request = await waitingOf(workspace)
+      const parts = await engine().ofWorkspace(principal, request.id)
+      const mine = parts.filter(
+        (p) =>
+          p.state === 'waiting' &&
+          (verb === 'approve' ? p.can.approve.length > 0 : p.can.sendBack.length > 0),
+      )
+      if (mine.length === 0) throw new ApprovalRefused(SAID.noStage, 403)
+      if (verb === 'approve')
+        await refuseRejected(
+          workspace,
+          mine.map((part) => [part, undefined] as const),
+        )
+      let done: WorkspaceRequestView | undefined
+      for (const part of verb === 'approve' ? mine : mine.slice(0, 1))
+        done = await this.decide(principal, workspace, verb, {
+          workflow: part.workflow.alias,
+          ...(note ? { note } : {}),
+        })
+      return done as WorkspaceRequestView
+    },
+
+    /**
+     * Story 666: one item marked accepted or rejected, or its mark taken away, at each stage
+     * of its workflow this person decides now; a rejection may say why. The latest standing.
+     */
+    async mark(
+      principal: Principal,
+      workspace: Workspace,
+      asked: {
+        item: string
+        mark: 'accepted' | 'rejected' | null
+        note?: string
+        workflow?: string
+        stage?: string
+      },
+    ): Promise<WorkspaceRequestInFull> {
+      const request = await waitingOf(workspace)
+      const parts = await engine().ofWorkspace(principal, request.id)
+      const wanted = asked.workflow?.trim().toLowerCase()
+      const mine = parts.filter(
+        (p) =>
+          decidable(p).length > 0 &&
+          (!wanted ||
+            p.workflow.alias.toLowerCase() === wanted ||
+            p.workflow.name.toLowerCase() === wanted),
+      )
+      if (mine.length === 0) throw new ApprovalRefused(SAID.notYours, 403)
+      const coverage = await workspaceCoverage(db, workspace, await options.preview(workspace))
+      const ref = asked.item.trim()
+      const named = (item: CoveredItem) =>
+        item.key === normaliseUuid(ref) ||
+        item.key === ref ||
+        item.name.toLowerCase() === ref.toLowerCase()
+      const found = mine.flatMap((part) =>
+        (coverage.workflows.find((w) => w.workflow.alias === part.workflow.alias)?.items ?? [])
+          .filter(named)
+          .map((item) => ({ part, item })),
+      )
+      if (found.length === 0) {
+        const anywhere = [
+          ...coverage.workflows.flatMap((w) => w.items),
+          ...coverage.uncovered,
+        ].some(named)
+        throw new ApprovalRefused(
+          anywhere
+            ? `"${ref}" is not under a workflow you decide.`
+            : `Nothing called "${ref}" is changed in this workspace.`,
+          anywhere ? 403 : 404,
+        )
+      }
+      if (new Set(found.map((f) => f.item.key)).size > 1)
+        throw new ApprovalRefused(`More than one change is called "${ref}": give its key.`, 400)
+      if (found.length > 1)
+        throw new ApprovalRefused(
+          `Say which workflow: you decide "${ref}" in ${listed(found.map((f) => `"${f.part.workflow.name}"`))}.`,
+          400,
+        )
+      const [{ part, item }] = found as [(typeof found)[number]]
+      const stages = asked.stage ? [asked.stage] : decidable(part)
+      if (!stages.every((stage) => decidable(part).includes(stage)))
+        throw new ApprovalRefused(SAID.noStage, 403)
+      const note = asked.mark === 'rejected' ? asked.note?.trim() || null : null
+      const marks = new WorkspaceMarkRepository(db)
+      for (const stage of stages)
+        await marks.set(
+          {
+            workspaceId: workspace.id,
+            workflow: part.workflow.alias,
+            stage,
+            itemKind: item.kind,
+            itemKey: item.key,
+          },
+          asked.mark
+            ? {
+                itemName: item.name,
+                mark: asked.mark,
+                note,
+                version: item.version,
+                requestId: request.id,
+                markedBy: principal.id,
+              }
+            : null,
+        )
+      await audit(
+        principal,
+        asked.mark === 'rejected'
+          ? 'Rejected'
+          : asked.mark === 'accepted'
+            ? 'Accepted'
+            : 'Unmarked',
+        workspace,
+        `${asked.mark === 'rejected' ? 'Rejected' : asked.mark === 'accepted' ? 'Accepted' : 'Took the mark off'} "${item.name}" in "${part.workflow.name}"${note ? `: ${note}` : ''}`,
+      )
+      return inFull(principal, request, workspace)
+    },
+
+    /**
+     * Story 667: each item the workspace changes with its workflows and the mark standing on
+     * it, for its trees, its list of changes and its pages; null for one never sent.
+     */
+    async review(workspace: Workspace): Promise<WorkspaceReview | null> {
+      // Story 687: workflows off, nothing of a review is shown.
+      if (!(await workflowsAreOn(db))) return null
+      const marks = await new WorkspaceMarkRepository(db).forWorkspace(workspace.id)
+      if (marks.length === 0 && (await records().forWorkspace(workspace.id, 1)).length === 0)
+        return null
+      const coverage = await workspaceCoverage(db, workspace, await options.preview(workspace))
+      const people = await names(marks.map((m) => m.markedBy))
+      const flows = new Map(
+        (await readWorkflows(db)).map(({ workflow }) => [workflow.alias, workflow] as const),
+      )
+      const workflowOf = (alias: string) => ({ alias, name: flows.get(alias)?.name ?? alias })
+      const items = new Map<string, ItemReview & { version: string }>()
+      const held = (item: CoveredItem) => {
+        const id = `${item.kind}:${item.key}`
+        const found = items.get(id) ?? {
+          kind: item.kind,
+          key: item.key,
+          name: item.name,
+          version: item.version,
+          workflows: [],
+          mark: null,
+        }
+        items.set(id, found)
+        return found
+      }
+      for (const { workflow, items: covered } of coverage.workflows)
+        for (const item of covered) {
+          const found = held(item)
+          if (!found.workflows.some((w) => w.alias === workflow.alias))
+            found.workflows.push({ alias: workflow.alias, name: workflow.name })
+        }
+      for (const item of coverage.uncovered) held(item)
+      for (const [id, item] of items) {
+        const standing = standingMark(marks.filter((m) => `${m.itemKind}:${m.itemKey}` === id))
+        if (!standing) continue
+        const workflow = flows.get(standing.workflow)
+        item.mark = {
+          mark: standing.mark,
+          note: standing.note,
+          by: {
+            key: standing.markedBy,
+            name: people.get(normaliseUuid(standing.markedBy)) ?? standing.markedBy,
+          },
+          at: standing.markedAt.toISOString(),
+          workflow: workflowOf(standing.workflow),
+          stage: {
+            alias: standing.stage,
+            name: workflow?.stages.find((s) => s.alias === standing.stage)?.name ?? standing.stage,
+          },
+          changedSince: standing.version !== item.version,
+        }
+      }
+      return { items: [...items.values()].map(({ version: _version, ...item }) => item) }
+    },
+
+    /** Story 666: a request by its key as its approvers decide it, if this person may read it. */
+    async inFull(principal: Principal, key: string): Promise<WorkspaceRequestInFull> {
+      const request = await records().byKey(key)
+      const found = request ? await workspaces.byId(request.workspaceId) : undefined
+      if (!request || !found) throw new ApprovalRefused('There is no such request.', 404)
+      return inFull(principal, request, found)
+    },
+
+    /** Story 666: the waiting request of a workspace as its approvers decide it. */
+    async waitingInFull(
+      principal: Principal,
+      workspace: Workspace,
+    ): Promise<WorkspaceRequestInFull> {
+      return inFull(principal, await waitingOf(workspace), workspace)
+    },
+
+    /** Story 666: the workspace a request is of, by the request's key. */
+    async workspaceOf(key: string): Promise<Workspace | undefined> {
+      const request = await records().byKey(key)
+      return request ? workspaces.byId(request.workspaceId) : undefined
+    },
+
+    /**
+     * Story 666: whether this person decides a stage of the workspace's waiting request, or
+     * decided one, so they may look round it and compare its changes without working in it.
+     */
+    async approves(principal: Principal, workspace: Workspace): Promise<boolean> {
+      if (!workspace.sent || !options.approvals()) return false
+      const request = await records().waitingFor(workspace.id)
+      if (!request) return false
+      const me = normaliseUuid(principal.id)
+      const parts = await engine().ofWorkspace(principal, request.id)
+      return parts.some(
+        (p) =>
+          decidable(p).length > 0 ||
+          p.history.some((h) => h.kind !== 'sent' && h.userKey && normaliseUuid(h.userKey) === me),
+      )
+    },
+
+    /** Story 666: whether this person reads a request listed in the Inbox. */
+    async mayRead(principal: Principal, view: WorkspaceRequestView): Promise<boolean> {
+      const request = await records().byKey(view.key)
+      if (!request) return false
+      return mayRead(principal, request, await workspaces.byId(request.workspaceId))
+    },
+
+    /** The request a workspace waits on, if any, and its earlier ones, newest first. */
+    async ofWorkspace(
+      principal: Principal,
+      workspace: Workspace,
+    ): Promise<{ request: WorkspaceRequestView | null; past: WorkspaceRequestView[] }> {
+      const all = await records().forWorkspace(workspace.id, 10)
+      const waiting = all.find((r) => r.state === 'waiting')
+      return {
+        request: waiting ? await view(principal, waiting, workspace) : null,
+        past: await Promise.all(
+          all.filter((r) => r !== waiting).map((r) => view(principal, r, workspace)),
+        ),
+      }
+    },
+
+    /** Requests waiting, oldest first, or ended, newest first; `mine` keeps those waiting on this person. */
+    async list(
+      principal: Principal,
+      asked: { history?: boolean; mine?: boolean; skip?: number; take?: number },
+    ): Promise<{ total: number; items: WorkspaceRequestView[] }> {
+      const skip = asked.skip ?? 0
+      const take = asked.take ?? 100
+      if (asked.history) {
+        const page = await records().finished(skip, take)
+        return {
+          total: page.total,
+          items: await Promise.all(page.items.map((r) => view(principal, r))),
+        }
+      }
+      const shown = await Promise.all((await records().waiting()).map((r) => view(principal, r)))
+      const kept = asked.mine ? shown.filter((r) => r.can.decide) : shown
+      return { total: kept.length, items: kept.slice(skip, skip + take) }
+    },
+
+    /** A workspace waiting for approval, by its key or its name, for an approver who is not in it. */
+    async waitingWorkspace(ref: string): Promise<Workspace | undefined> {
+      const wanted = ref.trim().toLowerCase()
+      for (const request of await records().waiting()) {
+        const found = await workspaces.byId(request.workspaceId)
+        if (found && (found.key === wanted || found.name.toLowerCase() === wanted)) return found
+      }
+      return undefined
+    },
+  }
+}
+
+export type WorkspaceRequests = ReturnType<typeof createWorkspaceRequests>
+
+/** Story 669: a request for one page, made before pages were sent in workspaces, still open. */
+export interface PerPageRequest {
+  key: string
+  page: string
+  workflow: string
+  action: string
+  state: string
+}
+
+/**
+ * Story 669: the requests for one page still open, which finish by the rules they were sent
+ * under; nothing new is sent that way. None before approvals can be read.
+ */
+export async function perPageRequestsOpen(db: Db): Promise<PerPageRequest[]> {
+  const rows = await db.q
+    .selectFrom('approval_request')
+    .leftJoin('node', 'node.unique_id', 'approval_request.node_key')
+    .select([
+      'approval_request.key as key',
+      'approval_request.workflow as workflow',
+      'approval_request.action as action',
+      'approval_request.state as state',
+      'approval_request.node_key as node_key',
+      'node.text as text',
+    ])
+    .where('approval_request.workspace_request_id', 'is', null)
+    .where('approval_request.node_key', 'is not', null)
+    .where('approval_request.state', 'in', ['waiting', 'scheduled'])
+    .orderBy('approval_request.requested_at')
+    .execute()
+    .catch(() => [])
+  return rows.map((row) => ({
+    key: String(row.key),
+    page: row.text ? String(row.text) : String(row.node_key),
+    workflow: String(row.workflow),
+    action: String(row.action),
+    state: String(row.state),
+  }))
+}

@@ -268,6 +268,18 @@ export function replacedLinkSetting(): string | undefined {
     : 'CROMBOLO_WORKSPACE_LINK_MAX_DAYS is ignored, as CROMBOLO_LINK_MAX_DAYS is set: remove it.'
 }
 
+/**
+ * Story 670: the settings this release no longer reads that the site still sets, by the name
+ * it sets them with. The site starts all the same; `crombolo upgrade check` names them.
+ */
+export function retiredSettings(config: object): string[] {
+  const out: string[] = []
+  // Read directly: it is no longer a setting, only a name to report.
+  if (Bun.env.CROMBOLO_WORKSPACES_REQUIRED !== undefined) out.push('CROMBOLO_WORKSPACES_REQUIRED')
+  if ('workspacesRequired' in config) out.push('workspacesRequired (crombolo.config.ts)')
+  return out
+}
+
 /** Whether user groups are defined only outside the site (story 405). */
 export const groupsManaged = (config: { groups?: GroupsSetting }) =>
   (config.groups?.managedBy.length ?? 0) > 0
@@ -502,12 +514,6 @@ export interface CromboloConfig {
    * finding. docs/rendering.md, "Route handlers".
    */
   routes?: SiteRoute<SiteServices, RequestMember>[]
-  /**
-   * The site's server actions (story 219), a module at a time:
-   * `actions: { profile }` after `import * as profile from '#actions/profile.ts'`.
-   * Each export is an action, `profile.save`. docs/rendering.md, "Server actions".
-   */
-  actions?: Record<string, Record<string, unknown>>
   /** How long a route handler may take before it answers 504; 0 for no limit. */
   routeTimeoutMs: number
   /**
@@ -620,16 +626,20 @@ export interface CromboloConfig {
    */
   workspaces: boolean
   /**
-   * Whether every change to a page is made in a workspace (story 380): Main
-   * takes it only by a merge. `CROMBOLO_WORKSPACES_REQUIRED`, off unless set; it
-   * needs workspaces on.
-   */
-  workspacesRequired: boolean
-  /**
    * Who may stage or apply a change (story 394): `exchange` honours Apply changes only
    * for a sign-in exchanged for applying one. `CROMBOLO_APPLY_CHANGES_BY`, any unless set.
    */
   applyChangesBy: 'any' | 'exchange'
+  /**
+   * Story 672: whether an administrator may publish without approval, with a reason, past the
+   * workflows covering a change. `CROMBOLO_MERGE_WITHOUT_APPROVAL`, on unless set to `false`.
+   */
+  mergeWithoutApproval: boolean
+  /**
+   * Story 687: workflows on or off for the whole site, winning over the toggle on the
+   * Workflows card, which then shows it read only. `CROMBOLO_WORKFLOWS`; unset, the toggle decides.
+   */
+  workflows?: boolean
   /**
    * How many workspaces with changed views render at once on a node, each in a
    * process of its own (story 378); past it the least recently used is stopped.
@@ -1351,8 +1361,11 @@ export function loadConfig(
     },
     cliTokenMaxDays: Math.floor(positiveNumber(setting('CROMBOLO_CLI_TOKEN_MAX_DAYS'), 90)),
     workspaces: workspacesSetting(),
-    workspacesRequired: setting('CROMBOLO_WORKSPACES_REQUIRED') === 'true',
     applyChangesBy: (setting('CROMBOLO_APPLY_CHANGES_BY') || 'any') as 'any' | 'exchange',
+    mergeWithoutApproval: setting('CROMBOLO_MERGE_WITHOUT_APPROVAL') !== 'false',
+    ...(setting('CROMBOLO_WORKFLOWS')
+      ? { workflows: setting('CROMBOLO_WORKFLOWS') !== 'false' }
+      : {}),
     purgeAfterDays: Math.floor(nonNegativeNumber(setting('CROMBOLO_PURGE_AFTER_DAYS'), 0)),
     workspacesHost: setting('CROMBOLO_WORKSPACES_HOST') || undefined,
     links: {
@@ -1652,10 +1665,6 @@ export function loadConfig(
     throw new Error(
       `applyChangesBy is "${String(merged.applyChangesBy)}": it is any or exchange (CROMBOLO_APPLY_CHANGES_BY).`,
     )
-  if (merged.workspacesRequired && !merged.workspaces)
-    throw new Error(
-      'Workspaces are required (CROMBOLO_WORKSPACES_REQUIRED) but not turned on: set CROMBOLO_WORKSPACES=true as well.',
-    )
   merged.memberIdentityProviders = merged.memberIdentityProviders.map((provider) =>
     provider.kind === 'shop'
       ? withShopProvider(
@@ -1861,7 +1870,7 @@ export function describeDatabase(
   }
 }
 
-export const VERSION = '0.104.0'
+export const VERSION = '0.106.0'
 
 /** A whole number of seconds from the environment; undefined when unset or not one. */
 /** A positive number from a setting, else the default. */

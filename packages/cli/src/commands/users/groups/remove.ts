@@ -1,6 +1,8 @@
+import { UserGroupRepository, UserRepository } from '@crombolo/data'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../../base.ts'
 import { CliError } from '../../../errors.ts'
+import { rehearseGroupChange } from '../../../support/people.ts'
 import {
   databaseGroups,
   groupEdit,
@@ -23,6 +25,10 @@ export default class UsersGroupsRemove extends BaseCommand {
   }
   static override flags = {
     'move-users-to': Flags.string({ summary: 'the group its users move to', helpValue: '<group>' }),
+    'new-owner': Flags.string({
+      summary: 'who takes the open workspaces of its people the move takes rights from',
+      helpValue: '<user>',
+    }),
     'dry-run': Flags.boolean({ summary: 'say what would change, and change nothing' }),
     'no-apply': Flags.boolean({ summary: 'change it, and leave the database as it is' }),
   }
@@ -49,6 +55,22 @@ export default class UsersGroupsRemove extends BaseCommand {
       )
     if (target && !database.some((d) => d.group.alias.toLowerCase() === target.toLowerCase()))
       throw new CliError('not_found', `There is no group "${target}" to move its users to.`)
+    // Story 682: what its people may do in the group they move to is asked first.
+    if (users > 0 && target && !flags['dry-run'] && !flags['no-apply'])
+      await rehearseGroupChange(
+        config,
+        group.alias,
+        async (tx, now) => {
+          const to = await new UserGroupRepository(tx).byAlias(target)
+          const people = new UserRepository(tx)
+          const keys = (await people.all())
+            .filter((u) => u.groupKeys.includes(now.key))
+            .map((u) => u.key)
+          if (to) await people.addToGroup(to.key, keys)
+          await people.removeFromGroup(now.key, keys)
+        },
+        flags['new-owner'],
+      )
     const outcome = await commitDefinitionEditUnnamed(
       this,
       {

@@ -22,7 +22,7 @@ export default class FormsPageMove extends BaseCommand {
   }
   static override flags = { ...placeFlags, ...formEditFlags }
   static override access = 'site' as const
-  static override section = 'structure' as const
+  static override section = 'types' as const
   static override spec = formEditSpec
 
   async run() {

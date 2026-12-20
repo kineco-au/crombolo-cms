@@ -23,10 +23,12 @@ import type { BundleManifest, ContentSet } from '@crombolo/transfer'
 import {
   type CarriedSections,
   FOLDER_KEEPER,
+  keepSiteWorkflows,
   stagedConfig,
   stageSections,
 } from './bundle-sections.ts'
 import type { CromboloConfig } from './config.ts'
+import { isWorkflowKey } from './definition-tree.ts'
 import { formTypesFor } from './form-types.ts'
 import { syncOptionsFor } from './schema.ts'
 
@@ -77,6 +79,8 @@ export async function pruneSite(
   set: ContentSet,
   mode: ReplaceMode,
   nodeId: string,
+  /** Story 669: pages a workflow covers, kept with every page above them. */
+  keep: ReadonlySet<string> = new Set(),
 ): Promise<PrunedNode[]> {
   const inFile = new Set(set.nodes.map((node) => node.key.toLowerCase()))
   const state = await currentSchemaState(tx)
@@ -85,11 +89,18 @@ export async function pruneSite(
   for (const { objectType, kind } of PRUNED_KINDS) {
     const rows = await tx.q
       .selectFrom('node')
-      .select(['id', 'unique_id', 'parent_id'])
+      .select(['id', 'unique_id', 'parent_id', 'path'])
       .where('node_object_type', '=', objectType)
       .where('trashed', '=', tx.dialect.boolValue(false) as boolean)
       .execute()
-    const leaving = rows.filter((row) => !inFile.has(String(row.unique_id).toLowerCase()))
+    const held = new Set(
+      rows
+        .filter((row) => keep.has(String(row.unique_id).toLowerCase()))
+        .flatMap((row) => String(row.path).split(',')),
+    )
+    const leaving = rows.filter(
+      (row) => !inFile.has(String(row.unique_id).toLowerCase()) && !held.has(String(row.id)),
+    )
     const leavingIds = new Set(leaving.map((row) => Number(row.id)))
     // The top of each branch: recycling or deleting it takes its children too.
     const tops = leaving.filter((row) => !leavingIds.has(Number(row.parent_id)))
@@ -156,7 +167,10 @@ export async function replaceSchema(
   const carriesSchema = (carried.carries.schema ?? []).length > 0
   const dir = mkdtempSync(join(tmpdir(), 'crombolo-replace-check-'))
   try {
-    const staged = stagedConfig(config, stageSections(config, carried, { replace: true }, dir))
+    const staged = stagedConfig(
+      config,
+      stageSections(config, keepSiteWorkflows(config, carried), { replace: true }, dir),
+    )
     const loaded = loadSchemaDirectory(staged.schemaDir, {
       componentsDir: staged.componentsDir,
       formTypes: formTypesFor(staged),
@@ -222,6 +236,8 @@ export async function replaceSummary(
     for (const path of new Bun.Glob('**/*').scanSync({ cwd: dir, onlyFiles: true, dot: true })) {
       if (basename(path) === FOLDER_KEEPER) continue
       const bundlePath = `${section}/${path.split(sep).join('/')}`
+      // Story 689: a replace keeps the site's workflows its file lacks.
+      if (isWorkflowKey(bundlePath)) continue
       if (!carriedPaths.has(bundlePath)) filesRemoved.push(join(dir, path))
     }
   }

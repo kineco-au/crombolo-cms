@@ -16,6 +16,8 @@ import {
   levelVerbs,
   type PermissionKind,
   PRUNED_PERMISSIONS,
+  RemotePermissions,
+  WorkspacePermissions,
   withLevel,
   withoutPrunedPermissions,
 } from '@crombolo/core'
@@ -35,6 +37,7 @@ import {
   SYSTEM_GROUPS,
   shownLevel,
   systemGroupNote,
+  TRANSFER,
   withLevel as wordsWithLevel,
 } from '../packages/backoffice-host/plugin/group-editor-words.js'
 import { migratedDb } from './support/db.ts'
@@ -129,21 +132,21 @@ describe('the places under Site (story 385)', () => {
 
   test('each is listed under Site, Settings among the site-wide areas', () => {
     expect(AREAS.filter((a) => a.under === 'Umb.Section.Content').map((a) => a.label)).toEqual([
-      'Content',
+      'Pages',
       'Media',
       'Library',
       'Translation',
-      'Components',
+      'Types and forms',
       'Code',
     ])
     expect(area('Settings').under).toBeUndefined()
     // Story 419: Approvals, which a workspace does not hold, is an area of its own; story 542
-    // headed it Approvals, the Inbox since 595, its row Page approvals beside Form entries.
-    expect(area('Page approvals')).toMatchObject({
-      section: 'Crombolo.Section.Workflow',
+    // headed it Approvals, the Inbox since 595, its row Approvals (story 663) beside Form entries.
+    expect(area('Approvals')).toMatchObject({
+      section: 'Crombolo.Section.Approvals',
       heading: 'Inbox',
     })
-    expect(area('Page approvals').under).toBeUndefined()
+    expect(area('Approvals').under).toBeUndefined()
   })
 
   test('a place held without Content is flagged; with Content, or not held, it is not', () => {
@@ -312,5 +315,19 @@ describe('migration 075 rewrites what groups hold', () => {
     expect(of(page)).toEqual(['Umb.Document.Create'])
     // A field that only held Read is now an explicit "nothing", not a fall back to the defaults
     expect(of(field)).toEqual([''])
+  })
+})
+
+describe('Data Transfer (story 650)', () => {
+  test('Import members is offered under Members, and the merge permission nowhere', () => {
+    const entry = TRANSFER.find((t) => t.verb === RemotePermissions.ImportMembers)
+    expect(entry).toMatchObject({
+      group: 'Members',
+      label: 'Import members to this site',
+      line: 'A members file: adds and changes the people who sign in to the site, their passwords included.',
+    })
+    expect(OWNED_VERBS.has(RemotePermissions.ImportMembers)).toBe(true)
+    expect(TRANSFER.some((t) => t.verb === WorkspacePermissions.Merge)).toBe(false)
+    expect(OWNED_VERBS.has(WorkspacePermissions.Merge)).toBe(false)
   })
 })

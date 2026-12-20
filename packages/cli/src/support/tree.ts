@@ -21,7 +21,7 @@ import { bootstrapDatabase, siteDocumentOperations, siteMediaOperations } from '
 import { Args } from '@oclif/core'
 import { CliError } from '../errors.ts'
 import { commandActor } from './acting.ts'
-import { heldIn, workspaceForPages } from './in-workspace.ts'
+import { heldIn, refusalWords, workspaceForPages } from './in-workspace.ts'
 import { libraryHint, notALibraryPath } from './library.ts'
 import { type Io, siteConfig } from './site.ts'
 
@@ -76,8 +76,8 @@ export async function withSite<T>(work: (db: Db) => Promise<T>): Promise<T> {
 }
 
 /** The workspace pages are changed in; media is always the site's. */
-const chosenWorkspace = async (db: Db, kind: TreeKind, named: string | undefined) =>
-  kind === 'content' ? workspaceForPages(db, await siteConfig(), named) : undefined
+const chosenWorkspace = async (db: Db, _kind: TreeKind, named: string | undefined) =>
+  workspaceForPages(db, await siteConfig(), named)
 
 /** The node a path or uuid names, of this kind, a workspace's own among them. */
 export async function resolveItem(
@@ -138,7 +138,7 @@ export function refusedError(
   const label = (key: string) => nameOf(named.find((node) => node.key === key)) || key
   return new CliError(
     result.kind === 'notFound' ? 'not_found' : 'refused',
-    result.reason,
+    refusalWords(result),
     result.blocked
       ? {
           details: result.blocked.map(
@@ -154,7 +154,7 @@ async function operationsFor(db: Db, kind: TreeKind, workspace?: Workspace) {
   const config = await siteConfig()
   return kind === 'content'
     ? (await siteDocumentOperations(db, config, { workspace })).operations
-    : await siteMediaOperations(db, config)
+    : await siteMediaOperations(db, config, { workspace })
 }
 
 const actor = () => commandActor()

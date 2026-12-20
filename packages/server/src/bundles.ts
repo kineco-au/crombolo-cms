@@ -57,10 +57,13 @@ import {
 import type { Middleware, RouteMethod, SiteRoute } from '@crombolo/common'
 import {
   type AppAlias,
+  type AreaName,
+  currentArea,
   type ExtensionSectionAlias,
   isExtensionSectionAlias,
   MEMBER_FILE_TYPES,
   normaliseUuid,
+  type RenamedArea,
   SECTION_ALIASES,
 } from '@crombolo/core'
 import {
@@ -231,9 +234,10 @@ export type BundleCapability = keyof BundleHost
  * alias, or a section the bundle's own manifests register by its manifest alias.
  * An extension's section needs nothing from the server beyond this — the
  * backoffice shows it to whoever's group was granted it, and the grant is stored
- * as the alias itself.
+ * as the alias itself. A core section's name from before story 663 is read as the one that
+ * replaced it until 1.0.
  */
-export type BundleSection = AppAlias | ExtensionSectionAlias
+export type BundleSection = AppAlias | RenamedArea | ExtensionSectionAlias
 
 /**
  * Re-exported so a bundle needs one dependency rather than three. `principal`
@@ -517,7 +521,10 @@ export function validateServerBundles(
         if (peer) problems.push(`Bundle "${label}" cannot run here: ${peer}.`)
       }
     }
-    if (!(bundle.section in SECTION_ALIASES) && !isExtensionSectionAlias(bundle.section))
+    if (
+      !Object.hasOwn(SECTION_ALIASES, currentArea(bundle.section)) &&
+      !isExtensionSectionAlias(bundle.section)
+    )
       problems.push(
         `Bundle "${label}" is gated on the section "${bundle.section}", which is neither a core section nor a manifest alias of the form Vendor.Section.Name.`,
       )
@@ -1328,7 +1335,8 @@ export function createServerBundles(options: ServerBundlesOptions): ServerBundle
       const found = bundleOf(rest)
       if (!found) return undefined
       const { bundle, requested } = found
-      if (!hasSection(principal, bundle.section)) return new Response('Forbidden', { status: 403 })
+      if (!hasSection(principal, currentArea(bundle.section) as AreaName))
+        return new Response('Forbidden', { status: 403 })
       if (!requested.startsWith(SCREEN_SEGMENT)) return undefined
       return screenCall(bundle, requested.slice(SCREEN_SEGMENT.length), request, principal)
     }),
@@ -1340,7 +1348,8 @@ export function createServerBundles(options: ServerBundlesOptions): ServerBundle
 
       // Authorisation is the host's, not the bundle's: every route is gated on
       // the declared section, and a bundle has no way to opt a route out.
-      if (!hasSection(principal, bundle.section)) return new Response('Forbidden', { status: 403 })
+      if (!hasSection(principal, currentArea(bundle.section) as AreaName))
+        return new Response('Forbidden', { status: 403 })
 
       for (const route of (bundle.routes ?? []).filter((candidate) => !onSite(candidate))) {
         const params = matchRoute(route.path, requested)

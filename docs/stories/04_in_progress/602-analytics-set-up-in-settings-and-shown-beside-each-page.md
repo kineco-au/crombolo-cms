@@ -1,6 +1,6 @@
 # 602 — Analytics set up in Settings, and shown beside each page, Plausible first
 
-**Epic:** E — Cross-cutting · **Priority:** should · **Size:** L · **Release:** 1.0
+**Epic:** E — Cross-cutting · **Priority:** should · **Size:** L · **Release:** 0.106
 **Depends on:** —
 
 ## Story
@@ -59,9 +59,20 @@ Taken 2026-12-16, with the [design board](https://claude.ai/artifact/Fx2sJw7fTZu
 9. **A story for each tool.** This one is Plausible from end to end. `625` adds Google Analytics,
    `631` Matomo, and `626` a front end built apart. 1.0 waits for `625` and `626`; Matomo was split
    from `625` on 2026-12-17 and can follow.
-10. **One setup, with exceptions.** The setup covers every website this Crombolo serves, and any of
-    them, a top-level page with a domain of its own, can be given its own instead. With one website
-    only the one setup shows.
+10. **One tool counts for every website** (revised 2026-12-20). Every tool a site has can be
+    connected at the same time, each with its own ID (the site in Plausible; a measurement and
+    property ID in Google, `625`), but one of them, chosen from those connected, counts for every
+    website this Crombolo serves. Each website, a top-level page with a domain of its own, has a
+    checkbox to leave it out. With one website there are no checkboxes. Figures for one website
+    come from the tool filtered by its domain.
+11. **A tool's section** shows its connection and the environment variable its key comes from,
+    with a green mark when it is set and a red one when the tool refuses it. Settings does not
+    list the addresses a content security policy must allow; `docs/analytics.md` does.
+    Settings, Analytics has two tabs: **Connections** first, a section for each tool, and
+    **Counting**, the tool that counts, when it starts and the websites' checkboxes.
+    Approved on the board 2026-12-20: *Analytics settings: Connections* and *Counting*, and *Other
+    states*: no tool in the site's code, and a refused key (the variable's name with a red mark,
+    and Check).
 
 ## Plan
 
@@ -83,15 +94,17 @@ Read from the code 2026-12-15.
    `CROMBOLO_ALLOW_PRIVATE_ADDRESSES` is set.
 3. **Config:** `analytics: { tools: [plausible()], consent: 'always' }`. `consent` left out waits
    for the banner. With no tool named, only Settings, Analytics shows, saying how to add one.
-4. **Setup** is per environment, in `key_value`: one for everything, and one under a top-level
-   page's key for each exception. A page takes its website's, else the one for everything. A website
-   can also be set to count nothing. Its key is sealed (`secrets.ts`), so it needs
-   `CROMBOLO_SECRET_KEY` and says so without it. A value from an environment variable wins and
-   is shown as set there. It is left out of changes, workspaces and exports.
+4. **Setup** is per environment, in `key_value`: the tool that counts, each connected tool's ID,
+   and the websites left out, by top-level page key. **Secrets come only from environment variables** (decided
+   2026-12-20): a tool's key (`PLAUSIBLE_API_KEY`, `GOOGLE_ANALYTICS_KEY`) is never stored in the
+   database nor typed in the back office, which shows *Set in the environment*, or *Not set* with
+   the variable's name. What is not secret (the site in Plausible, a measurement ID) is kept in
+   `key_value` as above, and no environment variable sets it. None of it is in
+   changes, workspaces or exports.
 5. **The script:** one small file from the site's own address, its name changing with its
    contents, added where the renderer adds its stylesheet (`renderer.ts:690`, as
    `withPageStylesheet`). No inline script, so a site's content security policy needs only the
-   tool's own address, which Settings names. It gives the page `crombolo.analytics.allow()` and
+   tool's own address, which `docs/analytics.md` names. It gives the page `crombolo.analytics.allow()` and
    `refuse()`. The banner remembers the answer and calls it on each page. `workspace-processes.ts`
    renders a workspace's site apart, and adds nothing.
 6. **Figures:** asked by the server, kept in the database for 15 minutes for each page and
@@ -99,8 +112,8 @@ Read from the code 2026-12-15.
    plainly, with the last figures kept and their time. The tab loads them after the page opens.
 7. **Addresses:** a page's published address in each language with its domain, and its earlier
    ones from the redirects Crombolo keeps. The tab says when earlier addresses are included.
-8. **Top pages:** each setup in use is asked once, and the answers are put in one order; with more
-   than one website the list can keep to one. The tool's list is matched to pages by address. Those outside the person's
+8. **Top pages:** the tool that counts is asked once; with more than one website the list can
+   keep to one, filtered by its domain. The tool's list is matched to pages by address. Those outside the person's
    start nodes are dropped, so more are asked for than shown. Addresses that match no page, such
    as a product's, are listed by address to whoever starts at the root.
    Whichever of `602` and `603` is built first makes the section, and the migration that gives it
@@ -108,10 +121,9 @@ Read from the code 2026-12-15.
    where a group's access is edited (`group-editor-words.js`, `permission-names.ts`). It shows only what there is: Top pages where a tool is set up, Site
    searches where they are counted, and no section where neither is.
 9. **Commands** through the same operations and a new `analytics` capability in the remote
-    protocol. One that reads or changes a setup takes the website it is for, left out for the one
-   that covers everything.
+    protocol. Leaving a website out, or putting it back, takes the website.
 
-**Order.** The provider and Plausible, with Settings and the script; consent; a website's own setup;
+**Order.** The provider and Plausible, with Settings and the script; consent; leaving a website out;
 figures and the tab; Insights and top pages; the commands; docs.
 
 **To check first:** a real Plausible Business account, or its trial, for what one page's tab costs in
@@ -130,169 +142,45 @@ in 1.0. Before it settles, write down what each gives for every answer it asks f
 - **No tracking** in a preview, on a workspace's site, or in a render the back office asks for.
 - **Cached pages stay shared.** The script is the same for every visitor; anything that differs
   by visitor is decided in the browser.
-- **The key that reads figures is a secret.** It stays on the server, sealed as other secrets
-  are, and is never in a file, a change or the page. The site's ID is not one.
+- **The key that reads figures is a secret.** It comes from the server's environment alone,
+  never stored, typed in the back office, in a file, a change or the page. The site's ID is not one.
 - **Each environment has its own** tool and ID, so a staging site does not count into the live
   one's figures.
 - **A page's addresses:** one for each language and domain, and those it had before it was
   renamed. Say which the figures cover.
 - **The tool being slow or down** never slows opening a page in the back office. Answers are
   kept for a while, within the tool's limits.
-- **The right website's setup,** for the script and the figures both: one website's visits never
-  count in another's tool.
-
-**Changed 2026-12-18: secrets come from the environment.** No secret is typed into the back office
-or kept in the database. Plausible's key is `PLAUSIBLE_API_KEY`, read in the config
-(`plausible({ key: process.env.PLAUSIBLE_API_KEY })`), as `DEEPL_API_KEY` is; one key serves every
-website, whose own setup only names another Plausible site. `crombolo analytics set --key` writes it
-into `.env` without printing it, as `translation set` does; for a hosted site it says the key is set
-in the host's environment. Settings shows it as "Set in the environment" or "Not set" with the
-variable's name. This replaces the sealed key in decisions 2 and 4; the site's name and the websites'
-setup stay in Settings. Google Analytics (`625`) and Matomo (`631`) do the same.
-
-**Every Settings card whose feature needs a secret that is not set carries the warning,** as E-mail's
-does: one pattern for all of them, Analytics, Commerce and Search with a tool that needs a key among
-them. The board's "Cards needing a secret", "Several websites" and "Top pages, one website" draw it. The board as updated, with its words and those written while building ("Figures need an API key.", "Set in the site's crombolo.config.ts", "Set in the environment", "At once", "Remove the analytics setup?" / "Pages stop counting visits."), was approved 2026-12-18.
-
-**Decided 2026-12-18.** The Trusted signers card carries the warning too, "Signing needs a secret
-key", wherever `CROMBOLO_SECRET_KEY` is not set, local sites included. And 602 is not merged until it
-has been tried against a real Plausible account: `PLAUSIBLE_SITE` and `PLAUSIBLE_API_KEY` in `.env`,
-then `tests/live/analytics-plausible.live.ts`. `623`, `625` and `626` wait for it. It is left out of 0.104.0 (2026-12-18), to go in the release after.
+- **A website left out** has no script, and no figures in its pages' tabs.
 
 ## Acceptance criteria
 
-- [x] With a tool's package named in the config, a person gives its ID in Settings and every
+- [ ] With a tool's package named in the config, a person gives its ID in Settings and every
       published page carries its script, with no template changed; cleared, none does. A tool set in the config or environment shows as set
       there and is not changed on the screen.
-- [x] No script is in a preview, a workspace's site or a site with none set, and the output of a
+- [ ] No script is in a preview, a workspace's site or a site with none set, and the output of a
       site with none set is unchanged.
-- [x] Nothing is fetched from or sent to the tool until the site's banner says yes, checked in a
+- [ ] Nothing is fetched from or sent to the tool until the site's banner says yes, checked in a
       browser; with `consent: 'always'` in the config it loads at once, and Settings says so.
-- [x] A published page's Analytics tab shows its views and visitors for a chosen period against
+- [ ] A published page's Analytics tab shows its views and visitors for a chosen period against
       the period before, a chart by day, where visitors came from and their devices. One never published says so, and a tool that does not answer says that.
-- [x] Insights lists the top pages for a period, each linking to its page's Analytics tab, leaving
+- [ ] Insights lists the top pages for a period, each linking to its page's Analytics tab, leaving
       out pages the person may not open.
-- [x] Insights is in the top menu between Inbox and Members, for groups given it. Groups with
+- [ ] Insights is in the top menu between Inbox and Members, for groups given it. Groups with
       Content have it after an upgrade. Someone without it is refused its lists by the server too,
       and still sees the Analytics tab of a page they may open.
-- [x] Figures for each language of a page are shown apart and together.
-- [x] A website given its own setup has that one's script and figures, and the rest keep the one for
-      everything. With one website, nothing about websites shows.
-- [x] With an ID and no key the script counts, and Settings says figures need a key.
-- [x] The key is never in a page, a log, a change, an export or the audit log.
-- [x] With no tool set up, the back office shows nothing of this but its settings: no Analytics tab
+- [ ] Figures for each language of a page are shown apart and together.
+- [ ] With two tools connected, only the one chosen counts and gives figures; changing it moves
+      every website at once. A website left out has no script. With one website, no checkboxes show.
+- [ ] With an ID and no key the script counts, and Settings says figures need a key.
+- [ ] The key is never in a page, a log, a change, an export or the audit log.
+- [ ] With no tool set up, the back office shows nothing of this but its settings: no Analytics tab
       and no Top pages.
-- [x] Every operation is a `crombolo` command too, here and with `--profile`, with `-o json`:
+- [ ] Every operation is a `crombolo` command too, here and with `--profile`, with `-o json`:
       `analytics show`, `set`, `clear` and `check` for the setup, the key read from a prompt or
       standard input and never printed; `analytics page <page>` and `analytics top` for figures.
-- [x] Each command is in the CLI reference (`bun run cli:spec`), and a test runs each one
+- [ ] Each command is in the CLI reference (`bun run cli:spec`), and a test runs each one
       against a running site, its refusals and exit codes included.
 - [ ] Unit tests against a stand-in of Plausible, and a conformance check for a provider of a
       site's own. It is tried once against a real account.
-- [x] `docs/analytics.md` says how to set up Plausible, which plan figures need, and what is sent to it; `docs/seo.md`
+- [ ] `docs/analytics.md` says how to set up Plausible, which plan figures need, and what is sent to it; `docs/seo.md`
       points at it beside the script manager it leaves out.
-
-## Where it is
-
-Built 2026-12-18 on `story-602`, not yet merged, and reworked the same day for the key from the
-environment, the one warning pattern on Settings' cards, and the two screens the board added. One
-criterion stays open: Plausible has not been tried with a real account.
-
-**Built.**
-- The provider contract in `packages/core/src/analytics.ts`: `AnalyticsProvider`, `AnalyticsError`,
-  `boundedAnalytics` (ten seconds a call) and `analyticsPeriods`, which end yesterday in UTC. There is
-  also a conformance check, `analytics-conformance.ts`. The contract is exported from
-  `@crombolo/crombolo` for a site's own tool.
-- `@crombolo/plausible`: the Stats API v2 (`/api/v2/query`), and the script `/js/script.js` with
-  `data-domain`. A Plausible somebody hosts themselves is named by `plausible({ address })`, an option of
-  the package rather than a Settings field, since the board shows only Site. Its key is
-  `plausible({ key: process.env.PLAUSIBLE_API_KEY })`; the provider names it as
-  `secret: { label, variable, set }` and says what it lacks from `missing()`. A setup can also be given
-  in the config, `plausible({ setup })`.
-- Config: `analytics: { tools, consent: 'banner' | 'always' }`. A tool named twice is refused at boot,
-  and so is more than one tool with a setup. There are environment variables too: `CROMBOLO_ANALYTICS_TOOL`
-  and `CROMBOLO_ANALYTICS_<FIELD>` (`CROMBOLO_ANALYTICS_SITE`), kept because a host can then set the
-  whole setup without a file changed; `CROMBOLO_ANALYTICS_KEY` is gone. The config wins over the
-  environment, and both win over Settings.
-- The setup is kept in `key_value` (`Crombolo.Analytics.Setup`, and `.<website key>` for a website's own,
-  or `{ off: true }`). It holds the fields only: a value the tool does not ask for, a key among them, is
-  dropped. No key is sealed or kept; migration 139 never held one, so it is unchanged.
-- The loader is `/crombolo/analytics/<hash>.js`, added `defer` before `</head>` by
-  `withHeadScript`. It is not added in a preview, on a workspace's site, or with nothing set up. It loads the
-  tool on `crombolo.analytics.allow()`; `refuse()` does nothing.
-- Figures are kept in a new table, `analytics_figure` (migration 139 `AddAnalyticsFigures`), fresh for
-  15 minutes. The hourly job removes them after 30 days. After a "too many requests" the tool is left
-  alone for 60 seconds, and the last figures are shown with their time.
-- A page's addresses are its published one in each language with its domain, and its earlier ones from
-  tracked redirects, each with an "until" date. Top pages matches the tool's addresses to current
-  page addresses only, so an earlier address falls under Other addresses.
-- Screens:
-  - Settings, Analytics (`analytics-settings.js`), whose Remove asks with `ask()`. The key is a
-    read-only row, "Set in the environment" or the warning icon and "Not set", with the variable.
-    With more than one website, a Websites box lists each with Same as every website, Its own (and
-    its Site) or Count nothing, and one Save;
-  - the page's Analytics tab (`analytics-tab.js`);
-  - Insights, Top pages (`top-pages-view.js`), with a Website filter, All websites or one, when there
-    is more than one.
-- Settings' cards on one warning pattern: `settings-attention.ts` lists each card whose feature needs a
-  secret that is not set, from each connector's `missing()`, at
-  `<backoffice>/crombolo/api/settings-attention` (Settings section), and `settings-section.js` marks
-  whichever card it names. `crombolo status` lists the same as `attention`. The cards: E-mail ("E-mail
-  is not set up", moved onto the pattern), Search ("Search needs an API key", Typesense with no key),
-  Commerce ("Commerce needs an access token", Shopify missing a token), Analytics ("Figures need an
-  API key") and Trusted signers ("Signing needs a secret key", no `CROMBOLO_SECRET_KEY`; its words
-  are proposed, not yet approved). Shopify with a token missing now starts, every call refused,
-  rather than stopping the site; a missing `store` still stops it.
-
-  `Crombolo.Condition.Analytics` hides Top pages and the tab with no tool set up, and Site searches when
-  searches are not counted. Insights shows when either is in use.
-- Routes, at `<backoffice>/crombolo/api/analytics/` and in the remote protocol as the `analytics`
-  capability:
-  - `status`;
-  - `setup` (GET, PUT, DELETE) and `check`, which need Settings;
-  - `page`, which needs a page the person may open;
-  - `top`, which needs Insights.
-- `crombolo analytics show | set | clear | check | page | top`, here and with `--profile`.
-  `set --key` reads the key without echo, or from stdin, and writes it into the site's `.env` as the
-  tool's variable without printing it; with `--profile` it is refused, the key being the host's.
-
-**Decisions taken while building.**
-- Consent follows decision 3: the script waits for the banner unless the config says `always`.
-  The plan's later note that Plausible loads at once was not followed.
-- Periods end yesterday, so a day is never half counted.
-- Texts the criteria need but the board does not draw:
-  - "Figures need an API key." in Settings, the tab and Top pages;
-  - "Set in the site's crombolo.config.ts" and "Set in the environment";
-  - "At once" under Starts;
-  - the Remove confirmation, "Remove the analytics setup?" / "Pages stop counting visits.".
-
-- "Connected" and "Saved." are in the normal text colour, with only the tick green. The board's
-  green text failed contrast in High contrast.
-
-**Not done.**
-- **Plausible has not been tried with a real account.** There is no Business account or key yet.
-  `tests/live/analytics-plausible.live.ts` runs it on demand, with `PLAUSIBLE_SITE` and
-  `PLAUSIBLE_API_KEY` in `.env`. That run would also confirm two things: the cost in requests of one tab
-  (5 queries), and whether the newer per-site script should replace `/js/script.js`.
-
-**Tests.**
-- `tests/analytics.test.ts` runs against a stand-in Plausible. It covers:
-  - the provider, its conformance and its errors;
-  - the config's refusals;
-  - the script present or absent: preview, workspace's site, cleared;
-  - the key from the config, shown as set or not, a key given as a value dropped, and the key absent
-    from every answer, the page, the database, the audit log and the log files;
-  - Settings' Websites view and Top pages for one website;
-  - a setup set in the config or the environment, refused with 409;
-  - figures kept, and the last kept while the tool is busy;
-  - two languages and two websites;
-  - permissions, and Insights shown with searches off;
-  - every command, here and hosted, `set --key` writing `.env` and refused hosted.
-- `tests/settings-attention.test.ts` covers the card list, and `tests/status.test.ts` the same in
-  `crombolo status`; the Shopify and Typesense tests their `missing()`.
-- `tests/browser/analytics.browser.ts` sets up Plausible in Settings and checks that a visitor's page
-  fetches nothing from the tool until `allow()`. It also covers the tab, Top pages, and Remove through
-  `ask()`.
-- `tests/browser/settings-landing.browser.ts` checks two cards marked from the server's list.
-- The four screens are in the accessibility sweep.
-

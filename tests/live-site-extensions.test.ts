@@ -25,7 +25,7 @@ const admin = {
   name: 'Admin',
   email: 'admin@example.com',
   isAdmin: true,
-  allowedSections: ['settings', 'content'],
+  allowedSections: ['settings', 'site'],
   permissions: [],
   groupKeys: [],
   hasAccessToAllLanguages: true,

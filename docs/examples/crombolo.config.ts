@@ -44,8 +44,9 @@ export default defineConfig({
     managedAt: 'https://people.example.com/groups/{alias}', // CROMBOLO_GROUPS_MANAGED_AT
   },
   workspaces: true, // CROMBOLO_WORKSPACES: pages changed apart from Shared
-  workspacesRequired: false, // CROMBOLO_WORKSPACES_REQUIRED: every page change made in a workspace
   applyChangesBy: 'any', // CROMBOLO_APPLY_CHANGES_BY: exchange, to stage or apply only by an exchanged sign-in
+  mergeWithoutApproval: true, // CROMBOLO_MERGE_WITHOUT_APPROVAL: false, so no administrator publishes without approval
+  workflows: true, // CROMBOLO_WORKFLOWS: approval workflows on or off, over the Workflows card's toggle; leave out to let it decide
   purgeAfterDays: 0, // CROMBOLO_PURGE_AFTER_DAYS: fewest days between retiring a property and purging it
   workspacesHost: '{workspace}.preview.example.com', // CROMBOLO_WORKSPACES_HOST: where a workspace is looked at
   links: {
@@ -119,7 +120,6 @@ export default defineConfig({
   routes: [route('/api/opening-hours', { GET: () => Response.json({ open: '07:00' }) })],
   routeTimeoutMs: 10_000, // CROMBOLO_ROUTE_TIMEOUT_MS
   routeRateLimitPerMinute: 60, // CROMBOLO_ROUTE_RATE_LIMIT_PER_MINUTE
-  actions: {},
   islands: { manifest: 'dist/islands/manifest.json' },
   pages: { notFound: '/not-found', unauthorized: '/sign-in', error: '/error' },
   errors: { showDetails: false }, // CROMBOLO_SHOW_ERROR_DETAILS

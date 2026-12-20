@@ -3,7 +3,7 @@
 import type { ClientAction } from '@crombolo/crombolo/client'
 import { useEffect, useState } from 'react'
 /** The cart's count in <CartLink>, asked for once the page has loaded. */
-import type * as cartActions from '#actions/cart.ts'
+import type * as cartActions from '../actions/cart.ts'
 
 export default function CartCount({ count }: { count: ClientAction<typeof cartActions.count> }) {
   const [quantity, setQuantity] = useState(0)

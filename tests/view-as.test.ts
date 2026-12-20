@@ -43,7 +43,7 @@ export const policy = pageType({
 
 const LEGAL = `import { userGroup } from '@crombolo/crombolo/schema'
 
-export const legal = userGroup({ name: 'Legal', sections: ['content'] })
+export const legal = userGroup({ name: 'Legal', sections: ['site'] })
 `
 
 const WORKFLOW = `import { workflow } from '@crombolo/crombolo/schema'
@@ -106,6 +106,8 @@ async function site() {
     'components/content-types/policy.tsx': 'export default () => <main />\n',
   })
   const admin = await signedInServer({
+    // Story 669: its pages are made in Main, as a site an upgrade finds has them.
+    server: { asBefore669: true },
     config: { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components') },
   })
   open.push(admin)
@@ -113,7 +115,7 @@ async function site() {
   const byAlias = async (alias: string) => (await groups.byAlias(alias)) as UserGroupRecord
   const writer = await byAlias('writer')
   const legal = { ...writer, key: (await byAlias('legal')).key, alias: 'legal', name: 'Legal' }
-  expect(await groups.save({ ...legal, sections: [...writer.sections, 'workflow'] })).toBe('saved')
+  expect(await groups.save({ ...legal, sections: [...writer.sections, 'approvals'] })).toBe('saved')
   const typeKey = (await new ContentTypeRepository(admin.server.db).byAlias('policy'))
     ?.key as string
   const page = async (name: string, by: Harness = admin, parent: string | null = null) => {

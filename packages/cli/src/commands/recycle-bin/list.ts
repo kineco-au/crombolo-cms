@@ -53,7 +53,7 @@ export default class RecycleBinList extends BaseCommand {
     ...profileFlags,
   }
   static override access = 'site' as const
-  static override section = ['content', 'media'] as const
+  static override section = ['site', 'media'] as const
   static override spec = {
     effects: 'read_only',
     cardinality: 'bounded',

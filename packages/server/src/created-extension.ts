@@ -49,7 +49,7 @@ export function createdExtension(
     `export function ${CREATED_EXTENSION_FACTORY}() {`,
     '  return {',
     `    id: ${JSON.stringify(id)},`,
-    "    section: 'content',",
+    "    section: 'site',",
     '    capabilities: [],',
     '    components: {',
     ...declared.map((file, index) => `      ${JSON.stringify(offeredAs(file.path))}: c${index},`),

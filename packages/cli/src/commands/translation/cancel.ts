@@ -20,7 +20,7 @@ export default class TranslationCancel extends BaseCommand {
   static override args = { job: jobArg() }
   static override flags = { ...translationFlags, ...jobFlags }
   static override access = 'site' as const
-  static override section = 'content' as const
+  static override section = 'site' as const
   static override spec = {
     effects: 'idempotent',
     cardinality: 'single',

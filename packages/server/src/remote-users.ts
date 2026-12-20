@@ -5,7 +5,12 @@
  * command line uses; CI is refused, since these act for a person. A write is
  * audited as the Management API audits the same change, by key.
  */
-import { hasSection, type Principal } from '@crombolo/api-management/domain'
+import {
+  hasSection,
+  NewOwnerRefused,
+  type Principal,
+  WorkspacesNeedNewOwner,
+} from '@crombolo/api-management/domain'
 import { AuthStore } from '@crombolo/auth'
 import type { Db } from '@crombolo/data'
 import { recordAudit } from './adapters/audit.ts'
@@ -30,6 +35,7 @@ interface Problem {
   title: string
   detail?: string
   items?: string[]
+  owners?: WorkspacesNeedNewOwner['owners']
 }
 
 export interface UserRouteOptions {
@@ -81,6 +87,10 @@ function placeChangeOf(asked: Record<string, unknown>): GroupPlaceChange {
   return change
 }
 
+/** Story 682: who takes the open workspaces the change would strand. */
+const newOwnerOf = (asked: Record<string, unknown>) =>
+  text(asked.newOwner)?.trim() ? { newOwner: text(asked.newOwner)?.trim() } : undefined
+
 /** The session a request's bearer token belongs to, so its own sign-in is marked. */
 async function sessionOf(db: Db, request: Request): Promise<string | undefined> {
   const header = request.headers.get('authorization')
@@ -91,6 +101,16 @@ async function sessionOf(db: Db, request: Request): Promise<string | undefined> 
 export function createUserRoutes(options: UserRouteOptions) {
   const { db, problem } = options
   const refused = (error: unknown): Response => {
+    // Story 682: each person's open workspaces, and who could take them all over.
+    if (error instanceof WorkspacesNeedNewOwner)
+      return problem(409, {
+        code: 'needs-new-owner',
+        title: error.message,
+        items: error.owners.flatMap((o) => o.workspaces.map((w) => `${o.owner.name}: ${w.name}`)),
+        owners: error.owners,
+      })
+    if (error instanceof NewOwnerRefused)
+      return problem(409, { code: 'new-owner-refused', title: error.message })
     if (!(error instanceof UserAdminError)) throw error
     const [status, code] = STATUS[error.kind]
     return problem(status, {
@@ -142,7 +162,8 @@ export function createUserRoutes(options: UserRouteOptions) {
     const level = options.levelRefusal()
     if (level) return level
     if (method === 'PATCH') {
-      const done = await changeUser(ports, principal, key, userChangeOf(await body(request)))
+      const asked = await body(request)
+      const done = await changeUser(ports, principal, key, userChangeOf(asked), newOwnerOf(asked))
       if (done.changed.length > 0)
         await audited(principal, request, {
           category: 'user',
@@ -193,13 +214,11 @@ export function createUserRoutes(options: UserRouteOptions) {
       const level = options.levelRefusal()
       if (level) return level
     }
-    const placed = await placeGroup(
-      await options.ports(),
-      principal,
-      alias,
-      placeChangeOf(await body(request)),
-      { dryRun },
-    )
+    const asked = await body(request)
+    const placed = await placeGroup(await options.ports(), principal, alias, placeChangeOf(asked), {
+      dryRun,
+      asked: newOwnerOf(asked),
+    })
     if (!dryRun && placed.changed.length > 0)
       await audited(principal, request, {
         category: 'permission',

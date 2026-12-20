@@ -63,11 +63,13 @@ test('a saved form keeps its alias, and unlocking it says what that changes', as
 
 test('a new workflow and its stages take aliases from their names', async ({ page }) => {
   await signIn(page)
-  await page.goto('/crombolo/section/content/structure/workflows?new=')
+  await page.goto('/crombolo/section/settings/dashboard/workflows?new=')
   const designer = page.locator('crombolo-workflow-designer')
-  await designer.getByRole('textbox', { name: 'Name', exact: true }).first().fill('Legal sign off')
-  const workflowAlias = designer.locator('crombolo-alias-input').first()
-  await expect(aliasOf(workflowAlias)).toHaveJSProperty('value', 'legal-sign-off')
+  // Story 687: the workflow's name and alias in the header, as a page type's are, the alias
+  // in camel case, as its file exports it.
+  const header = designer.locator('umb-input-with-alias')
+  await header.getByRole('textbox', { name: 'Name', exact: true }).fill('Legal sign off')
+  await expect(header).toHaveJSProperty('alias', 'legalSignOff')
 
   await designer.getByRole('tab', { name: 'Stages' }).click()
   await designer.getByRole('textbox', { name: 'Name', exact: true }).fill('Legal review')

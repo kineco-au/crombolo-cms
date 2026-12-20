@@ -1,7 +1,7 @@
 /**
  * Story 380: merging a workspace over HTTP. `GET <plugin>/api/workspaces/{key}/merge`
- * says what a merge would do, `POST` does it, for someone holding the merge
- * permission and every change's own verbs; a conflict is answered in the
+ * says what a merge would do, `POST` does it, for whoever may work in it, holding every
+ * change's own verbs (story 650); a conflict is answered in the
  * workspace, a pending change can be dropped, and a merged workspace takes no
  * more edits. What it merges is announced as Main's own writes are. Story 463: answering a
  * page's conflicts keeps what Main changed that the workspace did not.
@@ -171,34 +171,30 @@ describe(`merging a workspace over HTTP (${dialectUnderTest})`, () => {
     expect((await send(h, 'POST', `${WORKSPACES}/${sale.key}/merge`, {})).status).toBe(409)
   })
 
-  test('someone without the permission previews it and is refused the merge', async () => {
+  test('whoever may work in it merges it, each change by its own permission (story 650)', async () => {
     const { h, send, page, opened, save, titleOf } = await site()
     const home = await page('Home', 'Welcome')
     const writer = await signInAsGroup(h, 'writer')
     const sale = await opened(writer, 'Spring sale')
     expect((await save(writer, home, 'Sale on', sale.key)).status).toBe(200)
-    const preview = await writer.json<{ mayMerge: boolean }>(`${WORKSPACES}/${sale.key}/merge`)
-    expect(preview.mayMerge).toBe(false)
-    expect((await send(writer, 'POST', `${WORKSPACES}/${sale.key}/merge`, {})).status).toBe(403)
-    expect(await titleOf(h, home)).toBe('Welcome')
+    const preview = await writer.json<{ mayMerge: boolean; refusals: string[] }>(
+      `${WORKSPACES}/${sale.key}/merge`,
+    )
+    expect(preview).toMatchObject({ mayMerge: true, refusals: [] })
+    expect((await writer.json<{ mayMerge: boolean }>(`${WORKSPACES}/${sale.key}`)).mayMerge).toBe(
+      true,
+    )
+    expect((await send(writer, 'POST', `${WORKSPACES}/${sale.key}/merge`, {})).status).toBe(200)
+    expect(await titleOf(h, home)).toBe('Sale on')
   })
 
-  test('the permission is not enough for a change the person could not make directly', async () => {
+  test('a change the person could not make directly is refused by name, in the preview and the merge', async () => {
     const { h, db, send, page, opened, save } = await site()
     const home = await page('Home', 'Welcome')
     const writer = await signInAsGroup(h, 'writer')
-    const group = await db.q
-      .selectFrom('user_group')
-      .select('key')
-      .where('alias', '=', 'writer')
-      .execute()
-    await db.q
-      .insertInto('user_group_permission')
-      .values({ user_group_key: String(group[0]?.key), permission: WorkspacePermissions.Merge })
-      .execute()
     const sale = await opened(writer, 'Spring sale')
     expect((await save(writer, home, 'Sale on', sale.key)).status).toBe(200)
-    // A writer may save in the workspace, and may merge a save, but not a publish.
+    // A writer may save in the workspace, and may merge a save, but not an unpublish.
     expect(
       (await send(writer, 'POST', `${WORKSPACES}/${sale.key}/merge`, { rehearse: true })).status,
     ).toBe(200)
@@ -208,9 +204,48 @@ describe(`merging a workspace over HTTP (${dialectUnderTest})`, () => {
       .execute()
     const unpublish = await send(writer, 'GET', `${WORKSPACES}/${sale.key}/merge`)
     expect(((await unpublish.json()) as { refusals: string[] }).refusals).toEqual([
-      'You may not make these changes to "Home".',
+      'You may not make these changes to the page "Home".',
     ])
-    expect((await send(writer, 'POST', `${WORKSPACES}/${sale.key}/merge`, {})).status).toBe(403)
+    const refused = await send(writer, 'POST', `${WORKSPACES}/${sale.key}/merge`, {})
+    expect(refused.status).toBe(403)
+    expect(((await refused.json()) as { refusals: string[] }).refusals).toEqual([
+      'You may not make these changes to the page "Home".',
+    ])
+  })
+
+  test('an editor it is only shown to may not merge it, the old merge permission or not; an administrator merges any', async () => {
+    const { h, db, send, page, save, titleOf } = await site()
+    const home = await page('Home', 'Welcome')
+    const owner = await signInAsGroup(h, 'writer', 'owner@example.com')
+    const made = await send(owner, 'POST', WORKSPACES, {
+      name: 'Spring sale',
+      visibility: 'editors',
+    })
+    const sale = (await made.json()) as { key: string }
+    expect((await save(owner, home, 'Sale on', sale.key)).status).toBe(200)
+    const editor = await signInAsGroup(h, 'editor')
+    const group = await db.q
+      .selectFrom('user_group')
+      .select('key')
+      .where('alias', '=', 'editor')
+      .execute()
+    // Story 650: nothing checks it any more.
+    await db.q
+      .insertInto('user_group_permission')
+      .values({ user_group_key: String(group[0]?.key), permission: WorkspacePermissions.Merge })
+      .execute()
+    const shown = await editor.json<{ mayMerge: boolean }>(`${WORKSPACES}/${sale.key}/merge`)
+    expect(shown.mayMerge).toBe(false)
+    expect((await send(editor, 'POST', `${WORKSPACES}/${sale.key}/merge`, {})).status).toBe(404)
+    expect(
+      (await send(editor, 'POST', `${WORKSPACES}/merge`, { workspaces: [sale.key] })).status,
+    ).toBe(404)
+    expect(await titleOf(h, home)).toBe('Welcome')
+    // The administrator is not in it, and merges it.
+    const listed = await h.json<{ items: Array<{ key: string; mayMerge: boolean }> }>(WORKSPACES)
+    expect(listed.items.find((w) => w.key === sale.key)?.mayMerge).toBe(true)
+    expect((await send(h, 'POST', `${WORKSPACES}/${sale.key}/merge`, {})).status).toBe(200)
+    expect(await titleOf(h, home)).toBe('Sale on')
   })
 
   test('a conflict is refused, named, answered in the workspace, then merged', async () => {
@@ -290,62 +325,33 @@ describe(`merging a workspace over HTTP (${dialectUnderTest})`, () => {
   })
 })
 
-describe(`a site that requires a workspace (${dialectUnderTest})`, () => {
-  test('refuses a direct change, and takes one in the person’s own workspace', async () => {
-    const { h, send, page, save, titleOf, opened } = await site()
-    const home = await page('Home', 'Welcome')
-    const about = await page('About', 'About us')
-    h.server.config.workspacesRequired = true
-    expect(await h.json<unknown>(`${WORKSPACES}/mine`)).toEqual({
-      required: true,
-      workspace: null,
-      contentLocked: false,
-      editedAt: null,
-      enabled: expect.any(Boolean),
-      mayMerge: expect.any(Boolean),
-    })
-
-    expect((await save(h, home, 'Directly')).status).toBe(409)
-    expect((await save(h, home, 'Sale on', 'mine')).status).toBe(200)
-    const own = await h.json<{ workspace: { key: string; name: string } }>(`${WORKSPACES}/mine`)
-    expect(own.workspace).toMatchObject({ name: 'Changes by Administrator', personal: true })
-    expect(await titleOf(h, home)).toBe('Welcome')
-    expect(await titleOf(h, home, 'mine')).toBe('Sale on')
-
-    // Publishing there is the merge of that page alone.
-    expect((await save(h, about, 'About the new us', 'mine')).status).toBe(200)
-    const published = await send(
-      h,
-      'PUT',
-      `${V1}/document/${home}/publish`,
-      { publishSchedules: [{ culture: null }] },
-      { 'crombolo-workspace': 'mine' },
-    )
-    expect(published.status).toBe(200)
-    expect(await titleOf(h, home)).toBe('Sale on')
-    expect(await titleOf(h, about)).toBe('About us')
-    expect(await titleOf(h, about, 'mine')).toBe('About the new us')
-    const still = await h.json<{ workspace: { key: string } }>(`${WORKSPACES}/mine`)
-    expect(still.workspace.key).toBe(own.workspace.key)
-
-    // Story 398: a host listing them tells a person's own from a named one.
-    const sale = await opened(h, 'Spring sale')
-    const all = await h.json<{ items: Array<{ key: string; personal: boolean }> }>(
-      `${WORKSPACES}?all=true`,
-    )
-    const personal = Object.fromEntries(all.items.map((w) => [w.key, w.personal]))
-    // Story 447: Main first, neither a person's own nor named.
-    expect(personal).toEqual({ main: false, [own.workspace.key]: true, [sale.key]: false })
-    expect(await h.json<{ personal: boolean }>(`${WORKSPACES}/${sale.key}`)).toMatchObject({
-      personal: false,
-    })
-  })
-
-  test('a site cannot require workspaces it has not turned on', async () => {
-    const { loadConfig } = await import('@crombolo/server')
-    expect(() => loadConfig({ workspacesRequired: true, workspaces: false })).toThrow(
-      /CROMBOLO_WORKSPACES=true/,
-    )
+describe(`a site that still sets the retired setting (${dialectUnderTest}, story 670)`, () => {
+  test('starts, and nothing refuses a change to Main for want of it', async () => {
+    const env = Bun.env as Record<string, string | undefined>
+    const before = env.CROMBOLO_WORKSPACES_REQUIRED
+    env.CROMBOLO_WORKSPACES_REQUIRED = 'true'
+    try {
+      const { h, page, save, titleOf, opened } = await site({
+        workspacesRequired: true,
+      } as Partial<CromboloConfig>)
+      const home = await page('Home', 'Welcome')
+      expect(await h.json<unknown>(`${WORKSPACES}/mine`)).toEqual({
+        contentLocked: false,
+        editedAt: null,
+        enabled: true,
+      })
+      expect((await save(h, home, 'Directly')).status).toBe(200)
+      expect(await titleOf(h, home)).toBe('Directly')
+      // The word for a person's own workspace names none now.
+      expect((await save(h, home, 'Mine', 'mine')).status).toBe(404)
+      const sale = await opened(h, 'Spring sale')
+      const all = await h.json<{ items: Array<Record<string, unknown>> }>(`${WORKSPACES}?all=true`)
+      expect(all.items.map((w) => w.key)).toEqual(['main', sale.key])
+      expect(all.items.some((w) => 'personal' in w)).toBe(false)
+    } finally {
+      if (before === undefined) delete env.CROMBOLO_WORKSPACES_REQUIRED
+      else env.CROMBOLO_WORKSPACES_REQUIRED = before
+    }
   })
 })
 

@@ -5,12 +5,19 @@
  * kept, and one to an item it changed is a conflict. Nothing is deleted unless asked.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { typeTemplateKey } from '@crombolo/core'
-import { ContentTypeRepository, DocumentRepository, PublicAccessRepository } from '@crombolo/data'
+import { RemotePermissions, typeTemplateKey } from '@crombolo/core'
+import {
+  ContentTypeRepository,
+  DocumentRepository,
+  PublicAccessRepository,
+  UserGroupRepository,
+  WorkspaceRepository,
+} from '@crombolo/data'
 import type { ChangeBundle, ChangeBundlePage } from '@crombolo/transfer'
 import { dictionaryUdtOf, packCheckout } from '../packages/cli/src/support/site-bundle.ts'
+import { fileClass } from '../packages/server/src/adapters/change-recording.ts'
 import {
   fitDictionary,
   siteFileKey,
@@ -26,6 +33,7 @@ import {
   type Harness,
   ORIGIN,
   signedInServer,
+  signInAsGroup,
   V1,
 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
@@ -143,7 +151,7 @@ async function site() {
     await exportSite(db, h.server.config, { out, media: false })
     return new Uint8Array(readFileSync(out))
   }
-  const stage = async (bytes: Uint8Array, query: string) => {
+  const stage = async (bytes: Uint8Array, query: string, token?: string) => {
     const response = await h.server.fetch(
       new Request(`${ORIGIN}${FROM_SITE}?${query}`, {
         method: 'PUT',
@@ -151,7 +159,7 @@ async function site() {
         headers: {
           'content-type': 'application/gzip',
           'crombolo-sha256': new Bun.CryptoHasher('sha256').update(bytes).digest('hex'),
-          authorization: `Bearer ${await h.bearer()}`,
+          authorization: `Bearer ${token ?? (await h.bearer())}`,
         },
       }),
     )
@@ -165,7 +173,7 @@ async function site() {
     expect(merged.status, await merged.clone().text()).toBe(200)
   }
   /** A change, packed, sent as a host sends one. */
-  const putChange = async (change: ChangeBundle, query: string) => {
+  const putChange = async (change: ChangeBundle, query: string, token?: string) => {
     const bytes = packChange(change, new Map())
     const response = await h.server.fetch(
       new Request(`${ORIGIN}${BACKOFFICE}/crombolo/api/changes?${query}`, {
@@ -174,7 +182,7 @@ async function site() {
         headers: {
           'content-type': 'application/gzip',
           'crombolo-sha256': new Bun.CryptoHasher('sha256').update(bytes).digest('hex'),
-          authorization: `Bearer ${await h.bearer()}`,
+          authorization: `Bearer ${token ?? (await h.bearer())}`,
         },
       }),
     )
@@ -426,6 +434,110 @@ describe(`a site bundle staged as a change (${dialectUnderTest})`, () => {
     expect(refused.status).toBe(403)
     expect(refused.body.message).toBe('You may not stage this site here')
   }, 60_000)
+  test('a file no change may carry refuses the whole site, a value migration or a group file in any casing (story 657)', async () => {
+    const s = await site()
+    await s.page('Home', 'Welcome')
+    for (const [path, text] of [
+      [
+        'schema/migrations/0001-run.ts',
+        "import { run } from './run.ts'\n\nexport default run([])\n",
+      ],
+      ['schema/User-Groups/admins.ts', 'export default {}\n'],
+    ] as const) {
+      const checkout = mkdtempSync(join(s.root, 'checkout-'))
+      writeFiles(checkout, {
+        'schema/schema.ts': SCHEMA_TS,
+        [path]: text,
+      })
+      const refused = await s.stage(
+        packCheckout(checkout, 'riverside'),
+        'source=ci&into=CI&base=now',
+      )
+      expect(refused.status, `${path}: ${JSON.stringify(refused.body)}`).toBe(400)
+      expect(JSON.stringify(refused.body), path).toContain(path)
+      const listed = (await (await s.h.call(WORKSPACES)).json()) as {
+        items: Array<{ name: string }>
+      }
+      expect(listed.items.map((w) => w.name)).not.toContain('CI')
+    }
+  }, 60_000)
+})
+
+describe(`a site's own member types, staged (story 680, ${dialectUnderTest})`, () => {
+  const MEMBER_TYPE = (name: string) =>
+    `import { memberType, textstring } from '@crombolo/crombolo/schema'\n\nexport const member = memberType({\n  name: '${name}',\n  properties: { nickname: { type: textstring, name: 'Nickname' } },\n})\n`
+
+  test('are left out and named, and the rest staged', async () => {
+    const s = await site()
+    await s.page('Home', 'Welcome')
+    const checkout = mkdtempSync(join(s.root, 'checkout-'))
+    writeSite(checkout)
+    writeFiles(checkout, {
+      'schema/member-types/fan.type.ts': MEMBER_TYPE('Fan'),
+      'schema/member-types/supporters/patron.type.ts': MEMBER_TYPE('Patron'),
+    })
+    writeFileSync(join(checkout, 'dictionary.ts'), DICTIONARY("{ Greeting: { 'en-US': 'Hi' } }"))
+    const bundle = packCheckout(checkout, 'riverside')
+    const line = "Member types can't be staged, so these were left out: Fan, Patron."
+    for (const query of ['source=ci&into=CI&base=now&check=true', 'source=ci&into=CI&base=now']) {
+      const staged = await s.stage(bundle, query)
+      expect(staged.status, JSON.stringify(staged.body)).toBe(200)
+      const body = staged.body as Staged & {
+        memberTypes: string[]
+        notes?: Array<{ says: string }>
+      }
+      expect(body.memberTypes, query).toEqual(['Fan', 'Patron'])
+      expect(
+        body.notes?.map((n) => n.says),
+        query,
+      ).toContain(line)
+      expect(body.files.length, query).toBeGreaterThan(0)
+      expect(
+        body.files.some((f) => f.path.includes('member-types')),
+        query,
+      ).toBe(false)
+      expect(
+        body.leftOut.some((p) => p.includes('member-types')),
+        query,
+      ).toBe(false)
+    }
+    const workspace = (
+      (await (await s.h.call(WORKSPACES)).json()) as { items: Array<{ key: string; name: string }> }
+    ).items.find((w) => w.name === 'CI')?.key as string
+    await s.merge(workspace)
+    expect(existsSync(join(s.root, 'schema', 'member-types'))).toBe(false)
+  }, 60_000)
+
+  test('a packed change carrying one is still refused whole', async () => {
+    const s = await site()
+    const path = 'schema/member-types/fan.type.ts'
+    const refused = await s.putChange(
+      {
+        key: crypto.randomUUID(),
+        name: 'From elsewhere',
+        kind: 'merge',
+        madeBy: null,
+        createdAt: new Date().toISOString(),
+        source: 'elsewhere',
+        depends: [],
+        files: [
+          {
+            path,
+            kind: 'definition',
+            class: fileClass(path, null, MEMBER_TYPE('Fan')),
+            before: null,
+            after: MEMBER_TYPE('Fan'),
+            lastChange: null,
+          },
+        ],
+        media: [],
+        pages: [],
+      } as ChangeBundle,
+      'stage=true',
+    )
+    expect(refused.status).toBe(400)
+    expect(JSON.stringify(refused.body)).toContain(`${path}\\" is a member type`)
+  }, 60_000)
 })
 
 describe(`a staged change needing what the site lacks (story 403, ${dialectUnderTest})`, () => {
@@ -583,4 +695,77 @@ describe('a site bundle, read as a change', () => {
       published: true,
     })
   })
+})
+
+// Story 658: someone with Apply changes stages only into a workspace they are in.
+describe(`a change staged into someone else's workspace (story 658, ${dialectUnderTest})`, () => {
+  const change = (typeKey: string): ChangeBundle =>
+    ({
+      key: crypto.randomUUID(),
+      name: 'From elsewhere',
+      kind: 'merge',
+      madeBy: null,
+      createdAt: new Date().toISOString(),
+      source: 'elsewhere',
+      depends: [],
+      files: [],
+      media: [],
+      pages: [
+        {
+          key: crypto.randomUUID(),
+          kind: 'document',
+          action: 'create',
+          parentKey: null,
+          before: null,
+          after: { name: 'Gig', values: [], published: false },
+          lastChange: null,
+          contentTypeKey: typeKey,
+          contentTypeAlias: 'contentPage',
+        },
+      ],
+    }) as ChangeBundle
+
+  test('is not staged into it, does not discard it, and does not open it', async () => {
+    const s = await site()
+    await s.page('Home', 'Welcome')
+    const groups = new UserGroupRepository(s.h.server.db)
+    const editors = await groups.byAlias('editor')
+    await groups.save({
+      ...(editors as NonNullable<typeof editors>),
+      permissions: [...(editors?.permissions ?? []), RemotePermissions.ApplyChanges],
+    })
+    const other = await (await signInAsGroup(s.h, 'editor')).bearer()
+    const workspaces = new WorkspaceRepository(s.h.server.db)
+
+    // A workspace of the administrator's own, open to work in.
+    const made = await s.h.post(WORKSPACES, { name: 'Spring sale' })
+    const { key: spring } = (await made.json()) as { key: string }
+    const bundle = await s.checkout()
+    const into = await s.stage(bundle, `source=ci&into=${spring}&base=now`, other)
+    expect(into.status, JSON.stringify(into.body)).toBe(200)
+    expect(into.body.workspace).not.toBe(spring)
+    expect((await workspaces.byKey(spring))?.stagedChanges ?? null).toBeNull()
+
+    // The administrator's own staging from a source is kept, and the other is staged beside it.
+    const mine = await s.stage(bundle, 'source=nightly&into=Nightly&base=now')
+    expect(mine.status, JSON.stringify(mine.body)).toBe(200)
+    const beside = await s.stage(bundle, 'source=nightly&into=Nightly&base=now', other)
+    expect(beside.status, JSON.stringify(beside.body)).toBe(200)
+    expect((await workspaces.byKey(mine.body.workspace as string))?.state).toBe('open')
+    expect(JSON.stringify(beside.body)).toContain('staged beside it')
+
+    // A staged change of the administrator's is not added to, nor opened, by the other.
+    const staged = await s.putChange(change(s.typeKey), 'stage=true')
+    expect(staged.status, JSON.stringify(staged.body)).toBe(200)
+    const theirs = staged.body.workspace as string
+    const added = await s.putChange(
+      change(s.typeKey),
+      `stage=true&into=${theirs}&editable=true`,
+      other,
+    )
+    expect(added.status).toBe(404)
+    const after = await workspaces.byKey(theirs)
+    expect(after?.stagedChanges).toHaveLength(1)
+    expect(after?.stagedReadOnly).toBe(true)
+  }, 60_000)
 })

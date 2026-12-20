@@ -750,7 +750,7 @@
     },
     {
       "name": "approvals approve",
-      "description": "approve a page's request, at a stage you can approve",
+      "description": "approve a workspace's request, or a page's from before, at a stage you can approve",
       "effects": "non_idempotent",
       "cardinality": "single",
       "output_fields": [
@@ -792,6 +792,19 @@
         {
           "name": "sentAt",
           "type": "string"
+        },
+        {
+          "name": "workspace",
+          "type": "object",
+          "description": "for a workspace: its key and name"
+        },
+        {
+          "name": "workflows",
+          "type": "array",
+          "description": "for a workspace",
+          "items": {
+            "type": "object"
+          }
         }
       ],
       "args": [
@@ -799,7 +812,7 @@
           "name": "page",
           "type": "string",
           "required": true,
-          "description": "the page: a path or a uuid"
+          "description": "the workspace sent for approval, by its name or key; or a page with a request from before, by its path or uuid"
         },
         {
           "name": "--profile",
@@ -820,13 +833,23 @@
           "name": "--comment",
           "type": "string",
           "description": "what you say with it"
+        },
+        {
+          "name": "--workflow",
+          "type": "string",
+          "description": "for a workspace, the workflow you decide it in, where you may decide several"
+        },
+        {
+          "name": "--note",
+          "type": "string",
+          "description": "what you say with it"
         }
       ],
       "errors": ["usage", "internal", "auth", "not_found", "conflict", "refused", "unavailable"]
     },
     {
       "name": "approvals list",
-      "description": "the pages waiting for approval",
+      "description": "the workspaces waiting for approval, and pages from before",
       "effects": "read_only",
       "cardinality": "bounded",
       "output_fields": [
@@ -881,6 +904,53 @@
               }
             ]
           }
+        },
+        {
+          "name": "workspaces",
+          "type": "array",
+          "description": "the workspaces sent for approval (story 664)",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "key",
+                "type": "string"
+              },
+              {
+                "name": "workspace",
+                "type": "object"
+              },
+              {
+                "name": "state",
+                "type": "string"
+              },
+              {
+                "name": "sentBy",
+                "type": "object"
+              },
+              {
+                "name": "sentAt",
+                "type": "string"
+              },
+              {
+                "name": "publishAt",
+                "type": "string",
+                "nullable": true
+              },
+              {
+                "name": "outcome",
+                "type": "string",
+                "nullable": true
+              },
+              {
+                "name": "workflows",
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              }
+            ]
+          }
         }
       ],
       "args": [
@@ -920,8 +990,128 @@
       "errors": ["usage", "internal", "auth", "refused", "unavailable"]
     },
     {
+      "name": "approvals mark",
+      "description": "accept or reject one item of a workspace waiting for approval",
+      "effects": "idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "key",
+          "type": "string"
+        },
+        {
+          "name": "workspace",
+          "type": "object"
+        },
+        {
+          "name": "state",
+          "type": "string"
+        },
+        {
+          "name": "sentBy",
+          "type": "object"
+        },
+        {
+          "name": "sentAt",
+          "type": "string"
+        },
+        {
+          "name": "publishAt",
+          "type": "string",
+          "nullable": true
+        },
+        {
+          "name": "outcome",
+          "type": "string",
+          "nullable": true
+        },
+        {
+          "name": "workflows",
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "note",
+          "type": "string",
+          "nullable": true
+        },
+        {
+          "name": "groups",
+          "type": "array",
+          "description": "each covering workflow with its items, mine where you decide it (story 666)",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "uncovered",
+          "type": "array",
+          "description": "under no workflow",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "rejected",
+          "type": "integer",
+          "description": "items rejected at a stage you decide"
+        }
+      ],
+      "args": [
+        {
+          "name": "workspace",
+          "type": "string",
+          "required": true,
+          "description": "the workspace sent for approval, by its name or key"
+        },
+        {
+          "name": "item",
+          "type": "string",
+          "required": true,
+          "description": "the item, by its name or key"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        },
+        {
+          "name": "--accept",
+          "type": "boolean",
+          "description": "accept it"
+        },
+        {
+          "name": "--reject",
+          "type": "boolean",
+          "description": "reject it"
+        },
+        {
+          "name": "--note",
+          "type": "string",
+          "description": "why it is rejected"
+        },
+        {
+          "name": "--workflow",
+          "type": "string",
+          "description": "the workflow you decide the item in, where you decide it in several"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "not_found", "conflict", "refused", "unavailable"]
+    },
+    {
       "name": "approvals send-back",
-      "description": "send a page back from approval, to an earlier stage or its editor",
+      "description": "send a workspace back from approval, or a page from before, to an earlier stage or whoever sent it",
       "effects": "non_idempotent",
       "cardinality": "single",
       "output_fields": [
@@ -963,6 +1153,19 @@
         {
           "name": "sentAt",
           "type": "string"
+        },
+        {
+          "name": "workspace",
+          "type": "object",
+          "description": "for a workspace: its key and name"
+        },
+        {
+          "name": "workflows",
+          "type": "array",
+          "description": "for a workspace",
+          "items": {
+            "type": "object"
+          }
         }
       ],
       "args": [
@@ -970,7 +1173,7 @@
           "name": "page",
           "type": "string",
           "required": true,
-          "description": "the page: a path or a uuid"
+          "description": "the workspace sent for approval, by its name or key; or a page with a request from before, by its path or uuid"
         },
         {
           "name": "--profile",
@@ -991,13 +1194,117 @@
           "name": "--comment",
           "type": "string",
           "description": "what you say with it"
+        },
+        {
+          "name": "--workflow",
+          "type": "string",
+          "description": "for a workspace, the workflow you decide it in, where you may decide several"
+        },
+        {
+          "name": "--note",
+          "type": "string",
+          "description": "what you say with it"
         }
       ],
       "errors": ["usage", "internal", "auth", "not_found", "conflict", "refused", "unavailable"]
     },
     {
+      "name": "approvals show",
+      "description": "a workspace waiting for approval, with each item and its mark",
+      "effects": "read_only",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "key",
+          "type": "string"
+        },
+        {
+          "name": "workspace",
+          "type": "object"
+        },
+        {
+          "name": "state",
+          "type": "string"
+        },
+        {
+          "name": "sentBy",
+          "type": "object"
+        },
+        {
+          "name": "sentAt",
+          "type": "string"
+        },
+        {
+          "name": "publishAt",
+          "type": "string",
+          "nullable": true
+        },
+        {
+          "name": "outcome",
+          "type": "string",
+          "nullable": true
+        },
+        {
+          "name": "workflows",
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "note",
+          "type": "string",
+          "nullable": true
+        },
+        {
+          "name": "groups",
+          "type": "array",
+          "description": "each covering workflow with its items, mine where you decide it (story 666)",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "uncovered",
+          "type": "array",
+          "description": "under no workflow",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "rejected",
+          "type": "integer",
+          "description": "items rejected at a stage you decide"
+        }
+      ],
+      "args": [
+        {
+          "name": "workspace",
+          "type": "string",
+          "required": true,
+          "description": "the workspace sent for approval, by its name or key"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "not_found", "refused", "unavailable"]
+    },
+    {
       "name": "approvals withdraw",
-      "description": "withdraw a request for approval",
+      "description": "withdraw a workspace's request for approval, or a page's",
       "effects": "non_idempotent",
       "cardinality": "single",
       "output_fields": [
@@ -1039,6 +1346,19 @@
         {
           "name": "sentAt",
           "type": "string"
+        },
+        {
+          "name": "workspace",
+          "type": "object",
+          "description": "for a workspace: its key and name"
+        },
+        {
+          "name": "workflows",
+          "type": "array",
+          "description": "for a workspace",
+          "items": {
+            "type": "object"
+          }
         }
       ],
       "args": [
@@ -1046,7 +1366,7 @@
           "name": "page",
           "type": "string",
           "required": true,
-          "description": "the page: a path or a uuid"
+          "description": "the workspace sent for approval, by its name or key; or a page with a request from before, by its path or uuid"
         },
         {
           "name": "--profile",
@@ -1102,9 +1422,24 @@
           "type": "string",
           "required": true,
           "description": "its file name"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
-      "errors": ["usage", "internal", "conflict"]
+      "errors": ["usage", "internal", "conflict", "refused"]
     },
     {
       "name": "audit list",
@@ -1776,6 +2111,52 @@
       "outcomes": ["problems_found"]
     },
     {
+      "name": "changes expect",
+      "description": "before restarting onto a bundle’s files, record them with the import of it to come",
+      "effects": "idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "bundle",
+          "type": "string",
+          "nullable": true
+        },
+        {
+          "name": "change",
+          "type": "string",
+          "nullable": true
+        },
+        {
+          "name": "cancelled",
+          "type": "string",
+          "nullable": true
+        }
+      ],
+      "args": [
+        {
+          "name": "bundle",
+          "type": "string",
+          "description": "the site package to be imported: its directory or .tgz"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "a hosted site, by its profile, rather than this folder’s"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "the hosted site’s environment, named whenever --profile is"
+        },
+        {
+          "name": "--cancel",
+          "type": "boolean",
+          "description": "the import expected is not coming"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "not_found", "refused"]
+    },
+    {
       "name": "changes send-back",
       "description": "reject a staged workspace and write this site's changes behind its conflicts, as one change to send back to where it was made",
       "effects": "non_idempotent",
@@ -1855,6 +2236,13 @@
           }
         },
         {
+          "name": "actions",
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
           "name": "conflicts",
           "type": "array",
           "items": {
@@ -1863,6 +2251,20 @@
         },
         {
           "name": "leftOut",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "memberTypes",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "workflows",
           "type": "array",
           "items": {
             "type": "string"
@@ -1952,11 +2354,6 @@
               }
             ]
           }
-        },
-        {
-          "name": "config",
-          "type": "string",
-          "description": "updated, unchanged, or by hand"
         }
       ],
       "args": [
@@ -2075,7 +2472,7 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key; main for what the site holds"
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
         },
         {
           "name": "--dry-run",
@@ -2305,6 +2702,14 @@
           }
         },
         {
+          "name": "actionWarnings",
+          "type": "array",
+          "description": "what a server action module starts as it loads, which is never a problem",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
           "name": "publicClashes",
           "type": "array",
           "description": "public files at an address something else answers; a page is the server's to report, as it starts",
@@ -2368,10 +2773,17 @@
         {
           "name": "kind",
           "type": "string",
-          "enum": ["template", "component"]
+          "enum": ["template", "component", "action"]
         },
         {
           "name": "declaredBy",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "actions",
           "type": "array",
           "items": {
             "type": "string"
@@ -2422,9 +2834,24 @@
           "name": "--folder",
           "type": "boolean",
           "description": "components/<alias>/page.tsx, so the page's own parts can sit beside it"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
-      "errors": ["usage", "internal", "conflict"]
+      "errors": ["usage", "internal", "conflict", "refused"]
     },
     {
       "name": "content access clear",
@@ -2531,6 +2958,11 @@
           "description": "the page: a path or a uuid; a uuid on a hosted site"
         },
         {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
           "name": "--profile",
           "type": "string",
           "description": "act on the site this profile names, rather than this one"
@@ -2541,7 +2973,7 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused", "unavailable"]
+      "errors": ["usage", "internal", "not_found", "refused", "conflict", "unavailable"]
     },
     {
       "name": "content access set",
@@ -2658,6 +3090,11 @@
           "description": "where a member it is not for is sent; needed unless the page has a rule already"
         },
         {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
           "name": "--profile",
           "type": "string",
           "description": "act on the site this profile names, rather than this one"
@@ -2668,7 +3105,7 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused", "unavailable"]
+      "errors": ["usage", "internal", "not_found", "refused", "conflict", "unavailable"]
     },
     {
       "name": "content access show",
@@ -2869,7 +3306,17 @@
         {
           "name": "--skip-approval",
           "type": "boolean",
-          "description": "with --publish: publish without the approval its workflow asks for; audited"
+          "description": "retired: an administrator uses --without-approval --reason <text>"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         },
         {
           "name": "--dry-run",
@@ -2879,7 +3326,7 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key; main for what the site holds"
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -2961,7 +3408,17 @@
         {
           "name": "--skip-approval",
           "type": "boolean",
-          "description": "with --publish: publish without the approval its workflow asks for; audited"
+          "description": "retired: an administrator uses --without-approval --reason <text>"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         },
         {
           "name": "--dry-run",
@@ -2971,7 +3428,7 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key; main for what the site holds"
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -3033,7 +3490,17 @@
         {
           "name": "--skip-approval",
           "type": "boolean",
-          "description": "with --publish: publish without the approval its workflow asks for; audited"
+          "description": "retired: an administrator uses --without-approval --reason <text>"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         },
         {
           "name": "--dry-run",
@@ -3043,7 +3510,7 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key; main for what the site holds"
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -3125,7 +3592,17 @@
         {
           "name": "--skip-approval",
           "type": "boolean",
-          "description": "with --publish: publish without the approval its workflow asks for; audited"
+          "description": "retired: an administrator uses --without-approval --reason <text>"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         },
         {
           "name": "--dry-run",
@@ -3135,7 +3612,7 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key; main for what the site holds"
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -4133,6 +4610,19 @@
               }
             ]
           }
+        },
+        {
+          "name": "total",
+          "type": "integer",
+          "description": "with --merged: how many threads the merges left"
+        },
+        {
+          "name": "offset",
+          "type": "integer"
+        },
+        {
+          "name": "truncated",
+          "type": "boolean"
         }
       ],
       "args": [
@@ -4166,6 +4656,23 @@
           "name": "--property",
           "type": "string",
           "description": "only threads on this property, by its alias"
+        },
+        {
+          "name": "--merged",
+          "type": "boolean",
+          "description": "the threads of the workspaces merged into the page, read only"
+        },
+        {
+          "name": "--limit",
+          "type": "integer",
+          "default": 50,
+          "description": "with --merged: how many to list"
+        },
+        {
+          "name": "--offset",
+          "type": "integer",
+          "default": 0,
+          "description": "with --merged: how many to skip first"
         }
       ],
       "errors": ["usage", "internal", "auth", "not_found", "refused", "unavailable"]
@@ -4238,7 +4745,7 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key; main for what the site holds"
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -4296,7 +4803,7 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key; main for what the site holds"
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -4651,6 +5158,17 @@
                 "items": {
                   "type": "string"
                 }
+              },
+              {
+                "name": "where",
+                "type": "string",
+                "enum": ["main", "workspace"],
+                "description": "with --workspace: Main's version or the workspace's own"
+              },
+              {
+                "name": "rolledBackTo",
+                "type": "string",
+                "description": "for a rollback, when the version it brought back was made"
               }
             ]
           }
@@ -4733,6 +5251,11 @@
           "name": "--culture",
           "type": "string",
           "description": "follow one language by its code, or `shared` for what every language shares"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this open workspace, by its name or key"
         },
         {
           "name": "--profile",
@@ -5283,7 +5806,7 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key; main for what the site holds"
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -5361,7 +5884,17 @@
         {
           "name": "--skip-approval",
           "type": "boolean",
-          "description": "with --publish: publish without the approval its workflow asks for; audited"
+          "description": "retired: an administrator uses --without-approval --reason <text>"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         },
         {
           "name": "--dry-run",
@@ -5371,7 +5904,7 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key; main for what the site holds"
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -5415,11 +5948,6 @@
           }
         },
         {
-          "name": "request",
-          "type": "object",
-          "nullable": true
-        },
-        {
           "name": "workspace",
           "type": "string",
           "nullable": true,
@@ -5456,22 +5984,27 @@
         {
           "name": "--skip-approval",
           "type": "boolean",
-          "description": "go ahead without the approval a page needs; the audit log records it"
+          "description": "retired: an administrator uses --without-approval --reason <text>"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         },
         {
           "name": "--for-approval",
           "type": "boolean",
-          "description": "send it for approval through its workflow instead"
-        },
-        {
-          "name": "--comment",
-          "type": "string",
-          "description": "what its approvers read, with --for-approval"
+          "description": "retired: make the change with --workspace, then `crombolo workspace send` it"
         },
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key; main for what the site holds"
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
         },
         {
           "name": "--profile",
@@ -5533,6 +6066,12 @@
         {
           "name": "dryRun",
           "type": "boolean"
+        },
+        {
+          "name": "workspace",
+          "type": "string",
+          "nullable": true,
+          "description": "the workspace it is in; null for what the site holds"
         },
         {
           "name": "kept",
@@ -5614,9 +6153,14 @@
           "description": "publish it too, as `content publish` would"
         },
         {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
           "name": "--skip-approval",
           "type": "boolean",
-          "description": "with --publish: publish without the approval its workflow asks for; audited"
+          "description": "retired"
         },
         {
           "name": "--profile",
@@ -5664,7 +6208,7 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key; main for what the site holds"
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
         },
         {
           "name": "--profile",
@@ -5749,7 +6293,7 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key; main for what the site holds"
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -5793,11 +6337,6 @@
           }
         },
         {
-          "name": "request",
-          "type": "object",
-          "nullable": true
-        },
-        {
           "name": "workspace",
           "type": "string",
           "nullable": true,
@@ -5834,22 +6373,27 @@
         {
           "name": "--skip-approval",
           "type": "boolean",
-          "description": "go ahead without the approval a page needs; the audit log records it"
+          "description": "retired: an administrator uses --without-approval --reason <text>"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         },
         {
           "name": "--for-approval",
           "type": "boolean",
-          "description": "send it for approval through its workflow instead"
-        },
-        {
-          "name": "--comment",
-          "type": "string",
-          "description": "what its approvers read, with --for-approval"
+          "description": "retired: make the change with --workspace, then `crombolo workspace send` it"
         },
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key; main for what the site holds"
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
         },
         {
           "name": "--profile",
@@ -5949,7 +6493,17 @@
         {
           "name": "--skip-approval",
           "type": "boolean",
-          "description": "go ahead without the approval a page needs; the audit log records it"
+          "description": "retired: an administrator uses --without-approval --reason <text>"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         },
         {
           "name": "--dry-run",
@@ -5959,7 +6513,7 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key; main for what the site holds"
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
         },
         {
           "name": "--profile",
@@ -6033,7 +6587,17 @@
         {
           "name": "--skip-approval",
           "type": "boolean",
-          "description": "with --publish: publish without the approval its workflow asks for; audited"
+          "description": "retired: an administrator uses --without-approval --reason <text>"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         },
         {
           "name": "--dry-run",
@@ -6043,7 +6607,7 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key; main for what the site holds"
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
         },
         {
           "name": "--unset",
@@ -7330,6 +7894,21 @@
           "name": "--env",
           "type": "string",
           "description": "a hosted site's environment"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": ["usage", "internal", "refused", "not_found", "auth", "unavailable"]
@@ -7871,6 +8450,21 @@
           "name": "--no-apply",
           "type": "boolean",
           "description": "change it, and leave applying it to `crombolo types sync`"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -7948,6 +8542,21 @@
           "name": "--no-apply",
           "type": "boolean",
           "description": "change it, and leave applying it to `crombolo types sync`"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -8005,6 +8614,21 @@
           "name": "--no-apply",
           "type": "boolean",
           "description": "change it, and leave applying it to `crombolo types sync`"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -8137,6 +8761,21 @@
           "name": "--no-apply",
           "type": "boolean",
           "description": "change it, and leave applying it to `crombolo types sync`"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -8228,6 +8867,21 @@
           "name": "--no-apply",
           "type": "boolean",
           "description": "change it, and leave applying it to `crombolo types sync`"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -8301,6 +8955,21 @@
           "name": "--no-apply",
           "type": "boolean",
           "description": "change it, and leave applying it to `crombolo types sync`"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -8369,6 +9038,21 @@
           "name": "--no-apply",
           "type": "boolean",
           "description": "change it, and leave applying it to `crombolo types sync`"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -8457,6 +9141,21 @@
           "name": "--no-apply",
           "type": "boolean",
           "description": "change it, and leave applying it to `crombolo types sync`"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -8546,6 +9245,21 @@
           "name": "--no-apply",
           "type": "boolean",
           "description": "change it, and leave applying it to `crombolo types sync`"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -8603,6 +9317,21 @@
           "name": "--no-apply",
           "type": "boolean",
           "description": "change it, and leave applying it to `crombolo types sync`"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -8696,6 +9425,21 @@
           "name": "--no-apply",
           "type": "boolean",
           "description": "change it, and leave applying it to `crombolo types sync`"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -8778,6 +9522,21 @@
           "name": "--name",
           "type": "string",
           "description": "the form's name"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": ["usage", "internal", "not_found", "conflict", "refused"]
@@ -8859,6 +9618,21 @@
           "name": "--no-apply",
           "type": "boolean",
           "description": "change it, and leave applying it to `crombolo types sync`"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -8926,6 +9700,21 @@
           "name": "--no-apply",
           "type": "boolean",
           "description": "change it, and leave applying it to `crombolo types sync`"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -8988,6 +9777,21 @@
           "name": "--no-apply",
           "type": "boolean",
           "description": "change it, and leave applying it to `crombolo types sync`"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -9065,6 +9869,21 @@
           "name": "--no-apply",
           "type": "boolean",
           "description": "change it, and leave applying it to `crombolo types sync`"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -9116,6 +9935,21 @@
           "name": "--no-apply",
           "type": "boolean",
           "description": "change it, and leave applying it to `crombolo types sync`"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -9248,6 +10082,21 @@
           "name": "--no-apply",
           "type": "boolean",
           "description": "change it, and leave applying it to `crombolo types sync`"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -9337,6 +10186,21 @@
           "name": "--no-apply",
           "type": "boolean",
           "description": "change it, and leave applying it to `crombolo types sync`"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -9394,6 +10258,21 @@
           "name": "--no-apply",
           "type": "boolean",
           "description": "change it, and leave applying it to `crombolo types sync`"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -9487,6 +10366,21 @@
           "name": "--no-apply",
           "type": "boolean",
           "description": "change it, and leave applying it to `crombolo types sync`"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -9589,7 +10483,15 @@
               {
                 "name": "kind",
                 "type": "string",
-                "enum": ["approval", "entry", "comment", "translation"]
+                "enum": [
+                  "approval",
+                  "workspace",
+                  "entry",
+                  "comment",
+                  "translation",
+                  "handover",
+                  "not-approved"
+                ]
               },
               {
                 "name": "key",
@@ -9621,8 +10523,8 @@
         {
           "name": "--kind",
           "type": "string",
-          "enum": ["approval", "entry", "comment", "translation"],
-          "description": "only approvals, form entries, comments or translations"
+          "enum": ["approval", "entry", "comment", "translation", "handover", "not-approved"],
+          "description": "only approvals, form entries, comments, translations, workspaces handed to you, or what was published without approval"
         },
         {
           "name": "--show",
@@ -10952,6 +11854,21 @@
           "name": "--env",
           "type": "string",
           "description": "a hosted site's environment"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused", "unavailable"]
@@ -11052,6 +11969,11 @@
           "name": "--dry-run",
           "type": "boolean",
           "description": "say what it would do, and change nothing"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -11255,6 +12177,21 @@
           "name": "--env",
           "type": "string",
           "description": "a hosted site's environment"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused", "unavailable"]
@@ -11331,6 +12268,21 @@
           "name": "--dry-run",
           "type": "boolean",
           "description": "say what it would do, and change nothing"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": ["usage", "internal", "not_found", "io", "refused"]
@@ -11480,6 +12432,11 @@
           "name": "--dry-run",
           "type": "boolean",
           "description": "say what it would do, and change nothing"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -11750,6 +12707,21 @@
           "name": "--env",
           "type": "string",
           "description": "a hosted site's environment"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused", "unavailable"]
@@ -14119,6 +15091,13 @@
         {
           "name": "name",
           "type": "string"
+        },
+        {
+          "name": "groups",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         }
       ],
       "args": [
@@ -14168,11 +15147,17 @@
             "pull",
             "push",
             "push-protected",
-            "apply-structure",
+            "apply-types",
             "install-code",
+            "apply-changes",
             "import-members"
           ],
           "description": "what it may do; repeat for each"
+        },
+        {
+          "name": "--group",
+          "type": "string[]",
+          "description": "a user group it acts as, by alias; repeat for each"
         }
       ],
       "errors": ["usage", "internal", "auth", "refused", "unavailable"]
@@ -14238,6 +15223,49 @@
       "errors": ["usage", "internal", "not_found", "auth", "refused", "unavailable"]
     },
     {
+      "name": "remote trust groups",
+      "description": "set the user groups a trusted CI job acts as",
+      "effects": "idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "key",
+          "type": "string"
+        },
+        {
+          "name": "name",
+          "type": "string"
+        },
+        {
+          "name": "groups",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "rule",
+          "type": "string",
+          "required": true,
+          "description": "the rule's key, or the start of it"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "the hosted site, by its profile; the default profile when left out"
+        },
+        {
+          "name": "--group",
+          "type": "string[]",
+          "required": true,
+          "description": "a user group it acts as, by alias; repeat for each"
+        }
+      ],
+      "errors": ["usage", "internal", "not_found", "auth", "refused", "unavailable"]
+    },
+    {
       "name": "remote trust list",
       "description": "the CI jobs a remote trusts: each rule, what it matches and what it may do",
       "effects": "read_only",
@@ -14269,6 +15297,13 @@
         },
         {
           "name": "permissions",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "groups",
           "type": "array",
           "items": {
             "type": "string"
@@ -14693,6 +15728,21 @@
           "description": "no view: a type nothing renders"
         },
         {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
+        },
+        {
           "name": "--compose",
           "type": "string[]",
           "description": "a type it is composed of"
@@ -15097,6 +16147,21 @@
           "name": "--file",
           "type": "string",
           "description": "read the robots file from this file"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused", "io", "unavailable"]
@@ -15206,6 +16271,21 @@
           "type": "string",
           "required": true,
           "description": "one of indexable, sitemap, siteName, titleSuffix, defaultImage, notFoundPage, holdingPage, robotsTxt; any case, or kebab-case"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": ["usage", "internal", "refused", "unavailable"]
@@ -15259,6 +16339,27 @@
           "name": "remote",
           "type": "string",
           "nullable": true
+        },
+        {
+          "name": "leftOut",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "key",
+                "type": "string"
+              },
+              {
+                "name": "name",
+                "type": "string"
+              },
+              {
+                "name": "workflow",
+                "type": "string"
+              }
+            ]
+          }
         }
       ],
       "args": [
@@ -15327,6 +16428,11 @@
           "name": "--dry-run",
           "type": "boolean",
           "description": "say what it would do, and change nothing"
+        },
+        {
+          "name": "--skip-workflows",
+          "type": "boolean",
+          "description": "write what a workflow covers to Main too, without approval; administrators only"
         },
         {
           "name": "--save",
@@ -15526,6 +16632,27 @@
           "name": "remote",
           "type": "string",
           "nullable": true
+        },
+        {
+          "name": "leftOut",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "key",
+                "type": "string"
+              },
+              {
+                "name": "name",
+                "type": "string"
+              },
+              {
+                "name": "workflow",
+                "type": "string"
+              }
+            ]
+          }
         }
       ],
       "args": [
@@ -15594,6 +16721,11 @@
           "name": "--dry-run",
           "type": "boolean",
           "description": "say what it would do, and change nothing"
+        },
+        {
+          "name": "--skip-workflows",
+          "type": "boolean",
+          "description": "write what a workflow covers to Main too, without approval; administrators only"
         },
         {
           "name": "--save",
@@ -15918,6 +17050,27 @@
           "type": "object",
           "nullable": true,
           "description": "the site's own data the file carried: tables and rows written, what was skipped"
+        },
+        {
+          "name": "leftOut",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "key",
+                "type": "string"
+              },
+              {
+                "name": "name",
+                "type": "string"
+              },
+              {
+                "name": "workflow",
+                "type": "string"
+              }
+            ]
+          }
         }
       ],
       "confirmation_bypass_arg": "--yes",
@@ -15952,6 +17105,11 @@
           "name": "--backup-taken",
           "type": "boolean",
           "description": "a backup was taken another way: Postgres needs this, or CROMBOLO_PG_DUMP"
+        },
+        {
+          "name": "--skip-workflows",
+          "type": "boolean",
+          "description": "write what a workflow covers to Main too, without approval; administrators only"
         }
       ],
       "errors": ["usage", "internal", "confirmation_required", "refused", "auth", "not_found"]
@@ -16578,6 +17736,11 @@
           "name": "--allow-downgrade",
           "type": "boolean",
           "description": "apply a site bundle older than one this site applied from the same signer: a deliberate rollback, recorded in the audit log"
+        },
+        {
+          "name": "--skip-workflows",
+          "type": "boolean",
+          "description": "write what a workflow covers to Main too, without approval; administrators only"
         }
       ],
       "errors": ["usage", "internal", "not_found", "conflict", "refused", "unavailable", "auth"]
@@ -16673,6 +17836,12 @@
               }
             ]
           }
+        },
+        {
+          "name": "backOffice",
+          "type": "object",
+          "nullable": true,
+          "description": "more than one server serving the back office for longer than a deploy takes: which, since when, and the warning; null otherwise"
         },
         {
           "name": "problems",
@@ -19443,6 +20612,21 @@
           "description": "no view: a type nothing renders"
         },
         {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
+        },
+        {
           "name": "--compose",
           "type": "string[]",
           "description": "a type it is composed of"
@@ -19761,6 +20945,21 @@
           "name": "--yes",
           "type": "boolean",
           "description": "with --to --all: overwrite them there without asking"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": [
@@ -19878,6 +21077,21 @@
           "name": "--yes",
           "type": "boolean",
           "description": "with --to --all: overwrite them there without asking"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": [
@@ -19980,6 +21194,21 @@
           "name": "--yes",
           "type": "boolean",
           "description": "with --to --all: overwrite them there without asking"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": [
@@ -20093,6 +21322,21 @@
           "name": "--yes",
           "type": "boolean",
           "description": "with --to --all: overwrite them there without asking"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         },
         {
           "name": "--everywhere",
@@ -20253,6 +21497,21 @@
           "name": "--yes",
           "type": "boolean",
           "description": "with --to --all: overwrite them there without asking"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": [
@@ -20392,6 +21651,21 @@
           "name": "--yes",
           "type": "boolean",
           "description": "with --to --all: overwrite them there without asking"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": [
@@ -20499,6 +21773,21 @@
           "name": "--yes",
           "type": "boolean",
           "description": "with --to --all: overwrite them there without asking"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         },
         {
           "name": "--everywhere",
@@ -20671,6 +21960,21 @@
           "name": "--yes",
           "type": "boolean",
           "description": "with --to --all: overwrite them there without asking"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": [
@@ -20783,6 +22087,21 @@
           "name": "--yes",
           "type": "boolean",
           "description": "with --to --all: overwrite them there without asking"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": [
@@ -20890,6 +22209,21 @@
           "name": "--yes",
           "type": "boolean",
           "description": "with --to --all: overwrite them there without asking"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": [
@@ -20998,6 +22332,21 @@
           "name": "--yes",
           "type": "boolean",
           "description": "with --to --all: overwrite them there without asking"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": [
@@ -21316,6 +22665,21 @@
           "name": "--yes",
           "type": "boolean",
           "description": "with --to --all: overwrite them there without asking"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": [
@@ -21479,6 +22843,151 @@
           "name": "backup",
           "type": "string",
           "nullable": true
+        },
+        {
+          "name": "actions",
+          "type": "object",
+          "nullable": true
+        },
+        {
+          "name": "renamed",
+          "type": "object",
+          "fields": [
+            {
+              "name": "groupFiles",
+              "type": "array",
+              "items": {
+                "type": "object"
+              }
+            },
+            {
+              "name": "extensions",
+              "type": "array",
+              "items": {
+                "type": "object"
+              }
+            },
+            {
+              "name": "written",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          ]
+        },
+        {
+          "name": "ciWithoutGroup",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "name",
+                "type": "string"
+              },
+              {
+                "name": "repository",
+                "type": "string"
+              }
+            ]
+          }
+        },
+        {
+          "name": "perPageRequests",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "key",
+                "type": "string"
+              },
+              {
+                "name": "page",
+                "type": "string"
+              },
+              {
+                "name": "workflow",
+                "type": "string"
+              },
+              {
+                "name": "action",
+                "type": "string"
+              },
+              {
+                "name": "state",
+                "type": "string"
+              }
+            ]
+          }
+        },
+        {
+          "name": "workflowChanges",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "workspace",
+                "type": "string"
+              },
+              {
+                "name": "files",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "unstatedSkip",
+          "type": "array",
+          "description": "each workflow whose file does not say publishersMaySkip, now off (story 671)",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "workflow",
+                "type": "string"
+              },
+              {
+                "name": "file",
+                "type": "string"
+              }
+            ]
+          }
+        },
+        {
+          "name": "retiredSettings",
+          "type": "array",
+          "description": "each setting this release no longer reads that the site still sets (story 670)",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "deprecated",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "group",
+                "type": "string"
+              },
+              {
+                "name": "permission",
+                "type": "string"
+              },
+              {
+                "name": "goesIn",
+                "type": "string"
+              }
+            ]
+          }
         }
       ],
       "args": [
@@ -21756,6 +23265,11 @@
           "type": "string",
           "required": true,
           "description": "their e-mail address or username"
+        },
+        {
+          "name": "--new-owner",
+          "type": "string",
+          "description": "who takes their open workspaces"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -22287,6 +23801,11 @@
           "description": "the group its users move to"
         },
         {
+          "name": "--new-owner",
+          "type": "string",
+          "description": "who takes the open workspaces of its people the move takes rights from"
+        },
+        {
           "name": "--dry-run",
           "type": "boolean",
           "description": "say what would change, and change nothing"
@@ -22594,6 +24113,11 @@
           "name": "--remove-owner",
           "type": "string[]",
           "description": "a group that no longer owns this one"
+        },
+        {
+          "name": "--new-owner",
+          "type": "string",
+          "description": "who takes the open workspaces of the group's people the change takes rights from"
         },
         {
           "name": "--dry-run",
@@ -23444,6 +24968,11 @@
           "description": "the language the back office shows them, such as en-US"
         },
         {
+          "name": "--new-owner",
+          "type": "string",
+          "description": "who takes the open workspaces of anyone the change takes rights from"
+        },
+        {
           "name": "--profile",
           "type": "string",
           "description": "act on the site this profile names, rather than this one"
@@ -23583,6 +25112,21 @@
           "name": "--header",
           "type": "string[]",
           "description": "a header sent with it, as Name=env:VARIABLE"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": ["usage", "internal", "not_found", "conflict", "refused"]
@@ -23613,6 +25157,21 @@
           "name": "--dry-run",
           "type": "boolean",
           "description": "say what would change, and change nothing"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -23709,6 +25268,21 @@
           "name": "--dry-run",
           "type": "boolean",
           "description": "say what would change, and change nothing"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -23758,6 +25332,63 @@
       "errors": ["usage", "internal", "not_found", "auth", "unavailable"]
     },
     {
+      "name": "workflows check",
+      "description": "name each workflow stage nobody could approve",
+      "effects": "read_only",
+      "cardinality": "bounded",
+      "output_fields": [
+        {
+          "name": "workflows",
+          "type": "integer",
+          "description": "the workflows checked"
+        },
+        {
+          "name": "checked",
+          "type": "boolean",
+          "description": "false when the site has no database yet to say who could approve"
+        },
+        {
+          "name": "stages",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "workflow",
+                "type": "string"
+              },
+              {
+                "name": "stage",
+                "type": "string"
+              },
+              {
+                "name": "name",
+                "type": "string"
+              },
+              {
+                "name": "groups",
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              },
+              {
+                "name": "waiting",
+                "type": "integer",
+                "description": "requests waiting at it"
+              },
+              {
+                "name": "says",
+                "type": "string"
+              }
+            ]
+          }
+        }
+      ],
+      "errors": ["usage", "internal"],
+      "outcomes": ["problems_found"]
+    },
+    {
       "name": "workflows list",
       "description": "the site's approval workflows",
       "effects": "read_only",
@@ -23792,8 +25423,19 @@
                 }
               },
               {
+                "name": "kinds",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              {
                 "name": "stages",
                 "type": "integer"
+              },
+              {
+                "name": "on",
+                "type": "boolean"
               },
               {
                 "name": "waiting",
@@ -23842,12 +25484,137 @@
           "description": "a content type it covers"
         },
         {
+          "name": "--kind",
+          "type": "string[]",
+          "enum": ["media", "library", "types", "settings"],
+          "description": "a kind it covers everything of"
+        },
+        {
           "name": "--approver",
           "type": "string[]",
           "description": "a user group who approve; editors when absent"
         }
       ],
       "errors": ["usage", "internal", "not_found", "conflict", "refused"]
+    },
+    {
+      "name": "workflows off",
+      "description": "turn approval workflows off, or one workflow; each workspace waiting on them is accepted or rejected",
+      "effects": "non_idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "on",
+          "type": "boolean"
+        },
+        {
+          "name": "merged",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "sentBack",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "carriedOn",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "workflow",
+          "type": "string",
+          "description": "one workflow, by its alias or name; all when left out"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "a hosted site, by its profile, rather than this folder’s"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "the hosted site’s environment, named whenever --profile is"
+        },
+        {
+          "name": "--include-private",
+          "type": "boolean",
+          "description": "an administrator: read a workspace you are not in, a person’s own included"
+        },
+        {
+          "name": "--accept",
+          "type": "string[]",
+          "description": "a workspace waiting on them, merged without their approval; repeatable"
+        },
+        {
+          "name": "--reject",
+          "type": "string[]",
+          "description": "a workspace waiting on them, sent back; repeatable"
+        },
+        {
+          "name": "--keep",
+          "type": "boolean",
+          "description": "all of them: the workflow configuration stays, for when they are turned on again"
+        },
+        {
+          "name": "--remove",
+          "type": "boolean",
+          "description": "all of them: the workflow configuration is removed"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "not_found", "refused", "conflict"]
+    },
+    {
+      "name": "workflows on",
+      "description": "turn approval workflows on again, or one workflow; they apply from now on",
+      "effects": "idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "on",
+          "type": "boolean"
+        }
+      ],
+      "args": [
+        {
+          "name": "workflow",
+          "type": "string",
+          "description": "one workflow, by its alias or name; all when left out"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "a hosted site, by its profile, rather than this folder’s"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "the hosted site’s environment, named whenever --profile is"
+        },
+        {
+          "name": "--include-private",
+          "type": "boolean",
+          "description": "an administrator: read a workspace you are not in, a person’s own included"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "not_found", "refused", "conflict"]
     },
     {
       "name": "workflows remove",
@@ -24271,12 +26038,24 @@
         {
           "name": "--branch",
           "type": "string[]",
-          "description": "cover this branch too"
+          "description": "cover the branch under this page too"
         },
         {
           "name": "--remove-branch",
           "type": "string[]",
-          "description": "stop covering this branch"
+          "description": "stop covering the branch under this page"
+        },
+        {
+          "name": "--kind",
+          "type": "string[]",
+          "enum": ["media", "library", "types", "settings"],
+          "description": "cover everything of this kind too"
+        },
+        {
+          "name": "--remove-kind",
+          "type": "string[]",
+          "enum": ["media", "library", "types", "settings"],
+          "description": "stop covering this kind"
         },
         {
           "name": "--publishers-may-skip",
@@ -24497,6 +26276,117 @@
       "outcomes": ["conflicts_found"]
     },
     {
+      "name": "workspace copy",
+      "description": "copy one page or file a workspace changed into another workspace, or move it with --move",
+      "effects": "non_idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "kind",
+          "type": "string",
+          "description": "page or file"
+        },
+        {
+          "name": "item",
+          "type": "string",
+          "description": "the page’s key, or the file’s path"
+        },
+        {
+          "name": "name",
+          "type": "string"
+        },
+        {
+          "name": "to",
+          "type": "string",
+          "description": "the workspace it is in now"
+        },
+        {
+          "name": "moved",
+          "type": "boolean"
+        },
+        {
+          "name": "comes",
+          "type": "array",
+          "description": "what came along",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "replaced",
+          "type": "boolean",
+          "description": "whether a change there was replaced"
+        },
+        {
+          "name": "kept",
+          "type": "array",
+          "description": "with --move, what stays in the first workspace, still used there",
+          "items": {
+            "type": "string"
+          }
+        }
+      ],
+      "confirmation_bypass_arg": "--yes",
+      "args": [
+        {
+          "name": "from",
+          "type": "string",
+          "required": true,
+          "description": "the workspace, by its name or key, or main for what the site holds"
+        },
+        {
+          "name": "to",
+          "type": "string",
+          "required": true,
+          "description": "the workspace to copy it to, by its name or key"
+        },
+        {
+          "name": "item",
+          "type": "string",
+          "required": true,
+          "description": "a page by its key or its path (/Home/Visit), or a file by its path as `diff` shows it"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "a hosted site, by its profile, rather than this folder’s"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "the hosted site’s environment, named whenever --profile is"
+        },
+        {
+          "name": "--include-private",
+          "type": "boolean",
+          "description": "an administrator: read a workspace you are not in, a person’s own included"
+        },
+        {
+          "name": "--move",
+          "type": "boolean",
+          "description": "undo it in the first workspace once it is in the second"
+        },
+        {
+          "name": "--yes",
+          "type": "boolean",
+          "description": "go ahead when something comes along, or a change there is replaced"
+        }
+      ],
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "refused",
+        "conflict",
+        "confirmation_required"
+      ]
+    },
+    {
       "name": "workspace diff",
       "description": "how a workspace differs: from Main (what a merge changes), from where it began, or from another environment",
       "effects": "read_only",
@@ -24519,6 +26409,13 @@
         },
         {
           "name": "files",
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "actions",
           "type": "array",
           "items": {
             "type": "object"
@@ -24768,9 +26665,27 @@
           "name": "--accept-lossy",
           "type": "string[]",
           "description": "a change that loses data, removes or renames, by its id or kind; repeatable"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "an administrator merges it without the approval it waits for; needs --reason"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "why it is merged without approval; recorded, and told to its approvers"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found", "refused", "confirmation_required"],
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "refused",
+        "conflict",
+        "confirmation_required"
+      ],
       "outcomes": ["conflicts_found", "lossy_unaccepted"]
     },
     {
@@ -25149,6 +27064,104 @@
       "errors": ["usage", "internal", "auth", "not_found", "refused"]
     },
     {
+      "name": "workspace send",
+      "description": "send a workspace for approval: the last approval merges it",
+      "effects": "non_idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "key",
+          "type": "string"
+        },
+        {
+          "name": "workspace",
+          "type": "object"
+        },
+        {
+          "name": "state",
+          "type": "string"
+        },
+        {
+          "name": "sentBy",
+          "type": "object"
+        },
+        {
+          "name": "sentAt",
+          "type": "string"
+        },
+        {
+          "name": "publishAt",
+          "type": "string",
+          "nullable": true
+        },
+        {
+          "name": "outcome",
+          "type": "string",
+          "nullable": true
+        },
+        {
+          "name": "workflows",
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "workspace",
+          "type": "string",
+          "required": true,
+          "description": "the workspace, by its name or key, or main for what the site holds"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "a hosted site, by its profile, rather than this folder’s"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "the hosted site’s environment, named whenever --profile is"
+        },
+        {
+          "name": "--include-private",
+          "type": "boolean",
+          "description": "an administrator: read a workspace you are not in, a person’s own included"
+        },
+        {
+          "name": "--note",
+          "type": "string",
+          "description": "what you say to the approvers"
+        },
+        {
+          "name": "--at",
+          "type": "string",
+          "description": "when what it publishes goes live, as an ISO date and time"
+        },
+        {
+          "name": "--dry-run",
+          "type": "boolean",
+          "description": "make the checks sending makes, sending nothing"
+        },
+        {
+          "name": "--without-approval",
+          "type": "string[]",
+          "description": "a workflow to skip, by its name or alias, where it lets you; repeatable"
+        },
+        {
+          "name": "--accept-lossy",
+          "type": "string[]",
+          "description": "a change that loses data, removes or renames, by its id or kind; repeatable"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "not_found", "conflict", "refused", "unavailable"]
+    },
+    {
       "name": "workspace share",
       "description": "let people read and change a workspace, by their email",
       "effects": "idempotent",
@@ -25210,6 +27223,7 @@
         {
           "name": "changes",
           "type": "array",
+          "description": "each change: key, name, kind; once sent for approval, its workflows, mark (accepted, rejected or null), note, by, at and changedSince",
           "items": {
             "type": "object"
           }
@@ -25227,6 +27241,14 @@
           "type": "array",
           "items": {
             "type": "string"
+          }
+        },
+        {
+          "name": "changedInMain",
+          "type": "array",
+          "description": "each page or file it changed that Main has changed since: kind, item, name",
+          "items": {
+            "type": "object"
           }
         }
       ],
@@ -25299,6 +27321,62 @@
       "errors": ["usage", "internal", "auth", "not_found", "refused"]
     },
     {
+      "name": "workspace undo",
+      "description": "put one page or file the workspace changed back as Main has it; one made there goes",
+      "effects": "idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "kind",
+          "type": "string",
+          "description": "page or file"
+        },
+        {
+          "name": "item",
+          "type": "string",
+          "description": "the page’s key, or the file’s path"
+        },
+        {
+          "name": "name",
+          "type": "string"
+        }
+      ],
+      "args": [
+        {
+          "name": "workspace",
+          "type": "string",
+          "required": true,
+          "description": "the workspace, by its name or key, or main for what the site holds"
+        },
+        {
+          "name": "item",
+          "type": "string",
+          "required": true,
+          "description": "a page by its key or its path (/Home/Visit), or a file by its path as `diff` shows it"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "a hosted site, by its profile, rather than this folder’s"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "the hosted site’s environment, named whenever --profile is"
+        },
+        {
+          "name": "--include-private",
+          "type": "boolean",
+          "description": "an administrator: read a workspace you are not in, a person’s own included"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "not_found", "refused", "conflict"]
+    },
+    {
       "name": "workspace unshare",
       "description": "take people out of a workspace, by their email",
       "effects": "idempotent",
@@ -25346,6 +27424,146 @@
         }
       ],
       "errors": ["usage", "internal", "auth", "not_found", "refused"]
+    },
+    {
+      "name": "workspace update",
+      "description": "bring Main's changes into one page or file the workspace changed; where both changed the same field or lines, --keep says whose",
+      "effects": "non_idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "kind",
+          "type": "string",
+          "description": "page or file"
+        },
+        {
+          "name": "item",
+          "type": "string",
+          "description": "the page’s key, or the file’s path"
+        },
+        {
+          "name": "name",
+          "type": "string"
+        },
+        {
+          "name": "kept",
+          "type": "string",
+          "description": "mine or main, where both changed it; absent where nothing clashed"
+        }
+      ],
+      "args": [
+        {
+          "name": "workspace",
+          "type": "string",
+          "required": true,
+          "description": "the workspace, by its name or key, or main for what the site holds"
+        },
+        {
+          "name": "item",
+          "type": "string",
+          "required": true,
+          "description": "a page by its key or its path (/Home/Visit), or a file by its path as `diff` shows it"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "a hosted site, by its profile, rather than this folder’s"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "the hosted site’s environment, named whenever --profile is"
+        },
+        {
+          "name": "--include-private",
+          "type": "boolean",
+          "description": "an administrator: read a workspace you are not in, a person’s own included"
+        },
+        {
+          "name": "--keep",
+          "type": "string",
+          "enum": ["mine", "main"],
+          "description": "where both changed the same field or lines, keep the workspace’s or Main’s, for all"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "not_found", "refused", "conflict"]
+    },
+    {
+      "name": "workspace withdraw",
+      "description": "take back a workspace you sent for approval, to change it again",
+      "effects": "non_idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "key",
+          "type": "string"
+        },
+        {
+          "name": "workspace",
+          "type": "object"
+        },
+        {
+          "name": "state",
+          "type": "string"
+        },
+        {
+          "name": "sentBy",
+          "type": "object"
+        },
+        {
+          "name": "sentAt",
+          "type": "string"
+        },
+        {
+          "name": "publishAt",
+          "type": "string",
+          "nullable": true
+        },
+        {
+          "name": "outcome",
+          "type": "string",
+          "nullable": true
+        },
+        {
+          "name": "workflows",
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "workspace",
+          "type": "string",
+          "required": true,
+          "description": "the workspace, by its name or key, or main for what the site holds"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "a hosted site, by its profile, rather than this folder’s"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "the hosted site’s environment, named whenever --profile is"
+        },
+        {
+          "name": "--include-private",
+          "type": "boolean",
+          "description": "an administrator: read a workspace you are not in, a person’s own included"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "not_found", "conflict", "refused", "unavailable"]
     },
     {
       "name": "workspaces",
