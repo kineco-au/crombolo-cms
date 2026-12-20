@@ -1,0 +1,56 @@
+# 687 — An administrator turns workflows off
+
+**Epic:** S — Workspaces and changes · **Priority:** must · **Size:** M · **Release:** next
+**Depends on:** 684
+
+## Story
+
+As an administrator, I want to turn workflows off for the whole site, even with workflows set up
+and workspaces waiting, so that the site works as if they had never been set up.
+
+## Context
+
+Asked 2026-12-20. Stories `664`–`684` make every covered change go through a workspace's request.
+Turning that off today means deleting every workflow file and deciding each waiting request by hand.
+
+## Decisions
+
+Taken 2026-12-20:
+
+- **Workflows only go.** No approvals anywhere: Main takes every change, a workspace merges directly
+  with no send, no requests reach the Inbox. Workspaces keep working as before workflows existed.
+- **Each waiting workspace is decided** before the switch: Merge or Send back, one by one, for every
+  workspace waiting or sent back. A merge is recorded as merged without approval, the switch-off its
+  reason (story `672`'s record and notices).
+- **The administrator chooses what becomes of the workflows:** *Keep them, turned off* (the files
+  stay and are ignored; turning workflows on again restores them as they were) or *Remove them*.
+- **The switch is a toggle on the Workflows card in Settings** (story `674`), for administrators,
+  stored as a site setting that `crombolo.config.ts` and an environment variable can also set;
+  `crombolo workflows off|on` on the command line. Artboard 23.
+- **While off, the site behaves as if never set up:** nothing is covered, refused, left out, asked
+  or shown, and story `682`'s check on rights asks for no new owner.
+
+## Acceptance criteria
+
+- [ ] The toggle on the Workflows card; turning it off opens the view of artboard 23, listing each
+      workspace waiting or sent back with Merge / Send back, and the choice for the workflows;
+      *Turn off workflows* is enabled once all are chosen.
+- [ ] The server does it as one operation, refusing it while anything is left undecided, and audits
+      it; a merge that cannot go ahead (a conflict) stops it, naming the workspace, and nothing changes.
+- [ ] Off: no gate in Main (669, 684), no left-out pages in imports (669), workspaces merge directly,
+      no send, no request in the Inbox, no workflow lines in `workspace status`, `inbox`,
+      `upgrade check` or the Content status check, no new-owner check (682), webhooks for approvals
+      silent; the Workflows card shows its list, read only, with "Workflows are off."
+- [ ] On again: kept workflows apply from then on; nothing waiting is revived.
+- [ ] A setting in `crombolo.config.ts` or the environment wins over the toggle, which then shows it
+      read only.
+- [ ] `crombolo workflows off --merge <workspace>… --send-back <workspace>… --keep|--remove` and
+      `crombolo workflows on`; refused while a waiting workspace is not named.
+- [ ] Tests on both databases: switching off with one workspace merged and one sent back; every
+      gate open while off; on again; the config setting; and story `686`'s "no workflow set up"
+      journey run again with workflows set up but turned off.
+- [ ] `docs/workflows.md`, `docs/configuration.md`; release notes.
+
+**Design:** artboard 23, to be approved. Words: "On", "Off", "Turn off workflows", "Waiting for
+approval", "Merge", "Send back", "The workflows", "Keep them, turned off", "Remove them", "Cancel",
+"Workflows are off.".
