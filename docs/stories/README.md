@@ -293,7 +293,7 @@ it.
 |---|---|---|---|---|---|
 | `454` | Extensions in a workspace | should | XL | abandoned | superseded by 459 |
 | `692` | Approvals per page are removed | must | M | ready | 669, 687, 691 |
-| `695` | An import carrying a covered change is sent through its workflows | must | M | ready | 457, 664, 665, 669, 684 |
+| `695` | An import carrying a covered change is sent through its workflows | must | M | in progress | 457, 664, 665, 669, 684 |
 | `696` | An extension adds a choice to a workspace's merge, recorded on the change | should | M | backlog | 664, 672, 695 |
 
 ### Epic T — Types and templates
