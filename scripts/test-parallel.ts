@@ -9,6 +9,10 @@
  * `CROMBOLO_TEST_SHARDS=1`. `--shard <n>/<total>` runs one CI job's share of the suite,
  * the files `scripts/test-shard.ts` gives that job, split again across this machine's
  * processes: CI shards across jobs, then each job across its processes.
+ *
+ * `CROMBOLO_TEST_FIRST` names test files to run first, in one process: a failure there
+ * stops the run before the rest. `bun run test:first` on the host gives it the test files
+ * changed since `main`, so a story's own tests fail fast (docs/testing.md).
  */
 
 import { readFileSync, writeFileSync } from 'node:fs'
@@ -47,6 +51,27 @@ export interface Totals {
   pass: number
   fail: number
   skip: number
+}
+
+/**
+ * The files `CROMBOLO_TEST_FIRST` names that are in this run, in its order, and the rest:
+ * comma, space or newline separated, `./` and anything not a unit test file ignored.
+ */
+export function firstFiles(
+  named: string | undefined,
+  files: readonly string[],
+): { first: string[]; rest: string[] } {
+  const known = new Set(files)
+  const first = [
+    ...new Set(
+      (named ?? '')
+        .split(/[\s,]+/)
+        .map((f) => f.replace(/^\.\//, ''))
+        .filter((f) => known.has(f)),
+    ),
+  ]
+  const picked = new Set(first)
+  return { first, rest: files.filter((f) => !picked.has(f)) }
 }
 
 /** `--shard <n>/<total>`, taken out of the arguments: which CI job's share this is. */
@@ -128,8 +153,34 @@ async function main(argv: string[]): Promise<number> {
     const run = Bun.spawn(['bun', 'test', ...args], { stdio: ['inherit', 'inherit', 'inherit'] })
     return run.exited
   }
-  const sets = shards(mine, total, weights).filter((files) => files.length > 0)
+  const { first, rest } = job
+    ? { first: [] as string[], rest: mine }
+    : firstFiles(Bun.env.CROMBOLO_TEST_FIRST, mine)
   const started = performance.now()
+  let before: Totals = { pass: 0, fail: 0, skip: 0 }
+  if (first.length > 0) {
+    console.log(`bun run test: ${first.length} files first`)
+    const run = Bun.spawn(['bun', 'test', ...args, ...first.map((f) => `./${f}`)], {
+      stdout: 'pipe',
+      stderr: 'pipe',
+    })
+    const [out, err, code] = await Promise.all([
+      new Response(run.stdout).text(),
+      new Response(run.stderr).text(),
+      run.exited,
+    ])
+    const output = out + err
+    console.log(output.trimEnd())
+    before = totalsOf(output)
+    const seconds = ((performance.now() - started) / 1000).toFixed(1)
+    console.log(`\n── first ${first.length} files, ${seconds}s ──`)
+    if (code !== 0) {
+      console.log(` ${before.pass} pass\n ${before.skip} skip\n ${before.fail} fail`)
+      console.log('the first files failed: the rest were not run')
+      return 1
+    }
+  }
+  const sets = shards(rest, total, weights).filter((files) => files.length > 0)
   const timings: Record<string, number> = {}
   console.log(`bun run test: ${sets.length} shards in parallel`)
   const results = await Promise.all(
@@ -161,7 +212,7 @@ async function main(argv: string[]): Promise<number> {
       fail: acc.fail + r.totals.fail,
       skip: acc.skip + r.totals.skip,
     }),
-    { pass: 0, fail: 0, skip: 0 },
+    before,
   )
   // For `bun run ci:weights`: each file's seconds, where CI asks for them.
   if (Bun.env.CROMBOLO_TEST_TIMINGS)
