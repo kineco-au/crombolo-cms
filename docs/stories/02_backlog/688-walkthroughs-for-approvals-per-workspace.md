@@ -50,7 +50,7 @@ summary: Have the site's editors approve changes before they go live.
 
 You will make a group of editors, then a workflow that has them approve every change to the site's pages.
 
-### Add an editors' group
+#### Add an editors' group
 
 Make a group for the people who approve the site's content, and join it yourself.
 
@@ -62,13 +62,13 @@ bunx crombolo users update <your username> --group editors
 
 > You'll see the group added, then you in it.
 
-### Make a workflow
+#### Make a workflow
 
 In the back office, open **Settings**, then **Workflows**, and choose **Create workflow**. Name it *Sign off*, and under **Covers** choose the page type **Page**. Its first stage has **Editors** as approvers, and one of them must approve.
 
 > You'll see *Sign off* in the list, with its switch on.
 
-### Or from the command line
+#### Or from the command line
 
 The same workflow, written with one command:
 
@@ -78,7 +78,7 @@ bunx crombolo workflows new signOff --name "Sign off" --content-type contentPage
 
 > You'll see the workflow added.
 
-### Add a second stage
+#### Add a second stage
 
 Have a legal check after the editors, where every member of the group must approve.
 
@@ -89,11 +89,11 @@ bunx crombolo workflows check
 
 > You'll see the stage added. `workflows check` names any stage whose group holds nobody who could approve.
 
-### What changes
+#### What changes
 
 From now on, a change to a page is made in a workspace and sent for approval. Saving or publishing a page in Main asks for a workspace instead.
 
-### Where next
+#### Where next
 
 [Send a workspace for approval](/docs/walkthroughs/send-for-approval/) makes the first change.
 
@@ -107,27 +107,27 @@ start: set-up-approvals
 
 You will change a page, send it for approval, and see it come back with a note.
 
-### Change a page
+#### Change a page
 
 In the back office, open the home page, change its title and choose **Save**.
 
 > You'll see *Sign off covers this page*. Name the workspace *Spring update* and choose **Create workspace**: your change is saved there, and you're switched to it.
 
-### Send it
+#### Send it
 
 Choose **Send for approval**. Add a note for the approvers, and a time to publish if it shouldn't go live at once.
 
 > You'll see the workspace waiting. Its pages are read only until it is approved or sent back.
 
-### Take it back
+#### Take it back
 
 Changed your mind? **Withdraw** ends the request, and the workspace is yours to change again.
 
-### When it is sent back
+#### When it is sent back
 
 The approvers mark each change **Accepted** or **Rejected**, with a note. Open **Changes** to see them. Fix what was rejected, or **Undo change** to put an item back as Main has it, then send it again.
 
-### From the command line
+#### From the command line
 
 ```sh
 bunx crombolo workspace open "Summer menu"
@@ -138,7 +138,7 @@ bunx crombolo workspace withdraw "Summer menu"
 
 > You'll see the workspace sent, then withdrawn.
 
-### Where next
+#### Where next
 
 [Review and approve](/docs/walkthroughs/review-and-approve/) is the other side.
 
@@ -152,31 +152,31 @@ start: send-for-approval
 
 You will review a workspace waiting for you, mark its changes, and approve it.
 
-### Find it
+#### Find it
 
 Open the **Inbox**. *Spring update* is waiting for **Sign off**.
 
 > You'll see who sent it, their note, and each change it makes.
 
-### Look at each change
+#### Look at each change
 
 **Compare** shows a change beside Main's. **Open** shows the workspace as it will be, read only. Mark each change **Accept** or **Reject**; a rejection asks why.
 
-### Talk it over
+#### Talk it over
 
 Comments on the workspace reach its owner and the other approvers.
 
-### Approve it
+#### Approve it
 
 **Approve** when everything is accepted. When the last stage approves, the workspace merges and its pages go live, or wait for their publish time.
 
 > You'll see the home page's new title on the site.
 
-### Or send it back
+#### Or send it back
 
 **Send back** returns it to its owner with your marks and notes.
 
-### From the command line
+#### From the command line
 
 ```sh
 bunx crombolo approvals list --waiting-for-me
@@ -197,15 +197,15 @@ start: set-up-approvals
 
 Approvals hold for everyone. These are the ways past them, each recorded in the audit log.
 
-### Skip a workflow
+#### Skip a workflow
 
 A workflow can let its publishers skip it. They see **Publish without approval** beside **Create workspace**.
 
-### Publish without approval
+#### Publish without approval
 
 An administrator can always publish without approval, giving a reason. The approvers are told.
 
-### Import a site
+#### Import a site
 
 An import leaves out the pages a workflow covers. To write them too:
 
@@ -213,7 +213,7 @@ An import leaves out the pages a workflow covers. To write them too:
 bunx crombolo site apply site.tgz --skip-workflows
 ```
 
-### Hand work over
+#### Hand work over
 
 Taking someone's rights away asks who gets their workspaces. Choose a new owner and **Reassign workspaces**.
 
@@ -221,7 +221,7 @@ Taking someone's rights away asks who gets their workspaces. Choose a new owner 
 bunx crombolo users update ada@example.com --remove-group editors --new-owner jonas@example.com
 ```
 
-### Turn a workflow off
+#### Turn a workflow off
 
 In **Settings**, **Workflows**, switch a workflow off. Each workspace waiting on it is **Accept**ed or **Reject**ed first. Turn them all off at the top; choose to **Keep it** or **Remove it** under **Workflow configuration**.
 
