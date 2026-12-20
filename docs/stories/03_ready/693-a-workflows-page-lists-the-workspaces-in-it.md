@@ -11,14 +11,14 @@ each stands, so that I can follow its work without opening the Inbox as an appro
 ## Context
 
 Asked 2026-12-20. The Inbox lists what waits for the person looking; nothing lists everything a
-workflow holds. Design: artboard 30 (to approve), and a *Workspaces* column on artboard 23.
+workflow holds. Design: artboard 30 and the *In progress* column on artboard 23, approved 2026-12-20.
 
-- **A fourth tab, *Workspaces*,** on the workflow's page (story `687`): each workspace waiting at a
+- **A fourth tab, *In progress*,** on the workflow's page (story `687`): each workspace waiting at a
   stage of it, sent back by it, or approved and scheduled, with *Workspace*, *Sent by*, *Stage*
   (its name and how many of how many have approved), *State* (*Waiting*, *Sent back*,
   *Scheduled · <when>*) and *Sent*; filters *All*, *Waiting*, *Sent back*, *Scheduled*, each with
   its count; *Open* opens the workspace read only, as an approver's look round does (story `667`).
-- **The Workflows card's list** gains a *Workspaces* column, the count of those in it, linking to the
+- **The Workflows card's list** gains an *In progress* column, the count of those in it, linking to the
   tab.
 - **Who:** administrators, read only; nothing is decided from here.
 - **Command line:** `crombolo workflows show <workflow>` lists them, `--json` too.
@@ -29,5 +29,5 @@ workflow holds. Design: artboard 30 (to approve), and a *Workspaces* column on a
 - [ ] A workspace under two workflows is listed on each, with its stage in that one.
 - [ ] `crombolo workflows show` lists the workspaces; the remote protocol's workflow route carries
       them for an administrator's credential.
-- [ ] Tests on both databases; `docs/workflows.md`; release notes. New words: "Workspaces",
+- [ ] Tests on both databases; `docs/workflows.md`; release notes. New words: "In progress",
       "Sent by", "Stage", "State", "Sent", "Waiting", "Sent back", "Scheduled", "Open".
