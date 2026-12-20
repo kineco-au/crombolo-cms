@@ -1192,7 +1192,8 @@ Schedules set in a workspace take effect at its merge. Not affected: a site's fi
 syncing files already on disk, pushes, the site's own code and workflow files, the recycle
 bin, a page's domains, and a staged change a workflow let through where it was made applied on
 a locked site. Every import is staged into a workspace (story 695), and one no workflow covers is
-left there for its owner to merge. How it is enforced
+left there for its owner to merge, or with `--merge` (`merge: true` in code and on the remote)
+merged at once as its importer, on the import's rights (story 700). How it is enforced
 is in [`workflows.md`](workflows.md#main-takes-changes-only-by-a-merge).
 
 An extension's routes and screens (story 459) are sent the tab's workspace too, and what

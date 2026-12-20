@@ -1470,7 +1470,7 @@ export function createWorkspacesApi(
         'Merge',
         fresh,
         withChoices(
-          `Merged "${fresh.name}" ${run.withoutApproval ? 'without the approval of' : 'on approval through'} ${run.approvals}: ${done.merged ?? 0} page(s), ${done.done ?? 0} move(s) or delete(s)`,
+          `Merged "${fresh.name}" ${run.imported ? 'as it was imported' : `${run.withoutApproval ? 'without the approval of' : 'on approval through'} ${run.approvals}`}: ${done.merged ?? 0} page(s), ${done.done ?? 0} move(s) or delete(s)`,
           done.choices ?? [],
         ),
         { ipAddress: null, forwardedFor: null },

@@ -42,13 +42,19 @@ export interface ImportToStage {
   editable?: boolean
   /** Story 696: the extensions' choices for its merge, `{ "<choice>": "<option>" }`; defaults otherwise. */
   choices?: Readonly<Record<string, string>>
+  /** Story 700: under Main merge-only, merged at once as its importer when nothing covers it. */
+  merge?: boolean
 }
 
-/** Story 695: what a person asked of an import's workspace; story 696: and its merge's choices. */
+/**
+ * Story 695: what a person asked of an import's workspace; story 696: and its merge's choices;
+ * story 700: and whether it is merged at once when nothing covers it.
+ */
 export interface ImportAsked {
   workspace?: string
   editable?: boolean
   choices?: Record<string, string>
+  merge?: boolean
 }
 
 /** Story 696: the choices a request named, `{ "<choice>": "<option>" }`, checked when staged. Pure. */
@@ -67,6 +73,8 @@ export interface StagedImport {
   request: { key: string; workflows: string[] } | null
   /** Why it was not sent after all, when sending was refused: it waits in its workspace. */
   notSent?: { message: string; items: string[] }
+  /** Story 700: merged into Main at once, as the change it made. */
+  merged?: { changeId: string }
   /** What the import carries that no change does, by its path in the bundle. */
   notStaged: string[]
 }
@@ -120,20 +128,45 @@ export type ImportStaging = ReturnType<typeof createImportStaging>
 export function createImportStaging(options: ImportStagingOptions) {
   const workspaces = new WorkspaceRepository(options.db)
 
+  /** A refusal to send or merge, said as why it waits in its workspace. */
+  const waits = (error: unknown): Pick<StagedImport, 'request' | 'notSent'> => {
+    if (!(error instanceof ApprovalRefused)) throw error
+    return {
+      request: null,
+      notSent: {
+        message: error.message,
+        items: error instanceof RequestRefused ? error.items : [],
+      },
+    }
+  }
+
   /**
    * Sends a staged workspace for approval, as its import's sender. Under Main merge-only one
-   * nothing covers is left for its owner to merge. A refusal to send leaves it waiting.
+   * nothing covers is left for its owner to merge, or with `merge` (story 700) merged at once.
+   * A refusal to send or merge leaves it waiting.
    */
   async function sendOrLeave(
     principal: Principal,
     workspace: Workspace,
     note: string,
     choices?: Readonly<Record<string, string>>,
-  ): Promise<Pick<StagedImport, 'request' | 'notSent'>> {
+    merge?: boolean,
+  ): Promise<Pick<StagedImport, 'request' | 'notSent' | 'merged'>> {
     const requests = options.requests()
     if (!requests) return { request: null }
     const coverage = await requests.coverage(workspace)
-    if (coverage.workflows.length === 0) return { request: null }
+    if (coverage.workflows.length === 0) {
+      if (!merge || !options.config.mainMergeOnly) return { request: null }
+      try {
+        const merged = await requests.mergeImported(principal, workspace, {
+          accept: await options.findings(workspace),
+          ...(choices ? { choices } : {}),
+        })
+        return { request: null, merged }
+      } catch (error) {
+        return waits(error)
+      }
+    }
     try {
       // An import writes what it brings as it comes: what its merge would ask is accepted.
       const sent = await requests.send(principal, workspace, {
@@ -145,14 +178,7 @@ export function createImportStaging(options: ImportStagingOptions) {
         request: { key: sent.key, workflows: sent.workflows.map((w) => w.workflow.name) },
       }
     } catch (error) {
-      if (!(error instanceof ApprovalRefused)) throw error
-      return {
-        request: null,
-        notSent: {
-          message: error.message,
-          items: error instanceof RequestRefused ? error.items : [],
-        },
-      }
+      return waits(error)
     }
   }
 
@@ -244,23 +270,37 @@ export function createImportStaging(options: ImportStagingOptions) {
       await workspaces.discard(workspace.id, principal.id, { quiet: true })
       return NOT_COVERED
     }
-    if (input.editable) {
+    const where = { key: workspace.key, name: workspace.name }
+    const editable = async () => {
+      if (!input.editable) return
       await workspaces.setStaged(workspace.id, workspace.stagedChanges, false)
       workspace = (await workspaces.byId(workspace.id)) ?? workspace
     }
-    const where = { key: workspace.key, name: workspace.name }
-    if (staged.conflicts.length > 0)
+    if (staged.conflicts.length > 0) {
+      await editable()
       return {
         workspace: where,
         request: null,
         notSent: { message: 'It holds conflicts to settle first.', items: [] },
         notStaged,
       }
-    return {
-      workspace: where,
-      ...(await sendOrLeave(principal, workspace, importNote(input.name), choices)),
-      notStaged,
     }
+    // Story 700: merged while still locked, on the import's rights; opened only if it waits.
+    const merging =
+      input.merge === true &&
+      options.config.mainMergeOnly &&
+      requests !== undefined &&
+      (await requests.coverage(workspace)).workflows.length === 0
+    if (!merging) await editable()
+    const outcome = await sendOrLeave(
+      principal,
+      workspace,
+      importNote(input.name),
+      choices,
+      merging,
+    )
+    if (merging && !outcome.merged) await editable()
+    return { workspace: where, ...outcome, notStaged }
   }
 
   /** Story 695: an import of this bundle staged already and still open, if one is. */

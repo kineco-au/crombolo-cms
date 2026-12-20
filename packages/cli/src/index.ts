@@ -4,4 +4,5 @@
  * for tooling that drives an environment without a terminal.
  */
 export * from './operations/commands.ts'
+export * from './operations/import-stager.ts'
 export * from './templates.ts'

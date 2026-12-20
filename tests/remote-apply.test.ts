@@ -387,6 +387,48 @@ describe(`applying a bundle to a remote (${dialectUnderTest})`, () => {
     expect(roots.items.map((item) => item.variants[0]?.name)).not.toContain('Home')
   }, 30_000)
 
+  test('under Main merge-only, merge: true merges a bundle nothing covers, on the import’s rights (story 700)', async () => {
+    const { h, apply } = await remote({ access: 'content' }, true, { mainMergeOnly: true })
+    const bytes = await packed(siteDirectory('From the bundle'))
+    const deployer = await deployers(h, false)
+    const left = await apply(deployer, bytes, { publish: true, merge: true })
+    expect(left.status, await left.clone().text()).toBe(200)
+    expect(await left.json()).toMatchObject({
+      staged: true,
+      request: null,
+      merged: null,
+      notSent: {
+        message: 'You may not make every change it holds.',
+        items: ['This needs "Apply changes from another copy of the site".'],
+      },
+    })
+    const merged = await apply(h, bytes, { publish: true, merge: true })
+    expect(merged.status, await merged.clone().text()).toBe(200)
+    const body = (await merged.json()) as {
+      staged: boolean
+      request: unknown
+      merged: { changeId: string } | null
+    }
+    expect(body).toMatchObject({ staged: true, request: null })
+    expect(body.merged?.changeId).toBeTruthy()
+    const roots = await h.json<{ items: Array<{ variants: Array<{ name: string }> }> }>(
+      `${V1}/tree/document/root?take=10`,
+    )
+    expect(roots.items.map((item) => item.variants[0]?.name)).toContain('Home')
+  }, 30_000)
+
+  test('without Main merge-only, merge: true changes nothing (story 700)', async () => {
+    const { h, apply } = await remote({ access: 'content' })
+    const applied = await apply(h, await packed(siteDirectory('From the bundle')), {
+      publish: true,
+      merge: true,
+    })
+    expect(applied.status, await applied.clone().text()).toBe(200)
+    const body = (await applied.json()) as { runId: string | null; staged?: boolean }
+    expect(body.staged).toBeUndefined()
+    expect(body.runId).toBeTruthy()
+  }, 30_000)
+
   test('a request cannot vouch for its own bundle (story 319)', async () => {
     const { h, apply } = await remote({ access: 'content' })
     const bytes = await packed(siteDirectory())

@@ -5,7 +5,7 @@
  * administrator skips the workflows, on the record.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { AuditLog, connect, type Db, WorkspaceRepository } from '@crombolo/data'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
@@ -15,7 +15,7 @@ import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 const BIN = join(ROOT, 'packages/cli/bin/crombolo.ts')
 let site: string
 
-const cli = (args: string[]) => {
+const cli = (args: string[], more: Record<string, string> = {}) => {
   const proc = Bun.spawnSync(['bun', BIN, ...args], {
     cwd: site,
     stdin: 'ignore',
@@ -30,6 +30,7 @@ const cli = (args: string[]) => {
       CROMBOLO_SECRET_KEY: 'a-test-secret-key-that-is-long-enough-to-use',
       CROMBOLO_LOG_TO_CONSOLE: 'false',
       CROMBOLO_PROFILES_FILE: join(site, 'profiles'),
+      ...more,
     },
   })
   return { code: proc.exitCode, out: proc.stdout.toString(), err: proc.stderr.toString() }
@@ -257,4 +258,44 @@ describe('covered pages at the command line (story 669)', () => {
     const entry = entries.items.find((e) => e.action === 'Workflows skipped')
     expect(entry?.detail).toContain('"Home" (Sign-off)')
   }, 240_000)
+
+  test('under Main merge-only, --merge merges an import nothing covers at once; without it, it is left (story 700)', () => {
+    // No workflow covers the pages while this is applied.
+    rmSync(join(site, 'components/workflows/signOff.ts'))
+    ok('types', 'sync')
+    const file = join(site, 'content/pages/home.ts')
+    writeFileSync(file, readFileSync(file, 'utf8').replace("'Welcome'", "'Merged here'"))
+    const mergeOnly = { CROMBOLO_MAIN_MERGE_ONLY: 'true' }
+    const apply = ['site', 'apply', '--resolve-all=take-bundle', '-o', 'json']
+    type Answer = {
+      workspace: { name: string } | null
+      request: unknown
+      notSent: unknown
+      merged: { changeId: string } | null
+    }
+    const answer = (...more: string[]) => {
+      const run = cli([...apply, ...more], mergeOnly)
+      expect(run.code, run.out + run.err).toBe(0)
+      return JSON.parse(run.out) as Answer
+    }
+    const left = answer()
+    expect(left).toMatchObject({ request: null, notSent: null, merged: null })
+    expect(left.workspace).toBeTruthy()
+    const merged = answer('--merge')
+    expect(merged).toMatchObject({ request: null, notSent: null })
+    expect(merged.merged?.changeId).toBeTruthy()
+    expect(title('/Home')).toBe('Merged here')
+    writeFiles(site, { 'components/workflows/signOff.ts': WORKFLOW })
+    ok('types', 'sync')
+    // Covered: staged and not merged, as without --merge (here left: the workspaces open above
+    // conflict with it, so it is not sent).
+    const covered = cli(
+      ['site', 'import', 'before.tgz', '--replace', '--merge', '-o', 'json'],
+      mergeOnly,
+    )
+    expect(covered.code, covered.out + covered.err).toBe(0)
+    const kept = JSON.parse(covered.out) as Answer
+    expect(kept.workspace).toBeTruthy()
+    expect(kept.merged).toBeNull()
+  }, 120_000)
 })

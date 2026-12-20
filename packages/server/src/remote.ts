@@ -1174,6 +1174,7 @@ export function createRemote(options: RemoteOptions): Remote {
           : undefined,
       editable: raw.editable === true,
       choices: importChoicesOf(raw.choices),
+      merge: raw.merge === true,
       label: typeof raw.label === 'string' ? raw.label.slice(0, 200) : undefined,
       resolutions,
       resolveAll,
@@ -1367,6 +1368,7 @@ export function createRemote(options: RemoteOptions): Remote {
                   ...(asked.workspace ? { workspace: asked.workspace } : {}),
                   editable: asked.editable,
                   ...(asked.choices ? { choices: asked.choices } : {}),
+                  ...(asked.merge ? { merge: true } : {}),
                 }),
               }
             : {}),
@@ -1400,6 +1402,7 @@ export function createRemote(options: RemoteOptions): Remote {
           workspace: result.staged?.workspace ?? null,
           request: result.staged?.request ?? null,
           notSent: result.staged?.notSent ?? null,
+          merged: result.staged?.merged ?? null,
           notStaged: result.staged?.notStaged ?? [],
           covered: result.covered ?? [],
         })
