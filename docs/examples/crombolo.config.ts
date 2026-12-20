@@ -43,7 +43,6 @@ export default defineConfig({
     managedAt: 'https://people.example.com/groups/{alias}', // CROMBOLO_GROUPS_MANAGED_AT
   },
   workspaces: true, // CROMBOLO_WORKSPACES: pages changed apart from Shared
-  workspacesRequired: false, // CROMBOLO_WORKSPACES_REQUIRED: every page change made in a workspace
   applyChangesBy: 'any', // CROMBOLO_APPLY_CHANGES_BY: exchange, to stage or apply only by an exchanged sign-in
   mergeWithoutApproval: true, // CROMBOLO_MERGE_WITHOUT_APPROVAL: false, so no administrator publishes without approval
   purgeAfterDays: 0, // CROMBOLO_PURGE_AFTER_DAYS: fewest days between retiring a property and purging it

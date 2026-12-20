@@ -61,14 +61,7 @@ export default class Status extends BaseCommand {
     const line = (label: string, value: string) => this.say(`  ${label.padEnd(10)} ${value}`)
     line('site', `${report.site.name}${report.site.dir ? `   ${report.site.dir}` : ''}`)
     line('components', `${report.site.components}   snapshots in ${report.site.componentsCache}`)
-    line(
-      'workspaces',
-      report.site.workspaces.on
-        ? report.site.workspaces.required
-          ? 'on, every edit in one'
-          : 'on'
-        : 'off (CROMBOLO_WORKSPACES=false)',
-    )
+    line('workspaces', report.site.workspaces.on ? 'on' : 'off (CROMBOLO_WORKSPACES=false)')
     line(
       'database',
       `${report.database.description}   ${

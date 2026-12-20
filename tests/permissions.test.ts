@@ -261,6 +261,7 @@ describe('the media verbs (story 088)', () => {
       'AddWorkspaceHandovers',
       'TakeWorkflowsOutOfWorkspaces',
       'AddApprovalNotices',
+      'NameOwnWorkspaces',
     ])
     const held = async (key: string) =>
       (

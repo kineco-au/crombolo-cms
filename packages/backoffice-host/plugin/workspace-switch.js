@@ -299,8 +299,8 @@ export const sharedFrom = (members) => ({
   groups: (members.groups ?? []).map((g) => ({ key: g.key, name: g.name })),
 })
 
-/** The workspace a tab is in: the one chosen, or with one required, the person's own. */
-export const here = (mine) => tabWorkspace(mine)
+/** The workspace a tab is in: the one chosen, null for Main. */
+export const here = () => tabWorkspace()
 
 /** Switches the tab to a workspace, by key, or `'main'`; staying on unsaved changes leaves it. */
 const enter = (key, options) => switchWorkspace(key, options).catch(() => {})
@@ -396,7 +396,7 @@ export default class CromboloWorkspaceSwitchElement extends UmbLitElement {
     _state: { state: true },
   }
 
-  #mine = { enabled: false, required: false }
+  #mine = { enabled: false }
   #workspaces = []
 
   constructor() {
@@ -457,13 +457,12 @@ export default class CromboloWorkspaceSwitchElement extends UmbLitElement {
       current,
       workspaces: this.#workspaces,
       changes: this._changes,
-      required: this.#mine.required,
       state: this._state,
     })
   }
 
   #current() {
-    return here(this.#mine)
+    return here()
   }
 
   async #act(item) {
@@ -613,7 +612,7 @@ customElements.define('crombolo-workspace-switch', CromboloWorkspaceSwitchElemen
  * Deletes a workspace once the person has said so, knowing how many changes go with it.
  * Answers whether it went; the one the tab is in leaves the tab in Main.
  */
-export async function deleteWorkspace(host, workspace, mine) {
+export async function deleteWorkspace(host, workspace) {
   const changes = (
     (await workspacesApi.changes(workspace.key).catch(() => ({ items: [] }))).items ?? []
   ).length
@@ -629,7 +628,7 @@ export async function deleteWorkspace(host, workspace, mine) {
     dialog(`Delete ${workspace.name}`, el('p', {}, error.message))
     return false
   }
-  if (here(mine)?.key === workspace.key) await enter('main', { force: true })
+  if (here()?.key === workspace.key) await enter('main', { force: true })
   return true
 }
 
@@ -644,7 +643,7 @@ export class CromboloWorkspaceControlsElement extends UmbLitElement {
     _tip: { state: true },
   }
 
-  #mine = { enabled: false, required: false }
+  #mine = { enabled: false }
   #workspaces = []
   #changes = 0
   #request = { state: 'open' }
@@ -680,7 +679,7 @@ export class CromboloWorkspaceControlsElement extends UmbLitElement {
     this.#reading = true
     try {
       this.#workspaces = (await workspacesApi.list().catch(() => ({ items: [] }))).items ?? []
-      const current = here(this.#mine)
+      const current = here()
       this.#changes = current
         ? ((await workspacesApi.changes(current.key).catch(() => ({ items: [] }))).items ?? [])
             .length
@@ -705,7 +704,7 @@ export class CromboloWorkspaceControlsElement extends UmbLitElement {
 
   render() {
     if (!this._ready || !this.#mine.enabled) return nothing
-    const current = here(this.#mine)
+    const current = here()
     const { merge, share, remove } = controlsFor({
       current,
       workspaces: this.#workspaces,
@@ -761,7 +760,7 @@ export class CromboloWorkspaceControlsElement extends UmbLitElement {
       ${button(
         'Delete this workspace',
         'icon-trash',
-        () => deleteWorkspace(this, current, this.#mine),
+        () => deleteWorkspace(this, current),
         remove.enabled,
         remove.why,
         'danger',

@@ -4,7 +4,7 @@
  * workspace, and what the served copy does not have is not offered for making
  * content outside one. A publish names the changes it needs, and who made it; a
  * schedule is passed on as a publish is; and a host leaves a person a notice. Story 397:
- * a publish in a person's own workspace is passed on too.
+ * a named workspace's merge is not.
  */
 
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
@@ -303,13 +303,6 @@ describe(`what is live, where a site is made (${dialectUnderTest})`, () => {
     expect(((await refused.json()) as { title: string }).title).toBe('Build this in a workspace')
     expect(
       (
-        await s.send('POST', `${V1}/document-type`, newType('news'), {
-          'crombolo-workspace': 'mine',
-        })
-      ).status,
-    ).toBe(409)
-    expect(
-      (
         await s.send('POST', `${V1}/partial-view`, {
           name: 'news.tsx',
           parent: null,
@@ -340,7 +333,6 @@ describe(`what is live, where a site is made (${dialectUnderTest})`, () => {
     expect(tree.items.map((i) => i.id)).toContain(made.type)
     expect(await s.offeredAtRoot()).not.toContain(made.type)
     expect(await s.offeredAtRoot()).toContain(s.typeKey)
-    expect(await s.offeredAtRoot({ 'crombolo-workspace': 'mine' })).not.toContain(made.type)
     const workspace = await s.send('POST', `${PLUGIN}/workspaces`, { name: 'Autumn release' })
     const { key } = (await workspace.json()) as { key: string }
     expect(await s.offeredAtRoot({ 'crombolo-workspace': key })).toContain(made.type)
@@ -416,9 +408,8 @@ describe(`what is live, where a site is made (${dialectUnderTest})`, () => {
     ])
   }, 30_000)
 
-  test('a publish in a person’s own workspace is passed on; a named workspace’s merge is not', async () => {
+  test('a named workspace’s merge is not passed on', async () => {
     const s = await site()
-    s.h.server.config.workspacesRequired = true
     expect((await s.report((await s.newest())?.key as string)).status).toBe(200)
     const edit = async (title: string, workspace: string) => {
       const inside = { 'crombolo-workspace': workspace }
@@ -440,15 +431,6 @@ describe(`what is live, where a site is made (${dialectUnderTest})`, () => {
       )
       expect(published.status, await published.clone().text()).toBe(200)
     }
-
-    const change = await s.announcedBy(() => edit('Sale on', 'mine'))
-    expect(change).toEqual({
-      key: (await s.newest())?.key,
-      name: 'Published "Home"',
-      by: 'person',
-      needs: [],
-      from: 'own-workspace',
-    })
 
     const workspace = await s.send('POST', `${PLUGIN}/workspaces`, { name: 'Autumn release' })
     const { key } = (await workspace.json()) as { key: string }
@@ -733,7 +715,6 @@ describe('what the served copy lacks, taken out of what is offered', () => {
         by: 'tool' as const,
         tool: { id: 'agent-7', name: 'Release bot' },
         needs: [{ key: 'c0', name: 'Autumn', items: [{ kind: 'documentType', alias: 'event' }] }],
-        from: 'own-workspace' as const,
       },
     }
     expect(webhookPayload(facts, 'minimal')).toEqual({
@@ -744,7 +725,6 @@ describe('what the served copy lacks, taken out of what is offered', () => {
         By: 'tool',
         Tool: { Id: 'agent-7', Name: 'Release bot' },
         Needs: [{ Key: 'c0', Name: 'Autumn', Items: [{ Kind: 'documentType', Alias: 'event' }] }],
-        From: 'own-workspace',
       },
     })
   })

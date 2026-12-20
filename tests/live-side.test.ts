@@ -342,12 +342,12 @@ describe('the live side is in no workspace', () => {
     const api = 'http://local/umbraco/management/api/v1/member/x'
     expect(workspaceHeaders(storage, 'here')).toEqual({ [WORKSPACE_HEADER]: 'abc' })
     expect(workspaceHeaders(storage, 'live')).toEqual({})
-    expect(
-      inWorkspace(true, storage, () => 'here')(new Request(api)).headers.has(WORKSPACE_HEADER),
-    ).toBe(true)
-    expect(
-      inWorkspace(true, storage, () => 'live')(new Request(api)).headers.has(WORKSPACE_HEADER),
-    ).toBe(false)
+    expect(inWorkspace(storage, () => 'here')(new Request(api)).headers.has(WORKSPACE_HEADER)).toBe(
+      true,
+    )
+    expect(inWorkspace(storage, () => 'live')(new Request(api)).headers.has(WORKSPACE_HEADER)).toBe(
+      false,
+    )
   })
 
   test('an extension’s screen there is told its side', () => {

@@ -173,26 +173,23 @@ describe('the switch, in the browser', () => {
     chooseWorkspace({ key: 'abc', name: 'Sale' }, storage)
     expect(currentWorkspace(storage)).toEqual({ key: 'abc', name: 'Sale' })
     const api = 'http://local/umbraco/management/api/v1/document/x'
-    expect(inWorkspace(false, storage)(new Request(api)).headers.get(WORKSPACE_HEADER)).toBe('abc')
+    expect(inWorkspace(storage)(new Request(api)).headers.get(WORKSPACE_HEADER)).toBe('abc')
     expect(
-      inWorkspace(
-        false,
-        storage,
-      )(new Request('http://local/umbraco/crombolo/api/x')).headers.has(WORKSPACE_HEADER),
+      inWorkspace(storage)(new Request('http://local/umbraco/crombolo/api/x')).headers.has(
+        WORKSPACE_HEADER,
+      ),
     ).toBe(false)
     // Story 459: an extension's routes and screens write as the person, in the tab's workspace.
     for (const path of ['bundle/shop/make', 'bundle/shop/_screen/orders'])
       expect(
-        inWorkspace(
-          false,
-          storage,
-        )(new Request(`http://local/umbraco/crombolo/api/${path}`)).headers.get(WORKSPACE_HEADER),
+        inWorkspace(storage)(new Request(`http://local/umbraco/crombolo/api/${path}`)).headers.get(
+          WORKSPACE_HEADER,
+        ),
       ).toBe('abc')
     expect(workspaceHeaders(storage)).toEqual({ [WORKSPACE_HEADER]: 'abc' })
     chooseWorkspace(null, storage)
-    expect(headerFor(null, false)).toBeUndefined()
-    expect(headerFor(null, true)).toBe('mine')
-    expect(headerFor({ key: 'main' } as never, true)).toBeUndefined()
+    expect(headerFor(null)).toBeUndefined()
+    expect(headerFor({ key: 'main' } as never)).toBeUndefined()
   })
 
   test('a request waits for the server to say which workspace the tab works in', async () => {
@@ -212,7 +209,7 @@ describe('the switch, in the browser', () => {
     })
     await Promise.resolve()
     expect(sent).toBeUndefined()
-    answer({ enabled: true, required: false })
+    answer({ enabled: true })
     await sending
     expect(sent?.headers.get(WORKSPACE_HEADER)).toBe('abc')
     // With workspaces off, or no answer, it goes as it is.
@@ -232,7 +229,6 @@ describe('the switch, in the browser', () => {
           current: null,
           workspaces,
           changes: 0,
-          required: false,
           ...o,
         } as never) as Array<{ action: string }>
       ).map((i) => i.action)
@@ -259,7 +255,6 @@ describe('the switch, in the browser', () => {
         current: { key: 'a', name: 'Sale' },
         workspaces,
         changes: 1,
-        required: false,
       } as never) as Array<{ section: string }>
     ).map((i) => i.section)
     expect(sections).toEqual(['main', 'workspaces', 'workspaces', 'actions', 'actions', 'actions'])
@@ -267,10 +262,9 @@ describe('the switch, in the browser', () => {
 
   test('the buttons beside the menu: merging, sharing and deleting need a workspace, and say why not (story 428)', () => {
     const workspaces = [
-      { key: 'a', name: 'Sale', mine: true, personal: false, mayMerge: true },
-      { key: 'b', name: 'Footer', mine: false, personal: false, mayMerge: true },
-      { key: 'c', name: 'Mine', mine: true, personal: true, mayMerge: true },
-      { key: 'd', name: 'Shown', mine: false, personal: false, mayMerge: false },
+      { key: 'a', name: 'Sale', mine: true, mayMerge: true },
+      { key: 'b', name: 'Footer', mine: false, mayMerge: true },
+      { key: 'd', name: 'Shown', mine: false, mayMerge: false },
     ]
     type Control = { enabled: boolean; why?: string }
     const at = (key?: string, more: Record<string, unknown> = { changes: 2 }) =>
@@ -294,8 +288,6 @@ describe('the switch, in the browser', () => {
     // Someone else's: only its owner shares it; the site says who may delete it.
     expect(at('b').share).toEqual({ enabled: false, why: expect.stringContaining('owner') })
     expect(at('b').remove).toEqual({ enabled: true })
-    // The workspace every edit of theirs goes in stays.
-    expect(at('c').remove.enabled).toBe(false)
   })
 })
 
@@ -554,7 +546,6 @@ describe('the Workspaces page', () => {
     updatedAt: '2026-11-25T04:00:00.000Z',
     conflicts: 0,
     staged: false,
-    personal: false,
   }
   type Fact = { label: string; value: string; note: string }
   const facts = (...args: unknown[]) =>
@@ -596,7 +587,6 @@ describe('the Workspaces page', () => {
       ['Shared with', 'Nobody else', ''],
     ])
     expect(facts({ ...view, staged: true })[2]?.[2]).toContain('another site')
-    expect(facts({ ...view, personal: true })[2]?.[2]).toContain('Your own')
   })
 })
 
@@ -1022,7 +1012,6 @@ describe('story 668: sending a workspace from its bar', () => {
           current: { key: 'a', name: 'Sale' },
           workspaces,
           changes,
-          required: false,
           state,
         } as never) as Array<{ action: string; label: string }>
       ).map((i) => i.action)

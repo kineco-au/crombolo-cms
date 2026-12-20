@@ -11,11 +11,12 @@ office's switch.
 Workspaces are on unless `CROMBOLO_WORKSPACES=false` (`workspaces: false` in
 `crombolo.config.ts`) turns them off (story 420): a site has them from the start, the demo
 sites and templates too, with nothing set. Any other value stops the site starting.
-Turning them on asks nothing more of editors: they edit Main directly as before unless
-`CROMBOLO_WORKSPACES_REQUIRED=true`, and a workspace is there for whoever opens one. The
-command line follows the same rule: a local `crombolo content` change goes into Main, or into
-the person's own workspace only where the site requires one (story 386's rule, narrowed by
-420 so no site's command line changes on upgrade). Off,
+Turning them on asks nothing more of editors: they edit Main directly as before, and a
+workspace is there for whoever opens one. The command line follows the same rule: a local
+`crombolo content` change goes into Main, or into the workspace its `--workspace` names.
+There is no workspace of one's own (story 670): every workspace is opened by name, and
+`CROMBOLO_WORKSPACES_REQUIRED` is no longer read ([Upgrading from an own
+workspace](#upgrading-from-an-own-workspace-story-670)). Off,
 every workspace route answers 404 and a request naming a workspace is refused with 400, so
 nothing is silently written to Main; a locked site (`CROMBOLO_CONTENT=locked`) has them
 whatever the setting says. `crombolo status` and the overview's System information say
@@ -343,11 +344,9 @@ of either, and Main's are laid in wherever its definitions are opened (`withMain
 - **The merge moves no bytes:** media and Library items merge before pages, through their
   own kinds' Main writes, under the media tree's lock too; the merged save points the
   ownership index at the file. A file replaced on both sides is a conflict on its
-  `umbracoFile`, settled by choosing one. A page merged alone (a person's own workspace)
-  is refused while it uses an item only the workspace has.
+  `umbracoFile`, settled by choosing one.
 - **Discarding** removes the workspace's items, then, once committed, each file its values
   named that nothing else in the site names.
-- **With `CROMBOLO_WORKSPACES_REQUIRED`,** a direct media or Library edit is refused too.
 - **A file the live site received, added by hand** (story 548, the live side's Received
   files): its copy is made as a media item where an upload by the person goes, in the tab's
   workspace (their own where the site requires one, opened at that first change) or Main,
@@ -659,10 +658,8 @@ The routes are crombolo's own, at `<backoffice>/crombolo/api/workspaces`
 
 Each workspace answers its key, name, owner, members (`memberKeys`) and groups
 (`groupKeys`), its privacy, its state, `mine`
-(the caller owns it), `mayMerge` (whether the caller may merge it, story `650`) and
-`personal` (story `398`): `true` for a person's own unnamed
-workspace, `false` for one opened by name, so a host listing them can leave out the
-editors' own changes. The remote protocol's workspace routes answer the same.
+(the caller owns it) and `mayMerge` (whether the caller may merge it, story `650`). The
+remote protocol's workspace routes answer the same.
 
 Each also answers `conflicted` and `conflicts` (story `407`): whether it is in conflict
 with Main and over how many items, so a board of workspaces needs no merge preview
@@ -847,7 +844,7 @@ tree's lock:
   approval](#sent-for-approval-story-664). A staged change applied as it came is not asked
   for its workspace's approval, but one that publishes or takes down a covered page not
   approved where it was made is refused, naming the workflow (story 669); one opened to work in
-  is sent. A covered page published in a person's own workspace is refused the same way.
+  is sent.
 - **A covered change starts in a workspace** (story 669): Main refuses it, and the back
   office's Save or Publish asks for a new workspace, named as the page to start with, saves
   the change there and switches to it ([workflows](workflows.md#the-gate)).
@@ -1010,8 +1007,8 @@ or disables someone, every open workspace each person it touches owns is checked
 
 - **Stranded:** a workspace is stranded when the change gives it a refusal it did not have
   (the 665 checks, `mergeRefusals` with what its workflows approve, and `fileRefusals`), or
-  its owner can no longer sign in. When any of a person's are, all their open, named
-  workspaces are listed. A person's own unnamed workspace is not.
+  its owner can no longer sign in. When any of a person's are, all their open workspaces
+  are listed.
 - **Asked, not left:** the change is refused (409 `NeedsNewOwner`, each owner with their
   workspaces, each `open`, `waiting` or `sent-back`, and `candidates`) until a new owner is
   named for each stranded owner. There is no way to keep the workspaces with their owner;
@@ -1046,25 +1043,23 @@ or disables someone, every open workspace each person it touches owns is checked
   and `users groups remove` refuse, listing the workspaces and who could take them, unless
   given `--new-owner <user>`, who takes all of them.
 
-## Requiring a workspace
+## Upgrading from an own workspace (story 670)
 
-With `CROMBOLO_WORKSPACES_REQUIRED=true` (and workspaces on), Main takes no direct
-change to a page: a page write naming no workspace is refused with 409. The header's
-`mine` names the person's own workspace, unnamed and theirs alone, opened at their first
-change; the back office sends it on every request (`own-workspace.js`), so an editor's
-change lands there. Publishing a page there merges that page alone, at once, where the
-person may make each of its changes; otherwise it stays published there and the answer
-says why. The merge raises `Crombolo.ChangePublished`, as a publish in Main does, with
-`From: "own-workspace"` (story `397`, [`webhooks.md`](webhooks.md)). The same refusal covers everything a workspace holds: media and Library items (`390`),
-types and data types (`376`), views, stylesheets and scripts (`377`), and languages, the
-dictionary, blueprints, forms and workflows (`392`), and who may see a page (`460`), which
-in the person's own workspace goes to Main with the page's next publish. What a workspace does not hold is
-still changed directly: the recycle bins, Library and blueprint folders, copies, a
-dictionary import, and what is not content, such as members, users and form entries.
+A person's own unnamed workspace, which `CROMBOLO_WORKSPACES_REQUIRED` once put every edit
+in, is gone, and with it the setting, the one-page publish from it and the `mine` header
+value (now an unknown workspace). Migration 147 (`NameOwnWorkspaces`) makes each one
+holding changes a named workspace of its person's, "<Name>'s changes, <date>", the date of
+the upgrade (e.g. "Priya Nair's changes, 19 Dec 2026"), still theirs and open, so it is
+merged or discarded as any other; an empty one is removed. Holding changes means a page,
+media or Library item, a pending trash or schedule, a translation job or approval request,
+or a file changed from the copy it took. A site still setting `CROMBOLO_WORKSPACES_REQUIRED`
+(or `workspacesRequired` in `crombolo.config.ts`) starts, warns at start-up, and `crombolo
+upgrade check` names the setting to remove. Comments written while working in one were
+Main's and stay so.
 
 An extension's routes and screens (story 459) are sent the tab's workspace too, and what
-they write through `api` lands there, in the person's rights; one naming none on a site
-requiring workspaces lands in the person's own. What an extension's install, upgrade or
+they write through `api` lands there, in the person's rights; one naming none lands in
+Main. What an extension's install, upgrade or
 remove makes (its root, the pages and types it ships) is written in Main, as the one
 exception to a locked site ([`bundles.md`](bundles.md), "An extension's root").
 
@@ -1074,7 +1069,7 @@ A workspace raises a webhook event as it is opened, merged, discarded, or comes 
 conflict with Main ([`webhooks.md`](webhooks.md)), each written to the outbox in the
 transaction that does it, so a host follows workspaces without polling the list.
 
-- **Every workspace raises them,** a person's own included, carrying `Personal`.
+- **Every workspace raises them.**
   A dry run of a change, staged and set aside again, raises nothing.
 - **A conflict is found as Main is written.** A write of a page, media or Library item
   asks each open workspace holding it how its merge would go for that item now; a write
@@ -1151,7 +1146,7 @@ merged is checked together by `changes check --since <change>` (story `406`,
   workspace, Changes, Merge into Main (for who may merge, with the count), Share, Open at
   its address, and All workspaces, open and merged. The choice is kept per tab in
   `sessionStorage` and sent as `Crombolo-Workspace` with every Management API call
-  (`workspaces.js`, which takes over `own-workspace.js`'s header). Outside Content nothing
+  (`workspaces.js`). Outside Content nothing
   is in a workspace; with workspaces off, none of this shows.
 - **Who sees a workspace, its owner's choice** (migration 090): its members and
   administrators, or everyone who may edit as well (listed, read, checked and opened, changed

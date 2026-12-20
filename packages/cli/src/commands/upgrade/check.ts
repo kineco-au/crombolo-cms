@@ -1,3 +1,4 @@
+import { retiredSettings } from '@crombolo/server'
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import * as ops from '../../operations/commands.ts'
@@ -104,6 +105,13 @@ export default class UpgradeCheck extends BaseCommand {
         },
       },
       {
+        name: 'retiredSettings',
+        type: 'array',
+        description:
+          'each setting this release no longer reads that the site still sets (story 670)',
+        items: { type: 'string' },
+      },
+      {
         name: 'deprecated',
         type: 'array',
         items: {
@@ -132,6 +140,8 @@ export default class UpgradeCheck extends BaseCommand {
       for (const line of renamedNamesLines(renamed)) this.say(line)
       const unstatedSkip = unstatedSkips(config, loadTypes(config))
       for (const held of unstatedSkip) this.say(unstatedSkipLine(held))
+      const retired = retiredSettings(config)
+      for (const name of retired) this.say(`  setting  ${name} is no longer read: remove it`)
       const report = await upgradeCheck(this, config, set)
       const blocking = report.blocking || actions.blocks.length > 0
       if (blocking) this.outcome = 'blocked'
@@ -148,6 +158,7 @@ export default class UpgradeCheck extends BaseCommand {
         perPageRequests: report.perPageRequests,
         workflowChanges: report.workflowChanges,
         unstatedSkip,
+        retiredSettings: retired,
       }
     }
     const fix = await ops.upgradeFix(config, { set, backupTaken: flags['backup-taken'] })

@@ -167,7 +167,6 @@ import { assertViewRuntime } from './view-runtime.ts'
 import { bundleEventProblems, createWebhookService } from './webhooks.ts'
 import { tellApprovers } from './without-approval.ts'
 import { createWorkerWatch } from './worker-watch.ts'
-import { OWN_WORKSPACE } from './workspace-header.ts'
 import { servingWorkspace } from './workspace-site-scope.ts'
 import { CONTENT_LOCKED, editedAtDetail, lockedRefusal } from './workspaces.ts'
 
@@ -886,16 +885,13 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
           backOfficePath: config.backOfficePath,
           granted,
           dispatch: () => bundleDispatch,
-          // Story 459: the person's workspace, as the back office named it; their own where one is required.
+          // Story 459: the person's workspace, as the back office named it.
           workspace: () => {
             if (caller.kind !== 'backoffice') {
               const serving = servingWorkspace()
               return serving ? { key: serving.key, vouched: true } : undefined
             }
-            const key =
-              caller.workspace ??
-              (config.workspaces && config.workspacesRequired ? OWN_WORKSPACE : undefined)
-            return key ? { key } : undefined
+            return caller.workspace ? { key: caller.workspace } : undefined
           },
           principal: async () => {
             const itself = extensionPrincipal(

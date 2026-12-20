@@ -2,9 +2,8 @@
  * Workspaces in the back office (story 384). Where workspaces are on: every
  * Management API call goes in this tab's workspace; every tree marks what it holds
  * (`item-marks.js`); a
- * page's Info shows how it differs from Main, and that another workspace changed it;
- * and where a workspace is
- * required, Main is looked at only. The switch at the head of Content is
+ * page's Info shows how it differs from Main, and that another workspace changed it.
+ * The switch at the head of Content is
  * `workspace-switch.js`; every switch goes through `workspace-choosing.js`, made here. With
  * workspaces off, none of this shows.
  */
@@ -13,14 +12,13 @@ import { UMB_MODAL_MANAGER_CONTEXT } from '@umbraco-cms/backoffice/modal'
 import { LOCKED_WORKSPACES } from './content-locked.js'
 import { reopenSection } from './live-site.js'
 import { backOfficeBase, below, currentSide } from './sides.js'
-import { installSwitcher, mayLeave, ownOf } from './workspace-choosing.js'
+import { installSwitcher, mayLeave } from './workspace-choosing.js'
 import {
   onceKnown,
   tellWorkspacesChanged,
   UNDO_ENTITY_TYPES,
   workspacesApi,
 } from './workspace-client.js'
-import { OWN_KEY, writeStored } from './workspace-contract.js'
 
 export const WORKSPACE_INFO = {
   type: 'workspaceInfoApp',
@@ -29,19 +27,6 @@ export const WORKSPACE_INFO = {
   element: () => import('./workspace-info.js'),
   weight: 900,
   conditions: [{ alias: 'Umb.Condition.WorkspaceAlias', match: 'Umb.Workspace.Document' }],
-}
-
-export const SHARED_READ_ONLY = {
-  type: 'workspaceContext',
-  alias: 'Crombolo.WorkspaceContext.SharedReadOnly',
-  name: 'Crombolo Shared Read Only',
-  api: () => import('./workspace-shared-guard.js'),
-  conditions: [
-    {
-      alias: 'Umb.Condition.WorkspaceAlias',
-      oneOf: ['Umb.Workspace.Document', 'Umb.Workspace.Media'],
-    },
-  ],
 }
 
 /** Story 668: an item in a workspace waiting for approval is read only. */
@@ -152,7 +137,6 @@ export const onInit = async (host, extensionRegistry) => {
   const asked = workspacesApi.mine().catch(() => undefined)
   umbHttpClient.interceptors.request.use(onceKnown(asked))
   const mine = await asked
-  writeStored(OWN_KEY, ownOf(mine))
   if (!mine?.enabled) return
   // Story 553: the one place the tab's workspace is switched, in place.
   installSwitcher({
@@ -188,5 +172,4 @@ export const onInit = async (host, extensionRegistry) => {
   extensionRegistry.register(SENT_READ_ONLY)
   extensionRegistry.registerMany(UNDO_CHANGE)
   extensionRegistry.registerMany(UPDATE_FROM_MAIN)
-  if (mine.required) extensionRegistry.register(SHARED_READ_ONLY)
 }

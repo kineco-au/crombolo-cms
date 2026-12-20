@@ -352,13 +352,8 @@ describe(`a site that takes its content by change (${dialectUnderTest})`, () => 
     ).json()) as {
       contentLocked: boolean
       editedAt: string | null
-      required: boolean
     }
-    expect(mine).toMatchObject({
-      contentLocked: true,
-      editedAt: LOCKED.contentEditedAt,
-      required: false,
-    })
+    expect(mine).toMatchObject({ contentLocked: true, editedAt: LOCKED.contentEditedAt })
     const opened = await s.send('POST', `${BACKOFFICE}/crombolo/api/workspaces`, { name: 'Mine' })
     expect(opened.status).toBe(409)
     expect(
@@ -714,67 +709,6 @@ describe(`an unpublish, a move, a reorder and a delete are passed on (${dialectU
     expect(await childrenOf(served, HOME)).toEqual([BETA, ALPHA, GAMMA])
   }, 60_000)
 
-  test('in a person’s own workspace, done to a page Main has, each merges at once and is announced', async () => {
-    const s = await site()
-    await threePages(s)
-    const told = announcements(s)
-    await told.fresh()
-    const mine = { 'crombolo-workspace': 'mine' }
-
-    const unpublished = await s.send(
-      'PUT',
-      `${V1}/document/${ALPHA}/unpublish`,
-      { cultures: null },
-      mine,
-    )
-    expect(unpublished.status, await unpublished.clone().text()).toBe(200)
-    expect(await stateOf(s, ALPHA)).toBe('Draft')
-    expect(await told.fresh()).toEqual([
-      expect.objectContaining({ kind: 'unpublish', from: 'own-workspace' }),
-    ])
-
-    expect(
-      (await s.send('PUT', `${V1}/document/${BETA}/move`, { target: { id: ALPHA } }, mine)).status,
-    ).toBe(200)
-    expect(await parentOf(s, BETA)).toBe(ALPHA)
-    expect(await told.fresh()).toEqual([
-      expect.objectContaining({ kind: 'move', from: 'own-workspace' }),
-    ])
-
-    expect(
-      (await s.send('PUT', `${V1}/document/${GAMMA}/move-to-recycle-bin`, {}, mine)).status,
-    ).toBe(200)
-    expect((await new NodeRepository(s.h.server.db).byKey(GAMMA))?.trashed).toBe(true)
-    expect(await told.fresh()).toEqual([
-      expect.objectContaining({
-        kind: 'delete',
-        from: 'own-workspace',
-        page: { key: GAMMA, name: 'Gamma' },
-      }),
-    ])
-
-    // A page made there and never merged is only changed there.
-    const draft = await s.send(
-      'POST',
-      `${V1}/document`,
-      {
-        documentType: {
-          id: (await new ContentTypeRepository(s.h.server.db).byAlias('contentPage'))?.key,
-        },
-        parent: { id: HOME },
-        values: [],
-        variants: [{ culture: null, segment: null, name: 'Draft only' }],
-      },
-      mine,
-    )
-    expect(draft.status, await draft.clone().text()).toBe(201)
-    const made = draft.headers.get('umb-generated-resource') as string
-    expect(
-      (await s.send('PUT', `${V1}/document/${made}/move-to-recycle-bin`, {}, mine)).status,
-    ).toBe(200)
-    expect(await told.fresh()).toEqual([])
-  }, 60_000)
-
   test('a named workspace’s merge announces none of them', async () => {
     const s = await site()
     await threePages(s)
@@ -791,7 +725,7 @@ describe(`an unpublish, a move, a reorder and a delete are passed on (${dialectU
     expect(await told.fresh()).toEqual([])
   }, 30_000)
 
-  test('a restore is announced as a move, a delete for good from outside the bin as a delete, and a reorder in one’s own workspace merges at once', async () => {
+  test('a restore is announced as a move, and a delete for good from outside the bin as a delete', async () => {
     const s = await site()
     await threePages(s)
     const told = announcements(s)
@@ -808,28 +742,6 @@ describe(`an unpublish, a move, a reorder and a delete are passed on (${dialectU
     expect(gone.status, await gone.clone().text()).toBe(200)
     expect(await told.fresh()).toEqual([
       expect.objectContaining({ kind: 'delete', page: { key: BETA, name: 'Beta' } }),
-    ])
-
-    const mine = { 'crombolo-workspace': 'mine' }
-    const sorted = await s.send(
-      'PUT',
-      `${V1}/document/sort`,
-      {
-        parent: { id: HOME },
-        sorting: [
-          { id: GAMMA, sortOrder: 0 },
-          { id: ALPHA, sortOrder: 1 },
-        ],
-      },
-      mine,
-    )
-    expect(sorted.status, await sorted.clone().text()).toBe(200)
-    expect((await childrenOf(s, HOME)).filter((k) => k === GAMMA || k === ALPHA)).toEqual([
-      GAMMA,
-      ALPHA,
-    ])
-    expect(await told.fresh()).toEqual([
-      expect.objectContaining({ kind: 'reorder', from: 'own-workspace' }),
     ])
   }, 30_000)
 })
@@ -852,27 +764,25 @@ describe(`a schedule set in a workspace goes with its change (${dialectUnderTest
       headers,
     )
 
-  test('set in one’s own workspace, it merges the page, its change holds it, and the serving copy fires it', async () => {
+  test('set in Main, its change holds it, and the serving copy fires it', async () => {
     const source = await site()
     await threePages(source)
     const told = announcements(source)
     await told.fresh()
-    const mine = { 'crombolo-workspace': 'mine' }
     const at = inAnHour()
 
-    const set = await schedule(source, ALPHA, { unpublishTime: at.toISOString() }, mine)
+    const set = await schedule(source, ALPHA, { unpublishTime: at.toISOString() })
     expect(set.status, await set.clone().text()).toBe(200)
     // An instant, carried as one.
     expect(await entriesOf(source, ALPHA)).toEqual([
       { culture: null, publishTime: null, unpublishTime: at.toISOString() },
     ])
     const [announced] = await told.fresh()
-    expect(announced).toMatchObject({ from: 'own-workspace' })
     const id = (await source.changes()).find((c) => c.key === announced?.key)?.id
     const bundle = await source.take(`changes/${id}/bundle`)
 
-    // Cleared there, it is cleared in Main, and that change carries the clearing.
-    expect((await schedule(source, ALPHA, null, mine)).status).toBe(200)
+    // Cleared, and that change carries the clearing.
+    expect((await schedule(source, ALPHA, null)).status).toBe(200)
     expect(await entriesOf(source, ALPHA)).toEqual([])
     const [cleared] = await told.fresh()
     const clearedId = (await source.changes()).find((c) => c.key === cleared?.key)?.id
@@ -902,26 +812,20 @@ describe(`a schedule set in a workspace goes with its change (${dialectUnderTest
     expect(await entriesOf(served2, ALPHA)).toEqual([])
   }, 60_000)
 
-  test('a page made in the workspace with a schedule arrives unpublished and goes live at its time', async () => {
+  test('a page made with a schedule arrives unpublished and goes live at its time', async () => {
     const s = await site()
-    const mine = { 'crombolo-workspace': 'mine' }
-    const made = await s.send(
-      'POST',
-      `${V1}/document`,
-      {
-        documentType: {
-          id: (await new ContentTypeRepository(s.h.server.db).byAlias('contentPage'))?.key,
-        },
-        parent: { id: HOME },
-        values: [],
-        variants: [{ culture: null, segment: null, name: 'Coming soon' }],
+    const made = await s.send('POST', `${V1}/document`, {
+      documentType: {
+        id: (await new ContentTypeRepository(s.h.server.db).byAlias('contentPage'))?.key,
       },
-      mine,
-    )
+      parent: { id: HOME },
+      values: [],
+      variants: [{ culture: null, segment: null, name: 'Coming soon' }],
+    })
     expect(made.status, await made.clone().text()).toBe(201)
     const key = made.headers.get('umb-generated-resource') as string
     const at = inAnHour()
-    const set = await schedule(s, key, { publishTime: at.toISOString() }, mine)
+    const set = await schedule(s, key, { publishTime: at.toISOString() })
     expect(set.status, await set.clone().text()).toBe(200)
     expect(await stateOf(s, key)).toBe('Draft')
     expect(await entriesOf(s, key)).toEqual([
@@ -961,7 +865,6 @@ describe(`a schedule set in a workspace goes with its change (${dialectUnderTest
 // Story 423: a staged change's schedule is set however it is merged.
 describe(`a staged change’s schedule is set however it is merged (${dialectUnderTest}, story 423)`, () => {
   const inAnHour = () => new Date(Math.floor(Date.now() / 1000) * 1000 + 3_600_000)
-  const mine = { 'crombolo-workspace': 'mine' }
   type Site = Awaited<ReturnType<typeof site>>
   const entriesOf = (s: Site, key: string) =>
     new DocumentRepository(s.h.server.db).scheduleEntries(key)
@@ -970,25 +873,17 @@ describe(`a staged change’s schedule is set however it is merged (${dialectUnd
     key: string,
     times: { publishTime?: string; unpublishTime?: string } | null,
   ) =>
-    s.send(
-      'PUT',
-      `${V1}/document/${key}/publish`,
-      { publishSchedules: [{ culture: null, schedule: times }] },
-      mine,
-    )
-  /** A page of a type made in the person's own workspace, only scheduled. */
+    s.send('PUT', `${V1}/document/${key}/publish`, {
+      publishSchedules: [{ culture: null, schedule: times }],
+    })
+  /** A page made in Main, only scheduled. */
   const madeScheduled = async (s: Site, type: string, parent: string | null, at: Date) => {
-    const made = await s.send(
-      'POST',
-      `${V1}/document`,
-      {
-        documentType: { id: (await new ContentTypeRepository(s.h.server.db).byAlias(type))?.key },
-        parent: parent ? { id: parent } : null,
-        values: [],
-        variants: [{ culture: null, segment: null, name: 'Coming soon' }],
-      },
-      mine,
-    )
+    const made = await s.send('POST', `${V1}/document`, {
+      documentType: { id: (await new ContentTypeRepository(s.h.server.db).byAlias(type))?.key },
+      parent: parent ? { id: parent } : null,
+      values: [],
+      variants: [{ culture: null, segment: null, name: 'Coming soon' }],
+    })
     expect(made.status, await made.clone().text()).toBe(201)
     const key = made.headers.get('umb-generated-resource') as string
     const set = await schedule(s, key, { publishTime: at.toISOString() })
@@ -1220,24 +1115,6 @@ describe(`a change that only schedules says so (${dialectUnderTest}, story 417)`
       }),
     ])
     expect(published[0]?.kind).toBeUndefined()
-  }, 30_000)
-
-  test('in a person’s own workspace, a page only scheduled says schedule', async () => {
-    const s = await site()
-    await threePages(s)
-    const told = announcements(s)
-    await s.send('PUT', `${V1}/document/${GAMMA}/unpublish`, { cultures: null })
-    await told.fresh()
-    const at = later()
-    const set = await scheduleOf(s, GAMMA, { publishTime: at }, { 'crombolo-workspace': 'mine' })
-    expect(set.status, await set.clone().text()).toBe(200)
-    expect((await told.fresh()) as Told[]).toEqual([
-      expect.objectContaining({
-        kind: 'schedule',
-        from: 'own-workspace',
-        schedule: [{ culture: null, publishTime: at, unpublishTime: null }],
-      }),
-    ])
   }, 30_000)
 })
 

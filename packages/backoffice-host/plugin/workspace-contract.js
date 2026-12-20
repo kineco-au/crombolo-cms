@@ -7,11 +7,8 @@
  */
 import { currentSide } from './sides.js'
 
-/** `sessionStorage`: the workspace chosen in the tab, `{ key, name }`; `{ key: 'main', name: 'Main' }` for Main where one is required; absent for none chosen. */
+/** `sessionStorage`: the workspace chosen in the tab, `{ key, name }`; absent for Main. */
 export const CHOSEN_KEY = 'crombolo.workspace'
-
-/** `sessionStorage`: where the site requires a workspace, the person's own, `{ key, name }`; absent elsewhere. */
-export const OWN_KEY = 'crombolo.workspace.own'
 
 /** On `window`, with `{ key, name }`, each time the tab's workspace changes. */
 export const WORKSPACE_CHOSEN = 'crombolo:workspace-chosen'
@@ -64,16 +61,9 @@ export const writeStored = (key, workspace, storage = globalThis.sessionStorage)
   } catch {}
 }
 
-/**
- * The workspace a tab works in, as the switch shows it: the one chosen, Main, or with
- * none chosen, the person's own where one is required, else Main. Pure.
- */
-export const shownWorkspace = (chosen, own) => {
-  if (chosen?.key === MAIN.key) return { ...MAIN }
-  if (chosen?.key) return { key: chosen.key, name: chosen.name }
-  if (own?.key) return { key: own.key, name: own.name }
-  return { ...MAIN }
-}
+/** The workspace a tab works in, as the switch shows it: the one chosen, else Main. Pure. */
+export const shownWorkspace = (chosen) =>
+  chosen?.key && chosen.key !== MAIN.key ? { key: chosen.key, name: chosen.name } : { ...MAIN }
 
 /**
  * The workspace the person is working in: `{ key, name }`, `{ key: 'main', name: 'Main' }`,
@@ -84,7 +74,7 @@ export function currentWorkspace({
   side = currentSide(),
 } = {}) {
   if (side === 'live') return undefined
-  return shownWorkspace(readStored(CHOSEN_KEY, storage), readStored(OWN_KEY, storage))
+  return shownWorkspace(readStored(CHOSEN_KEY, storage))
 }
 
 /**

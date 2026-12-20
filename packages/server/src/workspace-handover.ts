@@ -148,7 +148,7 @@ export function createWorkspaceHandover(options: WorkspaceHandoverOptions): Work
     const requests = new WorkspaceRequestRepository(db)
     const out: Owned[] = []
     for (const workspace of await new WorkspaceRepository(db).forUser(key)) {
-      if (workspace.state !== 'open' || workspace.personal) continue
+      if (workspace.state !== 'open') continue
       if (normaliseUuid(workspace.ownerKey) !== normaliseUuid(key)) continue
       const plan = await merging.preview(workspace)
       const latest = (await requests.forWorkspace(workspace.id, 1))[0]

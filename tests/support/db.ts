@@ -273,8 +273,22 @@ export const APPROVAL_NOTICES_REWIND: readonly string[] = [
   "DELETE FROM migration_history WHERE name = 'AddApprovalNotices'",
 ]
 
+/**
+ * The statements that undo 147 (story 670): the step is forgotten. The workspaces it named stay
+ * named, and the empty ones it removed are not put back.
+ */
+export const OWN_WORKSPACES_NAMED_REWIND: readonly string[] = [
+  "DELETE FROM migration_history WHERE name = 'NameOwnWorkspaces'",
+]
+
+/** Undoes 147 (story 670): each person's own workspace named. */
+export async function undoOwnWorkspacesNamed(db: Db): Promise<void> {
+  for (const statement of OWN_WORKSPACES_NAMED_REWIND) await db.exec(statement)
+}
+
 /** Undoes 146 (story 672): approvers told of a publish without approval. */
 export async function undoApprovalNotices(db: Db): Promise<void> {
+  await undoOwnWorkspacesNamed(db)
   for (const statement of APPROVAL_NOTICES_REWIND) await db.exec(statement)
 }
 

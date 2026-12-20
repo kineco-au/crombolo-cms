@@ -245,6 +245,7 @@ import {
   listeningBodyLimit,
   loadConfig,
   replacedLinkSetting,
+  retiredSettings,
   type ServerRole,
   usersManaged,
   VERSION,
@@ -548,7 +549,6 @@ import {
   currentWorkspace,
   lockedRefusal,
   mayUse,
-  OWN_WORKSPACE,
   onOrigin,
   pageSitePath,
   workspaceHeaderOf,
@@ -937,6 +937,9 @@ export async function createServer(
     const replaced = replacedLinkSetting()
     if (replaced) log.warning('{replaced}', { replaced })
   }
+  // Story 670: a setting gone, which the site still sets, started without.
+  for (const name of retiredSettings(config))
+    log.warning('{name} is no longer read: remove it.', { name })
   // The request a site request came as, before the back office's cookies were taken
   // from it: crombolo's own preview reads them, and the site's code never does.
   const siteRequestAsked = new AsyncLocalStorage<Request>()
@@ -2272,11 +2275,9 @@ export async function createServer(
   // Story 375: a request in a workspace, with the workspace held while it runs.
   const workspaceScope = createWorkspaceScope(db, {
     enabled: () => workspacesOn(config),
-    required: () => config.workspacesRequired,
     locked: () => contentLocked(config),
     editedAt: () => config.contentEditedAt ?? null,
     groupsManagedBy: () => config.groups?.managedBy ?? [],
-    merge: () => core.operations.merge,
     schema: () => workspaceSchema,
     approves: (workspace, principal) => workspacesApi.looksRound(principal, workspace),
   })
@@ -2342,7 +2343,7 @@ export async function createServer(
     // Story 395: outside a named one, schema is refused and what is not served is not offered.
     scope: async (request, principal, operation) => {
       const named = workspaceHeaderOf(request)
-      const view = named && named.toLowerCase() !== OWN_WORKSPACE ? undefined : await servedView(db)
+      const view = named ? undefined : await servedView(db)
       if (view && isSchemaWrite(operation.operationId, request.method)) return schemaInWorkspace()
       const scope = await workspaceScope(request, principal, operation)
       if (!view || scope instanceof Response) return scope
@@ -2608,7 +2609,6 @@ export async function createServer(
     withoutApproval: () => config.mergeWithoutApproval,
     tell: (told) => tellApprovers(db, { email, backOfficeUrl: backOfficeUrl(config) }, told),
     nodeState: core.schema.nodeState,
-    required: () => config.workspacesRequired,
     schema: () => workspaceSchema,
     // From the workspace's own site: its published pages, with its views (stories 377, 379).
     render: async (workspace, path, mayRead) => {
@@ -4266,12 +4266,12 @@ export async function createServer(
       const editable = creatable
       /**
        * Story 505: in a named workspace the tree and its moves are the workspace's own copy,
-       * its rows built again from what moved; in a person's own they are Main's.
+       * its rows built again from what moved.
        */
       const inOwnCopy = async (
         use: (own: SchemaFiles, workspace?: WorkspaceScope) => Promise<Response>,
       ): Promise<Response> => {
-        if (!named || named.toLowerCase() === OWN_WORKSPACE) return use(files)
+        if (!named) return use(files)
         const scope = await workspaceScope(request, principal, { operationId: 'CromboloTypeFiles' })
         if (scope instanceof Response) return scope
         const run = async () => {

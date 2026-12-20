@@ -1310,7 +1310,7 @@ describe(`changes staged one by one into one workspace (${dialectUnderTest}, sto
 })
 
 describe('story 434: workspaces that make the same page, and a type staged elsewhere', () => {
-  /** A type made and merged, then a page of it made and published in an own workspace. */
+  /** A type made and merged, then a page of it made, published and merged in another. */
   async function typeThenPage() {
     const source = await site()
     const shared = (await (await source.send('GET', `${V1}/document/${HOME}`)).json()) as {
@@ -1336,6 +1336,7 @@ describe('story 434: workspaces that make the same page, and a type staged elsew
     )
     expect(madeType.status, await madeType.clone().text()).toBe(201)
     await source.merge(types.key)
+    const pages = await source.opened('Proof page')
     const proof = await source.send(
       'POST',
       `${V1}/document`,
@@ -1345,7 +1346,7 @@ describe('story 434: workspaces that make the same page, and a type staged elsew
         values: [],
         variants: [{ culture: null, segment: null, name: 'Proof page X' }],
       },
-      { 'crombolo-workspace': 'mine' },
+      { 'crombolo-workspace': pages.key },
     )
     expect(proof.status, await proof.clone().text()).toBe(201)
     const pageKey = proof.headers.get('umb-generated-resource') as string
@@ -1353,12 +1354,13 @@ describe('story 434: workspaces that make the same page, and a type staged elsew
       'PUT',
       `${V1}/document/${pageKey}/publish`,
       { publishSchedules: [{ culture: null }] },
-      { 'crombolo-workspace': 'mine' },
+      { 'crombolo-workspace': pages.key },
     )
     expect(published.status, await published.clone().text()).toBe(200)
+    await source.merge(pages.key)
     const listed = (await source.changes()).slice().reverse()
     const typeChange = listed.find((c) => c.name === 'Proof type')
-    const pageChange = listed.find((c) => c.name?.startsWith('Published'))
+    const pageChange = listed.find((c) => c.name === 'Proof page')
     const bundles = {
       type: await source.take(`changes/${typeChange?.id}/bundle`),
       page: await source.take(`changes/${pageChange?.id}/bundle`),

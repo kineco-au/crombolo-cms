@@ -152,12 +152,6 @@
     },
     {
       "type": "backofficeEntryPoint",
-      "alias": "Crombolo.EntryPoint.OwnWorkspace",
-      "name": "Crombolo Own Workspace",
-      "js": "/crombolo-plugin/own-workspace.js"
-    },
-    {
-      "type": "backofficeEntryPoint",
       "alias": "Crombolo.EntryPoint.Workspaces",
       "name": "Crombolo Workspaces",
       "js": "/crombolo-plugin/workspaces.js"

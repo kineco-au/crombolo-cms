@@ -23,7 +23,6 @@ const env = (workspaces: boolean) => ({
   CROMBOLO_SECRET_KEY: 'a-test-secret-key-that-is-long-enough-to-use',
   CROMBOLO_LOG_TO_CONSOLE: 'false',
   CROMBOLO_WORKSPACES: workspaces ? 'true' : 'false',
-  CROMBOLO_WORKSPACES_REQUIRED: workspaces ? 'true' : 'false',
   CROMBOLO_SCHEMA_WRITABLE: 'true',
 })
 
@@ -44,7 +43,7 @@ const json = <T>(...args: string[]) => JSON.parse(ok(...args, '-o', 'json').out)
 
 type Listed = { items: Array<{ key: string; name: string }> }
 const own = () =>
-  json<Listed>('workspace', 'list').items.find((w) => w.name.startsWith('Changes by')) as {
+  json<Listed>('workspace', 'list').items.find((w) => w.name === 'Mine') as {
     key: string
     name: string
   }
@@ -74,7 +73,7 @@ export const contentPage = pageType({
     false,
   )
   expect(made.code, made.err).toBe(0)
-  ok('content', 'update', '/Home', '--set', 'title=Spring sale')
+  ok('content', 'update', '/Home', '--set', 'title=Spring sale', '--workspace', 'Mine')
   ok('workspace', 'open', 'Summer events')
 }, 120_000)
 afterAll(() => rmSync(site, { recursive: true, force: true }))
@@ -125,7 +124,7 @@ describe('workspace copy', () => {
   }, 120_000)
 
   test('into Main is refused, naming why', () => {
-    ok('content', 'update', '/Home', '--set', 'title=Again')
+    ok('content', 'update', '/Home', '--set', 'title=Again', '--workspace', 'Mine')
     const run = cli(['workspace', 'copy', own().key, 'main', '/Home'])
     expect(run.code).not.toBe(0)
     expect(run.out + run.err).toContain('never to or from Main')

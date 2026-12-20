@@ -1382,8 +1382,7 @@ level is `content`:
   and `POST …/workspaces/merge` are 409, *A workflow covers this workspace: send it for
   approval.*; the preview's and the view's `covered` is `true` and `mayMerge` `false`.
 - **A workspace, as the remote's `workspaces` routes answer it,** is the back office's
-  view ([workspaces](workspaces.md#over-http)), `personal` included (story 398): `true`
-  for a person's own unnamed workspace, `false` for a named one; and `conflicted` and
+  view ([workspaces](workspaces.md#over-http)), with `conflicted` and
   `conflicts`, what it was last found in conflict over (story 407). An administrator reads
   one they are not in with `includePrivate=true`, as in the back office (story 401).
 

@@ -6,6 +6,24 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **Breaking: the workspace of one's own is removed (670).** `CROMBOLO_WORKSPACES_REQUIRED`
+  (`workspacesRequired`) is no longer read: every edit naming no workspace goes to Main, and
+  every workspace is opened by name. The one-page publish from an own workspace goes, and the
+  `mine` workspace header value is now an unknown workspace. Migration 147 `NameOwnWorkspaces`
+  makes each person's own workspace holding changes a named workspace of theirs,
+  "<Name>'s changes, <date>" (the day of the upgrade), still open and theirs, shown by
+  `crombolo workspace list`; an empty one is removed. Comments written in one stay Main's.
+  Webhooks lose `Workspace.Personal` and `ChangePublished`'s `From: "own-workspace"`; the
+  workspace list and remote protocol lose `personal`; `GET workspaces/mine` answers only
+  `enabled`, `contentLocked` and `editedAt`. A site still setting the old setting starts,
+  warns, and `crombolo upgrade check` names it (`retiredSettings` in its JSON).
+
+  **Upgrade notes:** remove `CROMBOLO_WORKSPACES_REQUIRED` and `workspacesRequired`. After the
+  upgrade, people with unmerged own changes find them in a workspace called "<Name>'s
+  changes, <date>", to merge or discard. Scripts using `crombolo content … ` that relied on
+  the setting add `--workspace <name>`. Hosts filtering webhooks or workspace lists on
+  `Personal`/`personal` or `From` drop that filter.
+
 - **An administrator publishes without approval, with a reason (672).** Where waiting is not
   possible, an administrator may go past every workflow covering a change, typing why: *Publish
   without approval* on a workspace waiting for approval (it lists each workflow *Not approved*

@@ -115,7 +115,7 @@ export interface WorkspaceMerging {
   preview(workspace: Workspace): Promise<MergePlan>
   /** Story 462: why a staged workspace waits: the extension versions its changes name, not run here. */
   waiting?(workspace: Workspace): Promise<string[]>
-  /** One workspace, several as one, or `only` one page of a person's own. */
+  /** One workspace, or several as one. */
   run(
     workspaces: Workspace | readonly Workspace[],
     principal: Principal,
@@ -123,9 +123,6 @@ export interface WorkspaceMerging {
       userId?: number
       accepted?: readonly string[]
       rehearse?: boolean
-      only?: string | readonly string[]
-      /** Story 411: what a merge of those pages alone does. */
-      onlyKind?: 'publish' | 'unpublish' | 'move' | 'reorder' | 'delete'
       /** Story 383: the identity its change takes, and the changes from other sites it applies. */
       changeKey?: string
       appliedChanges?: ReadonlyArray<{ key: string; name: string | null }>
@@ -549,33 +546,20 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
           plan: await previewWorkspaceMerge(db, repository, list[0] as Workspace),
         }
       const findings = new Map<number, MergeFinding[]>()
-      if (run.only === undefined)
-        for (const workspace of list) {
-          const { found } = await planned(workspace)
-          if (found.length > 0) findings.set(workspace.id, found)
-        }
-      const only =
-        run.only === undefined && run.onlyKind === undefined
-          ? undefined
-          : {
-              ...(run.only === undefined
-                ? {}
-                : { keys: typeof run.only === 'string' ? [run.only] : run.only }),
-              ...(run.onlyKind === undefined ? {} : { kind: run.onlyKind }),
-            }
+      for (const workspace of list) {
+        const { found } = await planned(workspace)
+        if (found.length > 0) findings.set(workspace.id, found)
+      }
       // Story 659: a live file a staged change's own replaces is a change to its media.
-      const kept =
-        only === undefined
-          ? (
-              await Promise.all(
-                list.map(async (w) =>
-                  (
-                    await stagedMediaRefusals(db, options.mediaFiles.store, w.key, principal)
-                  ).map((r) => (list.length > 1 ? `In "${w.name}": ${r}` : r)),
-                ),
-              )
-            ).flat()
-          : []
+      const kept = (
+        await Promise.all(
+          list.map(async (w) =>
+            (
+              await stagedMediaRefusals(db, options.mediaFiles.store, w.key, principal)
+            ).map((r) => (list.length > 1 ? `In "${w.name}": ${r}` : r)),
+          ),
+        )
+      ).flat()
       if (kept.length > 0)
         return {
           ok: false,
@@ -596,8 +580,6 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
         userKey: principal.id,
         accepted: run.accepted,
         rehearse: run.rehearse,
-        ...(run.only === undefined ? {} : { only: run.only }),
-        ...(run.onlyKind === undefined ? {} : { onlyKind: run.onlyKind }),
         ...(run.changeKey ? { changeKey: run.changeKey } : {}),
         ...(run.appliedChanges ? { appliedChanges: run.appliedChanges } : {}),
         ...(files ? { files } : {}),
@@ -625,8 +607,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
       })
       if (!outcome.ok || outcome.rehearsed) return outcome
       // Story 659: what a staged change carried goes live with its merge, and only then.
-      if (only === undefined)
-        for (const w of list) await promoteStaged(options.mediaFiles.store, w.key)
+      for (const w of list) await promoteStaged(options.mediaFiles.store, w.key)
       await sweepStaged(db, options.mediaFiles.store)
       cache?.invalidate()
       return outcome

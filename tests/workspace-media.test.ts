@@ -346,17 +346,4 @@ describe(`a workspace's media (${dialectUnderTest})`, () => {
     expect((await send('GET', `${V1}/element/${key}`, undefined, sale.key)).status).toBe(200)
     expect((await send('GET', `${V1}/element/${key}`)).status).toBe(404)
   })
-
-  test('with a workspace required, a direct media edit is refused, and one in a workspace taken', async () => {
-    const { h, send, image } = await site()
-    h.server.config.workspacesRequired = true
-    const response = await send('POST', `${V1}/media`, {
-      mediaType: { id: SYSTEM_MEDIA_TYPE_KEYS.Folder },
-      parent: null,
-      values: [],
-      variants: [{ culture: null, segment: null, name: 'Folder' }],
-    })
-    expect(response.status).toBe(409)
-    expect((await image('Mine', 'mine')).key).toBeDefined()
-  })
 })

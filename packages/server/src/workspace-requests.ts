@@ -309,17 +309,17 @@ export async function workspaceCoverage(
 /**
  * Story 665: whether, in this workspace, a covering workflow approves this person publishing
  * (or scheduling) or taking down this page, so that it needs no Publish or Unpublish of them.
- * Only someone working in a named workspace, never Main nor their own unnamed one, whose
- * publish goes to Main at once. Coverage is the page's own, by `workspaceCoverage`'s rule.
+ * Only someone working in an open workspace, never Main. Coverage is the page's own, by
+ * `workspaceCoverage`'s rule.
  */
 export async function workflowApproves(
   db: Db,
-  workspace: Pick<Workspace, 'id' | 'personal' | 'state' | 'ownerKey' | 'memberKeys' | 'groupKeys'>,
+  workspace: Pick<Workspace, 'id' | 'state' | 'ownerKey' | 'memberKeys' | 'groupKeys'>,
   principal: { id: string; groupKeys?: readonly string[] },
   key: string,
   act: 'publish' | 'unpublish',
 ): Promise<boolean> {
-  if (workspace.personal || workspace.state !== 'open') return false
+  if (workspace.state !== 'open') return false
   if (!isWorkspaceMember(workspace, principal.id, principal.groupKeys ?? [])) return false
   const stored = await readWorkflows(db)
   if (stored.length === 0) return false

@@ -411,8 +411,6 @@ describe(`workspaces over HTTP (${dialectUnderTest})`, () => {
     expect((await h.call(WORKSPACES)).status).toBe(404)
     // What the back office asks at every sign-in says no, rather than refusing (story 380).
     expect(await h.json<unknown>(`${WORKSPACES}/mine`)).toEqual({
-      required: false,
-      workspace: null,
       contentLocked: false,
       editedAt: null,
       enabled: expect.any(Boolean),

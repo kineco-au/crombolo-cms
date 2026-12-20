@@ -8,7 +8,6 @@ import { isWorkspaceMember, type Workspace, WorkspaceRepository } from '@crombol
 import {
   type CromboloConfig,
   openWorkspaceFor,
-  ownWorkspace,
   SENT_READ_ONLY,
   STAGED_WHOLE,
 } from '@crombolo/server'
@@ -44,11 +43,7 @@ export async function workspaceHere(
 ): Promise<Workspace | undefined> {
   if (!config.workspaces) throw new CliError('refused', 'This site has workspaces turned off.')
   const wanted = named.trim().toLowerCase()
-  if (wanted === MAIN) {
-    if (config.workspacesRequired && !options.reading)
-      throw new CliError('refused', 'This site is changed in a workspace: name one, or none.')
-    return undefined
-  }
+  if (wanted === MAIN) return undefined
   const person = signedInPerson()
   const all = (await new WorkspaceRepository(db).all()).filter((w) => w.state === 'open')
   const open = all.filter((w) => !person || isWorkspaceMember(w, person.id, person.groupKeys))
@@ -73,7 +68,7 @@ export async function workspaceHere(
   return found
 }
 
-/** Whose own workspace a change made here goes into: the person signed in, or the site's administrator. */
+/** Who a workspace opened here belongs to: the person signed in, or the site's administrator. */
 export async function ownerHere(db: Db): Promise<{ key: string; name: string } | undefined> {
   const person = signedInPerson()
   if (person) return { key: person.id, name: person.name }
@@ -89,20 +84,14 @@ export async function ownerHere(db: Db): Promise<{ key: string; name: string } |
   return admin ? { key: String(admin.key), name: String(admin.user_name) } : undefined
 }
 
-/**
- * The workspace a page command works in: the one named, or the person's own where the site
- * requires one, as the back office's does (stories 386, 627); none for Main.
- */
+/** The workspace a page command works in: the one named (story 627); none for Main. */
 export async function workspaceForPages(
   db: Db,
   config: CromboloConfig,
   named: string | undefined,
   options: { reading?: boolean } = {},
 ): Promise<Workspace | undefined> {
-  if (named !== undefined) return workspaceHere(db, config, named, options)
-  if (!config.workspaces || !config.workspacesRequired) return undefined
-  const owner = await ownerHere(db)
-  return owner && ownWorkspace(db, owner)
+  return named === undefined ? undefined : workspaceHere(db, config, named, options)
 }
 
 /** A Library item with `--workspace`, refused: the flag is for pages. */
