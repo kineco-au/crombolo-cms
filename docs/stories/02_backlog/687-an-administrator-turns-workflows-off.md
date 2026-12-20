@@ -25,8 +25,9 @@ Taken 2026-12-20:
   turned off as passed over (story `672`'s *Not approved* record, the switch-off its reason, their
   approvers told): a workspace with no workflow left merges, recorded as merged without approval;
   one still waiting on another workflow carries on. *Reject* sends the whole workspace back.
-- **The administrator chooses what becomes of the workflows:** *Keep them, turned off* (the files
-  stay and are ignored; turning workflows on again restores them as they were) or *Remove them*.
+- **The administrator chooses what becomes of the workflows,** under *Workflow configuration*:
+  *Keep it* (the files stay and are ignored; turning workflows on again restores them as they were)
+  or *Remove it*.
 - **The switch is a toggle on the Workflows card in Settings** (story `674`), for administrators,
   stored as a site setting that `crombolo.config.ts` and an environment variable can also set;
   `crombolo workflows off|on` on the command line. Artboard 23.
@@ -72,7 +73,7 @@ Taken 2026-12-20:
 **Design:** artboard 23, approved 2026-12-20 with the card's list reworked: *Create workflow* above
 the list, and *Edit* and *Delete* on each workflow's row (Delete asks first with `ask()`, and story
 `674`'s finding when requests wait). They work whether workflows are on or off. Words: "On", "Off",
-"Create workflow", "Edit", "Delete", the column "On", "Turn off <workflow>", "Accept", "Reject", "Turn off workflows", "Waiting for approval", "The workflows", "Keep them, turned off", "Remove them", "Cancel", "Workflows are off.".
+"Create workflow", "Edit", "Delete", the column "On", "Turn off <workflow>", "Accept", "Reject", "Turn off workflows", "Waiting for approval", "Workflow configuration", "Keep it", "Remove it", "Cancel", "Workflows are off.".
 
 **Styling:** the board fixes what is shown and where, not how it looks. The card's list is built as
 the other Settings lists are (the Webhooks card and the designer's table: the same uui table, header,
