@@ -1,12 +1,14 @@
 import { userInfo } from 'node:os'
 import { resolve } from 'node:path'
 import { groupsOf, isUpperLevel, LEVEL_WORDS, levelOf } from '@crombolo/backoffice-host/registry'
+import type { Db } from '@crombolo/data'
 import {
   type ActivityAnswer,
   type ActivityPart,
   type BundleActor,
   type BundleAdmin,
   bootstrapDatabase,
+  type CromboloConfig,
   type InstalledBundles,
   localBundleAdmin,
   type ProvenanceResult,
@@ -32,13 +34,17 @@ export const cliActor = (): BundleActor => ({
 
 /** The bundle admin for this site, on its database, closed after `work`. */
 export async function withLocalBundles<T>(
-  work: (admin: BundleAdmin, siteDir: string) => Promise<T>,
+  work: (
+    admin: BundleAdmin,
+    siteDir: string,
+    site: { db: Db; config: CromboloConfig },
+  ) => Promise<T>,
 ): Promise<T> {
   const config = await siteConfig()
   await useSchemaStore(config)
   const { db } = await bootstrapDatabase(config)
   try {
-    return await work(await localBundleAdmin(db, config), config.siteDir)
+    return await work(await localBundleAdmin(db, config), config.siteDir, { db, config })
   } finally {
     await db.close()
   }

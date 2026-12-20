@@ -28,7 +28,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join, relative, resolve, sep } from 'node:path'
+import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { isMemberTypeBefore, MEMBER_TYPES_BEFORE, MEMBER_TYPES_NOW } from '@crombolo/core'
 import { appendCacheInstruction, type Db, isListedSiteFile } from '@crombolo/data'
 import { loadSchemaDirectory } from '@crombolo/schema'
@@ -247,6 +247,73 @@ export function carriedSections(loaded: LoadedBundle): CarriedSections {
     },
     files,
   }
+}
+
+/** Story 684: a carried file left as it is here, because a workflow covers its kind. */
+export interface CoveredFile {
+  key: string
+  name: string
+  workflow: string
+}
+
+const filesUnder = (dir: string, at = ''): string[] =>
+  existsSync(dir)
+    ? readdirSync(join(dir, at), { withFileTypes: true }).flatMap((entry) => {
+        const rel = at ? `${at}/${entry.name}` : entry.name
+        return entry.isDirectory() ? filesUnder(dir, rel) : entry.isFile() ? [rel] : []
+      })
+    : []
+
+/**
+ * Story 684: carried sections with each file a workflow covers left as it is here: carried as
+ * the site's own when the site has it, not carried when it has not, and under a replace, kept
+ * when the bundle leaves it out. Answers those that would have changed, each with its workflow.
+ */
+export function keepCoveredFiles(
+  config: CromboloConfig,
+  carried: CarriedSections,
+  coveredBy: (key: string) => string | undefined,
+  replace: boolean,
+): { carried: CarriedSections; left: CoveredFile[] } {
+  const files = new Map(carried.files)
+  const carries = { ...carried.carries }
+  const left: CoveredFile[] = []
+  for (const [section, prefix] of Object.entries(LISTED_AS) as [BundleSection, string][]) {
+    const destination = destinationOf(config, section)
+    if (!destination) continue
+    const paths = carried.carries[section] ?? []
+    const kept: string[] = []
+    for (const path of paths) {
+      const inside = withinSection(path, section)
+      const workflow = coveredBy(`${prefix}${inside}`)
+      if (!workflow) {
+        kept.push(path)
+        continue
+      }
+      const here = join(destination, inside)
+      const has = existsSync(here)
+      if (has) {
+        files.set(path, here)
+        kept.push(path)
+      }
+      if (!has || !readFileSync(here).equals(readFileSync(sourceOf(carried, path))))
+        left.push({ key: `${prefix}${inside}`, name: basename(inside), workflow })
+    }
+    if (replace) {
+      const carriedHere = new Set(paths.map((path) => withinSection(path, section)))
+      for (const inside of filesUnder(destination)) {
+        if (carriedHere.has(inside)) continue
+        const workflow = coveredBy(`${prefix}${inside}`)
+        if (!workflow) continue
+        const path = `${BUNDLE_SECTIONS[section]}/${inside}`
+        files.set(path, join(destination, inside))
+        kept.push(path)
+        left.push({ key: `${prefix}${inside}`, name: basename(inside), workflow })
+      }
+    }
+    if (kept.length > 0 || carries[section]) carries[section] = kept
+  }
+  return { carried: { carries, files }, left }
 }
 
 /** The file on disk holding a carried path. */

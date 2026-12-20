@@ -259,7 +259,7 @@ export const signOff = workflow({
     expect(cli(['types', 'sync']).code).toBe(0)
     writeSeed('content/home/team.ts', "    title: 'People',\n")
     const covered = await start()
-    expect(covered).toContain('Workflows cover these pages')
+    expect(covered).toContain('Workflows cover these')
     expect(covered).toContain('Team  Sign-off')
     expect(covered).toContain('They are left out.')
     expect(await title(seedKey('content/home/team'))).toBe('Team')

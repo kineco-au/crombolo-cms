@@ -606,7 +606,7 @@ async function importStartupBundles(
         )
       if (covered.leftOut.length > 0 && !skipWorkflows)
         lines.push(
-          '  Workflows cover these pages',
+          '  Workflows cover these',
           ...covered.leftOut.map((page) => `    ${page.name}  ${page.workflow}`),
           '  They are left out.',
         )

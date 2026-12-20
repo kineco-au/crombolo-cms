@@ -6,6 +6,7 @@
  * the person signed in, and are audited as them.
  */
 import { basename } from 'node:path'
+import { SETTINGS_MEDIA_ACCESS_FILE } from '@crombolo/data'
 import {
   bootstrapDatabase,
   FILE_NAME_HEADER,
@@ -33,7 +34,9 @@ import {
 import { Flags } from '@oclif/core'
 import { CliError } from '../errors.ts'
 import { type HostedSite, hostedOrHere, type ProfileFlagValues } from '../profiles/choose.ts'
-import { commandActor } from './acting.ts'
+import { commandActor as actingAs } from './acting.ts'
+import { workspaceHere } from './in-workspace.ts'
+import { type KindFlags, settingWhere } from './kinds.ts'
 import { connectSite, needEnvironment } from './remote.ts'
 import { siteConfig } from './site.ts'
 
@@ -84,20 +87,34 @@ async function fileAt(path: string): Promise<File> {
 
 /** Runs `work` on the site chosen: this one, a folder profile's, or a hosted one. */
 export async function withMediaLibrary<T>(
-  flags: ProfileFlagValues,
+  flags: ProfileFlagValues & KindFlags,
   needs: keyof typeof CAPABILITIES,
   work: (site: MediaSite) => Promise<T>,
 ): Promise<T> {
   const hosted = hostedOrHere(flags)
   try {
-    if (hosted) return await work(await hostedMedia(hosted, needs))
+    if (hosted) {
+      if (flags.workspace !== undefined)
+        throw new CliError('usage', '--workspace is for this site; a hosted site has its own.')
+      return await work(await hostedMedia(hosted, needs))
+    }
     const config = await siteConfig()
     const { db } = await bootstrapDatabase(config)
-    const writer = async () => ({
-      db,
-      media: await siteMediaOperations(db, config),
-      files: new MediaFileStore(await mediaStoreFor(config)),
-    })
+    // Story 684: a workflow naming media holds its changes in Main; --workspace makes them there.
+    const commandActor = () =>
+      actingAs({
+        withoutApproval: flags['without-approval'],
+        ...(flags.reason !== undefined ? { reason: flags.reason } : {}),
+      })
+    const writer = async () => {
+      const workspace =
+        flags.workspace === undefined ? undefined : await workspaceHere(db, config, flags.workspace)
+      return {
+        db,
+        media: await siteMediaOperations(db, config, { workspace }),
+        files: new MediaFileStore(await mediaStoreFor(config)),
+      }
+    }
     const access = { db, nodeId: `cli:${config.nodeId}` }
     try {
       return await work({
@@ -121,7 +138,16 @@ export async function withMediaLibrary<T>(
           ),
         folders: async (path) => makeFolders(await writer(), commandActor(), path),
         access: (ref) => mediaAccess(access, commandActor(), ref),
-        setAccess: (ref, change) => setMediaAccess(access, commandActor(), ref, change),
+        setAccess: async (ref, change) =>
+          (
+            await settingWhere(
+              db,
+              config,
+              flags,
+              { key: SETTINGS_MEDIA_ACCESS_FILE, name: ref },
+              () => setMediaAccess(access, commandActor(), ref, change),
+            )
+          ).value,
       })
     } finally {
       await db.close()

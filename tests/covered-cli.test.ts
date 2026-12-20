@@ -162,7 +162,7 @@ describe('covered pages at the command line (story 669)', () => {
     // A whole-site file, looked at before any mode is given, lists what it would leave out.
     const looked = cli(['site', 'import', 'before.tgz'])
     expect(looked.code).toBe(ERROR_KINDS.usage.exitCode)
-    expect(looked.out).toContain('Workflows cover these pages')
+    expect(looked.out).toContain('Workflows cover these')
     expect(looked.out).toContain('Home  Sign-off')
     expect(looked.out).toContain('They are left out.')
 

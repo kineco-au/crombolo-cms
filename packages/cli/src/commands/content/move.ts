@@ -1,12 +1,8 @@
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { dryRun } from '../../support/flags.ts'
-import {
-  refuseLibraryInWorkspace,
-  workspaceField,
-  workspaceFlag,
-} from '../../support/in-workspace.ts'
-import { needSection, oneKind, refersToLibrary } from '../../support/library.ts'
+import { workspaceField, workspaceFlag } from '../../support/in-workspace.ts'
+import { libraryInWorkspace, needSection, oneKind, refersToLibrary } from '../../support/library.ts'
 import { moveLibrary } from '../../support/library-content.ts'
 import {
   itemsArg,
@@ -58,7 +54,7 @@ export default class ContentMove extends BaseCommand {
       refs.map(async (ref) => ({ ref, library: await refersToLibrary(ref) })),
     )
     if (oneKind(kinds)) {
-      refuseLibraryInWorkspace(flags.workspace)
+      libraryInWorkspace(flags.workspace)
       return moveLibrary(this, refs, flags.to, flags['dry-run'])
     }
     needSection(false)

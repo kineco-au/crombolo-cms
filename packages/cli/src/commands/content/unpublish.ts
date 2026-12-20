@@ -1,6 +1,5 @@
 import { BaseCommand } from '../../base.ts'
-import { refuseLibraryInWorkspace } from '../../support/in-workspace.ts'
-import { needSection, refersToLibrary } from '../../support/library.ts'
+import { libraryInWorkspace, needSection, refersToLibrary } from '../../support/library.ts'
 import { publishElement } from '../../support/library-content.ts'
 import {
   FOR_APPROVAL_RETIRED,
@@ -29,7 +28,7 @@ export default class ContentUnpublish extends BaseCommand {
     if (flags['for-approval']) this.fail('usage', FOR_APPROVAL_RETIRED)
     refuseHostedPublish(flags)
     if (await refersToLibrary(args.page)) {
-      refuseLibraryInWorkspace(flags.workspace)
+      libraryInWorkspace(flags.workspace)
       return publishElement(this, false, args.page, flags)
     }
     needSection(false)

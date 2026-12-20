@@ -16,7 +16,6 @@
  * user, so it is checked and audited as one from the command line is.
  */
 import type { ElementOperations } from '@crombolo/content'
-import { userActor } from '@crombolo/content/rules'
 import type { DocumentAggregate, ElementTreeItem } from '@crombolo/core'
 import {
   invalidSkipTake,
@@ -28,7 +27,14 @@ import {
 import type { ElementPort, PortFailure, ReferencePort } from '../ports-content.ts'
 import type { ManagementApiRouter, RequestContext } from '../router.ts'
 import { created, paging, refOf, registerFolderHandlers } from './content-type.ts'
-import { failureResponse, readBody, readSchedules, toSaveDocument } from './document.ts'
+import {
+  coveredResponse,
+  failureResponse,
+  readBody,
+  readSchedules,
+  requestActor,
+  toSaveDocument,
+} from './document.ts'
 import { itemFlags, variantFlags } from './flags.ts'
 import {
   type TreeSource,
@@ -159,6 +165,7 @@ export function registerElementHandlers(
     items: (keys) => port.items(keys),
   })
   const failed = (title: string, result: PortFailure) =>
+    coveredResponse(result) ??
     problemResponse(problemDetails({ title, status: result.status ?? 400, detail: result.reason }))
   const done = (ctx: RequestContext, message: string) => {
     ctx.notifications.push({ message, category: 'Element', type: 'Success' })
@@ -166,8 +173,7 @@ export function registerElementHandlers(
   }
 
   /** The signed-in user, as the operations know them: their Library verbs apply. */
-  const actorOf = (ctx: RequestContext) =>
-    userActor(ctx.principal as NonNullable<typeof ctx.principal>, ctx.client ?? {})
+  const actorOf = requestActor
   /** A write the operations found nothing to do it to, as the 404 the back office reads. */
   const missing = (title: string, detail: string, result: PortFailure & { kind?: string }) =>
     result.kind === 'notFound' ? problemResponse(notFound(detail)) : failed(title, result)

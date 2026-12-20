@@ -9,7 +9,7 @@ import { signedInPerson } from './acting.ts'
 import type { Io } from './site.ts'
 
 export const skipWorkflowsFlag = Flags.boolean({
-  summary: 'write the pages a workflow covers to Main too, without approval; administrators only',
+  summary: 'write what a workflow covers to Main too, without approval; administrators only',
 })
 
 export const leftOutField = {
@@ -25,7 +25,7 @@ export const leftOutField = {
   },
 } as const
 
-/** A page a workflow covers, as the install names it. */
+/** A page, media or Library item or file a workflow covers, as the install names it. */
 export interface LeftOut {
   key: string
   name: string
@@ -37,14 +37,14 @@ export function maySkipWorkflows(skip: boolean | undefined): void {
   const person = signedInPerson()
   if (skip && person && !person.isAdmin)
     throw new CliError('refused', 'Only an administrator can skip the workflows.', {
-      hint: 'Leave out --skip-workflows: the pages a workflow covers are left out.',
+      hint: 'Leave out --skip-workflows: what a workflow covers is left out.',
     })
 }
 
-/** Each covered page on a line, then what happened to them. */
+/** Each item a workflow covers on a line, then what happened to them. */
 export function sayLeftOut(io: Io, pages: readonly LeftOut[], skipped: boolean): void {
   if (pages.length === 0) return
-  io.say('  Workflows cover these pages')
+  io.say('  Workflows cover these')
   for (const page of pages) io.say(`    ${page.name}  ${page.workflow}`)
   io.say(skipped ? '  They are written to Main without approval.' : '  They are left out.')
 }

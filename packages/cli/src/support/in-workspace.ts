@@ -94,10 +94,10 @@ export async function workspaceForPages(
   return named === undefined ? undefined : workspaceHere(db, config, named, options)
 }
 
-/** A Library item with `--workspace`, refused: the flag is for pages. */
+/** A Library item shown or copied with `--workspace`, refused: those are Main's (story 684). */
 export function refuseLibraryInWorkspace(workspace: string | undefined): void {
   if (workspace !== undefined)
-    throw new CliError('usage', '--workspace is for pages, not Library items.')
+    throw new CliError('usage', 'A Library item is shown and copied in Main only.')
 }
 
 /** Where a change went, for a command to end with. */

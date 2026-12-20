@@ -5,8 +5,8 @@ import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { CliError } from '../../errors.ts'
 import { findBlueprint, withBlueprints } from '../../support/blueprints.ts'
-import { refuseLibraryInWorkspace, workspaceField } from '../../support/in-workspace.ts'
-import { libraryPath, needSection } from '../../support/library.ts'
+import { workspaceField } from '../../support/in-workspace.ts'
+import { libraryInWorkspace, libraryPath, needSection } from '../../support/library.ts'
 import { newElement } from '../../support/library-content.ts'
 import {
   findPage,
@@ -72,7 +72,7 @@ export default class ContentNew extends BaseCommand {
   async run() {
     const { args, flags } = await this.parse(ContentNew)
     if (libraryPath(args.path) !== undefined) {
-      refuseLibraryInWorkspace(flags.workspace)
+      libraryInWorkspace(flags.workspace)
       return newElement(this, args.path, flags)
     }
     needSection(false)

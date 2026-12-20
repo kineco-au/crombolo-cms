@@ -2,6 +2,7 @@ import { parseFocalPoint, usedByWords } from '@crombolo/server'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { dryRun } from '../../support/flags.ts'
+import { kindFlags } from '../../support/kinds.ts'
 import { focalFlag, withMediaLibrary } from '../../support/media-library.ts'
 import { profileFlags } from '../../support/remote.ts'
 
@@ -29,6 +30,7 @@ export default class MediaUpdate extends BaseCommand {
     file: Flags.string({ summary: 'a new file for it, from here', helpValue: '<path>' }),
     'dry-run': dryRun,
     ...profileFlags,
+    ...kindFlags,
   }
   static override access = 'site' as const
   static override section = 'media' as const

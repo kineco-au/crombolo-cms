@@ -116,6 +116,8 @@ export interface CoveredBy {
   workflow: string
   page: string
   key: string | null
+  /** Story 684: the kind the workflow covers, for an item that is not a page. */
+  kind?: 'media' | 'library' | 'types' | 'settings'
   /** Story 671: whoever asked may make it without approval, every covering workflow letting them. */
   maySkip?: boolean
   /**

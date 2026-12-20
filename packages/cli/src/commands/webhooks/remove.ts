@@ -1,6 +1,7 @@
-import { rm } from 'node:fs/promises'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
+import { kindFlags, writeFileWhere } from '../../support/kinds.ts'
+import { siteConfig } from '../../support/site.ts'
 import { findWebhook } from '../../support/webhooks.ts'
 
 /** A webhook kept with the site removed (story 251): nothing more is sent for it. */
@@ -12,6 +13,7 @@ export default class WebhooksRemove extends BaseCommand {
   }
   static override flags = {
     'dry-run': Flags.boolean({ summary: 'say what would change, and change nothing' }),
+    ...kindFlags,
   }
   static override access = 'site' as const
   static override section = 'settings' as const
@@ -35,7 +37,8 @@ export default class WebhooksRemove extends BaseCommand {
       this.say('\nNothing was changed (--dry-run).')
       return { webhook: found.alias, changed: false }
     }
-    await rm(found.file, { force: true })
+    // Story 684: a workflow naming settings holds a webhook in Main.
+    await writeFileWhere(this, await siteConfig(), found.file, null, flags)
     return { webhook: found.alias, changed: true }
   }
 }

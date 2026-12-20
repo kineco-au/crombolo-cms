@@ -31,6 +31,7 @@ import {
 } from '@crombolo/data'
 import { actorName, actorUserKey, type MediaActor } from './actor.ts'
 import { branchKeys } from './bin-keys.ts'
+import { guardedByKind, type KindGate, type KindWriteTable } from './kind-gate.ts'
 import type { Refusal, Result, SelectionResult } from './operations.ts'
 import { mayChangeMedia } from './policy.ts'
 
@@ -171,6 +172,8 @@ export interface MediaOperationsOptions {
   background?: (queuedBy: string) => { enqueue(name: string, payload: unknown): Promise<string> }
   /** How many items a branch holds before its trash, restore, move, delete or emptying is queued. */
   largeBranch?: number
+  /** Story 684: in Main, the gate a workflow covering media holds every write to. */
+  coveredKind?: KindGate
 }
 
 /** The background jobs that write a large branch (story 246), run by `mediaJobHandlers`. */
@@ -273,6 +276,31 @@ function refusalFrom(error: unknown, extra?: (error: unknown) => string | undefi
 }
 
 export type MediaOperations = ReturnType<typeof createMediaOperations>
+
+/**
+ * Story 684: each media write as a workflow covering media reads it. The recycle bin's own
+ * (restoring, deleting from it, emptying it) is Main's alone, as a page's is (story 669).
+ */
+const MEDIA_WRITES: KindWriteTable = {
+  create: (input: MediaInput) => ({
+    key: input.key,
+    name: input.variants[0]?.name,
+    does: 'make',
+  }),
+  save: (key: string, input: Omit<MediaInput, 'key'>) => ({
+    key,
+    name: input.variants[0]?.name,
+    does: 'change',
+  }),
+  trash: (key: string) => ({ key, does: 'delete' }),
+  trashMany: (keys: readonly string[]) => ({ key: keys[0] ?? null, does: 'delete' }),
+  delete: (key: string, deleting?: { fromBin?: boolean }) =>
+    deleting?.fromBin ? undefined : { key, does: 'delete' },
+  move: (key: string) => ({ key, does: 'move' }),
+  moveMany: (keys: readonly string[]) => ({ key: keys[0] ?? null, does: 'move' }),
+  sort: (parentKey: string | null) => ({ key: parentKey, does: 'move' }),
+  sortChildrenBy: (parentKey: string | null) => ({ key: parentKey, does: 'move' }),
+}
 
 export function createMediaOperations(options: MediaOperationsOptions) {
   const { db, events } = options
@@ -908,5 +936,5 @@ export function createMediaOperations(options: MediaOperationsOptions) {
     /** The repository these operations write through, for reads that go with them. */
     repository: repo,
   }
-  return operations
+  return guardedByKind(operations, MEDIA_WRITES, options.coveredKind)
 }

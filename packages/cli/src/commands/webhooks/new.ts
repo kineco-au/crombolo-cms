@@ -1,5 +1,4 @@
 import { existsSync } from 'node:fs'
-import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { DefinitionWriteError, setupPlacesOf, setupText } from '@crombolo/schema'
 import {
@@ -11,6 +10,7 @@ import {
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { here } from '../../support/describe.ts'
+import { kindFlags, writeFileWhere } from '../../support/kinds.ts'
 import { eventAliases } from '../../support/names.ts'
 import { siteConfig } from '../../support/site.ts'
 import { loadTypes, needSchemaDir } from '../../support/types.ts'
@@ -43,6 +43,7 @@ export default class WebhooksNew extends BaseCommand {
       helpValue: '<name=env:VAR>',
       multiple: true,
     }),
+    ...kindFlags,
   }
   static override access = 'site' as const
   static override section = 'settings' as const
@@ -108,9 +109,9 @@ export default class WebhooksNew extends BaseCommand {
       }
     if (problems.length > 0)
       this.fail('refused', 'The webhook was not written.', undefined, problems)
-    await mkdir(dir, { recursive: true })
-    await writeFile(file, source)
     this.say(`  added    the webhook "${webhook.name ?? args.alias}"`)
+    // Story 684: a workflow naming settings holds a webhook in Main.
+    await writeFileWhere(this, config, file, source, flags)
     return { created: [here(file)] }
   }
 }

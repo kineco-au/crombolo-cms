@@ -64,6 +64,7 @@ import {
 import { installedExtensions, upgradedSince, waitingIn } from './extension-versions.ts'
 import { createFileIntake, TemporaryFileMissingError } from './file-intake.ts'
 import { createFileItemCheck, type FileWinners } from './file-items.ts'
+import { kindGate } from './kinds-in-main.ts'
 import type { MediaFileStore } from './media-files.ts'
 import { createPageComments, type PageComments } from './page-comments.ts'
 import { createRedirectTracker, NO_REDIRECT_TRACKING, type RedirectTracker } from './redirects.ts'
@@ -331,6 +332,16 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
             ),
         }),
   })
+  // Story 684: in Main, a workflow naming media or the Library holds their writes, as 669 pages.
+  const kindGated = (kind: 'media' | 'library') =>
+    options.asBefore669
+      ? {}
+      : {
+          coveredKind: kindGate(db, kind, {
+            on: () => options.config.mergeWithoutApproval !== false,
+            tell: { email: options.email, backOfficeUrl: options.backOfficeUrl },
+          }),
+        }
   const media = createMediaOperations({
     db,
     repository,
@@ -342,6 +353,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
     onChange: (change) => cache?.media?.apply(change),
     refusalReason,
     background: options.background,
+    ...kindGated('media'),
   })
   const elements = createElementOperations({
     db,
@@ -356,6 +368,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
       createElementEventSink({ webhooks: options.webhooks, nudge: options.nudgeEvents }),
     ),
     onChange: () => cache?.invalidate(),
+    ...kindGated('library'),
   })
   /** A workspace's media and Library (story 390): audited, announced nowhere else. */
   const mediaIn = (workspace: Workspace): MediaOperations =>

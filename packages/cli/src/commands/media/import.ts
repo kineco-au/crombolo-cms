@@ -12,6 +12,8 @@ import {
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { dryRun } from '../../support/flags.ts'
+import { heldIn, workspaceHere } from '../../support/in-workspace.ts'
+import { gateMain, kindFlags } from '../../support/kinds.ts'
 import { childrenByName, mediaParent, openMedia, sha256 } from '../../support/media-tree.ts'
 import { siteConfig } from '../../support/site.ts'
 
@@ -63,6 +65,7 @@ export default class MediaImport extends BaseCommand {
       helpValue: '<x,y>',
     }),
     'dry-run': dryRun,
+    ...kindFlags,
   }
   static override audit = { category: 'media', action: 'Import', entityType: 'Media' } as const
   static override access = 'site' as const
@@ -100,7 +103,15 @@ export default class MediaImport extends BaseCommand {
     const config = await siteConfig()
     const { db } = await bootstrapDatabase(config)
     try {
-      const tree = await openMedia(db, config)
+      // Story 684: a workflow naming media holds an import into Main; --workspace makes it there.
+      const workspace =
+        flags.workspace === undefined ? undefined : await workspaceHere(db, config, flags.workspace)
+      const recorded = workspace
+        ? async () => {}
+        : await gateMain(db, config, flags, [
+            { kind: 'media', key: null, name: basename(args.path), does: 'make' },
+          ])
+      const tree = await openMedia(db, config, workspace?.id)
       const parent = await mediaParent(db, flags.under)
       const folderTypes = await tree.port.folderTypes()
       const folderType = folderTypes.find((t) => t.name === 'Folder') ?? folderTypes[0]
@@ -296,6 +307,8 @@ export default class MediaImport extends BaseCommand {
         !dry &&
         (count('created').length > 0 || count('folder').length > 0 || count('updated').length > 0)
       if (dry) this.changedNothing = true
+      if (changed) await recorded()
+      if (workspace && changed) this.say(heldIn(workspace))
       return {
         created: count('created').length,
         folders: count('folder').length,

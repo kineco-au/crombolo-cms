@@ -20,6 +20,7 @@ import {
 import type { CromboloConfig } from '@crombolo/server'
 import { Flags } from '@oclif/core'
 import { CliError } from '../errors.ts'
+import { kindFlags } from './kinds.ts'
 import type { Io } from './site.ts'
 import { siteConfig } from './site.ts'
 import {
@@ -184,6 +185,7 @@ export const formEditFlags = {
   'no-apply': Flags.boolean({
     summary: 'change it, and leave applying it to `crombolo types sync`',
   }),
+  ...kindFlags,
 }
 
 /** Condition flags, for a field, page or fieldset. */

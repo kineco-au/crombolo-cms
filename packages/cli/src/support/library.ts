@@ -29,6 +29,7 @@ import {
 import { type PropertyEditor, siteElementOperations } from '@crombolo/server'
 import { CliError } from '../errors.ts'
 import { commandActor, signedInPerson } from './acting.ts'
+import { workspaceHere } from './in-workspace.ts'
 import { type PageSite, withPages } from './pages.ts'
 import { withSite } from './tree.ts'
 
@@ -153,13 +154,25 @@ export interface LibrarySite extends PageSite {
   elements: DocumentRepository
 }
 
+/** Story 684: the workspace this command's Library changes go into, as `--workspace` names it. */
+let libraryWorkspace: string | undefined
+
+/** Story 684: this command's Library changes made in the workspace named; none for Main. */
+export const libraryInWorkspace = (named: string | undefined): void => {
+  libraryWorkspace = named
+}
+
 /** The site's database, the page site and the Library operations, for one command. */
 export async function withLibrary<T>(work: (site: LibrarySite) => Promise<T>): Promise<T> {
   return withPages(async (site) => {
     const state = await currentSchemaState(site.db)
+    const workspace =
+      libraryWorkspace === undefined
+        ? undefined
+        : await workspaceHere(site.db, site.config, libraryWorkspace)
     return work({
       ...site,
-      library: await siteElementOperations(site.db, site.config),
+      library: await siteElementOperations(site.db, site.config, { workspace }),
       elements: new DocumentRepository(site.db, {
         kind: 'element',
         nodeState: { version: state.version, revision: state.revision },

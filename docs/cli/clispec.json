@@ -826,9 +826,24 @@
           "type": "string",
           "required": true,
           "description": "its file name"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
-      "errors": ["usage", "internal", "conflict"]
+      "errors": ["usage", "internal", "conflict", "refused"]
     },
     {
       "name": "audit list",
@@ -2177,9 +2192,24 @@
           "name": "--folder",
           "type": "boolean",
           "description": "components/<alias>/page.tsx, so the page's own parts can sit beside it"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
-      "errors": ["usage", "internal", "conflict"]
+      "errors": ["usage", "internal", "conflict", "refused"]
     },
     {
       "name": "content access clear",
@@ -7195,6 +7225,21 @@
           "name": "--env",
           "type": "string",
           "description": "a hosted site's environment"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": ["usage", "internal", "refused", "not_found", "auth", "unavailable"]
@@ -7736,6 +7781,21 @@
           "name": "--no-apply",
           "type": "boolean",
           "description": "change it, and leave applying it to `crombolo types sync`"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -7813,6 +7873,21 @@
           "name": "--no-apply",
           "type": "boolean",
           "description": "change it, and leave applying it to `crombolo types sync`"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -7870,6 +7945,21 @@
           "name": "--no-apply",
           "type": "boolean",
           "description": "change it, and leave applying it to `crombolo types sync`"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -8002,6 +8092,21 @@
           "name": "--no-apply",
           "type": "boolean",
           "description": "change it, and leave applying it to `crombolo types sync`"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -8093,6 +8198,21 @@
           "name": "--no-apply",
           "type": "boolean",
           "description": "change it, and leave applying it to `crombolo types sync`"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -8166,6 +8286,21 @@
           "name": "--no-apply",
           "type": "boolean",
           "description": "change it, and leave applying it to `crombolo types sync`"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -8234,6 +8369,21 @@
           "name": "--no-apply",
           "type": "boolean",
           "description": "change it, and leave applying it to `crombolo types sync`"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -8322,6 +8472,21 @@
           "name": "--no-apply",
           "type": "boolean",
           "description": "change it, and leave applying it to `crombolo types sync`"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -8411,6 +8576,21 @@
           "name": "--no-apply",
           "type": "boolean",
           "description": "change it, and leave applying it to `crombolo types sync`"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -8468,6 +8648,21 @@
           "name": "--no-apply",
           "type": "boolean",
           "description": "change it, and leave applying it to `crombolo types sync`"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -8561,6 +8756,21 @@
           "name": "--no-apply",
           "type": "boolean",
           "description": "change it, and leave applying it to `crombolo types sync`"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -8643,6 +8853,21 @@
           "name": "--name",
           "type": "string",
           "description": "the form's name"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": ["usage", "internal", "not_found", "conflict", "refused"]
@@ -8724,6 +8949,21 @@
           "name": "--no-apply",
           "type": "boolean",
           "description": "change it, and leave applying it to `crombolo types sync`"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -8791,6 +9031,21 @@
           "name": "--no-apply",
           "type": "boolean",
           "description": "change it, and leave applying it to `crombolo types sync`"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -8853,6 +9108,21 @@
           "name": "--no-apply",
           "type": "boolean",
           "description": "change it, and leave applying it to `crombolo types sync`"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -8930,6 +9200,21 @@
           "name": "--no-apply",
           "type": "boolean",
           "description": "change it, and leave applying it to `crombolo types sync`"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -8981,6 +9266,21 @@
           "name": "--no-apply",
           "type": "boolean",
           "description": "change it, and leave applying it to `crombolo types sync`"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -9113,6 +9413,21 @@
           "name": "--no-apply",
           "type": "boolean",
           "description": "change it, and leave applying it to `crombolo types sync`"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -9202,6 +9517,21 @@
           "name": "--no-apply",
           "type": "boolean",
           "description": "change it, and leave applying it to `crombolo types sync`"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -9259,6 +9589,21 @@
           "name": "--no-apply",
           "type": "boolean",
           "description": "change it, and leave applying it to `crombolo types sync`"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -9352,6 +9697,21 @@
           "name": "--no-apply",
           "type": "boolean",
           "description": "change it, and leave applying it to `crombolo types sync`"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -10825,6 +11185,21 @@
           "name": "--env",
           "type": "string",
           "description": "a hosted site's environment"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused", "unavailable"]
@@ -10925,6 +11300,11 @@
           "name": "--dry-run",
           "type": "boolean",
           "description": "say what it would do, and change nothing"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -11128,6 +11508,21 @@
           "name": "--env",
           "type": "string",
           "description": "a hosted site's environment"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused", "unavailable"]
@@ -11204,6 +11599,21 @@
           "name": "--dry-run",
           "type": "boolean",
           "description": "say what it would do, and change nothing"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": ["usage", "internal", "not_found", "io", "refused"]
@@ -11353,6 +11763,11 @@
           "name": "--dry-run",
           "type": "boolean",
           "description": "say what it would do, and change nothing"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -11623,6 +12038,21 @@
           "name": "--env",
           "type": "string",
           "description": "a hosted site's environment"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused", "unavailable"]
@@ -14629,6 +15059,21 @@
           "description": "no view: a type nothing renders"
         },
         {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
+        },
+        {
           "name": "--compose",
           "type": "string[]",
           "description": "a type it is composed of"
@@ -15033,6 +15478,21 @@
           "name": "--file",
           "type": "string",
           "description": "read the robots file from this file"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused", "io", "unavailable"]
@@ -15142,6 +15602,21 @@
           "type": "string",
           "required": true,
           "description": "one of indexable, sitemap, siteName, titleSuffix, defaultImage, notFoundPage, holdingPage, robotsTxt; any case, or kebab-case"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": ["usage", "internal", "refused", "unavailable"]
@@ -15288,7 +15763,7 @@
         {
           "name": "--skip-workflows",
           "type": "boolean",
-          "description": "write the pages a workflow covers to Main too, without approval; administrators only"
+          "description": "write what a workflow covers to Main too, without approval; administrators only"
         },
         {
           "name": "--save",
@@ -15581,7 +16056,7 @@
         {
           "name": "--skip-workflows",
           "type": "boolean",
-          "description": "write the pages a workflow covers to Main too, without approval; administrators only"
+          "description": "write what a workflow covers to Main too, without approval; administrators only"
         },
         {
           "name": "--save",
@@ -15965,7 +16440,7 @@
         {
           "name": "--skip-workflows",
           "type": "boolean",
-          "description": "write the pages a workflow covers to Main too, without approval; administrators only"
+          "description": "write what a workflow covers to Main too, without approval; administrators only"
         }
       ],
       "errors": ["usage", "internal", "confirmation_required", "refused", "auth", "not_found"]
@@ -16596,7 +17071,7 @@
         {
           "name": "--skip-workflows",
           "type": "boolean",
-          "description": "write the pages a workflow covers to Main too, without approval; administrators only"
+          "description": "write what a workflow covers to Main too, without approval; administrators only"
         }
       ],
       "errors": ["usage", "internal", "not_found", "conflict", "refused", "unavailable", "auth"]
@@ -19446,6 +19921,21 @@
           "description": "no view: a type nothing renders"
         },
         {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
+        },
+        {
           "name": "--compose",
           "type": "string[]",
           "description": "a type it is composed of"
@@ -19764,6 +20254,21 @@
           "name": "--yes",
           "type": "boolean",
           "description": "with --to --all: overwrite them there without asking"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": [
@@ -19881,6 +20386,21 @@
           "name": "--yes",
           "type": "boolean",
           "description": "with --to --all: overwrite them there without asking"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": [
@@ -19983,6 +20503,21 @@
           "name": "--yes",
           "type": "boolean",
           "description": "with --to --all: overwrite them there without asking"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": [
@@ -20096,6 +20631,21 @@
           "name": "--yes",
           "type": "boolean",
           "description": "with --to --all: overwrite them there without asking"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         },
         {
           "name": "--everywhere",
@@ -20256,6 +20806,21 @@
           "name": "--yes",
           "type": "boolean",
           "description": "with --to --all: overwrite them there without asking"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": [
@@ -20395,6 +20960,21 @@
           "name": "--yes",
           "type": "boolean",
           "description": "with --to --all: overwrite them there without asking"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": [
@@ -20502,6 +21082,21 @@
           "name": "--yes",
           "type": "boolean",
           "description": "with --to --all: overwrite them there without asking"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         },
         {
           "name": "--everywhere",
@@ -20674,6 +21269,21 @@
           "name": "--yes",
           "type": "boolean",
           "description": "with --to --all: overwrite them there without asking"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": [
@@ -20786,6 +21396,21 @@
           "name": "--yes",
           "type": "boolean",
           "description": "with --to --all: overwrite them there without asking"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": [
@@ -20893,6 +21518,21 @@
           "name": "--yes",
           "type": "boolean",
           "description": "with --to --all: overwrite them there without asking"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": [
@@ -21001,6 +21641,21 @@
           "name": "--yes",
           "type": "boolean",
           "description": "with --to --all: overwrite them there without asking"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": [
@@ -21319,6 +21974,21 @@
           "name": "--yes",
           "type": "boolean",
           "description": "with --to --all: overwrite them there without asking"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": [
@@ -23751,6 +24421,21 @@
           "name": "--header",
           "type": "string[]",
           "description": "a header sent with it, as Name=env:VARIABLE"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": ["usage", "internal", "not_found", "conflict", "refused"]
@@ -23781,6 +24466,21 @@
           "name": "--dry-run",
           "type": "boolean",
           "description": "say what would change, and change nothing"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -23877,6 +24577,21 @@
           "name": "--dry-run",
           "type": "boolean",
           "description": "say what would change, and change nothing"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]

@@ -601,6 +601,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `672` | An administrator merges without approval, with a reason | must | M | done | 671 |
 | `670` | The workspace of one's own is removed | must | M | done | 669 |
 | `676` | What carries over to approvals per workspace | must | M | done | 664, 669 |
+| `684` | Main refuses a change of a kind a workflow covers | must | M | done | 669, 673 |
 
 
 ### Epic T — Types and templates

@@ -121,6 +121,10 @@ export async function siteDocumentOperations(
 export async function siteMediaOperations(
   db: Db,
   config: CromboloConfig,
+  options: {
+    /** Story 684: the change goes into this workspace, as `--workspace` asks. */
+    workspace?: Workspace
+  } = {},
 ): Promise<MediaOperations> {
   const state = await currentSchemaState(db)
   const files = new MediaFileStore(await mediaStoreFor(config))
@@ -132,14 +136,15 @@ export async function siteMediaOperations(
     secretKey: config.secretKey,
     bundles: config.bundles,
   })
-  return createNodeOperations({
+  const made = createNodeOperations({
     db,
     config,
     nodeState: { version: state.version, revision: state.revision },
     nodeId: config.nodeId,
     mediaFiles: files,
     webhooks,
-  }).media
+  })
+  return options.workspace && config.workspaces ? made.mediaIn(options.workspace) : made.media
 }
 
 /**
@@ -150,14 +155,19 @@ export async function siteMediaOperations(
 export async function siteElementOperations(
   db: Db,
   config: CromboloConfig,
+  options: {
+    /** Story 684: the change goes into this workspace, as `--workspace` asks. */
+    workspace?: Workspace
+  } = {},
 ): Promise<ElementOperations> {
   const state = await currentSchemaState(db)
-  return createNodeOperations({
+  const made = createNodeOperations({
     db,
     config,
     nodeState: { version: state.version, revision: state.revision },
     nodeId: config.nodeId,
     instructedBy: `cli:${config.nodeId}`,
     mediaFiles: new MediaFileStore(await mediaStoreFor(config)),
-  }).elements
+  })
+  return options.workspace && config.workspaces ? made.elementsIn(options.workspace) : made.elements
 }

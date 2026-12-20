@@ -24,7 +24,7 @@ import {
   readBundlePackage,
   readPackageJson,
 } from '@crombolo/backoffice-host/registry'
-import { normaliseUuid, ObjectTypes } from '@crombolo/core'
+import { normaliseUuid, ObjectTypes, type WorkflowKind } from '@crombolo/core'
 import {
   answersByNode,
   ChangeRepository,
@@ -34,9 +34,11 @@ import {
   describeRefFailure,
   EXTENSION_TYPE_KINDS,
   ExtensionItemRepository,
+  type Finding,
   LEFT_OUT_PREFIX,
   Locks,
   type NodeRow,
+  readWorkflows,
   recordInLedger,
   resolveNodeRef,
   TransferAnswerRepository,
@@ -78,11 +80,13 @@ import { keepMedia, planMedia, restoreMedia } from './bundle-media-files.ts'
 import {
   announceFiles,
   type CarriedSections,
+  type CoveredFile,
   carriedSections,
   carriesSections,
   changedFileSections,
   componentChanges,
   type FileAction,
+  keepCoveredFiles,
   keepDictionary,
   keptDictionary,
   leftOutOfChange,
@@ -107,6 +111,7 @@ import {
   typesAfter,
 } from './bundle-sections.ts'
 import { type CromboloConfig, VERSION } from './config.ts'
+import { isWorkflowKey } from './definition-tree.ts'
 import { dictionaryToUdt, importDictionaryUdt, writeDictionaryUdt } from './dictionary-transfer.ts'
 import { syncDomainsFile } from './domains.ts'
 import {
@@ -115,6 +120,7 @@ import {
   recordExtensionItems,
   typePathsOf,
 } from './extension-root.ts'
+import { workflowsCovering } from './kinds-in-main.ts'
 import { mediaStoreFor, placeBlobs } from './media-files.ts'
 import { type MembersSource, MembersSourceError, membersSourceFor } from './members-remote.ts'
 import { type ProvenanceResult, provenanceProblem, verifyProvenance } from './provenance.ts'
@@ -131,7 +137,7 @@ import {
   requiresProblems,
 } from './site-replace.ts'
 import { type SiteBundleTrust, siteBundleTrust, vouchedTrust } from './site-trust.ts'
-import { type CoveredPage, coveredInSet } from './workspace-requests.ts'
+import { type CoveredPage, coveredInSet, workflowKindOfFile } from './workspace-requests.ts'
 
 /** The trees a content selector or placement may name. */
 export const CONTENT_OBJECT_TYPES = [
@@ -586,17 +592,74 @@ const pagesOfSet = (set: ContentSet) =>
       typeAlias: node.contentType.alias,
     }))
 
-/** Story 669: which pages of a bundle a workflow covers here, as an install would find them. */
+/** Story 684: the kind a workflow names that a bundle's item is, for one not a page. */
+const NODE_KINDS: Partial<Record<string, WorkflowKind>> = {
+  media: 'media',
+  element: 'library',
+  'element-folder': 'library',
+}
+
+/** Story 684: the Main object types of each kind a replace would take away. */
+const PRUNED_OF_KIND: Partial<Record<WorkflowKind, string[]>> = {
+  media: [ObjectTypes.Media],
+  library: [ObjectTypes.Element],
+}
+
+/**
+ * Story 669: which pages of a bundle a workflow covers here, as an install would find them.
+ * Story 684: with its media and Library items, and with `carried`, its files, whose kind a
+ * workflow names: answered as `carried` sections without them.
+ */
 async function coveredOf(
   db: Db,
   set: ContentSet,
   under: NodeRow | undefined,
   replace: ReplaceMode | undefined,
-) {
-  return coveredInSet(db, pagesOfSet(set), {
+  files?: { config: CromboloConfig; carried: CarriedSections },
+): Promise<{
+  carried: CoveredPage[]
+  kept: CoveredPage[]
+  files: CoveredFile[]
+  sections: CarriedSections | undefined
+}> {
+  const pages = await coveredInSet(db, pagesOfSet(set), {
     under: under?.key ?? null,
     pruned: Boolean(replace),
   })
+  const all = (await readWorkflows(db)).map((stored) => stored.workflow)
+  const naming = (kind: WorkflowKind) => workflowsCovering(all, kind)[0]?.name
+  const carried = [...pages.carried]
+  const kept = [...pages.kept]
+  const inSet = new Set(set.nodes.map((node) => normaliseUuid(node.key)))
+  for (const node of set.nodes) {
+    const kind = NODE_KINDS[node.kind]
+    const workflow = kind && naming(kind)
+    if (workflow)
+      carried.push({ key: node.key, name: node.variants[0]?.name ?? node.key, workflow })
+  }
+  if (replace)
+    for (const [kind, types] of Object.entries(PRUNED_OF_KIND) as [WorkflowKind, string[]][]) {
+      const workflow = naming(kind)
+      if (!workflow) continue
+      const rows = await db.q
+        .selectFrom('node')
+        .select(['unique_id', 'text'])
+        .where('node_object_type', 'in', types)
+        .where('trashed', '=', db.dialect.boolValue(false) as boolean)
+        .execute()
+      for (const row of rows) {
+        const key = normaliseUuid(String(row.unique_id))
+        if (!inSet.has(key)) kept.push({ key, name: row.text ? String(row.text) : key, workflow })
+      }
+    }
+  if (!files || all.length === 0) return { carried, kept, files: [], sections: files?.carried }
+  const coveredBy = (key: string) => {
+    if (isWorkflowKey(key)) return undefined
+    const kind = workflowKindOfFile(key)
+    return kind ? naming(kind) : undefined
+  }
+  const left = keepCoveredFiles(files.config, files.carried, coveredBy, Boolean(replace))
+  return { carried, kept, files: left.left, sections: left.carried }
 }
 
 /** Story 669: a bundle without the pages left out, so nothing writes them. */
@@ -656,9 +719,13 @@ export async function checkBundleContent(
   const signature = await signatureDecision(db, config, bundle, provenance, input)
   if (signature.problem) throw new CommandError(`This bundle is refused: ${signature.problem}.`)
   const prepared = await transferOptions(db, config, bundle, input)
-  const found = await coveredOf(db, bundle.set, prepared.under, input.replace)
-  const covered = [...found.carried, ...found.kept]
+  const found = await coveredOf(db, bundle.set, prepared.under, input.replace, {
+    config,
+    carried: bundle.carried,
+  })
+  const covered = [...found.carried, ...found.kept, ...found.files]
   const set = without(bundle.set, found.carried)
+  const carried = found.sections ?? bundle.carried
   const check = await checkBundle(db, set, prepared.options)
   await recordPending(db, bundle, input, prepared.options.allowMissingBlobs ?? false)
   // Rehearsed rather than predicted, so the refusals are publish's own, word
@@ -681,10 +748,20 @@ export async function checkBundleContent(
       link: null,
     })
   // Story 669: on the Changes dashboard, beside the check's own; not the check's.
+  const subjectOf = (key: string): Finding['subjectType'] => {
+    const node = bundle.set.nodes.find((n) => normaliseUuid(n.key) === normaliseUuid(key))
+    return !node
+      ? 'file'
+      : node.kind === 'media'
+        ? 'media'
+        : node.kind === 'document'
+          ? 'document'
+          : 'element'
+  }
   const coveredFindings: typeof check.findings = covered.map((page) => ({
     kind: 'auto',
     code: WORKFLOW_COVERS,
-    subjectType: 'document',
+    subjectType: subjectOf(page.key),
     subjectKey: page.key,
     subjectName: page.name,
     propertyAlias: null,
@@ -706,9 +783,7 @@ export async function checkBundleContent(
     payloadDir: bundle.payloadDir,
     under: prepared.under ? (prepared.under.text ?? prepared.under.key) : null,
     check,
-    sections: carriesSections(bundle.carried)
-      ? await planSections(db, config, bundle.carried, input)
-      : undefined,
+    sections: carriesSections(carried) ? await planSections(db, config, carried, input) : undefined,
     code: codeChanges(planCode(config, bundle.carried)),
     ...(bundle.set.manifest.bundleType === 'site'
       ? { sitePackage: sitePackageChanges(config, bundle.carried) }
@@ -881,7 +956,8 @@ async function installBundleContentAs(
   const bundle = readBundle(input.bundle, config.siteDir, input.passphrase, {
     expects: input.expects,
   })
-  const { blobs, carried } = bundle
+  const { blobs } = bundle
+  let carried = bundle.carried
   let set = bundle.set
   // Before the backup and the sections: nothing of a bundle that cannot be
   // opened is applied.
@@ -970,10 +1046,14 @@ async function installBundleContentAs(
   const prepared = await transferOptions(db, config, bundle, effective)
   const started = performance.now()
   // Story 669: what a workflow covers is left out, unless an administrator skips the workflows.
-  const covered = await coveredOf(db, set, prepared.under, replace)
+  const covered = await coveredOf(db, set, prepared.under, replace, { config, carried })
   const skipping = input.skipWorkflows === true
-  const leftOutCovered = skipping ? [] : [...covered.carried, ...covered.kept]
-  if (!skipping) set = without(set, covered.carried)
+  const coveredAll = [...covered.carried, ...covered.kept, ...covered.files]
+  const leftOutCovered = skipping ? [] : coveredAll
+  if (!skipping) {
+    set = without(set, covered.carried)
+    carried = covered.sections ?? carried
+  }
   const keep = new Set(
     [...covered.carried, ...covered.kept].map((page) => normaliseUuid(page.key).toLowerCase()),
   )
@@ -1224,7 +1304,7 @@ async function installBundleContentAs(
     note: `run ${runId}, ${bundle.package.packageName}@${bundle.package.version}${replace ? `, --${replace}` : ''}`,
   })
   // Story 669: covered pages written to Main without approval, on the record each time.
-  const withoutApproval = skipping ? [...covered.carried, ...covered.kept] : []
+  const withoutApproval = skipping ? coveredAll : []
   await recordWorkflowsSkipped(
     db,
     `${bundle.package.packageName}@${bundle.package.version}`,

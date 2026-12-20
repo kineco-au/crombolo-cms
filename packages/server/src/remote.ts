@@ -218,6 +218,8 @@ export interface RemoteOptions {
   settingsScope?: SettingsScope
   /** The site's schema files, read and changed by the definition (story 374); absent, those routes are not offered. */
   schema?: SchemaRouteOptions['transfer']
+  /** Story 684: the gate a workflow naming types and code or settings holds Main's files by. */
+  kindsInMain?: SchemaRouteOptions['kindsInMain']
   /** The workspace routes, for a host to merge one (story 380); absent, that route is not offered. */
   workspaces?: WorkspaceRouteOptions['workspaces']
   /** Moving changes between sites (story 383): absent where workspaces are off. */
@@ -513,6 +515,7 @@ export function createRemote(options: RemoteOptions): Remote {
         notAtLevel,
         may,
         mayChange,
+        kindsInMain: options.kindsInMain,
       })
     : undefined
 
@@ -1231,7 +1234,7 @@ export function createRemote(options: RemoteOptions): Remote {
         return problem(403, {
           code: 'forbidden-skip-workflows',
           title: 'Only an administrator can skip the workflows',
-          detail: 'Leave it out: the pages a workflow covers are left out.',
+          detail: 'Leave it out: what a workflow covers is left out.',
         })
       const input = {
         bundle: dir,

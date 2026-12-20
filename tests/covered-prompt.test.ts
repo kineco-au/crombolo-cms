@@ -245,3 +245,71 @@ describe('the covered prompt (story 669)', () => {
     expect(await made.text()).toBe('new-key')
   })
 })
+
+describe('the covered prompt for a kind (story 684)', () => {
+  const OWN = 'http://site.test/admin/crombolo/api'
+
+  test('a kind is read, and titles the prompt with its words', () => {
+    const body = {
+      operationStatus: 'Covered',
+      covered: { workflow: 'Brand', page: 'Logo', kind: 'media', mayOverride: true },
+    }
+    expect(coveredOf(409, body)).toEqual({
+      workflow: 'Brand',
+      page: 'Logo',
+      maySkip: false,
+      mayOverride: true,
+      kind: 'media',
+    })
+    const title = (kind: string) =>
+      promptModel({ workflow: 'Brand', page: 'x', maySkip: false, kind }).title
+    expect(['media', 'library', 'types', 'settings'].map(title)).toEqual([
+      'Brand covers Media',
+      'Brand covers Library',
+      'Brand covers Types and code',
+      'Brand covers Settings',
+    ])
+    expect(title('other')).toBe('Brand covers this page')
+  })
+
+  test("the back office's own writes of types and code and settings are watched too", () => {
+    for (const path of ['types', 'forms/contact', 'seo/settings', 'synonyms', 'media-access/k'])
+      expect(writesMain(new Request(`${OWN}/${path}`, { method: 'PUT', body: '{}' }), null)).toBe(
+        true,
+      )
+    expect(writesMain(new Request(`${OWN}/types`), null)).toBe(false)
+    expect(writesMain(new Request(`${OWN}/workspaces`, { method: 'POST', body: '{}' }), null)).toBe(
+      false,
+    )
+  })
+
+  test('Create workspace sends an own route again, in the workspace', async () => {
+    const sent: Request[] = []
+    const prompt = coveredPrompt({
+      ask: async () => 'Rename',
+      open: async (name: string) => ({ key: `key-of-${name}` }),
+      send: async (request: Request) => {
+        sent.push(request)
+        return new Response(null, { status: 200 })
+      },
+      switchTo: async () => {},
+      chosen: () => null,
+      settle: async () => {},
+    })
+    const request = prompt.onRequest(
+      new Request(`${OWN}/seo/settings`, { method: 'PUT', body: '{"siteName":"Harbour"}' }),
+    )
+    const refused = new Response(
+      JSON.stringify({
+        title: 'Brand covers Settings',
+        status: 409,
+        operationStatus: 'Covered',
+        covered: { workflow: 'Brand', page: 'Settings', key: null, kind: 'settings' },
+      }),
+      { status: 409, headers: { 'content-type': 'application/problem+json' } },
+    )
+    expect((await prompt.onResponse(refused, request)).status).toBe(200)
+    expect(sent[0]?.headers.get('Crombolo-Workspace')).toBe('key-of-Rename')
+    expect(await sent[0]?.json()).toEqual({ siteName: 'Harbour' })
+  })
+})

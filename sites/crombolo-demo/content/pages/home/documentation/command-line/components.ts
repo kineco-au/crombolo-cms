@@ -22,15 +22,15 @@ export default page(contentPage, {
 <pre><code>crombolo components list</code></pre>
 <h2 id="components-new"><code>crombolo components new</code></h2>
 <p>Components/&lt;alias&gt;.tsx; the alias may carry folders. Each run acts again.</p>
-<pre><code>crombolo components new [&lt;alias&gt;] [--block &lt;block&gt;] [--folder]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>alias</code></td><td>The component's alias.</td></tr><tr><td><code>--block</code></td><td>An element type's block component: components/content-types/&lt;alias&gt;.tsx.</td></tr><tr><td><code>--folder</code></td><td>Components/&lt;alias&gt;/page.tsx, so the page's own parts can sit beside it.</td></tr></tbody></table>
+<pre><code>crombolo components new [&lt;alias&gt;] [--block &lt;block&gt;] [--folder] [--workspace &lt;workspace&gt;] [--without-approval] [--reason &lt;reason&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>alias</code></td><td>The component's alias.</td></tr><tr><td><code>--block</code></td><td>An element type's block component: components/content-types/&lt;alias&gt;.tsx.</td></tr><tr><td><code>--folder</code></td><td>Components/&lt;alias&gt;/page.tsx, so the page's own parts can sit beside it.</td></tr><tr><td><code>--workspace</code></td><td>In this workspace, by its name or key, opened if there is none; main for the site.</td></tr><tr><td><code>--without-approval</code></td><td>Make it in Main, skipping the workflows covering it where each lets you; audited.</td></tr><tr><td><code>--reason</code></td><td>With --without-approval: an administrator goes past every workflow, saying why; told to its approvers.</td></tr></tbody></table>
 <h2 id="assets-list"><code>crombolo assets list</code></h2>
 <p>The stylesheets and scripts this site has. Changes nothing.</p>
 <pre><code>crombolo assets list</code></pre>
 <h2 id="assets-new"><code>crombolo assets new</code></h2>
 <p>Write an empty stylesheet or script in the place the backoffice edits. Each run acts again.</p>
-<pre><code>crombolo assets new &lt;kind&gt; &lt;name&gt;</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>kind</code></td><td>Which kind. One of <code>stylesheet</code>, <code>script</code>. Required.</td></tr><tr><td><code>name</code></td><td>Its file name. Required.</td></tr></tbody></table>`,
+<pre><code>crombolo assets new &lt;kind&gt; &lt;name&gt; [--workspace &lt;workspace&gt;] [--without-approval] [--reason &lt;reason&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>kind</code></td><td>Which kind. One of <code>stylesheet</code>, <code>script</code>. Required.</td></tr><tr><td><code>name</code></td><td>Its file name. Required.</td></tr><tr><td><code>--workspace</code></td><td>In this workspace, by its name or key, opened if there is none; main for the site.</td></tr><tr><td><code>--without-approval</code></td><td>Make it in Main, skipping the workflows covering it where each lets you; audited.</td></tr><tr><td><code>--reason</code></td><td>With --without-approval: an administrator goes past every workflow, saying why; told to its approvers.</td></tr></tbody></table>`,
     },
     'es-ES': {
       title: 'Components and assets',
@@ -46,15 +46,15 @@ export default page(contentPage, {
 <pre><code>crombolo components list</code></pre>
 <h2 id="components-new"><code>crombolo components new</code></h2>
 <p>Components/&lt;alias&gt;.tsx; the alias may carry folders. Each run acts again.</p>
-<pre><code>crombolo components new [&lt;alias&gt;] [--block &lt;block&gt;] [--folder]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>alias</code></td><td>The component's alias.</td></tr><tr><td><code>--block</code></td><td>An element type's block component: components/content-types/&lt;alias&gt;.tsx.</td></tr><tr><td><code>--folder</code></td><td>Components/&lt;alias&gt;/page.tsx, so the page's own parts can sit beside it.</td></tr></tbody></table>
+<pre><code>crombolo components new [&lt;alias&gt;] [--block &lt;block&gt;] [--folder] [--workspace &lt;workspace&gt;] [--without-approval] [--reason &lt;reason&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>alias</code></td><td>The component's alias.</td></tr><tr><td><code>--block</code></td><td>An element type's block component: components/content-types/&lt;alias&gt;.tsx.</td></tr><tr><td><code>--folder</code></td><td>Components/&lt;alias&gt;/page.tsx, so the page's own parts can sit beside it.</td></tr><tr><td><code>--workspace</code></td><td>In this workspace, by its name or key, opened if there is none; main for the site.</td></tr><tr><td><code>--without-approval</code></td><td>Make it in Main, skipping the workflows covering it where each lets you; audited.</td></tr><tr><td><code>--reason</code></td><td>With --without-approval: an administrator goes past every workflow, saying why; told to its approvers.</td></tr></tbody></table>
 <h2 id="assets-list"><code>crombolo assets list</code></h2>
 <p>The stylesheets and scripts this site has. Changes nothing.</p>
 <pre><code>crombolo assets list</code></pre>
 <h2 id="assets-new"><code>crombolo assets new</code></h2>
 <p>Write an empty stylesheet or script in the place the backoffice edits. Each run acts again.</p>
-<pre><code>crombolo assets new &lt;kind&gt; &lt;name&gt;</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>kind</code></td><td>Which kind. One of <code>stylesheet</code>, <code>script</code>. Required.</td></tr><tr><td><code>name</code></td><td>Its file name. Required.</td></tr></tbody></table>`,
+<pre><code>crombolo assets new &lt;kind&gt; &lt;name&gt; [--workspace &lt;workspace&gt;] [--without-approval] [--reason &lt;reason&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>kind</code></td><td>Which kind. One of <code>stylesheet</code>, <code>script</code>. Required.</td></tr><tr><td><code>name</code></td><td>Its file name. Required.</td></tr><tr><td><code>--workspace</code></td><td>In this workspace, by its name or key, opened if there is none; main for the site.</td></tr><tr><td><code>--without-approval</code></td><td>Make it in Main, skipping the workflows covering it where each lets you; audited.</td></tr><tr><td><code>--reason</code></td><td>With --without-approval: an administrator goes past every workflow, saying why; told to its approvers.</td></tr></tbody></table>`,
     },
   },
 })
