@@ -294,8 +294,7 @@ it.
 |---|---|---|---|---|---|
 | `454` | Extensions in a workspace | should | XL | abandoned | superseded by 459 |
 | `683` | A page's access is changed in a workspace on a hosted site | should | S | ready | 669 |
-| `684` | Main refuses a change of a kind a workflow covers | must | M | in progress | 669, 673 |
-| `685` | Files a deploy brings belong to the change that brought them | must | M | ready | — |
+| `685` | Files a deploy brings belong to the change that brought them | must | M | in progress | — |
 | `686` | The workflow journeys are tested end to end | must | M | ready | 676, 683, 684, 685 |
 
 ### Epic T — Types and templates
