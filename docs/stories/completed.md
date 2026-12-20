@@ -598,6 +598,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `673` | A workflow covers media, the Library, types and code, and settings | must | L | done | 664 |
 | `674` | Workflows are set in Settings, in Main | must | M | done | 663 |
 | `671` | Skipping a workflow is chosen each time | must | M | done | 668, 669 |
+| `672` | An administrator merges without approval, with a reason | must | M | done | 671 |
 
 
 ### Epic T — Types and templates
