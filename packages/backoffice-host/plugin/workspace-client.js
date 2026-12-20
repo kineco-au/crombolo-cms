@@ -686,7 +686,11 @@ export const workspacesApi = {
   plan: (key) => call(`/${key}/merge`),
   answer: (key, page, field, side) =>
     call(`/${key}/conflicts`, { method: 'POST', body: { page, answers: { [field]: side } } }),
-  merge: (key, accept) => call(`/${key}/merge`, { method: 'POST', body: { accept } }),
+  /** Story 696: `choices`, `{ "<choice>": "<option>" }`, where the site's extensions ask any. */
+  merge: (key, accept, more = {}) =>
+    call(`/${key}/merge`, { method: 'POST', body: { accept, ...more } }),
+  /** Story 696: the choices the site's extensions ask at a merge. */
+  choices: () => call('/choices').then((body) => body.choices ?? []),
   /** Story 457: a staged workspace opened to work in, for good. */
   editable: (key) => call(`/${key}/editable`, { method: 'POST' }),
   /** Story 458: a staged workspace rejected, and what goes back as a change bundle to download. */

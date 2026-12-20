@@ -118,7 +118,7 @@ crombolo agents unlink <profile>
 Boot the site in the current directory. Each run acts again.
 
 ```
-crombolo start [--keep-admin] [--bundle <bundle>] [--from <from>] [--postgres] [--name <name>] [--no-install] [--allow-missing-media] [--label <label>] [--backup-taken] [--under <under>] [--resolve <resolve>] [--resolve-all <resolve-all>] [--allow-missing-blobs] [--publish] [--no-schema] [--no-files] [--replace-files] [--allow-downgrade] [--skip-workflows] [--owner <owner>] [--workspace <workspace>] [--editable]
+crombolo start [--keep-admin] [--bundle <bundle>] [--from <from>] [--postgres] [--name <name>] [--no-install] [--allow-missing-media] [--label <label>] [--backup-taken] [--under <under>] [--resolve <resolve>] [--resolve-all <resolve-all>] [--allow-missing-blobs] [--publish] [--no-schema] [--no-files] [--replace-files] [--allow-downgrade] [--skip-workflows] [--owner <owner>] [--workspace <workspace>] [--editable] [--choice <choice>]
 ```
 
 | Argument | Type | What it is |
@@ -145,6 +145,7 @@ crombolo start [--keep-admin] [--bundle <bundle>] [--from <from>] [--postgres] [
 | `--owner` | string | With --bundle: who owns and sends the workspace a bundle goes into when a workflow covers it. |
 | `--workspace` | string | The workspace the import goes into when a workflow covers it: a new one by this name, or one of yours still staged. |
 | `--editable` | boolean | Open the workspace the import goes into to work in, rather than locked. |
+| `--choice` | string[] | An extension's choice for the merge, as <choice>=<option>; repeatable; its default where left out. |
 
 **Output:** stream.
 
@@ -3946,6 +3947,41 @@ crombolo approvals approve <page> [--profile <profile>] [--env <env>] [--stage <
 
 **Fails with:** `usage`, `internal`, `auth`, `not_found`, `conflict`, `refused`, `unavailable`.
 
+### `crombolo approvals choose`
+
+Change an extension's choice for a waiting workspace's merge. Safe to run again: a second run changes nothing more.
+
+```
+crombolo approvals choose <workspace> [--profile <profile>] [--env <env>] --choice <choice>
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `workspace` | string | The workspace sent for approval, by its name or key. Required. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+| `--choice` | string[] | An extension's choice for the merge, as <choice>=<option>; repeatable. Required. |
+
+**Output** (single, with `-o json`):
+
+- `where` (string)
+- `key` (string)
+- `workspace` (object)
+- `state` (string)
+- `sentBy` (object)
+- `sentAt` (string)
+- `publishAt` (string)
+- `outcome` (string)
+- `workflows` (array of object)
+- `choices` (array of object)
+- `choicesChangedBy` (object)
+- `note` (string)
+- `groups` (array of object)
+- `uncovered` (array of object)
+- `rejected` (integer)
+
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `conflict`, `refused`, `unavailable`.
+
 ### `crombolo approvals list`
 
 The workspaces waiting for approval, and pages from before. Changes nothing.
@@ -3985,6 +4021,8 @@ crombolo approvals list [--profile <profile>] [--env <env>] [--waiting-for-me] [
   - `publishAt` (string)
   - `outcome` (string)
   - `workflows` (array of object)
+  - `choices` (array of object)
+  - `choicesChangedBy` (object)
 
 **Fails with:** `usage`, `internal`, `auth`, `refused`, `unavailable`.
 
@@ -4018,6 +4056,8 @@ crombolo approvals mark <workspace> <item> [--profile <profile>] [--env <env>] [
 - `publishAt` (string)
 - `outcome` (string)
 - `workflows` (array of object)
+- `choices` (array of object)
+- `choicesChangedBy` (object)
 - `note` (string)
 - `groups` (array of object)
 - `uncovered` (array of object)
@@ -4084,6 +4124,8 @@ crombolo approvals show <workspace> [--profile <profile>] [--env <env>]
 - `publishAt` (string)
 - `outcome` (string)
 - `workflows` (array of object)
+- `choices` (array of object)
+- `choicesChangedBy` (object)
 - `note` (string)
 - `groups` (array of object)
 - `uncovered` (array of object)
@@ -5028,7 +5070,7 @@ crombolo translation mark <page> [--profile <profile>] [--env <env>] --language 
 Merge a job’s translation into Main: a dry run says what it would do and runs the checks. Each run acts again.
 
 ```
-crombolo translation merge <job> [--profile <profile>] [--env <env>] [--to <to>] [--dry-run] [--yes] [--accept-lossy <accept-lossy>]
+crombolo translation merge <job> [--profile <profile>] [--env <env>] [--to <to>] [--dry-run] [--yes] [--accept-lossy <accept-lossy>] [--choice <choice>]
 ```
 
 | Argument | Type | What it is |
@@ -5040,6 +5082,7 @@ crombolo translation merge <job> [--profile <profile>] [--env <env>] [--to <to>]
 | `--dry-run` | boolean | Say what it would do, changing nothing. |
 | `--yes` | boolean | Merge, rather than only saying what would. |
 | `--accept-lossy` | string[] | A change that loses data, removes or renames, by its id or kind; repeatable. |
+| `--choice` | string[] | An extension's choice for the merge, as <choice>=<option>; repeatable; its default where left out. |
 
 **Output** (single, with `-o json`):
 
@@ -5047,6 +5090,7 @@ crombolo translation merge <job> [--profile <profile>] [--env <env>] [--to <to>]
 - `merged` (boolean)
 - `blockers` (array of string)
 - `changeId` (string)
+- `choices` (array of object)
 
 **Fails with:** `usage`, `internal`, `auth`, `not_found`, `conflict`, `refused`, `confirmation_required`.
 
@@ -6034,7 +6078,7 @@ Move a site as a site package, install extensions, name the sites you reach with
 Apply a site package here or to another site: checked, backed up, one transaction. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo site apply [<bundle>] [--under <under>] [--resolve <resolve>] [--resolve-all <resolve-all>] [--allow-missing-blobs] [--publish] [--no-schema] [--no-files] [--replace-files] [--allow-downgrade] [--label <label>] [--backup-taken] [--dry-run] [--skip-workflows] [--workspace <workspace>] [--editable] [--save] [--profile <profile>] [--env <env>] [--structure]
+crombolo site apply [<bundle>] [--under <under>] [--resolve <resolve>] [--resolve-all <resolve-all>] [--allow-missing-blobs] [--publish] [--no-schema] [--no-files] [--replace-files] [--allow-downgrade] [--label <label>] [--backup-taken] [--dry-run] [--skip-workflows] [--workspace <workspace>] [--editable] [--choice <choice>] [--save] [--profile <profile>] [--env <env>] [--structure]
 ```
 
 | Argument | Type | What it is |
@@ -6055,6 +6099,7 @@ crombolo site apply [<bundle>] [--under <under>] [--resolve <resolve>] [--resolv
 | `--skip-workflows` | boolean | Write everything to Main without approval, rather than a workspace; administrators only. |
 | `--workspace` | string | The workspace the import goes into when a workflow covers it: a new one by this name, or one of yours still staged. |
 | `--editable` | boolean | Open the workspace the import goes into to work in, rather than locked. |
+| `--choice` | string[] | An extension's choice for the merge, as <choice>=<option>; repeatable; its default where left out. |
 | `--save` | boolean | With --dry-run: write the answers into the package. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
@@ -6129,7 +6174,7 @@ crombolo site build [<dir>] [--template <template>] [--out <out>] [--check] [--p
 What applying a site package would do, here or on another site, changing nothing. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo site check [<bundle>] [--under <under>] [--resolve <resolve>] [--resolve-all <resolve-all>] [--allow-missing-blobs] [--publish] [--no-schema] [--no-files] [--replace-files] [--allow-downgrade] [--label <label>] [--backup-taken] [--dry-run] [--skip-workflows] [--workspace <workspace>] [--editable] [--save] [--profile <profile>] [--env <env>] [--structure]
+crombolo site check [<bundle>] [--under <under>] [--resolve <resolve>] [--resolve-all <resolve-all>] [--allow-missing-blobs] [--publish] [--no-schema] [--no-files] [--replace-files] [--allow-downgrade] [--label <label>] [--backup-taken] [--dry-run] [--skip-workflows] [--workspace <workspace>] [--editable] [--choice <choice>] [--save] [--profile <profile>] [--env <env>] [--structure]
 ```
 
 | Argument | Type | What it is |
@@ -6150,6 +6195,7 @@ crombolo site check [<bundle>] [--under <under>] [--resolve <resolve>] [--resolv
 | `--skip-workflows` | boolean | Write everything to Main without approval, rather than a workspace; administrators only. |
 | `--workspace` | string | The workspace the import goes into when a workflow covers it: a new one by this name, or one of yours still staged. |
 | `--editable` | boolean | Open the workspace the import goes into to work in, rather than locked. |
+| `--choice` | string[] | An extension's choice for the merge, as <choice>=<option>; repeatable; its default where left out. |
 | `--save` | boolean | With --dry-run: write the answers into the package. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
@@ -6274,7 +6320,7 @@ crombolo site export [--out <out>] [--subtree <subtree>] [--only] [--with-bluepr
 Replace this site with a whole-site package; says what first. Each run acts again.
 
 ```
-crombolo site import <file> [--replace] [--replace-all] [--yes] [--allow-missing-media] [--backup-taken] [--skip-workflows] [--workspace <workspace>] [--editable]
+crombolo site import <file> [--replace] [--replace-all] [--yes] [--allow-missing-media] [--backup-taken] [--skip-workflows] [--workspace <workspace>] [--editable] [--choice <choice>]
 ```
 
 | Argument | Type | What it is |
@@ -6288,6 +6334,7 @@ crombolo site import <file> [--replace] [--replace-all] [--yes] [--allow-missing
 | `--skip-workflows` | boolean | Write everything to Main without approval, rather than a workspace; administrators only. |
 | `--workspace` | string | The workspace the import goes into when a workflow covers it: a new one by this name, or one of yours still staged. |
 | `--editable` | boolean | Open the workspace the import goes into to work in, rather than locked. |
+| `--choice` | string[] | An extension's choice for the merge, as <choice>=<option>; repeatable; its default where left out. |
 
 **Output** (single, with `-o json`):
 
@@ -7576,7 +7623,7 @@ crombolo workspace list [--profile <profile>] [--env <env>] [--include-private] 
 Merge workspaces into Main, all or none: a dry run says what it would do and runs the checks. Each run acts again.
 
 ```
-crombolo workspace merge <workspaces> [--profile <profile>] [--env <env>] [--include-private] [--dry-run] [--yes] [--accept-lossy <accept-lossy>] [--without-approval] [--reason <reason>]
+crombolo workspace merge <workspaces> [--profile <profile>] [--env <env>] [--include-private] [--dry-run] [--yes] [--accept-lossy <accept-lossy>] [--without-approval] [--reason <reason>] [--choice <choice>]
 ```
 
 | Argument | Type | What it is |
@@ -7590,6 +7637,7 @@ crombolo workspace merge <workspaces> [--profile <profile>] [--env <env>] [--inc
 | `--accept-lossy` | string[] | A change that loses data, removes or renames, by its id or kind; repeatable. |
 | `--without-approval` | boolean | An administrator merges it without the approval it waits for; needs --reason. |
 | `--reason` | string | Why it is merged without approval; recorded, and told to its approvers. |
+| `--choice` | string[] | An extension's choice for the merge, as <choice>=<option>; repeatable; its default where left out. |
 
 **Output** (single, with `-o json`):
 
@@ -7597,6 +7645,7 @@ crombolo workspace merge <workspaces> [--profile <profile>] [--env <env>] [--inc
 - `merged` (boolean)
 - `blockers` (array of string)
 - `changeId` (string)
+- `choices` (array of object)
 
 **Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `conflict`, `confirmation_required`.
 
@@ -7769,7 +7818,7 @@ crombolo workspace resolve <workspace> <item> [--profile <profile>] [--env <env>
 Send a workspace for approval: the last approval merges it. Each run acts again.
 
 ```
-crombolo workspace send <workspace> [--profile <profile>] [--env <env>] [--include-private] [--note <note>] [--at <at>] [--dry-run] [--without-approval <without-approval>] [--accept-lossy <accept-lossy>]
+crombolo workspace send <workspace> [--profile <profile>] [--env <env>] [--include-private] [--note <note>] [--at <at>] [--dry-run] [--without-approval <without-approval>] [--accept-lossy <accept-lossy>] [--choice <choice>]
 ```
 
 | Argument | Type | What it is |
@@ -7783,6 +7832,7 @@ crombolo workspace send <workspace> [--profile <profile>] [--env <env>] [--inclu
 | `--dry-run` | boolean | Make the checks sending makes, sending nothing. |
 | `--without-approval` | string[] | A workflow to skip, by its name or alias, where it lets you; repeatable. |
 | `--accept-lossy` | string[] | A change that loses data, removes or renames, by its id or kind; repeatable. |
+| `--choice` | string[] | An extension's choice for the merge, as <choice>=<option>; repeatable; its default where left out. |
 
 **Output** (single, with `-o json`):
 
@@ -7795,6 +7845,8 @@ crombolo workspace send <workspace> [--profile <profile>] [--env <env>] [--inclu
 - `publishAt` (string)
 - `outcome` (string)
 - `workflows` (array of object)
+- `choices` (array of object)
+- `choicesChangedBy` (object)
 
 **Fails with:** `usage`, `internal`, `auth`, `not_found`, `conflict`, `refused`, `unavailable`.
 
@@ -7970,6 +8022,8 @@ crombolo workspace withdraw <workspace> [--profile <profile>] [--env <env>] [--i
 - `publishAt` (string)
 - `outcome` (string)
 - `workflows` (array of object)
+- `choices` (array of object)
+- `choicesChangedBy` (object)
 
 **Fails with:** `usage`, `internal`, `auth`, `not_found`, `conflict`, `refused`, `unavailable`.
 

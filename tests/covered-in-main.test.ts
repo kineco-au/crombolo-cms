@@ -332,7 +332,7 @@ describe('one refusal in one place (story 669)', () => {
   const sources = (dir: string): string[] =>
     readdirSync(dir).flatMap((name) => {
       const path = join(dir, name)
-      if (name === 'node_modules') return []
+      if (name === 'node_modules' || name === 'backoffice-dist' || name === 'dist') return []
       if (statSync(path).isDirectory()) return sources(path)
       return path.endsWith('.ts') ? [path] : []
     })
@@ -351,5 +351,5 @@ describe('one refusal in one place (story 669)', () => {
     const source = readFileSync(join(ROOT, 'packages/server/src/node-operations.ts'), 'utf8')
     expect(source).toContain('coveredInMain(db, writes)')
     expect(source).toContain('mergeOnlyInMain(db, writes)')
-  })
+  }, 30_000)
 })

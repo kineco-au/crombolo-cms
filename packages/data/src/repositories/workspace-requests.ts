@@ -34,7 +34,29 @@ export interface WorkspaceRequest {
   changeKey: string | null
   sentAt: Date
   finishedAt: Date | null
+  /** Story 696: the extensions' choices answered for its merge, and who changed them last. */
+  choices: RequestChoices
 }
+
+/**
+ * Story 696: the answers given to the extensions' choices, by namespaced key; a choice not
+ * answered takes its default at the merge. `changedBy` is whoever changed them since it was sent.
+ */
+export interface RequestChoices {
+  answers: Record<string, string>
+  changedBy: { key: string; name: string } | null
+}
+
+const choicesFrom = (raw: unknown): RequestChoices => {
+  if (!raw) return { answers: {}, changedBy: null }
+  const parsed = JSON.parse(String(raw)) as Partial<RequestChoices>
+  return { answers: parsed.answers ?? {}, changedBy: parsed.changedBy ?? null }
+}
+
+const choicesTo = (choices: RequestChoices | undefined): string | null =>
+  choices && (Object.keys(choices.answers).length > 0 || choices.changedBy)
+    ? JSON.stringify(choices)
+    : null
 
 const requestFrom = (row: Record<string, unknown>): WorkspaceRequest => ({
   id: Number(row.id),
@@ -49,6 +71,7 @@ const requestFrom = (row: Record<string, unknown>): WorkspaceRequest => ({
   changeKey: row.change_key ? String(row.change_key) : null,
   sentAt: DbDate.fromDb(row.sent_at) ?? new Date(0),
   finishedAt: DbDate.fromDb(row.finished_at) ?? null,
+  choices: choicesFrom(row.choices),
 })
 
 export class WorkspaceRequestRepository {
@@ -63,6 +86,7 @@ export class WorkspaceRequestRepository {
     note: string | null
     publishAt: Date | null
     accepted: readonly string[]
+    choices?: RequestChoices
   }): Promise<WorkspaceRequest> {
     const key = crypto.randomUUID()
     await this.#db.q
@@ -76,6 +100,7 @@ export class WorkspaceRequestRepository {
         accepted: input.accepted.length > 0 ? JSON.stringify(input.accepted) : null,
         state: 'waiting',
         sent_at: DbDate.toDb(new Date()),
+        choices: choicesTo(input.choices),
       })
       .execute()
     await inboxChanged(this.#db)
@@ -98,6 +123,15 @@ export class WorkspaceRequestRepository {
       .where('id', '=', id)
       .executeTakeFirst()
     return row ? requestFrom(row) : undefined
+  }
+
+  /** Story 696: the choices answered for its merge, changed while it waits. */
+  async setChoices(id: number, choices: RequestChoices): Promise<void> {
+    await this.#db.q
+      .updateTable('workspace_request')
+      .set({ choices: choicesTo(choices) })
+      .where('id', '=', id)
+      .execute()
   }
 
   /** The request a workspace is waiting on, if any: at most one at a time. */

@@ -440,6 +440,7 @@ import { IdentityProviderOverrides } from './identity-provider-overrides.ts'
 import { exchangingProviders } from './identity-providers.ts'
 import {
   createImportStaging,
+  type ImportAsked,
   type ImportStageOutcome,
   type ImportToStage,
   importNote,
@@ -685,7 +686,7 @@ export interface ServerHandle {
   importStaging: {
     stager(
       principal: Principal,
-      asked?: { workspace?: string; editable?: boolean },
+      asked?: ImportAsked,
     ): (input: ImportToStage) => Promise<ImportStageOutcome>
     stagedFrom(bundleId: string): Promise<Workspace | undefined>
     mergedFrom(bundleId: string): Promise<boolean>
@@ -2749,6 +2750,8 @@ export async function createServer(
     nudgeEvents: () => wake('events'),
     // Story 695: an import's rights stand in for the sender of its locked workspace.
     mayStage: (principal, workspace) => importRights(principal, workspace),
+    // Story 696: the choices the site's extensions ask at a merge.
+    choices: () => bundles?.mergeChoices() ?? [],
     nodeState: core.schema.nodeState,
     schema: () => workspaceSchema,
     // From the workspace's own site: its published pages, with its views (stories 377, 379).
@@ -2852,6 +2855,7 @@ export async function createServer(
     memberGroups: async () => (await memberGroupsNamed()).map((g) => g.name),
     membersHeldAt: () => membersSource?.source,
     installed: () => installedExtensions(config.siteDir),
+    choices: () => bundles?.mergeChoices() ?? [],
     // Story 695: a change applied as it came that a workflow covers here is sent for approval.
     sendStaged: async (workspace, principal) => {
       const staged = workspace.stagedChanges ?? []
@@ -2900,7 +2904,7 @@ export async function createServer(
   })
   /** Story 695: an import's stager, as this person and with what they asked of its workspace. */
   const stagerFor =
-    (principal: Principal, asked: { workspace?: string; editable?: boolean } = {}) =>
+    (principal: Principal, asked: ImportAsked = {}) =>
     (input: ImportToStage) =>
       importStaging.stage(principal, { ...input, ...asked })
   // Story 394: the remote's change routes, on the Management API for a bearer token.

@@ -28,6 +28,23 @@ point at `docs/stories/`.
   `crombolo status` lists the same. A Shopify store with a token not set now starts, its calls
   refused until it is (story 602).
 
+- **An extension adds a choice to a workspace's merge (696).** An extension may declare choices
+  for every merge, each a label, two or more options and a default ("Release: Publish now or Wait
+  for the next release"). Whoever merges answers them: under *Publish* in *Send for approval* and
+  in the merge view, and on the request in the Inbox, where its sender or an approver at its
+  current stage changes them until the last approval merges it, the request showing who changed
+  them last. An administrator's merge without approval and an import's staged workspace take them
+  too, the defaults where none is given. The answers, defaults included and saying so, are
+  recorded on the change the merge makes, and carried by `Crombolo.WorkspaceMerged` and its
+  webhook (`Change.Choices`), the Management API's and the remote protocol's changes, a change
+  bundle and the audit log's merge entry. A choice the extension changes while a workspace waits
+  is settled at the merge: an answer still valid is kept, a new choice or a vanished option takes
+  the default, a removed one is dropped. `crombolo workspace merge|send --choice <choice>=<option>`
+  (also `site import|apply` and `translation merge`) and `crombolo approvals choose`; the
+  Management API and the remote protocol take `choices: { "<choice>": "<option>" }`, refusing an
+  unknown one with 400, and the remote protocol offers `merge-choices`. A site whose extensions
+  declare no choice sees no change. Migration 150.
+
 - **An import carrying a covered change is sent through its workflows (695).** A change from
   stories 669 and 684, which left what a workflow covers out of an import and listed it: an
   import carrying a page, media or Library item or file a workflow covers is now staged whole
@@ -492,6 +509,8 @@ point at `docs/stories/`.
   sent for approval marked at a stage.
 - 149 `AddAnalyticsFigures` (story 602): the `analytics_figure` table, the answers asked of a
   site's analytics tool, kept 15 minutes and removed after 30 days.
+- 150 `AddMergeChoices` (story 696): `choices` on `content_transfer_run` (the choices a merge
+  recorded) and on `workspace_request` (those a waiting request holds, and who changed them).
 
 **Upgrade notes**
 

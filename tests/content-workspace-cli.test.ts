@@ -13,6 +13,7 @@ import {
   cromboloPlan,
   type Db,
   DbDate,
+  mergeChoicesMigration,
   migrate,
   ownWorkspaceName,
   rolledBackToMigration,
@@ -301,10 +302,11 @@ describe('content commands in a named workspace', () => {
         .execute()
       await undoRolledBackTo(db)
       await db.exec("DELETE FROM migration_history WHERE name = 'NameOwnWorkspaces'")
-      await db.exec('UPDATE key_value SET value = ? WHERE value IN (?, ?)', [
+      await db.exec('UPDATE key_value SET value = ? WHERE value IN (?, ?, ?)', [
         approvalNoticesMigration.to,
         rolledBackToMigration.to,
         analyticsFiguresMigration.to,
+        mergeChoicesMigration.to,
       ])
       await migrate(db, cromboloPlan, { by: 'test' })
     })

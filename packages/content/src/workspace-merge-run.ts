@@ -9,6 +9,7 @@ import { type DocumentValue, normaliseUuid, ObjectTypes } from '@crombolo/core'
 import {
   ACCESS_PREFIX,
   appendCacheInstruction,
+  type ChangeChoice,
   type ChangeItemInput,
   ChangeRepository,
   type ContentKind,
@@ -83,6 +84,8 @@ export interface WorkspaceMergeOptions {
    * (story 383). The schedules each one staged are set with it (story 423).
    */
   appliedChanges?: ReadonlyArray<{ key: string; name: string | null }>
+  /** Story 696: the extensions' choices, defaults included, recorded on its change and its event. */
+  choices?: readonly ChangeChoice[]
   /** Story 462: findings the server makes of a workspace, by its id, accepted as the merge's own. */
   findings?: ReadonlyMap<number, readonly MergeFinding[]>
   /**
@@ -201,6 +204,7 @@ async function recordChange(
   for (const applied of options.appliedChanges ?? [])
     if (!isHeld(applied.key)) await changes.applied(applied, id)
   await changes.items(id, items)
+  if (options.choices && options.choices.length > 0) await changes.setChoices(id, options.choices)
   const runs = new TransferRunRepository(tx)
   await runs.recordAll(
     pages.map((page) => ({
@@ -736,7 +740,11 @@ export async function runWorkspaceMerge(
           for (const workspace of list)
             await workspaces.announceMerged(
               workspace.id,
-              { key: made.key, name: made.name },
+              {
+                key: made.key,
+                name: made.name,
+                ...(made.choices ? { choices: made.choices } : {}),
+              },
               options.userKey ?? null,
             )
         }

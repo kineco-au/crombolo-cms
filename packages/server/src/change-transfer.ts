@@ -17,6 +17,7 @@ import {
   ACCESS_PREFIX,
   appliedWith,
   type ChangeApproval,
+  type ChangeChoice,
   ChangeRepository,
   ChangeSourceRepository,
   type ContentKind,
@@ -89,6 +90,7 @@ import { GROUPS_NEED_ADMINISTRATOR, mayChangeGroups } from './group-files.ts'
 import { logger } from './logging.ts'
 import type { MediaFileStore } from './media-files.ts'
 import { groupLackingAt, groupsNotLookedUp, openPageSaid } from './members-remote.ts'
+import { type DeclaredChoice, settleChoices } from './merge-choices.ts'
 import type { WorkspaceMerging } from './node-operations.ts'
 import { holdStaged, sweepStaged } from './staged-media.ts'
 import { readUdt, type UdtItem } from './udt.ts'
@@ -456,6 +458,8 @@ export interface ChangeTransferOptions {
   ) => Promise<ReadonlyMap<string, string>>
   /** Story 462: the extensions installed here, by id; none when not given. */
   installed?: () => ReadonlyMap<string, InstalledExtension>
+  /** Story 696: the choices the site's extensions ask at a merge, for an apply's to record. */
+  choices?: () => readonly DeclaredChoice[]
   /**
    * Story 695: sends a change applied as it came for approval where a workflow covers it here,
    * or leaves it staged under Main merge-only; undefined where it is merged as it is.
@@ -708,6 +712,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     kind: string
     covered?: CoveredPages
     approvals?: ChangeApproval[]
+    choices?: ChangeChoice[]
     madeBy: string | null
     createdAt: Date
     depends: Iterable<string>
@@ -732,6 +737,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       kind: input.kind,
       ...(input.covered ? { covered: input.covered } : {}),
       ...(input.approvals ? { approvals: input.approvals } : {}),
+      ...(input.choices && input.choices.length > 0 ? { choices: input.choices } : {}),
       madeBy: input.madeBy,
       createdAt: input.createdAt.toISOString(),
       source: options.siteName(),
@@ -952,6 +958,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       kind: change.kind,
       covered: await coveredIn(pages, change.approvals),
       ...(change.approvals?.length ? { approvals: change.approvals } : {}),
+      ...(change.choices?.length ? { choices: change.choices } : {}),
       madeBy: change.madeBy,
       createdAt: change.startedAt,
       depends,
@@ -1471,6 +1478,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
           name: change.name,
           ...(change.covered ? { covered: change.covered } : {}),
           ...(change.approvals?.length ? { approvals: change.approvals } : {}),
+          ...(change.choices?.length ? { choices: change.choices } : {}),
           ...(schedules.length > 0 ? { schedules } : {}),
           ...(Object.keys(bases).length > 0 ? { bases } : {}),
           ...(filedOf.get(change.key)?.length ? { filed: filedOf.get(change.key) } : {}),
@@ -2431,6 +2439,12 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       // Story 458: one opened to work in is a change of its own, including those staged.
       ...(staged.length === 1 && workspace.stagedAsCame ? { changeKey: staged[0]?.key } : {}),
       appliedChanges: appliedWith(staged),
+      // Story 696: what was chosen where it was made, and this site's defaults for the rest.
+      choices: settleChoices(
+        options.choices?.() ?? [],
+        {},
+        staged.flatMap((c) => c.choices ?? []),
+      ),
     })
     if (!outcome.ok)
       return {

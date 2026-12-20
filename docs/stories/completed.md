@@ -614,6 +614,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `694` | The demo site sells approvals per workspace | must | S | done | 686, 687, 691, 693 |
 | `688` | Walkthroughs for approvals per workspace | must | M | done | 683, 684, 685, 686, 687 |
 | `695` | An import carrying a covered change is sent through its workflows | must | M | done | 457, 664, 665, 669, 684 |
+| `696` | An extension adds a choice to a workspace's merge, recorded on the change | should | M | done | 664, 672, 695 |
 
 
 ### Epic T — Types and templates

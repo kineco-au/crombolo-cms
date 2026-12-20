@@ -128,6 +128,7 @@ export default class SiteApply extends BaseCommand {
       'skip-workflows'?: boolean
       workspace?: string
       editable?: boolean
+      choice?: string[]
       save?: boolean
       /** The site's own content files, built here (story 060). */
       local?: boolean
@@ -199,7 +200,11 @@ export default class SiteApply extends BaseCommand {
       }
     }
 
-    const stager = localStager(config, { workspace: flags.workspace, editable: flags.editable })
+    const stager = localStager(config, {
+      workspace: flags.workspace,
+      editable: flags.editable,
+      choice: flags.choice,
+    })
     const result = await orStagingRefused(() =>
       ops.contentImport(
         config,

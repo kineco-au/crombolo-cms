@@ -30,6 +30,7 @@ import {
   sayStaged,
   stagedResult,
 } from './import-staging.ts'
+import { choicesOf } from './merge-choices.ts'
 import { connectSite, needEnvironment } from './remote.ts'
 import { writeSeedPackage } from './seed.ts'
 import type { Io } from './site.ts'
@@ -39,6 +40,7 @@ type ApplyFlags = TransferFlagValues & {
   'skip-workflows'?: boolean
   workspace?: string
   editable?: boolean
+  choice?: string[]
   structure?: boolean
   label?: string
 }
@@ -137,6 +139,7 @@ export async function applyToRemote(
         skipWorkflows: flags['skip-workflows'] === true,
         ...(flags.workspace ? { workspace: flags.workspace } : {}),
         editable: flags.editable === true,
+        ...(choicesOf(flags.choice) ? { choices: choicesOf(flags.choice) } : {}),
         label: flags.label,
         resolutions: input.resolutions,
         resolveAll: input.resolveAll,

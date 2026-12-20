@@ -293,8 +293,21 @@ export const ANALYTICS_FIGURES_REWIND: readonly string[] = [
   "DELETE FROM migration_history WHERE name = 'AddAnalyticsFigures'",
 ]
 
+/** The statements that undo 150 (story 696): no merge records an extension's choices. */
+export const MERGE_CHOICES_REWIND: readonly string[] = [
+  'ALTER TABLE content_transfer_run DROP COLUMN choices',
+  'ALTER TABLE workspace_request DROP COLUMN choices',
+  "DELETE FROM migration_history WHERE name = 'AddMergeChoices'",
+]
+
+/** Undoes 150 (story 696): the choices recorded on a merge and a request. */
+export async function undoMergeChoices(db: Db): Promise<void> {
+  for (const statement of MERGE_CHOICES_REWIND) await db.exec(statement)
+}
+
 /** Undoes 149 (story 602): an analytics tool's figures kept. */
 export async function undoAnalyticsFigures(db: Db): Promise<void> {
+  await undoMergeChoices(db)
   for (const statement of ANALYTICS_FIGURES_REWIND) await db.exec(statement)
 }
 

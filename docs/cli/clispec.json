@@ -1274,6 +1274,119 @@
       "errors": ["usage", "internal", "auth", "not_found", "conflict", "refused", "unavailable"]
     },
     {
+      "name": "approvals choose",
+      "description": "change an extension's choice for a waiting workspace's merge",
+      "effects": "idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "key",
+          "type": "string"
+        },
+        {
+          "name": "workspace",
+          "type": "object"
+        },
+        {
+          "name": "state",
+          "type": "string"
+        },
+        {
+          "name": "sentBy",
+          "type": "object"
+        },
+        {
+          "name": "sentAt",
+          "type": "string"
+        },
+        {
+          "name": "publishAt",
+          "type": "string",
+          "nullable": true
+        },
+        {
+          "name": "outcome",
+          "type": "string",
+          "nullable": true
+        },
+        {
+          "name": "workflows",
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "choices",
+          "type": "array",
+          "description": "each extension's choice for its merge, where any is declared (story 696)",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "choicesChangedBy",
+          "type": "object",
+          "nullable": true
+        },
+        {
+          "name": "note",
+          "type": "string",
+          "nullable": true
+        },
+        {
+          "name": "groups",
+          "type": "array",
+          "description": "each covering workflow with its items, mine where you decide it (story 666)",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "uncovered",
+          "type": "array",
+          "description": "under no workflow",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "rejected",
+          "type": "integer",
+          "description": "items rejected at a stage you decide"
+        }
+      ],
+      "args": [
+        {
+          "name": "workspace",
+          "type": "string",
+          "required": true,
+          "description": "the workspace sent for approval, by its name or key"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        },
+        {
+          "name": "--choice",
+          "type": "string[]",
+          "required": true,
+          "description": "an extension's choice for the merge, as <choice>=<option>; repeatable"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "not_found", "conflict", "refused", "unavailable"]
+    },
+    {
       "name": "approvals list",
       "description": "the workspaces waiting for approval, and pages from before",
       "effects": "read_only",
@@ -1374,6 +1487,19 @@
                 "items": {
                   "type": "object"
                 }
+              },
+              {
+                "name": "choices",
+                "type": "array",
+                "description": "each extension's choice for its merge, where any is declared (story 696)",
+                "items": {
+                  "type": "object"
+                }
+              },
+              {
+                "name": "choicesChangedBy",
+                "type": "object",
+                "nullable": true
               }
             ]
           }
@@ -1461,6 +1587,19 @@
           "items": {
             "type": "object"
           }
+        },
+        {
+          "name": "choices",
+          "type": "array",
+          "description": "each extension's choice for its merge, where any is declared (story 696)",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "choicesChangedBy",
+          "type": "object",
+          "nullable": true
         },
         {
           "name": "note",
@@ -1680,6 +1819,19 @@
           "items": {
             "type": "object"
           }
+        },
+        {
+          "name": "choices",
+          "type": "array",
+          "description": "each extension's choice for its merge, where any is declared (story 696)",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "choicesChangedBy",
+          "type": "object",
+          "nullable": true
         },
         {
           "name": "note",
@@ -16883,6 +17035,11 @@
           "description": "open the workspace the import goes into to work in, rather than locked"
         },
         {
+          "name": "--choice",
+          "type": "string[]",
+          "description": "an extension's choice for the merge, as <choice>=<option>; repeatable; its default where left out"
+        },
+        {
           "name": "--save",
           "type": "boolean",
           "description": "with --dry-run: write the answers into the package"
@@ -17196,6 +17353,11 @@
           "name": "--editable",
           "type": "boolean",
           "description": "open the workspace the import goes into to work in, rather than locked"
+        },
+        {
+          "name": "--choice",
+          "type": "string[]",
+          "description": "an extension's choice for the merge, as <choice>=<option>; repeatable; its default where left out"
         },
         {
           "name": "--save",
@@ -17602,6 +17764,11 @@
           "name": "--editable",
           "type": "boolean",
           "description": "open the workspace the import goes into to work in, rather than locked"
+        },
+        {
+          "name": "--choice",
+          "type": "string[]",
+          "description": "an extension's choice for the merge, as <choice>=<option>; repeatable; its default where left out"
         }
       ],
       "errors": ["usage", "internal", "confirmation_required", "refused", "auth", "not_found"]
@@ -18248,6 +18415,11 @@
           "name": "--editable",
           "type": "boolean",
           "description": "open the workspace the import goes into to work in, rather than locked"
+        },
+        {
+          "name": "--choice",
+          "type": "string[]",
+          "description": "an extension's choice for the merge, as <choice>=<option>; repeatable; its default where left out"
         }
       ],
       "errors": ["usage", "internal", "not_found", "conflict", "refused", "unavailable", "auth"]
@@ -20026,6 +20198,14 @@
           "name": "changeId",
           "type": "string",
           "nullable": true
+        },
+        {
+          "name": "choices",
+          "type": "array",
+          "description": "each extension's choice for the merge, default where nobody answered (story 696)",
+          "items": {
+            "type": "object"
+          }
         }
       ],
       "confirmation_bypass_arg": "--yes",
@@ -20065,6 +20245,11 @@
           "name": "--accept-lossy",
           "type": "string[]",
           "description": "a change that loses data, removes or renames, by its id or kind; repeatable"
+        },
+        {
+          "name": "--choice",
+          "type": "string[]",
+          "description": "an extension's choice for the merge, as <choice>=<option>; repeatable; its default where left out"
         }
       ],
       "errors": [
@@ -27133,6 +27318,14 @@
           "name": "changeId",
           "type": "string",
           "nullable": true
+        },
+        {
+          "name": "choices",
+          "type": "array",
+          "description": "each extension's choice for the merge, default where nobody answered (story 696)",
+          "items": {
+            "type": "object"
+          }
         }
       ],
       "confirmation_bypass_arg": "--yes",
@@ -27182,6 +27375,11 @@
           "name": "--reason",
           "type": "string",
           "description": "why it is merged without approval; recorded, and told to its approvers"
+        },
+        {
+          "name": "--choice",
+          "type": "string[]",
+          "description": "an extension's choice for the merge, as <choice>=<option>; repeatable; its default where left out"
         }
       ],
       "errors": [
@@ -27616,6 +27814,19 @@
           "items": {
             "type": "object"
           }
+        },
+        {
+          "name": "choices",
+          "type": "array",
+          "description": "each extension's choice for its merge, where any is declared (story 696)",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "choicesChangedBy",
+          "type": "object",
+          "nullable": true
         }
       ],
       "args": [
@@ -27664,6 +27875,11 @@
           "name": "--accept-lossy",
           "type": "string[]",
           "description": "a change that loses data, removes or renames, by its id or kind; repeatable"
+        },
+        {
+          "name": "--choice",
+          "type": "string[]",
+          "description": "an extension's choice for the merge, as <choice>=<option>; repeatable; its default where left out"
         }
       ],
       "errors": ["usage", "internal", "auth", "not_found", "conflict", "refused", "unavailable"]
@@ -28045,6 +28261,19 @@
           "items": {
             "type": "object"
           }
+        },
+        {
+          "name": "choices",
+          "type": "array",
+          "description": "each extension's choice for its merge, where any is declared (story 696)",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "choicesChangedBy",
+          "type": "object",
+          "nullable": true
         }
       ],
       "args": [
