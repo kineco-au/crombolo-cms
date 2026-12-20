@@ -82,7 +82,7 @@ afterEach(async () => {
 })
 
 /** Notices under Legal, policies under Editorial; both decided by the legal group. */
-async function site(config: Record<string, unknown> = {}) {
+async function site(config: Record<string, unknown> = {}, workflows = true) {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
   const root = mkdtempSync(join(process.cwd(), 'output', 'workflows-off-'))
   dirs.push(root)
@@ -94,8 +94,10 @@ async function site(config: Record<string, unknown> = {}) {
     files[`components/content-types/${alias}.type.ts`] = type(alias, name)
     files[`components/content-types/${alias}.tsx`] = 'export default () => <main />\n'
   }
-  files['components/workflows/legal.ts'] = workflow('legal', 'Legal', 'notice')
-  files['components/workflows/editorial.ts'] = workflow('editorial', 'Editorial', 'policy')
+  if (workflows) {
+    files['components/workflows/legal.ts'] = workflow('legal', 'Legal', 'notice')
+    files['components/workflows/editorial.ts'] = workflow('editorial', 'Editorial', 'policy')
+  }
   writeFiles(root, files)
   const admin = await signedInServer({
     config: {
@@ -518,4 +520,90 @@ describe(`the site's configuration (${dialectUnderTest}, story 687)`, () => {
     )
     expect(listed.switch).toMatchObject({ fixed: false, mayTurn: true })
   })
+})
+
+describe(`no approval webhook, never set up or turned off (${dialectUnderTest}, story 686)`, () => {
+  const APPROVAL_EVENTS = [
+    'Crombolo.ApprovalSent',
+    'Crombolo.ApprovalStageReached',
+    'Crombolo.ApprovalApproved',
+    'Crombolo.ApprovalSentBack',
+    'Crombolo.ApprovalWithdrawn',
+    'Crombolo.ApprovalStalled',
+    'Crombolo.ApprovalFinished',
+    'Crombolo.ApprovalSkipped',
+    'Crombolo.MergedWithoutApproval',
+  ]
+
+  for (const [when, setUp] of [
+    ['never set up', false],
+    ['turned off', true],
+  ] as const)
+    test(`${when}: a workspace merges and Main publishes, heard, and nothing of approvals is`, async () => {
+      const heard: string[] = []
+      const receiver = Bun.serve({
+        port: 0,
+        fetch: async (request) => {
+          heard.push(request.headers.get('webhook-event') ?? '')
+          await request.text()
+          return new Response('ok')
+        },
+      })
+      try {
+        const s = await site({ allowPrivateAddresses: true }, setUp)
+        if (setUp) await s.ok(await s.turn(s.admin, { on: false, configuration: 'keep' }))
+        await s.ok(
+          await s.call(s.admin, 'POST', `${V1}/webhook`, {
+            enabled: true,
+            contentTypeKeys: [],
+            headers: {},
+            url: `${receiver.url}hook`,
+            events: [...APPROVAL_EVENTS, 'Crombolo.WorkspaceMerged', 'Crombolo.ContentPublish'],
+          }),
+          201,
+        )
+        const spring = await s.workspace('Spring', [['notice', 'Spring']])
+        const send = await s.call(s.people.editor, 'POST', `${WORKSPACES}/${spring.key}/send`, {})
+        expect(send.status).toBe(409)
+        await s.ok(
+          await s.call(s.people.editor, 'POST', `${WORKSPACES}/${spring.key}/merge`, {
+            accept: [],
+          }),
+        )
+        expect(await s.published(spring.pages[0] as string)).toBe('Published')
+
+        // In Main, asked to skip with nothing to skip, a save and publish go ahead as ever.
+        const made = await s.ok(
+          await s.call(
+            s.people.editor,
+            'POST',
+            `${V1}/document`,
+            await s.newPage('notice', 'Hours'),
+            {
+              'crombolo-without-approval': 'true',
+            },
+          ),
+          201,
+        )
+        const hours = made.headers.get('umb-generated-resource') as string
+        await s.ok(
+          await s.call(s.people.editor, 'PUT', `${V1}/document/${hours}/publish`, {
+            publishSchedules: [{ culture: null }],
+          }),
+        )
+        expect((await s.admin.json<{ active: boolean }>(`${APPROVALS}/active`)).active).toBe(false)
+        const inbox = await s.people.legal.json<{ items: Array<{ kind: string }> }>(
+          `${INBOX}?show=everything`,
+        )
+        expect(inbox.items.filter((i) => ['workspace', 'approval'].includes(i.kind))).toEqual([])
+
+        await Bun.sleep(20)
+        await s.admin.server.jobs.runWebhooks()
+        expect(heard).toContain('Crombolo.WorkspaceMerged')
+        expect(heard).toContain('Crombolo.ContentPublish')
+        expect(heard.filter((e) => APPROVAL_EVENTS.includes(e))).toEqual([])
+      } finally {
+        receiver.stop(true)
+      }
+    })
 })

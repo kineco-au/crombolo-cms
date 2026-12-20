@@ -2329,8 +2329,8 @@ crombolo workflows update <alias> [--name <name>] [--content-type <content-type>
 | `--name` | string | Its name. |
 | `--content-type` | string[] | Cover this content type too. |
 | `--remove-content-type` | string[] | Stop covering this content type. |
-| `--branch` | string[] | Cover this branch too. |
-| `--remove-branch` | string[] | Stop covering this branch. |
+| `--branch` | string[] | Cover the branch under this page too. |
+| `--remove-branch` | string[] | Stop covering the branch under this page. |
 | `--kind` | string[] | Cover everything of this kind too. One of `media`, `library`, `types`, `settings`. |
 | `--remove-kind` | string[] | Stop covering this kind. One of `media`, `library`, `types`, `settings`. |
 | `--publishers-may-skip` | boolean | People who may publish skip it; --no-publishers-may-skip for the opposite. |

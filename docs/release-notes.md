@@ -6,6 +6,14 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **The workflow journeys are tested end to end (686).** Two integration files drive the real
+  command line beside a started site, on SQLite and Postgres: every main journey of approvals
+  per workspace, and a site with no workflow, never set up or turned off, working as before,
+  approval webhooks silent. `crombolo workflows update --branch` and `--remove-branch` now take
+  the branch's root page by its path as well as its key; a path was written as it was typed
+  before and covered nothing. `crombolo workflows list` no longer prints a warning about its
+  arguments. No migration.
+
 - **Workflows are turned off, for the whole site or one at a time (687).** A toggle on the
   *Workflows* card, for administrators, turns approval workflows off with workflows set up and
   workspaces waiting: each workspace waiting or sent back is first accepted (merged without

@@ -10,6 +10,8 @@ import { updateWorkflow } from '@crombolo/schema'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { CliError } from '../../errors.ts'
+import { keyIn } from '../../support/pages.ts'
+import { resolveItem, withSite } from '../../support/tree.ts'
 import { editSpec } from '../../support/type-edit.ts'
 import {
   commitWorkflowEdit,
@@ -23,6 +25,21 @@ import {
 const many = (summary: string, helpValue: string) =>
   Flags.string({ summary, helpValue, multiple: true })
 const yesNo = (summary: string) => Flags.boolean({ summary, allowNo: true })
+
+/** A branch is kept by its root page's key: a path is looked up in the site's database. */
+async function branchKeys(refs: readonly string[] | undefined): Promise<string[] | undefined> {
+  if (!refs) return undefined
+  const paths = refs.filter((ref) => !keyIn(ref))
+  const found =
+    paths.length === 0
+      ? new Map<string, string>()
+      : await withSite(async (db) => {
+          const out = new Map<string, string>()
+          for (const ref of paths) out.set(ref, (await resolveItem(db, 'content', ref)).key)
+          return out
+        })
+  return refs.map((ref) => keyIn(ref) ?? (found.get(ref) as string))
+}
 
 /** An approval workflow's name, rules and what it covers (story 251). */
 export default class WorkflowsUpdate extends BaseCommand {
@@ -39,8 +56,8 @@ export default class WorkflowsUpdate extends BaseCommand {
     name: Flags.string({ summary: 'its name', helpValue: '<name>' }),
     'content-type': many('cover this content type too', '<type>'),
     'remove-content-type': many('stop covering this content type', '<type>'),
-    branch: many('cover this branch too', '<branch>'),
-    'remove-branch': many('stop covering this branch', '<branch>'),
+    branch: many('cover the branch under this page too', '<path|uuid>'),
+    'remove-branch': many('stop covering the branch under this page', '<path|uuid>'),
     kind: Flags.string({
       summary: 'cover everything of this kind too',
       options: [...WORKFLOW_KINDS],
@@ -84,8 +101,8 @@ export default class WorkflowsUpdate extends BaseCommand {
       name: flags.name,
       addContentTypes: flags['content-type'],
       removeContentTypes: flags['remove-content-type'],
-      addBranches: flags.branch,
-      removeBranches: flags['remove-branch'],
+      addBranches: await branchKeys(flags.branch),
+      removeBranches: await branchKeys(flags['remove-branch']),
       addKinds: flags.kind as WorkflowKind[] | undefined,
       removeKinds: flags['remove-kind'] as WorkflowKind[] | undefined,
       publishersMaySkip: flags['publishers-may-skip'],
