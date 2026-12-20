@@ -297,7 +297,6 @@ it.
 | `686` | The workflow journeys are tested end to end | must | M | backlog | 676, 683, 684, 685, 687, 689 |
 | `687` | An administrator turns workflows off | must | M | backlog | 684 |
 | `688` | Walkthroughs for approvals per workspace | must | M | backlog | 683, 684, 685, 686, 687 |
-| `689` | A site bundle carries its workflows whole | must | S | in progress | 674 |
 
 ### Epic T — Types and templates
 
