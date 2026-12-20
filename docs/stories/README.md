@@ -298,6 +298,7 @@ it.
 | `687` | An administrator turns workflows off | must | M | backlog | 684 |
 | `688` | Walkthroughs for approvals per workspace | must | M | backlog | 683, 684, 685, 686, 687 |
 | `689` | A site bundle carries its workflows whole | must | S | in progress | 674 |
+| `690` | A deploy declares its import before the restart | must | M | ready | 685 |
 
 ### Epic T — Types and templates
 
