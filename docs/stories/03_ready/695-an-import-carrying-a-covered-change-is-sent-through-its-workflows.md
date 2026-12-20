@@ -47,6 +47,12 @@ Each asked on its own:
    `--owner <user>`, who owns and sends the workspace; without it the start refuses, saying so and
    naming `--owner` and `--skip-workflows`. A site's first start still writes its content whole.
 
+6. **Main merge-only counts as covering everything** (asked 2026-12-20 with the setting
+   `CROMBOLO_MAIN_MERGE_ONLY`, built just before this story): with it on, every import that would
+   write to Main is staged and sent as if everything it carries were covered; if no workflow covers
+   anything in it, its workspace is not sent for approval but left for its owner to merge. `--skip-workflows`
+   does not get past the setting, as no override does today.
+
 Taken as the default, not asked:
 
 - **The workspace:** `--workspace <name>` names it; without it a new one is opened, named after
