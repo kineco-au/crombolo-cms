@@ -484,7 +484,15 @@ Management API's (above, "Moving a change without the remote").
   each change's own permission and each file's area, of everyone applying it, CI and
   exchanged sign-ins too, and answers 409 naming each one refused, the workspace left
   staged. A CI job has what the groups its trust rule names give it (`remote-protocol.md`,
-  "Signing in from CI").
+  "Signing in from CI"). Where a workflow here covers it and none let it through where it was
+  made (story `695`), it is not merged but sent for approval from its locked workspace, and the
+  answer names it (`workspace`, `request`); under Main merge-only one nothing covers is left
+  there for its owner. On a locked site a change a workflow let through is applied as before.
+- **A locked staged workspace is sent for approval** (story `695`) by whoever may stage it
+  ("Apply changes", and "Install code on this site" where it carries code): those rights stand
+  in for each change's own permission while it is locked, at the send and at the merge its last
+  approval makes. A send-back returns it locked; opened to work in, story `665`'s rules apply.
+  Imports come this way ([workflows](workflows.md#imports-go-through-the-workflows-story-695)).
 - **An open workspace** exports as the change its merge will be, under the workspace's
   key, since a whole workspace's merge takes its key as its change's.
 - **Page edits since a point** export as one change, each page as it stood then and now.

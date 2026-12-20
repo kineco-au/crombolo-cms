@@ -262,7 +262,8 @@ calls the functions directly.
   publisher's skip allowed and refused; an administrator's merge without approval, refused
   without a reason; a media workflow over a workspace of media only; a group's permission taken
   away, refused until `--new-owner`, the waiting workspace then merged as the new owner; and an
-  import leaving a covered page out until `--skip-workflows`. The approval webhook hears each
+  import carrying a covered page sent for approval in a workspace, written with `--skip-workflows`
+  (story 695). The approval webhook hears each
   step.
 - `no-workflows.integration.ts` — the negative case (story 686), run on a site that never set a
   workflow up and on one whose workflows are set up but turned off (story 687): content made,

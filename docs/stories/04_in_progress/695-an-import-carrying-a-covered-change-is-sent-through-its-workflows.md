@@ -84,23 +84,114 @@ workspace, so each path stages through that one way and then sends.
 
 ## Acceptance criteria
 
-- [ ] Each path in decision 2, carrying a covered page, media item, Library item or covered file,
+- [x] Each path in decision 2, carrying a covered page, media item, Library item or covered file,
       stages the whole import into a workspace (new, or named with `--workspace`) and sends it for
       approval; Main is unchanged until the last approval merges it.
-- [ ] Each covering workflow runs on the items it covers; a send-back returns the workspace, still
+- [x] Each covering workflow runs on the items it covers; a send-back returns the workspace, still
       locked; *Make editable* or `--editable` opens it to work in; approval merges all of it.
-- [ ] An import with nothing covered writes to Main as today; `--skip-workflows`, an administrator's
+- [x] An import with nothing covered writes to Main as today; `--skip-workflows`, an administrator's
       only, writes everything to Main, audited, on every path.
-- [ ] `start --bundle` with covered items and no `--owner` refuses, naming both flags; with it, the
+- [x] `start --bundle` with covered items and no `--owner` refuses, naming both flags; with it, the
       owner's workspace is sent.
-- [ ] The sender needs the import's rights, not `665`'s per-change checks, while the workspace is
+- [x] The sender needs the import's rights, not `665`'s per-change checks, while the workspace is
       staged; once editable, `665`'s.
-- [ ] The command line's text and `-o json` name the workspace and request; `leftOut` is gone; the
+- [x] The command line's text and `-o json` name the workspace and request; `leftOut` is gone; the
       back office's import says the import was sent for approval and links the workspace (design
       approved first).
-- [ ] Tests on both databases for each path; `docs/workflows.md`, `docs/workspaces.md`,
+- [x] Tests on both databases for each path; `docs/workflows.md`, `docs/workspaces.md`,
       `docs/changes.md`, `docs/content-transfer.md`; `cli:spec`, `build:template`, `api:snapshot`;
       release notes noting the change from `669` and `684`.
+
+## Implementation (2026-12-20)
+
+- **One way in:** `installBundleContent` decides, before any backup: anything `coveredOf` finds
+  (pages, media, Library items, files, as 669 and 684 read them), or `mainMergeOnly`, and no
+  administrator's skip, hands the import to its `stage` hook. The hook is `import-staging.ts`
+  (`createImportStaging`, built in `server.ts`, on `ServerHandle.importStaging`): it stages the
+  bundle's payload with `stageSite` (`asImport`: measured from Main now, nothing remembered as a
+  source's base, no earlier staging discarded), honours the import's answers (`leftByAnswers`:
+  whole items kept or left out, fields kept), opens it with `--editable`, and sends it
+  (`sendOrLeave`). Without a hook such an import is refused, so nothing writes covered items to
+  Main by accident. `leftOutOfChange`'s left-out files (story 492) are another thing and stay.
+- **Paths:** `site import` and local `site apply` pass `localStager` (`cli/src/support/import-staging.ts`),
+  a server in the command's own process made only when staging is needed; `site apply --profile`
+  sends `workspace`/`editable` in `Crombolo-Options` to the remote's `bundles` route, which passes
+  its stager; the Changes dashboard's `transfers/<id>/import` passes its; `start --bundle` passes
+  one as `--owner`, and its content-only bundles call it directly; `PUT changes` sends through
+  `ChangeTransfer`'s `sendStaged` instead of merging.
+- **Decision 4:** `WorkspaceRequests.sendable` now lets a locked staged workspace be sent where
+  `mayStage` (server.ts `importRights`: "Apply changes", and "Install code on this site" where
+  its files carry code) says so, and `checkedMerge` asks the same in place of `mergeRefusals` and
+  `fileRefusals` while it is locked, at the send's rehearsal and at the last approval's merge.
+  A locked one merges under its staged change's key.
+- **Tests:** `covered-cli.test.ts` (site import and apply, `--workspace`, `--editable`,
+  `--skip-workflows`), `transfer-dashboard.test.ts` (sent, approved and merged with a kept field;
+  sent back still locked, sent again, made editable; Editable; skip), `remote-apply.test.ts`
+  (`--profile` staged and sent; merge-only left for its owner), `cli-seed.test.ts` (`start
+  --bundle` refused without `--owner`, staged with it, not staged again), `approvals-per-workspace.test.ts`
+  (`PUT changes` sent on a site that is not locked), `kinds-in-main.test.ts`, the workflow
+  integration files, and `import-sent-words.test.ts` for the dashboard's words.
+- No migration.
+
+### Decisions taken (defaults, and where the code settled one)
+
+- **Covered as approval reads it.** Whether to stage is decided as 669/684 read coverage, then
+  the staged workspace's own coverage (`workspaceCoverage`) is asked; where no workflow would
+  approve anything in it (a draft whose publishing nothing covers), it is discarded and the
+  import written to Main as one nothing covers. Otherwise a `site apply` without `--publish`
+  would be held in a workspace nobody could send.
+- **An import's merge findings are accepted as it is sent** (e.g. "Publishing … also publishes
+  changes made to it in Main that were not published"): an import writes what it brings, and
+  sending would otherwise be refused.
+- **The import's answers are honoured** in the staged change: an item kept or left out is not
+  staged, a field kept is Main's. Other answers (`take-bundle`) are what staging does anyway.
+- **Publishing:** without `--publish` nothing is published by the staged change; with it a page
+  the bundle has published is; nothing is taken down (as `importBundle`).
+- **Main merge-only and `--skip-workflows`:** the skip is ignored rather than refused: the import
+  is staged as without it (the dashboard offers no skip there).
+- **A locked staged workspace may be sent by anyone with the import's rights**, not only imports'
+  workspaces: a change staged from another site is an import too (decision 2).
+- **Workspace name** without `--workspace`: "<label or package>, <d Mon yyyy>", e.g. "replace from
+  site.tgz, 20 Dec 2026"; the dashboard prefills its *Workspace* field with the same.
+- **Request note:** "Imported from <label or package>".
+- **Send refused** (e.g. a stage nobody can approve): the workspace stays staged and the refusal
+  is said (`notSent`), rather than discarding what was staged.
+- **`start --bundle` restarts:** a bundle staged and still open ("waits in <workspace>"), or
+  staged and merged, is not staged again (`change_source_staged` records `import:<bundle id>`).
+- **What no change carries** (the site's own `code/`, public files) is said as `not staged
+  <path>`; a staged replace never deletes a workflow or member type file.
+
+### Text beyond the approved words
+
+- Command line: "Nothing to import: this site has it already.", "<workspace> holds the import.
+  Main is unchanged until it is merged." (merge-only, or not sent), "not staged <path>", "<bundle>
+  waits in <workspace>", the `start --bundle` refusal ("… carries what a workflow covers, so it goes
+  into a workspace sent for approval. The site has not started." with the hint naming `--owner
+  <user>` and `--skip-workflows`), "There is no user <x> on this site.", flag summaries.
+- Server: "This needs \"Apply changes from another copy of the site\"." (existing words), "It
+  carries code, which needs \"Install code on this site\".", "\"<name>\" is not a staged workspace
+  of yours: name a new one, or one of yours still staged.", "Workspaces are not turned on for this
+  site, so this import cannot be sent for approval.", "It holds conflicts to settle first.",
+  "Leave it out: the import goes into a workspace and is sent for approval."
+- Back office: the merge-only outcome "<workspace> holds the import. Main is unchanged until it
+  is merged." with *Open the workspace*, and a refusal to send shown as a warning tag.
+
+### Differences from the board
+
+- Uui look: `uui-table` for the covered list, `uui-input`/`uui-label` for *Workspace*,
+  `uui-checkbox` for *Editable* and *Skip the workflows*, `uui-button`s; *Cancel* is not drawn,
+  as the dashboard has no dialog to cancel (its *Check again* and *Download answers* stay).
+- *Open the workspace* switches to the workspace (`switchWorkspace`), as the covered prompt does.
+- The board's "12 pages · 3 media · 2 forms" line and the items' places (Home › Visit) are not
+  shown: the dashboard's existing finding rows name each item and its workflow.
+
+### Not done
+
+- No browser test: nothing in the browser suite puts a bundle on the Changes dashboard to import,
+  and adding that fixture was left out; the screen is covered by the dashboard's HTTP tests and
+  the words' unit test.
+- The negative of decision 4 at the HTTP level (someone with "Apply changes" but not the pages'
+  Publish sends a locked import, and is refused once it is editable) is in code, not in a test.
 
 ## Out of scope
 
