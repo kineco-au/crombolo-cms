@@ -750,9 +750,15 @@ which ones it applied (story `395`), so editors there are offered only what is l
 - **Setting or clearing a schedule** closes the person's change and raises the event,
   as a publish does. The change carries the page's schedule, and applying it sets the
   same schedule there, which fires at its time.
-- **An approval passes on two changes** (stories `413`, `593`): the editor's (their own
-  edits, or their workspace's merge), closed if open, then a change of the approval's
-  own (`approval`, named `Approved "<page>"`, made by the editor and applied by the
+- **A workspace sent for approval passes on one change,** the one its merge makes at the
+  last approval (story `664`), which a workspace's merge does not raise: it waits for a release
+  like any other. It carries who let it through (`approvals`: each workflow that approved,
+  with who; each skipped, with who; each an administrator went ahead without, with who and
+  why), and a locked site taking it does not ask those workflows again (story `676`,
+  [`workflows.md`](workflows.md#a-locked-site-takes-what-was-let-through-stories-598-676)).
+- **A page's approval from before passes on two changes** (stories `413`, `593`, `669`): the
+  editor's (their own edits, or their workspace's merge), closed if open, then a change of the
+  approval's own (`approval`, named `Approved "<page>"`, made by the editor and applied by the
   approver) holding what it did: the page published, taken down, or its times. Each raises
   the event, in that order; the second names the approver (`ApprovedBy`) and the workflow
   ([`workflows.md`](workflows.md)). The editor's change is never rewritten once finished,
@@ -760,8 +766,7 @@ which ones it applied (story `395`), so editors there are offered only what is l
   change passed on already, by an earlier approval, is not raised again. Reverting the
   approval's change takes the page down and leaves the editor's.
 - **A page whose content was not live when its change was taken arrives unpublished**
-  (story `593`): its bundle page says `draft`, as a merge waiting for approval leaves it,
-  however the page stood before. A change that only publishes a page, an approval's or a
+  (story `593`): its bundle page says `draft`, however the page stood before. A change that only publishes a page, an approval's or a
   publish with nothing saved, publishes it where it is taken when the page there holds
   the content it published, publishing a draft there that the merge would otherwise
   refuse to; when the page there holds other changes, it is a conflict.
@@ -780,12 +785,12 @@ which ones it applied (story `395`), so editors there are offered only what is l
   the back office or the command line. It replaces what Main had for the page, names
   the change that carried it when it fires, and is held by the change the merge makes,
   so a site taking it from here has it too. A rehearsal sets nothing.
-- **A schedule never publishes a page a workflow covers** (story `423`). Where a merge
-  brings a time for such a page, from a staged change or a workspace, the time is not set
-  on the page: it goes with the approval request the merge sends, and takes effect once
-  that is approved (at once, when the time has passed by then). Where the workflow takes
-  no time, the request's comment says when it was to be.
-  Where content is locked, a page a workflow covers where the change was made has its time set at once ([`workflows.md`](workflows.md)).
+- **A schedule never publishes a page a workflow covers without its approval** (stories `423`,
+  `664`, `669`). A workspace's times are set on its pages by the merge its last approval makes,
+  or at the time its sender chose for the whole request. A staged change applied as it came
+  that brings a time for such a page is refused as its publish is, naming the workflow, unless
+  content is locked and a workflow let the change through where it was made: then the time is
+  set at once ([`workflows.md`](workflows.md#a-locked-site-takes-what-was-let-through-stories-598-676)).
 - **Both sites fire a schedule,** each its own, at the same instant: times are kept and
   carried in UTC. As it fires, each raises the page's ordinary webhooks and
   `Crombolo.ChangePublished` naming the change that set it (`Kind: "unpublish"` for a

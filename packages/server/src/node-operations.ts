@@ -34,6 +34,7 @@ import {
 import { normaliseUuid } from '@crombolo/core'
 import {
   appendCacheInstruction,
+  ChangeRepository,
   ContentTypeRepository,
   type Db,
   DocumentRepository,
@@ -606,6 +607,13 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
         },
       })
       if (!outcome.ok || outcome.rehearsed) return outcome
+      // Story 676: who let its staged changes through where they were made, unless approved here.
+      const carried = list.flatMap((w) => w.stagedChanges ?? []).flatMap((c) => c.approvals ?? [])
+      if (carried.length > 0 && outcome.changeId && !run.approved) {
+        const changes = new ChangeRepository(db)
+        if (!(await changes.byId(outcome.changeId))?.approvals?.length)
+          await changes.setApprovals(outcome.changeId, carried)
+      }
       // Story 659: what a staged change carried goes live with its merge, and only then.
       for (const w of list) await promoteStaged(options.mediaFiles.store, w.key)
       await sweepStaged(db, options.mediaFiles.store)

@@ -6,6 +6,39 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **Breaking: approval webhooks are per workspace request (676).** A workspace's request
+  raises `Crombolo.ApprovalSent`, `ApprovalStageReached`, `ApprovalApproved`,
+  `ApprovalSentBack`, `ApprovalWithdrawn` and `ApprovalFinished` once for the request, and two
+  new events, `Crombolo.ApprovalSkipped` (a workflow its sender skipped) and
+  `Crombolo.MergedWithoutApproval` (an administrator's merge with a reason), each naming the
+  workspace, every workflow its request runs and the pages it touches:
+  `Approval: { Request, Workspace, Workflows, Pages, Workflow?, Stage?, By?, At, PublishAt?,
+  Outcome? }`. A webhook naming workflows hears a step one of them took, or one of the whole
+  request when it runs one of them; one naming content types hears it when one of its pages is
+  of them. Facts only: no note, comment or reason. A page's request from before still raises
+  the page's events, `ApprovalStalled` among them, until it is decided.
+
+  **Upgrade notes:** an integration reading approval webhooks reads `Approval.Workspace`,
+  `Approval.Pages` and `Approval.Workflows` (and `Approval.Workflow` for the one that acted) in
+  place of `Approval.Page` and `Approval.Action`, and expects one event per workspace rather
+  than one per page. `ApprovalFinished` says `Outcome: "merged"` (with `PublishAt` when its
+  sender chose a time), not `published`, `unpublished` or `scheduled`. Add
+  `Crombolo.ApprovalSkipped` and `Crombolo.MergedWithoutApproval` to a webhook's events to hear
+  them. Until the requests open at the upgrade are decided (`crombolo upgrade check` lists
+  them), both shapes arrive.
+
+- **What carries over to approvals per workspace (676).** A change a workspace's approval
+  merged carries who let it through (`approvals` in its bundle: approved, skipped, or merged
+  without approval), and a locked site (`CROMBOLO_CONTENT=locked`) with the same workflows takes
+  it without asking them again, naming as covered only the pages those workflows cover; it
+  records them on its own change. `crombolo workflows check` names each workflow stage nobody
+  could approve, with what waits there, and exits 20 when there is one; sending a workspace
+  through one is refused naming the stage, and the Content status check counts the workspaces
+  waiting there. `crombolo approvals withdraw` takes a workspace by its name or key, as
+  `approve` and `send-back` do; each takes a page only for a request from before, and the
+  remote protocol gains `approvals/workspaces/{workspace}/withdraw`. The MCP server's Pages
+  and media set offers `workspace_send` and `workspace_withdraw`.
+
 - **Breaking: the workspace of one's own is removed (670).** `CROMBOLO_WORKSPACES_REQUIRED`
   (`workspacesRequired`) is no longer read: every edit naming no workspace goes to Main, and
   every workspace is opened by name. The one-page publish from an own workspace goes, and the

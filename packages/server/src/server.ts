@@ -540,7 +540,7 @@ import {
   type WorkspaceProcessReports,
   workspaceProcessList,
 } from './workspace-processes.ts'
-import { workflowApproves } from './workspace-requests.ts'
+import { coveredInMain, workflowApproves } from './workspace-requests.ts'
 import { createWorkspaceSchema } from './workspace-schema.ts'
 import { createWorkspaceSites } from './workspace-sites.ts'
 import {
@@ -2608,6 +2608,7 @@ export async function createServer(
     // Story 672: an administrator's publish without approval, and the approvers told.
     withoutApproval: () => config.mergeWithoutApproval,
     tell: (told) => tellApprovers(db, { email, backOfficeUrl: backOfficeUrl(config) }, told),
+    nudgeEvents: () => wake('events'),
     nodeState: core.schema.nodeState,
     schema: () => workspaceSchema,
     // From the workspace's own site: its published pages, with its views (stories 377, 379).
@@ -2711,8 +2712,16 @@ export async function createServer(
     memberGroups: async () => (await memberGroupsNamed()).map((g) => g.name),
     membersHeldAt: () => membersSource?.source,
     installed: () => installedExtensions(config.siteDir),
-    covers: async (keys, action) =>
-      new Set((await core.operations.approvals.publishRefusals(undefined, keys, action)).keys()),
+    covers: async (keys, action) => {
+      const out = new Map<string, string>()
+      const workflows = await readWorkflows(db)
+      if (workflows.length === 0) return out
+      for (const key of keys) {
+        const by = await coveredInMain(db, [{ key, does: action }], workflows)
+        if (by) out.set(key, by.workflow)
+      }
+      return out
+    },
   })
   // Story 394: the remote's change routes, on the Management API for a bearer token.
   const managementChanges = createChangeRoutes({

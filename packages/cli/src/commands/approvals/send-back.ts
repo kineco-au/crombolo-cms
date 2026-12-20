@@ -10,15 +10,15 @@ import {
 } from '../../support/approvals.ts'
 import { whereField } from '../../support/site-flags.ts'
 
-/** Sends a page back from approval (story 240). */
+/** Sends a workspace back from approval, or a page from before (stories 240, 676). */
 export default class ApprovalsSendBack extends BaseCommand {
   static override summary =
-    'send a page or a workspace back from approval, to an earlier stage or whoever sent it'
+    'send a workspace back from approval, or a page from before, to an earlier stage or whoever sent it'
   static override description =
-    'As the Approvals section does: from a stage you can decide, to the stage the workflow names, or to the person who sent it. A workflow may ask why. A workspace sent back by any workflow goes back whole, and opens again to change.'
+    'As the Approvals section does: from a stage you can decide, to the stage the workflow names, or to the person who sent it. A workflow may ask why. A workspace sent back by any workflow goes back whole, and opens again to change. A page has a request only from before workspaces were sent for approval.'
   static override examples = [
-    '<%= config.bin %> approvals send-back /news/spring-sale --comment "The price is wrong"',
     '<%= config.bin %> approvals send-back "Spring sale" --note "The banner is wrong"',
+    '<%= config.bin %> approvals send-back /news/spring-sale --comment "The price is wrong"',
   ]
   static override args = { page: approvalSubjectArg }
   static override flags = {

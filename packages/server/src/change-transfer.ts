@@ -16,6 +16,7 @@ import { isFileObjectKey, normaliseUuid, ObjectTypes, validationPath } from '@cr
 import {
   ACCESS_PREFIX,
   appliedWith,
+  type ChangeApproval,
   ChangeRepository,
   ChangeSourceRepository,
   type ContentKind,
@@ -438,11 +439,14 @@ export interface ChangeTransferOptions {
   memberGroups?: () => Promise<readonly string[]>
   /** Story 494: the site that holds the members, where another does. */
   membersHeldAt?: () => string | undefined
-  /** Story 598: which of these pages a workflow here decides the publishing, or unpublishing, of. */
+  /**
+   * Story 598: which of these pages a workflow here decides the publishing, or unpublishing,
+   * of, each with that workflow's name (story 676).
+   */
   covers?: (
     keys: readonly string[],
     action: 'publish' | 'unpublish',
-  ) => Promise<ReadonlySet<string>>
+  ) => Promise<ReadonlyMap<string, string>>
   /** Story 462: the extensions installed here, by id; none when not given. */
   installed?: () => ReadonlyMap<string, InstalledExtension>
 }
@@ -684,6 +688,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     name: string | null
     kind: string
     covered?: CoveredPages
+    approvals?: ChangeApproval[]
     madeBy: string | null
     createdAt: Date
     depends: Iterable<string>
@@ -707,6 +712,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       name: input.name,
       kind: input.kind,
       ...(input.covered ? { covered: input.covered } : {}),
+      ...(input.approvals ? { approvals: input.approvals } : {}),
       madeBy: input.madeBy,
       createdAt: input.createdAt.toISOString(),
       source: options.siteName(),
@@ -750,12 +756,23 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     }
   }
 
-  /** Story 598: which of a change's pages a workflow covers here, by what it covers. */
-  async function coveredIn(pages: readonly ChangeBundlePage[]): Promise<CoveredPages> {
+  /**
+   * Story 598: which of a change's pages a workflow covers here, by what it covers. Story 676:
+   * for a change workflows let through, only the pages those workflows cover.
+   */
+  async function coveredIn(
+    pages: readonly ChangeBundlePage[],
+    approvals?: readonly ChangeApproval[],
+  ): Promise<CoveredPages> {
     const keys = pages.filter((p) => p.kind === 'document').map((p) => normaliseUuid(p.key))
+    const through = approvals?.length ? new Set(approvals.map((a) => a.workflow)) : undefined
     const of = async (action: 'publish' | 'unpublish') => {
       const covered = await options.covers?.(keys, action)
-      return covered ? keys.filter((key) => covered.has(key)) : []
+      if (!covered) return []
+      return keys.filter((key) => {
+        const workflow = covered.get(key)
+        return workflow !== undefined && (!through || through.has(workflow))
+      })
     }
     return { publish: await of('publish'), unpublish: await of('unpublish') }
   }
@@ -914,7 +931,8 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       key: change.key,
       name: change.name,
       kind: change.kind,
-      covered: await coveredIn(pages),
+      covered: await coveredIn(pages, change.approvals),
+      ...(change.approvals?.length ? { approvals: change.approvals } : {}),
       madeBy: change.madeBy,
       createdAt: change.startedAt,
       depends,
@@ -1433,6 +1451,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
           key: change.key,
           name: change.name,
           ...(change.covered ? { covered: change.covered } : {}),
+          ...(change.approvals?.length ? { approvals: change.approvals } : {}),
           ...(schedules.length > 0 ? { schedules } : {}),
           ...(Object.keys(bases).length > 0 ? { bases } : {}),
           ...(filedOf.get(change.key)?.length ? { filed: filedOf.get(change.key) } : {}),

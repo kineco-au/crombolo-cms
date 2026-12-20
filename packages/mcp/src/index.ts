@@ -14,6 +14,7 @@ export {
 } from './server.ts'
 export {
   argvFor,
+  CONTENT_COMMANDS,
   CONTENT_TOPICS,
   type CommandArg,
   type CommandField,

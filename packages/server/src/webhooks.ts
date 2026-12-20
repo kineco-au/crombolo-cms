@@ -49,6 +49,7 @@ import {
   webhookAliasFor,
   webhookProblems,
 } from './webhook-files.ts'
+import type { WorkspaceApprovalFacts } from './workspace-approval-webhooks.ts'
 
 const log = logger('webhooks')
 
@@ -166,7 +167,12 @@ export function bundleEventProblems(
  * page it was called for. Pure.
  */
 export function subscribersFor(
-  event: RaisedWebhookEvent & { via?: string; approval?: { workflow: { alias: string } } },
+  event: RaisedWebhookEvent & {
+    via?: string
+    approval?: { workflow: { alias: string } }
+    workspaceApproval?: Pick<WorkspaceApprovalFacts, 'workflow' | 'workflows'>
+    contentTypeKeys?: readonly string[]
+  },
   contentTypeKey: string | undefined,
   webhooks: readonly WebhookDefinition[],
   bundles: readonly { id: string; events?: BundleEvents }[],
@@ -183,6 +189,22 @@ export function subscribersFor(
       event.approval &&
       webhook.workflows?.length &&
       !webhook.workflows.includes(event.approval.workflow.alias)
+    )
+      continue
+    // Story 676: a workspace's request, by the workflow that acted, else by any of its own.
+    const asked = event.workspaceApproval
+    if (
+      asked &&
+      webhook.workflows?.length &&
+      !(asked.workflow ? [asked.workflow] : asked.workflows).some((w) =>
+        webhook.workflows?.includes(w.alias),
+      )
+    )
+      continue
+    if (
+      event.contentTypeKeys &&
+      webhook.contentTypeKeys.length > 0 &&
+      !event.contentTypeKeys.some((key) => webhook.contentTypeKeys.includes(key))
     )
       continue
     if (
@@ -279,6 +301,10 @@ export interface WebhookFacts extends RaisedWebhookEvent {
   ancestors?: string[]
   /** Story 441: an approval step, facts only. */
   approval?: ApprovalWebhookFacts
+  /** Story 676: a step of a workspace's request, facts only. */
+  workspaceApproval?: WorkspaceApprovalFacts
+  /** Story 676: the types of the pages a workspace's request holds, which narrow it. */
+  contentTypeKeys?: string[]
   /** Story 568: a shop's item that changed, and the purge tags a CDN knows it by. */
   commerce?: CommerceEventFacts
   /** Story 636: the release an upgrade brought, and the steps older servers could not follow. */
@@ -412,6 +438,22 @@ const approvalOf = (a: ApprovalWebhookFacts) => ({
   ...(a.outcome ? { Outcome: a.outcome } : {}),
 })
 
+/** Story 676: a step of a workspace's request as a payload names it. Pure. */
+const workspaceApprovalOf = (a: WorkspaceApprovalFacts) => ({
+  Request: a.request,
+  Workspace: { Key: a.workspace.key, Name: a.workspace.name },
+  Workflows: a.workflows.map((w) => ({ Alias: w.alias, Name: w.name })),
+  Pages: a.pages.map((p) => ({ Key: p.key, Name: p.name })),
+  ...(a.workflow ? { Workflow: { Alias: a.workflow.alias, Name: a.workflow.name } } : {}),
+  ...(a.stage
+    ? { Stage: { Alias: a.stage.alias, Name: a.stage.name, Groups: a.stage.groups } }
+    : {}),
+  ...(a.by ? { By: { Key: a.by.key, Name: a.by.name } } : {}),
+  At: a.at,
+  ...(a.publishAt ? { PublishAt: a.publishAt } : {}),
+  ...(a.outcome ? { Outcome: a.outcome } : {}),
+})
+
 /** What a webhook is posted. Pure. */
 export function webhookPayload(
   facts: WebhookFacts,
@@ -437,6 +479,8 @@ export function webhookPayload(
   if (facts.keys) return { Keys: facts.keys }
   // Story 441: an approval step, whichever payload the webhook asks for.
   if (facts.approval) return { Id: facts.key, Approval: approvalOf(facts.approval) }
+  if (facts.workspaceApproval)
+    return { Id: facts.key, Approval: workspaceApprovalOf(facts.workspaceApproval) }
   const change = facts.change ? { Change: changeOf(facts.change) } : {}
   if (payload !== 'crombolo') return { Id: facts.key, ...change }
   return {

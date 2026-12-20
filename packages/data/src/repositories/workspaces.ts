@@ -10,6 +10,7 @@ import { DbDate, fromDbBool } from '../dialect.ts'
 import { Locks } from '../locks.ts'
 import { inChunks } from '../read-ahead.ts'
 import { ChangeSourceRepository } from './change-sources.ts'
+import type { ChangeApproval } from './changes.ts'
 import { type ContentKind, deleteNodeRows } from './documents.ts'
 import { dropWorkspaceComments } from './page-comments.ts'
 import { reopenTranslationJob, settleTranslationJob } from './translation-jobs.ts'
@@ -36,6 +37,8 @@ export interface StagedChange {
   name: string | null
   /** Story 598: the pages a workflow covers where it was made, for a change that took effect there. */
   covered?: { publish: string[]; unpublish: string[] }
+  /** Story 676: the workflows that let it through where it was made, recorded with its merge. */
+  approvals?: ChangeApproval[]
   /** Story 458: the changes whose effect it carries, recorded as applied with it. */
   includes?: string[]
   /**

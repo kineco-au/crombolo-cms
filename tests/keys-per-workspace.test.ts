@@ -131,7 +131,10 @@ const REVIEWED: Record<string, { count: number; why: string }> = {
     why: "the paths above marked items; both copies' ancestors are marked",
   },
   'packages/server/src/workspaces.ts': { count: 1, why: 'filters workspace_id IS NULL' },
-  'packages/server/src/workspace-requests.ts': { count: 1, why: 'a content type' },
+  'packages/server/src/workspace-requests.ts': {
+    count: 2,
+    why: "a content type; a page's type, which every copy of it shares",
+  },
 }
 
 const QUERY_BY_KEY = /'([a-z]+\.)?unique_id', '(=|in|not in)'/g

@@ -109,6 +109,17 @@ export interface CoveredPages {
   unpublish: string[]
 }
 
+/**
+ * Story 676: a workflow that let a change through where it was made: approved, its sender's
+ * skip, or an administrator's merge without its approval, with who.
+ */
+export interface ChangeBundleApproval {
+  workflow: string
+  approvedBy: Array<{ key: string; name: string }>
+  skippedBy?: { key: string; name: string }
+  notApproved?: { by: { key: string; name: string }; reason: string }
+}
+
 export interface ChangeBundle {
   key: string
   name: string | null
@@ -126,6 +137,11 @@ export interface ChangeBundle {
    * site, and before 0.100.1.
    */
   covered?: CoveredPages
+  /**
+   * Story 676: the workflows that let it through where it was made. With them, `covered` holds
+   * only the pages those workflows cover. Absent for a change no workflow let through.
+   */
+  approvals?: ChangeBundleApproval[]
   /**
    * Story 458: changes whose effect it carries, each recorded as applied where it is
    * applied. Absent in a bundle written before 0.86.0.

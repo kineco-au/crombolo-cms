@@ -14,11 +14,11 @@ import {
   workspaceRequestLines,
 } from '../../support/workspace-requests.ts'
 
-/** The requests for approval on a site (story 240). */
+/** The requests for approval on a site (story 240): workspaces', and pages' from before (676). */
 export default class ApprovalsList extends BaseCommand {
-  static override summary = 'the pages and workspaces waiting for approval'
+  static override summary = 'the workspaces waiting for approval, and pages from before'
   static override description =
-    'Every request still waiting or scheduled, oldest first: the page, its workflow and stage, who sent it and when; then each workspace sent for approval, with each workflow covering it. --waiting-for-me keeps those on a stage you can approve; --history lists the decided ones, newest first.'
+    "Each workspace sent for approval, with each workflow covering it; then each page's request left from before workspaces were sent, still waiting or scheduled, oldest first: the page, its workflow and stage, who sent it and when. --waiting-for-me keeps those on a stage you can approve; --history lists the decided ones, newest first."
   static override examples = [
     '<%= config.bin %> approvals list',
     '<%= config.bin %> approvals list --waiting-for-me',
@@ -65,9 +65,9 @@ export default class ApprovalsList extends BaseCommand {
         workspaces?: ShownWorkspaceRequest[]
       }>('GET', `approvals?${query}`)
       const workspaces = found.workspaces ?? []
-      for (const request of found.items) this.say(requestLine(request))
       for (const request of workspaces)
         for (const line of workspaceRequestLines(request)) this.say(line)
+      for (const request of found.items) this.say(requestLine(request))
       if (found.items.length === 0 && workspaces.length === 0)
         this.say(
           flags.history

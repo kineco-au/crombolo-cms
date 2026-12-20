@@ -22,7 +22,7 @@ A group's areas are the places of the back office its people open. Each has one 
 | Translation | `translation` | `Umb.Section.Translation` | The dictionary and the languages |
 | Types and forms | `types` | `Crombolo.Section.Types` | Content, media and member types, data types and forms |
 | Code | `code` | `Crombolo.Section.Code` | Templates, shared code, stylesheets, scripts and workflows |
-| Approvals | `approvals` | `Crombolo.Section.Approvals` | Pages waiting for someone to approve them |
+| Approvals | `approvals` | `Crombolo.Section.Approvals` | Workspaces sent for approval, and pages' requests from before, waiting for someone to approve them |
 | Insights | `insights` | `Crombolo.Section.Insights` | What visitors search the site for |
 | Members | `members` | `Umb.Section.Members` | The people who sign in to the site itself |
 | Data | `data` | `Crombolo.Section.Data` | The site's own tables and its extensions', to read |

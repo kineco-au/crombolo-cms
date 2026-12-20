@@ -213,6 +213,9 @@ export default page(contentPage, {
 <p>Change a form handler's name, when it runs, or its settings. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo forms workflow update &lt;form&gt; &lt;handler&gt; [--name &lt;name&gt;] [--on &lt;on&gt;] [--to &lt;to&gt;] [--subject &lt;subject&gt;] [--url &lt;url&gt;] [--set &lt;set&gt;] [--unset &lt;unset&gt;] [--dry-run] [--no-apply]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>form</code></td><td>The form's alias. Required.</td></tr><tr><td><code>handler</code></td><td>The handler's name. Required.</td></tr><tr><td><code>--name</code></td><td>Its new name.</td></tr><tr><td><code>--on</code></td><td>When it runs: when an entry is sent, or when one is approved. One of <code>submit</code>, <code>approve</code>.</td></tr><tr><td><code>--to</code></td><td>E-mail: who it is sent to; give each.</td></tr><tr><td><code>--subject</code></td><td>E-mail: its subject.</td></tr><tr><td><code>--url</code></td><td>Send to a URL: the address entries are sent to.</td></tr><tr><td><code>--set</code></td><td>Any setting, stored as given; JSON when it parses.</td></tr><tr><td><code>--unset</code></td><td>Take a setting away.</td></tr><tr><td><code>--dry-run</code></td><td>Say what would change, and change nothing.</td></tr><tr><td><code>--no-apply</code></td><td>Change it, and leave applying it to \`crombolo types sync\`.</td></tr></tbody></table>
+<h2 id="workflows-check"><code>crombolo workflows check</code></h2>
+<p>Name each workflow stage nobody could approve. Changes nothing.</p>
+<pre><code>crombolo workflows check</code></pre>
 <h2 id="workflows-list"><code>crombolo workflows list</code></h2>
 <p>The site's approval workflows. Changes nothing.</p>
 <pre><code>crombolo workflows list</code></pre>
@@ -472,6 +475,9 @@ export default page(contentPage, {
 <p>Change a form handler's name, when it runs, or its settings. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo forms workflow update &lt;form&gt; &lt;handler&gt; [--name &lt;name&gt;] [--on &lt;on&gt;] [--to &lt;to&gt;] [--subject &lt;subject&gt;] [--url &lt;url&gt;] [--set &lt;set&gt;] [--unset &lt;unset&gt;] [--dry-run] [--no-apply]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>form</code></td><td>The form's alias. Required.</td></tr><tr><td><code>handler</code></td><td>The handler's name. Required.</td></tr><tr><td><code>--name</code></td><td>Its new name.</td></tr><tr><td><code>--on</code></td><td>When it runs: when an entry is sent, or when one is approved. One of <code>submit</code>, <code>approve</code>.</td></tr><tr><td><code>--to</code></td><td>E-mail: who it is sent to; give each.</td></tr><tr><td><code>--subject</code></td><td>E-mail: its subject.</td></tr><tr><td><code>--url</code></td><td>Send to a URL: the address entries are sent to.</td></tr><tr><td><code>--set</code></td><td>Any setting, stored as given; JSON when it parses.</td></tr><tr><td><code>--unset</code></td><td>Take a setting away.</td></tr><tr><td><code>--dry-run</code></td><td>Say what would change, and change nothing.</td></tr><tr><td><code>--no-apply</code></td><td>Change it, and leave applying it to \`crombolo types sync\`.</td></tr></tbody></table>
+<h2 id="workflows-check"><code>crombolo workflows check</code></h2>
+<p>Name each workflow stage nobody could approve. Changes nothing.</p>
+<pre><code>crombolo workflows check</code></pre>
 <h2 id="workflows-list"><code>crombolo workflows list</code></h2>
 <p>The site's approval workflows. Changes nothing.</p>
 <pre><code>crombolo workflows list</code></pre>

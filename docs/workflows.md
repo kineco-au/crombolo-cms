@@ -1,9 +1,11 @@
 # Approval workflows
 
-A page a workflow covers is not published directly: it is sent for approval,
-goes through the workflow's stages, and is published when the last of them
-approves. Umbraco leaves this to Umbraco Workflow, a paid add-on; here it is in
-core. Story `028`.
+A change a workflow covers is not made onto Main: it is made in a workspace, and the
+workspace is sent for approval as one request. Each workflow covering anything in it runs
+its own stages, side by side, and the last approval merges the workspace, publishing and
+taking down what it holds ([A workspace sent for approval](#a-workspace-sent-for-approval-story-664)).
+Umbraco leaves this to Umbraco Workflow, a paid add-on; here it is in core. Stories `028`,
+`664`–`676`.
 
 ## What a workflow is
 
@@ -20,10 +22,10 @@ An acyclic graph of **stages**, drawn on a canvas on the *Workflows* card in Set
 - **Arrows** run from a stage to the stages that follow it. A stage with several
   arrows out starts all of them at once; a stage with several arrows in waits
   until every one of them has approved. When every last stage has approved, the
-  page is published. A loop is refused, in the designer as it is drawn and in
+  workflow has approved; once every covering workflow has, the workspace merges. A loop is refused, in the designer as it is drawn and in
   the file on load.
 - **Sending back** from a stage goes where the stage says: to the editor, which
-  ends the request, or to an earlier stage on its path, which runs again — and so
+  sends the whole workspace back, or to an earlier stage on its path, which runs again — and so
   does every stage after it; their approvals are discarded.
 
 ```ts
@@ -100,15 +102,12 @@ export const mediaReview = workflow({
 | Setting | What it decides |
 |---|---|
 | `publishersMaySkip` | Whether a publisher may choose to skip it, each time (story 671): off unless the file says `true`. Where it is on, someone who may publish every page it covers may skip it alone, on the send or in Main's prompt; it is never assumed. A workflow covering a kind has no publisher's skip |
-| `onEdit` | What saving a waiting page does: `withdraw` the request; `approve-latest`, the request goes on with what was saved; `lock`, refused until decided; `lock-after-first-approval`, editable until someone approves |
-| `selfApproval` | Whether the person who made the change may approve it: `refused`, `allowed`, or `automatic` — a stage they belong to counts their approval as given |
+| `onEdit` | Only for a page's request from before (below): what saving its page does. A waiting workspace is read only, so nothing is saved into it |
+| `selfApproval` | Whether the person who sent it may approve it: `refused`, `allowed`, or `automatic` — a stage they belong to counts their approval as given |
 | `comments` | When a decision needs a comment: `optional`, `on-send-back`, `always` |
-| `unpublish` | Whether taking a covered page down needs approval too ("Request unpublish") |
+| `unpublish` | Whether a workspace taking a covered page down needs this workflow's approval too |
 | `onChange` | What a request in flight does when the workflow changes, a page's or a workspace's (story 674): `keep` the version it started under, `restart` from the first stage of the new one, or be `withdrawn`. A workflow deleted, from the designer or by a deploy, withdraws its requests whatever this says: it covers nothing any more, so approving one would only publish a page its author may publish already |
-| `scheduling` | Whether a request may say when to publish or take the page down. Off unless set; the file carries it only when it is on, so workflows from before it keep their version |
-
-**Administrators may always edit** a waiting page, whatever `onEdit` says: the
-request goes on with what they saved, and their edit is in its history.
+| `scheduling` | Whether a workspace's request may say when what it publishes and takes down goes live. Off unless set; the file carries it only when it is on, so workflows from before it keep their version |
 
 A workflow's version is a hash of its file without the canvas positions, so
 moving a box is not a change. The designer names the requests a change affects,
@@ -192,9 +191,9 @@ same request to Main again with `Crombolo-Without-Approval`, as it does the publ
 follows a save, and stays in Main.
 
 **A merge** that publishes or takes down a covered page without its workspace's approval (a
-staged change applied as it came, a person's own one-page publish) is refused, naming the
-workflow, rather than sending the page for approval. On a locked site a change approved where it
-was made is not asked again.
+staged change applied as it came) is refused, naming the workflow. On a locked site a change a
+workflow let through where it was made is not asked again
+([below](#a-locked-site-takes-what-was-let-through-stories-598-676)).
 
 **Bundles and imports** leave the pages a workflow covers out and list them; the rest is written
 (`coveredInSet`, in `installBundleContent`). A replace keeps those pages, and every page above
@@ -206,60 +205,67 @@ content whole: nothing is in Main yet for a workflow to keep. Each such import i
 naming the pages and their workflows. `-o json` lists what was left out in `leftOut`. The
 workflows read are those already here, not ones the bundle brings.
 
-**No page is sent for approval on its own any more.** The per-page send answers `410`, *A page
-is no longer sent for approval on its own: make the change in a workspace and send the
-workspace.*, and a page's `can.send` and `can.requestUnpublish` are false, so the bottom bar's
-*Send for approval* and *Request unpublish* no longer show. Requests open at the upgrade stay in
-the Inbox and finish by the rules they were sent under; `crombolo upgrade check` lists them
-(`perPageRequests`). Story 619 removes the per-page path at 1.0. Story 656's rule, that a merge
-kept to a page's open request, went with 669.
-
-Asking about a page is checked as opening it is (story `088`): sending a page
-for approval, or asking to take it down, needs Read and Update on it, and its
-request history needs Read, inside the person's start nodes. Otherwise the
-answer is a `403` and nothing is recorded.
-
-An approval publishes the version it was given for (story 172). If the page has
-changed since then without the request following it, the publish is refused and
-the request goes back to its editor to be approved again.
-
-Approval publishes through the same port an editor's publish takes, after the
-decision's transaction has committed, so it is cached, tracked and announced as
-any publish is. A page that cannot be published at that point — a mandatory
-value since emptied, an unpublished parent — goes back to its editor with the
-reason, rather than sitting approved and unpublished.
-
-## A stage nobody can approve (story 229)
+## A stage nobody can approve (stories 229, 676)
 
 Who could approve a stage is the enabled people in its groups: not a service account, not
 a disabled or locked account, and not the sender where `self-approval = "refused"`. The
 same count sets what `required = "majority"` and `"all"` need, so a disabled member holds
 nothing up.
 
-- **Sending is refused** while any stage of the workflow has nobody who could approve it,
-  naming the stage and its groups ("Nobody can approve "Legal review": Legal has nobody
-  who can approve"), a group that is not there included, and who to ask.
-- **A page already waiting** at such a stage, its approver disabled or gone from the
-  group since, says so on its request, and administrators are e-mailed once, by the
-  schedules job, noted on the request (`stalled`). Nothing moves by itself: someone is
-  added to the group, or the request is withdrawn.
+- **Sending a workspace is refused** while any stage of a workflow it would be sent to has
+  nobody who could approve it, naming the stage and its groups ("Nobody can approve "Legal
+  review": Legal has nobody who can approve"), a group that is not there included, and who to
+  ask. A workflow the sender skips is not asked, so not checked.
+- **`crombolo workflows check`** names each such stage of the site's workflows, with its
+  groups and how many requests wait there, and exits 20 when there is one. It reads who could
+  approve from the site's database; with none yet it says so.
 - **The Content status check**, "Approval workflows", names each such stage and how many
-  pages wait at it.
+  workspaces, and pages from before, wait at it.
+- **A page's request from before** waiting at such a stage, its approver disabled or gone
+  from the group since, says so, and administrators are e-mailed once, by the schedules job,
+  noted on the request (`stalled`). Nothing moves by itself: someone is added to the group,
+  or the request is withdrawn.
 - **The designer** marks a stage naming a group that is not here, from the site's files or
   deleted since, and offers to remove it.
 
-## Webhooks for approvals (story 441)
+## Webhooks for approvals (stories 441, 676)
 
-Each step a request takes raises a webhook another system can hear: `Crombolo.ApprovalSent`,
-`ApprovalStageReached`, `ApprovalApproved`, `ApprovalSentBack`, `ApprovalWithdrawn`,
-`ApprovalStalled` and `ApprovalFinished`, carrying the facts and never a comment
-([`webhooks.md`](webhooks.md)). A webhook may be narrowed to some workflows.
+Each step of a workspace's request raises a webhook another system can hear, once for the
+request, naming the workspace, every workflow its request runs and the pages it touches:
+`Crombolo.ApprovalSent`, `ApprovalStageReached`, `ApprovalApproved`, `ApprovalSentBack`,
+`ApprovalWithdrawn`, `ApprovalSkipped` (a workflow its sender skipped, story 671),
+`MergedWithoutApproval` (an administrator's, story 672) and `ApprovalFinished` (merged at the
+last approval, or with every workflow skipped). Each carries the facts and never a note, a
+comment or a reason ([`webhooks.md`](webhooks.md)). A webhook may be narrowed to some
+workflows, and by the types of the pages in it. A page's request from before raises the page's
+events, as it did, and `ApprovalStalled`.
 
-## A time on a request
+## Requests from before (story 669)
 
-When the workflow has `scheduling`, a request can say when the page should go
-live, when it should come down, or both — per culture through the API, one
-time for the whole page on the Workflow tab. Story `029`.
+**No page is sent for approval on its own any more.** The per-page send answers `410`, *A page
+is no longer sent for approval on its own: make the change in a workspace and send the
+workspace.*, and a page's `can.send` and `can.requestUnpublish` are false, so the bottom bar's
+*Send for approval* and *Request unpublish* no longer show. Requests open at the upgrade stay in
+the Inbox and finish by the rules they were sent under; `crombolo upgrade check` lists them
+(`perPageRequests`). Story 619 removes the per-page path at 1.0. Story 656's rule, that a merge
+kept to a page's open request, went with 669. Until then, for such a request:
+
+- Its page's history needs Read, inside the person's start nodes (story `088`); otherwise the
+  answer is a `403`.
+- **Administrators may always edit** its page, whatever `onEdit` says: the request goes on with
+  what they saved, and their edit is in its history.
+- An approval publishes the version it was given for (story 172). If the page has changed
+  since then without the request following it, the publish is refused and the request goes
+  back to its editor to be approved again.
+- Approval publishes through the same port an editor's publish takes, after the decision's
+  transaction has committed, so it is cached, tracked and announced as any publish is. A page
+  that cannot be published at that point — a mandatory value since emptied, an unpublished
+  parent — goes back to its editor with the reason.
+
+### Its time (story 029)
+
+When the workflow has `scheduling`, a page's request from before may say when the page should
+go live, when it should come down, or both, per culture.
 
 - **Sending** refuses a time the workflow does not allow, one that has passed,
   a take-down before the publish, a publish time on a request to take the page
@@ -291,9 +297,9 @@ time for the whole page on the Workflow tab. Story `029`.
 Times are kept in UTC and shown in the reader's own time, with the zone named;
 "at the time" means within the job's interval of it, as for any schedule.
 
-## An approval passed on (story 413)
+### Passed on (story 413)
 
-What an approval publishes, takes down or schedules is passed on as two changes, for a
+What a page's approval from before publishes, takes down or schedules is passed on as two changes, for a
 host that sends changes to a serving site as they are made ([`changes.md`](changes.md)).
 First the editor's newest change that holds the page (their own edits, or the merge of
 the workspace that took the page into Main), closed if it is still open; then,
@@ -307,19 +313,25 @@ change arrives saved, not published, and other pages in it stay so. What goes li
 the version approved, so what is sent is what is published. A request sent back,
 withdrawn or declined raises nothing.
 
+## A locked site takes what was let through (stories 598, 676)
+
 A site whose content is locked (`CROMBOLO_CONTENT=locked`, [`changes.md`](changes.md)) takes
-what a workflow let through where it was made (story `598`): its own copy of the workflow
-doesn't ask again, so a change merged there publishes, takes down and schedules as it says to.
-A change that took effect names the pages a workflow covers there (`covered`), as it is sent.
-Everything else is still asked about on the locked site:
+a change a workflow let through where it was made: its own copy of the workflow doesn't ask
+again, so a change merged there publishes, takes down and schedules as it says to.
 
-- a page no workflow covers where the change was made;
-- a workspace sent before it was merged, page edits since a point, and a whole site staged as
-  a change;
-- a change opened to work in;
-- any change sent by a site older than 0.100.1.
+- **The change carries who let it through** (`approvals` in its bundle): each workflow that
+  approved its workspace, with who approved; each its sender skipped (`skippedBy`); each an
+  administrator merged it without (`notApproved`, who and why). The locked site's merge records
+  them on its own change, so a change passed on again carries them too.
+- **It names the pages they cover** (`covered`), as it is sent: the pages a workflow covers
+  where it was made, and for a change that carries `approvals`, only those a workflow among
+  them covers. A staged change is not asked again for those.
+- Everything else is still asked about on the locked site: a page no such workflow covers; a
+  workspace sent before it was merged, page edits since a point, and a whole site staged as a
+  change; a change opened to work in, which is sent for approval there; any change sent by a
+  site older than 0.100.1.
 
-A site that is edited itself still sends what a merge brings for approval.
+A site that is edited itself sends what a merge brings for approval, as a workspace.
 
 ## A workspace sent for approval (story 664)
 
@@ -346,9 +358,9 @@ being sent on its own at its merge.
 - **A time on the request** (`--at`) merges it at the last approval and schedules each
   publish and take-down for that time, as a page's schedule; a workflow without `scheduling`
   refuses a time. Everything else is live at the merge.
-- **Parts are not pages' requests:** a page's open requests, `crombolo approvals list`'s
-  `items`, webhooks (story 441) and a workflow's `onChange` leave them alone; a part keeps the
-  workflow version it was sent under. They are decided only through the workspace
+- **Parts are not pages' requests:** a page's open requests and `crombolo approvals list`'s
+  `items` leave them alone, and they raise a workspace's webhooks, not a page's (story 676).
+  They are decided only through the workspace
   (`approvals/workspaces/{workspace}/…`): decided as a page's request, one is refused
   *This is part of a workspace sent for approval: decide it there.*
 - **Audit.** Sending, each decision (as `Workspace` entries), sending back, withdrawing and
@@ -464,7 +476,7 @@ typed reason, always recorded, and the approvers passed over are told.
   owner when someone's rights were taken away: its name, whom it was from and who handed it
   over, *Open workspace* and *Mark as read*. Unread, it waits on them and is counted.
   `POST <backoffice>/crombolo/api/inbox/handovers/{id}/read`; `crombolo inbox --kind handover`.
-- **A request beside the list** shows who sent it, their note, and each field it changes, before
+- **A page's request from before, beside the list,** shows who sent it, their note, and each field it changes, before
   and after, against what is published, in the languages it is for: the comparison the page's
   History tab draws. A page never published says it is new and lists its fields; one being taken
   down says so. *Approve* and *Send back* are there for whoever may decide it, with a note, and
@@ -524,10 +536,6 @@ typed reason, always recorded, and the approvers passed over are told.
   and each entry sent, decided or deleted, and each translation that comes back or leaves review,
   appends an `inbox` cache instruction, so every node
   tells its open back offices (`Crombolo:Inbox`), which read again at most once a second.
-- **Components → Workflows** — below Forms, for whoever has Workflow setup: the
-  workflows' tree, with folders, and the list and designer beside it. The
-  tree's "+" and "…" start a workflow. Deleting one first names the pages whose
-  requests it withdraws.
 - **Aliases** — a new workflow's and a new stage's follow their names (`Legal review` gives
   `legal-review`) until saved or written by hand; a saved one is locked, since a file and the
   requests in flight name it.
@@ -540,10 +548,9 @@ typed reason, always recorded, and the approvers passed over are told.
 - **The bottom bar** — *Send for approval* and *Request unpublish* (`workflow-send.js`) show
   only where a page may be sent on its own, which since story 669 is nowhere: a covered change
   is made in a workspace and the workspace is sent.
-- **A page's Workflow tab** — which workflow covers it, the graph coloured by
-  where a request stands, *Approve* and *Send back* for the approvers of a
-  waiting stage, *Withdraw* for the sender, and the history of each request. A
-  request shows the time it asked for.
+- **A page's Workflow tab** — which workflow covers it, and for a request from before the graph
+  coloured by where it stands, *Approve* and *Send back* for the approvers of a waiting stage,
+  *Withdraw* for the sender, and its history, with the time it asked for.
 
 Approvers are e-mailed when a stage starts waiting on them, and the sender when
 the request is decided, through the e-mail port when one is configured. Every
@@ -563,20 +570,22 @@ signed in (`crombolo login`):
   *--for-approval is retired: make the change with --workspace <name>, then send it with
   `crombolo workspace send <name>`.* A covered change in Main is refused naming the workflow
   and `--workspace <name>`, which opens the workspace when there is none.
-- `crombolo approvals list` lists the requests still waiting or scheduled.
-  `--waiting-for-me` keeps those on a stage the reader may decide, and `--history` lists
-  the decided ones.
-- `crombolo approvals approve|send-back <page> [--stage] [--comment]` decides a page's
-  request, and `crombolo approvals withdraw <page>` takes one back.
 - `crombolo workspace send <workspace> [--note] [--at] [--accept-lossy]` sends a workspace
   for approval, and `crombolo workspace withdraw <workspace>` takes it back (story 664).
   `--without-approval <workflow>`, repeatable, skips a workflow that lets the person signed in
   skip it (story 671); with every one skipped it is merged at once. `content new|update|publish|
   unpublish|unschedule` and `content block …` take `--without-approval` for a covered change in
   Main.
-  `approvals approve|send-back <workspace> [--workflow] [--note]` decides it by its name,
-  `--workflow` choosing where the reader may decide several; `approvals list` lists the
-  workspaces after the pages.
+- `crombolo approvals list` lists the workspaces waiting for approval, then the pages'
+  requests from before still waiting or scheduled. `--waiting-for-me` keeps those on a stage
+  the reader may decide, and `--history` lists the decided ones.
+- `crombolo approvals approve|send-back <workspace> [--workflow] [--note]` decides a
+  workspace's request by its name or key, `--workflow` choosing where the reader may decide
+  several, and `crombolo approvals withdraw <workspace>` takes it back, as `workspace
+  withdraw` does (story 676). Each takes a page by its path or uuid only for a request from
+  before (`[--stage] [--comment]`); a page with none is answered *Nothing is waiting for
+  approval on "<page>": a workspace is sent for approval, so name the workspace.*
+- `crombolo workflows check` names each stage nobody could approve (story 676, above).
 - `crombolo approvals show <workspace>` lists what the Inbox shows of it (story 666): each
   covering workflow with its stage and state, its items with what happens to each and the mark
   at the reader's stage, and *Under no workflow*. `crombolo approvals mark <workspace> <item>
@@ -610,7 +619,7 @@ its alias the export's name.
   name them by alias, approvers: ['legal']`. Which groups exist is the site's: saving a
   workflow refuses a group the site does not have, and where groups are defined outside
   the site the *Approval workflows* status check lists each one a workflow names that
-  is not here yet, `Group legal: missing in this site`; a page sent through its stage
+  is not here yet, `Group legal: missing in this site`; a workspace sent through its stage
   is refused until it is.
 - **The designer saves it in place,** changing what differs and keeping its comments;
   stages are matched by alias. The Source tab shows the file, and saves it when it

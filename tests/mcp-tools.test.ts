@@ -6,6 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import {
   argvFor,
+  CONTENT_COMMANDS,
   type CommandInfo,
   DESTRUCTIVE_COMMANDS,
   DESTRUCTIVE_VERBS,
@@ -120,6 +121,21 @@ describe('the sets', () => {
       expect(names(content).has(name)).toBe(true)
     for (const name of ['types_new', 'users_invite', 'workspace_open'])
       expect([names(content).has(name), names(all).has(name)]).toEqual([false, true])
+  })
+
+  test('story 676: a workspace is sent and withdrawn with Pages and media; each new command has its verb', () => {
+    for (const name of ['workspace_send', 'workspace_withdraw', 'approvals_withdraw'])
+      expect(names(content).has(name)).toBe(true)
+    for (const name of CONTENT_COMMANDS) expect(byName.has(name)).toBe(true)
+    expect([
+      names(read).has('workflows_check'),
+      tool('workflows_check').annotations.readOnlyHint,
+    ]).toEqual([true, true])
+    expect(tool('workspace_send').annotations.destructiveHint).toBe(false)
+    expect(tool('workspace_withdraw').annotations.destructiveHint).toBe(true)
+    expect(Object.keys(tool('approvals_withdraw').inputSchema.properties as object)).toContain(
+      'page',
+    )
   })
 
   test('commands for the machine itself are in no set', () => {

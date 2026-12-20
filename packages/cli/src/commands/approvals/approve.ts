@@ -10,15 +10,16 @@ import {
 } from '../../support/approvals.ts'
 import { whereField } from '../../support/site-flags.ts'
 
-/** Approves a page waiting for approval (story 240). */
+/** Approves a workspace waiting for approval, or a page from before (stories 240, 676). */
 export default class ApprovalsApprove extends BaseCommand {
-  static override summary = "approve a page's request or a workspace's, at a stage you can approve"
+  static override summary =
+    "approve a workspace's request, or a page's from before, at a stage you can approve"
   static override description =
-    'As the Approvals section does: only for a stage whose groups you are in, never your own request where the workflow refuses that, and with a comment where the workflow asks for one. --stage chooses among several you can approve. A workspace sent for approval is named by its name: --workflow chooses among the workflows you may decide it in, and the last approval merges it.'
+    'As the Approvals section does: only for a stage whose groups you are in, never your own request where the workflow refuses that, and with a comment where the workflow asks for one. --stage chooses among several you can approve. A workspace sent for approval is named by its name or key: --workflow chooses among the workflows you may decide it in, and the last approval merges it. A page has a request only from before workspaces were sent for approval.'
   static override examples = [
-    '<%= config.bin %> approvals approve /news/spring-sale',
+    '<%= config.bin %> approvals approve "Spring sale"',
+    '<%= config.bin %> approvals approve "Spring sale" --workflow "Legal review" --note "Looks right"',
     '<%= config.bin %> approvals approve /news/spring-sale --comment "Looks right"',
-    '<%= config.bin %> approvals approve "Spring sale" --workflow "Legal review"',
   ]
   static override args = { page: approvalSubjectArg }
   static override flags = {

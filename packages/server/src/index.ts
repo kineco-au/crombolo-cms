@@ -20,6 +20,12 @@ export * from './adapters/references.ts'
 export * from './adapters/template-files.ts'
 export { createUserPorts } from './adapters/users.ts'
 export * from './api-client.ts'
+// Story 676: `crombolo workflows check` names each stage nobody could approve.
+export {
+  nobodyWords,
+  type StageNobodyCanApprove,
+  stagesNobodyCanApprove,
+} from './approvals.ts'
 export * from './atomic-write.ts'
 export * from './back-office-nodes.ts'
 export * from './background-jobs.ts'
