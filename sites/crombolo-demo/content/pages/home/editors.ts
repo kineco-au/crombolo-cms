@@ -49,7 +49,7 @@ export default page(landingPage, {
           alias: 'publish',
           values: {
             heading: 'Publish',
-            text: html`<p>Pages that need sign-off go for approval, and pages set to go live on a date keep that date.</p>`,
+            text: html`<p>Changes that need sign-off are reviewed together in a single place, and approved changes can be published immediately or scheduled to publish later.</p>`,
             image: '/approvals-sent-back.jpg',
             stage: ['publish'],
           },
@@ -117,7 +117,7 @@ export default page(landingPage, {
           alias: 'publish',
           values: {
             heading: 'Publicar',
-            text: html`<p>Las páginas que necesitan aprobación se envían para aprobarlas, y las que tienen fecha de publicación la conservan.</p>`,
+            text: html`<p>Los cambios que necesitan aprobación se revisan juntos en un solo lugar, y los cambios aprobados pueden publicarse al momento o programarse para más tarde.</p>`,
             image: '/approvals-sent-back.jpg',
             stage: ['publish'],
           },
