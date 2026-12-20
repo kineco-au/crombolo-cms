@@ -1,0 +1,88 @@
+# 699 — A site short of memory sheds work and says so, before it is killed
+
+**Epic:** M — Running at scale · **Priority:** should · **Size:** M · **Release:** to be decided
+**Depends on:** 698
+
+## Story
+
+As whoever runs a site on a small instance, I want the site to keep itself under the instance's
+memory by giving up what can wait, and to tell administrators when it does, so that it slows down
+where it would otherwise be killed in the middle of something.
+
+## Context
+
+Asked 2026-12-20, with story `698`. A site knows nothing of the memory it has. Its diagnostics
+sample the heap and resident memory for the log (`diagnostics.ts`), and a workspace's renderer is
+stopped past `CROMBOLO_WORKSPACE_PROCESS_MEMORY_MB`, but that defaults to 1,024 MB for each of up to
+ten, more than a small instance has in all. Past the instance's limit the system kills the
+server, whatever it was writing.
+
+This lowers the chance of that; it cannot rule it out. The runtime has no hard cap on its heap, and
+one large allocation can pass the headroom before anything is shed.
+
+## Decided 2026-12-20
+
+Each asked on its own:
+
+1. **Warn at 80% of the limit, shed at 90%,** both settable. On 512 MB that is about 410 MB and
+   461 MB.
+2. **Past the shed threshold** published pages are always served and edits always saved. The site
+   frees what it can rebuild (its caches, a collection), and gives up, until it is back under:
+   - **workspace previews:** running renderers are stopped, least recently used first, and none is
+     started; editing in a workspace carries on, and its preview says it is off for now;
+   - **background jobs that can wait** (analytics figures, search indexing, clean-up, translation
+     jobs); scheduled publishing, approvals and form handlers keep running;
+   - **an extension's idle process,** started again on its next use.
+
+   A new import, bundle install, backup or export is **not** refused.
+3. **Still over, it restarts itself cleanly,** and never in a loop. After five minutes over with
+   everything above given up, it stops taking requests, finishes those in hand and exits for its
+   supervisor to start it again, as a deploy's restart does. It does so at most once an hour, and
+   not at all when it was already over within five minutes of starting, since a restart would not
+   help; then it stays up, shedding, and says the instance needs more memory. Off unless the site
+   says a supervisor restarts it.
+4. **Who is told:** administrators, by a banner in the back office; `crombolo status`, the
+   Settings status checks and `/health`, which stays up and says degraded, so a load balancer leaves
+   the site in; and a webhook when it starts shedding, when it recovers, and when it restarts
+   itself or holds back from restarting.
+
+Taken as the default, not asked:
+
+- **The limit** is the container's (`memory.max`), else `CROMBOLO_MEMORY_LIMIT_MB`. With neither,
+  as on a developer's machine, none of this runs.
+- **What is counted** is everything the site runs: the container's own count where there is one,
+  else the server's resident memory with that of the processes it started. Sampled every few
+  seconds, with the diagnostics' sample.
+- **Coming back** needs memory under the warn threshold for a minute, so it does not flap.
+- **The renderers' own caps follow the limit:** where a limit is known, the default for
+  `CROMBOLO_WORKSPACE_PROCESS_MEMORY_MB` and `CROMBOLO_WORKSPACE_PROCESSES` is worked out from it,
+  not 1,024 MB and ten.
+- **The banner** is for administrators only, in the maintenance banner's place and look. Its words,
+  to be approved before the build:
+  - close to the limit: "The site is close to its memory limit."
+  - shedding: "The site is short of memory. Previews and background jobs are paused."
+  - restarting did not help: "The site is short of memory. It needs a larger instance."
+
+## Plan
+
+To be read from the code at the start of the build: the diagnostics sampler, the workspace
+processes' pool and its memory reports (`workspace-processes.ts`), the extension processes' pool,
+the jobs runner and which jobs it may hold, the caches and how each is dropped, `/health` and the
+status checks, the maintenance banner, and the restart a deploy asks for (story `685`'s pending
+run, so a self-restart does not lose a start-up sync).
+
+## Acceptance criteria
+
+- [ ] In story `698`'s capped container, a site pushed past each threshold does what decisions 1
+      to 3 say, in order, and comes back when memory falls. Published pages are served and an edit
+      is saved throughout.
+- [ ] It restarts itself only as decision 3 says: once, cleanly, with nothing in hand lost; not
+      twice in an hour; not when over from the start; and never where no supervisor is named.
+- [ ] Administrators see the banner in each state, and nobody else does; `crombolo status`, the
+      status check and `/health` say the same; the webhooks fire once for each change.
+- [ ] With no limit known, nothing changes.
+- [ ] Settings for the limit, both thresholds, the restart and its times, in
+      `docs/configuration.md`; `docs/operations.md` on what a site does when short of memory;
+      `docs/webhooks.md`; release notes.
+- [ ] Unit tests of the thresholds, the order of shedding and the restart's rules with memory
+      given to them, on both databases where a job is held; the container test with `698`'s.
