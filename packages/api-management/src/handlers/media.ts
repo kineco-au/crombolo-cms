@@ -4,7 +4,6 @@
  */
 
 import type { MediaOperations, Refusal } from '@crombolo/content'
-import { userActor } from '@crombolo/content/rules'
 import type { DocumentAggregate, DocumentTreeItem } from '@crombolo/core'
 import {
   invalidSkipTake,
@@ -16,7 +15,13 @@ import {
 import type { MediaPort, PortFailure } from '../ports-content.ts'
 import type { ManagementApiRouter, RequestContext } from '../router.ts'
 import { created, paging } from './content-type.ts'
-import { readBody, toSaveDocument, validationProblem } from './document.ts'
+import {
+  coveredResponse,
+  readBody,
+  requestActor,
+  toSaveDocument,
+  validationProblem,
+} from './document.ts'
 import { visibleChildren, visibleRoot, visibleSearch, visibleSiblings } from './start-node-trees.ts'
 
 const EXTENSION_ALIAS = 'umbracoExtension'
@@ -105,6 +110,7 @@ const refId = (value: unknown): string | null => {
 }
 
 const failed = (title: string, result: PortFailure) =>
+  coveredResponse(result) ??
   problemResponse(problemDetails({ title, status: result.status ?? 400, detail: result.reason }))
 
 /** A media request as the document save shape: `mediaType` names the type. */
@@ -126,8 +132,7 @@ export function registerMediaHandlers(
   /** The signed-in user, as the operations know them: their rules apply (story 165). */
   const DELETING_LATER =
     'This holds a lot of items, so it is being deleted in the background. It will be gone in a few moments.'
-  const actorOf = (ctx: RequestContext) =>
-    userActor(ctx.principal as NonNullable<typeof ctx.principal>, ctx.client ?? {})
+  const actorOf = requestActor
   const missing = (result: Refusal, title: string) =>
     result.kind === 'notFound'
       ? problemResponse(notFound('The media item could not be found'))

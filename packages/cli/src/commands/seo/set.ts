@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
+import { kindFlags } from '../../support/kinds.ts'
 import {
   fieldArgDescription,
   fieldJson,
@@ -37,6 +38,7 @@ export default class SeoSet extends BaseCommand {
       summary: 'read the robots file from this file',
       helpValue: '<path>',
     }),
+    ...kindFlags,
   }
   static override audit = {
     category: 'settings',
@@ -70,9 +72,11 @@ export default class SeoSet extends BaseCommand {
     return withSeo(async (site) => {
       const rules = field === 'holdingPage' ? 'holdingPage' : 'notFoundPage'
       const scoped = hasScopedRules(site.settings.effective[rules])
-      const saved = await saveSeo(site, {
-        [field]: await seoValue(site, field, value, this.warning),
-      })
+      const saved = await saveSeo(
+        site,
+        { [field]: await seoValue(site, field, value, this.warning) },
+        flags,
+      )
       if ((field === 'notFoundPage' || field === 'holdingPage') && scoped)
         this.warning(
           'The pages chosen per hostname or language are replaced: this page is now used everywhere.',

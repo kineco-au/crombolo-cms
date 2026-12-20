@@ -366,12 +366,12 @@ export default class CromboloChangesDashboardElement extends UmbLitElement {
     return `${name}: its ${field}${culture ? ` (${culture})` : ''} ${ANSWERED_LABEL[answer.resolution] ?? ''}`
   }
 
-  /** Story 669: the pages a workflow covers, left out unless an administrator skips them. */
+  /** Story 669: what a workflow covers (684: media, Library items and files too), left out unless an administrator skips them. */
   #renderCovered(pending, covered) {
     if (covered.length === 0) return nothing
     const skip = this._skipWorkflows[pending.bundleId] === true
     return html`<div class="covered">
-      <strong>Workflows cover these pages</strong>
+      <strong>Workflows cover these</strong>
       <uui-table>
         ${covered.map(
           (f) => html`<uui-table-row>

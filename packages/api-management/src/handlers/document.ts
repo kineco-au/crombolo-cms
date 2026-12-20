@@ -250,12 +250,35 @@ export function validationProblem(
   })
 }
 
+/** Story 684: a refusal of a write a workflow covers, as the problem the covered prompt reads. */
+export const coveredResponse = (result: object): Response | undefined => {
+  const refusal = result as Partial<Refusal>
+  return refusal.covered && refusal.reason !== undefined
+    ? problemResponse(coveredProblem(refusal.covered, refusal.reason))
+    : undefined
+}
+
+/**
+ * The signed-in user as the operations know them, with what a write to Main asks of the
+ * workflows covering it: `Crombolo-Without-Approval` (story 671) and an administrator's
+ * `Crombolo-Without-Approval-Reason` (story 672).
+ */
+export const requestActor = (ctx: RequestContext) => {
+  const reason = reasonFromHeader(ctx.request.headers.get(WITHOUT_APPROVAL_REASON_HEADER))
+  return userActor(ctx.principal as NonNullable<typeof ctx.principal>, ctx.client ?? {}, {
+    withoutApproval: ctx.request.headers.get(WITHOUT_APPROVAL_HEADER) === 'true',
+    ...(reason !== undefined ? { reason } : {}),
+  })
+}
+
 /** A port failure as a response: its validation errors when it has them, else its reason. */
 export function failureResponse(
   title: string,
   result: PortFailure,
   sent: readonly DocumentValue[],
 ) {
+  const covered = coveredResponse(result)
+  if (covered) return covered
   if (result.errors) return problemResponse(validationProblem(result.errors, sent))
   return problemResponse(
     problemDetails({ title, status: result.status ?? 400, detail: result.reason }),

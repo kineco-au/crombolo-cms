@@ -76,8 +76,8 @@ export async function withSite<T>(work: (db: Db) => Promise<T>): Promise<T> {
 }
 
 /** The workspace pages are changed in; media is always the site's. */
-const chosenWorkspace = async (db: Db, kind: TreeKind, named: string | undefined) =>
-  kind === 'content' ? workspaceForPages(db, await siteConfig(), named) : undefined
+const chosenWorkspace = async (db: Db, _kind: TreeKind, named: string | undefined) =>
+  workspaceForPages(db, await siteConfig(), named)
 
 /** The node a path or uuid names, of this kind, a workspace's own among them. */
 export async function resolveItem(
@@ -154,7 +154,7 @@ async function operationsFor(db: Db, kind: TreeKind, workspace?: Workspace) {
   const config = await siteConfig()
   return kind === 'content'
     ? (await siteDocumentOperations(db, config, { workspace })).operations
-    : await siteMediaOperations(db, config)
+    : await siteMediaOperations(db, config, { workspace })
 }
 
 const actor = () => commandActor()

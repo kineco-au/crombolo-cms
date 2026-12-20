@@ -109,9 +109,11 @@ export function askForWorkspace(covered, doc = document) {
   })
 }
 
-/** Installs the prompt on the Management API's client. */
-export function installCoveredPrompt(client) {
-  const prompt = coveredPrompt({
+let shared
+
+/** The one prompt, so a switch it begins holds for the Management API and the own routes alike. */
+const thePrompt = () => {
+  shared ??= coveredPrompt({
     ask: askForWorkspace,
     open: (name) => workspacesApi.open(name),
     send: (request) => fetch(request),
@@ -119,6 +121,22 @@ export function installCoveredPrompt(client) {
     chosen: () => currentWorkspace(),
     settle: () => new Promise((resolve) => setTimeout(resolve, 800)),
   })
+  return shared
+}
+
+/**
+ * Story 684: `fetch` for the back office's own routes that write types and code or settings,
+ * asking as the Management API's client does when Main refuses the write as covered.
+ */
+export async function coveredFetch(input, init) {
+  const prompt = thePrompt()
+  const request = prompt.onRequest(new Request(input, init))
+  return prompt.onResponse(await fetch(request), request)
+}
+
+/** Installs the prompt on the Management API's client. */
+export function installCoveredPrompt(client) {
+  const prompt = thePrompt()
   client.interceptors.request.use(prompt.onRequest)
   client.interceptors.response.use(prompt.onResponse)
   return prompt

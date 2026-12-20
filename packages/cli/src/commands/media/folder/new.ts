@@ -1,5 +1,6 @@
 import { Args } from '@oclif/core'
 import { BaseCommand } from '../../../base.ts'
+import { kindFlags } from '../../../support/kinds.ts'
 import { withMediaLibrary } from '../../../support/media-library.ts'
 import { profileFlags } from '../../../support/remote.ts'
 
@@ -12,7 +13,7 @@ export default class MediaFolderNew extends BaseCommand {
   static override args = {
     path: Args.string({ required: true, description: 'the folder, as /Gallery/2026' }),
   }
-  static override flags = { ...profileFlags }
+  static override flags = { ...profileFlags, ...kindFlags }
   static override access = 'site' as const
   static override section = 'media' as const
   static override spec = {

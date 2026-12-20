@@ -141,7 +141,7 @@ crombolo start [--keep-admin] [--bundle <bundle>] [--from <from>] [--postgres] [
 | `--no-files` | boolean | Decline the views, styles and scripts it carries. |
 | `--replace-files` | boolean | Allow replacing files this site has; the originals are kept for a revert. |
 | `--allow-downgrade` | boolean | Apply a site bundle older than one this site applied from the same signer: a deliberate rollback, recorded in the audit log. |
-| `--skip-workflows` | boolean | Write the pages a workflow covers to Main too, without approval; administrators only. |
+| `--skip-workflows` | boolean | Write what a workflow covers to Main too, without approval; administrators only. |
 
 **Output:** stream.
 
@@ -294,7 +294,7 @@ crombolo schema export [--from <from>] [--env <env>] [--yes] [--dry-run]
 Write a type or data type file, and the view it points at, then apply it. Each run acts again.
 
 ```
-crombolo schema new <kind> <alias> [--name <name>] [--description <description>] [--icon <icon>] [--at-root] [--element] [--tab <tab>] [--title] [--no-view] [--compose <compose>] [--allow-child <allow-child>] [--vary-by-culture] [--vary-by-segment] [--library] [--list-view] [--list-view-type <list-view-type>] [--editor <editor>] [--max-chars <max-chars>] [--rows <rows>] [--min <min>] [--max <max>] [--step <step>] [--range] [--default-on] [--label <label>] [--with-time] [--option <option>] [--multiple] [--allow <allow>] [--of <of>] [--columns <columns>] [--group <group>] [--color <color>] [--alpha] [--palette] [--extension <extension>] [--crop <crop>] [--preview] [--language <language>] [--value-type <value-type>] [--block <block>] [--set <set>] [--to <to>] [--env <env>] [--force] [--all] [--yes]
+crombolo schema new <kind> <alias> [--name <name>] [--description <description>] [--icon <icon>] [--at-root] [--element] [--tab <tab>] [--title] [--no-view] [--workspace <workspace>] [--without-approval] [--reason <reason>] [--compose <compose>] [--allow-child <allow-child>] [--vary-by-culture] [--vary-by-segment] [--library] [--list-view] [--list-view-type <list-view-type>] [--editor <editor>] [--max-chars <max-chars>] [--rows <rows>] [--min <min>] [--max <max>] [--step <step>] [--range] [--default-on] [--label <label>] [--with-time] [--option <option>] [--multiple] [--allow <allow>] [--of <of>] [--columns <columns>] [--group <group>] [--color <color>] [--alpha] [--palette] [--extension <extension>] [--crop <crop>] [--preview] [--language <language>] [--value-type <value-type>] [--block <block>] [--set <set>] [--to <to>] [--env <env>] [--force] [--all] [--yes]
 ```
 
 | Argument | Type | What it is |
@@ -309,6 +309,9 @@ crombolo schema new <kind> <alias> [--name <name>] [--description <description>]
 | `--tab` | string | The tab its title goes in. |
 | `--title` | boolean | Start it with a mandatory title: a content type has one unless a composition does, an element type has none; --no-title for the opposite. |
 | `--no-view` | boolean | No view: a type nothing renders. |
+| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
+| `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
 | `--compose` | string[] | A type it is composed of. |
 | `--allow-child` | string[] | A type allowed beneath it. |
 | `--vary-by-culture` | boolean | Its content differs by language. |
@@ -517,7 +520,7 @@ crombolo types list [--kind <kind>] [--own] [--from-database]
 Write a type or data type file, and the view it points at, then apply it. Each run acts again.
 
 ```
-crombolo types new <kind> <alias> [--name <name>] [--description <description>] [--icon <icon>] [--at-root] [--element] [--tab <tab>] [--title] [--no-view] [--compose <compose>] [--allow-child <allow-child>] [--vary-by-culture] [--vary-by-segment] [--library] [--list-view] [--list-view-type <list-view-type>] [--editor <editor>] [--max-chars <max-chars>] [--rows <rows>] [--min <min>] [--max <max>] [--step <step>] [--range] [--default-on] [--label <label>] [--with-time] [--option <option>] [--multiple] [--allow <allow>] [--of <of>] [--columns <columns>] [--group <group>] [--color <color>] [--alpha] [--palette] [--extension <extension>] [--crop <crop>] [--preview] [--language <language>] [--value-type <value-type>] [--block <block>] [--set <set>] [--to <to>] [--env <env>] [--force] [--all] [--yes]
+crombolo types new <kind> <alias> [--name <name>] [--description <description>] [--icon <icon>] [--at-root] [--element] [--tab <tab>] [--title] [--no-view] [--workspace <workspace>] [--without-approval] [--reason <reason>] [--compose <compose>] [--allow-child <allow-child>] [--vary-by-culture] [--vary-by-segment] [--library] [--list-view] [--list-view-type <list-view-type>] [--editor <editor>] [--max-chars <max-chars>] [--rows <rows>] [--min <min>] [--max <max>] [--step <step>] [--range] [--default-on] [--label <label>] [--with-time] [--option <option>] [--multiple] [--allow <allow>] [--of <of>] [--columns <columns>] [--group <group>] [--color <color>] [--alpha] [--palette] [--extension <extension>] [--crop <crop>] [--preview] [--language <language>] [--value-type <value-type>] [--block <block>] [--set <set>] [--to <to>] [--env <env>] [--force] [--all] [--yes]
 ```
 
 | Argument | Type | What it is |
@@ -532,6 +535,9 @@ crombolo types new <kind> <alias> [--name <name>] [--description <description>] 
 | `--tab` | string | The tab its title goes in. |
 | `--title` | boolean | Start it with a mandatory title: a content type has one unless a composition does, an element type has none; --no-title for the opposite. |
 | `--no-view` | boolean | No view: a type nothing renders. |
+| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
+| `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
 | `--compose` | string[] | A type it is composed of. |
 | `--allow-child` | string[] | A type allowed beneath it. |
 | `--vary-by-culture` | boolean | Its content differs by language. |
@@ -584,7 +590,7 @@ crombolo types new <kind> <alias> [--name <name>] [--description <description>] 
 Add a property to a type. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo types property add <type> <alias> --type <type> [--name <name>] [--description <description>] [--mandatory] [--tab <tab>] [--kind <kind>] [--dry-run] [--no-apply] [--to <to>] [--env <env>] [--force] [--all] [--yes]
+crombolo types property add <type> <alias> --type <type> [--name <name>] [--description <description>] [--mandatory] [--tab <tab>] [--kind <kind>] [--dry-run] [--no-apply] [--to <to>] [--env <env>] [--force] [--all] [--yes] [--workspace <workspace>] [--without-approval] [--reason <reason>]
 ```
 
 | Argument | Type | What it is |
@@ -604,6 +610,9 @@ crombolo types property add <type> <alias> --type <type> [--name <name>] [--desc
 | `--force` | boolean | With --to: change it there though the site's copy differs from these files. |
 | `--all` | boolean | With --to: make the site's definitions match these files, not only this change. |
 | `--yes` | boolean | With --to --all: overwrite them there without asking. |
+| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
+| `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
 
 **Output** (single, with `-o json`):
 
@@ -621,7 +630,7 @@ crombolo types property add <type> <alias> --type <type> [--name <name>] [--desc
 Move a property to another tab, or before or after another property. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo types property move <type> <property> [--tab <tab>] [--before <before>] [--after <after>] [--kind <kind>] [--dry-run] [--no-apply] [--to <to>] [--env <env>] [--force] [--all] [--yes]
+crombolo types property move <type> <property> [--tab <tab>] [--before <before>] [--after <after>] [--kind <kind>] [--dry-run] [--no-apply] [--to <to>] [--env <env>] [--force] [--all] [--yes] [--workspace <workspace>] [--without-approval] [--reason <reason>]
 ```
 
 | Argument | Type | What it is |
@@ -639,6 +648,9 @@ crombolo types property move <type> <property> [--tab <tab>] [--before <before>]
 | `--force` | boolean | With --to: change it there though the site's copy differs from these files. |
 | `--all` | boolean | With --to: make the site's definitions match these files, not only this change. |
 | `--yes` | boolean | With --to --all: overwrite them there without asking. |
+| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
+| `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
 
 **Output** (single, with `-o json`):
 
@@ -656,7 +668,7 @@ crombolo types property move <type> <property> [--tab <tab>] [--before <before>]
 Remove a property from a type; its values are kept until `types purge`. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo types property remove <type> <property> [--kind <kind>] [--dry-run] [--no-apply] [--to <to>] [--env <env>] [--force] [--all] [--yes]
+crombolo types property remove <type> <property> [--kind <kind>] [--dry-run] [--no-apply] [--to <to>] [--env <env>] [--force] [--all] [--yes] [--workspace <workspace>] [--without-approval] [--reason <reason>]
 ```
 
 | Argument | Type | What it is |
@@ -671,6 +683,9 @@ crombolo types property remove <type> <property> [--kind <kind>] [--dry-run] [--
 | `--force` | boolean | With --to: change it there though the site's copy differs from these files. |
 | `--all` | boolean | With --to: make the site's definitions match these files, not only this change. |
 | `--yes` | boolean | With --to --all: overwrite them there without asking. |
+| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
+| `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
 
 **Output** (single, with `-o json`):
 
@@ -688,7 +703,7 @@ crombolo types property remove <type> <property> [--kind <kind>] [--dry-run] [--
 Rename a property's alias, keeping its values. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo types property rename <type> <property> <to> [--kind <kind>] [--dry-run] [--no-apply] [--to <to>] [--env <env>] [--force] [--all] [--yes] [--everywhere]
+crombolo types property rename <type> <property> <to> [--kind <kind>] [--dry-run] [--no-apply] [--to <to>] [--env <env>] [--force] [--all] [--yes] [--workspace <workspace>] [--without-approval] [--reason <reason>] [--everywhere]
 ```
 
 | Argument | Type | What it is |
@@ -704,6 +719,9 @@ crombolo types property rename <type> <property> <to> [--kind <kind>] [--dry-run
 | `--force` | boolean | With --to: change it there though the site's copy differs from these files. |
 | `--all` | boolean | With --to: make the site's definitions match these files, not only this change. |
 | `--yes` | boolean | With --to --all: overwrite them there without asking. |
+| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
+| `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
 | `--everywhere` | boolean | Rename it wherever the site names it too: definitions, content files and views. |
 
 **Output** (single, with `-o json`):
@@ -723,7 +741,7 @@ crombolo types property rename <type> <property> <to> [--kind <kind>] [--dry-run
 Change a property's name, description, validation, variance or data type. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo types property update <type> <property> [--name <name>] [--description <description>] [--mandatory] [--regex <regex>] [--regex-message <regex-message>] [--vary-by-culture] [--vary-by-segment] [--type <type>] [--member-can-view] [--member-can-edit] [--sensitive] [--site-search <site-search>] [--kind <kind>] [--dry-run] [--no-apply] [--to <to>] [--env <env>] [--force] [--all] [--yes]
+crombolo types property update <type> <property> [--name <name>] [--description <description>] [--mandatory] [--regex <regex>] [--regex-message <regex-message>] [--vary-by-culture] [--vary-by-segment] [--type <type>] [--member-can-view] [--member-can-edit] [--sensitive] [--site-search <site-search>] [--kind <kind>] [--dry-run] [--no-apply] [--to <to>] [--env <env>] [--force] [--all] [--yes] [--workspace <workspace>] [--without-approval] [--reason <reason>]
 ```
 
 | Argument | Type | What it is |
@@ -750,6 +768,9 @@ crombolo types property update <type> <property> [--name <name>] [--description 
 | `--force` | boolean | With --to: change it there though the site's copy differs from these files. |
 | `--all` | boolean | With --to: make the site's definitions match these files, not only this change. |
 | `--yes` | boolean | With --to --all: overwrite them there without asking. |
+| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
+| `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
 
 **Output** (single, with `-o json`):
 
@@ -788,7 +809,7 @@ crombolo types purge --older-than <older-than> [--backup-taken]
 Remove a type or data type the site no longer needs. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo types remove <alias> [--retire] [--kind <kind>] [--dry-run] [--no-apply] [--to <to>] [--env <env>] [--force] [--all] [--yes]
+crombolo types remove <alias> [--retire] [--kind <kind>] [--dry-run] [--no-apply] [--to <to>] [--env <env>] [--force] [--all] [--yes] [--workspace <workspace>] [--without-approval] [--reason <reason>]
 ```
 
 | Argument | Type | What it is |
@@ -803,6 +824,9 @@ crombolo types remove <alias> [--retire] [--kind <kind>] [--dry-run] [--no-apply
 | `--force` | boolean | With --to: change it there though the site's copy differs from these files. |
 | `--all` | boolean | With --to: make the site's definitions match these files, not only this change. |
 | `--yes` | boolean | With --to --all: overwrite them there without asking. |
+| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
+| `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
 
 **Output** (single, with `-o json`):
 
@@ -820,7 +844,7 @@ crombolo types remove <alias> [--retire] [--kind <kind>] [--dry-run] [--no-apply
 Rename a type's or a data type's alias, keeping its content. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo types rename <alias> <to> [--kind <kind>] [--dry-run] [--no-apply] [--to <to>] [--env <env>] [--force] [--all] [--yes] [--everywhere]
+crombolo types rename <alias> <to> [--kind <kind>] [--dry-run] [--no-apply] [--to <to>] [--env <env>] [--force] [--all] [--yes] [--workspace <workspace>] [--without-approval] [--reason <reason>] [--everywhere]
 ```
 
 | Argument | Type | What it is |
@@ -835,6 +859,9 @@ crombolo types rename <alias> <to> [--kind <kind>] [--dry-run] [--no-apply] [--t
 | `--force` | boolean | With --to: change it there though the site's copy differs from these files. |
 | `--all` | boolean | With --to: make the site's definitions match these files, not only this change. |
 | `--yes` | boolean | With --to --all: overwrite them there without asking. |
+| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
+| `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
 | `--everywhere` | boolean | Rename it wherever the site names it too: definitions, content files and views. |
 
 **Output** (single, with `-o json`):
@@ -893,7 +920,7 @@ crombolo types sync [--force-retire-types]
 Add a tab to a type. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo types tab add <type> <name> [--before <before>] [--after <after>] [--kind <kind>] [--dry-run] [--no-apply] [--to <to>] [--env <env>] [--force] [--all] [--yes]
+crombolo types tab add <type> <name> [--before <before>] [--after <after>] [--kind <kind>] [--dry-run] [--no-apply] [--to <to>] [--env <env>] [--force] [--all] [--yes] [--workspace <workspace>] [--without-approval] [--reason <reason>]
 ```
 
 | Argument | Type | What it is |
@@ -910,6 +937,9 @@ crombolo types tab add <type> <name> [--before <before>] [--after <after>] [--ki
 | `--force` | boolean | With --to: change it there though the site's copy differs from these files. |
 | `--all` | boolean | With --to: make the site's definitions match these files, not only this change. |
 | `--yes` | boolean | With --to --all: overwrite them there without asking. |
+| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
+| `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
 
 **Output** (single, with `-o json`):
 
@@ -927,7 +957,7 @@ crombolo types tab add <type> <name> [--before <before>] [--after <after>] [--ki
 Move a tab before or after another. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo types tab move <type> <name> [--before <before>] [--after <after>] [--kind <kind>] [--dry-run] [--no-apply] [--to <to>] [--env <env>] [--force] [--all] [--yes]
+crombolo types tab move <type> <name> [--before <before>] [--after <after>] [--kind <kind>] [--dry-run] [--no-apply] [--to <to>] [--env <env>] [--force] [--all] [--yes] [--workspace <workspace>] [--without-approval] [--reason <reason>]
 ```
 
 | Argument | Type | What it is |
@@ -944,6 +974,9 @@ crombolo types tab move <type> <name> [--before <before>] [--after <after>] [--k
 | `--force` | boolean | With --to: change it there though the site's copy differs from these files. |
 | `--all` | boolean | With --to: make the site's definitions match these files, not only this change. |
 | `--yes` | boolean | With --to --all: overwrite them there without asking. |
+| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
+| `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
 
 **Output** (single, with `-o json`):
 
@@ -961,7 +994,7 @@ crombolo types tab move <type> <name> [--before <before>] [--after <after>] [--k
 Remove a type's tab, moving its properties to another. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo types tab remove <type> <name> [--move-to <move-to>] [--kind <kind>] [--dry-run] [--no-apply] [--to <to>] [--env <env>] [--force] [--all] [--yes]
+crombolo types tab remove <type> <name> [--move-to <move-to>] [--kind <kind>] [--dry-run] [--no-apply] [--to <to>] [--env <env>] [--force] [--all] [--yes] [--workspace <workspace>] [--without-approval] [--reason <reason>]
 ```
 
 | Argument | Type | What it is |
@@ -977,6 +1010,9 @@ crombolo types tab remove <type> <name> [--move-to <move-to>] [--kind <kind>] [-
 | `--force` | boolean | With --to: change it there though the site's copy differs from these files. |
 | `--all` | boolean | With --to: make the site's definitions match these files, not only this change. |
 | `--yes` | boolean | With --to --all: overwrite them there without asking. |
+| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
+| `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
 
 **Output** (single, with `-o json`):
 
@@ -994,7 +1030,7 @@ crombolo types tab remove <type> <name> [--move-to <move-to>] [--kind <kind>] [-
 Rename a type's tab. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo types tab rename <type> <name> <to> [--kind <kind>] [--dry-run] [--no-apply] [--to <to>] [--env <env>] [--force] [--all] [--yes]
+crombolo types tab rename <type> <name> <to> [--kind <kind>] [--dry-run] [--no-apply] [--to <to>] [--env <env>] [--force] [--all] [--yes] [--workspace <workspace>] [--without-approval] [--reason <reason>]
 ```
 
 | Argument | Type | What it is |
@@ -1010,6 +1046,9 @@ crombolo types tab rename <type> <name> <to> [--kind <kind>] [--dry-run] [--no-a
 | `--force` | boolean | With --to: change it there though the site's copy differs from these files. |
 | `--all` | boolean | With --to: make the site's definitions match these files, not only this change. |
 | `--yes` | boolean | With --to --all: overwrite them there without asking. |
+| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
+| `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
 
 **Output** (single, with `-o json`):
 
@@ -1027,7 +1066,7 @@ crombolo types tab rename <type> <name> <to> [--kind <kind>] [--dry-run] [--no-a
 Change a type's or a data type's settings. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo types update <alias> [--name <name>] [--description <description>] [--icon <icon>] [--at-root] [--element] [--library] [--vary-by-culture] [--vary-by-segment] [--site-search] [--list-view <list-view>] [--allow-child <allow-child>] [--disallow-child <disallow-child>] [--compose <compose>] [--decompose <decompose>] [--set <set>] [--unset <unset>] [--max-chars <max-chars>] [--rows <rows>] [--min <min>] [--max <max>] [--step <step>] [--range] [--default-on] [--label <label>] [--with-time] [--option <option>] [--multiple] [--allow <allow>] [--of <of>] [--columns <columns>] [--group <group>] [--color <color>] [--alpha] [--palette] [--extension <extension>] [--crop <crop>] [--preview] [--language <language>] [--value-type <value-type>] [--add-block <add-block>] [--block-label <block-label>] [--block-settings <block-settings>] [--remove-block <remove-block>] [--start-at <start-at>] [--kind <kind>] [--dry-run] [--no-apply] [--to <to>] [--env <env>] [--force] [--all] [--yes]
+crombolo types update <alias> [--name <name>] [--description <description>] [--icon <icon>] [--at-root] [--element] [--library] [--vary-by-culture] [--vary-by-segment] [--site-search] [--list-view <list-view>] [--allow-child <allow-child>] [--disallow-child <disallow-child>] [--compose <compose>] [--decompose <decompose>] [--set <set>] [--unset <unset>] [--max-chars <max-chars>] [--rows <rows>] [--min <min>] [--max <max>] [--step <step>] [--range] [--default-on] [--label <label>] [--with-time] [--option <option>] [--multiple] [--allow <allow>] [--of <of>] [--columns <columns>] [--group <group>] [--color <color>] [--alpha] [--palette] [--extension <extension>] [--crop <crop>] [--preview] [--language <language>] [--value-type <value-type>] [--add-block <add-block>] [--block-label <block-label>] [--block-settings <block-settings>] [--remove-block <remove-block>] [--start-at <start-at>] [--kind <kind>] [--dry-run] [--no-apply] [--to <to>] [--env <env>] [--force] [--all] [--yes] [--workspace <workspace>] [--without-approval] [--reason <reason>]
 ```
 
 | Argument | Type | What it is |
@@ -1085,6 +1124,9 @@ crombolo types update <alias> [--name <name>] [--description <description>] [--i
 | `--force` | boolean | With --to: change it there though the site's copy differs from these files. |
 | `--all` | boolean | With --to: make the site's definitions match these files, not only this change. |
 | `--yes` | boolean | With --to --all: overwrite them there without asking. |
+| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
+| `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
 
 **Output** (single, with `-o json`):
 
@@ -1301,7 +1343,7 @@ crombolo forms entries reject [--profile <profile>] [--env <env>] [--id <id>]
 Add a field to a form. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo forms field add <form> <alias> --type <type> [--caption <caption>] [--help <help>] [--mandatory] [--mandatory-message <mandatory-message>] [--pattern <pattern>] [--pattern-message <pattern-message>] [--sensitive] [--placeholder <placeholder>] [--default <default>] [--option <option>] [--set <set>] [--show-when <show-when>] [--show-when-any] [--show-always] [--page <page>] [--group <group>] [--before <before>] [--after <after>] [--dry-run] [--no-apply]
+crombolo forms field add <form> <alias> --type <type> [--caption <caption>] [--help <help>] [--mandatory] [--mandatory-message <mandatory-message>] [--pattern <pattern>] [--pattern-message <pattern-message>] [--sensitive] [--placeholder <placeholder>] [--default <default>] [--option <option>] [--set <set>] [--show-when <show-when>] [--show-when-any] [--show-always] [--page <page>] [--group <group>] [--before <before>] [--after <after>] [--dry-run] [--no-apply] [--workspace <workspace>] [--without-approval] [--reason <reason>]
 ```
 
 | Argument | Type | What it is |
@@ -1329,6 +1371,9 @@ crombolo forms field add <form> <alias> --type <type> [--caption <caption>] [--h
 | `--after` | string | Put it after this one. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
 | `--no-apply` | boolean | Change it, and leave applying it to `crombolo types sync`. |
+| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
+| `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
 
 **Output** (single, with `-o json`):
 
@@ -1345,7 +1390,7 @@ crombolo forms field add <form> <alias> --type <type> [--caption <caption>] [--h
 Move a form field beside another, or to another page or fieldset. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo forms field move <form> <alias> [--page <page>] [--group <group>] [--before <before>] [--after <after>] [--dry-run] [--no-apply]
+crombolo forms field move <form> <alias> [--page <page>] [--group <group>] [--before <before>] [--after <after>] [--dry-run] [--no-apply] [--workspace <workspace>] [--without-approval] [--reason <reason>]
 ```
 
 | Argument | Type | What it is |
@@ -1358,6 +1403,9 @@ crombolo forms field move <form> <alias> [--page <page>] [--group <group>] [--be
 | `--after` | string | Put it after this one. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
 | `--no-apply` | boolean | Change it, and leave applying it to `crombolo types sync`. |
+| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
+| `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
 
 **Output** (single, with `-o json`):
 
@@ -1374,7 +1422,7 @@ crombolo forms field move <form> <alias> [--page <page>] [--group <group>] [--be
 Remove a field from a form. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo forms field remove <form> <alias> [--dry-run] [--no-apply]
+crombolo forms field remove <form> <alias> [--dry-run] [--no-apply] [--workspace <workspace>] [--without-approval] [--reason <reason>]
 ```
 
 | Argument | Type | What it is |
@@ -1383,6 +1431,9 @@ crombolo forms field remove <form> <alias> [--dry-run] [--no-apply]
 | `alias` | string | The field's alias. Required. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
 | `--no-apply` | boolean | Change it, and leave applying it to `crombolo types sync`. |
+| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
+| `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
 
 **Output** (single, with `-o json`):
 
@@ -1399,7 +1450,7 @@ crombolo forms field remove <form> <alias> [--dry-run] [--no-apply]
 Change a form field's caption, type, rules, choices or condition. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo forms field update <form> <alias> [--type <type>] [--caption <caption>] [--help <help>] [--mandatory] [--mandatory-message <mandatory-message>] [--pattern <pattern>] [--pattern-message <pattern-message>] [--sensitive] [--placeholder <placeholder>] [--default <default>] [--option <option>] [--set <set>] [--show-when <show-when>] [--show-when-any] [--show-always] [--dry-run] [--no-apply]
+crombolo forms field update <form> <alias> [--type <type>] [--caption <caption>] [--help <help>] [--mandatory] [--mandatory-message <mandatory-message>] [--pattern <pattern>] [--pattern-message <pattern-message>] [--sensitive] [--placeholder <placeholder>] [--default <default>] [--option <option>] [--set <set>] [--show-when <show-when>] [--show-when-any] [--show-always] [--dry-run] [--no-apply] [--workspace <workspace>] [--without-approval] [--reason <reason>]
 ```
 
 | Argument | Type | What it is |
@@ -1423,6 +1474,9 @@ crombolo forms field update <form> <alias> [--type <type>] [--caption <caption>]
 | `--show-always` | boolean | Take its condition away. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
 | `--no-apply` | boolean | Change it, and leave applying it to `crombolo types sync`. |
+| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
+| `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
 
 **Output** (single, with `-o json`):
 
@@ -1439,7 +1493,7 @@ crombolo forms field update <form> <alias> [--type <type>] [--caption <caption>]
 Add a fieldset to a page of a form. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo forms group add <form> [--page <page>] [--caption <caption>] [--columns <columns>] [--show-when <show-when>] [--show-when-any] [--show-always] [--before <before>] [--after <after>] [--dry-run] [--no-apply]
+crombolo forms group add <form> [--page <page>] [--caption <caption>] [--columns <columns>] [--show-when <show-when>] [--show-when-any] [--show-always] [--before <before>] [--after <after>] [--dry-run] [--no-apply] [--workspace <workspace>] [--without-approval] [--reason <reason>]
 ```
 
 | Argument | Type | What it is |
@@ -1455,6 +1509,9 @@ crombolo forms group add <form> [--page <page>] [--caption <caption>] [--columns
 | `--after` | string | Put it after this one. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
 | `--no-apply` | boolean | Change it, and leave applying it to `crombolo types sync`. |
+| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
+| `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
 
 **Output** (single, with `-o json`):
 
@@ -1471,7 +1528,7 @@ crombolo forms group add <form> [--page <page>] [--caption <caption>] [--columns
 Move a fieldset before or after another on its page. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo forms group move <form> <group> [--page <page>] [--before <before>] [--after <after>] [--dry-run] [--no-apply]
+crombolo forms group move <form> <group> [--page <page>] [--before <before>] [--after <after>] [--dry-run] [--no-apply] [--workspace <workspace>] [--without-approval] [--reason <reason>]
 ```
 
 | Argument | Type | What it is |
@@ -1483,6 +1540,9 @@ crombolo forms group move <form> <group> [--page <page>] [--before <before>] [--
 | `--after` | string | Put it after this one. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
 | `--no-apply` | boolean | Change it, and leave applying it to `crombolo types sync`. |
+| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
+| `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
 
 **Output** (single, with `-o json`):
 
@@ -1499,7 +1559,7 @@ crombolo forms group move <form> <group> [--page <page>] [--before <before>] [--
 Remove a fieldset from a page of a form. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo forms group remove <form> <group> [--page <page>] [--move-fields-to <move-fields-to>] [--dry-run] [--no-apply]
+crombolo forms group remove <form> <group> [--page <page>] [--move-fields-to <move-fields-to>] [--dry-run] [--no-apply] [--workspace <workspace>] [--without-approval] [--reason <reason>]
 ```
 
 | Argument | Type | What it is |
@@ -1510,6 +1570,9 @@ crombolo forms group remove <form> <group> [--page <page>] [--move-fields-to <mo
 | `--move-fields-to` | string | The fieldset that takes its fields. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
 | `--no-apply` | boolean | Change it, and leave applying it to `crombolo types sync`. |
+| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
+| `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
 
 **Output** (single, with `-o json`):
 
@@ -1526,7 +1589,7 @@ crombolo forms group remove <form> <group> [--page <page>] [--move-fields-to <mo
 Change a fieldset's caption, columns or when it is shown. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo forms group update <form> <group> [--page <page>] [--caption <caption>] [--columns <columns>] [--show-when <show-when>] [--show-when-any] [--show-always] [--dry-run] [--no-apply]
+crombolo forms group update <form> <group> [--page <page>] [--caption <caption>] [--columns <columns>] [--show-when <show-when>] [--show-when-any] [--show-always] [--dry-run] [--no-apply] [--workspace <workspace>] [--without-approval] [--reason <reason>]
 ```
 
 | Argument | Type | What it is |
@@ -1541,6 +1604,9 @@ crombolo forms group update <form> <group> [--page <page>] [--caption <caption>]
 | `--show-always` | boolean | Take its condition away. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
 | `--no-apply` | boolean | Change it, and leave applying it to `crombolo types sync`. |
+| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
+| `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
 
 **Output** (single, with `-o json`):
 
@@ -1557,7 +1623,7 @@ crombolo forms group update <form> <group> [--page <page>] [--caption <caption>]
 Add a handler to a form: what happens to each entry. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo forms handler add <form> --type <type> --name <name> [--on <on>] [--to <to>] [--subject <subject>] [--url <url>] [--set <set>] [--dry-run] [--no-apply]
+crombolo forms handler add <form> --type <type> --name <name> [--on <on>] [--to <to>] [--subject <subject>] [--url <url>] [--set <set>] [--dry-run] [--no-apply] [--workspace <workspace>] [--without-approval] [--reason <reason>]
 ```
 
 | Argument | Type | What it is |
@@ -1572,6 +1638,9 @@ crombolo forms handler add <form> --type <type> --name <name> [--on <on>] [--to 
 | `--set` | string[] | Any setting, stored as given; JSON when it parses. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
 | `--no-apply` | boolean | Change it, and leave applying it to `crombolo types sync`. |
+| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
+| `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
 
 **Output** (single, with `-o json`):
 
@@ -1588,7 +1657,7 @@ crombolo forms handler add <form> --type <type> --name <name> [--on <on>] [--to 
 Remove a handler from a form. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo forms handler remove <form> <handler> [--dry-run] [--no-apply]
+crombolo forms handler remove <form> <handler> [--dry-run] [--no-apply] [--workspace <workspace>] [--without-approval] [--reason <reason>]
 ```
 
 | Argument | Type | What it is |
@@ -1597,6 +1666,9 @@ crombolo forms handler remove <form> <handler> [--dry-run] [--no-apply]
 | `handler` | string | The handler's name. Required. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
 | `--no-apply` | boolean | Change it, and leave applying it to `crombolo types sync`. |
+| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
+| `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
 
 **Output** (single, with `-o json`):
 
@@ -1613,7 +1685,7 @@ crombolo forms handler remove <form> <handler> [--dry-run] [--no-apply]
 Change a form handler's name, when it runs, or its settings. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo forms handler update <form> <handler> [--name <name>] [--on <on>] [--to <to>] [--subject <subject>] [--url <url>] [--set <set>] [--unset <unset>] [--dry-run] [--no-apply]
+crombolo forms handler update <form> <handler> [--name <name>] [--on <on>] [--to <to>] [--subject <subject>] [--url <url>] [--set <set>] [--unset <unset>] [--dry-run] [--no-apply] [--workspace <workspace>] [--without-approval] [--reason <reason>]
 ```
 
 | Argument | Type | What it is |
@@ -1629,6 +1701,9 @@ crombolo forms handler update <form> <handler> [--name <name>] [--on <on>] [--to
 | `--unset` | string[] | Take a setting away. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
 | `--no-apply` | boolean | Change it, and leave applying it to `crombolo types sync`. |
+| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
+| `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
 
 **Output** (single, with `-o json`):
 
@@ -1666,13 +1741,16 @@ crombolo forms list
 Write a form asking for a name and an email address, then apply it. Each run acts again.
 
 ```
-crombolo forms new <alias> [--name <name>]
+crombolo forms new <alias> [--name <name>] [--workspace <workspace>] [--without-approval] [--reason <reason>]
 ```
 
 | Argument | Type | What it is |
 | --- | --- | --- |
 | `alias` | string | The form's alias. Required. |
 | `--name` | string | The form's name. |
+| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
+| `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
 
 **Output** (single, with `-o json`):
 
@@ -1686,7 +1764,7 @@ crombolo forms new <alias> [--name <name>]
 Add a page to a form, with one empty fieldset. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo forms page add <form> [--caption <caption>] [--show-when <show-when>] [--show-when-any] [--show-always] [--before <before>] [--after <after>] [--dry-run] [--no-apply]
+crombolo forms page add <form> [--caption <caption>] [--show-when <show-when>] [--show-when-any] [--show-always] [--before <before>] [--after <after>] [--dry-run] [--no-apply] [--workspace <workspace>] [--without-approval] [--reason <reason>]
 ```
 
 | Argument | Type | What it is |
@@ -1700,6 +1778,9 @@ crombolo forms page add <form> [--caption <caption>] [--show-when <show-when>] [
 | `--after` | string | Put it after this one. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
 | `--no-apply` | boolean | Change it, and leave applying it to `crombolo types sync`. |
+| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
+| `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
 
 **Output** (single, with `-o json`):
 
@@ -1716,7 +1797,7 @@ crombolo forms page add <form> [--caption <caption>] [--show-when <show-when>] [
 Move a form page before or after another. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo forms page move <form> <page> [--before <before>] [--after <after>] [--dry-run] [--no-apply]
+crombolo forms page move <form> <page> [--before <before>] [--after <after>] [--dry-run] [--no-apply] [--workspace <workspace>] [--without-approval] [--reason <reason>]
 ```
 
 | Argument | Type | What it is |
@@ -1727,6 +1808,9 @@ crombolo forms page move <form> <page> [--before <before>] [--after <after>] [--
 | `--after` | string | Put it after this one. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
 | `--no-apply` | boolean | Change it, and leave applying it to `crombolo types sync`. |
+| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
+| `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
 
 **Output** (single, with `-o json`):
 
@@ -1743,7 +1827,7 @@ crombolo forms page move <form> <page> [--before <before>] [--after <after>] [--
 Remove a page from a form. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo forms page remove <form> <page> [--move-fields-to <move-fields-to>] [--dry-run] [--no-apply]
+crombolo forms page remove <form> <page> [--move-fields-to <move-fields-to>] [--dry-run] [--no-apply] [--workspace <workspace>] [--without-approval] [--reason <reason>]
 ```
 
 | Argument | Type | What it is |
@@ -1753,6 +1837,9 @@ crombolo forms page remove <form> <page> [--move-fields-to <move-fields-to>] [--
 | `--move-fields-to` | string | The page that takes its fields. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
 | `--no-apply` | boolean | Change it, and leave applying it to `crombolo types sync`. |
+| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
+| `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
 
 **Output** (single, with `-o json`):
 
@@ -1769,7 +1856,7 @@ crombolo forms page remove <form> <page> [--move-fields-to <move-fields-to>] [--
 Change a form page's caption or when it is shown. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo forms page update <form> <page> [--caption <caption>] [--show-when <show-when>] [--show-when-any] [--show-always] [--dry-run] [--no-apply]
+crombolo forms page update <form> <page> [--caption <caption>] [--show-when <show-when>] [--show-when-any] [--show-always] [--dry-run] [--no-apply] [--workspace <workspace>] [--without-approval] [--reason <reason>]
 ```
 
 | Argument | Type | What it is |
@@ -1782,6 +1869,9 @@ crombolo forms page update <form> <page> [--caption <caption>] [--show-when <sho
 | `--show-always` | boolean | Take its condition away. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
 | `--no-apply` | boolean | Change it, and leave applying it to `crombolo types sync`. |
+| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
+| `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
 
 **Output** (single, with `-o json`):
 
@@ -1798,7 +1888,7 @@ crombolo forms page update <form> <page> [--caption <caption>] [--show-when <sho
 Remove a form no page or Library form uses. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo forms remove <alias> [--dry-run] [--no-apply]
+crombolo forms remove <alias> [--dry-run] [--no-apply] [--workspace <workspace>] [--without-approval] [--reason <reason>]
 ```
 
 | Argument | Type | What it is |
@@ -1806,6 +1896,9 @@ crombolo forms remove <alias> [--dry-run] [--no-apply]
 | `alias` | string | The form's alias. Required. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
 | `--no-apply` | boolean | Change it, and leave applying it to `crombolo types sync`. |
+| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
+| `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
 
 **Output** (single, with `-o json`):
 
@@ -1838,7 +1931,7 @@ crombolo forms show <alias>
 Change a form's settings: its name, what it keeps, its buttons and what follows sending. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo forms update <alias> [--name <name>] [--store-entries] [--requires-approval] [--step-pages] [--submit-label <submit-label>] [--next-label <next-label>] [--previous-label <previous-label>] [--message <message>] [--redirect-to <redirect-to>] [--theme <theme>] [--honeypot] [--minimum-seconds <minimum-seconds>] [--max-entries <max-entries>] [--dry-run] [--no-apply]
+crombolo forms update <alias> [--name <name>] [--store-entries] [--requires-approval] [--step-pages] [--submit-label <submit-label>] [--next-label <next-label>] [--previous-label <previous-label>] [--message <message>] [--redirect-to <redirect-to>] [--theme <theme>] [--honeypot] [--minimum-seconds <minimum-seconds>] [--max-entries <max-entries>] [--dry-run] [--no-apply] [--workspace <workspace>] [--without-approval] [--reason <reason>]
 ```
 
 | Argument | Type | What it is |
@@ -1859,6 +1952,9 @@ crombolo forms update <alias> [--name <name>] [--store-entries] [--requires-appr
 | `--max-entries` | string | Refuse entries once there are this many; 0 for no limit. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
 | `--no-apply` | boolean | Change it, and leave applying it to `crombolo types sync`. |
+| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
+| `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
 
 **Output** (single, with `-o json`):
 
@@ -1875,7 +1971,7 @@ crombolo forms update <alias> [--name <name>] [--store-entries] [--requires-appr
 Add a handler to a form: what happens to each entry. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo forms workflow add <form> --type <type> --name <name> [--on <on>] [--to <to>] [--subject <subject>] [--url <url>] [--set <set>] [--dry-run] [--no-apply]
+crombolo forms workflow add <form> --type <type> --name <name> [--on <on>] [--to <to>] [--subject <subject>] [--url <url>] [--set <set>] [--dry-run] [--no-apply] [--workspace <workspace>] [--without-approval] [--reason <reason>]
 ```
 
 | Argument | Type | What it is |
@@ -1890,6 +1986,9 @@ crombolo forms workflow add <form> --type <type> --name <name> [--on <on>] [--to
 | `--set` | string[] | Any setting, stored as given; JSON when it parses. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
 | `--no-apply` | boolean | Change it, and leave applying it to `crombolo types sync`. |
+| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
+| `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
 
 **Output** (single, with `-o json`):
 
@@ -1906,7 +2005,7 @@ crombolo forms workflow add <form> --type <type> --name <name> [--on <on>] [--to
 Remove a handler from a form. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo forms workflow remove <form> <handler> [--dry-run] [--no-apply]
+crombolo forms workflow remove <form> <handler> [--dry-run] [--no-apply] [--workspace <workspace>] [--without-approval] [--reason <reason>]
 ```
 
 | Argument | Type | What it is |
@@ -1915,6 +2014,9 @@ crombolo forms workflow remove <form> <handler> [--dry-run] [--no-apply]
 | `handler` | string | The handler's name. Required. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
 | `--no-apply` | boolean | Change it, and leave applying it to `crombolo types sync`. |
+| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
+| `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
 
 **Output** (single, with `-o json`):
 
@@ -1931,7 +2033,7 @@ crombolo forms workflow remove <form> <handler> [--dry-run] [--no-apply]
 Change a form handler's name, when it runs, or its settings. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo forms workflow update <form> <handler> [--name <name>] [--on <on>] [--to <to>] [--subject <subject>] [--url <url>] [--set <set>] [--unset <unset>] [--dry-run] [--no-apply]
+crombolo forms workflow update <form> <handler> [--name <name>] [--on <on>] [--to <to>] [--subject <subject>] [--url <url>] [--set <set>] [--unset <unset>] [--dry-run] [--no-apply] [--workspace <workspace>] [--without-approval] [--reason <reason>]
 ```
 
 | Argument | Type | What it is |
@@ -1947,6 +2049,9 @@ crombolo forms workflow update <form> <handler> [--name <name>] [--on <on>] [--t
 | `--unset` | string[] | Take a setting away. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
 | `--no-apply` | boolean | Change it, and leave applying it to `crombolo types sync`. |
+| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
+| `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
 
 **Output** (single, with `-o json`):
 
@@ -2240,7 +2345,7 @@ crombolo webhooks list
 Write a webhook kept with the site, checked as the server reads it. Each run acts again.
 
 ```
-crombolo webhooks new <alias> --url <url> --event <event> [--content-type <content-type>] [--name <name>] [--header <header>]
+crombolo webhooks new <alias> --url <url> --event <event> [--content-type <content-type>] [--name <name>] [--header <header>] [--workspace <workspace>] [--without-approval] [--reason <reason>]
 ```
 
 | Argument | Type | What it is |
@@ -2251,6 +2356,9 @@ crombolo webhooks new <alias> --url <url> --event <event> [--content-type <conte
 | `--content-type` | string[] | Only for pages of this type. |
 | `--name` | string | The webhook's name. |
 | `--header` | string[] | A header sent with it, as Name=env:VARIABLE. |
+| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
+| `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
 
 **Output** (single, with `-o json`):
 
@@ -2263,13 +2371,16 @@ crombolo webhooks new <alias> --url <url> --event <event> [--content-type <conte
 Remove a webhook kept with the site. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo webhooks remove <alias> [--dry-run]
+crombolo webhooks remove <alias> [--dry-run] [--workspace <workspace>] [--without-approval] [--reason <reason>]
 ```
 
 | Argument | Type | What it is |
 | --- | --- | --- |
 | `alias` | string | The webhook's alias. Required. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
+| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
+| `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
 
 **Output** (single, with `-o json`):
 
@@ -2299,7 +2410,7 @@ crombolo webhooks show <alias>
 Change a webhook's address, events, content types or headers. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo webhooks update <alias> [--name <name>] [--description <description>] [--url <url>] [--enabled] [--event <event>] [--remove-event <remove-event>] [--content-type <content-type>] [--remove-content-type <remove-content-type>] [--header <header>] [--remove-header <remove-header>] [--dry-run]
+crombolo webhooks update <alias> [--name <name>] [--description <description>] [--url <url>] [--enabled] [--event <event>] [--remove-event <remove-event>] [--content-type <content-type>] [--remove-content-type <remove-content-type>] [--header <header>] [--remove-header <remove-header>] [--dry-run] [--workspace <workspace>] [--without-approval] [--reason <reason>]
 ```
 
 | Argument | Type | What it is |
@@ -2316,6 +2427,9 @@ crombolo webhooks update <alias> [--name <name>] [--description <description>] [
 | `--header` | string[] | A header sent with it, as Name=env:VARIABLE. |
 | `--remove-header` | string[] | A header no longer sent. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
+| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
+| `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
 
 **Output** (single, with `-o json`):
 
@@ -2393,7 +2507,7 @@ crombolo components list
 Components/<alias>.tsx; the alias may carry folders. Each run acts again.
 
 ```
-crombolo components new [<alias>] [--block <block>] [--folder]
+crombolo components new [<alias>] [--block <block>] [--folder] [--workspace <workspace>] [--without-approval] [--reason <reason>]
 ```
 
 | Argument | Type | What it is |
@@ -2401,6 +2515,9 @@ crombolo components new [<alias>] [--block <block>] [--folder]
 | `alias` | string | The component's alias. |
 | `--block` | string | An element type's block component: components/content-types/<alias>.tsx. |
 | `--folder` | boolean | Components/<alias>/page.tsx, so the page's own parts can sit beside it. |
+| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
+| `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
 
 **Output** (single, with `-o json`):
 
@@ -2410,7 +2527,7 @@ crombolo components new [<alias>] [--block <block>] [--folder]
 - `block` (boolean)
 - `form` (boolean)
 
-**Fails with:** `usage`, `internal`, `conflict`.
+**Fails with:** `usage`, `internal`, `conflict`, `refused`.
 
 ### `crombolo assets list`
 
@@ -2432,19 +2549,22 @@ crombolo assets list
 Write an empty stylesheet or script in the place the backoffice edits. Each run acts again.
 
 ```
-crombolo assets new <kind> <name>
+crombolo assets new <kind> <name> [--workspace <workspace>] [--without-approval] [--reason <reason>]
 ```
 
 | Argument | Type | What it is |
 | --- | --- | --- |
 | `kind` | string | Which kind. One of `stylesheet`, `script`. Required. |
 | `name` | string | Its file name. Required. |
+| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
+| `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
 
 **Output** (single, with `-o json`):
 
 - `created` (string)
 
-**Fails with:** `usage`, `internal`, `conflict`.
+**Fails with:** `usage`, `internal`, `conflict`, `refused`.
 
 ## Content and media
 
@@ -4014,7 +4134,7 @@ crombolo inbox read [<thread>] [--profile <profile>] [--env <env>]
 Set who can see and change a media folder or item. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo media access set <item> [--anyone] [--back-office-only] [--group <group>] [--read] [--change] [--none] [--inherit] [--profile <profile>] [--env <env>]
+crombolo media access set <item> [--anyone] [--back-office-only] [--group <group>] [--read] [--change] [--none] [--inherit] [--profile <profile>] [--env <env>] [--workspace <workspace>] [--without-approval] [--reason <reason>]
 ```
 
 | Argument | Type | What it is |
@@ -4029,6 +4149,9 @@ crombolo media access set <item> [--anyone] [--back-office-only] [--group <group
 | `--inherit` | boolean | Follow the folder above; --no-inherit for settings of its own. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
+| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
+| `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
 
 **Output** (single, with `-o json`):
 
@@ -4071,13 +4194,14 @@ crombolo media access show <item> [--profile <profile>] [--env <env>]
 Move media items, and what is inside them, to the recycle bin. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo media delete <item> [--dry-run]
+crombolo media delete <item> [--dry-run] [--workspace <workspace>]
 ```
 
 | Argument | Type | What it is |
 | --- | --- | --- |
 | `item` | string | The media item: a path or a uuid; name more after it. Required. |
 | `--dry-run` | boolean | Say what it would do, and change nothing. |
+| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
 
 **Output** (bounded, with `-o json`):
 
@@ -4165,7 +4289,7 @@ crombolo media find --name <name> [--under <under>] [--type <type>] [--skip <ski
 Make a media folder, and any folders above it that are missing. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo media folder new <path> [--profile <profile>] [--env <env>]
+crombolo media folder new <path> [--profile <profile>] [--env <env>] [--workspace <workspace>] [--without-approval] [--reason <reason>]
 ```
 
 | Argument | Type | What it is |
@@ -4173,6 +4297,9 @@ crombolo media folder new <path> [--profile <profile>] [--env <env>]
 | `path` | string | The folder, as /Gallery/2026. Required. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
+| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
+| `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
 
 **Output** (single, with `-o json`):
 
@@ -4187,7 +4314,7 @@ crombolo media folder new <path> [--profile <profile>] [--env <env>]
 Import a file, or a folder of files keeping its folders, into the media library. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo media import <path> [--under <under>] [--name <name>] [--alt <alt>] [--focal <focal>] [--dry-run]
+crombolo media import <path> [--under <under>] [--name <name>] [--alt <alt>] [--focal <focal>] [--dry-run] [--workspace <workspace>] [--without-approval] [--reason <reason>]
 ```
 
 | Argument | Type | What it is |
@@ -4198,6 +4325,9 @@ crombolo media import <path> [--under <under>] [--name <name>] [--alt <alt>] [--
 | `--alt` | string | One file: its alternative text. |
 | `--focal` | string | One image: the point a crop keeps, each from 0 to 1. |
 | `--dry-run` | boolean | Say what it would do, and change nothing. |
+| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
+| `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
 
 **Output** (bounded, with `-o json`):
 
@@ -4246,7 +4376,7 @@ crombolo media list [--under <under>] [--type <type>] [--skip <skip>] [--take <t
 Move media items, and what is inside them, into another folder. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo media move <item> --to <to> [--dry-run]
+crombolo media move <item> --to <to> [--dry-run] [--workspace <workspace>]
 ```
 
 | Argument | Type | What it is |
@@ -4254,6 +4384,7 @@ crombolo media move <item> --to <to> [--dry-run]
 | `item` | string | The media item: a path or a uuid; name more after it. Required. |
 | `--to` | string | The folder to move them into; / for the top level. Required. |
 | `--dry-run` | boolean | Say what it would do, and change nothing. |
+| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
 
 **Output** (bounded, with `-o json`):
 
@@ -4325,7 +4456,7 @@ crombolo media show <item> [--references] [--skip <skip>] [--take <take>] [--pro
 Change a media item's name, alternative text, focal point or file, keeping what uses it working. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo media update <item> [--name <name>] [--alt <alt>] [--focal <focal>] [--file <file>] [--dry-run] [--profile <profile>] [--env <env>]
+crombolo media update <item> [--name <name>] [--alt <alt>] [--focal <focal>] [--file <file>] [--dry-run] [--profile <profile>] [--env <env>] [--workspace <workspace>] [--without-approval] [--reason <reason>]
 ```
 
 | Argument | Type | What it is |
@@ -4338,6 +4469,9 @@ crombolo media update <item> [--name <name>] [--alt <alt>] [--focal <focal>] [--
 | `--dry-run` | boolean | Say what it would do, and change nothing. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
+| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
+| `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
 
 **Output** (single, with `-o json`):
 
@@ -5140,7 +5274,7 @@ crombolo domains undo
 Save a search and sharing value on this site. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo seo set <field> [<value>] [--file <file>]
+crombolo seo set <field> [<value>] [--file <file>] [--workspace <workspace>] [--without-approval] [--reason <reason>]
 ```
 
 | Argument | Type | What it is |
@@ -5148,6 +5282,9 @@ crombolo seo set <field> [<value>] [--file <file>]
 | `field` | string | One of indexable, sitemap, siteName, titleSuffix, defaultImage, notFoundPage, holdingPage, robotsTxt; any case, or kebab-case. Required. |
 | `value` | string | Its value. |
 | `--file` | string | Read the robots file from this file. |
+| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
+| `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
 
 **Output** (single, with `-o json`): a JSON document.
 
@@ -5188,12 +5325,15 @@ crombolo seo show
 Remove a value saved on this site, so the configuration or the default applies. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo seo unset <field>
+crombolo seo unset <field> [--workspace <workspace>] [--without-approval] [--reason <reason>]
 ```
 
 | Argument | Type | What it is |
 | --- | --- | --- |
 | `field` | string | One of indexable, sitemap, siteName, titleSuffix, defaultImage, notFoundPage, holdingPage, robotsTxt; any case, or kebab-case. Required. |
+| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
+| `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
 
 **Output** (single, with `-o json`): a JSON document.
 
@@ -5530,7 +5670,7 @@ crombolo site apply [<bundle>] [--under <under>] [--resolve <resolve>] [--resolv
 | `--label` | string | A label for the run. |
 | `--backup-taken` | boolean | A backup was taken another way: Postgres needs this, or CROMBOLO_PG_DUMP. |
 | `--dry-run` | boolean | Say what it would do, and change nothing. |
-| `--skip-workflows` | boolean | Write the pages a workflow covers to Main too, without approval; administrators only. |
+| `--skip-workflows` | boolean | Write what a workflow covers to Main too, without approval; administrators only. |
 | `--save` | boolean | With --dry-run: write the answers into the package. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
@@ -5621,7 +5761,7 @@ crombolo site check [<bundle>] [--under <under>] [--resolve <resolve>] [--resolv
 | `--label` | string | A label for the run. |
 | `--backup-taken` | boolean | A backup was taken another way: Postgres needs this, or CROMBOLO_PG_DUMP. |
 | `--dry-run` | boolean | Say what it would do, and change nothing. |
-| `--skip-workflows` | boolean | Write the pages a workflow covers to Main too, without approval; administrators only. |
+| `--skip-workflows` | boolean | Write what a workflow covers to Main too, without approval; administrators only. |
 | `--save` | boolean | With --dry-run: write the answers into the package. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
@@ -5755,7 +5895,7 @@ crombolo site import <file> [--replace] [--replace-all] [--yes] [--allow-missing
 | `--yes` | boolean | With --replace-all: don't ask. |
 | `--allow-missing-media` | boolean | Import media items whose files the file does not carry. |
 | `--backup-taken` | boolean | A backup was taken another way: Postgres needs this, or CROMBOLO_PG_DUMP. |
-| `--skip-workflows` | boolean | Write the pages a workflow covers to Main too, without approval; administrators only. |
+| `--skip-workflows` | boolean | Write what a workflow covers to Main too, without approval; administrators only. |
 
 **Output** (single, with `-o json`):
 
@@ -6592,7 +6732,7 @@ crombolo extension root <name> [--check] [--remove]
 Read an installed extension's settings, or set them, here or on another site. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo extension settings <name> [--profile <profile>] [--env <env>]
+crombolo extension settings <name> [--profile <profile>] [--env <env>] [--workspace <workspace>] [--without-approval] [--reason <reason>]
 ```
 
 | Argument | Type | What it is |
@@ -6600,6 +6740,9 @@ crombolo extension settings <name> [--profile <profile>] [--env <env>]
 | `name` | string | The package name, or its bundle id. Required. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
+| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
+| `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
 
 **Output** (single, with `-o json`):
 

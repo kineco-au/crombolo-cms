@@ -152,6 +152,14 @@ export * from './imaging.ts'
 export * from './islands.ts'
 export * from './job-wake.ts'
 export * from './jobs.ts'
+export {
+  fileItem,
+  type KindItem,
+  kindCoveredInMain,
+  recordKindPassed,
+  workflowsCovering,
+  writeFileInWorkspace,
+} from './kinds-in-main.ts'
 export * from './listen.ts'
 export * from './live-published.ts'
 export * from './live-reload.ts'
@@ -245,6 +253,8 @@ export {
   serviceAccountUses,
 } from './service-accounts.ts'
 export * from './settings.ts'
+export { settingsPlace } from './settings-edits.ts'
+export { CARRIED_SEO_FIELDS, extensionSettingsFile } from './settings-files.ts'
 export * from './setup.ts'
 export * from './signing-keys.ts'
 export * from './site-assets.ts'
@@ -319,6 +329,7 @@ export {
   fileRefusals,
   holdsApplyChanges,
   mayMerge,
+  runInWorkspace,
   SENT_READ_ONLY,
   STAGED_WHOLE,
 } from './workspaces.ts'

@@ -1,4 +1,5 @@
 /** Words that mean the same in site search, at `<backoffice>/crombolo/api/synonyms` (story 596). */
+import { coveredFetch } from './covered-fetch.js'
 import { workspaceHeaders } from './workspace-client.js'
 
 const base = () => {
@@ -7,7 +8,7 @@ const base = () => {
 }
 
 const json = async (path = '', method = 'GET', body = undefined) => {
-  const response = await fetch(`${base()}/crombolo/api/synonyms${path}`, {
+  const response = await coveredFetch(`${base()}/crombolo/api/synonyms${path}`, {
     method,
     credentials: 'include',
     headers: {

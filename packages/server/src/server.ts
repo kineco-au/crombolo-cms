@@ -412,6 +412,13 @@ export { PREVIEW_COOKIE }
 export const PREVIEW_MEMBER_COOKIE = 'crombolo-preview-member'
 
 import { ACTIONS_PATH, type SiteRoute } from '@crombolo/common'
+import {
+  type ContentPrincipal,
+  reasonFromHeader,
+  userActor,
+  WITHOUT_APPROVAL_HEADER,
+  WITHOUT_APPROVAL_REASON_HEADER,
+} from '@crombolo/content/rules'
 import { backOfficeUrl } from './back-office-url.ts'
 import { backofficeAudience } from './backoffice-external.ts'
 import { createChangeTransfer } from './change-transfer.ts'
@@ -430,6 +437,13 @@ import {
   viteIslandManifest,
   viteOutDir,
 } from './islands.ts'
+import {
+  fileItem,
+  gateKindRequest,
+  type KindItem,
+  kindOfOperation,
+  runGatedAny,
+} from './kinds-in-main.ts'
 import { createMaintenanceApi } from './maintenance-api.ts'
 import { createMemberManagerApi } from './managed-members.ts'
 import { managedGroupHref, managedHref } from './managed-users.ts'
@@ -955,6 +969,30 @@ export async function createServer(
     ipAddress: peers.get(request) ?? null,
     forwardedFor: request.headers.get('x-forwarded-for'),
   })
+  /** Story 684: whoever a request to Main is from, as the kinds' gate asks them. */
+  const requestActorOf = (request: Request, principal: unknown) => {
+    const reason = reasonFromHeader(request.headers.get(WITHOUT_APPROVAL_REASON_HEADER))
+    return userActor(principal as ContentPrincipal, clientAddress(request), {
+      withoutApproval: request.headers.get(WITHOUT_APPROVAL_HEADER) === 'true',
+      ...(reason !== undefined ? { reason } : {}),
+    })
+  }
+  const tellOptions = { email, backOfficeUrl: backOfficeUrl(config) }
+  const asBefore669 = serverOptions.asBefore669 === true
+  /** Story 684: the kinds' gate, for a route writing files of these kinds in Main. */
+  const gateFiles = (
+    request: Request,
+    principal: unknown,
+    items: ReadonlyArray<KindItem | undefined>,
+  ) => {
+    const listed = items.filter((item): item is KindItem => item !== undefined)
+    return asBefore669 || listed.length === 0
+      ? Promise.resolve(undefined)
+      : gateKindRequest(db, requestActorOf(request, principal), listed, {
+          on: config.mergeWithoutApproval !== false,
+          tell: tellOptions,
+        })
+  }
   const siteSearches = createSiteSearches({ db, config, counter: searchCounter, clientAddress })
   const synonyms = createSynonyms({
     db,
@@ -1543,6 +1581,14 @@ export async function createServer(
     settingsScope: (request, principal) => settingsScope(request, principal),
     // Made further down, and asked only once a request comes.
     schema: () => schemaTransfer,
+    kindsInMain: (request, principal, files) =>
+      gateFiles(
+        request,
+        principal,
+        Object.entries(files).map(([path, text]) =>
+          fileItem(path, text === null ? 'delete' : 'change'),
+        ),
+      ),
     workspaces: () => workspacesApi,
     changes: () => (workspacesOn(config) ? changeTransfer : undefined),
     changeRoutes: () => ({
@@ -2281,13 +2327,23 @@ export async function createServer(
     schema: () => workspaceSchema,
     approves: (workspace, principal) => workspacesApi.looksRound(principal, workspace),
   })
-  /** Story 544: a settings request, in the workspace it names; a locked site's are Main's. */
-  const settingsScope: SettingsScope = (request, principal) =>
-    contentLocked(config)
-      ? Promise.resolve(undefined)
-      : workspaceScope(request, principal as unknown as Principal, {
+  /**
+   * Story 544: a settings request, in the workspace it names; a locked site's are Main's.
+   * Story 684: a write in Main is held by a workflow naming settings.
+   */
+  const settingsScope: SettingsScope = async (request, principal) => {
+    const scope = contentLocked(config)
+      ? undefined
+      : await workspaceScope(request, principal as unknown as Principal, {
           operationId: SETTINGS_OPERATION,
         })
+    if (scope || request.method === 'GET' || request.method === 'HEAD') return scope
+    const gate = await gateFiles(request, principal, [
+      { kind: 'settings', key: null, does: 'change' },
+    ])
+    if (gate instanceof Response) return gate
+    return gate ? { main: true, run: (fn) => runGatedAny(gate, fn) } : undefined
+  }
   /** Story 392: a designer's request, in the workspace it names, against its `schema/`. */
   const inDesignerPlace = async (
     request: Request,
@@ -2346,6 +2402,29 @@ export async function createServer(
       const view = named ? undefined : await servedView(db)
       if (view && isSchemaWrite(operation.operationId, request.method)) return schemaInWorkspace()
       const scope = await workspaceScope(request, principal, operation)
+      // Story 684: in Main, a workflow naming types and code or settings holds their writes.
+      const ofKind = scope ? undefined : kindOfOperation(operation.operationId, request.method)
+      if (ofKind && !asBefore669) {
+        const body = (await request
+          .clone()
+          .json()
+          .catch(() => undefined)) as { name?: unknown } | undefined
+        const id = new URL(request.url).pathname.split('/').find((part) => UUID_PATTERN.test(part))
+        const gate = await gateKindRequest(
+          db,
+          requestActorOf(request, principal),
+          [
+            {
+              ...ofKind,
+              key: id ?? null,
+              ...(typeof body?.name === 'string' && body.name ? { name: body.name } : {}),
+            },
+          ],
+          { on: config.mergeWithoutApproval !== false, tell: tellOptions },
+        )
+        if (gate instanceof Response) return gate
+        if (gate) return { main: true, run: (fn) => runGatedAny(gate, fn) }
+      }
       if (!view || scope instanceof Response) return scope
       const making = request.headers.get(PURPOSE_HEADER)?.trim().toLowerCase() === 'content'
       const filtered = async <T>(answer: T): Promise<T> =>
@@ -6317,9 +6396,75 @@ export async function createServer(
     any('signers/:key', 'allowed', apiExtensions),
     any('*rest', 'content', apiExtensions),
   ])
+  /**
+   * Story 684: a plugin route writing types and code or settings in Main, held by a workflow
+   * naming its kind. `classify` reads the write, or undefined for a read or a check; a write
+   * a workspace may hold is the workspace's while the request names one.
+   */
+  const kinded =
+    (
+      classify: (
+        request: Request,
+        rest: string,
+      ) => (Omit<KindItem, 'key'> & { key?: string | null; inWorkspace?: boolean }) | undefined,
+      handler: PluginApiHandler,
+    ): PluginApiHandler =>
+    async (call) => {
+      const { request } = call
+      if (request.method === 'GET' || request.method === 'HEAD') return handler(call)
+      const item = classify(request, call.pathname.slice(pluginApiPrefix.length))
+      if (!item || (item.inWorkspace && workspaceHeaderOf(request))) return handler(call)
+      const principal = await authenticate(request)
+      if (!principal) return handler(call)
+      const { inWorkspace: _, ...write } = item
+      const gate = await gateFiles(request, principal, [{ ...write, key: write.key ?? null }])
+      if (gate instanceof Response) return gate
+      const answer = await handler(call)
+      if (gate && answer?.ok) await gate.after()
+      return answer
+    }
+  /** What a write does, by its method, where its path does not say. */
+  const doingOf = (request: Request): KindItem['does'] =>
+    request.method === 'DELETE' ? 'delete' : request.method === 'POST' ? 'make' : 'change'
+  /** Types and code, by the type designer's routes (story 500): a check is a read. */
+  const typesWrite = (request: Request, rest: string) => {
+    const action = rest.replace(/^types\/?/, '')
+    if (/template\/check$/.test(action)) return undefined
+    const key = /[0-9a-f-]{36}/i.exec(action)?.[0] ?? null
+    return {
+      kind: 'types' as const,
+      key,
+      does: action.startsWith('tree-') ? ('move' as const) : doingOf(request),
+      // Story 510: a kind is changed in Main alone.
+      inWorkspace: !action.endsWith('/kind'),
+    }
+  }
+  /** Forms are types and code (story 527): choices and checks are reads, a secret the site's. */
+  const formsWrite = (request: Request, rest: string) => {
+    const action = rest.replace(/^forms\/?/, '')
+    if (action === 'choices' || /template\/check$/.test(action) || /\/secrets\//.test(action))
+      return undefined
+    const name = decodeURIComponent(action.split('/')[0] ?? '')
+    return {
+      kind: 'types' as const,
+      key: name ? `form:${name}` : null,
+      ...(name ? { name } : {}),
+      does: doingOf(request),
+      // Story 503: a form's source is saved in Main alone.
+      inWorkspace: !action.endsWith('/source'),
+    }
+  }
   const pluginApiRoutes = routeTable<PluginApiCall>([
     // classified inside seo
-    any('seo/*rest', 'allowed', apiSeo),
+    any(
+      'seo/*rest',
+      'allowed',
+      // Story 684: a page type's SEO fields are part of its file; the settings go by their scope.
+      kinded(
+        (_request, rest) => (rest === 'seo/type' ? { kind: 'types', does: 'change' } : undefined),
+        apiSeo,
+      ),
+    ),
     any('page-sharing/*rest', 'allowed', apiPageSharing),
     any('file-item/*rest', 'allowed', apiFileItem),
     any('preview-member', 'allowed', apiPreviewMember),
@@ -6331,7 +6476,7 @@ export async function createServer(
     read('actions', apiActions),
     read('types/*rest', apiTypes),
     write('POST', 'types/:key/template/check', 'allowed', apiTypes),
-    any('types/*rest', 'content', apiTypes),
+    any('types/*rest', 'content', kinded(typesWrite, apiTypes)),
     // classified inside dictionary-words-api
     any('dictionary/*rest', 'allowed', apiDictionary),
     // classified inside commerce-api: it reads the platform and changes nothing
@@ -6373,7 +6518,11 @@ export async function createServer(
     read('schema-transfer/import', apiSchemaTransfer),
     any('schema-transfer/export', 'content', apiSchemaTransfer),
     any('schema-transfer/import', 'content', apiSchemaTransfer),
-    any('schema-transfer/import/apply', 'content', apiSchemaTransfer),
+    any(
+      'schema-transfer/import/apply',
+      'content',
+      kinded(() => ({ kind: 'types', does: 'change' }), apiSchemaTransfer),
+    ),
     read('users-managed', apiUsersManaged),
     // classified inside maintenance-api
     any('maintenance', 'allowed', apiMaintenance),
@@ -6414,8 +6563,16 @@ export async function createServer(
     any('email/settings', 'allowed', apiEmailSettings),
     // 544
     any('email/test', 'allowed', apiEmailSettings),
-    any('webhooks/:key/workflows', 'allowed', apiWebhookWorkflows),
-    any('webhooks/:key/store', 'allowed', apiWebhookStore),
+    any(
+      'webhooks/:key/workflows',
+      'allowed',
+      kinded(() => ({ kind: 'settings', does: 'change' }), apiWebhookWorkflows),
+    ),
+    any(
+      'webhooks/:key/store',
+      'allowed',
+      kinded(() => ({ kind: 'settings', does: 'change' }), apiWebhookStore),
+    ),
     any('remote-trust/*rest', 'allowed', apiRemoteTrust),
     // classified inside form-entries-routes
     any('form-entries/*rest', 'allowed', apiFormEntries),
@@ -6426,7 +6583,7 @@ export async function createServer(
     write('PUT', 'forms/:key/handlers/:handler/secrets/:header', 'allowed', apiForms),
     // 544
     write('DELETE', 'forms/:key/handlers/:handler/secrets/:header', 'allowed', apiForms),
-    any('forms/*rest', 'content', apiForms),
+    any('forms/*rest', 'content', kinded(formsWrite, apiForms)),
     any('audit/*rest', 'allowed', apiAudit),
     read('media-jobs/:key', apiMediaJob),
     any('jobs/*rest', 'allowed', apiJobs),

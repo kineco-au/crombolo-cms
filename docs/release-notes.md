@@ -6,6 +6,19 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **Main refuses a change of a kind a workflow covers (684).** With a workflow naming media,
+  the Library, *Types and code* or *Settings*, a change to them in Main is refused, naming the
+  workflow (*Brand covers Media*), administrators included, on the Management API, the back
+  office's own screens, the remote protocol and the command line; the back office offers to
+  make it in a new workspace. An administrator may still make or change one with a reason, on
+  the record. Bundles and imports leave such items and files out and list them;
+  `--skip-workflows` writes them. Commands that change them take `--workspace <name>`, and
+  `content … --library` now does too. No migration.
+
+  **Upgrade notes:** on a site whose workflows name kinds, edits of media, Library items, types
+  and code or settings made straight in Main (scripts and API clients included) are refused
+  from this release: make them in a workspace. A site with no such workflow is unchanged.
+
 - **Breaking: approval webhooks are per workspace request (676).** A workspace's request
   raises `Crombolo.ApprovalSent`, `ApprovalStageReached`, `ApprovalApproved`,
   `ApprovalSentBack`, `ApprovalWithdrawn` and `ApprovalFinished` once for the request, and two

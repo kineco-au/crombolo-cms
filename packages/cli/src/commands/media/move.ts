@@ -1,6 +1,7 @@
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { dryRun } from '../../support/flags.ts'
+import { workspaceFlag } from '../../support/in-workspace.ts'
 import {
   itemsArg,
   moveItems,
@@ -28,6 +29,7 @@ export default class MediaMove extends BaseCommand {
       helpValue: '<path|uuid|/>',
     }),
     'dry-run': dryRun,
+    workspace: workspaceFlag,
   }
   static override access = 'site' as const
   static override section = 'media' as const
@@ -40,6 +42,6 @@ export default class MediaMove extends BaseCommand {
 
   async run() {
     const { argv, flags } = await this.parse(MediaMove)
-    return moveItems(this, 'media', positionals(argv), flags.to, flags['dry-run'])
+    return moveItems(this, 'media', positionals(argv), flags.to, flags['dry-run'], flags.workspace)
   }
 }

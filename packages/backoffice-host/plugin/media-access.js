@@ -6,6 +6,7 @@
  * in `media-access-rules.js`. docs/rendering.md, "Protected media".
  */
 
+import { coveredFetch } from './covered-fetch.js'
 import { workspaceHeaders } from './workspace-client.js'
 
 export const MEDIA_ACCESS_MODAL = 'Crombolo.Modal.MediaAccess'
@@ -25,7 +26,7 @@ export const readMediaAccess = async (key) => {
 
 /** Sets them; answers the new state, or throws what went wrong. */
 export const saveMediaAccess = async (key, body) => {
-  const response = await fetch(`${base()}/${encodeURIComponent(key)}`, {
+  const response = await coveredFetch(`${base()}/${encodeURIComponent(key)}`, {
     method: 'PUT',
     credentials: 'include',
     headers: {

@@ -2,6 +2,7 @@
  * Reads and drives the tree of types the server keeps at
  * <backoffice>/crombolo/api/types (story 500). The session cookie carries the auth.
  */
+import { coveredFetch } from './covered-fetch.js'
 import { workspaceHeaders } from './workspace-client.js'
 
 const base = () => {
@@ -10,7 +11,7 @@ const base = () => {
 }
 
 const call = (path, init) =>
-  fetch(`${base()}${path}`, {
+  coveredFetch(`${base()}${path}`, {
     credentials: 'include',
     headers: {
       accept: 'application/json',

@@ -102,7 +102,7 @@ export interface InboxHandover {
 export interface InboxNotApproved {
   kind: 'not-approved'
   key: string
-  subject: { kind: 'workspace' | 'page'; key: string; name: string }
+  subject: { kind: 'workspace' | 'page' | 'item'; key: string; name: string }
   workflows: string[]
   reason: string
   by: { key: string; name: string }

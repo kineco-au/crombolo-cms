@@ -4,11 +4,17 @@
  * (`operationStatus: 'Covered'`) asks for a workspace; the same request is sent there. Story
  * 671: where every covering workflow lets whoever asked skip it, *Publish without approval*
  * sends it again to Main, saying so. Story 672: where they may not, an administrator may still,
- * with a *Reason*, which goes with it.
+ * with a *Reason*, which goes with it. Story 684: media, a Library item, a file of *Types and
+ * code* or a *Settings* value a workflow's kind covers asks the same, titled by the kind.
  */
 
+import { KINDS } from './workflow-covers-model.js'
+
+const KIND_WORDS = Object.fromEntries(KINDS)
+
 export const PROMPT_WORDS = {
-  covers: (workflow) => `${workflow} covers this page`,
+  covers: (workflow, kind) =>
+    KIND_WORDS[kind] ? `${workflow} covers ${KIND_WORDS[kind]}` : `${workflow} covers this page`,
   name: 'Workspace',
   create: 'Create workspace',
   cancel: 'Cancel',
@@ -52,6 +58,7 @@ export function coveredOf(status, body) {
     page: String(covered.page ?? ''),
     maySkip: covered.maySkip === true,
     mayOverride: covered.mayOverride === true,
+    ...(KIND_WORDS[covered.kind] ? { kind: covered.kind } : {}),
   }
 }
 
@@ -60,7 +67,7 @@ export function coveredOf(status, body) {
  * (story 672) whether that asks for a reason, as an administrator's does.
  */
 export const promptModel = (covered) => ({
-  title: PROMPT_WORDS.covers(covered.workflow),
+  title: PROMPT_WORDS.covers(covered.workflow, covered.kind),
   name: covered.page.trim(),
   maySkip: covered.maySkip === true || covered.mayOverride === true,
   needsReason: covered.maySkip !== true && covered.mayOverride === true,
@@ -72,17 +79,28 @@ export function nameGiven(value) {
   return name.length > 0 && name.length <= 255 ? name : undefined
 }
 
-const managementApi = (request) =>
-  new URL(request.url, globalThis.location?.href ?? 'http://localhost/').pathname.includes(
-    '/management/api/',
-  )
+const pathOf = (request) =>
+  new URL(request.url, globalThis.location?.href ?? 'http://localhost/').pathname
+
+const managementApi = (request) => pathOf(request).includes('/management/api/')
+
+/**
+ * Story 684: the back office's own routes that write types and code or settings in Main: the
+ * type and form designers and the settings screens, which a workspace holds as it does pages.
+ */
+const KIND_ROUTES = /\/crombolo\/api\/(types|forms|seo|synonyms|media-access)(\/|$)/
+
+const ownRoute = (request) => KIND_ROUTES.test(pathOf(request))
+
+/** A request the prompt may send again in a workspace: the Management API's, or such a route's. */
+const promptable = (request) => managementApi(request) || ownRoute(request)
 
 /** Whether a request is a write to Main through the Management API, which may be refused. */
 export function writesMain(request, chosen) {
   if (!request || request.method === 'GET' || request.method === 'HEAD') return false
   if (chosen?.key && chosen.key !== 'main') return false
   if (request.headers?.get?.(HEADER)) return false
-  return managementApi(request)
+  return promptable(request)
 }
 
 /**
@@ -111,7 +129,7 @@ export function coveredPrompt({ ask, open, send, switchTo, chosen, settle }) {
   let asking = false
 
   const onRequest = (request) => {
-    if (moving && managementApi(request) && !request.headers.get(HEADER))
+    if (moving && promptable(request) && !request.headers.get(HEADER))
       request.headers.set(HEADER, moving)
     else if (skipping && writesMain(request, chosen())) markWithoutApproval(request, skipping)
     else if (writesMain(request, chosen())) copies.set(request, request.clone())

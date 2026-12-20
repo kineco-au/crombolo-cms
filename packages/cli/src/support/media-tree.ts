@@ -23,7 +23,7 @@ import {
 } from '@crombolo/server'
 import { CliError } from '../errors.ts'
 
-export async function openMedia(db: Db, config: CromboloConfig) {
+export async function openMedia(db: Db, config: CromboloConfig, workspace?: number) {
   const files = new MediaFileStore(await mediaStoreFor(config))
   const state = await currentSchemaState(db)
   const options = {
@@ -32,9 +32,10 @@ export async function openMedia(db: Db, config: CromboloConfig) {
   }
   return {
     files,
-    nodes: new NodeRepository(db),
+    nodes: new NodeRepository(db, { workspace }),
     repo: new DocumentRepository(db, {
       ...options,
+      workspace,
       kind: 'media',
       valueIntake: createFileIntake(files),
     }),

@@ -87,7 +87,8 @@ the kind a merge's permissions put it in (`areaOfFile`, [permissions](permission
 
 Languages, the dictionary, the site's own code and its table rows are of no kind. What no
 workflow covers rides along, shown to the approvers of what is covered. A workflow's kinds
-have no publisher's skip (story 671). Writes to Main are gated for pages only (story 669).
+have no publisher's skip (story 671). A change of a covered kind is refused in Main as a
+covered page's is ([Kinds in Main](#kinds-in-main-story-684)).
 
 ```ts
 export const mediaReview = workflow({
@@ -410,6 +411,48 @@ A publisher's skip, per workflow, chosen each time and never assumed.
   the waiting panel) and in the audit log: `Skipped approval`, *Skipped "<workflow>" for
   "<workspace>"*, at the send; a merge of a workspace whose every workflow was skipped is
   `Merged`, not `Merged on approval`; a write to Main says *Skipped "<workflow>"* in its entry.
+
+## Kinds in Main (story 684)
+
+A change made in Main to media, a Library item, a file of *Types and code* or a *Settings*
+value that a workflow's kinds cover is refused, naming the workflow, administrators included,
+by the same `workflowKindOfFile` mapping a workspace uses. It is made in a workspace. A site no
+workflow names a kind of is as it was.
+
+- **One place per area.** Media and the Library: the media and Library operations
+  (`guardedByKind`, `packages/content/src/kind-gate.ts`), wired in Main's construction in
+  `node-operations.ts` alone, so the Management API, the plugin routes, the remote protocol,
+  API clients and the command line all meet it. Types and code, and Settings: the rule
+  `kindCoveredInMain` (`packages/server/src/kinds-in-main.ts`), asked by the Management API's
+  scope for the type, template, partial, script, stylesheet, webhook and redirect writes; by
+  `settingsScope` for every Settings card (SEO, synonyms, who may see media, extensions'
+  settings); by the type designer's, form designer's and webhook routes, `seo/type` and the
+  schema import; by `schema/edits` on the remote protocol; and by the command line's file
+  writes (`packages/cli/src/support/kinds.ts`).
+- **Who is asked.** People, the command line and API clients. The system (schedules, merges,
+  migrations) and members are not, as for pages.
+- **The refusal.** `409`, `operationStatus: Covered`, titled *"<workflow>" covers <kind>*
+  (*Brand covers Media*), its `covered` carrying `kind`. A workflow file is not a covered
+  change to *Types and code* (story 674); nor is syncing files already on disk, a push, the
+  site's own code or the recycle bin (restoring, deleting from it, emptying it).
+- **Main's own.** What a workspace does not hold (Library folders, copying and rolling back a
+  Library item, a type's folders, copies and moves, a webhook from the back office, a form's
+  source, a type's kind) is refused in Main while a workflow covers its kind, as a covered
+  page's rollback is.
+- **No publisher's skip** (story 671). **An administrator's reason** (story 672) lets a make or
+  a change through, not a move, sort or delete: recorded in the audit log as `Without approval`,
+  *Without the approval of "<workflow>": <reason>*, and the approvers passed over told once,
+  their notice of an item, with no link.
+- **The back office** offers 669's prompt, titled by the kind, for the Management API and for
+  its own routes of types and code and settings (`coveredFetch`).
+- **The command line.** `--workspace <name>` on each command that changes them (`assets new`,
+  `components new`, `forms new|update …`, `types new|update …`, `webhooks new|update|remove`,
+  `seo set|unset`, `media import|update|move|delete|folder new|access set`, `content … --library`),
+  with `--without-approval --reason` for an administrator signed in.
+- **Bundles and imports** leave covered media, Library items and files out and list them, as
+  pages (`Workflows cover these`): a file the site has is kept as it is, one it has not is not
+  written, and a whole-site replace keeps what it would take away. `--skip-workflows` writes
+  them, on the record (`Workflows skipped`).
 
 ## Publishing without approval (story 672)
 

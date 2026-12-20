@@ -4,9 +4,16 @@
  * through the functions the screen's routes use.
  */
 import { ObjectTypes } from '@crombolo/core'
-import { type Db, describeRefFailure, looksLikeKey, resolveNodeRef } from '@crombolo/data'
+import {
+  type Db,
+  describeRefFailure,
+  looksLikeKey,
+  resolveNodeRef,
+  SETTINGS_SEO_FILE,
+} from '@crombolo/data'
 import {
   bootstrapDatabase,
+  CARRIED_SEO_FIELDS,
   type CromboloConfig,
   type NotFoundRule,
   namedPath,
@@ -15,9 +22,14 @@ import {
   type SeoSettingsState,
   type SettingSource,
   saveSeoSettings,
+  seoFileWith,
+  settingsPlace,
 } from '@crombolo/server'
 import type { OutputField } from '../base.ts'
 import { CliError } from '../errors.ts'
+import { signedInPerson } from './acting.ts'
+import { heldIn } from './in-workspace.ts'
+import { type KindFlags, settingWhere } from './kinds.ts'
 import { siteConfig } from './site.ts'
 
 export type SeoField = keyof SeoSettings
@@ -77,8 +89,39 @@ export async function withSeo<T>(work: (site: SeoSite) => Promise<T>): Promise<T
   }
 }
 
-/** Saves changes through the screen's own rules, refusing what it refuses. */
-export async function saveSeo(site: SeoSite, changes: Record<string, unknown>) {
+/**
+ * Saves changes through the screen's own rules, refusing what it refuses. Story 684: what a
+ * change carries goes where `--workspace` says, or to Main as a workflow naming settings lets
+ * it; what stays with the site is saved here.
+ */
+export async function saveSeo(
+  site: SeoSite,
+  changes: Record<string, unknown>,
+  flags: KindFlags = {},
+) {
+  const carried = Object.keys(changes).some((field) =>
+    (CARRIED_SEO_FIELDS as readonly string[]).includes(field),
+  )
+  if (!carried) return saveHere(site, changes)
+  const { value, workspace } = await settingWhere(
+    site.db,
+    site.config,
+    flags,
+    { key: SETTINGS_SEO_FILE, name: 'SEO' },
+    async () => {
+      const place = settingsPlace(site.db, SETTINGS_SEO_FILE)
+      if (place.workspaceId === undefined) return saveHere(site, changes)
+      const parsed = seoFileWith(await place.read(), changes as Parameters<typeof seoFileWith>[1])
+      const refused = await place.write(parsed, signedInPerson()?.id)
+      if (refused) throw new CliError('usage', refused)
+      return site.settings
+    },
+  )
+  if (workspace) process.stderr.write(`${heldIn(workspace).trim()}\n`)
+  return value
+}
+
+const saveHere = async (site: SeoSite, changes: Record<string, unknown>) => {
   const saved = await saveSeoSettings(site.db, site.config, changes)
   if (!saved.ok) throw new CliError('usage', saved.message)
   site.settings = saved.settings

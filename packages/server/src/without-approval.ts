@@ -120,7 +120,12 @@ const listed = (names: readonly string[]) =>
 
 /** The e-mail's subject and text. Pure. */
 export function toldWords(told: Omit<Told, 'workflows'> & { workflows: readonly string[] }) {
-  const what = told.subject.kind === 'workspace' ? 'merged' : 'published'
+  const what =
+    told.subject.kind === 'workspace'
+      ? 'merged'
+      : told.subject.kind === 'item'
+        ? 'changed'
+        : 'published'
   return {
     subject: `Not approved: ${told.subject.name}`,
     text: `${told.by.name} ${what} "${told.subject.name}" without the approval of ${listed(told.workflows.map((w) => `"${w}"`))}.\n\nReason: ${told.reason}`,
@@ -144,11 +149,12 @@ export async function tellApprovers(db: Db, options: TellOptions, told: Told): P
   const emails = people.filter((p) => fresh.has(p.key) && p.email).map((p) => p.email)
   if (emails.length === 0 || !emailReady(options.email)) return
   const words = toldWords({ ...told, workflows: names })
-  const link = !options.backOfficeUrl
-    ? ''
-    : told.subject.kind === 'workspace'
-      ? `\n\n${options.backOfficeUrl}/section/content/workspaces?workspace=${told.subject.key}`
-      : `\n\n${options.backOfficeUrl}/section/content/workspace/document/edit/${told.subject.key}`
+  const link =
+    !options.backOfficeUrl || told.subject.kind === 'item'
+      ? ''
+      : told.subject.kind === 'workspace'
+        ? `\n\n${options.backOfficeUrl}/section/content/workspaces?workspace=${told.subject.key}`
+        : `\n\n${options.backOfficeUrl}/section/content/workspace/document/edit/${told.subject.key}`
   await options.email.send({
     to: emails.map((email) => ({ email })),
     subject: words.subject,

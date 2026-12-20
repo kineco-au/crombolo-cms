@@ -113,6 +113,10 @@ const held = new AsyncLocalStorage<Workspace>()
 /** The workspace the request being answered works in; undefined for Main. */
 export const currentWorkspace = (): Workspace | undefined => held.getStore()
 
+/** Story 684: `work` run in a workspace, as a request naming it is: the command line's `--workspace`. */
+export const runInWorkspace = <T>(workspace: Workspace, work: () => Promise<T>): Promise<T> =>
+  held.run(workspace, work)
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 /**

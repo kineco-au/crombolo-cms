@@ -2,6 +2,8 @@
  * RFC 7807 Problem Details as Umbraco emits them: `type` is the literal string
  * "Error", never a URI, plus Umbraco's own extension members.
  */
+import { WORKFLOW_KIND_WORDS, type WorkflowKind } from './workflows.ts'
+
 export interface ProblemDetails {
   type: string
   title: string
@@ -33,13 +35,18 @@ export function problemResponse(problem: ProblemDetails, headers?: HeadersInit):
   })
 }
 
-/** Story 669: a write to Main of a page a workflow covers, made in a workspace instead. */
+/**
+ * Story 669: a write to Main of a page a workflow covers, made in a workspace instead. Story
+ * 684: of an item of a kind a workflow covers, titled by the kind.
+ */
 export const coveredProblem = (
-  covered: { workflow: string; page: string; key: string | null },
+  covered: { workflow: string; page: string; key: string | null; kind?: WorkflowKind },
   detail: string,
 ) =>
   problemDetails({
-    title: `${covered.workflow} covers this page`,
+    title: covered.kind
+      ? `${covered.workflow} covers ${WORKFLOW_KIND_WORDS[covered.kind]}`
+      : `${covered.workflow} covers this page`,
     status: 409,
     detail,
     operationStatus: 'Covered',
