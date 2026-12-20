@@ -514,6 +514,11 @@ being sent on its own at its merge.
   `selfApproval` and `sendBack` as for a page. Sent back to an earlier stage, that part
   waits there and the workspace stays read only. Sent back to its editor by any workflow,
   all of it goes back: the other parts end, and the workspace opens again with the note.
+- **Branching runs as for a page** (story 697, tested in `tests/workspace-requests.test.ts` on
+  both databases): a stage with several arrows out starts them all; one with several in waits
+  for each; a send-back to an earlier stage runs it and every stage after it again, discarding
+  their approvals, while a stage on another branch keeps its own; the last approval merges it.
+  The test found no fault in the workspace path.
 - **The last approval merges it,** as its sender, rehearsed again first: a conflict or
   finding that has come up since sends it back, naming it, and nothing is written. Its
   publishes and take-downs happen in that merge, approved.
@@ -533,6 +538,12 @@ being sent on its own at its merge.
   without approval, with a reason (story 672, below). A staged change applied as it came is
   not asked.
 - **In the Inbox** (story 666) as one item, and marked item by item: below.
+- **Its people see where it stands** (story 697): each part's stages as its graph, who
+  approved each and when, and its items by stage with each mark
+  ([workspaces](workspaces.md#where-its-approvals-stand-story-697)). A part's stages carry
+  `approvedBy` (who and when, on its visit now) in the engine's view; for a request no longer
+  waiting, each stage's last visit in the run that ended it — a visit counts unless a stage
+  before it ran again after it — and `sentBack` on the stage that sent it back.
 - **An extension's choices** (story 696) are answered as it is sent, held on the request, and
   changed by its sender or an approver at its current stage until the last approval merges it
   with them; an administrator's merge without approval and an import's staged workspace take

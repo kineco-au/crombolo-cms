@@ -166,9 +166,12 @@ test('an item marked rejected holds Approve back, and sending back carries the m
     await page.goto(`/crombolo/section/content/workspaces?workspace=${workspace}&view=request`)
     const view = page.locator('crombolo-workspace-request')
     await expect(view.getByRole('heading', { name: 'Sent back' })).toBeVisible({ timeout: 30_000 })
-    const row = view.getByRole('listitem').filter({ hasText: NAME })
-    await expect(row).toContainText('Rejected')
-    await expect(row).toContainText('Open until 8 on Fridays.')
+    // Story 697: the item's row says it was rejected, and the next its note and Undo change.
+    const row = view.getByRole('row').filter({ hasText: NAME })
+    await expect(row).toContainText('✕ Rejected')
+    const why = view.locator('tr.rejection').filter({ hasText: 'Open until 8 on Fridays.' })
+    await expect(why).toBeVisible()
+    await expect(why.getByRole('button', { name: 'Undo change' })).toBeVisible()
   } finally {
     await page.request.delete(`${APPROVALS}/workflows/${alias}`)
   }

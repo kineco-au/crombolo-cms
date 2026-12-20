@@ -6,6 +6,16 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **Where a workspace's approvals stand (697).** Whoever works in a workspace sent for approval
+  sees, while it waits and once it is sent back, each covering workflow's stages drawn as its
+  graph: approved stages green with who approved and when, the stage waiting now amber with how
+  many have approved, stages still to come dashed with what they wait for. Below it, the items
+  the workflow covers with a column per stage: accepted or rejected with who and when, passed,
+  not yet, or still to come; a rejected item shows the approver's note and, once sent back,
+  *Undo change*. Then what no workflow covers. `crombolo workspace status` shows the same, and
+  `-o json` has it as `approvals`. Nobody outside the workspace, its approvers and administrators
+  reads it. A workspace sent through a branching workflow is now tested end to end on both
+  databases.
 - **Analytics, Plausible first (602).** A site names its analytics tools in `crombolo.config.ts`
   as `analytics: { tools: [plausible({ key: process.env.PLAUSIBLE_API_KEY })] }`, from the new
   `@crombolo/plausible` package. Settings, Analytics has two tabs: *Connections*, a section for

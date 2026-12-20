@@ -343,6 +343,11 @@ export {
   workspaceCoverage,
 } from './workspace-requests.ts'
 export {
+  stageColumns,
+  standingOf,
+  type WorkspaceStanding,
+} from './workspace-standing.ts'
+export {
   fileRefusals,
   holdsApplyChanges,
   mayMerge,

@@ -3,6 +3,7 @@
  * `withdraw`, `approvals list` showing it, and `approvals approve` and `send-back` deciding
  * it by its name, in text and as JSON. Story 666: `approvals show` and `approvals mark`.
  * Story 667: `workspace status` lists each change with its mark once it was sent.
+ * Story 697: and where its approvals stand: each workflow's stages and each item's marks.
  * Story 676: `approvals withdraw` takes a workspace; `workflows check` names a stage nobody
  * could approve.
  */
@@ -96,6 +97,7 @@ describe('a workspace sent for approval from the command line (story 664)', () =
         'Notices',
         'Hours',
         'Leaflets',
+        'Openings',
       ]) {
         const made = await h.post(`${V1}/document`, {
           documentType: { id: type },
@@ -338,6 +340,47 @@ describe('a workspace sent for approval from the command line (story 664)', () =
     expect(run('workspace', 'status', 'Reviewed').out).toContain(
       'Notices  Rejected (Policy sign-off): Too long (changed since)',
     )
+  }, 120_000)
+
+  test('workspace status shows where its approvals stand: each stage and each mark (story 697)', async () => {
+    await as('editor@example.com')
+    changed('Standing', 'Openings')
+    expect(run('workspace', 'status', 'Standing').out).not.toContain('Approvals')
+    expect(send('Standing').code).toBe(0)
+    await as('legal@example.com')
+    expect(run('approvals', 'mark', 'Standing', 'Openings', '--accept').code).toBe(0)
+
+    await as('editor@example.com')
+    const shown = run('workspace', 'status', 'Standing')
+    expect(shown.code, shown.err).toBe(0)
+    expect(shown.out).toContain('  Approvals  waiting for approval')
+    expect(shown.out).toContain('    Policy sign-off  waiting')
+    expect(shown.out).toContain('      Legal  waiting  0 of 1 approved')
+    expect(shown.out).toMatch(/ {6}Openings {2}Legal accepted by legal@example\.com, \d{4}-/)
+    const status = json<{
+      approvals: {
+        state: string
+        workflows: Array<{
+          stages: Array<{ alias: string; state: string }>
+          items: Array<{ name: string; cells: Array<{ says: string; by: { name: string } }> }>
+        }>
+      } | null
+    }>(run('workspace', 'status', 'Standing', '-o', 'json'))
+    expect(status.approvals?.state).toBe('waiting')
+    expect(status.approvals?.workflows[0]?.stages).toMatchObject([
+      { alias: 'legal', state: 'waiting' },
+    ])
+    expect(status.approvals?.workflows[0]?.items[0]).toMatchObject({
+      name: 'Openings',
+      cells: [{ says: 'accepted', by: { name: 'legal@example.com' } }],
+    })
+
+    await as('legal@example.com')
+    expect(run('approvals', 'send-back', 'Standing', '--note', 'Later').code).toBe(0)
+    await as('editor@example.com')
+    const back = run('workspace', 'status', 'Standing')
+    expect(back.out).toContain('  Approvals  sent back')
+    expect(back.out).toContain('      Legal  sent back  legal@example.com, ')
   }, 120_000)
 
   test('a workspace no workflow covers is merged instead', async () => {

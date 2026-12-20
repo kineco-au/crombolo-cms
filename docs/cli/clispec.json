@@ -27973,6 +27973,12 @@
           "items": {
             "type": "object"
           }
+        },
+        {
+          "name": "approvals",
+          "type": "object",
+          "nullable": true,
+          "description": "while it waits or once sent back (story 697): state, and each workflow with its stages in order (state, approvedBy, after, sentBack) and its items with a mark at each stage; uncovered"
         }
       ],
       "args": [

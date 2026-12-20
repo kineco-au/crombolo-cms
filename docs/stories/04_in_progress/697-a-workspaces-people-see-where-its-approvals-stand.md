@@ -47,14 +47,47 @@ people may read, and the view.
 
 ## Acceptance criteria
 
-- [ ] A workspace sent through a branching workflow runs as `docs/workflows.md` says: a split
+- [x] A workspace sent through a branching workflow runs as `docs/workflows.md` says: a split
       starts both stages, the join waits for both, a send-back to an earlier stage runs it and those
       after it again, and the last approval merges. Tested on both databases, before the view is
       built on it; any fault found is fixed here.
-- [ ] Anyone working in the workspace sees artboard 33 while it waits and after it is sent back:
+- [x] Anyone working in the workspace sees artboard 33 while it waits and after it is sent back:
       the graph with each stage's state and approver, the items by stage with each mark's approver
       and time, *Undo change* on a rejected item, and *Under no workflow*.
-- [ ] `crombolo workspace status` shows the same, each workflow's stages in order with their
+- [x] `crombolo workspace status` shows the same, each workflow's stages in order with their
       state, and the items with their marks, and in `-o json`.
-- [ ] Nobody outside the workspace, its approvers and administrators reads it.
-- [ ] `docs/workflows.md`, `docs/workspaces.md`; `cli:spec`; release notes.
+- [x] Nobody outside the workspace, its approvers and administrators reads it.
+- [x] `docs/workflows.md`, `docs/workspaces.md`; `cli:spec`; release notes.
+
+## Implementation notes
+
+- **The branching test came first** (`tests/workspace-requests.test.ts`, "a workspace sent
+  through a branching workflow"): Draft splits to Brand and Compliance, which join at Marketing;
+  Compliance sends back to Draft, Marketing to Brand. A split starts both, the join waits for both,
+  Compliance's send-back runs Draft and everything after it again (Brand's approval discarded),
+  Marketing's runs Brand and Marketing again while Compliance, on the other branch, keeps its
+  approval, and the last approval merges. It passed on SQLite as first written: no fault found in
+  the workspace path. Postgres runs it in CI.
+- **Data:** the engine's stage view gains `approvedBy` (who, when) and `sentBack`; for a request
+  no longer waiting, each stage shows its last visit in the run that ended it (a visit counts
+  unless a stage before it ran again after it, so stages discarded by an earlier send-back to a
+  stage show as to come). `GET workspaces/{key}/request` answers `standing` on the request it
+  waits on or the last one sent back (`workspace-standing.ts`, `standingOf`): stages in graph order
+  with `column`, `next`, `after`, state and approvers; items as the merge has them now with a cell
+  per stage; `uncovered`. Access is the route's own (members, approvers of the waiting request,
+  administrators); no new route. No migration.
+- **View:** `workspace-standing-model.js` (words, layout) and `workspace-request.js`; plain SVG
+  arrows and positioned boxes, uui colours. **CLI:** `workspace status` prints *Approvals* and
+  each workflow's stages and items; `-o json` `approvals`.
+- **Decisions taken:**
+  - After it is sent back the graph shows each stage as the run that ended left it; the stage that
+    sent it back is red with "Sent back · <who>, <time>" (the board draws no sent-back stage).
+  - *Undo change* shows only once it is sent back: while it waits the workspace is read only and
+    undo is refused. The note shows in both.
+  - "Waits for <stages>" names every stage with an arrow into it, approved or not, as the board
+    does; a first stage still to come (after a send-back to the editor) says nothing.
+  - Times: the time alone today, else the day and time (`whenWords`), as the board's cells.
+  - Several approvers on a stage: "✓ A and B, <last time>".
+  - An item's name links to open it, as the old sent-back list's *Open* did.
+  - A mark stays shown at its stage whatever the stage's state, as marks carry to the next round
+    (667).

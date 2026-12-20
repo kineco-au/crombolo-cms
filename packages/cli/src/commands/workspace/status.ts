@@ -1,6 +1,13 @@
 import { BaseCommand } from '../../base.ts'
 import { onSite, siteFlags, whereField, workspaceArg } from '../../support/workspace-commands.ts'
-import { type ItemReview, reviewRow, reviewWords } from '../../support/workspace-requests.ts'
+import {
+  type ItemReview,
+  reviewRow,
+  reviewWords,
+  type ShownStanding,
+  type ShownWorkspaceRequest,
+  standingLines,
+} from '../../support/workspace-requests.ts'
 
 export default class WorkspaceStatus extends BaseCommand {
   static override summary = 'what a workspace has changed, and whether it would merge now'
@@ -29,6 +36,13 @@ export default class WorkspaceStatus extends BaseCommand {
         type: 'array',
         items: { type: 'object' },
         description: 'each page or file it changed that Main has changed since: kind, item, name',
+      },
+      {
+        name: 'approvals',
+        type: 'object',
+        nullable: true,
+        description:
+          'while it waits or once sent back (story 697): state, and each workflow with its stages in order (state, approvedBy, after, sentBack) and its items with a mark at each stage; uncovered',
       },
     ],
     errors: ['usage', 'auth', 'not_found', 'refused'],
@@ -74,6 +88,16 @@ export default class WorkspaceStatus extends BaseCommand {
       this.say(`  ${plan.conflicts.length} conflict(s), ${plan.findings.length} to accept`)
       for (const says of notes) this.say(`  note  ${says}`)
       for (const c of changedInMain) this.say(`  Changed in Main  ${c.name}`)
+      // Story 697: where its approvals stand, while it waits or once it is sent back.
+      const asked = await site
+        .json<{
+          request: (ShownWorkspaceRequest & { standing?: ShownStanding }) | null
+          past: Array<ShownWorkspaceRequest & { standing?: ShownStanding }>
+        }>('GET', `workspaces/${key}/request`)
+        .catch(() => ({ request: null, past: [] }))
+      const shown = asked.request ?? asked.past.find((r) => r.standing)
+      const standing = shown?.standing
+      if (shown && standing) for (const line of standingLines(shown, standing)) this.say(line)
       if (plan.conflicts.length > 0) this.outcome = 'conflicts_found'
       return {
         changes: items.map((c) => {
@@ -84,6 +108,7 @@ export default class WorkspaceStatus extends BaseCommand {
         findings: plan.findings.length,
         notes,
         changedInMain,
+        approvals: shown && standing ? { state: shown.state, ...standing } : null,
       }
     })
   }

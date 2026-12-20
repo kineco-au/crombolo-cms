@@ -7896,6 +7896,7 @@ crombolo workspace status <workspace> [--profile <profile>] [--env <env>] [--inc
 - `findings` (integer)
 - `notes` (array of string)
 - `changedInMain` (array of object)
+- `approvals` (object)
 
 **Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`.
 

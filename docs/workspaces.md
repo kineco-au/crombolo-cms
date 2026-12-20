@@ -989,6 +989,42 @@ workspace's page at Workspaces.
   review bar in its place (story 667, below).
 - **No new command:** `crombolo workspace send`, `withdraw` and `status` do each of these.
 
+### Where its approvals stand (story 697)
+
+Its request view (above) shows, to whoever reads it, where each covering workflow has got to and
+what each approver made of each item: artboard 33 on the design board, in place of the list of
+workflows, while it waits and once it is sent back. Read when the view opens; nothing updates
+it live.
+
+- **`GET /{key}/request` answers `standing`** on the request it waits on, or its last one when
+  that was sent back (`standingOf`, `packages/server/src/workspace-standing.ts`): for each
+  workflow its stages in the graph's order (by `column`, the longest run of stages before it,
+  then as declared), each with `state` (`approved`, `waiting`, `to-come`, or `sent-back` for the
+  stage that sent it back), `next` and `after` (its arrows out and in), `approvals` and
+  `needed`, `approvedBy` (who and when) and `sentBack` (who, when, the note); and the items it
+  covers as the merge has them now, each with `where` and a cell per stage: its mark
+  (`accepted` or `rejected`, with who, when and the note), else `passed` at a stage approved,
+  `not-yet` at one waiting, `to-come` otherwise. Then `uncovered`: what no workflow asked
+  covers. Reading it costs a merge preview; a merge that cannot be read leaves the items out.
+- **Who reads it:** the route's own rule: whoever works in the workspace, an approver of its
+  waiting request (story 666) and an administrator. Anyone else, an editor it is shown to
+  included, is answered *There is no such workspace.*
+- **The view** (`workspace-standing-model.js`, drawn in `workspace-request.js` with plain SVG
+  and positioned boxes): a section for each workflow with its tag (*Waiting at <stages>*,
+  *Approved*, *Sent back*…), its stages as boxes and arrows, each column centred on the
+  tallest: green with "✓ <who>, <time>" approved, amber with "Now · n of m approved" waiting,
+  dashed with "Waits for <stages>" to come (the stages with arrows into it), red with "Sent back
+  · <who>, <time>" for the stage that sent it back; an arrow is green when the stage it leaves
+  has approved. Below, a table of its items with a column per stage: "✓ Accepted" or
+  "✕ Rejected" with who and when, "✓ Passed", "Not yet" or "–". A rejected item has a line under
+  it with each approver's note and, once sent back, *Undo change* (story 677; refused while it
+  waits, so not offered then). An item's name opens it. Then *Under no workflow*.
+- **From the command line:** `crombolo workspace status` adds the same, while it waits or once
+  sent back: *Approvals* and the request's state, each workflow's stages in order with their
+  state and approver (or "n of m approved", "waits for …", who sent it back and why), and each
+  item with its mark at each stage; `-o json` has it as `approvals` (`state`, `workflows`,
+  `uncovered`), null otherwise.
+
 ### What was accepted and rejected (story 667)
 
 An approver's marks (story 666, [workflows](workflows.md)) are kept on the workspace, and shown
@@ -1033,7 +1069,8 @@ where the work is done, to the approver looking round and to whoever works in it
   workflow and when, the note and *Back to the request* (the request view for whoever works in
   it, the Inbox for an approver), *Accepted* with who, or *Not marked* with its workflow or
   *Under no workflow*. "None." when a filter matches nothing. A file is under no workflow.
-- **The sent-back view** offers *Undo change* on each rejected page or media item.
+- **The sent-back view** offers *Undo change* on each rejected page or media item (story 697:
+  under the item's row in its workflow's table).
 - **From the command line:** `crombolo workspace status <workspace>` lists each change with its
   mark, workflow, note and *(changed since)*; with `-o json` each change carries `workflows`,
   `mark`, `note`, `by`, `at` and `changedSince`.
