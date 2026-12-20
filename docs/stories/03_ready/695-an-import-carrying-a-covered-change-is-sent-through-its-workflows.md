@@ -61,6 +61,13 @@ Taken as the default, not asked:
 - **`leftOut` goes:** the command line's text and `-o json` name the workspace and request instead
   (`workspace`, `request`); the release notes say so, as a change from `669` and `684`.
 
+**The back office's import** (artboard 31 on the [design board](https://claude.ai/artifact/9x9PyZHA1QM4N7p1TKDVQ8),
+approved 2026-12-20): under *Workflows cover these*, "The import goes into a workspace and is sent
+for approval.", a *Workspace* name field and an *Editable* checkbox, *Skip the workflows* for an
+administrator (ticked, the workspace fields go, "Everything is written to Main without approval.",
+and the button reads *Import*), and *Send for approval*. After it: *Sent for approval*, "<workspace>
+is waiting for <workflows>. Main is unchanged until it is approved.", and *Open the workspace*.
+
 ## Plan
 
 To be read from the code at the start of the build: where each path decides `leftOut`
