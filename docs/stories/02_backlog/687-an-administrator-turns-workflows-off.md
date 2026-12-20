@@ -58,3 +58,9 @@ the list, and *Edit* and *Delete* on each workflow's row (Delete asks first with
 `674`'s finding when requests wait). They work whether workflows are on or off. Words: "On", "Off",
 "Create workflow", "Edit", "Delete", "Turn off workflows", "Waiting for approval", "Merge",
 "Send back", "The workflows", "Keep them, turned off", "Remove them", "Cancel", "Workflows are off.".
+
+**Styling:** the board fixes what is shown and where, not how it looks. The card's list is built as
+the other Settings lists are (the Webhooks card and the designer's table: the same uui table, header,
+row actions and *Create* button placement), and the toggle, choices and buttons use the back office's
+own components and the crombolo colour theme, not the board's colours. The danger action uses the
+theme's danger look, as 672's *Publish without approval* does.
