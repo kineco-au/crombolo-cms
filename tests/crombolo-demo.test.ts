@@ -457,7 +457,7 @@ describe('the Crombolo demo, in English', () => {
       const { status, html } = await page(list)
       expect([list, status]).toEqual([list, 200])
       const topics = linksIn(mainOf(html)).filter((href) => href.startsWith(`${list}/`))
-      expect(topics).toHaveLength(16)
+      expect(topics).toHaveLength(19)
       for (const path of topics) {
         const topic = await page(path)
         expect([path, topic.status]).toEqual([path, 200])
@@ -489,7 +489,17 @@ describe('the Crombolo demo, in English', () => {
       const [setups, rest] = main.split(headings[1])
       expect(linksIn(setups ?? '')).toContain(`${list}/your-first-site`)
       expect(linksIn(rest ?? '')).not.toContain(`${list}/your-first-site`)
+      // Story 688: one that starts from another is listed under the site that one builds on.
+      expect(linksIn(rest ?? '')).toContain(`${list}/review-and-approve`)
     }
+  })
+
+  test('a walkthrough that builds on another opens with that one (story 688)', async () => {
+    const walk = mainOf((await page('/walkthroughs/review-and-approve')).html)
+    expect(walk).toContain('Set this site up first:')
+    expect(linksIn(walk)).toContain('/walkthroughs/send-for-approval')
+    expect(linksIn(walk)).not.toContain('/walkthroughs/your-first-site')
+    expect((await page('/walkthroughs/editors-and-approvals')).status).toBe(404)
   })
 
   test('a feature links to the walkthrough that sets it up, and back (story 613)', async () => {

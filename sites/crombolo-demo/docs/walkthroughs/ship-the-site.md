@@ -1,7 +1,7 @@
 ---
 title: Ship the site
 summary: Package the whole site into a bundle, and start a second site from it.
-order: 7
+order: 10
 start: your-first-site
 feature: from-staging-to-live
 ---

@@ -700,11 +700,16 @@ does, on every push to `main`, so on every release commit too. A tag is refused
 until that run has passed.
 
 - "Your first site" runs from an empty folder. Each of the others runs on a fresh
-  copy of the site it made, so none can come to need another.
+  copy of the site it made, so none can come to need another; one that starts from
+  another walkthrough (story 688) runs on a copy of the site that one left.
+- Everything in `code` in a "You'll see" line must be printed by that step, or be a
+  command the step ran (named by what follows `crombolo`). A command that is meant
+  to say something is wrong, as `workflows check` does in "Set up approvals", is
+  named in the test and must exit so.
 - Sites start as a reader starts them: no settings of the test run's, and the
   password read from what the site prints.
-- Everything in `code` in a "You'll see" line must be printed by that step, or be a
-  file or setting it made. A `bunx crombolo` command there is run.
+- Otherwise it must be a file or setting the step made. A `bunx crombolo` command
+  there is run.
 - A change the step asks for in the back office is made there, over HTTP.
 - `test:integration:postgres` follows them again, taking the Postgres choice. The
   step that starts a database in Docker gets one on the run's own server.
@@ -714,7 +719,9 @@ Not run: `uname`, `bun --version`, `docker info` and `bun install`, which concer
 reader's own machine, and `claude`, which is the reader's own agent. In "Make a page with
 Claude" the test does what Claude Code would: it calls `content_new` and `content_publish`
 through a real MCP client on `bunx crombolo mcp`. Its `crombolo login` is approved in the back
-office over HTTP, signed in with the password the site printed.
+office over HTTP, signed in with the password the site printed. The approvals walkthroughs
+(story 688) accept Maya's invitation over HTTP, make the workspace the back office would with
+the command line, and sign in as Maya the same way for "Review and approve".
 
 ## The browser suite
 

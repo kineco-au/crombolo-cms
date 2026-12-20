@@ -1,7 +1,7 @@
 ---
 title: Run on Postgres
 summary: Move the site from SQLite onto a Postgres database, in its own folder, its pages and people and all.
-order: 10
+order: 13
 start: your-first-site
 ---
 

@@ -4,7 +4,7 @@ import { walkthroughPage } from '../../../../components/content-types/walkthroug
 
 export default page(walkthroughPage, {
   name: { 'en-US': 'Ship the site', 'es-ES': 'Llevar el sitio a otro servidor' },
-  order: 6,
+  order: 9,
   values: {
     umbracoUrlName: 'ship-the-site',
     editUrl: `https://github.com/kineco-au/crombolo-cms/edit/main/sites/crombolo-demo/docs/walkthroughs/ship-the-site.md`,

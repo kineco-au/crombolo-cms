@@ -212,7 +212,9 @@ Walkthroughs pages. Edit the Markdown, never the generated pages; a new guide is
 
 A walkthrough is one file in `docs/walkthroughs`: each `##` is a stage, each `###` a step, and the
 quoted line beginning "You'll see" is what to expect. `start` names the walkthrough that sets up the
-site it needs, and the build refuses one that sets up none. Each is followed by a test
+site it needs, or one that builds on that site (story 688), and the build refuses one whose chain
+sets up none. The Walkthroughs page lists each under the site its chain starts from. Each is
+followed by a test
 ([`docs/testing.md`](testing.md#the-walkthroughs)).
 
 They are for the live site. `leaveOut` in the demo's `site.json` names what `demo/crombolo` ships

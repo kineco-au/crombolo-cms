@@ -1,7 +1,7 @@
 ---
 title: Connect Shopify
 summary: Sell Harbourstone's bottlings from a Shopify store of your own, in place of its sample shop.
-order: 16
+order: 19
 start: harbourstone
 feature: selling-with-shopify
 ---

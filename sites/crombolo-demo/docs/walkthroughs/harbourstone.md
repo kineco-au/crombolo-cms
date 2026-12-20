@@ -1,7 +1,7 @@
 ---
 title: Harbourstone
 summary: From an empty folder to Harbourstone, a sample site for a coastal distillery with a shop, running and signed in to the back office.
-order: 14
+order: 17
 site: Harbourstone
 choice: Database: SQLite, Postgres
 ---

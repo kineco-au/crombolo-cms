@@ -4,7 +4,7 @@ import { walkthroughPage } from '../../../../components/content-types/walkthroug
 
 export default page(walkthroughPage, {
   name: { 'en-US': 'Harbourstone with Next.js', 'es-ES': 'Harbourstone con Next.js' },
-  order: 13,
+  order: 16,
   values: {
     umbracoUrlName: 'harbourstone-with-nextjs',
     editUrl: `https://github.com/kineco-au/crombolo-cms/edit/main/sites/crombolo-demo/docs/walkthroughs/harbourstone-with-nextjs.md`,

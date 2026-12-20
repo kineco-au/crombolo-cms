@@ -4,7 +4,7 @@ import { walkthroughPage } from '../../../../components/content-types/walkthroug
 
 export default page(walkthroughPage, {
   name: { 'en-US': 'Deploy from CI', 'es-ES': 'Desplegar desde CI' },
-  order: 11,
+  order: 14,
   values: {
     umbracoUrlName: 'deploy-from-ci',
     editUrl: `https://github.com/kineco-au/crombolo-cms/edit/main/sites/crombolo-demo/docs/walkthroughs/deploy-from-ci.md`,

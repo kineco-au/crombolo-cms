@@ -1,7 +1,7 @@
 ---
 title: A site in several languages
 summary: Add French and German, write one yourself, send the other to a translator, and let visitors switch.
-order: 8
+order: 11
 start: your-first-site
 feature: languages, sending-for-translation
 ---

@@ -1,7 +1,7 @@
 ---
 title: Deploy from CI
 summary: Have GitHub Actions ship the site's changes to its hosted copy each time you push.
-order: 12
+order: 15
 start: your-first-site
 feature: from-staging-to-live
 ---
