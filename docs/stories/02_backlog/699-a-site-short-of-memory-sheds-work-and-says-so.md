@@ -1,6 +1,6 @@
 # 699 — A site short of memory sheds work and says so, before it is killed
 
-**Epic:** M — Running at scale · **Priority:** should · **Size:** M · **Release:** to be decided
+**Epic:** M — Running at scale · **Priority:** should · **Size:** M · **Release:** after 0.106
 **Depends on:** 698
 
 ## Story

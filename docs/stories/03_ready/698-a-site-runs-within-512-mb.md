@@ -1,6 +1,6 @@
 # 698 — A site runs within 512 MB, and a test holds it there
 
-**Epic:** M — Running at scale · **Priority:** should · **Size:** M · **Release:** to be decided
+**Epic:** M — Running at scale · **Priority:** should · **Size:** M · **Release:** after 0.106
 **Depends on:** 175
 
 ## Story
