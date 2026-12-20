@@ -7,16 +7,16 @@ export default page(feature, {
   values: {
     role: ['editors'],
     stage: ['publish'],
-    image: '/workspace-merge.jpg',
+    image: '/approvals-inbox.jpg',
     'en-US': {
       title: 'Publishing and approvals',
-      summary: "Bring a workspace's changes to the live site, with sign-off where it's needed.",
-      body: html`<p>When a workspace is published, pages that need sign-off are sent for approval, and pages set to go live on a date keep that date. The Inbox lists every request still waiting, with those waiting on you first.</p><p>If someone else changed the same page while you worked, you see what each of you changed and choose which version of each part to keep.</p><p>If someone saved a page after you opened it, you're told before your save replaces their work, and your changes stay on screen.</p>`,
+      summary: "Customizable workflows to support your team's processes.",
+      body: html`<p>Set up approvals to match how your team already works: editors check the words, legal checks the small print, marketing signs off the launch. Each person sees only what's theirs to decide.</p><p>Writers make their changes together in a workspace and send them for approval as one piece of work, with a note for the reviewers. Reviewers see each change beside the live site, accept or reject it with a note, and talk it through with the writer, right next to the work.</p><p>Nothing is lost along the way. A change sent back arrives with every note in place, ready to fix and send again, and when the last reviewer approves, it all goes live together, on the day you chose.</p>`,
     },
     'es-ES': {
       title: 'Publicación y aprobaciones',
-      summary: `Lleva los cambios de un espacio de trabajo al sitio publicado, con aprobación donde haga falta.`,
-      body: html`<p>Al publicar un espacio de trabajo, las páginas que necesitan aprobación se envían para aprobarlas, y las que tienen fecha de publicación la conservan. La bandeja de entrada muestra todas las solicitudes pendientes, primero las que te esperan a ti.</p><p>Si otra persona cambió la misma página mientras trabajabas, ves lo que cambió cada uno y eliges qué versión de cada parte quieres conservar.</p><p>Si alguien guardó una página después de que la abrieras, te avisamos antes de que tu cambio sustituya su trabajo, y lo que has escrito sigue en pantalla.</p>`,
+      summary: 'Flujos de trabajo a tu medida, para acompañar los procesos de tu equipo.',
+      body: html`<p>Configura las aprobaciones según la forma en que ya trabaja tu equipo: los editores revisan los textos, el departamento legal revisa la letra pequeña y marketing da el visto bueno al lanzamiento. Cada persona ve solo lo que le toca decidir.</p><p>Los redactores hacen sus cambios juntos en un espacio de trabajo y los envían para su aprobación como un solo trabajo, con una nota para los revisores. Los revisores ven cada cambio junto al sitio publicado, lo aceptan o lo rechazan con una nota y lo comentan con el redactor, justo al lado del trabajo.</p><p>Nada se pierde por el camino. Un cambio devuelto llega con todas las notas en su sitio, listo para corregirlo y enviarlo de nuevo, y cuando el último revisor lo aprueba, todo se publica a la vez, el día que elegiste.</p>`,
     },
   },
 })

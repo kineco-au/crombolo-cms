@@ -17,6 +17,10 @@ The ten below the `shop-` ones, and the page editor, publish options, dictionary
 editors' page, search results and preview, were taken on 16 December 2026 in the same way. Three
 of the ten show the Harbourstone demo or another service made up for the picture.
 
+The five of approvals, from `approvals-inbox.jpg` to `approvals-sent-back.jpg`, were taken on
+20 December 2026 in the same way, with a workflow, its reviewers and their workspaces made up for
+the pictures.
+
 Those named `shop-` were taken on 16 December 2026 from the Harbourstone demo, selling
 from a Shopify development store. Its bottle photographs are credited in that demo's own
 `CREDITS.md`.
@@ -65,4 +69,9 @@ from a Shopify development store. Its bottle photographs are credited in that de
 | `content/media/content-for-apps.jpg` | A published page's data, in a terminal | Apache 2.0, as the rest of this repository | Kineco |
 | `content/media/next-preview.jpg` | A draft in the back office, previewed on a Next.js site | Apache 2.0, as the rest of this repository | Kineco |
 | `content/media/webhook-deliveries.jpg` | A webhook with its deliveries, one of them tried again | Apache 2.0, as the rest of this repository | Kineco |
+| `content/media/approvals-inbox.jpg` | A workspace waiting in a reviewer's Inbox, each change to accept or reject | Apache 2.0, as the rest of this repository | Kineco |
+| `content/media/workflow-stages.jpg` | A workflow's stages: editors, then legal, then marketing | Apache 2.0, as the rest of this repository | Kineco |
+| `content/media/workflow-in-progress.jpg` | Every workspace a workflow has in progress, and where each stands | Apache 2.0, as the rest of this repository | Kineco |
+| `content/media/covered-prompt.jpg` | A change to a page a workflow covers, given a workspace of its own | Apache 2.0, as the rest of this repository | Kineco |
+| `content/media/approvals-sent-back.jpg` | A workspace sent back, with the reviewer's note on the page to change | Apache 2.0, as the rest of this repository | Kineco |
 | `content/media/crombolo-logo.png` | The Crombolo logo (`packages/backoffice-host/plugin/branding/logo-surface-dark.svg`) on the hero's green | Apache 2.0, as the rest of this repository | Kineco |

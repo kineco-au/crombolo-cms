@@ -3,7 +3,7 @@ import { feature } from '../../../../components/content-types/feature.type.ts'
 
 export default page(feature, {
   name: { 'en-US': 'Languages', 'es-ES': 'Idiomas' },
-  order: 10,
+  order: 11,
   values: {
     role: ['editors'],
     stage: ['reach'],

@@ -6,6 +6,14 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **The demo site sells approvals per workspace (694).** The Crombolo demo's home page point,
+  *Publishing and approvals*, *The Inbox*, *Forms and workflows* and *History* say what approvals
+  per workspace do, in English and Spanish, and a new feature page, *Approval workflows*, follows
+  *Publishing and approvals*. Five new screenshots of the back office show a reviewer's Inbox, a
+  workflow's stages, the workspaces in progress, the prompt that opens a workspace for a covered
+  change, and a workspace sent back. A site made from the demo template before this keeps its own
+  pages. No migration.
+
 - **A workflow's page lists the workspaces in it (693).** For administrators, an *In progress*
   tab on a workflow's own page lists each workspace waiting at a stage of it, sent back by it,
   or approved and scheduled, with who sent it, its stage and how many have approved, its state

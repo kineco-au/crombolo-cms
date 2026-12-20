@@ -50,7 +50,7 @@ export default page(landingPage, {
           values: {
             heading: 'Publish',
             text: html`<p>Pages that need sign-off go for approval, and pages set to go live on a date keep that date.</p>`,
-            image: '/publish-options.jpg',
+            image: '/approvals-sent-back.jpg',
             stage: ['publish'],
           },
         },
@@ -118,7 +118,7 @@ export default page(landingPage, {
           values: {
             heading: 'Publicar',
             text: html`<p>Las páginas que necesitan aprobación se envían para aprobarlas, y las que tienen fecha de publicación la conservan.</p>`,
-            image: '/publish-options.jpg',
+            image: '/approvals-sent-back.jpg',
             stage: ['publish'],
           },
         },
