@@ -624,7 +624,7 @@ export function readSetupDefinition(
             appliesTo: (value, where, to) => {
               const applies = shaper.object(value, where)
               if (!applies) return undefined
-              return shaper.table(applies, ['branches', 'contentTypes'], to, where, {
+              return shaper.table(applies, ['branches', 'contentTypes', 'kinds'], to, where, {
                 contentTypes: (types, here) => shaper.refs(types, here, shaper.contentType),
               })
             },

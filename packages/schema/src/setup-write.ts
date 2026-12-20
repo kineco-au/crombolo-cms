@@ -291,6 +291,7 @@ function desiredWorkflow(w: SchemaWorkflow, places: SetupPlaces, imports: Import
             kind: 'list'
           },
         )
+        .some('kinds', values(w.appliesTo.kinds ?? []) as Desired & { kind: 'list' })
         .object(),
     )
     .flag('publishersMaySkip', w.publishersMaySkip, true)

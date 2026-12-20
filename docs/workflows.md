@@ -58,7 +58,9 @@ export const policySignOff = workflow({
 
 A workflow is found by its `key` where it has one, else by its alias, so a
 file needs no key (story 161). `crombolo workflows new <alias> [--content-type
-<alias>…] [--approver <group>…]` writes one with a single stage.
+<alias>…] [--kind <kind>…] [--approver <group>…]` writes one with a single stage;
+`workflows update --kind|--remove-kind` changes its kinds, and `workflows show` names them
+under *everything in* (story 673).
 
 ## What it covers
 
@@ -66,6 +68,32 @@ file needs no key (story 161). `crombolo workflows new <alias> [--content-type
 branch root above a page (or the page itself) wins; only then a workflow naming
 its content type. One workflow per branch root and per content type. A page no
 workflow covers publishes as it always has.
+
+**Everything of a kind** (story 673): `appliesTo: { kinds: ['media'] }` names kinds beside
+the pages it covers, any of `media`, `library`, `types` (*Types and code*) and `settings`.
+A workflow covers everything of a kind it names, in a workspace: a workspace changing it
+needs that workflow's approval even with no page in it. **Several workflows may name the
+same kind,** and a workspace changing it then needs each of their approvals. A file is of
+the kind a merge's permissions put it in (`areaOfFile`, [permissions](permissions.md)):
+
+| Kind | What a workspace changes |
+| --- | --- |
+| Media | Media items |
+| Library | Library items |
+| Types and code | Types, member types, data types, forms, workflows, templates, shared code, stylesheets, scripts |
+| Settings | Webhooks, and the Settings cards' values: SEO, synonyms, extensions' settings, hand-made redirects, who may see media |
+
+Languages, the dictionary, the site's own code and its table rows are of no kind. What no
+workflow covers rides along, shown to the approvers of what is covered. A workflow's kinds
+have no publisher's skip (story 671). Writes to Main are gated for pages only (story 669).
+
+```ts
+export const mediaReview = workflow({
+  name: 'Media review',
+  appliesTo: { kinds: ['media'] },
+  stages: [{ alias: 'media', name: 'Media team', approvers: ['mediaTeam'] }],
+})
+```
 
 ## Its settings
 
@@ -263,8 +291,10 @@ being sent on its own at its merge.
   finds every workflow covering anything the workspace makes, changes, publishes, takes
   down, moves or deletes, by a page's rules: the nearest branch root above it (where it
   stands and, moved, where it goes), else its content type. A take-down asks only a workflow
-  covering unpublishing. Media and the Library are covered by none yet (story 673). The
-  Inbox (666), the bar (668) and the permission to send (665) use the same function.
+  covering unpublishing. Media, Library items and the files of types and code and of
+  settings are covered by each workflow naming their kind (story 673; a file item is keyed
+  by its path, of kind `types` or `settings`). The Inbox (666), the bar (668) and the
+  permission to send (665) use the same function.
 - **Side by side.** Each covering workflow gets its own part, an `approval_request` with
   `workspace_request_id` and no page (migration 141), with its own stages, `required`,
   `selfApproval` and `sendBack` as for a page. Sent back to an earlier stage, that part
@@ -372,7 +402,8 @@ being sent on its own at its merge.
   `legal-review`) until saved or written by hand; a saved one is locked, since a file and the
   requests in flight name it.
 - **The designer** — two tabs. *Settings*, which opens first: what the workflow
-  covers and its rules. *Stages*: stages as boxes on a canvas, dragged into
+  covers, in its *Covers* box (*Pages under*, *Pages of type*, and *Everything in* with the
+  four kinds, story 673), and its rules. *Stages*: stages as boxes on a canvas, dragged into
   place; *Connect stages* draws an arrow, clicking one removes it; beside the
   canvas, the selected stage's approvers, required count and send-back.
   Read-only where the schema directory is.

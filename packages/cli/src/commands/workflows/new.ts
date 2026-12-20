@@ -1,5 +1,6 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { WORKFLOW_KINDS, type WorkflowKind } from '@crombolo/core'
 import {
   DefinitionWriteError,
   isExportName,
@@ -18,6 +19,7 @@ export default class WorkflowsNew extends BaseCommand {
   static override summary = 'write an approval workflow with one stage, then apply it'
   static override examples = [
     '<%= config.bin %> workflows new article-sign-off --content-type article --approver editor',
+    '<%= config.bin %> workflows new media-review --kind media --approver media-team',
   ]
   static override args = {
     alias: Args.string({ required: true, description: "the workflow's alias" }),
@@ -27,6 +29,11 @@ export default class WorkflowsNew extends BaseCommand {
     'content-type': Flags.string({
       summary: 'a content type it covers',
       helpValue: '<alias>',
+      multiple: true,
+    }),
+    kind: Flags.string({
+      summary: 'a kind it covers everything of',
+      options: [...WORKFLOW_KINDS],
       multiple: true,
     }),
     approver: Flags.string({
@@ -58,6 +65,7 @@ export default class WorkflowsNew extends BaseCommand {
       alias: args.alias,
       name: flags.name,
       contentTypes: flags['content-type'],
+      kinds: flags.kind as WorkflowKind[] | undefined,
       approvers: flags.approver,
     })
     refuseOwnProblems(

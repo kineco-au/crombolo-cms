@@ -8,9 +8,11 @@ import {
   SEND_BACK_TO_EDITOR,
   type StageRequirement,
   WORKFLOW_COMMENTS,
+  WORKFLOW_KINDS,
   WORKFLOW_ON_CHANGE,
   WORKFLOW_ON_EDIT,
   WORKFLOW_SELF_APPROVAL,
+  type WorkflowKind,
   type WorkflowStage,
   workflowGraphProblems,
 } from '@crombolo/core'
@@ -30,7 +32,7 @@ const WORKFLOW_KEYS = [
   'on-change',
   'scheduling',
 ] as const
-const APPLIES_KEYS = ['branches', 'content-types'] as const
+const APPLIES_KEYS = ['branches', 'content-types', 'kinds'] as const
 const STAGE_KEYS = [
   'alias',
   'name',
@@ -102,14 +104,21 @@ export function workflowFromTable(r: Reader, root: Table): ParseResult<SchemaWor
   }
   const path = 'workflow'
   r.unknown(t, WORKFLOW_KEYS, path)
-  let appliesTo = { branches: [] as string[], contentTypes: [] as string[] }
+  let appliesTo: SchemaWorkflow['appliesTo'] = { branches: [], contentTypes: [] }
   if (t['applies-to'] !== undefined) {
     const a = r.table(t['applies-to'], `${path}.applies-to`)
     if (a) {
       r.unknown(a, APPLIES_KEYS, `${path}.applies-to`)
+      const kinds: WorkflowKind[] = []
+      for (const kind of r.strs(a, 'kinds', `${path}.applies-to`)) {
+        if (!(WORKFLOW_KINDS as readonly string[]).includes(kind))
+          r.problem(`${path}.applies-to.kinds`, `expected one of ${WORKFLOW_KINDS.join(', ')}`)
+        else if (!kinds.includes(kind as WorkflowKind)) kinds.push(kind as WorkflowKind)
+      }
       appliesTo = {
         branches: r.strs(a, 'branches', `${path}.applies-to`).map((k) => k.toLowerCase()),
         contentTypes: r.strs(a, 'content-types', `${path}.applies-to`),
+        ...(kinds.length > 0 ? { kinds: WORKFLOW_KINDS.filter((k) => kinds.includes(k)) } : {}),
       }
     }
   }
@@ -137,15 +146,17 @@ const list = (values: readonly string[]) => `[${values.map(str).join(', ')}]`
 
 /**
  * A workflow's canonical text, which its version and the schema's hash are taken over: a
- * fixed key order, defaults written out, except `scheduling`, written only when on.
+ * fixed key order, defaults written out, except `scheduling`, written only when on, and the
+ * kinds it covers (story 673), written only when it names one.
  * It must not change, or every stored hash and version does.
  */
 export function canonicalWorkflow(workflow: SchemaWorkflow): string {
   const out = ['[workflow]']
   if (workflow.key) out.push(`key = ${str(workflow.key)}`)
   out.push(`alias = ${str(workflow.alias)}`, `name = ${str(workflow.name)}`)
+  const kinds = workflow.appliesTo.kinds ?? []
   out.push(
-    `applies-to = { branches = ${list(workflow.appliesTo.branches)}, content-types = ${list(workflow.appliesTo.contentTypes)} }`,
+    `applies-to = { branches = ${list(workflow.appliesTo.branches)}, content-types = ${list(workflow.appliesTo.contentTypes)}${kinds.length > 0 ? `, kinds = ${list(kinds)}` : ''} }`,
     `publishers-may-skip = ${workflow.publishersMaySkip}`,
     `on-edit = ${str(workflow.onEdit)}`,
     `self-approval = ${str(workflow.selfApproval)}`,
@@ -171,7 +182,7 @@ export function canonicalWorkflow(workflow: SchemaWorkflow): string {
 /**
  * What the set of workflows gets wrong together: two with the same alias, or
  * two claiming the same branch or content type, or naming a content type the
- * schema does not have. Pure.
+ * schema does not have. Several may name the same kind (story 673): each is asked. Pure.
  */
 export function validateWorkflows(
   workflows: readonly SchemaWorkflow[],

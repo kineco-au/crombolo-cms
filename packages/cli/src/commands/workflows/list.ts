@@ -1,3 +1,4 @@
+import { WORKFLOW_KIND_WORDS } from '@crombolo/core'
 import { BaseCommand } from '../../base.ts'
 import { openRequests, siteWorkflows } from '../../support/workflows.ts'
 
@@ -21,6 +22,7 @@ export default class WorkflowsList extends BaseCommand {
             { name: 'name', type: 'string' },
             { name: 'contentTypes', type: 'array', items: { type: 'string' } },
             { name: 'branches', type: 'array', items: { type: 'string' } },
+            { name: 'kinds', type: 'array', items: { type: 'string' } },
             { name: 'stages', type: 'integer' },
             { name: 'waiting', type: 'integer', nullable: true },
           ],
@@ -39,12 +41,16 @@ export default class WorkflowsList extends BaseCommand {
         name: workflow.name,
         contentTypes: workflow.appliesTo.contentTypes,
         branches: workflow.appliesTo.branches,
+        kinds: workflow.appliesTo.kinds ?? [],
         stages: workflow.stages.length,
         waiting,
       })
       const covers =
-        [...workflow.appliesTo.contentTypes, ...workflow.appliesTo.branches].join(', ') ||
-        'nothing yet'
+        [
+          ...workflow.appliesTo.contentTypes,
+          ...workflow.appliesTo.branches,
+          ...(workflow.appliesTo.kinds ?? []).map((k) => WORKFLOW_KIND_WORDS[k]),
+        ].join(', ') || 'nothing yet'
       this.say(
         `  ${workflow.alias.padEnd(24)} ${workflow.name.padEnd(28)} ${workflow.stages.length} stage(s), for ${covers}${waiting ? `, ${waiting} waiting` : ''}`,
       )

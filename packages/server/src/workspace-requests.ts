@@ -10,7 +10,13 @@
 import type { Principal } from '@crombolo/api-management/domain'
 import { AuthService, AuthStore } from '@crombolo/auth'
 import type { CoveredBy, CoveredWrite, MergePlan } from '@crombolo/content'
-import { normaliseUuid, ObjectTypes, type SchemaWorkflow, workflowFor } from '@crombolo/core'
+import {
+  normaliseUuid,
+  ObjectTypes,
+  type SchemaWorkflow,
+  type WorkflowKind,
+  workflowFor,
+} from '@crombolo/core'
 import {
   ChangeRepository,
   type Db,
@@ -20,6 +26,7 @@ import {
   type StoredWorkflow,
   UserRepository,
   type Workspace,
+  WorkspaceFileRepository,
   type WorkspaceMark,
   WorkspaceMarkRepository,
   WorkspaceRepository,
@@ -27,6 +34,7 @@ import {
   WorkspaceRequestRepository,
   type WorkspaceRequestState,
 } from '@crombolo/data'
+import { isActionPath } from './action-modules.ts'
 import { recordAudit } from './adapters/audit.ts'
 import {
   ApprovalRefused,
@@ -37,14 +45,19 @@ import {
   scheduleRefusal,
   stagesNobodyCanApprove,
 } from './approvals.ts'
+import { areaOfFile, type FileArea } from './change-areas.ts'
 import { principalOf } from './principal.ts'
+import { fileName, shownPath } from './workspace-marks.ts'
 
 /** What a workspace does to an item, as coverage reads it. */
 export type CoveredDoing = 'make' | 'change' | 'publish' | 'unpublish' | 'move' | 'delete'
 
-/** One item a workspace changes, and what it does to it. */
+/**
+ * One item a workspace changes, and what it does to it. A file is `types` or `settings`, the
+ * kind it is of (story 673), keyed by its path as the workspace's routes show it.
+ */
 export interface CoveredItem {
-  kind: 'page' | 'media' | 'library'
+  kind: 'page' | 'media' | 'library' | 'types' | 'settings'
   key: string
   name: string
   does: CoveredDoing[]
@@ -61,6 +74,36 @@ export interface WorkspaceCoverage {
 }
 
 const KIND_OF = { document: 'page', media: 'media', element: 'library' } as const
+
+/**
+ * Story 673: the kind each area of file is of, by the areas a merge's permissions use
+ * (`areaOfFile`, docs/permissions.md); a file of no kind is not listed.
+ */
+const KIND_OF_AREA: Partial<Record<FileArea, 'types' | 'settings'>> = {
+  type: 'types',
+  memberType: 'types',
+  form: 'types',
+  workflow: 'types',
+  code: 'types',
+  webhook: 'settings',
+  settings: 'settings',
+  mediaAccess: 'settings',
+}
+
+/** Story 673: the kind a workflow names that a workspace's file is of, by its key; none for the rest. Pure. */
+export const workflowKindOfFile = (key: string): 'types' | 'settings' | undefined =>
+  KIND_OF_AREA[areaOfFile(key)]
+
+/** Story 673: the workflows naming an item's kind, for one that is not a page. Pure. */
+function coveringKind(
+  all: readonly SchemaWorkflow[],
+  kind: Exclude<CoveredItem['kind'], 'page'>,
+): Map<string, SchemaWorkflow> {
+  const wanted: WorkflowKind = kind
+  return new Map(
+    all.filter((w) => (w.appliesTo.kinds ?? []).includes(wanted)).map((w) => [w.key ?? w.alias, w]),
+  )
+}
 
 /** Where a workspace's pages stand, as coverage reads them: each one's chain, and its type. */
 function placesIn(db: Db, nodes: NodeRepository) {
@@ -130,8 +173,8 @@ const versionOf = (facts: readonly unknown[]): string =>
  * Story 664: every workflow covering anything a workspace makes, changes, publishes, takes
  * down, moves or deletes, by the rules a page uses: the nearest branch root above the page
  * (where it stands and, moved, where it goes), else its content type. Taking a page down
- * asks a workflow only where it covers unpublishing. Media and the Library are covered by
- * none yet (story 673).
+ * asks a workflow only where it covers unpublishing. Media, Library items and the files of
+ * types and code and of settings are covered by each workflow naming their kind (story 673).
  */
 export async function workspaceCoverage(
   db: Db,
@@ -214,13 +257,30 @@ export async function workspaceCoverage(
       })
   }
 
+  // Story 673: its files of types and code, and of settings. An action module is never merged
+  // from a workspace of its own (story 645), so it is not listed.
+  const staged = Boolean((await new WorkspaceRepository(db).byId(workspace.id))?.stagedChanges)
+  for (const change of await new WorkspaceFileRepository(db).changes(workspace.id)) {
+    const kind = workflowKindOfFile(change.path)
+    if (!kind || (!staged && isActionPath(change.path))) continue
+    const key = shownPath(change.path)
+    fact(key, change.now)
+    note(
+      { kind, key, name: fileName(change.now ?? change.base, change.path) },
+      change.base === null ? 'make' : change.now === null ? 'delete' : 'change',
+    )
+  }
+
   for (const item of items.values()) item.version = versionOf(facts.get(item.key) ?? [])
   const all = stored.map((s) => s.workflow)
   const covering = new Map<string, WorkspaceCoverage['workflows'][number]>()
   const uncovered: CoveredItem[] = []
   for (const item of items.values()) {
     const at = item.kind === 'page' ? where.get(item.key) : undefined
-    const found = coveringPage(all, at?.chains ?? [], at?.typeAlias, item.does)
+    const found =
+      item.kind === 'page'
+        ? coveringPage(all, at?.chains ?? [], at?.typeAlias, item.does)
+        : coveringKind(all, item.kind)
     if (found.size === 0) uncovered.push(item)
     for (const [id, workflow] of found) {
       const entry = covering.get(id) ?? {

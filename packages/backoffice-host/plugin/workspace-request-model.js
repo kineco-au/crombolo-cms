@@ -68,6 +68,8 @@ const KIND_WORDS = {
   page: ['page', 'pages'],
   media: ['file', 'files'],
   library: ['Library item', 'Library items'],
+  types: ['change to types and code', 'changes to types and code'],
+  settings: ['change to settings', 'changes to settings'],
 }
 
 /** What a workflow covers here, "4 pages, 2 files", from its items. */

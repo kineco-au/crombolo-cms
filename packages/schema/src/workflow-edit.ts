@@ -7,7 +7,9 @@ import {
   type SchemaWorkflow,
   SEND_BACK_TO_EDITOR,
   type StageRequirement,
+  WORKFLOW_KINDS,
   type WorkflowComments,
+  type WorkflowKind,
   type WorkflowOnChange,
   type WorkflowOnEdit,
   type WorkflowSelfApproval,
@@ -33,6 +35,9 @@ export interface WorkflowChanges {
   removeContentTypes?: readonly string[]
   addBranches?: readonly string[]
   removeBranches?: readonly string[]
+  /** Story 673: kinds to cover all of, and to stop covering. */
+  addKinds?: readonly WorkflowKind[]
+  removeKinds?: readonly WorkflowKind[]
   publishersMaySkip?: boolean
   onEdit?: WorkflowOnEdit
   selfApproval?: WorkflowSelfApproval
@@ -53,6 +58,13 @@ export function updateWorkflow(
   for (const branch of changes.removeBranches ?? [])
     if (!workflow.appliesTo.branches.includes(branch))
       return refuse(`"${workflow.alias}" does not apply to the branch "${branch}"`)
+  for (const kind of changes.removeKinds ?? [])
+    if (!(workflow.appliesTo.kinds ?? []).includes(kind))
+      return refuse(`"${workflow.alias}" does not cover ${kind}`)
+  const kinds = without(
+    added(workflow.appliesTo.kinds ?? [], changes.addKinds),
+    changes.removeKinds,
+  )
   return {
     ok: true,
     workflow: {
@@ -67,6 +79,7 @@ export function updateWorkflow(
           added(workflow.appliesTo.branches, changes.addBranches),
           changes.removeBranches,
         ),
+        ...(kinds.length > 0 ? { kinds: WORKFLOW_KINDS.filter((k) => kinds.includes(k)) } : {}),
       },
       ...(changes.publishersMaySkip !== undefined
         ? { publishersMaySkip: changes.publishersMaySkip }

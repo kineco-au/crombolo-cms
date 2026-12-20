@@ -23,6 +23,19 @@ export type WorkflowComments = 'optional' | 'on-send-back' | 'always'
 /** What a request in flight does when its workflow changes. */
 export type WorkflowOnChange = 'keep' | 'restart' | 'withdraw'
 
+/** Story 673: a kind of thing besides pages a workflow covers all of. */
+export type WorkflowKind = 'media' | 'library' | 'types' | 'settings'
+
+export const WORKFLOW_KINDS: readonly WorkflowKind[] = ['media', 'library', 'types', 'settings']
+
+/** Each kind as a person reads it. */
+export const WORKFLOW_KIND_WORDS: Readonly<Record<WorkflowKind, string>> = {
+  media: 'Media',
+  library: 'Library',
+  types: 'Types and code',
+  settings: 'Settings',
+}
+
 export const WORKFLOW_ON_EDIT: readonly WorkflowOnEdit[] = [
   'withdraw',
   'approve-latest',
@@ -58,7 +71,7 @@ export interface SchemaWorkflow {
   key?: string
   alias: string
   name: string
-  appliesTo: { branches: string[]; contentTypes: string[] }
+  appliesTo: { branches: string[]; contentTypes: string[]; kinds?: WorkflowKind[] }
   publishersMaySkip: boolean
   onEdit: WorkflowOnEdit
   selfApproval: WorkflowSelfApproval

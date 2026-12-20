@@ -32,6 +32,10 @@ export function doesWords(does = []) {
 }
 
 /** The board's words for what a rejection does to Approve. */
+/** Story 673: an item as `changes/diff` asks for it: a file by its path, else by its key. */
+export const itemOf = (row) =>
+  row.kind === 'types' || row.kind === 'settings' ? { path: row.key } : { page: row.key }
+
 export const blockedWords = (n) => `${n} rejected: the whole workspace goes back`
 
 /** "2 of 4 accepted, 1 rejected", over the items of a workflow you decide. */

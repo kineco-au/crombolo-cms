@@ -13,7 +13,13 @@ import { decideWorkspace, markWorkspaceItem, workspaceRequestInFull } from './wo
 import { switchWorkspace } from './workspace-choosing.js'
 import { workspacesApi } from './workspace-client.js'
 import { itemPath, MARKED_WORDS } from './workspace-marked.js'
-import { lookFrom, markAfter, reviewModel, REVIEW_WORDS as W } from './workspace-review-model.js'
+import {
+  itemOf,
+  lookFrom,
+  markAfter,
+  reviewModel,
+  REVIEW_WORDS as W,
+} from './workspace-review-model.js'
 import { cardStyles } from './workspace-update.js'
 
 const backOffice = () =>
@@ -132,7 +138,7 @@ export class CromboloWorkspaceReview extends LitElement {
     this._open = open
     if (!open.has(row.key) || this._diffs.has(row.key)) return
     try {
-      const diff = await workspacesApi.changeDiff(this._full.workspace.key, { page: row.key })
+      const diff = await workspacesApi.changeDiff(this._full.workspace.key, itemOf(row))
       this._diffs = new Map(this._diffs).set(row.key, diff)
     } catch (error) {
       this._diffs = new Map(this._diffs).set(row.key, { error: error.message })
