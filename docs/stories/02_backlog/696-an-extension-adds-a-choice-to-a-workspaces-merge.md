@@ -50,7 +50,7 @@ Taken as the default, not asked (from the request):
 - **With no choice declared,** nothing changes on screen, in the command line or in the API.
 - **The CMS gives a choice no meaning;** it records and shows it.
 
-**Design:** artboard 32 on the [design board](https://claude.ai/artifact/9x9PyZHA1QM4N7p1TKDVQ8).
+**Design:** artboard 32 (approved 2026-12-20) on the [design board](https://claude.ai/artifact/9x9PyZHA1QM4N7p1TKDVQ8).
 It shows the choice under *Publish* in *Send for approval* and in the merge dialog, and as a menu on
 the request in the Inbox, with "Changed by <name>". The board's words for the choice ("Release",
 "Publish now", "Wait for the next release") are an example extension's.
