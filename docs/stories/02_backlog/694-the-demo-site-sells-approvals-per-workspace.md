@@ -15,7 +15,7 @@ Asked 2026-12-20, before the release. The demo's feature pages
 approvals per page ("pages that need sign-off are sent for approval"). Each feature page has a
 screenshot, taken from the demo at 1,600 by 1,000 pixels and credited in `CREDITS.md`.
 
-## The copy (draft, with the maintainer's two changes of 2026-12-20)
+## The copy (approved 2026-12-20)
 
 **Home page point** "Nothing goes live by accident": *Your team works in workspaces, and the right
 people approve each change before it goes live.*
