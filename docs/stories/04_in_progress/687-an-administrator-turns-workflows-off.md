@@ -54,36 +54,36 @@ Taken 2026-12-20:
 
 ## Acceptance criteria
 
-- [ ] The toggle on the Workflows card; turning it off opens the view of artboard 23, listing each
+- [x] The toggle on the Workflows card; turning it off opens the view of artboard 23, listing each
       workspace waiting or sent back with Accept / Reject, and the choice for the workflows;
       *Turn off workflows* is enabled once all are chosen.
-- [ ] The server does it as one operation, refusing it while anything is left undecided, and audits
+- [x] The server does it as one operation, refusing it while anything is left undecided, and audits
       it; a merge that cannot go ahead (a conflict) stops it, naming the workspace, and nothing changes.
-- [ ] Off: no gate in Main (669, 684), no left-out pages in imports (669), workspaces merge directly,
+- [x] Off: no gate in Main (669, 684), no left-out pages in imports (669), workspaces merge directly,
       no send, no request in the Inbox, no workflow lines in `workspace status`, `inbox`,
       `upgrade check` or the Content status check, no new-owner check (682), webhooks for approvals
       silent; the Workflows card shows "Workflows are off." above its list
-- [ ] The Workflows card has *Create workflow* above its list and *Edit* and *Delete* on each row,
+- [x] The Workflows card has *Create workflow* above its list and *Edit* and *Delete* on each row,
       on or off.
-- [ ] A workflow turned off alone asks first for each workspace waiting on it, Accept or Reject,
+- [x] A workflow turned off alone asks first for each workspace waiting on it, Accept or Reject,
       in the same view (`crombolo workflows off <workflow> --accept <ws>… --reject <ws>…`, refused
       while one is not named); then it covers nothing; an approved part ends as passed over, others carry
       on, a request left with no workflow merges; on again covers from then
       on; `enabled` read and written by the schema, the designer and the command line.
-- [ ] A workflow's own page as artboards 27–29: name and locked alias in the header, the three
+- [x] A workflow's own page as artboards 27–29: name and locked alias in the header, the three
       tabs, Delete and Save in the footer; "Also include" in place of "Everything in"; the
       designer's behaviour (loops refused, the requests a change affects named before saving)
       unchanged.
-- [ ] On again: kept workflows apply from then on; nothing waiting is revived.
-- [ ] A setting in `crombolo.config.ts` or the environment wins over the toggle, which then shows it
+- [x] On again: kept workflows apply from then on; nothing waiting is revived.
+- [x] A setting in `crombolo.config.ts` or the environment wins over the toggle, which then shows it
       read only.
-- [ ] `crombolo workflows off --accept <workspace>… --reject <workspace>… --keep|--remove` and
+- [x] `crombolo workflows off --accept <workspace>… --reject <workspace>… --keep|--remove` and
       `crombolo workflows on`; refused while a waiting workspace is not named.
-- [ ] Tests on both databases: one workflow turned off with two workspaces waiting (one also under
+- [x] Tests on both databases: one workflow turned off with two workspaces waiting (one also under
       another workflow, one only under it); switching off with one workspace merged and one sent back; every
       gate open while off; on again; the config setting; and story `686`'s "no workflow set up"
       journey run again with workflows set up but turned off.
-- [ ] `docs/workflows.md`, `docs/configuration.md`; release notes.
+- [x] `docs/workflows.md`, `docs/configuration.md`; release notes.
 
 **Design:** artboards 23 (the card), 24 (turning all off) and 25 (turning one off), all approved
 2026-12-20 in their final form. Artboard 23's card list was reworked: *Create workflow* above
@@ -96,3 +96,57 @@ the other Settings lists are (the Webhooks card and the designer's table: the sa
 row actions and *Create* button placement), and the toggle, choices and buttons use the back office's
 own components and the crombolo colour theme, not the board's colours. The danger action uses the
 theme's danger look, as 672's *Publish without approval* does.
+
+## Implementation notes
+
+- **The switch** is `key_value` `crombolo:workflows-switch` (`{ toggle, fixed }`,
+  `packages/data/src/workflow-store.ts`). `workflows` in `crombolo.config.ts` or
+  `CROMBOLO_WORKFLOWS` is written in as `fixed` as the server starts, so every node and command
+  reads one answer; the toggle is then shown read only and turning it is refused (409).
+- **One place decides what applies:** `readWorkflows` answers none while the switch is off and
+  never a workflow whose file says `enabled: false`; every gate, coverage, refusal, check and
+  the approvals engine already read it. `readAllWorkflows` is for the card, a sync and a schema
+  export. The Inbox's approvals, a workspace's review and `approvals/active` say nothing while
+  off; the Content status check says what it says with no workflow.
+- **`enabled`** is read and written by the schema (`WORKFLOW_KEYS`, `setup-write.ts`,
+  `canonicalWorkflow`) and left out of `workflowVersion`, so turning one off or on is not a
+  change and `onChange` does not run.
+- **Deciding** (`packages/server/src/workflows-switch.ts`, `WorkspaceRequests.waitingOn` and
+  `decideTurningOff`): every listed workspace must be named; every accepted merge is rehearsed
+  before anything changes; then each is decided, the switch turned or the file written, and
+  audited (*Workflows turned off* with what was kept or removed and each workspace's outcome,
+  *Workflow turned off*, *… turned on*). Accept reuses 672's `mergeWithoutApproval`
+  (`turningOff` passes the site setting, since this is not an administrator's choice to skip).
+- **Routes:** `approvals/switch[/{workflow}]` in the back office; `workflows-switch[/{workflow}]`
+  on the remote protocol, offered as `workflows-switch`. Commands: `crombolo workflows off|on`.
+- **The page:** `workflow-designer.js`, the list, the turn-off view and the workflow's page;
+  `workflows-switch-model.js` holds what the view says and sends; `workflow-graph.js` draws the
+  *Sent* and *Merged* ends (`flowEnds`).
+- **Tests:** `tests/workflows-off.test.ts` (both databases), `tests/workflows-off-cli.test.ts`
+  (its first test runs story 686's "no workflow set up" journey with workflows set up but off:
+  made, published, moved and deleted in Main, a workspace merged with no send, no approval or
+  workflow line in `workspace status`, `inbox` or `upgrade check`; 686 itself is not built yet),
+  `tests/config-env.test.ts`; browser: `workflow-section.browser.ts` (new test),
+  `aliases.browser.ts`, `content-menu.browser.ts` updated, not run.
+
+### Decisions taken while building (the maintainer away)
+
+- *Accept* on a workspace **sent back** merges it only where the workflows being turned off are
+  all that cover it; where another still does, it is left with its owner. *Reject* on one sent
+  back changes nothing.
+- A workspace that **carries on** has the part turned off recorded `not-approved` and audited
+  *Passed over*; its approvers are not e-mailed, as 672's message says the workspace merged.
+- A workflow turned off alone with **nothing waiting** on it is turned off at once, without the
+  view.
+- Turning **all** off or on is for administrators; **one** needs Settings and Code, the code
+  not locked and the site's files writable; *Remove it* needs the files writable.
+- *Workflows are off.* sits **above** the list, as the criteria say (the board shows it below).
+- The turn-off view's *Cancel* and *Turn off* are in its **footer**, as the page's buttons are.
+- A saved workflow keeps its **Source** tab, a fourth beside the three. The `onEdit` choice has
+  no place on artboards 27–29, so the page no longer shows it; the file keeps what it says.
+- A new workflow's alias is **camel case** (`legalSignOff`): the kebab alias the old designer
+  made was refused by the server on save.
+- Words beyond the approved ones: *Sent by <name>*, *also waiting on <workflows>*, *Sent
+  back*, *Waiting for approval* as a row's state, *Turn off* (one workflow's button), *Back*,
+  *Workflows / <name>* in the footer, the refusals in `SWITCH_WORDS`, the audit actions, and
+  the command line's lines.

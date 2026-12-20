@@ -31,6 +31,7 @@ const WORKFLOW_KEYS = [
   'unpublish',
   'on-change',
   'scheduling',
+  'enabled',
 ] as const
 const APPLIES_KEYS = ['branches', 'content-types', 'kinds'] as const
 const STAGE_KEYS = [
@@ -135,6 +136,8 @@ export function workflowFromTable(r: Reader, root: Table): ParseResult<SchemaWor
     unpublish: r.bool(t, 'unpublish', path, false),
     onChange: choice(r, t, 'on-change', path, WORKFLOW_ON_CHANGE, 'keep'),
     ...(r.bool(t, 'scheduling', path, false) ? { scheduling: true } : {}),
+    // Story 687: written only when it is off.
+    ...(r.bool(t, 'enabled', path, true) ? {} : { enabled: false }),
     stages: r.tables(root.stage, 'stage').map((s, i) => stage(r, s, `stage[${i}]`)),
   }
   if (r.problems.length === 0)
@@ -166,6 +169,7 @@ export function canonicalWorkflow(workflow: SchemaWorkflow): string {
     `on-change = ${str(workflow.onChange)}`,
   )
   if (workflow.scheduling) out.push('scheduling = true')
+  if (workflow.enabled === false) out.push('enabled = false')
   for (const s of workflow.stages) {
     out.push('', '[[stage]]', `alias = ${str(s.alias)}`)
     if (s.name !== undefined) out.push(`name = ${str(s.name)}`)
@@ -237,8 +241,10 @@ export function validateWorkflows(
  * Where the designer drew a stage is left out, so moving a box is not a change. Pure.
  */
 export function workflowVersion(workflow: SchemaWorkflow): string {
+  // Story 687: turning it off or on again is not a change to what it asks.
+  const { enabled: _enabled, ...rest } = workflow
   const meaning = {
-    ...workflow,
+    ...rest,
     stages: workflow.stages.map(({ position: _position, ...stage }) => stage),
   }
   return new Bun.CryptoHasher('sha256')

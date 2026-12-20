@@ -24816,6 +24816,10 @@
                 "type": "integer"
               },
               {
+                "name": "on",
+                "type": "boolean"
+              },
+              {
                 "name": "waiting",
                 "type": "integer",
                 "nullable": true
@@ -24874,6 +24878,125 @@
         }
       ],
       "errors": ["usage", "internal", "not_found", "conflict", "refused"]
+    },
+    {
+      "name": "workflows off",
+      "description": "turn approval workflows off, or one workflow; each workspace waiting on them is accepted or rejected",
+      "effects": "non_idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "on",
+          "type": "boolean"
+        },
+        {
+          "name": "merged",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "sentBack",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "carriedOn",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "workflow",
+          "type": "string",
+          "description": "one workflow, by its alias or name; all when left out"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "a hosted site, by its profile, rather than this folder’s"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "the hosted site’s environment, named whenever --profile is"
+        },
+        {
+          "name": "--include-private",
+          "type": "boolean",
+          "description": "an administrator: read a workspace you are not in, a person’s own included"
+        },
+        {
+          "name": "--accept",
+          "type": "string[]",
+          "description": "a workspace waiting on them, merged without their approval; repeatable"
+        },
+        {
+          "name": "--reject",
+          "type": "string[]",
+          "description": "a workspace waiting on them, sent back; repeatable"
+        },
+        {
+          "name": "--keep",
+          "type": "boolean",
+          "description": "all of them: the workflow configuration stays, for when they are turned on again"
+        },
+        {
+          "name": "--remove",
+          "type": "boolean",
+          "description": "all of them: the workflow configuration is removed"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "not_found", "refused", "conflict"]
+    },
+    {
+      "name": "workflows on",
+      "description": "turn approval workflows on again, or one workflow; they apply from now on",
+      "effects": "idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "on",
+          "type": "boolean"
+        }
+      ],
+      "args": [
+        {
+          "name": "workflow",
+          "type": "string",
+          "description": "one workflow, by its alias or name; all when left out"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "a hosted site, by its profile, rather than this folder’s"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "the hosted site’s environment, named whenever --profile is"
+        },
+        {
+          "name": "--include-private",
+          "type": "boolean",
+          "description": "an administrator: read a workspace you are not in, a person’s own included"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "not_found", "refused", "conflict"]
     },
     {
       "name": "workflows remove",

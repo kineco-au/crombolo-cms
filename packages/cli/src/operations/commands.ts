@@ -29,6 +29,7 @@ import {
   planUpgrade,
   purgeOwnerTables,
   RemoteTrustRepository,
+  readWorkflowsSwitch,
   readWritesPaused,
   recordedOwner,
   resolveNodeRef,
@@ -628,11 +629,14 @@ export async function upgradeCheck(
     const report = await checkSchemaDirectory(db, config, node, { set: input.set ?? {} })
     if (report.siteChecked) await writeReport(db, report.findings, { source: 'upgrade' })
     const bundles = await pendingTablesSteps(db, chains)
+    // Story 687: workflows off, nothing of them is listed.
+    const workflowsOn = config.workflows ?? (await readWorkflowsSwitch(db)).on
     return {
       deprecated: await deprecatedPermissionsHeld(db),
       ciWithoutGroup: await ciRulesWithoutGroup(db),
-      perPageRequests: await perPageRequestsOpen(db),
-      workflowChanges: await workflowChangesInWorkspaces(db),
+      workflowsOn,
+      perPageRequests: workflowsOn ? await perPageRequestsOpen(db) : [],
+      workflowChanges: workflowsOn ? await workflowChangesInWorkspaces(db) : [],
       bundles: bundles.map((bundle) => ({
         id: bundle.id,
         name: bundle.name,

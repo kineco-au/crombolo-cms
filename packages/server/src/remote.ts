@@ -56,6 +56,7 @@ import { readAuditPageQuery, recordAudit } from './adapters/audit.ts'
 import type { MemberPortOptions } from './adapters/members.ts'
 import { createUserPorts } from './adapters/users.ts'
 import type { Approvals } from './approvals.ts'
+import { workflowsSwitchFor } from './approvals-api.ts'
 import { type BundleAdmin, settingsIn } from './bundle-admin.ts'
 import { userKeyOf } from './bundle-api.ts'
 import { codeChanges, installedCode, planCode } from './bundle-code-install.ts'
@@ -77,6 +78,7 @@ import {
 } from './bundle-sections.ts'
 import {
   type CromboloConfig,
+  contentFilesLocked,
   contentLocked,
   REMOTE_ACCESS_LEVELS,
   type RemoteAccess,
@@ -126,6 +128,7 @@ import { createUndoRoutes } from './remote-undo.ts'
 import { createUserRoutes } from './remote-users.ts'
 import { createWorkspaceRoutes, type WorkspaceRouteOptions } from './remote-workspaces.ts'
 import { any, lockGate, mount, type RouteTable, read, routeTable, write } from './route-table.ts'
+import { publishSchema, type SchemaStore } from './schema-store.ts'
 import { openSecret, sealSecret, usableSecretKey } from './secrets.ts'
 import type { SettingsScope } from './settings-edits.ts'
 import { exportSite } from './site-file.ts'
@@ -452,6 +455,21 @@ export function createRemote(options: RemoteOptions): Remote {
         // Story 664: a workspace sent for approval, where workspaces are on.
         workspaceRequests: () =>
           workspacesOn(config) ? options.workspaces?.()?.requests : undefined,
+        // Story 687: workflows turned off and on, from the command line.
+        workflowsSwitch: () =>
+          workflowsSwitchFor({
+            db,
+            schemaDir: config.schemaDir,
+            componentsDir: config.componentsDir,
+            codeLocked: contentFilesLocked(config),
+            writable: config.schemaWritable,
+            requests: () => (workspacesOn(config) ? options.workspaces?.()?.requests : undefined),
+            onChanged: config.schemaStore
+              ? async () => {
+                  await publishSchema(config.schemaStore as SchemaStore, config.schemaDir)
+                }
+              : undefined,
+          }),
         lockedRefusal: (workspace) =>
           contentLocked(config) && !workspace.stagedChanges
             ? lockedRefusal(config.contentEditedAt ?? null)

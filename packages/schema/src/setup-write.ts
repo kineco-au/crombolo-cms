@@ -301,6 +301,7 @@ function desiredWorkflow(w: SchemaWorkflow, places: SetupPlaces, imports: Import
     .flag('unpublish', w.unpublish, false)
     .flag('onChange', w.onChange, 'keep')
     .flag('scheduling', w.scheduling ?? false, false)
+    .flag('enabled', w.enabled ?? true, true)
     .add('stages', { kind: 'list', items: w.stages.map(stage), match: W.held })
     .object()
 }

@@ -431,7 +431,7 @@ test('Workflows is a node in Structure, below Forms, started from its tree', asy
   // "+" beside "…", as every tree has it for a new item.
   await tree.getByRole('button', { name: 'New workflow' }).click()
   await expect(page).toHaveURL(/structure\/workflows\?new=/)
-  await expect(page.getByRole('button', { name: 'Back to the list' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Back', exact: true })).toBeVisible()
   await expect(tree).toBeVisible()
 })
 

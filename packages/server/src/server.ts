@@ -112,6 +112,7 @@ import {
   ensureKeyValue,
   externalLoginProvider,
   FormHandlerSecretRepository,
+  fixWorkflowsSwitch,
   type HoldingAnnouncement,
   inRequest,
   isWorkspaceMember,
@@ -122,6 +123,7 @@ import {
   MediaAccessRepository,
   PublicAccessRepository,
   RedirectRepository,
+  readAllWorkflows,
   readLedger,
   readReport,
   readUrlOptions,
@@ -2641,6 +2643,8 @@ export async function createServer(
     `${REMOTE_API_PATH}/environments/${config.remote.environment}`,
   ]
   const environmentValuesPath = `${paths.pluginPath}/api/environment-values`
+  // Story 687: what the configuration says of workflows wins over the toggle, on every node.
+  await fixWorkflowsSwitch(db, config.workflows)
   // Story 376: a workspace's copy of the schema files.
   const workspaceSchema = createWorkspaceSchema(db, config, {
     nodeId: core.schema.nodeId,
@@ -5528,7 +5532,7 @@ export async function createServer(
       if (!hasSection(principal, 'settings')) return new Response('Forbidden', { status: 403 })
       const webhook = await webhooks.get((heard[1] as string).toLowerCase())
       if (!webhook) return new Response('Not Found', { status: 404 })
-      const available = (await readWorkflows(db)).map((s) => ({
+      const available = (await readAllWorkflows(db)).map((s) => ({
         alias: s.workflow.alias,
         name: s.workflow.name,
       }))
@@ -6273,7 +6277,11 @@ export async function createServer(
       const principal = await authenticate(request)
       if (!principal) return new Response('Unauthorized', { status: 401 })
       const rest = pathname.slice(`${paths.pluginPath}/api/approvals/`.length)
-      const designing = rest === 'workflows' || rest.startsWith('workflows/')
+      const designing =
+        rest === 'workflows' ||
+        rest.startsWith('workflows/') ||
+        rest === 'switch' ||
+        rest.startsWith('switch/')
       if (
         designing
           ? !principal.isAdmin && !hasSection(principal, 'settings')

@@ -16,8 +16,10 @@ import {
   type Workspace,
 } from '@crombolo/data'
 import { ApprovalRefused, type Approvals, type RequestView } from './approvals.ts'
+import { turnOffOf } from './approvals-api.ts'
 import type { RemoteContext } from './remote-context.ts'
 import { any, type Gate, routeTable } from './route-table.ts'
+import type { WorkflowsSwitchApi } from './workflows-switch.ts'
 import { RequestRefused, type WorkspaceRequests } from './workspace-requests.ts'
 
 interface Problem {
@@ -39,6 +41,8 @@ export interface ApprovalRouteOptions {
   workspaceRequests?: () => WorkspaceRequests | undefined
   /** Story 664: where content is locked, only a staged change is decided, as it is merged. */
   lockedRefusal?: (workspace: Workspace) => Response | undefined
+  /** Story 687: workflows turned off and on, the whole site's or one's. */
+  workflowsSwitch?: () => WorkflowsSwitchApi | undefined
 }
 
 /** The capability a site offers these routes under; `approvals` means a push may wait. */
@@ -46,6 +50,9 @@ export const APPROVAL_REQUESTS = 'approval-requests'
 
 /** Story 664: the capability a site offers a workspace's request under. */
 export const WORKSPACE_APPROVALS = 'workspace-approvals'
+
+/** Story 687: offered where workflows are turned off and on. */
+export const WORKFLOWS_SWITCH = 'workflows-switch'
 
 /** Story 666: offered where a workspace's request is shown with its items, and each is marked. */
 export const WORKSPACE_MARKS = 'workspace-marks'
@@ -300,7 +307,49 @@ export function createApprovalRoutes(options: ApprovalRouteOptions) {
     }
   }
 
+  /** Story 687: the switch read, or turned, with each waiting workspace decided. */
+  async function onSwitch(
+    request: Request,
+    principal: Principal,
+    workflow?: string,
+  ): Promise<Response> {
+    const sw = options.workflowsSwitch?.()
+    if (!sw) return problem(404, { code: 'not-found', title: 'Workflows are not set up here.' })
+    if (!principal.isAdmin && !hasSection(principal, 'settings'))
+      return problem(403, {
+        code: 'forbidden',
+        title: 'You do not have access to set up workflows.',
+      })
+    try {
+      if (request.method === 'GET')
+        return Response.json({
+          ...(await sw.state()),
+          waiting: await sw.waiting(principal, workflow),
+        })
+      if (request.method !== 'POST') return new Response(null, { status: 405 })
+      const said = await body(request)
+      const mayChange =
+        principal.isAdmin || (hasSection(principal, 'settings') && hasSection(principal, 'code'))
+      if (said.on === true) {
+        if (workflow) await sw.oneOn(principal, workflow, mayChange)
+        else await sw.allOn(principal)
+        return Response.json({ ...(await sw.state()) })
+      }
+      const asked = turnOffOf(said)
+      const done = workflow
+        ? await sw.oneOff(principal, workflow, asked, mayChange)
+        : await sw.allOff(principal, asked)
+      return Response.json({ ...done, ...(await sw.state()) })
+    } catch (error) {
+      return refused(error)
+    }
+  }
+
   const routes = routeTable<RemoteContext>([
+    any('workflows-switch', 'allowed', ({ request, principal }) => onSwitch(request, principal)),
+    any('workflows-switch/:workflow', 'allowed', ({ request, principal }, { workflow }) =>
+      onSwitch(request, principal, workflow as string),
+    ),
     any('approvals', 'allowed', ({ request, url, principal }) => {
       if (!hasSection(principal, 'site'))
         return problem(403, { code: 'forbidden', title: 'You may not see approvals here' })
@@ -337,9 +386,12 @@ export function createApprovalRoutes(options: ApprovalRouteOptions) {
 
   return {
     get capabilities(): string[] {
-      return options.workspaceRequests?.()
-        ? [APPROVAL_REQUESTS, WORKSPACE_APPROVALS, WORKSPACE_MARKS]
-        : [APPROVAL_REQUESTS]
+      return [
+        ...(options.workspaceRequests?.()
+          ? [APPROVAL_REQUESTS, WORKSPACE_APPROVALS, WORKSPACE_MARKS]
+          : [APPROVAL_REQUESTS]),
+        ...(options.workflowsSwitch?.() ? [WORKFLOWS_SWITCH] : []),
+      ]
     },
     routes,
     /** Answers one of these routes, or undefined when `what` is none of them. */

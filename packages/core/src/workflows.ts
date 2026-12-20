@@ -80,6 +80,8 @@ export interface SchemaWorkflow {
   onChange: WorkflowOnChange
   /** Whether a request may say when to publish or take down (story 029); absent means no. */
   scheduling?: boolean
+  /** Story 687: false when turned off on its own, covering nothing; absent means on. */
+  enabled?: boolean
   stages: WorkflowStage[]
 }
 

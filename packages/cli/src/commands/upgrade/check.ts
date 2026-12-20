@@ -138,11 +138,12 @@ export default class UpgradeCheck extends BaseCommand {
       printActions(this, actions)
       const renamed = names()
       for (const line of renamedNamesLines(renamed)) this.say(line)
-      const unstatedSkip = unstatedSkips(config, loadTypes(config))
+      const report = await upgradeCheck(this, config, set)
+      // Story 687: workflows off, nothing of them is listed.
+      const unstatedSkip = report.workflowsOn ? unstatedSkips(config, loadTypes(config)) : []
       for (const held of unstatedSkip) this.say(unstatedSkipLine(held))
       const retired = retiredSettings(config)
       for (const name of retired) this.say(`  setting  ${name} is no longer read: remove it`)
-      const report = await upgradeCheck(this, config, set)
       const blocking = report.blocking || actions.blocks.length > 0
       if (blocking) this.outcome = 'blocked'
       return {
