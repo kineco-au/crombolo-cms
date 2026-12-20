@@ -739,6 +739,9 @@ export const workspacesApi = {
   /** Story 668: sent for approval, `{ note, at }`; with `check`, only asked. */
   send: (key, body) => call(`/${key}/send`, { method: 'POST', body }),
   withdraw: (key) => call(`/${key}/withdraw`, { method: 'POST' }),
+  /** Story 672: an administrator merges it without approval, saying why. */
+  mergeWithoutApproval: (key, reason) =>
+    call(`/${key}/without-approval`, { method: 'POST', body: { reason } }),
   /** The request it waits on, if any, and its earlier ones, newest first. */
   request: (key) => call(`/${key}/request`),
 }

@@ -14,6 +14,7 @@
 
 import { MigrationPlan } from '../migrations.ts'
 import { agentSignInMigration } from './agent-sign-in.ts'
+import { approvalNoticesMigration } from './approval-notices.ts'
 import { approvalSchedulesMigration } from './approval-schedules.ts'
 import { approvalsMigration } from './approvals.ts'
 import { areaNamesMigration } from './area-names.ts'
@@ -305,4 +306,5 @@ export const cromboloPlan = new MigrationPlan([
   mergedCommentsMigration,
   workspaceHandoversMigration,
   workflowsInMainMigration,
+  approvalNoticesMigration,
 ])

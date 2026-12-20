@@ -14,7 +14,7 @@ import { comparisonStyles, comparisonTables } from './comparison.js'
 import { deleteEntry, entryFileUrl, entryInFull, setEntryState } from './form-entries-client.js'
 import { entryShown } from './form-entries-words.js'
 import { compareGroups } from './history-model.js'
-import { markHandoverRead, readItem } from './inbox-client.js'
+import { markHandoverRead, markNotApprovedRead, readItem } from './inbox-client.js'
 import { inboxChanged } from './inbox-count.js'
 import {
   handoverSays,
@@ -65,6 +65,11 @@ export class CromboloInboxItemElement extends UmbLitElement {
     // Story 682: a workspace handed over is all in its row.
     if (named.kind === 'handover') {
       if (this.item?.kind === 'handover') this._full = { ...this.item }
+      return
+    }
+    // Story 672: a publish without approval is all in its row too.
+    if (named.kind === 'not-approved') {
+      if (this.item?.kind === 'not-approved') this._full = { ...this.item }
       return
     }
     const read = ++this.#reads
@@ -143,6 +148,10 @@ export class CromboloInboxItemElement extends UmbLitElement {
     if (full.kind === 'entry') return this.#entry(full)
     if (full.kind === 'handover')
       return this.#head('handover', full.workspace.name, handoverSays(full), stateTag(full))
+    if (full.kind === 'not-approved')
+      return html`${this.#head('not-approved', full.subject.name, `${full.by.name}, ${when(full.at)}`, stateTag(full))}
+        <p>${full.workflows.join(', ')}</p>
+        <blockquote>${full.reason}</blockquote>`
     return full.kind === 'comment' ? this.#comment(full) : this.#approval(full)
   }
 
@@ -160,7 +169,22 @@ export class CromboloInboxItemElement extends UmbLitElement {
     if (full.kind === 'translation') return this.#translationActions(full)
     if (full.kind === 'entry') return this.#entryActions(full)
     if (full.kind === 'handover') return this.#handoverActions(full)
+    if (full.kind === 'not-approved') return this.#notApprovedActions(full)
     return full.kind === 'comment' ? this.#commentActions(full) : this.#approvalActions(full)
+  }
+
+  #notApprovedActions(told) {
+    if (told.state === 'read') return nothing
+    return html`<footer>
+      <uui-button
+        look="secondary"
+        label="Mark as read"
+        ?disabled=${this._busy}
+        @click=${() =>
+          this.#run('Marked as read', () =>
+            markNotApprovedRead(told.key).then(inboxChanged),
+          )}></uui-button>
+    </footer>`
   }
 
   #handoverActions(handed) {

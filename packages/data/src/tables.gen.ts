@@ -51,6 +51,19 @@ export interface CoreTables {
     step_id: number | null
     user_key: string | null
   }
+  approval_notice: {
+    by_key: string
+    by_name: string
+    id: Generated<number>
+    noticed_at: Timestamp
+    read_at: Timestamp | null
+    reason: string
+    subject_key: string
+    subject_kind: string
+    subject_name: string
+    to_key: string
+    workflows: string
+  }
   approval_request: {
     action: string
     cultures: string | null

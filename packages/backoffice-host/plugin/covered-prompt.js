@@ -3,7 +3,8 @@
  * refusal asks for a new workspace's name, starting as the page's; Create workspace opens
  * it, sends the same request there, so nothing typed is lost, and switches to it. Cancel
  * leaves the refusal as it came. Story 671: *Publish without approval*, for a publisher every
- * covering workflow lets skip it, sends it to Main. Registered by `workspaces.js`.
+ * covering workflow lets skip it, sends it to Main; story 672: for an administrator where it
+ * does not, once a *Reason* is typed. Registered by `workspaces.js`.
  */
 
 import {
@@ -11,7 +12,9 @@ import {
   nameGiven,
   PROMPT_WORDS,
   promptModel,
+  reasonGiven,
   WITHOUT_APPROVAL,
+  withReason,
 } from './covered-prompt-model.js'
 import { actionElement } from './dialog-actions.js'
 import { useDialogStyles } from './dialog-styles.js'
@@ -20,7 +23,7 @@ import { currentWorkspace, workspacesApi } from './workspace-client.js'
 
 /**
  * The prompt, on the page: resolves to the name given, `WITHOUT_APPROVAL` for *Publish
- * without approval*, or undefined when cancelled.
+ * without approval* (with the reason, an administrator's), or undefined when cancelled.
  */
 export function askForWorkspace(covered, doc = document) {
   const model = promptModel(covered)
@@ -43,6 +46,17 @@ export function askForWorkspace(covered, doc = document) {
     input.value = model.name
     label.append(span, input)
     form.append(label)
+    // Story 672: an administrator says why, before Publish without approval is offered.
+    const reason = model.needsReason ? doc.createElement('textarea') : undefined
+    if (reason) {
+      const why = doc.createElement('label')
+      const said = doc.createElement('span')
+      said.textContent = PROMPT_WORDS.reason
+      reason.name = 'reason'
+      reason.rows = 2
+      why.append(said, reason)
+      form.append(why)
+    }
     let answered = false
     const done = (name) => {
       if (answered) return
@@ -75,8 +89,16 @@ export function askForWorkspace(covered, doc = document) {
       actionElement({
         kind: 'danger',
         label: PROMPT_WORDS.skip,
-        onClick: () => done(WITHOUT_APPROVAL),
+        disabled: Boolean(reason),
+        onClick: () => {
+          if (!reason) return done(WITHOUT_APPROVAL)
+          const why = reasonGiven(reason.value)
+          if (why) done(withReason(why))
+        },
       })
+    reason?.addEventListener('input', () => {
+      if (skip) skip.disabled = !reasonGiven(reason.value)
+    })
     layout.append(form, ...(skip ? [skip] : []), cancel, create)
     box.append(layout)
     box.addEventListener('cancel', () => done(undefined))

@@ -616,6 +616,11 @@ export interface CromboloConfig {
    */
   applyChangesBy: 'any' | 'exchange'
   /**
+   * Story 672: whether an administrator may publish without approval, with a reason, past the
+   * workflows covering a change. `CROMBOLO_MERGE_WITHOUT_APPROVAL`, on unless set to `false`.
+   */
+  mergeWithoutApproval: boolean
+  /**
    * How many workspaces with changed views render at once on a node, each in a
    * process of its own (story 378); past it the least recently used is stopped.
    * `CROMBOLO_WORKSPACE_PROCESSES`, 10.
@@ -1332,6 +1337,7 @@ export function loadConfig(
     workspaces: workspacesSetting(),
     workspacesRequired: setting('CROMBOLO_WORKSPACES_REQUIRED') === 'true',
     applyChangesBy: (setting('CROMBOLO_APPLY_CHANGES_BY') || 'any') as 'any' | 'exchange',
+    mergeWithoutApproval: setting('CROMBOLO_MERGE_WITHOUT_APPROVAL') !== 'false',
     purgeAfterDays: Math.floor(nonNegativeNumber(setting('CROMBOLO_PURGE_AFTER_DAYS'), 0)),
     workspacesHost: setting('CROMBOLO_WORKSPACES_HOST') || undefined,
     links: {

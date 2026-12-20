@@ -661,6 +661,15 @@ const DECLARED = [
       'Whether every change to a page is made in a workspace. What everyone sees then changes only when a workspace is merged; someone who edits without choosing one works in their own. Needs `CROMBOLO_WORKSPACES=true`.',
   },
   {
+    env: 'CROMBOLO_MERGE_WITHOUT_APPROVAL',
+    kind: 'boolean',
+    default: 'true',
+    section: 'Schema',
+    appliesTo: 'both',
+    description:
+      'Whether an administrator may publish without approval, typing a reason, past the workflows covering a change: on a workspace waiting for approval, on a page in Main and from the command line. The approvers passed over are told.',
+  },
+  {
     env: 'CROMBOLO_APPLY_CHANGES_BY',
     kind: 'enum',
     values: ['any', 'exchange'],

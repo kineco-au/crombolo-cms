@@ -2,17 +2,21 @@
  * Story 668: the views a workspace is sent for approval from and followed in, at Workspaces
  * (`?workspace=<key>&view=send|request`): sending, with who is asked, a note and when it
  * publishes, after the send is checked; and the request while it waits or once it is sent
- * back. Withdrawing asks first. The words and what is shown come from
- * `workspace-request-model.js`.
+ * back. Withdrawing asks first. Story 672: an administrator's *Publish without approval*
+ * lists the workflows not yet approved and asks for a reason. The words and what is shown come
+ * from `workspace-request-model.js`.
  */
 import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import { ask } from './ask.js'
-import { actionButtons } from './dialog-actions.js'
+import { actionButtons, actionElement } from './dialog-actions.js'
+import { useDialogStyles } from './dialog-styles.js'
 import { colourOf, workspacesApi } from './workspace-client.js'
 import { readMarks } from './workspace-marks.js'
 import {
+  notApprovedRows,
   READ_ONLY_LINE,
+  reasonTyped,
   refusalOf,
   requestModel,
   requestState,
@@ -24,6 +28,7 @@ import {
   shownRequest,
   VIEW_REQUEST,
   WITHDRAW_LABEL,
+  WITHOUT_APPROVAL_WORDS,
   whoIsAsked,
 } from './workspace-request-model.js'
 import { UNDO_LABEL, undoChange } from './workspace-undo.js'
@@ -56,6 +61,88 @@ export async function withdrawWorkspace(host, workspace) {
   await workspacesApi.withdraw(workspace.key)
   changed()
   return true
+}
+
+/**
+ * Story 672: *Publish without approval*, on the page: the workflows not yet approved, and a
+ * reason, without which it stays disabled. Resolves to the reason, or undefined when cancelled.
+ */
+export function askWithoutApproval(request, doc = document) {
+  return new Promise((resolve) => {
+    useDialogStyles()
+    const words = WITHOUT_APPROVAL_WORDS
+    const box = doc.createElement('dialog')
+    box.className = 'crombolo-dialog crombolo-workspace-dialog crombolo-without-approval-dialog'
+    box.setAttribute('aria-label', words.action)
+    const layout = doc.createElement('uui-dialog-layout')
+    layout.headline = words.action
+    const heading = doc.createElement('h3')
+    heading.id = 'crombolo-not-approved'
+    heading.textContent = words.notApproved
+    const list = doc.createElement('ul')
+    list.className = 'rows'
+    list.setAttribute('aria-labelledby', heading.id)
+    for (const row of notApprovedRows(request)) {
+      const item = doc.createElement('li')
+      item.className = 'row'
+      const name = doc.createElement('span')
+      name.className = 'name'
+      const strong = doc.createElement('strong')
+      strong.textContent = row.name
+      name.append(strong)
+      if (row.detail) {
+        const detail = doc.createElement('span')
+        detail.className = 'hint'
+        detail.textContent = row.detail
+        name.append(detail)
+      }
+      const tag = doc.createElement('uui-tag')
+      tag.setAttribute('look', 'secondary')
+      if (row.color) tag.setAttribute('color', row.color)
+      tag.textContent = row.state
+      item.append(name, tag)
+      list.append(item)
+    }
+    const label = doc.createElement('label')
+    const span = doc.createElement('span')
+    span.textContent = words.reason
+    const reason = doc.createElement('textarea')
+    reason.name = 'reason'
+    reason.rows = 3
+    reason.required = true
+    label.append(span, reason)
+    let answered = false
+    const done = (said) => {
+      if (answered) return
+      answered = true
+      box.close()
+      box.remove()
+      resolve(said)
+    }
+    const go = actionElement({
+      kind: 'danger',
+      label: words.action,
+      disabled: true,
+      onClick: () => {
+        const said = reasonTyped(reason.value)
+        if (said) done(said)
+      },
+    })
+    reason.addEventListener('input', () => {
+      go.disabled = !reasonTyped(reason.value)
+    })
+    const cancel = actionElement({
+      kind: 'secondary',
+      label: words.cancel,
+      onClick: () => done(undefined),
+    })
+    layout.append(heading, list, label, cancel, go)
+    box.append(layout)
+    box.addEventListener('cancel', () => done(undefined))
+    doc.body.append(box)
+    box.showModal()
+    reason.focus()
+  })
 }
 
 /**
@@ -193,6 +280,21 @@ export class CromboloWorkspaceRequestElement extends UmbLitElement {
       if (await withdrawWorkspace(this, this.workspace)) showWorkspace(this.workspace.key)
     } catch (error) {
       this._said = error.message
+    }
+  }
+
+  /** Story 672: an administrator merges it without approval, once they say why. */
+  async #withoutApproval(request) {
+    this._said = ''
+    const reason = await askWithoutApproval(request)
+    if (!reason) return
+    try {
+      await workspacesApi.mergeWithoutApproval(this.workspace.key, reason)
+      changed()
+      showWorkspace(this.workspace.key)
+    } catch (error) {
+      const refusal = refusalOf(error)
+      this._said = [refusal.says, ...refusal.items].join(' ')
     }
   }
 
@@ -357,6 +459,11 @@ export class CromboloWorkspaceRequestElement extends UmbLitElement {
         ${this._said ? html`<p class="said" role="alert">${this._said}</p>` : nothing}
       </section>
       ${actionButtons(
+        shown.mayMergeWithoutApproval && {
+          kind: 'danger',
+          label: WITHOUT_APPROVAL_WORDS.action,
+          onClick: () => this.#withoutApproval(request),
+        },
         shown.mayWithdraw && {
           kind: 'secondary',
           label: WITHDRAW_LABEL,

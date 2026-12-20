@@ -123,6 +123,19 @@ export const withoutApprovalFlag = Flags.boolean({
   summary: 'make it in Main, skipping the workflows covering it where each lets you; audited',
 })
 
+/** Story 672: an administrator's reason, which takes `--without-approval` past every workflow. */
+export const reasonFlag = Flags.string({
+  summary:
+    'with --without-approval: an administrator goes past every workflow, saying why; told to its approvers',
+  helpValue: '<text>',
+  dependsOn: ['without-approval'],
+})
+
+/** Story 672: retired; answered with what an administrator uses now. */
+export const skipApprovalFlag = Flags.boolean({
+  summary: 'retired: an administrator uses --without-approval --reason <text>',
+})
+
 /** Story 669: a covered page's refusal, naming the flag that makes the change in a workspace. */
 export const COVERED_HINT =
   'Add --workspace <name> to make the change in a workspace, opened if there is none.'

@@ -309,6 +309,9 @@ export function auditEntryFor(event: DocumentEvent, actor: Actor) {
     actor.kind === 'operator' || actor.kind === 'user'
       ? (actor.withoutApproval?.workflows ?? [])
       : []
+  // Story 672: an administrator's reason, which went past every covering workflow.
+  const reason =
+    actor.kind === 'operator' || actor.kind === 'user' ? actor.withoutApproval?.reason : undefined
   return {
     ...entry,
     source: actor.origin.source,
@@ -317,11 +320,13 @@ export function auditEntryFor(event: DocumentEvent, actor: Actor) {
     ipAddress: actor.origin.ipAddress ?? null,
     forwardedFor: actor.origin.forwardedFor ?? null,
     detail:
-      without.length > 0
-        ? `Skipped ${without.map((name) => `"${name}"`).join(' and ')}`
-        : skipped
-          ? 'Approval skipped from the command line'
-          : (sentence(actorNote(actor)) ?? entry.detail ?? null),
+      without.length > 0 && reason !== undefined
+        ? `Without the approval of ${without.map((name) => `"${name}"`).join(' and ')}: ${reason}`
+        : without.length > 0
+          ? `Skipped ${without.map((name) => `"${name}"`).join(' and ')}`
+          : skipped
+            ? 'Approval skipped from the command line'
+            : (sentence(actorNote(actor)) ?? entry.detail ?? null),
   }
 }
 

@@ -21,6 +21,8 @@ export type ApprovalState =
   | 'superseded'
   /** Story 671: a workspace's part its sender chose to skip; never open. */
   | 'skipped'
+  /** Story 672: a workspace's part an administrator merged without; never open again. */
+  | 'not-approved'
 export type ApprovalStepState = 'waiting' | 'approved' | 'sent-back' | 'discarded'
 export type ApprovalHistoryKind =
   | 'sent'
@@ -37,6 +39,8 @@ export type ApprovalHistoryKind =
   | 'stalled'
   /** Story 671: its sender skipped it. */
   | 'skipped'
+  /** Story 672: an administrator merged without it, saying why. */
+  | 'not-approved'
 
 /** When a request asked to publish or take down one culture (null: the invariant variant). */
 export interface ApprovalScheduleEntry {

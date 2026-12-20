@@ -930,14 +930,17 @@ workspace's page at Workspaces.
   the time changes; a refusal is listed in the view, its reason and each thing to settle, and
   *Send* stays off until it is settled. Story 671: a workflow its sender may skip has *Skip
   this approval*, unticked; ticked, the row says *Skipped*, the check is asked again with
-  `skip`, and with every workflow skipped *Send* is *Merge*, which merges it at once. Publishing
-  without approval (672) is not here yet.
+  `skip`, and with every workflow skipped *Send* is *Merge*, which merges it at once.
 - **Its request is a view too** (`?workspace=<key>&view=request`): while it waits, who sent
   it and when, "Publishes <day> <time>" where a time was set, and each workflow with
   *Waiting* (and the stage it is at), *Approved* (who and when) or *Skipped*; *Withdraw* for
   its sender, which asks first (`ask()`) and opens the workspace again. Once sent back: who
   sent it back, through which workflow and when, their note, and each workflow's state, with
   *Send for approval* again. A workflow ended because another sent it back claims no state.
+  Story 672: while it waits, an administrator has *Publish without approval* (danger), which
+  asks in a dialog, listing each workflow *Not approved* yet and a *Reason*, then merges it
+  ([`workflows.md`](workflows.md), "Publishing without approval"). Merged so, each workflow
+  passed over says *Not approved*.
 - **Read only while it waits:** every item a workspace holds (`LOCKED_WORKSPACES`: pages,
   media, the Library, the dictionary, languages, blueprints) opens read only through the
   workspace's read-only guard (`workspace-sent-guard.js`, as `content-locked-guard.js` is for a

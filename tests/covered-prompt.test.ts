@@ -2,7 +2,8 @@
  * Story 669: the back office's prompt for a covered change in Main. A refusal naming a
  * workflow asks for a workspace; Create workspace sends the same request there and switches;
  * Cancel leaves the refusal as it came. Story 671: *Publish without approval*, offered where
- * the server says it may be, sends it to Main again, saying so.
+ * the server says it may be, sends it to Main again, saying so. Story 672: an administrator's
+ * asks for a reason first, which goes with it.
  */
 import { describe, expect, test } from 'bun:test'
 import {
@@ -12,8 +13,11 @@ import {
   nameGiven,
   PROMPT_WORDS,
   promptModel,
+  reasonGiven,
   WITHOUT_APPROVAL,
   WITHOUT_APPROVAL_HEADER,
+  WITHOUT_APPROVAL_REASON_HEADER,
+  withReason,
   writesMain,
 } from '../packages/backoffice-host/plugin/covered-prompt-model.js'
 
@@ -32,11 +36,17 @@ const refusal = () =>
 describe('the covered prompt (story 669)', () => {
   test('reads a covered refusal, and nothing else', () => {
     const body = { operationStatus: 'Covered', covered: { workflow: 'Sign-off', page: 'Terms' } }
-    expect(coveredOf(409, body)).toEqual({ workflow: 'Sign-off', page: 'Terms', maySkip: false })
+    expect(coveredOf(409, body)).toEqual({
+      workflow: 'Sign-off',
+      page: 'Terms',
+      maySkip: false,
+      mayOverride: false,
+    })
     expect(coveredOf(409, { ...body, covered: { ...body.covered, maySkip: true } })).toEqual({
       workflow: 'Sign-off',
       page: 'Terms',
       maySkip: true,
+      mayOverride: false,
     })
     expect(coveredOf(400, body)).toBeUndefined()
     expect(coveredOf(409, { operationStatus: 'Conflict' })).toBeUndefined()
@@ -48,6 +58,7 @@ describe('the covered prompt (story 669)', () => {
       title: 'Sign-off covers this page',
       name: 'Terms',
       maySkip: false,
+      needsReason: false,
     })
     expect(promptModel({ workflow: 'Sign-off', page: 'Terms', maySkip: true }).maySkip).toBe(true)
     expect(PROMPT_WORDS.skip).toBe('Publish without approval')
@@ -172,6 +183,58 @@ describe('the covered prompt (story 669)', () => {
     await new Promise((resolve) => setTimeout(resolve, 0))
     const after = prompt.onRequest(new Request(`${API}/publish`, { method: 'PUT', body: '{}' }))
     expect(after.headers.get(WITHOUT_APPROVAL_HEADER)).toBeNull()
+  })
+
+  test('an administrator where the skip is not offered is asked a reason (story 672)', () => {
+    const body = {
+      operationStatus: 'Covered',
+      covered: { workflow: 'Sign-off', page: 'Terms', mayOverride: true },
+    }
+    const covered = coveredOf(409, body)
+    expect(covered).toMatchObject({ maySkip: false, mayOverride: true })
+    expect(promptModel(covered as NonNullable<typeof covered>)).toMatchObject({
+      maySkip: true,
+      needsReason: true,
+    })
+    // A publisher's skip, where the workflows allow it, needs no reason.
+    expect(
+      promptModel({ workflow: 'Sign-off', page: 'Terms', maySkip: true, mayOverride: false }),
+    ).toMatchObject({ maySkip: true, needsReason: false })
+    expect(PROMPT_WORDS.reason).toBe('Reason')
+    expect(reasonGiven('  Recall ')).toBe('Recall')
+    expect(reasonGiven('   ')).toBeUndefined()
+  })
+
+  test('the reason goes with the write to Main and the publish after it (story 672)', async () => {
+    const sent: Request[] = []
+    let settled: () => void = () => {}
+    const prompt = coveredPrompt({
+      ask: async () => withReason('Product recall, café'),
+      open: async () => ({ key: 'k' }),
+      send: async (request: Request) => {
+        sent.push(request)
+        return new Response(null, { status: 200 })
+      },
+      switchTo: async () => {},
+      chosen: () => null,
+      settle: () =>
+        new Promise<void>((resolve) => {
+          settled = resolve
+        }),
+    })
+    const request = prompt.onRequest(new Request(API, { method: 'PUT', body: '{}' }))
+    expect((await prompt.onResponse(refusal(), request)).status).toBe(200)
+    expect(sent[0]?.headers.get(WITHOUT_APPROVAL_HEADER)).toBe('true')
+    const said = sent[0]?.headers.get(WITHOUT_APPROVAL_REASON_HEADER) ?? ''
+    expect(decodeURIComponent(said)).toBe('Product recall, café')
+    const next = prompt.onRequest(new Request(`${API}/publish`, { method: 'PUT', body: '{}' }))
+    expect(decodeURIComponent(next.headers.get(WITHOUT_APPROVAL_REASON_HEADER) ?? '')).toBe(
+      'Product recall, café',
+    )
+    settled()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    const after = prompt.onRequest(new Request(`${API}/publish`, { method: 'PUT', body: '{}' }))
+    expect(after.headers.get(WITHOUT_APPROVAL_REASON_HEADER)).toBeNull()
   })
 
   test('a page made in the workspace answers with its key, as the client reads it', async () => {

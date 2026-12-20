@@ -185,6 +185,7 @@ export async function saveBlockList(
     publish?: boolean
     'skip-approval'?: boolean
     'without-approval'?: boolean
+    reason?: string
     'dry-run'?: boolean
   },
   said: string,
@@ -258,6 +259,7 @@ export const blockFlags = {
   publish: pageFlags.publish,
   'skip-approval': pageFlags['skip-approval'],
   'without-approval': pageFlags['without-approval'],
+  reason: pageFlags.reason,
   'dry-run': pageFlags['dry-run'],
   workspace: pageFlags.workspace,
 }

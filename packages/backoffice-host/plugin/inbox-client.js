@@ -82,3 +82,12 @@ export async function markHandoverRead(key) {
   }).catch(() => undefined)
   if (!response?.ok) throw new Error('That did not work.')
 }
+
+/** Story 672: a publish without approval told to the reader, marked read. */
+export async function markNotApprovedRead(key) {
+  const response = await fetch(`${inbox()}/not-approved/${encodeURIComponent(key)}/read`, {
+    method: 'POST',
+    credentials: 'include',
+  }).catch(() => undefined)
+  if (!response?.ok) throw new Error('That did not work.')
+}

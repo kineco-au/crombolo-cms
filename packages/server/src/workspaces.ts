@@ -71,6 +71,7 @@ import { packChange } from './remote-changes.ts'
 import { any, type Gate, type Params, read, routeTable, write, writes } from './route-table.ts'
 import { originOf } from './seo.ts'
 import type { SharedCheckResult } from './shared-check.ts'
+import type { Told } from './without-approval.ts'
 import { approverIn } from './workspace-approvers.ts'
 import {
   type PageResult,
@@ -628,6 +629,7 @@ const OPEN_WHILE_SENT = new Set([
   'groups',
   'send',
   'withdraw',
+  'without-approval',
   'request',
   'render',
 ])
@@ -1321,6 +1323,10 @@ export function createWorkspacesApi(
     gate?: Gate
     /** Story 664: the approval engine a workspace sent for approval goes through. */
     approvals?: () => Approvals | undefined
+    /** Story 672: whether an administrator may publish without approval here. */
+    withoutApproval?: () => boolean
+    /** Story 672: the approvers an administrator's publish without approval passed over, told. */
+    tell?: (told: Told) => Promise<void>
   },
 ) {
   const workspaces = new WorkspaceRepository(db)
@@ -1508,6 +1514,8 @@ export function createWorkspacesApi(
   const requests: WorkspaceRequests = createWorkspaceRequests({
     db,
     approvals: () => options.approvals?.(),
+    ...(options.withoutApproval ? { withoutApproval: options.withoutApproval } : {}),
+    ...(options.tell ? { tell: options.tell } : {}),
     preview: async (one) => {
       const merging = options.merge?.()
       if (!merging) throw new Error('Merging is not available here.')
@@ -1537,7 +1545,7 @@ export function createWorkspacesApi(
         sender,
         'Merge',
         fresh,
-        `Merged "${fresh.name}" on approval through ${run.approvals}: ${done.merged ?? 0} page(s), ${done.done ?? 0} move(s) or delete(s)`,
+        `Merged "${fresh.name}" ${run.withoutApproval ? 'without the approval of' : 'on approval through'} ${run.approvals}: ${done.merged ?? 0} page(s), ${done.done ?? 0} move(s) or delete(s)`,
         { ipAddress: null, forwardedFor: null },
       )
       return { ok: true, changeId: done.changeId }
@@ -1787,7 +1795,12 @@ export function createWorkspacesApi(
         (sub !== 'changes' || !member)) ||
       (request.method === 'POST' && !member && sub !== undefined && POSTED_READS.has(sub))
     // An administrator reads any, whoever it is shared with, and merges any (story 650).
-    const adminMerge = request.method === 'POST' && sub === 'merge' && !member && principal.isAdmin
+    // Story 672: and merges one without approval, whoever it is shared with.
+    const adminMerge =
+      request.method === 'POST' &&
+      (sub === 'merge' || sub === 'without-approval') &&
+      !member &&
+      principal.isAdmin
     const adminRead = !usable && principal.isAdmin && (aRead || adminMerge)
     // Story 666: whoever decides its waiting request looks round it and compares its changes.
     const approverRead =
@@ -3109,6 +3122,32 @@ export function createWorkspacesApi(
         if (locked) return locked
         try {
           return json(await requests.withdraw(principal, found))
+        } catch (error) {
+          return requestRefused(error)
+        }
+      }),
+    ),
+    // Story 672: an administrator merges it without approval, saying why:
+    // `{ reason, accept, rehearse }`; with `rehearse`, only asked.
+    write(
+      'POST',
+      ':key/without-approval',
+      'allowed',
+      inOne(async ({ principal, body }, { found }) => {
+        const locked = lockedMerge([found])
+        if (locked) return locked
+        const asked = await body()
+        const accept = Array.isArray(asked.accept)
+          ? asked.accept.filter((a): a is string => typeof a === 'string')
+          : []
+        try {
+          return json(
+            await requests.mergeWithoutApproval(principal, found, {
+              reason: typeof asked.reason === 'string' ? asked.reason : '',
+              accept,
+              rehearse: asked.rehearse === true,
+            }),
+          )
         } catch (error) {
           return requestRefused(error)
         }

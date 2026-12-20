@@ -57,6 +57,7 @@ import {
 import { areaOfFile, type FileArea } from './change-areas.ts'
 import { isWorkflowKey } from './definition-tree.ts'
 import { principalOf } from './principal.ts'
+import { type Told, withoutApprovalRefused } from './without-approval.ts'
 import { fileName, shownPath } from './workspace-marks.ts'
 
 /** What a workspace does to an item, as coverage reads it. */
@@ -467,6 +468,36 @@ export async function skipInMain(
 }
 
 /**
+ * Story 672: whether this person may make these writes to Main without approval with this
+ * reason, past every workflow covering them, on a site that allows it; with no reason, whether
+ * it would be offered. Saving and publishing only, as a publisher's skip.
+ */
+export async function withoutApprovalInMain(
+  db: Db,
+  principal: ContentPrincipal | undefined,
+  writes: readonly CoveredWrite[],
+  on: boolean,
+  reason?: string,
+): Promise<SkipInMain> {
+  const stored = await readWorkflows(db)
+  const all = stored.map((s) => s.workflow)
+  const nodes = new NodeRepository(db)
+  const places = placesIn(db, nodes)
+  const names: string[] = []
+  for (const write of writes) {
+    const at = await placeOfWrite(nodes, places, write)
+    if (!at) continue
+    for (const workflow of coveringPage(all, at.chains, at.typeAlias, [write.does]).values()) {
+      if (!SKIPPABLE.has(write.does))
+        return { refused: coveredWords({ workflow: workflow.name, page: at.page, key: at.key }) }
+      if (!names.includes(workflow.name)) names.push(workflow.name)
+    }
+  }
+  const refused = await withoutApprovalRefused(db, principal, on, reason)
+  return refused ? { refused } : { workflows: names }
+}
+
+/**
  * Story 671: for each workflow covering a workspace, why this person may not skip it, or
  * undefined where they may, by where its pages stand in the workspace.
  */
@@ -636,8 +667,11 @@ export interface WorkspaceRequestView {
     }>
     can: { approve: string[]; sendBack: string[] }
   }>
-  /** What the person asking may do with it now. */
-  can: { withdraw: boolean; decide: boolean }
+  /**
+   * What the person asking may do with it now; story 672: `mergeWithoutApproval`, an
+   * administrator's *Publish without approval*.
+   */
+  can: { withdraw: boolean; decide: boolean; mergeWithoutApproval: boolean }
   /**
    * Story 666: each item's marks standing on the workspace, at each stage that made one,
    * which sending it back carries to whoever works in it.
@@ -757,8 +791,14 @@ export interface WorkspaceRequestsOptions {
       publishAt: Date | null
       approvals: string
       skipped: readonly string[]
+      /** Story 672: an administrator merges it without these workflows' approval, saying why. */
+      withoutApproval?: { reason: string }
     },
   ): Promise<{ ok: true; changeId: string } | { ok: false; refusals: string[]; blockers: string[] }>
+  /** Story 672: whether this site lets an administrator publish without approval. */
+  withoutApproval?(): boolean
+  /** Story 672: the approvers of the workflows passed over, told. */
+  tell?(told: Told): Promise<void>
 }
 
 /** A refusal with what stands in the way, as a merge lists it. */
@@ -784,6 +824,7 @@ const SAID = {
   staged: 'A staged change is not sent for approval: apply it, or open it to work in.',
   notYours: 'There is nothing for you to decide in this workspace.',
   mayNotSee: 'You may not see this request.',
+  mergeBlocked: 'It cannot be merged as it is.',
 } as const
 
 /** Story 666, the board's words: what a rejection does to Approve. */
@@ -943,6 +984,11 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
       can: {
         withdraw: waiting && normaliseUuid(principal.id) === request.sentBy,
         decide: waiting && parts.some((p) => p.can.approve.length + p.can.sendBack.length > 0),
+        mergeWithoutApproval:
+          waiting &&
+          principal.isAdmin &&
+          (await withoutApprovalRefused(db, principal, options.withoutApproval?.() === true)) ===
+            undefined,
       },
       marks: marks.map((m) => {
         const workflow = parts.find((p) => p.workflow.alias === m.workflow)?.workflow
@@ -1379,6 +1425,128 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
       const sent = (await workspaces.byId(workspace.id)) ?? workspace
       if (complete) await mergeApproved(principal, request, sent)
       return view(principal, (await records().byId(request.id)) as WorkspaceRequest, sent)
+    },
+
+    /**
+     * Story 672: an administrator merges it without the approval of the workflows not yet
+     * approved, saying why: one waiting, or one not sent. Rehearsed first and refused as a
+     * merge is; with `rehearse`, only asked. The request closes merged without approval, the
+     * change and the audit log carry the reason, and the approvers passed over are told.
+     */
+    async mergeWithoutApproval(
+      principal: Principal,
+      workspace: Workspace,
+      asked: { reason: string; accept?: readonly string[]; rehearse?: boolean },
+    ): Promise<{ workflows: string[]; request: WorkspaceRequestView | null }> {
+      const reason = asked.reason.trim()
+      const refused = await withoutApprovalRefused(
+        db,
+        principal,
+        options.withoutApproval?.() === true,
+        reason,
+      )
+      if (refused) throw new ApprovalRefused(refused, 403)
+      if (workspace.state !== 'open')
+        throw new ApprovalRefused('This workspace was merged already.', 409)
+      if (workspace.stagedAsCame) throw new ApprovalRefused(SAID.staged, 409)
+      const waiting = await records().waitingFor(workspace.id)
+      const coverage = await workspaceCoverage(db, workspace, await options.preview(workspace))
+      const parts = waiting ? await engine().ofWorkspace(principal, waiting.id) : []
+      const passedOver: SchemaWorkflow[] = waiting
+        ? parts.filter((p) => p.state === 'waiting').map((p) => p.workflow)
+        : coverage.workflows.map((w) => w.workflow)
+      if (passedOver.length === 0) throw new ApprovalRefused(SAID.notCovered, 409)
+      const approved = new Set(
+        parts.filter((p) => p.state === 'approved').map((p) => p.workflow.alias),
+      )
+      const unapproved = [
+        ...new Set([
+          ...passedOver.map((w) => w.alias),
+          ...coverage.workflows.map((w) => w.workflow.alias).filter((a) => !approved.has(a)),
+        ]),
+      ]
+      const accepted = [...new Set([...(waiting?.accepted ?? []), ...(asked.accept ?? [])])]
+      const rehearsed = await options.rehearse(workspace, principal, accepted, unapproved)
+      if (rehearsed.refusals.length > 0)
+        throw new RequestRefused(SAID.sendRefused, 403, rehearsed.refusals)
+      if (rehearsed.blockers.length > 0)
+        throw new RequestRefused(SAID.mergeBlocked, 409, rehearsed.blockers)
+      const names = passedOver.map((w) => w.name)
+      if (asked.rehearse) return { workflows: names, request: null }
+      const without = listed(names.map((n) => `"${n}"`))
+      const merged = await options.merge(workspace, principal, {
+        accepted,
+        publishAt: waiting?.publishAt ?? null,
+        approvals: without,
+        skipped: unapproved,
+        withoutApproval: { reason },
+      })
+      if (!merged.ok)
+        throw merged.refusals.length > 0
+          ? new RequestRefused(SAID.sendRefused, 403, merged.refusals)
+          : new RequestRefused(SAID.mergeBlocked, 409, merged.blockers)
+      const by = { key: normaliseUuid(principal.id), name: principal.name }
+      const notApproved = { by, reason }
+      const passed = new Set(passedOver.map((w) => w.alias))
+      const approvals = waiting
+        ? (await approvalsOf(waiting, principal)).map((a, at) =>
+            passed.has(parts[at]?.workflow.alias ?? '') ? { ...a, notApproved } : a,
+          )
+        : passedOver.map((w) => ({ workflow: w.name, approvedBy: [], notApproved }))
+      const changes = new ChangeRepository(db)
+      await changes.setApprovals(merged.changeId, approvals)
+      const changeKey = (await changes.byId(merged.changeId))?.key ?? merged.changeId
+      const outcome = `Not approved: merged by ${principal.name}. Reason: ${reason}`
+      let request = waiting
+      if (request) {
+        await engine().endWorkspace(request.id, {
+          state: 'not-approved',
+          userKey: principal.id,
+          comment: reason,
+        })
+      } else {
+        request = await db.transaction(async (tx) => {
+          const made = await records(tx).create({
+            workspaceId: workspace.id,
+            sentBy: principal.id,
+            note: null,
+            publishAt: null,
+            accepted,
+          })
+          await engine().startWorkspace(
+            principal,
+            {
+              workspaceRequestId: made.id,
+              workspace: { key: workspace.key, name: workspace.name },
+              workflows: coverage.workflows.map(({ workflow, version }) => ({
+                workflow,
+                version,
+                notApproved: { reason },
+              })),
+              note: null,
+            },
+            tx,
+          )
+          return made
+        })
+      }
+      await records().finish(request.id, 'merged', outcome, changeKey)
+      await audit(
+        principal,
+        'Merged without approval',
+        workspace,
+        `Merged "${workspace.name}" without the approval of ${without}: ${reason}`,
+      )
+      await options.tell?.({
+        subject: { kind: 'workspace', key: workspace.key, name: workspace.name },
+        workflows: passedOver,
+        reason,
+        by,
+      })
+      return {
+        workflows: names,
+        request: await view(principal, (await records().byId(request.id)) as WorkspaceRequest),
+      }
     },
 
     /** Its sender takes it back: the workspace opens again as it was. */

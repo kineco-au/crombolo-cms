@@ -99,6 +99,7 @@ import {
   SERVER_EVENT_HUB_PATH,
 } from '@crombolo/core'
 import {
+  ApprovalNoticeRepository,
   appendCacheInstruction,
   byActor,
   ContentTypeRepository,
@@ -410,6 +411,7 @@ export { PREVIEW_COOKIE }
 export const PREVIEW_MEMBER_COOKIE = 'crombolo-preview-member'
 
 import { ACTIONS_PATH, type SiteRoute } from '@crombolo/common'
+import { backOfficeUrl } from './back-office-url.ts'
 import { backofficeAudience } from './backoffice-external.ts'
 import { createChangeTransfer } from './change-transfer.ts'
 import { createChangesApi } from './changes-api.ts'
@@ -509,6 +511,7 @@ import { summariseUpgrades } from './upgrade-summary.ts'
 import { createUserLogins } from './user-logins.ts'
 import { createViewAs } from './view-as.ts'
 import { webhookStoreView } from './webhooks.ts'
+import { tellApprovers } from './without-approval.ts'
 import {
   accessCookie,
   linkSecretHash,
@@ -2601,6 +2604,9 @@ export async function createServer(
     merge: () => core.operations.merge,
     // Story 664: a workspace sent for approval goes through the same engine as a page.
     approvals: () => core.operations.approvals,
+    // Story 672: an administrator's publish without approval, and the approvers told.
+    withoutApproval: () => config.mergeWithoutApproval,
+    tell: (told) => tellApprovers(db, { email, backOfficeUrl: backOfficeUrl(config) }, told),
     nodeState: core.schema.nodeState,
     required: () => config.workspacesRequired,
     schema: () => workspaceSchema,
@@ -6095,6 +6101,15 @@ export async function createServer(
     const done = await new WorkspaceHandoverRepository(db).markRead(id, principal.id)
     return done ? new Response(null, { status: 204 }) : new Response('Not Found', { status: 404 })
   }
+  // Story 672: a publish without approval told to the person reading it, marked read.
+  const apiNotApprovedRead: PluginApiHandler = async ({ request, pathname }) => {
+    const principal = await authenticate(request)
+    if (!principal) return new Response('Unauthorized', { status: 401 })
+    const id = Number(/\/not-approved\/(\d+)\/read$/.exec(pathname)?.[1])
+    if (!Number.isInteger(id)) return new Response('Bad Request', { status: 400 })
+    const done = await new ApprovalNoticeRepository(db).markRead(id, principal.id)
+    return done ? new Response(null, { status: 204 }) : new Response('Not Found', { status: 404 })
+  }
   // Story 595: what waits on this person, for the Inbox and the count on its tab.
   const apiInbox: PluginApiHandler = async ({ request, url }) => {
     const principal = await authenticate(request)
@@ -6415,6 +6430,7 @@ export async function createServer(
     read('inbox', apiInbox),
     // Marks the reader's own notice read, as reading a comment does on a locked site too.
     write('POST', 'inbox/handovers/:id/read', 'allowed', apiHandoverRead),
+    write('POST', 'inbox/not-approved/:id/read', 'allowed', apiNotApprovedRead),
     // classified inside page-comments-routes
     any('comments/*rest', 'allowed', apiComments),
     // classified inside translation-routes

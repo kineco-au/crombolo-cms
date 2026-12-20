@@ -84,7 +84,7 @@ Each tool is one command, made from the command line's own description of itself
 
 - **Name:** the command with `_` for spaces and dashes: `content publish` → `content_publish`,
   `recycle-bin empty` → `recycle_bin_empty`.
-- **Input:** its arguments and flags, `--skip-approval` as `skip_approval`; `--profile`, `--env`,
+- **Input:** its arguments and flags, `--without-approval` as `without_approval`; `--profile`, `--env`,
   `--stdin` and the output flags are never inputs.
 - **Output:** its `-o json` output, as text and as structured content, with a schema from its output
   fields; a failure is the command line's error, `{ "error": { "kind", "message", "hint" } }`, with

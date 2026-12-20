@@ -2621,12 +2621,17 @@
         {
           "name": "--skip-approval",
           "type": "boolean",
-          "description": "with --publish: publish without the approval its workflow asks for; audited"
+          "description": "retired: an administrator uses --without-approval --reason <text>"
         },
         {
           "name": "--without-approval",
           "type": "boolean",
           "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         },
         {
           "name": "--dry-run",
@@ -2718,12 +2723,17 @@
         {
           "name": "--skip-approval",
           "type": "boolean",
-          "description": "with --publish: publish without the approval its workflow asks for; audited"
+          "description": "retired: an administrator uses --without-approval --reason <text>"
         },
         {
           "name": "--without-approval",
           "type": "boolean",
           "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         },
         {
           "name": "--dry-run",
@@ -2795,12 +2805,17 @@
         {
           "name": "--skip-approval",
           "type": "boolean",
-          "description": "with --publish: publish without the approval its workflow asks for; audited"
+          "description": "retired: an administrator uses --without-approval --reason <text>"
         },
         {
           "name": "--without-approval",
           "type": "boolean",
           "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         },
         {
           "name": "--dry-run",
@@ -2892,12 +2907,17 @@
         {
           "name": "--skip-approval",
           "type": "boolean",
-          "description": "with --publish: publish without the approval its workflow asks for; audited"
+          "description": "retired: an administrator uses --without-approval --reason <text>"
         },
         {
           "name": "--without-approval",
           "type": "boolean",
           "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         },
         {
           "name": "--dry-run",
@@ -5163,12 +5183,17 @@
         {
           "name": "--skip-approval",
           "type": "boolean",
-          "description": "with --publish: publish without the approval its workflow asks for; audited"
+          "description": "retired: an administrator uses --without-approval --reason <text>"
         },
         {
           "name": "--without-approval",
           "type": "boolean",
           "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         },
         {
           "name": "--dry-run",
@@ -5258,12 +5283,17 @@
         {
           "name": "--skip-approval",
           "type": "boolean",
-          "description": "go ahead without the approval a page needs; the audit log records it"
+          "description": "retired: an administrator uses --without-approval --reason <text>"
         },
         {
           "name": "--without-approval",
           "type": "boolean",
           "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         },
         {
           "name": "--for-approval",
@@ -5418,7 +5448,7 @@
         {
           "name": "--skip-approval",
           "type": "boolean",
-          "description": "with --publish: publish without the approval its workflow asks for; audited"
+          "description": "retired"
         },
         {
           "name": "--profile",
@@ -5631,12 +5661,17 @@
         {
           "name": "--skip-approval",
           "type": "boolean",
-          "description": "go ahead without the approval a page needs; the audit log records it"
+          "description": "retired: an administrator uses --without-approval --reason <text>"
         },
         {
           "name": "--without-approval",
           "type": "boolean",
           "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         },
         {
           "name": "--for-approval",
@@ -5746,12 +5781,17 @@
         {
           "name": "--skip-approval",
           "type": "boolean",
-          "description": "go ahead without the approval a page needs; the audit log records it"
+          "description": "retired: an administrator uses --without-approval --reason <text>"
         },
         {
           "name": "--without-approval",
           "type": "boolean",
           "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         },
         {
           "name": "--dry-run",
@@ -5835,12 +5875,17 @@
         {
           "name": "--skip-approval",
           "type": "boolean",
-          "description": "with --publish: publish without the approval its workflow asks for; audited"
+          "description": "retired: an administrator uses --without-approval --reason <text>"
         },
         {
           "name": "--without-approval",
           "type": "boolean",
           "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         },
         {
           "name": "--dry-run",
@@ -9396,7 +9441,15 @@
               {
                 "name": "kind",
                 "type": "string",
-                "enum": ["approval", "workspace", "entry", "comment", "translation", "handover"]
+                "enum": [
+                  "approval",
+                  "workspace",
+                  "entry",
+                  "comment",
+                  "translation",
+                  "handover",
+                  "not-approved"
+                ]
               },
               {
                 "name": "key",
@@ -9428,8 +9481,8 @@
         {
           "name": "--kind",
           "type": "string",
-          "enum": ["approval", "entry", "comment", "translation", "handover"],
-          "description": "only approvals, form entries, comments, translations or workspaces handed to you"
+          "enum": ["approval", "entry", "comment", "translation", "handover", "not-approved"],
+          "description": "only approvals, form entries, comments, translations, workspaces handed to you, or what was published without approval"
         },
         {
           "name": "--show",
@@ -25005,9 +25058,27 @@
           "name": "--accept-lossy",
           "type": "string[]",
           "description": "a change that loses data, removes or renames, by its id or kind; repeatable"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "an administrator merges it without the approval it waits for; needs --reason"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "why it is merged without approval; recorded, and told to its approvers"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found", "refused", "confirmation_required"],
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "refused",
+        "conflict",
+        "confirmation_required"
+      ],
       "outcomes": ["conflicts_found", "lossy_unaccepted"]
     },
     {
