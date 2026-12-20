@@ -59,14 +59,15 @@ Taken 2026-12-16, with the [design board](https://claude.ai/artifact/Fx2sJw7fTZu
 9. **A story for each tool.** This one is Plausible from end to end. `625` adds Google Analytics,
    `631` Matomo, and `626` a front end built apart. 1.0 waits for `625` and `626`; Matomo was split
    from `625` on 2026-12-17 and can follow.
-10. **One setup, with exceptions.** The setup covers every website this Crombolo serves, and any of
-    them, a top-level page with a domain of its own, can be given its own instead. With one website
-    only the one setup shows.
-11. **Several tools at once, one for each website** (decided 2026-12-20). Every tool a site has
-    can be connected at the same time, and each website counts with one of them, or nothing. Each
-    tool's section shows its connection and the environment variable its key comes from, with a
-    green mark when it is set; a website's row picks its tool and gives that tool's ID for it (the
-    site in Plausible; a measurement and property ID in Google, `625`).
+10. **One tool counts for every website** (revised 2026-12-20). Every tool a site has can be
+    connected at the same time, each with its own ID (the site in Plausible; a measurement and
+    property ID in Google, `625`), but one of them, chosen from those connected, counts for every
+    website this Crombolo serves. Each website, a top-level page with a domain of its own, has a
+    checkbox to leave it out. With one website there are no checkboxes. Figures for one website
+    come from the tool filtered by its domain.
+11. **A tool's section** shows its connection and the environment variable its key comes from,
+    with a green mark when it is set and a red one when the tool refuses it. Settings does not
+    list the addresses a content security policy must allow; `docs/analytics.md` does.
     Approved on the board 2026-12-20: *Analytics settings: tools and websites*, and *Other
     states*: no tool in the site's code, and a refused key (the variable's name with a red mark,
     and Check).
@@ -91,18 +92,17 @@ Read from the code 2026-12-15.
    `CROMBOLO_ALLOW_PRIVATE_ADDRESSES` is set.
 3. **Config:** `analytics: { tools: [plausible()], consent: 'always' }`. `consent` left out waits
    for the banner. With no tool named, only Settings, Analytics shows, saying how to add one.
-4. **Setup** is per environment, in `key_value`: one for everything, and one under a top-level
-   page's key for each exception. A page takes its website's, else the one for everything. A website
-   can also be set to count nothing. **Secrets come only from environment variables** (decided
+4. **Setup** is per environment, in `key_value`: the tool that counts, each connected tool's ID,
+   and the websites left out, by top-level page key. **Secrets come only from environment variables** (decided
    2026-12-20): a tool's key (`PLAUSIBLE_API_KEY`, `GOOGLE_ANALYTICS_KEY`) is never stored in the
    database nor typed in the back office, which shows *Set in the environment*, or *Not set* with
    the variable's name. What is not secret (the site in Plausible, a measurement ID) is kept in
-   `key_value` as above, for each website, and no environment variable sets it. None of it is in
+   `key_value` as above, and no environment variable sets it. None of it is in
    changes, workspaces or exports.
 5. **The script:** one small file from the site's own address, its name changing with its
    contents, added where the renderer adds its stylesheet (`renderer.ts:690`, as
    `withPageStylesheet`). No inline script, so a site's content security policy needs only the
-   tool's own address, which Settings names. It gives the page `crombolo.analytics.allow()` and
+   tool's own address, which `docs/analytics.md` names. It gives the page `crombolo.analytics.allow()` and
    `refuse()`. The banner remembers the answer and calls it on each page. `workspace-processes.ts`
    renders a workspace's site apart, and adds nothing.
 6. **Figures:** asked by the server, kept in the database for 15 minutes for each page and
@@ -110,8 +110,8 @@ Read from the code 2026-12-15.
    plainly, with the last figures kept and their time. The tab loads them after the page opens.
 7. **Addresses:** a page's published address in each language with its domain, and its earlier
    ones from the redirects Crombolo keeps. The tab says when earlier addresses are included.
-8. **Top pages:** each setup in use is asked once, and the answers are put in one order; with more
-   than one website the list can keep to one. The tool's list is matched to pages by address. Those outside the person's
+8. **Top pages:** the tool that counts is asked once; with more than one website the list can
+   keep to one, filtered by its domain. The tool's list is matched to pages by address. Those outside the person's
    start nodes are dropped, so more are asked for than shown. Addresses that match no page, such
    as a product's, are listed by address to whoever starts at the root.
    Whichever of `602` and `603` is built first makes the section, and the migration that gives it
@@ -119,10 +119,9 @@ Read from the code 2026-12-15.
    where a group's access is edited (`group-editor-words.js`, `permission-names.ts`). It shows only what there is: Top pages where a tool is set up, Site
    searches where they are counted, and no section where neither is.
 9. **Commands** through the same operations and a new `analytics` capability in the remote
-    protocol. One that reads or changes a setup takes the website it is for, left out for the one
-   that covers everything.
+    protocol. Leaving a website out, or putting it back, takes the website.
 
-**Order.** The provider and Plausible, with Settings and the script; consent; a website's own setup;
+**Order.** The provider and Plausible, with Settings and the script; consent; leaving a website out;
 figures and the tab; Insights and top pages; the commands; docs.
 
 **To check first:** a real Plausible Business account, or its trial, for what one page's tab costs in
@@ -149,8 +148,7 @@ in 1.0. Before it settles, write down what each gives for every answer it asks f
   renamed. Say which the figures cover.
 - **The tool being slow or down** never slows opening a page in the back office. Answers are
   kept for a while, within the tool's limits.
-- **The right website's setup,** for the script and the figures both: one website's visits never
-  count in another's tool.
+- **A website left out** has no script, and no figures in its pages' tabs.
 
 ## Acceptance criteria
 
@@ -169,8 +167,8 @@ in 1.0. Before it settles, write down what each gives for every answer it asks f
       Content have it after an upgrade. Someone without it is refused its lists by the server too,
       and still sees the Analytics tab of a page they may open.
 - [ ] Figures for each language of a page are shown apart and together.
-- [ ] A website given its own setup has that one's script and figures, and the rest keep the one for
-      everything. With one website, nothing about websites shows.
+- [ ] With two tools connected, only the one chosen counts and gives figures; changing it moves
+      every website at once. A website left out has no script. With one website, no checkboxes show.
 - [ ] With an ID and no key the script counts, and Settings says figures need a key.
 - [ ] The key is never in a page, a log, a change, an export or the audit log.
 - [ ] With no tool set up, the back office shows nothing of this but its settings: no Analytics tab
