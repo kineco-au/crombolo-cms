@@ -768,7 +768,8 @@ operations read the one held for the request (`inWorkspaces`), and they hand it 
 **A workspace's change is audited, naming the workspace, and announced nowhere else:**
 no webhook, outbox event, notification, live back-office event, redirect, cache
 instruction or approval gate. Its work reaches anyone else only by its merge (`380`),
-which is where an approval applies.
+which a covering workflow's approval comes before ([Sent for approval](#sent-for-approval-story-664)).
+Sending it, and each step of its request, raise approval webhooks (story 676).
 
 ## Merging
 
@@ -842,9 +843,9 @@ tree's lock:
   workflow covers this workspace: send it for approval.*, and the view's `mayMerge` is
   `false` and `covered` `true`. It reaches Main by being [sent for
   approval](#sent-for-approval-story-664). A staged change applied as it came is not asked
-  for its workspace's approval, but one that publishes or takes down a covered page not
-  approved where it was made is refused, naming the workflow (story 669); one opened to work in
-  is sent.
+  for its workspace's approval, but one that publishes or takes down a covered page no
+  workflow let through where it was made is refused, naming the workflow (stories 669, 676);
+  one opened to work in is sent.
 - **A covered change starts in a workspace** (story 669): Main refuses it, and the back
   office's Save or Publish asks for a new workspace, named as the page to start with, saves
   the change there and switches to it ([workflows](workflows.md#the-gate)).
@@ -895,13 +896,18 @@ straight away; what each workflow does with it is in
 - **Sent back to its editor,** by any workflow covering it, it opens again with the note.
 - **The last approval merges it as its sender,** rehearsing again against Main as it is
   then: a new conflict or finding, or a change its sender may no longer make, sends it back
-  naming it. Each publish or take-down goes
-  through Main's own writes in that merge, approved, so none is sent for approval again.
-  The change it makes records each workflow and who approved it (`approvals`).
+  naming it. Each publish or take-down goes through Main's own writes in that merge,
+  approved. The change it makes records each workflow and who approved it, or skipped it, or
+  went ahead without it (`approvals`), and carries them to a locked site
+  ([workflows](workflows.md#a-locked-site-takes-what-was-let-through-stories-598-676)).
+- **Each step raises an approval webhook** (story 676): sent, each stage reached, approved,
+  sent back, withdrawn, a workflow skipped, merged without approval, and merged at the last
+  approval, each naming the workspace, its workflows and its pages ([webhooks](webhooks.md)).
 - **A time on it** (`at`) schedules each publish and take-down for then, as a page's
   schedule (story 029); everything else is live at the merge.
 - **Routes:** `POST /{key}/send` `{ note?, at?, accept?, check? }`, `POST /{key}/withdraw`,
-  `GET /{key}/request`; `crombolo workspace send|withdraw`. The check answers each workflow
+  `GET /{key}/request`; `crombolo workspace send|withdraw`, and `crombolo approvals
+  approve|send-back|withdraw <workspace>` (story 676). The check answers each workflow
   with the items it covers there (`{ workflows: [{ alias, name, items }] }`, story 668), and a
   refusal known once coverage is known carries the same `workflows` beside its `blockers`.
 
@@ -1226,6 +1232,6 @@ merged is checked together by `changes check --since <change>` (story `406`,
   whether it was changed, made here or removed, each with *Undo change* (story 677); a page's
   Info sets its fields against Main's.
 - **The merge screen:** what it brings, each conflict with Keep mine and Keep theirs, the
-  lossy changes to accept, and the pages sent for approval where a workflow applies.
-- **Where a workspace is required,** Main opened from the switch is read only.
+  lossy changes to accept, and where a workflow covers it, that it is sent for approval
+  rather than merged.
 

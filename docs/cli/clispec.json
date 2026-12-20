@@ -154,7 +154,7 @@
     },
     {
       "name": "approvals approve",
-      "description": "approve a page's request or a workspace's, at a stage you can approve",
+      "description": "approve a workspace's request, or a page's from before, at a stage you can approve",
       "effects": "non_idempotent",
       "cardinality": "single",
       "output_fields": [
@@ -216,7 +216,7 @@
           "name": "page",
           "type": "string",
           "required": true,
-          "description": "the page, by its path or uuid, or the workspace sent for approval, by its name"
+          "description": "the workspace sent for approval, by its name or key; or a page with a request from before, by its path or uuid"
         },
         {
           "name": "--profile",
@@ -253,7 +253,7 @@
     },
     {
       "name": "approvals list",
-      "description": "the pages and workspaces waiting for approval",
+      "description": "the workspaces waiting for approval, and pages from before",
       "effects": "read_only",
       "cardinality": "bounded",
       "output_fields": [
@@ -515,7 +515,7 @@
     },
     {
       "name": "approvals send-back",
-      "description": "send a page or a workspace back from approval, to an earlier stage or whoever sent it",
+      "description": "send a workspace back from approval, or a page from before, to an earlier stage or whoever sent it",
       "effects": "non_idempotent",
       "cardinality": "single",
       "output_fields": [
@@ -577,7 +577,7 @@
           "name": "page",
           "type": "string",
           "required": true,
-          "description": "the page, by its path or uuid, or the workspace sent for approval, by its name"
+          "description": "the workspace sent for approval, by its name or key; or a page with a request from before, by its path or uuid"
         },
         {
           "name": "--profile",
@@ -708,7 +708,7 @@
     },
     {
       "name": "approvals withdraw",
-      "description": "withdraw a request for approval",
+      "description": "withdraw a workspace's request for approval, or a page's",
       "effects": "non_idempotent",
       "cardinality": "single",
       "output_fields": [
@@ -750,6 +750,19 @@
         {
           "name": "sentAt",
           "type": "string"
+        },
+        {
+          "name": "workspace",
+          "type": "object",
+          "description": "for a workspace: its key and name"
+        },
+        {
+          "name": "workflows",
+          "type": "array",
+          "description": "for a workspace",
+          "items": {
+            "type": "object"
+          }
         }
       ],
       "args": [
@@ -757,7 +770,7 @@
           "name": "page",
           "type": "string",
           "required": true,
-          "description": "the page: a path or a uuid"
+          "description": "the workspace sent for approval, by its name or key; or a page with a request from before, by its path or uuid"
         },
         {
           "name": "--profile",
@@ -23911,6 +23924,63 @@
         }
       ],
       "errors": ["usage", "internal", "not_found", "auth", "unavailable"]
+    },
+    {
+      "name": "workflows check",
+      "description": "name each workflow stage nobody could approve",
+      "effects": "read_only",
+      "cardinality": "bounded",
+      "output_fields": [
+        {
+          "name": "workflows",
+          "type": "integer",
+          "description": "the workflows checked"
+        },
+        {
+          "name": "checked",
+          "type": "boolean",
+          "description": "false when the site has no database yet to say who could approve"
+        },
+        {
+          "name": "stages",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "workflow",
+                "type": "string"
+              },
+              {
+                "name": "stage",
+                "type": "string"
+              },
+              {
+                "name": "name",
+                "type": "string"
+              },
+              {
+                "name": "groups",
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              },
+              {
+                "name": "waiting",
+                "type": "integer",
+                "description": "requests waiting at it"
+              },
+              {
+                "name": "says",
+                "type": "string"
+              }
+            ]
+          }
+        }
+      ],
+      "errors": ["usage", "internal"],
+      "outcomes": ["problems_found"]
     },
     {
       "name": "workflows list",

@@ -1958,6 +1958,30 @@ crombolo forms workflow update <form> <handler> [--name <name>] [--on <on>] [--t
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`.
 
+### `crombolo workflows check`
+
+Name each workflow stage nobody could approve. Changes nothing.
+
+```
+crombolo workflows check
+```
+
+**Output** (bounded, with `-o json`):
+
+- `workflows` (integer)
+- `checked` (boolean)
+- `stages` (array of object)
+  - `workflow` (string)
+  - `stage` (string)
+  - `name` (string)
+  - `groups` (array of object)
+  - `waiting` (integer)
+  - `says` (string)
+
+**Fails with:** `usage`, `internal`.
+
+**Outcomes:** `problems_found`.
+
 ### `crombolo workflows list`
 
 The site's approval workflows. Changes nothing.
@@ -3706,7 +3730,7 @@ crombolo content update <page> [--set <set>] [--set-file <set-file>] [--culture 
 
 ### `crombolo approvals approve`
 
-Approve a page's request or a workspace's, at a stage you can approve. Each run acts again.
+Approve a workspace's request, or a page's from before, at a stage you can approve. Each run acts again.
 
 ```
 crombolo approvals approve <page> [--profile <profile>] [--env <env>] [--stage <stage>] [--comment <comment>] [--workflow <workflow>] [--note <note>]
@@ -3714,7 +3738,7 @@ crombolo approvals approve <page> [--profile <profile>] [--env <env>] [--stage <
 
 | Argument | Type | What it is |
 | --- | --- | --- |
-| `page` | string | The page, by its path or uuid, or the workspace sent for approval, by its name. Required. |
+| `page` | string | The workspace sent for approval, by its name or key; or a page with a request from before, by its path or uuid. Required. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 | `--stage` | string | The stage, where you can decide several. |
@@ -3740,7 +3764,7 @@ crombolo approvals approve <page> [--profile <profile>] [--env <env>] [--stage <
 
 ### `crombolo approvals list`
 
-The pages and workspaces waiting for approval. Changes nothing.
+The workspaces waiting for approval, and pages from before. Changes nothing.
 
 ```
 crombolo approvals list [--profile <profile>] [--env <env>] [--waiting-for-me] [--history] [--skip <skip>] [--take <take>]
@@ -3819,7 +3843,7 @@ crombolo approvals mark <workspace> <item> [--profile <profile>] [--env <env>] [
 
 ### `crombolo approvals send-back`
 
-Send a page or a workspace back from approval, to an earlier stage or whoever sent it. Each run acts again.
+Send a workspace back from approval, or a page from before, to an earlier stage or whoever sent it. Each run acts again.
 
 ```
 crombolo approvals send-back <page> [--profile <profile>] [--env <env>] [--stage <stage>] [--comment <comment>] [--workflow <workflow>] [--note <note>]
@@ -3827,7 +3851,7 @@ crombolo approvals send-back <page> [--profile <profile>] [--env <env>] [--stage
 
 | Argument | Type | What it is |
 | --- | --- | --- |
-| `page` | string | The page, by its path or uuid, or the workspace sent for approval, by its name. Required. |
+| `page` | string | The workspace sent for approval, by its name or key; or a page with a request from before, by its path or uuid. Required. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 | `--stage` | string | The stage, where you can decide several. |
@@ -3885,7 +3909,7 @@ crombolo approvals show <workspace> [--profile <profile>] [--env <env>]
 
 ### `crombolo approvals withdraw`
 
-Withdraw a request for approval. Each run acts again.
+Withdraw a workspace's request for approval, or a page's. Each run acts again.
 
 ```
 crombolo approvals withdraw <page> [--profile <profile>] [--env <env>]
@@ -3893,7 +3917,7 @@ crombolo approvals withdraw <page> [--profile <profile>] [--env <env>]
 
 | Argument | Type | What it is |
 | --- | --- | --- |
-| `page` | string | The page: a path or a uuid. Required. |
+| `page` | string | The workspace sent for approval, by its name or key; or a page with a request from before, by its path or uuid. Required. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
@@ -3908,6 +3932,8 @@ crombolo approvals withdraw <page> [--profile <profile>] [--env <env>]
 - `waitingOn` (array of string)
 - `sentBy` (object)
 - `sentAt` (string)
+- `workspace` (object)
+- `workflows` (array of object)
 
 **Fails with:** `usage`, `internal`, `auth`, `not_found`, `conflict`, `refused`, `unavailable`.
 

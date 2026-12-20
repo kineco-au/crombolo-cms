@@ -59,6 +59,15 @@ export const CONTENT_TOPICS: ReadonlySet<string> = new Set([
 ])
 
 /**
+ * Story 676: commands of another topic the `content` set offers. A page a workflow covers is
+ * changed in a workspace, then sent for approval, so its sending and withdrawing go with it.
+ */
+export const CONTENT_COMMANDS: ReadonlySet<string> = new Set([
+  'workspace send',
+  'workspace withdraw',
+])
+
+/**
  * The last word of a command that changes something, and whether it can be undone. A command
  * whose verb is in neither list fails `tests/mcp-tools.test.ts`, so a new verb is decided on.
  */
@@ -236,7 +245,7 @@ export function inSet(command: CommandInfo, set: ToolSet): boolean {
   if (command.effects === 'read_only') return true
   if (set === 'read') return false
   if (set === 'all') return true
-  return CONTENT_TOPICS.has(command.name.split(' ')[0] ?? '')
+  return CONTENT_TOPICS.has(command.name.split(' ')[0] ?? '') || CONTENT_COMMANDS.has(command.name)
 }
 
 /** The sets a site's remote access allows: each level the ones before it. */

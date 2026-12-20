@@ -55,6 +55,9 @@ export const WEBHOOK_EVENTS: readonly WebhookEventInfo[] = [
   event('ApprovalWithdrawn', 'Approval Withdrawn', 'Content'),
   event('ApprovalStalled', 'Approval Stalled', 'Content'),
   event('ApprovalFinished', 'Approval Finished', 'Content'),
+  // Story 676: a workspace's request, beside the steps a page's had.
+  event('ApprovalSkipped', 'Approval Skipped', 'Content'),
+  event('MergedWithoutApproval', 'Merged Without Approval', 'Content'),
   event('ChangePublished', 'Change Published', 'Content'),
   event('WorkspaceOpened', 'Workspace Opened', 'Content'),
   event('WorkspaceMerged', 'Workspace Merged', 'Content'),

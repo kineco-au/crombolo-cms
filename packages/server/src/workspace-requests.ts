@@ -58,6 +58,14 @@ import { areaOfFile, type FileArea } from './change-areas.ts'
 import { isWorkflowKey } from './definition-tree.ts'
 import { principalOf } from './principal.ts'
 import { type Told, withoutApprovalRefused } from './without-approval.ts'
+import {
+  APPROVAL_SKIPPED,
+  MERGED_WITHOUT_APPROVAL,
+  recordWorkspaceApproval,
+  type WorkspaceApprovalAbout,
+  type WorkspaceApprovalEvent,
+  type WorkspaceApprovalFacts,
+} from './workspace-approval-webhooks.ts'
 import { fileName, shownPath } from './workspace-marks.ts'
 
 /** What a workspace does to an item, as coverage reads it. */
@@ -799,6 +807,8 @@ export interface WorkspaceRequestsOptions {
   withoutApproval?(): boolean
   /** Story 672: the approvers of the workflows passed over, told. */
   tell?(told: Told): Promise<void>
+  /** Story 676: an approval webhook was written to the outbox: send it soon. */
+  nudge?(): void
 }
 
 /** A refusal with what stands in the way, as a merge lists it. */
@@ -914,6 +924,114 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
       (await new UserRepository(db).byKeys([...new Set(keys)])).map((u) => [
         normaliseUuid(u.key),
         u.name,
+      ]),
+    )
+
+  /**
+   * Story 676: what every approval webhook says of a workspace's request: its workflows, from
+   * its parts, and its pages and their types, from its merge as it stands.
+   */
+  async function aboutOf(
+    principal: Principal,
+    request: WorkspaceRequest,
+    workspace: Workspace,
+    held?: Pick<WorkspaceApprovalAbout, 'pages' | 'contentTypeKeys'>,
+  ): Promise<WorkspaceApprovalAbout> {
+    const parts = await engine().ofWorkspace(principal, request.id)
+    return {
+      request: request.key,
+      workspace: { key: workspace.key, name: workspace.name },
+      workflows: parts.map((p) => ({ alias: p.workflow.alias, name: p.workflow.name })),
+      ...(held ?? (await pagesHeld(workspace))),
+      ...(request.publishAt ? { publishAt: request.publishAt.toISOString() } : {}),
+    }
+  }
+
+  /** Story 676: the pages a workspace's merge would touch, and their types. */
+  async function pagesHeld(
+    workspace: Workspace,
+  ): Promise<Pick<WorkspaceApprovalAbout, 'pages' | 'contentTypeKeys'>> {
+    const pages = new Map<string, string>()
+    const types = new Set<string>()
+    try {
+      const plan = await options.preview(workspace)
+      const coverage = await workspaceCoverage(db, workspace, plan)
+      for (const item of [...coverage.workflows.flatMap((w) => w.items), ...coverage.uncovered])
+        if (item.kind === 'page') pages.set(item.key, item.name)
+      const typeOf = new Map(
+        plan.pages.map(({ page }) => [normaliseUuid(page.key), page.contentTypeKey]),
+      )
+      for (const key of pages.keys()) {
+        const known = typeOf.get(key)
+        const found =
+          known ??
+          (
+            await db.q
+              .selectFrom('node as n')
+              .innerJoin('content as c', 'c.node_id', 'n.id')
+              .innerJoin('node as tn', 'tn.id', 'c.content_type_id')
+              .select('tn.unique_id')
+              .where('n.unique_id', '=', key)
+              .executeTakeFirst()
+          )?.unique_id
+        if (found) types.add(normaliseUuid(String(found)))
+      }
+    } catch {
+      // Its merge cannot be read here: the event still names the workspace and its workflows.
+    }
+    return { pages: [...pages].map(([key, name]) => ({ key, name })), contentTypeKeys: [...types] }
+  }
+
+  /** Story 676: one step of a workspace's request, as its approval webhook. */
+  async function announce(
+    alias: WorkspaceApprovalEvent,
+    about: WorkspaceApprovalAbout,
+    step: {
+      workflow?: SchemaWorkflow
+      stage?: string
+      by?: { id: string; name: string }
+      outcome?: WorkspaceApprovalFacts['outcome']
+    } = {},
+  ): Promise<void> {
+    const stage = step.stage ? step.workflow?.stages.find((s) => s.alias === step.stage) : undefined
+    await recordWorkspaceApproval(db, alias, about, {
+      ...(step.workflow
+        ? { workflow: { alias: step.workflow.alias, name: step.workflow.name } }
+        : {}),
+      ...(stage
+        ? {
+            stage: { alias: stage.alias, name: stage.name ?? stage.alias, groups: stage.approvers },
+          }
+        : {}),
+      ...(step.by ? { by: { key: step.by.id, name: step.by.name } } : {}),
+      ...(step.outcome ? { outcome: step.outcome } : {}),
+    })
+    options.nudge?.()
+  }
+
+  /** Story 676: each stage now waiting in a workflow's part that was not before. */
+  async function announceReached(
+    about: WorkspaceApprovalAbout,
+    parts: readonly RequestView[],
+    before: ReadonlyMap<string, ReadonlySet<string>> = new Map(),
+  ): Promise<void> {
+    for (const part of parts) {
+      if (part.state !== 'waiting') continue
+      for (const stage of part.stages)
+        if (stage.state === 'waiting' && !before.get(part.key)?.has(stage.alias))
+          await announce('Crombolo.ApprovalStageReached', about, {
+            workflow: part.workflow,
+            stage: stage.alias,
+          })
+    }
+  }
+
+  /** The stages waiting in each part, by its key. */
+  const waitingIn = (parts: readonly RequestView[]) =>
+    new Map(
+      parts.map((p) => [
+        p.key,
+        new Set(p.stages.filter((s) => s.state === 'waiting').map((s) => s.alias)),
       ]),
     )
 
@@ -1180,8 +1298,14 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
     by: Principal | undefined,
     outcome: string,
     partsComment: string,
+    said: { about: WorkspaceApprovalAbout; workflow?: SchemaWorkflow; stage?: string },
   ) => {
     await records().finish(request.id, 'sent-back', outcome)
+    await announce('Crombolo.ApprovalSentBack', said.about, {
+      ...(said.workflow ? { workflow: said.workflow } : {}),
+      ...(said.stage ? { stage: said.stage } : {}),
+      ...(by ? { by } : {}),
+    })
     await engine().endWorkspace(request.id, {
       state: 'withdrawn',
       userKey: by?.id ?? null,
@@ -1198,7 +1322,9 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
     principal: Principal,
     request: WorkspaceRequest,
     workspace: Workspace,
+    about?: WorkspaceApprovalAbout,
   ): Promise<void> {
+    const said = { about: about ?? (await aboutOf(principal, request, workspace)) }
     const sender = await senderOf(request.sentBy)
     if (!sender) {
       await sendBackWhole(
@@ -1207,6 +1333,7 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
         principal,
         'Approved, but whoever sent it can no longer merge it.',
         'approved, but whoever sent it can no longer merge it',
+        said,
       )
       return
     }
@@ -1234,6 +1361,7 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
         principal,
         `Approved, but ${sender.name} can no longer make all of its changes: ${merged.refusals.join(' ')}`,
         `approved, but ${sender.name} can no longer make all of its changes`,
+        said,
       )
       return
     }
@@ -1244,6 +1372,7 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
         principal,
         `Approved, but Main changed while it waited: ${merged.blockers.join(' ')}`,
         'approved, but Main changed while it waited',
+        said,
       )
       return
     }
@@ -1251,6 +1380,7 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
     await changes.setApprovals(merged.changeId, approvals)
     const change = await changes.byId(merged.changeId)
     await records().finish(request.id, 'merged', null, change?.key ?? merged.changeId)
+    await announce('Crombolo.ApprovalFinished', said.about, { by: principal, outcome: 'merged' })
     const allSkipped = approvals.every((a) => a.skippedBy)
     await audit(
       principal,
@@ -1423,7 +1553,15 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
           `Sent "${workspace.name}" for approval through ${listed(asking.map((w) => `"${w.workflow.name}"`))}${at ? `, to go live at ${describeTime(at)}` : ''}`,
         )
       const sent = (await workspaces.byId(workspace.id)) ?? workspace
-      if (complete) await mergeApproved(principal, request, sent)
+      const about = await aboutOf(principal, request, sent)
+      for (const { workflow } of coverage.workflows)
+        if (skipped.includes(workflow.alias))
+          await announce(APPROVAL_SKIPPED, about, { workflow, by: principal })
+      if (asking.length > 0) {
+        await announce('Crombolo.ApprovalSent', about, { by: principal })
+        await announceReached(about, await engine().ofWorkspace(principal, request.id))
+      }
+      if (complete) await mergeApproved(principal, request, sent, about)
       return view(principal, (await records().byId(request.id)) as WorkspaceRequest, sent)
     },
 
@@ -1473,6 +1611,7 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
         throw new RequestRefused(SAID.mergeBlocked, 409, rehearsed.blockers)
       const names = passedOver.map((w) => w.name)
       if (asked.rehearse) return { workflows: names, request: null }
+      const held = await pagesHeld(workspace)
       const without = listed(names.map((n) => `"${n}"`))
       const merged = await options.merge(workspace, principal, {
         accepted,
@@ -1531,6 +1670,9 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
         })
       }
       await records().finish(request.id, 'merged', outcome, changeKey)
+      await announce(MERGED_WITHOUT_APPROVAL, await aboutOf(principal, request, workspace, held), {
+        by: principal,
+      })
       await audit(
         principal,
         'Merged without approval',
@@ -1555,7 +1697,9 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
       const request = await waitingOf(workspace)
       if (normaliseUuid(principal.id) !== request.sentBy)
         throw new ApprovalRefused(SAID.notTheirs, 403)
+      const about = await aboutOf(principal, request, workspace)
       await records().finish(request.id, 'withdrawn', null)
+      await announce('Crombolo.ApprovalWithdrawn', about, { by: principal })
       await engine().endWorkspace(request.id, {
         state: 'withdrawn',
         userKey: principal.id,
@@ -1602,6 +1746,8 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
       const part = named[0]
       if (!part || !may(part)) throw new ApprovalRefused(SAID.noStage, 403)
       if (verb === 'approve') await refuseRejected(workspace, [[part, asked.stage]])
+      const about = await aboutOf(principal, request, workspace)
+      const before = waitingIn(parts)
       const decided = await engine().decideWorkspacePart(
         principal,
         part.key,
@@ -1609,6 +1755,10 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
         asked.stage,
         asked.note,
       )
+      // The stage decided: the newest of this person's decisions in its history.
+      const stage = decided.history
+        .filter((h) => h.kind === (verb === 'approve' ? 'approved' : 'sent-back'))
+        .at(-1)?.stage
       if (decided.state === 'sent-back') {
         const note = asked.note?.trim()
         await sendBackWhole(
@@ -1617,11 +1767,26 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
           principal,
           `Sent back through "${part.workflow.name}" by ${principal.name}${note ? `: ${note}` : '.'}`,
           `sent back through "${part.workflow.name}"`,
+          { about, workflow: part.workflow, ...(stage ? { stage } : {}) },
         )
-      } else if (verb === 'approve') {
+      } else if (verb === 'send-back') {
+        // Sent back to an earlier stage, it keeps waiting there.
+        await announce('Crombolo.ApprovalSentBack', about, {
+          workflow: part.workflow,
+          ...(stage ? { stage } : {}),
+          by: principal,
+        })
+        await announceReached(about, await engine().ofWorkspace(principal, request.id), before)
+      } else {
+        await announce('Crombolo.ApprovalApproved', about, {
+          workflow: part.workflow,
+          ...(stage ? { stage } : {}),
+          by: principal,
+        })
         const now = await engine().ofWorkspace(principal, request.id)
         if (now.every((p) => p.state === 'approved' || p.state === 'skipped'))
-          await mergeApproved(principal, request, workspace)
+          await mergeApproved(principal, request, workspace, about)
+        else await announceReached(about, now, before)
       }
       return view(principal, (await records().byId(request.id)) as WorkspaceRequest)
     },

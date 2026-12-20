@@ -293,7 +293,6 @@ it.
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
 | `454` | Extensions in a workspace | should | XL | abandoned | superseded by 459 |
-| `676` | What carries over to approvals per workspace | must | M | in progress | 664, 669 |
 | `683` | A page's access is changed in a workspace on a hosted site | should | S | ready | 669 |
 | `684` | Main refuses a change of a kind a workflow covers | must | M | ready | 669, 673 |
 | `685` | Files a deploy brings belong to the change that brought them | must | M | ready | — |

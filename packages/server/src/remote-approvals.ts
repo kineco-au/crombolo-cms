@@ -144,12 +144,15 @@ export function createApprovalRoutes(options: ApprovalRouteOptions) {
     })
   }
 
-  /** Story 664: a workspace's request approved or sent back, by the workspace's key or name. */
+  /**
+   * Story 664: a workspace's request approved or sent back, by the workspace's key or name;
+   * story 676: or withdrawn by its sender.
+   */
   async function decideWorkspace(
     request: Request,
     principal: Principal,
     ref: string,
-    verb: 'approve' | 'send-back',
+    verb: 'approve' | 'send-back' | 'withdraw',
   ): Promise<Response> {
     const requests = options.workspaceRequests?.()
     const workspace = requests ? await requests.waitingWorkspace(ref) : undefined
@@ -162,6 +165,7 @@ export function createApprovalRoutes(options: ApprovalRouteOptions) {
     if (locked) return locked
     const said = await body(request)
     try {
+      if (verb === 'withdraw') return Response.json(await requests.withdraw(principal, workspace))
       return Response.json(
         await requests.decide(principal, workspace, verb, {
           ...(text(said.workflow) ? { workflow: text(said.workflow) } : {}),
@@ -281,7 +285,7 @@ export function createApprovalRoutes(options: ApprovalRouteOptions) {
       if (!open || (open.state !== 'waiting' && open.state !== 'scheduled'))
         return problem(404, {
           code: 'not-waiting',
-          title: `Nothing is waiting for approval on "${name}".`,
+          title: `Nothing is waiting for approval on "${name}": a workspace is sent for approval, so name the workspace.`,
         })
       const stage = text(said.stage)
       const done =
@@ -310,7 +314,8 @@ export function createApprovalRoutes(options: ApprovalRouteOptions) {
       return onWorkspace(request, principal, ref as string, false)
     }),
     any('approvals/workspaces/:ref/:verb', 'allowed', ({ request, principal }, { ref, verb }) => {
-      if (verb !== 'approve' && verb !== 'send-back' && verb !== 'mark') return undefined
+      if (verb !== 'approve' && verb !== 'send-back' && verb !== 'withdraw' && verb !== 'mark')
+        return undefined
       if (!hasSection(principal, 'site'))
         return problem(403, { code: 'forbidden', title: 'You may not see approvals here' })
       if (request.method !== 'POST') return new Response(null, { status: 405 })

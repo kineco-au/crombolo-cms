@@ -17,11 +17,6 @@ export const APPROVAL_REQUESTS = 'approval-requests'
 /** `--profile` and `--env`: a hosted site, or this folder's when left out. */
 export const approvalSiteFlags = profileFlags
 
-export const approvalPageArg = Args.string({
-  required: true,
-  description: 'the page: a path or a uuid',
-})
-
 /** A request as the site's approval routes answer it. */
 export interface ShownRequest {
   key: string
@@ -114,7 +109,8 @@ export const WORKSPACE_APPROVALS = 'workspace-approvals'
 /** Story 664: the page or the workspace a decision is about. */
 export const approvalSubjectArg = Args.string({
   required: true,
-  description: 'the page, by its path or uuid, or the workspace sent for approval, by its name',
+  description:
+    'the workspace sent for approval, by its name or key; or a page with a request from before, by its path or uuid',
 })
 
 /** Story 664: `--workflow` and `--note`, for a workspace's request. */
@@ -135,13 +131,14 @@ export const decisionFields = [
 
 /**
  * Story 664: approves or sends back a page's request, or a workspace's: a path is a page; a
- * name or a key is a workspace waiting for approval, or failing that a page.
+ * name or a key is a workspace waiting for approval, or failing that a page. Story 676:
+ * withdraws one the same way. A page has a request only from before workspaces were sent.
  */
 export async function decide(
   io: Io,
   site: WorkSite,
   subject: string,
-  verb: 'approve' | 'send-back',
+  verb: 'approve' | 'send-back' | 'withdraw',
   flags: { stage?: string; comment?: string; note?: string; workflow?: string },
 ): Promise<object> {
   const said = flags.note ?? flags.comment
@@ -165,10 +162,16 @@ export async function decide(
   }
   if (flags.workflow)
     throw new CliError('usage', '--workflow is for a workspace sent for approval.')
-  const done = await site.json<ShownRequest>('POST', pageRoute(subject, verb), {
-    ...(flags.stage ? { stage: flags.stage } : {}),
-    ...(said ? { comment: said } : {}),
-  })
+  const done = await site.json<ShownRequest>(
+    'POST',
+    pageRoute(subject, verb),
+    verb === 'withdraw'
+      ? {}
+      : {
+          ...(flags.stage ? { stage: flags.stage } : {}),
+          ...(said ? { comment: said } : {}),
+        },
+  )
   io.say(requestLine(done))
   return done
 }

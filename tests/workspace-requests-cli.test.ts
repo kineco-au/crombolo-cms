@@ -3,12 +3,15 @@
  * `withdraw`, `approvals list` showing it, and `approvals approve` and `send-back` deciding
  * it by its name, in text and as JSON. Story 666: `approvals show` and `approvals mark`.
  * Story 667: `workspace status` lists each change with its mark once it was sent.
+ * Story 676: `approvals withdraw` takes a workspace; `workflows check` names a stage nobody
+ * could approve.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { rmSync } from 'node:fs'
+import { join } from 'node:path'
 import { ContentTypeRepository, UserGroupRepository } from '@crombolo/data'
-import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
-import { signInAsGroup, V1 } from './support/harness.ts'
+import { ERROR_KINDS, OUTCOMES } from '../packages/cli/src/errors.ts'
+import { ADMIN, signInAsGroup, V1 } from './support/harness.ts'
 import {
   cli,
   keepSignIn,
@@ -92,6 +95,7 @@ describe('a workspace sent for approval from the command line (story 664)', () =
         'Returns',
         'Notices',
         'Hours',
+        'Leaflets',
       ]) {
         const made = await h.post(`${V1}/document`, {
           documentType: { id: type },
@@ -376,5 +380,50 @@ describe('a workspace sent for approval from the command line (story 664)', () =
     expect(text).toContain('Talk, merged')
     expect(text).toContain('sent by editor@example.com')
     expect(text).toContain('Until nine')
+  }, 120_000)
+
+  test('story 676: approvals withdraw takes a workspace; a page only with a request from before', async () => {
+    await as('editor@example.com')
+    changed('Leaflet run', 'Leaflets')
+    expect(send('Leaflet run').code).toBe(0)
+    const page = run('approvals', 'withdraw', '/Leaflets')
+    expect(page.code).toBe(ERROR_KINDS.not_found.exitCode)
+    expect(page.err).toContain('so name the workspace')
+    const withdrawn = json<Shown>(run('approvals', 'withdraw', 'Leaflet run', '-o', 'json'))
+    expect(withdrawn.state).toBe('withdrawn')
+    expect(run('approvals', 'withdraw', 'Leaflet run').code).toBe(ERROR_KINDS.not_found.exitCode)
+  }, 120_000)
+
+  test('story 676: workflows check names each stage nobody could approve', async () => {
+    await as(ADMIN.username)
+    const fine = cli(here, ['workflows', 'check'])
+    expect(fine.code, fine.out + fine.err).toBe(0)
+    expect(fine.out).toContain('every stage has someone who could approve it')
+    const file = join(here.dir, 'components', 'workflows', 'boardReview.ts')
+    writeFiles(here.dir, {
+      'components/workflows/boardReview.ts': `import { workflow } from '@crombolo/crombolo/schema'
+
+export const boardReview = workflow({
+  name: 'Board review',
+  appliesTo: { contentTypes: [] },
+  stages: [{ alias: 'board', name: 'Board', approvers: ['board'] }],
+})
+`,
+    })
+    try {
+      const found = cli(here, ['workflows', 'check'])
+      expect(found.code).toBe(OUTCOMES.problems_found.code)
+      expect(found.out).toContain(
+        '"Board review": Nobody can approve "Board": "board" is not a group here.',
+      )
+      const shown = JSON.parse(cli(here, ['workflows', 'check', '-o', 'json']).out) as {
+        stages: Array<{ workflow: string; stage: string; waiting: number }>
+      }
+      expect(shown.stages).toEqual([
+        expect.objectContaining({ workflow: 'Board review', stage: 'board', waiting: 0 }),
+      ])
+    } finally {
+      rmSync(file, { force: true })
+    }
   }, 120_000)
 })

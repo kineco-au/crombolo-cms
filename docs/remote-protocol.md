@@ -631,8 +631,11 @@ the workspace header.
 
 ## Page approvals (`approval-requests`, optional)
 
-Story 240. The Inbox's page requests, sent and decided as the signed-in person,
-under the same rules. `{page}` is a page's key, or its path URL-encoded.
+Story 240. The Inbox's page requests, decided as the signed-in person, under the same rules.
+`{page}` is a page's key, or its path URL-encoded. Since story 669 a workspace is sent for
+approval instead (below), so a page has a request here only from before; one with none is
+answered `not-waiting`, *Nothing is waiting for approval on "<page>": a workspace is sent for
+approval, so name the workspace.* (story 676).
 
 | | |
 | --- | --- |
@@ -668,6 +671,7 @@ workspace's key or name, without being in it:
 | --- | --- |
 | `POST <api>/environments/{id}/approvals/workspaces/{workspace}/approve` `{ workflow?, stage?, note? }` | approves the workspace for one workflow covering it, at a stage the reader may approve; the last approval merges it |
 | `POST <api>/environments/{id}/approvals/workspaces/{workspace}/send-back` `{ workflow?, stage?, note? }` | sends it back, to the stage the workflow names or, whole, to whoever sent it |
+| `POST <api>/environments/{id}/approvals/workspaces/{workspace}/withdraw` | takes it back, by its sender, as `workspaces/{key}/withdraw` does (story 676) |
 
 `workflow` (alias, name or key) chooses where the reader may decide several (400 without it).
 A workspace's request comes back as `{ key, workspace { key, name }, state, sentBy, sentAt,

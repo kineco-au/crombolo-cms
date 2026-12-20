@@ -1182,6 +1182,8 @@ export function createWorkspacesApi(
     withoutApproval?: () => boolean
     /** Story 672: the approvers an administrator's publish without approval passed over, told. */
     tell?: (told: Told) => Promise<void>
+    /** Story 676: an approval webhook was written to the outbox: send it soon. */
+    nudgeEvents?: () => void
   },
 ) {
   const workspaces = new WorkspaceRepository(db)
@@ -1371,6 +1373,7 @@ export function createWorkspacesApi(
     approvals: () => options.approvals?.(),
     ...(options.withoutApproval ? { withoutApproval: options.withoutApproval } : {}),
     ...(options.tell ? { tell: options.tell } : {}),
+    ...(options.nudgeEvents ? { nudge: options.nudgeEvents } : {}),
     preview: async (one) => {
       const merging = options.merge?.()
       if (!merging) throw new Error('Merging is not available here.')
