@@ -115,6 +115,10 @@ export default page(contentPage, {
 <p>Check what the site shares as a whole: every page the changes since one affect, and its views’ problems. Changes nothing.</p>
 <pre><code>crombolo changes check [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--include-private] [--since &lt;since&gt;] [--all]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--profile</code></td><td>A hosted site, by its profile, rather than this folder’s.</td></tr><tr><td><code>--env</code></td><td>The hosted site’s environment, named whenever --profile is.</td></tr><tr><td><code>--include-private</code></td><td>An administrator: read a workspace you are not in, a person’s own included.</td></tr><tr><td><code>--since</code></td><td>The change to check from, by its id.</td></tr><tr><td><code>--all</code></td><td>Render every published page.</td></tr></tbody></table>
+<h2 id="changes-expect"><code>crombolo changes expect</code></h2>
+<p>Before restarting onto a bundle’s files, record them with the import of it to come. Safe to run again: a second run changes nothing more.</p>
+<pre><code>crombolo changes expect [&lt;bundle&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--cancel]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>bundle</code></td><td>The site package to be imported: its directory or .tgz.</td></tr><tr><td><code>--profile</code></td><td>A hosted site, by its profile, rather than this folder’s.</td></tr><tr><td><code>--env</code></td><td>The hosted site’s environment, named whenever --profile is.</td></tr><tr><td><code>--cancel</code></td><td>The import expected is not coming.</td></tr></tbody></table>
 <h2 id="changes-send-back"><code>crombolo changes send-back</code></h2>
 <p>Reject a staged workspace and write this site's changes behind its conflicts, as one change to send back to where it was made. Each run acts again.</p>
 <pre><code>crombolo changes send-back &lt;workspace&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--include-private] --out &lt;out&gt;</code></pre>
@@ -235,6 +239,10 @@ export default page(contentPage, {
 <p>Check what the site shares as a whole: every page the changes since one affect, and its views’ problems. Changes nothing.</p>
 <pre><code>crombolo changes check [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--include-private] [--since &lt;since&gt;] [--all]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--profile</code></td><td>A hosted site, by its profile, rather than this folder’s.</td></tr><tr><td><code>--env</code></td><td>The hosted site’s environment, named whenever --profile is.</td></tr><tr><td><code>--include-private</code></td><td>An administrator: read a workspace you are not in, a person’s own included.</td></tr><tr><td><code>--since</code></td><td>The change to check from, by its id.</td></tr><tr><td><code>--all</code></td><td>Render every published page.</td></tr></tbody></table>
+<h2 id="changes-expect"><code>crombolo changes expect</code></h2>
+<p>Before restarting onto a bundle’s files, record them with the import of it to come. Safe to run again: a second run changes nothing more.</p>
+<pre><code>crombolo changes expect [&lt;bundle&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--cancel]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>bundle</code></td><td>The site package to be imported: its directory or .tgz.</td></tr><tr><td><code>--profile</code></td><td>A hosted site, by its profile, rather than this folder’s.</td></tr><tr><td><code>--env</code></td><td>The hosted site’s environment, named whenever --profile is.</td></tr><tr><td><code>--cancel</code></td><td>The import expected is not coming.</td></tr></tbody></table>
 <h2 id="changes-send-back"><code>crombolo changes send-back</code></h2>
 <p>Reject a staged workspace and write this site's changes behind its conflicts, as one change to send back to where it was made. Each run acts again.</p>
 <pre><code>crombolo changes send-back &lt;workspace&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--include-private] --out &lt;out&gt;</code></pre>

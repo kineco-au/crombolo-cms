@@ -32,10 +32,68 @@ An expected run never imported stays pending until the next import or until canc
 
 ## Acceptance criteria
 
-- [ ] The report's order reproduced in a test on both databases: files placed, the step of the
+- [x] The report's order reproduced in a test on both databases: files placed, the step of the
       decision, restart, import, the import's change reported served, a page of a changed type
       published, and its `Change.Needs` empty and never naming "Changed outside the back office".
-- [ ] `685`'s order (import, then restart) still works; an outside edit with nothing expected is
+- [x] `685`'s order (import, then restart) still works; an outside edit with nothing expected is
       still `outside` and held back.
-- [ ] The command, its remote route and its CLI coverage, per the decision; `docs/changes.md`,
+- [x] The command, its remote route and its CLI coverage, per the decision; `docs/changes.md`,
       `docs/remote-protocol.md`; release notes.
+
+## Built (2026-12-20)
+
+- **The expected run** (`ChangeRepository.expect`/`expected`/`endExpected`, status `expected`
+  on `content_transfer_run`, `EXPECTED`): a run of kind `bundle` whose `bundle_id` is the
+  bundle's, so the changes list and the served view know it by that id. No migration: the
+  status is a new value of an existing column.
+- **Start-ups file into it** (`pendingRun` in `site-files.ts`): a start-up's reconcile, or the
+  deploy step's `types sync`, takes an import's pending run first, then the expected one, which
+  stays expected across restarts.
+- **The import fills it** (`importBundle` asks `TransferRunRepository.expectedFor` the bundle's
+  id; `start` updates an expected row rather than inserting), then marks it pending for the
+  next restart as story 685 does. After any import, a run still expected, another bundle's, is
+  ended (`cancelExpected`).
+- **Ending it** (`--cancel`, `DELETE`, another bundle declared, the next import): what it holds
+  becomes an `outside` change, "Changed outside the back office", made by the server; a run
+  holding nothing is removed.
+- **Remote:** `PUT <api>/environments/{id}/changes/expected` with `{ "bundle": "<bundle id>" }`
+  answers `{ id, bundle }`; `DELETE <api>/environments/{id}/changes/expected` answers
+  `{ cancelled }` (`remote-changes.ts`), level `all` and `Crombolo.Remote.ApplyTypes`, taken
+  on a locked site.
+- **CLI:** `crombolo changes expect <bundle>` (a package directory or `.tgz`, read for its id)
+  and `crombolo changes expect --cancel`; `--profile`/`--env` call the routes. `crombolo
+  changes` prints an expected run as `expected <bundle id>`.
+- **Tests:** `tests/expected-import.test.ts` (both databases): the report's order (files placed,
+  `PUT changes/expected`, restart, import, its change reported served, a page of the type
+  published, `Needs` empty and never "Changed outside the back office"); expected through two
+  restarts and cancelled into an `outside` change, held back; another bundle declared and the
+  next import ending the wait; the routes refused to a writer and without a bundle. Story 685's
+  order and an outside edit with nothing expected stay covered by
+  `tests/served-after-import.test.ts`. `tests/workspace-cli.test.ts`: the command, the list
+  and `--cancel` from the real command line.
+- **Docs:** `docs/changes.md` ("An import declared before the restart"),
+  `docs/remote-protocol.md` (Changes), release notes.
+
+### Decisions taken
+
+- **`crombolo changes` is the list** the decision calls `changes list`: there is no `list`
+  subcommand, and `changes <id>` takes its argument as a change.
+- **The local command opens the database, not the site.** Every other `changes` command starts
+  the site in its process, whose start-up reconcile would record files already placed as
+  outside before the run existed; the hosted path calls the route.
+- **One expected run at a time;** declaring another bundle, or importing one, ends the earlier
+  wait. Ended, its files are an `outside` change rather than lost, so an edit it caught is
+  still held back.
+- **Permission:** level `all` and `Crombolo.Remote.ApplyTypes`, as the import of a site's
+  structure needs: declaring files as an import's is part of a deploy.
+- **The import's time** is the run's `started_at` once filled, as any import's run.
+- **The pre-import reconcile is unchanged:** files changed while the site runs, before the
+  import, are still `outside`; only start-ups take the expected run (story 685's rule).
+
+### Text beyond the approved words
+
+- CLI: `expecting <bundle> (change <id>)`, `cancelled <id>`, `nothing was expected`,
+  `expected <bundle id>` in `crombolo changes`; usage "Name the bundle to expect, or --cancel,
+  not both."; the summary, description and flag summaries.
+- Remote problems: 400 `bundle-required` "Name the bundle by its id, as bundle"; 403
+  `forbidden` "You may not declare an import here".

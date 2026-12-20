@@ -440,6 +440,33 @@ describe('workspaces from the command line', () => {
     expect(ok(siteA(), ...args, '--base', 'now', '--dry-run').out).toContain(line)
   })
 
+  test('changes expect declares an import before the restart; changes lists it; --cancel ends it (story 690)', () => {
+    const out = join(root, 'expected-690.tgz')
+    ok(siteA(), 'site', 'export', '--out', out)
+    ok(siteA(), 'changes')
+    writeFileSync(
+      join(siteA(), 'components/content-types/contentPage.tsx'),
+      "export default ({ model }) => <main><h2>{model.text('title')}</h2></main>\n",
+    )
+    const expected = json<{ bundle: string; change: string }>(siteA(), 'changes', 'expect', out)
+    expect(expected.change).toBeString()
+    // Each command here starts the site, as a restart does: the file is the import's.
+    type Listed = { items: Array<{ id: string; kind: string; status: string; items: number }> }
+    const listed = json<Listed>(siteA(), 'changes').items
+    expect(listed.find((c) => c.id === expected.change)).toMatchObject({
+      kind: 'bundle',
+      status: 'expected',
+      items: 1,
+    })
+    expect(ok(siteA(), 'changes').out).toContain(`expected ${expected.bundle}`)
+    expect(cli(siteA(), ['changes', 'expect']).code).not.toBe(0)
+
+    const cancelled = json<{ cancelled: string }>(siteA(), 'changes', 'expect', '--cancel')
+    expect(cancelled.cancelled).toBe(expected.change)
+    const after = json<Listed>(siteA(), 'changes').items
+    expect(after.find((c) => c.id === expected.change)).toMatchObject({ kind: 'outside' })
+  }, 120_000)
+
   test('a site with workspaces off refuses the workspace commands by name', () => {
     const run = cli(siteA(), ['workspace', 'list'], false)
     expect(run.code).not.toBe(0)

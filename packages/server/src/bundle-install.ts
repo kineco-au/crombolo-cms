@@ -129,7 +129,12 @@ import { componentAliasesIn, syncSchemaDirectory } from './schema.ts'
 import { publishSchema } from './schema-store.ts'
 import { applySiteData, type SiteDataApplied } from './site-data.ts'
 import { siteFileSourceFor } from './site-file-source.ts'
-import { markRunPending, reconcileSiteFiles, unmarkRunPending } from './site-files.ts'
+import {
+  cancelExpected,
+  markRunPending,
+  reconcileSiteFiles,
+  unmarkRunPending,
+} from './site-files.ts'
 import {
   NO_SCHEMA,
   pruneSite,
@@ -1273,6 +1278,8 @@ async function installBundleContentAs(
   await reconcileSiteFiles(db, siteFiles, { run: runId, by: config.nodeId })
   // Story 685: so are those that land with the restart, the code it brings.
   await markRunPending(db, runId)
+  // Story 690: an import expected for another bundle waits no longer.
+  await cancelExpected(db, config.nodeId)
   const kept = promoteStaged(config, runDir, runId)
   // Story 492: what it wrote that its change cannot carry is named on it.
   const leftOut = [...(staged ? leftOutOfChange(plan) : []), ...code]

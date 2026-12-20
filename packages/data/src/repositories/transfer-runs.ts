@@ -13,7 +13,7 @@ import { inChunks } from '../read-ahead.ts'
 import { keepServed, keptServed, type ServedLanguage } from './served-before.ts'
 
 export type TransferDirection = 'import' | 'revert'
-export type TransferRunStatus = 'applied' | 'reverted' | 'failed'
+export type TransferRunStatus = 'applied' | 'reverted' | 'failed' | 'expected'
 /**
  * What a run did to one node.
  *
@@ -77,26 +77,44 @@ export class TransferRunRepository {
     this.#db = db
   }
 
+  /** Story 690: the run expected for this bundle's import, which the import fills. */
+  async expectedFor(bundleId: string): Promise<string | undefined> {
+    const row = await this.#db.q
+      .selectFrom('content_transfer_run')
+      .select('id')
+      .where('bundle_id', '=', bundleId)
+      .where('status', '=', 'expected')
+      .executeTakeFirst()
+    return row ? String(row.id) : undefined
+  }
+
+  /** Starts a run; one expected under its id (story 690) is filled instead. */
   async start(run: Omit<TransferRun, 'finishedAt' | 'status'>): Promise<void> {
+    const values = {
+      bundle_id: run.bundleId,
+      bundle_label: run.bundleLabel,
+      package_name: run.packageName,
+      package_version: run.packageVersion,
+      bundle_type: run.bundleType,
+      signed_by: run.signedBy ?? null,
+      direction: run.direction,
+      reverts_run_id: run.revertsRunId,
+      schema_state_id: run.schemaStateId,
+      started_at: DbDate.toDb(run.startedAt),
+      applied_by: run.appliedBy,
+      node_count: run.nodeCount,
+      status: 'applied',
+    }
+    const expected = await this.#db.q
+      .updateTable('content_transfer_run')
+      .set({ ...values, change_kind: run.changeKind ?? 'bundle', finished_at: null })
+      .where('id', '=', run.id)
+      .where('status', '=', 'expected')
+      .executeTakeFirst()
+    if (Number(expected.numUpdatedRows) > 0) return
     await this.#db.q
       .insertInto('content_transfer_run')
-      .values({
-        ...(run.changeKind ? { change_kind: run.changeKind } : {}),
-        id: run.id,
-        bundle_id: run.bundleId,
-        bundle_label: run.bundleLabel,
-        package_name: run.packageName,
-        package_version: run.packageVersion,
-        bundle_type: run.bundleType,
-        signed_by: run.signedBy ?? null,
-        direction: run.direction,
-        reverts_run_id: run.revertsRunId,
-        schema_state_id: run.schemaStateId,
-        started_at: DbDate.toDb(run.startedAt),
-        applied_by: run.appliedBy,
-        node_count: run.nodeCount,
-        status: 'applied',
-      })
+      .values({ ...(run.changeKind ? { change_kind: run.changeKind } : {}), id: run.id, ...values })
       .execute()
   }
 

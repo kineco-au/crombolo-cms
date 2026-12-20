@@ -44,10 +44,20 @@ export default class Changes extends BaseCommand {
         return { items: [], change }
       }
       const { items } = await site.json<{
-        items: Array<{ id: string; kind: string; name: string | null; startedAt: string }>
+        items: Array<{
+          id: string
+          key: string
+          kind: string
+          name: string | null
+          status: string
+          startedAt: string
+        }>
       }>('GET', `changes?take=${flags.take}`)
+      // Story 690: an import expected and not yet come, by its bundle's id.
       for (const c of items)
-        this.say(`  ${c.startedAt.slice(0, 16)}  ${c.kind.padEnd(8)} ${c.name ?? ''}  ${c.id}`)
+        this.say(
+          `  ${c.startedAt.slice(0, 16)}  ${c.kind.padEnd(8)} ${c.status === 'expected' ? `expected ${c.key}` : (c.name ?? '')}  ${c.id}`,
+        )
       return { items, change: null }
     })
   }

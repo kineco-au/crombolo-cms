@@ -59,8 +59,8 @@ When it reconciles:
 
 | When | Recorded as |
 | --- | --- |
-| Start-up, after the schema sync and under its lock | the pending import's change, or a change made outside |
-| `crombolo types sync`, and any command that applies the schema | the pending import's change, or a change made outside |
+| Start-up, after the schema sync and under its lock | the pending import's change, the expected one's, or a change made outside |
+| `crombolo types sync`, and any command that applies the schema | the pending import's change, the expected one's, or a change made outside |
 | Before a merge, an export of changes, a site staged as a change, a workspace opening, and a bundle's import or revert | a change made outside, so a save made while the site ran is never folded into someone else's change |
 | After a bundle's import, and after its revert | that run's own files |
 
@@ -74,6 +74,26 @@ step ends the wait as well; one on older files than the database leaves it for a
 new ones. A revert with no run of its own ends its import's wait. A file changed outside the
 back office with no import pending is recorded `outside` as before; one changed while an
 import waits for its restart is recorded in that import's change.
+
+**An import declared before the restart** (story `690`). A deploy that places a bundle's files
+and restarts onto them before importing it declares the import first: `crombolo changes expect
+<bundle>`, or `PUT …/changes/expected` on the remote protocol. It records a run for the import
+to come, status `expected`, named by the bundle's id (its `bundle_id`, the key the changes list
+and the served view know it by). Each start-up until the import, and the deploy step's sync,
+files what it finds into that run, which stays expected; the import of that bundle fills the
+same run (`importBundle` takes its id, `TransferRunRepository.start` fills the row) and leaves
+it pending for the next restart as any import does. So reporting the import's change served
+covers the files the restart found. The changes list shows the run with its status, and
+`crombolo changes` as `expected <bundle id>`; it cannot be reverted until it is imported.
+
+- **One run is expected at a time.** Declaring another bundle ends the one expected before, and
+  declaring the same bundle again answers the run it has.
+- **It ends with the next import** of another bundle, or with `crombolo changes expect --cancel`
+  (`DELETE …/changes/expected`). What start-ups filed into it becomes a change made outside the
+  back office, as it would have been with nothing expected, and held back as one; a run holding
+  nothing is removed.
+- **On the site's own machine** the command writes to the database without starting the site,
+  so files already placed are not recorded before the run exists.
 
 The first time, the whole list is taken from the files as they are and nothing is
 recorded. On a site of several servers, start-up follows the schema sync's gate
