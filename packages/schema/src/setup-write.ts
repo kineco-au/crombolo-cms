@@ -294,7 +294,7 @@ function desiredWorkflow(w: SchemaWorkflow, places: SetupPlaces, imports: Import
         .some('kinds', values(w.appliesTo.kinds ?? []) as Desired & { kind: 'list' })
         .object(),
     )
-    .flag('publishersMaySkip', w.publishersMaySkip, true)
+    .set('publishersMaySkip', w.publishersMaySkip ?? false)
     .flag('onEdit', w.onEdit, 'withdraw')
     .flag('selfApproval', w.selfApproval, 'refused')
     .flag('comments', w.comments, 'optional')

@@ -1,7 +1,8 @@
 /**
  * Story 669: the back office's prompt for a covered change in Main. A refusal naming a
  * workflow asks for a workspace; Create workspace sends the same request there and switches;
- * Cancel leaves the refusal as it came.
+ * Cancel leaves the refusal as it came. Story 671: *Publish without approval*, offered where
+ * the server says it may be, sends it to Main again, saying so.
  */
 import { describe, expect, test } from 'bun:test'
 import {
@@ -11,6 +12,8 @@ import {
   nameGiven,
   PROMPT_WORDS,
   promptModel,
+  WITHOUT_APPROVAL,
+  WITHOUT_APPROVAL_HEADER,
   writesMain,
 } from '../packages/backoffice-host/plugin/covered-prompt-model.js'
 
@@ -29,17 +32,25 @@ const refusal = () =>
 describe('the covered prompt (story 669)', () => {
   test('reads a covered refusal, and nothing else', () => {
     const body = { operationStatus: 'Covered', covered: { workflow: 'Sign-off', page: 'Terms' } }
-    expect(coveredOf(409, body)).toEqual({ workflow: 'Sign-off', page: 'Terms' })
+    expect(coveredOf(409, body)).toEqual({ workflow: 'Sign-off', page: 'Terms', maySkip: false })
+    expect(coveredOf(409, { ...body, covered: { ...body.covered, maySkip: true } })).toEqual({
+      workflow: 'Sign-off',
+      page: 'Terms',
+      maySkip: true,
+    })
     expect(coveredOf(400, body)).toBeUndefined()
     expect(coveredOf(409, { operationStatus: 'Conflict' })).toBeUndefined()
     expect(coveredOf(409, undefined)).toBeUndefined()
   })
 
   test('its title names the workflow, and its name starts as the page', () => {
-    expect(promptModel({ workflow: 'Sign-off', page: ' Terms ' })).toEqual({
+    expect(promptModel({ workflow: 'Sign-off', page: ' Terms ', maySkip: false })).toEqual({
       title: 'Sign-off covers this page',
       name: 'Terms',
+      maySkip: false,
     })
+    expect(promptModel({ workflow: 'Sign-off', page: 'Terms', maySkip: true }).maySkip).toBe(true)
+    expect(PROMPT_WORDS.skip).toBe('Publish without approval')
     expect(PROMPT_WORDS).toMatchObject({
       name: 'Workspace',
       create: 'Create workspace',
@@ -123,6 +134,44 @@ describe('the covered prompt (story 669)', () => {
     const answer = await prompt.onResponse(refusal(), request)
     expect(answer.status).toBe(409)
     expect(opened).toBe(false)
+  })
+
+  test('Publish without approval sends it to Main again, and the publish after it too (story 671)', async () => {
+    const sent: Request[] = []
+    let opened = false
+    let settled: () => void = () => {}
+    const prompt = coveredPrompt({
+      ask: async () => WITHOUT_APPROVAL,
+      open: async () => {
+        opened = true
+        return { key: 'k' }
+      },
+      send: async (request: Request) => {
+        sent.push(request)
+        return new Response(null, { status: 200 })
+      },
+      switchTo: async () => {},
+      chosen: () => null,
+      settle: () =>
+        new Promise<void>((resolve) => {
+          settled = resolve
+        }),
+    })
+    const request = prompt.onRequest(
+      new Request(API, { method: 'PUT', body: JSON.stringify({ values: ['typed'] }) }),
+    )
+    const answer = await prompt.onResponse(refusal(), request)
+    expect(answer.status).toBe(200)
+    expect(opened).toBe(false)
+    expect(sent[0]?.headers.get(WITHOUT_APPROVAL_HEADER)).toBe('true')
+    expect(sent[0]?.headers.get('Crombolo-Workspace')).toBeNull()
+    expect(await sent[0]?.json()).toEqual({ values: ['typed'] })
+    const next = prompt.onRequest(new Request(`${API}/publish`, { method: 'PUT', body: '{}' }))
+    expect(next.headers.get(WITHOUT_APPROVAL_HEADER)).toBe('true')
+    settled()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    const after = prompt.onRequest(new Request(`${API}/publish`, { method: 'PUT', body: '{}' }))
+    expect(after.headers.get(WITHOUT_APPROVAL_HEADER)).toBeNull()
   })
 
   test('a page made in the workspace answers with its key, as the client reads it', async () => {

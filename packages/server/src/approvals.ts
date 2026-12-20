@@ -291,14 +291,15 @@ export interface Approvals {
   ): Promise<{ total: number; items: RequestView[] }>
   /**
    * Story 664: a workspace sent for approval: one request per covering workflow, each at its
-   * first stages, on `tx`. True when every one is approved already (`selfApproval: automatic`).
+   * first stages, on `tx`. True when every one is approved already (`selfApproval: automatic`)
+   * or skipped: story 671's skipped part is recorded as its sender's, and nobody is asked.
    */
   startWorkspace(
     principal: Principal,
     input: {
       workspaceRequestId: number
       workspace: { key: string; name: string }
-      workflows: ReadonlyArray<{ workflow: SchemaWorkflow; version: string }>
+      workflows: ReadonlyArray<{ workflow: SchemaWorkflow; version: string; skipped?: boolean }>
       note: string | null
       /** When what it publishes goes live, in words, for the approvers. */
       when?: string
@@ -1711,7 +1712,7 @@ export function createApprovals(options: ApprovalsOptions): Approvals {
       knownWorkspaces.set(input.workspaceRequestId, input.workspace)
       const repo = requests(tx)
       let complete = true
-      for (const { workflow, version } of input.workflows) {
+      for (const { workflow, version, skipped } of input.workflows) {
         const request = await repo.create({
           nodeKey: null,
           cultures: null,
@@ -1722,6 +1723,11 @@ export function createApprovals(options: ApprovalsOptions): Approvals {
           requestedBy: principal.id,
           workspaceRequestId: input.workspaceRequestId,
         })
+        if (skipped) {
+          await repo.setState(request.id, 'skipped')
+          await repo.record(request.id, { kind: 'skipped', userKey: principal.id, comment: null })
+          continue
+        }
         await repo.record(request.id, {
           kind: 'sent',
           userKey: principal.id,

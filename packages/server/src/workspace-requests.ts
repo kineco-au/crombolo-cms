@@ -9,10 +9,19 @@
 
 import type { Principal } from '@crombolo/api-management/domain'
 import { AuthService, AuthStore } from '@crombolo/auth'
-import type { CoveredBy, CoveredWrite, MergePlan } from '@crombolo/content'
 import {
+  type ContentPrincipal,
+  type CoveredBy,
+  type CoveredWrite,
+  coveredWords,
+  type MergePlan,
+  type SkipInMain,
+} from '@crombolo/content'
+import {
+  DocumentPermissions,
   normaliseUuid,
   ObjectTypes,
+  permissionsForPath,
   type SchemaWorkflow,
   type WorkflowKind,
   workflowFor,
@@ -326,6 +335,40 @@ export async function workflowApproves(
   return covering.size > 0
 }
 
+/** Story 669: a write to Main where coverage reads it: its chains, its type and its page. */
+async function placeOfWrite(
+  nodes: NodeRepository,
+  places: ReturnType<typeof placesIn>,
+  write: CoveredWrite,
+): Promise<
+  | { chains: string[][]; typeAlias: string | undefined; page: string; key: string | null }
+  | undefined
+> {
+  const { chainOfNode, aliasOfType, aliasOfNode } = places
+  const parentChain = async (parentKey: string | null): Promise<string[]> => {
+    if (!parentKey) return []
+    const parent = await nodes.byKey(normaliseUuid(parentKey))
+    return parent ? chainOfNode(parent.id) : []
+  }
+  if (write.does === 'make')
+    return {
+      chains: [[...(await parentChain(write.parentKey)), '']],
+      typeAlias: await aliasOfType(write.contentTypeKey),
+      page: write.name,
+      key: null,
+    }
+  const node = await nodes.byKey(normaliseUuid(write.key))
+  if (!node) return undefined
+  const chains = [await chainOfNode(node.id)]
+  if (write.to !== undefined) chains.push([...(await parentChain(write.to)), node.key])
+  return {
+    chains,
+    typeAlias: await aliasOfNode(node.id),
+    page: node.text ?? node.key,
+    key: node.key,
+  }
+}
+
 /**
  * Story 669: the workflow covering a write to Main, by `workspaceCoverage`'s rule for a page:
  * the nearest branch root above it (where it stands and, moved, where it goes), else its type;
@@ -340,34 +383,112 @@ export async function coveredInMain(
   if (stored.length === 0) return undefined
   const all = stored.map((s) => s.workflow)
   const nodes = new NodeRepository(db)
-  const { chainOfNode, aliasOfType, aliasOfNode } = placesIn(db, nodes)
-  const parentChain = async (parentKey: string | null): Promise<string[]> => {
-    if (!parentKey) return []
-    const parent = await nodes.byKey(normaliseUuid(parentKey))
-    return parent ? chainOfNode(parent.id) : []
-  }
+  const places = placesIn(db, nodes)
   for (const write of writes) {
-    let chains: string[][]
-    let typeAlias: string | undefined
-    let page: string
-    let key: string | null = null
-    if (write.does === 'make') {
-      chains = [[...(await parentChain(write.parentKey)), '']]
-      typeAlias = await aliasOfType(write.contentTypeKey)
-      page = write.name
-    } else {
-      const node = await nodes.byKey(normaliseUuid(write.key))
-      if (!node) continue
-      chains = [await chainOfNode(node.id)]
-      if (write.to !== undefined) chains.push([...(await parentChain(write.to)), node.key])
-      typeAlias = await aliasOfNode(node.id)
-      page = node.text ?? node.key
-      key = node.key
-    }
-    const workflow = coveringPage(all, chains, typeAlias, [write.does]).values().next().value
-    if (workflow) return { workflow: workflow.name, page, key }
+    const at = await placeOfWrite(nodes, places, write)
+    if (!at) continue
+    const workflow = coveringPage(all, at.chains, at.typeAlias, [write.does]).values().next().value
+    if (workflow) return { workflow: workflow.name, page: at.page, key: at.key }
   }
   return undefined
+}
+
+/** Story 671: who asks to skip a workflow, as far as the skip needs to know them. */
+export type SkipPrincipal = Pick<ContentPrincipal, 'isAdmin' | 'groups' | 'viaExchange'>
+
+/** Story 671: why a workflow is not skipped, in the site's words. */
+export const SKIP_WORDS = {
+  notAllowed: (name: string) => `"${name}" does not let publishers skip it.`,
+  kinds: (name: string) => `"${name}" covers more than pages, so it cannot be skipped.`,
+  mayNotPublish: (name: string) =>
+    `Skipping "${name}" needs someone signed in who may publish every page it covers.`,
+  exchanged: 'A sign-in through a provider never skips a workflow.',
+} as const
+
+/**
+ * Story 671: why this person may not skip this workflow over the pages standing at these
+ * chains, or undefined where they may: the workflow lets publishers skip it, covers pages
+ * only, and they may publish every one of them. Pure.
+ */
+export function skipRefusal(
+  workflow: SchemaWorkflow,
+  chains: ReadonlyArray<readonly string[]>,
+  principal: SkipPrincipal | undefined,
+): string | undefined {
+  if (!workflow.publishersMaySkip) return SKIP_WORDS.notAllowed(workflow.name)
+  if ((workflow.appliesTo.kinds ?? []).length > 0) return SKIP_WORDS.kinds(workflow.name)
+  if (principal?.viaExchange) return SKIP_WORDS.exchanged
+  const mayPublish = (chain: readonly string[]) =>
+    permissionsForPath(principal?.groups ?? [], chain).has(DocumentPermissions.Publish)
+  if (!principal || (!principal.isAdmin && !chains.every(mayPublish)))
+    return SKIP_WORDS.mayNotPublish(workflow.name)
+  return undefined
+}
+
+/** Story 671: the writes to Main a publisher may make without approval: saving and publishing. */
+const SKIPPABLE: ReadonlySet<CoveredWrite['does']> = new Set([
+  'make',
+  'change',
+  'publish',
+  'unpublish',
+])
+
+/**
+ * Story 671: whether this person may make these writes to Main without approval: every
+ * workflow covering them lets them skip it. Moving, copying, sorting and deleting are made in
+ * a workspace whoever asks.
+ */
+export async function skipInMain(
+  db: Db,
+  principal: SkipPrincipal | undefined,
+  writes: readonly CoveredWrite[],
+): Promise<SkipInMain> {
+  const stored = await readWorkflows(db)
+  const all = stored.map((s) => s.workflow)
+  const nodes = new NodeRepository(db)
+  const places = placesIn(db, nodes)
+  const covering = new Map<string, { workflow: SchemaWorkflow; chains: string[][] }>()
+  for (const write of writes) {
+    const at = await placeOfWrite(nodes, places, write)
+    if (!at) continue
+    for (const [id, workflow] of coveringPage(all, at.chains, at.typeAlias, [write.does])) {
+      if (!SKIPPABLE.has(write.does))
+        return { refused: coveredWords({ workflow: workflow.name, page: at.page, key: at.key }) }
+      const held = covering.get(id) ?? { workflow, chains: [] }
+      held.chains.push(...at.chains)
+      covering.set(id, held)
+    }
+  }
+  for (const { workflow, chains } of covering.values()) {
+    const refused = skipRefusal(workflow, chains, principal)
+    if (refused) return { refused }
+  }
+  return { workflows: [...covering.values()].map((c) => c.workflow.name) }
+}
+
+/**
+ * Story 671: for each workflow covering a workspace, why this person may not skip it, or
+ * undefined where they may, by where its pages stand in the workspace.
+ */
+export async function workspaceSkips(
+  db: Db,
+  workspace: Pick<Workspace, 'id'>,
+  coverage: WorkspaceCoverage,
+  principal: SkipPrincipal | undefined,
+): Promise<Map<string, string | undefined>> {
+  const nodes = new NodeRepository(db, { workspace: workspace.id })
+  const { chainOfNode } = placesIn(db, nodes)
+  const chainOf = async (key: string): Promise<string[]> => {
+    const node = await nodes.byKey(key)
+    return node ? chainOfNode(node.id) : [key]
+  }
+  const out = new Map<string, string | undefined>()
+  for (const { workflow, items } of coverage.workflows) {
+    const chains: string[][] = []
+    for (const item of items) if (item.kind === 'page') chains.push(await chainOf(item.key))
+    out.set(workflow.alias, skipRefusal(workflow, chains, principal))
+  }
+  return out
 }
 
 /** Story 669: a page a bundle or an import carries that a workflow covers here. */
@@ -464,11 +585,15 @@ export type ApprovedActs = ReadonlyMap<string, ReadonlySet<'publish' | 'unpublis
 
 /**
  * Story 665: what a workspace's covering workflows approve, by page key, so that its sender
- * needs no Publish or Unpublish for it. Pure.
+ * needs no Publish or Unpublish for it. A workflow skipped approves nothing (story 671). Pure.
  */
-export function approvedActs(coverage: WorkspaceCoverage): ApprovedActs {
+export function approvedActs(
+  coverage: WorkspaceCoverage,
+  skipped: readonly string[] = [],
+): ApprovedActs {
   const out = new Map<string, Set<'publish' | 'unpublish'>>()
-  for (const { workflow, items } of coverage.workflows)
+  for (const { workflow, items } of coverage.workflows) {
+    if (skipped.includes(workflow.alias)) continue
     for (const item of items) {
       if (item.kind !== 'page') continue
       const acts = out.get(item.key) ?? new Set()
@@ -476,6 +601,7 @@ export function approvedActs(coverage: WorkspaceCoverage): ApprovedActs {
       if (workflow.unpublish) acts.add('unpublish')
       out.set(item.key, acts)
     }
+  }
   return out
 }
 
@@ -615,14 +741,23 @@ export interface WorkspaceRequestsOptions {
     workspace: Workspace,
     principal: Principal,
     accepted: readonly string[],
+    skipped?: readonly string[],
   ): Promise<{ refusals: string[]; blockers: string[] }>
   /** Story 666: the places above each item, by name, as the Changes panel says them. */
   places?(workspace: Workspace, keys: readonly string[]): Promise<Map<string, string[]>>
-  /** Merges it as its sender, approved: published at the merge, or scheduled for `publishAt`. */
+  /**
+   * Merges it as its sender, approved: published at the merge, or scheduled for `publishAt`;
+   * what only `skipped` workflows cover by the sender's own Publish (story 671).
+   */
   merge(
     workspace: Workspace,
     sender: Principal,
-    run: { accepted: readonly string[]; publishAt: Date | null; approvals: string },
+    run: {
+      accepted: readonly string[]
+      publishAt: Date | null
+      approvals: string
+      skipped: readonly string[]
+    },
   ): Promise<{ ok: true; changeId: string } | { ok: false; refusals: string[]; blockers: string[] }>
 }
 
@@ -659,15 +794,43 @@ export interface AskedWorkflow {
   alias: string
   name: string
   items: Array<Omit<CoveredItem, 'version'>>
+  /** Story 671: whether whoever asked may skip it. */
+  maySkip: boolean
 }
 
-/** Story 668: each covering workflow with what it covers, as checking and the send view list it. Pure. */
-export const whoIsAsked = (coverage: WorkspaceCoverage): AskedWorkflow[] =>
+/**
+ * Story 668: each covering workflow with what it covers, as checking and the send view list
+ * it; story 671: whether it may be skipped, by `skips`. Pure.
+ */
+export const whoIsAsked = (
+  coverage: WorkspaceCoverage,
+  skips: ReadonlyMap<string, string | undefined> = new Map(),
+): AskedWorkflow[] =>
   coverage.workflows.map(({ workflow, items }) => ({
     alias: workflow.alias,
     name: workflow.name,
     items: items.map(({ version: _version, ...item }) => item),
+    maySkip: skips.has(workflow.alias) && skips.get(workflow.alias) === undefined,
   }))
+
+/** What sending a workspace is asked with. */
+interface SendAsked {
+  at?: Date | null
+  accept?: readonly string[]
+  /** Story 671: the workflows to skip, by alias, name or key. */
+  skip?: readonly string[]
+}
+
+/** What sending found it may go ahead with. */
+interface Sendable {
+  coverage: WorkspaceCoverage
+  at: Date | null
+  accepted: string[]
+  /** Story 671: the workflows skipped, by alias. */
+  skipped: string[]
+  /** Story 671: why each covering workflow may not be skipped, by alias; undefined where it may. */
+  skips: ReadonlyMap<string, string | undefined>
+}
 
 /** "Legal" and "Brand", for a list of names. Pure. */
 const listed = (names: readonly string[]) =>
@@ -947,14 +1110,21 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
   const approvalsOf = async (request: WorkspaceRequest, principal: Principal) => {
     const parts = await engine().ofWorkspace(principal, request.id)
     const people = await names(parts.flatMap((p) => p.history.flatMap((h) => h.userKey ?? [])))
-    return parts.map((part) => ({
-      workflow: part.workflow.name,
-      approvedBy: [
-        ...new Set(
-          part.history.flatMap((h) => (h.kind === 'approved' && h.userKey ? [h.userKey] : [])),
-        ),
-      ].map((key) => ({ key, name: people.get(normaliseUuid(key)) ?? key })),
-    }))
+    const person = (key: string) => ({ key, name: people.get(normaliseUuid(key)) ?? key })
+    return parts.map((part) => {
+      const skipped = part.history.find((h) => h.kind === 'skipped' && h.userKey)
+      return {
+        workflow: part.workflow.name,
+        approvedBy: [
+          ...new Set(
+            part.history.flatMap((h) => (h.kind === 'approved' && h.userKey ? [h.userKey] : [])),
+          ),
+        ].map(person),
+        ...(part.state === 'skipped' && skipped?.userKey
+          ? { skippedBy: person(skipped.userKey) }
+          : {}),
+      }
+    })
   }
 
   /** Sent back whole to whoever works in it, saying why. */
@@ -996,12 +1166,20 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
     }
     const approvals = await approvalsOf(request, principal)
     const through = approvals
-      .map((a) => `"${a.workflow}" (${a.approvedBy.map((b) => b.name).join(', ')})`)
+      .map((a) =>
+        a.skippedBy
+          ? `"${a.workflow}" (skipped by ${a.skippedBy.name})`
+          : `"${a.workflow}" (${a.approvedBy.map((b) => b.name).join(', ')})`,
+      )
       .join(', ')
+    const skipped = (await engine().ofWorkspace(principal, request.id))
+      .filter((p) => p.state === 'skipped')
+      .map((p) => p.workflow.alias)
     const merged = await options.merge(workspace, sender, {
       accepted: request.accepted,
       publishAt: request.publishAt,
       approvals: through,
+      skipped,
     })
     if (!merged.ok && merged.refusals.length > 0) {
       await sendBackWhole(
@@ -1027,11 +1205,12 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
     await changes.setApprovals(merged.changeId, approvals)
     const change = await changes.byId(merged.changeId)
     await records().finish(request.id, 'merged', null, change?.key ?? merged.changeId)
+    const allSkipped = approvals.every((a) => a.skippedBy)
     await audit(
       principal,
-      'Merged on approval',
+      allSkipped ? 'Merged' : 'Merged on approval',
       workspace,
-      `Merged "${workspace.name}", sent by ${sender.name}, approved through ${through}${request.publishAt && request.publishAt.getTime() > Date.now() ? `; what it publishes goes live at ${describeTime(request.publishAt)}` : ''}`,
+      `Merged "${workspace.name}", sent by ${sender.name}, ${allSkipped ? 'through' : 'approved through'} ${through}${request.publishAt && request.publishAt.getTime() > Date.now() ? `; what it publishes goes live at ${describeTime(request.publishAt)}` : ''}`,
     )
   }
 
@@ -1039,8 +1218,8 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
   async function sendable(
     principal: Principal,
     workspace: Workspace,
-    asked: { at?: Date | null; accept?: readonly string[] },
-  ): Promise<{ coverage: WorkspaceCoverage; at: Date | null; accepted: string[] }> {
+    asked: SendAsked,
+  ): Promise<Sendable> {
     if (workspace.state !== 'open')
       throw new ApprovalRefused('This workspace was merged already.', 409)
     if (workspace.sent || (await records().waitingFor(workspace.id)))
@@ -1051,26 +1230,54 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
       throw new ApprovalRefused(SAID.past, 400)
     const coverage = await workspaceCoverage(db, workspace, await options.preview(workspace))
     if (coverage.workflows.length === 0) throw new ApprovalRefused(SAID.notCovered, 409)
+    const skips = await workspaceSkips(db, workspace, coverage, principal)
     try {
-      return await sendableCovered(principal, workspace, asked, coverage, at)
+      return await sendableCovered(principal, workspace, asked, coverage, at, skips)
     } catch (error) {
       // Story 668: the send view lists who is asked beside what to settle.
       if (error instanceof ApprovalRefused)
-        Object.assign(error, { workflows: whoIsAsked(coverage) })
+        Object.assign(error, { workflows: whoIsAsked(coverage, skips) })
       throw error
     }
+  }
+
+  /** Story 671: the workflows asked to be skipped, by alias, each refused where it may not be. */
+  function skippedOf(
+    coverage: WorkspaceCoverage,
+    skips: ReadonlyMap<string, string | undefined>,
+    refs: readonly string[],
+  ): string[] {
+    const skipped: string[] = []
+    for (const ref of refs) {
+      const wanted = ref.trim().toLowerCase()
+      const found = coverage.workflows.find(
+        ({ workflow }) =>
+          workflow.alias.toLowerCase() === wanted ||
+          workflow.name.toLowerCase() === wanted ||
+          workflow.key?.toLowerCase() === wanted,
+      )?.workflow
+      if (!found)
+        throw new ApprovalRefused(`No workflow called "${ref}" covers this workspace.`, 404)
+      const refused = skips.get(found.alias)
+      if (refused) throw new ApprovalRefused(refused, 403)
+      if (!skipped.includes(found.alias)) skipped.push(found.alias)
+    }
+    return skipped
   }
 
   /** What sending meets once it is known who is asked. */
   async function sendableCovered(
     principal: Principal,
     workspace: Workspace,
-    asked: { at?: Date | null; accept?: readonly string[] },
+    asked: SendAsked,
     coverage: WorkspaceCoverage,
     at: Date | null,
-  ): Promise<{ coverage: WorkspaceCoverage; at: Date | null; accepted: string[] }> {
+    skips: ReadonlyMap<string, string | undefined>,
+  ): Promise<Sendable> {
+    const skipped = skippedOf(coverage, skips, asked.skip ?? [])
+    const askedOf = coverage.workflows.filter((w) => !skipped.includes(w.workflow.alias))
     if (at)
-      for (const { workflow } of coverage.workflows) {
+      for (const { workflow } of askedOf) {
         const refusal = scheduleRefusal(workflow, 'publish', null, [
           { culture: null, publishTime: at, unpublishTime: null },
         ])
@@ -1079,7 +1286,7 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
     // Story 229: every stage of each workflow must have someone who could approve it.
     const nobody = await stagesNobodyCanApprove(
       db,
-      coverage.workflows.map((w) => w.workflow),
+      askedOf.map((w) => w.workflow),
       principal.id,
     )
     if (nobody.length > 0)
@@ -1088,12 +1295,12 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
         409,
       )
     const accepted = [...(asked.accept ?? [])]
-    const rehearsed = await options.rehearse(workspace, principal, accepted)
+    const rehearsed = await options.rehearse(workspace, principal, accepted, skipped)
     if (rehearsed.refusals.length > 0)
       throw new RequestRefused(SAID.sendRefused, 403, rehearsed.refusals)
     if (rehearsed.blockers.length > 0)
       throw new RequestRefused(SAID.sendBlocked, 409, rehearsed.blockers)
-    return { coverage, at, accepted }
+    return { coverage, at, accepted, skipped, skips }
   }
 
   return {
@@ -1109,22 +1316,24 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
     async check(
       principal: Principal,
       workspace: Workspace,
-      asked: { at?: Date | null; accept?: readonly string[] },
+      asked: SendAsked,
     ): Promise<{ workflows: AskedWorkflow[] }> {
-      const { coverage } = await sendable(principal, workspace, asked)
-      return { workflows: whoIsAsked(coverage) }
+      const { coverage, skips } = await sendable(principal, workspace, asked)
+      return { workflows: whoIsAsked(coverage, skips) }
     },
 
     /**
      * Sends a workspace for approval, by someone working in it: the merge rehearsed first,
-     * refused in its words; a workspace no workflow covers is merged instead.
+     * refused in its words; a workspace no workflow covers is merged instead. Story 671: the
+     * workflows it skips are recorded as skipped; with every one skipped it merges at once.
      */
     async send(
       principal: Principal,
       workspace: Workspace,
-      asked: { note?: string; at?: Date | null; accept?: readonly string[] },
+      asked: SendAsked & { note?: string },
     ): Promise<WorkspaceRequestView> {
-      const { coverage, at, accepted } = await sendable(principal, workspace, asked)
+      const { coverage, at, accepted, skipped } = await sendable(principal, workspace, asked)
+      const asking = coverage.workflows.filter((w) => !skipped.includes(w.workflow.alias))
       const note = asked.note?.trim() || null
       const when = at ? `published at ${describeTime(at)}` : undefined
       const { request, complete } = await db.transaction(async (tx) => {
@@ -1140,7 +1349,11 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
           {
             workspaceRequestId: request.id,
             workspace: { key: workspace.key, name: workspace.name },
-            workflows: coverage.workflows.map(({ workflow, version }) => ({ workflow, version })),
+            workflows: coverage.workflows.map(({ workflow, version }) => ({
+              workflow,
+              version,
+              skipped: skipped.includes(workflow.alias),
+            })),
             note,
             ...(when ? { when } : {}),
           },
@@ -1148,12 +1361,21 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
         )
         return { request, complete }
       })
-      await audit(
-        principal,
-        'Sent for approval',
-        workspace,
-        `Sent "${workspace.name}" for approval through ${listed(coverage.workflows.map((w) => `"${w.workflow.name}"`))}${at ? `, to go live at ${describeTime(at)}` : ''}`,
-      )
+      for (const { workflow } of coverage.workflows)
+        if (skipped.includes(workflow.alias))
+          await audit(
+            principal,
+            'Skipped approval',
+            workspace,
+            `Skipped "${workflow.name}" for "${workspace.name}"`,
+          )
+      if (asking.length > 0)
+        await audit(
+          principal,
+          'Sent for approval',
+          workspace,
+          `Sent "${workspace.name}" for approval through ${listed(asking.map((w) => `"${w.workflow.name}"`))}${at ? `, to go live at ${describeTime(at)}` : ''}`,
+        )
       const sent = (await workspaces.byId(workspace.id)) ?? workspace
       if (complete) await mergeApproved(principal, request, sent)
       return view(principal, (await records().byId(request.id)) as WorkspaceRequest, sent)
@@ -1230,7 +1452,7 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
         )
       } else if (verb === 'approve') {
         const now = await engine().ofWorkspace(principal, request.id)
-        if (now.every((p) => p.state === 'approved'))
+        if (now.every((p) => p.state === 'approved' || p.state === 'skipped'))
           await mergeApproved(principal, request, workspace)
       }
       return view(principal, (await records().byId(request.id)) as WorkspaceRequest)

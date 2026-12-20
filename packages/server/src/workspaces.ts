@@ -1453,7 +1453,13 @@ export function createWorkspacesApi(
   const checkedMerge = async (
     one: Workspace,
     principal: Principal,
-    run: { accepted: readonly string[]; rehearse: boolean; publishAt?: Date | null },
+    run: {
+      accepted: readonly string[]
+      rehearse: boolean
+      publishAt?: Date | null
+      /** Story 671: the workflows skipped, which approve nothing. */
+      skipped?: readonly string[]
+    },
   ): Promise<{
     refusals: string[]
     blockers: string[]
@@ -1466,7 +1472,7 @@ export function createWorkspacesApi(
     if ((await new WorkspaceFileRepository(db).leftBehind(one.id)).length > 0)
       return { refusals: [], blockers: [LEFT_BEHIND.detail] }
     const plan = await merging.preview(one)
-    const approved = approvedActs(await workspaceCoverage(db, one, plan))
+    const approved = approvedActs(await workspaceCoverage(db, one, plan), run.skipped)
     const refusals = await mergeRefusals(db, principal, plan, one, { approved })
     const schema = options.schema?.()
     if (schema)
@@ -1507,8 +1513,8 @@ export function createWorkspacesApi(
       if (!merging) throw new Error('Merging is not available here.')
       return merging.preview(one)
     },
-    rehearse: (one, principal, accepted) =>
-      checkedMerge(one, principal, { accepted, rehearse: true }),
+    rehearse: (one, principal, accepted, skipped) =>
+      checkedMerge(one, principal, { accepted, rehearse: true, ...(skipped ? { skipped } : {}) }),
     places: async (one, keys) => {
       const found = await placesOf(
         one.id,
@@ -3056,7 +3062,7 @@ export function createWorkspacesApi(
         })
       }),
     ),
-    // Story 664: sent for approval, by someone working in it: `{ note, at, accept }`;
+    // Story 664: sent for approval, by someone working in it: `{ note, at, accept, skip }`;
     // story 665: with `check`, only asked, nothing sent.
     write(
       'POST',
@@ -3074,13 +3080,18 @@ export function createWorkspacesApi(
         const accept = Array.isArray(asked.accept)
           ? asked.accept.filter((a): a is string => typeof a === 'string')
           : []
+        // Story 671: the workflows its sender skips, by alias, name or key.
+        const skip = Array.isArray(asked.skip)
+          ? asked.skip.filter((a): a is string => typeof a === 'string')
+          : []
         try {
           if (asked.check === true)
-            return json(await requests.check(principal, found, { at, accept }))
+            return json(await requests.check(principal, found, { at, accept, skip }))
           const sent = await requests.send(principal, found, {
             ...(typeof asked.note === 'string' ? { note: asked.note } : {}),
             at,
             accept,
+            skip,
           })
           return json(sent, 201)
         } catch (error) {

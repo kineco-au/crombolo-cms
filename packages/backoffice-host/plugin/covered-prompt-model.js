@@ -1,7 +1,9 @@
 /**
  * Story 669: what the covered prompt decides (`covered-prompt.js`), with nothing of the page
  * itself, so each part is tested on its own. A write to Main the server refuses as covered
- * (`operationStatus: 'Covered'`) asks for a workspace; the same request is sent there.
+ * (`operationStatus: 'Covered'`) asks for a workspace; the same request is sent there. Story
+ * 671: where every covering workflow lets whoever asked skip it, *Publish without approval*
+ * sends it again to Main, saying so.
  */
 
 export const PROMPT_WORDS = {
@@ -9,22 +11,33 @@ export const PROMPT_WORDS = {
   name: 'Workspace',
   create: 'Create workspace',
   cancel: 'Cancel',
+  skip: 'Publish without approval',
 }
 
 const HEADER = 'Crombolo-Workspace'
+/** Story 671: a write to Main that skips the workflows covering it. */
+export const WITHOUT_APPROVAL_HEADER = 'Crombolo-Without-Approval'
+
+/** Story 671: the prompt's answer when it is *Publish without approval*. */
+export const WITHOUT_APPROVAL = Object.freeze({ withoutApproval: true })
 
 /** A refusal's body as the prompt reads it: the workflow and the page, or undefined. */
 export function coveredOf(status, body) {
   if (status !== 409 || body?.operationStatus !== 'Covered') return undefined
   const covered = body.covered
   if (!covered?.workflow) return undefined
-  return { workflow: String(covered.workflow), page: String(covered.page ?? '') }
+  return {
+    workflow: String(covered.workflow),
+    page: String(covered.page ?? ''),
+    maySkip: covered.maySkip === true,
+  }
 }
 
-/** What the prompt shows: its title, and the name it starts with. */
+/** What the prompt shows: its title, the name it starts with, and whether it offers the skip. */
 export const promptModel = (covered) => ({
   title: PROMPT_WORDS.covers(covered.workflow),
   name: covered.page.trim(),
+  maySkip: covered.maySkip === true,
 })
 
 /** The name given, ready to open a workspace with, or undefined while there is none. */
@@ -68,11 +81,14 @@ export function asTheClientReads(response) {
 export function coveredPrompt({ ask, open, send, switchTo, chosen, settle }) {
   const copies = new WeakMap()
   let moving
+  let skipping = false
   let asking = false
 
   const onRequest = (request) => {
     if (moving && managementApi(request) && !request.headers.get(HEADER))
       request.headers.set(HEADER, moving)
+    else if (skipping && writesMain(request, chosen()))
+      request.headers.set(WITHOUT_APPROVAL_HEADER, 'true')
     else if (writesMain(request, chosen())) copies.set(request, request.clone())
     return request
   }
@@ -91,6 +107,17 @@ export function coveredPrompt({ ask, open, send, switchTo, chosen, settle }) {
     try {
       const name = await ask(covered)
       if (!name) return response
+      if (name === WITHOUT_APPROVAL) {
+        copy.headers.set(WITHOUT_APPROVAL_HEADER, 'true')
+        const again = asTheClientReads(await send(copy))
+        if (!again.ok) return again
+        // Save and publish is two calls: the second skips too.
+        skipping = true
+        void settle().finally(() => {
+          skipping = false
+        })
+        return again
+      }
       const opened = await open(name)
       if (!opened?.key) return response
       copy.headers.set(HEADER, opened.key)

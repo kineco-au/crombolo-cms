@@ -707,6 +707,7 @@ describe(`approval stands in for Publish when a workspace is sent (${dialectUnde
           alias: 'legalReview',
           name: 'Legal',
           items: [{ kind: 'page', key: privacy, name: 'Privacy', does: expect.any(Array) }],
+          maySkip: false,
         },
       ],
     })
@@ -745,6 +746,7 @@ describe(`approval stands in for Publish when a workspace is sent (${dialectUnde
           alias: 'legalReview',
           name: 'Legal',
           items: [{ kind: 'page', key: privacy, name: 'Privacy', does: expect.any(Array) }],
+          maySkip: false,
         },
       ],
     })
@@ -827,6 +829,7 @@ describe(`approval stands in for Publish when a workspace is sent (${dialectUnde
           alias: 'legalReview',
           name: 'Legal',
           items: [{ kind: 'page', key: privacy, name: 'Privacy', does: ['publish'] }],
+          maySkip: false,
         },
       ],
     })

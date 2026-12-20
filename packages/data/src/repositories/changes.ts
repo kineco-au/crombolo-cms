@@ -116,6 +116,8 @@ export interface Change {
 export interface ChangeApproval {
   workflow: string
   approvedBy: Array<{ key: string; name: string }>
+  /** Story 671: who chose to skip it, where it was skipped. */
+  skippedBy?: { key: string; name: string }
 }
 
 /** Story 546: a change as an item it touched names it: its travelling key, name and when. */
@@ -1121,6 +1123,30 @@ export class ChangeRepository {
       .set({ approvals: JSON.stringify(approvals) })
       .where('id', '=', id)
       .execute()
+  }
+
+  /**
+   * Story 671: the workflows a person skipped writing a page in Main, on their newest change
+   * holding it, beside any it records already.
+   */
+  async skippedOn(
+    madeBy: string,
+    pageKey: string,
+    skipped: readonly ChangeApproval[],
+  ): Promise<void> {
+    const row = await this.#db.q
+      .selectFrom('content_transfer_change as c')
+      .innerJoin('content_transfer_run as r', 'r.id', 'c.run_id')
+      .select(['r.id', 'r.approvals'])
+      .where('c.node_key', '=', normaliseUuid(pageKey))
+      .where('r.made_by', '=', normaliseUuid(madeBy))
+      .where('r.change_kind', '=', 'edit')
+      .orderBy('r.started_at', 'desc')
+      .executeTakeFirst()
+    if (!row) return
+    const held = row.approvals ? (JSON.parse(String(row.approvals)) as ChangeApproval[]) : []
+    const fresh = skipped.filter((s) => !held.some((h) => h.workflow === s.workflow))
+    if (fresh.length > 0) await this.setApprovals(String(row.id), [...held, ...fresh])
   }
 
   async #counts(ids: readonly string[]) {

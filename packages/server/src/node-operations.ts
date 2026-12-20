@@ -74,7 +74,7 @@ import {
 } from './translation.ts'
 import type { WebhookService } from './webhooks.ts'
 import { type ConflictWatch, createConflictWatch } from './workspace-conflicts.ts'
-import { coveredInMain, workflowApproves } from './workspace-requests.ts'
+import { coveredInMain, skipInMain, workflowApproves } from './workspace-requests.ts'
 import { createWorkspaceSchema, type FileMergePlan } from './workspace-schema.ts'
 
 /** Story 669: a covering workflow's refusal, in words. */
@@ -313,7 +313,12 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
     refusalReason,
     checkItem,
     protectedPage,
-    ...(options.asBefore669 ? {} : { coveredBy: (writes) => coveredInMain(db, writes) }),
+    ...(options.asBefore669
+      ? {}
+      : {
+          coveredBy: (writes) => coveredInMain(db, writes),
+          skipInMain: (principal, writes) => skipInMain(db, principal, writes),
+        }),
   })
   const media = createMediaOperations({
     db,

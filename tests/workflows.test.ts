@@ -197,7 +197,7 @@ describe('the file', () => {
     const parsed = readWorkflow("{ name: 'X', stages: [{ alias: 'a', approvers: ['editor'] }] }")
     expect(parsed.problems).toEqual([])
     expect(parsed.value).toMatchObject({
-      publishersMaySkip: true,
+      publishersMaySkip: false,
       onEdit: 'withdraw',
       selfApproval: 'refused',
       comments: 'optional',

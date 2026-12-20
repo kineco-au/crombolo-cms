@@ -928,8 +928,10 @@ workspace's page at Workspaces.
   it covers there, "4 pages", "2 files"), *Note*, and *Publish*: *When approved* or *At a time*
   with a time picker; *Cancel* and *Send*. It asks the check first (`check: true`) and again as
   the time changes; a refusal is listed in the view, its reason and each thing to settle, and
-  *Send* stays off until it is settled. Skipping a workflow (671) and publishing without
-  approval (672) are not here yet.
+  *Send* stays off until it is settled. Story 671: a workflow its sender may skip has *Skip
+  this approval*, unticked; ticked, the row says *Skipped*, the check is asked again with
+  `skip`, and with every workflow skipped *Send* is *Merge*, which merges it at once. Publishing
+  without approval (672) is not here yet.
 - **Its request is a view too** (`?workspace=<key>&view=request`): while it waits, who sent
   it and when, "Publishes <day> <time>" where a time was set, and each workflow with
   *Waiting* (and the stage it is at), *Approved* (who and when) or *Skipped*; *Withdraw* for

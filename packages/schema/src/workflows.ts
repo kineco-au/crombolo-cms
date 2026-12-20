@@ -127,7 +127,8 @@ export function workflowFromTable(r: Reader, root: Table): ParseResult<SchemaWor
     alias: r.str(t, 'alias', path, true) ?? '',
     name: r.str(t, 'name', path, true) ?? '',
     appliesTo,
-    publishersMaySkip: r.bool(t, 'publishers-may-skip', path, true),
+    // Story 671: off unless the file says so.
+    publishersMaySkip: r.bool(t, 'publishers-may-skip', path, false),
     onEdit: choice(r, t, 'on-edit', path, WORKFLOW_ON_EDIT, 'withdraw'),
     selfApproval: choice(r, t, 'self-approval', path, WORKFLOW_SELF_APPROVAL, 'refused'),
     comments: choice(r, t, 'comments', path, WORKFLOW_COMMENTS, 'optional'),

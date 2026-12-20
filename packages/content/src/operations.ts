@@ -116,7 +116,15 @@ export interface CoveredBy {
   workflow: string
   page: string
   key: string | null
+  /** Story 671: whoever asked may make it without approval, every covering workflow letting them. */
+  maySkip?: boolean
 }
+
+/**
+ * Story 671: whether a write to Main may go ahead without approval: the workflows it skips, or
+ * why it may not.
+ */
+export type SkipInMain = { workflows: string[] } | { refused: string }
 
 /** Story 669: why a covered write is refused in Main. */
 export const coveredWords = (by: CoveredBy) =>
@@ -217,6 +225,14 @@ export interface DocumentOperationsOptions {
    * in a workspace and sent for approval, whoever makes it.
    */
   coveredBy?(writes: readonly CoveredWrite[]): Promise<CoveredBy | undefined>
+  /**
+   * Story 671: whether this person may make a covered write to Main without approval, each
+   * covering workflow letting a publisher skip it; none for an operator.
+   */
+  skipInMain?(
+    principal: ContentPrincipal | undefined,
+    writes: readonly CoveredWrite[],
+  ): Promise<SkipInMain>
 }
 
 /** What a protected page is refused. */
@@ -453,7 +469,28 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
     if (workspace !== undefined || !options.coveredBy) return undefined
     if (actor.kind !== 'user' && actor.kind !== 'operator') return undefined
     const by = writes.length > 0 ? await options.coveredBy(writes) : undefined
-    return by ? { ...refuse('covered', 409, coveredWords(by)), covered: by } : undefined
+    if (!by) return undefined
+    // Story 671: a publisher the workflows let skip them may, when they ask.
+    const skip = await options.skipInMain?.(
+      actor.kind === 'user' ? actor.principal : undefined,
+      writes,
+    )
+    const without = actor.withoutApproval
+    if (without && skip && 'workflows' in skip) {
+      for (const name of skip.workflows)
+        if (!without.workflows.includes(name)) without.workflows.push(name)
+      return undefined
+    }
+    if (without)
+      return {
+        ...refuse('covered', 409, skip && 'refused' in skip ? skip.refused : coveredWords(by)),
+        covered: by,
+      }
+    const maySkip = skip !== undefined && 'workflows' in skip
+    return {
+      ...refuse('covered', 409, coveredWords(by)),
+      covered: { ...by, ...(maySkip ? { maySkip } : {}) },
+    }
   }
 
   /** A user may not change a property their groups only read (story 088). */

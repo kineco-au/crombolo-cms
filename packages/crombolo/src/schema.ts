@@ -822,6 +822,7 @@ export interface WorkflowDefinition {
     /** Everything of a kind, beside the pages it covers (story 673). */
     kinds?: readonly ('media' | 'library' | 'types' | 'settings')[]
   }
+  /** Whether a publisher may choose to skip it, each time (story 671); off unless set. */
   publishersMaySkip?: boolean
   onEdit?: 'withdraw' | 'approve-latest' | 'lock' | 'lock-after-first-approval'
   selfApproval?: 'refused' | 'allowed' | 'automatic'

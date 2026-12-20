@@ -82,9 +82,31 @@ export function coversWords(items = []) {
     .join(', ')
 }
 
-/** Who is asked, a row for each covering workflow, from the check or its refusal. */
-export const whoIsAsked = (workflows = []) =>
-  workflows.map((w) => ({ name: w.name, covers: coversWords(w.items) }))
+/** Story 671's words on the send view. */
+export const SKIP_LABEL = 'Skip this approval'
+export const SKIPPED_LABEL = 'Skipped'
+export const SEND = 'Send'
+export const MERGE = 'Merge'
+
+/**
+ * Who is asked, a row for each covering workflow, from the check or its refusal: story 671,
+ * whether the sender may skip it, and whether they ticked it.
+ *
+ * @param {any[]} [workflows]
+ * @param {readonly string[]} [skipped] the aliases ticked
+ */
+export const whoIsAsked = (workflows = [], skipped = []) =>
+  workflows.map((w) => ({
+    alias: w.alias,
+    name: w.name,
+    covers: coversWords(w.items),
+    maySkip: w.maySkip === true,
+    skipped: w.maySkip === true && skipped.includes(w.alias),
+  }))
+
+/** Story 671: Send, or Merge once every workflow is skipped. */
+export const sendLabel = (asked = []) =>
+  asked.length > 0 && asked.every((row) => row.skipped) ? MERGE : SEND
 
 /** A refusal from the check, as the send view lists it: the reason, and each thing to settle. */
 export const refusalOf = (error) => ({
@@ -93,14 +115,17 @@ export const refusalOf = (error) => ({
 })
 
 /**
- * What Send posts: the note, and the time picked (`datetime-local`, the browser's own
- * time) as an ISO time, or none to publish when approved.
+ * What Send posts: the note, the time picked (`datetime-local`, the browser's own
+ * time) as an ISO time, or none to publish when approved, and the workflows skipped.
+ *
+ * @param {{ note?: string, when?: string, at?: string, skip?: readonly string[] }} asked
  */
-export function sendBody({ note = '', when = 'approved', at = '' }) {
+export function sendBody({ note = '', when = 'approved', at = '', skip = [] }) {
   const time = when === 'time' && at ? new Date(at) : undefined
   return {
     note: String(note).trim(),
     at: time && !Number.isNaN(time.getTime()) ? time.toISOString() : null,
+    skip: [...skip],
   }
 }
 

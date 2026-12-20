@@ -99,7 +99,7 @@ export const mediaReview = workflow({
 
 | Setting | What it decides |
 |---|---|
-| `publishersMaySkip` | Whether someone with the publish right on the page publishes directly. `false` sends everyone through it, administrators included |
+| `publishersMaySkip` | Whether a publisher may choose to skip it, each time (story 671): off unless the file says `true`. Where it is on, someone who may publish every page it covers may skip it alone, on the send or in Main's prompt; it is never assumed. A workflow covering a kind has no publisher's skip |
 | `onEdit` | What saving a waiting page does: `withdraw` the request; `approve-latest`, the request goes on with what was saved; `lock`, refused until decided; `lock-after-first-approval`, editable until someone approves |
 | `selfApproval` | Whether the person who made the change may approve it: `refused`, `allowed`, or `automatic` — a stage they belong to counts their approval as given |
 | `comments` | When a decision needs a comment: `optional`, `on-send-back`, `always` |
@@ -161,7 +161,8 @@ workflow: *<workflow> covers "<page>": make the change in a workspace.* Coverage
 `workspaceCoverage`'s rule (story 664, `coveredInMain` in
 `packages/server/src/workspace-requests.ts`): the nearest branch root above the page, where it
 stands and, moved, where it goes, else its content type; a take-down only by a workflow covering
-unpublishing. `publishersMaySkip` does not let anyone past it until story 671.
+unpublishing. A publisher every covering workflow lets skip it may still make a save or a
+publish there, when they ask: [Skipping a workflow](#skipping-a-workflow-story-671).
 
 Being in one place, it holds wherever a write starts: the Management API (a `409` problem with
 `operationStatus: "Covered"` and `covered: { workflow, page, key }`), the plugin's routes, the
@@ -169,7 +170,8 @@ remote protocol, site code (`site().content`, a `400` in those words), the comma
 clients alike. Who is acting decides only whether it applies:
 
 - **A person, a command-line run or an API client** is refused, administrators included and
-  `--skip-approval` or not. Story 672 brings an administrator's publish without approval.
+  `--skip-approval` or not, unless they ask to skip it and may (story 671). Story 672 brings an
+  administrator's publish without approval.
 - **The site itself** — the schedule, an approved request, a form's handler — acts on what was
   already decided and is not gated.
 - **Not gated:** the recycle bin, kept in Main alone (restoring, emptying, deleting from it), and
@@ -184,7 +186,10 @@ workflows asked.
 **In the back office** a Save or Publish refused so asks, in a dialog titled *<workflow> covers
 this page*, for a *Workspace* name, starting as the page's; *Create workspace* opens it, sends
 the same request there, so nothing typed is lost, and switches to it; *Cancel* leaves the
-refusal as it was (`covered-prompt.js`, its decisions in `covered-prompt-model.js`).
+refusal as it was (`covered-prompt.js`, its decisions in `covered-prompt-model.js`). Where the
+refusal says `maySkip`, it offers *Publish without approval* too (story 671), which sends the
+same request to Main again with `Crombolo-Without-Approval`, as it does the publish that
+follows a save, and stays in Main.
 
 **A merge** that publishes or takes down a covered page without its workspace's approval (a
 staged change applied as it came, a person's own one-page publish) is refused, naming the
@@ -354,6 +359,45 @@ being sent on its own at its merge.
   administrator publish without approval. A staged change applied as it came is not asked.
 - **In the Inbox** (story 666) as one item, and marked item by item: below.
 
+## Skipping a workflow (story 671)
+
+A publisher's skip, per workflow, chosen each time and never assumed.
+
+- **Off unless written.** `publishersMaySkip` is `false` unless the workflow's file says
+  `true`: in the schema (a file leaving it out reads as `false`), the designer's new workflow
+  and `crombolo workflows new`. Before 0.106 it was `true` unless written: a workflow whose file
+  does not state it stops being skippable at the upgrade, and `crombolo upgrade check` names
+  each one (`unstatedSkip`), changing nothing. Its canonical text, and so its version, changes
+  with the value, so a waiting request under it meets its `onChange` at the next sync.
+- **Who may.** Where the workflow allows it, a sender who may publish every page it covers in
+  the workspace (an administrator always may), signed in for themselves: not a command line
+  with nobody signed in, nor a sign-in through a provider (story 367). A workflow naming a kind
+  (story 673) has no publisher's skip. `skipRefusal` and `workspaceSkips`
+  (`packages/server/src/workspace-requests.ts`) decide it, in the words of `SKIP_WORDS`:
+  *"<workflow>" does not let publishers skip it.*, *"<workflow>" covers more than pages, so it
+  cannot be skipped.*, *Skipping "<workflow>" needs someone signed in who may publish every page
+  it covers.*, *A sign-in through a provider never skips a workflow.*
+- **On the send.** `POST workspaces/{key}/send` takes `skip`, the workflows by alias, name or
+  key; the check (`check: true`) answers each workflow's `maySkip`. A skip not allowed is
+  refused (`403`) and nothing is sent. Each workflow skipped is a part in the state `skipped`,
+  its history one `skipped` entry by the sender, and nobody is asked; every other covering
+  workflow runs. The merge's rehearsal and the merge itself take Publish and Unpublish of the
+  sender for what only skipped workflows cover (`approvedActs(coverage, skipped)`).
+- **Every one skipped** merges at once, by the sender's own permissions, Publish included:
+  the request ends `merged`, its parts all `skipped`.
+- **In Main.** A covered save or publish (making, saving, publishing, scheduling, taking
+  down) goes ahead when the write asks to skip (`Crombolo-Without-Approval: true` on the
+  Management API, `--without-approval` on the command line) and every workflow covering it
+  lets that person skip it (`skipInMain`). Moving, copying, sorting and deleting are made in a
+  workspace, whoever asks. The `covered` refusal carries `maySkip: true` where they may, which
+  the back office's prompt reads to offer *Publish without approval*; asked where they may not,
+  the refusal names why.
+- **The record.** Each skip is on the change (`content_transfer_run.approvals`, the workflow
+  with `skippedBy`), on the request (the part *Skipped*, with who and when, on the request and
+  the waiting panel) and in the audit log: `Skipped approval`, *Skipped "<workflow>" for
+  "<workspace>"*, at the send; a merge of a workspace whose every workflow was skipped is
+  `Merged`, not `Merged on approval`; a write to Main says *Skipped "<workflow>"* in its entry.
+
 ## In the backoffice
 
 - **The Inbox** (story 632) — a section of its own at `section/inbox`, with a header tab after Site:
@@ -475,6 +519,10 @@ signed in (`crombolo login`):
   request, and `crombolo approvals withdraw <page>` takes one back.
 - `crombolo workspace send <workspace> [--note] [--at] [--accept-lossy]` sends a workspace
   for approval, and `crombolo workspace withdraw <workspace>` takes it back (story 664).
+  `--without-approval <workflow>`, repeatable, skips a workflow that lets the person signed in
+  skip it (story 671); with every one skipped it is merged at once. `content new|update|publish|
+  unpublish|unschedule` and `content block …` take `--without-approval` for a covered change in
+  Main.
   `approvals approve|send-back <workspace> [--workflow] [--note]` decides it by its name,
   `--workflow` choosing where the reader may decide several; `approvals list` lists the
   workspaces after the pages.

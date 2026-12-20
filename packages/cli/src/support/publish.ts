@@ -20,6 +20,7 @@ import { many } from './flags.ts'
 import {
   heldIn,
   refusalWords,
+  withoutApprovalFlag,
   workspaceField,
   workspaceFlag,
   workspaceForPages,
@@ -40,6 +41,7 @@ export const publishFlags = {
   'skip-approval': Flags.boolean({
     summary: 'go ahead without the approval a page needs; the audit log records it',
   }),
+  'without-approval': withoutApprovalFlag,
   // Story 669: retired; answered with what to use instead.
   'for-approval': Flags.boolean({
     summary: 'retired: make the change with --workspace, then `crombolo workspace send` it',
@@ -116,6 +118,7 @@ export async function publishPages(
     at?: string
     until?: string
     'skip-approval'?: boolean
+    'without-approval'?: boolean
     workspace?: string
   },
 ) {
@@ -123,7 +126,10 @@ export async function publishPages(
   const { publishTime, unpublishTime } = scheduleTimes(publishing, flags)
   // The rules a backoffice publish follows, as the person at this command line
   // (stories 170, 350): approvals apply unless --skip-approval, which the audit records.
-  const actor = commandActor({ skipApproval: flags['skip-approval'] })
+  const actor = commandActor({
+    skipApproval: flags['skip-approval'],
+    withoutApproval: flags['without-approval'],
+  })
   const config = await siteConfig()
   const { db } = await bootstrapDatabase(config)
   try {
@@ -229,10 +235,14 @@ export async function unschedulePages(
     only?: string
     'dry-run': boolean
     'skip-approval': boolean
+    'without-approval'?: boolean
     workspace?: string
   },
 ): Promise<Unscheduled> {
-  const actor = commandActor({ skipApproval: flags['skip-approval'] })
+  const actor = commandActor({
+    skipApproval: flags['skip-approval'],
+    withoutApproval: flags['without-approval'],
+  })
   const config = await siteConfig()
   const { db } = await bootstrapDatabase(config)
   try {

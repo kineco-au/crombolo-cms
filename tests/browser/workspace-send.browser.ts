@@ -2,7 +2,8 @@
  * Story 668: a workspace a workflow covers is sent for approval from its bar: the Send view
  * lists who is asked, and once sent the bar says it waits, each item's screen is read only
  * under its banner, *View request* shows where it stands, Withdraw reopens it, and a request
- * sent back says who sent it back and why.
+ * sent back says who sent it back and why. Story 671: *Skip this approval*, ticked for every
+ * workflow, makes Send a Merge.
  */
 import type { Page } from '@playwright/test'
 import {
@@ -53,7 +54,7 @@ async function retitle(page: Page, key: string, title: string, workspace: string
 }
 
 /** A workflow over this page alone, so the rest of the suite merges as before. */
-async function coverPage(page: Page, key: string): Promise<string> {
+async function coverPage(page: Page, key: string, maySkip = false): Promise<string> {
   const alias = `bar${key.slice(0, 8)}`
   const saved = await page.request.put(`${APPROVALS}/workflows/${alias}`, {
     data: {
@@ -61,7 +62,7 @@ async function coverPage(page: Page, key: string): Promise<string> {
         alias,
         name: 'Editorial review',
         appliesTo: { branches: [key], contentTypes: [] },
-        publishersMaySkip: false,
+        publishersMaySkip: maySkip,
         onEdit: 'withdraw',
         selfApproval: 'allowed',
         comments: 'optional',
@@ -192,6 +193,60 @@ test('sent from the bar, it waits read only under its banner, is withdrawn, and 
       'Sent back',
     )
     await expect(view.getByRole('button', { name: 'Send for approval' })).toBeVisible()
+  } finally {
+    await page.request.delete(`${APPROVALS}/workflows/${alias}`)
+  }
+})
+
+test('every workflow skipped on the send view, Send is Merge and it merges at once (story 671)', async ({
+  page,
+  diagnostics,
+}) => {
+  diagnostics.allowed.push(
+    'Tree context is not set',
+    'repository is missing',
+    'provideAt is not a function',
+  )
+  const NAME = `Notice ${Math.random().toString(36).slice(2, 7)}`
+  const WORKSPACE = `Quick ${Math.random().toString(36).slice(2, 7)}`
+  await signIn(page)
+  const key = await homePage(page, NAME)
+  const alias = await coverPage(page, key, true)
+  try {
+    await goToSection(page, 'Content')
+    await settle(page)
+    await controlButton(page, 'New workspace').click()
+    const made = page.locator('dialog.crombolo-workspace-dialog')
+    await made.locator('input[name="name"]').fill(WORKSPACE)
+    await made.getByRole('button', { name: 'Create' }).click()
+    await expect(switchButton(page)).toContainText(WORKSPACE, { timeout: 30_000 })
+    const workspace = (
+      (await (await page.request.get(WORKSPACES)).json()) as {
+        items: Array<{ key: string; name: string }>
+      }
+    ).items.find((w) => w.name === WORKSPACE)?.key as string
+    await retitle(page, key, 'Closed on Monday', workspace)
+    await page.reload()
+    await settle(page)
+    await controlButton(page, 'Send for approval').click()
+
+    const view = page.locator('crombolo-workspace-request')
+    const asked = view.getByRole('list', { name: 'Who is asked' })
+    const skip = asked.getByLabel('Skip this approval')
+    await expect(skip).not.toBeChecked({ timeout: 30_000 })
+    await expect(view.getByRole('button', { name: 'Send', exact: true })).toBeVisible()
+    await skip.check()
+    await expect(asked).toContainText('Skipped')
+    const merge = view.getByRole('button', { name: 'Merge', exact: true })
+    await expect(merge).toBeEnabled({ timeout: 30_000 })
+    await merge.click()
+    await expect(switchButton(page)).not.toContainText('Waiting for approval', { timeout: 30_000 })
+    const title = (
+      (await (await page.request.get(`${API}/document/${key}`)).json()) as {
+        values: Array<{ alias: string; value: unknown }>
+      }
+    ).values.find((v) => v.alias === 'title')?.value
+    expect(title).toBe('Closed on Monday')
   } finally {
     await page.request.delete(`${APPROVALS}/workflows/${alias}`)
   }

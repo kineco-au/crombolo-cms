@@ -2,16 +2,26 @@
  * Story 669: a change in Main to a page a workflow covers is made in a workspace. The
  * refusal asks for a new workspace's name, starting as the page's; Create workspace opens
  * it, sends the same request there, so nothing typed is lost, and switches to it. Cancel
- * leaves the refusal as it came. Registered by `workspaces.js`.
+ * leaves the refusal as it came. Story 671: *Publish without approval*, for a publisher every
+ * covering workflow lets skip it, sends it to Main. Registered by `workspaces.js`.
  */
 
-import { coveredPrompt, nameGiven, PROMPT_WORDS, promptModel } from './covered-prompt-model.js'
+import {
+  coveredPrompt,
+  nameGiven,
+  PROMPT_WORDS,
+  promptModel,
+  WITHOUT_APPROVAL,
+} from './covered-prompt-model.js'
 import { actionElement } from './dialog-actions.js'
 import { useDialogStyles } from './dialog-styles.js'
 import { switchWorkspace } from './workspace-choosing.js'
 import { currentWorkspace, workspacesApi } from './workspace-client.js'
 
-/** The prompt, on the page: resolves to the name given, or undefined when cancelled. */
+/**
+ * The prompt, on the page: resolves to the name given, `WITHOUT_APPROVAL` for *Publish
+ * without approval*, or undefined when cancelled.
+ */
 export function askForWorkspace(covered, doc = document) {
   const model = promptModel(covered)
   return new Promise((resolve) => {
@@ -60,7 +70,14 @@ export function askForWorkspace(covered, doc = document) {
       label: PROMPT_WORDS.cancel,
       onClick: () => done(undefined),
     })
-    layout.append(form, cancel, create)
+    const skip =
+      model.maySkip &&
+      actionElement({
+        kind: 'danger',
+        label: PROMPT_WORDS.skip,
+        onClick: () => done(WITHOUT_APPROVAL),
+      })
+    layout.append(form, ...(skip ? [skip] : []), cancel, create)
     box.append(layout)
     box.addEventListener('cancel', () => done(undefined))
     doc.body.append(box)
