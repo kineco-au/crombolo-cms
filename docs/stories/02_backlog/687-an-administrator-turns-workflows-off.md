@@ -40,7 +40,9 @@ Taken 2026-12-20:
 - [ ] Off: no gate in Main (669, 684), no left-out pages in imports (669), workspaces merge directly,
       no send, no request in the Inbox, no workflow lines in `workspace status`, `inbox`,
       `upgrade check` or the Content status check, no new-owner check (682), webhooks for approvals
-      silent; the Workflows card shows its list, read only, with "Workflows are off."
+      silent; the Workflows card shows "Workflows are off." above its list
+- [ ] The Workflows card has *Create workflow* above its list and *Edit* and *Delete* on each row,
+      on or off.
 - [ ] On again: kept workflows apply from then on; nothing waiting is revived.
 - [ ] A setting in `crombolo.config.ts` or the environment wins over the toggle, which then shows it
       read only.
@@ -51,6 +53,8 @@ Taken 2026-12-20:
       journey run again with workflows set up but turned off.
 - [ ] `docs/workflows.md`, `docs/configuration.md`; release notes.
 
-**Design:** artboard 23, to be approved. Words: "On", "Off", "Turn off workflows", "Waiting for
-approval", "Merge", "Send back", "The workflows", "Keep them, turned off", "Remove them", "Cancel",
-"Workflows are off.".
+**Design:** artboard 23, approved 2026-12-20 with the card's list reworked: *Create workflow* above
+the list, and *Edit* and *Delete* on each workflow's row (Delete asks first with `ask()`, and story
+`674`'s finding when requests wait). They work whether workflows are on or off. Words: "On", "Off",
+"Create workflow", "Edit", "Delete", "Turn off workflows", "Waiting for approval", "Merge",
+"Send back", "The workflows", "Keep them, turned off", "Remove them", "Cancel", "Workflows are off.".
