@@ -30,10 +30,13 @@ Taken 2026-12-20:
 - **Each workflow can be turned off on its own** (decided 2026-12-20): an *On* switch on its row
   of the Workflows card, `enabled: false` in its file (absent means on), `crombolo workflows
   off|on <workflow>`. Needs what changing a workflow needs (Settings and Code). A workflow that is
-  off covers nothing: no refusal, nothing left out, no part in a new request. Turning it off ends
-  its part in each waiting request as passed over (story `672`'s *Not approved* record, "<workflow>
-  turned off" its reason, its approvers told); a workspace's other workflows carry on, and one
-  waiting on that workflow alone merges at once, recorded as merged without approval. Turning it
+  off covers nothing: no refusal, nothing left out, no part in a new request. Turning it off asks
+  first, as turning all of them off does: a *Turn off <workflow>* view lists each workspace waiting
+  on it, and the administrator chooses *Approve* or *Send back* for each; *Turn off* is enabled once
+  all are chosen. *Approve* ends its part as passed over (story `672`'s *Not approved* record,
+  "<workflow> turned off" its reason, its approvers told): the workspace's other workflows carry
+  on, and one waiting on it alone merges, recorded as merged without approval. *Send back* sends
+  the whole workspace back, as any send-back does. Turning it
   on again covers from then on; nothing waiting is revived.
 - **While off, the site behaves as if never set up:** nothing is covered, refused, left out, asked
   or shown, and story `682`'s check on rights asks for no new owner.
@@ -51,8 +54,10 @@ Taken 2026-12-20:
       silent; the Workflows card shows "Workflows are off." above its list
 - [ ] The Workflows card has *Create workflow* above its list and *Edit* and *Delete* on each row,
       on or off.
-- [ ] A workflow turned off alone: covers nothing; its part in waiting requests ends as passed
-      over, others carry on, a request left with no workflow merges; on again covers from then
+- [ ] A workflow turned off alone asks first for each workspace waiting on it, Approve or Send
+      back (`crombolo workflows off <workflow> --approve <ws>… --send-back <ws>…`, refused while
+      one is not named); then it covers nothing; an approved part ends as passed over, others carry
+      on, a request left with no workflow merges; on again covers from then
       on; `enabled` read and written by the schema, the designer and the command line.
 - [ ] On again: kept workflows apply from then on; nothing waiting is revived.
 - [ ] A setting in `crombolo.config.ts` or the environment wins over the toggle, which then shows it
@@ -68,7 +73,7 @@ Taken 2026-12-20:
 **Design:** artboard 23, approved 2026-12-20 with the card's list reworked: *Create workflow* above
 the list, and *Edit* and *Delete* on each workflow's row (Delete asks first with `ask()`, and story
 `674`'s finding when requests wait). They work whether workflows are on or off. Words: "On", "Off",
-"Create workflow", "Edit", "Delete", the column "On", "Turn off workflows", "Waiting for approval", "Merge",
+"Create workflow", "Edit", "Delete", the column "On", "Turn off <workflow>", "Approve", "Turn off", "Turn off workflows", "Waiting for approval", "Merge",
 "Send back", "The workflows", "Keep them, turned off", "Remove them", "Cancel", "Workflows are off.".
 
 **Styling:** the board fixes what is shown and where, not how it looks. The card's list is built as
