@@ -27,6 +27,14 @@ Taken 2026-12-20:
 - **The switch is a toggle on the Workflows card in Settings** (story `674`), for administrators,
   stored as a site setting that `crombolo.config.ts` and an environment variable can also set;
   `crombolo workflows off|on` on the command line. Artboard 23.
+- **Each workflow can be turned off on its own** (decided 2026-12-20): an *On* switch on its row
+  of the Workflows card, `enabled: false` in its file (absent means on), `crombolo workflows
+  off|on <workflow>`. Needs what changing a workflow needs (Settings and Code). A workflow that is
+  off covers nothing: no refusal, nothing left out, no part in a new request. Turning it off ends
+  its part in each waiting request as passed over (story `672`'s *Not approved* record, "<workflow>
+  turned off" its reason, its approvers told); a workspace's other workflows carry on, and one
+  waiting on that workflow alone merges at once, recorded as merged without approval. Turning it
+  on again covers from then on; nothing waiting is revived.
 - **While off, the site behaves as if never set up:** nothing is covered, refused, left out, asked
   or shown, and story `682`'s check on rights asks for no new owner.
 
@@ -43,12 +51,16 @@ Taken 2026-12-20:
       silent; the Workflows card shows "Workflows are off." above its list
 - [ ] The Workflows card has *Create workflow* above its list and *Edit* and *Delete* on each row,
       on or off.
+- [ ] A workflow turned off alone: covers nothing; its part in waiting requests ends as passed
+      over, others carry on, a request left with no workflow merges; on again covers from then
+      on; `enabled` read and written by the schema, the designer and the command line.
 - [ ] On again: kept workflows apply from then on; nothing waiting is revived.
 - [ ] A setting in `crombolo.config.ts` or the environment wins over the toggle, which then shows it
       read only.
 - [ ] `crombolo workflows off --merge <workspace>… --send-back <workspace>… --keep|--remove` and
       `crombolo workflows on`; refused while a waiting workspace is not named.
-- [ ] Tests on both databases: switching off with one workspace merged and one sent back; every
+- [ ] Tests on both databases: one workflow turned off with two workspaces waiting (one also under
+      another workflow, one only under it); switching off with one workspace merged and one sent back; every
       gate open while off; on again; the config setting; and story `686`'s "no workflow set up"
       journey run again with workflows set up but turned off.
 - [ ] `docs/workflows.md`, `docs/configuration.md`; release notes.
@@ -56,7 +68,7 @@ Taken 2026-12-20:
 **Design:** artboard 23, approved 2026-12-20 with the card's list reworked: *Create workflow* above
 the list, and *Edit* and *Delete* on each workflow's row (Delete asks first with `ask()`, and story
 `674`'s finding when requests wait). They work whether workflows are on or off. Words: "On", "Off",
-"Create workflow", "Edit", "Delete", "Turn off workflows", "Waiting for approval", "Merge",
+"Create workflow", "Edit", "Delete", the column "On", "Turn off workflows", "Waiting for approval", "Merge",
 "Send back", "The workflows", "Keep them, turned off", "Remove them", "Cancel", "Workflows are off.".
 
 **Styling:** the board fixes what is shown and where, not how it looks. The card's list is built as
