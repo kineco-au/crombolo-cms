@@ -68,7 +68,9 @@ Taken 2026-12-16, with the [design board](https://claude.ai/artifact/Fx2sJw7fTZu
 11. **A tool's section** shows its connection and the environment variable its key comes from,
     with a green mark when it is set and a red one when the tool refuses it. Settings does not
     list the addresses a content security policy must allow; `docs/analytics.md` does.
-    Approved on the board 2026-12-20: *Analytics settings: tools and websites*, and *Other
+    Settings, Analytics has two tabs: **Connections** first, a section for each tool, and
+    **Counting**, the tool that counts, when it starts and the websites' checkboxes.
+    Approved on the board 2026-12-20: *Analytics settings: Connections* and *Counting*, and *Other
     states*: no tool in the site's code, and a refused key (the variable's name with a red mark,
     and Check).
 
