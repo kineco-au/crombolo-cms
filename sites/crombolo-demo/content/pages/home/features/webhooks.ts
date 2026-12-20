@@ -3,7 +3,7 @@ import { feature } from '../../../../components/content-types/feature.type.ts'
 
 export default page(feature, {
   name: { 'en-US': 'Webhooks', 'es-ES': 'Webhooks' },
-  order: 20,
+  order: 21,
   values: {
     role: ['developers'],
     stage: ['run'],

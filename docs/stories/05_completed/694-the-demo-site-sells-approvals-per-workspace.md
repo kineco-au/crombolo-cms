@@ -67,7 +67,36 @@ New, from the demo as built, 1,600 by 1,000, credited in `CREDITS.md` with the d
 
 ## Acceptance criteria
 
-- [ ] The approved copy on the pages it names, in English and Spanish; the new feature page in the
+- [x] The approved copy on the pages it names, in English and Spanish; the new feature page in the
       features list and the home page's point.
-- [ ] The five screenshots taken from the demo with the built back office, credited.
-- [ ] `bun run build:template`; the demo's tests pass.
+- [x] The five screenshots taken from the demo with the built back office, credited.
+- [x] `bun run build:template`; the demo's tests pass.
+
+## Built
+
+- The approved English is on the pages it names, word for word; the Spanish follows it as the
+  demo's other Spanish pages do. The History sentence ends its first paragraph, after rolling a
+  page back; the Inbox's and Publishing and approvals' bodies are replaced whole.
+- **Approval workflows** is `features/approval-workflows.ts` (Spanish *Flujos de aprobación*,
+  `/es/funciones/flujos-de-aprobacion`), an editors' feature in the Publish stage at `order: 8`,
+  straight after Publishing and approvals; every feature after it moved down one place. The
+  editors' path is 15 features long.
+- **The pictures and their pages.** A feature has one picture, so each of the five pages the story
+  names has one of the five: Publishing and approvals `approvals-inbox.jpg`, Approval workflows
+  `workflow-stages.jpg`, Forms and workflows `workflow-in-progress.jpg`, History
+  `covered-prompt.jpg` (the dialog a covered rollback in Main opens, as a covered Save does). The
+  Inbox keeps `inbox.jpg`, which is not in the five; `approvals-sent-back.jpg` is the For editors
+  page's Publish row, in place of `publish-options.jpg`. `form-entries.jpg` is still a blog post's;
+  `page-history.jpg` and `publish-options.jpg` stay in the media library.
+- **How the screenshots were taken.** On a throwaway copy of the demo (`bun run site demo/crombolo`
+  with `CROMBOLO_SCAFFOLDS_DIR` under `.scaffolds/`, on its own port), people were invited and
+  signed in to the command line by the device grant, as `tests/integration/workflows.integration.ts`
+  does, and a workflow *Sign off* (Editors, then Legal with both approving, then Marketing) over
+  the Blog and Features was set up with `crombolo workflows`; four workspaces were sent, approved,
+  scheduled and sent back with `crombolo workspace send` and `crombolo approvals`. Playwright
+  captured the back office at 1,280 by 800 (at twice the pixels), each signed in as the person
+  whose view it is, and set it on the warm ground at 1,600 by 1,000 as the earlier ones are. The
+  names are invented. Nothing of that copy is committed.
+- Tests: `tests/crombolo-demo.test.ts` checks the home point, both feature pages in English and
+  Spanish with their pictures, the other pages' new words and pictures, and Approval workflows
+  listed after Publishing and approvals; the feature counts went from 21 to 22.

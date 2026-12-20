@@ -3,7 +3,7 @@ import { feature } from '../../../../components/content-types/feature.type.ts'
 
 export default page(feature, {
   name: { 'en-US': 'Search engines and sharing', 'es-ES': 'Buscadores y redes sociales' },
-  order: 12,
+  order: 13,
   values: {
     role: ['editors'],
     stage: ['reach'],

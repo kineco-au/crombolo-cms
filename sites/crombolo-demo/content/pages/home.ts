@@ -63,7 +63,7 @@ export default page(homePage, {
                 alias: 'safe',
                 values: {
                   heading: 'Nothing goes live by accident',
-                  text: 'Work happens in workspaces, and pages that need sign-off are sent for approval.',
+                  text: 'Your team works in workspaces, and the right people approve each change before it goes live.',
                   link: [
                     {
                       path: '/home/features/publishing-and-approvals',
@@ -164,7 +164,7 @@ export default page(homePage, {
                 alias: 'safe',
                 values: {
                   heading: 'Nada se publica por accidente',
-                  text: 'El trabajo se hace en espacios de trabajo, y las páginas que necesitan aprobación se envían para aprobarlas.',
+                  text: 'Tu equipo trabaja en espacios de trabajo, y las personas adecuadas aprueban cada cambio antes de que se publique.',
                   link: [
                     {
                       path: '/home/features/publishing-and-approvals',
