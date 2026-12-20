@@ -34,18 +34,41 @@ export interface ActorOrigin {
   via?: string
 }
 
+/**
+ * Story 671: a write to Main asked to go ahead without the approval of the workflows covering
+ * it, where they let a publisher skip them; the gate notes each workflow it skipped.
+ */
+export interface WithoutApproval {
+  workflows: string[]
+}
+
+/** Story 671: the header a back-office write to Main carries to go ahead without approval. */
+export const WITHOUT_APPROVAL_HEADER = 'crombolo-without-approval'
+
 export type Actor =
   /**
    * A signed-in user: their permissions, start nodes, languages and approvals.
    * An administrator at the command line may say `skipApproval` (story 350).
    */
-  | { kind: 'user'; principal: ContentPrincipal; origin: ActorOrigin; skipApproval?: boolean }
+  | {
+      kind: 'user'
+      principal: ContentPrincipal
+      origin: ActorOrigin
+      skipApproval?: boolean
+      withoutApproval?: WithoutApproval
+    }
   /**
    * Someone at the command line on the box: no permission checks, since they hold
    * the database, but approvals apply unless they say `skipApproval`, which the
    * audit records.
    */
-  | { kind: 'operator'; name: string; skipApproval?: boolean; origin: ActorOrigin }
+  | {
+      kind: 'operator'
+      name: string
+      skipApproval?: boolean
+      withoutApproval?: WithoutApproval
+      origin: ActorOrigin
+    }
   /**
    * The site acting on what was already decided — a schedule, an approved
    * request, a form's handler: no permission checks and no approval gate.
@@ -96,18 +119,23 @@ export const memberActor = (
 export const userActor = (
   principal: ContentPrincipal,
   origin: Partial<ActorOrigin> = {},
-  options: { skipApproval?: boolean } = {},
+  options: { skipApproval?: boolean; withoutApproval?: boolean } = {},
 ): Actor => ({
   kind: 'user',
   principal,
   origin: { source: 'request', ...origin },
   ...(options.skipApproval ? { skipApproval: true } : {}),
+  ...(options.withoutApproval ? { withoutApproval: { workflows: [] } } : {}),
 })
 
-export const operatorActor = (name: string, options: { skipApproval?: boolean } = {}): Actor => ({
+export const operatorActor = (
+  name: string,
+  options: { skipApproval?: boolean; withoutApproval?: boolean } = {},
+): Actor => ({
   kind: 'operator',
   name,
   skipApproval: options.skipApproval,
+  ...(options.withoutApproval ? { withoutApproval: { workflows: [] } } : {}),
   origin: { source: 'cli' },
 })
 

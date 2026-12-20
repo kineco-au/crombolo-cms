@@ -3,7 +3,7 @@
  */
 
 import type { DocumentOperations, Precondition, Refusal } from '@crombolo/content'
-import { userActor } from '@crombolo/content/rules'
+import { userActor, WITHOUT_APPROVAL_HEADER } from '@crombolo/content/rules'
 import type {
   DocumentAggregate,
   DocumentTreeItem,
@@ -333,9 +333,14 @@ export function registerDocumentHandlers(
   const okWith = (revision: string | undefined) =>
     new Response(null, { status: 200, headers: revision ? { ETag: etag(revision) } : {} })
 
-  /** The signed-in user, as the operations know them: their rules apply (story 170). */
+  /**
+   * The signed-in user, as the operations know them: their rules apply (story 170). Story 671:
+   * `Crombolo-Without-Approval: true` asks a covered write to Main to skip its workflows.
+   */
   const actorOf = (ctx: RequestContext) =>
-    userActor(ctx.principal as NonNullable<typeof ctx.principal>, ctx.client ?? {})
+    userActor(ctx.principal as NonNullable<typeof ctx.principal>, ctx.client ?? {}, {
+      withoutApproval: ctx.request.headers.get(WITHOUT_APPROVAL_HEADER) === 'true',
+    })
 
   /** An operation's refusal as the problem the client reads; `approval` titles a gate refusal. */
   const refused = (

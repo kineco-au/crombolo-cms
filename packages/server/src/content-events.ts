@@ -292,6 +292,24 @@ export function createContentEventSink(options: ContentEventSinkOptions): EventS
       )
   }
 
+  /**
+   * Story 671: the workflows a publisher skipped writing a page in Main, on their change that
+   * holds it, with who chose to.
+   */
+  async function recordSkipped(tx: Db, event: DocumentEvent, actor: Actor) {
+    if (actor.kind !== 'user' && actor.kind !== 'operator') return
+    const workflows = actor.withoutApproval?.workflows ?? []
+    const key = subjectOf(event)
+    const userKey = actorUserKey(actor)
+    if (workflows.length === 0 || !key || !userKey) return
+    const by = { key: userKey, name: actorName(actor) }
+    await new ChangeRepository(tx).skippedOn(
+      userKey,
+      key,
+      workflows.map((workflow) => ({ workflow, approvedBy: [], skippedBy: by })),
+    )
+  }
+
   /** `Crombolo.ChangePublished` for a page's change, as an outbox event in its transaction. */
   async function announceChange(
     tx: Db,
@@ -483,6 +501,7 @@ export function createContentEventSink(options: ContentEventSinkOptions): EventS
     },
     async record(tx: Db, event, actor) {
       if (options.changes) await recordInChange(tx, event, actor as Actor)
+      if (options.changes) await recordSkipped(tx, event, actor as Actor)
       // Story 413: an approval's publish, unpublish or times pass the editor's change on.
       const approval = actor.kind === 'system' ? actor.approval : undefined
       if (options.changes && approval) await passOnApproval(tx, event, actor as Actor, approval)

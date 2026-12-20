@@ -304,6 +304,11 @@ export function auditEntryFor(event: DocumentEvent, actor: Actor) {
   const entry = auditFor(event)
   const skipped =
     (actor.kind === 'operator' || actor.kind === 'user') && actor.skipApproval === true
+  // Story 671: the workflows a publisher skipped, as they asked.
+  const without =
+    actor.kind === 'operator' || actor.kind === 'user'
+      ? (actor.withoutApproval?.workflows ?? [])
+      : []
   return {
     ...entry,
     source: actor.origin.source,
@@ -311,9 +316,12 @@ export function auditEntryFor(event: DocumentEvent, actor: Actor) {
     userName: actorName(actor),
     ipAddress: actor.origin.ipAddress ?? null,
     forwardedFor: actor.origin.forwardedFor ?? null,
-    detail: skipped
-      ? 'Approval skipped from the command line'
-      : (sentence(actorNote(actor)) ?? entry.detail ?? null),
+    detail:
+      without.length > 0
+        ? `Skipped ${without.map((name) => `"${name}"`).join(' and ')}`
+        : skipped
+          ? 'Approval skipped from the command line'
+          : (sentence(actorNote(actor)) ?? entry.detail ?? null),
   }
 }
 

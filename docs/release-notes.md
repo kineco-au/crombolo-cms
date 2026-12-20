@@ -6,6 +6,28 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **Breaking: skipping a workflow is chosen each time (671).** `publishersMaySkip` is now off
+  unless a workflow's file says `publishersMaySkip: true`, in the schema, the designer's new
+  workflow and `crombolo workflows new`. Where it is on, a sender who may publish every page a
+  workflow covers in a workspace may skip that workflow alone: *Skip this approval* on the send
+  view, unticked (with every workflow skipped *Send* is *Merge*, and it merges at once by the
+  sender's own permissions), `crombolo workspace send --without-approval <workflow>`, or the
+  `skip` list on `POST workspaces/{key}/send`; every other covering workflow still runs. In
+  Main, the prompt for a covered page offers *Publish without approval* to the same people, and
+  `content new|update|publish|unpublish|unschedule` and `content block …` take
+  `--without-approval` (the Management API's `Crombolo-Without-Approval: true`). A workflow
+  that covers a kind has no publisher's skip. A skip not allowed is refused, naming why. Each
+  skip is recorded on the change (`skippedBy`), in the audit log (`Skipped approval`, or
+  *Skipped "<workflow>"* on a write to Main) and as *Skipped* on the request and the waiting
+  panel. No migration.
+
+  **Upgrade notes:** a workflow whose file does not state `publishersMaySkip` stops being
+  skippable: its publishers' saves and publishes now go through a workspace and its approval.
+  There is no setting that keeps the old value: run `crombolo upgrade check`, which names each
+  such workflow and changes nothing, and add `publishersMaySkip: true` to each one whose
+  publishers should still be able to choose to skip it. The value is part of a workflow's
+  version, so a request waiting under one of these meets its `onChange` at the upgrade.
+
 - **Workflows are set in Settings, in Main (674).** A *Workflows* card in Settings replaces the
   Workflows node in the Components tab, and its old addresses lead to the card; nothing of
   `components/workflows/` shows in the Components tab, its search or a workspace's changes.

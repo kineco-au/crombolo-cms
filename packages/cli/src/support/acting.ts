@@ -23,9 +23,12 @@ export const signedIn = (): { key: string; name: string } | undefined =>
 
 /**
  * The actor a write is made as. `--skip-approval` is an administrator's when
- * someone is signed in, and anyone's at the command line.
+ * someone is signed in, and anyone's at the command line. `--without-approval` asks a
+ * covered write to Main to skip its workflows, where they let a publisher (story 671).
  */
-export function commandActor(options: { skipApproval?: boolean } = {}): Actor {
+export function commandActor(
+  options: { skipApproval?: boolean; withoutApproval?: boolean } = {},
+): Actor {
   if (!person) return operatorActor(commandActorName(), options)
   if (options.skipApproval && !person.isAdmin)
     throw new CliError('refused', 'Only an administrator can skip approval.', {

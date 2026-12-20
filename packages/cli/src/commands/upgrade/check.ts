@@ -17,6 +17,7 @@ import {
   renamedNamesLines,
   renamedNamesReport,
 } from '../../support/upgrade-names.ts'
+import { unstatedSkipLine, unstatedSkips } from '../../support/upgrade-skips.ts'
 
 export default class UpgradeCheck extends BaseCommand {
   static override summary = "what the deployed definitions would do to this database's data"
@@ -91,6 +92,18 @@ export default class UpgradeCheck extends BaseCommand {
         },
       },
       {
+        name: 'unstatedSkip',
+        type: 'array',
+        description: 'each workflow whose file does not say publishersMaySkip, now off (story 671)',
+        items: {
+          type: 'object',
+          fields: [
+            { name: 'workflow', type: 'string' },
+            { name: 'file', type: 'string' },
+          ],
+        },
+      },
+      {
         name: 'deprecated',
         type: 'array',
         items: {
@@ -117,6 +130,8 @@ export default class UpgradeCheck extends BaseCommand {
       printActions(this, actions)
       const renamed = names()
       for (const line of renamedNamesLines(renamed)) this.say(line)
+      const unstatedSkip = unstatedSkips(config, loadTypes(config))
+      for (const held of unstatedSkip) this.say(unstatedSkipLine(held))
       const report = await upgradeCheck(this, config, set)
       const blocking = report.blocking || actions.blocks.length > 0
       if (blocking) this.outcome = 'blocked'
@@ -132,6 +147,7 @@ export default class UpgradeCheck extends BaseCommand {
         ciWithoutGroup: report.ciWithoutGroup,
         perPageRequests: report.perPageRequests,
         workflowChanges: report.workflowChanges,
+        unstatedSkip,
       }
     }
     const fix = await ops.upgradeFix(config, { set, backupTaken: flags['backup-taken'] })

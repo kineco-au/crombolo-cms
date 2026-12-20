@@ -59,8 +59,11 @@ export function workflowLine(part: ShownWorkspaceRequest['workflows'][number]): 
 
 /** A workspace's request as lines: the workspace, where it stands, who sent it, and each workflow. Pure. */
 export function workspaceRequestLines(request: ShownWorkspaceRequest): string[] {
+  // Story 671: one whose every workflow was skipped was merged, never approved.
+  const skippedAll =
+    request.state === 'merged' && request.workflows.every((w) => w.state === 'skipped')
   return [
-    `  ${request.workspace.name}  ${STATES[request.state]}  sent by ${request.sentBy.name}, ${minute(request.sentAt)}`,
+    `  ${request.workspace.name}  ${skippedAll ? 'merged' : STATES[request.state]}  sent by ${request.sentBy.name}, ${minute(request.sentAt)}`,
     ...(request.publishAt ? [`    goes live at ${minute(request.publishAt)}`] : []),
     ...(request.outcome ? [`    ${request.outcome}`] : []),
     ...request.workflows.map(workflowLine),

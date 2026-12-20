@@ -92,6 +92,11 @@ export interface LoadedSchema {
    * verb story 663 renamed: by the names from before, whichever its file gives.
    */
   hashByNamesBefore?: string
+  /**
+   * Story 671: the hash an earlier release took of these definitions, where a workflow's file
+   * does not say `publishersMaySkip`, which was `true` then.
+   */
+  hashBySkipBefore?: string
 }
 
 /** A set-up folder's TypeScript files (story 502). */
@@ -360,11 +365,18 @@ export function loadSchemaDirectory(
     }
   }
   const workflows: SchemaWorkflow[] = []
+  /** Story 671: each workflow as an earlier release read it, `publishersMaySkip` true unless said. */
+  const workflowsBefore: SchemaWorkflow[] = []
   for (const file of filesDeep(join(componentsDir, WORKFLOWS_DIR), isSetupFile)) {
     const parsed = setup(file, 'workflow', workflowFromTable)
     problems.push(...parsed.problems)
     if (parsed.value) {
       workflows.push(parsed.value)
+      workflowsBefore.push(
+        /\bpublishersMaySkip\s*:/.test(readFileSync(file, 'utf8'))
+          ? parsed.value
+          : { ...parsed.value, publishersMaySkip: true },
+      )
       claim(`workflow:${parsed.value.alias}`, parsed.value.alias, file)
     }
   }
@@ -403,12 +415,25 @@ export function loadSchemaDirectory(
   const namesBefore = userGroups.some((group, index) => group !== groupsBefore[index])
     ? { userGroups: groupsBefore }
     : undefined
+  const skipBefore = workflows.some((w, index) => w !== workflowsBefore[index])
+    ? { workflows: workflowsBefore }
+    : undefined
   return {
     set,
     ...(converted
-      ? { hashAsWritten: hashSchemaSet({ ...set, dataTypes: dataTypesAsWritten, ...namesBefore }) }
+      ? {
+          hashAsWritten: hashSchemaSet({
+            ...set,
+            dataTypes: dataTypesAsWritten,
+            ...namesBefore,
+            ...skipBefore,
+          }),
+        }
       : {}),
-    ...(namesBefore ? { hashByNamesBefore: hashSchemaSet({ ...set, ...namesBefore }) } : {}),
+    ...(namesBefore
+      ? { hashByNamesBefore: hashSchemaSet({ ...set, ...namesBefore, ...skipBefore }) }
+      : {}),
+    ...(skipBefore ? { hashBySkipBefore: hashSchemaSet({ ...set, ...skipBefore }) } : {}),
     problems,
     files,
     definitions: index.byFile,
@@ -452,13 +477,14 @@ export function storedByEarlier(
   hash = hashSchemaSet(loaded.set),
 ): boolean {
   if (!stored) return false
-  const { hashAsWritten, hashByNamesBefore } = loaded
-  if (stored === hashAsWritten || stored === hashByNamesBefore) return true
+  const { hashAsWritten, hashByNamesBefore, hashBySkipBefore } = loaded
+  if (stored === hashAsWritten || stored === hashByNamesBefore || stored === hashBySkipBefore)
+    return true
   const from = loaded.set.upgradedFrom
   return (
     from !== undefined &&
     stored === from.hash &&
-    [hash, hashAsWritten, hashByNamesBefore].includes(from.to)
+    [hash, hashAsWritten, hashByNamesBefore, hashBySkipBefore].includes(from.to)
   )
 }
 

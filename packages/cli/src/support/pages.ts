@@ -42,7 +42,13 @@ import { Flags } from '@oclif/core'
 import { CliError } from '../errors.ts'
 import { commandActor } from './acting.ts'
 import { shownValue } from './describe.ts'
-import { heldIn, refusalWords, workspaceFlag, workspaceForPages } from './in-workspace.ts'
+import {
+  heldIn,
+  refusalWords,
+  withoutApprovalFlag,
+  workspaceFlag,
+  workspaceForPages,
+} from './in-workspace.ts'
 import { libraryHint, notALibraryPath } from './library.ts'
 import { type Io, siteConfig } from './site.ts'
 
@@ -91,7 +97,8 @@ export async function withPages<T>(
 }
 
 /** The person at this command line, under the rules a back office save follows. */
-export const pageActor = (skipApproval = false) => commandActor({ skipApproval })
+export const pageActor = (skipApproval = false, withoutApproval = false) =>
+  commandActor({ skipApproval, withoutApproval })
 
 export interface FoundPage {
   doc: DocumentAggregate
@@ -267,9 +274,9 @@ export async function savePage(
   site: PageSite,
   key: string,
   input: Parameters<PageSite['operations']['save']>[2],
-  flags: { publish?: boolean; 'skip-approval'?: boolean },
+  flags: { publish?: boolean; 'skip-approval'?: boolean; 'without-approval'?: boolean },
 ) {
-  const actor = pageActor(flags['skip-approval'])
+  const actor = pageActor(flags['skip-approval'], flags['without-approval'])
   // Read and written in one go, so there is no older copy to check a revision against.
   const saved = flags.publish
     ? await site.operations.saveAndPublish(actor, key, input, null, { overwrite: true })
@@ -307,6 +314,7 @@ export const pageFlags = {
   'skip-approval': Flags.boolean({
     summary: 'with --publish: publish without the approval its workflow asks for; audited',
   }),
+  'without-approval': withoutApprovalFlag,
   'dry-run': Flags.boolean({ summary: 'say what would change, and change nothing' }),
   workspace: workspaceFlag,
 }

@@ -13,11 +13,12 @@ import {
 export default class WorkspaceSend extends BaseCommand {
   static override summary = 'send a workspace for approval: the last approval merges it'
   static override description =
-    'Every workflow covering anything in it approves it, side by side. It is checked as a merge would be first, and refused naming what to settle. Once sent it is read only until it is decided, sent back or withdrawn. --at publishes what it publishes at that time instead of at the merge. A workspace no workflow covers is merged instead. --dry-run makes the same checks and sends nothing.'
+    'Every workflow covering anything in it approves it, side by side. It is checked as a merge would be first, and refused naming what to settle. Once sent it is read only until it is decided, sent back or withdrawn. --at publishes what it publishes at that time instead of at the merge. A workspace no workflow covers is merged instead. --without-approval skips a workflow that lets you, which is recorded; with every one skipped it is merged at once. --dry-run makes the same checks and sends nothing.'
   static override examples = [
     '<%= config.bin %> workspace send "Spring sale" --note "Ready for launch"',
     '<%= config.bin %> workspace send "Spring sale" --at 2027-03-01T09:00:00Z',
     '<%= config.bin %> workspace send "Spring sale" --dry-run',
+    '<%= config.bin %> workspace send "Spring sale" --without-approval "Editorial review"',
   ]
   static override args = { workspace: workspaceArg }
   static override flags = {
@@ -28,6 +29,11 @@ export default class WorkspaceSend extends BaseCommand {
       helpValue: '<time>',
     }),
     'dry-run': Flags.boolean({ summary: 'make the checks sending makes, sending nothing' }),
+    'without-approval': Flags.string({
+      summary: 'a workflow to skip, by its name or alias, where it lets you; repeatable',
+      multiple: true,
+      helpValue: '<workflow>',
+    }),
     'accept-lossy': Flags.string({
       summary: 'a change that loses data, removes or renames, by its id or kind; repeatable',
       multiple: true,
@@ -55,18 +61,24 @@ export default class WorkspaceSend extends BaseCommand {
       ...(flags.note ? { note: flags.note } : {}),
       ...(at ? { at: at.toISOString() } : {}),
       accept: flags['accept-lossy'] ?? [],
+      ...(flags['without-approval'] ? { skip: flags['without-approval'] } : {}),
     }
     return onSite(this, flags, args.workspace, async (site, chosen) => {
       if (flags['dry-run']) {
-        const checked = await requestCall<{ workflows: Array<{ alias: string; name: string }> }>(
-          site,
-          'POST',
-          `workspaces/${chosen?.key}/send`,
-          { ...asked, check: true },
-        )
+        const checked = await requestCall<{
+          workflows: Array<{ alias: string; name: string; maySkip: boolean }>
+        }>(site, 'POST', `workspaces/${chosen?.key}/send`, { ...asked, check: true })
         this.changedNothing = true
-        const names = checked.workflows.map((w) => w.name)
-        this.say(`  ${chosen?.name}  would be sent to ${names.join(', ')}`)
+        const skipped = new Set(flags['without-approval']?.map((w) => w.toLowerCase()) ?? [])
+        const isSkipped = (w: { alias: string; name: string }) =>
+          skipped.has(w.alias.toLowerCase()) || skipped.has(w.name.toLowerCase())
+        const names = checked.workflows.filter((w) => !isSkipped(w)).map((w) => w.name)
+        this.say(
+          names.length > 0
+            ? `  ${chosen?.name}  would be sent to ${names.join(', ')}`
+            : `  ${chosen?.name}  would be merged`,
+        )
+        for (const w of checked.workflows.filter(isSkipped)) this.say(`    ${w.name}  skipped`)
         return {
           workspace: { key: chosen?.key, name: chosen?.name },
           workflows: checked.workflows.map((workflow) => ({ workflow })),

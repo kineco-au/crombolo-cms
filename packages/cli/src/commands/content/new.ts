@@ -168,7 +168,7 @@ export default class ContentNew extends BaseCommand {
         values,
         variants: variantsOf(start?.variants ?? [], culture, name),
       }
-      const actor = pageActor(flags['skip-approval'])
+      const actor = pageActor(flags['skip-approval'], flags['without-approval'])
       // Made and published in one step: a page that cannot be published is not left behind.
       const created = flags.publish
         ? await site.operations.createAndPublish(actor, input, null)

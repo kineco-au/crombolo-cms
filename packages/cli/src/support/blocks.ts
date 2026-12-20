@@ -181,7 +181,12 @@ export async function saveBlockList(
   io: Io,
   site: PageSite,
   list: BlockList,
-  flags: { publish?: boolean; 'skip-approval'?: boolean; 'dry-run'?: boolean },
+  flags: {
+    publish?: boolean
+    'skip-approval'?: boolean
+    'without-approval'?: boolean
+    'dry-run'?: boolean
+  },
   said: string,
 ) {
   const workspace = site.workspace?.name ?? null
@@ -252,6 +257,7 @@ export const blockFlags = {
   culture: pageFlags.culture,
   publish: pageFlags.publish,
   'skip-approval': pageFlags['skip-approval'],
+  'without-approval': pageFlags['without-approval'],
   'dry-run': pageFlags['dry-run'],
   workspace: pageFlags.workspace,
 }

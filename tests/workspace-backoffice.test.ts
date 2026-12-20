@@ -917,14 +917,19 @@ describe('who sees a workspace (story 451)', () => {
 import {
   barLabel,
   coversWords,
+  MERGE,
   mainButtonFor,
   partRow,
   READ_ONLY_LINE,
   refusalOf,
   requestModel,
   requestState,
+  SEND,
   SEND_LABEL,
+  SKIP_LABEL,
+  SKIPPED_LABEL,
   sendBody,
+  sendLabel,
   shownRequest,
   whenWords,
   whoIsAsked,
@@ -1037,8 +1042,8 @@ describe('story 668: sending a workspace from its bar', () => {
         { alias: 'legal', name: 'Legal review', items: items('page', 1) },
       ]),
     ).toEqual([
-      { name: 'Editorial review', covers: '4 pages' },
-      { name: 'Legal review', covers: '1 page' },
+      { alias: 'ed', name: 'Editorial review', covers: '4 pages', maySkip: false, skipped: false },
+      { alias: 'legal', name: 'Legal review', covers: '1 page', maySkip: false, skipped: false },
     ])
   })
 
@@ -1057,6 +1062,7 @@ describe('story 668: sending a workspace from its bar', () => {
     expect(sendBody({ note: '  Ready  ', when: 'approved', at: '2026-12-21T08:00' })).toEqual({
       note: 'Ready',
       at: null,
+      skip: [],
     })
     const timed = sendBody({ note: '', when: 'time', at: '2026-12-21T08:00' })
     expect(timed.at).toBe(new Date('2026-12-21T08:00').toISOString())
@@ -1161,5 +1167,54 @@ describe('story 668: sending a workspace from its bar', () => {
     ])
     expect(shown.mayWithdraw).toBe(false)
     expect(READ_ONLY_LINE).toBe("Waiting for approval, so it can't be changed.")
+  })
+})
+
+describe('story 671: skipping a workflow on the send view', () => {
+  const items = (n: number) =>
+    Array.from({ length: n }, (_, i) => ({ kind: 'page', key: `${i}`, name: `${i}`, does: [] }))
+  const workflows = [
+    { alias: 'ed', name: 'Editorial review', items: items(4), maySkip: true },
+    { alias: 'legal', name: 'Legal review', items: items(1), maySkip: false },
+  ]
+
+  test('the skip is offered only where it may be, and is unticked until chosen', () => {
+    expect(SKIP_LABEL).toBe('Skip this approval')
+    expect(SKIPPED_LABEL).toBe('Skipped')
+    const rows = whoIsAsked(workflows)
+    expect(rows.map((r) => [r.alias, r.maySkip, r.skipped])).toEqual([
+      ['ed', true, false],
+      ['legal', false, false],
+    ])
+    // Asking to skip one that may not be skipped is not shown as skipped.
+    const ticked = whoIsAsked(workflows, ['ed', 'legal'])
+    expect(ticked.map((r) => r.skipped)).toEqual([true, false])
+  })
+
+  test('Send stays Send while any workflow is asked, and is Merge once all are skipped', () => {
+    expect(sendLabel(whoIsAsked(workflows, ['ed']))).toBe(SEND)
+    expect(sendLabel([])).toBe(SEND)
+    const one = [workflows[0] as (typeof workflows)[number]]
+    expect(sendLabel(whoIsAsked(one, ['ed']))).toBe(MERGE)
+    expect(sendBody({ note: '', skip: ['ed'] }).skip).toEqual(['ed'])
+  })
+
+  test('a skipped workflow is shown as Skipped, with who chose it and when', () => {
+    const row = partRow(
+      {
+        workflow: { alias: 'ed', name: 'Editorial review' },
+        state: 'skipped',
+        stages: [],
+        history: [{ kind: 'skipped', by: { name: 'Priya Nair' }, at: '2026-12-19T09:42:00Z' }],
+      },
+      new Date('2026-12-19T12:00:00Z'),
+      'UTC',
+    )
+    expect(row).toEqual({
+      name: 'Editorial review',
+      state: 'Skipped',
+      color: 'default',
+      detail: 'Priya Nair, today 09:42',
+    })
   })
 })

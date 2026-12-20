@@ -231,10 +231,23 @@ export async function syncSchema(
             // the state takes this release's, as nothing in it changed.
             if (storedByEarlier(current.hash, loaded, hash)) {
               if (!options.dryRun) await updateSchemaStateHash(tx, current.id, hash)
-              return emptySyncReport('skipped-same', {
+              const skipped = emptySyncReport('skipped-same', {
                 reason: 'the definitions are those an earlier release stored',
                 rehashed: true,
               })
+              // Story 671: a workflow whose file leaves `publishersMaySkip` out reads it as off
+              // now, which is what the gate must keep.
+              if (!options.dryRun && !workspace && loaded.hashBySkipBefore) {
+                const workflows = await syncWorkflows(
+                  tx,
+                  (set.workflows ?? []).map((workflow) => ({
+                    workflow,
+                    version: workflowVersion(workflow),
+                  })),
+                )
+                if (workflows.changed.length > 0) skipped.workflows = workflows
+              }
+              return skipped
             }
             if (options.mode === 'production' && !options.takeFiles)
               return emptySyncReport('refused', {

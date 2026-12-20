@@ -220,7 +220,7 @@ export function newWorkflow(options: NewWorkflowOptions): SchemaWorkflow {
         ? { kinds: WORKFLOW_KINDS.filter((k) => options.kinds?.includes(k)) }
         : {}),
     },
-    publishersMaySkip: true,
+    publishersMaySkip: false,
     onEdit: 'withdraw',
     selfApproval: 'refused',
     comments: 'optional',

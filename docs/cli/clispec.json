@@ -2624,6 +2624,11 @@
           "description": "with --publish: publish without the approval its workflow asks for; audited"
         },
         {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
           "name": "--dry-run",
           "type": "boolean",
           "description": "say what would change, and change nothing"
@@ -2716,6 +2721,11 @@
           "description": "with --publish: publish without the approval its workflow asks for; audited"
         },
         {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
           "name": "--dry-run",
           "type": "boolean",
           "description": "say what would change, and change nothing"
@@ -2786,6 +2796,11 @@
           "name": "--skip-approval",
           "type": "boolean",
           "description": "with --publish: publish without the approval its workflow asks for; audited"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
         },
         {
           "name": "--dry-run",
@@ -2878,6 +2893,11 @@
           "name": "--skip-approval",
           "type": "boolean",
           "description": "with --publish: publish without the approval its workflow asks for; audited"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
         },
         {
           "name": "--dry-run",
@@ -5146,6 +5166,11 @@
           "description": "with --publish: publish without the approval its workflow asks for; audited"
         },
         {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
           "name": "--dry-run",
           "type": "boolean",
           "description": "say what would change, and change nothing"
@@ -5234,6 +5259,11 @@
           "name": "--skip-approval",
           "type": "boolean",
           "description": "go ahead without the approval a page needs; the audit log records it"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
         },
         {
           "name": "--for-approval",
@@ -5604,6 +5634,11 @@
           "description": "go ahead without the approval a page needs; the audit log records it"
         },
         {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
           "name": "--for-approval",
           "type": "boolean",
           "description": "retired: make the change with --workspace, then `crombolo workspace send` it"
@@ -5714,6 +5749,11 @@
           "description": "go ahead without the approval a page needs; the audit log records it"
         },
         {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+        },
+        {
           "name": "--dry-run",
           "type": "boolean",
           "description": "say what would be cleared, and change nothing"
@@ -5796,6 +5836,11 @@
           "name": "--skip-approval",
           "type": "boolean",
           "description": "with --publish: publish without the approval its workflow asks for; audited"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
         },
         {
           "name": "--dry-run",
@@ -21471,6 +21516,24 @@
           }
         },
         {
+          "name": "unstatedSkip",
+          "type": "array",
+          "description": "each workflow whose file does not say publishersMaySkip, now off (story 671)",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "workflow",
+                "type": "string"
+              },
+              {
+                "name": "file",
+                "type": "string"
+              }
+            ]
+          }
+        },
+        {
           "name": "deprecated",
           "type": "array",
           "items": {
@@ -25406,6 +25469,11 @@
           "name": "--dry-run",
           "type": "boolean",
           "description": "make the checks sending makes, sending nothing"
+        },
+        {
+          "name": "--without-approval",
+          "type": "string[]",
+          "description": "a workflow to skip, by its name or alias, where it lets you; repeatable"
         },
         {
           "name": "--accept-lossy",

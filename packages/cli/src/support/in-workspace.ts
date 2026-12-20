@@ -115,6 +115,14 @@ export function refuseLibraryInWorkspace(workspace: string | undefined): void {
 export const heldIn = (workspace: Pick<Workspace, 'name'>): string =>
   `\nIn the workspace "${workspace.name}": \`crombolo workspace merge\` brings it into the site.`
 
+/**
+ * Story 671: a covered change made in Main all the same, where every workflow covering it lets
+ * whoever is signed in skip it.
+ */
+export const withoutApprovalFlag = Flags.boolean({
+  summary: 'make it in Main, skipping the workflows covering it where each lets you; audited',
+})
+
 /** Story 669: a covered page's refusal, naming the flag that makes the change in a workspace. */
 export const COVERED_HINT =
   'Add --workspace <name> to make the change in a workspace, opened if there is none.'

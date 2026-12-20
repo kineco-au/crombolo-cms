@@ -99,3 +99,78 @@ test('Save on a covered page in Main asks for a workspace, and the change is mad
     await page.request.delete(`${APPROVALS}/workflows/${alias}`)
   }
 })
+
+test('Publish without approval, where the workflow lets a publisher skip it, saves in Main (story 671)', async ({
+  page,
+  diagnostics,
+}) => {
+  diagnostics.allowed.push('provideAt is not a function', 'Tree context is not set')
+  await signIn(page)
+  const types = (await (
+    await page.request.get(`${API}/document-type/allowed-at-root?skip=0&take=10`)
+  ).json()) as { items: Array<{ id: string; name: string }> }
+  const homeType = types.items.find((t) => t.name === 'Home Page') as { id: string }
+  const name = `Skippable ${Math.random().toString(36).slice(2, 7)}`
+  const created = await page.request.post(`${API}/document`, {
+    data: {
+      documentType: { id: homeType.id },
+      template: null,
+      parent: null,
+      values: [{ alias: 'title', culture: null, segment: null, value: 'Before' }],
+      variants: [{ culture: null, segment: null, name }],
+    },
+  })
+  expect(created.status()).toBe(201)
+  const key = created.headers()['umb-generated-resource'] as string
+  const alias = `skippable${key.slice(0, 8)}`
+  const saved = await page.request.put(`${APPROVALS}/workflows/${alias}`, {
+    data: {
+      workflow: {
+        alias,
+        name: 'Skip check',
+        appliesTo: { branches: [key], contentTypes: [] },
+        publishersMaySkip: true,
+        onEdit: 'withdraw',
+        selfApproval: 'allowed',
+        comments: 'optional',
+        unpublish: true,
+        onChange: 'keep',
+        stages: [
+          {
+            alias: 'review',
+            name: 'Review',
+            approvers: ['admin'],
+            required: 'one',
+            next: [],
+            sendBack: 'editor',
+            position: { x: 0, y: 0 },
+          },
+        ],
+      },
+    },
+  })
+  expect(saved.status(), await saved.text()).toBe(200)
+  try {
+    await page.goto(`/crombolo/section/content/workspace/document/edit/${key}`)
+    await settle(page)
+    const title = page.locator('umb-property[alias="title"] input').first()
+    await expect(title).toBeVisible({ timeout: 30_000 })
+    await title.fill('Typed in Main')
+    await page
+      .locator('umb-workspace-footer')
+      .getByRole('button', { name: 'Save', exact: true })
+      .click()
+    const prompt = page.getByRole('dialog', { name: 'Skip check covers this page' })
+    await expect(prompt).toBeVisible({ timeout: 30_000 })
+    await prompt.getByRole('button', { name: 'Publish without approval' }).click()
+    await expect(prompt).toBeHidden({ timeout: 30_000 })
+    const value = (
+      (await (await page.request.get(`${API}/document/${key}`)).json()) as {
+        values: Array<{ alias: string; value: unknown }>
+      }
+    ).values.find((v) => v.alias === 'title')?.value
+    expect(value).toBe('Typed in Main')
+  } finally {
+    await page.request.delete(`${APPROVALS}/workflows/${alias}`)
+  }
+})

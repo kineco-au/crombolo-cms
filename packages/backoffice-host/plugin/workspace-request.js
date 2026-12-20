@@ -17,7 +17,10 @@ import {
   requestModel,
   requestState,
   SEND_LABEL,
+  SKIP_LABEL,
+  SKIPPED_LABEL,
   sendBody,
+  sendLabel,
   shownRequest,
   VIEW_REQUEST,
   WITHDRAW_LABEL,
@@ -103,6 +106,7 @@ export class CromboloWorkspaceRequestElement extends UmbLitElement {
     workspace: { attribute: false },
     mode: { type: String },
     _asked: { state: true },
+    _skip: { state: true },
     _refusal: { state: true },
     _when: { state: true },
     _at: { state: true },
@@ -118,6 +122,7 @@ export class CromboloWorkspaceRequestElement extends UmbLitElement {
     super()
     this._when = 'approved'
     this._at = ''
+    this._skip = []
     this._said = ''
     this._busy = false
     this._loaded = false
@@ -135,6 +140,7 @@ export class CromboloWorkspaceRequestElement extends UmbLitElement {
   async #load() {
     this._said = ''
     this._loaded = false
+    this._skip = []
     if (this.mode === 'send') await this.#check()
     else
       this._answer = await workspacesApi
@@ -145,27 +151,35 @@ export class CromboloWorkspaceRequestElement extends UmbLitElement {
 
   /** The send asked first, nothing sent: who it goes to, or what to settle. */
   async #check() {
-    const { at } = sendBody({ when: this._when, at: this._at })
+    const { at, skip } = sendBody({ when: this._when, at: this._at, skip: this._skip })
     try {
-      const checked = await workspacesApi.send(this.workspace.key, { check: true, at })
-      this._asked = whoIsAsked(checked.workflows)
+      const checked = await workspacesApi.send(this.workspace.key, { check: true, at, skip })
+      this._asked = whoIsAsked(checked.workflows, this._skip)
       this._refusal = undefined
     } catch (error) {
-      if (Array.isArray(error.body?.workflows)) this._asked = whoIsAsked(error.body.workflows)
+      if (Array.isArray(error.body?.workflows))
+        this._asked = whoIsAsked(error.body.workflows, this._skip)
       this._refusal = refusalOf(error)
     }
+  }
+
+  /** Story 671: a workflow's *Skip this approval* ticked or not, and the send checked again. */
+  #toggleSkip(alias, on) {
+    this._skip = on ? [...this._skip, alias] : this._skip.filter((a) => a !== alias)
+    this.#check()
   }
 
   async #send() {
     this._busy = true
     this._said = ''
     try {
-      await workspacesApi.send(
+      const sent = await workspacesApi.send(
         this.workspace.key,
-        sendBody({ note: this.#note, when: this._when, at: this._at }),
+        sendBody({ note: this.#note, when: this._when, at: this._at, skip: this._skip }),
       )
       changed()
-      showWorkspace(this.workspace.key, 'request')
+      // Every workflow skipped, it merged at once.
+      showWorkspace(this.workspace.key, sent?.state === 'merged' ? undefined : 'request')
     } catch (error) {
       this._refusal = refusalOf(error)
     } finally {
@@ -224,7 +238,22 @@ export class CromboloWorkspaceRequestElement extends UmbLitElement {
                 <ul class="rows" aria-labelledby="asked">
                   ${this._asked.map(
                     (row) =>
-                      html`<li class="row"><span class="name"><strong>${row.name}</strong><span class="hint">${row.covers}</span></span></li>`,
+                      html`<li class="row">
+                        <span class="name"><strong>${row.name}</strong><span class="hint">${row.covers}</span></span>
+                        ${row.skipped ? html`<uui-tag look="secondary">${SKIPPED_LABEL}</uui-tag>` : nothing}
+                        ${
+                          row.maySkip
+                            ? html`<label class="choice">
+                                <input
+                                  type="checkbox"
+                                  .checked=${row.skipped}
+                                  @change=${(event) => this.#toggleSkip(row.alias, event.currentTarget.checked)}
+                                />
+                                ${SKIP_LABEL}
+                              </label>`
+                            : nothing
+                        }
+                      </li>`,
                   )}
                 </ul>
               </div>`
@@ -265,7 +294,12 @@ export class CromboloWorkspaceRequestElement extends UmbLitElement {
       </section>
       ${actionButtons(
         { kind: 'secondary', label: 'Cancel', onClick: () => showWorkspace(this.workspace.key) },
-        { kind: 'primary', label: 'Send', disabled: !ready, onClick: () => this.#send() },
+        {
+          kind: 'primary',
+          label: sendLabel(this._asked),
+          disabled: !ready,
+          onClick: () => this.#send(),
+        },
       )}`
   }
 

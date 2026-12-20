@@ -3,7 +3,7 @@ import { BaseCommand } from '../../base.ts'
 import { CliError } from '../../errors.ts'
 import { chooseSite } from '../../profiles/choose.ts'
 import { many } from '../../support/flags.ts'
-import { workspaceField, workspaceFlag } from '../../support/in-workspace.ts'
+import { withoutApprovalFlag, workspaceField, workspaceFlag } from '../../support/in-workspace.ts'
 import { needSection } from '../../support/library.ts'
 import { publishArgs, unschedulePages } from '../../support/publish.ts'
 import { profileFlags } from '../../support/remote.ts'
@@ -31,6 +31,7 @@ export default class ContentUnschedule extends BaseCommand {
     'skip-approval': Flags.boolean({
       summary: 'go ahead without the approval a page needs; the audit log records it',
     }),
+    'without-approval': withoutApprovalFlag,
     'dry-run': Flags.boolean({ summary: 'say what would be cleared, and change nothing' }),
     workspace: workspaceFlag,
     ...profileFlags,
