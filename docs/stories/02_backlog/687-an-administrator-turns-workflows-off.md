@@ -41,6 +41,17 @@ Taken 2026-12-20:
 - **While off, the site behaves as if never set up:** nothing is covered, refused, left out, asked
   or shown, and story `682`'s check on rights asks for no new owner.
 
+- **A workflow's own page** (artboards 27–29, approved 2026-12-20): Create workflow and Edit open
+  the workflow as a page of its own, as a page type opens, not a view inside the card. The header
+  holds the name with the alias beside it, locked, unlocked as a page type's is (the back office's
+  own name-and-alias control), and three tabs: *Details* (*Covers*: *Pages under*, *Pages of
+  type*, *Also include*, which replaces the designer's "Everything in"), *Stages* (the flow from
+  *Sent* through each stage to *Merged* on the canvas, *Add a stage*, the selected stage's panel
+  beside it: *Name*, *Approvers*, *How many*, *Sending back goes to*, *Remove*) and *Settings*
+  (*Publishing*: the three switches; *Decisions*: *Self-approval*, *Comments on a decision*, *When
+  this workflow changes*). *Delete* and *Save* are in the footer, as in the other views. Stages
+  that run side by side (`after`) still show as such on the canvas.
+
 ## Acceptance criteria
 
 - [ ] The toggle on the Workflows card; turning it off opens the view of artboard 23, listing each
@@ -59,6 +70,10 @@ Taken 2026-12-20:
       while one is not named); then it covers nothing; an approved part ends as passed over, others carry
       on, a request left with no workflow merges; on again covers from then
       on; `enabled` read and written by the schema, the designer and the command line.
+- [ ] A workflow's own page as artboards 27–29: name and locked alias in the header, the three
+      tabs, Delete and Save in the footer; "Also include" in place of "Everything in"; the
+      designer's behaviour (loops refused, the requests a change affects named before saving)
+      unchanged.
 - [ ] On again: kept workflows apply from then on; nothing waiting is revived.
 - [ ] A setting in `crombolo.config.ts` or the environment wins over the toggle, which then shows it
       read only.
@@ -74,7 +89,7 @@ Taken 2026-12-20:
 2026-12-20 in their final form. Artboard 23's card list was reworked: *Create workflow* above
 the list, and *Edit* and *Delete* on each workflow's row (Delete asks first with `ask()`, and story
 `674`'s finding when requests wait). They work whether workflows are on or off. Words: "On", "Off",
-"Create workflow", "Edit", "Delete", the column "On", "Turn off <workflow>", "Accept", "Reject", "Turn off workflows", "Waiting for approval", "Workflow configuration", "Keep it", "Remove it", "Cancel", "Workflows are off.".
+"Create workflow", "Edit", "Delete", the column "On", the tabs "Details", "Stages", "Settings", the sections "Publishing" and "Decisions", "Also include", "Turn off <workflow>", "Accept", "Reject", "Turn off workflows", "Waiting for approval", "Workflow configuration", "Keep it", "Remove it", "Cancel", "Workflows are off.".
 
 **Styling:** the board fixes what is shown and where, not how it looks. The card's list is built as
 the other Settings lists are (the Webhooks card and the designer's table: the same uui table, header,
