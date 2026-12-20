@@ -117,6 +117,9 @@ export class UmbBackofficeMainElement extends UmbLitElement {
 
 		// Crombolo: a section under another's address (`content/media`) is matched before it (story 385).
 		newRoutes.sort((a, b) => b.path.split('/').length - a.path.split('/').length);
+		// Crombolo: the back office opens on one of the person's own sections, on this site's side,
+		// never on one of the moved addresses routed ahead of them below.
+		let landing = newRoutes.find((route) => !route.path.startsWith('live/')) ?? newRoutes[0];
 		// Crombolo: Approvals left Content (story 419); its old address, before Content takes it.
 		newRoutes.unshift({
 			path: 'section/content/approvals',
@@ -139,6 +142,7 @@ export class UmbBackofficeMainElement extends UmbLitElement {
 					this.#backofficeContext?.setActiveSectionAlias(undefined);
 				},
 			});
+			landing = newRoutes[0];
 		}
 
 		if (newRoutes.length > 0) {
@@ -146,8 +150,7 @@ export class UmbBackofficeMainElement extends UmbLitElement {
 				path: '',
 				pathMatch: 'full',
 				awaitStability: true,
-				// Crombolo: the back office opens on this site's side, never the live one's.
-				redirectTo: (newRoutes.find((route) => !route.path.startsWith('live/')) ?? newRoutes[0]).path,
+				redirectTo: landing.path,
 			});
 
 			// Crombolo: a section now on the live side alone keeps its address here (story 545).
