@@ -2808,6 +2808,8 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         under?: string | null
         /** Pages the import's answers leave out. */
         leave?: ReadonlySet<string>
+        /** Fields the import's answers keep as this site has them, by page: `alias` or `alias@culture`. */
+        keep?: ReadonlyMap<string, ReadonlySet<string>>
       }
     },
     principal: Principal,
@@ -2962,10 +2964,24 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       )
     }
 
-    // Story 695: an import publishes only with `publish`, and never takes a page down.
+    // Story 695: an import publishes only with `publish`, and never takes a page down; a field
+    // its answers keep is this site's.
     if (input.asImport)
       for (const [key, page] of Object.entries(after.pages)) {
-        const was = base.pages[key]?.state.published ?? false
+        const kept = input.asImport.keep?.get(key)
+        const here = base.pages[key]
+        if (kept && here) {
+          const named = (v: { alias: string; culture: string | null }) =>
+            kept.has(v.alias) || kept.has(`${v.alias}@${v.culture ?? ''}`)
+          page.state = {
+            ...page.state,
+            values: [
+              ...page.state.values.filter((v) => !named(v)),
+              ...here.state.values.filter((v) => named(v)),
+            ],
+          }
+        }
+        const was = here?.state.published ?? false
         after.pages[key] = {
           ...page,
           state: {

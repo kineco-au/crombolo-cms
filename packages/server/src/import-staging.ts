@@ -33,6 +33,8 @@ export interface ImportToStage {
   under?: string | null
   /** Pages its answers leave out. */
   leave?: ReadonlySet<string>
+  /** Fields its answers keep as this site has them, by page: `alias` or `alias@culture`. */
+  keep?: ReadonlyMap<string, ReadonlySet<string>>
   /** The workspace by name or key; a new one named after the import when absent. */
   workspace?: string
   /** Opened to work in at once, rather than locked. */
@@ -90,6 +92,8 @@ export interface ImportStagingOptions {
   requests: () => WorkspaceRequests | undefined
   /** Whether the person may stage a change that carries code. */
   mayInstallCode: (principal: Principal) => boolean
+  /** What the workspace's merge would ask to be accepted, by id. */
+  findings: (workspace: Workspace) => Promise<string[]>
 }
 
 export type ImportStaging = ReturnType<typeof createImportStaging>
@@ -111,7 +115,11 @@ export function createImportStaging(options: ImportStagingOptions) {
     const coverage = await requests.coverage(workspace)
     if (coverage.workflows.length === 0) return { request: null }
     try {
-      const sent = await requests.send(principal, workspace, { note })
+      // An import writes what it brings as it comes: what its merge would ask is accepted.
+      const sent = await requests.send(principal, workspace, {
+        note,
+        accept: await options.findings(workspace),
+      })
       return {
         request: { key: sent.key, workflows: sent.workflows.map((w) => w.workflow.name) },
       }
@@ -168,7 +176,12 @@ export function createImportStaging(options: ImportStagingOptions) {
         source: importSource(input.bundleId),
         into,
         prune: input.replace === true,
-        asImport: { publish: input.publish, under: input.under ?? null, leave: input.leave },
+        asImport: {
+          publish: input.publish,
+          under: input.under ?? null,
+          leave: input.leave,
+          keep: input.keep,
+        },
       },
       principal,
       (change) =>

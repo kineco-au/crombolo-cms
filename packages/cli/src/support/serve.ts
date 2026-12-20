@@ -636,7 +636,7 @@ async function importStartupBundles(
           bundleId: set.manifest.id,
           publish: options.publish === true,
           under: prepared.under?.key ?? null,
-          leave: leftByAnswers(prepared.options),
+          ...leftByAnswers(prepared.options),
         })
         if (staged !== NOT_COVERED) {
           sayStagedAt(set.manifest.id, staged)

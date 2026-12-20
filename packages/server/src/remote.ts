@@ -1306,7 +1306,7 @@ export function createRemote(options: RemoteOptions): Remote {
         return problem(403, {
           code: 'forbidden-skip-workflows',
           title: 'Only an administrator can skip the workflows',
-          detail: 'Leave it out: what a workflow covers is left out.',
+          detail: 'Leave it out: the import goes into a workspace and is sent for approval.',
         })
       const input = {
         bundle: dir,

@@ -688,13 +688,21 @@ export async function coveredInBundle(
   return [...found.carried, ...found.kept]
 }
 
-/** Story 695: the items an import's answers keep as Main has them or leave out, staged without. */
-export function leftByAnswers(options: CheckOptions): Set<string> {
-  const out = new Set<string>()
+/**
+ * Story 695: what an import's answers keep as Main has it, as staging honours them: whole items
+ * kept or left out, and fields kept, by page.
+ */
+export function leftByAnswers(options: CheckOptions): Pick<ImportToStage, 'leave' | 'keep'> {
+  const leave = new Set<string>()
+  const keep = new Map<string, Set<string>>()
   for (const [key, answers] of Object.entries(options.resolutions ?? {}))
-    if (answers[WHOLE_NODE] === 'skip' || answers[WHOLE_NODE] === 'keep-local')
-      out.add(normaliseUuid(key))
-  return out
+    for (const [handle, answer] of Object.entries(answers)) {
+      if (answer === 'take-bundle') continue
+      if (handle === WHOLE_NODE) leave.add(normaliseUuid(key))
+      else if (answer === 'keep-local')
+        keep.set(normaliseUuid(key), (keep.get(normaliseUuid(key)) ?? new Set()).add(handle))
+    }
+  return { leave, keep }
 }
 
 /** Story 669: covered pages written to Main without approval, on the record. */
@@ -1090,7 +1098,7 @@ async function installBundleContentAs(
       replace: Boolean(replace),
       publish: effective.publish ?? false,
       under: prepared.under?.key ?? null,
-      leave: leftByAnswers(prepared.options),
+      ...leftByAnswers(prepared.options),
     })
     if (staged !== NOT_COVERED)
       return { ...refuse([]), staged: staged ?? null, covered: coveredAll, provenance }

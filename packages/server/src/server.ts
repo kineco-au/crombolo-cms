@@ -2895,6 +2895,8 @@ export async function createServer(
     transfer: () => (workspacesOn(config) ? changeTransfer : undefined),
     requests: () => (workspacesOn(config) ? workspacesApi.requests : undefined),
     mayInstallCode: (principal) => may(principal, RemotePermissions.InstallCode),
+    findings: async (workspace) =>
+      ((await core.operations.merge?.preview(workspace))?.findings ?? []).map((f) => f.id),
   })
   /** Story 695: an import's stager, as this person and with what they asked of its workspace. */
   const stagerFor =
