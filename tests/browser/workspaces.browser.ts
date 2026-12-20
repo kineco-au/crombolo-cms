@@ -125,6 +125,9 @@ test('a workspace opened from the switch takes a change apart from Main, and mer
   // The list takes the sidebar, where the tree of pages was; the one chosen is beside it.
   const list = page.locator('umb-section-sidebar crombolo-workspaces-list')
   const all = page.locator('crombolo-workspaces-page')
+  // Found by name: the rest of the suite leaves enough workspaces to page the list.
+  const find = list.getByRole('searchbox', { name: 'Find a workspace by name' })
+  await find.fill('Spring sale')
   await expect(list.locator('.row[aria-current="true"]')).toContainText('Spring sale')
   // The tab is in it, so its switch is off; Main's is on.
   await expect(list.locator('.row[aria-current="true"] .switch')).toBeDisabled()
@@ -150,6 +153,7 @@ test('a workspace opened from the switch takes a change apart from Main, and mer
   await all.locator('input.title').fill('Spring offers')
   await all.locator('input.title').blur()
   await expect(switchButton(page)).toContainText('Spring offers')
+  await find.fill('Spring offers')
   await expect(list.locator('.row[aria-current="true"]')).toContainText('Spring offers')
   // Main, chosen in the list, is shown and not entered.
   await list.locator('.row', { hasText: 'Main' }).first().click()

@@ -149,6 +149,8 @@ test('Send for approval asks the choice under Publish, at its default, and sends
     })
     expect(sentChoices).toEqual({ 'releases.release': 'wait' })
   } finally {
-    await page.request.delete(`${APPROVALS}/workflows/${alias}`)
+    await page.request.delete(`${APPROVALS}/workflows/${alias}`, {
+      data: { accept: ['workflow-requests-withdrawn'] },
+    })
   }
 })

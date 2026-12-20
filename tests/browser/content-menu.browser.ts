@@ -71,7 +71,9 @@ test('each place has no tab of its own, and its old address opens it where it is
       '/crombolo/section/content/code/workspace/stylesheet/create/parent/stylesheet-root/null',
       /\/section\/content\/structure\/workspace\/stylesheet\/create\/parent\/stylesheet-root\/null$/,
     ],
-    ['/crombolo/section/settings/workflows', /\/section\/content\/structure\/workflows$/],
+    // Workflows are a Settings card (story 674).
+    ['/crombolo/section/settings/workflows', /\/section\/settings\/dashboard\/workflows$/],
+    ['/crombolo/section/content/structure/workflows', /\/section\/settings\/dashboard\/workflows$/],
   ] as const) {
     await page.goto(old)
     await expect(page).toHaveURL(now)
@@ -207,18 +209,10 @@ test('Shared code is a row of Components, after Forms, holding the Code tab’s 
         treeRow('Forms'),
         `crombolo-shared-code ${treeRow('Shared code')}`,
         'crombolo-definition-type-tree > uui-menu-item-list > uui-menu-item',
-        treeRow('Workflows'),
       ].join(', '),
     )
     .evaluateAll((rows) => rows.map((row) => row.getAttribute('label')?.replace(/ \d+$/, '')))
-  expect(order).toEqual([
-    'Content types',
-    'Forms',
-    'Shared code',
-    'Media types',
-    'Data types',
-    'Workflows',
-  ])
+  expect(order).toEqual(['Content types', 'Forms', 'Shared code', 'Media types', 'Data types'])
 
   // A file opened from it keeps the row open.
   await page.goto(
@@ -339,7 +333,7 @@ test('Forms has no tab of its own in the header, the Inbox has one, and Settings
   const landing = page.locator('crombolo-settings-landing')
   await expect(landing.getByRole('heading', { name: 'Site' })).toBeVisible()
   await expect(landing.getByRole('heading', { name: 'Build' })).toHaveCount(0)
-  for (const card of [/^Structure/, /^Code/, /^Workflows/])
+  for (const card of [/^Structure/, /^Code/])
     await expect(landing.getByRole('link', { name: card })).toHaveCount(0)
 })
 
@@ -387,52 +381,6 @@ test('forms sit in folders in the tree, and the root lists every entry', async (
 
   await tree.getByRole('link', { name: /^Forms( \d+)?$/ }).click()
   await expect(page).toHaveURL(/\/structure\/forms$/)
-})
-
-test('Workflows is a node in Structure, below Forms, started from its tree', async ({
-  page,
-  diagnostics,
-}) => {
-  diagnostics.allowed.push(
-    'Tree context is not set',
-    'provideAt is not a function',
-    'repository is missing',
-  )
-  await signIn(page)
-  await page.goto('/crombolo/section/content/structure')
-  await expect(page.locator(`umb-section-sidebar ${treeRow('Workflows')}`).first()).toBeVisible({
-    timeout: 30_000,
-  })
-  const names = await page
-    .locator('umb-section-sidebar uui-menu-item[label]')
-    .evaluateAll((items) => items.map((item) => item.getAttribute('label')?.replace(/ \d+$/, '')))
-  const at = (label: string) => names.indexOf(label)
-  expect(at('Workflows')).toBeGreaterThan(at('Forms'))
-  expect(at('Languages')).toBe(-1)
-  const tree = page
-    .locator('crombolo-definition-tree')
-    .filter({ has: page.locator(treeRow('Workflows')) })
-  await expect(tree.locator('uui-menu-item[label="Approvals"]')).toHaveCount(0)
-
-  await tree.getByRole('link', { name: /^Workflows( \d+)?$/ }).click()
-  await expect(page).toHaveURL(/\/section\/content\/structure\/workflows$/)
-  await expect(page.locator('crombolo-workflow-designer')).toBeVisible()
-  await expect(strip(page).getByRole('link', { name: 'Components' })).toHaveAttribute(
-    'aria-current',
-    'page',
-  )
-
-  // A workflow is started from the tree, as a form or a content type is, not from the list.
-  await expect(page.locator('crombolo-workflow-designer .create')).toHaveCount(0)
-  await tree
-    .locator(`${treeRow('Workflows')} #menu-item`)
-    .first()
-    .hover()
-  // "+" beside "…", as every tree has it for a new item.
-  await tree.getByRole('button', { name: 'New workflow' }).click()
-  await expect(page).toHaveURL(/structure\/workflows\?new=/)
-  await expect(page.getByRole('button', { name: 'Back', exact: true })).toBeVisible()
-  await expect(tree).toBeVisible()
 })
 
 test('a form is opened from the tree, its Entries tab opening them in Approvals', async ({

@@ -31,6 +31,8 @@ test('Save on a covered page in Main asks for a workspace, and the change is mad
   })
   expect(created.status()).toBe(201)
   const key = created.headers()['umb-generated-resource'] as string
+  // The save Main refuses is what opens the prompt.
+  diagnostics.allowed.push(`409 PUT ${API}/document/${key} `, `${API}/document/${key})`)
   // A workflow over this page alone, so the rest of the suite saves as before.
   const alias = `covered${key.slice(0, 8)}`
   const saved = await page.request.put(`${APPROVALS}/workflows/${alias}`, {
@@ -64,7 +66,7 @@ test('Save on a covered page in Main asks for a workspace, and the change is mad
   try {
     await page.goto(`/crombolo/section/content/workspace/document/edit/${key}`)
     await settle(page)
-    const title = page.locator('umb-property[alias="title"] input').first()
+    const title = page.getByRole('textbox', { name: 'Field for Title' })
     await expect(title).toBeVisible({ timeout: 30_000 })
     await title.fill('Typed in Main')
     await page
@@ -96,7 +98,9 @@ test('Save on a covered page in Main asks for a workspace, and the change is mad
     expect(await value({ 'crombolo-workspace': workspace })).toBe('Typed in Main')
     expect(await value({})).toBe('Before')
   } finally {
-    await page.request.delete(`${APPROVALS}/workflows/${alias}`)
+    await page.request.delete(`${APPROVALS}/workflows/${alias}`, {
+      data: { accept: ['workflow-requests-withdrawn'] },
+    })
   }
 })
 
@@ -122,6 +126,8 @@ test('Publish without approval, where the workflow lets a publisher skip it, sav
   })
   expect(created.status()).toBe(201)
   const key = created.headers()['umb-generated-resource'] as string
+  // The save Main refuses is what opens the prompt.
+  diagnostics.allowed.push(`409 PUT ${API}/document/${key} `, `${API}/document/${key})`)
   const alias = `skippable${key.slice(0, 8)}`
   const saved = await page.request.put(`${APPROVALS}/workflows/${alias}`, {
     data: {
@@ -153,7 +159,7 @@ test('Publish without approval, where the workflow lets a publisher skip it, sav
   try {
     await page.goto(`/crombolo/section/content/workspace/document/edit/${key}`)
     await settle(page)
-    const title = page.locator('umb-property[alias="title"] input').first()
+    const title = page.getByRole('textbox', { name: 'Field for Title' })
     await expect(title).toBeVisible({ timeout: 30_000 })
     await title.fill('Typed in Main')
     await page
@@ -171,6 +177,8 @@ test('Publish without approval, where the workflow lets a publisher skip it, sav
     ).values.find((v) => v.alias === 'title')?.value
     expect(value).toBe('Typed in Main')
   } finally {
-    await page.request.delete(`${APPROVALS}/workflows/${alias}`)
+    await page.request.delete(`${APPROVALS}/workflows/${alias}`, {
+      data: { accept: ['workflow-requests-withdrawn'] },
+    })
   }
 })
