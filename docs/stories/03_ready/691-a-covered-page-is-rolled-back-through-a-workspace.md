@@ -34,7 +34,7 @@ Library item a workflow covers is refused in Main the same way (story `684`). De
 - **Library items** a workflow covers roll back the same way.
 
 Decided 2026-12-20 (questions 1–3): the CLI refuses without `--workspace`; both histories, rolled back whole, a field Main
-changed since tagged (artboard 26, to approve); Library items included. Size L.
+changed since tagged (artboard 26, approved 2026-12-20); Library items included. Size L.
 
 ## Acceptance criteria
 
@@ -57,5 +57,5 @@ changed since tagged (artboard 26, to approve); Library items included. Size L.
       Main, a covered item without `--workspace` is refused as other covered commands are.
 - [ ] Tests on both databases; `docs/workflows.md` and `docs/workspaces.md` (rollback leaves "Not
       gated" and "Main's own"); release notes.
-- [ ] Main: `669`'s dialog. Workspace: artboard 26, approved before it is built. New words: "This
+- [ ] Main: `669`'s dialog. Workspace: artboard 26, approved 2026-12-20. New words: "This
       workspace", "Changed in Main since", "Rolls back", "Roll back", "Rolled back to <when>".
