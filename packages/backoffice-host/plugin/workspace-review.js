@@ -17,9 +17,10 @@ import {
   workspaceRequestInFull,
 } from './workflow-client.js'
 import { switchWorkspace } from './workspace-choosing.js'
-import { workspacesApi } from './workspace-client.js'
+import { tabWorkspace, workspacesApi } from './workspace-client.js'
 import { itemPath, MARKED_WORDS } from './workspace-marked.js'
 import {
+  closedHere,
   itemOf,
   lookFrom,
   markAfter,
@@ -155,6 +156,8 @@ export class CromboloWorkspaceReview extends LitElement {
       return
     }
     this._full = answer
+    if (closedHere(answer, tabWorkspace()))
+      await switchWorkspace(null, { force: true, reopen: false }).catch(() => {})
     this.dispatchEvent(
       new CustomEvent('crombolo-decided', { detail: said, bubbles: true, composed: true }),
     )

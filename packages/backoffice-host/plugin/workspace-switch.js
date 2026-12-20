@@ -19,6 +19,7 @@ import {
   controlsFor,
   currentWorkspace,
   menuFor,
+  rereading,
   tabWorkspace,
   WORKSPACES_CHANGED,
   workspacesApi,
@@ -504,7 +505,7 @@ export default class CromboloWorkspaceSwitchElement extends UmbLitElement {
       </button>
       ${
         this._open
-          ? html`<ul role="menu" style=${`right:${this._at?.right ?? 0}px;top:${this._at?.top ?? 0}px`}>
+          ? html`<ul role="menu" style=${`right:${this._at?.right ?? 0}px;top:${this._at?.top ?? 0}px;max-height:calc(100vh - ${(this._at?.top ?? 0) + 8}px)`}>
             ${this._items.map(
               (item, at) =>
                 html`${
@@ -578,6 +579,8 @@ export default class CromboloWorkspaceSwitchElement extends UmbLitElement {
       border: 1px solid var(--uui-color-border);
       border-radius: var(--uui-border-radius);
       box-shadow: var(--uui-shadow-depth-2);
+      /* Many workspaces scroll within it, so what follows them stays in reach. */
+      overflow-y: auto;
     }
     .divider {
       height: 1px;
@@ -653,8 +656,6 @@ export class CromboloWorkspaceControlsElement extends UmbLitElement {
     this._ready = false
   }
 
-  #reading = false
-
   async connectedCallback() {
     super.connectedCallback()
     this.#mine = await workspacesApi.mine().catch(() => this.#mine)
@@ -674,24 +675,18 @@ export class CromboloWorkspaceControlsElement extends UmbLitElement {
    * What the workspace holds now: read as the back office moves about and as the pointer
    * comes to the buttons, since a page saved since changes what Merge may do.
    */
-  #refresh = async () => {
-    if (!this.#mine.enabled || this.#reading) return
-    this.#reading = true
-    try {
-      this.#workspaces = (await workspacesApi.list().catch(() => ({ items: [] }))).items ?? []
-      const current = here()
-      this.#changes = current
-        ? ((await workspacesApi.changes(current.key).catch(() => ({ items: [] }))).items ?? [])
-            .length
-        : 0
-      this.#request = await requestOf(
-        current ? this.#workspaces.find((w) => w.key === current.key) : undefined,
-      )
-      this.requestUpdate()
-    } finally {
-      this.#reading = false
-    }
-  }
+  #refresh = rereading(async () => {
+    if (!this.#mine.enabled) return
+    this.#workspaces = (await workspacesApi.list().catch(() => ({ items: [] }))).items ?? []
+    const current = here()
+    this.#changes = current
+      ? ((await workspacesApi.changes(current.key).catch(() => ({ items: [] }))).items ?? []).length
+      : 0
+    this.#request = await requestOf(
+      current ? this.#workspaces.find((w) => w.key === current.key) : undefined,
+    )
+    this.requestUpdate()
+  })
 
   async #main(main, current) {
     if (main.action === 'send') return showWorkspace(current.key, 'send')

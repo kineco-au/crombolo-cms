@@ -132,6 +132,13 @@ export function reviewModel(full, now = new Date(), timeZone = undefined) {
   }
 }
 
+/**
+ * Whether a decision closed the workspace this tab is in, so the tab leaves it for Main: once
+ * merged, every read in it is refused. `tab` is the tab's workspace, null for Main. Pure.
+ */
+export const closedHere = (request, tab) =>
+  request?.state === 'merged' && Boolean(tab?.key) && tab.key === request.workspace?.key
+
 /** What a press of Accept or Reject sets: pressing the mark it has takes it away. */
 export const markAfter = (row, pressed) =>
   (pressed === 'accepted' ? row.accepted : row.rejected) ? null : pressed

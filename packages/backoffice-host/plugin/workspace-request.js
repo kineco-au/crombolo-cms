@@ -13,7 +13,8 @@ import { actionButtons, actionElement } from './dialog-actions.js'
 import { useDialogStyles } from './dialog-styles.js'
 import { choiceGroupStyles, choiceGroups } from './merge-choices.js'
 import { choicesBody } from './merge-choices-model.js'
-import { colourOf, workspacesApi } from './workspace-client.js'
+import { switchWorkspace } from './workspace-choosing.js'
+import { colourOf, tabWorkspace, workspacesApi } from './workspace-client.js'
 import { readMarks } from './workspace-marks.js'
 import {
   notApprovedRows,
@@ -301,6 +302,8 @@ export class CromboloWorkspaceRequestElement extends UmbLitElement {
     if (!reason) return
     try {
       await workspacesApi.mergeWithoutApproval(this.workspace.key, reason)
+      if (tabWorkspace()?.key === this.workspace.key)
+        await switchWorkspace(null, { force: true, reopen: false }).catch(() => {})
       changed()
       showWorkspace(this.workspace.key)
     } catch (error) {

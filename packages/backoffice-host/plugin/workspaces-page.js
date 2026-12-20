@@ -191,6 +191,8 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
     this.#stop?.()
   }
 
+  #mergingKey
+
   async #list() {
     this.#workspaces = (await workspacesApi.list().catch(() => ({ items: [] }))).items ?? []
   }
@@ -224,6 +226,8 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
 
   /** What merging it would do, read again after each conflict is settled. */
   async #plan(view) {
+    // Being merged, it has no plan to read: the page moves on to what the merge did.
+    if (this.#mergingKey === view.key) return
     const was = this._merge?.key === view.key ? this._merge : undefined
     try {
       const [plan, diff] = await Promise.all([
@@ -336,6 +340,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
 
   async #mergeNow(view) {
     this._merge = { ...this._merge, says: 'Merging…' }
+    this.#mergingKey = view.key
     try {
       const done = await workspacesApi.merge(
         view.key,
@@ -361,6 +366,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
         location.reload()
       }, 900)
     } catch (error) {
+      this.#mergingKey = undefined
       this._merge = {
         ...this._merge,
         says: [error.message, ...(error.body?.blockers ?? [])].join(' '),
