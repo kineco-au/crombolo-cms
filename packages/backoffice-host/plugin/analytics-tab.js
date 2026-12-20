@@ -182,7 +182,7 @@ export default class CromboloAnalyticsTabElement extends UmbLitElement {
     if (!figures)
       return found.problem
         ? html`<p role="alert">${found.problem.message}</p>
-            <uui-button look="outline" label="Try again" @click=${() => this.#load()}></uui-button>`
+            <uui-button look="secondary" label="Try again" @click=${() => this.#load()}></uui-button>`
         : html`<p>No views in the last ${this._days} days.</p>`
     const warning = found.problem
       ? html`<p class="warning" role="status">

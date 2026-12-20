@@ -173,7 +173,7 @@ export class CromboloReviewBarElement extends LitElement {
         }
         <span class="end">
           ${next ? html`<uui-button look="secondary" label=${`${M.next} ›`} href=${`${backOffice()}/${next}`}></uui-button>` : nothing}
-          <uui-button look="outline" label=${M.back} @click=${() => backToRequest(held.request)}></uui-button>
+          <uui-button look="secondary" label=${M.back} @click=${() => backToRequest(held.request)}></uui-button>
         </span>
       </div>
       ${
@@ -316,7 +316,7 @@ export class CromboloRejectedLineElement extends LitElement {
         <uui-tag color="danger">${found.tag}</uui-tag>
         <span>${found.line}</span>
         ${found.since ? html`<uui-tag look="secondary">${M.changedSince}</uui-tag>` : nothing}
-        <uui-button class="end" look="outline" label=${UNDO_LABEL} ?disabled=${this._readOnly} @click=${() => this.#undo()}></uui-button>
+        <uui-button class="end" look="outline" compact label=${UNDO_LABEL} ?disabled=${this._readOnly} @click=${() => this.#undo()}></uui-button>
       </span>
       ${found.note ? html`<p>${found.note}</p>` : nothing}
       ${this._said ? html`<p class="said" role="alert">${this._said}</p>` : nothing}

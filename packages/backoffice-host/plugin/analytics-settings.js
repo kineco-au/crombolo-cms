@@ -194,7 +194,7 @@ export default class CromboloAnalyticsSettingsElement extends UmbLitElement {
           @click=${() => this.#save(tool)}
         ></uui-button>
         <uui-button
-          look="outline"
+          look="secondary"
           label="Check"
           ?disabled=${this._busy || !tool.setUp}
           @click=${() => this.#check(tool)}

@@ -113,7 +113,7 @@ export class CromboloChangedInMainElement extends LitElement {
         @click=${() => changesPanel(this.found.workspace, this, { item: this.#item() })}
       >${SEE_CHANGES}</button>
       ${this._said ? html`<span class="said" role="alert">${this._said}</span>` : nothing}
-      <uui-button class="end" look="outline" label=${UPDATE_LABEL} ?disabled=${this.found.readOnly} @click=${() => this.begin()}>${UPDATE_LABEL}</uui-button>
+      <uui-button class="end" look="outline" compact label=${UPDATE_LABEL} ?disabled=${this.found.readOnly} @click=${() => this.begin()}>${UPDATE_LABEL}</uui-button>
     </div>`
   }
 
