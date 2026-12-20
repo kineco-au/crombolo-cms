@@ -67,6 +67,9 @@ Taken 2026-12-16, with the [design board](https://claude.ai/artifact/Fx2sJw7fTZu
     tool's section shows its connection and the environment variable its key comes from, with a
     green mark when it is set; a website's row picks its tool and gives that tool's ID for it (the
     site in Plausible; a measurement and property ID in Google, `625`).
+    Approved on the board 2026-12-20: *Analytics settings: tools and websites*, and *Other
+    states*: no tool in the site's code, and a refused key (the variable's name with a red mark,
+    and Check).
 
 ## Plan
 
@@ -94,7 +97,7 @@ Read from the code 2026-12-15.
    2026-12-20): a tool's key (`PLAUSIBLE_API_KEY`, `GOOGLE_ANALYTICS_KEY`) is never stored in the
    database nor typed in the back office, which shows *Set in the environment*, or *Not set* with
    the variable's name. What is not secret (the site in Plausible, a measurement ID) is kept in
-   `key_value` as above, an environment variable winning and shown as set there. None of it is in
+   `key_value` as above, for each website, and no environment variable sets it. None of it is in
    changes, workspaces or exports.
 5. **The script:** one small file from the site's own address, its name changing with its
    contents, added where the renderer adds its stylesheet (`renderer.ts:690`, as
