@@ -40,7 +40,7 @@ allows. Found 2026-12-16, not a full list:
 
 ## Acceptance criteria
 
-- [ ] Approvals per page are gone (story `669`): the old path is removed, and the upgrade is refused while a per-page request is still open, naming it.
+- [ ] Approvals per page are gone (story `669`): brought forward as story `692`.
 - [ ] `--accept open-comments` (story `675`) is refused, saying a merge closes open threads.
 - [ ] No export is marked `@deprecated`, and no command has a deprecated alias.
 - [ ] A removed command, flag or setting is refused naming its replacement.
