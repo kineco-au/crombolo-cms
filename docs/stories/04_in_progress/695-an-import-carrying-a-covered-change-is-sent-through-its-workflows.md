@@ -158,6 +158,9 @@ workspace, so each path stages through that one way and then sends.
   is said (`notSent`), rather than discarding what was staged.
 - **`start --bundle` restarts:** a bundle staged and still open ("waits in <workspace>"), or
   staged and merged, is not staged again (`change_source_staged` records `import:<bundle id>`).
+- **On a locked site, a change applied as it came that a workflow there covers and none let
+  through** is now sent for approval from its locked workspace (decision 2) rather than refused
+  with 409 as story 669 had it; `approvals.test.ts` says so.
 - **What no change carries** (the site's own `code/`, public files) is said as `not staged
   <path>`; a staged replace never deletes a workflow or member type file.
 

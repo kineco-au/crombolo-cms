@@ -970,6 +970,8 @@ describe(`a workflow changed in Main reaches a waiting workspace (${dialectUnder
       bundle: unpacked,
       replace: 'replace',
       backupTaken: true,
+      // Story 695: covered pages would go into a workspace; this is about the workflow file.
+      skipWorkflows: true,
     })
     expect(installed.problems).toEqual([])
     const { request, past } = await s.request(key)

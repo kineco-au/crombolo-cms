@@ -35,7 +35,8 @@ point at `docs/stories/`.
   merges it. This holds for `crombolo site import`, `site apply` (here and `--profile`), the
   Changes dashboard's import (*Workspace*, *Editable*, *Send for approval*, then *Sent for
   approval* and *Open the workspace*), `start --bundle` on a site that is not new, and a change
-  applied as it came that a workflow here covers. `--workspace <name>` names the workspace,
+  applied as it came that a workflow here covers and none let through, locked site or not (it was
+  refused before). `--workspace <name>` names the workspace,
   `--editable` opens it to work in, and `start --bundle` needs `--owner <user>` for a bundle a
   workflow covers. An administrator's `--skip-workflows` (*Skip the workflows*) still writes to
   Main, audited, never past Main merge-only, under which every import is staged and one nothing

@@ -1281,7 +1281,7 @@ describe(`an approved page arrives as the approval left it (${dialectUnderTest},
     expect((await there.json<{ items: View[] }>(`${API}/waiting`)).items).toEqual([])
   })
 
-  test('where content is locked, a workspace taken before it is merged is refused', async () => {
+  test('where content is locked, a workspace taken before it is merged is sent for approval there', async () => {
     const { people } = await site(TIMED)
     people.admin.server.config.workspaces = true
     const opened = await people.editor.post(`${BACKOFFICE}/crombolo/api/workspaces`, {
@@ -1322,14 +1322,19 @@ describe(`an approved page arrives as the approval left it (${dialectUnderTest},
 
     const there = (await site(TIMED)).people.admin
     there.server.config.contentEditing = 'locked'
-    // Story 669: not approved where it was made, a covered publish is refused here.
+    // Story 695: not approved where it was made, a covered publish waits for approval here.
     const applied = await remote(there, 'changes', {
       method: 'PUT',
       body: out.bytes as Uint8Array<ArrayBuffer>,
       headers: { 'crombolo-sha256': out.sha, 'content-type': 'application/gzip' },
     })
-    expect(applied.status).toBe(409)
-    expect(await applied.text()).toContain('Timed sign-off covers')
+    expect(applied.status, await applied.clone().text()).toBe(200)
+    const outcome = (await applied.json()) as {
+      changeId: string | null
+      request?: { workflows: string[] } | null
+    }
+    expect(outcome.changeId).toBeNull()
+    expect(outcome.request?.workflows).toContain('Timed sign-off')
     expect((await there.call(`${V1}/document/${key}`)).status).toBe(404)
   })
 
