@@ -1,6 +1,6 @@
 # 693 — A workflow's page lists the workspaces in it
 
-**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** S · **Release:** to decide
+**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** S · **Release:** 0.106
 **Depends on:** 687
 
 ## Story
