@@ -71,3 +71,9 @@ export const deleteWorkflow = (alias, accept = []) =>
 export const previewDelete = (alias) =>
   call(`workflows/${encodeURIComponent(alias)}/preview`, { method: 'DELETE' })
 export const approvalsActive = () => call('active')
+/** Story 687: whether workflows are on, and the workspaces to decide before turning them off. */
+export const workflowsSwitch = (alias) =>
+  call(alias ? `switch/${encodeURIComponent(alias)}` : 'switch')
+/** Story 687: turned on, `{ on: true }`, or off with each waiting workspace decided. */
+export const turnWorkflows = (alias, body) =>
+  told(post(alias ? `switch/${encodeURIComponent(alias)}` : 'switch', body))

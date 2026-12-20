@@ -188,6 +188,66 @@ test('without Code the Workflows card is read only, saying so (story 674)', asyn
   expect(deleted.status(), await deleted.text()).toBe(200)
 })
 
+test('workflows are turned off and on from the card, and a workflow opens as its own page (story 687)', async ({
+  page,
+}) => {
+  await signIn(page)
+  const saved = await page.request.put(`${API}/workflows/${WORKFLOW.alias}`, {
+    data: { workflow: WORKFLOW },
+  })
+  expect(saved.status(), await saved.text()).toBe(200)
+  try {
+    await page.goto('/crombolo/section/settings/dashboard/workflows')
+    const designer = page.locator('crombolo-workflow-designer')
+    await expect(designer.getByText('Browser check')).toBeVisible({ timeout: 30_000 })
+    await expect(designer.getByRole('switch', { name: 'Browser check' })).toBeChecked()
+
+    // All of them: nothing waits, so the view asks only what becomes of the configuration.
+    await designer.getByRole('switch', { name: 'On', exact: true }).click()
+    await expect(designer.getByRole('heading', { name: 'Turn off workflows' })).toBeVisible()
+    const turnOff = designer.getByRole('button', { name: 'Turn off workflows' })
+    await expect(turnOff).toBeDisabled()
+    await designer.getByRole('radio', { name: 'Keep it' }).click()
+    await turnOff.click()
+    await expect(
+      designer.getByRole('status').filter({ hasText: 'Workflows are off.' }),
+    ).toBeVisible()
+    await expect(designer.getByText('Browser check')).toBeVisible()
+    await expect(designer.getByRole('button', { name: 'Create workflow' })).toBeVisible()
+    await designer.getByRole('switch', { name: 'Off', exact: true }).click()
+    await expect(designer.getByText('Workflows are off.')).toHaveCount(0)
+
+    // One of them, nothing waiting on it: off at once, and on again.
+    await designer.getByRole('switch', { name: 'Browser check' }).click()
+    await expect(designer.getByRole('switch', { name: 'Browser check' })).not.toBeChecked()
+    await designer.getByRole('switch', { name: 'Browser check' }).click()
+    await expect(designer.getByRole('switch', { name: 'Browser check' })).toBeChecked()
+
+    // Its own page: name and alias in the header, three tabs, Delete and Save in the footer.
+    await designer.getByRole('button', { name: 'Edit' }).click()
+    await expect(page).toHaveURL(/workflows\?workflow=browserCheck$/)
+    await expect(designer.locator('umb-input-with-alias')).toHaveJSProperty('alias', 'browserCheck')
+    for (const tab of ['Details', 'Stages', 'Settings'])
+      await expect(designer.getByRole('tab', { name: tab })).toBeVisible()
+    await expect(designer.getByText('Also include')).toBeVisible()
+    await designer.getByRole('tab', { name: 'Stages' }).click()
+    await expect(designer.getByRole('button', { name: 'Add a stage' })).toBeVisible()
+    await expect(designer.getByText('Merged', { exact: true })).toBeVisible()
+    await designer.getByRole('tab', { name: 'Settings' }).click()
+    await expect(designer.getByText('Publishing', { exact: true })).toBeVisible()
+    await expect(designer.getByText('Decisions', { exact: true })).toBeVisible()
+    await expect(designer.getByRole('button', { name: 'Save' })).toBeVisible()
+    await expect(designer.getByRole('button', { name: 'Delete' })).toBeVisible()
+    await designer.getByRole('button', { name: 'Back', exact: true }).click()
+    await expect(page).toHaveURL(/dashboard\/workflows$/)
+  } finally {
+    await page.request.post(`${API}/switch`, { data: { on: true } })
+    await page.request.delete(`${API}/workflows/${WORKFLOW.alias}`, {
+      data: { accept: ['workflow-requests-withdrawn'] },
+    })
+  }
+})
+
 const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString()
 
 /** An Inbox of one approval, thirty entries and a comment, without putting any on the site. */

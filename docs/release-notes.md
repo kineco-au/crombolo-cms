@@ -6,6 +6,25 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **Workflows are turned off, for the whole site or one at a time (687).** A toggle on the
+  *Workflows* card, for administrators, turns approval workflows off with workflows set up and
+  workspaces waiting: each workspace waiting or sent back is first accepted (merged without
+  approval, or left to carry on under another workflow) or rejected (sent back), and the
+  workflow configuration kept or removed, in one operation that a merge which cannot go ahead
+  stops. Off, the site works as if no workflow were set up. Each workflow also has an *On*
+  switch on its row, `enabled: false` in its file. `crombolo workflows off|on [<workflow>]`
+  (`--accept`, `--reject`, `--keep`, `--remove`) do the same from the command line, and
+  `workflows: false` in `crombolo.config.ts` or `CROMBOLO_WORKFLOWS=false` fixes it, the toggle
+  then read only. *Create workflow* and *Edit* now open a workflow as a page of its own, with
+  its name and alias in the header, *Details*, *Stages* and *Settings* tabs (*Everything in*
+  is now *Also include*; the stages show the flow from *Sent* to *Merged*), and *Delete* and
+  *Save* in the footer. A new workflow's alias follows its name in camel case. The remote
+  protocol's `workflows-switch` routes are offered as `workflows-switch` in discovery. No
+  migration.
+
+  **Upgrade notes:** none. A hosted site from before this release refuses `crombolo workflows
+  off|on`, saying it needs upgrading.
+
 - **A page's access is changed in a workspace on a hosted site (683).**
   `crombolo content access set|clear --workspace <name> --profile <site>` now works, opening
   the workspace when none is named so, where it was refused; a page a workflow covers is

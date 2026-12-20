@@ -830,6 +830,8 @@ export interface WorkflowDefinition {
   unpublish?: boolean
   onChange?: 'keep' | 'restart' | 'withdraw'
   scheduling?: boolean
+  /** False turns it off on its own, so it covers nothing (story 687); on unless set. */
+  enabled?: boolean
   stages: readonly WorkflowStageDefinition[]
 }
 

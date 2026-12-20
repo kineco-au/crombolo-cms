@@ -627,6 +627,11 @@ export interface CromboloConfig {
    */
   mergeWithoutApproval: boolean
   /**
+   * Story 687: workflows on or off for the whole site, winning over the toggle on the
+   * Workflows card, which then shows it read only. `CROMBOLO_WORKFLOWS`; unset, the toggle decides.
+   */
+  workflows?: boolean
+  /**
    * How many workspaces with changed views render at once on a node, each in a
    * process of its own (story 378); past it the least recently used is stopped.
    * `CROMBOLO_WORKSPACE_PROCESSES`, 10.
@@ -1343,6 +1348,9 @@ export function loadConfig(
     workspaces: workspacesSetting(),
     applyChangesBy: (setting('CROMBOLO_APPLY_CHANGES_BY') || 'any') as 'any' | 'exchange',
     mergeWithoutApproval: setting('CROMBOLO_MERGE_WITHOUT_APPROVAL') !== 'false',
+    ...(setting('CROMBOLO_WORKFLOWS')
+      ? { workflows: setting('CROMBOLO_WORKFLOWS') !== 'false' }
+      : {}),
     purgeAfterDays: Math.floor(nonNegativeNumber(setting('CROMBOLO_PURGE_AFTER_DAYS'), 0)),
     workspacesHost: setting('CROMBOLO_WORKSPACES_HOST') || undefined,
     links: {

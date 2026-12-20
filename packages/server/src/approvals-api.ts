@@ -15,7 +15,8 @@ import {
   ApprovalRepository,
   type ApprovalScheduleEntry,
   type Db,
-  readWorkflows,
+  readAllWorkflows,
+  readWorkflowsSwitch,
   syncWorkflows,
   UserGroupRepository,
   type Workspace,
@@ -39,8 +40,9 @@ import { ApprovalRefused, type Approvals } from './approvals.ts'
 import { folderOf, folderPath, foldersIn } from './definition-folders.ts'
 import { definitionSource, saveDefinitionSource } from './definition-source.ts'
 import { any, type Gate, type Params, read, routeTable, write } from './route-table.ts'
+import { createWorkflowsSwitch, type TurnOff } from './workflows-switch.ts'
 import { withLosses } from './workspace-losses.ts'
-import type { WorkspaceRequests } from './workspace-requests.ts'
+import { RequestRefused, type WorkspaceRequests } from './workspace-requests.ts'
 
 export interface ApprovalsApiContext {
   db: Db
@@ -73,6 +75,86 @@ export async function syncWorkflowFiles(db: Db, schemaDir: string, componentsDir
     db,
     workflows.map((workflow) => ({ workflow, version: workflowVersion(workflow) })),
   )
+}
+
+/** Story 687: turning workflows off and on, over Main's files and requests. */
+export function workflowsSwitchFor(place: {
+  db: Db
+  schemaDir: string
+  componentsDir: string
+  codeLocked?: boolean
+  writable: boolean
+  requests?: () => WorkspaceRequests | undefined
+  onChanged?: () => Promise<void>
+}) {
+  return createWorkflowsSwitch({
+    db: place.db,
+    schemaDir: place.schemaDir,
+    componentsDir: place.componentsDir,
+    readOnly: () =>
+      place.codeLocked
+        ? READ_ONLY_WORDS.locked
+        : !place.writable
+          ? READ_ONLY_WORDS.site
+          : undefined,
+    requests: place.requests,
+    sync: () => syncWorkflowFiles(place.db, place.schemaDir, place.componentsDir),
+    onChanged: place.onChanged,
+  })
+}
+
+const switchOf = (ctx: ApprovalsApiContext) =>
+  workflowsSwitchFor({
+    db: ctx.db,
+    schemaDir: ctx.schemaDir,
+    componentsDir: ctx.componentsDir,
+    codeLocked: ctx.codeLocked,
+    writable: ctx.writable,
+    requests: () => ctx.workspaceRequests,
+    onChanged: ctx.onChanged,
+  })
+
+/** Story 687: what turning off asks, from a request's body. */
+export const turnOffOf = (b: Record<string, unknown>): TurnOff => {
+  const names = (value: unknown) =>
+    Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : []
+  return {
+    accept: names(b.accept),
+    reject: names(b.reject),
+    ...(b.configuration === 'keep' || b.configuration === 'remove'
+      ? { configuration: b.configuration as 'keep' | 'remove' }
+      : {}),
+  }
+}
+
+/** Turned off or on, or the workspaces to decide first. */
+async function onSwitch(request: Request, ctx: ApprovalsApiContext, alias?: string) {
+  if (!mayReadWorkflows(ctx.principal)) return mayNotRead()
+  const sw = switchOf(ctx)
+  const { principal } = ctx
+  if (request.method === 'GET')
+    return json({
+      ok: true,
+      ...(await sw.state()),
+      waiting: await sw.waiting(principal, alias),
+    })
+  if (request.method !== 'POST') return undefined
+  const b = await bodyOf(request)
+  try {
+    if (b.on === true) {
+      if (alias) await sw.oneOn(principal, alias, mayChangeWorkflows(principal))
+      else await sw.allOn(principal)
+      return json({ ok: true, ...(await sw.state()) })
+    }
+    const done = alias
+      ? await sw.oneOff(principal, alias, turnOffOf(b), mayChangeWorkflows(principal))
+      : await sw.allOff(principal, turnOffOf(b))
+    return json({ ok: true, ...done, ...(await sw.state()) })
+  } catch (error) {
+    if (error instanceof RequestRefused)
+      return json({ ok: false, message: error.message, items: error.items }, error.status)
+    throw error
+  }
 }
 
 /** The site's definitions as the context has them. */
@@ -329,6 +411,9 @@ export const approvalsRoutes = routeTable<Call>([
   }),
   // Whether Approvals and a page's Workflow tab show: a workflow, or a request still open.
   read('active', async ({ ctx }) => {
+    // Story 687: off, nothing of approvals is shown, as if none had been set up.
+    if (!(await readWorkflowsSwitch(ctx.db)).on)
+      return json({ active: false, workflows: 0, mayDesign: mayChangeWorkflows(ctx.principal) })
     const workflows = (await ctx.approvals.workflows()).length
     const active = workflows > 0 || (await ctx.approvals.inFlight(ctx.principal)).length > 0
     return json({ active, workflows, mayDesign: mayChangeWorkflows(ctx.principal) })
@@ -341,7 +426,7 @@ export const approvalsRoutes = routeTable<Call>([
     return json({
       items: (ctx.inWorkspace
         ? (loaded.set.workflows ?? [])
-        : (await readWorkflows(ctx.db)).map((s) => s.workflow)
+        : (await readAllWorkflows(ctx.db)).map((s) => s.workflow)
       ).map((workflow) => ({
         ...workflow,
         folder: folderIn(loaded.files.get(`workflow:${workflow.alias}`)),
@@ -349,6 +434,8 @@ export const approvalsRoutes = routeTable<Call>([
       folders: foldersIn(ctx.componentsDir, 'workflows'),
       readOnlyBecause: readOnlyBecause(ctx),
       editable: readOnlyBecause(ctx) === null,
+      // Story 687: the switch for the whole site, and whether this person may turn it.
+      switch: { ...(await readWorkflowsSwitch(ctx.db)), mayTurn: ctx.principal.isAdmin },
       groups: (await new UserGroupRepository(ctx.db).all()).map((g) => ({
         alias: g.alias,
         name: g.name,
@@ -356,6 +443,11 @@ export const approvalsRoutes = routeTable<Call>([
       contentTypes: loaded.set.contentTypes.map((t) => ({ alias: t.alias, name: t.name })),
     })
   }),
+  // Story 687: workflows turned off and on, the whole site's or one's.
+  any('switch', 'allowed', ({ request, ctx }) => onSwitch(request, ctx)),
+  any('switch/:alias', 'allowed', ({ request, ctx }, { alias }) =>
+    onSwitch(request, ctx, alias as string),
+  ),
   any('workflows/:alias/source', 'content', ({ request, ctx }, { alias }) => {
     if (!mayReadWorkflows(ctx.principal)) return mayNotRead()
     return workflowSource(ctx, alias as string, request)

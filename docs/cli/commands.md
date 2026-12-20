@@ -2104,6 +2104,7 @@ crombolo workflows list
   - `branches` (array of string)
   - `kinds` (array of string)
   - `stages` (integer)
+  - `on` (boolean)
   - `waiting` (integer)
 
 **Fails with:** `usage`, `internal`.
@@ -2130,6 +2131,57 @@ crombolo workflows new <alias> [--name <name>] [--content-type <content-type>] [
 - `schema` (string)
 
 **Fails with:** `usage`, `internal`, `not_found`, `conflict`, `refused`.
+
+### `crombolo workflows off`
+
+Turn approval workflows off, or one workflow; each workspace waiting on them is accepted or rejected. Each run acts again.
+
+```
+crombolo workflows off [<workflow>] [--profile <profile>] [--env <env>] [--include-private] [--accept <accept>] [--reject <reject>] [--keep] [--remove]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `workflow` | string | One workflow, by its alias or name; all when left out. |
+| `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
+| `--env` | string | The hosted site’s environment, named whenever --profile is. |
+| `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
+| `--accept` | string[] | A workspace waiting on them, merged without their approval; repeatable. |
+| `--reject` | string[] | A workspace waiting on them, sent back; repeatable. |
+| `--keep` | boolean | All of them: the workflow configuration stays, for when they are turned on again. |
+| `--remove` | boolean | All of them: the workflow configuration is removed. |
+
+**Output** (single, with `-o json`):
+
+- `where` (string)
+- `on` (boolean)
+- `merged` (array of string)
+- `sentBack` (array of string)
+- `carriedOn` (array of string)
+
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `conflict`.
+
+### `crombolo workflows on`
+
+Turn approval workflows on again, or one workflow; they apply from now on. Safe to run again: a second run changes nothing more.
+
+```
+crombolo workflows on [<workflow>] [--profile <profile>] [--env <env>] [--include-private]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `workflow` | string | One workflow, by its alias or name; all when left out. |
+| `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
+| `--env` | string | The hosted site’s environment, named whenever --profile is. |
+| `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
+
+**Output** (single, with `-o json`):
+
+- `where` (string)
+- `on` (boolean)
+
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `conflict`.
 
 ### `crombolo workflows remove`
 

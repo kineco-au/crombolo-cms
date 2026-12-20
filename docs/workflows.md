@@ -109,6 +109,7 @@ export const mediaReview = workflow({
 | `unpublish` | Whether a workspace taking a covered page down needs this workflow's approval too |
 | `onChange` | What a request in flight does when the workflow changes, a page's or a workspace's (story 674): `keep` the version it started under, `restart` from the first stage of the new one, or be `withdrawn`. A workflow deleted, from the designer or by a deploy, withdraws its requests whatever this says: it covers nothing any more, so approving one would only publish a page its author may publish already |
 | `scheduling` | Whether a workspace's request may say when what it publishes and takes down goes live. Off unless set; the file carries it only when it is on, so workflows from before it keep their version |
+| `enabled` | Whether it is on (story 687). `false` turns it off on its own: it covers nothing, refuses nothing and has no part in a new request. On unless the file says `false`; turning it off or on is not a change to its version |
 
 A workflow's version is a hash of its file without the canvas positions, so
 moving a box is not a change. The designer names the requests a change affects,
@@ -126,9 +127,12 @@ where code is locked. A whole-site file carries them once, as the site wrote the
 writes those it carries and keeps the site's it does not, and the import syncs them into
 Main's store, applying `onChange` (story `689`, `docs/content-transfer.md`, "Replacing a site").
 
-- **The *Workflows* card in Settings** (`Crombolo.Dashboard.Workflows`, the designer
-  `workflow-designer.js`) lists each workflow with what it covers and its stages, and opens
-  it. It replaces the node in the Components tab; the old addresses
+- **The *Workflows* card in Settings** (`Crombolo.Dashboard.Workflows`,
+  `workflow-designer.js`) lists each workflow with what it covers, its stages and its *On*
+  switch, with *Edit* and *Delete* on each row and *Create workflow* above the list, whether
+  workflows are on or off; the switch for them all sits beside *Create workflow*, and
+  *Workflows are off.* above the list says when they are (story 687). *Create workflow* and
+  *Edit* open the workflow as a page of its own. It replaces the node in the Components tab; the old addresses
   (`section/content/structure/workflows`, `section/content/forms/view/workflows`,
   `section/settings/workflows`) lead to it, the workflow named in the address kept.
 - **Settings to read, Code as well to change** (`mayChangeWorkflows` in `approvals-api.ts`;
@@ -152,6 +156,65 @@ Main's store, applying `onChange` (story `689`, `docs/content-transfer.md`, "Rep
   new|update|remove` and `workflows stage add|update|remove` need Code as well, and refuse
   `--workspace`: *Workflows are set in Main, in Settings, never in a workspace: nothing was
   changed.*
+
+## Turning workflows off (story 687)
+
+**Workflows can be turned off for the whole site,** even with workflows set up and workspaces
+waiting, and the site then works as if they had never been set up: Main takes every change, a
+workspace merges directly with no send, no request reaches the Inbox, and nothing of
+approvals is shown — no gate in Main for pages or kinds, nothing left out of an import, no
+review in `workspace status`, no approvals in `inbox`, no workflow lines in `upgrade check`,
+and story 682's check on rights asks for no new owner. Webhooks for approvals stay silent,
+since nothing is sent. **Each workflow can be turned off on its own** too: it covers nothing
+until turned on again.
+
+- **The switch** is a toggle at the top of the *Workflows* card, for administrators, kept as
+  a site setting (`key_value` `crombolo:workflows-switch`, `{ toggle }`). `crombolo.config.ts`
+  (`workflows: false`) or `CROMBOLO_WORKFLOWS` wins over it: the server writes what the
+  configuration says beside the toggle as it starts (`fixed`), so every node and command
+  agrees, and the toggle shows it, read only. `crombolo workflows off|on` turn it.
+- **One workflow** is turned off by the *On* switch on its row, by `enabled: false` written in
+  its file (absent means on), or by `crombolo workflows off|on <workflow>`. It needs what
+  changing a workflow needs: Settings and Code, the code not locked and the site's files
+  writable. Turning it off or on is not a change to its version, so `onChange` does nothing.
+- **What reads them:** `readWorkflows` (`@crombolo/data`) answers none while the switch is
+  off, and never one whose file says `enabled: false`; every gate, coverage, refusal and check
+  reads it. `readAllWorkflows` reads them all, for the card's list, a sync and a schema
+  export. The Inbox's approvals, a workspace's review and `approvals/active` answer nothing
+  while the switch is off.
+
+**Each waiting workspace is decided first.** Turning off lists every workspace waiting, or
+sent back, on what is turned off, in one view (artboards 24 and 25: *Turn off workflows*, or
+*Turn off <workflow>*), each with *Accept* and *Reject*; turning them all off also asks what
+becomes of the *Workflow configuration*: *Keep it* (the files stay and are ignored; turned on
+again, they apply as they were) or *Remove it* (every workflow file is deleted). *Turn off* is
+enabled once all are chosen. A workflow turned off alone with nothing waiting on it is turned
+off at once.
+
+- **Accept** ends the workflows turned off as passed over: a workspace with no workflow left
+  waiting merges, as an administrator's merge without approval (story 672's *Not approved*
+  record, the switch-off its reason, the approvers told); one still waiting on another
+  workflow carries on, the part turned off ended `not-approved` (audit *Passed over*), and the
+  last approval of the rest merges it. A workspace sent back merges likewise where nothing else
+  covers it, and is left with its owner where something does.
+- **Reject** sends a waiting workspace back whole (*Sent back by <name>: Workflows were turned
+  off.*); one sent back already stays as it is.
+- **One operation:** the server refuses while any listed workspace is not named (409, naming
+  them), rehearses every accepted merge before changing anything, and a merge that cannot go
+  ahead stops it, naming the workspace (*"<name>" cannot be merged as it is, so nothing was
+  turned off.*), with its blockers. Then each is decided, the switch turns or the file is
+  written, and the audit log says so (*Workflows turned off*, *Workflow turned off*, *… turned
+  on*).
+- **On again,** kept workflows apply from then on; nothing decided is revived. A workspace sent
+  back is listed again the next time its workflow is turned off.
+- **Routes:** `<backoffice>/crombolo/api/approvals/switch` and `…/switch/{workflow}` (GET: the
+  switch and the workspaces to decide; POST `{ on: true }`, or `{ on: false, accept, reject,
+  configuration }`); the remote protocol's `workflows-switch` and `workflows-switch/{workflow}`,
+  offered as `workflows-switch` (`packages/server/src/workflows-switch.ts`).
+- **Command line:** `crombolo workflows off --accept <workspace>… --reject <workspace>…
+  --keep|--remove`, `crombolo workflows off <workflow> --accept … --reject …`, and `crombolo
+  workflows on [<workflow>]`; refused while a waiting workspace is not named. `workflows list`
+  says `off` beside a workflow turned off.
 
 ## The gate
 
@@ -585,15 +648,23 @@ typed reason, always recorded, and the approvers passed over are told.
   and each entry sent, decided or deleted, and each translation that comes back or leaves review,
   appends an `inbox` cache instruction, so every node
   tells its open back offices (`Crombolo:Inbox`), which read again at most once a second.
-- **Aliases** — a new workflow's and a new stage's follow their names (`Legal review` gives
-  `legal-review`) until saved or written by hand; a saved one is locked, since a file and the
-  requests in flight name it.
-- **The designer** — two tabs. *Settings*, which opens first: what the workflow
-  covers, in its *Covers* box (*Pages under*, *Pages of type*, and *Everything in* with the
-  four kinds, story 673), and its rules. *Stages*: stages as boxes on a canvas, dragged into
-  place; *Connect stages* draws an arrow, clicking one removes it; beside the
-  canvas, the selected stage's approvers, required count and send-back.
-  Read-only where the schema directory is.
+- **Aliases** — a new workflow's follows its name in camel case (`Legal review` gives
+  `legalReview`, the name its file exports), a new stage's in words (`legal-review`), until
+  saved or written by hand; a saved one is locked, since a file and the requests in flight
+  name it.
+- **A workflow's own page** (story 687, artboards 27–29) — opened from the card at
+  `?workflow=<alias>`, or `?new=`, as a page type opens. The header holds *Back*, and the name
+  with its alias beside it, locked, in the back office's own name-and-alias control: a new
+  workflow's alias follows its name until the lock is opened. Three tabs: *Details*, which
+  opens first, with *Covers* (*Pages under*, *Pages of type*, and *Also include* with the four
+  kinds, story 673); *Stages*, the flow from *Sent* through each stage to *Merged* on the
+  canvas, stages dragged into place, *Add a stage* and *Connect stages* above it (clicking an
+  arrow removes it; stages side by side still show so), and beside it the selected stage's
+  *Name*, *Alias*, *Approvers*, *How many*, *Sending back goes to* and *Remove*; *Settings*,
+  with *Publishing* (*Publishers may skip it*, *Unpublishing needs approval*, *Requests can
+  say when to publish*) and *Decisions* (*Self-approval*, *Comments on a decision*, *When this
+  workflow changes*). A saved workflow keeps its *Source* tab. *Delete* and *Save* are in the
+  footer. Read-only where the schema directory is.
 - **The bottom bar** — *Send for approval* and *Request unpublish* (`workflow-send.js`) show
   only where a page may be sent on its own, which since story 669 is nowhere: a covered change
   is made in a workspace and the workspace is sent.
@@ -625,6 +696,9 @@ signed in (`crombolo login`):
   skip it (story 671); with every one skipped it is merged at once. `content new|update|publish|
   unpublish|unschedule` and `content block …` take `--without-approval` for a covered change in
   Main.
+- `crombolo workflows off|on [<workflow>]` turns them all, or one, off and on (story 687),
+  each waiting workspace named with `--accept` or `--reject`, and `--keep` or `--remove` for
+  the configuration when turning all of them off.
 - `crombolo approvals list` lists the workspaces waiting for approval, then the pages'
   requests from before still waiting or scheduled. `--waiting-for-me` keeps those on a stage
   the reader may decide, and `--history` lists the decided ones.
@@ -691,6 +765,7 @@ its alias the export's name.
 | The record | `approval_request`, `approval_step`, `approval_history` (migration 038), `approval_request.schedule` (044); `packages/data/src/repositories/approvals.ts` |
 | Publishing at a time | the schedule job (`packages/server/src/jobs.ts`) tells the engine what it fired: `scheduleFired`, then `sweepScheduled` |
 | Synced workflows | `key_value` `crombolo:workflows`; `syncWorkflows` applies `onChange` |
+| Turning them off | `key_value` `crombolo:workflows-switch` and `readWorkflows` (`packages/data/src/workflow-store.ts`); `packages/server/src/workflows-switch.ts`; `crombolo workflows off|on` |
 | The engine | `packages/server/src/approvals.ts` |
 | The gate | `ApprovalGatePort`, asked by the document handlers |
 | The section's API | `packages/server/src/approvals-api.ts`, at `<backoffice>/crombolo/api/approvals/` |

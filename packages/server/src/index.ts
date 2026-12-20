@@ -304,6 +304,13 @@ export {
 export * from './worker.ts'
 export * from './worker-watch.ts'
 export {
+  createWorkflowsSwitch,
+  SWITCH_WORDS,
+  type TurnedOff,
+  type TurnOff,
+  type WorkflowsSwitchApi,
+} from './workflows-switch.ts'
+export {
   createWorkspaceHandover,
   newOwnersOf,
   ownsOpenWorkspaces,

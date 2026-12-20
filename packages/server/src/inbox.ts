@@ -18,6 +18,7 @@ import {
   UserRepository,
   WorkspaceHandoverRepository,
   type WorkspaceRequestState,
+  workflowsAreOn,
 } from '@crombolo/data'
 import type { Approvals, RequestView } from './approvals.ts'
 import { entryAccess } from './form-entries-api.ts'
@@ -256,6 +257,8 @@ export function createInbox({
 
   async function approvalsFor(principal: Principal): Promise<RequestView[]> {
     if (!approvals || !hasSection(principal, 'approvals')) return []
+    // Story 687: workflows off, no request reaches the Inbox.
+    if (!(await workflowsAreOn(db))) return []
     return (await approvals.waitingFor(principal)).filter((r) => r.state === 'waiting')
   }
 
@@ -268,6 +271,7 @@ export function createInbox({
     const requests = workspaceRequests?.()
     if (!requests || !approvals || !hasSection(principal, 'approvals'))
       return { total: 0, items: [] }
+    if (!(await workflowsAreOn(db))) return { total: 0, items: [] }
     if (show === 'you') return requests.list(principal, { mine: true })
     const done = await requests.list(principal, { history: true, take: Math.max(1, limit) })
     if (show === 'done') return done

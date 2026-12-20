@@ -9,7 +9,7 @@ import {
   currentSchemaState,
   type Db,
   Locks,
-  readWorkflows,
+  readAllWorkflows,
   updateSchemaStateHash,
 } from '@crombolo/data'
 import {
@@ -54,7 +54,7 @@ const holdsTypes = (set: SchemaSet) =>
 /** The database's schema as files, by path within the site; undefined when it has none. */
 export async function schemaOfDatabase(db: Db): Promise<Map<string, string> | undefined> {
   const { version } = await currentSchemaState(db)
-  const workflows = (await readWorkflows(db)).map((stored) => stored.workflow)
+  const workflows = (await readAllWorkflows(db)).map((stored) => stored.workflow)
   const set: SchemaSet = {
     ...(await exportSchemaSet(db, version)),
     ...(workflows.length > 0 ? { workflows } : {}),

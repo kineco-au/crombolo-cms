@@ -616,6 +616,7 @@ export function readSetupDefinition(
             'unpublish',
             'onChange',
             'scheduling',
+            'enabled',
             'stages',
           ],
           'workflow',

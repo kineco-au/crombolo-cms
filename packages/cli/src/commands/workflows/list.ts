@@ -24,6 +24,7 @@ export default class WorkflowsList extends BaseCommand {
             { name: 'branches', type: 'array', items: { type: 'string' } },
             { name: 'kinds', type: 'array', items: { type: 'string' } },
             { name: 'stages', type: 'integer' },
+            { name: 'on', type: 'boolean' },
             { name: 'waiting', type: 'integer', nullable: true },
           ],
         },
@@ -43,6 +44,7 @@ export default class WorkflowsList extends BaseCommand {
         branches: workflow.appliesTo.branches,
         kinds: workflow.appliesTo.kinds ?? [],
         stages: workflow.stages.length,
+        on: workflow.enabled !== false,
         waiting,
       })
       const covers =
@@ -52,7 +54,7 @@ export default class WorkflowsList extends BaseCommand {
           ...(workflow.appliesTo.kinds ?? []).map((k) => WORKFLOW_KIND_WORDS[k]),
         ].join(', ') || 'nothing yet'
       this.say(
-        `  ${workflow.alias.padEnd(24)} ${workflow.name.padEnd(28)} ${workflow.stages.length} stage(s), for ${covers}${waiting ? `, ${waiting} waiting` : ''}`,
+        `  ${workflow.alias.padEnd(24)} ${workflow.name.padEnd(28)} ${workflow.stages.length} stage(s), for ${covers}${waiting ? `, ${waiting} waiting` : ''}${workflow.enabled === false ? ', off' : ''}`,
       )
     }
     if (items.length === 0) this.say('No approval workflows. `crombolo workflows new` adds one.')

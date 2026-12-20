@@ -405,6 +405,17 @@ describe('the Delivery API from the environment (story 348)', () => {
   })
 })
 
+describe('workflows on or off from the configuration (story 687)', () => {
+  test('CROMBOLO_WORKFLOWS sets it; unset, the toggle decides; the file wins', () => {
+    expect(loadConfig({}).workflows).toBeUndefined()
+    setEnv({ CROMBOLO_WORKFLOWS: 'false' })
+    expect(loadConfig({}).workflows).toBe(false)
+    setEnv({ CROMBOLO_WORKFLOWS: 'true' })
+    expect(loadConfig({}).workflows).toBe(true)
+    expect(loadConfig({ workflows: false }).workflows).toBe(false)
+  })
+})
+
 describe('the longest a link lasts (story 447)', () => {
   test('CROMBOLO_LINK_MAX_DAYS sets it, 0 when unset, and the file sets it as links.maxDays', () => {
     expect(loadConfig({}).links).toEqual({ maxDays: 0 })

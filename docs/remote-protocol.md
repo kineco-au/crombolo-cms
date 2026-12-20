@@ -696,6 +696,17 @@ standing. While any item is rejected at a stage, approving it is refused, 409 `c
 standing on the workspace. 403 `forbidden` an item under no workflow the reader decides; 404
 `not-found` an item the workspace does not change; 400 `invalid` a mark that is none of those.
 
+A site offering `workflows-switch` (story 687) also answers, needing Settings to read:
+
+| | |
+| --- | --- |
+| `GET <api>/environments/{id}/workflows-switch[/{workflow}]` | `{ on, toggle, fixed, waiting }`: whether workflows (or that one) are on, and each workspace waiting or sent back on them, `{ key, name, state, sentBy, alsoWaitingOn }` |
+| `POST <api>/environments/{id}/workflows-switch[/{workflow}]` `{ on: true }` or `{ on: false, accept, reject, configuration? }` | turns them on, or off, each listed workspace named in `accept` or `reject` by key or name; `configuration` (`keep` or `remove`) only, and always, for all of them |
+
+Turning all of them off or on is for administrators; one workflow needs Settings and Code. 409
+`conflict` a workspace left undecided, a merge that cannot go ahead (nothing changed), or a
+switch the site's configuration fixes; 400 `invalid` a missing configuration.
+
 ## Inbox (`inbox`, optional)
 
 Story 595. What waits on the signed-in person, newest first.

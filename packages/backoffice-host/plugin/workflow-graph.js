@@ -70,10 +70,6 @@ const STATE_FILL = {
 }
 
 /**
- * The arrows and boxes as SVG. `states` colours each stage by where a request
- * stands; `selected` outlines one; the callbacks make it a canvas.
- */
-/**
  * Story 229: the groups a stage names that are not groups here, by alias: a stage from the
  * site's files, or one whose group was deleted after it was made.
  *
@@ -83,23 +79,48 @@ const STATE_FILL = {
 export const missingGroups = (stage, groups) =>
   stage.approvers.filter((alias) => !groups.some((g) => g.alias === alias))
 
+/** Story 687: where the flow starts and ends, beside the stages: "Sent" and "Merged". */
+export const END = { width: 76, height: 32, gap: 48 }
+
+/** Story 687: where *Sent* and *Merged* go, and the stages each is joined to. Pure. */
+export function flowEnds(stages, positions) {
+  const at = (alias) => positions.get(alias) ?? { x: 0, y: 0 }
+  const firsts = stages.filter((s) => !stages.some((o) => o.next.includes(s.alias)))
+  const lasts = stages.filter((s) => s.next.length === 0)
+  const middle = (list) =>
+    list.length === 0
+      ? 0
+      : list.reduce((sum, s) => sum + at(s.alias).y + BOX.height / 2, 0) / list.length
+  const right = Math.max(0, ...stages.map((s) => at(s.alias).x + BOX.width))
+  return {
+    sent: { x: -(END.width + END.gap), y: middle(firsts) - END.height / 2 },
+    merged: { x: right + END.gap, y: middle(lasts) - END.height / 2 },
+    firsts: firsts.map((s) => s.alias),
+    lasts: lasts.map((s) => s.alias),
+  }
+}
+
+/**
+ * The arrows and boxes as SVG. `states` colours each stage by where a request
+ * stands; `selected` outlines one; the callbacks make it a canvas; `ends` draws the
+ * flow from *Sent* to the first stages and from the last to *Merged* (story 687).
+ */
 export function drawGraph(stages, options = {}) {
   const positions = layout(stages)
   const at = (alias) => positions.get(alias) ?? { x: 0, y: 0 }
   const nameOf = (alias) => stages.find((s) => s.alias === alias)?.name || alias
+  const curve = (x1, y1, x2, y2) => {
+    const mid = (x1 + x2) / 2
+    return `M ${x1} ${y1} C ${mid} ${y1}, ${mid} ${y2}, ${x2 - 6} ${y2}`
+  }
   const arrows = stages.flatMap((stage) =>
     stage.next.map((next) => {
       const a = at(stage.alias)
       const b = at(next)
-      const x1 = a.x + BOX.width
-      const y1 = a.y + BOX.height / 2
-      const x2 = b.x
-      const y2 = b.y + BOX.height / 2
-      const mid = (x1 + x2) / 2
       const removable = Boolean(options.onArrow)
       return svg`<path
         class="arrow"
-        d="M ${x1} ${y1} C ${mid} ${y1}, ${mid} ${y2}, ${x2 - 6} ${y2}"
+        d=${curve(a.x + BOX.width, a.y + BOX.height / 2, b.x, b.y + BOX.height / 2)}
         marker-end="url(#crombolo-arrowhead)"
         tabindex=${removable ? '0' : nothing}
         role=${removable ? 'button' : nothing}
@@ -136,7 +157,29 @@ export function drawGraph(stages, options = {}) {
       <text x="10" y="42" class="detail">${detail}</text>
     </g>`
   })
-  const width = Math.max(...[...positions.values()].map((p) => p.x + BOX.width), 0) + 40
+  const ends = options.ends && stages.length > 0 ? flowEnds(stages, positions) : undefined
+  const pill = (p, label) => svg`<g class="end" transform="translate(${p.x}, ${p.y})">
+      <rect width=${END.width} height=${END.height} rx="6"></rect>
+      <text x=${END.width / 2} y=${END.height / 2 + 4} text-anchor="middle">${label}</text>
+    </g>`
+  const flow = ends
+    ? [
+        ...ends.firsts.map((alias) => {
+          const b = at(alias)
+          return svg`<path class="flow" d=${curve(ends.sent.x + END.width, ends.sent.y + END.height / 2, b.x, b.y + BOX.height / 2)} marker-end="url(#crombolo-arrowhead)"></path>`
+        }),
+        ...ends.lasts.map((alias) => {
+          const a = at(alias)
+          return svg`<path class="flow" d=${curve(a.x + BOX.width, a.y + BOX.height / 2, ends.merged.x, ends.merged.y + END.height / 2)} marker-end="url(#crombolo-arrowhead)"></path>`
+        }),
+        pill(ends.sent, 'Sent'),
+        pill(ends.merged, 'Merged'),
+      ]
+    : []
+  const shift = ends ? END.width + END.gap + 8 : 0
+  const right = ends ? ends.merged.x + END.width : 0
+  const width =
+    Math.max(right, ...[...positions.values()].map((p) => p.x + BOX.width), 0) + 40 + shift
   const height = Math.max(...[...positions.values()].map((p) => p.y + BOX.height), 0) + 40
   return svg`<svg class="graph" width=${Math.max(width, 320)} height=${Math.max(height, 120)}>
     <defs>
@@ -144,8 +187,11 @@ export function drawGraph(stages, options = {}) {
         <path d="M0,0 L8,4 L0,8 z" fill="currentColor"></path>
       </marker>
     </defs>
-    ${arrows}
-    ${boxes}
+    <g transform="translate(${shift}, 0)">
+      ${flow}
+      ${arrows}
+      ${boxes}
+    </g>
   </svg>`
 }
 
@@ -163,4 +209,7 @@ export const GRAPH_STYLES = `
   .graph .arrow:focus-visible { stroke: var(--uui-color-focus, #3879ff); stroke-width: 3; }
   .graph .name { font-weight: 700; font-size: 13px; }
   .graph .detail { font-size: 11px; opacity: 0.8; }
+  .graph .flow { fill: none; stroke: var(--uui-color-border-emphasis, #a1a1a1); stroke-width: 1.5; stroke-dasharray: 4 3; }
+  .graph .end rect { fill: var(--uui-color-surface, #fff); stroke: var(--uui-color-border-emphasis, #a1a1a1); stroke-dasharray: 4 3; }
+  .graph .end text { font-size: 12px; fill: var(--uui-color-text-alt, #515054); }
 `

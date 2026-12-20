@@ -27,6 +27,7 @@ import {
   workflowFor,
 } from '@crombolo/core'
 import {
+  ApprovalRepository,
   ChangeRepository,
   type Db,
   isWorkspaceMember,
@@ -42,6 +43,7 @@ import {
   type WorkspaceRequest,
   WorkspaceRequestRepository,
   type WorkspaceRequestState,
+  workflowsAreOn,
 } from '@crombolo/data'
 import { isActionPath } from './action-modules.ts'
 import { recordAudit } from './adapters/audit.ts'
@@ -770,6 +772,16 @@ export function standingMark(marks: readonly WorkspaceMark[]): WorkspaceMark | u
 }
 
 /** What sending, deciding and merging need of the workspaces' own routes. */
+/** Story 687: a workspace waiting, or sent back, on workflows being turned off. */
+export interface SwitchWaiting {
+  key: string
+  name: string
+  state: 'waiting' | 'sent-back'
+  sentBy: string
+  /** The other workflows it waits on, which carry on. */
+  alsoWaitingOn: string[]
+}
+
 export interface WorkspaceRequestsOptions {
   db: Db
   approvals: () => Approvals | undefined
@@ -1574,15 +1586,18 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
     async mergeWithoutApproval(
       principal: Principal,
       workspace: Workspace,
-      asked: { reason: string; accept?: readonly string[]; rehearse?: boolean },
+      asked: {
+        reason: string
+        accept?: readonly string[]
+        rehearse?: boolean
+        /** Story 687: workflows being turned off, by an administrator already checked. */
+        turningOff?: boolean
+      },
     ): Promise<{ workflows: string[]; request: WorkspaceRequestView | null }> {
       const reason = asked.reason.trim()
-      const refused = await withoutApprovalRefused(
-        db,
-        principal,
-        options.withoutApproval?.() === true,
-        reason,
-      )
+      const refused = asked.turningOff
+        ? undefined
+        : await withoutApprovalRefused(db, principal, options.withoutApproval?.() === true, reason)
       if (refused) throw new ApprovalRefused(refused, 403)
       if (workspace.state !== 'open')
         throw new ApprovalRefused('This workspace was merged already.', 409)
@@ -1691,6 +1706,124 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
       }
     },
 
+    /**
+     * Story 687: the workspaces waiting, or sent back, on these workflows (every one where
+     * `aliases` is undefined): each decided before they are turned off.
+     */
+    async waitingOn(principal: Principal, aliases?: readonly string[]): Promise<SwitchWaiting[]> {
+      const on = (alias: string) => !aliases || aliases.includes(alias)
+      const out: SwitchWaiting[] = []
+      const people = await names([
+        ...(await records().waiting()).map((r) => r.sentBy),
+        ...(await workspaces.all()).map((w) => w.ownerKey),
+      ])
+      const person = (key: string) => people.get(normaliseUuid(key)) ?? key
+      for (const request of await records().waiting()) {
+        const workspace = await workspaces.byId(request.workspaceId)
+        if (workspace?.state !== 'open') continue
+        const parts = (await engine().ofWorkspace(principal, request.id)).filter(
+          (p) => p.state === 'waiting',
+        )
+        if (!parts.some((p) => on(p.workflow.alias))) continue
+        out.push({
+          key: workspace.key,
+          name: workspace.name,
+          state: 'waiting',
+          sentBy: person(request.sentBy),
+          alsoWaitingOn: parts.filter((p) => !on(p.workflow.alias)).map((p) => p.workflow.name),
+        })
+      }
+      const requests = new ApprovalRepository(db)
+      for (const workspace of await workspaces.all()) {
+        if (workspace.state !== 'open' || workspace.sent) continue
+        const last = (await records().forWorkspace(workspace.id, 1))[0]
+        if (last?.state !== 'sent-back') continue
+        const parts = await requests.ofWorkspaceRequest(last.id)
+        if (!parts.some((p) => on(p.workflow.alias))) continue
+        out.push({
+          key: workspace.key,
+          name: workspace.name,
+          state: 'sent-back',
+          sentBy: person(last.sentBy),
+          alsoWaitingOn: [],
+        })
+      }
+      return out
+    },
+
+    /**
+     * Story 687: one workspace decided as workflows are turned off. Accepted, the workflows
+     * turned off are passed over: with none left waiting it merges, recorded as merged
+     * without approval, else it carries on with the rest. Rejected, it is sent back whole.
+     * `rehearse` only says whether its merge could go ahead.
+     */
+    async decideTurningOff(
+      principal: Principal,
+      workspace: Workspace,
+      asked: {
+        decision: 'accept' | 'reject'
+        aliases?: readonly string[]
+        reason: string
+        rehearse?: boolean
+      },
+    ): Promise<'merged' | 'carried-on' | 'sent-back' | 'left'> {
+      const on = (alias: string) => !asked.aliases || asked.aliases.includes(alias)
+      const waiting = await records().waitingFor(workspace.id)
+      const parts = waiting
+        ? (await engine().ofWorkspace(principal, waiting.id)).filter((p) => p.state === 'waiting')
+        : []
+      const others = parts.filter((p) => !on(p.workflow.alias))
+      if (asked.decision === 'reject') {
+        if (!waiting || asked.rehearse) return waiting ? 'sent-back' : 'left'
+        await sendBackWhole(
+          waiting,
+          workspace,
+          principal,
+          `Sent back by ${principal.name}: ${asked.reason}`,
+          asked.reason,
+          { about: await aboutOf(principal, waiting, workspace) },
+        )
+        return 'sent-back'
+      }
+      if (waiting && others.length > 0) {
+        if (asked.rehearse) return 'carried-on'
+        const repo = new ApprovalRepository(db)
+        for (const part of parts.filter((p) => on(p.workflow.alias))) {
+          const row = await repo.byKey(part.key)
+          if (!row) continue
+          await repo.setState(row.id, 'not-approved')
+          await repo.record(row.id, {
+            kind: 'not-approved',
+            userKey: principal.id,
+            comment: asked.reason,
+          })
+        }
+        await audit(
+          principal,
+          'Passed over',
+          workspace,
+          `"${workspace.name}" goes on without the approval of ${listed(
+            parts.filter((p) => on(p.workflow.alias)).map((p) => `"${p.workflow.name}"`),
+          )}: ${asked.reason}`,
+        )
+        return 'carried-on'
+      }
+      if (!waiting) {
+        const coverage = await workspaceCoverage(db, workspace, await options.preview(workspace))
+        if (
+          coverage.workflows.length === 0 ||
+          coverage.workflows.some((w) => !on(w.workflow.alias))
+        )
+          return 'left'
+      }
+      await this.mergeWithoutApproval(principal, workspace, {
+        reason: asked.reason,
+        rehearse: asked.rehearse === true,
+        turningOff: true,
+      })
+      return 'merged'
+    },
+
     /** Its sender takes it back: the workspace opens again as it was. */
     async withdraw(principal: Principal, workspace: Workspace): Promise<WorkspaceRequestView> {
       if (principal.ci) throw new ApprovalRefused('CI cannot withdraw a request.', 403)
@@ -1784,7 +1917,12 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
           by: principal,
         })
         const now = await engine().ofWorkspace(principal, request.id)
-        if (now.every((p) => p.state === 'approved' || p.state === 'skipped'))
+        // Story 687: a workflow turned off while it waited was passed over.
+        if (
+          now.every(
+            (p) => p.state === 'approved' || p.state === 'skipped' || p.state === 'not-approved',
+          )
+        )
           await mergeApproved(principal, request, workspace, about)
         else await announceReached(about, now, before)
       }
@@ -1923,6 +2061,8 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
      * it, for its trees, its list of changes and its pages; null for one never sent.
      */
     async review(workspace: Workspace): Promise<WorkspaceReview | null> {
+      // Story 687: workflows off, nothing of a review is shown.
+      if (!(await workflowsAreOn(db))) return null
       const marks = await new WorkspaceMarkRepository(db).forWorkspace(workspace.id)
       if (marks.length === 0 && (await records().forWorkspace(workspace.id, 1)).length === 0)
         return null
