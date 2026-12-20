@@ -296,7 +296,7 @@ it.
 | `683` | A page's access is changed in a workspace on a hosted site | should | S | ready | 669 |
 | `684` | Main refuses a change of a kind a workflow covers | must | M | ready | 669, 673 |
 | `685` | Files a deploy brings belong to the change that brought them | must | M | ready | — |
-| `686` | The workflow journeys are tested end to end | must | M | ready | 676, 683, 684, 685 |
+| `686` | The workflow journeys are tested end to end | must | M | backlog | 676, 683, 684, 685, 687 |
 | `687` | An administrator turns workflows off | must | M | backlog | 684 |
 
 ### Epic T — Types and templates
