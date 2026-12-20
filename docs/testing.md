@@ -14,6 +14,7 @@
 | `bun run test:sqlite` / `test:postgres` | pin the dialect explicitly; `test:postgres` starts the `db` container first |
 | `bun run test:all` | both dialects in sequence — the real gate |
 | `bun run docker:test` / `docker:test:sqlite` / `docker:test:postgres` / `docker:test:all` | the same four, inside a container over the mounted source |
+| `bun run docker:test:first` | the SQLite suite in a container, the test files changed since `main` first; a failure there stops the run |
 | `bun run test:integration` / `docker:test:integration` | the CLI suites: creating a site, content transfer, a split deployment and the upgrade, spawned per step |
 | `bun run smoke:next --next 15\|16 [--template next\|demo/harbourstone-next]` | the Next.js front end (story 208): the packages packed as they publish, a site scaffolded under `output/`, its CMS and its built app answering real requests; CI runs both majors and both templates. Needs Node.js |
 | `bun run smoke:spa [--keep]` | the single-page Harbourstone (story 347): the delivery client packed as it publishes, `demo/harbourstone-spa` scaffolded under `output/`, its static build served beside its CMS, and Chromium following links, going back and forward, opening an address directly, sending the contact form, signing a member in and out and opening a draft by preview token; CI runs it. Needs Node.js and Playwright's Chromium |
@@ -34,6 +35,13 @@ side by side. `tests/support/isolate.ts` gives each process its own directories
 and Postgres database, so they share nothing. Half the processors, at most six;
 `CROMBOLO_TEST_SHARDS=n` sets it, and `1` runs one process. Each shard's output
 prints as it finishes, then the totals.
+
+**A branch's own tests first.** `CROMBOLO_TEST_FIRST` names test files the runner takes
+first, in one process; if they fail, the rest are not run, so a broken story fails in
+seconds rather than at the end of a full run. `bun run docker:test:first` sets it to the
+unit test files changed since `main` (committed on the branch, changed or new in the
+tree), then runs the rest sharded as usual; the totals add both. CI's `--shard` jobs
+ignore it.
 
 **What a test run writes stays in its container.** `cms-test-sqlite` and `cms-test`
 mount a volume of their own over `output/` and `.crombolo/`, which `--rm` removes: on
