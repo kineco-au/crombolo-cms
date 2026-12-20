@@ -58,7 +58,7 @@ Taken as the default, not asked:
   `CROMBOLO_WORKSPACE_PROCESS_MEMORY_MB` and `CROMBOLO_WORKSPACE_PROCESSES` is worked out from it,
   not 1,024 MB and ten.
 - **The banner** is for administrators only, in the maintenance banner's place and look. Its words,
-  to be approved before the build:
+  approved 2026-12-20:
   - close to the limit: "The site is close to its memory limit."
   - shedding: "The site is short of memory. Previews and background jobs are paused."
   - restarting did not help: "The site is short of memory. It needs a larger instance."
