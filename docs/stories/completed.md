@@ -602,6 +602,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `670` | The workspace of one's own is removed | must | M | done | 669 |
 | `676` | What carries over to approvals per workspace | must | M | done | 664, 669 |
 | `684` | Main refuses a change of a kind a workflow covers | must | M | done | 669, 673 |
+| `685` | Files a deploy brings belong to the change that brought them | must | M | done | — |
 
 
 ### Epic T — Types and templates
