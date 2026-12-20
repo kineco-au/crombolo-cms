@@ -399,6 +399,8 @@ describe('at the command line (story 684)', () => {
     local = localSite('kinds-cli')
     made.push(local.dir)
     ok('media', 'folder', 'new', '/Logos')
+    ok('content', 'new', 'library:/Footer', '--type', 'menu', '--set', 'alias=footer')
+    ok('content', 'update', 'library:/Footer', '--set', 'alias=bottom')
     for (const [path, text] of Object.entries(WORKFLOWS)) {
       mkdirSync(join(local.dir, path, '..'), { recursive: true })
       writeFileSync(join(local.dir, path), text)
@@ -418,8 +420,26 @@ describe('at the command line (story 684)', () => {
     refused(['seo', 'set', 'siteName', 'Harbour'], 'Settings review covers')
     ok('seo', 'set', 'siteName', 'Harbour', '--workspace', 'Rename')
 
+    // Story 691: a Library item is rolled back in a workspace, as a page is.
+    type Listed = { versions: Array<{ id: string; kind: string; where?: string }> }
+    const first = JSON.parse(ok('content', 'history', 'library:/Footer', '-o', 'json')) as Listed
+    const oldest = first.versions.at(-1)?.id as string
+    refused(['content', 'rollback', 'library:/Footer', oldest], 'Brand covers', '--workspace')
+    ok('content', 'rollback', 'library:/Footer', oldest, '--workspace', 'Footer')
+    const alias = (...more: string[]) =>
+      (
+        JSON.parse(ok('content', 'show', 'library:/Footer', ...more, '-o', 'json')) as {
+          values: Array<{ property: string; value: unknown }>
+        }
+      ).values.find((v) => v.property === 'alias')?.value
+    expect(alias()).toBe('bottom')
+    const listed = JSON.parse(
+      ok('content', 'history', 'library:/Footer', '--workspace', 'Footer', '-o', 'json'),
+    ) as Listed
+    expect(listed.versions[0]).toMatchObject({ kind: 'rollback', where: 'workspace' })
+
     const names = (await database((db) => new WorkspaceRepository(db).all())).map((w) => w.name)
-    expect(names.sort()).toEqual(['Photos', 'Rename', 'Styles', 'Tidy'])
+    expect(names.sort()).toEqual(['Footer', 'Photos', 'Rename', 'Styles', 'Tidy'])
 
     // Without approval is an administrator's, with a reason; a skip is not offered for a kind.
     refused(['seo', 'set', 'siteName', 'Harbour', '--without-approval'], 'cannot be skipped')

@@ -561,10 +561,14 @@ import {
   createWorkspaceScope,
   createWorkspacesApi,
   currentWorkspace,
+  inWorkspaces,
   lockedRefusal,
   mayUse,
   onOrigin,
   pageSitePath,
+  runInWorkspace,
+  SENT_READ_ONLY,
+  STAGED_WHOLE,
   workspaceHeaderOf,
   workspaceOriginOf,
 } from './workspaces.ts'
@@ -5402,19 +5406,39 @@ export async function createServer(
   const historyPath = `${paths.pluginPath}/api/history`
   const historyRoutes = createUndoRoutes({
     db,
-    operations: core.operations,
+    // Story 691: in the workspace the request names, its history and its rollbacks.
+    operations: {
+      ...core.operations,
+      documents: inWorkspaces(core.operations.documents, core.operations.documentsIn),
+      elements: inWorkspaces(core.operations.elements, core.operations.elementsIn),
+    },
+    workspace: () => currentWorkspace()?.id,
     problem: (status, problem) => Response.json({ message: problem.title }, { status }),
     levelRefusal: () => undefined,
     gate: pluginGate,
   })
   const HISTORY_ROUTE =
-    /^\/content\/(?:[0-9a-f-]{36}\/(?:history|compare|changes(?:\/(?:merge|version)-[0-9a-f-]+(?:\/comments)?)?)|versions\/\d+\/(?:plan|rollback))$/i
+    /^\/content\/(?:[0-9a-f-]{36}\/(?:history|compare|changes(?:\/(?:merge|version)-[0-9a-f-]+(?:\/comments)?)?)|versions\/\d+\/(?:plan|rollback|rolls-back))$/i
   const apiHistory: PluginApiHandler = async ({ request, pathname }) => {
     const rest = pathname.slice(historyPath.length)
     if (!HISTORY_ROUTE.test(rest)) return undefined
     const principal = await authenticate(request)
     if (!principal) return new Response('Unauthorized', { status: 401 })
-    return historyRoutes.handle(request, new URL(request.url), principal, rest.slice(1))
+    const answer = () =>
+      historyRoutes.handle(request, new URL(request.url), principal, rest.slice(1))
+    const named = workspaceHeaderOf(request)
+    if (!named) return answer()
+    const said = (status: number, message: string) => Response.json({ message }, { status })
+    if (!workspacesOn(config)) return said(400, 'Workspaces are not turned on for this site.')
+    const found = /^[0-9a-f-]{36}$/i.test(named)
+      ? await new WorkspaceRepository(db).byKey(named)
+      : undefined
+    if (!found || !mayUse(found, principal)) return said(404, 'There is no such workspace.')
+    if (found.state === 'merged') return said(409, 'This workspace was merged.')
+    const writes = request.method !== 'GET' && !rest.endsWith('/plan')
+    if (writes && found.sent) return said(409, SENT_READ_ONLY)
+    if (writes && found.stagedReadOnly) return said(409, STAGED_WHOLE)
+    return runInWorkspace(found, answer)
   }
   const apiEnvironmentValues: PluginApiHandler = async ({ request, pathname }) => {
     // Story 387: a property's value per environment, edited beside its field.

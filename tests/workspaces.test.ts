@@ -8,12 +8,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { typeTemplateKey } from '@crombolo/core'
-import {
-  ContentTypeRepository,
-  DocumentRepository,
-  WorkspaceRefusedError,
-  WorkspaceRepository,
-} from '@crombolo/data'
+import { ContentTypeRepository, DocumentRepository, WorkspaceRepository } from '@crombolo/data'
 import { dialectUnderTest } from './support/db.ts'
 import { type Harness, signedInServer } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
@@ -267,7 +262,8 @@ describe(`a workspace (${dialectUnderTest})`, () => {
       ['Contact', 'sort'],
       ['Contact', 'trash'],
     ])
-    await expect(sale.docs.rollback('1')).rejects.toBeInstanceOf(WorkspaceRefusedError)
+    // Story 691: a version brought back is the workspace's; one that is not there, nothing.
+    expect(await sale.docs.rollback('999999999')).toBeUndefined()
   })
 
   test('a copy made there is its own, with what it changed and without what it deletes (story 627)', async () => {

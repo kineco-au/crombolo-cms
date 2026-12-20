@@ -106,6 +106,7 @@ import { remoteExchangeMigration } from './remote-exchange.ts'
 import { remoteTrustMigration } from './remote-trust.ts'
 import { remoteTrustGroupsMigration } from './remote-trust-groups.ts'
 import { richTextUiMigration } from './rich-text-ui.ts'
+import { rolledBackToMigration } from './rolled-back-to.ts'
 import { searchIndexMigration } from './search-index.ts'
 import { searchQueueOutsideMigration } from './search-queue-outside.ts'
 import { searchRemovalsMigration } from './search-removals.ts'
@@ -309,4 +310,5 @@ export const cromboloPlan = new MigrationPlan([
   workflowsInMainMigration,
   approvalNoticesMigration,
   ownWorkspacesNamedMigration,
+  rolledBackToMigration,
 ])

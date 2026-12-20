@@ -159,6 +159,10 @@ export interface DocumentVersionSummary {
   culture: string | null
   /** What made this version: a save, publish, rollback or schema migration. */
   kind?: 'save' | 'publish' | 'rollback' | 'migrate'
+  /** Story 691: a workspace's own version, read in that workspace; Main's otherwise. */
+  workspace?: boolean
+  /** Story 691: for a rollback, when the version it brought back was made. */
+  rolledBackTo?: Date
 }
 
 /** A value keyed for lookup, so variance handling stays explicit. */

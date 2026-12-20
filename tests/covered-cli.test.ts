@@ -158,6 +158,43 @@ describe('covered pages at the command line (story 669)', () => {
     refused(['content', 'unpublish', '/Home', '--for-approval'], 'usage', 'is retired')
   }, 60_000)
 
+  test('a covered page is rolled back with --workspace; Main refuses it without (story 691)', () => {
+    type Listed = {
+      versions: Array<{ id: string; kind: string; where?: string; rolledBackTo?: string }>
+    }
+    const main = json<Listed>('content', 'history', '/Home').versions
+    const first = main.at(-1)?.id as string
+    const latest = main[0]?.id as string
+    refused(
+      ['content', 'rollback', '/Home', first],
+      'refused',
+      'Sign-off covers "Home": make the change in a workspace.',
+      '--workspace <name>',
+    )
+    expect(title('/Home')).toBe('Changed here')
+    const rolled = json<{ workspace: string; version: string }>(
+      ...['content', 'rollback', '/Home', first, '--workspace', 'Undo home'],
+    )
+    expect(rolled).toMatchObject({ workspace: 'Undo home', version: first })
+    expect(title('/Home', '--workspace', 'Undo home')).toBe('Welcome')
+    expect(title('/Home')).toBe('Changed here')
+    const listed = json<Listed>('content', 'history', '/Home', '--workspace', 'Undo home').versions
+    expect(listed).toHaveLength(main.length + 1)
+    expect(listed[0]).toMatchObject({ where: 'workspace', kind: 'rollback' })
+    expect(listed[0]?.rolledBackTo).toBeDefined()
+    expect(listed.slice(1).every((v) => v.where === 'main')).toBe(true)
+    const said = ok('content', 'history', '/Home', '--workspace', 'Undo home')
+    expect(said).toContain('This workspace')
+    expect(said).toContain('Main')
+    // --dry-run changes nothing; --property brings back that property alone, in the workspace.
+    const back = ['content', 'rollback', '/Home', latest, '--workspace', 'Undo home']
+    expect(json<{ dryRun: boolean }>(...back, '--property', 'title', '--dry-run').dryRun).toBe(true)
+    expect(title('/Home', '--workspace', 'Undo home')).toBe('Welcome')
+    ok(...back, '--property', 'title')
+    expect(title('/Home', '--workspace', 'Undo home')).toBe('Changed here')
+    expect(title('/Home')).toBe('Changed here')
+  }, 120_000)
+
   test('an import lists covered pages and leaves them out; skipping the workflows writes them, audited', async () => {
     // A whole-site file, looked at before any mode is given, lists what it would leave out.
     const looked = cli(['site', 'import', 'before.tgz'])

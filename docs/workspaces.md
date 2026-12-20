@@ -47,8 +47,8 @@ which.
   shows Main's.
 - **Copying a page** (story `627`), with the pages below it when asked: the copy is a draft made in the
   workspace, as the workspace has the page, without any page it deletes.
-- **Not yet:** bringing back an earlier
-  version, the recycle bin, publishing a whole branch, hostnames and
+- **Rolling back** (story `691`): [Rolling back in a workspace](#rolling-back-in-a-workspace-story-691).
+- **Not yet:** the recycle bin, publishing a whole branch, hostnames and
   notifications. Each is refused in a workspace with a reason, and done in Main.
 - **Never:** users, groups, members and settings. They are the site's.
 - **Never member types** (story 540): they are the site's settings, kept in
@@ -328,13 +328,47 @@ of either, and Main's are laid in wherever its definitions are opened (`withMain
   templates, stylesheets or scripts needs Code; a file the site reads at start, an
   administrator.
 
+## Rolling back in a workspace (story 691)
+
+A page or a Library item is rolled back in a workspace as any other change is made there:
+Main keeps it as it was until the merge. A covered item is rolled back only so (Main refuses
+it, [docs/workflows.md](workflows.md)); an uncovered one, or any on a site without workflows,
+still rolls back in Main as before.
+
+- **The versions** are Main's, up to where the workspace's copy began and after, and the
+  workspace's own saves, newest first, each tagged *Main* or *This workspace*
+  (`DocumentRepository.versionsHere`). Another workspace's are neither listed nor read: rolling
+  back to one is a 404.
+- **What rolls back** is shown before it is done (`GET …/history/content/versions/{id}/rolls-back`,
+  `rollsBack` in `page-history.ts`): each field whose value differs, now beside the version's,
+  a field Main changed since the version tagged *Changed in Main since*
+  (`DocumentRepository.changedInMainSince`). The whole version comes back: there is no choice
+  per field in the back office (the command line's `--property` and `--culture` remain).
+- **A rollback is a new version,** the workspace's newest, its event `rollback` with
+  `content_version.rolled_back_to` the date of the version it brought back (migration 148,
+  `AddRolledBackTo`, also set by a rollback in Main), listed as *rolled back to <when>*. No
+  version is removed, so a rollback is itself rolled back by picking an earlier one. It is a
+  change of the workspace's like a save: in its Changes list, and, where Main changes the item
+  after it, a conflict at the merge (story 679).
+- **Where:** the Management API's `PostDocumentVersionByIdRollback` and
+  `PostElementVersionByIdRollback` with the `Crombolo-Workspace` header (`WORKSPACE_OPERATIONS`),
+  which is how the back office's covered prompt replays one Main refused; and the History
+  routes (`<backoffice>/crombolo/api/history/…`), which take the header too, refusing a merged
+  workspace and a write to one sent or staged. In the back office the item's *Rollback*
+  action, while the tab is in a workspace, opens the workspace's screen in place of Umbraco's
+  own (`workspace-rollback.js`, the condition `Crombolo.Condition.InWorkspace` appended to
+  Umbraco's two rollback actions); its History tab tags each version the same way. From the
+  command line: `crombolo content rollback <item> <version> --workspace <name>` and
+  `crombolo content history <item> --workspace <name>`.
+
 ## Media and the Library (story 390)
 
 - **Made and changed as pages are,** through the media and Library operations with the
   header (`WORKSPACE_OPERATIONS`): an item made there is a node of the workspace's own
   (`WorkspaceMedia`, `WorkspaceElement`), and a change to a Main item is a version of
   the workspace's, its moves and deletes waiting for the merge. Their recycle bins, the
-  Library's folders, copying a Library item and rolling one back are Main's.
+  Library's folders and copying a Library item are Main's. A Library item is rolled back in a
+  workspace as a page is (story 691).
 - **A file is placed as any upload is,** at a path never reused in the site's one store,
   and named only by the workspace's version: Main's ownership index
   (`content.file_url`, `node_file`) is untouched, so Main answers 404 for it, as for a
@@ -1093,7 +1127,9 @@ transaction that does it, so a host follows workspaces without polling the list.
 
 ## Known gaps
 
-- Back-office search, the list view and a page's version history read Main's.
+- Back-office search and the list view read Main's.
+- A workspace's own version older than an *Update from Main* (story 679) is read over the
+  workspace's current base, so what it rolls back to carries Main's changes the update took in.
 - Site search on a workspace's site reads Main's index.
 
 ## From the command line (story 386)

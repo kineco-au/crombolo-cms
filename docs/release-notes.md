@@ -6,6 +6,23 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **A covered page or Library item is rolled back through a workspace (691).** Main still
+  refuses rolling back a page or Library item a workflow covers; the back office now offers to
+  make it in a new workspace, as for any covered change, and `crombolo content rollback` names
+  `--workspace <name>`. In a workspace, *Rollback* lists Main's versions and the workspace's
+  own, newest first, tagged *Main* or *This workspace*; picking one shows what *Rolls back*,
+  each field's value now struck through beside the version's, a field Main changed since tagged
+  *Changed in Main since*. *Roll back* brings the whole version back as the workspace's newest
+  version, listed as *rolled back to <when>*, removing none; Main is untouched until the merge,
+  where a change Main makes afterwards is a conflict. The History tab and
+  `crombolo content history --workspace` list both histories. An uncovered item, and a site
+  without workflows, roll back in Main as before. Migration 148 (`AddRolledBackTo`) adds
+  `content_version.rolled_back_to`, the date of the version a rollback brought back, set by
+  rollbacks from now on, in Main too.
+
+  **Upgrade notes:** none beyond the migration, which runs at start-up. API clients that
+  rolled back a covered item in a workspace were refused before and are now answered.
+
 - **A site's file carries its workflows whole (689).** An export of a site with workflow files
   and no schema files of its own carried each workflow twice, and was refused on import as
   incomplete; it now carries each once, as the site wrote it, and the export no longer writes

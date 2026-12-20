@@ -281,8 +281,20 @@ export const OWN_WORKSPACES_NAMED_REWIND: readonly string[] = [
   "DELETE FROM migration_history WHERE name = 'NameOwnWorkspaces'",
 ]
 
+/** The statements that undo 148 (story 691): no rollback says when it rolled back to. */
+export const ROLLED_BACK_TO_REWIND: readonly string[] = [
+  'ALTER TABLE content_version DROP COLUMN rolled_back_to',
+  "DELETE FROM migration_history WHERE name = 'AddRolledBackTo'",
+]
+
+/** Undoes 148 (story 691): when each rollback's version was made. */
+export async function undoRolledBackTo(db: Db): Promise<void> {
+  for (const statement of ROLLED_BACK_TO_REWIND) await db.exec(statement)
+}
+
 /** Undoes 147 (story 670): each person's own workspace named. */
 export async function undoOwnWorkspacesNamed(db: Db): Promise<void> {
+  await undoRolledBackTo(db)
   for (const statement of OWN_WORKSPACES_NAMED_REWIND) await db.exec(statement)
 }
 

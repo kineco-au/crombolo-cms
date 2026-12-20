@@ -97,6 +97,42 @@ export const UPDATE_FROM_MAIN = [
   },
 ]
 
+/** Story 691: whether the tab works in a workspace (`match: true`) or in Main (`match: false`). */
+export const IN_WORKSPACE_CONDITION = 'Crombolo.Condition.InWorkspace'
+
+/** Story 691: Umbraco's own rollback, kept to Main; the workspace's screen in one. */
+export const UMBRACO_ROLLBACKS = [
+  'Umb.EntityAction.Document.Rollback',
+  'Umb.EntityAction.Element.Rollback',
+]
+
+export const ROLLBACK_IN_WORKSPACE = [
+  {
+    type: 'condition',
+    alias: IN_WORKSPACE_CONDITION,
+    name: 'Crombolo In Workspace',
+    api: () => import('./workspace-rollback-condition.js'),
+  },
+  ...[
+    ['Document', 'document', 'Umb.Condition.UserPermission.Document', 'Umb.Document.Rollback'],
+    ['Element', 'element', 'Umb.Condition.UserPermission.Element', 'Umb.Element.Rollback'],
+  ].map(([name, entityType, permission, verb]) => ({
+    type: 'entityAction',
+    kind: 'default',
+    alias: `Crombolo.EntityAction.${name}.Rollback`,
+    name: `Crombolo ${name} Rollback In Workspace`,
+    forEntityTypes: [entityType],
+    weight: 500,
+    api: () => import('./workspace-rollback.js'),
+    meta: { icon: 'icon-history', label: '#actions_rollback' },
+    conditions: [
+      { alias: permission, allOf: [verb] },
+      { alias: 'Umb.Condition.EntityIsNotTrashed' },
+      { alias: IN_WORKSPACE_CONDITION, match: true },
+    ],
+  })),
+]
+
 /** Umbraco's leave-without-saving prompt, as its modal manager opens it. */
 const DISCARD_PROMPT = 'Umb.Modal.DiscardChanges'
 
@@ -172,4 +208,7 @@ export const onInit = async (host, extensionRegistry) => {
   extensionRegistry.register(SENT_READ_ONLY)
   extensionRegistry.registerMany(UNDO_CHANGE)
   extensionRegistry.registerMany(UPDATE_FROM_MAIN)
+  extensionRegistry.registerMany(ROLLBACK_IN_WORKSPACE)
+  for (const alias of UMBRACO_ROLLBACKS)
+    extensionRegistry.appendCondition(alias, { alias: IN_WORKSPACE_CONDITION, match: false })
 }

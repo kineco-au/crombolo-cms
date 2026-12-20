@@ -177,8 +177,12 @@ clients alike. Who is acting decides only whether it applies:
 - **The site itself** — the schedule, an approved request, a form's handler — acts on what was
   already decided and is not gated.
 - **Not gated:** the recycle bin, kept in Main alone (restoring, emptying, deleting from it), and
-  a page's domains. A covered page cannot be rolled back or branch-published in a workspace
-  either, so neither is open to it for now.
+  a page's domains. A covered page cannot be branch-published in a workspace either, so that is
+  not open to it for now.
+- **Rolling back** a covered page or Library item is refused in Main as any covered change, and
+  made in a workspace (story 691,
+  [docs/workspaces.md](workspaces.md#rolling-back-in-a-workspace-story-691)): the back office's
+  prompt opens one holding the rollback, and `crombolo content rollback` names `--workspace`.
 
 `tests/covered-in-main.test.ts` walks every Management API document write
 (`DOCUMENT_WRITE_OPERATIONS`), refusing each for a covered page or naming why it is exempt, and
@@ -437,10 +441,10 @@ workflow names a kind of is as it was.
   (*Brand covers Media*), its `covered` carrying `kind`. A workflow file is not a covered
   change to *Types and code* (story 674); nor is syncing files already on disk, a push, the
   site's own code or the recycle bin (restoring, deleting from it, emptying it).
-- **Main's own.** What a workspace does not hold (Library folders, copying and rolling back a
-  Library item, a type's folders, copies and moves, a webhook from the back office, a form's
-  source, a type's kind) is refused in Main while a workflow covers its kind, as a covered
-  page's rollback is.
+- **Main's own.** What a workspace does not hold (Library folders, copying a Library item, a
+  type's folders, copies and moves, a webhook from the back office, a form's source, a type's
+  kind) is refused in Main while a workflow covers its kind. Rolling back a covered Library item
+  is made in a workspace, as a page's is (story 691).
 - **No publisher's skip** (story 671). **An administrator's reason** (story 672) lets a make or
   a change through, not a move, sort or delete: recorded in the audit log as `Without approval`,
   *Without the approval of "<workflow>": <reason>*, and the approvers passed over told once,

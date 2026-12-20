@@ -16,7 +16,7 @@ import {
 import { hasPathAccess } from '@crombolo/core'
 import { type Db, DocumentRepository, JobRepository, NodeRepository } from '@crombolo/data'
 import { mergedThreads, pageChange, pageChanges } from './page-changes.ts'
-import { compareVersions, historyKindOf, itemHistory } from './page-history.ts'
+import { compareVersions, historyKindOf, itemHistory, rollsBack } from './page-history.ts'
 import type { RemoteContext } from './remote-context.ts'
 import { any, type Gate, routeTable } from './route-table.ts'
 import { type BinItem, type BinKind, binItems, pageVersion, placeGone } from './undo.ts'
@@ -40,6 +40,8 @@ export interface UndoRouteOptions {
   levelRefusal(): Response | undefined
   /** Asked before a route that may write runs (story 543). */
   gate?: Gate
+  /** Story 691: the workspace the request works in, by its id; undefined for Main. */
+  workspace?: () => number | undefined
 }
 
 const KEY = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}'
@@ -64,6 +66,7 @@ const body = async (request: Request): Promise<Record<string, unknown>> => {
 
 export function createUndoRoutes(options: UndoRouteOptions) {
   const { db, operations, problem } = options
+  const workspace = () => options.workspace?.()
   const refused = (
     result: Refusal & { blocked?: Array<{ key: string; reasons: string[] }> },
   ): Response =>
@@ -86,7 +89,7 @@ export function createUndoRoutes(options: UndoRouteOptions) {
   async function maySeePage(principal: Principal, key: string): Promise<boolean> {
     const start = principal.startNodes.document
     if (start.root) return true
-    const nodes = new NodeRepository(db)
+    const nodes = new NodeRepository(db, { workspace: workspace() })
     const node = await nodes.byKey(key)
     if (!node) return false
     const ids = node.path
@@ -176,11 +179,16 @@ export function createUndoRoutes(options: UndoRouteOptions) {
       .innerJoin('node as n', 'n.id', 'v.node_id')
       .select(['n.unique_id', 'n.text'])
       .where('v.id', '=', Number(id))
-      .where('v.workspace_id', 'is', null)
+      .where((eb) => {
+        const here = workspace()
+        return here === undefined
+          ? eb('v.workspace_id', 'is', null)
+          : eb.or([eb('v.workspace_id', 'is', null), eb('v.workspace_id', '=', here)])
+      })
       .executeTakeFirst()
     if (!row) return undefined
     const key = String(row.unique_id).toLowerCase()
-    const kind = await historyKindOf(db, key)
+    const kind = await historyKindOf(db, key, workspace())
     return kind ? { key, name: String(row.text ?? key), kind } : undefined
   }
 
@@ -313,10 +321,11 @@ export function createUndoRoutes(options: UndoRouteOptions) {
       const refusal = historyRefusal(principal)
       if (refusal) return refusal
       if (request.method !== 'GET') return new Response(null, { status: 405 })
-      const kind = await historyKindOf(db, key as string)
+      const kind = await historyKindOf(db, key as string, workspace())
       const found =
         kind && (await maySeeItem(principal, key as string, kind))
           ? await itemHistory(db, key as string, {
+              workspace: workspace(),
               show: url.searchParams.get('show') ?? 'all',
               skip: Math.max(0, Number(url.searchParams.get('skip')) || 0),
               ...(url.searchParams.has('take')
@@ -336,7 +345,7 @@ export function createUndoRoutes(options: UndoRouteOptions) {
       const to = url.searchParams.get('to') ?? undefined
       if (!/^\d+$/.test(from) || (to !== undefined && !/^\d+$/.test(to)))
         return problem(400, { code: 'bad-query', title: 'from and to are versions, by number' })
-      const kind = await historyKindOf(db, key as string)
+      const kind = await historyKindOf(db, key as string, workspace())
       const compared =
         kind && (await maySeeItem(principal, key as string, kind))
           ? await compareVersions(
@@ -345,6 +354,7 @@ export function createUndoRoutes(options: UndoRouteOptions) {
               from,
               to,
               url.searchParams.get('show') ?? 'all',
+              workspace(),
             )
           : undefined
       return compared ? Response.json(compared) : notHere('There is no such version')
@@ -398,6 +408,19 @@ export function createUndoRoutes(options: UndoRouteOptions) {
       return shown && (await maySeePage(principal, shown.page.key))
         ? Response.json(shown)
         : notHere('There is no such version')
+    }),
+    // Story 691: what rolling back to it changes, as the draft stands, Main's changes since marked.
+    any('content/versions/:id/rolls-back', 'allowed', async ({ request, principal }, { id }) => {
+      if (!/^\d+$/.test(id ?? '')) return undefined
+      const refusal = historyRefusal(principal)
+      if (refusal) return refusal
+      if (request.method !== 'GET') return new Response(null, { status: 405 })
+      const version = await versionOwner(id as string)
+      const found =
+        version && (await maySeeItem(principal, version.key, version.kind))
+          ? await rollsBack(db, id as string, workspace())
+          : undefined
+      return found ? Response.json(found) : notHere('There is no such version')
     }),
     // Read with a body, as it takes the scope a rollback does.
     any('content/versions/:id/plan', 'allowed', ({ request, principal }, { id }) => {
