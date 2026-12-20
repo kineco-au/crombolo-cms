@@ -287,8 +287,20 @@ export const ROLLED_BACK_TO_REWIND: readonly string[] = [
   "DELETE FROM migration_history WHERE name = 'AddRolledBackTo'",
 ]
 
+/** The statements that undo 149 (story 602): the analytics tool's kept figures go. */
+export const ANALYTICS_FIGURES_REWIND: readonly string[] = [
+  'DROP TABLE IF EXISTS analytics_figure',
+  "DELETE FROM migration_history WHERE name = 'AddAnalyticsFigures'",
+]
+
+/** Undoes 149 (story 602): an analytics tool's figures kept. */
+export async function undoAnalyticsFigures(db: Db): Promise<void> {
+  for (const statement of ANALYTICS_FIGURES_REWIND) await db.exec(statement)
+}
+
 /** Undoes 148 (story 691): when each rollback's version was made. */
 export async function undoRolledBackTo(db: Db): Promise<void> {
+  await undoAnalyticsFigures(db)
   for (const statement of ROLLED_BACK_TO_REWIND) await db.exec(statement)
 }
 

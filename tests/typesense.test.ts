@@ -61,6 +61,8 @@ describe(`the provider, against ${real ? 'Typesense' : 'the stand-in'}`, () => {
         .health?.()
         .catch((error: Error) => ({ ok: false, detail: error.message }))
     expect(await health({})).toEqual({ ok: false, detail: 'Typesense has no url or key set.' })
+    expect(typesenseSiteSearch({ url: 'http://t' }).missing?.()).toBe('Search needs an API key')
+    expect(typesenseSiteSearch({ url: 'http://t', key: 'k' }).missing?.()).toBeUndefined()
     expect(() => typesenseSiteSearch({ collection: 'a/b' })).toThrow('letters, digits')
     const { standIn } = connect()
     standIn.state.version = '29.0'

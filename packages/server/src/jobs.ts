@@ -17,6 +17,7 @@ import {
   DocumentRepository,
   ExtensionActivityLog,
   pruneCacheInstructions,
+  removeKeptFigures,
   SearchIndex,
   sendSynonyms,
   WebhookDeliveryRepository,
@@ -443,6 +444,10 @@ export function createBackgroundJobs(options: JobsOptions): BackgroundJobs {
       if (options.auditRetentionDays) every(60 * 60_000, runAuditRetention)
       if (options.removeOldSearches) every(60 * 60_000, runSearchesRetention)
       every(60 * 60_000, runActivityRetention)
+      // Story 602: an analytics tool's answers are kept a month, for when it is down.
+      every(60 * 60_000, () =>
+        removeKeptFigures(options.db, new Date(Date.now() - 30 * 86_400_000)),
+      )
       const files = options.mediaFiles
       if (files) every(60 * 60_000, () => files.cleanupExpired())
     },

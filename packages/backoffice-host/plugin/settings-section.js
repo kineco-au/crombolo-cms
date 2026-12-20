@@ -37,20 +37,19 @@ import './breadcrumb.js'
 import './settings-title.js'
 import { SPLIT_STYLES, savedPosition, savePosition } from './section-split.js'
 import './settings-card.js'
-import { needsAttention } from './email-settings-words.js'
 import { liveSiteState } from './live-site.js'
 
 const base = () =>
   (document.querySelector('base')?.getAttribute('href') ?? '/umbraco/').replace(/\/$/, '')
 
-/** Whether this site can send e-mail; the server answers with the reason. */
-const emailStatus = async () => {
-  const response = await fetch(`${base()}/crombolo/api/email`, {
+/** The cards whose feature needs a secret that is not set, each with what to say (story 602). */
+const attention = async () => {
+  const response = await fetch(`${base()}/crombolo/api/settings-attention`, {
     credentials: 'include',
     headers: { accept: 'application/json' },
   })
-  if (!response.ok) throw new Error(`email responded ${response.status}`)
-  return response.json()
+  if (!response.ok) throw new Error(`settings-attention responded ${response.status}`)
+  return new Map((await response.json()).items.map((item) => [item.card, item.reason]))
 }
 
 const menuOf = (manifest, menu) => manifest.meta?.menus?.includes(menu) === true
@@ -489,16 +488,16 @@ export class CromboloSettingsSectionElement extends UmbLitElement {
   ]
 }
 
-/** The landing page: a box of cards per group, E-mail's marked while it is not set up. */
+/** The landing page: a box of cards per group, each marked while it needs a secret it lacks. */
 export class CromboloSettingsLandingElement extends UmbLitElement {
-  static properties = { groups: { attribute: false }, _email: { state: true } }
+  static properties = { groups: { attribute: false }, _attention: { state: true } }
 
   connectedCallback() {
     super.connectedCallback()
     // An explanation, not a control: a failure leaves it out.
-    emailStatus().then(
-      (status) => {
-        this._email = status
+    attention().then(
+      (found) => {
+        this._attention = found
       },
       () => {},
     )
@@ -525,11 +524,7 @@ export class CromboloSettingsLandingElement extends UmbLitElement {
                   href=${`section/settings/${card.path}`}
                   heading=${card.title}
                   description=${card.description ?? ''}
-                  warning=${
-                    card.alias === 'Crombolo.Dashboard.Email' && needsAttention(this._email)
-                      ? 'E-mail is not set up'
-                      : nothing
-                  }
+                  warning=${this._attention?.get(card.alias) ?? nothing}
                 ></crombolo-settings-card>`,
             )}
           </div>

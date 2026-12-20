@@ -170,6 +170,7 @@ export function typesenseSiteSearch(options: TypesenseOptions): SiteSearchProvid
 
   return {
     name: 'Typesense',
+    missing: () => (options.key?.trim() ? undefined : 'Search needs an API key'),
     filters: ['tags', 'published'],
     counts: true,
     countsPublished: true,

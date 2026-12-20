@@ -7,6 +7,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { hashPassword, passwordConfigJson } from '@crombolo/auth'
 import { ObjectTypes, SystemNodes } from '@crombolo/core'
 import {
+  analyticsFiguresMigration,
   approvalNoticesMigration,
   cromboloPlan,
   type Db,
@@ -103,10 +104,11 @@ describe(`migration 147, before and after (${dialectUnderTest})`, () => {
       .execute()
 
     await undoOwnWorkspacesNamed(db)
-    await db.exec('UPDATE key_value SET value = ? WHERE value IN (?, ?)', [
+    await db.exec('UPDATE key_value SET value = ? WHERE value IN (?, ?, ?)', [
       approvalNoticesMigration.to,
       ownWorkspacesNamedMigration.to,
       rolledBackToMigration.to,
+      analyticsFiguresMigration.to,
     ])
     await db.q
       .updateTable('workspace')

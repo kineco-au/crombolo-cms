@@ -35,6 +35,11 @@ export interface CoreTables {
     create_date: Timestamp
     redirect_uris: string
   }
+  analytics_figure: {
+    answer: string
+    asked_at: Timestamp
+    question: string
+  }
   applied_change: {
     applied_at: Timestamp
     change_key: string

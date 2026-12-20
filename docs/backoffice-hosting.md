@@ -810,6 +810,16 @@ each open their own tree, which shows only beside the editors it opens.
   `tests/settings-cards.test.ts`. They come from the dashboards and Advanced
   menu items the user may open, each with Crombolo's group, title and line; a
   dashboard without them, such as a bundle's, goes under Other by its own label.
+- **A card that needs a secret:** a card whose feature needs a secret that is not
+  set carries the warning icon and a short reason (story 602). The server says
+  which, from `GET <backoffice>/crombolo/api/settings-attention`
+  (`settings-attention.ts`), and `crombolo status` lists the same under
+  `attention`. Each connector gives its own reason through `missing()`, so a new
+  one marks its card without the card code knowing it. Today: E-mail ("E-mail is
+  not set up"), Search ("Search needs an API key", Typesense with no key),
+  Commerce ("Commerce needs an access token", Shopify missing a token), Analytics
+  ("Figures need an API key", a tool named and its key not set) and Trusted
+  signers ("Signing needs a secret key", no `CROMBOLO_SECRET_KEY`).
 - **Addresses:** `dashboard/<pathname>` and `workspace/…` are as before;
   `structure` and `code` open the trees; `dashboard/welcome`, Umbraco's welcome,
   which the fork deletes, opens the landing page.

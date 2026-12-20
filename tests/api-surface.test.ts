@@ -125,6 +125,8 @@ const ALLOWED = new Set([
   // A site's translation service (story 600): DeepL, and the sample.
   '@crombolo/deepl',
   '@crombolo/translation-sample',
+  // A site's analytics tool (story 602): Plausible.
+  '@crombolo/plausible',
 ])
 
 /** The code held to the boundary: first-party bundles, the sites, and the outside consumer. */

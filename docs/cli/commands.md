@@ -165,6 +165,10 @@ crombolo status
 - `content` (object)
 - `findings` (object)
 - `email` (object)
+- `attention` (array of object)
+  - `card` (string)
+  - `area` (string)
+  - `reason` (string)
 - `versions` (object)
 - `servers` (array of object)
   - `nodeId` (string)
@@ -2620,7 +2624,7 @@ crombolo assets new <kind> <name> [--workspace <workspace>] [--without-approval]
 
 ## Content and media
 
-Pages and their approvals, what waits on you, media, the dictionary, translation, domains, search and sharing settings, and the recycle bin.
+Pages and their approvals, what waits on you, media, the dictionary, translation, domains, search and sharing settings, analytics, and the recycle bin.
 
 ### `crombolo search`
 
@@ -5480,6 +5484,324 @@ crombolo site-searches settings [--count <count>] [--keep-months <keep-months>] 
   - `keepSearchesMonths` (string)
 
 **Fails with:** `usage`, `internal`, `auth`, `refused`, `unavailable`.
+
+### `crombolo analytics check`
+
+Ask an analytics tool whether its connection works. Changes nothing.
+
+```
+crombolo analytics check [--tool <tool>] [--profile <profile>] [--env <env>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `--tool` | string | The tool, by its name: plausible; the one counting when left out. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+
+**Output** (single, with `-o json`):
+
+- `where` (string)
+- `tool` (object)
+  - `id` (string)
+  - `name` (string)
+- `ok` (boolean)
+- `counts` (boolean)
+- `reads` (boolean)
+- `message` (string)
+
+**Fails with:** `usage`, `internal`, `auth`, `conflict`, `not_found`, `refused`, `unavailable`.
+
+### `crombolo analytics clear`
+
+Remove an analytics tool’s IDs, so it is no longer connected. Safe to run again: a second run changes nothing more.
+
+```
+crombolo analytics clear [--tool <tool>] [--yes] [--profile <profile>] [--env <env>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `--tool` | string | The tool, by its name: plausible; the only one when left out. |
+| `--yes` | boolean | Don't ask. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+
+**Output** (single, with `-o json`):
+
+- `where` (string)
+- `tools` (array of object)
+  - `id` (string)
+  - `name` (string)
+  - `values` (object)
+  - `secret` (object)
+    - `label` (string)
+    - `variable` (string)
+    - `set` (boolean)
+  - `setUp` (boolean)
+  - `connected` (boolean)
+  - `refused` (object)
+  - `reads` (boolean)
+- `counting` (object)
+  - `id` (string)
+  - `name` (string)
+- `consent` (string)
+- `websites` (array of object)
+
+**Fails with:** `usage`, `internal`, `auth`, `confirmation_required`, `not_found`, `refused`, `unavailable`.
+
+### `crombolo analytics count`
+
+Choose the analytics tool that counts visits for every website. Safe to run again: a second run changes nothing more.
+
+```
+crombolo analytics count <tool> [--profile <profile>] [--env <env>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `tool` | string | The tool, by its name: plausible. Required. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+
+**Output** (single, with `-o json`):
+
+- `where` (string)
+- `tools` (array of object)
+  - `id` (string)
+  - `name` (string)
+  - `values` (object)
+  - `secret` (object)
+    - `label` (string)
+    - `variable` (string)
+    - `set` (boolean)
+  - `setUp` (boolean)
+  - `connected` (boolean)
+  - `refused` (object)
+  - `reads` (boolean)
+- `counting` (object)
+  - `id` (string)
+  - `name` (string)
+- `consent` (string)
+- `websites` (array of object)
+
+**Fails with:** `usage`, `internal`, `auth`, `conflict`, `not_found`, `refused`, `unavailable`.
+
+### `crombolo analytics leave-out`
+
+Leave a website out, so none of its pages count visits. Safe to run again: a second run changes nothing more.
+
+```
+crombolo analytics leave-out <website> [--profile <profile>] [--env <env>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `website` | string | The website, by its domain, name or key. Required. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+
+**Output** (single, with `-o json`):
+
+- `where` (string)
+- `tools` (array of object)
+  - `id` (string)
+  - `name` (string)
+  - `values` (object)
+  - `secret` (object)
+    - `label` (string)
+    - `variable` (string)
+    - `set` (boolean)
+  - `setUp` (boolean)
+  - `connected` (boolean)
+  - `refused` (object)
+  - `reads` (boolean)
+- `counting` (object)
+  - `id` (string)
+  - `name` (string)
+- `consent` (string)
+- `websites` (array of object)
+
+**Fails with:** `usage`, `internal`, `auth`, `conflict`, `not_found`, `refused`, `unavailable`.
+
+### `crombolo analytics page`
+
+A page's views and visitors, against the period before. Changes nothing.
+
+```
+crombolo analytics page <page> [--days <days>] [--culture <culture>] [--profile <profile>] [--env <env>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `page` | string | The page: the path it is published at, or its uuid. Required. |
+| `--days` | string | The days, up to yesterday. One of `7`, `30`, `90`. Default `30`. |
+| `--culture` | string | One language, by its code. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+
+**Output** (single, with `-o json`):
+
+- `where` (string)
+- `page` (object)
+  - `key` (string)
+  - `name` (string)
+- `tool` (string)
+- `period` (object)
+- `before` (object)
+- `published` (boolean)
+- `reads` (boolean)
+- `addresses` (array of string)
+- `figures` (object)
+- `askedAt` (string)
+- `problem` (object)
+
+**Fails with:** `usage`, `internal`, `auth`, `conflict`, `not_found`, `refused`, `unavailable`.
+
+### `crombolo analytics put-back`
+
+Count a website left out again. Safe to run again: a second run changes nothing more.
+
+```
+crombolo analytics put-back <website> [--profile <profile>] [--env <env>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `website` | string | The website, by its domain, name or key. Required. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+
+**Output** (single, with `-o json`):
+
+- `where` (string)
+- `tools` (array of object)
+  - `id` (string)
+  - `name` (string)
+  - `values` (object)
+  - `secret` (object)
+    - `label` (string)
+    - `variable` (string)
+    - `set` (boolean)
+  - `setUp` (boolean)
+  - `connected` (boolean)
+  - `refused` (object)
+  - `reads` (boolean)
+- `counting` (object)
+  - `id` (string)
+  - `name` (string)
+- `consent` (string)
+- `websites` (array of object)
+
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `unavailable`.
+
+### `crombolo analytics set`
+
+Connect an analytics tool, by the IDs it asks for. Safe to run again: a second run changes nothing more.
+
+```
+crombolo analytics set [--tool <tool>] --value <value> [--profile <profile>] [--env <env>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `--tool` | string | The tool, by its name: plausible; the only one when left out. |
+| `--value` | string[] | One ID the tool asks for, as name=value. Required. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+
+**Output** (single, with `-o json`):
+
+- `where` (string)
+- `tools` (array of object)
+  - `id` (string)
+  - `name` (string)
+  - `values` (object)
+  - `secret` (object)
+    - `label` (string)
+    - `variable` (string)
+    - `set` (boolean)
+  - `setUp` (boolean)
+  - `connected` (boolean)
+  - `refused` (object)
+  - `reads` (boolean)
+- `counting` (object)
+  - `id` (string)
+  - `name` (string)
+- `consent` (string)
+- `websites` (array of object)
+
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `unavailable`.
+
+### `crombolo analytics show`
+
+The analytics tools this site has, and the one that counts visits. Changes nothing.
+
+```
+crombolo analytics show [--profile <profile>] [--env <env>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+
+**Output** (single, with `-o json`):
+
+- `where` (string)
+- `tools` (array of object)
+  - `id` (string)
+  - `name` (string)
+  - `values` (object)
+  - `secret` (object)
+    - `label` (string)
+    - `variable` (string)
+    - `set` (boolean)
+  - `setUp` (boolean)
+  - `connected` (boolean)
+  - `refused` (object)
+  - `reads` (boolean)
+- `counting` (object)
+  - `id` (string)
+  - `name` (string)
+- `consent` (string)
+- `websites` (array of object)
+
+**Fails with:** `usage`, `internal`, `auth`, `refused`, `unavailable`.
+
+### `crombolo analytics top`
+
+The most viewed pages for a period. Changes nothing.
+
+```
+crombolo analytics top [--days <days>] [--take <take>] [--website <website>] [--profile <profile>] [--env <env>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `--days` | string | The days, up to yesterday. One of `7`, `30`, `90`. Default `30`. |
+| `--take` | integer | Pages to list. Default `25`. |
+| `--website` | string | One website, by its domain, name or key; every website when left out. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+
+**Output** (bounded, with `-o json`):
+
+- `where` (string)
+- `period` (object)
+- `reads` (boolean)
+- `pages` (array of object)
+  - `key` (string)
+  - `name` (string)
+  - `path` (string)
+  - `views` (integer)
+  - `visitors` (integer)
+  - `viewsBefore` (integer)
+- `others` (array of string)
+- `askedAt` (string)
+- `problem` (object)
+
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `unavailable`.
 
 ### `crombolo synonyms add`
 

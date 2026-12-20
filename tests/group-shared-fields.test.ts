@@ -369,6 +369,7 @@ test('an upgrade keeps what each group could do', async () => {
     await undoGroupSharedFields(db)
     const {
       agentSignInMigration,
+      analyticsFiguresMigration,
       areaNamesMigration,
       groupLibraryStartMigration,
       groupSharedFieldsMigration,
@@ -386,7 +387,7 @@ test('an upgrade keeps what each group could do', async () => {
     } = await import('@crombolo/data')
     // Undoing 134 undoes what came after it too.
     await db.exec(
-      'UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      'UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       [
         groupSharedFieldsMigration.from,
         groupLibraryStartMigration.to,
@@ -403,6 +404,7 @@ test('an upgrade keeps what each group could do', async () => {
         approvalNoticesMigration.to,
         ownWorkspacesNamedMigration.to,
         rolledBackToMigration.to,
+        analyticsFiguresMigration.to,
       ],
     )
     await migrate(db, cromboloPlan, { by: 'test' })

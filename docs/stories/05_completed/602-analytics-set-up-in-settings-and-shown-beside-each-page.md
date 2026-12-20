@@ -154,33 +154,120 @@ in 1.0. Before it settles, write down what each gives for every answer it asks f
 
 ## Acceptance criteria
 
-- [ ] With a tool's package named in the config, a person gives its ID in Settings and every
+- [x] With a tool's package named in the config, a person gives its ID in Settings and every
       published page carries its script, with no template changed; cleared, none does. A tool set in the config or environment shows as set
       there and is not changed on the screen.
-- [ ] No script is in a preview, a workspace's site or a site with none set, and the output of a
+- [x] No script is in a preview, a workspace's site or a site with none set, and the output of a
       site with none set is unchanged.
-- [ ] Nothing is fetched from or sent to the tool until the site's banner says yes, checked in a
+- [x] Nothing is fetched from or sent to the tool until the site's banner says yes, checked in a
       browser; with `consent: 'always'` in the config it loads at once, and Settings says so.
-- [ ] A published page's Analytics tab shows its views and visitors for a chosen period against
+- [x] A published page's Analytics tab shows its views and visitors for a chosen period against
       the period before, a chart by day, where visitors came from and their devices. One never published says so, and a tool that does not answer says that.
-- [ ] Insights lists the top pages for a period, each linking to its page's Analytics tab, leaving
+- [x] Insights lists the top pages for a period, each linking to its page's Analytics tab, leaving
       out pages the person may not open.
-- [ ] Insights is in the top menu between Inbox and Members, for groups given it. Groups with
+- [x] Insights is in the top menu between Inbox and Members, for groups given it. Groups with
       Content have it after an upgrade. Someone without it is refused its lists by the server too,
       and still sees the Analytics tab of a page they may open.
-- [ ] Figures for each language of a page are shown apart and together.
-- [ ] With two tools connected, only the one chosen counts and gives figures; changing it moves
+- [x] Figures for each language of a page are shown apart and together.
+- [x] With two tools connected, only the one chosen counts and gives figures; changing it moves
       every website at once. A website left out has no script. With one website, no checkboxes show.
-- [ ] With an ID and no key the script counts, and Settings says figures need a key.
-- [ ] The key is never in a page, a log, a change, an export or the audit log.
-- [ ] With no tool set up, the back office shows nothing of this but its settings: no Analytics tab
+- [x] With an ID and no key the script counts, and Settings says figures need a key.
+- [x] The key is never in a page, a log, a change, an export or the audit log.
+- [x] With no tool set up, the back office shows nothing of this but its settings: no Analytics tab
       and no Top pages.
-- [ ] Every operation is a `crombolo` command too, here and with `--profile`, with `-o json`:
+- [x] Every operation is a `crombolo` command too, here and with `--profile`, with `-o json`:
       `analytics show`, `set`, `clear` and `check` for the setup, the key read from a prompt or
       standard input and never printed; `analytics page <page>` and `analytics top` for figures.
-- [ ] Each command is in the CLI reference (`bun run cli:spec`), and a test runs each one
+- [x] Each command is in the CLI reference (`bun run cli:spec`), and a test runs each one
       against a running site, its refusals and exit codes included.
-- [ ] Unit tests against a stand-in of Plausible, and a conformance check for a provider of a
+- [x] Unit tests against a stand-in of Plausible, and a conformance check for a provider of a
       site's own. It is tried once against a real account.
-- [ ] `docs/analytics.md` says how to set up Plausible, which plan figures need, and what is sent to it; `docs/seo.md`
+- [x] `docs/analytics.md` says how to set up Plausible, which plan figures need, and what is sent to it; `docs/seo.md`
       points at it beside the script manager it leaves out.
+
+  The key is read from the environment only (decision 11, Plan 4), so no command takes it: the
+  "key read from a prompt or standard input" above, written before that decision, is not built;
+  `analytics set --key` is refused as an unknown flag.
+
+## Where it is
+
+Built on `story-602` (first 2026-12-18), brought up to main and reworked on 2026-12-20 to decisions
+10 and 11. Not merged.
+
+**Built.**
+- The provider contract (`packages/core/src/analytics.ts`): `AnalyticsProvider`, `AnalyticsError`,
+  `boundedAnalytics` (ten seconds a call), `analyticsPeriods` (ending yesterday, UTC), and
+  `analyticsConformance` (`analytics-conformance.ts`), exported from `@crombolo/crombolo`. A provider
+  no longer carries a setup of its own: IDs are only in Settings.
+- `@crombolo/plausible` (0.106.0, first published with this release): Stats API v2 and
+  `/js/script.js` with `data-domain`; `plausible({ key, address, timeoutMs })`. The key is
+  `plausible({ key: process.env.PLAUSIBLE_API_KEY })`, named as `secret: { label, variable, set }`.
+- Config: `analytics: { tools, consent }`; a tool named twice is refused at boot. The
+  `CROMBOLO_ANALYTICS_TOOL` and `CROMBOLO_ANALYTICS_<FIELD>` variables of the first build are gone:
+  no environment variable sets an ID.
+- Kept in `key_value`: `Crombolo.Analytics.Connection.<tool>` (`{ values, refused? }`, the IDs and why
+  the tool last refused them) and `Crombolo.Analytics.Counting` (`{ tool, off: [website keys] }`).
+  A value the tool does not ask for, a key among them, is dropped. Neither key ever shipped, so no
+  migration moves them.
+- Storage of figures: migration **149** `AddAnalyticsFigures` (release 0.106.0), the
+  `analytics_figure` table, fresh 15 minutes, removed after 30 days by the hourly job. Undone in every
+  test rewind (`ANALYTICS_FIGURES_REWIND`, `undoAnalyticsFigures` first in the `tests/support/db.ts`
+  chain, first-boot integration, upgrade-from-release, the migration and state lists).
+- The loader `/crombolo/analytics/<hash>.js`, one for the counting tool, added `defer` before
+  `</head>`; not in a preview, a workspace's site, a website left out, or with no tool counting.
+- Routes at `<backoffice>/crombolo/api/analytics/` and the remote protocol's `analytics`:
+  `status`; `setup` (GET), `connections/<tool>` (PUT, DELETE), `counting` (PUT, `{ tool?, websites? }`)
+  and `check?tool=` (POST), which need Settings; `page`, which needs a page the person may open; `top`,
+  which needs Insights.
+- A refused key or site (`AnalyticsError` `key` or `site`, from Check or a figures call) is kept with
+  the connection and marks it Not connected, the key's variable red, until the tool answers again or
+  new IDs are saved.
+- Screens: Settings, Analytics (`analytics-settings.js`) with the tabs *Connections* and *Counting*;
+  the page's Analytics tab; Insights, Top pages, with a website filter listing the websites counted.
+- Settings' cards on one warning pattern (`settings-attention.ts`, `crombolo status` `attention`), as
+  before.
+- `crombolo analytics show | set | clear | check | count <tool> | leave-out <website> |
+  put-back <website> | page | top`, here and with `--profile`, `-o json`.
+
+**Decisions taken.**
+- The first tool connected counts, until another is chosen; disconnecting the counting tool leaves
+  nothing counting until one is chosen on Counting (whose select then starts empty).
+- "Counts visits with" lists tools whose IDs are given, a refused one included: a refused key
+  stops figures, not the script.
+- Saving a tool's section with every ID empty disconnects it, after asking with `ask()` ("Disconnect
+  Plausible?", "Pages stop counting visits." when it was counting): the board has no Remove button.
+- Leaving out the only website is refused (409), as the screen shows no checkbox.
+- A tool answering without the host (the stand-in, or a tool with one site per host) is matched to
+  pages by path alone.
+- A page of a website left out answers 409 "Visits to this website are not counted.", which its tab
+  shows; with no tool counting, "No tool counts visits.".
+- Plausible's key option has no default: the config passes `process.env.PLAUSIBLE_API_KEY`, as
+  `deepl()` does, so the suite (whose `.env` may hold a real key) is not affected.
+
+**Text beyond the board's words.** "Saved." and the Check result ("Connected.", "Connected.
+Figures need an API key.", or the tool's refusal) under a section; the disconnect confirmation;
+the two 409 messages above; "Not set" (from the brief) beside an unset key's variable.
+
+**Differences from the board.** Umbraco's look (uui box, tag, select, checkbox, tabs). No "Settings"
+eyebrow or "Analytics" heading over the tabs: the Settings section's own title names the screen, as
+Content settings does. The Not connected badge carries a cross icon in a danger tag; the refusal is
+a warning band above the fields.
+
+**The live test.** `tests/live/analytics-plausible.live.ts` passed against a real Plausible account
+on 2026-12-20, site `demo.crombolo.test`: the conformance check, a page's figures over 30 days and
+the top pages, and a wrong key refused with "Plausible refused the API key.". A page's tab costs five
+requests, the top pages two.
+
+**Not done.**
+- Whether Plausible's newer per-site script should replace `/js/script.js` was not tried: the live
+  test asks the Stats API only.
+- Browser and Postgres suites written or updated, not run here (`analytics.browser.ts`, the
+  accessibility sweep's analytics screens).
+
+**Tests.** `tests/analytics.test.ts` against a stand-in Plausible: the provider and conformance, the
+config, the screens' model, the script present or absent, the key never in an answer, the page, the
+database, the audit log or the logs, a refused key marked and cleared, figures kept and the last kept
+while busy, two languages, two tools with one counting and a website left out and put back, one
+website with nothing to leave out, consent always, permissions, Insights with searches off, and every
+command here and hosted, with refusals and exit codes. `tests/settings-attention.test.ts`,
+`tests/status.test.ts`.

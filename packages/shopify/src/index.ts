@@ -261,17 +261,24 @@ export function shopify(options: ShopifyOptions): CommerceConnector {
   const apiVersion = options.apiVersion ?? SHOPIFY_API_VERSION
   const { app, adminToken } = options
   const webhookSecret = options.webhookSecret?.trim() || app?.clientSecret
-  const needed = {
-    store: options.store,
+  if (!options.store?.trim()) throw new Error('shopify(): store is not set')
+  if (app && adminToken) throw new Error('shopify(): give app or adminToken, not both')
+  // The tokens come from the environment: one missing is said on Settings' Commerce card, and
+  // every call is refused, rather than the site not starting.
+  const tokens = {
     storefrontToken: options.storefrontToken,
     ...(app
       ? { 'app.clientId': app.clientId, 'app.clientSecret': app.clientSecret }
       : { 'app (or adminToken)': adminToken, webhookSecret }),
   }
-  for (const [key, value] of Object.entries(needed))
-    if (!value?.trim()) throw new Error(`shopify(): ${key} is not set`)
-  if (app && adminToken) throw new Error('shopify(): give app or adminToken, not both')
-  const transport = new Transport({ ...options, admin: app ?? (adminToken as string), apiVersion })
+  const lacking = Object.entries(tokens)
+    .filter(([, value]) => !value?.trim())
+    .map(([key]) => key)
+  const transport = new Transport({
+    ...options,
+    admin: app ?? adminToken ?? '',
+    apiVersion,
+  })
   const fields = productFields(
     options.metafields?.length
       ? `metafields(identifiers: ${JSON.stringify(
@@ -425,7 +432,7 @@ export function shopify(options: ShopifyOptions): CommerceConnector {
     },
   }
 
-  return {
+  const connector: CommerceConnector = {
     name: PLATFORM,
     store: storeDomain(options.store),
     imageOrigins: ['https://cdn.shopify.com'],
@@ -827,6 +834,22 @@ export function shopify(options: ShopifyOptions): CommerceConnector {
       }
     },
   }
+
+  if (lacking.length === 0) return connector
+  const refused = (call: string) => async () => {
+    throw new CommerceError(PLATFORM, call, `is not set up: ${lacking.join(', ')} not given`)
+  }
+  const idle: Record<string, unknown> = { ...connector }
+  for (const [name, value] of Object.entries(connector))
+    if (typeof value === 'function') idle[name] = refused(name)
+  if (connector.customerSignIn)
+    idle.customerSignIn = {
+      provider: connector.customerSignIn.provider,
+      customer: refused('customer'),
+      identifyCart: refused('identifyCart'),
+    }
+  idle.missing = () => 'Commerce needs an access token'
+  return idle as unknown as CommerceConnector
 
   /** What a notice says changed; a stock change is mapped to its product, or every product. */
   async function changed(

@@ -338,6 +338,11 @@ export interface CommerceConnector {
   readonly name: string
   /** The store sold from, by its address: `my-shop.myshopify.com`; unset for one with none. */
   readonly store?: string
+  /**
+   * What it still needs before it works, said to a person, such as "Commerce needs an access
+   * token"; undefined when nothing. Settings marks its card with it.
+   */
+  missing?(): string | undefined
   /** How long a call may take before it is given up; three seconds when unset. */
   readonly timeoutMs?: number
   /** Where its images are served from, so the back office may show them. */
@@ -593,6 +598,9 @@ export function boundedCommerce(
     ...(connector.store ? { store: connector.store } : {}),
     timeoutMs: ms,
     ...(connector.imageOrigins ? { imageOrigins: connector.imageOrigins } : {}),
+    ...(typeof connector.missing === 'function'
+      ? { missing: connector.missing.bind(connector) }
+      : {}),
   }
   for (const name of CALLS) wrapped[name] = bound(name)
   for (const name of OPTIONAL_CALLS)

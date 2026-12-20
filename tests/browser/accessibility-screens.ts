@@ -273,6 +273,41 @@ async function at(page: Page, path: string, selector: string): Promise<string> {
 }
 
 const SETTINGS = '/crombolo/section/settings/dashboard'
+const PLAUSIBLE_CONNECTION = '/crombolo/crombolo/api/analytics/connections/plausible'
+
+/** Story 602: Plausible connected and counting, against the suite's stand-in, for the screens that show it. */
+async function counted(page: Page): Promise<void> {
+  const saved = await page.request.put(PLAUSIBLE_CONNECTION, {
+    data: { values: { site: 'harbour.example' } },
+  })
+  if (!saved.ok()) throw new Error(`analytics setup: ${saved.status()} ${await saved.text()}`)
+}
+
+async function uncounted(page: Page): Promise<void> {
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
+  await page.request.delete(PLAUSIBLE_CONNECTION)
+}
+
+const TWO_WEBSITES = [
+  { key: 'harbour', name: 'Harbour', hosts: ['harbour.example'] },
+  { key: 'shop', name: 'Shop', hosts: ['shop.example'] },
+]
+
+/** Two websites, as a site with two domains answers, for the controls shown only then. */
+async function twoWebsites(page: Page): Promise<void> {
+  await page.route('**/crombolo/api/analytics/{setup,top}*', async (route) => {
+    const response = await route.fetch()
+    const body = await response.json()
+    body.websites =
+      'tools' in body
+        ? [
+            { ...TWO_WEBSITES[0], counted: true },
+            { ...TWO_WEBSITES[1], counted: false },
+          ]
+        : TWO_WEBSITES
+    await route.fulfill({ response, json: body })
+  })
+}
 const DOCUMENT = '/crombolo/section/content/workspace/document/edit'
 const TYPE = '/crombolo/section/content/structure/workspace/document-type/edit'
 
@@ -451,6 +486,64 @@ export const SCREENS: Screen[] = [
       'Crombolo.SectionView.Insights.Searches',
     ],
     open: (page) => at(page, '/crombolo/section/insights', 'crombolo-insights-tree'),
+  },
+  {
+    name: 'Top pages',
+    covers: ['Crombolo.SectionView.Insights.TopPages'],
+    open: async (page) => {
+      await counted(page)
+      return at(page, '/crombolo/section/insights/view/top-pages', 'crombolo-top-pages')
+    },
+    close: uncounted,
+  },
+  {
+    name: 'Analytics',
+    covers: ['Crombolo.Dashboard.Analytics'],
+    open: async (page) => {
+      await counted(page)
+      return at(page, `${SETTINGS}/analytics`, 'crombolo-analytics-settings')
+    },
+    close: uncounted,
+  },
+  {
+    name: 'Analytics, Counting, several websites',
+    covers: [],
+    open: async (page) => {
+      await counted(page)
+      await twoWebsites(page)
+      const selector = await at(page, `${SETTINGS}/analytics`, 'crombolo-analytics-settings')
+      await page.locator(selector).getByRole('tab', { name: 'Counting' }).click()
+      return selector
+    },
+    close: uncounted,
+  },
+  {
+    name: 'Top pages, several websites',
+    covers: [],
+    open: async (page) => {
+      await counted(page)
+      await twoWebsites(page)
+      return at(page, '/crombolo/section/insights/view/top-pages', 'crombolo-top-pages')
+    },
+    close: uncounted,
+  },
+  {
+    name: 'Analytics, no tool connected',
+    covers: [],
+    open: (page) => at(page, `${SETTINGS}/analytics`, 'crombolo-analytics-settings'),
+  },
+  {
+    name: "A page's analytics",
+    covers: ['Crombolo.WorkspaceView.Document.Analytics'],
+    open: async (page, find) => {
+      await counted(page)
+      const key = await find.document()
+      await page.request.put(`${API}/document/${key}/publish`, {
+        data: { publishSchedules: [{ culture: null }] },
+      })
+      return at(page, `${DOCUMENT}/${key}/invariant/view/analytics`, 'crombolo-analytics-tab')
+    },
+    close: uncounted,
   },
   {
     name: 'Data',

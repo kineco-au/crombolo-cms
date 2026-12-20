@@ -18,6 +18,7 @@ import {
 } from '@crombolo/crombolo'
 import { route } from '@crombolo/crombolo/routes'
 import { deepl } from '@crombolo/deepl'
+import { plausible } from '@crombolo/plausible'
 import { redirects } from '@crombolo/simple-redirects'
 
 const env = process.env
@@ -175,6 +176,9 @@ export default defineConfig({
 
   // ── Translation ─────────────────────────────────────────────────────────────
   translation: deepl({ key: process.env.DEEPL_API_KEY }), // the service jobs can be sent to; unset, none (docs/translation.md)
+
+  // ── Analytics ───────────────────────────────────────────────────────────────
+  analytics: { tools: [plausible({ key: process.env.PLAUSIBLE_API_KEY })], consent: 'banner' }, // the tools Settings offers, their keys from the environment, and whether a page waits for the banner (docs/analytics.md)
 
   // ── Back office ─────────────────────────────────────────────────────────────
   backOfficePath: '/crombolo', // CROMBOLO_BACKOFFICE_PATH

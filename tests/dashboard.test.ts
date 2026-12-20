@@ -124,6 +124,7 @@ describe(`changes dashboard (${dialectUnderTest})`, () => {
       'dashboard:Crombolo.Dashboard.CiAccess',
       'dashboard:Crombolo.Dashboard.Workflows',
       'dashboard:Crombolo.Dashboard.Email',
+      'dashboard:Crombolo.Dashboard.Analytics',
       // Settings → Schema, in place of Umbraco's Models Builder (story 342).
       'dashboard:Crombolo.Dashboard.Schema',
       'dashboard:Crombolo.Dashboard.TrustedSigners',
@@ -212,6 +213,7 @@ describe(`changes dashboard (${dialectUnderTest})`, () => {
       // A page's Workflow tab shows only while the site has a workflow or a request is open
       // (234); Approvals, in the menu under Content, says when there is none.
       'condition:Crombolo.Condition.ApprovalsActive',
+      'condition:Crombolo.Condition.Analytics',
       'condition:Crombolo.Condition.Side',
       'section:Crombolo.Section.Approvals',
       // One list since story 632, at each address its views had.
@@ -221,6 +223,7 @@ describe(`changes dashboard (${dialectUnderTest})`, () => {
       'sectionView:Crombolo.SectionView.Inbox.Received',
       'section:Crombolo.Section.Insights',
       'sectionSidebarApp:Crombolo.SectionSidebarApp.Insights',
+      'sectionView:Crombolo.SectionView.Insights.TopPages',
       'sectionView:Crombolo.SectionView.Insights.Searches',
       // The site's own tables, read only (story 549).
       'section:Crombolo.Section.Data',
@@ -228,6 +231,7 @@ describe(`changes dashboard (${dialectUnderTest})`, () => {
       // The History tab, in place of Umbraco's box on the Info view (story 592).
       'workspaceInfoApp:Crombolo.WorkspaceInfoApp.Member.SignIns',
       'backofficeEntryPoint:Crombolo.EntryPoint.HistoryViews',
+      'workspaceView:Crombolo.WorkspaceView.Document.Analytics',
       'workspaceView:Crombolo.WorkspaceView.Document.History',
       'workspaceView:Crombolo.WorkspaceView.Element.History',
       // Sending for approval is in the bottom bar, beside Save and publish.

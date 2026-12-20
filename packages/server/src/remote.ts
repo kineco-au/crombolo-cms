@@ -55,6 +55,7 @@ import { createNodeLookup } from './access.ts'
 import { readAuditPageQuery, recordAudit } from './adapters/audit.ts'
 import type { MemberPortOptions } from './adapters/members.ts'
 import { createUserPorts } from './adapters/users.ts'
+import { ANALYTICS, type AnalyticsHost } from './analytics.ts'
 import type { Approvals } from './approvals.ts'
 import { workflowsSwitchFor } from './approvals-api.ts'
 import { type BundleAdmin, settingsIn } from './bundle-admin.ts'
@@ -182,6 +183,8 @@ export interface RemoteOptions {
   siteSearch?: SiteSearchPort
   /** What visitors search for (story 603). */
   siteSearches?: SiteSearchesHost
+  /** Story 602: the analytics tool's setup and figures. */
+  analytics?: AnalyticsHost
   synonyms?: SynonymsHost
   /** Something was queued for search to index. */
   onSearchQueued?: () => void
@@ -378,6 +381,7 @@ export function createRemote(options: RemoteOptions): Remote {
       ...(options.siteSearch ? [SITE_SEARCH] : []),
       ...(options.holdingPages ? ['holding-pages'] : []),
       ...(options.siteSearches ? [SITE_SEARCHES] : []),
+      ...(options.analytics ? [ANALYTICS] : []),
       ...(options.synonyms ? [SYNONYMS] : []),
       ...searchIndexRoutes.capabilities,
       ...(options.operations ? ['content-history', 'recycle-bin'] : []),
@@ -2092,6 +2096,10 @@ export function createRemote(options: RemoteOptions): Remote {
     // Story 603: what visitors search for; nothing here is content, so a locked site allows it.
     any(SITE_SEARCHES, 'allowed', ({ request, principal }) =>
       options.siteSearches ? options.siteSearches.handle(request, '', principal) : nothingHere(),
+    ),
+    // Story 602: the analytics tool's setup and figures; nothing here is content.
+    any(`${ANALYTICS}/*rest`, 'allowed', ({ request, principal }, { rest }) =>
+      options.analytics ? options.analytics.handle(request, rest ?? '', principal) : nothingHere(),
     ),
     any(`${SITE_SEARCHES}/*rest`, 'allowed', ({ request, principal }, { rest }) =>
       options.siteSearches

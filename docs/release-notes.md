@@ -6,6 +6,28 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **Analytics, Plausible first (602).** A site names its analytics tools in `crombolo.config.ts`
+  as `analytics: { tools: [plausible({ key: process.env.PLAUSIBLE_API_KEY })] }`, from the new
+  `@crombolo/plausible` package. Settings, Analytics has two tabs: *Connections*, a section for
+  each tool with its IDs (the site in Plausible), the environment variable its key comes from
+  marked set, refused or *Not set*, and Save and Check; and *Counting*, the connected tool that
+  counts visits for every website, when it starts, and with several websites a checkbox to leave
+  one out. Every published page then carries a small script from the site's own address, with no
+  template changed, that loads the tool only once the site's cookie banner calls
+  `crombolo.analytics.allow()`, or at once with `consent: 'always'`; none in a preview or a
+  workspace's site, nor on a website left out. Each page has an Analytics tab: views and visitors
+  for 7, 30 or 90 days against the period before, a chart by day, where visitors came from and
+  their devices, for each language apart or together, its earlier addresses included. Insights
+  lists the top pages, leaving out those a person may not open. A tool's key is read only from the
+  environment: never typed in the back office, given to a command or kept. Figures are kept 15
+  minutes. `crombolo analytics show`, `set`, `clear`, `check`, `count`, `leave-out`, `put-back`,
+  `page` and `top`.
+- Settings marks each card whose feature needs a secret that is not set, with the reason, as E-mail
+  was marked already: Search ("Search needs an API key"), Commerce ("Commerce needs an access
+  token"), Analytics ("Figures need an API key") and Trusted signers ("Signing needs a secret key").
+  `crombolo status` lists the same. A Shopify store with a token not set now starts, its calls
+  refused until it is (story 602).
+
 - **The demo site sells approvals per workspace (694).** The Crombolo demo's home page point,
   *Publishing and approvals*, *The Inbox*, *Forms and workflows* and *History* say what approvals
   per workspace do, in English and Spanish, and a new feature page, *Approval workflows*, follows
@@ -417,6 +439,8 @@ point at `docs/stories/`.
   optional, with `workspace_request_id`; a change's `approvals`.
 - 142 `AddWorkspaceMarks` (story 666): the `workspace_mark` table, each item of a workspace
   sent for approval marked at a stage.
+- 149 `AddAnalyticsFigures` (story 602): the `analytics_figure` table, the answers asked of a
+  site's analytics tool, kept 15 minutes and removed after 30 days.
 
 **Upgrade notes**
 
@@ -429,6 +453,12 @@ point at `docs/stories/`.
   Story 619 will refuse the 1.0 upgrade while any is still open.
 - Scripts that write covered pages to Main through the Management API or the remote protocol
   now get `409`: send the `Crombolo-Workspace` header naming a workspace.
+- Nothing is counted until a site names an analytics tool in `crombolo.config.ts` and connects it
+  in Settings, Analytics (story 602). For figures, set the tool's key in the server's environment,
+  `PLAUSIBLE_API_KEY` for Plausible, and pass it: `plausible({ key: process.env.PLAUSIBLE_API_KEY })`.
+  A site with a content security policy must allow the tool's address (`docs/analytics.md`), and its
+  cookie banner must call `crombolo.analytics.allow()`. `@crombolo/plausible` is published for the
+  first time with this release.
 
 ## v0.105.0 — 2026-12-19
 

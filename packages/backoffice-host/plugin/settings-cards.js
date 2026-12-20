@@ -48,6 +48,12 @@ export const CARDS = {
     title: 'E-mail',
     description: 'The site email provider settings',
   },
+  // Story 602: the tool that counts visits.
+  'Crombolo.Dashboard.Analytics': {
+    group: 'Site',
+    title: 'Analytics',
+    description: 'The tool that counts visits to this site',
+  },
   'Umb.MenuItem.LogViewer': {
     group: 'Site',
     title: 'Logs',

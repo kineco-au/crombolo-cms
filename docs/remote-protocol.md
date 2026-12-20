@@ -92,6 +92,8 @@ down notices (story 365).
   - `content-query` means pages can be found by their facts (see below).
   - `site-search` means the published site can be searched as a visitor (see below).
   - `site-searches` means what visitors search for can be listed and cleared (see below).
+  - `analytics` means the analytics setup can be read and changed, and a page's figures and the top
+    pages read (see below).
   - `synonyms` means the words that mean the same in site search can be listed and changed, and
     `search-indexes` that the search indexes can be read and rebuilt (see below).
   - `content-history` and `recycle-bin` mean a page's history can be read and
@@ -606,6 +608,38 @@ What visitors search for (story `603`).
   `null` goes back to the site's configuration.
 - Clearing and the settings need the Settings section, and are in the audit log.
 - **Errors:** 400 `bad-query`, 403 `forbidden`.
+
+## Analytics (`analytics`, optional)
+
+The site's analytics tools and their figures (story `602`, [`analytics.md`](analytics.md)). A
+`website` is a top-level page with a domain of its own, by its key, host or name.
+
+- `GET <api>/environments/{id}/analytics/status` → `{ setUp, searches }`; `setUp` while a tool counts.
+- `GET <api>/environments/{id}/analytics/setup` → `{ tools, consent, counting, websites }`. Each of
+  `tools` is `{ id, name, fields, secret, values, setUp, connected, refused, reads }`: `values` its
+  IDs, `secret` its key as `{ label, variable, set }` (only the environment gives it, so no answer
+  holds it), `refused` why the tool last refused it, as `{ failure, message }`. `counting` is the
+  tool that counts, `{ id, name }`, or null. `websites`, with more than one, each as
+  `{ key, name, hosts, counted }`.
+- `PUT <api>/environments/{id}/analytics/connections/{tool}` with `{ values }` → the setup. Values
+  the tool does not ask for, a key among them, are not kept; none given disconnects it. The first
+  tool connected counts.
+- `DELETE <api>/environments/{id}/analytics/connections/{tool}` → the setup.
+- `PUT <api>/environments/{id}/analytics/counting` with `{ tool?, websites? }`, `websites` a map of
+  website to whether it is counted → the setup. The tool must be connected; a website can be left
+  out only where there are several.
+- `POST <api>/environments/{id}/analytics/check?tool=` → `{ tool, ok, counts, reads, failure?,
+  message }`; the tool counting when `tool` is left out. A refused key or site is kept, and shown
+  until the tool answers again.
+- The setup, its changes and the check need the Settings section, and a change is in the audit log.
+- `GET <api>/environments/{id}/analytics/page?page=&days=&culture=` → `{ tool, days, period,
+  before, page, published, reads, cultures, culture, addresses, figures, askedAt, problem }`. `page`
+  is a key or an address; `days` is 7, 30 or 90, 30 when left out. Needs a page the caller may open.
+- `GET <api>/environments/{id}/analytics/top?days=&take=&website=` → `{ days, period, before, pages,
+  others, reads, tools, websites, website, askedAt, problem }`; `others`, addresses that are no page, only for a caller who starts at
+  the root. Needs the Insights section.
+- **Errors:** 400 `bad-request`, 403 `forbidden`, 404 `not-found`, 409 `conflict` where no tool
+  counts, a website is left out, or a tool is not connected.
 
 ## Synonyms (`synonyms`, optional)
 

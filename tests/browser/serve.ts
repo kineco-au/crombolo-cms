@@ -26,6 +26,7 @@ import {
   DocumentRepository,
   UserGroupRepository,
 } from '@crombolo/data'
+import { plausible } from '@crombolo/plausible'
 import {
   createServer,
   extensionRootKey,
@@ -48,7 +49,9 @@ import {
   MEMBER_DIRECTORY,
   MEMBERS_CONTENT_SITE,
   MEMBERS_SOURCE_SWITCH,
+  PLAUSIBLE_URL,
 } from './fixtures.ts'
+import { servePlausible } from './plausible.ts'
 
 const repo = join(import.meta.dir, '../..')
 mkdirSync(join(repo, 'output'), { recursive: true })
@@ -469,6 +472,7 @@ const LINKS = join(repo, 'output', 'browser-links.jsonl')
 writeFileSync(LINKS, '')
 
 const port = Number(Bun.env.CROMBOLO_BROWSER_PORT ?? 3210)
+servePlausible(port + 7)
 const server = await createServer(
   loadConfig(
     {
@@ -503,6 +507,9 @@ const server = await createServer(
         maxUploadBytes: 16 * 1024 ** 2,
         access: 'content',
       },
+      // Story 602: Plausible, a stand-in on this machine; set up only by the tests that use it.
+      analytics: { tools: [plausible({ address: PLAUSIBLE_URL, key: 'stand-in-key' })] },
+      allowPrivateAddresses: true,
       // Seals the site's own signing key, which Trusted signers lists (story 316).
       secretKey: 'browser-suite-secret-key-that-is-long-enough-0123',
       backoffice: {

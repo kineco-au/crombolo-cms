@@ -17,7 +17,7 @@ import {
   PRODUCT_TEMPLATE_ALIAS,
   type ProductReference,
 } from '@crombolo/core'
-import { withPageStylesheet } from './assets.ts'
+import { withHeadScript, withPageStylesheet } from './assets.ts'
 import { componentStackOf, trackComponent } from './component-stack.ts'
 import {
   type CommerceReads,
@@ -203,6 +203,11 @@ export interface RenderRequest {
   signDeferred?: (data: string) => string
   /** Renders only this part of the page, for its own request. */
   part?: DeferredRequest
+  /**
+   * The analytics script a visitor's page loads, by the key of the top-level page it is under
+   * (story 602); undefined for none. Left out of previews and a workspace's site.
+   */
+  analytics?: (rootKey: string) => string | undefined
 }
 
 /** The query string as Next.js hands it to a page: a name given twice becomes an array. */
@@ -688,7 +693,9 @@ export class Renderer {
       if (html === undefined || request.part) return html
       const stylesheet = this.#stylesheet?.()
       const styled = stylesheet ? withPageStylesheet(html, stylesheet) : html
-      const withParts = deferred?.used ? beforeBodyEnd(styled, DEFERRED_TAGS) : styled
+      const counted = request.preview ? undefined : request.analytics?.(root.key)
+      const tracked = counted ? withHeadScript(styled, counted) : styled
+      const withParts = deferred?.used ? beforeBodyEnd(tracked, DEFERRED_TAGS) : tracked
       if (!islands.used) return withParts
       // The generation the views were imported from, so the page loads the code built with them.
       const manifest = this.#islandsManifest(

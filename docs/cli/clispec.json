@@ -122,6 +122,1028 @@
       "errors": ["usage", "internal", "refused", "not_found"]
     },
     {
+      "name": "analytics check",
+      "description": "ask an analytics tool whether its connection works",
+      "effects": "read_only",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "tool",
+          "type": "object",
+          "fields": [
+            {
+              "name": "id",
+              "type": "string"
+            },
+            {
+              "name": "name",
+              "type": "string"
+            }
+          ]
+        },
+        {
+          "name": "ok",
+          "type": "boolean"
+        },
+        {
+          "name": "counts",
+          "type": "boolean",
+          "description": "it is the tool counting visits"
+        },
+        {
+          "name": "reads",
+          "type": "boolean",
+          "description": "figures can be read"
+        },
+        {
+          "name": "message",
+          "type": "string"
+        }
+      ],
+      "args": [
+        {
+          "name": "--tool",
+          "type": "string",
+          "description": "the tool, by its name: plausible; the one counting when left out"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "conflict", "not_found", "refused", "unavailable"]
+    },
+    {
+      "name": "analytics clear",
+      "description": "remove an analytics tool’s IDs, so it is no longer connected",
+      "effects": "idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "tools",
+          "type": "array",
+          "description": "each tool the site has: its IDs, its key variable and whether it is set",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "id",
+                "type": "string"
+              },
+              {
+                "name": "name",
+                "type": "string"
+              },
+              {
+                "name": "values",
+                "type": "object",
+                "description": "its IDs"
+              },
+              {
+                "name": "secret",
+                "type": "object",
+                "nullable": true,
+                "description": "the tool's key: its variable, and whether the environment sets it",
+                "fields": [
+                  {
+                    "name": "label",
+                    "type": "string"
+                  },
+                  {
+                    "name": "variable",
+                    "type": "string"
+                  },
+                  {
+                    "name": "set",
+                    "type": "boolean"
+                  }
+                ]
+              },
+              {
+                "name": "setUp",
+                "type": "boolean",
+                "description": "its IDs are given"
+              },
+              {
+                "name": "connected",
+                "type": "boolean"
+              },
+              {
+                "name": "refused",
+                "type": "object",
+                "nullable": true,
+                "description": "why the tool refused"
+              },
+              {
+                "name": "reads",
+                "type": "boolean",
+                "description": "whether figures can be read"
+              }
+            ]
+          }
+        },
+        {
+          "name": "counting",
+          "type": "object",
+          "nullable": true,
+          "description": "the tool that counts visits",
+          "fields": [
+            {
+              "name": "id",
+              "type": "string"
+            },
+            {
+              "name": "name",
+              "type": "string"
+            }
+          ]
+        },
+        {
+          "name": "consent",
+          "type": "string",
+          "enum": ["banner", "always"]
+        },
+        {
+          "name": "websites",
+          "type": "array",
+          "description": "with several websites, whether each is counted",
+          "items": {
+            "type": "object"
+          }
+        }
+      ],
+      "confirmation_bypass_arg": "--yes",
+      "args": [
+        {
+          "name": "--tool",
+          "type": "string",
+          "description": "the tool, by its name: plausible; the only one when left out"
+        },
+        {
+          "name": "--yes",
+          "type": "boolean",
+          "description": "don't ask"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        }
+      ],
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "confirmation_required",
+        "not_found",
+        "refused",
+        "unavailable"
+      ]
+    },
+    {
+      "name": "analytics count",
+      "description": "choose the analytics tool that counts visits for every website",
+      "effects": "idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "tools",
+          "type": "array",
+          "description": "each tool the site has: its IDs, its key variable and whether it is set",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "id",
+                "type": "string"
+              },
+              {
+                "name": "name",
+                "type": "string"
+              },
+              {
+                "name": "values",
+                "type": "object",
+                "description": "its IDs"
+              },
+              {
+                "name": "secret",
+                "type": "object",
+                "nullable": true,
+                "description": "the tool's key: its variable, and whether the environment sets it",
+                "fields": [
+                  {
+                    "name": "label",
+                    "type": "string"
+                  },
+                  {
+                    "name": "variable",
+                    "type": "string"
+                  },
+                  {
+                    "name": "set",
+                    "type": "boolean"
+                  }
+                ]
+              },
+              {
+                "name": "setUp",
+                "type": "boolean",
+                "description": "its IDs are given"
+              },
+              {
+                "name": "connected",
+                "type": "boolean"
+              },
+              {
+                "name": "refused",
+                "type": "object",
+                "nullable": true,
+                "description": "why the tool refused"
+              },
+              {
+                "name": "reads",
+                "type": "boolean",
+                "description": "whether figures can be read"
+              }
+            ]
+          }
+        },
+        {
+          "name": "counting",
+          "type": "object",
+          "nullable": true,
+          "description": "the tool that counts visits",
+          "fields": [
+            {
+              "name": "id",
+              "type": "string"
+            },
+            {
+              "name": "name",
+              "type": "string"
+            }
+          ]
+        },
+        {
+          "name": "consent",
+          "type": "string",
+          "enum": ["banner", "always"]
+        },
+        {
+          "name": "websites",
+          "type": "array",
+          "description": "with several websites, whether each is counted",
+          "items": {
+            "type": "object"
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "tool",
+          "type": "string",
+          "required": true,
+          "description": "the tool, by its name: plausible"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "conflict", "not_found", "refused", "unavailable"]
+    },
+    {
+      "name": "analytics leave-out",
+      "description": "leave a website out, so none of its pages count visits",
+      "effects": "idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "tools",
+          "type": "array",
+          "description": "each tool the site has: its IDs, its key variable and whether it is set",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "id",
+                "type": "string"
+              },
+              {
+                "name": "name",
+                "type": "string"
+              },
+              {
+                "name": "values",
+                "type": "object",
+                "description": "its IDs"
+              },
+              {
+                "name": "secret",
+                "type": "object",
+                "nullable": true,
+                "description": "the tool's key: its variable, and whether the environment sets it",
+                "fields": [
+                  {
+                    "name": "label",
+                    "type": "string"
+                  },
+                  {
+                    "name": "variable",
+                    "type": "string"
+                  },
+                  {
+                    "name": "set",
+                    "type": "boolean"
+                  }
+                ]
+              },
+              {
+                "name": "setUp",
+                "type": "boolean",
+                "description": "its IDs are given"
+              },
+              {
+                "name": "connected",
+                "type": "boolean"
+              },
+              {
+                "name": "refused",
+                "type": "object",
+                "nullable": true,
+                "description": "why the tool refused"
+              },
+              {
+                "name": "reads",
+                "type": "boolean",
+                "description": "whether figures can be read"
+              }
+            ]
+          }
+        },
+        {
+          "name": "counting",
+          "type": "object",
+          "nullable": true,
+          "description": "the tool that counts visits",
+          "fields": [
+            {
+              "name": "id",
+              "type": "string"
+            },
+            {
+              "name": "name",
+              "type": "string"
+            }
+          ]
+        },
+        {
+          "name": "consent",
+          "type": "string",
+          "enum": ["banner", "always"]
+        },
+        {
+          "name": "websites",
+          "type": "array",
+          "description": "with several websites, whether each is counted",
+          "items": {
+            "type": "object"
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "website",
+          "type": "string",
+          "required": true,
+          "description": "the website, by its domain, name or key"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "conflict", "not_found", "refused", "unavailable"]
+    },
+    {
+      "name": "analytics page",
+      "description": "a page's views and visitors, against the period before",
+      "effects": "read_only",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "page",
+          "type": "object",
+          "fields": [
+            {
+              "name": "key",
+              "type": "string"
+            },
+            {
+              "name": "name",
+              "type": "string",
+              "nullable": true
+            }
+          ]
+        },
+        {
+          "name": "tool",
+          "type": "string"
+        },
+        {
+          "name": "period",
+          "type": "object"
+        },
+        {
+          "name": "before",
+          "type": "object",
+          "description": "the period compared with"
+        },
+        {
+          "name": "published",
+          "type": "boolean"
+        },
+        {
+          "name": "reads",
+          "type": "boolean",
+          "description": "whether figures can be read"
+        },
+        {
+          "name": "addresses",
+          "type": "array",
+          "description": "what the figures cover",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "figures",
+          "type": "object",
+          "nullable": true
+        },
+        {
+          "name": "askedAt",
+          "type": "string",
+          "nullable": true,
+          "description": "when the tool was asked"
+        },
+        {
+          "name": "problem",
+          "type": "object",
+          "nullable": true,
+          "description": "why the figures may be old, or missing"
+        }
+      ],
+      "args": [
+        {
+          "name": "page",
+          "type": "string",
+          "required": true,
+          "description": "the page: the path it is published at, or its uuid"
+        },
+        {
+          "name": "--days",
+          "type": "string",
+          "default": "30",
+          "enum": ["7", "30", "90"],
+          "description": "the days, up to yesterday"
+        },
+        {
+          "name": "--culture",
+          "type": "string",
+          "description": "one language, by its code"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "conflict", "not_found", "refused", "unavailable"]
+    },
+    {
+      "name": "analytics put-back",
+      "description": "count a website left out again",
+      "effects": "idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "tools",
+          "type": "array",
+          "description": "each tool the site has: its IDs, its key variable and whether it is set",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "id",
+                "type": "string"
+              },
+              {
+                "name": "name",
+                "type": "string"
+              },
+              {
+                "name": "values",
+                "type": "object",
+                "description": "its IDs"
+              },
+              {
+                "name": "secret",
+                "type": "object",
+                "nullable": true,
+                "description": "the tool's key: its variable, and whether the environment sets it",
+                "fields": [
+                  {
+                    "name": "label",
+                    "type": "string"
+                  },
+                  {
+                    "name": "variable",
+                    "type": "string"
+                  },
+                  {
+                    "name": "set",
+                    "type": "boolean"
+                  }
+                ]
+              },
+              {
+                "name": "setUp",
+                "type": "boolean",
+                "description": "its IDs are given"
+              },
+              {
+                "name": "connected",
+                "type": "boolean"
+              },
+              {
+                "name": "refused",
+                "type": "object",
+                "nullable": true,
+                "description": "why the tool refused"
+              },
+              {
+                "name": "reads",
+                "type": "boolean",
+                "description": "whether figures can be read"
+              }
+            ]
+          }
+        },
+        {
+          "name": "counting",
+          "type": "object",
+          "nullable": true,
+          "description": "the tool that counts visits",
+          "fields": [
+            {
+              "name": "id",
+              "type": "string"
+            },
+            {
+              "name": "name",
+              "type": "string"
+            }
+          ]
+        },
+        {
+          "name": "consent",
+          "type": "string",
+          "enum": ["banner", "always"]
+        },
+        {
+          "name": "websites",
+          "type": "array",
+          "description": "with several websites, whether each is counted",
+          "items": {
+            "type": "object"
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "website",
+          "type": "string",
+          "required": true,
+          "description": "the website, by its domain, name or key"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "not_found", "refused", "unavailable"]
+    },
+    {
+      "name": "analytics set",
+      "description": "connect an analytics tool, by the IDs it asks for",
+      "effects": "idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "tools",
+          "type": "array",
+          "description": "each tool the site has: its IDs, its key variable and whether it is set",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "id",
+                "type": "string"
+              },
+              {
+                "name": "name",
+                "type": "string"
+              },
+              {
+                "name": "values",
+                "type": "object",
+                "description": "its IDs"
+              },
+              {
+                "name": "secret",
+                "type": "object",
+                "nullable": true,
+                "description": "the tool's key: its variable, and whether the environment sets it",
+                "fields": [
+                  {
+                    "name": "label",
+                    "type": "string"
+                  },
+                  {
+                    "name": "variable",
+                    "type": "string"
+                  },
+                  {
+                    "name": "set",
+                    "type": "boolean"
+                  }
+                ]
+              },
+              {
+                "name": "setUp",
+                "type": "boolean",
+                "description": "its IDs are given"
+              },
+              {
+                "name": "connected",
+                "type": "boolean"
+              },
+              {
+                "name": "refused",
+                "type": "object",
+                "nullable": true,
+                "description": "why the tool refused"
+              },
+              {
+                "name": "reads",
+                "type": "boolean",
+                "description": "whether figures can be read"
+              }
+            ]
+          }
+        },
+        {
+          "name": "counting",
+          "type": "object",
+          "nullable": true,
+          "description": "the tool that counts visits",
+          "fields": [
+            {
+              "name": "id",
+              "type": "string"
+            },
+            {
+              "name": "name",
+              "type": "string"
+            }
+          ]
+        },
+        {
+          "name": "consent",
+          "type": "string",
+          "enum": ["banner", "always"]
+        },
+        {
+          "name": "websites",
+          "type": "array",
+          "description": "with several websites, whether each is counted",
+          "items": {
+            "type": "object"
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "--tool",
+          "type": "string",
+          "description": "the tool, by its name: plausible; the only one when left out"
+        },
+        {
+          "name": "--value",
+          "type": "string[]",
+          "required": true,
+          "description": "one ID the tool asks for, as name=value"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "not_found", "refused", "unavailable"]
+    },
+    {
+      "name": "analytics show",
+      "description": "the analytics tools this site has, and the one that counts visits",
+      "effects": "read_only",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "tools",
+          "type": "array",
+          "description": "each tool the site has: its IDs, its key variable and whether it is set",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "id",
+                "type": "string"
+              },
+              {
+                "name": "name",
+                "type": "string"
+              },
+              {
+                "name": "values",
+                "type": "object",
+                "description": "its IDs"
+              },
+              {
+                "name": "secret",
+                "type": "object",
+                "nullable": true,
+                "description": "the tool's key: its variable, and whether the environment sets it",
+                "fields": [
+                  {
+                    "name": "label",
+                    "type": "string"
+                  },
+                  {
+                    "name": "variable",
+                    "type": "string"
+                  },
+                  {
+                    "name": "set",
+                    "type": "boolean"
+                  }
+                ]
+              },
+              {
+                "name": "setUp",
+                "type": "boolean",
+                "description": "its IDs are given"
+              },
+              {
+                "name": "connected",
+                "type": "boolean"
+              },
+              {
+                "name": "refused",
+                "type": "object",
+                "nullable": true,
+                "description": "why the tool refused"
+              },
+              {
+                "name": "reads",
+                "type": "boolean",
+                "description": "whether figures can be read"
+              }
+            ]
+          }
+        },
+        {
+          "name": "counting",
+          "type": "object",
+          "nullable": true,
+          "description": "the tool that counts visits",
+          "fields": [
+            {
+              "name": "id",
+              "type": "string"
+            },
+            {
+              "name": "name",
+              "type": "string"
+            }
+          ]
+        },
+        {
+          "name": "consent",
+          "type": "string",
+          "enum": ["banner", "always"]
+        },
+        {
+          "name": "websites",
+          "type": "array",
+          "description": "with several websites, whether each is counted",
+          "items": {
+            "type": "object"
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "refused", "unavailable"]
+    },
+    {
+      "name": "analytics top",
+      "description": "the most viewed pages for a period",
+      "effects": "read_only",
+      "cardinality": "bounded",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "period",
+          "type": "object"
+        },
+        {
+          "name": "reads",
+          "type": "boolean",
+          "description": "whether figures can be read"
+        },
+        {
+          "name": "pages",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "key",
+                "type": "string"
+              },
+              {
+                "name": "name",
+                "type": "string"
+              },
+              {
+                "name": "path",
+                "type": "string"
+              },
+              {
+                "name": "views",
+                "type": "integer"
+              },
+              {
+                "name": "visitors",
+                "type": "integer"
+              },
+              {
+                "name": "viewsBefore",
+                "type": "integer",
+                "description": "views in the period before"
+              }
+            ]
+          }
+        },
+        {
+          "name": "others",
+          "type": "array",
+          "nullable": true,
+          "description": "addresses that are no page",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "askedAt",
+          "type": "string",
+          "nullable": true
+        },
+        {
+          "name": "problem",
+          "type": "object",
+          "nullable": true
+        }
+      ],
+      "args": [
+        {
+          "name": "--days",
+          "type": "string",
+          "default": "30",
+          "enum": ["7", "30", "90"],
+          "description": "the days, up to yesterday"
+        },
+        {
+          "name": "--take",
+          "type": "integer",
+          "default": 25,
+          "description": "pages to list"
+        },
+        {
+          "name": "--website",
+          "type": "string",
+          "description": "one website, by its domain, name or key; every website when left out"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "not_found", "refused", "unavailable"]
+    },
+    {
       "name": "api-client rotate",
       "description": "issue a new secret for the API client, and print it once",
       "effects": "non_idempotent",
@@ -17186,6 +18208,28 @@
         {
           "name": "email",
           "type": "object"
+        },
+        {
+          "name": "attention",
+          "type": "array",
+          "description": "Settings' cards whose feature needs a secret that is not set",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "card",
+                "type": "string"
+              },
+              {
+                "name": "area",
+                "type": "string"
+              },
+              {
+                "name": "reason",
+                "type": "string"
+              }
+            ]
+          }
         },
         {
           "name": "versions",

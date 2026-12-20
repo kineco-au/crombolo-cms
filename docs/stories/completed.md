@@ -161,6 +161,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `588` | Site search filters by type, tag and date | could | L | done | 273 |
 | `603` | What visitors search for | should | M | done | — |
 | `596` | Site search through Typesense: typos, word forms, synonyms and counts | could | L | done | 588, 603, 629 |
+| `602` | Analytics set up in Settings, and shown beside each page, Plausible first | should | L | done | — |
 
 ### Epic F — Headless
 

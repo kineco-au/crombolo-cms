@@ -34,6 +34,7 @@ import { frameworkStanding } from './database.ts'
 import { type EmailAvailability, emailAvailability, resolveEmailPort } from './email.ts'
 import { siteEmail } from './email-settings.ts'
 import { formTypesFor } from './form-types.ts'
+import { type SettingsAttention, settingsAttention } from './settings-attention.ts'
 import { assertViewRuntime } from './view-runtime.ts'
 
 export interface SiteStatus {
@@ -97,6 +98,8 @@ export interface SiteStatus {
    * rather than counted against the site.
    */
   email: EmailAvailability
+  /** Story 602: the Settings cards whose feature needs a secret that is not set. */
+  attention: SettingsAttention[]
   /** Anything that would stop this site working, in the order worth fixing. */
   problems: string[]
 }
@@ -180,8 +183,19 @@ export async function siteStatus(config: CromboloConfig): Promise<SiteStatus> {
     servers: [],
     backOffice: null,
     email: emailAvailability(resolveEmailPort(config)),
+    attention: [],
     problems: [],
   }
+  const attend = (siteSearch?: Parameters<typeof settingsAttention>[0]['siteSearch']) => {
+    status.attention = settingsAttention({
+      email: status.email,
+      commerce: config.commerce,
+      analytics: config.analytics.tools,
+      secretKey: config.secretKey,
+      ...(siteSearch ? { siteSearch } : {}),
+    })
+  }
+  attend()
 
   // Opening a SQLite file creates it, which is a change — and the question
   // "what is this environment?" must not be the thing that makes one.
@@ -244,6 +258,11 @@ export async function siteStatus(config: CromboloConfig): Promise<SiteStatus> {
     }
     // Story 340: e-mail may be set up in Settings, which only the database knows.
     status.email = emailAvailability(await siteEmail(db, config).catch(() => undefined))
+    try {
+      attend(config.search.site?.({ db }))
+    } catch {
+      attend()
+    }
     if (status.framework.pending.length > 0 && !config.development)
       status.problems.push(
         `${status.framework.pending.length} framework migration(s) pending: run \`crombolo upgrade\``,

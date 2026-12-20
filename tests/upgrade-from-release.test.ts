@@ -13,8 +13,8 @@ import {
   migrate,
   readLedger,
   readState,
+  STATE_ANALYTICS_FIGURES,
   STATE_CONTENT_APPLIED,
-  STATE_ROLLED_BACK_TO,
   seedIdentity,
 } from '@crombolo/data'
 import { summariseUpgrades, VERSION } from '@crombolo/server'
@@ -216,10 +216,11 @@ describe('upgrading from the previous release', () => {
       'AddApprovalNotices',
       'NameOwnWorkspaces',
       'AddRolledBackTo',
+      'AddAnalyticsFigures',
     ])
-    expect(await readState(db)).toBe(STATE_ROLLED_BACK_TO)
+    expect(await readState(db)).toBe(STATE_ANALYTICS_FIGURES)
     const summary = summariseUpgrades(await readLedger(db), VERSION)
-    expect(summary.lastUpgrade).toMatchObject({ release: '0.106.0', steps: 99 })
+    expect(summary.lastUpgrade).toMatchObject({ release: '0.106.0', steps: 100 })
   })
 
   test('the Changes dashboard reports the version, the install and the last upgrade', async () => {

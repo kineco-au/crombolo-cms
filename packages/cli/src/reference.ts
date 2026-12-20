@@ -70,7 +70,7 @@ export const CLI_PAGES: readonly CliPageSpec[] = [
     slug: 'content',
     title: 'Content and media',
     summary:
-      'Pages and their approvals, what waits on you, media, the dictionary, translation, domains, search and sharing settings, and the recycle bin.',
+      'Pages and their approvals, what waits on you, media, the dictionary, translation, domains, search and sharing settings, analytics, and the recycle bin.',
     topics: [
       'search',
       'content',
@@ -82,6 +82,7 @@ export const CLI_PAGES: readonly CliPageSpec[] = [
       'domains',
       'seo',
       'site-searches',
+      'analytics',
       'synonyms',
       'recycle-bin',
     ],

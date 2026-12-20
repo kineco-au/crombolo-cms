@@ -26,6 +26,19 @@ export default class Status extends BaseCommand {
       { name: 'content', type: 'object' },
       { name: 'findings', type: 'object' },
       { name: 'email', type: 'object' },
+      {
+        name: 'attention',
+        type: 'array',
+        description: "Settings' cards whose feature needs a secret that is not set",
+        items: {
+          type: 'object',
+          fields: [
+            { name: 'card', type: 'string' },
+            { name: 'area', type: 'string' },
+            { name: 'reason', type: 'string' },
+          ],
+        },
+      },
       { name: 'versions', type: 'object' },
       {
         name: 'servers',
@@ -129,6 +142,7 @@ export default class Status extends BaseCommand {
         'server',
         `${server.nodeId}${server.role ? ` (${server.role})` : ''} on ${server.release ?? 'an earlier release'}`,
       )
+    for (const needed of report.attention) line('settings', `${needed.area}: ${needed.reason}`)
     // Story 623: said, never counted as a problem, so the exit is unchanged.
     if (report.backOffice) this.say(`\n  ⚠ ${report.backOffice.warning}`)
     for (const problem of report.problems) this.say(`\n  ⚠ ${problem}`)

@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
+  analyticsFiguresMigration,
   approvalNoticesMigration,
   connect,
   cromboloPlan,
@@ -300,9 +301,10 @@ describe('content commands in a named workspace', () => {
         .execute()
       await undoRolledBackTo(db)
       await db.exec("DELETE FROM migration_history WHERE name = 'NameOwnWorkspaces'")
-      await db.exec('UPDATE key_value SET value = ? WHERE value = ?', [
+      await db.exec('UPDATE key_value SET value = ? WHERE value IN (?, ?)', [
         approvalNoticesMigration.to,
         rolledBackToMigration.to,
+        analyticsFiguresMigration.to,
       ])
       await migrate(db, cromboloPlan, { by: 'test' })
     })

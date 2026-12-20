@@ -220,10 +220,13 @@ describe('Shopify, its answers mapped', () => {
     expect(requests).toHaveLength(0)
   })
 
-  test('a missing setting is refused at start, by its name', () => {
+  test('a missing store is refused at start; a missing token is said, not refused', () => {
     expect(() =>
-      shopify({ store: 'a', storefrontToken: '', adminToken: 'b', webhookSecret: 'c' }),
-    ).toThrow('storefrontToken is not set')
+      shopify({ store: '', storefrontToken: 'a', adminToken: 'b', webhookSecret: 'c' }),
+    ).toThrow('store is not set')
+    expect(
+      shopify({ store: 'a', storefrontToken: '', adminToken: 'b', webhookSecret: 'c' }).missing?.(),
+    ).toBe('Commerce needs an access token')
   })
 })
 
