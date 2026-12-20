@@ -1,7 +1,7 @@
 # 686 — The workflow journeys are tested end to end
 
 **Epic:** S — Workspaces and changes · **Priority:** must · **Size:** M · **Release:** next
-**Depends on:** 676, 683, 684, 685, 687
+**Depends on:** 676, 683, 684, 685, 687, 689
 
 ## Story
 
