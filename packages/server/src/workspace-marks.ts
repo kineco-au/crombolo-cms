@@ -16,7 +16,7 @@ import { WORKSPACE_SCHEMA_PREFIX } from './adapters/schema-files.ts'
 import { readDictionaryLines, WORKSPACE_DICTIONARY } from './adapters/workspace-dictionary.ts'
 
 /** A file's path as the workspace's routes show it: a definition by its place in the schema folder. */
-const shownPath = (key: string) =>
+export const shownPath = (key: string) =>
   key.startsWith(WORKSPACE_SCHEMA_PREFIX) ? key.slice(WORKSPACE_SCHEMA_PREFIX.length) : key
 
 export type WorkspaceMark = 'changed' | 'new' | 'moved' | 'deleted'

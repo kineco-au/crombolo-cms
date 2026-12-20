@@ -57,6 +57,7 @@ import {
 } from '@crombolo/data'
 import { actionLeftOutSaid } from './action-modules.ts'
 import { recordAudit } from './adapters/audit.ts'
+import { WORKSPACE_SCHEMA_PREFIX } from './adapters/schema-files.ts'
 import { ApprovalRefused, type Approvals } from './approvals.ts'
 import { vouchedWorkspaceOf } from './bundle-api.ts'
 import { areaOfFile } from './change-areas.ts'
@@ -1508,11 +1509,18 @@ export function createWorkspacesApi(
     },
     rehearse: (one, principal, accepted) =>
       checkedMerge(one, principal, { accepted, rehearse: true }),
-    places: (one, keys) =>
-      placesOf(
+    places: async (one, keys) => {
+      const found = await placesOf(
         one.id,
         keys.filter((k) => UUID.test(k)),
-      ),
+      )
+      // Story 673: a file is in the tree its area lists it in.
+      for (const key of keys.filter((k) => !UUID.test(k))) {
+        const place = filePlace(key) || filePlace(`${WORKSPACE_SCHEMA_PREFIX}${key}`)
+        if (place) found.set(key, [place])
+      }
+      return found
+    },
     merge: async (one, sender, run) => {
       const fresh = (await workspaces.byId(one.id)) ?? one
       const done = await checkedMerge(fresh, sender, { ...run, rehearse: false })

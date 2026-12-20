@@ -1,8 +1,10 @@
 import {
   WORKFLOW_COMMENTS,
+  WORKFLOW_KINDS,
   WORKFLOW_ON_CHANGE,
   WORKFLOW_ON_EDIT,
   WORKFLOW_SELF_APPROVAL,
+  type WorkflowKind,
 } from '@crombolo/core'
 import { updateWorkflow } from '@crombolo/schema'
 import { Args, Flags } from '@oclif/core'
@@ -38,6 +40,16 @@ export default class WorkflowsUpdate extends BaseCommand {
     'remove-content-type': many('stop covering this content type', '<type>'),
     branch: many('cover this branch too', '<branch>'),
     'remove-branch': many('stop covering this branch', '<branch>'),
+    kind: Flags.string({
+      summary: 'cover everything of this kind too',
+      options: [...WORKFLOW_KINDS],
+      multiple: true,
+    }),
+    'remove-kind': Flags.string({
+      summary: 'stop covering this kind',
+      options: [...WORKFLOW_KINDS],
+      multiple: true,
+    }),
     'publishers-may-skip': yesNo('people who may publish skip it'),
     'on-edit': Flags.string({
       summary: 'what saving a page does while it waits',
@@ -72,6 +84,8 @@ export default class WorkflowsUpdate extends BaseCommand {
       removeContentTypes: flags['remove-content-type'],
       addBranches: flags.branch,
       removeBranches: flags['remove-branch'],
+      addKinds: flags.kind as WorkflowKind[] | undefined,
+      removeKinds: flags['remove-kind'] as WorkflowKind[] | undefined,
       publishersMaySkip: flags['publishers-may-skip'],
       onEdit: flags['on-edit'] as never,
       selfApproval: flags['self-approval'] as never,
@@ -84,8 +98,7 @@ export default class WorkflowsUpdate extends BaseCommand {
     await refuseUnknownApprovers(found.config, result.workflow)
     const named = Object.entries(flags)
       .filter(
-        ([flag, value]) =>
-          value !== undefined && !['kind', 'dry-run', 'no-apply', 'json'].includes(flag),
+        ([flag, value]) => value !== undefined && !['dry-run', 'no-apply', 'json'].includes(flag),
       )
       .map(
         ([flag, value]) => `  ${flag} ${Array.isArray(value) ? value.join(', ') : String(value)}`,

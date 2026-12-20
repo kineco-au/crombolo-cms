@@ -297,6 +297,7 @@ export {
   perPageRequestsOpen,
   type WorkspaceCoverage,
   type WorkspaceRequestView,
+  workflowKindOfFile,
   workspaceCoverage,
 } from './workspace-requests.ts'
 export {

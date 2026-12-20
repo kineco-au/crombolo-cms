@@ -28,6 +28,7 @@ import {
   saveWorkflowSource,
   workflowSource,
 } from './workflow-client.js'
+import { coversOf, KINDS, kindsWith } from './workflow-covers-model.js'
 import './type-file-editor.js'
 import {
   ancestors,
@@ -567,12 +568,7 @@ export default class CromboloWorkflowDesignerElement extends UmbLitElement {
               ${items.map(
                 (w) => html`<uui-table-row>
                   <uui-table-cell>${w.name}</uui-table-cell>
-                  <uui-table-cell>${[
-                    w.appliesTo.branches.length ? `${w.appliesTo.branches.length} branch(es)` : '',
-                    ...w.appliesTo.contentTypes,
-                  ]
-                    .filter(Boolean)
-                    .join(', ')}</uui-table-cell>
+                  <uui-table-cell>${coversOf(w.appliesTo)}</uui-table-cell>
                   <uui-table-cell>${w.stages.length}</uui-table-cell>
                   <uui-table-cell class="actions">
                     <uui-button look="secondary" label=${editable ? 'Edit' : 'View'} @click=${() => this.#edit(w)}></uui-button>
@@ -893,8 +889,10 @@ export default class CromboloWorkflowDesignerElement extends UmbLitElement {
           'horizontal',
           { mandatory: true, invalid: !w.alias?.trim() && this.#hasProblems() },
         )}
+      </uui-box>
+      <uui-box headline="Covers">
         ${property(
-          'Covers the pages under',
+          'Pages under',
           'Each page and everything below it',
           html`<umb-input-document
             ?readonly=${!editable}
@@ -906,7 +904,7 @@ export default class CromboloWorkflowDesignerElement extends UmbLitElement {
           ></umb-input-document>`,
         )}
         ${property(
-          'And every page of these types',
+          'Pages of type',
           'Wherever they are, unless a branch above is covered by another workflow',
           html`<div class="checks">${this._list.contentTypes.map(
             (t) =>
@@ -918,6 +916,19 @@ export default class CromboloWorkflowDesignerElement extends UmbLitElement {
                   : w.appliesTo.contentTypes.filter((a) => a !== t.alias)
                 this.#touch()
               }}>${t.name}</uui-checkbox>`,
+          )}</div>`,
+        )}
+        ${property(
+          'Everything in',
+          undefined,
+          html`<div class="checks">${KINDS.map(
+            ([kind, label]) =>
+              html`<uui-checkbox label=${label} ?disabled=${!editable} ?checked=${(w.appliesTo.kinds ?? []).includes(kind)} @change=${(
+                e,
+              ) => {
+                w.appliesTo.kinds = kindsWith(w.appliesTo.kinds, kind, e.target.checked)
+                this.#touch()
+              }}>${label}</uui-checkbox>`,
           )}</div>`,
         )}
       </uui-box>

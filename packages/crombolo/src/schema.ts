@@ -819,6 +819,8 @@ export interface WorkflowDefinition {
     /** Branch roots, by key. */
     branches?: readonly string[]
     contentTypes?: readonly ContentType<'page' | 'block' | 'composition'>[]
+    /** Everything of a kind, beside the pages it covers (story 673). */
+    kinds?: readonly ('media' | 'library' | 'types' | 'settings')[]
   }
   publishersMaySkip?: boolean
   onEdit?: 'withdraw' | 'approve-latest' | 'lock' | 'lock-after-first-approval'

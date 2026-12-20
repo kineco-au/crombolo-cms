@@ -23796,6 +23796,13 @@
                 }
               },
               {
+                "name": "kinds",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              {
                 "name": "stages",
                 "type": "integer"
               },
@@ -23844,6 +23851,12 @@
           "name": "--content-type",
           "type": "string[]",
           "description": "a content type it covers"
+        },
+        {
+          "name": "--kind",
+          "type": "string[]",
+          "enum": ["media", "library", "types", "settings"],
+          "description": "a kind it covers everything of"
         },
         {
           "name": "--approver",
@@ -24281,6 +24294,18 @@
           "name": "--remove-branch",
           "type": "string[]",
           "description": "stop covering this branch"
+        },
+        {
+          "name": "--kind",
+          "type": "string[]",
+          "enum": ["media", "library", "types", "settings"],
+          "description": "cover everything of this kind too"
+        },
+        {
+          "name": "--remove-kind",
+          "type": "string[]",
+          "enum": ["media", "library", "types", "settings"],
+          "description": "stop covering this kind"
         },
         {
           "name": "--publishers-may-skip",

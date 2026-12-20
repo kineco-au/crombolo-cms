@@ -81,14 +81,16 @@ export const byLine = (mark, now = new Date(), timeZone = undefined) =>
 
 /**
  * The Changes list's rows (`undoRows`) with what the review says of each: its workflows,
- * its mark and whether it changed since. A file is under no workflow and not marked.
+ * its mark and whether it changed since. A file is reviewed where a workflow covers its kind
+ * (story 673).
  *
  * @param {any[]} [rows]
  * @param {any} [review]
  */
 export function reviewedRows(rows = [], review = null) {
   return rows.map((row) => {
-    const item = row.item?.page ? reviewOf(review, row.item.page) : undefined
+    const at = row.item?.page ?? row.item?.path
+    const item = at ? reviewOf(review, at) : undefined
     const mark = item?.mark ?? null
     return {
       ...row,

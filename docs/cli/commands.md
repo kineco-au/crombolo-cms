@@ -1973,6 +1973,7 @@ crombolo workflows list
   - `name` (string)
   - `contentTypes` (array of string)
   - `branches` (array of string)
+  - `kinds` (array of string)
   - `stages` (integer)
   - `waiting` (integer)
 
@@ -1983,7 +1984,7 @@ crombolo workflows list
 Write an approval workflow with one stage, then apply it. Each run acts again.
 
 ```
-crombolo workflows new <alias> [--name <name>] [--content-type <content-type>] [--approver <approver>]
+crombolo workflows new <alias> [--name <name>] [--content-type <content-type>] [--kind <kind>] [--approver <approver>]
 ```
 
 | Argument | Type | What it is |
@@ -1991,6 +1992,7 @@ crombolo workflows new <alias> [--name <name>] [--content-type <content-type>] [
 | `alias` | string | The workflow's alias. Required. |
 | `--name` | string | The workflow's name. |
 | `--content-type` | string[] | A content type it covers. |
+| `--kind` | string[] | A kind it covers everything of. One of `media`, `library`, `types`, `settings`. |
 | `--approver` | string[] | A user group who approve; editors when absent. |
 
 **Output** (single, with `-o json`):
@@ -2137,7 +2139,7 @@ crombolo workflows stage update <workflow> <stage> [--name <name>] [--approver <
 Change an approval workflow's name, rules or what it covers. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo workflows update <alias> [--name <name>] [--content-type <content-type>] [--remove-content-type <remove-content-type>] [--branch <branch>] [--remove-branch <remove-branch>] [--publishers-may-skip] [--on-edit <on-edit>] [--self-approval <self-approval>] [--comments <comments>] [--unpublish] [--on-change <on-change>] [--scheduling] [--dry-run] [--no-apply]
+crombolo workflows update <alias> [--name <name>] [--content-type <content-type>] [--remove-content-type <remove-content-type>] [--branch <branch>] [--remove-branch <remove-branch>] [--kind <kind>] [--remove-kind <remove-kind>] [--publishers-may-skip] [--on-edit <on-edit>] [--self-approval <self-approval>] [--comments <comments>] [--unpublish] [--on-change <on-change>] [--scheduling] [--dry-run] [--no-apply]
 ```
 
 | Argument | Type | What it is |
@@ -2148,6 +2150,8 @@ crombolo workflows update <alias> [--name <name>] [--content-type <content-type>
 | `--remove-content-type` | string[] | Stop covering this content type. |
 | `--branch` | string[] | Cover this branch too. |
 | `--remove-branch` | string[] | Stop covering this branch. |
+| `--kind` | string[] | Cover everything of this kind too. One of `media`, `library`, `types`, `settings`. |
+| `--remove-kind` | string[] | Stop covering this kind. One of `media`, `library`, `types`, `settings`. |
 | `--publishers-may-skip` | boolean | People who may publish skip it; --no-publishers-may-skip for the opposite. |
 | `--on-edit` | string | What saving a page does while it waits. One of `withdraw`, `approve-latest`, `lock`, `lock-after-first-approval`. |
 | `--self-approval` | string | Whether whoever sent it may approve it. One of `refused`, `allowed`, `automatic`. |

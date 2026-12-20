@@ -6,6 +6,17 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **A workflow covers media, the Library, types and code, and settings (673).** A workflow's
+  `appliesTo` takes `kinds: ['media' | 'library' | 'types' | 'settings']` beside its branches
+  and types, and the designer's *Covers* box has *Everything in* with *Media*, *Library*,
+  *Types and code* and *Settings*. A workspace changing a kind a workflow names is sent for
+  approval to it, even with no page in it, its changes grouped under it in the request; a kind
+  several workflows name needs each of their approvals. Types, data types, forms, templates,
+  shared code, stylesheets and scripts are *Types and code*; webhooks and the Settings cards'
+  values are *Settings*. `crombolo workflows new --kind`, `workflows update --kind|--remove-kind`,
+  and `workflows show` and `list` name them. Requests and a workspace's review now list its
+  changed files of these kinds, under no workflow where none covers them. No migration.
+
 - **A person's open workspaces get a new owner when their rights are taken away (682).**
   Saving a user's groups, a group's permissions, start pages or languages, removing people from
   a group, deleting one or disabling someone, where it would leave a person's open workspace

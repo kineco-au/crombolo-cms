@@ -1,3 +1,4 @@
+import { WORKFLOW_KIND_WORDS } from '@crombolo/core'
 import { Args } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { findWorkflow, openRequests } from '../../support/workflows.ts'
@@ -21,6 +22,9 @@ export default class WorkflowsShow extends BaseCommand {
     this.say(`  content types  ${workflow.appliesTo.contentTypes.join(', ') || 'none'}`)
     this.say(`  branches       ${workflow.appliesTo.branches.join(', ') || 'none'}`)
     this.say(
+      `  everything in  ${(workflow.appliesTo.kinds ?? []).map((k) => WORKFLOW_KIND_WORDS[k]).join(', ') || 'none'}`,
+    )
+    this.say(
       `  on edit ${workflow.onEdit} · self-approval ${workflow.selfApproval} · comments ${workflow.comments} · on change ${workflow.onChange}`,
     )
     this.say(
@@ -33,6 +37,10 @@ export default class WorkflowsShow extends BaseCommand {
         `    ${stage.alias.padEnd(20)} ${(stage.name ?? '').padEnd(20)} ${stage.approvers.join(', ')} (${stage.required}) → ${stage.next.join(', ') || 'publish'}; sends back to ${stage.sendBack}`,
       )
     this.say('\n`crombolo workflows update`, and `workflows stage add|update|remove`, change it.')
-    return { ...workflow, waiting }
+    return {
+      ...workflow,
+      appliesTo: { ...workflow.appliesTo, kinds: workflow.appliesTo.kinds ?? [] },
+      waiting,
+    }
   }
 }
