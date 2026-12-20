@@ -1233,9 +1233,13 @@ back office's.
 | `crombolo members groups list\|new <name>\|remove <name> [--yes]` | the groups, with how many members each has and the pages that name it |
 | `crombolo members groups add\|leave <member> <group>` | puts a member in a group, or takes them out |
 | `crombolo content access show <page>` | the groups or members a page is for, its sign-in and no-access pages, or that an ancestor's rule protects it, or that it is open to everyone |
-| `crombolo content access set <page> (--group <name>... \| --member <login>...) [--login-page <page>] [--no-access-page <page>]` | makes the page, and those below it, for them |
-| `crombolo content access clear <page>` | removes the page's own rule |
+| `crombolo content access set <page> (--group <name>... \| --member <login>...) [--login-page <page>] [--no-access-page <page>] [--workspace <name>]` | makes the page, and those below it, for them |
+| `crombolo content access clear <page> [--workspace <name>]` | removes the page's own rule |
 
+- **In a workspace.** `content access set|clear --workspace <name>` changes the rule in
+  that workspace's copy of the page, opening the workspace when no open one is named so; a
+  page a workflow covers is changed only this way (story 669). With `--profile`, on a hosted
+  site, too (story 683).
 - **A member** is named by their e-mail address, their login or their key,
   whatever the casing. Their login is their e-mail address unless `--login` gives
   another. With no password a member signs in only through an identity provider,

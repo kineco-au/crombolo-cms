@@ -253,6 +253,8 @@ describe(`discovery (${dialectUnderTest})`, () => {
         // Story 354: members, and who may see a page.
         'members',
         'public-access',
+        // Story 683: who may see a page, in a workspace the header names.
+        'public-access-workspaces',
         // Story 542: members, for a site whose members this one holds.
         'members-held',
         // Stories 477, 479: a members file and a users file to and from it.

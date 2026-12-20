@@ -106,12 +106,7 @@ export async function withMembers<T>(
 ): Promise<T> {
   const hosted = hostedOrHere(flags)
   try {
-    if (hosted) {
-      // Story 669: a hosted site's pages are changed in a workspace in its back office.
-      if (flags.workspace !== undefined)
-        throw new CliError('usage', '--workspace is for this site, not a hosted one.')
-      return await work(await hostedMembers(hosted, needs))
-    }
+    if (hosted) return await work(await hostedMembers(hosted, needs, flags.workspace))
     const config = await siteConfig()
     const { db } = await bootstrapDatabase(config)
     try {
@@ -156,22 +151,38 @@ export async function withMembers<T>(
 async function hostedMembers(
   site: HostedSite,
   needs: keyof typeof CAPABILITIES,
+  workspace?: string,
 ): Promise<MemberSite> {
   const { discovery, client, environment } = await connectSite(site)
-  if (!discovery.capabilities?.includes(needs))
-    throw new CliError(
-      'refused',
-      `This site needs a newer crombolo to ${CAPABILITIES[needs]} from the command line.`,
-      { hint: `${discovery.name} has to be upgraded first.` },
-    )
+  const tooOld = (what: string) =>
+    new CliError('refused', `This site needs a newer crombolo to ${what} from the command line.`, {
+      hint: `${discovery.name} has to be upgraded first.`,
+    })
+  if (!discovery.capabilities?.includes(needs)) throw tooOld(CAPABILITIES[needs])
   const env = `environments/${needEnvironment(environment, discovery)}`
-  const send = <R>(path: string, method: string, body?: unknown): Promise<R> =>
+  const send = <R>(
+    path: string,
+    method: string,
+    body?: unknown,
+    headers: Record<string, string> = {},
+  ): Promise<R> =>
     client.json<R>(`${env}/${path}`, {
       method,
-      ...(body === undefined
-        ? {}
-        : { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }),
+      headers: {
+        ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+        ...headers,
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     })
+  // Story 683: a page's access in a workspace, opened when no open one is named so.
+  let inWorkspace: Record<string, string> = {}
+  if (workspace !== undefined && workspace.trim().toLowerCase() !== 'main') {
+    if (!discovery.capabilities?.includes('public-access-workspaces'))
+      throw tooOld('set who may see a page in a workspace')
+    if (!discovery.capabilities?.includes('workspaces'))
+      throw new CliError('refused', 'This site has workspaces turned off.')
+    inWorkspace = { 'crombolo-workspace': (await hostedWorkspace(send, workspace)).key }
+  }
   const member = (ref: string) => send<MemberDetail>(`members/${encodeURIComponent(ref)}`, 'GET')
   return {
     hosted: true,
@@ -213,10 +224,31 @@ async function hostedMembers(
         })
       return ref.trim().toLowerCase()
     },
-    access: (page) => send(`content/${page}/access`, 'GET'),
-    setAccess: (page, input) => send(`content/${page}/access`, 'PUT', input),
-    clearAccess: (page) => send(`content/${page}/access`, 'DELETE'),
+    access: (page) => send(`content/${page}/access`, 'GET', undefined, inWorkspace),
+    setAccess: (page, input) => send(`content/${page}/access`, 'PUT', input, inWorkspace),
+    clearAccess: (page) => send(`content/${page}/access`, 'DELETE', undefined, inWorkspace),
   }
+}
+
+const UUID_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+
+/** The open workspace on a hosted site a name or key names, opened under that name if none is. */
+async function hostedWorkspace(
+  send: <R>(path: string, method: string, body?: unknown) => Promise<R>,
+  named: string,
+): Promise<{ key: string; name: string }> {
+  const wanted = named.trim().toLowerCase()
+  const { items } = await send<{ items: Array<{ key: string; name: string; state: string }> }>(
+    'workspaces',
+    'GET',
+  )
+  const open = items.filter((w) => w.state === 'open' && w.key !== 'main')
+  const found =
+    open.find((w) => w.key === wanted) ?? open.find((w) => w.name.toLowerCase() === wanted)
+  if (found) return found
+  if (UUID_SHAPE.test(wanted) || items.some((w) => w.name.toLowerCase() === wanted))
+    throw new CliError('not_found', `There is no open workspace "${named}".`)
+  return send('workspaces', 'POST', { name: named.trim() })
 }
 
 /** Why no link was made (story 282), as the command says it. */

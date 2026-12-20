@@ -97,7 +97,8 @@ down notices (story 365).
   - `content-history` and `recycle-bin` mean a page's history can be read and
     rolled back, and the recycle bin listed and restored from (see below).
   - `members` and `public-access` mean members and their groups can be looked
-    after, and who may see a page set (see below).
+    after, and who may see a page set (see below); `public-access-workspaces` that a
+    page's access is read and set in the workspace `Crombolo-Workspace` names (story 683).
   - `users` means back-office users can be changed and removed, their sign-ins
     listed and ended, and where a group starts set (see below).
   - `background-jobs` means the site's background jobs can be listed, and a
@@ -1082,6 +1083,12 @@ person.
   section for members and groups and the Content section for a page's access (403
   `forbidden`), which also needs the Public access permission on the page.
 - **The level:** a write needs `content` (403 `access-level`).
+- **In a workspace** (`public-access-workspaces`, story 683): a page's access routes take
+  `Crombolo-Workspace`, the workspace's key, and read and write the rule in its copy of
+  the page, as the content routes do; without it, or with `main`, they are Main's, where a
+  page a workflow covers is refused (409, story 669). A key naming no workspace the person
+  may use answers 404 `no-such-workspace`; workspaces turned off, 400 `not-enabled`; one
+  merged, waiting for approval or holding a staged change refuses a write, 409 `conflict`.
 - **Errors:** an unknown member, group or page answers 404 `not-found`; an e-mail
   or login another member has, or a group name taken, 409 `conflict`; a sensitive
   value set by a person outside Sensitive data, 403 `forbidden`; a save that does

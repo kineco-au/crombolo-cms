@@ -606,6 +606,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `689` | A site bundle carries its workflows whole | must | S | done | 674 |
 | `690` | A deploy declares its import before the restart | must | M | done | 685 |
 | `691` | A covered page is rolled back through a workspace | must | L | done | 669, 679, 684 |
+| `683` | A page's access is changed in a workspace on a hosted site | should | S | done | 669 |
 
 
 ### Epic T — Types and templates

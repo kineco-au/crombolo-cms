@@ -6,6 +6,16 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **A page's access is changed in a workspace on a hosted site (683).**
+  `crombolo content access set|clear --workspace <name> --profile <site>` now works, opening
+  the workspace when none is named so, where it was refused; a page a workflow covers is
+  changed this way, as on the site itself. The remote protocol's page access routes take the
+  `Crombolo-Workspace` header and read and write the rule in that workspace; a site offering
+  this says `public-access-workspaces` in discovery. No migration.
+
+  **Upgrade notes:** none. A hosted site from before this release refuses `--workspace`,
+  saying it needs upgrading.
+
 - **A covered page or Library item is rolled back through a workspace (691).** Main still
   refuses rolling back a page or Library item a workflow covers; the back office now offers to
   make it in a new workspace, as for any covered change, and `crombolo content rollback` names
