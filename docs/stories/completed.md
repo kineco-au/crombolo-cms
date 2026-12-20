@@ -596,6 +596,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `675` | Approvers take part in a workspace's comments | must | M | done | 666, 667 |
 | `682` | A person's open workspaces get a new owner when their rights are taken away | must | M | done | 665 |
 | `673` | A workflow covers media, the Library, types and code, and settings | must | L | done | 664 |
+| `674` | Workflows are set in Settings, in Main | must | M | done | 663 |
 
 
 ### Epic T — Types and templates
