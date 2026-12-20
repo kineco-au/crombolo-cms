@@ -211,8 +211,13 @@ fails on any `501` that is neither a deliberate divergence nor planned in a stor
   `CROMBOLO_LOCK_TIMEOUT_SECONDS` (15s) both in-process and as Postgres's
   `lock_timeout`; a deadlock outside any enclosing transaction is retried once.
   Contention that outlasts that (`data/busy`) is answered by the Management API
-  as 503 with `Retry-After`, never a 500. Story `081`; the load test is
-  described in `testing.md`.
+  as 503 with `Retry-After`, never a 500, and by the command line as a
+  retryable `conflict`. Story `081`; the load test is
+  described in `testing.md`. A SQLite transaction begins `IMMEDIATE`, taking
+  the file's write lock (waited for up to the same bound) before its first read:
+  a command line beside a running site is a second process on the file, and a
+  deferred transaction that read first failed its first write at once, with no
+  wait, whenever the other process had committed in between.
 - **Bounded holds and waits** (story `559`). One stalled request must not stall a
   node, so every wait and hold has a limit, and none is a setting:
   - *A lock taken inside a transaction uses that transaction's connection.* The

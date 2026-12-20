@@ -99,6 +99,9 @@ export function resolveLockTimeoutMs(options: ConnectOptions = {}): number {
  * worse, land its statements in the request's transaction. So top-level
  * transactions queue here, and a chain already inside one joins it.
  */
+/** Handles opened read-only, which cannot take the write lock a transaction begins with. */
+const readOnlyHandles = new WeakSet<BunSqlite>()
+
 class SqliteDb implements Db {
   readonly dialect = dialectFor('sqlite')
   readonly locks: LockManager
@@ -204,7 +207,10 @@ class SqliteDb implements Db {
     })
     await previous
     try {
-      this.#db.exec('BEGIN')
+      // IMMEDIATE takes the write lock at the start, waiting out busy_timeout for it. A deferred
+      // BEGIN reads first and upgrades later, and an upgrade after another process (a running
+      // site beside a command) has committed fails at once with SQLITE_BUSY, no wait.
+      this.#db.exec(readOnlyHandles.has(this.#db) ? 'BEGIN' : 'BEGIN IMMEDIATE')
       const store = { owner: this.#db, tx: tx as unknown }
       try {
         const result = await untilCutOff(() => ambient.run(store, () => fn(tx)), signal)
@@ -444,6 +450,7 @@ export async function connect(options: ConnectOptions = {}): Promise<Db> {
     if (!file || file === ':memory:' || !existsSync(file))
       throw new Error(`There is no database at ${file ?? '(none configured)'}.`)
     const sqlite = new BunSqlite(file, { readonly: true })
+    readOnlyHandles.add(sqlite)
     sqlite.exec(`PRAGMA busy_timeout = ${resolveLockTimeoutMs(options)}`)
     return new SqliteDb(sqlite, undefined, false, undefined, resolveLockTimeoutMs(options))
   }

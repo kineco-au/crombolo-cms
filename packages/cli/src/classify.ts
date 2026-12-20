@@ -2,7 +2,7 @@
  * Any error a command lets go of, as a `CliError`: the kind it is, so the exit
  * code and the envelope follow from one table.
  */
-import { MigrationStepError, UpgradeStateError } from '@crombolo/data'
+import { classifyContention, MigrationStepError, UpgradeStateError } from '@crombolo/data'
 import {
   BackupRefusedError,
   BackupRequiredError,
@@ -48,7 +48,6 @@ const SYSTEM_CODES: Record<string, ErrorKind> = {
   ETIMEDOUT: 'unavailable',
   ENOTFOUND: 'unavailable',
   EAI_AGAIN: 'unavailable',
-  SQLITE_BUSY: 'conflict',
 }
 
 /**
@@ -95,6 +94,7 @@ export function classify(error: unknown): CliError {
     return new CliError('refused', error.message)
   if (error instanceof UpgradeStateError) return new CliError('refused', error.message)
   if (error instanceof MigrationStepError) return new CliError('internal', error.message)
+  if (classifyContention(error)) return new CliError('conflict', (error as Error).message)
   // The parser's own errors: an unknown flag, a missing argument, a bad value;
   // and, before any command runs, an unknown command.
   // A flag's own parse, such as an integer's, throws a plain Error the parser only rewords.

@@ -18,6 +18,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { Writable } from 'node:stream'
+import { ContentBusyError } from '@crombolo/data'
 import { BackupRequiredError } from '@crombolo/server'
 import Ajv2020 from 'ajv/dist/2020'
 import { classify } from '../packages/cli/src/classify.ts'
@@ -211,6 +212,17 @@ describe('failures and outcomes', () => {
     expect(failure.kind).toBe('refused')
     expect(failure.hint).toContain('--backup-taken')
     expect(failure.hint).toContain('CROMBOLO_PG_DUMP')
+  })
+
+  test('lock contention is a conflict to try again, whether the driver or a lock reports it', () => {
+    for (const error of [
+      new ContentBusyError('busy'),
+      Object.assign(new Error('database is locked'), { code: 'SQLITE_BUSY_SNAPSHOT' }),
+    ]) {
+      const failure = classify(error)
+      expect(failure.kind).toBe('conflict')
+      expect(failure.message).toBe(error.message)
+    }
   })
 
   test('--dry-run on a purge says what it would drop and drops nothing', () => {
