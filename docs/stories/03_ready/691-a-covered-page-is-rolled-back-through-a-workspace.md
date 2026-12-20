@@ -24,7 +24,9 @@ Library item a workflow covers is refused in Main the same way (story `684`). De
   are Main's and the workspace's own saves, newest first, each tagged *Main* or *This workspace*.
   Rollback is all or nothing (revised 2026-12-20): picking a version shows what rolls back, each
   field's value now struck through beside the version's, a field Main changed since that version
-  tagged *Changed in Main since*; *Roll back* restores the whole version. No choice per field for
+  tagged *Changed in Main since*; *Roll back* restores the whole version. The rollback is a new
+  version, the workspace's newest save, "rolled back to <when>": nothing after the chosen version
+  is removed, so a rollback can itself be rolled back. No choice per field for
   now. Where Main changes the
   item again after the rollback, the merge shows the conflict, resolved in story `679`'s view.
 - **The command line in Main** refuses a covered item's rollback as other covered commands do,
@@ -41,7 +43,8 @@ changed since tagged (artboard 26, to approve); Library items included. Size L.
       Main changes until it is approved and merged.
 - [ ] Rolling back in a workspace, covered or not, offers Main's versions and the workspace's own
       saves (artboard 26), shows what rolls back with fields Main changed since tagged, writes the
-      whole version into the workspace's copy, Main untouched, and shows in the workspace's
+      whole version into the workspace's copy as a new version (listed first, "rolled back to
+      <when>"; no version removed), Main untouched, and shows in the workspace's
       Changes list.
 - [ ] The workspace's saves are listed by a workspace-aware history (server and the fork's history
       and rollback screens); `crombolo content history <page> --workspace <name>` lists both.
