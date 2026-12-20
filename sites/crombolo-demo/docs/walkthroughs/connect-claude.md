@@ -1,7 +1,7 @@
 ---
 title: Make a page with Claude
 summary: Connect Claude Code to your site, and have it write and publish a page.
-order: 17
+order: 20
 start: your-first-site
 ---
 

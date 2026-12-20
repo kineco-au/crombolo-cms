@@ -1,7 +1,7 @@
 ---
 title: Webhooks
 summary: Tell another service whenever a page is published.
-order: 6
+order: 9
 start: your-first-site
 feature: webhooks
 ---

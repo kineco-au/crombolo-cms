@@ -4,7 +4,7 @@ import { walkthroughPage } from '../../../../components/content-types/walkthroug
 
 export default page(walkthroughPage, {
   name: { 'en-US': 'A site in several languages', 'es-ES': 'Un sitio en varios idiomas' },
-  order: 7,
+  order: 10,
   values: {
     umbracoUrlName: 'a-site-in-several-languages',
     editUrl: `https://github.com/kineco-au/crombolo-cms/edit/main/sites/crombolo-demo/docs/walkthroughs/a-site-in-several-languages.md`,

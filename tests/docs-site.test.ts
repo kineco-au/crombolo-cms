@@ -230,7 +230,10 @@ describe('a walkthrough', () => {
       ['pages-and-blocks', 'your-first-site'],
       ['a-contact-form', 'your-first-site'],
       ['work-in-a-workspace', 'your-first-site'],
-      ['editors-and-approvals', 'your-first-site'],
+      ['set-up-approvals', 'your-first-site'],
+      ['send-for-approval', 'set-up-approvals'],
+      ['review-and-approve', 'send-for-approval'],
+      ['when-the-usual-way-wont-do', 'set-up-approvals'],
       ['webhooks', 'your-first-site'],
       ['ship-the-site', 'your-first-site'],
       ['a-site-in-several-languages', 'your-first-site'],
@@ -257,6 +260,30 @@ describe('a walkthrough', () => {
         '---\ntitle: A\nsummary: A.\norder: 1\nstart: gone\n---\n\n## One\n\n### Do\n\nIt.\n',
       )
       expect(() => docsSections(dir)).toThrow('starts from "gone", which sets up no site')
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  test('may start from one that builds on a site, but not round in a circle (story 688)', () => {
+    const dir = mkdtempSync(join(ROOT, 'output', 'docs-sources-'))
+    const write = (name: string, front: string) =>
+      writeFileSync(
+        join(dir, 'walkthroughs', `${name}.md`),
+        `---\ntitle: ${name}\nsummary: S.\n${front}---\n\n## One\n\n### Do\n\nIt.\n`,
+      )
+    try {
+      mkdirSync(join(dir, 'walkthroughs'))
+      write('site', 'order: 1\nsite: A site\n')
+      write('first', 'order: 2\nstart: site\n')
+      write('second', 'order: 3\nstart: first\n')
+      expect(docsSections(dir).walkthroughs.children.map((p) => [p.slug, p.start])).toEqual([
+        ['site', undefined],
+        ['first', 'site'],
+        ['second', 'first'],
+      ])
+      write('first', 'order: 2\nstart: second\n')
+      expect(() => docsSections(dir)).toThrow('starts from "second", which sets up no site')
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }

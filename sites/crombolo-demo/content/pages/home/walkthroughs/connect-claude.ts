@@ -4,7 +4,7 @@ import { walkthroughPage } from '../../../../components/content-types/walkthroug
 
 export default page(walkthroughPage, {
   name: { 'en-US': 'Make a page with Claude', 'es-ES': 'Make a page with Claude' },
-  order: 15,
+  order: 18,
   values: {
     umbracoUrlName: 'connect-claude',
     editUrl: `https://github.com/kineco-au/crombolo-cms/edit/main/sites/crombolo-demo/docs/walkthroughs/connect-claude.md`,

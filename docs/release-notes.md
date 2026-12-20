@@ -35,6 +35,13 @@ point at `docs/stories/`.
   workflow's stages, the workspaces in progress, the prompt that opens a workspace for a covered
   change, and a workspace sent back. A site made from the demo template before this keeps its own
   pages. No migration.
+- **Walkthroughs for approvals per workspace (688).** The demo's *Editors and approvals*
+  walkthrough is replaced by four: *Set up approvals* (an editors' group, a workflow of two
+  stages, someone to approve), *Send a workspace for approval*, *Review and approve*, and *When
+  the usual way won't do* (skipping, publishing without approval, imports, handing work over and
+  turning workflows off). A walkthrough may now start from another that builds on a site; the
+  list shows it under that site. `/walkthroughs/editors-and-approvals` is gone. The Inbox's
+  picture shows a workspace waiting for approval, a form entry and a mention. No migration.
 
 - **A workflow's page lists the workspaces in it (693).** For administrators, an *In progress*
   tab on a workflow's own page lists each workspace waiting at a stage of it, sent back by it,

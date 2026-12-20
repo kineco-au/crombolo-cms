@@ -1,7 +1,7 @@
 ---
 title: Members-only pages
 summary: Keep a page for signed-in members of a group, with a sign-in page for everyone else.
-order: 9
+order: 12
 start: your-first-site
 feature: private-pages
 ---

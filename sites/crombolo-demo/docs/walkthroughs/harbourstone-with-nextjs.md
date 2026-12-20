@@ -1,7 +1,7 @@
 ---
 title: Harbourstone with Next.js
 summary: Harbourstone with a Next.js front end in web/, the front end and the back office both running.
-order: 15
+order: 18
 site: Harbourstone
 feature: next-js-front-ends
 choice: Database: SQLite, Postgres

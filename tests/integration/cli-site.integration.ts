@@ -69,6 +69,10 @@ interface Following {
   until?: string
   /** A placeholder in the steps, filled from the first output that matches. */
   vars?: Record<string, RegExp>
+  /** A placeholder filled from the start: what the reader knows from an earlier walkthrough. */
+  given?: Record<string, string>
+  /** Commands a step runs that say what is wrong and exit so, by their words after `crombolo`. */
+  fails?: string[]
   /** The reader's choice, where it is not the run's database. */
   option?: 'SQLite' | 'Postgres'
 }
@@ -202,9 +206,18 @@ describe('a site built from the command line, and shipped as a bundle', () => {
   const plain = (text: string) => text.replace(/[\s│]+/g, ' ')
 
   /** Every quoted thing in what a step says to expect is printed, or is a file or setting it made. */
-  async function expectSeen(slug: string, title: string, see: string, at: string, out: string) {
+  async function expectSeen(
+    slug: string,
+    title: string,
+    see: string,
+    at: string,
+    out: string,
+    ran: string[] = [],
+  ) {
     for (const [, html] of see.matchAll(/<code>(.*?)<\/code>/gs)) {
       const quoted = unescapeHtml(html as string)
+      // A command the step ran, named by what follows `crombolo`: its output is the step's
+      if (ran.includes(quoted)) continue
       if (quoted.startsWith('bunx crombolo ')) {
         await ok(at, ...words(quoted).slice(2))
         continue
@@ -233,6 +246,8 @@ describe('a site built from the command line, and shipped as a bundle', () => {
       skip = [],
       until,
       vars = {},
+      given = {},
+      fails = [],
       option = onPostgres ? 'Postgres' : 'SQLite',
     }: Following = {},
   ) {
@@ -256,7 +271,7 @@ describe('a site built from the command line, and shipped as a bundle', () => {
       ...skip,
       ...(until ? [until] : []),
     ])
-    const filled = new Map<string, string>()
+    const filled = new Map<string, string>(Object.entries(given))
     const fill = (text: string) =>
       [...filled].reduce((done, [name, value]) => done.replaceAll(name, value), text)
     // A database the reader starts is for the folder they make next, or the one a command
@@ -269,6 +284,7 @@ describe('a site built from the command line, and shipped as a bundle', () => {
       }
       if (left.delete(step.title) && skip.includes(step.title)) continue
       let out = ''
+      const ran: string[] = []
       await by[step.title]?.(at)
       const done = instead[step.title]
       if (done) out += await done(at)
@@ -307,8 +323,13 @@ describe('a site built from the command line, and shipped as a bundle', () => {
                 databases.set(at, named)
                 database = undefined
               }
+              ran.push(args.join(' '))
               if (args[0] === 'start') out += await start(...args.slice(1))
-              else out += (await ok(at, ...args)).out
+              else if (fails.includes(args.join(' '))) {
+                const run = await cli(at, ...args)
+                expect(run.code, `crombolo ${args.join(' ')}\n${run.out}`).not.toBe(0)
+                out += run.out
+              } else out += (await ok(at, ...args)).out
             } else if (!(first === 'bun' && rest[0] === 'install') && first !== undefined)
               throw new Error(`${slug}, ${step.title}: no way to run "${segment.trim()}"`)
           }
@@ -318,10 +339,10 @@ describe('a site built from the command line, and shipped as a bundle', () => {
           const found = pattern.exec(out)?.[1]
           if (found) filled.set(name, found)
         }
-      if (out && step.see) await expectSeen(slug, step.title, fill(step.see), at, out)
+      if (out && step.see) await expectSeen(slug, step.title, fill(step.see), at, out, ran)
     }
     expect([...filled.keys()].sort(), `${slug}: placeholders filled`).toEqual(
-      Object.keys(vars).sort(),
+      [...Object.keys(vars), ...Object.keys(given)].sort(),
     )
     expect(starts, slug).toBe(served.length)
     expect([...left], `${slug}: steps it no longer has`).toEqual([])
@@ -365,6 +386,62 @@ describe('a site built from the command line, and shipped as a bundle', () => {
     return harbourstone
   }
 
+  /** `crombolo login` in a site's folder, allowed in the back office of the site running there. */
+  async function loginAs(at: string, server: Serving, username: string, password: string) {
+    const origin = server.url.replace(/\/$/, '')
+    const handle = {
+      fetch: (request: Request) => fetch(new Request(request.url.replace(ORIGIN, origin), request)),
+    } as unknown as ServerHandle
+    const office = await signIn(handle, { username, password })
+    const login = Bun.spawn(['bun', CLI, 'login'], {
+      cwd: siteDir(at),
+      env: environment(at),
+      stdout: 'pipe',
+      stderr: 'pipe',
+    })
+    const timer = setTimeout(() => login.kill(), 60_000)
+    let printed = ''
+    const decoder = new TextDecoder()
+    const read = async (stream: ReadableStream<Uint8Array>) => {
+      for await (const chunk of stream) printed += decoder.decode(chunk)
+    }
+    const reading = Promise.all([read(login.stdout), read(login.stderr)])
+    while (!/check it shows\s+(\S+)/.test(printed) && login.exitCode === null) await Bun.sleep(100)
+    const userCode = /check it shows\s+(\S+)/.exec(printed)?.[1]
+    expect(userCode, printed).toBeDefined()
+    const decided = await office.post(`${V1}/security/back-office/device/decide`, {
+      userCode,
+      approve: true,
+    })
+    expect(decided.status).toBe(204)
+    await reading
+    clearTimeout(timer)
+    expect(await login.exited, printed).toBe(0)
+    return printed
+  }
+
+  /** Someone invited, their password set by the link, as they would in a browser. */
+  async function acceptInvite(at: string, invited: string, password: string) {
+    const link = /(http:\/\/\S*inviteCode=\S+)/.exec(invited)?.[1]
+    expect(link, invited).toBeDefined()
+    const url = new URL(link as string)
+    const server = await serve(at)
+    try {
+      const accepted = await fetch(new URL(`${V1}/user/invite/create-password`, server.url), {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          user: { id: url.searchParams.get('userId') },
+          token: url.searchParams.get('inviteCode'),
+          password,
+        }),
+      })
+      expect(accepted.status, await accepted.clone().text()).toBe(200)
+    } finally {
+      await server.stop()
+    }
+  }
+
   const shows = async (site: string) =>
     JSON.parse((await ok(site, 'site', 'show', '-o', 'json')).out)
 
@@ -399,12 +476,146 @@ describe('a site built from the command line, and shipped as a bundle', () => {
     await merged.stop()
   }, 300_000)
 
-  test('Editors and approvals: the group, and the workflow that asks it', async () => {
-    const site = await bakery('approvals')
-    await follow('editors-and-approvals', site, [])
+  /** Story 688: the approvals walkthroughs, each from a copy of the site the one before left. */
+  const MAYA = { username: 'maya@example.com', password: 'Maya-walkthrough-1!' }
+  const ADMIN_LOGIN = 'admin@crombolo.local'
+  let approvals: Promise<string> | undefined
+  const approvalsSite = () => {
+    approvals ??= (async () => {
+      const site = await bakery('approvals')
+      await follow('set-up-approvals', site, [], {
+        given: { '<your username>': ADMIN_LOGIN },
+        fails: ['workflows check'],
+        instead: {
+          'Invite an approver': async (at) => {
+            const invited = await ok(
+              at,
+              ...['users', 'invite', MAYA.username, '--name', 'Maya Ortiz'],
+              ...['--group', 'editors', '--group', 'legal'],
+            )
+            await acceptInvite(at, invited.out, MAYA.password)
+            return invited.out
+          },
+        },
+      })
+      return site
+    })()
+    return approvals
+  }
+  let sent: Promise<string> | undefined
+  const sentSite = () => {
+    sent ??= (async () => {
+      const site = await copyOf(await approvalsSite(), 'send')
+      await follow('send-for-approval', site, [], {
+        by: {
+          // What the back office does: the change saved in a new workspace, then sent.
+          'Change a page': async (at) => {
+            await ok(at, 'workspace', 'open', 'Spring update')
+            await ok(
+              at,
+              ...['content', 'update', '/Home', '--workspace', 'Spring update'],
+              ...['--set', 'title=Spring at the bakery', '--publish'],
+            )
+          },
+          'Send it': async (at) => {
+            await ok(at, 'workspace', 'send', 'Spring update', '--note', 'The spring menu.')
+          },
+        },
+      })
+      return site
+    })()
+    return sent
+  }
+  /** The workspaces waiting for approval, read as anyone in the folder can. */
+  const waiting = async (site: string) =>
+    (
+      JSON.parse((await ok(site, 'workspace', 'list', '-o', 'json')).out) as {
+        items: Array<{ name: string; state: string; sent: boolean }>
+      }
+    ).items
+      .filter((w) => w.state === 'open' && w.sent)
+      .map((w) => w.name)
+
+  test('Set up approvals: the groups, the workflow of two stages, and someone to approve', async () => {
+    const site = await approvalsSite()
     const shown = await shows(site)
     expect(shown.workflows.map((w: { alias: string }) => w.alias)).toEqual(['signOff'])
     expect(shown.userGroups).toContainEqual({ alias: 'editors', name: 'Editors', source: 'site' })
+    expect(shown.userGroups).toContainEqual({ alias: 'legal', name: 'Legal', source: 'site' })
+    expect((await ok(site, 'workflows', 'show', 'signOff')).out).toContain('legal')
+    expect((await ok(site, 'users', 'show', ADMIN_LOGIN)).out).toContain('editors')
+  }, 300_000)
+
+  test('Send a workspace for approval: one waits, the other is withdrawn', async () => {
+    const site = await sentSite()
+    expect(await waiting(site)).toEqual(['Spring update'])
+  }, 300_000)
+
+  test('Review and approve: approved by the second person, the change is live', async () => {
+    const site = await copyOf(await sentSite(), 'review')
+    let server: Serving | undefined
+    await follow('review-and-approve', site, [], {
+      instead: {
+        // Signed in as the approver, the back office allowing it, then the step's commands.
+        'From the command line': async (at) => {
+          server = await serve(at)
+          let out = await loginAs(at, server, MAYA.username, MAYA.password)
+          const step = docsSections()
+            .walkthroughs.children.find((p) => p.slug === 'review-and-approve')
+            ?.walkthrough?.stages.flatMap((s) => s.steps)
+            .find((s) => s.title === 'From the command line')
+          for (const line of step?.code[0]?.text.split('\n') ?? []) {
+            const args = words(line).slice(2)
+            if (args[0] === 'login' || args.length === 0) continue
+            out += (await ok(at, ...args)).out
+          }
+          return out
+        },
+      },
+    })
+    if (!server) throw new Error('the site was not started')
+    expect(await page(server, '/')).toContain('<h1>Spring at the bakery</h1>')
+    await server.stop()
+    expect(await waiting(site)).toEqual([])
+  }, 300_000)
+
+  test('When the usual way won’t do: an import past the workflows, a hand-over, a workflow off', async () => {
+    const site = await copyOf(await approvalsSite(), 'usual')
+    await follow('when-the-usual-way-wont-do', site, [], {
+      by: {
+        'Import a site': async (at) => {
+          await ok(at, 'site', 'export', '--out', 'site.tgz')
+        },
+        // The people the example names: Ada in two groups, so one can be taken away.
+        'Hand work over': async (at) => {
+          await ok(
+            at,
+            'users',
+            'invite',
+            'ada@example.com',
+            '--group',
+            'editors',
+            '--group',
+            'writer',
+          )
+          await ok(at, 'users', 'invite', 'jonas@example.com', '--group', 'writer')
+        },
+        'Turn a workflow off': async (at) => {
+          await ok(at, 'workspace', 'open', 'Spring update')
+          await ok(
+            at,
+            ...['content', 'update', '/Home', '--workspace', 'Spring update'],
+            ...['--set', 'title=Spring at the bakery', '--publish'],
+          )
+          await ok(at, 'workspace', 'send', 'Spring update')
+        },
+      },
+    })
+    expect((await ok(site, 'workflows', 'list')).out).toMatch(/signOff.*off/)
+    expect((await ok(site, 'users', 'show', 'ada@example.com')).out).not.toContain('editors')
+    const server = await serve(site)
+    expect(await page(server, '/')).toContain('<h1>Spring at the bakery</h1>')
+    await server.stop()
   }, 300_000)
 
   test('Webhooks: the webhook is there', async () => {
@@ -516,38 +727,7 @@ describe('a site built from the command line, and shipped as a bundle', () => {
           server = await serve(at)
           const [, username = '', password = ''] =
             /username (\S+) password (\S+)/.exec(plain(server.banner)) ?? []
-          const origin = server.url.replace(/\/$/, '')
-          const handle = {
-            fetch: (request: Request) =>
-              fetch(new Request(request.url.replace(ORIGIN, origin), request)),
-          } as unknown as ServerHandle
-          const office = await signIn(handle, { username, password })
-          const login = Bun.spawn(['bun', CLI, 'login'], {
-            cwd: siteDir(at),
-            env: environment(at),
-            stdout: 'pipe',
-            stderr: 'pipe',
-          })
-          const timer = setTimeout(() => login.kill(), 60_000)
-          let printed = ''
-          const decoder = new TextDecoder()
-          const read = async (stream: ReadableStream<Uint8Array>) => {
-            for await (const chunk of stream) printed += decoder.decode(chunk)
-          }
-          const reading = Promise.all([read(login.stdout), read(login.stderr)])
-          while (!/check it shows\s+(\S+)/.test(printed) && login.exitCode === null)
-            await Bun.sleep(100)
-          const userCode = /check it shows\s+(\S+)/.exec(printed)?.[1]
-          expect(userCode, printed).toBeDefined()
-          const decided = await office.post(`${V1}/security/back-office/device/decide`, {
-            userCode,
-            approve: true,
-          })
-          expect(decided.status).toBe(204)
-          await reading
-          clearTimeout(timer)
-          expect(await login.exited, printed).toBe(0)
-          return printed
+          return await loginAs(at, server, username, password)
         },
       },
       by: {
@@ -612,7 +792,10 @@ describe('a site built from the command line, and shipped as a bundle', () => {
       'pages-and-blocks',
       'a-contact-form',
       'work-in-a-workspace',
-      'editors-and-approvals',
+      'set-up-approvals',
+      'send-for-approval',
+      'review-and-approve',
+      'when-the-usual-way-wont-do',
       'webhooks',
       'ship-the-site',
       'a-site-in-several-languages',
