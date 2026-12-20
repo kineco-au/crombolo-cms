@@ -5,6 +5,7 @@
  */
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { hasSection } from '@crombolo/api-management/domain'
 import type { SchemaWorkflow } from '@crombolo/core'
 import {
   ApprovalRepository,
@@ -15,7 +16,9 @@ import {
 } from '@crombolo/data'
 import { DefinitionWriteError, setupPlacesOf, setupText, WORKFLOWS_DIR } from '@crombolo/schema'
 import type { CromboloConfig } from '@crombolo/server'
+import { Flags } from '@oclif/core'
 import { CliError } from '../errors.ts'
+import { signedInPerson } from './acting.ts'
 import { type Io, siteConfig } from './site.ts'
 import {
   commitDefinitionEdit,
@@ -163,10 +166,39 @@ export function requirementOf(value: string | undefined) {
   )
 }
 
+/** Story 674: taken only to be refused, saying where workflows are set. */
+export const workflowWorkspaceFlag = {
+  workspace: Flags.string({
+    summary: 'refused: workflows are set in Main',
+    helpValue: '<name>',
+    hidden: true,
+  }),
+}
+
 /** `--dry-run` and `--no-apply`, as every definition edit takes them. */
 export const workflowEditFlags = {
   'dry-run': editFlags['dry-run'],
   'no-apply': editFlags['no-apply'],
+  ...workflowWorkspaceFlag,
+}
+
+/**
+ * Story 674: a workflow is changed in Main, never a workspace, by someone with Settings
+ * (the command's section) and Code.
+ */
+export function refuseWorkflowChange(flags: { workspace?: string }): void {
+  if (flags.workspace !== undefined)
+    throw new CliError(
+      'refused',
+      'Workflows are set in Main, in Settings, never in a workspace: nothing was changed.',
+      { hint: 'Leave out --workspace.' },
+    )
+  const person = signedInPerson()
+  if (person && !person.isAdmin && !hasSection(person, 'code'))
+    throw new CliError(
+      'refused',
+      "Changing a workflow needs the Code section as well as Settings, which your groups don't give you.",
+    )
 }
 
 const WHERE = /^\s*\S+\.ts(?: \([^)]*\))?: /

@@ -36,8 +36,9 @@ which.
   are carried to the merge.
 - **Media and Library items** (`390`), made, changed, moved, sorted and deleted as pages
   are; a media item's file is its own until the merge (below).
-- **Languages, the dictionary, blueprints, forms and workflow set-up** (`392`): the first
-  four as files in its copy, blueprints as pages are (below).
+- **Languages, the dictionary, blueprints and forms** (`392`): all but blueprints as files
+  in its copy, blueprints as pages are (below). Workflows are not a workspace's: they are set
+  in Main (story `674`, below).
 - **Who may see a page** (story `460`): setting, changing or removing its members-only
   rule changes the workspace's copy of the page, read back there
   (`GET …/document/{id}/public-access` with the header) and served on its address, while
@@ -223,15 +224,16 @@ wrote it.
 
 A workspace holds the site's definitions as the site keeps them: `schema/`, and under
 `components/` each page type, block type and composition as its `.type.ts` beside its
-template, each data and media type, each form as its `.form.ts` and each workflow
-(story 527). Those are code, so the workspace changes them only for someone with Code, and
-not at all where the code is locked.
+template, each data and media type and each form as its `.form.ts` (story 527). Those are
+code, so the workspace changes them only for someone with Code, and not at all where the code
+is locked. Member types (story 540) and workflows (story 674) are Main's alone: it holds no copy
+of either, and Main's are laid in wherever its definitions are opened (`withMainOnly`).
 
 - **Its rows are built from both folders,** laid out as the site has them, so a
   definition finds what it imports. Main's are read the same way for a merge's check.
 - **A type saved there is written into its copy of the type's file,** in place, its
-  comments kept; a renamed page type's template is renamed with it. Languages, forms and
-  workflows are changed in its copy. A file's Source is read-only in a workspace.
+  comments kept; a renamed page type's template is renamed with it. Languages and forms are
+  changed in its copy. A file's Source is read-only in a workspace.
 - **A move is the workspace's** until its merge: the type's file and its template leave
   one folder and arrive in another, and the files that import it follow. A folder is
   made there by moving a type into it.
@@ -351,7 +353,7 @@ not at all where the code is locked.
   workspace (their own where the site requires one, opened at that first change) or Main,
   in the folder they pick there ([forms](forms.md#files-sent-with-entries-added-to-the-library-story-548)).
 
-## Languages, the dictionary, blueprints, forms and workflows (story 392)
+## Languages, the dictionary, blueprints and forms (story 392)
 
 - **Languages** are the workspace's copy of `schema/languages.ts`, read and written
   there by the language operations with the header. The merge brings the file in with
@@ -369,16 +371,32 @@ not at all where the code is locked.
   (`WorkspaceDocumentBlueprint`), and a change to Main's is a version of the
   workspace's, its delete waiting for the merge. One can be made in a folder (story `616`).
   Their folders, moves and history are Main's.
-- **Forms and workflows** are set up through Crombolo's own routes, which read and write
-  `components/forms/` and `components/workflows/` as files. With the header (the back office sends it on these calls too), a
+- **Forms** are set up through Crombolo's own routes, which read and write
+  `components/forms/` as files. With the header (the back office sends it on these calls too), a
   request runs against a folder holding the workspace's copy (`inSchemaPlace`), and
-  whatever the request changed there becomes the workspace's files. A workflow changed
-  in a workspace is not in force until the merge.
-- **What a removal costs is checked against the site.** A language that holds values, a
-  form field that entries hold, and a workflow with requests waiting under it each become
-  a change that loses something (`language-values-dropped`,
-  `form-field-entries-orphaned`, `workflow-requests-withdrawn`), and each is accepted by
+  whatever the request changed there becomes the workspace's files.
+- **What a removal costs is checked against the site.** A language that holds values and a
+  form field that entries hold each become a change that loses something
+  (`language-values-dropped`, `form-field-entries-orphaned`), and each is accepted by
   name before the merge goes ahead. Without data at stake they merge as they are.
+
+## Workflows are set in Main (story 674)
+
+A workspace cannot change the workflow that judges it. Workflows are set on the *Workflows*
+card in Settings, in Main, and take effect at once ([workflows](workflows.md#where-workflows-are-set-story-674)).
+
+- **A workspace holds none.** It takes no copy as it opens, and Main's are laid in wherever its
+  definitions are read. The workflow routes ignore the `Crombolo-Workspace` header.
+- **Refused, naming the file:** a write under `components/workflows/` through a workspace's file
+  routes (`"<path>" is a workflow, and workflows are set in Main, in Settings.`), and a change
+  carrying one staged into a workspace, packed from another site or not (`its file "<path>" is
+  a workflow, and workflows are set in Main, in Settings`). A site bundle staged as a change
+  (story 680) leaves its workflows out and names them (`workflows`, and a note).
+- **Not marked, merged or reopened:** `workspace-marks` passes a workflow file by, a merge
+  leaves one out, and a change reopened as a workspace holds none.
+- **The upgrade** (migration 145, `TakeWorkflowsOutOfWorkspaces`) takes every workflow file out
+  of each open workspace's list. `crombolo upgrade check` names each workspace whose changes to
+  a workflow it takes out (`workflowChanges`), before it runs.
 - **The workspace's site** renders with its own languages and dictionary.
 
 ## Settings (story 544)
@@ -457,7 +475,7 @@ from it.
 - **Offered** in the Changes panel, on the Workspaces page's list of changes, in the Actions
   of a changed item's own screen and in the tree menu of an item marked as changed (an
   entity action, `Crombolo.EntityAction.UndoChange`, shown by the condition
-  `Crombolo.Condition.ChangedInWorkspace`; the type, data-type, form and workflow trees add it
+  `Crombolo.Condition.ChangedInWorkspace`; the type, data-type and form trees add it
   to their own menus). It asks first, with the back office's own confirmation: "Undo the
   changes to <item>?", *Undo change* or *Cancel*. The command line does not ask.
 - **A page** loses the workspace's versions, values, languages, schedule and pending move,
@@ -492,7 +510,7 @@ workspace, or needed in two, is not made again by hand.
 
 - **Offered** beside *Undo change*, above it: in the Changes panel, in the Actions of a changed
   item's own screen and in its tree menu (`Crombolo.EntityAction.CopyChange`, on the same
-  condition; the type, data-type, form and workflow trees add it to their own menus with
+  condition; the type, data-type and form trees add it to their own menus with
   *Undo change*). A dialog, "Copy <item> to a workspace", lists the open workspaces the person
   is in, but this one and those staged, with *Copy* or *Move*. The back office's own
   confirmation asks only where something comes along or a change there is replaced; then
@@ -1178,12 +1196,12 @@ merged is checked together by `changes check --since <change>` (story `406`,
   on an item that only holds a changed one below it. Everything unmarked is as Main has
   it; in Main nothing is marked. The site answers what a
   workspace holds, by the name each tree knows an item by, at `GET /{key}/marks`
-  (`workspace-marks.ts`): pages, media and Library items by key, types, forms, workflows
+  (`workspace-marks.ts`): pages, media and Library items by key, types, forms
   and dictionary items by key, templates by key and files by their path; `undo` names, for
   each marked page or file, what *Undo change* puts back and the name it asks by (story 677;
   a dictionary item has none, being one line of the dictionary's file). The trees get
   the element from the fork's tree row (`docs/backoffice-hosting.md`), which gives it each
-  item's `unique`; the tree of forms and workflows, which the plugin draws, uses the same.
+  item's `unique`; the tree of forms, which the plugin draws, uses the same.
 - **The strip and the switch keep up:** a save through the Management API, or a workspace
   opened, renamed or deleted, is told on `window` (`crombolo:workspaces-changed`), and the
   switch's name and count and the icons' state are read again.

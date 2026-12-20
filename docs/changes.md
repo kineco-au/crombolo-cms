@@ -151,13 +151,14 @@ on another site and merged there as a merge's change is.
 
 A type, a data type, a component, a stylesheet or a script saved straight in Main is
 recorded as a change by its author, with the file's text before and after (a type as
-the schema writes its file). So are a language (`schema/languages.ts`), a form or a
-workflow (its file under `schema/`), and the dictionary, as the file a workspace holds
+the schema writes its file). So are a language (`schema/languages.ts`), a form (its file
+under `components/forms/`), and the dictionary, as the file a workspace holds
 it in (`content/dictionary.jsonl`, one item per line); a blueprint is listed as a page
 is (story 392). A person's edits gather in one change until ten minutes
 pass with none (`EDIT_WINDOW_MS`); then it closes and the next opens. Their page edits
 in that time are listed on it too (story 388): each page as it stood before their first
-save there and as they left it.
+save there and as they left it. A workflow saved in Main is not: it takes effect at once and
+no change ever carries one (story 674, [workflows](workflows.md#where-workflows-are-set-story-674)).
 
 With `CROMBOLO_WORKSPACES_REQUIRED`, Main takes no direct edit of a page, a type, a
 data type or a file: everyone works in a workspace, and what they may change there is

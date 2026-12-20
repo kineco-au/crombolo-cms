@@ -1,6 +1,5 @@
 /**
- * The tree of forms or of workflows (story 289), in Structure or beside them: their folders
- * and their items,
+ * The tree of forms (story 289), in Structure: their folders and their items,
  * with making, renaming and moving, or a word saying why they cannot be changed.
  * Forms' root opens the list of forms; a folder is a real folder of files.
  */
@@ -11,16 +10,13 @@ import { definitionTree, readOnlyWords } from './definition-tree-model.js'
 import { actionButtons } from './dialog-actions.js'
 import { formsTree, moveForm, sendFormFolder } from './forms-client.js'
 import { countIn } from './type-tree-model.js'
-import { listWorkflows, moveWorkflow, sendWorkflowFolder } from './workflow-client.js'
 import { undoChoices, watchUndo } from './workspace-undo.js'
 
 /** Structure, a place under Content (story 385). */
 const STRUCTURE = 'section/content/structure'
 
-/** A form's screens, and the workflow designer, in Components (Structure). */
+/** A form's screens, in Components (Structure). */
 const formsAt = () => `${STRUCTURE}/forms`
-
-const workflowsAt = (query = '') => `${STRUCTURE}/workflows${query}`
 
 const KINDS = {
   Forms: {
@@ -36,27 +32,6 @@ const KINDS = {
     load: formsTree,
     folder: sendFormFolder,
     move: moveForm,
-  },
-  Workflows: {
-    label: 'Workflows',
-    get root() {
-      return workflowsAt()
-    },
-    rootLabel: 'Workflows',
-    itemNoun: 'workflow',
-    icon: 'icon-mindmap',
-    open: (item) => workflowsAt(`?workflow=${encodeURIComponent(item.alias)}`),
-    create: (folder) => workflowsAt(`?new=${encodeURIComponent(folder)}`),
-    load: async () => {
-      const list = await listWorkflows()
-      return {
-        items: list.items ?? [],
-        folders: list.folders ?? [],
-        readOnlyBecause: list.readOnlyBecause,
-      }
-    },
-    folder: sendWorkflowFolder,
-    move: moveWorkflow,
   },
 }
 

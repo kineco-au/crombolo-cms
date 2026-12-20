@@ -584,11 +584,13 @@ section constants); the Inbox is at `inbox` (story 595). Old addresses redirect:
 `section/forms`, `section/library`, `section/translation`, `section/workflow`,
 `section/approvals` (the live side's too) and `section/content/approvals` in the fork's `moved-sections.ts` (the last routed ahead of Content's,
 which would otherwise take it), and Settings' old Structure, Code, Forms, Workflows and editor
-addresses in its layout.
+addresses in its layout. Workflows are a Settings card since story 674: Settings' `workflows`
+and Components' `section/content/structure/workflows` open `dashboard/workflows`.
 
 **Code is a row of Components, not a tab (story 524).** Components' tree is, in order,
-Content types, Forms, Shared code, Media types, Data types and Workflows
-(menu-item weights on `Umb.Menu.StructureSettings`); the three type rows are ours since
+Content types, Forms, Shared code, Media types and Data types
+(menu-item weights on `Umb.Menu.StructureSettings`); Workflows, its last row until story 674,
+is a Settings card; the three type rows are ours since
 story 525, in place of Umbraco's trees (`schema-as-code.md`). Shared code (`shared-code.js`) is a
 row of ours that draws Umbraco's own menu `Umb.Menu.Templating` beneath it: Main
 components, Stylesheets and Scripts, each opened, made, renamed and deleted as before. It
@@ -596,7 +598,7 @@ is shown with Code (`Crombolo.Section.Code`), which stays the permission that ch
 code.
 
 **Every row has its own icon and a count (story 532):** every item in every folder below it,
-folders left out. The type rows and Forms and Workflows (`definition-tree.js`) count the tree
+folders left out. The type rows and Forms (`definition-tree.js`) count the tree
 they loaded. Shared code adds up the `count` its three trees' roots answer with
 (`shared-code-count.js`), and Document Blueprints, Umbraco's own row, takes its icon and the
 `count` of its root's answer in the fork (`document-blueprint-tree.repository.ts`), where a
@@ -635,14 +637,19 @@ workspace's colour (`stripTint`, from `colourOf`), so it shows what the workspac
 `--crombolo-content-strip-height` makes room for it. It raises `crombolo:mark-section` to keep
 Content's tab marked. Settings has no Build group.
 
-Forms and Workflows are nodes in Components, below Data Types: two `menuItem`s whose element is
+Forms is a node in Components, below Data Types: a `menuItem` whose element is
 `definition-tree.js`, told which tree by `meta.kind`. Components' layout routes
-`section/content/structure/forms` and `.../workflows`, and Content types' list at
+`section/content/structure/forms`, and Content types' list at
 `.../content-types`, so the tree stays on screen. The section's alias is
-`Crombolo.Section.Types` (story 663), and its address is as it was. The same
-elements answer at `section/content/forms/view/forms` and `.../workflows`, views of the Forms
-section with `meta.noTab`, for someone with Forms and not Components: the menu's Components opens
-there for them.
+`Crombolo.Section.Types` (story 663), and its address is as it was.
+
+**Workflows are a Settings card (story 674),** `Crombolo.Dashboard.Workflows` at
+`section/settings/dashboard/workflows`, shown to everyone with Settings, its element the
+designer (`workflow-designer.js`): the list, with *Create workflow* for someone who may change
+them, and each workflow's editor at `?workflow=<alias>`. Nothing of `components/workflows/` is
+in the Components tab: Main's components routes neither list nor read it and refuse a write
+there (`withoutFolder`), and a workspace's never hold it. The designer's calls carry no
+workspace header.
 
 A page's and a Library item's History tab (story 592) is `history-tab.js`, a `workspaceView`
 on `Umb.Workspace.Document` and `Umb.Workspace.Element`; `history-views.js` excludes

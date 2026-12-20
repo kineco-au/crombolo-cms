@@ -17,6 +17,7 @@ import {
 } from '@crombolo/data'
 import { CONTENT_TYPES_DIR } from '@crombolo/schema'
 import { changedActions } from './action-modules.ts'
+import { isWorkflowKey } from './definition-tree.ts'
 import { logger } from './logging.ts'
 import type { WorkspaceMerging } from './node-operations.ts'
 import type { WorkspaceSchema } from './workspace-schema.ts'
@@ -385,7 +386,8 @@ export function createWorkspaceChecks(options: WorkspaceCheckOptions) {
       const shared = (filePlan?.writes ?? {}) as Record<string, string | null>
       // Story 645: an action the workspace changed itself is not merged, so not shown.
       const leftOut = new Set(filePlan?.actionsLeftOut ?? [])
-      const merged = files.filter((f) => !leftOut.has(f.path))
+      // Story 674: a workflow a workspace held before then is never merged, so not shown.
+      const merged = files.filter((f) => !leftOut.has(f.path) && !isWorkflowKey(f.path))
       const filesOut = merged.map((f) => ({
         path: f.path,
         base: f.base,

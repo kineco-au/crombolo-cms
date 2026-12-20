@@ -37,6 +37,12 @@ export const CARDS = {
     title: 'Webhooks',
     description: 'Tell other systems when content changes',
   },
+  // Story 674: set in Main, read with Settings and changed with Code as well.
+  'Crombolo.Dashboard.Workflows': {
+    group: 'Site',
+    title: 'Workflows',
+    description: 'Who approves changes, stage by stage',
+  },
   'Crombolo.Dashboard.Email': {
     group: 'Site',
     title: 'E-mail',

@@ -123,6 +123,7 @@ describe(`changes dashboard (${dialectUnderTest})`, () => {
       'userProfileApp:Crombolo.UserProfileApp.Comments',
       'workspaceContext:Crombolo.WorkspaceContext.User.ServiceAccountRedirect',
       'dashboard:Crombolo.Dashboard.CiAccess',
+      'dashboard:Crombolo.Dashboard.Workflows',
       'dashboard:Crombolo.Dashboard.Email',
       // Settings → Schema, in place of Umbraco's Models Builder (story 342).
       'dashboard:Crombolo.Dashboard.Schema',
@@ -180,7 +181,6 @@ describe(`changes dashboard (${dialectUnderTest})`, () => {
       'menuItem:Crombolo.MenuItem.DataTypes',
       'menuItem:Crombolo.MenuItem.SharedCode',
       'menuItem:Crombolo.MenuItem.Forms',
-      'menuItem:Crombolo.MenuItem.Workflows',
       'menuItem:Crombolo.MenuItem.Actions',
       'propertyEditorSchema:Crombolo.FormPicker',
       'propertyEditorUi:Crombolo.PropertyEditorUi.FormPicker',

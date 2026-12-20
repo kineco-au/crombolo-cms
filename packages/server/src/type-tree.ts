@@ -46,9 +46,10 @@ import {
 } from './definition-folders.ts'
 import {
   COMPONENTS_PREFIX,
+  isMainOnlyKey,
   openDefinitionTree,
   SCHEMA_PREFIX,
-  withSharedMemberTypes,
+  withMainOnly,
 } from './definition-tree.ts'
 import { type MovedFile, moveFiles, movesUnder } from './file-moves.ts'
 
@@ -439,13 +440,14 @@ export async function inWorkspaceTypes<T>(
   changed: () => Promise<void>,
 ): Promise<T> {
   const store = new WorkspaceFileRepository(db)
-  const own = withSharedMemberTypes(
+  const own = withMainOnly(
     new Map(
       [...(await store.files(workspace.id))].filter(
         ([key]) => key.startsWith(SCHEMA_PREFIX) || key.startsWith(COMPONENTS_PREFIX),
       ),
     ),
     files.schemaDir,
+    componentsDirOf(files),
   )
   const tree = openDefinitionTree(
     own,
@@ -465,7 +467,7 @@ export async function inWorkspaceTypes<T>(
     let any = false
     for (const key of new Set([...own.keys(), ...after.keys()])) {
       const text = after.get(key) ?? null
-      if ((own.get(key) ?? null) === text) continue
+      if ((own.get(key) ?? null) === text || isMainOnlyKey(key)) continue
       await store.write(workspace.id, key, text, 'none')
       any = true
     }

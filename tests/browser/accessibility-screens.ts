@@ -303,6 +303,7 @@ export const SCREENS: Screen[] = [
       ],
       ['Deployment pipelines', 'ci-access', 'crombolo-ci-access', 'Crombolo.Dashboard.CiAccess'],
       ['E-mail', 'email', 'crombolo-email-settings', 'Crombolo.Dashboard.Email'],
+      ['Workflows', 'workflows', 'crombolo-workflow-designer', 'Crombolo.Dashboard.Workflows'],
       ['Schema', 'schema', 'crombolo-schema-transfer', 'Crombolo.Dashboard.Schema'],
       [
         'Trusted signers',
@@ -369,7 +370,6 @@ export const SCREENS: Screen[] = [
       'Crombolo.MenuItem.DataTypes',
       'Crombolo.MenuItem.SharedCode',
       'Crombolo.MenuItem.Forms',
-      'Crombolo.MenuItem.Workflows',
       'Crombolo.MenuItem.Actions',
     ],
     open: (page) => at(page, '/crombolo/section/content/structure', 'crombolo-type-tree'),
@@ -420,12 +420,6 @@ export const SCREENS: Screen[] = [
         .click()
       return 'crombolo-forms-overview'
     },
-  },
-  {
-    name: 'Workflow designer',
-    covers: [],
-    open: (page) =>
-      at(page, '/crombolo/section/content/structure/workflows', 'crombolo-workflow-designer'),
   },
   {
     name: 'Action module',

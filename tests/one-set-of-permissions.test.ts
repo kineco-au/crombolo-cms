@@ -166,7 +166,8 @@ const FILE_CASES: Array<{
   {
     what: 'a workflow',
     file: 'components/workflows/review.ts',
-    needs: ['structure', 'components'],
+    // Story 674: Settings and Code.
+    needs: ['settings', 'components'],
   },
   { what: 'a webhook', file: 'schema/webhooks/notify.ts', needs: ['settings'] },
   { what: 'the SEO settings', file: 'settings/seo.jsonl', needs: ['settings'] },

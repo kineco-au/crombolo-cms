@@ -1594,6 +1594,13 @@
           }
         },
         {
+          "name": "workflows",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
           "name": "notes",
           "type": "array",
           "items": {
@@ -21439,6 +21446,26 @@
               {
                 "name": "state",
                 "type": "string"
+              }
+            ]
+          }
+        },
+        {
+          "name": "workflowChanges",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "workspace",
+                "type": "string"
+              },
+              {
+                "name": "files",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
               }
             ]
           }

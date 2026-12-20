@@ -58,6 +58,8 @@ export default class ChangesStage extends BaseCommand {
       { name: 'leftOut', type: 'array', items: { type: 'string' } },
       // Story 680: the member types the site carries, by name, which are never staged.
       { name: 'memberTypes', type: 'array', items: { type: 'string' } },
+      // Story 674: the workflows the site carries, by name, which are set in Main.
+      { name: 'workflows', type: 'array', items: { type: 'string' } },
       { name: 'notes', type: 'array', items: { type: 'object' } },
     ],
     outcomes: ['conflicts_found'],
@@ -96,6 +98,7 @@ export default class ChangesStage extends BaseCommand {
         refused?: boolean
         leftOut?: string[]
         memberTypes?: string[]
+        workflows?: string[]
         notes?: Array<{ says: string }>
         title?: string
         message?: string
@@ -138,6 +141,7 @@ export default class ChangesStage extends BaseCommand {
         conflicts: body.conflicts ?? [],
         leftOut: body.leftOut ?? [],
         memberTypes: body.memberTypes ?? [],
+        workflows: body.workflows ?? [],
         notes: body.notes ?? [],
       }
     })

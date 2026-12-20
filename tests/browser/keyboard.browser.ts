@@ -68,7 +68,7 @@ test('a workflow stage moves with the arrow keys and connects with Enter, each s
   })
   expect(saved.status(), await saved.text()).toBe(200)
   try {
-    await page.goto(`/crombolo/section/content/structure/workflows?workflow=${WORKFLOW.alias}`)
+    await page.goto(`/crombolo/section/settings/dashboard/workflows?workflow=${WORKFLOW.alias}`)
     const designer = page.locator('crombolo-workflow-designer')
     await designer.getByRole('tab', { name: 'Stages' }).click()
 

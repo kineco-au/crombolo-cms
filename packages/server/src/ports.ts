@@ -56,7 +56,12 @@ import {
   type Workspace,
 } from '@crombolo/data'
 import { type PublishedCache, templatesIn } from '@crombolo/render'
-import { loadSchemaDirectory, type SchemaUserGroup, setupText } from '@crombolo/schema'
+import {
+  loadSchemaDirectory,
+  type SchemaUserGroup,
+  setupText,
+  WORKFLOWS_DIR,
+} from '@crombolo/schema'
 import { createNodeLookup } from './access.ts'
 import { createAuditHistory } from './adapters/audit.ts'
 import { createBlueprintPort } from './adapters/blueprints.ts'
@@ -94,7 +99,10 @@ import {
 import {
   compilingFilePort,
   createWorkspaceFilePort,
+  MAIN_ONLY_DETAIL,
   type WorkspaceFileAreaOptions,
+  withoutFolder,
+  workflowInMainDetail,
 } from './adapters/workspace-file-port.ts'
 import { workspaceLocalizationPort, writeLanguagesFile } from './adapters/workspace-languages.ts'
 import { backOfficeUrl } from './back-office-url.ts'
@@ -598,14 +606,22 @@ export function createDeps(options: DepsOptions): ManagementApiDeps {
         )
       : shared
   deps.components = workspaceFiles(
-    compilingFilePort(createComponentsPort(options.config.componentsDir, readOnly)),
+    withoutFolder(
+      compilingFilePort(createComponentsPort(options.config.componentsDir, readOnly)),
+      `${WORKFLOWS_DIR}/`,
+      workflowInMainDetail,
+      'components/',
+    ),
     {
       prefix: 'components/',
       extension: '.tsx',
       also: ['.ts'],
       rewrites: ['.cshtml'],
       compiles: true,
-      mainOnly: `${ACTIONS_DIR}/`,
+      mainOnly: {
+        [`${ACTIONS_DIR}/`]: () => MAIN_ONLY_DETAIL,
+        [`${WORKFLOWS_DIR}/`]: workflowInMainDetail,
+      },
     },
   )
   deps.componentSnippets = COMPONENT_SNIPPETS

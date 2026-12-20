@@ -146,11 +146,19 @@ describe('who may change them, and where', () => {
 
     const forms = await modeller.json<{ readOnlyBecause: string | null }>(FORMS)
     expect(forms.readOnlyBecause).toBe('code')
-    const workflows = await modeller.json<{ readOnlyBecause: string | null; editable: boolean }>(
+    // Story 674: workflows are Settings', not Types and forms'.
+    expect((await modeller.call(WORKFLOWS)).status).toBe(403)
+    await h.post(`${V1}/user-group`, group('setters', [SECTION_ALIASES.settings]))
+    const setter = await signInAsGroup(h, 'setters')
+    const workflows = await setter.json<{ readOnlyBecause: string | null; editable: boolean }>(
       WORKFLOWS,
     )
     expect(workflows).toMatchObject({ readOnlyBecause: 'code', editable: false })
-    expect((await modeller.del(`${WORKFLOWS}/signOff`)).status).toBe(409)
+    const refused = await setter.del(`${WORKFLOWS}/signOff`)
+    expect(refused.status).toBe(409)
+    expect(((await refused.json()) as { message: string }).message).toBe(
+      "You don't have permissions to edit this page",
+    )
     expect(existsSync(join(root, 'components/workflows/signOff.ts'))).toBe(true)
 
     const photo = await new ContentTypeRepository(h.server.db, { kind: 'media' }).byAlias('photo')

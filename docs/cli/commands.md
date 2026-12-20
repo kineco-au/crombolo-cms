@@ -7520,6 +7520,7 @@ crombolo changes stage <path> [--profile <profile>] [--env <env>] [--include-pri
 - `conflicts` (array of object)
 - `leftOut` (array of string)
 - `memberTypes` (array of string)
+- `workflows` (array of string)
 - `notes` (array of object)
 
 **Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`.
@@ -9619,6 +9620,9 @@ crombolo upgrade check [--fix] [--set <set>] [--backup-taken]
   - `workflow` (string)
   - `action` (string)
   - `state` (string)
+- `workflowChanges` (array of object)
+  - `workspace` (string)
+  - `files` (array of string)
 - `deprecated` (array of object)
   - `group` (string)
   - `permission` (string)

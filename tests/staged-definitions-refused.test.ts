@@ -39,14 +39,27 @@ export const contentPage = pageType({
 })
 `
 
-/** A workflow naming a page type whose file this site does not have. */
-const WORKFLOW_PATH = 'components/workflows/articleSignOff.ts'
-const WORKFLOW = `import { workflow } from '@crombolo/crombolo/schema'
-import { article } from '../content-types/article.type.ts'
+/** A page type composed of one whose file this site does not have. */
+const LISTING_PATH = 'components/content-types/listing.type.ts'
+const LISTING = `import { pageType } from '@crombolo/crombolo/schema'
+import { article } from './article.type.ts'
 
-export const articleSignOff = workflow({
-  name: 'Article sign-off',
-  appliesTo: { branches: [], contentTypes: [article] },
+export const listing = pageType({
+  name: 'Listing',
+  allowAtRoot: true,
+  compositions: [article],
+})
+`
+const MISSING = 'imports ./article.type.ts, which this site does not have'
+
+/** A workflow, which a change never carries (story 674). */
+const WORKFLOW_PATH = 'components/workflows/pageSignOff.ts'
+const WORKFLOW = `import { workflow } from '@crombolo/crombolo/schema'
+import { contentPage } from '../content-types/contentPage.type.ts'
+
+export const pageSignOff = workflow({
+  name: 'Page sign-off',
+  appliesTo: { branches: [], contentTypes: [contentPage] },
   stages: [{ alias: 'review', name: 'Review', approvers: ['editor'] }],
 })
 `
@@ -156,50 +169,32 @@ const carrying = (...files: Array<[string, string]>): ChangeBundle =>
 describe(`a staged change whose definitions cannot be used here (${dialectUnderTest})`, () => {
   test('a file it imports that the site lacks is refused with a 409 naming it, staged or checked', async () => {
     const s = await site()
-    const change = carrying([WORKFLOW_PATH, WORKFLOW])
+    const change = carrying([LISTING_PATH, LISTING])
     for (const query of ['stage=true', 'check=true', '']) {
       const refused = await s.putChange(change, query)
       expect(refused.status, `${query}: ${JSON.stringify(refused.body)}`).toBe(409)
-      expect(refused.body.conflicts).toContainEqual({
-        change: change.key,
-        item: WORKFLOW_PATH,
-        says: 'appliesTo.contentTypes[0]: imports ../content-types/article.type.ts, which this site does not have',
-        file: WORKFLOW_PATH,
-        path: 'appliesTo.contentTypes[0]',
-        message: 'imports ../content-types/article.type.ts, which this site does not have',
-      })
+      expect(refused.body.conflicts).toContainEqual(
+        expect.objectContaining({ change: change.key, item: LISTING_PATH, message: MISSING }),
+      )
       if (query) expect(refused.body.refused, query).toBe(true)
     }
     expect(await s.workspaces()).toEqual([])
   }, 60_000)
 
-  test('a workflow importing its approver groups is refused, saying to name them by alias (story 552)', async () => {
+  test('a change carrying a workflow is refused, naming it: workflows are set in Main (story 674)', async () => {
     const s = await site()
-    const importing = `import { editor, workflow } from '@crombolo/crombolo/schema'
-import { contentPage } from '../content-types/contentPage.type.ts'
-
-export const pageSignOff = workflow({
-  name: 'Page sign-off',
-  appliesTo: { branches: [], contentTypes: [contentPage] },
-  stages: [{ alias: 'review', name: 'Review', approvers: [editor] }],
-})
-`
-    const path = 'components/workflows/pageSignOff.ts'
-    const change = carrying([path, importing])
+    const change = carrying([WORKFLOW_PATH, WORKFLOW])
     for (const query of ['stage=true', 'check=true', '']) {
-      const refused = await s.putChange(change, query)
-      expect(refused.status, `${query}: ${JSON.stringify(refused.body)}`).toBe(409)
-      expect(refused.body.conflicts.map((c) => c.says)).toContain(
-        `stages[0].approvers: "Page sign-off" names its approvers by importing group files: name them by alias, approvers: ['editor']`,
+      const refused = (await s.putChange(change, query)) as unknown as {
+        status: number
+        body: { detail?: string }
+      }
+      expect(refused.status, `${query}: ${JSON.stringify(refused.body)}`).toBe(400)
+      expect(refused.body.detail).toBe(
+        `Its file "${WORKFLOW_PATH}" is a workflow, and workflows are set in Main, in Settings.`,
       )
     }
     expect(await s.workspaces()).toEqual([])
-    const byAlias = carrying([
-      path,
-      importing.replace('editor, workflow', 'workflow').replace('[editor]', "['editor']"),
-    ])
-    const taken = await s.putChange(byAlias, 'check=true')
-    expect(taken.status, JSON.stringify(taken.body)).toBe(200)
   }, 60_000)
 
   test('a second type under one alias is refused naming both files', async () => {
@@ -228,10 +223,7 @@ export const pageSignOff = workflow({
     expect(first.status, JSON.stringify(first.body)).toBe(200)
     const into = first.body.workspace as string
     const before = await s.filesOf(into)
-    const refused = await s.putChange(
-      carrying([WORKFLOW_PATH, WORKFLOW]),
-      `stage=true&into=${into}`,
-    )
+    const refused = await s.putChange(carrying([LISTING_PATH, LISTING]), `stage=true&into=${into}`)
     expect(refused.status, JSON.stringify(refused.body)).toBe(409)
     expect(refused.body.refused).toBe(true)
     expect(await s.filesOf(into)).toEqual(before)
@@ -241,16 +233,14 @@ export const pageSignOff = workflow({
   test('a checkout staged from a site is refused the same way', async () => {
     const s = await site()
     const checkout = mkdtempSync(join(s.root, 'checkout-'))
-    writeFiles(checkout, { ...BASE, [WORKFLOW_PATH]: WORKFLOW })
+    writeFiles(checkout, { ...BASE, [LISTING_PATH]: LISTING })
     const refused = await s.sent(
       `${CHANGES}/from-site?source=ci&into=CI&base=now`,
       packCheckout(checkout, 'riverside'),
     )
     expect(refused.status, JSON.stringify(refused.body)).toBe(409)
     expect(refused.body.refused).toBe(true)
-    expect(refused.body.conflicts.map((c) => c.message)).toContain(
-      'imports ../content-types/article.type.ts, which this site does not have',
-    )
+    expect(refused.body.conflicts.map((c) => c.message)).toContain(MISSING)
     expect(await s.workspaces()).toEqual([])
   }, 60_000)
 })

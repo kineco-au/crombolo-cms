@@ -80,6 +80,17 @@ export default class UpgradeCheck extends BaseCommand {
         },
       },
       {
+        name: 'workflowChanges',
+        type: 'array',
+        items: {
+          type: 'object',
+          fields: [
+            { name: 'workspace', type: 'string' },
+            { name: 'files', type: 'array', items: { type: 'string' } },
+          ],
+        },
+      },
+      {
         name: 'deprecated',
         type: 'array',
         items: {
@@ -120,6 +131,7 @@ export default class UpgradeCheck extends BaseCommand {
         deprecated: report.deprecated,
         ciWithoutGroup: report.ciWithoutGroup,
         perPageRequests: report.perPageRequests,
+        workflowChanges: report.workflowChanges,
       }
     }
     const fix = await ops.upgradeFix(config, { set, backupTaken: flags['backup-taken'] })

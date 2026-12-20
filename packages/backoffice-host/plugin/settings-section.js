@@ -64,6 +64,9 @@ const MODES = {
 /** Where each place is now. */
 const PLACE_PATHS = { structure: 'section/content/structure', code: 'section/content/code' }
 
+/** The Workflows card (story 674), where workflows were a node of Components before. */
+const WORKFLOWS_CARD = 'section/settings/dashboard/workflows'
+
 /** Sends an address to another, as a bookmark of one that moved should. */
 const moveTo = (path) => {
   history.replaceState(null, '', `${new URL(path, document.baseURI).pathname}${location.search}`)
@@ -321,7 +324,7 @@ export class CromboloSettingsSectionElement extends UmbLitElement {
         })
       },
     }))
-    // Content types' list, Forms and Workflows are in Components' tree, which stays beside them.
+    // Content types' list and Forms are in Components' tree, which stays beside them.
     const forms = (path, tag, load) => ({
       path,
       component: async () => {
@@ -330,6 +333,11 @@ export class CromboloSettingsSectionElement extends UmbLitElement {
       },
       setup: () => this.#showing('structure'),
     })
+    const moved = (path, to) => ({
+      path,
+      component: () => document.createElement('div'),
+      setup: () => moveTo(to),
+    })
     const mode = this.#mode()
     if (mode !== 'settings') {
       this._routes = [
@@ -337,11 +345,8 @@ export class CromboloSettingsSectionElement extends UmbLitElement {
           ? [
               forms('content-types', 'crombolo-type-list', () => import('./type-list.js')),
               forms('forms', 'crombolo-forms-overview', () => import('./forms-overview.js')),
-              forms(
-                'workflows',
-                'crombolo-workflow-designer',
-                () => import('./workflow-designer.js'),
-              ),
+              // Story 674: workflows are a Settings card now; their old address leads there.
+              moved('workflows', WORKFLOWS_CARD),
               // Story 645: an action module, opened from the Actions row.
               forms('actions', 'crombolo-action-module', () => import('./action-module.js')),
             ]
@@ -352,17 +357,12 @@ export class CromboloSettingsSectionElement extends UmbLitElement {
       ]
       return
     }
-    // Structure and Code were Settings' trees, and Forms and Workflows nodes in
-    // Structure: the addresses people have open them in their places (story 385).
-    const moved = (path, to) => ({
-      path,
-      component: () => document.createElement('div'),
-      setup: () => moveTo(to),
-    })
+    // Structure and Code were Settings' trees, and Forms a node in Structure: the
+    // addresses people have open them in their places (story 385).
     this._routes = [
       moved('forms/entries', 'section/inbox/view/entries'),
       moved('forms', `${PLACE_PATHS.structure}/forms`),
-      moved('workflows', `${PLACE_PATHS.structure}/workflows`),
+      moved('workflows', WORKFLOWS_CARD),
       moved('structure', PLACE_PATHS.structure),
       moved('code', PLACE_PATHS.code),
       // Umbraco's welcome, which this page replaces: an address people have.
@@ -377,8 +377,6 @@ export class CromboloSettingsSectionElement extends UmbLitElement {
           return document.createElement('div')
         },
       },
-      // Workflows were a Settings card, then beside forms (story 289): an address people have.
-      moved('dashboard/workflows', `${PLACE_PATHS.structure}/workflows`),
       ...dashboards,
       // Last, so that it is the screen's own address where a live site is named.
       moved('dashboard/member-types', 'section/member-management'),
