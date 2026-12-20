@@ -610,6 +610,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `687` | An administrator turns workflows off | must | L | done | 684 |
 | `686` | The workflow journeys are tested end to end | must | M | done | 676, 683, 684, 685, 687, 689 |
 | `693` | A workflow's page lists the workspaces in it | should | S | done | 687 |
+| `694` | The demo site sells approvals per workspace | must | S | done | 686, 687, 691, 693 |
 
 
 ### Epic T — Types and templates

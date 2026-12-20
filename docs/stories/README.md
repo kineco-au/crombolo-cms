@@ -295,7 +295,6 @@ it.
 | `454` | Extensions in a workspace | should | XL | abandoned | superseded by 459 |
 | `688` | Walkthroughs for approvals per workspace | must | M | ready | 683, 684, 685, 686, 687 |
 | `692` | Approvals per page are removed | must | M | ready | 669, 687, 691 |
-| `694` | The demo site sells approvals per workspace | must | S | in progress | 686, 687, 691, 693 |
 
 ### Epic T — Types and templates
 
