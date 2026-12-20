@@ -62,6 +62,11 @@ Taken 2026-12-16, with the [design board](https://claude.ai/artifact/Fx2sJw7fTZu
 10. **One setup, with exceptions.** The setup covers every website this Crombolo serves, and any of
     them, a top-level page with a domain of its own, can be given its own instead. With one website
     only the one setup shows.
+11. **Several tools at once, one for each website** (decided 2026-12-20). Every tool a site has
+    can be connected at the same time, and each website counts with one of them, or nothing. Each
+    tool's section shows its connection and the environment variable its key comes from, with a
+    green mark when it is set; a website's row picks its tool and gives that tool's ID for it (the
+    site in Plausible; a measurement and property ID in Google, `625`).
 
 ## Plan
 
