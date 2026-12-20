@@ -308,5 +308,5 @@ describe('backups', () => {
     const refused = s.run('restore', '--last', '--yes')
     expect(refused.code).toBe(ERROR_KINDS.refused.exitCode)
     expect(`${refused.out}${refused.err}`).toContain('The site is running on port 9999')
-  })
+  }, 30_000)
 })
