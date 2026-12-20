@@ -514,6 +514,10 @@ Tried beside 0.105.0.
   own any more: the per-page send answers `410`, and *Send for approval* and *Request
   unpublish* no longer show on a page. Story 656's rule, that a merge kept to a page's open
   request, is gone. No migration.
+- A command run beside a SQLite site that is running no longer fails now and then with
+  "database is locked" or "Someone else is changing this content right now": it waits for the
+  site's write to finish, as long as `CROMBOLO_LOCK_TIMEOUT_SECONDS`. When the wait runs out it
+  exits as a `conflict` (6), to try again, where it once said `internal` (1).
 
 **Migrations**
 

@@ -4,6 +4,9 @@
  * scale is tests/load/concurrency.load.ts.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { ObjectTypes } from '@crombolo/core'
 import {
   ContentBusyError,
@@ -430,6 +433,64 @@ describe('contention through the server', () => {
         expect(await Promise.all(runs)).toEqual([0, 1, 2, 3, 4, 5])
       } finally {
         await db.close()
+      }
+    },
+  )
+})
+
+describe('two processes over one SQLite file', () => {
+  test.skipIf(dialectUnderTest !== 'sqlite')(
+    'a transaction holds the write lock from its start, so another’s commit cannot fail its write',
+    async () => {
+      const dir = mkdtempSync(join(tmpdir(), 'crombolo-write-lock-'))
+      const file = join(dir, 'site.sqlite')
+      const site = await connect({ dialect: 'sqlite', file })
+      const command = await connect({ dialect: 'sqlite', file, lockTimeoutMs: 20 })
+      try {
+        await site.exec('CREATE TABLE note (text TEXT)')
+        let refused: unknown
+        await site.transaction(async (tx) => {
+          await tx.query('SELECT count(*) FROM note')
+          // A deferred transaction let this in, then failed its own write with SQLITE_BUSY.
+          await command.exec("INSERT INTO note VALUES ('beside')").catch((error) => {
+            refused = error
+          })
+          await tx.exec("INSERT INTO note VALUES ('first')")
+        })
+        expect(classifyContention(refused)).toBe('busy')
+        await command.exec("INSERT INTO note VALUES ('after')")
+        expect(await site.query('SELECT text FROM note ORDER BY rowid')).toEqual([
+          { text: 'first' },
+          { text: 'after' },
+        ])
+      } finally {
+        await command.close()
+        await site.close()
+        rmSync(dir, { recursive: true, force: true })
+      }
+    },
+  )
+
+  test.skipIf(dialectUnderTest !== 'sqlite')(
+    'a read-only connection still reads in a transaction',
+    async () => {
+      const dir = mkdtempSync(join(tmpdir(), 'crombolo-read-only-'))
+      const file = join(dir, 'site.sqlite')
+      const site = await connect({ dialect: 'sqlite', file })
+      try {
+        await site.exec('CREATE TABLE note (text TEXT)')
+        await site.exec("INSERT INTO note VALUES ('kept')")
+        const reader = await connect({ dialect: 'sqlite', file, readOnly: true })
+        try {
+          expect(await reader.transaction((tx) => tx.query('SELECT text FROM note'))).toEqual([
+            { text: 'kept' },
+          ])
+        } finally {
+          await reader.close()
+        }
+      } finally {
+        await site.close()
+        rmSync(dir, { recursive: true, force: true })
       }
     },
   )
