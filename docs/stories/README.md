@@ -64,7 +64,7 @@ as it should be possible to add without breaking a site.
 | 2e | `650` — One set of permissions, directly and at a merge | Done |
 | 2f | `664`–`684` — Approvals per workspace | Workflows were not ready for 1.0; changes how every covered change reaches Main |
 | 3 | `596` — Site search through Typesense | Done |
-| 4 | `602` — Analytics, Plausible first, then `625` and `626` | A feature of 1.0 |
+| 4 | `602` — Analytics, Plausible first, then `625` and `626` | A feature of 1.0; `602` ships in 0.106, ahead of it |
 | 5 | `275` — Crombolo's own screens are accessible | Done |
 | 6 | `618` — What 1.0 promises | What the rest is held to |
 | 7 | `619` — What is left from before 1.0 is removed | The last chance before 2.0 for the database |
