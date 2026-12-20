@@ -29,15 +29,13 @@ outside change as unserved in every published page of the affected types, so a h
 until what they need is served holds them for ever. Seen with 97 files, a page type's definition
 among them.
 
-## Decision to make before starting
+## Decided 2026-12-20
 
-1. **Record the deployed files in the run that brought them** (`how.run`): the boot sync, finding
-   an import or install run pending, puts the files it finds in that run's change rather than an
-   `outside` one, so reporting the bundle's change served covers them. Keeps the served view's rule
-   as it is. Recommended.
-2. **Let a host report "served up to this change"**, covering every change before it, outside ones
-   included. Simpler, but it also marks served an edit made outside the back office that the served
-   copy may not have.
+**The deployed files are recorded in the run that brought them** (`how.run`): the boot sync, finding
+an import or install run pending, puts the files it finds in that run's change rather than an
+`outside` one, so reporting the bundle's change served covers them; the served view's rule stays as
+it is. Not "served up to this change", which would also mark served a genuine outside edit. Ships in
+the next release, not as a 0.105.x patch.
 
 ## Acceptance criteria
 
