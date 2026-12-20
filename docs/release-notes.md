@@ -6,6 +6,18 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **A site's file carries its workflows whole (689).** An export of a site with workflow files
+  and no schema files of its own carried each workflow twice, and was refused on import as
+  incomplete; it now carries each once, as the site wrote it, and the export no longer writes
+  the database's copy over the site's own file. A whole-site replace keeps the site's workflows
+  its file does not carry, and writes those it does; removing one stays an act of its own (the
+  *Workflows* card, `crombolo workflows remove`). Workflows a file carries are synced as the
+  import applies, an overlay's included, so a changed one's `onChange` reaches waiting pages
+  and workspaces. No migration.
+
+  **Upgrade notes:** a site file exported from a site with workflows and no schema files by
+  an earlier release cannot be imported: export it again.
+
 - **The files an import brings with a restart are its change's (685).** An import or install
   stays pending until the next start-up, whose sync records the files it finds, the code the
   import brought, in that import's change rather than as "Changed outside the back office".

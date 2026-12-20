@@ -19,6 +19,7 @@ import {
   loadSchemaDirectory,
   type SchemaSet,
   siteFiles,
+  WORKFLOWS_DIR,
 } from '@crombolo/schema'
 import { BUNDLE_SECTIONS, type BundleFile } from '@crombolo/transfer'
 import type { CromboloConfig } from './config.ts'
@@ -61,6 +62,26 @@ export async function schemaOfDatabase(db: Db): Promise<Map<string, string> | un
   if (!holdsTypes(set)) return undefined
   return new Map(
     siteFiles(set, { scaffold: false, check: false }).map((file) => [file.path, file.text]),
+  )
+}
+
+/**
+ * Story 689: the database's files less those the site's own components stand for: one at a path
+ * the site has, and its workflows when the site has workflow files of its own.
+ */
+export function besideOwnFiles(
+  files: ReadonlyMap<string, string>,
+  own: readonly BundleFile[],
+): Map<string, string> {
+  const workflows = `${BUNDLE_SECTIONS.components}/${WORKFLOWS_DIR}/`
+  const paths = new Set(
+    own.filter((file) => file.path.startsWith(`${BUNDLE_SECTIONS.components}/`)).map((f) => f.path),
+  )
+  const ownWorkflows = own.some((file) => file.path.startsWith(workflows))
+  return new Map(
+    [...files].filter(
+      ([path]) => !paths.has(path) && !(ownWorkflows && path.startsWith(workflows)),
+    ),
   )
 }
 

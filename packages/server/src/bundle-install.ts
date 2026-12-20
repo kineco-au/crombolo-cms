@@ -88,6 +88,7 @@ import {
   type FileAction,
   keepCoveredFiles,
   keepDictionary,
+  keepSiteWorkflows,
   keptDictionary,
   leftOutOfChange,
   migrationChanges,
@@ -719,13 +720,14 @@ export async function checkBundleContent(
   const signature = await signatureDecision(db, config, bundle, provenance, input)
   if (signature.problem) throw new CommandError(`This bundle is refused: ${signature.problem}.`)
   const prepared = await transferOptions(db, config, bundle, input)
+  const whole = input.replace ? keepSiteWorkflows(config, bundle.carried) : bundle.carried
   const found = await coveredOf(db, bundle.set, prepared.under, input.replace, {
     config,
-    carried: bundle.carried,
+    carried: whole,
   })
   const covered = [...found.carried, ...found.kept, ...found.files]
   const set = without(bundle.set, found.carried)
-  const carried = found.sections ?? bundle.carried
+  const carried = found.sections ?? whole
   const check = await checkBundle(db, set, prepared.options)
   await recordPending(db, bundle, input, prepared.options.allowMissingBlobs ?? false)
   // Rehearsed rather than predicted, so the refusals are publish's own, word
@@ -989,6 +991,7 @@ async function installBundleContentAs(
     return refuse(['only a whole-site file (crombolo site export) can replace a site'])
   const missing = requiresProblems(manifest, config.siteDir)
   if (missing.length > 0) return refuse(missing)
+  if (replace) carried = keepSiteWorkflows(config, carried)
   // Story 459: an extension's root and the keys it ships, before anything is written.
   const extension = bundle.package.bundleType === 'extension' ? bundle.package : undefined
   const shippedPages = set.nodes
@@ -1171,8 +1174,11 @@ async function installBundleContentAs(
   }
 
   const carriesSchema = (carried.carries.schema ?? []).length > 0
-  // Story 509: page, block and composition types are files under components/.
-  const carriesTypes = (carried.carries.components ?? []).some((path) => path.endsWith('.type.ts'))
+  // Story 509: page, block and composition types are files under components/; story 689:
+  // workflows too, synced into Main's store so their `onChange` reaches what waits.
+  const carriesTypes = (carried.carries.components ?? []).some(
+    (path) => path.endsWith('.type.ts') || isWorkflowKey(path),
+  )
   // ---- 2. One transaction
   let schemaAction: string | undefined
   let dictionary: SectionResult['dictionary']

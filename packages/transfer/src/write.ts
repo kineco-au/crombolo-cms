@@ -488,9 +488,11 @@ function planBundle(
   // rather than written and silently ignored at the far end.
   const extra = [...sections].sort((a, b) => a.path.localeCompare(b.path))
   const carries: Partial<Record<BundleSection, string[]>> = {}
-  for (const file of extra) {
+  for (const [i, file] of extra.entries()) {
     const section = sectionOf(file.path)
     if (!section || section === 'public') throw new Error(`${file.path} is not in a bundle section`)
+    // Written once, it would be listed and hashed twice, and no reader would find it whole.
+    if (extra[i - 1]?.path === file.path) throw new Error(`${file.path} is carried twice`)
     carries[section] = [...(carries[section] ?? []), file.path]
   }
 
