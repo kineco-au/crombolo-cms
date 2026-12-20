@@ -437,7 +437,8 @@ it is sending.
 - **`Crombolo-Options`:** JSON, every field optional: `dryRun`, `publish`,
   `label`, `resolutions`, `resolveAll` and `replaceFiles` (allow replacing
   files the remote has; `site deploy` sends it); story 695's `skipWorkflows`
-  (an administrator's, or a CI deploy's), `workspace` and `editable`.
+  (an administrator's, or a CI deploy's), `workspace` and `editable`;
+  story 700's `merge`.
 
 A bundle of content alone needs the `content` level and the push permission. One
 that carries content types, views, styles or code needs the `all` level (403
@@ -461,7 +462,10 @@ nothing and adds `clean` and `covered`, what a workflow covers there. An apply a
 whole into a workspace and sent for approval instead (story 695, [workflows](workflows.md#imports-go-through-the-workflows-story-695)):
 200 with `staged: true`, `runId: null`, `workspace` (`{ key, name }`), `request` (`{ key,
 workflows }`, null when left for its owner or not sent), `notSent` (`{ message, items }` when
-sending was refused) and `notStaged` (what no change carries). A staging refused is
+sending was refused, or the merge `merge` asked for was: why it is left) and `notStaged` (what no
+change carries). With `merge: true` under Main merge-only, a workspace nothing in which is covered
+is merged at once as the caller, on the import's rights, and `merged` is `{ changeId }` (null
+otherwise; story 700). A staging refused is
 `not-staged`. `leftOut` is gone.
 
 `GET <api>/environments/{id}/runs?limit=&offset=` lists the applies, newest

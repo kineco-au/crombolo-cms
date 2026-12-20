@@ -4,15 +4,10 @@
  * words, and the stager a command in the site's folder uses.
  */
 
-import type { Principal } from '@crombolo/api-management/domain'
-import type {
-  CromboloConfig,
-  ImportStageOutcome,
-  ImportToStage,
-  ServerHandle,
-} from '@crombolo/server'
+import type { CromboloConfig, ServerHandle } from '@crombolo/server'
 import { Flags } from '@oclif/core'
 import { CliError } from '../errors.ts'
+import { importStager } from '../operations/import-stager.ts'
 import { signedInPerson } from './acting.ts'
 import { choiceFlag, choicesOf } from './merge-choices.ts'
 import type { Io } from './site.ts'
@@ -20,6 +15,12 @@ import type { Io } from './site.ts'
 export const skipWorkflowsFlag = Flags.boolean({
   summary:
     'write everything to Main without approval, rather than a workspace; administrators only',
+})
+
+/** Story 700: an import nothing covers, merged at once under Main merge-only. */
+export const mergeFlag = Flags.boolean({
+  summary:
+    'when Main takes changes only by a merge and no workflow covers the import, merge it into Main at once',
 })
 
 export const importWorkspaceFlags = {
@@ -54,6 +55,21 @@ export const stagedFields = [
       { name: 'workflows', type: 'array', items: { type: 'string' } },
     ],
   },
+  {
+    name: 'notSent',
+    type: 'object',
+    nullable: true,
+    fields: [
+      { name: 'message', type: 'string' },
+      { name: 'items', type: 'array', items: { type: 'string' } },
+    ],
+  },
+  {
+    name: 'merged',
+    type: 'object',
+    nullable: true,
+    fields: [{ name: 'changeId', type: 'string' }],
+  },
 ] as const
 
 /** A page, media or Library item or file a workflow covers, as the check names it. */
@@ -69,6 +85,8 @@ export interface StagedAnswer {
   request: { key: string; workflows: string[] } | null
   notSent?: { message: string; items: string[] } | null
   notStaged?: string[]
+  /** Story 700: merged into Main at once. */
+  merged?: { changeId: string } | null
 }
 
 /** Refuses `--skip-workflows` to someone signed in who is not an administrator. */
@@ -105,6 +123,10 @@ export function sayStaged(io: Io, staged: StagedAnswer): void {
     return
   }
   const name = staged.workspace.name
+  if (staged.merged) {
+    io.say(`\n  ${name} was merged into Main.`)
+    return
+  }
   if (staged.request) {
     io.say('\nSent for approval')
     io.say(
@@ -123,21 +145,13 @@ export function sayStaged(io: Io, staged: StagedAnswer): void {
 export const stagedResult = (staged: StagedAnswer | null | undefined) => ({
   workspace: staged?.workspace ?? null,
   request: staged?.request ?? null,
+  notSent: staged?.notSent ?? null,
+  merged: staged?.merged ?? null,
 })
 
 /**
- * Who a command in the site's folder stages as: the person signed in, or the site's
- * administrator, or with `owner`, that user.
- */
-async function stagerPrincipal(server: ServerHandle, owner: string | undefined) {
-  const { localPerson, personNamed } = await import('./work-site.ts')
-  if (owner) return personNamed(server, owner)
-  return localPerson(server)
-}
-
-/**
- * Stages for a command in the site's folder, through a server in this process made only when
- * an import has to be staged. Close it when done.
+ * Stages for a command in the site's folder, as the person signed in, the site's administrator
+ * or `owner`. Close it when done.
  */
 export function localStager(
   config: CromboloConfig,
@@ -148,28 +162,13 @@ export function localStager(
     server?: ServerHandle
     /** Story 696: `--choice` values, for the merge of the workspace it goes into. */
     choice?: readonly string[]
+    /** Story 700: `--merge`. */
+    merge?: boolean
   },
 ) {
-  let made: ServerHandle | undefined
-  return {
-    async stage(input: ImportToStage): Promise<ImportStageOutcome> {
-      let server = asked.server
-      if (!server) {
-        const { createServer } = await import('@crombolo/server')
-        made ??= await createServer({ ...config, role: 'web' }, { watchSiteFiles: false })
-        server = made
-      }
-      const principal: Principal = await stagerPrincipal(server, asked.owner)
-      return server.importStaging.stager(principal, {
-        ...(asked.workspace ? { workspace: asked.workspace } : {}),
-        ...(asked.editable ? { editable: true } : {}),
-        ...(choicesOf(asked.choice) ? { choices: choicesOf(asked.choice) } : {}),
-      })(input)
-    },
-    async close() {
-      await made?.close()
-    },
-  }
+  const { choice, ...rest } = asked
+  const choices = choicesOf(choice)
+  return importStager(config, { ...rest, ...(choices ? { choices } : {}) })
 }
 
 /** A staging refused, as the command line says it: nothing was staged. */

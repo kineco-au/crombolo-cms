@@ -482,10 +482,13 @@ whole-site replace still writes it, to clear what the bundle does not carry.
 An import that carries a page, media or Library item or file a workflow covers is not written:
 it is staged whole into a workspace, locked, and sent for approval, and Main is unchanged until
 the last approval merges it. Under Main merge-only every import is staged, and one nothing covers
-is left in its workspace for its owner to merge. `--workspace <name>` names the workspace,
+is left in its workspace for its owner to merge; with `--merge` (story 700) it is merged at once
+as whoever ran the import, with its `--choice` answers, where they hold the import's rights.
+`--workspace <name>` names the workspace,
 `--editable` opens it to work in, and an administrator's `--skip-workflows` writes it to Main as
 before. The command's text and `-o json` name the workspace and request (`workspace`,
-`request`). The rules are in [workflows](workflows.md#imports-go-through-the-workflows-story-695).
+`request`), and say whether it was merged (`merged: { changeId }`) or left (`notSent`). Code
+stages with `importStager` from `@crombolo/cli`, passed as `contentImport`'s `stage`. The rules are in [workflows](workflows.md#imports-go-through-the-workflows-story-695).
 
 ### Three ways: what the last import applied
 

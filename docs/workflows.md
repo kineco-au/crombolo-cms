@@ -350,6 +350,28 @@ before.
   (`workspace`, `request`). The workflows read are those already here, not ones the bundle
   brings.
 
+#### An unattended import under Main merge-only (story 700)
+
+A deploy nobody watches (`crombolo site import|apply --merge`, here or `--profile`; `merge: true`
+in `Crombolo-Options` on the remote's `bundles` route; `merge: true` to `importStager` in code) is
+staged as above, then, when nothing in its workspace is covered, merged at once as its importer,
+with its `--choice` answers (story 696) recorded on the change and *Merge* in the audit log
+("as it was imported"). When anything is covered it is sent for approval exactly as without
+`--merge`. Off merge-only `--merge` is taken and ignored. The Changes dashboard does not offer it.
+
+- **The import's rights.** The merge needs what staging needed (decision 4 above): "Apply
+  changes", and "Install code on this site" where it carries code; no administrator. It is
+  `WorkspaceRequests.mergeImported`, made while the workspace is locked, so `checkedMerge` asks
+  `mayStage` (`importRights`) in place of each change's own permission. Refused, or blocked by
+  Main, it is left in its workspace as without `--merge`, and `notSent` says why ("You may not
+  make every change it holds.", with the refusal in `items`). `--editable` opens it only then.
+- **What happened** is in the answer: `merged: { changeId }`, or `request` (sent), or `notSent`
+  (left), on the command line's `-o json`, `contentImport`'s `staged` and the remote's answer.
+- **From code:** `importStager(config, { workspace?, owner?, editable?, choices?, merge? })` from
+  `@crombolo/cli` returns `{ stage, close }`, passed as `contentImport`'s `stage`; it makes a
+  server in the process only when an import has to be staged, and stages as `owner`, the person
+  signed in, or the site's administrator. The command line's `localStager` is built on it.
+
 ### Main takes changes only by a merge
 
 A site setting `CROMBOLO_MAIN_MERGE_ONLY=true` (`mainMergeOnly`) treats every write to Main as
@@ -363,7 +385,7 @@ changes only by a merge*. It comes before the workflows: no skip (671) and no re
 gets a write past it, so the prompt offers only *Create workspace*. What is exempt from the
 gate above is exempt from it (the recycle bin, domains, workflow files, syncing files on
 disk, pushes, the site itself). Every import is staged (story 695): one nothing covers is left
-in its workspace for its owner to merge, not sent. The merge is
+in its workspace for its owner to merge, not sent, or with `--merge` merged at once (story 700). The merge is
 unchanged: a workspace no workflow covers merges directly; one a workflow covers waits for
 its approval. `tests/main-merge-only.test.ts` walks every write route with it on.
 

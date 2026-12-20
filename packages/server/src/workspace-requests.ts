@@ -877,6 +877,8 @@ export interface WorkspaceRequestsOptions {
       skipped: readonly string[]
       /** Story 672: an administrator merges it without these workflows' approval, saying why. */
       withoutApproval?: { reason: string }
+      /** Story 700: an import nothing covers, merged at once as its importer. */
+      imported?: boolean
       /** Story 696: the choices answered, settled against those declared at the merge. */
       choices?: Readonly<Record<string, string>>
     },
@@ -1839,6 +1841,33 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
         request: await view(principal, (await records().byId(request.id)) as WorkspaceRequest),
         ...(merged.choices?.length ? { choices: merged.choices } : {}),
       }
+    },
+
+    /**
+     * Story 700: a locked import's workspace nothing covers, merged at once as its importer,
+     * on the import's rights, with its choices. Refused as a merge is; left as it was.
+     */
+    async mergeImported(
+      principal: Principal,
+      workspace: Workspace,
+      asked: { accept?: readonly string[]; choices?: Readonly<Record<string, string>> },
+    ): Promise<{ changeId: string }> {
+      if (workspace.state !== 'open')
+        throw new ApprovalRefused('This workspace was merged already.', 409)
+      if (!workspace.stagedAsCame) throw new ApprovalRefused(SAID.mergeBlocked, 409)
+      const merged = await options.merge(workspace, principal, {
+        accepted: [...(asked.accept ?? [])],
+        publishAt: null,
+        approvals: '',
+        skipped: [],
+        imported: true,
+        ...(asked.choices ? { choices: asked.choices } : {}),
+      })
+      if (!merged.ok)
+        throw merged.refusals.length > 0
+          ? new RequestRefused(SAID.sendRefused, 403, merged.refusals)
+          : new RequestRefused(SAID.mergeBlocked, 409, merged.blockers)
+      return { changeId: merged.changeId }
     },
 
     /**

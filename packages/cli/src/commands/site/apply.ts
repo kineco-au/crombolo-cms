@@ -21,6 +21,7 @@ import {
   importWorkspaceFlags,
   localStager,
   maySkipWorkflows,
+  mergeFlag,
   orStagingRefused,
   sayCovered,
   sayStaged,
@@ -59,6 +60,7 @@ export default class SiteApply extends BaseCommand {
     'dry-run': dryRun,
     'skip-workflows': skipWorkflowsFlag,
     ...importWorkspaceFlags,
+    merge: mergeFlag,
     save: Flags.boolean({ summary: 'with --dry-run: write the answers into the package' }),
     ...profileFlags,
     structure: Flags.boolean({
@@ -129,6 +131,7 @@ export default class SiteApply extends BaseCommand {
       workspace?: string
       editable?: boolean
       choice?: string[]
+      merge?: boolean
       save?: boolean
       /** The site's own content files, built here (story 060). */
       local?: boolean
@@ -204,6 +207,7 @@ export default class SiteApply extends BaseCommand {
       workspace: flags.workspace,
       editable: flags.editable,
       choice: flags.choice,
+      merge: flags.merge,
     })
     const result = await orStagingRefused(() =>
       ops.contentImport(
@@ -229,6 +233,7 @@ export default class SiteApply extends BaseCommand {
         request: result.staged?.request ?? null,
         notSent: result.staged?.notSent,
         notStaged: result.staged?.notStaged,
+        merged: result.staged?.merged,
       })
       return {
         runId: null,

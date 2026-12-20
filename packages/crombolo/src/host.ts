@@ -30,6 +30,8 @@ export {
   contentCheck,
   contentImport,
   findTemplate,
+  type ImportStagerOptions,
+  importStager,
   membersExport,
   membersImport,
   membersRevert,

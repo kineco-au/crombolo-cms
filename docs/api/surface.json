@@ -629,6 +629,8 @@
       "fileSystemMediaStore",
       "findTemplate",
       "grantHashOf",
+      "importStager",
+      "type ImportStagerOptions",
       "installBundleCode",
       "INSTALLED_AS_DEPENDENCY",
       "installExtension",

@@ -82,6 +82,17 @@ Tried beside 0.105.0.
   script that read `leftOut` reads `workspace` and `request`; a `start --bundle` whose bundle a
   workflow covers adds `--owner <user>` or `--skip-workflows`.
 
+- **An unattended import lands in a merge-only Main (700).** Under Main merge-only, `--merge` on
+  `crombolo site import` and `site apply` (here and `--profile`, `merge` on the remote's
+  `bundles` route) merges an import's workspace into Main at once, as whoever ran it and with its
+  `--choice` answers, when nothing in it is covered; a covered one is sent for approval as before.
+  The merge needs the import's rights ("Apply changes", and "Install code on this site" where it
+  carries code); refused, the workspace is left and the answer says why. `-o json`, the remote's
+  answer and `contentImport`'s result add `merged` (`{ changeId }`) and `notSent`. Code stages an
+  import with `importStager(config, { workspace, owner, editable, choices, merge })` from
+  `@crombolo/cli` (and `@crombolo/crombolo/host`), passed as `contentImport`'s `stage`. Without merge-only `--merge` changes
+  nothing; the Changes dashboard is unchanged. No migration.
+
 - **The demo site sells approvals per workspace (694).** The Crombolo demo's home page point,
   *Publishing and approvals*, *The Inbox*, *Forms and workflows* and *History* say what approvals
   per workspace do, in English and Spanish, and a new feature page, *Approval workflows*, follows

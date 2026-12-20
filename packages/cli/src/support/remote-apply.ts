@@ -41,6 +41,7 @@ type ApplyFlags = TransferFlagValues & {
   workspace?: string
   editable?: boolean
   choice?: string[]
+  merge?: boolean
   structure?: boolean
   label?: string
 }
@@ -140,6 +141,7 @@ export async function applyToRemote(
         ...(flags.workspace ? { workspace: flags.workspace } : {}),
         editable: flags.editable === true,
         ...(choicesOf(flags.choice) ? { choices: choicesOf(flags.choice) } : {}),
+        ...(flags.merge ? { merge: true } : {}),
         label: flags.label,
         resolutions: input.resolutions,
         resolveAll: input.resolveAll,
@@ -167,6 +169,7 @@ export async function applyToRemote(
       request: report.request ?? null,
       notSent: report.notSent,
       notStaged: report.notStaged,
+      merged: report.merged,
     })
   } else if (report.dryRun) {
     io.say(

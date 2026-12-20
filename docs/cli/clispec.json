@@ -16950,6 +16950,35 @@
               }
             }
           ]
+        },
+        {
+          "name": "notSent",
+          "type": "object",
+          "nullable": true,
+          "fields": [
+            {
+              "name": "message",
+              "type": "string"
+            },
+            {
+              "name": "items",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          ]
+        },
+        {
+          "name": "merged",
+          "type": "object",
+          "nullable": true,
+          "fields": [
+            {
+              "name": "changeId",
+              "type": "string"
+            }
+          ]
         }
       ],
       "args": [
@@ -17038,6 +17067,11 @@
           "name": "--choice",
           "type": "string[]",
           "description": "an extension's choice for the merge, as <choice>=<option>; repeatable; its default where left out"
+        },
+        {
+          "name": "--merge",
+          "type": "boolean",
+          "description": "when Main takes changes only by a merge and no workflow covers the import, merge it into Main at once"
         },
         {
           "name": "--save",
@@ -17270,6 +17304,35 @@
               }
             }
           ]
+        },
+        {
+          "name": "notSent",
+          "type": "object",
+          "nullable": true,
+          "fields": [
+            {
+              "name": "message",
+              "type": "string"
+            },
+            {
+              "name": "items",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          ]
+        },
+        {
+          "name": "merged",
+          "type": "object",
+          "nullable": true,
+          "fields": [
+            {
+              "name": "changeId",
+              "type": "string"
+            }
+          ]
         }
       ],
       "args": [
@@ -17358,6 +17421,11 @@
           "name": "--choice",
           "type": "string[]",
           "description": "an extension's choice for the merge, as <choice>=<option>; repeatable; its default where left out"
+        },
+        {
+          "name": "--merge",
+          "type": "boolean",
+          "description": "when Main takes changes only by a merge and no workflow covers the import, merge it into Main at once"
         },
         {
           "name": "--save",
@@ -17715,6 +17783,35 @@
               }
             }
           ]
+        },
+        {
+          "name": "notSent",
+          "type": "object",
+          "nullable": true,
+          "fields": [
+            {
+              "name": "message",
+              "type": "string"
+            },
+            {
+              "name": "items",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          ]
+        },
+        {
+          "name": "merged",
+          "type": "object",
+          "nullable": true,
+          "fields": [
+            {
+              "name": "changeId",
+              "type": "string"
+            }
+          ]
         }
       ],
       "confirmation_bypass_arg": "--yes",
@@ -17769,6 +17866,11 @@
           "name": "--choice",
           "type": "string[]",
           "description": "an extension's choice for the merge, as <choice>=<option>; repeatable; its default where left out"
+        },
+        {
+          "name": "--merge",
+          "type": "boolean",
+          "description": "when Main takes changes only by a merge and no workflow covers the import, merge it into Main at once"
         }
       ],
       "errors": ["usage", "internal", "confirmation_required", "refused", "auth", "not_found"]
