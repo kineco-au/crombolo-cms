@@ -76,7 +76,8 @@ function itemsOf(config: CromboloConfig, files: readonly Written[]): KindItem[] 
 }
 
 /** Whether the site keeps any workflow, so that one might name a kind: none needs no database. */
-const hasWorkflows = (config: CromboloConfig): boolean => {
+const mainGated = (config: CromboloConfig): boolean => {
+  if (config.mainMergeOnly === true) return true
   const dir = join(config.componentsDir, 'workflows')
   return existsSync(dir) && readdirSync(dir, { recursive: true }).length > 0
 }
@@ -95,7 +96,7 @@ export async function placeForFiles(
   flags: KindFlags,
 ): Promise<KindPlace> {
   const items = itemsOf(config, files)
-  if (flags.workspace === undefined && (items.length === 0 || !hasWorkflows(config)))
+  if (flags.workspace === undefined && (items.length === 0 || !mainGated(config)))
     return { main: true }
   const actor = commandActor({
     withoutApproval: flags['without-approval'],
@@ -119,6 +120,7 @@ export async function placeForFiles(
     }
     const verdict = await kindCoveredInMain(db, actor, items, {
       on: config.mergeWithoutApproval !== false,
+      mergeOnly: config.mainMergeOnly === true,
     })
     if (!verdict) return { main: true }
     if ('refusal' in verdict)
@@ -185,9 +187,10 @@ export async function settingWhere<T>(
   const workspace =
     flags.workspace === undefined ? undefined : await workspaceHere(db, config, flags.workspace)
   if (workspace) return { value: await runInWorkspace(workspace, save), workspace }
-  const verdict = hasWorkflows(config)
+  const verdict = mainGated(config)
     ? await kindCoveredInMain(db, actor, [{ kind: 'settings', ...item, does: 'change' }], {
         on: config.mergeWithoutApproval !== false,
+        mergeOnly: config.mainMergeOnly === true,
       })
     : undefined
   if (verdict && 'refusal' in verdict)
@@ -212,8 +215,11 @@ export async function gateMain(
     withoutApproval: flags['without-approval'],
     ...(flags.reason !== undefined ? { reason: flags.reason } : {}),
   })
-  const verdict = hasWorkflows(config)
-    ? await kindCoveredInMain(db, actor, items, { on: config.mergeWithoutApproval !== false })
+  const verdict = mainGated(config)
+    ? await kindCoveredInMain(db, actor, items, {
+        on: config.mergeWithoutApproval !== false,
+        mergeOnly: config.mainMergeOnly === true,
+      })
     : undefined
   if (verdict && 'refusal' in verdict)
     throw new CliError('refused', refusalWords(verdict.refusal), { hint: 'Nothing was changed.' })

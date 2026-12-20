@@ -249,6 +249,7 @@ import {
   listeningBodyLimit,
   loadConfig,
   replacedLinkSetting,
+  retiredSettingAdvice,
   retiredSettings,
   type ServerRole,
   usersManaged,
@@ -967,7 +968,7 @@ export async function createServer(
   }
   // Story 670: a setting gone, which the site still sets, started without.
   for (const name of retiredSettings(config))
-    log.warning('{name} is no longer read: remove it.', { name })
+    log.warning('{name} is no longer read: {advice}.', { name, advice: retiredSettingAdvice(name) })
   // The request a site request came as, before the back office's cookies were taken
   // from it: crombolo's own preview reads them, and the site's code never does.
   const siteRequestAsked = new AsyncLocalStorage<Request>()
@@ -1004,6 +1005,7 @@ export async function createServer(
       ? Promise.resolve(undefined)
       : gateKindRequest(db, requestActorOf(request, principal), listed, {
           on: config.mergeWithoutApproval !== false,
+          mergeOnly: config.mainMergeOnly === true,
           tell: tellOptions,
         })
   }
@@ -2446,7 +2448,11 @@ export async function createServer(
               ...(typeof body?.name === 'string' && body.name ? { name: body.name } : {}),
             },
           ],
-          { on: config.mergeWithoutApproval !== false, tell: tellOptions },
+          {
+            on: config.mergeWithoutApproval !== false,
+            mergeOnly: config.mainMergeOnly === true,
+            tell: tellOptions,
+          },
         )
         if (gate instanceof Response) return gate
         if (gate) return { main: true, run: (fn) => runGatedAny(gate, fn) }

@@ -280,6 +280,13 @@ export function retiredSettings(config: object): string[] {
   return out
 }
 
+/** What a site still setting a retired setting does instead, said beside its name. */
+export function retiredSettingAdvice(name: string): string {
+  if (name === 'CROMBOLO_WORKSPACES_REQUIRED') return 'set CROMBOLO_MAIN_MERGE_ONLY in its place'
+  if (name.startsWith('workspacesRequired')) return 'set mainMergeOnly in its place'
+  return 'remove it'
+}
+
 /** Whether user groups are defined only outside the site (story 405). */
 export const groupsManaged = (config: { groups?: GroupsSetting }) =>
   (config.groups?.managedBy.length ?? 0) > 0
@@ -635,6 +642,11 @@ export interface CromboloConfig {
    * workflows covering a change. `CROMBOLO_MERGE_WITHOUT_APPROVAL`, on unless set to `false`.
    */
   mergeWithoutApproval: boolean
+  /**
+   * Whether Main takes changes only by a merge: every direct write to Main is refused, as if a
+   * workflow covered it, administrators included. `CROMBOLO_MAIN_MERGE_ONLY`, off unless `true`.
+   */
+  mainMergeOnly: boolean
   /**
    * Story 687: workflows on or off for the whole site, winning over the toggle on the
    * Workflows card, which then shows it read only. `CROMBOLO_WORKFLOWS`; unset, the toggle decides.
@@ -1364,6 +1376,7 @@ export function loadConfig(
     workspaces: workspacesSetting(),
     applyChangesBy: (setting('CROMBOLO_APPLY_CHANGES_BY') || 'any') as 'any' | 'exchange',
     mergeWithoutApproval: setting('CROMBOLO_MERGE_WITHOUT_APPROVAL') !== 'false',
+    mainMergeOnly: envFlag(setting('CROMBOLO_MAIN_MERGE_ONLY')) === true,
     ...(setting('CROMBOLO_WORKFLOWS')
       ? { workflows: setting('CROMBOLO_WORKFLOWS') !== 'false' }
       : {}),

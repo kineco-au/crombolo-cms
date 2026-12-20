@@ -305,6 +305,22 @@ content whole: nothing is in Main yet for a workflow to keep. Each such import i
 naming the pages and their workflows. `-o json` lists what was left out in `leftOut`. The
 workflows read are those already here, not ones the bundle brings.
 
+### Main takes changes only by a merge
+
+A site setting `CROMBOLO_MAIN_MERGE_ONLY=true` (`mainMergeOnly`) treats every write to Main as
+covered, pages and every kind alike, whether or not a workflow covers it. It is the same gate
+in the same places — `coveredBy` in `node-operations.ts` answers `mergeOnlyInMain`
+(`workspace-requests.ts`) in place of `coveredInMain`, and `kindCoveredInMain` refuses every
+item when given `mergeOnly` — so every path meets it, administrators included. The refusal is
+the kind `covered` with `covered: { mergeOnly: true, page, key, kind? }` and no workflow:
+*Main takes changes only by a merge: make this change in a workspace.*, titled *Main takes
+changes only by a merge*. It comes before the workflows: no skip (671) and no reason (672)
+gets a write past it, so the prompt offers only *Create workspace*. What is exempt from the
+gate above is exempt from it (the recycle bin, domains, workflow files, syncing files on
+disk, pushes, the site itself), and imports still write to Main until story 695. The merge is
+unchanged: a workspace no workflow covers merges directly; one a workflow covers waits for
+its approval. `tests/main-merge-only.test.ts` walks every write route with it on.
+
 ## A stage nobody can approve (stories 229, 676)
 
 Who could approve a stage is the enabled people in its groups: not a service account, not

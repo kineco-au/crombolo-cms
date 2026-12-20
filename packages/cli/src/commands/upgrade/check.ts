@@ -1,4 +1,4 @@
-import { retiredSettings } from '@crombolo/server'
+import { retiredSettingAdvice, retiredSettings } from '@crombolo/server'
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import * as ops from '../../operations/commands.ts'
@@ -143,7 +143,8 @@ export default class UpgradeCheck extends BaseCommand {
       const unstatedSkip = report.workflowsOn ? unstatedSkips(config, loadTypes(config)) : []
       for (const held of unstatedSkip) this.say(unstatedSkipLine(held))
       const retired = retiredSettings(config)
-      for (const name of retired) this.say(`  setting  ${name} is no longer read: remove it`)
+      for (const name of retired)
+        this.say(`  setting  ${name} is no longer read: ${retiredSettingAdvice(name)}`)
       const blocking = report.blocking || actions.blocks.length > 0
       if (blocking) this.outcome = 'blocked'
       return {

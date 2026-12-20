@@ -198,11 +198,32 @@ point at `docs/stories/`.
   `enabled`, `contentLocked` and `editedAt`. A site still setting the old setting starts,
   warns, and `crombolo upgrade check` names it (`retiredSettings` in its JSON).
 
-  **Upgrade notes:** remove `CROMBOLO_WORKSPACES_REQUIRED` and `workspacesRequired`. After the
+  **Upgrade notes:** remove `CROMBOLO_WORKSPACES_REQUIRED` and `workspacesRequired` (to keep
+  Main taking changes only by a merge, set `CROMBOLO_MAIN_MERGE_ONLY`, below). After the
   upgrade, people with unmerged own changes find them in a workspace called "<Name>'s
   changes, <date>", to merge or discard. Scripts using `crombolo content … ` that relied on
   the setting add `--workspace <name>`. Hosts filtering webhooks or workspace lists on
   `Personal`/`personal` or `From` drop that filter.
+
+- **Main takes changes only by a merge (after 670).** A new setting, `CROMBOLO_MAIN_MERGE_ONLY`
+  (`mainMergeOnly`), off by default, keeps what `CROMBOLO_WORKSPACES_REQUIRED` gave without the
+  workspace of one's own: every direct write to Main of pages, media, the Library, types and
+  code or settings is refused, as if a workflow covered it, administrators included, on every
+  path (back office, Management API, plugin routes, remote protocol, API clients, command
+  line), with "Main takes changes only by a merge: make this change in a workspace." (the
+  problem's title *Main takes changes only by a merge*, `covered.mergeOnly: true`). No reason
+  or skip gets past it. The back office offers 669's prompt, moving the change into a new
+  workspace, with no *Publish without approval*; the command line takes `--workspace <name>`
+  and API clients the `Crombolo-Workspace` header. A workspace is merged as today: directly
+  where no workflow covers it, by approval where one does. Unchanged: a site's first start,
+  syncing files already on disk, pushes, the site's own code and workflow files, the recycle
+  bin, domains, and a staged change a workflow let through applied on a locked site. Imports
+  (`site import`, `site apply`, bundles) still write to Main until 695. `crombolo upgrade check`
+  and the start-up warning point a site still setting `CROMBOLO_WORKSPACES_REQUIRED` at it.
+
+  **Upgrade notes:** a site that set `CROMBOLO_WORKSPACES_REQUIRED=true` (or
+  `workspacesRequired`) sets `CROMBOLO_MAIN_MERGE_ONLY=true` (or `mainMergeOnly: true`) in its
+  place to keep Main taking changes only by a merge.
 
 - **An administrator publishes without approval, with a reason (672).** Where waiting is not
   possible, an administrator may go past every workflow covering a change, typing why: *Publish

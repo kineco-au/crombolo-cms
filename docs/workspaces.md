@@ -1094,8 +1094,26 @@ merged or discarded as any other; an empty one is removed. Holding changes means
 media or Library item, a pending trash or schedule, a translation job or approval request,
 or a file changed from the copy it took. A site still setting `CROMBOLO_WORKSPACES_REQUIRED`
 (or `workspacesRequired` in `crombolo.config.ts`) starts, warns at start-up, and `crombolo
-upgrade check` names the setting to remove. Comments written while working in one were
-Main's and stay so.
+upgrade check` names it, pointing at `CROMBOLO_MAIN_MERGE_ONLY`. Comments written while
+working in one were Main's and stay so.
+
+### Main takes changes only by a merge
+
+`CROMBOLO_MAIN_MERGE_ONLY=true` (`mainMergeOnly` in `crombolo.config.ts`, off by default)
+keeps the guarantee the retired setting gave, without the workspace of one's own: Main takes
+changes only by a merge. Every direct write to Main of a page, media, a Library item, a file
+of types and code or a settings value is refused, administrators included, from the back
+office, the Management API, the plugin's routes, the remote protocol, API clients and the
+command line: *Main takes changes only by a merge: make this change in a workspace.* The back
+office's Save or Publish in Main offers story 669's prompt, opening a named workspace holding
+the change and switching to it; the command line takes `--workspace <name>` and an API client
+the `Crombolo-Workspace` header. A workspace is merged by whoever holds each change's
+permissions (story 650): directly where no workflow covers it, by approval where one does.
+Schedules set in a workspace take effect at its merge. Not affected: a site's first start,
+syncing files already on disk, pushes, the site's own code and workflow files, the recycle
+bin, a page's domains, and a staged change a workflow let through where it was made applied on
+a locked site. Imports still write to Main for now (story 695 stages them). How it is enforced
+is in [`workflows.md`](workflows.md#main-takes-changes-only-by-a-merge).
 
 An extension's routes and screens (story 459) are sent the tab's workspace too, and what
 they write through `api` lands there, in the person's rights; one naming none lands in

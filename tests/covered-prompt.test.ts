@@ -72,6 +72,23 @@ describe('the covered prompt (story 669)', () => {
     expect(nameGiven('x'.repeat(256))).toBeUndefined()
   })
 
+  test('where Main takes changes only by a merge, it is titled so and offers no skip', () => {
+    const body = {
+      operationStatus: 'Covered',
+      covered: { mergeOnly: true, page: 'Terms', key: 'abc', mayOverride: true },
+    }
+    const covered = coveredOf(409, body)
+    expect(covered).toEqual({ mergeOnly: true, page: 'Terms', maySkip: false, mayOverride: false })
+    expect(promptModel(covered)).toEqual({
+      title: 'Main takes changes only by a merge',
+      name: 'Terms',
+      maySkip: false,
+      needsReason: false,
+    })
+    const media = coveredOf(409, { ...body, covered: { ...body.covered, kind: 'media' } })
+    expect(promptModel(media).title).toBe('Main takes changes only by a merge')
+  })
+
   test('only writes to Main through the Management API are watched', () => {
     const put = new Request(API, { method: 'PUT', body: '{}' })
     expect(writesMain(put, null)).toBe(true)

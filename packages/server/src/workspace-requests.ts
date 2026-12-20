@@ -389,7 +389,7 @@ export async function coveredInMain(
   db: Db,
   writes: readonly CoveredWrite[],
   workflows?: readonly StoredWorkflow[],
-): Promise<CoveredBy | undefined> {
+): Promise<(CoveredBy & { workflow: string }) | undefined> {
   const stored = workflows ?? (await readWorkflows(db))
   if (stored.length === 0) return undefined
   const all = stored.map((s) => s.workflow)
@@ -402,6 +402,22 @@ export async function coveredInMain(
     if (workflow) return { workflow: workflow.name, page: at.page, key: at.key }
   }
   return undefined
+}
+
+/**
+ * Where Main takes changes only by a merge (`CROMBOLO_MAIN_MERGE_ONLY`): every write to Main is
+ * covered, as if a workflow covered it, naming the page it is about.
+ */
+export async function mergeOnlyInMain(
+  db: Db,
+  writes: readonly CoveredWrite[],
+): Promise<CoveredBy | undefined> {
+  const write = writes[0]
+  if (!write) return undefined
+  if (write.does === 'make') return { mergeOnly: true, page: write.name, key: null }
+  // A page that is not there is answered as not found, as a covered write's is.
+  const node = await new NodeRepository(db).byKey(normaliseUuid(write.key))
+  return node ? { mergeOnly: true, page: node.text ?? node.key, key: node.key } : undefined
 }
 
 /** Story 671: who asks to skip a workflow, as far as the skip needs to know them. */

@@ -78,6 +78,7 @@ import type { WebhookService } from './webhooks.ts'
 import { type ConflictWatch, createConflictWatch } from './workspace-conflicts.ts'
 import {
   coveredInMain,
+  mergeOnlyInMain,
   skipInMain,
   withoutApprovalInMain,
   workflowApproves,
@@ -320,7 +321,10 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
     ...(options.asBefore669
       ? {}
       : {
-          coveredBy: (writes) => coveredInMain(db, writes),
+          coveredBy: (writes) =>
+            options.config.mainMergeOnly === true
+              ? mergeOnlyInMain(db, writes)
+              : coveredInMain(db, writes),
           skipInMain: (principal, writes) => skipInMain(db, principal, writes),
           withoutApprovalInMain: (principal, writes, reason) =>
             withoutApprovalInMain(
@@ -339,6 +343,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
       : {
           coveredKind: kindGate(db, kind, {
             on: () => options.config.mergeWithoutApproval !== false,
+            mergeOnly: () => options.config.mainMergeOnly === true,
             tell: { email: options.email, backOfficeUrl: options.backOfficeUrl },
           }),
         }

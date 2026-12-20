@@ -348,8 +348,8 @@ describe('one refusal in one place (story 669)', () => {
       'packages/content/src/operations.ts',
       'packages/server/src/node-operations.ts',
     ])
-    expect(readFileSync(join(ROOT, 'packages/server/src/node-operations.ts'), 'utf8')).toContain(
-      'coveredBy: (writes) => coveredInMain(db, writes)',
-    )
+    const source = readFileSync(join(ROOT, 'packages/server/src/node-operations.ts'), 'utf8')
+    expect(source).toContain('coveredInMain(db, writes)')
+    expect(source).toContain('mergeOnlyInMain(db, writes)')
   })
 })
