@@ -293,7 +293,6 @@ it.
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
 | `454` | Extensions in a workspace | should | XL | abandoned | superseded by 459 |
-| `683` | A page's access is changed in a workspace on a hosted site | should | S | in progress | 669 |
 | `686` | The workflow journeys are tested end to end | must | M | backlog | 676, 683, 684, 685, 687, 689 |
 | `687` | An administrator turns workflows off | must | L | ready | 684 |
 | `688` | Walkthroughs for approvals per workspace | must | M | backlog | 683, 684, 685, 686, 687 |
