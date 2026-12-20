@@ -369,7 +369,7 @@ import {
 import { SETTINGS_OPERATION, type SettingsScope } from './settings-edits.ts'
 import { SiteAssets } from './site-assets.ts'
 import { unknownHostProvided } from './site-file.ts'
-import { reconcileSiteFilesLocked } from './site-files.ts'
+import { clearPendingRun, reconcileSiteFilesLocked } from './site-files.ts'
 import { PublicFiles } from './site-public.ts'
 import type { TablesSource } from './site-tables.ts'
 import { signerTrusted } from './site-trust.ts'
@@ -2645,8 +2645,12 @@ export async function createServer(
   })
   // Story 493: the list of the site's files, brought to the disk as it is. A server on
   // older files than the database, or one that leaves the sync to a deploy step, records nothing.
-  if (!core.schema.compatibilityMode && (config.syncSchemaAtBoot || !existsSync(config.schemaDir)))
-    await reconcileSiteFilesLocked(db, workspaceSchema, { by: core.schema.nodeId })
+  // Story 685: either way, an import's run waits no longer for the code it brought.
+  if (!core.schema.compatibilityMode) {
+    if (config.syncSchemaAtBoot || !existsSync(config.schemaDir))
+      await reconcileSiteFilesLocked(db, workspaceSchema, { by: core.schema.nodeId, start: true })
+    else await clearPendingRun(db)
+  }
   // Story 378: a workspace that changed its views renders in a process of its own.
   // A database in memory cannot be opened from another process: it renders here then.
   const sharedDatabase = config.dialect === 'postgres' || config.sqliteFile !== ':memory:'

@@ -6,6 +6,19 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **The files an import brings with a restart are its change's (685).** An import or install
+  stays pending until the next start-up, whose sync records the files it finds, the code the
+  import brought, in that import's change rather than as "Changed outside the back office".
+  So a host reporting the import served to `PUT …/changes/served` covers its types and
+  templates, and pages of those types are no longer held back for ever. A bundle's change is
+  now reported by the key the site's changes give it, its bundle's id, which was refused
+  before. A file changed outside the back office with no import pending is still its own
+  change, held back as before. No migration.
+
+  **Upgrade notes:** a "Changed outside the back office" change an earlier restart recorded
+  for an import's files still holds pages of its types: once the served copy has that import,
+  report that change's key served as well.
+
 - **Main refuses a change of a kind a workflow covers (684).** With a workflow naming media,
   the Library, *Types and code* or *Settings*, a change to them in Main is refused, naming the
   workflow (*Brand covers Media*), administrators included, on the Management API, the back
