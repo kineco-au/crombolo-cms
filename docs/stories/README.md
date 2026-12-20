@@ -89,7 +89,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `227` | A site's bundle carries its server actions | should | S | abandoned | superseded by 644 |
 | `589` | A site started on a host in one click | could | M | ready | 087 |
 | `618` | What 1.0 promises | must | M | ready | — |
-| `619` | What is left from before 1.0 is removed | must | M | backlog | 650, 663, 669, 675 |
+| `619` | What is left from before 1.0 is removed | must | M | backlog | 650, 663, 669, 675, 692 |
 | `620` | Later releases read what 1.0 wrote | must | M | backlog | 277, 618, 619 |
 | `624` | Release 1.0 | must | M | backlog | 275, 277, 581, 596, 600, 602, 613, 617, 618, 619, 620, 621, 622, 623, 625, 626, 636, 642, 643, 644, 645, 646, 650, 663, 664, 665, 666, 667, 668, 669, 670, 671, 672, 673, 674, 675, 676, 677, 682, 684 |
 
@@ -293,10 +293,9 @@ it.
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
 | `454` | Extensions in a workspace | should | XL | abandoned | superseded by 459 |
-| `688` | Walkthroughs for approvals per workspace | must | M | backlog | 683, 684, 685, 686, 687 |
+| `688` | Walkthroughs for approvals per workspace | must | M | ready | 683, 684, 685, 686, 687 |
 | `692` | Approvals per page are removed | must | M | ready | 669, 687, 691 |
-| `693` | A workflow's page lists the workspaces in it | should | S | in progress | 687 |
-| `694` | The demo site sells approvals per workspace | must | S | backlog | 686, 687, 691, 693 |
+| `694` | The demo site sells approvals per workspace | must | S | ready | 686, 687, 691, 693 |
 
 ### Epic T — Types and templates
 

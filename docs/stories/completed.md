@@ -609,6 +609,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `683` | A page's access is changed in a workspace on a hosted site | should | S | done | 669 |
 | `687` | An administrator turns workflows off | must | L | done | 684 |
 | `686` | The workflow journeys are tested end to end | must | M | done | 676, 683, 684, 685, 687, 689 |
+| `693` | A workflow's page lists the workspaces in it | should | S | done | 687 |
 
 
 ### Epic T — Types and templates

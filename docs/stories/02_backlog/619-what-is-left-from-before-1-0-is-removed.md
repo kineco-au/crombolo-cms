@@ -1,7 +1,7 @@
 # 619 — What is left from before 1.0 is removed
 
 **Epic:** B — Packaging and upgrades · **Priority:** must · **Size:** M · **Release:** 1.0
-**Depends on:** 650, 663, 669, 675
+**Depends on:** 650, 663, 669, 675, 692
 
 ## Story
 
