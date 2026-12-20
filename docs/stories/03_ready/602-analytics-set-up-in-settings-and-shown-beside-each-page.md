@@ -85,9 +85,12 @@ Read from the code 2026-12-15.
    for the banner. With no tool named, only Settings, Analytics shows, saying how to add one.
 4. **Setup** is per environment, in `key_value`: one for everything, and one under a top-level
    page's key for each exception. A page takes its website's, else the one for everything. A website
-   can also be set to count nothing. Its key is sealed (`secrets.ts`), so it needs
-   `CROMBOLO_SECRET_KEY` and says so without it. A value from an environment variable wins and
-   is shown as set there. It is left out of changes, workspaces and exports.
+   can also be set to count nothing. **Secrets come only from environment variables** (decided
+   2026-12-20): a tool's key (`PLAUSIBLE_API_KEY`, `GOOGLE_ANALYTICS_KEY`) is never stored in the
+   database nor typed in the back office, which shows *Set in the environment*, or *Not set* with
+   the variable's name. What is not secret (the site in Plausible, a measurement ID) is kept in
+   `key_value` as above, an environment variable winning and shown as set there. None of it is in
+   changes, workspaces or exports.
 5. **The script:** one small file from the site's own address, its name changing with its
    contents, added where the renderer adds its stylesheet (`renderer.ts:690`, as
    `withPageStylesheet`). No inline script, so a site's content security policy needs only the
@@ -130,8 +133,8 @@ in 1.0. Before it settles, write down what each gives for every answer it asks f
 - **No tracking** in a preview, on a workspace's site, or in a render the back office asks for.
 - **Cached pages stay shared.** The script is the same for every visitor; anything that differs
   by visitor is decided in the browser.
-- **The key that reads figures is a secret.** It stays on the server, sealed as other secrets
-  are, and is never in a file, a change or the page. The site's ID is not one.
+- **The key that reads figures is a secret.** It comes from the server's environment alone,
+  never stored, typed in the back office, in a file, a change or the page. The site's ID is not one.
 - **Each environment has its own** tool and ID, so a staging site does not count into the live
   one's figures.
 - **A page's addresses:** one for each language and domain, and those it had before it was
