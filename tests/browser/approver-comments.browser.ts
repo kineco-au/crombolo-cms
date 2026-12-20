@@ -124,7 +124,11 @@ test('an approver answers in the panel while it waits, and the merge is on the I
     await panel.getByRole('button', { name: 'The page' }).click()
     const reply = panel.locator('li crombolo-comment-composer')
     await expect(reply).toHaveCount(1)
-    await reply.locator('textarea').fill('Yes, every day through August.')
+    // The panel may draw its threads again as it settles, taking the field with it: typed again.
+    await expect(async () => {
+      await reply.locator('textarea').fill('Yes, every day through August.')
+      await expect(reply.getByRole('button', { name: 'Reply' })).toBeEnabled({ timeout: 1_000 })
+    }).toPass({ timeout: 15_000 })
     await reply.getByRole('button', { name: 'Reply' }).click()
     await expect(panel.locator('li .comment')).toHaveCount(2, { timeout: 30_000 })
 
@@ -159,6 +163,8 @@ test('an approver answers in the panel while it waits, and the merge is on the I
     await expect(merged).toContainText('Yes, every day through August.', { timeout: 30_000 })
     await expect(merged).toContainText('Resolved')
   } finally {
-    await page.request.delete(`${APPROVALS}/workflows/${alias}`)
+    await page.request.delete(`${APPROVALS}/workflows/${alias}`, {
+      data: { accept: ['workflow-requests-withdrawn'] },
+    })
   }
 })

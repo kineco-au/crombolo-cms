@@ -48,18 +48,23 @@ async function createPage(page: Page, name: string, parent: string | null = null
 async function openAction(page: Page, itemName: string, action: string, entity = 'Document') {
   const tree = page.locator('umb-section-sidebar')
   await expect(async () => {
-    await tree
+    // A miss that opened another dialog is closed, so the next try can reach the tree.
+    await page.keyboard.press('Escape')
+    const link = tree
       .getByRole('link', { name: itemName, exact: true })
       .filter({ visible: true })
       .last()
-      .hover()
+    // Away from the sidebar's bottom edge, where a long tree's last row puts its buttons.
+    await link.evaluate((row) => row.scrollIntoView({ block: 'center' }))
+    await link.hover()
     await page
       .getByRole('button', { name: `View actions for '${itemName}'` })
       .filter({ visible: true })
       .last()
       .click({ force: true, timeout: 2_000 })
+    // The menu's entry; the row may show the same action as a button beside it.
     await page
-      .getByTestId(`entity-action:Umb.EntityAction.${entity}.${action}`)
+      .locator(`uui-menu-item[data-mark="entity-action:Umb.EntityAction.${entity}.${action}"]`)
       .filter({ visible: true })
       .click({ timeout: 2_000 })
   }).toPass({ timeout: 15_000 })

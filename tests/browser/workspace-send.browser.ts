@@ -20,7 +20,7 @@ import {
 const API = '/crombolo/management/api/v1'
 const WORKSPACES = '/crombolo/crombolo/api/workspaces'
 const APPROVALS = '/crombolo/crombolo/api/approvals'
-const REMOTE = '/crombolo/crombolo/remote/v1/environments/production'
+const REMOTE = '/crombolo/remote/v1/environments/production'
 
 async function homePage(page: Page, name: string): Promise<string> {
   const types = (await (
@@ -132,7 +132,7 @@ test('sent from the bar, it waits read only under its banner, is withdrawn, and 
     await view.getByLabel('Note').fill('Ready for Monday.')
     await expect(view.getByLabel('When approved')).toBeChecked()
     await view.getByLabel('At a time').check()
-    await expect(view.getByLabel('Time')).toBeVisible()
+    await expect(view.getByLabel('Time', { exact: true })).toBeVisible()
     await view.getByLabel('When approved').check()
     await view.getByRole('button', { name: 'Send', exact: true }).click()
 
@@ -148,16 +148,21 @@ test('sent from the bar, it waits read only under its banner, is withdrawn, and 
     await expect(flow.getByRole('row').filter({ hasText: NAME })).toContainText('Not yet')
     await expect(switchButton(page)).toContainText(`${WORKSPACE} · Waiting for approval`)
 
-    // The item's screen is read only, under the banner.
+    // The item's screen is read only. Its sender decides it too, so the review bar stands in
+    // for the waiting banner (story 667).
     await page.goto(`/crombolo/section/content/workspace/document/edit/${key}`)
-    const banner = page.locator('crombolo-sent-banner [role="status"]')
-    await expect(banner).toContainText("Waiting for approval, so it can't be changed.", {
+    await expect(page.locator('crombolo-review-bar')).toContainText('Editorial review', {
       timeout: 30_000,
     })
+    await expect(page.locator('crombolo-sent-banner [role="status"]')).toHaveCount(0)
     await expect(
       page.locator('umb-workspace-footer').getByRole('button', { name: 'Save', exact: true }),
     ).toBeDisabled()
-    await banner.getByRole('button', { name: 'View request' }).click()
+    await switchButton(page).click()
+    await page
+      .locator('crombolo-workspace-switch')
+      .getByRole('menuitem', { name: 'View request' })
+      .click()
     await expect(view.getByRole('heading', { name: 'Waiting for approval' })).toBeVisible({
       timeout: 30_000,
     })
@@ -195,7 +200,9 @@ test('sent from the bar, it waits read only under its banner, is withdrawn, and 
     await expect(view.getByRole('region', { name: 'Editorial review' })).toContainText('Sent back')
     await expect(view.getByRole('button', { name: 'Send for approval' })).toBeVisible()
   } finally {
-    await page.request.delete(`${APPROVALS}/workflows/${alias}`)
+    await page.request.delete(`${APPROVALS}/workflows/${alias}`, {
+      data: { accept: ['workflow-requests-withdrawn'] },
+    })
   }
 })
 
@@ -249,6 +256,8 @@ test('every workflow skipped on the send view, Send is Merge and it merges at on
     ).values.find((v) => v.alias === 'title')?.value
     expect(title).toBe('Closed on Monday')
   } finally {
-    await page.request.delete(`${APPROVALS}/workflows/${alias}`)
+    await page.request.delete(`${APPROVALS}/workflows/${alias}`, {
+      data: { accept: ['workflow-requests-withdrawn'] },
+    })
   }
 })

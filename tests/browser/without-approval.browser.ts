@@ -5,7 +5,6 @@
  */
 import type { Page } from '@playwright/test'
 import {
-  workspaceControl as controlButton,
   expect,
   goToSection,
   settle,
@@ -127,7 +126,7 @@ test('a waiting workspace: Publish without approval asks a reason, then merges i
     await expect(view.getByRole('heading', { name: 'Waiting for approval' })).toBeVisible({
       timeout: 30_000,
     })
-    await controlButton(page, 'Publish without approval').click()
+    await view.getByRole('button', { name: 'Publish without approval' }).click()
 
     const dialog = page.locator('dialog.crombolo-without-approval-dialog')
     await expect(dialog.getByRole('list', { name: 'Not approved' })).toContainText('Legal review')
@@ -144,7 +143,9 @@ test('a waiting workspace: Publish without approval asks a reason, then merges i
     ).values.find((v) => v.alias === 'title')?.value
     expect(title).toBe('Product recall')
   } finally {
-    await page.request.delete(`${APPROVALS}/workflows/${alias}`)
+    await page.request.delete(`${APPROVALS}/workflows/${alias}`, {
+      data: { accept: ['workflow-requests-withdrawn'] },
+    })
   }
 })
 
@@ -160,11 +161,13 @@ test('in Main, the prompt asks a reason before Publish without approval', async 
   const NAME = `Hours ${Math.random().toString(36).slice(2, 7)}`
   await signIn(page)
   const key = await homePage(page, NAME)
+  // The save Main refuses is what opens the prompt.
+  diagnostics.allowed.push(`409 PUT ${API}/document/${key} `, `${API}/document/${key})`)
   const alias = await coverPage(page, key)
   try {
     await page.goto(`/crombolo/section/content/workspace/document/edit/${key}`)
     await settle(page)
-    const title = page.locator('umb-property[alias="title"] input').first()
+    const title = page.getByRole('textbox', { name: 'Field for Title' })
     await title.fill('Closed today')
     await page
       .locator('umb-workspace-footer')
@@ -188,6 +191,8 @@ test('in Main, the prompt asks a reason before Publish without approval', async 
       )
       .toBe('Closed today')
   } finally {
-    await page.request.delete(`${APPROVALS}/workflows/${alias}`)
+    await page.request.delete(`${APPROVALS}/workflows/${alias}`, {
+      data: { accept: ['workflow-requests-withdrawn'] },
+    })
   }
 })

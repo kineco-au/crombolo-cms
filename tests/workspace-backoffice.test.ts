@@ -138,6 +138,7 @@ import {
   onceKnown,
   PALETTE,
   pageOf,
+  rereading,
   sideBySide,
   UPDATE_LABEL,
   undoOf,
@@ -1252,5 +1253,36 @@ describe('story 671: skipping a workflow on the send view', () => {
       color: 'default',
       detail: 'Priya Nair, today 09:42',
     })
+  })
+})
+
+describe('the workspace controls read what the workspace holds again', () => {
+  test('asked while a read runs, it reads once more after it, and never two at once', async () => {
+    let reads = 0
+    let running = 0
+    let most = 0
+    const gates: Array<() => void> = []
+    const read = rereading(async () => {
+      reads++
+      running++
+      most = Math.max(most, running)
+      await new Promise<void>((resolve) => gates.push(resolve))
+      running--
+    })
+    const first = read()
+    const second = read()
+    const third = read()
+    gates.shift()?.()
+    await Bun.sleep(0)
+    expect(reads).toBe(2)
+    gates.shift()?.()
+    await Promise.all([first, second, third])
+    expect(reads).toBe(2)
+    expect(most).toBe(1)
+    // Once it is done, the next ask reads afresh.
+    const fourth = read()
+    expect(reads).toBe(3)
+    gates.shift()?.()
+    await fourth
   })
 })

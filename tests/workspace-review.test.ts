@@ -17,6 +17,7 @@ import {
 } from '../packages/backoffice-host/plugin/workspace-request-model.js'
 import {
   blockedWords,
+  closedHere,
   doesWords,
   markAfter,
   REVIEW_WORDS,
@@ -224,5 +225,14 @@ describe('story 666: a workspace’s request in the Inbox', () => {
     expect(back.marked.map((r) => r.name)).toEqual(['Christmas menu'])
     // Waiting, the owner is told nothing of marks yet.
     expect(requestModel({ ...full(), can: { withdraw: true } }, now, 'UTC').marked).toEqual([])
+  })
+
+  test('an approval that merges the workspace the tab is in leaves it for Main', () => {
+    const merged = { state: 'merged', workspace: { key: 'w1', name: 'Summer' } }
+    expect(closedHere(merged, { key: 'w1', name: 'Summer' })).toBe(true)
+    expect(closedHere(merged, { key: 'w2', name: 'Winter' })).toBe(false)
+    expect(closedHere(merged, null)).toBe(false)
+    expect(closedHere({ ...merged, state: 'waiting' }, { key: 'w1' })).toBe(false)
+    expect(closedHere({ ...merged, state: 'sent-back' }, { key: 'w1' })).toBe(false)
   })
 })

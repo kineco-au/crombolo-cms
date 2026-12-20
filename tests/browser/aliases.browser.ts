@@ -72,7 +72,10 @@ test('a new workflow and its stages take aliases from their names', async ({ pag
   await expect(header).toHaveJSProperty('alias', 'legalSignOff')
 
   await designer.getByRole('tab', { name: 'Stages' }).click()
-  await designer.getByRole('textbox', { name: 'Name', exact: true }).fill('Legal review')
+  await designer
+    .locator('uui-box.stage')
+    .getByRole('textbox', { name: 'Name', exact: true })
+    .fill('Legal review')
   const stageAlias = designer.locator('crombolo-alias-input')
   await expect(aliasOf(stageAlias)).toHaveJSProperty('value', 'legal-review')
 })

@@ -529,6 +529,13 @@ Tried beside 0.105.0.
   "database is locked" or "Someone else is changing this content right now": it waits for the
   site's write to finish, as long as `CROMBOLO_LOCK_TIMEOUT_SECONDS`. When the wait runs out it
   exits as a `conflict` (6), to try again, where it once said `internal` (1).
+- Fixed in the back office: an approver whose approval merges the workspace they are in, or who
+  publishes it without approval, goes back to Main, where they once stayed in the merged workspace
+  and every screen said "Open another to go on working"; the merge screen no longer shows that
+  error for a moment right after Merge now; after Withdraw, the workspace's controls update at
+  once, where Withdraw could stay greyed out; the workspace menu scrolls when there are many
+  workspaces, so its last items can be reached; and someone who can open only Settings now lands
+  on Settings after signing in, not on "Not found".
 
 **Migrations**
 

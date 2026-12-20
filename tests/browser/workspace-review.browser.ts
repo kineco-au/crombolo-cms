@@ -173,6 +173,8 @@ test('an item marked rejected holds Approve back, and sending back carries the m
     await expect(why).toBeVisible()
     await expect(why.getByRole('button', { name: 'Undo change' })).toBeVisible()
   } finally {
-    await page.request.delete(`${APPROVALS}/workflows/${alias}`)
+    await page.request.delete(`${APPROVALS}/workflows/${alias}`, {
+      data: { accept: ['workflow-requests-withdrawn'] },
+    })
   }
 })

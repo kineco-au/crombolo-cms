@@ -119,7 +119,8 @@ test('reviewed inside the workspace, then its owner finds the rejection on the p
 
     // Rejected there, with a note: the tally and the tree say so.
     await bar.getByRole('button', { name: 'Reject' }).click()
-    await expect(bar.getByRole('button', { name: 'Reject' })).toHaveAttribute(
+    // The bar's marks are uui-buttons: the pressed state is on the element, not its inner button.
+    await expect(bar.locator('uui-button[label="Reject"]')).toHaveAttribute(
       'aria-pressed',
       'true',
       { timeout: 30_000 },
@@ -184,6 +185,8 @@ test('reviewed inside the workspace, then its owner finds the rejection on the p
     await expect(chosen).toContainText('Keep it up until 6 January.')
     await expect(chosen.getByRole('button', { name: 'Back to the request' })).toBeVisible()
   } finally {
-    await page.request.delete(`${APPROVALS}/workflows/${alias}`)
+    await page.request.delete(`${APPROVALS}/workflows/${alias}`, {
+      data: { accept: ['workflow-requests-withdrawn'] },
+    })
   }
 })

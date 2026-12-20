@@ -72,10 +72,12 @@ test('the Inbox says when no workflow is set up, and where to make one', async (
   // Deleted from the designer: Approvals says so again.
   await page.goto('/crombolo/section/settings/dashboard/workflows')
   const designer = page.locator('crombolo-workflow-designer')
-  await expect(designer.getByText('Browser check')).toBeVisible({ timeout: 30_000 })
+  await expect(designer.getByRole('cell', { name: 'Browser check', exact: true })).toBeVisible({
+    timeout: 30_000,
+  })
   await designer.getByRole('button', { name: 'Delete' }).click()
   await page.locator('umb-confirm-modal').getByRole('button', { name: 'Delete' }).click()
-  await expect(designer.getByText('Browser check')).toHaveCount(0)
+  await expect(designer.getByRole('cell', { name: 'Browser check', exact: true })).toHaveCount(0)
   await page.goto('/crombolo/section/inbox/view/items?kind=approval')
   // With no workflow, it says there is none (and, to an administrator, where to make one).
   await expect(waiting).toContainText('You have no approval workflows', {
@@ -98,7 +100,9 @@ test('the Workflows card is in Settings; Components has no Workflows, and its ad
   await card.click()
   await expect(page).toHaveURL(/\/section\/settings\/dashboard\/workflows$/, { timeout: 30_000 })
   const designer = page.locator('crombolo-workflow-designer')
-  await expect(designer.getByText('Browser check')).toBeVisible({ timeout: 30_000 })
+  await expect(designer.getByRole('cell', { name: 'Browser check', exact: true })).toBeVisible({
+    timeout: 30_000,
+  })
   await expect(designer.getByRole('button', { name: 'Create workflow' })).toBeVisible()
 
   for (const old of [
@@ -177,7 +181,7 @@ test('without Code the Workflows card is read only, saying so (story 674)', asyn
   await expect(designer.getByText("You don't have permissions to edit this page")).toBeVisible({
     timeout: 30_000,
   })
-  await expect(designer.getByText('Browser check')).toBeVisible()
+  await expect(designer.getByRole('cell', { name: 'Browser check', exact: true })).toBeVisible()
   await expect(designer.getByRole('button', { name: 'Create workflow' })).toHaveCount(0)
   await expect(designer.getByRole('button', { name: 'Delete' })).toHaveCount(0)
   await context.close()
@@ -199,28 +203,36 @@ test('workflows are turned off and on from the card, and a workflow opens as its
   try {
     await page.goto('/crombolo/section/settings/dashboard/workflows')
     const designer = page.locator('crombolo-workflow-designer')
-    await expect(designer.getByText('Browser check')).toBeVisible({ timeout: 30_000 })
+    await expect(designer.getByRole('cell', { name: 'Browser check', exact: true })).toBeVisible({
+      timeout: 30_000,
+    })
     await expect(designer.getByRole('switch', { name: 'Browser check' })).toBeChecked()
+    // The switch's own input is hidden under the drawn toggle, which is what a person presses.
+    const press = (name: string) =>
+      designer
+        .locator('uui-toggle')
+        .filter({ has: page.getByRole('switch', { name, exact: true }) })
+        .click()
 
     // All of them: nothing waits, so the view asks only what becomes of the configuration.
-    await designer.getByRole('switch', { name: 'On', exact: true }).click()
+    await press('On')
     await expect(designer.getByRole('heading', { name: 'Turn off workflows' })).toBeVisible()
     const turnOff = designer.getByRole('button', { name: 'Turn off workflows' })
     await expect(turnOff).toBeDisabled()
-    await designer.getByRole('radio', { name: 'Keep it' }).click()
+    await designer.locator('uui-radio[label="Keep it"]').getByText('Keep it').click()
     await turnOff.click()
     await expect(
       designer.getByRole('status').filter({ hasText: 'Workflows are off.' }),
     ).toBeVisible()
-    await expect(designer.getByText('Browser check')).toBeVisible()
+    await expect(designer.getByRole('cell', { name: 'Browser check', exact: true })).toBeVisible()
     await expect(designer.getByRole('button', { name: 'Create workflow' })).toBeVisible()
-    await designer.getByRole('switch', { name: 'Off', exact: true }).click()
+    await press('Off')
     await expect(designer.getByText('Workflows are off.')).toHaveCount(0)
 
     // One of them, nothing waiting on it: off at once, and on again.
-    await designer.getByRole('switch', { name: 'Browser check' }).click()
+    await press('Browser check')
     await expect(designer.getByRole('switch', { name: 'Browser check' })).not.toBeChecked()
-    await designer.getByRole('switch', { name: 'Browser check' }).click()
+    await press('Browser check')
     await expect(designer.getByRole('switch', { name: 'Browser check' })).toBeChecked()
 
     // Its own page: name and alias in the header, three tabs, Delete and Save in the footer.

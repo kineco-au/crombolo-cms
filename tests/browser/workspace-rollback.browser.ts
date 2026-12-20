@@ -34,7 +34,9 @@ async function coveredPage(page: Page, name: string): Promise<string> {
   })
   expect(made.status()).toBe(201)
   const key = made.headers()['umb-generated-resource'] as string
+  const read = await page.request.get(`${API}/document/${key}`)
   const saved = await page.request.put(`${API}/document/${key}`, {
+    headers: { 'if-match': read.headers().etag ?? '*' },
     data: {
       template: null,
       values: values('Second'),
@@ -92,11 +94,15 @@ test('Rollback in a workspace lists both histories and rolls the whole version b
 
     const tree = page.locator('umb-section-sidebar')
     await expect(async () => {
-      await tree
+      // A miss that opened another dialog is closed, so the next try can reach the tree.
+      await page.keyboard.press('Escape')
+      const link = tree
         .getByRole('link', { name: NAME, exact: true })
         .filter({ visible: true })
         .last()
-        .hover()
+      // Away from the sidebar's bottom edge, where a long tree's last row puts its buttons.
+      await link.evaluate((row) => row.scrollIntoView({ block: 'center' }))
+      await link.hover()
       await page
         .getByRole('button', { name: `View actions for '${NAME}'` })
         .filter({ visible: true })
@@ -144,6 +150,8 @@ test('Rollback in a workspace lists both histories and rolls the whole version b
     expect(await title({ 'crombolo-workspace': workspace })).toBe('First')
     expect(await title({})).toBe('Second')
   } finally {
-    await page.request.delete(`${APPROVALS}/workflows/${alias}`)
+    await page.request.delete(`${APPROVALS}/workflows/${alias}`, {
+      data: { accept: ['workflow-requests-withdrawn'] },
+    })
   }
 })

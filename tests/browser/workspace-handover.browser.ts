@@ -33,6 +33,7 @@ test("taking away a person's rights hands their open workspace to a new owner", 
       elementStartNode: null,
       fallbackPermissions: [
         'Umb.Document.Read',
+        'Umb.Document.Create',
         'Umb.Document.Update',
         'Umb.Document.PropertyValue.Write',
       ],
@@ -56,6 +57,8 @@ test("taking away a person's rights hands their open workspace to a new owner", 
   })
   expect(created.status()).toBe(201)
   const userKey = created.headers()['umb-generated-resource'] as string
+  // The save refused for want of a new owner is what opens the prompt; Cancel leaves it refused.
+  diagnostics.allowed.push(`${API}/user/${userKey}`, 'workspaces need a new owner')
   const { resetPassword } = (await (
     await page.request.post(`${API}/user/${userKey}/reset-password`)
   ).json()) as { resetPassword: string }
@@ -69,6 +72,22 @@ test("taking away a person's rights hands their open workspace to a new owner", 
   const opened = await priya.request.post(WORKSPACES, { data: { name: WORKSPACE } })
   expect(opened.status()).toBe(201)
   const workspace = ((await opened.json()) as { key: string }).key
+  // A page made there, which Translators alone could not make: without Savers, it is stranded.
+  const types = (await (
+    await priya.request.get(`${API}/document-type/allowed-at-root?skip=0&take=10`)
+  ).json()) as { items: Array<{ id: string; name: string }> }
+  const homeType = types.items.find((t) => t.name === 'Home Page') as { id: string }
+  const made = await priya.request.post(`${API}/document`, {
+    headers: { 'crombolo-workspace': workspace },
+    data: {
+      documentType: { id: homeType.id },
+      template: null,
+      parent: null,
+      values: [{ alias: 'title', culture: null, segment: null, value: 'Spring' }],
+      variants: [{ culture: null, segment: null, name: unique('Spring') }],
+    },
+  })
+  expect(made.status(), await made.text()).toBe(201)
   await context.close()
 
   const ownerOf = async () =>
@@ -98,7 +117,8 @@ test("taking away a person's rights hands their open workspace to a new owner", 
     .locator('umb-section-sidebar')
     .getByRole('link', { name: 'Users', exact: true })
     .click()
-  await page.getByRole('link', { name: NAME, exact: true }).click()
+  // A user's card is one link, named with everything it shows.
+  await page.getByRole('link', { name: NAME }).click()
   await settle(page)
   await removeGroupAndSave()
 

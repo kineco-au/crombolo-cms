@@ -408,6 +408,8 @@ test('the Translation section: a dictionary item opens from its tree and saves i
     .locator('umb-workspace-view-dictionary-editor uui-textarea textarea')
     .first()
   await expect(translation).toHaveValue('Hello')
+  // The workspace focuses its name field once it opens, retrying until it holds: a fill before then lands in the name.
+  await expect(page.getByRole('textbox', { name: 'Enter a name...' })).toBeFocused()
   await translation.fill('Hello there')
   await page.getByRole('button', { name: 'Save', exact: true }).click()
   await expect

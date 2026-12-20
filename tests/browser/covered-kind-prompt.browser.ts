@@ -14,6 +14,8 @@ test('Save on a covered setting in Main asks for a workspace, and the change is 
   diagnostics,
 }) => {
   diagnostics.allowed.push('provideAt is not a function', 'Tree context is not set')
+  // The save Main refuses is what opens the prompt.
+  diagnostics.allowed.push(`409 PUT ${SEO} `, `${SEO})`)
   await signIn(page)
   const before = (
     (await (await page.request.get(SEO)).json()) as { effective: { siteName?: string } }
@@ -63,6 +65,13 @@ test('Save on a covered setting in Main asks for a workspace, and the change is 
     await prompt.getByRole('textbox', { name: 'Workspace' }).fill(workspaceName)
     await prompt.getByRole('button', { name: 'Create workspace' }).click()
 
+    // Settings has no workspace switch: the tab is in the workspace, shown once Content is open.
+    await expect
+      .poll(() => page.evaluate(() => sessionStorage.getItem('crombolo.workspace') ?? ''), {
+        timeout: 30_000,
+      })
+      .toContain(workspaceName)
+    await page.goto('/crombolo/section/content')
     await expect(workspaceSwitch(page)).toContainText(workspaceName, { timeout: 30_000 })
     const workspace = (
       (await (await page.request.get(WORKSPACES)).json()) as {
@@ -79,6 +88,8 @@ test('Save on a covered setting in Main asks for a workspace, and the change is 
     expect(await name({ 'crombolo-workspace': workspace })).toBe(`Harbour ${suffix}`)
     expect(await name({})).toBe(before)
   } finally {
-    await page.request.delete(`${APPROVALS}/workflows/${alias}`)
+    await page.request.delete(`${APPROVALS}/workflows/${alias}`, {
+      data: { accept: ['workflow-requests-withdrawn'] },
+    })
   }
 })

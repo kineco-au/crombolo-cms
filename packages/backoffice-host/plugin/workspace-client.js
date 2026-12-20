@@ -255,6 +255,31 @@ export function controlsFor({ current, workspaces, changes = 0 }) {
 }
 
 /**
+ * `read`, one at a time: asked again while it runs, it runs once more after, since what it read
+ * may be from before whatever asked. Every caller waits for the read that answers it.
+ */
+export function rereading(read) {
+  let running
+  let again = false
+  const run = async () => {
+    do {
+      again = false
+      await read()
+    } while (again)
+  }
+  return () => {
+    if (running) {
+      again = true
+      return running
+    }
+    running = run().finally(() => {
+      running = undefined
+    })
+    return running
+  }
+}
+
+/**
  * Told on `window` when what the workspaces hold or are called may have changed: something
  * was saved through the Management API, or a workspace was opened, renamed or deleted.
  */
