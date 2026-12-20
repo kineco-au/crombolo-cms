@@ -292,7 +292,6 @@ it.
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
 | `454` | Extensions in a workspace | should | XL | abandoned | superseded by 459 |
-| `688` | Walkthroughs for approvals per workspace | must | M | in progress | 683, 684, 685, 686, 687 |
 | `692` | Approvals per page are removed | must | M | ready | 669, 687, 691 |
 
 ### Epic T — Types and templates
