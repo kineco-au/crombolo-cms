@@ -6,6 +6,10 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+## v0.106.0 — 2026-12-20
+
+Tried beside 0.105.0.
+
 - **Where a workspace's approvals stand (697).** Whoever works in a workspace sent for approval
   sees, while it waits and once it is sent back, each covering workflow's stages drawn as its
   graph: approved stages green with who approved and when, the stage waiting now amber with how
@@ -268,7 +272,7 @@ point at `docs/stories/`.
   where no workflow covers it, by approval where one does. Unchanged: a site's first start,
   syncing files already on disk, pushes, the site's own code and workflow files, the recycle
   bin, domains, and a staged change a workflow let through applied on a locked site. Imports
-  (`site import`, `site apply`, bundles) still write to Main until 695. `crombolo upgrade check`
+  (`site import`, `site apply`, bundles) are staged into a workspace (695). `crombolo upgrade check`
   and the start-up warning point a site still setting `CROMBOLO_WORKSPACES_REQUIRED` at it.
 
   **Upgrade notes:** a site that set `CROMBOLO_WORKSPACES_REQUIRED=true` (or
@@ -502,8 +506,8 @@ point at `docs/stories/`.
   `--workspace <name>` opens the workspace when there is none, `content access set` and
   `clear` included. A merge that would publish or
   take down a covered page without its workspace's approval is refused, naming the workflow.
-  A bundle install or site import leaves the covered pages out and lists them (`leftOut` in
-  `-o json`); an administrator may choose *Skip the workflows* on the Changes dashboard, or
+  A bundle install or site import carrying a covered page is staged into a workspace and sent
+  for approval (695); an administrator may choose *Skip the workflows* on the Changes dashboard, or
   `--skip-workflows` on `crombolo site apply`, `crombolo site import` and `crombolo start
   --bundle`, to write them to Main
   without approval, recorded in the audit log each time. No page is sent for approval on its
@@ -517,6 +521,18 @@ point at `docs/stories/`.
   optional, with `workspace_request_id`; a change's `approvals`.
 - 142 `AddWorkspaceMarks` (story 666): the `workspace_mark` table, each item of a workspace
   sent for approval marked at a stage.
+- 143 `AddMergedComments` (story 675): a comment thread names the change its workspace's merge
+  made, so a merged workspace's threads stay with the page, read only.
+- 144 `AddWorkspaceHandovers` (story 682): the `workspace_handover` table, each workspace given a
+  new owner when its owner's rights were taken away, told in the new owner's Inbox.
+- 145 `TakeWorkflowsOutOfWorkspaces` (story 674): an open workspace's copy of each workflow file
+  is taken out, changed or not; `crombolo upgrade check` names each workspace it affects first.
+- 146 `AddApprovalNotices` (story 672): the `approval_notice` table, the approvers told of a
+  publish without approval.
+- 147 `NameOwnWorkspaces` (story 670): each person's own workspace holding changes becomes a named
+  workspace of theirs, "<Name>'s changes, <date>"; one holding nothing is removed.
+- 148 `AddRolledBackTo` (story 691): `rolled_back_to` on `content_version`, when the version a
+  rollback brought back was made.
 - 149 `AddAnalyticsFigures` (story 602): the `analytics_figure` table, the answers asked of a
   site's analytics tool, kept 15 minutes and removed after 30 days.
 - 150 `AddMergeChoices` (story 696): `choices` on `content_transfer_run` (the choices a merge
