@@ -21,16 +21,14 @@ pending, so the next start-up files what it finds into that run. A host whose de
 restarts before any run exists, so the boot sync still records the files as "Changed outside the
 back office", and pages of those types wait for a change the host never reports.
 
-## Decision to make before starting
+## Decided 2026-12-20
 
-1. **The deploy declares the run first** (recommended, the reporter's suggestion): a step before the
-   restart, `crombolo changes expect <bundle>` (and the same on the remote protocol), records a
-   pending run named by the bundle's id; the boot sync files what it finds into it, and the import
-   of that bundle fills the same run and its change. An expected run never imported stays pending
-   until the next import or until cancelled (`--cancel`), and `crombolo changes list` shows it.
-2. **The import adopts what came just before it:** at import, an "outside" change recorded since the
-   last import, by a start-up, whose files are all site code, is folded into the import's change.
-   No host step, but it guesses, and would also fold in a genuine outside edit made then.
+**The deploy declares the run first:** a step before the restart, `crombolo changes expect <bundle>`
+(and the same on the remote protocol), records a pending run named by the bundle's id; the boot
+sync files what it finds into it, and the import of that bundle fills the same run and its change.
+An expected run never imported stays pending until the next import or until cancelled
+(`crombolo changes expect --cancel`), and `crombolo changes list` shows it. Not "stage", which
+`crombolo changes stage` already means. Not the import adopting what came before it, which guesses.
 
 ## Acceptance criteria
 
