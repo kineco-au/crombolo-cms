@@ -295,6 +295,7 @@ it.
 | `692` | Approvals per page are removed | must | M | ready | 669, 687, 691 |
 | `695` | An import carrying a covered change is sent through its workflows | must | M | ready | 457, 664, 665, 669, 684 |
 | `696` | An extension adds a choice to a workspace's merge, recorded on the change | should | M | backlog | 664, 672, 695 |
+| `697` | A workspace's people see where its approvals stand | should | M | ready | 664, 666, 667 |
 
 ### Epic T — Types and templates
 
