@@ -111,9 +111,14 @@ export type CoveredWrite =
     }
   | { parentKey: string | null; contentTypeKey: string; name: string; does: 'make' }
 
-/** The workflow covering a write, and the page it is about. */
+/**
+ * The workflow covering a write, and the page it is about; or, on a site where Main takes
+ * changes only by a merge, `mergeOnly` in place of a workflow.
+ */
 export interface CoveredBy {
-  workflow: string
+  workflow?: string
+  /** Main takes changes only by a merge (`CROMBOLO_MAIN_MERGE_ONLY`): nothing is written to it directly. */
+  mergeOnly?: true
   page: string
   key: string | null
   /** Story 684: the kind the workflow covers, for an item that is not a page. */
@@ -133,9 +138,15 @@ export interface CoveredBy {
  */
 export type SkipInMain = { workflows: string[] } | { refused: string }
 
+/** Why every direct write is refused where Main takes changes only by a merge. */
+export const MAIN_MERGE_ONLY_WORDS =
+  'Main takes changes only by a merge: make this change in a workspace.'
+
 /** Story 669: why a covered write is refused in Main. */
 export const coveredWords = (by: CoveredBy) =>
-  `${by.workflow} covers "${by.page}": make the change in a workspace.`
+  by.mergeOnly
+    ? MAIN_MERGE_ONLY_WORDS
+    : `${by.workflow} covers "${by.page}": make the change in a workspace.`
 
 /** A write that went ahead, and anything it warns of (story 450). */
 export type Done<T extends object = object> = { ok: true; warnings?: string[] } & T
@@ -491,6 +502,8 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
     if (actor.kind !== 'user' && actor.kind !== 'operator') return undefined
     const by = writes.length > 0 ? await options.coveredBy(writes) : undefined
     if (!by) return undefined
+    // Main takes changes only by a merge: no skip or reason gets a write past it.
+    if (by.mergeOnly) return { ...refuse('covered', 409, coveredWords(by)), covered: by }
     const principal = actor.kind === 'user' ? actor.principal : undefined
     const without = actor.withoutApproval
     // Story 672: an administrator, with a reason, past every covering workflow.

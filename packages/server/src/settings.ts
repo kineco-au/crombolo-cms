@@ -662,6 +662,15 @@ const DECLARED = [
       'Whether an administrator may publish without approval, typing a reason, past the workflows covering a change: on a workspace waiting for approval, on a page in Main and from the command line. The approvers passed over are told.',
   },
   {
+    env: 'CROMBOLO_MAIN_MERGE_ONLY',
+    kind: 'boolean',
+    default: 'false',
+    section: 'Schema',
+    appliesTo: 'both',
+    description:
+      'Whether Main takes changes only by a merge: every change to pages, media, the Library, types and code and settings is made in a workspace, administrators included, and reaches Main when the workspace is merged. Where a workflow covers a change, its merge still waits for approval.',
+  },
+  {
     env: 'CROMBOLO_WORKFLOWS',
     kind: 'boolean',
     section: 'Schema',

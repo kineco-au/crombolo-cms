@@ -972,12 +972,21 @@ export async function setPageAccess(
     },
     own ? 'set' : 'added',
   )
-  accessStatus(status, page)
+  await accessStatus(status, page, operations, actor)
   return pageAccess(ports, page, operations)
 }
 
-function accessStatus(status: string, page: string): void {
+async function accessStatus(
+  status: string,
+  page: string,
+  operations: DocumentOperations,
+  actor: Actor,
+): Promise<void> {
   if (status === 'ok' || status === 'entry-not-found') return
+  if (status === 'covered') {
+    const refusal = await operations.coveredRefusal(actor, { key: page, does: 'change' })
+    if (refusal?.covered?.mergeOnly) throw new MemberAdminError('conflict', refusal.reason)
+  }
   if (status === 'forbidden')
     throw new MemberAdminError('refused', 'You may not change who may see this page.')
   if (status === 'covered')
@@ -1004,7 +1013,7 @@ export async function clearPageAccess(
 ): Promise<{ access: PageAccess; changed: boolean }> {
   const page = await pageKeyOf(ports.db, key)
   const status = await operations.removePublicAccess(actor, page)
-  accessStatus(status, page)
+  await accessStatus(status, page, operations, actor)
   return { access: await pageAccess(ports, page, operations), changed: status === 'ok' }
 }
 

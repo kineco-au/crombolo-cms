@@ -254,7 +254,7 @@ describe('content commands in a named workspace', () => {
     refused(['content', 'show', '/Home', ...IN], 'not_found', 'no open workspace "Spring"')
   }, 120_000)
 
-  test('a site still setting CROMBOLO_WORKSPACES_REQUIRED changes Main, and upgrade check names it (story 670)', () => {
+  test('a site still setting CROMBOLO_WORKSPACES_REQUIRED changes Main, and upgrade check names its successor (story 670)', () => {
     const retired = { CROMBOLO_WORKSPACES_REQUIRED: 'true' }
     const made = cli(
       ['content', 'new', '/Home/Mine', '--type', 'contentPage', '-o', 'json'],
@@ -265,7 +265,7 @@ describe('content commands in a named workspace', () => {
     expect(show('/Home/Mine').path).toBe('/Home/Mine')
     const check = cli(['upgrade', 'check'], retired)
     expect(check.out).toContain(
-      '  setting  CROMBOLO_WORKSPACES_REQUIRED is no longer read: remove it',
+      '  setting  CROMBOLO_WORKSPACES_REQUIRED is no longer read: set CROMBOLO_MAIN_MERGE_ONLY in its place',
     )
     const json = cli(['upgrade', 'check', '-o', 'json'], retired)
     expect(JSON.parse(json.out).retiredSettings).toEqual(['CROMBOLO_WORKSPACES_REQUIRED'])

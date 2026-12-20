@@ -5,7 +5,8 @@
  * 671: where every covering workflow lets whoever asked skip it, *Publish without approval*
  * sends it again to Main, saying so. Story 672: where they may not, an administrator may still,
  * with a *Reason*, which goes with it. Story 684: media, a Library item, a file of *Types and
- * code* or a *Settings* value a workflow's kind covers asks the same, titled by the kind.
+ * code* or a *Settings* value a workflow's kind covers asks the same, titled by the kind. Where
+ * Main takes changes only by a merge, every write to Main asks it, with no skip.
  */
 
 import { KINDS } from './workflow-covers-model.js'
@@ -15,6 +16,7 @@ const KIND_WORDS = Object.fromEntries(KINDS)
 export const PROMPT_WORDS = {
   covers: (workflow, kind) =>
     KIND_WORDS[kind] ? `${workflow} covers ${KIND_WORDS[kind]}` : `${workflow} covers this page`,
+  mergeOnly: 'Main takes changes only by a merge',
   name: 'Workspace',
   create: 'Create workspace',
   cancel: 'Cancel',
@@ -52,6 +54,15 @@ export function markWithoutApproval(request, answer) {
 export function coveredOf(status, body) {
   if (status !== 409 || body?.operationStatus !== 'Covered') return undefined
   const covered = body.covered
+  // Where Main takes changes only by a merge, nothing is let past: there is no skip to offer.
+  if (covered?.mergeOnly === true)
+    return {
+      mergeOnly: true,
+      page: String(covered.page ?? ''),
+      maySkip: false,
+      mayOverride: false,
+      ...(KIND_WORDS[covered.kind] ? { kind: covered.kind } : {}),
+    }
   if (!covered?.workflow) return undefined
   return {
     workflow: String(covered.workflow),
@@ -67,7 +78,9 @@ export function coveredOf(status, body) {
  * (story 672) whether that asks for a reason, as an administrator's does.
  */
 export const promptModel = (covered) => ({
-  title: PROMPT_WORDS.covers(covered.workflow, covered.kind),
+  title: covered.mergeOnly
+    ? PROMPT_WORDS.mergeOnly
+    : PROMPT_WORDS.covers(covered.workflow, covered.kind),
   name: covered.page.trim(),
   maySkip: covered.maySkip === true || covered.mayOverride === true,
   needsReason: covered.maySkip !== true && covered.mayOverride === true,
