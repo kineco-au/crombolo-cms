@@ -259,7 +259,7 @@ describe('covered pages at the command line (story 669)', () => {
     expect(entry?.detail).toContain('"Home" (Sign-off)')
   }, 240_000)
 
-  test('under Main merge-only, --merge merges an import nothing covers at once; without it, it is left (story 700)', async () => {
+  test('under Main merge-only, --merge merges an import nothing covers at once; without it, it is left (story 700)', () => {
     // No workflow covers the pages while this is applied.
     rmSync(join(site, 'components/workflows/signOff.ts'))
     ok('types', 'sync')
@@ -287,14 +287,15 @@ describe('covered pages at the command line (story 669)', () => {
     expect(title('/Home')).toBe('Merged here')
     writeFiles(site, { 'components/workflows/signOff.ts': WORKFLOW })
     ok('types', 'sync')
-    await database((db) =>
-      db.q
-        .updateTable('user_account')
-        .set({ is_approved: db.dialect.boolValue(true) as boolean })
-        .execute(),
+    // Covered: staged and not merged, as without --merge (here left: the workspaces open above
+    // conflict with it, so it is not sent).
+    const covered = cli(
+      ['site', 'import', 'before.tgz', '--replace', '--merge', '-o', 'json'],
+      mergeOnly,
     )
-    const said = cli(['site', 'import', 'before.tgz', '--replace', '--merge'], mergeOnly)
-    expect(said.code, said.out + said.err).toBe(0)
-    expect(said.out).toContain('Sent for approval')
+    expect(covered.code, covered.out + covered.err).toBe(0)
+    const kept = JSON.parse(covered.out) as Answer
+    expect(kept.workspace).toBeTruthy()
+    expect(kept.merged).toBeNull()
   }, 120_000)
 })

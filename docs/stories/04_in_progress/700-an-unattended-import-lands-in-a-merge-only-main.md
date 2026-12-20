@@ -70,7 +70,7 @@ Asked for by another session, decided with the maintainer on 2026-12-20:
   written to Main), `tests/remote-apply.test.ts` (the route: a deployer without "Apply changes"
   left, an administrator merged; off merge-only applied), `tests/covered-cli.test.ts`
   (`site apply` left without `--merge`, merged with it; `site import --merge` with a workflow
-  covering it sent).
+  covering it staged and not merged).
 - `cli:spec`, `build:template`, `api:snapshot` run: `importStager` and `ImportStagerOptions`
   are re-exported from `@crombolo/crombolo/host` beside `contentImport` (`docs/api.md`), which is
   what the snapshot lists. No migration.
