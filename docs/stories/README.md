@@ -297,8 +297,7 @@ it.
 | `686` | The workflow journeys are tested end to end | must | M | backlog | 676, 683, 684, 685, 687, 689 |
 | `687` | An administrator turns workflows off | must | M | backlog | 684 |
 | `688` | Walkthroughs for approvals per workspace | must | M | backlog | 683, 684, 685, 686, 687 |
-| `690` | A deploy declares its import before the restart | must | M | in progress | 685 |
-| `691` | A covered page is rolled back through a workspace | must | L | ready | 669, 679, 684 |
+| `691` | A covered page is rolled back through a workspace | must | L | in progress | 669, 679, 684 |
 
 ### Epic T — Types and templates
 

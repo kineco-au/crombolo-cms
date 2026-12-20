@@ -53,11 +53,37 @@ const PENDING_RUN = 'Crombolo.SiteFiles.PendingRun'
 /** Marks a run as the one whose files arrive with the next restart. */
 export const markRunPending = (db: Db, runId: string) => writeKeyValue(db, PENDING_RUN, runId)
 
-/** The pending run, while its change is still on the site. */
+/**
+ * The pending run, while its change is still on the site; before it, one expected for an
+ * import still to come (story 690), which stays expected until the import fills it.
+ */
 async function pendingRun(db: Db): Promise<string | undefined> {
+  const changes = new ChangeRepository(db)
   const run = await readKeyValue(db, PENDING_RUN)
-  return run !== undefined && (await new ChangeRepository(db).byId(run)) ? run : undefined
+  if (run !== undefined && (await changes.byId(run))) return run
+  return (await changes.expected())?.id
 }
+
+/**
+ * Story 690: declares the import of a bundle to come, before the restart onto its files:
+ * a run named by the bundle's id, which each start-up until the import files what it finds
+ * into. One expected for another bundle ends as `cancelExpected` ends it.
+ */
+export async function expectImport(db: Db, bundleId: string, by: string): Promise<string> {
+  return db.transaction(async (tx) => {
+    const changes = new ChangeRepository(tx)
+    if ((await changes.expected())?.bundleId !== bundleId)
+      await changes.endExpected(OUTSIDE_CHANGE_NAME, by)
+    return changes.expect(bundleId, by)
+  })
+}
+
+/**
+ * Story 690: an expected import that is not coming. What start-ups filed into its run is a
+ * change made outside the back office, as it would have been with nothing expected.
+ */
+export const cancelExpected = (db: Db, by: string) =>
+  db.transaction((tx) => new ChangeRepository(tx).endExpected(OUTSIDE_CHANGE_NAME, by))
 
 /** A reverted run's files are not to come: nothing is pending for it. */
 export async function unmarkRunPending(db: Db, runId: string): Promise<void> {

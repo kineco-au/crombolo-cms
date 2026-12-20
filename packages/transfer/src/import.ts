@@ -275,7 +275,8 @@ async function applyBundle(tx: Db, set: ContentSet, options: ImportOptions): Pro
       return repo
     }
 
-    const runId = crypto.randomUUID()
+    // Story 690: a run declared for this bundle before the restart is filled, not started.
+    const runId = (await runs.expectedFor(set.manifest.id)) ?? crypto.randomUUID()
     await runs.start({
       id: runId,
       bundleId: set.manifest.id,

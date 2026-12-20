@@ -604,6 +604,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `684` | Main refuses a change of a kind a workflow covers | must | M | done | 669, 673 |
 | `685` | Files a deploy brings belong to the change that brought them | must | M | done | — |
 | `689` | A site bundle carries its workflows whole | must | S | done | 674 |
+| `690` | A deploy declares its import before the restart | must | M | done | 685 |
 
 
 ### Epic T — Types and templates

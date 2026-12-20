@@ -1515,6 +1515,52 @@
       "outcomes": ["problems_found"]
     },
     {
+      "name": "changes expect",
+      "description": "before restarting onto a bundle’s files, record them with the import of it to come",
+      "effects": "idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "bundle",
+          "type": "string",
+          "nullable": true
+        },
+        {
+          "name": "change",
+          "type": "string",
+          "nullable": true
+        },
+        {
+          "name": "cancelled",
+          "type": "string",
+          "nullable": true
+        }
+      ],
+      "args": [
+        {
+          "name": "bundle",
+          "type": "string",
+          "description": "the site package to be imported: its directory or .tgz"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "a hosted site, by its profile, rather than this folder’s"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "the hosted site’s environment, named whenever --profile is"
+        },
+        {
+          "name": "--cancel",
+          "type": "boolean",
+          "description": "the import expected is not coming"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "not_found", "refused"]
+    },
+    {
       "name": "changes send-back",
       "description": "reject a staged workspace and write this site's changes behind its conflicts, as one change to send back to where it was made",
       "effects": "non_idempotent",

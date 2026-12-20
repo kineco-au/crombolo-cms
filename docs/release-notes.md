@@ -18,6 +18,15 @@ point at `docs/stories/`.
   **Upgrade notes:** a site file exported from a site with workflows and no schema files by
   an earlier release cannot be imported: export it again.
 
+- **A deploy declares its import before the restart (690).** A host that places a bundle's
+  files and restarts onto them before importing it runs `crombolo changes expect <bundle>`
+  first, or `PUT …/changes/expected` `{ bundle }` with the bundle's id on the remote protocol.
+  The start-up files what it finds into the run expected for that bundle, and the import fills
+  the same run, so reporting its change served covers the files the restart found, rather than
+  leaving a "Changed outside the back office" change holding pages back. `crombolo changes`
+  lists the run as `expected` until the import, or `crombolo changes expect --cancel`, which
+  leaves what it recorded as changed outside the back office. No migration.
+
 - **The files an import brings with a restart are its change's (685).** An import or install
   stays pending until the next start-up, whose sync records the files it finds, the code the
   import brought, in that import's change rather than as "Changed outside the back office".

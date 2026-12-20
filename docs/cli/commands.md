@@ -7656,6 +7656,29 @@ crombolo changes check [--profile <profile>] [--env <env>] [--include-private] [
 
 **Outcomes:** `problems_found`.
 
+### `crombolo changes expect`
+
+Before restarting onto a bundle’s files, record them with the import of it to come. Safe to run again: a second run changes nothing more.
+
+```
+crombolo changes expect [<bundle>] [--profile <profile>] [--env <env>] [--cancel]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `bundle` | string | The site package to be imported: its directory or .tgz. |
+| `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
+| `--env` | string | The hosted site’s environment, named whenever --profile is. |
+| `--cancel` | boolean | The import expected is not coming. |
+
+**Output** (single, with `-o json`):
+
+- `bundle` (string)
+- `change` (string)
+- `cancelled` (string)
+
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`.
+
 ### `crombolo changes send-back`
 
 Reject a staged workspace and write this site's changes behind its conflicts, as one change to send back to where it was made. Each run acts again.

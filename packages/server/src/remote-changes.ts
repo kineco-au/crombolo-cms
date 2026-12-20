@@ -25,6 +25,7 @@ import { ChangeExportRefused, type ChangeTransfer, SENT_BACK } from './change-tr
 import type { CromboloConfig } from './config.ts'
 import type { RemoteContext } from './remote-context.ts'
 import { any, type Gate, type Params, read, routeTable, write } from './route-table.ts'
+import { cancelExpected, expectImport } from './site-files.ts'
 import { extractTarball, writeNpmTarball } from './tar.ts'
 import { changeFileProblem } from './workspace-schema.ts'
 
@@ -40,8 +41,8 @@ export interface ChangeRouteOptions {
   config: CromboloConfig
   changes: () => ChangeTransfer | undefined
   problem(status: number, body: Problem): Response
-  atLeast(level: 'read' | 'content'): boolean
-  notAtLevel(level: 'read' | 'content', what: string): Response
+  atLeast(level: 'read' | 'content' | 'all'): boolean
+  notAtLevel(level: 'read' | 'content' | 'all', what: string): Response
   may(principal: Principal, verb: RemoteVerb): boolean
   /** A change's detail and its revert, as the back office's change routes answer them (story 386). */
   changeRoutes?: () =>
@@ -256,6 +257,18 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
           'It needs Crombolo.Remote.Pull.',
         )
       return answer(transfer, context, params)
+    })
+
+  /** Story 690: declaring an import is part of a deploy: level `all` and ApplyTypes. */
+  const expecting = (answer: (context: RemoteContext) => Promise<Response>) =>
+    moving((_, context) => {
+      if (!options.atLeast('all')) return options.notAtLevel('all', 'deploys')
+      if (!options.may(context.principal, RemotePermissions.ApplyTypes))
+        return forbidden(
+          'You may not declare an import here',
+          "It needs Crombolo.Remote.ApplyTypes, as the import of a site's structure does.",
+        )
+      return answer(context)
     })
 
   const routes = routeTable<RemoteContext>([
@@ -535,6 +548,33 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
         const outcome = await transfer.apply([received], principal, { accepted })
         return Response.json(outcome, { status: outcome.ok ? 200 : 409 })
       }),
+    ),
+    // Story 690: an import declared before the restart onto its files, or no longer coming.
+    write(
+      'PUT',
+      'changes/expected',
+      'allowed',
+      expecting(async ({ request }) => {
+        const body = ((await request.json().catch(() => null)) ?? {}) as { bundle?: unknown }
+        const bundle = typeof body.bundle === 'string' ? body.bundle.trim() : ''
+        if (!bundle || bundle.length > 64)
+          return problem(400, {
+            code: 'bundle-required',
+            title: 'Name the bundle by its id, as bundle',
+          })
+        const id = await expectImport(options.db, bundle, options.config.nodeId)
+        return Response.json({ id, bundle })
+      }),
+    ),
+    write(
+      'DELETE',
+      'changes/expected',
+      'allowed',
+      expecting(async () =>
+        Response.json({
+          cancelled: (await cancelExpected(options.db, options.config.nodeId)) ?? null,
+        }),
+      ),
     ),
     any(
       'changes/*rest',

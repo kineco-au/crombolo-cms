@@ -27,6 +27,9 @@ export type ChangeSource =
   | 'outside'
   | 'approval'
 
+/** Story 690: the status of a run declared for a bundle's import that has not come yet. */
+export const EXPECTED = 'expected'
+
 /** Story 544: set while a site's settings wait to travel whole in its next change. */
 export const SETTINGS_LEVELLING = 'Crombolo.SiteFiles.SettingsLevelling'
 
@@ -567,6 +570,80 @@ export class ChangeRepository {
       .limit(1)
       .execute()
     return rows.length > 0
+  }
+
+  /** Story 690: the run expected for a bundle not yet imported, if one is. */
+  async expected(): Promise<{ id: string; bundleId: string } | undefined> {
+    const row = await this.#db.q
+      .selectFrom('content_transfer_run')
+      .select(['id', 'bundle_id'])
+      .where('status', '=', EXPECTED)
+      .orderBy('started_at', 'desc')
+      .executeTakeFirst()
+    return row ? { id: String(row.id), bundleId: String(row.bundle_id) } : undefined
+  }
+
+  /**
+   * Story 690: a run for a bundle's import to come, which a start-up files what it finds
+   * into until the import fills it. One already expected for the bundle is kept.
+   */
+  async expect(bundleId: string, by: string | null): Promise<string> {
+    const held = await this.expected()
+    if (held?.bundleId === bundleId) return held.id
+    const id = normaliseUuid(crypto.randomUUID())
+    const state = await currentSchemaState(this.#db)
+    await this.#db.q
+      .insertInto('content_transfer_run')
+      .values({
+        id,
+        bundle_id: bundleId,
+        bundle_label: null,
+        direction: 'import',
+        reverts_run_id: null,
+        schema_state_id: state.id,
+        started_at: DbDate.toDb(new Date()),
+        applied_by: by,
+        node_count: 0,
+        status: EXPECTED,
+        change_kind: 'bundle',
+      })
+      .execute()
+    await new SiteFileRepository(this.#db).stamp(id)
+    return id
+  }
+
+  /**
+   * Story 690: ends the wait of a run expected but not imported. What a start-up filed
+   * into it becomes a change made outside the back office, named `outside`; one holding
+   * nothing is removed. Answers the run ended.
+   */
+  async endExpected(outside: string, by: string | null): Promise<string | undefined> {
+    const held = await this.expected()
+    if (!held) return undefined
+    const items = await this.#db.q
+      .selectFrom('change_item')
+      .select('id')
+      .where('run_id', '=', held.id)
+      .limit(1)
+      .execute()
+    if (items.length === 0)
+      await this.#db.q.deleteFrom('content_transfer_run').where('id', '=', held.id).execute()
+    else
+      await this.#db.q
+        .updateTable('content_transfer_run')
+        .set({
+          status: 'applied',
+          change_kind: 'outside',
+          name: outside,
+          bundle_id: held.id,
+          bundle_label: outside,
+          change_key: held.id,
+          made_by: by,
+          finished_at: DbDate.toDb(new Date()),
+        })
+        .where('id', '=', held.id)
+        .execute()
+    return held.id
   }
 
   /** Marks an applied whole site as replacing everything the site held (story 383). */
