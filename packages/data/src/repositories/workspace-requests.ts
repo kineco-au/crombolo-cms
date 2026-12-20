@@ -147,6 +147,20 @@ export class WorkspaceRequestRepository {
     return rows.map(requestFrom)
   }
 
+  /** Story 693: requests merged on approval whose pages go live after `now`, oldest first. */
+  async scheduledAfter(now: Date): Promise<WorkspaceRequest[]> {
+    const rows = await this.#db.q
+      .selectFrom('workspace_request')
+      .selectAll()
+      .where('state', '=', 'merged')
+      .where('publish_at', 'is not', null)
+      .orderBy('id')
+      .execute()
+    return rows
+      .map(requestFrom)
+      .filter((r) => r.publishAt !== null && r.publishAt.getTime() > now.getTime())
+  }
+
   /** Requests that have ended, newest first. */
   async finished(
     skip: number,

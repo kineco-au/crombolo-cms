@@ -71,7 +71,7 @@ import { any, type Gate, type Params, read, routeTable, write, writes } from './
 import { originOf } from './seo.ts'
 import type { SharedCheckResult } from './shared-check.ts'
 import type { Told } from './without-approval.ts'
-import { approverIn } from './workspace-approvers.ts'
+import { approverIn, inAWorkflow } from './workspace-approvers.ts'
 import {
   type PageResult,
   pageVerdict,
@@ -1420,7 +1420,9 @@ export function createWorkspacesApi(
    */
   const looksRound = async (principal: Principal, workspace: Workspace): Promise<boolean> =>
     (workspace.sent === true && (await requests.approves(principal, workspace))) ||
-    (await approverIn(db, workspace, principal))
+    (await approverIn(db, workspace, principal)) ||
+    // Story 693: an administrator opens one in progress from its workflow's page.
+    (principal.isAdmin && !principal.ci && (await inAWorkflow(db, workspace)))
 
   /** Story 664: a refusal of a workspace's request, with what stands in the way. */
   const requestRefused = (error: unknown): Response => {

@@ -42,7 +42,7 @@ import { definitionSource, saveDefinitionSource } from './definition-source.ts'
 import { any, type Gate, type Params, read, routeTable, write } from './route-table.ts'
 import { createWorkflowsSwitch, type TurnOff } from './workflows-switch.ts'
 import { withLosses } from './workspace-losses.ts'
-import { RequestRefused, type WorkspaceRequests } from './workspace-requests.ts'
+import { type InProgress, RequestRefused, type WorkspaceRequests } from './workspace-requests.ts'
 
 export interface ApprovalsApiContext {
   db: Db
@@ -67,6 +67,10 @@ export interface ApprovalsApiContext {
 }
 
 const json = (body: unknown, status = 200) => Response.json(body, { status })
+
+/** Story 693: every workspace in progress under a workflow; none where workspaces are off. */
+const inProgressOf = async (ctx: ApprovalsApiContext): Promise<InProgress[]> =>
+  ctx.workspaceRequests ? ctx.workspaceRequests.inProgress(ctx.principal) : []
 
 /** The workflows in `components/workflows/`, synced into the database: what the gate reads. */
 export async function syncWorkflowFiles(db: Db, schemaDir: string, componentsDir?: string) {
@@ -423,6 +427,10 @@ export const approvalsRoutes = routeTable<Call>([
     const loaded = loadedOf(ctx)
     const folderIn = (file: string | undefined) =>
       file ? folderOf(ctx.componentsDir, 'workflows', file) : ''
+    // Story 693: how many workspaces each holds, for administrators only.
+    const held = ctx.principal.isAdmin ? await inProgressOf(ctx) : undefined
+    const count = (alias: string) =>
+      held ? { inProgress: held.filter((w) => w.workflow.alias === alias).length } : {}
     return json({
       items: (ctx.inWorkspace
         ? (loaded.set.workflows ?? [])
@@ -430,6 +438,7 @@ export const approvalsRoutes = routeTable<Call>([
       ).map((workflow) => ({
         ...workflow,
         folder: folderIn(loaded.files.get(`workflow:${workflow.alias}`)),
+        ...count(workflow.alias),
       })),
       folders: foldersIn(ctx.componentsDir, 'workflows'),
       readOnlyBecause: readOnlyBecause(ctx),
@@ -448,6 +457,14 @@ export const approvalsRoutes = routeTable<Call>([
   any('switch/:alias', 'allowed', ({ request, ctx }, { alias }) =>
     onSwitch(request, ctx, alias as string),
   ),
+  // Story 693: the workspaces in progress under one workflow, for administrators.
+  read('workflows/:alias/workspaces', async ({ ctx }, { alias }) => {
+    if (!ctx.principal.isAdmin)
+      return json({ ok: false, message: 'Only an administrator sees the workspaces in it.' }, 403)
+    return json({
+      items: (await inProgressOf(ctx)).filter((w) => w.workflow.alias === alias),
+    })
+  }),
   any('workflows/:alias/source', 'content', ({ request, ctx }, { alias }) => {
     if (!mayReadWorkflows(ctx.principal)) return mayNotRead()
     return workflowSource(ctx, alias as string, request)

@@ -219,6 +219,33 @@ off at once.
   workflows on [<workflow>]`; refused while a waiting workspace is not named. `workflows list`
   says `off` beside a workflow turned off.
 
+## The workspaces in a workflow (story 693)
+
+**An administrator follows a workflow's work from its own page,** without opening the Inbox as
+an approver. Read only: nothing is decided from here.
+
+- **The *In progress* tab** on the workflow's page (artboard 30) lists each workspace waiting at
+  a stage of it, sent back by it, or approved and scheduled: *Workspace*, *Sent by*, *Stage*
+  (each stage waiting, with how many of how many have approved; the stage that sent it back;
+  *Approved* for one scheduled), *State* (*Waiting*, *Sent back*, *Scheduled · <when>*) and
+  *Sent*, filtered by *All*, *Waiting*, *Sent back* and *Scheduled*, each with its count.
+- **A workspace under two workflows is listed on each,** with its stage in that one. One sent
+  back is listed only on the workflow that sent it back; the others' parts were withdrawn with
+  it. One scheduled was merged on its last approval and is listed until its time passes.
+- ***Open*** switches the tab to the workspace, read only, as an approver's look round does
+  (story 667): an administrator looks round any workspace whose latest request waits or was
+  sent back (`inAWorkflow`, `packages/server/src/workspace-approvers.ts`). A scheduled one was
+  merged already, so its row has no *Open*.
+- **The *Workflows* card's list** has an *In progress* column for administrators (artboard 23):
+  the count, linking to the tab (`?workflow=<alias>&tab=in-progress`).
+- **Routes:** `<backoffice>/crombolo/api/approvals/workflows` carries `inProgress`, the count,
+  on each workflow for an administrator, and `…/workflows/{alias}/workspaces` lists them (403
+  for anyone else); the remote protocol's `workflows/{workflow}` (by alias or name, offered as
+  `workflow-workspaces`) answers the workflow, with `inProgress` for an administrator's
+  credential. One place works them out: `WorkspaceRequests.inProgress`.
+- **Command line:** `crombolo workflows show <workflow>` lists them under *In progress*, and in
+  `--json` as `workspaces`, when the person asking is an administrator.
+
 ## The gate
 
 **A covered change is made in a workspace, never onto Main** (story 669). The document

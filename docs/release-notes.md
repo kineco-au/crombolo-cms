@@ -6,6 +6,15 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **A workflow's page lists the workspaces in it (693).** For administrators, an *In progress*
+  tab on a workflow's own page lists each workspace waiting at a stage of it, sent back by it,
+  or approved and scheduled, with who sent it, its stage and how many have approved, its state
+  and when it was sent, filtered by *All*, *Waiting*, *Sent back* and *Scheduled*; *Open* opens
+  the workspace read only, as an approver looks round. The *Workflows* card's list gains an
+  *In progress* column, the count, linking to the tab. `crombolo workflows show` lists them
+  (`--json` as `workspaces`), and the remote protocol's new `workflows/{workflow}` route, offered
+  as `workflow-workspaces`, carries them for an administrator's credential. No migration.
+
 - **The workflow journeys are tested end to end (686).** Two integration files drive the real
   command line beside a started site, on SQLite and Postgres: every main journey of approvals
   per workspace, and a site with no workflow, never set up or turned off, working as before,

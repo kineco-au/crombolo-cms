@@ -782,6 +782,23 @@ export interface SwitchWaiting {
   alsoWaitingOn: string[]
 }
 
+/**
+ * Story 693: a workspace in progress under one workflow: waiting at a stage of it, sent back
+ * by it, or approved and scheduled. A workspace under two workflows has a row in each.
+ */
+export interface InProgress {
+  workflow: { alias: string; name: string }
+  key: string
+  name: string
+  sentBy: string
+  state: 'waiting' | 'sent-back' | 'scheduled'
+  /** The stages waiting, with how many have approved of how many; the one that sent it back. */
+  stages: Array<{ alias: string; name: string; approvals: number; needed: number }>
+  sentAt: string
+  /** When a scheduled one goes live. */
+  publishAt: string | null
+}
+
 export interface WorkspaceRequestsOptions {
   db: Db
   approvals: () => Approvals | undefined
@@ -1747,6 +1764,84 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
           sentBy: person(last.sentBy),
           alsoWaitingOn: [],
         })
+      }
+      return out
+    },
+
+    /**
+     * Story 693: every workspace in progress under a workflow, by workflow: waiting at its
+     * stages, sent back by it, then approved and scheduled, each oldest first.
+     */
+    async inProgress(principal: Principal): Promise<InProgress[]> {
+      const waiting = await records().waiting()
+      const sentBack: Array<{ request: WorkspaceRequest; workspace: Workspace }> = []
+      for (const workspace of await workspaces.all()) {
+        if (workspace.state !== 'open' || workspace.sent) continue
+        const last = (await records().forWorkspace(workspace.id, 1))[0]
+        if (last?.state === 'sent-back') sentBack.push({ request: last, workspace })
+      }
+      const scheduled = await records().scheduledAfter(new Date())
+      const people = await names(
+        [...waiting, ...sentBack.map((s) => s.request), ...scheduled].map((r) => r.sentBy),
+      )
+      const named = (part: RequestView, alias: string) =>
+        part.workflow.stages.find((s) => s.alias === alias)?.name ?? alias
+      const row = (
+        part: RequestView,
+        request: WorkspaceRequest,
+        workspace: Workspace,
+        state: InProgress['state'],
+        stages: InProgress['stages'],
+      ): InProgress => ({
+        workflow: { alias: part.workflow.alias, name: part.workflow.name },
+        key: workspace.key,
+        name: workspace.name,
+        sentBy: people.get(normaliseUuid(request.sentBy)) ?? request.sentBy,
+        state,
+        stages,
+        sentAt: request.sentAt.toISOString(),
+        publishAt: request.publishAt?.toISOString() ?? null,
+      })
+      const out: InProgress[] = []
+      for (const request of waiting) {
+        const workspace = await workspaces.byId(request.workspaceId)
+        if (workspace?.state !== 'open') continue
+        for (const part of await engine().ofWorkspace(principal, request.id)) {
+          if (part.state !== 'waiting') continue
+          const stages = part.stages
+            .filter((s) => s.state === 'waiting')
+            .map((s) => ({
+              alias: s.alias,
+              name: named(part, s.alias),
+              approvals: s.approvals,
+              needed: s.needed,
+            }))
+          out.push(row(part, request, workspace, 'waiting', stages))
+        }
+      }
+      for (const { request, workspace } of sentBack)
+        for (const part of await engine().ofWorkspace(principal, request.id)) {
+          // Only the workflow that sent it back: the others' parts were withdrawn with it.
+          if (part.state !== 'sent-back') continue
+          const from = part.history.findLast((h) => h.kind === 'sent-back')?.stage
+          const stage = part.stages.find((s) => s.alias === from)
+          const stages = from
+            ? [
+                {
+                  alias: from,
+                  name: named(part, from),
+                  approvals: stage?.approvals ?? 0,
+                  needed: stage?.needed ?? 0,
+                },
+              ]
+            : []
+          out.push(row(part, request, workspace, 'sent-back', stages))
+        }
+      for (const request of scheduled) {
+        const workspace = await workspaces.byId(request.workspaceId)
+        if (!workspace) continue
+        for (const part of await engine().ofWorkspace(principal, request.id))
+          if (part.state === 'approved') out.push(row(part, request, workspace, 'scheduled', []))
       }
       return out
     },
