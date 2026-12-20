@@ -24,8 +24,9 @@ export interface LocalSite {
   env(extra?: Record<string, string>): Record<string, string>
 }
 
-export function localSite(name: string): LocalSite {
-  const dir = mkdtempSync(join(process.cwd(), 'output', `${name}-`))
+/** A site folder of its own, or `dir` made one, as `siteDeclaring` makes it with its extensions. */
+export function localSite(name: string, given?: string): LocalSite {
+  const dir = given ?? mkdtempSync(join(process.cwd(), 'output', `${name}-`))
   for (const folder of ['schema', 'components', 'css', 'scripts', 'media'])
     mkdirSync(join(dir, folder), { recursive: true })
   writeFileSync(join(dir, 'schema', 'schema.ts'), SCHEMA_TS)

@@ -113,6 +113,20 @@ export interface Change {
   pages: number
   /** Story 664: the workflows that approved a workspace's merge, each with who approved it. */
   approvals?: ChangeApproval[]
+  /** Story 696: each extension's choice on the merge that made it, defaults included. */
+  choices?: ChangeChoice[]
+}
+
+/**
+ * Story 696: an extension's choice as a merge recorded it: its namespaced key, the option
+ * taken, both labels as they were, and whether it was the default because nobody answered.
+ */
+export interface ChangeChoice {
+  key: string
+  label: string
+  option: string
+  optionLabel: string
+  default: boolean
 }
 
 /** Story 664: a workflow that approved a change, and the people who approved it at each stage. */
@@ -1198,7 +1212,17 @@ export class ChangeRepository {
       ...(row.approvals
         ? { approvals: JSON.parse(String(row.approvals)) as ChangeApproval[] }
         : {}),
+      ...(row.choices ? { choices: JSON.parse(String(row.choices)) as ChangeChoice[] } : {}),
     }
+  }
+
+  /** Story 696: records the extensions' choices on the merge that made a change. */
+  async setChoices(id: string, choices: readonly ChangeChoice[]): Promise<void> {
+    await this.#db.q
+      .updateTable('content_transfer_run')
+      .set({ choices: choices.length > 0 ? JSON.stringify(choices) : null })
+      .where('id', '=', id)
+      .execute()
   }
 
   /** Story 664: records the workflows that approved a change, and who approved it in each. */

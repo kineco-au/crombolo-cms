@@ -730,6 +730,18 @@ A site offering `workspace-marks` (story 666) also answers:
 | `GET <api>/environments/{id}/approvals/workspaces/{workspace}` | the waiting request with `groups` (each covering workflow's `items`, `mine` where the reader decides it), `uncovered` and `rejected` |
 | `POST <api>/environments/{id}/approvals/workspaces/{workspace}/mark` `{ item, mark, note?, workflow? }` | marks one item, by its key or name, `accepted`, `rejected` or `null` (taken away), at each stage of its workflow the reader decides; answers the request as above |
 
+A site offering `merge-choices` (story 696) also answers:
+
+| | |
+| --- | --- |
+| `POST <api>/environments/{id}/approvals/workspaces/{workspace}/choose` `{ choices }` | changes the waiting request's choices for its merge, `{ "<choice>": "<option>" }`, by its sender or an approver at its current stage; answers the request, its `choices` (each `{ key, label, options, default, option, byDefault }`) and `choicesChangedBy`. 403 `forbidden` anyone else; 400 `invalid` an unknown choice or option, naming it |
+
+On such a site `workspaces/{key}/merge`, `workspaces/{key}/send`, `workspaces/{key}/without-approval`
+and an import (`site/apply`, `crombolo-options`) take `choices` the same way, the default for one
+left out; the merge answers what it recorded, `choices: [{ key, label, option, optionLabel,
+default }]`, as `changes` and `changes/{id}` list it on the change and a change bundle's
+`change.json` carries it ([workspaces](workspaces.md#an-extensions-choices-on-a-merge-story-696)).
+
 An item is `{ kind, key, name, does, version, where, mark }`, `mark` being the reader's
 stage's `{ mark, note, by, at, changedSince }` or null. A mark is the stage's, the latest
 standing. While any item is rejected at a stage, approving it is refused, 409 `conflict`,

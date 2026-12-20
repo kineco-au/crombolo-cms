@@ -24,9 +24,11 @@ import {
 } from './bundle-install.ts'
 import type { CromboloConfig } from './config.ts'
 import {
+  type ImportAsked,
   type ImportStageOutcome,
   ImportStagingRefused,
   type ImportToStage,
+  importChoicesOf,
 } from './import-staging.ts'
 import { any, type Gate, type Params, routeTable } from './route-table.ts'
 
@@ -99,10 +101,7 @@ export interface TransferActionContext {
   /** Story 543: asked before each write; refuses a content write on a locked site. */
   gate?: Gate
   /** Story 695: stages an import carrying what a workflow covers, and sends it. */
-  stager?: (asked: {
-    workspace?: string
-    editable?: boolean
-  }) => (input: ImportToStage) => Promise<ImportStageOutcome>
+  stager?: (asked: ImportAsked) => (input: ImportToStage) => Promise<ImportStageOutcome>
 }
 
 const unreadable = (error: CommandError) =>
@@ -238,6 +237,7 @@ async function transferAction(
                 ? { workspace: body.workspace.trim().slice(0, 255) }
                 : {}),
               editable: body.editable === true,
+              ...(importChoicesOf(body.choices) ? { choices: importChoicesOf(body.choices) } : {}),
             }),
           }
         : {}),

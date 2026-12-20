@@ -76,6 +76,8 @@ export interface ExtensionDescription {
   screens: { id: string; actions: string[] }[]
   /** Story 545: which of `state` and `between` it answers for the live site. */
   liveSite?: string[]
+  /** Story 696: the choices it asks at a merge, as declared: data, so the CMS needs no call. */
+  mergeChoices?: unknown
 }
 
 /** A component as the factory declares it: its render function, or its module. */
@@ -155,6 +157,7 @@ function describe(bundle: Bundle): ExtensionDescription {
           .map(([name]) => name),
       })),
     liveSite: ['state', 'between'].filter((name) => typeof bundle.liveSite?.[name] === 'function'),
+    ...(bundle.mergeChoices === undefined ? {} : { mergeChoices: bundle.mergeChoices }),
   }
 }
 

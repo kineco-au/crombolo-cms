@@ -34,6 +34,7 @@ import {
 import { normaliseUuid } from '@crombolo/core'
 import {
   appendCacheInstruction,
+  type ChangeChoice,
   ChangeRepository,
   ContentTypeRepository,
   type Db,
@@ -134,6 +135,8 @@ export interface WorkspaceMerging {
        * is not asked about again; with `publishAt`, each is scheduled for that time instead.
        */
       approved?: { publishAt: Date | null }
+      /** Story 696: the extensions' choices it records, defaults included. */
+      choices?: readonly ChangeChoice[]
     },
   ): Promise<WorkspaceMergeOutcome>
   /**
@@ -601,6 +604,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
         rehearse: run.rehearse,
         ...(run.changeKey ? { changeKey: run.changeKey } : {}),
         ...(run.appliedChanges ? { appliedChanges: run.appliedChanges } : {}),
+        ...(run.choices && run.choices.length > 0 ? { choices: run.choices } : {}),
         ...(files ? { files } : {}),
         ...(run.approved?.publishAt && run.approved.publishAt.getTime() > Date.now()
           ? { publishAt: run.approved.publishAt }

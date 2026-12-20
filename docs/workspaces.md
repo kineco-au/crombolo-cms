@@ -1038,6 +1038,48 @@ where the work is done, to the approver looking round and to whoever works in it
   mark, workflow, note and *(changed since)*; with `-o json` each change carries `workflows`,
   `mark`, `note`, `by`, `at` and `changedSince`.
 
+### An extension's choices on a merge (story 696)
+
+An extension may ask something of every merge (`mergeChoices`,
+[extensions](extensions.md#choices-on-a-merge)): "Release: Publish now or Wait for the next
+release". The CMS asks it and records the answer; what it means is the extension's.
+
+- **Asked at every merge:** a merge (`POST /{key}/merge`), *Send for approval*
+  (`POST /{key}/send`), an administrator's merge without approval (story 672) and an import's
+  staged workspace (story 695) each take `choices: { "<choice>": "<option>" }`; a choice left
+  out takes its default. An unknown choice or option is refused, 400, naming it ("There is no
+  choice called "releases.colour".", ""later" is not an option of "releases.release": choose
+  "now" or "wait"."). `GET /choices` lists what is declared, and the merge plan, the send check
+  and a dry run each answer `choices`. With none declared nothing changes: no `choices` is
+  asked or answered.
+- **Recorded on the change** the merge makes (`content_transfer_run.choices`, migration 150):
+  `[{ key, label, option, optionLabel, default }]`, each choice as it was declared then,
+  defaults included and saying so. The Management API's change, the remote protocol's change
+  listing and bundle, `Crombolo.WorkspaceMerged` (`change.choices`; its webhook's
+  `Change.Choices`) and the audit log's merge entry ("Release: Wait for the next release; Tell
+  subscribers: No (default)") each carry it.
+- **Held on the request while it waits** (`workspace_request.choices`): only the answers given,
+  and who changed them last. Its sender, or an approver at its current stage, changes them until
+  the last approval merges it (`POST /{key}/choices`, the Inbox's
+  `POST approvals/workspace/{key}/choices`, the remote protocol's
+  `approvals/workspaces/{ref}/choose`); each change is in the audit log, *Changed choices*. The
+  request answers `choices` (each with its `option` and `byDefault`), `choicesChangedBy` and
+  `can.choose`. Changing them is not a change to the workspace, so it is allowed while it waits.
+- **Settled at the merge against what is declared then** (`settleChoices`): an answer still
+  valid is kept; a new choice, or one whose option has gone, takes its default; a choice no
+  longer declared, or whose extension is off, is dropped. The merge never waits on one.
+- **Carried between sites:** a change bundle carries its choices; applied on another site, a
+  choice declared there and answered where it was made keeps that answer, one declared only
+  there takes its default, and one declared only where it was made is kept as it came.
+- **In the back office:** a radio group per choice under *Publish* in *Send for approval* and in
+  the merge view, at its default (`merge-choices.js`); the grid's quick merge opens the merge
+  view where one is declared. In the Inbox each choice is a menu on the request, with "Changed
+  by <name>" once someone changed it.
+- **From the command line:** `crombolo workspace merge|send … --choice <choice>=<option>`,
+  repeatable, and `crombolo approvals choose <workspace> --choice …`; the merge, a dry run and
+  `-o json` say what was or would be recorded. `crombolo site import|apply` take `--choice` for
+  an import's staged workspace.
+
 ## A new owner when rights are taken away (story 682)
 
 A change that takes someone's rights away must not leave their open workspaces with an owner

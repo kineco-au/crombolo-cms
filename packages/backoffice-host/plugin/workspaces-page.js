@@ -10,6 +10,8 @@ import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import { changedActionRows } from './actions-model.js'
 import { ask } from './ask.js'
 import { actionButtons } from './dialog-actions.js'
+import { choiceGroupStyles, choiceGroups } from './merge-choices.js'
+import { choicesBody } from './merge-choices-model.js'
 import { switchWorkspace } from './workspace-choosing.js'
 import {
   colourOf,
@@ -239,6 +241,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
         settled: was?.settled ?? [],
         says: was?.says ?? '',
         done: false,
+        picks: was?.picks ?? {},
       }
     } catch (error) {
       this._merge = {
@@ -334,7 +337,11 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
   async #mergeNow(view) {
     this._merge = { ...this._merge, says: 'Merging…' }
     try {
-      const done = await workspacesApi.merge(view.key, [...this._merge.accepted])
+      const done = await workspacesApi.merge(
+        view.key,
+        [...this._merge.accepted],
+        choicesBody(this._merge.plan.choices, this._merge.picks),
+      )
       // The workspace is closed: a tab that was in it is in Main from here.
       if (here()?.key === view.key) await this.#leaveClosed()
       if (done.changeId) {
@@ -572,6 +579,9 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
 
   /** Merges a workspace with no conflicts from Main's grid; what must be settled first opens its merge. */
   async #mergeFromGrid(row) {
+    // Story 696: what the site's extensions ask is answered in the merge itself.
+    if ((await workspacesApi.choices().catch(() => [])).length > 0)
+      return showWorkspace(row.key, 'merge')
     const yes = await ask(this, {
       headline: `Merge ${row.name} into Main?`,
       content: 'Its changes go into Main, and the workspace is closed.',
@@ -861,7 +871,8 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
 
   /** The merge, or with `readOnly` every change it would make, with nothing to settle or accept. */
   #merging(view, readOnly = false) {
-    const { plan, diff, accepted, settled, says, done } = this._merge
+    const { plan, diff, accepted, settled, says, done, picks } = this._merge
+    const choices = plan.choices ?? []
     const conflicts = plan.conflicts ?? []
     const findings = plan.findings ?? []
     const waiting = findings.filter((f) => !accepted.has(f.id)).length
@@ -901,6 +912,13 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
         ${conflicts.length > 0 ? html`<span class="chip warn">${count(conflicts.length, 'conflict')}${readOnly ? '' : ' to settle'}</span>` : nothing}
         ${findings.length > 0 && !readOnly ? html`<span class="chip">${count(findings.length, 'thing')} to accept</span>` : nothing}
       </div>
+      ${
+        readOnly
+          ? nothing
+          : choiceGroups(choices, picks ?? {}, (key, option) => {
+              this._merge = { ...this._merge, picks: { ...(picks ?? {}), [key]: option } }
+            })
+      }
       ${
         !readOnly && upgrade.length > 0
           ? html`<div class="field wide">
@@ -1086,7 +1104,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
           ? html`${says ? html`<span slot="footer-info" class="hint" role="status">${says}</span>` : nothing}
               ${actionButtons(
                 { kind: 'secondary', label: 'Back', onClick: () => showWorkspace(view.key) },
-                ready
+                ready && choices.length === 0
                   ? {
                       kind: 'primary',
                       label: 'Merge into Main',
@@ -1157,7 +1175,9 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
     </umb-body-layout>`
   }
 
-  static styles = css`
+  static styles = [
+    choiceGroupStyles,
+    css`
     :host {
       display: block;
       height: 100%;
@@ -1568,7 +1588,8 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
       cursor: pointer;
       text-decoration: underline;
     }
-  `
+  `,
+  ]
 }
 
 customElements.define('crombolo-workspaces-page', CromboloWorkspacesPageElement)

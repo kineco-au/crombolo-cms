@@ -14,6 +14,7 @@ import type {
 import { Flags } from '@oclif/core'
 import { CliError } from '../errors.ts'
 import { signedInPerson } from './acting.ts'
+import { choiceFlag, choicesOf } from './merge-choices.ts'
 import type { Io } from './site.ts'
 
 export const skipWorkflowsFlag = Flags.boolean({
@@ -30,6 +31,7 @@ export const importWorkspaceFlags = {
   editable: Flags.boolean({
     summary: 'open the workspace the import goes into to work in, rather than locked',
   }),
+  choice: choiceFlag,
 }
 
 /** The workspace an import went into, and the request it was sent as. */
@@ -139,7 +141,14 @@ async function stagerPrincipal(server: ServerHandle, owner: string | undefined) 
  */
 export function localStager(
   config: CromboloConfig,
-  asked: { workspace?: string; editable?: boolean; owner?: string; server?: ServerHandle },
+  asked: {
+    workspace?: string
+    editable?: boolean
+    owner?: string
+    server?: ServerHandle
+    /** Story 696: `--choice` values, for the merge of the workspace it goes into. */
+    choice?: readonly string[]
+  },
 ) {
   let made: ServerHandle | undefined
   return {
@@ -154,6 +163,7 @@ export function localStager(
       return server.importStaging.stager(principal, {
         ...(asked.workspace ? { workspace: asked.workspace } : {}),
         ...(asked.editable ? { editable: true } : {}),
+        ...(choicesOf(asked.choice) ? { choices: choicesOf(asked.choice) } : {}),
       })(input)
     },
     async close() {

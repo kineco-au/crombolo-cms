@@ -96,9 +96,11 @@ import {
 import { GROUPS_NEED_ADMINISTRATOR, mayChangeGroups } from './group-files.ts'
 import type { HoldingCopy } from './holding-page.ts'
 import {
+  type ImportAsked,
   type ImportStageOutcome,
   ImportStagingRefused,
   type ImportToStage,
+  importChoicesOf,
 } from './import-staging.ts'
 import { answerInbox, createInbox, INBOX, INBOX_FILTERS, INBOX_TRANSLATIONS } from './inbox.ts'
 import { MediaFileStore, mediaStoreFor } from './media-files.ts'
@@ -186,7 +188,7 @@ export interface RemoteOptions {
   /** Story 695: stages a bundle carrying what a workflow covers, as this person, and sends it. */
   stager?(
     principal: Principal,
-    asked: { workspace?: string; editable?: boolean },
+    asked: ImportAsked,
   ): (input: ImportToStage) => Promise<ImportStageOutcome>
   /** A new server from the supervising `crombolo start`, once it is healthy (story 241). */
   /** A visitor's search of the published pages (story 588). */
@@ -1171,6 +1173,7 @@ export function createRemote(options: RemoteOptions): Remote {
           ? raw.workspace.trim().slice(0, 255)
           : undefined,
       editable: raw.editable === true,
+      choices: importChoicesOf(raw.choices),
       label: typeof raw.label === 'string' ? raw.label.slice(0, 200) : undefined,
       resolutions,
       resolveAll,
@@ -1363,6 +1366,7 @@ export function createRemote(options: RemoteOptions): Remote {
                 stage: options.stager(principal, {
                   ...(asked.workspace ? { workspace: asked.workspace } : {}),
                   editable: asked.editable,
+                  ...(asked.choices ? { choices: asked.choices } : {}),
                 }),
               }
             : {}),

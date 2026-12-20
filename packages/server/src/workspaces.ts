@@ -33,6 +33,7 @@ import {
 } from '@crombolo/core'
 import {
   appliedWith,
+  type ChangeChoice,
   ContentTypeRepository,
   type Db,
   DocumentRepository,
@@ -65,6 +66,14 @@ import { DefinitionsRefused, isWorkflowKey } from './definition-tree.ts'
 import { lockedWrite } from './locked-writes.ts'
 import { GROUPS_DEFINED_OUTSIDE } from './managed-users.ts'
 import { groupLackingAt, groupsNotLookedUp, openPageSaid } from './members-remote.ts'
+import {
+  ChoiceRefused,
+  choicesWords,
+  choiceView,
+  type DeclaredChoice,
+  readChoices,
+  settleChoices,
+} from './merge-choices.ts'
 import type { WorkspaceMerging } from './node-operations.ts'
 import { packChange } from './remote-changes.ts'
 import { any, type Gate, type Params, read, routeTable, write, writes } from './route-table.ts'
@@ -493,6 +502,8 @@ const OPEN_WHILE_SENT = new Set([
   'without-approval',
   'request',
   'render',
+  // Story 696: its choices for the merge are its request's, not what is approved.
+  'choices',
 ])
 
 /** Story 664: whether a route on a workspace waiting for approval would change it. Pure. */
@@ -1190,6 +1201,8 @@ export function createWorkspacesApi(
     nudgeEvents?: () => void
     /** Story 695: why this person may not send or merge a locked staged workspace, if not. */
     mayStage?: (principal: Principal, workspace: Workspace) => Promise<string | undefined>
+    /** Story 696: the choices the site's extensions ask at a merge, as they are now. */
+    choices?: () => readonly DeclaredChoice[]
   },
 ) {
   const workspaces = new WorkspaceRepository(db)
@@ -1216,6 +1229,22 @@ export function createWorkspacesApi(
       forwardedFor: client.forwardedFor,
     })
 
+  const declared = () => options.choices?.() ?? []
+
+  /** Story 696: what a staged change brought of the choices made where it was merged. */
+  const carriedChoices = (chosen: readonly Workspace[]): ChangeChoice[] => {
+    const out = new Map<string, ChangeChoice>()
+    for (const one of chosen)
+      for (const change of one.stagedChanges ?? [])
+        for (const choice of change.choices ?? [])
+          if (!out.has(choice.key)) out.set(choice.key, choice)
+    return [...out.values()]
+  }
+
+  /** Story 696: the merge's audit line, with what was chosen. */
+  const withChoices = (detail: string, recorded: readonly ChangeChoice[]) =>
+    recorded.length > 0 ? `${detail}; ${choicesWords(recorded)}` : detail
+
   const nameOf = (body: Record<string, unknown>): string | undefined => {
     const name = typeof body.name === 'string' ? body.name.trim() : ''
     return name.length > 0 && name.length <= 255 ? name : undefined
@@ -1237,6 +1266,15 @@ export function createWorkspacesApi(
             : `You may not merge "${one.name}".`,
           403,
         )
+    // Story 696: an unknown choice or option is refused before anything is asked.
+    let answers: Record<string, string>
+    try {
+      answers = readChoices(asked.choices, declared())
+    } catch (error) {
+      if (error instanceof ChoiceRefused) return refused(error.message, error.status)
+      throw error
+    }
+    const recorded = settleChoices(declared(), answers, carriedChoices(chosen))
     // Story 664: what a workflow covers reaches Main only by being sent for approval.
     const stored = await readWorkflows(db)
     for (const one of chosen)
@@ -1278,6 +1316,7 @@ export function createWorkspacesApi(
         rehearse: asked.rehearse === true,
         ...(await userIdOf(db, principal)),
         ...(appliedChanges.length > 0 ? { appliedChanges } : {}),
+        ...(recorded.length > 0 ? { choices: recorded } : {}),
         // Story 458: a staged workspace opened to work in merges as a change of its own.
         ...(staged.length === 1 && chosen.length === 1 && chosen[0]?.stagedAsCame
           ? { changeKey: staged[0]?.key }
@@ -1307,11 +1346,14 @@ export function createWorkspacesApi(
           principal,
           'Merge',
           one,
-          `Merged "${one.name}"${together}: ${outcome.merged.length} page(s), ${outcome.done.length} move(s) or delete(s)`,
+          withChoices(
+            `Merged "${one.name}"${together}: ${outcome.merged.length} page(s), ${outcome.done.length} move(s) or delete(s)`,
+            recorded,
+          ),
           client,
         )
     }
-    return json(outcome)
+    return json({ ...outcome, ...(recorded.length > 0 ? { choices: recorded } : {}) })
   }
 
   /**
@@ -1328,6 +1370,8 @@ export function createWorkspacesApi(
       publishAt?: Date | null
       /** Story 671: the workflows skipped, which approve nothing. */
       skipped?: readonly string[]
+      /** Story 696: the choices answered; settled against those declared now. */
+      choices?: Readonly<Record<string, string>>
     },
   ): Promise<{
     refusals: string[]
@@ -1335,6 +1379,7 @@ export function createWorkspacesApi(
     changeId?: string
     merged?: number
     done?: number
+    choices?: ChangeChoice[]
   }> => {
     const merging = options.merge?.()
     if (!merging) return { refusals: [], blockers: ['Merging is not available here.'] }
@@ -1359,10 +1404,12 @@ export function createWorkspacesApi(
     // Story 681: the changes from other sites it holds are applied by it, as the merge route's.
     const staged = one.stagedChanges ?? []
     const appliedChanges = appliedWith(staged)
+    const recorded = settleChoices(declared(), run.choices ?? {}, carriedChoices([one]))
     const outcome = await merging
       .run(one, principal, {
         accepted: run.accepted,
         rehearse: run.rehearse,
+        ...(recorded.length > 0 ? { choices: recorded } : {}),
         ...(await userIdOf(db, principal)),
         ...(appliedChanges.length > 0 ? { appliedChanges } : {}),
         // Story 458: a locked one merges under its staged change's key.
@@ -1381,12 +1428,14 @@ export function createWorkspacesApi(
       ...(outcome.changeId ? { changeId: outcome.changeId } : {}),
       merged: outcome.merged.length,
       done: outcome.done.length,
+      ...(recorded.length > 0 ? { choices: recorded } : {}),
     }
   }
 
   const requests: WorkspaceRequests = createWorkspaceRequests({
     db,
     approvals: () => options.approvals?.(),
+    choices: declared,
     ...(options.mayStage ? { mayStage: options.mayStage } : {}),
     ...(options.withoutApproval ? { withoutApproval: options.withoutApproval } : {}),
     ...(options.tell ? { tell: options.tell } : {}),
@@ -1420,10 +1469,13 @@ export function createWorkspacesApi(
         sender,
         'Merge',
         fresh,
-        `Merged "${fresh.name}" ${run.withoutApproval ? 'without the approval of' : 'on approval through'} ${run.approvals}: ${done.merged ?? 0} page(s), ${done.done ?? 0} move(s) or delete(s)`,
+        withChoices(
+          `Merged "${fresh.name}" ${run.withoutApproval ? 'without the approval of' : 'on approval through'} ${run.approvals}: ${done.merged ?? 0} page(s), ${done.done ?? 0} move(s) or delete(s)`,
+          done.choices ?? [],
+        ),
         { ipAddress: null, forwardedFor: null },
       )
-      return { ok: true, changeId: done.changeId }
+      return { ok: true, changeId: done.changeId, choices: done.choices ?? [] }
     },
   })
 
@@ -2329,6 +2381,12 @@ export function createWorkspacesApi(
       })
     }),
 
+    // Story 696: the choices the site's extensions ask at a merge, for merge and send to show.
+    read(
+      'choices',
+      guarded(async () => json({ choices: declared().map(choiceView) })),
+    ),
+
     read(
       '',
       guarded(async ({ request, principal }) => {
@@ -2972,15 +3030,39 @@ export function createWorkspacesApi(
           ? asked.skip.filter((a): a is string => typeof a === 'string')
           : []
         try {
-          if (asked.check === true)
-            return json(await requests.check(principal, found, { at, accept, skip }))
+          // Story 696: the extensions' choices, each refused if unknown.
+          const choices = readChoices(asked.choices, declared())
+          if (asked.check === true) {
+            const declaredNow = declared()
+            return json({
+              ...(await requests.check(principal, found, { at, accept, skip })),
+              ...(declaredNow.length > 0 ? { choices: declaredNow.map(choiceView) } : {}),
+            })
+          }
           const sent = await requests.send(principal, found, {
             ...(typeof asked.note === 'string' ? { note: asked.note } : {}),
             at,
             accept,
             skip,
+            choices,
           })
           return json(sent, 201)
+        } catch (error) {
+          return requestRefused(error)
+        }
+      }),
+    ),
+    // Story 696: the choices of its waiting request changed, by its sender or an approver now.
+    write(
+      'POST',
+      ':key/choices',
+      'allowed',
+      inOne(async ({ principal, body }, { found }) => {
+        const asked = await body()
+        try {
+          return json(
+            await requests.choose(principal, found, readChoices(asked.choices, declared())),
+          )
         } catch (error) {
           return requestRefused(error)
         }
@@ -3020,6 +3102,7 @@ export function createWorkspacesApi(
               reason: typeof asked.reason === 'string' ? asked.reason : '',
               accept,
               rehearse: asked.rehearse === true,
+              choices: readChoices(asked.choices, declared()),
             }),
           )
         } catch (error) {
@@ -3137,10 +3220,13 @@ export function createWorkspacesApi(
           ]
           // Story 462: a staged change waiting for this site to run the extension version it names.
           const waiting = found.stagedChanges ? ((await merging.waiting?.(found)) ?? []) : []
+          const choices = declared()
           return answer({
             ...view,
             ...(notes.length > 0 ? { notes } : {}),
             ...(waiting.length > 0 ? { waiting } : {}),
+            // Story 696: what the site's extensions ask at the merge.
+            ...(choices.length > 0 ? { choices: choices.map(choiceView) } : {}),
             ...(last
               ? {
                   conflicts: view.conflicts.map((c) => ({

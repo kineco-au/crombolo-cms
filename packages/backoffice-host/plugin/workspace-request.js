@@ -11,6 +11,8 @@ import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import { ask } from './ask.js'
 import { actionButtons, actionElement } from './dialog-actions.js'
 import { useDialogStyles } from './dialog-styles.js'
+import { choiceGroupStyles, choiceGroups } from './merge-choices.js'
+import { choicesBody } from './merge-choices-model.js'
 import { colourOf, workspacesApi } from './workspace-client.js'
 import { readMarks } from './workspace-marks.js'
 import {
@@ -201,6 +203,8 @@ export class CromboloWorkspaceRequestElement extends UmbLitElement {
     _said: { state: true },
     _busy: { state: true },
     _loaded: { state: true },
+    _choices: { state: true },
+    _picks: { state: true },
   }
 
   #note = ''
@@ -213,6 +217,8 @@ export class CromboloWorkspaceRequestElement extends UmbLitElement {
     this._said = ''
     this._busy = false
     this._loaded = false
+    this._choices = []
+    this._picks = {}
   }
 
   connectedCallback() {
@@ -228,8 +234,12 @@ export class CromboloWorkspaceRequestElement extends UmbLitElement {
     this._said = ''
     this._loaded = false
     this._skip = []
-    if (this.mode === 'send') await this.#check()
-    else
+    this._picks = {}
+    if (this.mode === 'send') {
+      // Story 696: what the site's extensions ask at the merge, each at its default.
+      this._choices = await workspacesApi.choices().catch(() => [])
+      await this.#check()
+    } else
       this._answer = await workspacesApi
         .request(this.workspace.key)
         .catch((error) => ({ error: error.message }))
@@ -260,10 +270,10 @@ export class CromboloWorkspaceRequestElement extends UmbLitElement {
     this._busy = true
     this._said = ''
     try {
-      const sent = await workspacesApi.send(
-        this.workspace.key,
-        sendBody({ note: this.#note, when: this._when, at: this._at, skip: this._skip }),
-      )
+      const sent = await workspacesApi.send(this.workspace.key, {
+        ...sendBody({ note: this.#note, when: this._when, at: this._at, skip: this._skip }),
+        ...choicesBody(this._choices, this._picks),
+      })
       changed()
       // Every workflow skipped, it merged at once.
       showWorkspace(this.workspace.key, sent?.state === 'merged' ? undefined : 'request')
@@ -393,6 +403,9 @@ export class CromboloWorkspaceRequestElement extends UmbLitElement {
             }
           </span>
         </fieldset>
+        ${choiceGroups(this._choices, this._picks, (key, option) => {
+          this._picks = { ...this._picks, [key]: option }
+        })}
       </section>
       ${actionButtons(
         { kind: 'secondary', label: 'Cancel', onClick: () => showWorkspace(this.workspace.key) },
@@ -486,6 +499,7 @@ export class CromboloWorkspaceRequestElement extends UmbLitElement {
 
   static styles = [
     readOnlyBannerStyles,
+    choiceGroupStyles,
     css`
       :host {
         display: block;

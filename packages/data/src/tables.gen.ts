@@ -340,6 +340,7 @@ export interface CoreTables {
     bundle_type: string | null
     change_key: string | null
     change_kind: Generated<string>
+    choices: string | null
     closed_at: Timestamp | null
     direction: string
     finished_at: Timestamp | null
@@ -1400,6 +1401,7 @@ export interface CoreTables {
   workspace_request: {
     accepted: string | null
     change_key: string | null
+    choices: string | null
     finished_at: Timestamp | null
     id: Generated<number>
     key: string

@@ -533,6 +533,10 @@ being sent on its own at its merge.
   without approval, with a reason (story 672, below). A staged change applied as it came is
   not asked.
 - **In the Inbox** (story 666) as one item, and marked item by item: below.
+- **An extension's choices** (story 696) are answered as it is sent, held on the request, and
+  changed by its sender or an approver at its current stage until the last approval merges it
+  with them; an administrator's merge without approval and an import's staged workspace take
+  them too, the defaults where none is given ([workspaces](workspaces.md#an-extensions-choices-on-a-merge-story-696)).
 
 ## Skipping a workflow (story 671)
 

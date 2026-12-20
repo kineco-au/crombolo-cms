@@ -16,6 +16,7 @@ import { ApprovalRefused } from './approvals.ts'
 import { codeFilesOf } from './change-code.ts'
 import type { ChangeTransfer } from './change-transfer.ts'
 import type { CromboloConfig } from './config.ts'
+import { ChoiceRefused } from './merge-choices.ts'
 import { RequestRefused, type WorkspaceRequests } from './workspace-requests.ts'
 
 /** What an import is staged with: what it is, and how it is held. */
@@ -39,6 +40,24 @@ export interface ImportToStage {
   workspace?: string
   /** Opened to work in at once, rather than locked. */
   editable?: boolean
+  /** Story 696: the extensions' choices for its merge, `{ "<choice>": "<option>" }`; defaults otherwise. */
+  choices?: Readonly<Record<string, string>>
+}
+
+/** Story 695: what a person asked of an import's workspace; story 696: and its merge's choices. */
+export interface ImportAsked {
+  workspace?: string
+  editable?: boolean
+  choices?: Record<string, string>
+}
+
+/** Story 696: the choices a request named, `{ "<choice>": "<option>" }`, checked when staged. Pure. */
+export function importChoicesOf(raw: unknown): Record<string, string> | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined
+  const out: Record<string, string> = {}
+  for (const [key, value] of Object.entries(raw as Record<string, unknown>))
+    out[key] = String(value)
+  return Object.keys(out).length > 0 ? out : undefined
 }
 
 /** Where an import went: its workspace, and the request it was sent as. */
@@ -109,6 +128,7 @@ export function createImportStaging(options: ImportStagingOptions) {
     principal: Principal,
     workspace: Workspace,
     note: string,
+    choices?: Readonly<Record<string, string>>,
   ): Promise<Pick<StagedImport, 'request' | 'notSent'>> {
     const requests = options.requests()
     if (!requests) return { request: null }
@@ -119,6 +139,7 @@ export function createImportStaging(options: ImportStagingOptions) {
       const sent = await requests.send(principal, workspace, {
         note,
         accept: await options.findings(workspace),
+        ...(choices ? { choices } : {}),
       })
       return {
         request: { key: sent.key, workflows: sent.workflows.map((w) => w.workflow.name) },
@@ -143,6 +164,14 @@ export function createImportStaging(options: ImportStagingOptions) {
         'Workspaces are not turned on for this site, so this import cannot be sent for approval.',
         409,
       )
+    // Story 696: an unknown choice is refused before anything is staged.
+    let choices: Record<string, string> | undefined
+    try {
+      choices = input.choices ? options.requests()?.choicesAsked(input.choices) : undefined
+    } catch (error) {
+      if (error instanceof ChoiceRefused) throw new ImportStagingRefused(error.message, 400)
+      throw error
+    }
     // Story 658: into a named workspace only where it is yours and still staged.
     let into = importWorkspaceName(input.name)
     let existing = false
@@ -229,7 +258,7 @@ export function createImportStaging(options: ImportStagingOptions) {
       }
     return {
       workspace: where,
-      ...(await sendOrLeave(principal, workspace, importNote(input.name))),
+      ...(await sendOrLeave(principal, workspace, importNote(input.name), choices)),
       notStaged,
     }
   }

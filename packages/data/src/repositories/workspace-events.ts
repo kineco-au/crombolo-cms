@@ -6,6 +6,7 @@
 import { normaliseUuid } from '@crombolo/core'
 import { currentAuditContext } from '../audit.ts'
 import type { Db } from '../database.ts'
+import type { ChangeChoice } from './changes.ts'
 import { ContentEventRepository } from './content-events.ts'
 
 export const WORKSPACE_OPENED = 'Crombolo.WorkspaceOpened'
@@ -58,7 +59,7 @@ export async function recordWorkspaceEvent(
   workspace: WorkspaceFacts,
   more: {
     by?: string | null
-    change?: { key: string; name: string | null }
+    change?: { key: string; name: string | null; choices?: ChangeChoice[] }
     items?: ConflictedItem[]
   } = {},
 ): Promise<void> {

@@ -402,6 +402,46 @@ window.addEventListener(WORKSPACE_CHOSEN, (event) => mark(event.detail.key))
   `{ key, resolve, reject }`; the back office cancels it to take it on. Uncancelled, nothing
   took it, and it rejects as "Workspaces are off here."
 
+## Choices on a merge
+
+Story 696. An extension asks something of every workspace merge with `mergeChoices`, in what
+it registers: each choice a key, a label, two or more options (each a key and a label) and a
+default among them. The person merging answers it; the answer is recorded on the change the
+merge makes, and the extension reads it there, from `Crombolo.WorkspaceMerged` or the change
+itself, to do what it means.
+
+```ts
+export function releases() {
+  return {
+    id: 'releases',
+    section: 'settings',
+    capabilities: [],
+    mergeChoices: [
+      {
+        key: 'release',
+        label: 'Release',
+        options: [
+          { key: 'now', label: 'Publish now' },
+          { key: 'wait', label: 'Wait for the next release' },
+        ],
+        default: 'now',
+      },
+    ],
+  }
+}
+```
+
+- **Its key is the extension's:** `releases.release` above, `<extension id>.<key>`, so two
+  extensions never ask the same thing. A key is lowercase letters, digits and dashes, up to 40;
+  a declaration that is not as above is refused when the extension starts, naming why.
+- **Known when it starts.** The CMS reads the choices from what the extension registers, so a
+  merge never waits on it. An extension that is off, or failed to start, asks nothing.
+- **Asked, not checked.** The CMS keeps the answer; what it means is the extension's. A merge
+  is never refused for one: left out, the default is taken, and the record says so.
+
+docs/workspaces.md, "An extension's choices on a merge", has where each is asked and how it is
+recorded.
+
 ## Watching one
 
 Story 327. Everything an extension does through the CMS is recorded, attributed to

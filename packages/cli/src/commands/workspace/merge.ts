@@ -1,5 +1,6 @@
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
+import { choiceFlag, choicesField } from '../../support/merge-choices.ts'
 import { workspaceNamed } from '../../support/work-site.ts'
 import {
   mergeWithoutApproval,
@@ -17,6 +18,7 @@ export default class WorkspaceMerge extends BaseCommand {
     '<%= config.bin %> workspace merge "Spring sale" --yes --accept-lossy property-retired',
     '<%= config.bin %> workspace merge "Spring sale,Footer" --yes',
     '<%= config.bin %> workspace merge "Recall notice" --without-approval --reason "Product recall" --yes',
+    '<%= config.bin %> workspace merge "Spring sale" --choice releases.release=wait --yes',
   ]
   static override args = {
     workspaces: Args.string({
@@ -42,6 +44,7 @@ export default class WorkspaceMerge extends BaseCommand {
       helpValue: '<text>',
       dependsOn: ['without-approval'],
     }),
+    choice: choiceFlag,
   }
   static override access = 'site' as const
   static override section = 'site' as const
@@ -54,6 +57,7 @@ export default class WorkspaceMerge extends BaseCommand {
       { name: 'merged', type: 'boolean' },
       { name: 'blockers', type: 'array', items: { type: 'string' } },
       { name: 'changeId', type: 'string', nullable: true },
+      choicesField,
     ],
     outcomes: ['conflicts_found', 'lossy_unaccepted'],
     errors: ['usage', 'auth', 'not_found', 'refused', 'conflict', 'confirmation_required'],

@@ -1,6 +1,12 @@
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { CliError } from '../../errors.ts'
+import {
+  choiceFlag,
+  choicesOf,
+  type RecordedChoice,
+  sayChoices,
+} from '../../support/merge-choices.ts'
 import { onSite, siteFlags, whereField, workspaceArg } from '../../support/workspace-commands.ts'
 import {
   requestCall,
@@ -19,6 +25,7 @@ export default class WorkspaceSend extends BaseCommand {
     '<%= config.bin %> workspace send "Spring sale" --at 2027-03-01T09:00:00Z',
     '<%= config.bin %> workspace send "Spring sale" --dry-run',
     '<%= config.bin %> workspace send "Spring sale" --without-approval "Editorial review"',
+    '<%= config.bin %> workspace send "Spring sale" --choice releases.release=wait',
   ]
   static override args = { workspace: workspaceArg }
   static override flags = {
@@ -39,6 +46,7 @@ export default class WorkspaceSend extends BaseCommand {
       multiple: true,
       helpValue: '<item>',
     }),
+    choice: choiceFlag,
   }
   static override access = 'site' as const
   static override section = 'site' as const
@@ -62,11 +70,18 @@ export default class WorkspaceSend extends BaseCommand {
       ...(at ? { at: at.toISOString() } : {}),
       accept: flags['accept-lossy'] ?? [],
       ...(flags['without-approval'] ? { skip: flags['without-approval'] } : {}),
+      ...(choicesOf(flags.choice) ? { choices: choicesOf(flags.choice) } : {}),
     }
     return onSite(this, flags, args.workspace, async (site, chosen) => {
       if (flags['dry-run']) {
         const checked = await requestCall<{
           workflows: Array<{ alias: string; name: string; maySkip: boolean }>
+          choices?: Array<{
+            key: string
+            label: string
+            options: Array<{ key: string; label: string }>
+            default: string
+          }>
         }>(site, 'POST', `workspaces/${chosen?.key}/send`, { ...asked, check: true })
         this.changedNothing = true
         const skipped = new Set(flags['without-approval']?.map((w) => w.toLowerCase()) ?? [])
@@ -79,9 +94,23 @@ export default class WorkspaceSend extends BaseCommand {
             : `  ${chosen?.name}  would be merged`,
         )
         for (const w of checked.workflows.filter(isSkipped)) this.say(`    ${w.name}  skipped`)
+        // Story 696: each choice as its merge would take it.
+        const given = asked.choices ?? {}
+        const choices: RecordedChoice[] = (checked.choices ?? []).map((c) => {
+          const option = given[c.key] ?? c.default
+          return {
+            key: c.key,
+            label: c.label,
+            option,
+            optionLabel: c.options.find((o) => o.key === option)?.label ?? option,
+            default: given[c.key] === undefined,
+          }
+        })
+        sayChoices(this, choices)
         return {
           workspace: { key: chosen?.key, name: chosen?.name },
           workflows: checked.workflows.map((workflow) => ({ workflow })),
+          ...(choices.length > 0 ? { choices } : {}),
         }
       }
       const sent = await requestCall<ShownWorkspaceRequest>(

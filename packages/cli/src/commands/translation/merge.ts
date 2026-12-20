@@ -1,6 +1,7 @@
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { CliError } from '../../errors.ts'
+import { choiceFlag, choicesField } from '../../support/merge-choices.ts'
 import { whereField } from '../../support/site-flags.ts'
 import {
   type JobDetail,
@@ -38,6 +39,7 @@ export default class TranslationMerge extends BaseCommand {
       multiple: true,
       helpValue: '<item>',
     }),
+    choice: choiceFlag,
   }
   static override access = 'site' as const
   static override section = 'site' as const
@@ -50,6 +52,7 @@ export default class TranslationMerge extends BaseCommand {
       { name: 'merged', type: 'boolean' },
       { name: 'blockers', type: 'array', items: { type: 'string' } },
       { name: 'changeId', type: 'string', nullable: true },
+      choicesField,
     ],
     outcomes: ['conflicts_found', 'lossy_unaccepted'],
     errors: ['usage', 'auth', 'not_found', 'conflict', 'refused', 'confirmation_required'],

@@ -24,6 +24,15 @@ export interface ShownWorkspaceRequest {
     stages: Array<{ alias: string; name: string; state: string; approvals: number; needed: number }>
     waitingOn: string[]
   }>
+  /** Story 696: each extension's choice for its merge, at its answer or default. */
+  choices?: Array<{
+    key: string
+    label: string
+    options: Array<{ key: string; label: string }>
+    option: string
+    byDefault: boolean
+  }>
+  choicesChangedBy?: { key: string; name: string } | null
 }
 
 export const workspaceRequestFields = [
@@ -35,6 +44,13 @@ export const workspaceRequestFields = [
   { name: 'publishAt', type: 'string', nullable: true },
   { name: 'outcome', type: 'string', nullable: true },
   { name: 'workflows', type: 'array', items: { type: 'object' } },
+  {
+    name: 'choices',
+    type: 'array',
+    items: { type: 'object' },
+    description: "each extension's choice for its merge, where any is declared (story 696)",
+  },
+  { name: 'choicesChangedBy', type: 'object', nullable: true },
 ] as const
 
 const STATES: Record<ShownWorkspaceRequest['state'], string> = {
@@ -71,6 +87,18 @@ export function workspaceRequestLines(request: ShownWorkspaceRequest): string[] 
     ...(request.publishAt ? [`    goes live at ${minute(request.publishAt)}`] : []),
     ...(request.outcome ? [`    ${request.outcome}`] : []),
     ...request.workflows.map(workflowLine),
+    ...choiceLines(request),
+  ]
+}
+
+/** Story 696: each choice for its merge on a line, and who changed them last. Pure. */
+function choiceLines(request: ShownWorkspaceRequest): string[] {
+  return [
+    ...(request.choices ?? []).map(
+      (c) =>
+        `    ${c.label}  ${c.options.find((o) => o.key === c.option)?.label ?? c.option}${c.byDefault ? ' (default)' : ''}`,
+    ),
+    ...(request.choicesChangedBy ? [`    Changed by ${request.choicesChangedBy.name}`] : []),
   ]
 }
 
@@ -162,6 +190,7 @@ export function requestInFullLines(request: ShownRequestInFull): string[] {
     `  ${request.workspace.name}  ${STATES[request.state]}  sent by ${request.sentBy.name}, ${minute(request.sentAt)}`,
     ...(request.note ? [`    ${request.note}`] : []),
     ...(request.publishAt ? [`    goes live at ${minute(request.publishAt)}`] : []),
+    ...choiceLines(request),
     ...request.groups.flatMap((group) => {
       const part = parts.get(group.key)
       return [

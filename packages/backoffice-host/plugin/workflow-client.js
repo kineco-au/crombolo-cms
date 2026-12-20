@@ -44,6 +44,9 @@ export const workspaceRequestInFull = (key) => call(`workspace/${encodeURICompon
 /** Story 666: one item of it marked, `{ item, mark: 'accepted' | 'rejected' | null, note, workflow }`. */
 export const markWorkspaceItem = (key, body) =>
   post(`workspace/${encodeURIComponent(key)}/mark`, body)
+/** Story 696: its choices for the merge changed, `{ "<choice>": "<option>" }`. */
+export const chooseWorkspace = (key, choices) =>
+  post(`workspace/${encodeURIComponent(key)}/choices`, { choices })
 /** Story 666: a workspace's request approved or sent back, `{ workflow, note }`. */
 export const decideWorkspace = (key, verb, body) =>
   told(post(`workspace/${encodeURIComponent(key)}/${verb}`, body))

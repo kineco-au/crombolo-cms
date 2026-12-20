@@ -218,6 +218,7 @@ export {
   notAnswering,
   readActingFor,
 } from './members-remote.ts'
+export * from './merge-choices.ts'
 export * from './middleware.ts'
 export * from './models-builder.ts'
 export * from './no-nodes.ts'
