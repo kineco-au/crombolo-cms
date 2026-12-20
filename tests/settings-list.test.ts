@@ -29,8 +29,6 @@ const NOT_SETTINGS: Record<string, string> = {
   CROMBOLO_APP_URL: "a Next.js front end's address, read by its scaffolded crombolo.config.ts",
   CROMBOLO_NEXT_SECRET: "a Next.js front end's: seals members' sessions",
   CROMBOLO_REVALIDATE_SECRET: "a Next.js front end's webhook secret, named by the webhook file",
-  CROMBOLO_ANALYTICS_:
-    "the prefix of an analytics tool's fields, each given by a variable of its own (story 602)",
   CROMBOLO_WEBHOOK_: "the prefix of a site's variables a webhook header may send (story 301)",
   CROMBOLO_REMOTE_ENABLED: 'retired by CROMBOLO_REMOTE_ACCESS (story 167): read only to refuse it',
   CROMBOLO_WORKSPACES_REQUIRED: 'retired (story 670): read only to name it for removal',

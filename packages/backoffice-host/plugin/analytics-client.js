@@ -35,12 +35,14 @@ export const statusChanged = () => {
   asked = undefined
 }
 
-const forWebsite = (website) => (website ? `?website=${encodeURIComponent(website)}` : '')
 export const readSetup = () => json('setup')
-/** A setup for every website, or for one website by its key. */
-export const saveSetup = (setup, website) =>
-  json(`setup${forWebsite(website)}`, { method: 'PUT', body: JSON.stringify(setup) })
-export const clearSetup = (website) => json(`setup${forWebsite(website)}`, { method: 'DELETE' })
-export const checkSetup = () => json('check', { method: 'POST' })
+/** A tool's IDs; none given clears its connection. */
+export const saveConnection = (tool, body) =>
+  json(`connections/${encodeURIComponent(tool)}`, { method: 'PUT', body: JSON.stringify(body) })
+/** The tool that counts, and the websites counted, as `{ tool, websites: { [key]: counted } }`. */
+export const saveCounting = (body) =>
+  json('counting', { method: 'PUT', body: JSON.stringify(body) })
+export const checkConnection = (tool) =>
+  json(`check?${new URLSearchParams({ tool })}`, { method: 'POST' })
 export const readPage = (query) => json(`page?${query}`)
 export const readTop = (query) => json(`top?${query}`)

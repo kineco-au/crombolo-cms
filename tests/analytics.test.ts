@@ -1,7 +1,8 @@
 /**
- * Story 602: an analytics tool set up in Settings, its script on published pages and nowhere
- * else, its key from the environment and never shown, figures beside each page and the top pages in Insights, two websites
- * kept apart, and `crombolo analytics`, here and hosted. Plausible is a stand-in served here.
+ * Story 602: analytics tools connected in Settings, the one chosen counting for every website but
+ * those left out, its script on published pages and nowhere else, its key from the environment and
+ * never shown, figures beside each page and the top pages in Insights, and `crombolo analytics`,
+ * here and hosted. Plausible is a stand-in served here.
  */
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -25,17 +26,19 @@ import { addressFilter, plausible, shares } from '@crombolo/plausible'
 import { withHeadScript } from '@crombolo/render'
 import {
   askedSays,
-  bodyOf,
   changeSays,
   chartOf,
-  draftOf,
+  connectionBodyOf,
+  connectionDraftOf,
+  countableTools,
+  countingBodyOf,
+  countingDraftOf,
+  keyMark,
   sharesOf,
   statsOf,
-  websiteChanges,
-  websitesDraftOf,
 } from '../packages/backoffice-host/plugin/analytics-model.js'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
-import { addressOf, fixedSetup, loaderScript } from '../packages/server/src/analytics.ts'
+import { addressOf, loaderScript } from '../packages/server/src/analytics.ts'
 import { loadConfig } from '../packages/server/src/config.ts'
 import { configureLogging } from '../packages/server/src/logging.ts'
 import { ROOT } from '../scripts/packages.ts'
@@ -312,22 +315,13 @@ describe('the contract', () => {
     ).toThrow('banner or always')
   })
 
-  test('a setup from the config or the environment, and the script a page loads', () => {
-    const tools = { tools: [plausible()] }
-    expect(fixedSetup(tools, {})).toBeUndefined()
-    expect(
-      fixedSetup(tools, {
-        CROMBOLO_ANALYTICS_TOOL: 'plausible',
-        CROMBOLO_ANALYTICS_SITE: 'a.example',
-      }),
-    ).toMatchObject({ source: 'environment', values: { site: 'a.example' } })
-    const inConfig = fixedSetup({ tools: [plausible({ setup: { site: 'b.example' } })] }, {})
-    expect(inConfig).toMatchObject({ source: 'config', values: { site: 'b.example' } })
-    const waits = loaderScript(inConfig as NonNullable<typeof inConfig>, 'banner')
+  test('the script a page loads, at once or once the visitor agrees', () => {
+    const inConfig = { tool: boundedAnalytics(plausible()), values: { site: 'b.example' } }
+    const waits = loaderScript(inConfig, 'banner')
     expect(waits).toContain('"data-domain","b.example"')
     expect(waits).toContain('c.analytics={allow:load')
     expect(waits).not.toContain('load();})')
-    expect(loaderScript(inConfig as NonNullable<typeof inConfig>, 'always')).toContain('load();})')
+    expect(loaderScript(inConfig, 'always')).toContain('load();})')
     expect(withHeadScript('<html><head><title>t</title></head></html>', '/x.js')).toBe(
       '<html><head><title>t</title><script defer src="/x.js"></script></head></html>',
     )
@@ -364,48 +358,38 @@ describe('the screens’ words', () => {
       { name: 'Computer', percent: '25%' },
     ])
     expect(askedSays('2026-12-18T09:15:00', new Date('2026-12-18T12:00:00'))).toBe('09:15')
-    const view = {
-      tools: [{ id: 'plausible', fields: [{ id: 'site' }] }],
-      tool: { id: 'plausible' },
+    const tool = {
+      id: 'plausible',
+      fields: [{ id: 'site' }],
       values: { site: 'a.example' },
+      secret: { set: true },
+      setUp: true,
     }
-    const draft = draftOf(view)
-    expect(draft).toEqual({ tool: 'plausible', values: { site: 'a.example' } })
-    expect(bodyOf(draft)).toEqual({ tool: 'plausible', values: { site: 'a.example' } })
+    const draft = connectionDraftOf(tool)
+    expect(draft).toEqual({ site: 'a.example' })
+    expect(connectionBodyOf({ site: ' b.example ' })).toEqual({ values: { site: 'b.example' } })
+    expect(connectionBodyOf({ site: ' ' })).toEqual({ values: {} })
+    expect(keyMark(tool)).toBe('set')
+    expect(keyMark({ ...tool, secret: { set: false } })).toBe('unset')
+    expect(keyMark({ ...tool, refused: { failure: 'key' } })).toBe('refused')
+    expect(keyMark({ ...tool, secret: null })).toBeUndefined()
 
-    type Draft = { key: string; label: string; counts: string; site: string }
-    const saved: Draft[] = websitesDraftOf({
-      own: [
-        { key: 'h', name: 'Harbour', hosts: ['harbour.example'], counts: 'everything', values: {} },
-        {
-          key: 's',
-          name: 'Shop',
-          hosts: ['shop.example'],
-          counts: 'own',
-          values: { site: 'shop.example' },
-        },
-        { key: 't', name: 'Tides', hosts: [], counts: 'off', values: {} },
+    const view = {
+      tools: [tool, { id: 'google', setUp: false }],
+      counting: { id: 'plausible' },
+      websites: [
+        { key: 'h', hosts: ['harbour.example'], counted: true },
+        { key: 's', hosts: ['shop.example'], counted: false },
       ],
+    }
+    expect(countableTools(view).map((t: { id: string }) => t.id)).toEqual(['plausible'])
+    const counting = countingDraftOf(view)
+    expect(counting).toEqual({ tool: 'plausible', websites: { h: true, s: false } })
+    expect(countingBodyOf(counting, view)).toEqual({})
+    expect(countingBodyOf({ tool: 'google', websites: { h: false, s: false } }, view)).toEqual({
+      tool: 'google',
+      websites: { h: false },
     })
-    expect(saved.map((w) => w.label)).toEqual(['harbour.example', 'shop.example', 'Tides'])
-    expect(websiteChanges(saved, saved, 'plausible')).toEqual([])
-    const changed = saved.map((w) =>
-      w.key === 'h'
-        ? { ...w, counts: 'own', site: ' harbour.example ' }
-        : w.key === 's'
-          ? { ...w, counts: 'everything' }
-          : { ...w, counts: 'off' },
-    )
-    expect(websiteChanges(changed, saved, 'plausible')).toEqual([
-      { website: 'h', body: { tool: 'plausible', values: { site: 'harbour.example' } } },
-      { website: 's', clear: true },
-    ])
-    expect(websiteChanges([{ ...saved[1], site: 'other.example' }], saved, 'plausible')).toEqual([
-      { website: 's', body: { tool: 'plausible', values: { site: 'other.example' } } },
-    ])
-    expect(websiteChanges([{ ...saved[0], counts: 'off' }], saved, 'plausible')).toEqual([
-      { website: 'h', body: { off: true } },
-    ])
   })
 })
 
@@ -468,35 +452,87 @@ const visit = async (h: Harness, path: string, host = 'localhost') =>
 const scriptIn = (html: string) =>
   /<script defer src="(\/crombolo\/analytics\/[0-9a-f]+\.js)">/.exec(html)?.[1]
 
+/** A second tool, so a site can connect two and choose the one that counts. */
+function otherTool(): AnalyticsProvider {
+  return {
+    id: 'other',
+    name: 'Other',
+    fields: [{ id: 'property', label: 'Property ID' }],
+    secret: { label: 'Key', variable: 'OTHER_KEY', set: true },
+    problem: (setup) => (setup.property ? undefined : 'Enter the property.'),
+    script: (setup) => ({
+      src: 'https://other.example/o.js',
+      attributes: { 'data-property': String(setup.property) },
+    }),
+    origins: () => ['https://other.example'],
+    reads: () => true,
+    page: async () => ({ views: 7, visitors: 5, before: { views: 3, visitors: 2 } }),
+    top: async () => [],
+    check: async () => {},
+  }
+}
+
+const connect = (h: Harness, values: Record<string, string>, tool = 'plausible') =>
+  h.put(`${API}/connections/${tool}`, { values })
+
+/** Gives each page its own domain, so each is a website. */
+async function domains(h: Harness, pages: ReadonlyArray<readonly [string, string]>) {
+  for (const [key, domainName] of pages) {
+    const set = await h.put(`${V1}/document/${key}/domains`, {
+      defaultIsoCode: 'en-US',
+      domains: [{ domainName, isoCode: 'en-US' }],
+    })
+    expect(set.status, await set.clone().text()).toBe(200)
+  }
+}
+
+type View = {
+  tools: Array<{
+    id: string
+    values: Record<string, string>
+    setUp: boolean
+    connected: boolean
+    refused: { failure: string; message: string } | null
+    reads: boolean
+    secret: { variable: string; set: boolean } | null
+  }>
+  counting: { id: string; name: string } | null
+  consent: string
+  websites: Array<{ key: string; hosts: string[]; counted: boolean }>
+}
+
 describe(`on a site (${dialectUnderTest})`, () => {
-  test('set up in Settings, every published page carries the script; cleared, none does', async () => {
+  test('connected in Settings, every published page carries the script; cleared, none does', async () => {
     const { h, home } = await site({}, null)
     const before = await visit(h, '/')
     expect(scriptIn(before)).toBeUndefined()
     expect(await h.json(`${API}/status`)).toMatchObject({ setUp: false })
-    const empty = await h.json<{ tools: unknown[]; tool: unknown; source: string }>(`${API}/setup`)
-    expect(empty).toMatchObject({
-      source: 'none',
-      tool: null,
+    expect(await h.json<View>(`${API}/setup`)).toMatchObject({
+      tools: [{ id: 'plausible', setUp: false, connected: false, values: {} }],
+      counting: null,
       consent: 'banner',
+      websites: [],
     })
 
-    expect((await h.put(`${API}/setup`, { tool: 'plausible', values: {} })).status).toBe(400)
-    expect((await h.put(`${API}/setup`, { tool: 'matomo', values: { site: 'a' } })).status).toBe(
-      400,
-    )
-    const saved = await h.put(`${API}/setup`, {
-      tool: 'plausible',
-      values: { site: 'harbour.example' },
-    })
+    expect((await h.put(`${API}/connections/plausible`, 'nope')).status).toBe(400)
+    expect((await connect(h, { site: 'https://a.example' })).status).toBe(400)
+    expect((await connect(h, { site: 'a' }, 'matomo')).status).toBe(404)
+    const saved = await connect(h, { site: 'harbour.example' })
     expect(saved.status, await saved.clone().text()).toBe(200)
+    // The first tool connected counts.
     expect(await saved.json()).toMatchObject({
-      source: 'settings',
-      tool: { id: 'plausible', name: 'Plausible' },
-      values: { site: 'harbour.example' },
-      secret: { label: 'API key', variable: 'PLAUSIBLE_API_KEY', set: false },
-      own: [],
-      reads: false,
+      tools: [
+        {
+          id: 'plausible',
+          values: { site: 'harbour.example' },
+          setUp: true,
+          connected: true,
+          refused: null,
+          secret: { label: 'API key', variable: 'PLAUSIBLE_API_KEY', set: false },
+          reads: false,
+        },
+      ],
+      counting: { id: 'plausible', name: 'Plausible' },
     })
     const html = await visit(h, '/')
     const src = scriptIn(html)
@@ -530,30 +566,38 @@ describe(`on a site (${dialectUnderTest})`, () => {
       ]),
     })
     expect(await h.json(`${API}/check`, { method: 'POST' })).toMatchObject({
+      tool: { id: 'plausible' },
       ok: true,
+      counts: true,
       reads: false,
-      message: 'Counting. Figures need an API key.',
+      message: 'Connected. Figures need an API key.',
     })
     expect(await h.json(`${API}/page?page=${home}`)).toMatchObject({
       published: true,
       reads: false,
     })
 
-    expect((await h.del(`${API}/setup`)).status).toBe(200)
+    // Saved with no ID, it is cleared, as removing it is.
+    const emptied = await connect(h, { site: ' ' })
+    expect(await emptied.json()).toMatchObject({ tools: [{ setUp: false }], counting: null })
     expect(scriptIn(await visit(h, '/'))).toBeUndefined()
     expect((await h.server.fetch(new Request(`http://localhost${src}`))).status).toBe(404)
+    await connect(h, { site: 'harbour.example' })
+    expect((await h.del(`${API}/connections/plausible`)).status).toBe(200)
+    expect(scriptIn(await visit(h, '/'))).toBeUndefined()
+    expect((await h.call(`${API}/check`, { method: 'POST' })).status).toBe(409)
     const audited = await new AuditLog(h.server.db).page({ category: 'settings' }, { limit: 50 })
     expect(
       audited.items
         .filter((e) => e.entityType === 'Analytics')
         .map((e) => e.action)
         .sort(),
-    ).toEqual(['Clear', 'Save'])
+    ).toEqual(['Clear', 'Clear', 'Save', 'Save'])
   })
 
   test('a workspace’s site carries no script', async () => {
     const { h } = await site({ workspaces: true, workspacesHost: '{workspace}.preview.test' })
-    await h.put(`${API}/setup`, { tool: 'plausible', values: { site: 'harbour.example' } })
+    await connect(h, { site: 'harbour.example' })
     const workspaces = `${BACKOFFICE}/crombolo/api/workspaces`
     const made = await h.post(workspaces, { name: 'Spring sale' })
     expect(made.status).toBe(201)
@@ -579,23 +623,25 @@ describe(`on a site (${dialectUnderTest})`, () => {
     cleanup.push(() =>
       configureLogging({ logsDir: join(logs, 'after'), level: 'info', console: false }),
     )
-    // A key given as a value is not kept: only the environment gives it.
-    const given = await h.put(`${API}/setup`, {
-      tool: 'plausible',
-      values: { site: 'harbour.example', key: 'typed-in-key' },
-    })
+    // A key given beside the IDs is not kept: only the environment gives it.
+    const given = await connect(h, { site: 'harbour.example', key: 'typed-in-key' })
     expect(given.status).toBe(200)
     const answered = await given.text()
     expect(answered).not.toContain(KEY)
     expect(answered).not.toContain('typed-in-key')
     expect(JSON.parse(answered)).toMatchObject({
-      values: { site: 'harbour.example' },
-      secret: { label: 'API key', variable: 'PLAUSIBLE_API_KEY', set: true },
-      reads: true,
+      tools: [
+        {
+          values: { site: 'harbour.example' },
+          secret: { label: 'API key', variable: 'PLAUSIBLE_API_KEY', set: true },
+          reads: true,
+        },
+      ],
     })
-    expect(await h.json(`${API}/check`, { method: 'POST' })).toMatchObject({
+    expect(await h.json(`${API}/check?tool=plausible`, { method: 'POST' })).toMatchObject({
       ok: true,
       reads: true,
+      message: 'Connected.',
     })
     expect(await h.json(`${BACKOFFICE}/crombolo/api/settings-attention`)).not.toMatchObject({
       items: expect.arrayContaining([expect.objectContaining({ area: 'Analytics' })]),
@@ -623,22 +669,36 @@ describe(`on a site (${dialectUnderTest})`, () => {
     expect(logged).not.toContain(KEY)
   })
 
-  test('a key the tool refuses is said plainly', async () => {
-    const { h } = await site({}, 'wrong')
-    await h.put(`${API}/setup`, { tool: 'plausible', values: { site: 'harbour.example' } })
+  test('a key the tool refuses is said plainly, and Settings marks it until it answers', async () => {
+    const { h, home } = await site({}, 'wrong')
+    await connect(h, { site: 'harbour.example' })
     expect(await h.json(`${API}/check`, { method: 'POST' })).toMatchObject({
       ok: false,
       failure: 'key',
       message: 'Plausible refused the API key.',
     })
+    const refusedView = await h.json<View>(`${API}/setup`)
+    expect(refusedView.tools[0]).toMatchObject({
+      setUp: true,
+      connected: false,
+      refused: { failure: 'key', message: 'Plausible refused the API key.' },
+    })
+    // It still counts: the script needs no key.
+    expect(scriptIn(await visit(h, '/'))).toBeDefined()
+    expect(await h.json(`${API}/page?page=${home}`)).toMatchObject({
+      problem: { failure: 'key' },
+    })
+    // New IDs start again.
+    await connect(h, { site: 'other.example' })
+    expect((await h.json<View>(`${API}/setup`)).tools[0]).toMatchObject({
+      connected: true,
+      refused: null,
+    })
   })
 
   test('a page’s figures: every address, kept 15 minutes, and the last kept when the tool is busy', async () => {
     const { h, home, ferry, plausibleAt } = await site()
-    await h.put(`${API}/setup`, {
-      tool: 'plausible',
-      values: { site: 'harbour.example' },
-    })
+    await connect(h, { site: 'harbour.example' })
     // Renamed, its earlier address is counted too.
     const document = await h.json<{ variants: Array<Record<string, unknown>>; values: unknown[] }>(
       `${V1}/document/${ferry}`,
@@ -703,10 +763,7 @@ describe(`on a site (${dialectUnderTest})`, () => {
 
   test('top pages leave out what a person may not open, and are refused without Insights', async () => {
     const { h, home } = await site()
-    await h.put(`${API}/setup`, {
-      tool: 'plausible',
-      values: { site: 'harbour.example' },
-    })
+    await connect(h, { site: 'harbour.example' })
     type Top = {
       pages: Array<{ key: string; name: string; views: number; viewsBefore: number }>
       others: Array<{ path: string }> | null
@@ -735,6 +792,7 @@ describe(`on a site (${dialectUnderTest})`, () => {
     expect((await writer.call(`${API}/page?page=${ferry}`)).status).toBe(200)
     expect((await writer.call(`${API}/page?page=${home}`)).status).toBe(404)
     expect((await writer.call(`${API}/setup`)).status).toBe(403)
+    expect((await writer.put(`${API}/counting`, { tool: 'plausible' })).status).toBe(403)
     await groups.save({ ...writers, sections: writers.sections.filter((s) => s !== 'insights') })
     const without = await writer.call(`${API}/top`)
     expect(without.status).toBe(403)
@@ -786,7 +844,7 @@ describe(`on a site (${dialectUnderTest})`, () => {
       publishSchedules: [{ culture: 'en-US' }, { culture: 'da-DK' }],
     })
     expect(published.status, await published.clone().text()).toBe(200)
-    await h.put(`${API}/setup`, { tool: 'plausible', values: { site: 'tides.example' } })
+    await connect(h, { site: 'tides.example' })
 
     type Found = {
       cultures: string[]
@@ -804,90 +862,108 @@ describe(`on a site (${dialectUnderTest})`, () => {
     expect(JSON.stringify(plausibleAt.asked[0]?.body.filters)).not.toContain('"/"')
   })
 
-  test('two websites: each with its own setup counts and reads apart, and the rest keep the one for everything', async () => {
-    const { h, home, plausibleAt } = await site()
-    const other = await page(h, 'Shop')
-    await page(h, 'Cart', other)
-    for (const [key, domainName] of [
+  test('two tools connected: only the one chosen counts and gives figures, every website moving at once; a website left out has no script', async () => {
+    const plausibleAt = standIn()
+    const { h, home } = await site({
+      analytics: {
+        tools: [plausible({ address: plausibleAt.address, key: KEY }), otherTool()],
+      },
+    })
+    const shop = await page(h, 'Shop')
+    await page(h, 'Cart', shop)
+    await domains(h, [
       [home, 'harbour.example'],
-      [other, 'shop.example'],
-    ] as const)
-      expect(
-        (
-          await h.put(`${V1}/document/${key}/domains`, {
-            defaultIsoCode: 'en-US',
-            domains: [{ domainName, isoCode: 'en-US' }],
-          })
-        ).status,
-      ).toBe(200)
-    await h.put(`${V1}/document/${other}/publish`, { publishSchedules: [] })
-    await h.put(`${API}/setup`, {
-      tool: 'plausible',
-      values: { site: 'harbour.example' },
+      [shop, 'shop.example'],
+    ])
+    await h.put(`${V1}/document/${shop}/publish`, { publishSchedules: [] })
+    await connect(h, { site: 'harbour.example' })
+    const both = await connect(h, { property: '412883907' }, 'other')
+    expect(await both.json()).toMatchObject({
+      tools: [
+        { id: 'plausible', connected: true },
+        { id: 'other', connected: true },
+      ],
+      counting: { id: 'plausible' },
+      websites: [
+        { hosts: ['harbour.example'], counted: true },
+        { hosts: ['shop.example'], counted: true },
+      ],
     })
-    const shop = await h.put(`${API}/setup?website=shop.example`, {
-      tool: 'plausible',
-      values: { site: 'shop.example' },
-    })
-    expect(shop.status, await shop.clone().text()).toBe(200)
-    const view = await h.json<{ websites: Array<{ name: string; hosts: string[] }> }>(
-      `${API}/setup`,
-    )
-    expect(view.websites.map((w) => w.hosts)).toEqual([['harbour.example'], ['shop.example']])
 
-    const harbour = await visit(h, '/', 'harbour.example')
-    const shopPage = await visit(h, '/', 'shop.example')
-    const cart = await visit(h, '/cart', 'shop.example')
-    expect(scriptIn(harbour)).toBeDefined()
-    expect(scriptIn(shopPage)).toBeDefined()
-    expect(scriptIn(shopPage)).not.toBe(scriptIn(harbour))
-    expect(scriptIn(cart)).toBe(scriptIn(shopPage))
-    expect(await visit(h, scriptIn(cart) as string, 'shop.example')).toContain('"shop.example"')
+    // One script for every website, from the tool that counts.
+    const harbour = scriptIn(await visit(h, '/', 'harbour.example'))
+    expect(scriptIn(await visit(h, '/', 'shop.example'))).toBe(harbour)
+    expect(scriptIn(await visit(h, '/cart', 'shop.example'))).toBe(harbour)
+    expect(await visit(h, harbour as string)).toContain('"data-domain","harbour.example"')
 
+    // A website's figures come from that tool, kept to its domain.
     plausibleAt.asked.length = 0
-    await h.json(`${API}/page?page=${other}`)
-    expect(new Set(plausibleAt.asked.map((a) => a.site))).toEqual(new Set(['shop.example']))
-    plausibleAt.asked.length = 0
-    await h.json(`${API}/page?page=${home}`)
+    await h.json(`${API}/page?page=${shop}`)
     expect(new Set(plausibleAt.asked.map((a) => a.site))).toEqual(new Set(['harbour.example']))
+    expect(JSON.stringify(plausibleAt.asked[0]?.body.filters)).toContain('shop.example')
 
-    // Set to count nothing, the shop carries no script; cleared, it takes the one for everything.
-    await h.put(`${API}/setup?website=shop.example`, { off: true })
+    // Chosen, the other counts for both, and gives the figures.
+    expect((await h.put(`${API}/counting`, { tool: 'other' })).status).toBe(200)
+    const other = scriptIn(await visit(h, '/', 'harbour.example'))
+    expect(other).not.toBe(harbour)
+    expect(scriptIn(await visit(h, '/', 'shop.example'))).toBe(other)
+    expect(await visit(h, other as string)).toContain('"data-property","412883907"')
+    expect(await h.json(`${API}/page?page=${home}`)).toMatchObject({
+      tool: 'Other',
+      figures: { views: 7 },
+    })
+
+    // Left out, the shop carries no script and its pages show no figures; put back, it counts.
+    const left = await h.put(`${API}/counting`, { websites: { 'shop.example': false } })
+    expect(await left.json()).toMatchObject({
+      websites: [{ counted: true }, { counted: false }],
+    })
     expect(scriptIn(await visit(h, '/', 'shop.example'))).toBeUndefined()
-    await h.del(`${API}/setup?website=shop.example`)
-    expect(scriptIn(await visit(h, '/', 'shop.example'))).toBe(scriptIn(harbour))
-    expect((await h.call(`${API}/setup?website=nowhere.example`)).status).toBe(404)
+    expect(scriptIn(await visit(h, '/', 'harbour.example'))).toBe(other)
+    expect((await h.call(`${API}/page?page=${shop}`)).status).toBe(409)
+    await h.put(`${API}/counting`, { websites: { [shop]: true } })
+    expect(scriptIn(await visit(h, '/cart', 'shop.example'))).toBe(other)
+
+    expect((await h.put(`${API}/counting`, { tool: 'nobody' })).status).toBe(404)
+    expect(
+      (await h.put(`${API}/counting`, { websites: { 'nowhere.example': false } })).status,
+    ).toBe(404)
+    await h.del(`${API}/connections/plausible`)
+    expect((await h.put(`${API}/counting`, { tool: 'plausible' })).status).toBe(409)
+    const audit = await new AuditLog(h.server.db).page({ category: 'settings' }, { limit: 50 })
+    expect(audit.items.map((e) => e.detail)).toEqual(
+      expect.arrayContaining([
+        'counts visits with Other',
+        'shop.example left out',
+        'shop.example put back',
+      ]),
+    )
   })
 
-  test('set in the environment, it shows as set there and is not changed here', async () => {
-    const was = { ...process.env }
-    process.env.CROMBOLO_ANALYTICS_TOOL = 'plausible'
-    process.env.CROMBOLO_ANALYTICS_SITE = 'env.example'
-    cleanup.push(() => {
-      delete process.env.CROMBOLO_ANALYTICS_TOOL
-      delete process.env.CROMBOLO_ANALYTICS_SITE
-      Object.assign(process.env, was)
-    })
-    const { h } = await site({ analytics: { tools: [plausible()], consent: 'always' } })
-    expect(await h.json(`${API}/setup`)).toMatchObject({
-      source: 'environment',
-      values: { site: 'env.example' },
-      consent: 'always',
-      origins: ['https://plausible.io'],
-    })
-    const refused = await h.put(`${API}/setup`, {
-      tool: 'plausible',
-      values: { site: 'x.example' },
-    })
+  test('with one website there are no checkboxes, and nothing to leave out', async () => {
+    const { h, home } = await site()
+    await domains(h, [[home, 'harbour.example']])
+    await connect(h, { site: 'harbour.example' })
+    expect((await h.json<View>(`${API}/setup`)).websites).toEqual([])
+    const refused = await h.put(`${API}/counting`, { websites: { 'harbour.example': false } })
     expect(refused.status).toBe(409)
-    expect((await h.del(`${API}/setup`)).status).toBe(409)
+    expect(scriptIn(await visit(h, '/', 'harbour.example'))).toBeDefined()
+  })
+
+  test('with consent always, the script loads at once, and Settings says so', async () => {
+    const plausibleAt = standIn()
+    const { h } = await site({
+      analytics: { tools: [plausible({ address: plausibleAt.address })], consent: 'always' },
+    })
+    await connect(h, { site: 'harbour.example' })
+    expect(await h.json(`${API}/setup`)).toMatchObject({ consent: 'always' })
     const src = scriptIn(await visit(h, '/'))
     expect(await visit(h, src as string)).toContain('load();})')
   })
 
   test('with no tool in the config, nothing of it shows but Settings saying how to add one', async () => {
     const { h, home } = await site({ analytics: { tools: [] } })
-    expect(await h.json(`${API}/setup`)).toMatchObject({ tools: [], tool: null, source: 'none' })
+    expect(await h.json(`${API}/setup`)).toMatchObject({ tools: [], counting: null })
     expect(await h.json(`${API}/status`)).toMatchObject({ setUp: false })
     expect((await h.call(`${API}/page?page=${home}`)).status).toBe(409)
     expect((await h.json<{ reads: boolean }>(`${API}/top`)).reads).toBe(false)
@@ -895,69 +971,48 @@ describe(`on a site (${dialectUnderTest})`, () => {
 
   test('without a secret key the key still serves, and a private address is refused unless allowed', async () => {
     const { h, plausibleAt } = await site({ secretKey: undefined, allowPrivateAddresses: false })
-    expect(
-      (await h.put(`${API}/setup`, { tool: 'plausible', values: { site: 'a.example' } })).status,
-    ).toBe(200)
-    expect(await h.json(`${API}/setup`)).toMatchObject({ secret: { set: true }, reads: true })
+    expect((await connect(h, { site: 'a.example' })).status).toBe(200)
+    expect((await h.json<View>(`${API}/setup`)).tools[0]).toMatchObject({
+      secret: { set: true },
+      reads: true,
+    })
     expect(await h.json(`${API}/check`, { method: 'POST' })).toMatchObject({ ok: false })
     expect(plausibleAt.asked).toEqual([])
   })
 
-  test('with several websites, Settings lists how each counts, and Top pages takes one', async () => {
+  test('with several websites, Top pages lists those counted and keeps to the one chosen', async () => {
     const { h, home, plausibleAt } = await site()
-    const other = await page(h, 'Shop')
-    for (const [key, domainName] of [
+    const shop = await page(h, 'Shop')
+    const tides = await page(h, 'Tides')
+    await domains(h, [
       [home, 'harbour.example'],
-      [other, 'shop.example'],
-    ] as const)
-      await h.put(`${V1}/document/${key}/domains`, {
-        defaultIsoCode: 'en-US',
-        domains: [{ domainName, isoCode: 'en-US' }],
-      })
-    await h.put(`${API}/setup`, { tool: 'plausible', values: { site: 'harbour.example' } })
-    const own = async () =>
-      (
-        await h.json<{ own: Array<{ hosts: string[]; counts: string; values: object }> }>(
-          `${API}/setup`,
-        )
-      ).own.map((w) => [w.hosts[0], w.counts, w.values])
-    expect(await own()).toEqual([
-      ['harbour.example', 'everything', {}],
-      ['shop.example', 'everything', {}],
+      [shop, 'shop.example'],
+      [tides, 'tides.example'],
     ])
-    await h.put(`${API}/setup?website=shop.example`, {
-      tool: 'plausible',
-      values: { site: 'shop.example' },
-    })
-    await h.put(`${API}/setup?website=harbour.example`, { off: true })
-    expect(await own()).toEqual([
-      ['harbour.example', 'off', {}],
-      ['shop.example', 'own', { site: 'shop.example' }],
-    ])
-    // Top pages lists the websites to choose from, and asks only the one chosen.
-    const { websites } = await h.json<{ websites: Array<{ key: string; hosts: string[] }> }>(
-      `${API}/setup`,
-    )
+    await connect(h, { site: 'harbour.example' })
+    await h.put(`${API}/counting`, { websites: { 'tides.example': false } })
+    const { websites } = await h.json<View>(`${API}/setup`)
     plausibleAt.asked.length = 0
     const top = await h.json<{ websites: Array<{ hosts: string[] }> }>(
       `${API}/top?website=${websites[1]?.key}`,
     )
     expect(top.websites.map((w) => w.hosts[0])).toEqual(['harbour.example', 'shop.example'])
-    expect(new Set(plausibleAt.asked.map((a) => a.site))).toEqual(new Set(['shop.example']))
+    expect(new Set(plausibleAt.asked.map((a) => a.site))).toEqual(new Set(['harbour.example']))
+    expect(JSON.stringify(plausibleAt.asked[0]?.body.filters)).toContain('shop.example')
   })
 
-  test('Insights shows for a tool set up with searches not counted', async () => {
+  test('Insights shows for a tool counting with searches not counted', async () => {
     const { h } = await site({ siteSearch: { countSearches: false } })
     const sections = async () =>
       (await h.json<{ allowedSections: string[] }>(`${V1}/user/current`)).allowedSections
     expect(await sections()).not.toContain('Crombolo.Section.Insights')
-    await h.put(`${API}/setup`, { tool: 'plausible', values: { site: 'a.example' } })
+    await connect(h, { site: 'a.example' })
     expect(await sections()).toContain('Crombolo.Section.Insights')
   })
 })
 
 describe('crombolo analytics', () => {
-  test('here: set, show, check, page, top and clear, and their refusals', async () => {
+  test('here: set, show, check, count, leave-out, put-back, page, top and clear, and their refusals', async () => {
     const plausibleAt = standIn()
     const here = localSite('analytics-cli')
     cleanup.push(() => rmSync(here.dir, { recursive: true, force: true }))
@@ -966,7 +1021,11 @@ describe('crombolo analytics', () => {
       join(here.dir, 'crombolo.config.ts'),
       `import { plausible } from '@crombolo/plausible'\n\nexport default { analytics: { tools: [plausible({ address: '${plausibleAt.address}', key: process.env.PLAUSIBLE_API_KEY })] } }\n`,
     )
-    const env = { CROMBOLO_SECRET_KEY: SECRET, CROMBOLO_ALLOW_PRIVATE_ADDRESSES: 'true' }
+    const env = {
+      CROMBOLO_SECRET_KEY: SECRET,
+      CROMBOLO_ALLOW_PRIVATE_ADDRESSES: 'true',
+      PLAUSIBLE_API_KEY: '',
+    }
     expect(cli(here, ['types', 'sync'], env).code).toBe(0)
     const h = await serveSite(here)
     let home: string
@@ -976,11 +1035,12 @@ describe('crombolo analytics', () => {
       await h.db.close()
     }
     // Asynchronously: the stand-in answers from this process while a command waits on it.
+    let key = ''
     const run = async (...args: string[]) => {
       const proc = Bun.spawn(['bun', BIN, 'analytics', ...args], {
         cwd: here.dir,
-        env: here.env(env),
-        stdin: args.includes('--key') ? new TextEncoder().encode(`${KEY}\n`) : 'ignore',
+        env: here.env({ ...env, PLAUSIBLE_API_KEY: key }),
+        stdin: 'ignore',
         stdout: 'pipe',
         stderr: 'pipe',
       })
@@ -996,31 +1056,36 @@ describe('crombolo analytics', () => {
       expect(code, err).toBe(0)
       return JSON.parse(out)
     }
-    expect(await json('show')).toMatchObject({ source: 'none', tool: null })
+    expect(await json('show')).toMatchObject({ counting: null, tools: [{ setUp: false }] })
     expect((await run('set', '--value', 'nope')).code).toBe(ERROR_KINDS.usage.exitCode)
     expect((await run('set', '--value', 'colour=red')).err).toContain('asks for no colour')
-    expect(await json('set', '--value', 'site=harbour.example')).toMatchObject({
-      source: 'settings',
-      values: { site: 'harbour.example' },
-      reads: false,
-    })
-    expect((await run('show')).out).toContain('API key   not set, PLAUSIBLE_API_KEY')
-    expect((await run('set', '--key', '--website', 'harbour.example')).code).toBe(
+    expect((await run('set', '--tool', 'matomo', '--value', 'site=a')).code).toBe(
       ERROR_KINDS.usage.exitCode,
     )
-    const keyed = await run('set', '--key')
-    expect(keyed.code, keyed.err).toBe(0)
-    expect(keyed.out + keyed.err).not.toContain(KEY)
-    expect(keyed.out).toContain('Set PLAUSIBLE_API_KEY in .env.')
-    expect(readFileSync(join(here.dir, '.env'), 'utf8')).toContain(`PLAUSIBLE_API_KEY=${KEY}`)
-    // A fresh run reads it, as a restarted site does.
+    expect((await run('set', '--key')).code).toBe(ERROR_KINDS.usage.exitCode)
+    expect((await run('check')).code).toBe(ERROR_KINDS.conflict.exitCode)
+    expect(await json('set', '--value', 'site=harbour.example')).toMatchObject({
+      tools: [{ values: { site: 'harbour.example' }, connected: true, reads: false }],
+      counting: { id: 'plausible' },
+    })
+    expect((await run('show')).out).toContain('API key      PLAUSIBLE_API_KEY, not set')
+    expect(await json('check')).toMatchObject({
+      ok: true,
+      reads: false,
+      message: 'Connected. Figures need an API key.',
+    })
+    // Set in the environment, as a restarted site has it.
+    key = KEY
     const shown = await run('show', '-o', 'json')
     expect(shown.out + shown.err).not.toContain(KEY)
     expect(JSON.parse(shown.out)).toMatchObject({
-      secret: { variable: 'PLAUSIBLE_API_KEY', set: true },
-      reads: true,
+      tools: [{ secret: { variable: 'PLAUSIBLE_API_KEY', set: true }, reads: true }],
     })
-    expect(await json('check')).toMatchObject({ ok: true, reads: true })
+    expect(await json('check', '--tool', 'plausible')).toMatchObject({ ok: true, reads: true })
+    expect(await json('count', 'plausible')).toMatchObject({ counting: { id: 'plausible' } })
+    expect((await run('count', 'matomo')).code).toBe(ERROR_KINDS.usage.exitCode)
+    expect((await run('leave-out', home)).code).toBe(ERROR_KINDS.not_found.exitCode)
+    expect((await run('put-back', 'nowhere.example')).code).toBe(ERROR_KINDS.not_found.exitCode)
     expect(await json('page', '/', '--days', '7')).toMatchObject({ figures: { views: 100 } })
     expect(await json('page', home)).toMatchObject({ page: { key: home } })
     expect((await run('page', '/nowhere')).code).toBe(ERROR_KINDS.not_found.exitCode)
@@ -1028,14 +1093,23 @@ describe('crombolo analytics', () => {
     expect((await run('top', '--website', 'nowhere.example')).code).toBe(
       ERROR_KINDS.not_found.exitCode,
     )
+    key = 'wrong'
+    const refused = await run('check')
+    expect(refused.code).toBe(ERROR_KINDS.unavailable.exitCode)
+    expect(refused.err).toContain('Plausible refused the API key.')
+    expect((await run('show')).out).toContain('Plausible: not connected')
+    key = KEY
     expect((await run('clear')).code).toBe(ERROR_KINDS.confirmation_required.exitCode)
-    expect(await json('clear', '--yes')).toMatchObject({ source: 'none' })
+    expect(await json('clear', '--yes')).toMatchObject({
+      counting: null,
+      tools: [{ setUp: false }],
+    })
     expect((await run('check')).code).toBe(ERROR_KINDS.conflict.exitCode)
     expect(readFileSync(join(here.dir, 'crombolo.config.ts'), 'utf8')).not.toContain(KEY)
   }, 180_000)
 
-  test('a hosted site, with --profile: the same, and refused without the sections', async () => {
-    const { h } = await site({
+  test('a hosted site, with --profile: the same, with two websites, and refused without the sections', async () => {
+    const { h, home } = await site({
       cliTokens: true,
       remote: {
         enabled: true,
@@ -1046,6 +1120,11 @@ describe('crombolo analytics', () => {
         oidcIssuers: [],
       },
     })
+    const shop = await page(h, 'Shop')
+    await domains(h, [
+      [home, 'harbour.example'],
+      [shop, 'shop.example'],
+    ])
     const writer = await signInAsGroup(h, 'writer', 'kit@example.com')
     const listening = Bun.serve({ port: 0, fetch: (request) => h.server.fetch(request) })
     cleanup.push(() => listening.stop(true))
@@ -1057,10 +1136,10 @@ describe('crombolo analytics', () => {
       expect(made.status, await made.clone().text()).toBeLessThan(300)
       return ((await made.json()) as { token: string }).token
     }
-    const run = async (token: string, args: string[], stdin?: string) => {
+    const run = async (token: string, args: string[]) => {
       const proc = Bun.spawn(['bun', BIN, 'analytics', ...args, '--profile', 'prod'], {
         cwd: dir,
-        stdin: stdin === undefined ? 'ignore' : new TextEncoder().encode(stdin),
+        stdin: 'ignore',
         stdout: 'pipe',
         stderr: 'pipe',
         env: {
@@ -1077,9 +1156,6 @@ describe('crombolo analytics', () => {
       return { out, err, code }
     }
     const admin = await tokenFor(h)
-    const keyed = await run(admin, ['set', '--env', 'production', '--key'], `${KEY}\n`)
-    expect(keyed.code).toBe(ERROR_KINDS.refused.exitCode)
-    expect(keyed.err).toContain("set in its host's environment")
     const set = await run(admin, [
       'set',
       '--env',
@@ -1091,12 +1167,30 @@ describe('crombolo analytics', () => {
     ])
     expect(set.code, set.err).toBe(0)
     expect(set.out + set.err).not.toContain(KEY)
-    expect(JSON.parse(set.out)).toMatchObject({ secret: { set: true }, reads: true })
+    expect(JSON.parse(set.out)).toMatchObject({
+      tools: [{ secret: { set: true }, reads: true }],
+      counting: { id: 'plausible' },
+    })
+    const left = await run(admin, [
+      'leave-out',
+      'shop.example',
+      '--env',
+      'production',
+      '-o',
+      'json',
+    ])
+    expect(left.code, left.err).toBe(0)
+    expect(JSON.parse(left.out).websites).toMatchObject([{ counted: true }, { counted: false }])
+    expect(scriptIn(await visit(h, '/', 'shop.example'))).toBeUndefined()
+    const back = await run(admin, ['put-back', 'shop.example', '--env', 'production'])
+    expect(back.code, back.err).toBe(0)
+    expect(back.out).toContain('shop.example counted')
+    expect(scriptIn(await visit(h, '/', 'shop.example'))).toBeDefined()
     const top = await run(admin, ['top', '-o', 'json'])
     expect(top.code, top.err).toBe(0)
     expect(JSON.parse(top.out).pages[0]).toMatchObject({ name: 'Harbour', views: 120 })
-    const shown = await run(admin, ['page', '/', '-o', 'json'])
-    expect(JSON.parse(shown.out)).toMatchObject({ figures: { views: 100 } })
+    const checked = await run(admin, ['check', '-o', 'json'])
+    expect(JSON.parse(checked.out)).toMatchObject({ ok: true, counts: true })
 
     const repo = new UserGroupRepository(h.server.db)
     const group = await repo.byAlias('writer')
@@ -1106,8 +1200,10 @@ describe('crombolo analytics', () => {
     const refused = await run(kit, ['clear', '--env', 'production', '--yes'])
     expect(refused.code).toBe(ERROR_KINDS.auth.exitCode)
     expect(refused.err).toContain('You may not')
+    const notCounted = await run(kit, ['count', 'plausible', '--env', 'production'])
+    expect(notCounted.code).toBe(ERROR_KINDS.auth.exitCode)
     const cleared = await run(admin, ['clear', '--env', 'production', '--yes', '-o', 'json'])
     expect(cleared.code, cleared.err).toBe(0)
-    expect(JSON.parse(cleared.out)).toMatchObject({ source: 'none' })
+    expect(JSON.parse(cleared.out)).toMatchObject({ counting: null })
   }, 180_000)
 })

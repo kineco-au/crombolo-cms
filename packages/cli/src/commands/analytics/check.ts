@@ -1,11 +1,12 @@
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { CliError } from '../../errors.ts'
-import { websiteQuery, withAnalytics } from '../../support/analytics.ts'
+import { withAnalytics } from '../../support/analytics.ts'
 import { profileFlags } from '../../support/remote.ts'
 import { whereField } from '../../support/site-flags.ts'
 
 interface Checked {
+  tool: { id: string; name: string }
   ok: boolean
   counts: boolean
   reads: boolean
@@ -13,19 +14,19 @@ interface Checked {
   message: string
 }
 
-/** Asks the analytics tool whether its setup works (story 602). */
+/** Asks an analytics tool whether its connection works (story 602). */
 export default class AnalyticsCheck extends BaseCommand {
-  static override summary = 'ask the analytics tool whether its setup works'
+  static override summary = 'ask an analytics tool whether its connection works'
   static override description =
-    'With a key, the tool is asked; without one, pages are counted and no figures can be read, which it says. Fails when the tool refuses the setup.'
+    'With its key set, the tool is asked; without one, it counts and no figures can be read, which it says. Fails when the tool refuses its key or IDs, and Settings marks it. Checks the tool counting visits unless --tool names another.'
   static override examples = [
     '<%= config.bin %> analytics check',
-    '<%= config.bin %> analytics check --website shop.example --profile production',
+    '<%= config.bin %> analytics check --tool plausible --profile production',
   ]
   static override flags = {
-    website: Flags.string({
-      summary: 'one website, by its domain, name or key; every website when left out',
-      helpValue: '<website>',
+    tool: Flags.string({
+      summary: 'the tool, by its name: plausible; the one counting when left out',
+      helpValue: '<tool>',
     }),
     ...profileFlags,
   }
@@ -36,8 +37,16 @@ export default class AnalyticsCheck extends BaseCommand {
     cardinality: 'single',
     outputFields: [
       whereField,
+      {
+        name: 'tool',
+        type: 'object',
+        fields: [
+          { name: 'id', type: 'string' },
+          { name: 'name', type: 'string' },
+        ],
+      },
       { name: 'ok', type: 'boolean' },
-      { name: 'counts', type: 'boolean', description: 'pages carry the tool’s script' },
+      { name: 'counts', type: 'boolean', description: 'it is the tool counting visits' },
       { name: 'reads', type: 'boolean', description: 'figures can be read' },
       { name: 'message', type: 'string' },
     ],
@@ -48,20 +57,13 @@ export default class AnalyticsCheck extends BaseCommand {
     const { flags } = await this.parse(AnalyticsCheck)
     return withAnalytics(flags, async (site) => {
       const where = site.where()
-      const checked = await site.json<Checked>(
-        'POST',
-        `analytics/check${websiteQuery(flags.website)}`,
-      )
+      const query = flags.tool ? `?${new URLSearchParams({ tool: flags.tool })}` : ''
+      const checked = await site.json<Checked>('POST', `analytics/check${query}`)
       this.say(`  ${where}`)
       if (!checked.ok) throw new CliError('unavailable', checked.message)
-      this.say(`  ${checked.message}`)
-      return {
-        where,
-        ok: checked.ok,
-        counts: checked.counts,
-        reads: checked.reads,
-        message: checked.message,
-      }
+      this.say(`  ${checked.tool.name}: ${checked.message}`)
+      const { tool, ok, counts, reads, message } = checked
+      return { where, tool, ok, counts, reads, message }
     })
   }
 }

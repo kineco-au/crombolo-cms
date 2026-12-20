@@ -110,61 +110,56 @@ export function languageName(culture, locale = 'en') {
   }
 }
 
-/** The Settings form's values for a setup as it is now: every field, secrets empty. */
-export function draftOf(view, toolId) {
-  const id = toolId ?? view?.tool?.id ?? view?.tools?.[0]?.id ?? ''
-  const tool = view?.tools?.find((t) => t.id === id)
+/** A tool's IDs as its section on Connections edits them: every field, empty where not given. */
+export function connectionDraftOf(tool) {
   const values = {}
-  for (const field of tool?.fields ?? [])
-    values[field.id] = (view?.tool?.id === id ? view.values?.[field.id] : '') ?? ''
-  return { tool: id, values }
+  for (const field of tool?.fields ?? []) values[field.id] = tool?.values?.[field.id] ?? ''
+  return values
 }
 
-/** What Settings sends: every value given. */
-export function bodyOf(draft) {
+/** What Save on a tool's section sends: every ID given, trimmed; none clears the connection. */
+export function connectionBodyOf(draft) {
   const values = {}
-  for (const [id, value] of Object.entries(draft.values))
+  for (const [id, value] of Object.entries(draft ?? {}))
     if (`${value}`.trim()) values[id] = `${value}`.trim()
-  return { tool: draft.tool, values }
+  return { values }
 }
 
-/** Where a setup was given, said under a field that can't be changed here. */
-export const setInSays = (source) =>
-  source === 'environment'
-    ? 'Set in the environment'
-    : source === 'config'
-      ? "Set in the site's crombolo.config.ts"
-      : ''
+/** The mark beside a tool's key variable: set, refused by the tool, or not set. */
+export function keyMark(tool) {
+  if (!tool?.secret) return undefined
+  if (tool.refused?.failure === 'key') return 'refused'
+  return tool.secret.set ? 'set' : 'unset'
+}
 
-/** How each website counts, as Settings' Websites edits it. */
-export const websitesDraftOf = (view) =>
-  (view?.own ?? []).map((w) => ({
-    key: w.key,
-    label: w.hosts?.[0] ?? w.name,
-    counts: w.counts,
-    site: w.values?.site ?? '',
-  }))
+/** The tools "Counts visits with" offers: those connected by their IDs. */
+export const countableTools = (view) => (view?.tools ?? []).filter((t) => t.setUp)
+
+/** A website as Counting lists it: by its first domain. */
+export const websiteLabel = (website) => website.hosts?.[0] ?? website.name
+
+/** The Counting form as the setup is now: the tool that counts, and each website's checkbox. */
+export function countingDraftOf(view) {
+  return {
+    tool: view?.counting?.id ?? '',
+    websites: Object.fromEntries((view?.websites ?? []).map((w) => [w.key, w.counted])),
+  }
+}
 
 /**
- * What Save sends for the websites changed: a website as every website is is cleared, one of its
- * own names its site, and one counting nothing says so.
+ * What Save on Counting sends: the tool, where one is chosen, and the websites changed.
+ * @returns {{ tool?: string, websites?: Record<string, boolean> }}
  */
-export function websiteChanges(draft, saved, tool) {
-  const before = new Map(saved.map((w) => [w.key, w]))
-  const changes = []
-  for (const w of draft) {
-    const was = before.get(w.key)
-    if (was && was.counts === w.counts && (w.counts !== 'own' || was.site === w.site.trim()))
-      continue
-    changes.push(
-      w.counts === 'everything'
-        ? { website: w.key, clear: true }
-        : w.counts === 'off'
-          ? { website: w.key, body: { off: true } }
-          : { website: w.key, body: { tool, values: { site: w.site.trim() } } },
-    )
-  }
-  return changes
+export function countingBodyOf(draft, view) {
+  /** @type {{ tool?: string, websites?: Record<string, boolean> }} */
+  const body = {}
+  if (draft.tool && draft.tool !== view?.counting?.id) body.tool = draft.tool
+  const websites = {}
+  for (const w of view?.websites ?? [])
+    if (draft.websites[w.key] !== undefined && draft.websites[w.key] !== w.counted)
+      websites[w.key] = draft.websites[w.key]
+  if (Object.keys(websites).length > 0) body.websites = websites
+  return body
 }
 
 /** When the script starts on a page. */

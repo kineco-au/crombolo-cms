@@ -2,8 +2,9 @@
  * Story 602 against Plausible itself: `plausible()` with a real site and Stats API key passes the
  * conformance check, answers a check and a page's figures, and a wrong key is refused with the
  * plain reason. Calls Plausible's Stats API, which needs its Business plan, so `bun test` does not
- * collect it: `bun run test:live`, with `PLAUSIBLE_SITE` and `PLAUSIBLE_API_KEY` in the repo's
- * `.env`; without them these tests are skipped. docs/testing.md, "On demand".
+ * collect it: `bun run test:live`, with `PLAUSIBLE_API_KEY` in the repo's `.env` and
+ * `PLAUSIBLE_SITE` there or in the environment; without them these tests are skipped.
+ * docs/testing.md, "On demand".
  */
 import { describe, expect, test } from 'bun:test'
 import { AnalyticsError, analyticsConformance, analyticsPeriods } from '@crombolo/core'

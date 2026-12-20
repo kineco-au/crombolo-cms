@@ -786,8 +786,9 @@ export interface CromboloConfig {
    */
   translation: TranslationConnector | undefined
   /**
-   * The analytics tools a site may be set up with in Settings (story 602), and whether their
-   * script waits for the site's own banner to say yes: it does unless `consent` is `always`.
+   * The analytics tools a site may connect in Settings (story 602), one of which counts, and
+   * whether its script waits for the site's own banner to say yes: it does unless `consent` is
+   * `always`.
    * Unset, only Settings, Analytics shows, saying how to add one. docs/analytics.md.
    */
   analytics: AnalyticsConfig
@@ -1807,10 +1808,6 @@ function analyticsOf(given: Partial<AnalyticsConfig> | undefined): AnalyticsConf
       throw new Error(`analytics.tools in crombolo.config.ts names ${tool.name} twice.`)
     seen.add(tool.id)
   }
-  if (tools.filter((tool) => tool.setup).length > 1)
-    throw new Error(
-      'analytics.tools in crombolo.config.ts sets up more than one tool: give one its setup.',
-    )
   return { tools, consent }
 }
 

@@ -611,31 +611,35 @@ What visitors search for (story `603`).
 
 ## Analytics (`analytics`, optional)
 
-The site's analytics tool and its figures (story `602`, [`analytics.md`](analytics.md)). A
-`website` is a top-level page with a domain of its own, by its key, host or name; left out, the
-setup for every website.
+The site's analytics tools and their figures (story `602`, [`analytics.md`](analytics.md)). A
+`website` is a top-level page with a domain of its own, by its key, host or name.
 
-- `GET <api>/environments/{id}/analytics/status` → `{ setUp, searches }`.
-- `GET <api>/environments/{id}/analytics/setup?website=` → `{ tools, consent, websites, website,
-  source, tool, values, secret, own, reads, origins }`. `source` is `none`, `settings`, `config`,
-  `environment`, and for a website `everything` or `off`. `secret` is the tool's key as
-  `{ label, variable, set }`: only the environment gives it, so neither `values` nor any answer
-  holds it. `own`, with more than one website, is each as `{ key, name, hosts, counts, values }`,
-  `counts` being `everything`, `own` or `off`.
-- `PUT <api>/environments/{id}/analytics/setup?website=` with `{ tool, values }`, or
-  `{ off: true }` for a website → the setup as `GET` gives it. A value the tool does not ask for,
-  a key among them, is not kept.
-- `DELETE <api>/environments/{id}/analytics/setup?website=` → the same.
-- `POST <api>/environments/{id}/analytics/check?website=` → `{ ok, counts, reads, failure?, message }`.
-- The setup and the check need the Settings section, and a change is in the audit log.
+- `GET <api>/environments/{id}/analytics/status` → `{ setUp, searches }`; `setUp` while a tool counts.
+- `GET <api>/environments/{id}/analytics/setup` → `{ tools, consent, counting, websites }`. Each of
+  `tools` is `{ id, name, fields, secret, values, setUp, connected, refused, reads }`: `values` its
+  IDs, `secret` its key as `{ label, variable, set }` (only the environment gives it, so no answer
+  holds it), `refused` why the tool last refused it, as `{ failure, message }`. `counting` is the
+  tool that counts, `{ id, name }`, or null. `websites`, with more than one, each as
+  `{ key, name, hosts, counted }`.
+- `PUT <api>/environments/{id}/analytics/connections/{tool}` with `{ values }` → the setup. Values
+  the tool does not ask for, a key among them, are not kept; none given disconnects it. The first
+  tool connected counts.
+- `DELETE <api>/environments/{id}/analytics/connections/{tool}` → the setup.
+- `PUT <api>/environments/{id}/analytics/counting` with `{ tool?, websites? }`, `websites` a map of
+  website to whether it is counted → the setup. The tool must be connected; a website can be left
+  out only where there are several.
+- `POST <api>/environments/{id}/analytics/check?tool=` → `{ tool, ok, counts, reads, failure?,
+  message }`; the tool counting when `tool` is left out. A refused key or site is kept, and shown
+  until the tool answers again.
+- The setup, its changes and the check need the Settings section, and a change is in the audit log.
 - `GET <api>/environments/{id}/analytics/page?page=&days=&culture=` → `{ tool, days, period,
   before, page, published, reads, cultures, culture, addresses, figures, askedAt, problem }`. `page`
   is a key or an address; `days` is 7, 30 or 90, 30 when left out. Needs a page the caller may open.
 - `GET <api>/environments/{id}/analytics/top?days=&take=&website=` → `{ days, period, before, pages,
   others, reads, tools, websites, website, askedAt, problem }`; `others`, addresses that are no page, only for a caller who starts at
   the root. Needs the Insights section.
-- **Errors:** 400 `bad-request`, 403 `forbidden`, 404 `not-found`, 409 `conflict` where nothing is
-  set up or the setup is set in the config or the environment.
+- **Errors:** 400 `bad-request`, 403 `forbidden`, 404 `not-found`, 409 `conflict` where no tool
+  counts, a website is left out, or a tool is not connected.
 
 ## Synonyms (`synonyms`, optional)
 

@@ -1,7 +1,8 @@
 /**
- * Analytics (story 602): the tool a site counts visits with, set up in Settings for every website
- * or for one, its script added to every published page, and its figures beside each page and in
- * Insights. The same answers serve the back office and the remote protocol. docs/analytics.md.
+ * Analytics (story 602): the tools a site connects in Settings, the one that counts visits for
+ * every website but those left out, its script added to every published page, and its figures
+ * beside each page and in Insights. A tool's key comes only from the environment. The same
+ * answers serve the back office and the remote protocol. docs/analytics.md.
  */
 import { createHash } from 'node:crypto'
 import type { Principal } from '@crombolo/api-management/domain'
@@ -37,12 +38,15 @@ export const ANALYTICS = 'analytics'
 /** Where a page's script is served from: `/crombolo/analytics/<hash>.js`. */
 export const ANALYTICS_SCRIPT_PATH = '/crombolo/analytics'
 
-const SETUP_KEY = 'Crombolo.Analytics.Setup'
+/** A tool's IDs, by tool: `Crombolo.Analytics.Connection.plausible`. */
+const CONNECTION_KEY = 'Crombolo.Analytics.Connection'
+/** The tool that counts, and the websites left out. */
+const COUNTING_KEY = 'Crombolo.Analytics.Counting'
 /** How long an answer is used before the tool is asked again. */
 export const FIGURES_FRESH_MS = 15 * 60_000
 /** How long a server leaves a tool alone after it says it has had too many requests. */
 const BUSY_MS = 60_000
-/** How stale another server's copy of the setups may be before it reads them again. */
+/** How stale another server's copy of the setup may be before it reads it again. */
 export const SETUPS_TTL_MS = 30_000
 export const ANALYTICS_DAYS = [7, 30, 90] as const
 const TOP_SHOWN = 25
@@ -52,22 +56,31 @@ const log = logger('Analytics')
 
 type Env = Record<string, string | undefined>
 
-interface StoredTool {
-  tool: string
-  values: Record<string, string>
+export interface AnalyticsFailureView {
+  failure: AnalyticsFailure
+  message: string
 }
 
-type Stored = StoredTool | { off: true }
+/** A tool's IDs as kept, and why the tool last refused them, if it did. Never a secret. */
+interface StoredConnection {
+  values: Record<string, string>
+  refused?: AnalyticsFailureView
+}
 
-export type SetupSource = 'config' | 'environment' | 'settings'
+interface StoredCounting {
+  tool?: string
+  /** The websites left out, by top-level page key. */
+  off: string[]
+}
 
-/** A setup in force: the tool, every value it needs, and where it was given. */
+/** A tool and the IDs it is connected with. */
 export interface ActiveSetup {
   tool: AnalyticsProvider
   values: AnalyticsSetup
-  source: SetupSource
-  /** The website it is for; undefined for every website. */
-  website?: string
+}
+
+interface Connection extends ActiveSetup {
+  refused?: AnalyticsFailureView
 }
 
 /** A top-level page with a domain of its own. */
@@ -77,97 +90,61 @@ export interface Website {
   hosts: string[]
 }
 
-/** The variable a field is given by: `CROMBOLO_ANALYTICS_SITE`. */
-export const fieldVariable = (id: string): string =>
-  `CROMBOLO_ANALYTICS_${id.replace(/[A-Z]/g, (c) => `_${c}`).toUpperCase()}`
-export const TOOL_VARIABLE = 'CROMBOLO_ANALYTICS_TOOL'
+/** The refusals that say the connection itself is wrong, which Settings marks. */
+const REFUSALS: readonly AnalyticsFailure[] = ['key', 'site']
 
 const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '')
-const keyFor = (website?: string) =>
-  website ? `${SETUP_KEY}.${normaliseUuid(website)}` : SETUP_KEY
 const valuesOf = (tool: AnalyticsProvider, values: AnalyticsSetup) =>
   Object.fromEntries(
     tool.fields.filter((f) => text(values[f.id])).map((f) => [f.id, text(values[f.id])]),
   )
-
-/** The setup the config or the environment gives every website, if either does. Pure. */
-export function fixedSetup(config: AnalyticsConfig, env: Env): ActiveSetup | undefined {
-  const inConfig = config.tools.find((tool) => tool.setup)
-  if (inConfig?.setup)
-    return { tool: boundedAnalytics(inConfig), values: inConfig.setup, source: 'config' }
-  const named = text(env[TOOL_VARIABLE]).toLowerCase()
-  if (!named) return undefined
-  const tool = config.tools.find((t) => t.id === named)
-  if (!tool) {
-    log.warning(
-      '{variable} names {tool}, which is not among analytics.tools in crombolo.config.ts',
-      {
-        variable: TOOL_VARIABLE,
-        tool: named,
-      },
-    )
+const parsed = <T>(value: string | null | undefined): T | undefined => {
+  try {
+    return value ? (JSON.parse(value) as T) : undefined
+  } catch {
     return undefined
   }
-  const values = Object.fromEntries(
-    tool.fields.flatMap((f) =>
-      text(env[fieldVariable(f.id)]) ? [[f.id, text(env[fieldVariable(f.id)])]] : [],
-    ),
-  )
-  return { tool: boundedAnalytics(tool), values, source: 'environment' }
 }
 
-async function readStored(db: Db): Promise<Map<string, Stored>> {
+async function readStored(db: Db) {
   const rows = await db.q
     .selectFrom('key_value')
     .select(['key', 'value'])
-    .where((eb) => eb.or([eb('key', '=', SETUP_KEY), eb('key', 'like', `${SETUP_KEY}.%`)]))
+    .where((eb) => eb.or([eb('key', '=', COUNTING_KEY), eb('key', 'like', `${CONNECTION_KEY}.%`)]))
     .execute()
-  const out = new Map<string, Stored>()
+  const connections = new Map<string, StoredConnection>()
+  let counting: StoredCounting = { off: [] }
   for (const row of rows) {
-    try {
-      if (row.value)
-        out.set(
-          row.key === SETUP_KEY ? '' : row.key.slice(SETUP_KEY.length + 1),
-          JSON.parse(row.value) as Stored,
-        )
-    } catch {}
+    if (row.key === COUNTING_KEY) {
+      const found = parsed<Partial<StoredCounting>>(row.value)
+      counting = {
+        ...(typeof found?.tool === 'string' ? { tool: found.tool } : {}),
+        off: Array.isArray(found?.off) ? found.off.filter((k) => typeof k === 'string') : [],
+      }
+    } else {
+      const found = parsed<StoredConnection>(row.value)
+      if (found?.values) connections.set(row.key.slice(CONNECTION_KEY.length + 1), found)
+    }
   }
-  return out
+  return { connections, counting }
 }
 
-async function writeStored(db: Db, website: string | undefined, stored: Stored | undefined) {
-  const key = keyFor(website)
+async function writeKey(db: Db, key: string, value: unknown) {
   await db.q.deleteFrom('key_value').where('key', '=', key).execute()
-  if (stored)
+  if (value !== undefined)
     await db.q
       .insertInto('key_value')
-      .values({ key, value: JSON.stringify(stored), update_date: now(db) })
+      .values({ key, value: JSON.stringify(value), update_date: now(db) })
       .execute()
 }
 
-/** Whether any website is set up to count, read from the config and the database alone. */
-export async function analyticsInUse(db: Db, config: AnalyticsConfig, env: Env = Bun.env) {
+/** Whether a tool counts visits, read from the config and the database alone. */
+export async function analyticsInUse(db: Db, config: AnalyticsConfig): Promise<boolean> {
   if (config.tools.length === 0) return false
-  if (fixedSetup(config, env)) return true
-  for (const stored of (await readStored(db)).values()) if (!('off' in stored)) return true
-  return false
-}
-
-/** A stored setup, or undefined when its tool is gone. */
-function activeOf(
-  stored: StoredTool,
-  config: AnalyticsConfig,
-  website?: string,
-): ActiveSetup | undefined {
-  const tool = config.tools.find((t) => t.id === stored.tool)
-  if (!tool) return undefined
-  const values = valuesOf(tool, stored.values)
-  return {
-    tool: boundedAnalytics(tool),
-    values,
-    source: 'settings',
-    ...(website ? { website } : {}),
-  }
+  const { connections, counting } = await readStored(db)
+  const tool = config.tools.find((t) => t.id === counting.tool)
+  const connection = tool ? connections.get(tool.id) : undefined
+  return Boolean(tool && connection && !tool.problem(valuesOf(tool, connection.values)))
 }
 
 /** The loader a page loads: it adds the tool's script at once, or once the banner allows it. Pure. */
@@ -182,12 +159,14 @@ export function loaderScript(setup: ActiveSetup, consent: 'banner' | 'always'): 
 }
 
 interface Setups {
-  everything?: ActiveSetup
-  /** Each website's own, or `off` for one that counts nothing. */
-  websites: Map<string, ActiveSetup | 'off'>
-  scripts: Map<string, string>
-  /** The script's address for each setup, by website key; '' for every website. */
-  scriptOf: Map<string, string>
+  /** Each tool in the config with IDs kept, by its id. */
+  connections: Map<string, Connection>
+  /** The tool that counts, where it is connected. */
+  counting?: ActiveSetup
+  /** The websites left out, by top-level page key. */
+  off: Set<string>
+  /** The loader's address and body, while a tool counts. */
+  script?: { path: string; body: string }
   readAt: number
 }
 
@@ -259,11 +238,6 @@ export interface PageAddress extends AnalyticsAddress {
   until?: string
 }
 
-export interface AnalyticsFailureView {
-  failure: AnalyticsFailure
-  message: string
-}
-
 /** What a question asked of the tool came to: its answer, when, and why it may be old. */
 interface Answered<T> {
   answer?: T
@@ -281,7 +255,7 @@ export interface AnalyticsHost {
   scriptFor(rootKey: string | null | undefined): string | undefined
   /** A loader script by its address, or undefined for none. */
   script(pathname: string): string | undefined
-  /** Reads the setups now, on the server that changed them. */
+  /** Reads the setup now, on the server that changed it. */
   refresh(): Promise<void>
   /** Answers below `analytics`, for the back office and the remote protocol alike. */
   handle(request: Request, rest: string, principal: Principal): Promise<Response>
@@ -307,7 +281,6 @@ export interface AnalyticsOptions {
 
 export async function createAnalytics(options: AnalyticsOptions): Promise<AnalyticsHost> {
   const { db, config, cache, redirects, nodes } = options
-  const env = options.env ?? Bun.env
   const ttl = options.ttlMs ?? SETUPS_TTL_MS
   const consent = config.analytics.consent ?? 'banner'
   const busyUntil = new Map<string, number>()
@@ -317,39 +290,29 @@ export async function createAnalytics(options: AnalyticsOptions): Promise<Analyt
       ...(options.fetch ? { fetch: options.fetch } : {}),
     })
 
-  let current: Setups = { websites: new Map(), scripts: new Map(), scriptOf: new Map(), readAt: 0 }
+  let current: Setups = { connections: new Map(), off: new Set(), readAt: 0 }
   let reading: Promise<void> | undefined
 
   const build = async (): Promise<Setups> => {
-    const next: Setups = {
-      websites: new Map(),
-      scripts: new Map(),
-      scriptOf: new Map(),
-      readAt: Date.now(),
-    }
+    const next: Setups = { connections: new Map(), off: new Set(), readAt: Date.now() }
     if (config.analytics.tools.length === 0) return next
     const stored = await readStored(db)
-    const own = stored.get('')
-    next.everything =
-      fixedSetup(config.analytics, env) ??
-      (own && !('off' in own) ? activeOf(own, config.analytics) : undefined)
-    for (const [website, value] of stored) {
-      if (!website) continue
-      if ('off' in value) next.websites.set(website, 'off')
-      else {
-        const active = activeOf(value, config.analytics, website)
-        if (active) next.websites.set(website, active)
-      }
+    for (const tool of config.analytics.tools) {
+      const kept = stored.connections.get(tool.id)
+      if (!kept) continue
+      next.connections.set(tool.id, {
+        tool: boundedAnalytics(tool),
+        values: valuesOf(tool, kept.values),
+        ...(kept.refused ? { refused: kept.refused } : {}),
+      })
     }
-    const add = (key: string, setup: ActiveSetup) => {
-      if (setup.tool.problem(setup.values)) return
-      const body = loaderScript(setup, consent)
-      const path = `${ANALYTICS_SCRIPT_PATH}/${hashOf(body).slice(0, 16)}.js`
-      next.scripts.set(path, body)
-      next.scriptOf.set(key, path)
+    next.off = new Set(stored.counting.off.map((key) => key.toLowerCase()))
+    const chosen = stored.counting.tool ? next.connections.get(stored.counting.tool) : undefined
+    if (chosen && !chosen.tool.problem(chosen.values)) {
+      next.counting = { tool: chosen.tool, values: chosen.values }
+      const body = loaderScript(next.counting, consent)
+      next.script = { path: `${ANALYTICS_SCRIPT_PATH}/${hashOf(body).slice(0, 16)}.js`, body }
     }
-    if (next.everything) add('', next.everything)
-    for (const [website, setup] of next.websites) if (setup !== 'off') add(website, setup)
     return next
   }
 
@@ -374,12 +337,9 @@ export async function createAnalytics(options: AnalyticsOptions): Promise<Analyt
   }
   await load()
 
-  /** The setup a page under this top-level page counts with: its website's, else everything's. */
-  const setupFor = (setups: Setups, rootKey: string | null | undefined) => {
-    const own = rootKey ? setups.websites.get(rootKey.toLowerCase()) : undefined
-    if (own === 'off') return undefined
-    return own ?? setups.everything
-  }
+  /** The tool counting a page under this top-level page, or undefined where it is left out. */
+  const setupFor = (setups: Setups, rootKey: string | null | undefined) =>
+    rootKey && setups.off.has(rootKey.toLowerCase()) ? undefined : setups.counting
 
   const audit = (request: Request, principal: Principal, action: string, detail: string) =>
     recordAudit(db, {
@@ -398,28 +358,38 @@ export async function createAnalytics(options: AnalyticsOptions): Promise<Analyt
     return websitesIn(await cache.snapshot())
   }
 
-  /** How each website counts: as every website does, by a setup of its own, or not at all. */
-  async function ownSetups(all: Website[]) {
-    const stored = await readStored(db)
-    return all.map((website) => {
-      const own = stored.get(website.key)
-      return {
-        ...website,
-        counts: !own ? 'everything' : 'off' in own ? 'off' : 'own',
-        values: own && !('off' in own) ? own.values : {},
-      }
-    })
+  /** The website named by key, host or name, from those given. */
+  const websiteNamed = (all: Website[], asked: string) => {
+    const name = asked.trim().toLowerCase()
+    return all.find(
+      (w) => w.key === name || w.hosts.includes(name) || w.name.toLowerCase() === name,
+    )
   }
 
   /** The website a request names by key, host or name; undefined for every website. */
   async function websiteAsked(url: URL): Promise<Website | undefined | Response> {
     const asked = text(url.searchParams.get('website')).toLowerCase()
     if (!asked) return undefined
-    const all = await websites()
-    const found = all.find(
-      (w) => w.key === asked || w.hosts.includes(asked) || w.name.toLowerCase() === asked,
+    return (
+      websiteNamed(await websites(), asked) ??
+      refused(404, `There is no website called ${asked}.`, 'not-found')
     )
-    return found ?? refused(404, `There is no website called ${asked}.`, 'not-found')
+  }
+
+  /** Keeps why the tool refused its IDs, or forgets it once it answers; Settings marks it. */
+  async function noteRefusal(toolId: string, refusal: AnalyticsFailureView | undefined) {
+    const had = current.connections.get(toolId)
+    if (!had || had.refused?.message === refusal?.message) return
+    const { connections } = await readStored(db)
+    const kept = connections.get(toolId)
+    if (!kept) return
+    const { refused: _, ...rest } = kept
+    await writeKey(
+      db,
+      `${CONNECTION_KEY}.${toolId}`,
+      refusal ? { ...rest, refused: refusal } : rest,
+    )
+    await refresh()
   }
 
   /** Runs a question past the answers kept, asking the tool only when they are old. */
@@ -445,10 +415,13 @@ export async function createAnalytics(options: AnalyticsOptions): Promise<Analyt
       const found = await ask()
       const at = new Date()
       await keepFigures(db, hash, JSON.stringify(found), at)
+      await noteRefusal(setup.tool.id, undefined)
       return { answer: found, askedAt: at.toISOString() }
     } catch (error) {
       if (error instanceof AnalyticsError) {
         if (error.failure === 'busy') busyUntil.set(identity, Date.now() + BUSY_MS)
+        if (REFUSALS.includes(error.failure))
+          await noteRefusal(setup.tool.id, { failure: error.failure, message: error.message })
         log.warning('{tool} did not answer: {failure}', {
           tool: setup.tool.name,
           failure: error.failure,
@@ -462,130 +435,175 @@ export async function createAnalytics(options: AnalyticsOptions): Promise<Analyt
 
   const call = () => ({ signal: new AbortController().signal, fetch: outbound as typeof fetch })
 
-  // Setup, as Settings and `analytics show`, `set`, `clear` and `check` use it.
+  // Setup, as Settings and `analytics show`, `set`, `clear`, `count`, `leave-out`, `put-back` and
+  // `check` use it.
 
-  async function setupView(website: Website | undefined) {
+  async function setupView() {
     await refresh()
     const setups = current
     const all = await websites()
-    const own = website ? setups.websites.get(website.key) : undefined
-    const active = website
-      ? own === 'off'
-        ? undefined
-        : (own ?? setups.everything)
-      : setups.everything
-    const source = website
-      ? own === 'off'
-        ? 'off'
-        : own
-          ? 'settings'
-          : 'everything'
-      : (active?.source ?? 'none')
-    const tool = active?.tool
     return {
-      tools: config.analytics.tools.map((t) => ({
-        id: t.id,
-        name: t.name,
-        fields: t.fields,
-        secret: t.secret ?? null,
-      })),
+      tools: config.analytics.tools.map((tool) => {
+        const connection = setups.connections.get(tool.id)
+        const values = connection?.values ?? {}
+        const setUp = Boolean(connection) && !tool.problem(values)
+        return {
+          id: tool.id,
+          name: tool.name,
+          fields: tool.fields,
+          secret: tool.secret ?? null,
+          values,
+          setUp,
+          connected: setUp && !connection?.refused,
+          refused: connection?.refused ?? null,
+          reads: setUp && tool.reads(values),
+        }
+      }),
       consent,
-      websites: all.length > 1 ? all : [],
-      website: website ?? null,
-      source,
-      tool: tool ? { id: tool.id, name: tool.name } : null,
-      values: tool && active ? valuesOf(tool, active.values) : {},
-      secret: tool?.secret ?? null,
-      // Each website's own, for Settings' Websites: only with more than one.
-      own: all.length > 1 ? await ownSetups(all) : [],
-      reads: Boolean(tool && active && tool.reads(active.values)),
-      origins: tool && active ? tool.origins(active.values) : [],
+      counting: setups.counting
+        ? { id: setups.counting.tool.id, name: setups.counting.tool.name }
+        : null,
+      // With one website there is nothing to leave out.
+      websites: all.length > 1 ? all.map((w) => ({ ...w, counted: !setups.off.has(w.key) })) : [],
     }
   }
 
-  async function save(request: Request, principal: Principal, website: Website | undefined) {
-    if (!website && fixedSetup(config.analytics, env))
-      return refused(
-        409,
-        "Analytics is set in the site's configuration, so it can't be changed here.",
-        'conflict',
-      )
+  const toolNamed = (id: string) => config.analytics.tools.find((t) => t.id === id)
+
+  async function connect(request: Request, principal: Principal, id: string) {
+    const tool = toolNamed(id)
+    if (!tool) return refused(404, `This site has no analytics tool called ${id}.`, 'not-found')
     const body = (await request.json().catch(() => undefined)) as
-      | { tool?: unknown; values?: Record<string, unknown>; off?: unknown }
+      | { values?: Record<string, unknown> }
       | undefined
-    if (!body || typeof body !== 'object') return refused(400, 'Expected a setup.', 'bad-request')
-    if (body.off === true) {
-      if (!website)
-        return refused(400, 'Only a website can be set to count nothing.', 'bad-request')
-      await writeStored(db, website.key, { off: true })
-      await audit(request, principal, 'Save', `${website.name} counts nothing`)
-      await refresh()
-      return answer(await setupView(website))
-    }
-    const tool = config.analytics.tools.find((t) => t.id === text(body.tool))
-    if (!tool) return refused(400, 'Choose a tool.', 'bad-request')
+    if (!body || typeof body !== 'object') return refused(400, 'Expected IDs.', 'bad-request')
     const given = body.values ?? {}
     const values: Record<string, string> = {}
     for (const field of tool.fields)
       if (text(given[field.id])) values[field.id] = text(given[field.id])
-      else if (!field.optional) return refused(400, `Enter the ${field.label}.`, 'bad-request')
+    if (Object.keys(values).length === 0) return disconnect(request, principal, id)
+    for (const field of tool.fields)
+      if (!field.optional && !values[field.id])
+        return refused(400, `Enter the ${field.label}.`, 'bad-request')
     const problem = tool.problem(values)
     if (problem) return refused(400, problem, 'bad-request')
-    await writeStored(db, website?.key, { tool: tool.id, values })
+    await writeKey(db, `${CONNECTION_KEY}.${tool.id}`, { values })
+    const { counting } = await readStored(db)
+    // The first tool connected counts, until another is chosen.
+    if (!counting.tool || !current.connections.has(counting.tool))
+      await writeKey(db, COUNTING_KEY, { ...counting, tool: tool.id })
     const shown = Object.entries(values)
-      .map(([id, value]) => `${tool.fields.find((f) => f.id === id)?.label ?? id} ${value}`)
+      .map(
+        ([field, value]) => `${tool.fields.find((f) => f.id === field)?.label ?? field} ${value}`,
+      )
       .join(', ')
-    await audit(
-      request,
-      principal,
-      'Save',
-      `${website ? `${website.name}: ` : ''}${tool.name}${shown ? `, ${shown}` : ''}`,
-    )
-    await refresh()
-    return answer(await setupView(website))
+    await audit(request, principal, 'Save', `${tool.name}, ${shown}`)
+    return answer(await setupView())
   }
 
-  async function clear(request: Request, principal: Principal, website: Website | undefined) {
-    if (!website && fixedSetup(config.analytics, env))
+  async function disconnect(request: Request, principal: Principal, id: string) {
+    const tool = toolNamed(id)
+    if (!tool) return refused(404, `This site has no analytics tool called ${id}.`, 'not-found')
+    await writeKey(db, `${CONNECTION_KEY}.${tool.id}`, undefined)
+    const { counting } = await readStored(db)
+    if (counting.tool === tool.id) {
+      const { tool: _, ...rest } = counting
+      await writeKey(db, COUNTING_KEY, rest)
+    }
+    await audit(request, principal, 'Clear', `${tool.name} removed`)
+    return answer(await setupView())
+  }
+
+  async function count(request: Request, principal: Principal) {
+    const body = (await request.json().catch(() => undefined)) as
+      | { tool?: unknown; websites?: Record<string, unknown> }
+      | undefined
+    if (!body || typeof body !== 'object') return refused(400, 'Expected a tool.', 'bad-request')
+    await refresh()
+    const { counting } = await readStored(db)
+    const next: StoredCounting = { ...counting, off: [...counting.off] }
+    const said: string[] = []
+    if (body.tool !== undefined) {
+      const id = text(body.tool)
+      const tool = toolNamed(id)
+      if (!tool) return refused(404, `This site has no analytics tool called ${id}.`, 'not-found')
+      const connection = current.connections.get(tool.id)
+      if (!connection || tool.problem(connection.values))
+        return refused(409, `Connect ${tool.name} first.`, 'conflict')
+      if (counting.tool !== tool.id) said.push(`counts visits with ${tool.name}`)
+      next.tool = tool.id
+    }
+    if (body.websites && typeof body.websites === 'object') {
+      const all = await websites()
+      for (const [asked, counted] of Object.entries(body.websites)) {
+        const website = websiteNamed(all, asked)
+        if (!website) return refused(404, `There is no website called ${asked}.`, 'not-found')
+        const off = next.off.includes(website.key)
+        if (counted === false && !off && all.length < 2)
+          return refused(
+            409,
+            'Only a site with more than one website can leave one out.',
+            'conflict',
+          )
+        if (counted === false && !off) {
+          next.off.push(website.key)
+          said.push(`${website.hosts[0] ?? website.name} left out`)
+        } else if (counted !== false && off) {
+          next.off = next.off.filter((k) => k !== website.key)
+          said.push(`${website.hosts[0] ?? website.name} put back`)
+        }
+      }
+    }
+    if (said.length > 0) {
+      await writeKey(db, COUNTING_KEY, next)
+      await audit(request, principal, 'Save', said.join(', '))
+    }
+    return answer(await setupView())
+  }
+
+  async function check(url: URL) {
+    await refresh()
+    const asked = text(url.searchParams.get('tool'))
+    const setUp = [...current.connections.values()].filter((c) => !c.tool.problem(c.values))
+    const connection = asked
+      ? current.connections.get(asked)
+      : (current.counting ?? (setUp.length === 1 ? setUp[0] : undefined))
+    if (asked && !toolNamed(asked))
+      return refused(404, `This site has no analytics tool called ${asked}.`, 'not-found')
+    if (!connection || connection.tool.problem(connection.values))
       return refused(
         409,
-        "Analytics is set in the site's configuration, so it can't be changed here.",
+        asked
+          ? `Connect ${toolNamed(asked)?.name} first.`
+          : setUp.length > 1
+            ? 'Name the tool to check.'
+            : 'Connect a tool first.',
         'conflict',
       )
-    await writeStored(db, website?.key, undefined)
-    await audit(
-      request,
-      principal,
-      'Clear',
-      website ? `${website.name}'s own setup removed` : 'setup removed',
-    )
-    await refresh()
-    return answer(await setupView(website))
-  }
-
-  async function check(website: Website | undefined) {
-    await refresh()
-    const setup = setupFor(current, website?.key)
-    if (!setup) return refused(409, 'Set up analytics first.', 'conflict')
-    const problem = setup.tool.problem(setup.values)
-    if (problem) return answer({ ok: false, counts: false, reads: false, message: problem })
-    if (!setup.tool.reads(setup.values))
+    const { tool, values } = connection
+    const base = {
+      tool: { id: tool.id, name: tool.name },
+      counts: current.counting?.tool.id === tool.id,
+    }
+    if (!tool.reads(values))
       return answer({
+        ...base,
         ok: true,
-        counts: true,
         reads: false,
-        message: 'Counting. Figures need an API key.',
+        message: 'Connected. Figures need an API key.',
       })
     try {
-      await setup.tool.check(setup.values, call())
-      return answer({ ok: true, counts: true, reads: true, message: 'Connected.' })
+      await tool.check(values, call())
+      await noteRefusal(tool.id, undefined)
+      return answer({ ...base, ok: true, reads: true, message: 'Connected.' })
     } catch (error) {
       const message =
         error instanceof AnalyticsError || error instanceof OutboundRefused
           ? error.message
-          : `${setup.tool.name} could not be checked.`
+          : `${tool.name} could not be checked.`
       const failure = error instanceof AnalyticsError ? error.failure : 'failed'
-      return answer({ ok: false, counts: true, reads: false, failure, message })
+      if (REFUSALS.includes(failure)) await noteRefusal(tool.id, { failure, message })
+      return answer({ ...base, ok: false, reads: false, failure, message })
     }
   }
 
@@ -673,8 +691,9 @@ export async function createAnalytics(options: AnalyticsOptions): Promise<Analyt
       return refused(404, 'There is no such page, or you may not open it.', 'not-found')
     const setups = fresh()
     const snapshot = await cache.snapshot()
+    if (!setups.counting) return refused(409, 'No tool counts visits.', 'conflict')
     const setup = setupFor(setups, rootOf(snapshot, key) ?? chain.chain[0])
-    if (!setup) return refused(409, 'Analytics is not set up for this page.', 'conflict')
+    if (!setup) return refused(409, 'Visits to this website are not counted.', 'conflict')
     const periods = analyticsPeriods(days)
     const base = {
       page: { key, name: content?.name ?? null },
@@ -728,19 +747,12 @@ export async function createAnalytics(options: AnalyticsOptions): Promise<Analyt
     const setups = fresh()
     const all = await websites()
     const periods = analyticsPeriods(days)
-    // Each setup in use is asked once: everything's for the pages without their own.
+    // The tool that counts is asked once, kept to one website by its domains where one is chosen.
+    const counted = all.filter((w) => !setups.off.has(w.key))
     const asking: Array<{ setup: ActiveSetup; hosts: string[] }> = []
-    const chosen = website ? [website] : all
-    const own = chosen.filter((w) => setups.websites.has(w.key))
-    for (const w of own) {
-      const setup = setups.websites.get(w.key)
-      if (setup && setup !== 'off' && setup.tool.reads(setup.values))
-        asking.push({ setup, hosts: w.hosts })
-    }
-    const everything = setups.everything
-    const usesEverything = website ? !setups.websites.has(website.key) : true
-    if (everything && usesEverything && everything.tool.reads(everything.values))
-      asking.push({ setup: everything, hosts: website ? website.hosts : [] })
+    const setup = setups.counting
+    if (setup?.tool.reads(setup.values) && (!website || !setups.off.has(website.key)))
+      asking.push({ setup, hosts: website ? website.hosts : [] })
     if (asking.length === 0)
       return answer({
         ...periods,
@@ -748,18 +760,21 @@ export async function createAnalytics(options: AnalyticsOptions): Promise<Analyt
         pages: [],
         others: null,
         reads: false,
-        websites: all.length > 1 ? all : [],
+        websites: all.length > 1 ? counted : [],
       })
 
     const snapshot = await cache.snapshot()
     const pageAt = new Map<string, { content: PublishedContent; culture: string | null }>()
+    // A tool that answers without the host is matched by the path alone.
+    const atPath = new Map<string, { content: PublishedContent; culture: string | null }>()
     for (const view of snapshot.views.values())
       for (const content of view.byKey.values()) {
         const at = addressOf(content.url)
         if (!at) continue
         const id = `${at.host ?? ''}${at.path}`.toLowerCase()
-        if (!pageAt.has(id))
-          pageAt.set(id, { content, culture: content.cultures.length ? view.culture : null })
+        const found = { content, culture: content.cultures.length ? view.culture : null }
+        if (!pageAt.has(id)) pageAt.set(id, found)
+        if (!atPath.has(at.path.toLowerCase())) atPath.set(at.path.toLowerCase(), found)
       }
     const rows: AnalyticsTopAddress[] = []
     const problems: AnalyticsFailureView[] = []
@@ -789,7 +804,7 @@ export async function createAnalytics(options: AnalyticsOptions): Promise<Analyt
     for (const row of rows) {
       const found =
         pageAt.get(`${row.host ?? ''}${row.path}`.toLowerCase()) ??
-        pageAt.get(row.path.toLowerCase())
+        (row.host ? pageAt.get(row.path.toLowerCase()) : atPath.get(row.path.toLowerCase()))
       if (!found) {
         others.push(row)
         continue
@@ -826,7 +841,7 @@ export async function createAnalytics(options: AnalyticsOptions): Promise<Analyt
       days,
       reads: true,
       tools: [...new Set(asking.map((a) => a.setup.tool.name))],
-      websites: all.length > 1 ? all : [],
+      websites: all.length > 1 ? counted : [],
       website: website ?? null,
       pages,
       others: everywhere ? others.sort((a, b) => b.views - a.views).slice(0, take) : null,
@@ -836,20 +851,21 @@ export async function createAnalytics(options: AnalyticsOptions): Promise<Analyt
   }
 
   async function status() {
-    const setups = fresh()
-    const counting =
-      setups.everything !== undefined || [...setups.websites.values()].some((s) => s !== 'off')
-    return answer({ setUp: counting, searches: await options.searchesCounted() })
+    return answer({
+      setUp: fresh().counting !== undefined,
+      searches: await options.searchesCounted(),
+    })
   }
 
   return {
     scriptFor(rootKey) {
       const setups = fresh()
-      const own = rootKey ? setups.websites.get(rootKey.toLowerCase()) : undefined
-      if (own === 'off') return undefined
-      return own ? setups.scriptOf.get(rootKey?.toLowerCase() ?? '') : setups.scriptOf.get('')
+      return setupFor(setups, rootKey) ? setups.script?.path : undefined
     },
-    script: (pathname) => fresh().scripts.get(pathname),
+    script: (pathname) => {
+      const { script } = fresh()
+      return script?.path === pathname ? script.body : undefined
+    },
     refresh,
     async handle(request, rest, principal) {
       const url = new URL(request.url)
@@ -860,16 +876,18 @@ export async function createAnalytics(options: AnalyticsOptions): Promise<Analyt
         return hasSection(principal, 'insights')
           ? top(url, principal)
           : refused(403, 'You may not see the top pages here', 'forbidden')
-      if (rest !== 'setup' && rest !== 'check')
+      const [area, tool = ''] = rest.split('/')
+      if (!['setup', 'check', 'counting', 'connections'].includes(area ?? ''))
         return Response.json({ title: 'Nothing here', status: 404 }, { status: 404 })
       if (!hasSection(principal, 'settings'))
         return refused(403, 'You may not change how visits are counted here', 'forbidden')
-      const website = await websiteAsked(url)
-      if (website instanceof Response) return website
-      if (rest === 'check' && method === 'POST') return check(website)
-      if (rest === 'setup' && method === 'GET') return answer(await setupView(website))
-      if (rest === 'setup' && method === 'PUT') return save(request, principal, website)
-      if (rest === 'setup' && method === 'DELETE') return clear(request, principal, website)
+      if (area === 'setup' && method === 'GET') return answer(await setupView())
+      if (area === 'check' && method === 'POST') return check(url)
+      if (area === 'counting' && method === 'PUT') return count(request, principal)
+      if (area === 'connections' && tool && method === 'PUT')
+        return connect(request, principal, decodeURIComponent(tool))
+      if (area === 'connections' && tool && method === 'DELETE')
+        return disconnect(request, principal, decodeURIComponent(tool))
       return new Response('Method Not Allowed', { status: 405 })
     },
   }

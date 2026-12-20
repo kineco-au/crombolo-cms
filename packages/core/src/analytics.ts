@@ -1,8 +1,8 @@
 /**
  * What an analytics tool answers (story 602): the script a published page loads, and the figures
  * the back office shows beside a page and in Insights. A site names its tools as
- * `analytics.tools` in `crombolo.config.ts`; the setup each needs is given in Settings, and its
- * secret, if it has one, in the environment.
+ * `analytics.tools` in `crombolo.config.ts`; the IDs each needs are given in Settings, and its
+ * secret, if it has one, only in the environment.
  * docs/analytics.md.
  */
 
@@ -105,8 +105,6 @@ export interface AnalyticsProvider {
   readonly fields: readonly AnalyticsField[]
   /** The secret it reads figures with, where it needs one. */
   readonly secret?: AnalyticsSecret
-  /** A setup given in the config, which Settings shows and does not change. */
-  readonly setup?: AnalyticsSetup
   /** How long a call may take; ten seconds when unset. */
   readonly timeoutMs?: number
   /**
@@ -234,7 +232,6 @@ export function boundedAnalytics(provider: AnalyticsProvider): AnalyticsProvider
     fields: provider.fields,
     timeoutMs: ms,
     ...(provider.secret ? { secret: provider.secret } : {}),
-    ...(provider.setup ? { setup: provider.setup } : {}),
   }
   for (const name of OPTIONAL)
     if (typeof provider[name] === 'function') wrapped[name] = provider[name].bind(provider)

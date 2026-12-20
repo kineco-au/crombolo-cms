@@ -1,8 +1,8 @@
 # Analytics
 
-A site's analytics tool, set up in Settings and loaded on every published page, and the figures
-it keeps shown beside each page and in Insights (story `602`). Crombolo counts nothing itself: the
-tool does, and the back office asks it.
+A site's analytics tools, connected in Settings, the one chosen counting visits on every published
+page, and the figures it keeps shown beside each page and in Insights (story `602`). Crombolo counts
+nothing itself: the tool does, and the back office asks it.
 
 Plausible is the first tool, in `@crombolo/plausible`. Google Analytics is story `625` and Matomo
 story `631`.
@@ -10,7 +10,7 @@ story `631`.
 ## Setting up Plausible
 
 1. Add the site in Plausible. Its name there is usually the domain, `example.com`.
-2. Install the package and name it in `crombolo.config.ts`:
+2. Install the package and name it in `crombolo.config.ts`, its key read from the environment:
 
    ```ts
    import { defineConfig } from '@crombolo/crombolo'
@@ -24,46 +24,40 @@ story `631`.
    A Plausible somebody hosts themselves is named by its address:
    `plausible({ address: 'https://stats.example.com' })`. The server asks it for figures, so an
    address on a private network is refused unless `CROMBOLO_ALLOW_PRIVATE_ADDRESSES` is set.
-3. In Settings, Analytics, choose Plausible and give the site. Every published page counts visits
-   from then on.
+3. In Settings, Analytics, Connections, give the site in Plausible's section and Save. The first
+   tool connected counts visits, on every published page from then on.
 4. For figures in the back office, make a Stats API key in Plausible (Account settings, API keys)
-   and set it as `PLAUSIBLE_API_KEY` in the site's environment, or its `.env` with
-   `crombolo analytics set --key`. Plausible's Stats API is part of its
-   [Business plan](https://plausible.io/docs/subscription-plans); without it the script still
-   counts, and the back office says figures need a key.
+   and set it as `PLAUSIBLE_API_KEY` in the server's environment (or the site's `.env` when it runs
+   on your own machine), then restart. Plausible's Stats API is part of its
+   [Business plan](https://plausible.io/docs/subscription-plans); without a key the script still
+   counts, and the back office says figures need one.
 
-The key comes from the environment only, as `deepl()`'s `DEEPL_API_KEY` does: it is never typed
-into Settings or kept in the database. One key serves every website. Settings shows the variable,
-and whether it is set; the Analytics card on Settings is marked while a tool is named and its key is
-not. The key is never sent to a browser, written to a log, an export, a change or the audit log.
+**The key comes from the environment only**, as `deepl()`'s `DEEPL_API_KEY` does. It is never typed
+into Settings, sent from the back office, given to a command or kept in the database. Plausible's
+section shows the variable's name: with a green mark when it is set, a red one when Plausible refused
+it the last time it was asked (by Check, or for figures), and *Not set* beside the name when it is
+not. The Analytics card on Settings is marked while a tool is named and its key is not. The key is
+never sent to a browser, written to a log, an export, a change or the audit log.
 
-Each environment keeps its own setup, in its own database, so a staging site does not count into
-the live one's figures.
+What is not secret, the site's name in Plausible, is kept in the database (`key_value`) and set only
+in Settings or with `crombolo analytics set`; no environment variable sets it. Each environment keeps
+its own, so a staging site does not count into the live one's figures.
 
-### Set in the config or the environment
+### Connections and Counting
 
-A setup can be given rather than made in Settings, which then shows it as set there and does not
-change it:
+Settings, Analytics has two tabs:
 
-- in the config: `plausible({ key: process.env.PLAUSIBLE_API_KEY, setup: { site: 'example.com' } })`;
-- in the environment: `CROMBOLO_ANALYTICS_TOOL=plausible`, and a variable for each field,
-  `CROMBOLO_ANALYTICS_SITE`.
+- **Connections**, a section for each tool the config names: Connected or Not connected, its IDs,
+  the variable its key comes from, with Save and Check. Saving with no ID disconnects it, after
+  asking. A tool is connected when its IDs are given and it has not refused them.
+- **Counting**, a section, Visits: *Counts visits with*, one of the tools connected (Google Analytics
+  and Plausible can both be connected); *Starts*, from the config's `consent`; and with more than one
+  website, a checkbox for each.
 
-The key is not part of a setup either way: it is the tool's own option.
-
-The config wins over the environment, and both over Settings.
-
-### Several websites
-
-The setup covers every website the site serves. A website, a top-level page with a domain of its
-own, can name a Plausible site of its own instead, or be set to count nothing; its pages then take
-that one, and the rest keep the setup for everything. The key stays the one key. With more than one
-website, Settings, Analytics lists them under Websites, each Same as every website, Its own (with
-its Site) or Count nothing, saved together; and Insights, Top pages can show one website or all.
-From the command line or the API, a website is named by its key, host or name:
-`crombolo analytics set --website shop.example --value site=shop.example`, `--off` to count
-nothing, and `crombolo analytics clear --website shop.example` to go back to the one for
-everything.
+One tool counts for every website this Crombolo serves. A website is a top-level page with a domain
+of its own; one unticked is left out: its pages carry no script, and their Analytics tabs show no
+figures. With one website there are no checkboxes. Figures for one website come from the counting
+tool filtered by its domain. Changing the tool moves every website at once.
 
 ## What a page loads
 
@@ -82,16 +76,20 @@ window.crombolo.analytics.allow()
 Before that nothing is fetched from the tool or sent to it. `crombolo.analytics.refuse()` is there
 for a banner to call, and does nothing. A site that needs no consent sets
 `analytics: { tools: [plausible()], consent: 'always' }`, and the tool loads at once; Settings says
-which it is under On the site.
+which it is under Counting, Starts.
 
 The script is the same for every visitor, so cached pages stay shared.
 
 ### Content security policy
 
-The tool's script comes from its own address, `https://plausible.io` or the address given, and
-reports visits to it. A site with a content security policy allows that address in `script-src`
-and `connect-src`. Settings shows it as the address to allow. Crombolo's own script is from the
-site's address and is not inline.
+The tool's script comes from its own address and reports visits to it. A site with a content
+security policy allows that address in `script-src` and `connect-src`:
+
+| Tool | Allow |
+| --- | --- |
+| Plausible | `https://plausible.io`, or the address given to `plausible({ address })` |
+
+Settings does not list these. Crombolo's own script is from the site's address and is not inline.
 
 ### What is sent to Plausible
 
@@ -131,14 +129,21 @@ answering. Opening a page never waits for it: the tab asks once it is shown.
 
 | Command | What it does |
 | --- | --- |
-| `crombolo analytics show [--website]` | the setup, and where it is set |
-| `crombolo analytics set [--tool] [--value name=value]… [--key] [--website] [--off]` | gives the setup; `--key` reads the key from a prompt or standard input, writes it into the site's `.env` as `PLAUSIBLE_API_KEY` and never prints it. A hosted site's key is set in its host's environment, so `--key` with `--profile` is refused |
-| `crombolo analytics clear [--website] [--yes]` | removes it, after asking |
-| `crombolo analytics check` | asks the tool, and says whether it counts and reads |
+| `crombolo analytics show` | each tool's IDs and connection, its key's variable and whether it is set, the tool that counts, and the websites |
+| `crombolo analytics set [--tool] --value name=value…` | connects a tool by its IDs; the first connected counts |
+| `crombolo analytics clear [--tool] [--yes]` | disconnects a tool, after asking |
+| `crombolo analytics check [--tool]` | asks a tool whether its connection works; the one counting when `--tool` is left out |
+| `crombolo analytics count <tool>` | chooses the connected tool that counts for every website |
+| `crombolo analytics leave-out <website>` | leaves a website out, by its domain, name or key |
+| `crombolo analytics put-back <website>` | counts a website left out again |
 | `crombolo analytics page <page> [--days 7\|30\|90] [--culture]` | a page's figures, by key or address |
 | `crombolo analytics top [--days] [--take] [--website]` | the most viewed pages |
 
-Each takes `--profile` for a hosted site and `-o json`.
+Each takes `--profile` for a hosted site and `-o json`. None takes a key.
+
+**What a page's tab costs.** Plausible answers a page's figures in five requests (the period, the
+period before, by day, sources, devices) and the top pages in two; each answer is then kept 15
+minutes. Tried against a real account on 2026-12-20.
 
 ## A tool of a site's own
 

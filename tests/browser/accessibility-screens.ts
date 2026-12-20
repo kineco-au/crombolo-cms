@@ -273,19 +273,19 @@ async function at(page: Page, path: string, selector: string): Promise<string> {
 }
 
 const SETTINGS = '/crombolo/section/settings/dashboard'
-const ANALYTICS_SETUP = '/crombolo/crombolo/api/analytics/setup'
+const PLAUSIBLE_CONNECTION = '/crombolo/crombolo/api/analytics/connections/plausible'
 
-/** Story 602: Plausible set up, against the suite's stand-in, for the screens that show it. */
+/** Story 602: Plausible connected and counting, against the suite's stand-in, for the screens that show it. */
 async function counted(page: Page): Promise<void> {
-  const saved = await page.request.put(ANALYTICS_SETUP, {
-    data: { tool: 'plausible', values: { site: 'harbour.example' } },
+  const saved = await page.request.put(PLAUSIBLE_CONNECTION, {
+    data: { values: { site: 'harbour.example' } },
   })
   if (!saved.ok()) throw new Error(`analytics setup: ${saved.status()} ${await saved.text()}`)
 }
 
 async function uncounted(page: Page): Promise<void> {
   await page.unrouteAll({ behavior: 'ignoreErrors' })
-  await page.request.delete(ANALYTICS_SETUP)
+  await page.request.delete(PLAUSIBLE_CONNECTION)
 }
 
 const TWO_WEBSITES = [
@@ -298,12 +298,13 @@ async function twoWebsites(page: Page): Promise<void> {
   await page.route('**/crombolo/api/analytics/{setup,top}*', async (route) => {
     const response = await route.fetch()
     const body = await response.json()
-    body.websites = TWO_WEBSITES
-    if ('tools' in body)
-      body.own = [
-        { ...TWO_WEBSITES[0], counts: 'everything', values: {} },
-        { ...TWO_WEBSITES[1], counts: 'own', values: { site: 'shop.example' } },
-      ]
+    body.websites =
+      'tools' in body
+        ? [
+            { ...TWO_WEBSITES[0], counted: true },
+            { ...TWO_WEBSITES[1], counted: false },
+          ]
+        : TWO_WEBSITES
     await route.fulfill({ response, json: body })
   })
 }
@@ -505,12 +506,14 @@ export const SCREENS: Screen[] = [
     close: uncounted,
   },
   {
-    name: 'Analytics, several websites',
+    name: 'Analytics, Counting, several websites',
     covers: [],
     open: async (page) => {
       await counted(page)
       await twoWebsites(page)
-      return at(page, `${SETTINGS}/analytics`, 'crombolo-analytics-settings')
+      const selector = await at(page, `${SETTINGS}/analytics`, 'crombolo-analytics-settings')
+      await page.locator(selector).getByRole('tab', { name: 'Counting' }).click()
+      return selector
     },
     close: uncounted,
   },
@@ -525,7 +528,7 @@ export const SCREENS: Screen[] = [
     close: uncounted,
   },
   {
-    name: 'Analytics, no tool chosen',
+    name: 'Analytics, no tool connected',
     covers: [],
     open: (page) => at(page, `${SETTINGS}/analytics`, 'crombolo-analytics-settings'),
   },

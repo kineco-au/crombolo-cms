@@ -25,8 +25,6 @@ export interface PlausibleOptions {
    * `process.env.PLAUSIBLE_API_KEY`. Without one the script still counts.
    */
   key?: string
-  /** The setup for every website, given here rather than in Settings: `{ site }`. */
-  setup?: { site: string }
   /** How long a call may take, in milliseconds; ten seconds when unset. */
   timeoutMs?: number
 }
@@ -163,7 +161,6 @@ export function plausible(options: PlausibleOptions = {}): AnalyticsProvider {
     name: NAME,
     fields: [{ id: 'site', label: 'Site', placeholder: 'example.com' }],
     secret: { label: 'API key', variable: PLAUSIBLE_KEY_VARIABLE, set: key !== '' },
-    ...(options.setup ? { setup: { site: options.setup.site } } : {}),
     ...(options.timeoutMs ? { timeoutMs: options.timeoutMs } : {}),
 
     problem(setup) {

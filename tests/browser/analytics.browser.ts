@@ -1,6 +1,6 @@
 /**
- * Story 602: Plausible set up in Settings, a published page that loads it only once the
- * visitor agrees, the page's Analytics tab and Insights' Top pages, then the setup removed.
+ * Story 602: Plausible connected in Settings and counting, a published page that loads it only
+ * once the visitor agrees, the page's Analytics tab and Insights' Top pages, then disconnected.
  */
 import type { Page } from '@playwright/test'
 import { API } from './accessibility-screens.ts'
@@ -37,7 +37,7 @@ async function publishedPage(page: Page, name: string) {
   return { key, path: new URL(urls[0]?.urlInfos[0]?.url ?? '/', 'http://x').pathname }
 }
 
-test('set up in Settings, counted once the visitor agrees, and read beside the page', async ({
+test('connected in Settings, counted once the visitor agrees, and read beside the page', async ({
   page,
   browser,
 }) => {
@@ -48,17 +48,20 @@ test('set up in Settings, counted once the visitor agrees, and read beside the p
   await page.goto('/crombolo/section/settings/dashboard/analytics')
   await settle(page)
   const settings = page.locator('crombolo-analytics-settings')
-  await expect(settings.getByRole('heading', { name: 'Analytics' })).toBeVisible()
-  await settings.getByText('Plausible', { exact: true }).click()
+  await expect(settings.getByRole('tab', { name: 'Connections' })).toBeVisible()
+  await expect(settings.getByText('Not connected', { exact: true })).toBeVisible()
   await settings.getByLabel('Site', { exact: true }).fill('harbour.example')
   await expect(settings.getByText('PLAUSIBLE_API_KEY')).toBeVisible()
+  await expect(settings.getByRole('img', { name: 'Connected' })).toBeVisible()
   await settings.getByRole('button', { name: 'Save' }).click()
   await expect(settings.getByText('Connected', { exact: true })).toBeVisible()
-  await expect(settings.getByText('Set in the environment')).toBeVisible()
   await expect(settings.getByLabel('API key')).toHaveCount(0)
-  await expect(settings.getByText(PLAUSIBLE_URL)).toBeVisible()
   await settings.getByRole('button', { name: 'Check' }).click()
   await expect(settings.getByRole('status')).toHaveText('Connected.')
+  // Counting: the tool connected counts, from when a visitor agrees.
+  await settings.getByRole('tab', { name: 'Counting' }).click()
+  await expect(settings.getByLabel('Counts visits with')).toBeVisible()
+  await expect(settings.getByText('When a visitor agrees')).toBeVisible()
 
   // A visitor: the loader is on the page, and nothing is fetched from the tool until they agree.
   const visitor = await browser.newContext()
@@ -109,13 +112,14 @@ test('set up in Settings, counted once the visitor agrees, and read beside the p
   await expect(top.getByText('/no-such-page')).toBeVisible()
   await expect(page.locator('crombolo-insights-tree').getByText('Top pages')).toBeVisible()
 
-  // Removed, after asking: nothing more is counted.
+  // Saved with no site, after asking, it is disconnected: nothing more is counted.
   await page.goto('/crombolo/section/settings/dashboard/analytics')
-  await settings.getByRole('button', { name: 'Remove' }).click()
+  await settings.getByLabel('Site', { exact: true }).fill('')
+  await settings.getByRole('button', { name: 'Save' }).click()
   const dialog = page.locator('umb-confirm-modal')
   await expect(dialog.getByText('Pages stop counting visits.')).toBeVisible()
-  await dialog.getByRole('button', { name: 'Remove' }).click()
-  await expect(settings.getByText('Removed.')).toBeVisible()
+  await dialog.getByRole('button', { name: 'Disconnect' }).click()
+  await expect(settings.getByText('Not connected', { exact: true })).toBeVisible()
   const after = await (await page.request.get(path)).text()
   expect(after).not.toContain('/crombolo/analytics/')
   await page.request.delete(`${API}/document/${key}`).catch(() => {})

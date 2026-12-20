@@ -16,29 +16,28 @@ export interface AnalyticsSecret {
   set: boolean
 }
 
-export interface AnalyticsSetupView {
-  tools: Array<{
-    id: string
-    name: string
-    fields: AnalyticsField[]
-    secret: AnalyticsSecret | null
-  }>
-  consent: 'banner' | 'always'
-  websites: Array<{ key: string; name: string; hosts: string[] }>
-  website: { key: string; name: string; hosts: string[] } | null
-  source: 'config' | 'environment' | 'settings' | 'none' | 'off' | 'everything'
-  tool: { id: string; name: string } | null
-  values: Record<string, string>
+export interface AnalyticsToolView {
+  id: string
+  name: string
+  fields: AnalyticsField[]
   secret: AnalyticsSecret | null
-  own: Array<{
-    key: string
-    name: string
-    hosts: string[]
-    counts: 'everything' | 'own' | 'off'
-    values: Record<string, string>
-  }>
+  /** Its IDs as kept in Settings; never a secret. */
+  values: Record<string, string>
+  /** Its IDs are given. */
+  setUp: boolean
+  /** Given, and not refused by the tool when it was last asked. */
+  connected: boolean
+  refused: { failure: string; message: string } | null
   reads: boolean
-  origins: string[]
+}
+
+export interface AnalyticsSetupView {
+  tools: AnalyticsToolView[]
+  consent: 'banner' | 'always'
+  /** The tool that counts visits for every website. */
+  counting: { id: string; name: string } | null
+  /** With more than one website: each, and whether it is counted. */
+  websites: Array<{ key: string; name: string; hosts: string[]; counted: boolean }>
 }
 
 /** Runs `work` on the site chosen, refusing one too old to count visits with a tool. */
@@ -59,91 +58,100 @@ export async function withAnalytics<T>(
   }
 }
 
-/** The query naming a website, for a command given `--website`. */
-export const websiteQuery = (website: string | undefined): string =>
-  website ? `?${new URLSearchParams({ website })}` : ''
-
-const SOURCES: Record<AnalyticsSetupView['source'], string> = {
-  config: "set in the site's crombolo.config.ts",
-  environment: 'set in the environment',
-  settings: 'set up in Settings',
-  none: 'not set up',
-  off: 'counts nothing',
-  everything: 'uses the setup for every website',
+/** The tool a command names, or the only one the site has. */
+export function toolOf(view: AnalyticsSetupView, named: string | undefined): AnalyticsToolView {
+  if (view.tools.length === 0)
+    throw new CliError('usage', 'This site has no analytics tool.', {
+      hint: 'Name one as analytics in its crombolo.config.ts.',
+    })
+  const id = named ?? (view.tools.length === 1 ? view.tools[0]?.id : undefined)
+  const tool = view.tools.find((t) => t.id === id)
+  if (!tool)
+    throw new CliError(
+      'usage',
+      named
+        ? `This site has no analytics tool called ${named}.`
+        : `Choose a tool with --tool: ${view.tools.map((t) => t.id).join(', ')}.`,
+    )
+  return tool
 }
 
-/** A setup as `show`, `set` and `clear` print it: never a key, only whether one is set. */
+/** The setup as `show` and the commands that change it print it: never a key. */
 export function setupLines(view: AnalyticsSetupView): string[] {
-  const lines = [`  ${view.website ? `${view.website.name}: ` : ''}${SOURCES[view.source]}`]
-  if (view.tools.length === 0) {
+  if (view.tools.length === 0)
+    return ['  This site has no analytics tool: name one as analytics in its crombolo.config.ts.']
+  const lines: string[] = []
+  for (const tool of view.tools) {
     lines.push(
-      '  This site has no analytics tool: name one as analytics in its crombolo.config.ts.',
+      `  ${tool.name}: ${tool.connected ? 'connected' : 'not connected'}${tool.refused ? `, ${tool.refused.message}` : ''}`,
     )
-    return lines
+    for (const field of tool.fields)
+      lines.push(`    ${field.label.padEnd(12)} ${tool.values[field.id] ?? ''}`)
+    if (tool.secret)
+      lines.push(
+        `    ${tool.secret.label.padEnd(12)} ${tool.secret.variable}, ${tool.secret.set ? 'set' : 'not set'}`,
+      )
   }
-  if (!view.tool) return lines
-  const tool = view.tools.find((t) => t.id === view.tool?.id)
-  lines.push(`  tool      ${view.tool.name}`)
-  for (const field of tool?.fields ?? [])
-    lines.push(`  ${field.label.padEnd(9)} ${view.values[field.id] ?? ''}`)
-  if (view.secret)
+  lines.push(`  counts with  ${view.counting?.name ?? 'nothing'}`)
+  lines.push(`  starts       ${view.consent === 'always' ? 'at once' : 'when a visitor agrees'}`)
+  for (const website of view.websites)
     lines.push(
-      `  ${view.secret.label.padEnd(9)} ${view.secret.set ? 'set in the environment' : 'not set'}, ${view.secret.variable}`,
-    )
-  lines.push(`  starts    ${view.consent === 'always' ? 'at once' : 'when a visitor agrees'}`)
-  if (view.origins.length) lines.push(`  allow     ${view.origins.join(', ')}`)
-  for (const website of view.own)
-    lines.push(
-      `  ${(website.hosts[0] ?? website.name).padEnd(9)} ${
-        website.counts === 'everything'
-          ? 'same as every website'
-          : website.counts === 'off'
-            ? 'counts nothing'
-            : `its own, ${website.values.site ?? ''}`
-      }`,
+      `  ${(website.hosts[0] ?? website.name).padEnd(12)} ${website.counted ? 'counted' : 'left out'}`,
     )
   return lines
 }
 
+/** Prints the setup a command changed, and answers it. */
+export function printed(say: (line: string) => void, where: string, view: AnalyticsSetupView) {
+  say(`  ${where}`)
+  for (const line of setupLines(view)) say(line)
+  return { where, ...view }
+}
+
 export const setupFields = [
   {
-    name: 'source',
-    type: 'string',
-    enum: ['config', 'environment', 'settings', 'none', 'off', 'everything'],
+    name: 'tools',
+    type: 'array',
+    description: 'each tool the site has: its IDs, its key variable and whether it is set',
+    items: {
+      type: 'object',
+      fields: [
+        { name: 'id', type: 'string' },
+        { name: 'name', type: 'string' },
+        { name: 'values', type: 'object', description: 'its IDs' },
+        {
+          name: 'secret',
+          type: 'object',
+          nullable: true,
+          description: "the tool's key: its variable, and whether the environment sets it",
+          fields: [
+            { name: 'label', type: 'string' },
+            { name: 'variable', type: 'string' },
+            { name: 'set', type: 'boolean' },
+          ],
+        },
+        { name: 'setUp', type: 'boolean', description: 'its IDs are given' },
+        { name: 'connected', type: 'boolean' },
+        { name: 'refused', type: 'object', nullable: true, description: 'why the tool refused' },
+        { name: 'reads', type: 'boolean', description: 'whether figures can be read' },
+      ],
+    },
   },
   {
-    name: 'tool',
+    name: 'counting',
     type: 'object',
     nullable: true,
+    description: 'the tool that counts visits',
     fields: [
       { name: 'id', type: 'string' },
       { name: 'name', type: 'string' },
     ],
   },
-  { name: 'values', type: 'object', description: 'what the setup gives' },
-  {
-    name: 'secret',
-    type: 'object',
-    nullable: true,
-    description: "the tool's key: its variable, and whether the environment sets it",
-    fields: [
-      { name: 'label', type: 'string' },
-      { name: 'variable', type: 'string' },
-      { name: 'set', type: 'boolean' },
-    ],
-  },
-  {
-    name: 'own',
-    type: 'array',
-    description: 'with several websites, how each counts',
-    items: { type: 'object' },
-  },
-  { name: 'reads', type: 'boolean', description: 'whether figures can be read' },
   { name: 'consent', type: 'string', enum: ['banner', 'always'] },
   {
-    name: 'origins',
+    name: 'websites',
     type: 'array',
-    items: { type: 'string' },
-    description: 'the addresses to allow',
+    description: 'with several websites, whether each is counted',
+    items: { type: 'object' },
   },
 ] as const

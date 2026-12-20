@@ -158,6 +158,10 @@ export const UNDOABLE_VERBS: ReadonlySet<string> = new Set([
   'stage',
   'undo',
   'permissions',
+  // Story 602: the tool that counts visits, and a website left out of counting or put back.
+  'count',
+  'leave-out',
+  'put-back',
   'sections',
   'groups',
   'push',
