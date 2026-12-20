@@ -28,6 +28,7 @@ import {
 import { revertRun } from '@crombolo/transfer'
 import { changedActions } from './action-modules.ts'
 import { recordAudit } from './adapters/audit.ts'
+import { isWorkflowKey } from './definition-tree.ts'
 import { openPageSaid } from './members-remote.ts'
 import { type Gate, read, routeTable, write } from './route-table.ts'
 import type { SharedCheck } from './shared-check.ts'
@@ -264,7 +265,9 @@ export function createChangesApi(
     const opened = await workspaces.open({ name: `Reopened: ${name}`, ownerKey: principal.id })
     await options.schema()?.snapshot(opened.id)
     const store = new WorkspaceFileRepository(db)
-    for (const item of items) await store.write(opened.id, item.path, item.after, item.class)
+    // Story 674: a workflow is set in Main, so the reopened workspace holds none.
+    for (const item of items)
+      if (!isWorkflowKey(item.path)) await store.write(opened.id, item.path, item.after, item.class)
     const shared = new DocumentRepository(db, { nodeState: options.nodeState })
     const own = shared.inWorkspace(opened.id)
     for (const page of pages) {

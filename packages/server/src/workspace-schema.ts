@@ -82,13 +82,15 @@ import {
   type DefinitionTree,
   definedKindOfKey,
   isDefinitionKey,
+  isMainOnlyKey,
   isMemberTypeKey,
+  isWorkflowKey,
   mergeTypeDefinition,
   openDefinitionTree,
   saidOf,
   shownProblems,
   unreadable,
-  withSharedMemberTypes,
+  withMainOnly,
 } from './definition-tree.ts'
 import { formTypesFor } from './form-types.ts'
 import { logger } from './logging.ts'
@@ -188,6 +190,9 @@ export const OLD_LAYOUT_PLACE =
 export const MEMBER_TYPE_PLACE =
   "is a member type, which is the site's own setting and changed only in Main, so a change does not carry it"
 
+/** Story 674: workflows are set in Main, so a change never carries one. */
+export const WORKFLOW_PLACE = 'is a workflow, and workflows are set in Main, in Settings'
+
 /**
  * Why a change may not carry a file under this key, or undefined (story 481): written as
  * one place, in an area a workspace holds, and a file that area takes. A change read from
@@ -197,6 +202,7 @@ export function changeFileProblem(key: string): string | undefined {
   if (!isPlainFilePath(key)) return 'is not written as one place inside the site'
   if (oldLayoutFolder(key)) return OLD_LAYOUT_PLACE
   if (isMemberTypeBefore(key) || isMemberTypeKey(key)) return MEMBER_TYPE_PLACE
+  if (isWorkflowKey(key)) return WORKFLOW_PLACE
   if (isDatabaseFile(key)) return undefined
   if (key.startsWith(WORKSPACE_SCHEMA_PREFIX)) {
     const rest = key.slice(WORKSPACE_SCHEMA_PREFIX.length)
@@ -344,7 +350,7 @@ export function createWorkspaceSchema(
     handle: Db,
   ): Promise<Map<string, { hash: string } | { text: string }>> {
     const out = new Map<string, { hash: string } | { text: string }>()
-    const followed = (key: string) => isDefinitionKey(key) && !isMemberTypeKey(key)
+    const followed = (key: string) => isDefinitionKey(key) && !isMainOnlyKey(key)
     const list = new SiteFileRepository(handle)
     if (existsSync(config.schemaDir) && (await list.currentTree()) !== undefined) {
       for (const [key, hash] of await list.list()) if (followed(key)) out.set(key, { hash })
@@ -364,7 +370,7 @@ export function createWorkspaceSchema(
     const shared = await sharedDefinitionsNow(handle)
     const out: Array<[string, { hash: string } | { text: string } | null]> = []
     for (const key of new Set([...shared.keys(), ...own.keys()])) {
-      if (!isDefinitionKey(key) || isMemberTypeKey(key)) continue
+      if (!isDefinitionKey(key) || isMainOnlyKey(key)) continue
       const mine = own.get(key)
       if (mine && mine.base !== mine.now) continue
       const now = shared.get(key) ?? null
@@ -438,7 +444,7 @@ export function createWorkspaceSchema(
     return false
   }
 
-  /** Every file a workspace copies, as Main has it now, by its key: no member type (story 540). */
+  /** Every file a workspace copies, as Main has it now, by its key: no member type or workflow. */
   async function sharedCopied(handle: Db = db): Promise<Map<string, string>> {
     const out = new Map<string, string>()
     for (const [path, text] of await sharedFiles(handle)) {
@@ -446,7 +452,8 @@ export function createWorkspaceSchema(
       if (!isMemberTypeKey(key)) out.set(key, text)
     }
     for (const area of areas.filter((a) => a.copied))
-      for (const [path, text] of filesOfArea(area)) out.set(`${area.prefix}${path}`, text)
+      for (const [path, text] of filesOfArea(area))
+        if (!isWorkflowKey(`${area.prefix}${path}`)) out.set(`${area.prefix}${path}`, text)
     return out
   }
 
@@ -560,9 +567,10 @@ export function createWorkspaceSchema(
   ): Promise<void> {
     const leaving = new Set([...(await leavingWith(handle, workspace.id)), ...deleting])
     const all = await new WorkspaceFileRepository(handle).files(workspace.id)
-    const definitions = withSharedMemberTypes(
+    const definitions = withMainOnly(
       new Map([...all].filter(([key]) => isDefinitionKey(key))),
       config.schemaDir,
+      config.componentsDir,
     )
     let inUse: SyncReport['inUse']
     const refused = await inTree(definitions, async (tree) => {
@@ -796,7 +804,7 @@ export function createWorkspaceSchema(
       if (kept) {
         const listed = await new SiteFileRepository(db).list()
         for (const path of [...listed.keys()])
-          if (isDatabaseFile(path) || isActionPath(path)) listed.delete(path)
+          if (isDatabaseFile(path) || isActionPath(path) || isWorkflowKey(path)) listed.delete(path)
         await new WorkspaceFileRepository(db).snapshotListed(workspaceId, listed)
         return
       }
@@ -867,7 +875,8 @@ export function createWorkspaceSchema(
       const actionsLeftOut = staged
         ? []
         : held.filter((c) => isActionPath(c.path)).map((c) => c.path)
-      const changes = held.filter((c) => !actionsLeftOut.includes(c.path))
+      // Story 674: a workflow is set in Main; a copy a workspace holds from before is never merged.
+      const changes = held.filter((c) => !actionsLeftOut.includes(c.path) && !isWorkflowKey(c.path))
       const schema = await sharedFiles(handle)
       // Stories 392, 544: the dictionary and the settings are rows, read as the workspace's file holds them.
       const rows = new Map<string, string | null>()
@@ -1304,7 +1313,7 @@ export function createWorkspaceSchema(
       if (!changed) return false
       const copied =
         !isDatabaseFile(key) &&
-        !isMemberTypeKey(key) &&
+        !isMainOnlyKey(key) &&
         !isActionPath(key) &&
         (key.startsWith(WORKSPACE_SCHEMA_PREFIX) ||
           areas.some((a) => a.copied && key.startsWith(a.prefix)))

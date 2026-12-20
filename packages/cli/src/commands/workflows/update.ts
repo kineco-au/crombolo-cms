@@ -15,6 +15,7 @@ import {
   commitWorkflowEdit,
   findWorkflow,
   refuseUnknownApprovers,
+  refuseWorkflowChange,
   workflowEditFlags,
   workflowTexts,
 } from '../../support/workflows.ts'
@@ -72,11 +73,12 @@ export default class WorkflowsUpdate extends BaseCommand {
     ...workflowEditFlags,
   }
   static override access = 'site' as const
-  static override section = ['site', 'approvals'] as const
+  static override section = 'settings' as const
   static override spec = editSpec
 
   async run() {
     const { args, flags } = await this.parse(WorkflowsUpdate)
+    refuseWorkflowChange(flags)
     const found = await findWorkflow(args.alias)
     const result = updateWorkflow(found.workflow, {
       name: flags.name,

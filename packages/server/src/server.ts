@@ -6136,16 +6136,21 @@ export async function createServer(
     )
   }
   const apiApprovals: PluginApiHandler = async ({ request, pathname }) => {
-    // Non-contract: approval workflows (story 028) — the page's Workflow tab, the
-    // Workflows section and its designer. Content or Workflows, as either screen is.
+    // Non-contract: approval workflows (story 028) — the page's Workflow tab and the Inbox,
+    // for Site or Approvals; the Workflows card and its designer, for Settings (story 674).
     if (pathname.startsWith(`${paths.pluginPath}/api/approvals/`)) {
       const principal = await authenticate(request)
       if (!principal) return new Response('Unauthorized', { status: 401 })
-      if (!hasSection(principal, 'site') && !hasSection(principal, 'approvals'))
+      const rest = pathname.slice(`${paths.pluginPath}/api/approvals/`.length)
+      const designing = rest === 'workflows' || rest.startsWith('workflows/')
+      if (
+        designing
+          ? !principal.isAdmin && !hasSection(principal, 'settings')
+          : !hasSection(principal, 'site') && !hasSection(principal, 'approvals')
+      )
         return new Response('Forbidden', { status: 403 })
       const approvals = managementDeps.approvals as Approvals | undefined
       if (!approvals) return new Response('Not Found', { status: 404 })
-      const rest = pathname.slice(`${paths.pluginPath}/api/approvals/`.length)
       const approvalsIn = async (place: SchemaPlace) =>
         (await handleApprovalsApi(request, rest, {
           db,
@@ -6169,24 +6174,13 @@ export async function createServer(
                 }
               : undefined,
         })) ?? new Response('Not Found', { status: 404 })
-      // Story 392: setting up a workflow in a workspace changes its copy; deciding is Main's.
-      const response = rest.startsWith('workflows')
-        ? await inDesignerPlace(
-            request,
-            principal,
-            'CromboloWorkflowDesigner',
-            {
-              schemaDir: config.schemaDir,
-              writable: config.schemaWritable && !contentFilesLocked(config),
-            },
-            approvalsIn,
-          )
-        : await approvalsIn({
-            schemaDir: config.schemaDir,
-            componentsDir: config.componentsDir,
-            writable: config.schemaWritable,
-            inWorkspace: false,
-          })
+      // Story 674: workflows are set in Main whatever workspace the request names.
+      const response = await approvalsIn({
+        schemaDir: config.schemaDir,
+        componentsDir: config.componentsDir,
+        writable: config.schemaWritable,
+        inWorkspace: false,
+      })
       if (response.status !== 404) {
         if (request.method !== 'GET')
           log.info('{user} {verb} on approvals: {status}', {

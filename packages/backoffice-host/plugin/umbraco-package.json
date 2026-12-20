@@ -381,6 +381,22 @@
     },
     {
       "type": "dashboard",
+      "alias": "Crombolo.Dashboard.Workflows",
+      "name": "Crombolo Workflows",
+      "element": "/crombolo-plugin/workflow-designer.js",
+      "meta": {
+        "label": "Workflows",
+        "pathname": "workflows"
+      },
+      "conditions": [
+        {
+          "alias": "Umb.Condition.SectionAlias",
+          "match": "Umb.Section.Settings"
+        }
+      ]
+    },
+    {
+      "type": "dashboard",
       "alias": "Crombolo.Dashboard.Email",
       "name": "Crombolo E-mail",
       "element": "/crombolo-plugin/email-settings.js",
@@ -1119,25 +1135,6 @@
         "label": "Forms",
         "icon": "icon-notepad",
         "kind": "Forms"
-      },
-      "conditions": [
-        {
-          "alias": "Umb.Condition.SectionUserPermission",
-          "match": "Crombolo.Section.Types"
-        }
-      ]
-    },
-    {
-      "type": "menuItem",
-      "alias": "Crombolo.MenuItem.Workflows",
-      "name": "Crombolo Workflows In Structure",
-      "weight": 450,
-      "element": "/crombolo-plugin/definition-tree.js",
-      "meta": {
-        "menus": ["Umb.Menu.StructureSettings"],
-        "label": "Workflows",
-        "icon": "icon-mindmap",
-        "kind": "Workflows"
       },
       "conditions": [
         {

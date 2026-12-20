@@ -876,3 +876,92 @@ describe(`approval stands in for Publish when a workspace is sent (${dialectUnde
     expect((await s.request(key)).request).toBeNull()
   })
 })
+
+describe(`a workflow changed in Main reaches a waiting workspace (${dialectUnderTest}, story 674)`, () => {
+  const WORKFLOWS = `${BACKOFFICE}/crombolo/api/approvals/workflows`
+  /** Main's Legal workflow, changed by `change`, saved with the workspace's header ignored. */
+  const changeLegal = async (
+    s: Awaited<ReturnType<typeof site>>,
+    workspace: string,
+    change: (w: Record<string, unknown>) => Record<string, unknown>,
+  ) => {
+    const listed = await s.admin.json<{ items: Array<Record<string, unknown>> }>(WORKFLOWS)
+    const legal = listed.items.find((w) => w.alias === 'legalReview') as Record<string, unknown>
+    return s.ok(
+      await s.call(
+        s.admin,
+        'PUT',
+        `${WORKFLOWS}/legalReview`,
+        { workflow: change(legal) },
+        workspace,
+      ),
+    )
+  }
+
+  test('restart: its part starts again under the new stages, and is decided by them', async () => {
+    const s = await site()
+    const privacy = await s.page('policy', 'Privacy')
+    const key = await s.workspace('Restarted', [[privacy, 'Privacy new']])
+    await s.ok(await s.send(key), 201)
+    await changeLegal(s, key, (w) => ({
+      ...w,
+      onChange: 'restart',
+      stages: [
+        { alias: 'brand', name: 'Brand now', approvers: ['brand'], next: [], sendBack: 'editor' },
+      ],
+    }))
+    const shown = (await s.request(key)).request as Shown
+    expect(shown.state).toBe('waiting')
+    expect(shown.workflows[0]?.history.map((h) => h.kind)).toContain('restarted')
+    expect(shown.workflows[0]?.waitingOn).toEqual(['brand'])
+    expect((await s.decide(s.people.legal, key, 'approve')).status).toBe(403)
+    const merged = (await (
+      await s.ok(await s.decide(s.people.brand, key, 'approve'))
+    ).json()) as Shown
+    expect(merged.state).toBe('merged')
+    expect((await s.inMain(privacy)).body).toBe('Privacy new')
+  })
+
+  test('withdraw: the whole request is withdrawn, and the workspace may be sent again', async () => {
+    const s = await site()
+    const privacy = await s.page('policy', 'Privacy')
+    const banner = await s.page('notice', 'Banner')
+    const key = await s.workspace('Withdrawn', [
+      [privacy, 'Privacy new'],
+      [banner, 'Banner new'],
+    ])
+    await s.ok(await s.send(key), 201)
+    await changeLegal(s, key, (w) => ({ ...w, name: 'Legal again', onChange: 'withdraw' }))
+    const { request, past } = await s.request(key)
+    expect(request).toBeNull()
+    expect(past[0]?.state).toBe('withdrawn')
+    expect(past[0]?.outcome).toBe('Withdrawn: the workflow "Legal again" changed.')
+    expect(past[0]?.workflows.map((w) => w.state)).toEqual(['withdrawn', 'withdrawn'])
+    expect((await s.viewOf(key)).sent).toBe(false)
+    await s.ok(await s.send(key), 201)
+  })
+
+  test('deleted: its requests are named as it is deleted, accepted, then withdrawn', async () => {
+    const s = await site()
+    const privacy = await s.page('policy', 'Privacy')
+    const key = await s.workspace('Deleted', [[privacy, 'Privacy new']])
+    await s.ok(await s.send(key), 201)
+    const preview = await s.admin.json<{ affected: Array<{ page: string; outcome: string }> }>(
+      `${WORKFLOWS}/legalReview/preview`,
+      { method: 'DELETE' },
+    )
+    expect(preview.affected).toEqual([
+      expect.objectContaining({ page: 'Deleted', outcome: 'withdraw' }),
+    ])
+    expect((await s.call(s.admin, 'DELETE', `${WORKFLOWS}/legalReview`)).status).toBe(409)
+    expect((await s.request(key)).request?.state).toBe('waiting')
+    await s.ok(
+      await s.call(s.admin, 'DELETE', `${WORKFLOWS}/legalReview`, {
+        accept: ['workflow-requests-withdrawn'],
+      }),
+    )
+    const { request, past } = await s.request(key)
+    expect(request).toBeNull()
+    expect(past[0]?.outcome).toBe('Withdrawn: the workflow "Legal" was removed.')
+  })
+})

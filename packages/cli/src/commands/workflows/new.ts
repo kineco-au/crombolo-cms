@@ -14,6 +14,7 @@ import { BaseCommand } from '../../base.ts'
 import { describeDefinition, describeSync, here } from '../../support/describe.ts'
 import { siteConfig } from '../../support/site.ts'
 import { applySchema, loadTypes, needSchemaDir, refuseOwnProblems } from '../../support/types.ts'
+import { refuseWorkflowChange, workflowWorkspaceFlag } from '../../support/workflows.ts'
 
 export default class WorkflowsNew extends BaseCommand {
   static override summary = 'write an approval workflow with one stage, then apply it'
@@ -41,9 +42,10 @@ export default class WorkflowsNew extends BaseCommand {
       helpValue: '<group>',
       multiple: true,
     }),
+    ...workflowWorkspaceFlag,
   }
   static override access = 'site' as const
-  static override section = ['site', 'approvals'] as const
+  static override section = 'settings' as const
   static override spec = {
     effects: 'non_idempotent',
     cardinality: 'single',
@@ -56,6 +58,7 @@ export default class WorkflowsNew extends BaseCommand {
 
   async run() {
     const { args, flags } = await this.parse(WorkflowsNew)
+    refuseWorkflowChange(flags)
     const config = await siteConfig()
     needSchemaDir(config)
     const loaded = loadTypes(config)

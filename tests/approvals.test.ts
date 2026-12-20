@@ -621,7 +621,17 @@ describe(`each workflow's settings (${dialectUnderTest})`, () => {
     expect(listed.items).toHaveLength(1)
 
     expect((await people.writer.del(`${API}/workflows/policySignOff`)).status).toBe(403)
-    expect((await people.admin.del(`${API}/workflows/policySignOff`)).status).toBe(200)
+    // Story 674: the withdrawal is a finding to accept, raised as it is deleted.
+    expect((await people.admin.del(`${API}/workflows/policySignOff`)).status).toBe(409)
+    expect(
+      (
+        await people.admin.call(`${API}/workflows/policySignOff`, {
+          method: 'DELETE',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ accept: ['workflow-requests-withdrawn'] }),
+        })
+      ).status,
+    ).toBe(200)
     const tab = await people.writer.json<{ request?: View; past: View[] }>(`${API}/page/${key}`)
     expect(tab.request).toBeUndefined()
     expect(tab.past[0]?.state).toBe('withdrawn')

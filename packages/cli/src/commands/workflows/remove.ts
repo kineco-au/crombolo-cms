@@ -5,6 +5,7 @@ import {
   commitWorkflowEdit,
   findWorkflow,
   openRequests,
+  refuseWorkflowChange,
   workflowEditFlags,
   workflowTexts,
 } from '../../support/workflows.ts'
@@ -18,11 +19,12 @@ export default class WorkflowsRemove extends BaseCommand {
   }
   static override flags = { ...workflowEditFlags }
   static override access = 'site' as const
-  static override section = ['site', 'approvals'] as const
+  static override section = 'settings' as const
   static override spec = editSpec
 
   async run() {
     const { args, flags } = await this.parse(WorkflowsRemove)
+    refuseWorkflowChange(flags)
     const found = await findWorkflow(args.alias)
     const waiting = (await openRequests(found.config, found.workflow)) ?? 0
     return commitWorkflowEdit(

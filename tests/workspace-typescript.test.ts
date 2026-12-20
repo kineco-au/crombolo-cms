@@ -17,7 +17,11 @@ import {
   unreadable,
 } from '../packages/server/src/definition-tree.ts'
 import { schemaPathOf } from '../packages/server/src/schema-transfer.ts'
-import { changeFileProblem, OLD_LAYOUT_PLACE } from '../packages/server/src/workspace-schema.ts'
+import {
+  changeFileProblem,
+  OLD_LAYOUT_PLACE,
+  WORKFLOW_PLACE,
+} from '../packages/server/src/workspace-schema.ts'
 import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
 
 const BYLINE = `import { composition, textstring } from '@crombolo/crombolo/schema'
@@ -93,7 +97,8 @@ describe('what a change carries (story 505)', () => {
     expect(changeFileProblem('components/data-types/stars.type.ts')).toBeUndefined()
     expect(changeFileProblem('components/content-types/blogPost.type.ts')).toBeUndefined()
     expect(changeFileProblem('components/forms/contact/enquiry.form.ts')).toBeUndefined()
-    expect(changeFileProblem('components/workflows/signOff.ts')).toBeUndefined()
+    // Story 674: a change never carries a workflow.
+    expect(changeFileProblem('components/workflows/signOff.ts')).toBe(WORKFLOW_PLACE)
     // Story 521: a change made before 0.94 names folders nothing reads now.
     expect(changeFileProblem('schema/data-types/stars.type.ts')).toBe(OLD_LAYOUT_PLACE)
     expect(changeFileProblem('components/pages/blogPost.type.ts')).toBe(OLD_LAYOUT_PLACE)

@@ -36,6 +36,7 @@ import {
   tablesStateKey,
   UserGroupRepository,
   type WritesPaused,
+  workflowChangesInWorkspaces,
   writeReport,
 } from '@crombolo/data'
 import { loadSchemaDirectory, loadValueMigrations, runFix, runUpgrade } from '@crombolo/schema'
@@ -631,6 +632,7 @@ export async function upgradeCheck(
       deprecated: await deprecatedPermissionsHeld(db),
       ciWithoutGroup: await ciRulesWithoutGroup(db),
       perPageRequests: await perPageRequestsOpen(db),
+      workflowChanges: await workflowChangesInWorkspaces(db),
       bundles: bundles.map((bundle) => ({
         id: bundle.id,
         name: bundle.name,

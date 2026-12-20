@@ -76,7 +76,7 @@ import {
   writeDictionaryLines,
 } from './adapters/workspace-dictionary.ts'
 import { openPagesOf } from './changes-api.ts'
-import { DefinitionsRefused, isDefinitionKey } from './definition-tree.ts'
+import { DefinitionsRefused, isDefinitionKey, isWorkflowKey } from './definition-tree.ts'
 import {
   checkVersions,
   extensionsNamed,
@@ -92,7 +92,7 @@ import type { WorkspaceMerging } from './node-operations.ts'
 import { holdStaged, sweepStaged } from './staged-media.ts'
 import { readUdt, type UdtItem } from './udt.ts'
 import { fileName } from './workspace-marks.ts'
-import { changeFileProblem, MEMBER_TYPE_PLACE } from './workspace-schema.ts'
+import { changeFileProblem, MEMBER_TYPE_PLACE, WORKFLOW_PLACE } from './workspace-schema.ts'
 import { fileRefusals, mergeRefusals } from './workspaces.ts'
 
 /** A content or media type's file, by its alias, at any depth in its folder (stories 509, 527). */
@@ -174,6 +174,8 @@ export type SiteStageOutcome =
       leftOut: string[]
       /** Story 680: the member types it carries, by name, which a change never stages. */
       memberTypes: string[]
+      /** Story 674: the workflows it carries, by name, which are set in Main and never staged. */
+      workflows: string[]
     }
   | { ok: false; status: number; code: string; title: string; detail?: string }
 
@@ -933,7 +935,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
   async function exportWorkspace(workspace: Workspace) {
     // Story 645: an action the workspace changed itself goes nowhere; a staged change's does.
     const files: ChangeBundleFile[] = (await new WorkspaceFileRepository(db).changes(workspace.id))
-      .filter((c) => workspace.stagedChanges || !isActionPath(c.path))
+      .filter((c) => (workspace.stagedChanges || !isActionPath(c.path)) && !isWorkflowKey(c.path))
       .map((c) => ({
         path: c.path,
         kind: c.path.startsWith('schema/') ? 'definition' : 'file',
@@ -1111,6 +1113,18 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
           })),
         }
     }
+    // Story 674: workflows are set in Main, so no change brings one into a workspace.
+    const workflowFiles = todo.flatMap((b) =>
+      b.change.files
+        .filter((f) => isWorkflowKey(f.path))
+        .map((f) => ({
+          change: b.change.key,
+          item: f.path,
+          says: `"${b.change.name ?? b.change.key}": its file "${f.path}" ${WORKFLOW_PLACE}.`,
+        })),
+    )
+    if (workflowFiles.length > 0)
+      return { workspace: undefined, skipped, refused: true, conflicts: workflowFiles }
     // Story 482: a group's rights arrive only from an administrator, signed in.
     if (!mayChangeGroups(principal)) {
       const carrying: ChangeConflict[] = []
@@ -2755,6 +2769,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     // What the bundle carries, as this site would hold it.
     const leftOut: string[] = []
     const memberTypes = new Set<string>()
+    const workflows = new Set<string>()
     const after: SiteSnapshot = { files: {}, pages: {} }
     for (const [path, onDisk] of loaded.files) {
       const key = siteFileKey(path)
@@ -2763,6 +2778,11 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       // Story 680: but a site's own member types are left out, as a workspace's change leaves them.
       if (key && problem === MEMBER_TYPE_PLACE) {
         memberTypes.add(fileName(await Bun.file(onDisk).text(), key.replace(/\.type\.ts$/, '')))
+        continue
+      }
+      // Story 674: and its workflows, which are set in Main.
+      if (key && problem === WORKFLOW_PLACE) {
+        workflows.add(fileName(await Bun.file(onDisk).text(), key.replace(/\.ts$/, '')))
         continue
       }
       if (problem)
@@ -2977,9 +2997,10 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       actions: changedActions(change.files),
       leftOut,
       memberTypes: [...memberTypes].sort(),
+      workflows: [...workflows].sort(),
     }
-    const memberTypesNote: ChangeConflict[] =
-      memberTypes.size > 0
+    const memberTypesNote: ChangeConflict[] = [
+      ...(memberTypes.size > 0
         ? [
             {
               change: change.key,
@@ -2987,7 +3008,17 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
               says: `Member types can't be staged, so these were left out: ${told.memberTypes.join(', ')}.`,
             },
           ]
-        : []
+        : []),
+      ...(workflows.size > 0
+        ? [
+            {
+              change: change.key,
+              item: 'workflows',
+              says: `Workflows are set in Main, so these were left out: ${told.workflows.join(', ')}.`,
+            },
+          ]
+        : []),
+    ]
 
     const workspaces = new WorkspaceRepository(db)
     if (input.check) {

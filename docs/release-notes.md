@@ -6,6 +6,27 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **Workflows are set in Settings, in Main (674).** A *Workflows* card in Settings replaces the
+  Workflows node in the Components tab, and its old addresses lead to the card; nothing of
+  `components/workflows/` shows in the Components tab, its search or a workspace's changes.
+  Workflows are no longer changed in a workspace: a save takes effect at once, whatever
+  workspace is open, and a waiting workspace request is judged by Main's workflows when each
+  decision is made; a workflow's *On change* now restarts or withdraws workspace requests as it
+  does pages' (a withdrawn part withdraws the whole request). Deleting a workflow with requests
+  waiting under it is refused (409) until `workflow-requests-withdrawn` is accepted. Reading
+  workflows needs Settings, changing them Settings and Code; Types and forms no longer gives
+  them. Without Code the card is read only. The group editor's lines now read *Content, media
+  and member types, data types and forms.* and *Templates, components, stylesheets, scripts
+  and workflows.* A workflow file written to a workspace, or carried by a change staged into
+  one, is refused, naming it; a site staged as a change leaves its workflows out and names
+  them. `crombolo workflows new|update|remove` and `workflows stage …` refuse `--workspace`,
+  and need Code as well as Settings. Migration 145 `TakeWorkflowsOutOfWorkspaces`.
+
+  **Upgrade notes:** the upgrade takes workflow changes out of every open workspace; run
+  `crombolo upgrade check` first; it names each workspace whose workflow changes will go, so
+  they can be made again in Main. Give Code to any group that set workflows through Types and
+  forms. Scripts saving a workflow with a `Crombolo-Workspace` header now change Main's.
+
 - **A workflow covers media, the Library, types and code, and settings (673).** A workflow's
   `appliesTo` takes `kinds: ['media' | 'library' | 'types' | 'settings']` beside its branches
   and types, and the designer's *Covers* box has *Everything in* with *Media*, *Library*,

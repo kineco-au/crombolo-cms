@@ -14,6 +14,7 @@ import {
 import { CONTENT_TYPES_DIR } from '@crombolo/schema'
 import { WORKSPACE_SCHEMA_PREFIX } from './adapters/schema-files.ts'
 import { readDictionaryLines, WORKSPACE_DICTIONARY } from './adapters/workspace-dictionary.ts'
+import { isWorkflowKey } from './definition-tree.ts'
 
 /** A file's path as the workspace's routes show it: a definition by its place in the schema folder. */
 export const shownPath = (key: string) =>
@@ -55,10 +56,9 @@ const OF_CHANGE: Record<string, WorkspaceMark | undefined> = {
 const KEY_IN_FILE = /^key\s*=\s*"([0-9a-fA-F-]{36})"/m
 const ALIAS_IN_FILE = /^alias\s*=\s*"([^"]+)"/m
 
-/** Forms and workflows are also known by their alias, where their file holds no key. */
+/** Forms are also known by their alias, where their file holds no key. */
 const BY_ALIAS: Record<string, string> = {
   'components/forms/': 'form',
-  'components/workflows/': 'workflow',
 }
 
 /** The areas of files a tree lists by path: each file is named from its area's folder. */
@@ -138,6 +138,8 @@ export async function workspaceMarks(
     [...(await new ContentTypeRepository(db).aliasesByKey())].map(([key, alias]) => [alias, key]),
   )
   for (const file of await new WorkspaceFileRepository(db).changes(workspaceId)) {
+    // Story 674: workflows are set in Main; a copy from before is not marked.
+    if (isWorkflowKey(file.path)) continue
     if (file.path === WORKSPACE_DICTIONARY) {
       const before = new Map(readDictionaryLines(file.base ?? '').map((i) => [i.key, i]))
       const after = new Map(readDictionaryLines(file.now ?? '').map((i) => [i.key, i]))

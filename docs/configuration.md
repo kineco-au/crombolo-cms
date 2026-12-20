@@ -798,7 +798,7 @@ A content write is refused, saying where content is edited (`CROMBOLO_CONTENT_ED
 It takes from where content is made, by a change: pages, media, the Library, blueprints,
 types, data types, member types, user groups (but those defined outside the site), languages,
 the dictionary, templates,
-components, stylesheets, scripts, form definitions, workflows, a page's public access,
+components, stylesheets, scripts, form definitions, a page's public access,
 domains and notifications; and since story 544 the settings that are content: search and
 sharing's site name, title suffix, default image and page-not-found page, each extension's
 settings but its secrets, media access rules and item policies, and the redirects added by

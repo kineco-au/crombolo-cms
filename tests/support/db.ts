@@ -258,8 +258,22 @@ export const WORKSPACE_HANDOVERS_REWIND: readonly string[] = [
   "DELETE FROM migration_history WHERE name = 'AddWorkspaceHandovers'",
 ]
 
+/**
+ * The statements that undo 145 (story 674): the step is forgotten. The workflow copies it
+ * took out of open workspaces are not put back; a workspace holds none since.
+ */
+export const WORKFLOWS_IN_MAIN_REWIND: readonly string[] = [
+  "DELETE FROM migration_history WHERE name = 'TakeWorkflowsOutOfWorkspaces'",
+]
+
+/** Undoes 145 (story 674): workflows taken out of open workspaces. */
+export async function undoWorkflowsInMain(db: Db): Promise<void> {
+  for (const statement of WORKFLOWS_IN_MAIN_REWIND) await db.exec(statement)
+}
+
 /** Undoes 144 (story 682): workspaces handed to a new owner. */
 export async function undoWorkspaceHandovers(db: Db): Promise<void> {
+  await undoWorkflowsInMain(db)
   for (const statement of WORKSPACE_HANDOVERS_REWIND) await db.exec(statement)
 }
 

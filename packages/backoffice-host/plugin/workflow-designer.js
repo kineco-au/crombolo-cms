@@ -16,7 +16,7 @@ import { css, html, nothing, unsafeCSS } from '@umbraco-cms/backoffice/external/
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import { UMB_NOTIFICATION_CONTEXT } from '@umbraco-cms/backoffice/notification'
 import { approvalsChanged } from './approvals-active.js'
-import { readOnlyWords } from './definition-tree-model.js'
+import { workflowsReadOnlyWords } from './definition-tree-model.js'
 import { actionButtons } from './dialog-actions.js'
 import { sourceLanguage } from './type-tabs.js'
 import {
@@ -507,6 +507,12 @@ export default class CromboloWorkflowDesignerElement extends UmbLitElement {
     await this.#load()
   }
 
+  /** A new workflow, at the address a link to one has. */
+  #create() {
+    history.pushState(null, '', `${location.pathname}?new=`)
+    this.#follow()
+  }
+
   /** From the list or the editor: the workflow by its name and the alias its file has. */
   async #delete(name, alias) {
     const preview = await previewDelete(alias)
@@ -523,7 +529,8 @@ export default class CromboloWorkflowDesignerElement extends UmbLitElement {
       confirmLabel: 'Delete',
     })
     if (!sure) return
-    const result = await deleteWorkflow(alias)
+    // Story 674: what it withdraws was shown above, so it is accepted.
+    const result = await deleteWorkflow(alias, ['workflow-requests-withdrawn'])
     if (!result.ok) {
       this._message = result.message
       return
@@ -537,15 +544,15 @@ export default class CromboloWorkflowDesignerElement extends UmbLitElement {
 
   render() {
     if (this._message && !this._list)
-      return html`<div class="list"><uui-box headline="Workflows">${this._message}</uui-box></div>`
+      return html`<div class="list"><uui-box>${this._message}</uui-box></div>`
     if (!this._list)
-      return html`<div class="list"><uui-box headline="Workflows"><uui-loader></uui-loader></uui-box></div>`
+      return html`<div class="list"><uui-box><uui-loader></uui-loader></uui-box></div>`
     if (!this._editing) return this.#renderList()
     return this.#renderEditor()
   }
 
   #readOnly() {
-    const words = readOnlyWords('Workflows', this._list.readOnlyBecause)
+    const words = workflowsReadOnlyWords(this._list.readOnlyBecause)
     return words ? html`<p role="status">${words}</p>` : nothing
   }
 
@@ -553,7 +560,12 @@ export default class CromboloWorkflowDesignerElement extends UmbLitElement {
     const { items, editable } = this._list
     return html`<div class="list">
       ${this._message ? html`<uui-box><p class="message">${this._message}</p></uui-box>` : nothing}
-      <uui-box headline="Workflows">
+      <uui-box>
+      ${
+        editable
+          ? html`<uui-button slot="header-actions" look="primary" label="Create workflow" @click=${() => this.#create()}></uui-button>`
+          : nothing
+      }
       ${this.#readOnly()}
       ${
         items.length === 0
@@ -861,7 +873,7 @@ export default class CromboloWorkflowDesignerElement extends UmbLitElement {
       this.#touch()
     }
     return html`<div class="settings">
-      ${readOnlyWords('Workflows', this._list.readOnlyBecause) ? html`<crombolo-callout class="notice" kind="warning">${this.#readOnly()}</crombolo-callout>` : nothing}
+      ${workflowsReadOnlyWords(this._list.readOnlyBecause) ? html`<crombolo-callout class="notice" kind="warning">${this.#readOnly()}</crombolo-callout>` : nothing}
       <uui-box headline="Workflow">
         ${property(
           'Name',

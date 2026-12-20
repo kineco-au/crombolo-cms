@@ -7,6 +7,7 @@ import { type SchemaWorkflow, startStages } from '@crombolo/core'
 import type { Db } from './database.ts'
 import { now } from './query.ts'
 import { ApprovalRepository } from './repositories/approvals.ts'
+import { WorkspaceRequestRepository } from './repositories/workspace-requests.ts'
 
 export const WORKFLOWS_KEY = 'crombolo:workflows'
 
@@ -67,7 +68,13 @@ export interface WorkflowSyncReport {
   /** Aliases whose meaning changed, or that are new or gone. */
   changed: string[]
   /** What `on-change` did to requests in flight, by request key. */
-  requests: Array<{ key: string; workflow: string; outcome: 'kept' | 'restarted' | 'withdrawn' }>
+  requests: Array<{
+    key: string
+    workflow: string
+    outcome: 'kept' | 'restarted' | 'withdrawn'
+    /** Story 674: the workspace's request a part belongs to, by its key. */
+    workspaceRequest?: string
+  }>
 }
 
 /**
@@ -113,6 +120,39 @@ export async function syncWorkflows(
         comment: now ? 'the workflow changed' : 'the workflow was removed',
       })
       report.requests.push({ key: request.key, workflow: id, outcome: 'withdrawn' })
+    }
+    // Story 674: a workspace's part, likewise; withdrawn, the whole workspace's request ends.
+    for (const part of await requests.waitingPartsUnder(id)) {
+      if (part.workflowVersion === now?.version || part.workspaceRequestId === null) continue
+      const workspaceRequest = await new WorkspaceRequestRepository(db).byId(
+        part.workspaceRequestId,
+      )
+      if (workspaceRequest?.state !== 'waiting') continue
+      const said = { workflow: id, workspaceRequest: workspaceRequest.key }
+      if (rule === 'keep') {
+        report.requests.push({ key: part.key, ...said, outcome: 'kept' })
+        continue
+      }
+      if (rule === 'restart' && now) {
+        await requests.rebase(part.id, now.workflow, now.version)
+        for (const stage of startStages(now.workflow)) await requests.addStep(part.id, stage)
+        await requests.record(part.id, { kind: 'restarted', comment: 'the workflow changed' })
+        report.requests.push({ key: part.key, ...said, outcome: 'restarted' })
+        continue
+      }
+      const comment = now ? 'the workflow changed' : 'the workflow was removed'
+      for (const each of await requests.ofWorkspaceRequest(workspaceRequest.id)) {
+        if (each.state !== 'waiting') continue
+        await requests.setState(each.id, 'withdrawn')
+        await requests.record(each.id, { kind: 'withdrawn', comment })
+      }
+      const name = (now ?? was)?.workflow.name ?? id
+      await new WorkspaceRequestRepository(db).finish(
+        workspaceRequest.id,
+        'withdrawn',
+        `Withdrawn: the workflow "${name}" ${now ? 'changed' : 'was removed'}.`,
+      )
+      report.requests.push({ key: part.key, ...said, outcome: 'withdrawn' })
     }
   }
   return report

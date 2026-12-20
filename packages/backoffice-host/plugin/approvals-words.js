@@ -21,13 +21,13 @@ export const EDIT_WORKFLOWS = 'Edit workflows'
 /** The link to make one, for someone who may. */
 export const CREATE_WORKFLOW = 'Create one here'
 
-/** Where workflows are made: the designer, in Structure. */
+/** Where workflows are made: the Workflows card in Settings (story 674). */
 export const designerHref = () => {
   const base = (document.querySelector('base')?.getAttribute('href') ?? '/umbraco/').replace(
     /\/$/,
     '',
   )
-  return `${base}/section/content/structure/workflows`
+  return `${base}/section/settings/dashboard/workflows`
 }
 
 /** A page's Workflow tab: the editor's route is `edit/<key>/<variant>/view/<tab>`. */

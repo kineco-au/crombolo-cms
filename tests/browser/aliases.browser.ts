@@ -63,7 +63,7 @@ test('a saved form keeps its alias, and unlocking it says what that changes', as
 
 test('a new workflow and its stages take aliases from their names', async ({ page }) => {
   await signIn(page)
-  await page.goto('/crombolo/section/content/structure/workflows?new=')
+  await page.goto('/crombolo/section/settings/dashboard/workflows?new=')
   const designer = page.locator('crombolo-workflow-designer')
   await designer.getByRole('textbox', { name: 'Name', exact: true }).first().fill('Legal sign off')
   const workflowAlias = designer.locator('crombolo-alias-input').first()

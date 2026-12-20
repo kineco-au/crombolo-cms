@@ -46,6 +46,7 @@ import {
   stagesNobodyCanApprove,
 } from './approvals.ts'
 import { areaOfFile, type FileArea } from './change-areas.ts'
+import { isWorkflowKey } from './definition-tree.ts'
 import { principalOf } from './principal.ts'
 import { fileName, shownPath } from './workspace-marks.ts'
 
@@ -262,7 +263,7 @@ export async function workspaceCoverage(
   const staged = Boolean((await new WorkspaceRepository(db).byId(workspace.id))?.stagedChanges)
   for (const change of await new WorkspaceFileRepository(db).changes(workspace.id)) {
     const kind = workflowKindOfFile(change.path)
-    if (!kind || (!staged && isActionPath(change.path))) continue
+    if (!kind || (!staged && isActionPath(change.path)) || isWorkflowKey(change.path)) continue
     const key = shownPath(change.path)
     fact(key, change.now)
     note(

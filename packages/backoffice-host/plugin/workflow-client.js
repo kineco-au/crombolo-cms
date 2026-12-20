@@ -4,7 +4,6 @@
  * server's own words in `message`.
  */
 import { inboxChanged } from './inbox-count.js'
-import { workspaceHeaders } from './workspace-client.js'
 
 const apiBase = () =>
   `${(document.querySelector('base')?.getAttribute('href') ?? '/umbraco/').replace(/\/$/, '')}/crombolo/api/approvals`
@@ -16,8 +15,6 @@ async function call(path, init = {}) {
     headers: {
       accept: 'application/json',
       'content-type': 'application/json',
-      // Story 392: setting up a workflow happens in the tab's workspace.
-      ...(path.startsWith('workflows') ? workspaceHeaders() : {}),
       ...init.headers,
     },
   })
@@ -58,11 +55,6 @@ export const saveWorkflow = (alias, workflow, folder) =>
     method: 'PUT',
     body: JSON.stringify({ workflow, folder }),
   })
-/** A folder made (`POST`), renamed (`PUT`) or deleted (`DELETE`). */
-export const sendWorkflowFolder = (method, body) =>
-  call('workflows/tree-folders', { method, body: JSON.stringify(body) })
-export const moveWorkflow = (alias, folder) =>
-  call('workflows/tree-move', { method: 'POST', body: JSON.stringify({ alias, folder }) })
 /** The file a workflow is kept in, and its Source tab's save (story 503). */
 export const workflowSource = (alias) => call(`workflows/${encodeURIComponent(alias)}/source`)
 export const saveWorkflowSource = (alias, content) =>
@@ -70,8 +62,12 @@ export const saveWorkflowSource = (alias, content) =>
     method: 'PUT',
     body: JSON.stringify({ content }),
   })
-export const deleteWorkflow = (alias) =>
-  call(`workflows/${encodeURIComponent(alias)}`, { method: 'DELETE' })
+/** `accept` names the findings the person accepted, as `workflow-requests-withdrawn`. */
+export const deleteWorkflow = (alias, accept = []) =>
+  call(`workflows/${encodeURIComponent(alias)}`, {
+    method: 'DELETE',
+    body: JSON.stringify({ accept }),
+  })
 export const previewDelete = (alias) =>
   call(`workflows/${encodeURIComponent(alias)}/preview`, { method: 'DELETE' })
 export const approvalsActive = () => call('active')

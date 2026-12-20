@@ -322,6 +322,19 @@ export class ApprovalRepository {
     return rows.map(requestFrom)
   }
 
+  /** Story 674: the waiting parts of workspaces' requests under a workflow. */
+  async waitingPartsUnder(workflowKey: string): Promise<ApprovalRequest[]> {
+    const rows = await this.#db.q
+      .selectFrom('approval_request')
+      .selectAll()
+      .where('workspace_request_id', 'is not', null)
+      .where('workflow_key', '=', workflowKey)
+      .where('state', '=', 'waiting')
+      .orderBy('id')
+      .execute()
+    return rows.map(requestFrom)
+  }
+
   /** Story 664: each workflow's part of a workspace's request, in the order they were made. */
   async ofWorkspaceRequest(workspaceRequestId: number): Promise<ApprovalRequest[]> {
     const rows = await this.#db.q

@@ -11,6 +11,8 @@ import {
   ContentTypeRepository,
   FormEntryRepository,
   readWorkflows,
+  WorkspaceFileRepository,
+  WorkspaceRepository,
 } from '@crombolo/data'
 import { workspaceHeaders } from '../packages/backoffice-host/plugin/workspace-client.js'
 import { dialectUnderTest } from './support/db.ts'
@@ -179,7 +181,7 @@ describe(`the designers in a workspace (${dialectUnderTest})`, () => {
     expect(existsSync(file('forms', 'contactUs.form.ts'))).toBe(false)
   }, 20_000)
 
-  test('a workflow changed there leaves Main’s, in its file and in force, until the merge', async () => {
+  test('a workflow is set in Main whatever workspace is named, and in force at once (story 674)', async () => {
     const { h, send, opened, file } = await site()
     const sale = await opened('Spring sale')
     const listed = (await (await send('GET', WORKFLOWS, undefined, sale.key)).json()) as {
@@ -193,22 +195,17 @@ describe(`the designers in a workspace (${dialectUnderTest})`, () => {
       sale.key,
     )
     expect(saved.status, await saved.clone().text()).toBe(200)
-    expect(readFileSync(file('workflows', 'signOff.ts'), 'utf8')).toContain("name: 'Sign-off'")
-    const inForce = async () => (await readWorkflows(h.server.db)).map((w) => w.workflow.name)
-    expect(await inForce()).toEqual(['Sign-off'])
-    const names = async (workspace?: string) =>
-      (
-        (await (await send('GET', WORKFLOWS, undefined, workspace)).json()) as {
-          items: Array<{ name: string }>
-        }
-      ).items.map((w) => w.name)
-    expect(await names(sale.key)).toEqual(['Careful sign-off'])
-
-    expect((await send('POST', `${WORKSPACES}/${sale.key}/merge`, {})).status).toBe(200)
     expect(readFileSync(file('workflows', 'signOff.ts'), 'utf8')).toContain(
       "name: 'Careful sign-off'",
     )
-    expect(await inForce()).toEqual(['Careful sign-off'])
+    expect((await readWorkflows(h.server.db)).map((w) => w.workflow.name)).toEqual([
+      'Careful sign-off',
+    ])
+    const held = await new WorkspaceFileRepository(h.server.db).files(
+      (await new WorkspaceRepository(h.server.db).byKey(sale.key))?.id as number,
+      'components/workflows/',
+    )
+    expect([...held.keys()]).toEqual([])
   }, 20_000)
 })
 
@@ -341,7 +338,7 @@ describe(`removing what the site's data holds (${dialectUnderTest})`, () => {
   }, 20_000)
 
   test('a workflow with a request waiting is accepted first', async () => {
-    const { h, send, opened } = await site()
+    const { h, send, file } = await site()
     await h.server.db.q
       .insertInto('approval_request')
       .values({
@@ -356,18 +353,18 @@ describe(`removing what the site's data holds (${dialectUnderTest})`, () => {
         workflow_version: '1',
       })
       .execute()
-    const sale = await opened('Spring sale')
-    expect((await send('DELETE', `${WORKFLOWS}/signOff`, undefined, sale.key)).status).toBe(200)
-    const refused = await send('POST', `${WORKSPACES}/${sale.key}/merge`, {})
+    // Story 674: raised as it is deleted in Main, not at a merge.
+    const refused = await send('DELETE', `${WORKFLOWS}/signOff`)
     expect(refused.status).toBe(409)
-    expect(await blockers(refused)).toContain('workflow-requests-withdrawn:signOff')
+    const said = (await refused.json()) as { findings: Array<{ id: string; says: string }> }
+    expect(said.findings.map((f) => f.id)).toEqual(['workflow-requests-withdrawn:signOff'])
+    expect(said.findings[0]?.says).toContain('1 requests waiting under it are withdrawn')
+    expect(existsSync(file('workflows', 'signOff.ts'))).toBe(true)
     expect(
-      (
-        await send('POST', `${WORKSPACES}/${sale.key}/merge`, {
-          accept: ['workflow-requests-withdrawn'],
-        })
-      ).status,
+      (await send('DELETE', `${WORKFLOWS}/signOff`, { accept: ['workflow-requests-withdrawn'] }))
+        .status,
     ).toBe(200)
+    expect(existsSync(file('workflows', 'signOff.ts'))).toBe(false)
   }, 20_000)
 
   test('a language with values is accepted first; one without merges as it is', async () => {
@@ -506,7 +503,7 @@ describe(`a page that varies by language, saved in a workspace (${dialectUnderTe
 })
 
 describe(`a direct edit in Main (${dialectUnderTest})`, () => {
-  test('to a form, a workflow, a language or a blueprint is recorded as the person’s change', async () => {
+  test('to a form, a language or a blueprint is recorded as the person’s change; a workflow is not (674)', async () => {
     const { h, send } = await site()
     expect((await send('PUT', FORMS, JOBS)).status).toBe(200)
     const listed = (await (await send('GET', WORKFLOWS)).json()) as {
@@ -541,12 +538,9 @@ describe(`a direct edit in Main (${dialectUnderTest})`, () => {
     for (const change of (await changes.list()).items)
       for (const item of await changes.itemsOf(change.id, { pages: true })) paths.push(item.path)
     expect(paths).toEqual(
-      expect.arrayContaining([
-        'components/forms/jobApplication.form.ts',
-        'components/workflows/signOff.ts',
-        'schema/languages.ts',
-      ]),
+      expect.arrayContaining(['components/forms/jobApplication.form.ts', 'schema/languages.ts']),
     )
+    expect(paths).not.toContain('components/workflows/signOff.ts')
     const pages = await h.server.db.q
       .selectFrom('content_transfer_change')
       .select('node_key')

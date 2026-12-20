@@ -251,28 +251,41 @@ export function shownProblems(tree: DefinitionTree, lines: readonly string[]): s
 export const isMemberTypeKey = (key: string): boolean =>
   key.startsWith(`${SCHEMA_PREFIX}${MEMBER_TYPES_DIR}/`) && key.endsWith(DEFINITION_EXTENSION)
 
+/** Story 674: anything in `components/workflows/`: workflows are set in Main, never a workspace. */
+export const isWorkflowKey = (key: string): boolean =>
+  key.startsWith(`${COMPONENTS_PREFIX}${WORKFLOWS_DIR}/`)
+
+/** What no workspace holds or changes: member types (story 540) and workflows (story 674). */
+export const isMainOnlyKey = (key: string): boolean => isMemberTypeKey(key) || isWorkflowKey(key)
+
 /**
- * Story 540: a workspace's definitions with Main's member types, read from the site's
- * `schema/` now, in place of any copy of its own: member types are the site's settings,
- * which no workspace holds or changes.
+ * A workspace's definitions with Main's member types (story 540) and, given `componentsDir`,
+ * its workflows (story 674), read from the site's files now, in place of any copy of its own:
+ * neither is a workspace's to hold or change.
  */
-export function withSharedMemberTypes(
+export function withMainOnly(
   files: ReadonlyMap<string, string>,
   schemaDir: string,
+  componentsDir?: string,
 ): Map<string, string> {
-  const out = new Map([...files].filter(([key]) => !isMemberTypeKey(key)))
-  const dir = join(schemaDir, MEMBER_TYPES_DIR)
-  const walk = (at: string) => {
+  const out = new Map(
+    [...files].filter(([key]) => !isMemberTypeKey(key) && !(componentsDir && isWorkflowKey(key))),
+  )
+  const walk = (at: string, root: string, prefix: string, keep: (name: string) => boolean) => {
     if (!existsSync(at)) return
     for (const entry of readdirSync(at, { withFileTypes: true })) {
       if (entry.name.startsWith('.')) continue
       const path = join(at, entry.name)
-      if (entry.isDirectory()) walk(path)
-      else if (entry.name.endsWith(DEFINITION_EXTENSION))
-        out.set(`${SCHEMA_PREFIX}${posix(relative(schemaDir, path))}`, readFileSync(path, 'utf8'))
+      if (entry.isDirectory()) walk(path, root, prefix, keep)
+      else if (keep(entry.name))
+        out.set(`${prefix}${posix(relative(root, path))}`, readFileSync(path, 'utf8'))
     }
   }
-  walk(dir)
+  walk(join(schemaDir, MEMBER_TYPES_DIR), schemaDir, SCHEMA_PREFIX, (name) =>
+    name.endsWith(DEFINITION_EXTENSION),
+  )
+  if (componentsDir)
+    walk(join(componentsDir, WORKFLOWS_DIR), componentsDir, COMPONENTS_PREFIX, isSetupFile)
   return out
 }
 

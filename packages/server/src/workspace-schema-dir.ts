@@ -1,5 +1,5 @@
 /**
- * Story 392: the form and workflow designers in a workspace. Their routes read and
+ * Story 392: the form designer in a workspace (workflows are Main's since story 674). Their routes read and
  * write definitions as files, in `schema/` and, since story 527, `components/`, so in a
  * workspace they are given a folder holding the workspace's copy; what a request changes
  * there becomes the workspace's files, for its merge. In Main, what it changes is
@@ -13,9 +13,9 @@ import { WORKSPACE_SCHEMA_PREFIX } from './adapters/schema-files.ts'
 import {
   componentDefinitionFiles,
   isDefinitionKey,
-  isMemberTypeKey,
+  isMainOnlyKey,
   openDefinitionTree,
-  withSharedMemberTypes,
+  withMainOnly,
 } from './definition-tree.ts'
 import { currentWorkspace } from './workspaces.ts'
 
@@ -79,9 +79,10 @@ export async function inSchemaPlace(
   }
   // Story 505: beside the workspace's types, so a definition in TypeScript finds what it imports.
   const store = new WorkspaceFileRepository(db)
-  const own = withSharedMemberTypes(
+  const own = withMainOnly(
     new Map([...(await store.files(workspace.id))].filter(([key]) => isDefinitionKey(key))),
     shared.schemaDir,
+    shared.componentsDir,
   )
   const tree = openDefinitionTree(own, {
     siteDir: shared.siteDir,
@@ -94,12 +95,12 @@ export async function inSchemaPlace(
     const response = await run({ ...dirs, writable: true, inWorkspace: true })
     if (request.method === 'GET' || !response.ok) return response
     const after = definitionsAt(dirs)
-    // Member types are Main's alone (story 540), laid in only to be read.
+    // Member types and workflows are Main's alone (stories 540, 674), laid in only to be read.
     for (const [key, text] of after)
-      if (before.get(key) !== text && !isMemberTypeKey(key))
+      if (before.get(key) !== text && !isMainOnlyKey(key))
         await store.write(workspace.id, key, text, 'additive')
     for (const key of before.keys())
-      if (!after.has(key) && !isMemberTypeKey(key))
+      if (!after.has(key) && !isMainOnlyKey(key))
         await store.write(workspace.id, key, null, 'breaking')
     return response
   } finally {

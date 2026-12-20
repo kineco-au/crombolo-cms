@@ -62,7 +62,7 @@ import { ApprovalRefused, type Approvals } from './approvals.ts'
 import { vouchedWorkspaceOf } from './bundle-api.ts'
 import { areaOfFile } from './change-areas.ts'
 import type { ChangeTransfer } from './change-transfer.ts'
-import { DefinitionsRefused } from './definition-tree.ts'
+import { DefinitionsRefused, isWorkflowKey } from './definition-tree.ts'
 import { lockedWrite } from './locked-writes.ts'
 import { GROUPS_DEFINED_OUTSIDE } from './managed-users.ts'
 import { groupLackingAt, groupsNotLookedUp, openPageSaid } from './members-remote.ts'
@@ -2875,6 +2875,7 @@ export function createWorkspacesApi(
         const behind = await schema.behindMain(found.id)
         return json({
           changes: (await new WorkspaceFileRepository(db).changes(found.id))
+            .filter((c) => !isWorkflowKey(c.path))
             .filter(
               (c) => !heldToAccess || fileRefusals(principal, { [c.path]: true }).length === 0,
             )

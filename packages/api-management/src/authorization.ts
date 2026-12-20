@@ -151,7 +151,8 @@ export const CHANGE_NEEDS = {
   /** Templates, shared code, stylesheets and scripts. */
   code: [CODE],
   form: [STRUCTURE, CODE],
-  workflow: [STRUCTURE, CODE],
+  /** Workflows are set in Settings, and are code (story 674). */
+  workflow: [SETTINGS, CODE],
   language: [TRANSLATION],
   dictionary: [TRANSLATION],
   webhook: [SETTINGS],

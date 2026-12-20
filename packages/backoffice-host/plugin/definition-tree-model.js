@@ -45,3 +45,14 @@ export function readOnlyWords(kind, because) {
     return `${kind} are kept with the site's code, which can't be changed on this site.`
   return undefined
 }
+
+/**
+ * Story 674: why the Workflows card is read only. Without Code it says what any page of the
+ * back office says; the other reasons are said as for any kind. Pure.
+ *
+ * @param {string | null | undefined} because
+ */
+export const workflowsReadOnlyWords = (because) =>
+  because === 'code'
+    ? "You don't have permissions to edit this page"
+    : readOnlyWords('Workflows', because)

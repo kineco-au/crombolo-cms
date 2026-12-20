@@ -7,8 +7,8 @@ core. Story `028`.
 
 ## What a workflow is
 
-An acyclic graph of **stages**, drawn on a canvas in the Workflows section and
-kept as code, a file in `components/workflows/` (story 527).
+An acyclic graph of **stages**, drawn on a canvas on the *Workflows* card in Settings
+(story 674) and kept as code, a file in `components/workflows/` (story 527).
 
 - **A stage** is approved by named **user groups**: ordinary user groups, so
   who approves changes with group membership and needs no deploy. Declare the
@@ -80,7 +80,7 @@ the kind a merge's permissions put it in (`areaOfFile`, [permissions](permission
 | --- | --- |
 | Media | Media items |
 | Library | Library items |
-| Types and code | Types, member types, data types, forms, workflows, templates, shared code, stylesheets, scripts |
+| Types and code | Types, member types, data types, forms, templates, shared code, stylesheets, scripts |
 | Settings | Webhooks, and the Settings cards' values: SEO, synonyms, extensions' settings, hand-made redirects, who may see media |
 
 Languages, the dictionary, the site's own code and its table rows are of no kind. What no
@@ -104,7 +104,7 @@ export const mediaReview = workflow({
 | `selfApproval` | Whether the person who made the change may approve it: `refused`, `allowed`, or `automatic` — a stage they belong to counts their approval as given |
 | `comments` | When a decision needs a comment: `optional`, `on-send-back`, `always` |
 | `unpublish` | Whether taking a covered page down needs approval too ("Request unpublish") |
-| `onChange` | What a request in flight does when the workflow changes: `keep` the version it started under, `restart` from the first stage of the new one, or be `withdrawn`. A workflow deleted, from the designer or by a deploy, withdraws its requests whatever this says: it covers nothing any more, so approving one would only publish a page its author may publish already |
+| `onChange` | What a request in flight does when the workflow changes, a page's or a workspace's (story 674): `keep` the version it started under, `restart` from the first stage of the new one, or be `withdrawn`. A workflow deleted, from the designer or by a deploy, withdraws its requests whatever this says: it covers nothing any more, so approving one would only publish a page its author may publish already |
 | `scheduling` | Whether a request may say when to publish or take the page down. Off unless set; the file carries it only when it is on, so workflows from before it keep their version |
 
 **Administrators may always edit** a waiting page, whatever `onEdit` says: the
@@ -115,6 +115,41 @@ moving a box is not a change. The designer names the requests a change affects,
 and what `onChange` will do to them, before it saves; a change that arrives as
 a file (a deploy, a bundle) applies `onChange` when the schema syncs, and the
 request's history says so.
+
+## Where workflows are set (story 674)
+
+A workspace cannot change the workflow that judges it, so **workflows leave workspaces**: they
+are edited only in Main and take effect at once. A waiting workspace is judged by Main's
+workflows as they are when each decision is made. **They stay files** in
+`components/workflows/`, so they deploy with the code, travel in bundles and are read only
+where code is locked.
+
+- **The *Workflows* card in Settings** (`Crombolo.Dashboard.Workflows`, the designer
+  `workflow-designer.js`) lists each workflow with what it covers and its stages, and opens
+  it. It replaces the node in the Components tab; the old addresses
+  (`section/content/structure/workflows`, `section/content/forms/view/workflows`,
+  `section/settings/workflows`) lead to it, the workflow named in the address kept.
+- **Settings to read, Code as well to change** (`mayChangeWorkflows` in `approvals-api.ts`;
+  the area `workflow` in `CHANGE_NEEDS`). Without Code the card is read only and says *You
+  don't have permissions to edit this page*; where the code is locked, or the site's files are
+  not writable, it says so as before. Types and forms is no longer asked.
+- **The routes** (`<backoffice>/crombolo/api/approvals/workflows…`) need Settings, and ignore
+  the `Crombolo-Workspace` header. Saving needs Settings and Code, the code not locked and the
+  site writable. A save in Main is not recorded as a person's change: a workflow is not a
+  change, and a change never carries one ([workspaces](workspaces.md#workflows-are-set-in-main-story-674)).
+- **Deleting one with requests waiting** raises, as it is saved, the finding a merge raised
+  while workflows were a workspace's: `workflow-requests-withdrawn`, a `409` naming how many
+  are withdrawn, until the delete accepts it (`{ accept: ['workflow-requests-withdrawn'] }`;
+  the card's confirmation, which lists them, does).
+- **`onChange` applies to a workspace's request** as to a page's: each workflow's part of it
+  is kept on its version, restarted from the first stage of the new one, or withdrawn. A part
+  withdrawn, or its workflow deleted, withdraws the whole request, its other parts with it
+  (*Withdrawn: the workflow "<name>" changed.*, or *was removed*), and the workspace may be
+  sent again. The designer's list of what a change affects names such workspaces too.
+- **The command line:** `crombolo workflows list|show` need Settings; `workflows
+  new|update|remove` and `workflows stage add|update|remove` need Code as well, and refuse
+  `--workspace`: *Workflows are set in Main, in Settings, never in a workspace: nothing was
+  changed.*
 
 ## The gate
 

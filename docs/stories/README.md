@@ -294,9 +294,8 @@ it.
 |---|---|---|---|---|---|
 | `454` | Extensions in a workspace | should | XL | abandoned | superseded by 459 |
 | `670` | The workspace of one's own is removed | must | M | ready | 669 |
-| `671` | Skipping a workflow is chosen each time | must | M | ready | 668, 669 |
+| `671` | Skipping a workflow is chosen each time | must | M | in progress | 668, 669 |
 | `672` | An administrator merges without approval, with a reason | must | M | backlog | 671 |
-| `674` | Workflows are set in Settings, in Main | must | M | ready | 663 |
 | `676` | What carries over to approvals per workspace | must | M | ready | 664, 669 |
 | `683` | A page's access is changed in a workspace on a hosted site | should | S | ready | 669 |
 | `684` | Main refuses a change of a kind a workflow covers | must | M | ready | 669, 673 |
