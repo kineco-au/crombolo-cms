@@ -1,6 +1,6 @@
 # 697 — A workspace's people see where its approvals stand
 
-**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** M · **Release:** to be decided
+**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** M · **Release:** 0.106
 **Depends on:** 664, 666, 667
 
 ## Story
