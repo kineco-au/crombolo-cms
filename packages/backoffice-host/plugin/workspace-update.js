@@ -327,8 +327,8 @@ export class CromboloUpdateView extends LitElement {
       ${(this.diff?.clashes ?? []).map((clash, at) => this.#clash(clash, at))}
       ${this._said ? html`<p class="said" role="alert">${this._said}</p>` : nothing}
       <div class="actions">
-        <uui-button look="primary" color="positive" label="Update" ?disabled=${this._busy} @click=${() => this.#update()}>Update</uui-button>
         <uui-button look="secondary" label="Cancel" @click=${() => this.#leave()}>Cancel</uui-button>
+        <uui-button look="primary" color="positive" label="Update" ?disabled=${this._busy} @click=${() => this.#update()}>Update</uui-button>
       </div>
     </form>`
   }

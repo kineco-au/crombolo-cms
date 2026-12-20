@@ -1058,8 +1058,8 @@ export default class CromboloWorkflowDesignerElement extends UmbLitElement {
         ${
           editable
             ? html`<div slot="header-actions" class="tools">
-                <uui-button look="outline" compact label="Add a stage" @click=${() => this.#addStage()}>Add a stage</uui-button>
-                <uui-button look=${this._connecting ? 'primary' : 'outline'} compact label=${connectWords}
+                <uui-button look="secondary" compact label="Add a stage" @click=${() => this.#addStage()}>Add a stage</uui-button>
+                <uui-button look=${this._connecting ? 'primary' : 'secondary'} compact label=${connectWords}
                   @click=${() => {
                     this._connecting = this._connecting ? undefined : true
                   }}

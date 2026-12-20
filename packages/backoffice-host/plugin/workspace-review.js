@@ -277,7 +277,7 @@ export class CromboloWorkspaceReview extends LitElement {
         </div>
         ${
           shown.mayLook && shown.waiting
-            ? html`<uui-button look="outline" label=${W.look} @click=${() => this.#look()}></uui-button>`
+            ? html`<uui-button look="secondary" label=${W.look} @click=${() => this.#look()}></uui-button>`
             : nothing
         }
       </header>

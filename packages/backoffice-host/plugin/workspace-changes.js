@@ -237,16 +237,16 @@ export class CromboloWorkspaceChanges extends LitElement {
         <div class="actions">
           ${
             this.#talkOf(row)
-              ? html`<uui-button look="outline" label=${commentCount(this.#talkOf(row))} @click=${() => this.#openTalk(row)}>${commentCount(this.#talkOf(row))}</uui-button>`
+              ? html`<uui-button look="secondary" label=${commentCount(this.#talkOf(row))} @click=${() => this.#openTalk(row)}>${commentCount(this.#talkOf(row))}</uui-button>`
               : nothing
           }
           ${
             row.changedInMain
-              ? html`<uui-button look="outline" label=${UPDATE_LABEL} ?disabled=${this._readOnly} @click=${() => this.#update()}>${UPDATE_LABEL}</uui-button>`
+              ? html`<uui-button look="secondary" label=${UPDATE_LABEL} ?disabled=${this._readOnly} @click=${() => this.#update()}>${UPDATE_LABEL}</uui-button>`
               : nothing
           }
-          <uui-button look="outline" label=${COPY_LABEL} @click=${() => this.#copy()}>${COPY_LABEL}</uui-button>
-          <uui-button look="outline" label=${UNDO_LABEL} ?disabled=${this._readOnly} @click=${() => this.#undo()}>${UNDO_LABEL}</uui-button>
+          <uui-button look="secondary" label=${COPY_LABEL} @click=${() => this.#copy()}>${COPY_LABEL}</uui-button>
+          <uui-button look="secondary" label=${UNDO_LABEL} ?disabled=${this._readOnly} @click=${() => this.#undo()}>${UNDO_LABEL}</uui-button>
         </div>
       </div>
       ${this._reviewed ? this.#box(row) : nothing}
