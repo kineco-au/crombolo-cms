@@ -20,13 +20,13 @@ An administrator can always publish without approval, giving a reason. The appro
 
 ### Import a site
 
-An import leaves out the pages a workflow covers. To write them too:
+An import carrying pages a workflow covers goes into a workspace and is sent for approval. To write it straight to Main:
 
 ```sh
 bunx crombolo site apply site.tgz --skip-workflows
 ```
 
-> You'll see the pages a workflow covers, then `They are written to Main without approval.`
+> You'll see the pages a workflow covers, then `Everything is written to Main without approval.`
 
 ### Hand work over
 
