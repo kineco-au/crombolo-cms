@@ -296,6 +296,7 @@ it.
 | `454` | Extensions in a workspace | should | XL | abandoned | superseded by 459 |
 | `692` | Approvals per page are removed | must | M | ready | 669, 687, 691 |
 | `714` | A page's History shows its merges, and its Info tab lists no changes | should | M | backlog | 592, 675 |
+| `715` | A page opened as it was at a version in its history | should | M | backlog | 368, 592, 714 |
 
 ### Epic T — Types and templates
 
