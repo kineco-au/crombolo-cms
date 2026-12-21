@@ -15,9 +15,13 @@ A merge choice (696, 702) has one default for everyone. Often the safe answer fo
 the wrong one for another, so people either change it on every merge or leave a default that
 suits nobody.
 
-Asked for by another session. Still to settle with the maintainer: whose groups decide at the
-last approval of a sent workspace (proposed: the sender's, as it is their merge; the approver's
-is the other choice).
+Asked for by another session.
+
+## Decisions
+
+1. **The sender's groups decide** for a sent workspace (maintainer, 2026-12-21): the sender sees
+   their group's default at *Send for approval*, and that is what the last approval records unless
+   the sender or an approver changes it (696). The default never shifts after sending.
 
 ## Proposed
 
@@ -25,8 +29,8 @@ is the other choice).
   `default`. Whoever merges gets the option of the first of their groups listed, otherwise
   `default`. Each option must be one of the choice's own, checked at start-up as 696's are.
 - Used everywhere a default is: shown in the merge view and *Send for approval*, taken when a
-  merge or send leaves the choice out (CLI, API, import staging). At the last approval of a sent
-  workspace, the sender's groups decide.
+  merge or send leaves the choice out (CLI, API, import staging). For a sent workspace, the default
+  is the sender's, taken at the send (decision 1).
 - Recorded as today: the change's `choices` says the answer was a default (`default: true`).
 - Nothing changes for a choice without `defaults`.
 

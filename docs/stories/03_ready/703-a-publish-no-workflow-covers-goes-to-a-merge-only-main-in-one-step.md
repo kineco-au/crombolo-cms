@@ -20,7 +20,7 @@ one.
 
 Asked for by another session. Decided with the maintainer on 2026-12-21: no dialog. Publish
 itself goes to Main, and a declared merge choice moves onto the button. The board is artboard 34.
-Still to settle: the words, and the command line.
+Still to settle: the words on artboard 34.
 
 ## Decisions
 
@@ -37,6 +37,11 @@ Still to settle: the words, and the command line.
    one merge choice declared (a menu cannot ask two questions).
 4. **Inside a named workspace nothing changes:** Publish stays within it, and the choice is asked
    at the merge.
+5. **The command line does it too:** `--merge` on the content commands that save or publish
+   (`crombolo content publish <page> --merge`), with `--choice key=option` (696). It opens a
+   workspace named after the page, makes the change there and merges it at once as the signed-in
+   person, as 700's `site import --merge` does for an import. It is refused, naming why, where a
+   workflow covers the change or the person may not merge it, and nothing is written.
 
 ## Proposed
 
@@ -44,8 +49,6 @@ Still to settle: the words, and the command line.
   merge entry, `Crombolo.WorkspaceMerged`.
 - A merge that fails (a conflict, a refusal) leaves the change in its workspace and switches the
   tab there, saying why.
-- The command line already does this in two steps (`workspace open`, `workspace merge`); a
-  one-step command is to be decided with the maintainer, or the reason it needs none stated.
 
 ## Acceptance criteria
 
@@ -57,6 +60,9 @@ Still to settle: the words, and the command line.
       *Publish to Main*.
 - [ ] Each fallback (covered, not theirs to merge, *Save* alone, more than one choice) opens 669's
       prompt as today; inside a named workspace nothing changes.
+- [ ] `--merge` (with `--choice`) on the content commands publishes to a merge-only Main in one
+      step, and is refused, writing nothing, where the change is covered or not theirs to merge;
+      `-o json` answers the change made. `cli:spec` updated.
 - [ ] A failed merge leaves the change in its workspace, the tab switched there, with the reason
       shown.
 - [ ] Nothing changes on a site whose Main is not merge-only.
