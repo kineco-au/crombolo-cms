@@ -6,6 +6,10 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+## v0.107.0 — 2026-12-21
+
+Tried beside 0.106.0.
+
 - **A site's own choice on a merge (702).** `crombolo.config.ts` declares `mergeChoices` as an
   extension does (696): each a key, a label, two or more options and a default. Each is asked
   as `site.<key>`, after the extensions' choices, wherever theirs are: the merge, *Send for
