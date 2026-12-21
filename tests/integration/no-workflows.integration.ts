@@ -267,13 +267,14 @@ function asBefore(name: string, workflows: (site: StartedSite) => Promise<void>)
     for (const who of [ADA, LEE, ADMIN_LOGIN]) {
       site.as(who)
       nothingOfApprovals(await site.done('inbox'))
-      const listed = await site.json<{ workspaces: unknown[]; items: unknown[] }>(
+      const listed = await site.json<{ workspaces: unknown[]; items?: unknown }>(
         'approvals',
         'list',
         '--history',
       )
       expect(listed.workspaces).toEqual([])
-      expect(listed.items).toEqual([])
+      // Story 692: a page's own requests are no longer listed.
+      expect(listed.items).toBeUndefined()
     }
     site.as(ADMIN_LOGIN)
     nothingOfApprovals(await site.done('upgrade', 'check'))
