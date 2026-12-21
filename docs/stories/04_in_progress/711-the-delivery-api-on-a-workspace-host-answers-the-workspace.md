@@ -30,6 +30,19 @@ Found by story 626's tests, 2026-12-21. It is older than 626.
   answer as now. On a workspace's site, the workspace rules hold: answered to a member or a link's
   holder, never cached or indexed, and analytics answer every field empty (626).
 
+## Decision
+
+Maintainer, 2026-12-21: **Crombolo's address answers a workspace's site exactly as Umbraco's does:**
+on the workspace's host, and with its link, header or cookie, under the same rules. The two
+addresses always agree.
+
+## Plan
+
+`inWorkspaceSite` (`packages/server/src/server.ts`) treats `FIXED_DELIVERY_API_PREFIX` as it treats
+`DELIVERY_API_PREFIX`, ahead of the back-office pass-through, so only the Delivery API below the back
+office's path changes. Then check the Delivery API's handler is reached the same way from both
+prefixes inside a workspace's site.
+
 ## Acceptance criteria
 
 - [ ] A test, failing first: on a workspace's host, `/crombolo/delivery/api/v2/content/item/…`
