@@ -22,15 +22,13 @@ Asked for by another session. Still to settle with the maintainer before it is b
 
 - **A design board** for the prompt with the second action and the merge choices in it, and the
   words (*Publish to Main* is the asking session's suggestion).
-- **What "sends the request there" means** for a change nothing covers: as written it reads as the
-  merge alone (nothing is sent for approval).
 
 ## Proposed
 
 - **A second action in the prompt, *Publish to Main*,** shown only where the person may merge and
   no workflow covers anything in the change (the same test as a direct merge). It opens a
-  workspace named as *Create workspace* would name it, saves the change there, and merges it at
-  once as that person. The tab stays in Main.
+  workspace named as *Create workspace* would name it, makes the save or publish there, and
+  merges it at once as that person. Nothing is sent for approval. The tab stays in Main.
 - **Merge choices asked there:** where any are declared (696, 702), the prompt shows them as the
   merge view does, at their defaults, and the merge records them.
 - **Covered, or not theirs to merge:** the prompt is as today. *Create workspace* stays, and a
