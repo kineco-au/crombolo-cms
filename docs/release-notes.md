@@ -14,6 +14,16 @@ point at `docs/stories/`.
   the components' file API too. Each needs the Code permission, in Main, never while
   `CROMBOLO_CODE=locked`. `crombolo components new actions/<name>` writes the same starter, a
   `.ts` file, in place of a component's; its output gains `action`. No migration.
+- **A site runs within 512 MB (698).** 512 MB with no swap is now the smallest instance a site must
+  run in, with everything it starts, and every release is tested in a container of that size: a
+  site of 1,000 pages and 200 media items started, served, worked on in a workspace, imported again
+  and shown from a changed workspace. Two changes make it fit: the process `crombolo start`
+  supervises the server from takes about 20 MB rather than 100, and on an instance of 1 GB or less
+  the server's heap is sized for half of the instance's memory rather than for the machine's
+  (`BUN_JSC_forceRAMSize` chooses another). *The memory a site needs*, in `docs/operations.md`, has
+  the figures. **On a 512 MB instance, stop and start the site rather than `crombolo restart`**,
+  which runs two servers at once for a moment and there is not room for both once the site has been
+  used. No migration.
 
 ## v0.107.0 — 2026-12-21
 

@@ -585,6 +585,7 @@ jobs:
     # chosen to publish without it.
     load:
         name: load (${{ matrix.dialect }}${{ matrix.shards > 1 && format(' {0}/{1}', matrix.shard, matrix.shards) || '' }})
+        needs: client
         if: >-
             github.event_name == 'push' &&
             github.ref == 'refs/heads/main' &&
@@ -649,6 +650,17 @@ jobs:
                   test -n "$files"
                   # Unquoted on purpose: one argument per file, as in the unit shards.
                   bun run test:ci --timeout 600000 $files
+            # Story 698's site within 512 MB runs in `test:load` too: it builds the image a
+            # release publishes, which packs the back office, and starts it capped.
+            - if: matrix.shards == 1
+              uses: actions/cache/restore@v6
+              with:
+                  path: ${{ env.DIST_PATH }}
+                  key: >-
+                      backoffice-dist-${{ hashFiles('bun.lock', 'scripts/vendor-backoffice.ts',
+                      'packages/backoffice-dist/upstream-static/**',
+                      'packages/backoffice-dist/UMBRACO_CLIENT', 'scripts/fork.ts') }}
+                  fail-on-cache-miss: true
             - if: matrix.shards == 1
               run: bun run test:load
             # Stories 086 and 175's benchmark: a generated 25,000-page site, timed

@@ -50,6 +50,16 @@ export type SupervisorMessage =
 export const isSupervisedChild = (): boolean => Bun.env[CHILD_ENV] === '1'
 export const isRestartChild = (): boolean => Bun.env[RESTART_ENV] === '1'
 
+/**
+ * Whether a command line is a `start` that only supervises, so nothing else of the command
+ * line need load. `--from` makes the site first, in this process; what is wrong with the
+ * flags, the child says.
+ */
+export const supervisesAlone = (args: readonly string[]): boolean =>
+  args[0] === 'start' &&
+  !isSupervisedChild() &&
+  !args.some((arg) => arg === '--from' || arg.startsWith('--from='))
+
 const writeJson = (file: string, value: unknown) => {
   mkdirSync(dirname(file), { recursive: true })
   writeFileSync(file, `${JSON.stringify(value, null, 2)}\n`)
@@ -102,6 +112,22 @@ export function childArgv(argv: readonly string[], restart: boolean, made: boole
   return out
 }
 
+/** The most memory a site may have for its server's heap to be sized for it. */
+const SMALL_MB = 1_024
+
+/**
+ * On an instance of a gigabyte or less, the server's heap is sized for half of it: the
+ * runtime sizes it by the machine's memory, not the container's, and the rest of the site
+ * needs the other half (story 698, docs/operations.md, "The memory a site needs").
+ */
+export function heapSizing(
+  bytes: number,
+  env: Record<string, string | undefined> = Bun.env,
+): Record<string, string> {
+  if (!(bytes > 0) || bytes > SMALL_MB * 1024 * 1024 || env.BUN_JSC_forceRAMSize) return {}
+  return { BUN_JSC_forceRAMSize: String(Math.floor(bytes / 2)) }
+}
+
 /** The last lines a child wrote to stderr, which say why it did not start. */
 function tailOf(text: string): string {
   return text
@@ -115,6 +141,8 @@ function tailOf(text: string): string {
 interface Child {
   proc: Subprocess<'inherit' | 'ignore', 'inherit', 'pipe'>
   stderr: string
+  /** Once all it wrote to stderr has been passed on. */
+  drained: Promise<void>
   ready: Promise<number | undefined>
 }
 
@@ -137,10 +165,16 @@ export async function supervise(argv: readonly string[], siteDir: string, made: 
     const ready = new Promise<number | undefined>((resolve) => {
       readied = resolve
     })
-    const child: Child = { proc: undefined as never, stderr: '', ready }
+    const child: Child = {
+      proc: undefined as never,
+      stderr: '',
+      drained: Promise.resolve(),
+      ready,
+    }
     child.proc = Bun.spawn([process.execPath, bin, ...childArgv(args, asRestart, made)], {
       env: {
         ...process.env,
+        ...heapSizing(process.constrainedMemory()),
         [CHILD_ENV]: '1',
         ...(asRestart ? { [RESTART_ENV]: '1', PORT: String(port) } : {}),
       },
@@ -160,7 +194,7 @@ export async function supervise(argv: readonly string[], siteDir: string, made: 
           })
       },
     })
-    void (async () => {
+    child.drained = (async () => {
       const decoder = new TextDecoder()
       for await (const chunk of child.proc.stderr) {
         process.stderr.write(chunk)
@@ -238,9 +272,10 @@ export async function supervise(argv: readonly string[], siteDir: string, made: 
 
   /** The serving child exiting by itself takes the supervisor with it, as the server did before. */
   const watch = (child: Child) => {
-    void child.proc.exited.then((code) => {
+    void child.proc.exited.then(async (code) => {
       if (current !== child) return
       if (stopping) return
+      await child.drained
       leave(code ?? 1)
     })
   }
