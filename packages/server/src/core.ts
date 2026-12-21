@@ -182,8 +182,8 @@ export interface CoreHooks {
   /** Opens the database in place of connecting to the configured one. */
   openDatabase?: () => Promise<Db>
   /**
-   * Test only: Main is written, and a page sent for approval on its own, as before story 669,
-   * standing for the site an upgrade finds with such requests open. Never set by a site.
+   * Test only: Main is written though a workflow covers it, as before story 669, so a test can
+   * seed covered pages there. Never set by a site.
    */
   asBefore669?: boolean
   /** Story 544: where a settings request works, for an extension's redirects. */
@@ -1430,7 +1430,6 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     db,
     hasTemplate: (type) => renderer.templateOf(type) !== undefined,
     cache,
-    approvals: operations.approvals,
     operations: operations.documents,
     dispatcher,
     eventRetentionDays: config.eventRetentionDays,

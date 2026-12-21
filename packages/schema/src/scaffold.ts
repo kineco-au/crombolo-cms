@@ -221,7 +221,6 @@ export function newWorkflow(options: NewWorkflowOptions): SchemaWorkflow {
         : {}),
     },
     publishersMaySkip: false,
-    onEdit: 'withdraw',
     selfApproval: 'refused',
     comments: 'optional',
     unpublish: false,

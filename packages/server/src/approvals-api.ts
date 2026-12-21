@@ -1,7 +1,7 @@
 /**
- * The Approvals section's and the page tab's reads and actions (story 028),
- * under `<backoffice>/crombolo/api/approvals/`, and saving a workflow drawn in
- * the designer back to `components/workflows/`. docs/workflows.md.
+ * The Inbox's workspace requests, a page's covering workflows for its Info tab (story 692), the
+ * switch, and saving a workflow drawn in the designer back to `components/workflows/`, under
+ * `<backoffice>/crombolo/api/approvals/`. docs/workflows.md.
  *
  * A workflow is written as its file, validated against the whole set first,
  * then synced at once, so the gate follows it without a restart; the file is
@@ -13,7 +13,6 @@ import { hasSection, type Principal } from '@crombolo/api-management/domain'
 import { CHANGE_CLASSES, needsAcceptance, type SchemaWorkflow } from '@crombolo/core'
 import {
   ApprovalRepository,
-  type ApprovalScheduleEntry,
   type Db,
   readAllWorkflows,
   readWorkflowsSwitch,
@@ -207,39 +206,23 @@ async function waitingWorkspaces(db: Db, id: string) {
   return out
 }
 
-async function changePreview(
-  ctx: ApprovalsApiContext,
-  principal: Principal,
-  workflow: SchemaWorkflow,
-) {
+/** What saving a changed workflow would do to the workspaces waiting under it. */
+async function changePreview(ctx: ApprovalsApiContext, workflow: SchemaWorkflow) {
   const id = workflow.key ?? workflow.alias
   const stored = (await ctx.approvals.workflows()).find(
     (s) => (s.workflow.key ?? s.workflow.alias) === id,
   )
   const version = workflowVersion(workflow)
   if (stored && stored.version === version) return []
-  // A scheduled request is decided already: a change leaves it alone.
-  const waiting = (await ctx.approvals.inFlight(principal)).filter(
-    (r) => r.state === 'waiting' && (r.workflow.key ?? r.workflow.alias) === id,
-  )
-  return [
-    ...waiting.map((r) => ({ key: r.key, page: r.nodeName, outcome: workflow.onChange })),
-    ...(await waitingWorkspaces(ctx.db, id)).map((w) => ({ ...w, outcome: workflow.onChange })),
-  ]
+  return (await waitingWorkspaces(ctx.db, id)).map((w) => ({ ...w, outcome: workflow.onChange }))
 }
 
 /** What deleting a workflow would do: its waiting requests are withdrawn. */
-async function removalPreview(ctx: ApprovalsApiContext, principal: Principal, alias: string) {
+async function removalPreview(ctx: ApprovalsApiContext, alias: string) {
   const stored = (await ctx.approvals.workflows()).find((s) => s.workflow.alias === alias)
   if (!stored) return []
   const id = stored.workflow.key ?? stored.workflow.alias
-  const waiting = (await ctx.approvals.inFlight(principal)).filter(
-    (r) => r.state === 'waiting' && (r.workflow.key ?? r.workflow.alias) === id,
-  )
-  return [
-    ...waiting.map((r) => ({ key: r.key, page: r.nodeName, outcome: 'withdraw' as const })),
-    ...(await waitingWorkspaces(ctx.db, id)).map((w) => ({ ...w, outcome: 'withdraw' as const })),
-  ]
+  return (await waitingWorkspaces(ctx.db, id)).map((w) => ({ ...w, outcome: 'withdraw' as const }))
 }
 
 /**
@@ -263,20 +246,6 @@ async function removalFindings(ctx: ApprovalsApiContext, alias: string, accepted
   return costed.filter((f) => f.accept && !accepted.includes(f.kind) && !accepted.includes(f.id))
 }
 
-/**
- * `schedule`: `[{ culture, publishTime, unpublishTime }]`, times in ISO form.
- * A time that does not parse stays an invalid date, which the engine refuses.
- */
-function readSchedule(value: unknown): ApprovalScheduleEntry[] | null {
-  if (!Array.isArray(value)) return null
-  const time = (t: unknown) => (typeof t === 'string' && t ? new Date(t) : null)
-  return value.map((e: Record<string, unknown>) => ({
-    culture: typeof e?.culture === 'string' && e.culture ? e.culture : null,
-    publishTime: time(e?.publishTime),
-    unpublishTime: time(e?.unpublishTime),
-  }))
-}
-
 interface Call {
   request: Request
   ctx: ApprovalsApiContext
@@ -287,28 +256,6 @@ const bodyOf = async (request: Request) =>
 const text = (value: unknown) => (typeof value === 'string' ? value : undefined)
 const mayNotRead = () =>
   json({ ok: false, message: 'You do not have access to set up workflows.' }, 403)
-
-const decide =
-  (verb: 'approve' | 'send-back' | 'withdraw') =>
-  async ({ request, ctx }: Call, { key }: Params) => {
-    const { approvals, principal } = ctx
-    const b = await bodyOf(request)
-    if (verb === 'approve')
-      return json(
-        await approvals.approve(
-          principal,
-          key as string,
-          text(b.stage),
-          text(b.comment),
-          text(b.seen),
-        ),
-      )
-    if (verb === 'send-back')
-      return json(
-        await approvals.sendBack(principal, key as string, text(b.stage), text(b.comment)),
-      )
-    return json(await approvals.withdraw(principal, key as string))
-  }
 
 /** Story 666: the workspace a request's key names, decided as the remote's routes decide it. */
 async function requestWorkspace(ctx: ApprovalsApiContext, key: string) {
@@ -336,37 +283,29 @@ const workspaceDecide =
     return json({ ok: true, ...(await found.requests.inFull(ctx.principal, key as string)) })
   }
 
-const pageOf = (url: URL) => {
-  const skip = Math.max(0, Number(url.searchParams.get('skip') ?? 0) || 0)
-  const take = Math.min(100, Math.max(1, Number(url.searchParams.get('take') ?? 25) || 25))
-  return { skip, take }
-}
-
 /** The Approvals API's routes, below `approvals/`. */
 export const approvalsRoutes = routeTable<Call>([
-  read('page/:key', async ({ ctx }, { key }) =>
-    json(await ctx.approvals.forPage(ctx.principal, key as string)),
-  ),
-  write('POST', 'page/:key/send', 'content', async ({ request, ctx }, { key }) => {
-    const b = await bodyOf(request)
-    const cultures = Array.isArray(b.cultures) ? b.cultures.map(String) : null
-    return json(
-      await ctx.approvals.send(
-        ctx.principal,
-        key as string,
-        b.action === 'unpublish' ? 'unpublish' : 'publish',
-        cultures && cultures.length > 0 ? cultures : null,
-        text(b.comment),
-        readSchedule(b.schedule),
-      ),
+  // Story 692: the workflows covering a page, for its Info tab.
+  read('covering/:key', async ({ ctx }, { key }) => {
+    const workflows = await ctx.approvals.coveringPage(ctx.principal, key as string)
+    const names = new Map(
+      (await new UserGroupRepository(ctx.db).all()).map((g) => [g.alias, g.name] as const),
     )
+    return json({
+      workflows: workflows.map((w) => ({
+        alias: w.alias,
+        name: w.name,
+        stages: w.stages.map((s) => ({
+          alias: s.alias,
+          name: s.name ?? s.alias,
+          next: s.next,
+          ...(s.position ? { position: s.position } : {}),
+          approvers: s.approvers.map((alias) => ({ alias, name: names.get(alias) ?? alias })),
+        })),
+      })),
+      mayDesign: mayChangeWorkflows(ctx.principal),
+    })
   }),
-  read('request/:key', async ({ ctx }, { key }) =>
-    json({ ok: true, ...(await ctx.approvals.inFull(ctx.principal, key as string)) }),
-  ),
-  write('POST', 'request/:key/approve', 'content', decide('approve')),
-  write('POST', 'request/:key/send-back', 'content', decide('send-back')),
-  write('POST', 'request/:key/withdraw', 'content', decide('withdraw')),
   // Story 666: a workspace's request, by its key, each item marked, approved or sent back whole.
   read('workspace/:key', async ({ ctx }, { key }) => {
     const found = await requestWorkspace(ctx, key as string)
@@ -405,34 +344,13 @@ export const approvalsRoutes = routeTable<Call>([
   }),
   write('POST', 'workspace/:key/approve', 'allowed', workspaceDecide('approve')),
   write('POST', 'workspace/:key/send-back', 'allowed', workspaceDecide('send-back')),
-  read('waiting', async ({ ctx }) =>
-    json({ items: await ctx.approvals.waitingFor(ctx.principal) }),
-  ),
-  read('in-flight', async ({ ctx }) =>
-    json({ items: await ctx.approvals.inFlight(ctx.principal) }),
-  ),
-  read('history', async ({ request, ctx }) => {
-    const { skip, take } = pageOf(new URL(request.url))
-    return json(await ctx.approvals.finished(ctx.principal, skip, take))
-  }),
-  read('requests', async ({ request, ctx }) => {
-    const url = new URL(request.url)
-    const { skip, take } = pageOf(url)
-    const flag = (name: string, otherwise: boolean) => {
-      const value = url.searchParams.get(name)
-      return value === null ? otherwise : value === 'true'
-    }
-    const include = { pending: flag('pending', true), decided: flag('decided', false) }
-    return json(await ctx.approvals.requests(ctx.principal, include, skip, take))
-  }),
-  // Whether Approvals and a page's Workflow tab show: a workflow, or a request still open.
+  // Whether the Inbox's approvals say a workflow is set up.
   read('active', async ({ ctx }) => {
     // Story 687: off, nothing of approvals is shown, as if none had been set up.
     if (!(await readWorkflowsSwitch(ctx.db)).on)
       return json({ active: false, workflows: 0, mayDesign: mayChangeWorkflows(ctx.principal) })
     const workflows = (await ctx.approvals.workflows()).length
-    const active = workflows > 0 || (await ctx.approvals.inFlight(ctx.principal)).length > 0
-    return json({ active, workflows, mayDesign: mayChangeWorkflows(ctx.principal) })
+    return json({ active: workflows > 0, workflows, mayDesign: mayChangeWorkflows(ctx.principal) })
   }),
   read('workflows', async ({ ctx }) => {
     if (!mayReadWorkflows(ctx.principal)) return mayNotRead()
@@ -518,7 +436,7 @@ async function designWorkflow(
   const here = loadedOf(ctx).files.get(`workflow:${alias}`)
   const file = here ?? join(ctx.componentsDir, WORKFLOWS_DIR, `${alias}.ts`)
   if (request.method === 'DELETE') {
-    if (preview) return json({ ok: true, affected: await removalPreview(ctx, principal, alias) })
+    if (preview) return json({ ok: true, affected: await removalPreview(ctx, alias) })
     if (readOnlyBecause(ctx)) return readOnly(ctx)
     if (!existsSync(file)) return json({ ok: false, message: 'There is no such workflow.' }, 404)
     const asked = await bodyOf(request)
@@ -584,7 +502,7 @@ async function designWorkflow(
         })
   })
   if (problems.length > 0) return json({ ok: false, problems }, 400)
-  const affected = await changePreview(ctx, principal, workflow)
+  const affected = await changePreview(ctx, workflow)
   if (preview) return json({ ok: true, affected })
   if (readOnlyBecause(ctx)) return readOnly(ctx)
   mkdirSync(dir, { recursive: true })

@@ -120,12 +120,12 @@ export async function refuseUnknownApprovers(
     )
 }
 
-/** How many requests wait on a workflow; undefined when the site has no database yet. */
+/** How many workspaces wait on a workflow; undefined when the site has no database yet. */
 export const openRequests = (config: CromboloConfig, workflow: SchemaWorkflow) =>
   withSiteDb(
     config,
     async (db) =>
-      (await new ApprovalRepository(db).waitingUnder(workflow.key ?? workflow.alias)).length,
+      (await new ApprovalRepository(db).waitingPartsUnder(workflow.key ?? workflow.alias)).length,
   )
 
 /** Story 693: a workspace in progress under a workflow, as the site's workflow route lists it. */

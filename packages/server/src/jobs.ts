@@ -25,7 +25,6 @@ import {
 import type { PublishedCache } from '@crombolo/render'
 import { auditRetainedSince } from './adapters/audit.ts'
 import { createElementPort } from './adapters/elements.ts'
-import type { Approvals } from './approvals.ts'
 import type { ContentDispatcher } from './content-dispatch.ts'
 import type {
   ContentNotificationRunner,
@@ -85,8 +84,6 @@ export interface JobsOptions {
   /** Content notifications (story 045): queued by changes, sent here. Absent without e-mail. */
   contentNotifications?: ContentNotificationRunner
   contentNotificationsMs?: number
-  /** Told what scheduled publishing did, for the approval requests waiting on it (story 029). */
-  approvals?: Pick<Approvals, 'scheduleFired' | 'sweepScheduled' | 'sweepStalled'>
   /**
    * Publishes what a schedule says, as the site (story 170): recorded, tracked and
    * announced as an editor's publish is.
@@ -195,12 +192,6 @@ export function createBackgroundJobs(options: JobsOptions): BackgroundJobs {
         : await options.operations.unpublish(actor, due.key, cultures)
       if (result.ok) (release ? run.published : run.unpublished).push(due.key)
       else run.failed.push({ key: due.key, reason: result.reason })
-      await options.approvals?.scheduleFired(
-        due.key,
-        due.culture,
-        due.action,
-        result.ok ? { ok: true } : { ok: false, reason: result.reason },
-      )
     }
     // Library elements: no approvals and no redirects, so the port publishes them directly.
     for (const due of await elementRows.dueSchedules(now)) {
@@ -213,8 +204,6 @@ export function createBackgroundJobs(options: JobsOptions): BackgroundJobs {
       if (result.ok) (due.action === 'Release' ? run.published : run.unpublished).push(due.key)
       else run.failed.push({ key: due.key, reason: result.reason })
     }
-    await options.approvals?.sweepScheduled(now.getTime())
-    await options.approvals?.sweepStalled?.()
     // The operations recorded, announced and refreshed what they did themselves.
     return run
   }

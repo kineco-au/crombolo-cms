@@ -11,9 +11,6 @@
 /** How many of a stage's approvers must approve: one, a majority, all, or a number. */
 export type StageRequirement = 'one' | 'majority' | 'all' | number
 
-/** What saving a page does while it waits for approval. */
-export type WorkflowOnEdit = 'withdraw' | 'approve-latest' | 'lock' | 'lock-after-first-approval'
-
 /** Whether the person who made the change may approve it. */
 export type WorkflowSelfApproval = 'refused' | 'allowed' | 'automatic'
 
@@ -36,12 +33,6 @@ export const WORKFLOW_KIND_WORDS: Readonly<Record<WorkflowKind, string>> = {
   settings: 'Settings',
 }
 
-export const WORKFLOW_ON_EDIT: readonly WorkflowOnEdit[] = [
-  'withdraw',
-  'approve-latest',
-  'lock',
-  'lock-after-first-approval',
-]
 export const WORKFLOW_SELF_APPROVAL: readonly WorkflowSelfApproval[] = [
   'refused',
   'allowed',
@@ -73,7 +64,6 @@ export interface SchemaWorkflow {
   name: string
   appliesTo: { branches: string[]; contentTypes: string[]; kinds?: WorkflowKind[] }
   publishersMaySkip: boolean
-  onEdit: WorkflowOnEdit
   selfApproval: WorkflowSelfApproval
   comments: WorkflowComments
   unpublish: boolean

@@ -155,12 +155,11 @@ export interface WorkflowSyncReport {
 }
 
 /**
- * Stores the workflows and applies each changed one's `on-change` to the
- * requests in flight under it: `keep` leaves them on the version they started
- * with, `restart` starts them again from the first stage of the new one, and
- * `withdraw` ends them. A workflow that is gone covers nothing, so its requests
- * are withdrawn whatever it said: approving one would only publish a page its
- * author may publish already.
+ * Stores the workflows and applies each changed one's `on-change` to the workspaces
+ * waiting under it: `keep` leaves their parts on the version they started with,
+ * `restart` starts them again from the first stage of the new one, and `withdraw`
+ * ends them. A workflow that is gone covers nothing, so what waits under it is
+ * withdrawn whatever it said.
  */
 export async function syncWorkflows(
   db: Db,
@@ -178,27 +177,7 @@ export async function syncWorkflows(
     report.changed.push((now ?? was)?.workflow.alias ?? id)
     const rule = now ? (now.workflow.onChange ?? 'keep') : 'withdraw'
     const comment = now ? 'the workflow changed' : 'the workflow was removed'
-    // Story 705: each under its row's lock, read again there, as a decision takes it.
-    for (const waiting of await new ApprovalRepository(db).waitingUnder(id)) {
-      const outcome = await db.transaction(async (tx) => {
-        const requests = new ApprovalRepository(tx)
-        const request = await requests.locked(waiting.id)
-        if (request?.state !== 'waiting' || request.workflowVersion === now?.version)
-          return undefined
-        if (rule === 'keep') return 'kept' as const
-        if (rule === 'restart' && now) {
-          await requests.rebase(request.id, now.workflow, now.version)
-          for (const stage of startStages(now.workflow)) await requests.addStep(request.id, stage)
-          await requests.record(request.id, { kind: 'restarted', comment: 'the workflow changed' })
-          return 'restarted' as const
-        }
-        await requests.setState(request.id, 'withdrawn')
-        await requests.record(request.id, { kind: 'withdrawn', comment })
-        return 'withdrawn' as const
-      })
-      if (outcome) report.requests.push({ key: waiting.key, workflow: id, outcome })
-    }
-    // Story 674: a workspace's part, likewise; withdrawn, the whole workspace's request ends.
+    // Story 674: each workspace's part; withdrawn, the whole workspace's request ends.
     // Story 705: the workspace's request's row first, then the part's.
     for (const waiting of await new ApprovalRepository(db).waitingPartsUnder(id)) {
       if (waiting.workspaceRequestId === null) continue

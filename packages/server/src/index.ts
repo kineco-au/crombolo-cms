@@ -348,8 +348,6 @@ export {
   type CoveredPage,
   coveredInMain,
   coveredInSet,
-  type PerPageRequest,
-  perPageRequestsOpen,
   SKIP_WORDS,
   skipRefusal,
   type WorkspaceCoverage,

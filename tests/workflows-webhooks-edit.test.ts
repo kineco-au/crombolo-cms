@@ -25,7 +25,6 @@ const workflow = (): SchemaWorkflow => ({
   name: 'Sign-off',
   appliesTo: { branches: [], contentTypes: ['page'] },
   publishersMaySkip: true,
-  onEdit: 'withdraw',
   selfApproval: 'refused',
   comments: 'optional',
   unpublish: false,

@@ -276,17 +276,14 @@ describe('approvals', () => {
 
   test('the engine refuses a decision from a token, or from CI', async () => {
     const h = await site()
-    const approvals = createApprovals({
-      db: h.server.db,
-      publisher: {} as Parameters<typeof createApprovals>[0]['publisher'],
-    })
+    const approvals = createApprovals({ db: h.server.db })
     for (const who of [
       principal({ viaToken: { key: randomUUID(), name: 'deploy' } }),
       principal({ ci: { rule: 'r', claims: {} } }),
     ]) {
       for (const decide of [
-        () => approvals.approve(who, randomUUID(), undefined, undefined),
-        () => approvals.sendBack(who, randomUUID(), undefined, undefined),
+        () => approvals.decideWorkspacePart(who, randomUUID(), 'approve', undefined, undefined),
+        () => approvals.decideWorkspacePart(who, randomUUID(), 'send-back', undefined, undefined),
       ]) {
         const refused = await decide().catch((error: unknown) => error)
         expect(refused).toBeInstanceOf(ApprovalRefused)

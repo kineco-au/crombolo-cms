@@ -98,7 +98,6 @@ describe('an approval workflow written in TypeScript', () => {
       alias: 'articleApproval',
       name: 'Article approval',
       appliesTo: { branches: [], contentTypes: ['article'] },
-      onEdit: 'approve-latest',
       onChange: 'restart',
       stages: [
         { alias: 'subEdit', approvers: ['subEditors'], next: ['edit'] },
@@ -278,7 +277,7 @@ describe('the designer', () => {
     })
     const file = join(schemaDir, '..', 'components', 'workflows', 'articleApproval.ts')
     const broken = await h.put(`${api}/articleApproval/source`, {
-      content: WORKFLOW_TS.replace("onEdit: 'approve-latest'", "onEdit: 'whenever'"),
+      content: WORKFLOW_TS.replace("comments: 'on-send-back'", "comments: 'whenever'"),
     })
     expect(broken.status).toBe(400)
     expect(readFileSync(file, 'utf8')).toBe(WORKFLOW_TS)

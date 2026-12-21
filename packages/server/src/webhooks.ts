@@ -16,7 +16,6 @@ import {
   type WebhookRow,
 } from '@crombolo/data'
 import type { SiteContentEvent } from '@crombolo/render'
-import type { ApprovalWebhookFacts } from './approvals.ts'
 import type { CommerceEventFacts } from './commerce-webhooks.ts'
 import { type RunReport, retryAfter } from './form-handlers.ts'
 import { logger } from './logging.ts'
@@ -387,6 +386,23 @@ const workspaceOf = (facts: WebhookFacts) => {
         }
       : {}),
   }
+}
+
+/** Story 441: a page's approval step, facts only; raised before story 692, perhaps still queued. */
+interface ApprovalWebhookFacts {
+  request: string
+  page: { key: string; name: string }
+  workflow: { alias: string; name: string }
+  stage?: { alias: string; name: string; groups: string[] }
+  by?: { key: string; name: string }
+  at: string
+  action: string
+  schedule?: Array<{
+    culture: string | null
+    publishTime: string | null
+    unpublishTime: string | null
+  }>
+  outcome?: 'published' | 'unpublished' | 'scheduled'
 }
 
 /** Story 441: an approval step as a payload names it. Pure. */

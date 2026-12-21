@@ -1,7 +1,7 @@
 /** What the `types` commands share: loading `schema/`, applying it, and the upgrade check. */
 import { existsSync } from 'node:fs'
 import { writeFile } from 'node:fs/promises'
-import { allSchemaStates } from '@crombolo/data'
+import { allSchemaStates, openPageRequestSays } from '@crombolo/data'
 import {
   allProperties,
   hashSchemaSet,
@@ -166,7 +166,7 @@ export async function upgradeCheck(io: Io, config: CromboloConfig, set: Record<s
     )
   for (const open of report.perPageRequests)
     io.say(
-      `  approval  "${open.page}" waits on ${open.workflow} (${open.action}, ${open.state}): it finishes as it was sent; a change to it now is made in a workspace`,
+      `  approval  ${openPageRequestSays(open)}: approve, send back or withdraw it on the release before, then upgrade`,
     )
   for (const held of report.workflowChanges)
     io.say(

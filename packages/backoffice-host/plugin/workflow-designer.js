@@ -87,7 +87,6 @@ const blank = () => ({
   name: 'New workflow',
   appliesTo: { branches: [], contentTypes: [] },
   publishersMaySkip: false,
-  onEdit: 'withdraw',
   selfApproval: 'refused',
   comments: 'optional',
   unpublish: false,

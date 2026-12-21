@@ -478,11 +478,10 @@ export function createRemote(options: RemoteOptions): Remote {
       })
     : undefined
 
-  // Story 240: page approvals, as the Approvals section does them.
+  // Story 240: approvals, as the Inbox decides them; workspaces only since story 692.
   const approvalRoutes = options.operations?.approvals
     ? createApprovalRoutes({
         db,
-        approvals: options.operations.approvals,
         // Story 664: a workspace sent for approval, where workspaces are on.
         workspaceRequests: () =>
           workspacesOn(config) ? options.workspaces?.()?.requests : undefined,

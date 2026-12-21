@@ -1,26 +1,23 @@
 /**
- * What waits on a person (story 595): the page approvals and the workspaces sent for approval
- * (story 666) at a stage they may decide, the form entries they may review, the comments they
+ * What waits on a person (story 595): the workspaces sent for approval (story 666) at a stage
+ * they may decide, the form entries they may review, the comments they
  * have yet to read (story 583) and the translations back for them to review (story 600),
  * newest first. One answer for the Inbox, the count on its tab and `crombolo inbox`.
  * docs/workflows.md, "The Inbox".
  */
 import { hasSection, type Principal } from '@crombolo/api-management/domain'
-import { normaliseUuid, type SchemaForm } from '@crombolo/core'
+import type { SchemaForm } from '@crombolo/core'
 import {
-  type ApprovalAction,
   ApprovalNoticeRepository,
-  ApprovalRepository,
   type Db,
   type FormEntry,
   FormEntryRepository,
   type FormEntryState,
-  UserRepository,
   WorkspaceHandoverRepository,
   type WorkspaceRequestState,
   workflowsAreOn,
 } from '@crombolo/data'
-import type { Approvals, RequestView } from './approvals.ts'
+import type { Approvals } from './approvals.ts'
 import { entryAccess } from './form-entries-api.ts'
 import { entriesShown, reviewed, saysOf } from './form-entries-routes.ts'
 import { formsByKey } from './forms.ts'
@@ -54,20 +51,6 @@ export const INBOX_KINDS = [
   'not-approved',
 ] as const
 export type InboxKind = (typeof INBOX_KINDS)[number]
-
-export interface InboxApproval {
-  kind: 'approval'
-  key: string
-  page: { key: string; name: string; variant: string }
-  action: ApprovalAction
-  schedule: RequestView['schedule']
-  workflow: { alias: string; name: string }
-  /** The names of the stages it waits at. */
-  stages: string[]
-  state: RequestView['state']
-  sentBy: { key: string; name: string }
-  at: string
-}
 
 /**
  * Story 666: a workspace sent for approval, one item however many of its workflows wait on
@@ -129,7 +112,6 @@ export interface InboxEntryListed extends InboxEntry {
 }
 
 export type InboxListed =
-  | InboxApproval
   | InboxWorkspace
   | InboxEntryListed
   | (InboxComment & { state: 'read' | 'unread' })
@@ -161,7 +143,6 @@ export interface InboxComment extends UnreadView {
 }
 
 export type InboxItem =
-  | InboxApproval
   | InboxWorkspace
   | InboxEntry
   | InboxComment
@@ -255,13 +236,6 @@ export function createInbox({
     )
   }
 
-  async function approvalsFor(principal: Principal): Promise<RequestView[]> {
-    if (!approvals || !hasSection(principal, 'approvals')) return []
-    // Story 687: workflows off, no request reaches the Inbox.
-    if (!(await workflowsAreOn(db))) return []
-    return (await approvals.waitingFor(principal)).filter((r) => r.state === 'waiting')
-  }
-
   /** Story 666: the workspaces' requests to list, waiting on this person or as `show` asks. */
   async function workspacesShown(
     principal: Principal,
@@ -297,38 +271,6 @@ export function createInbox({
     return { total, found }
   }
 
-  async function named(views: readonly RequestView[]): Promise<InboxApproval[]> {
-    const keys = [...new Set(views.map((view) => view.requestedBy))]
-    const names = new Map(
-      (keys.length > 0 ? await new UserRepository(db).byKeys(keys) : []).map((user) => [
-        normaliseUuid(user.key),
-        user.name,
-      ]),
-    )
-    return views.map((view) => {
-      const waiting = new Set(
-        view.stages.filter((stage) => stage.state === 'waiting').map((stage) => stage.alias),
-      )
-      return {
-        kind: 'approval',
-        key: view.key,
-        page: { key: view.nodeKey, name: view.nodeName, variant: view.variant },
-        action: view.action,
-        schedule: view.schedule,
-        workflow: { alias: view.workflow.alias, name: view.workflow.name },
-        stages: view.workflow.stages
-          .filter((s) => waiting.has(s.alias))
-          .map((s) => s.name ?? s.alias),
-        state: view.state,
-        sentBy: {
-          key: view.requestedBy,
-          name: names.get(normaliseUuid(view.requestedBy)) ?? view.requestedBy,
-        },
-        at: view.requestedAt,
-      }
-    })
-  }
-
   /** Something to list, before the page it falls on is known. */
   interface Found {
     key: string
@@ -337,52 +279,14 @@ export function createInbox({
   }
 
   async function requestsShown(principal: Principal, show: EntryFilters['show'], limit: number) {
-    const pages = await pageRequestsShown(principal, show, limit)
     const workspaces = await workspacesShown(principal, show, limit)
     return {
-      total: pages.total + workspaces.total,
-      found: [
-        ...pages.found,
-        ...workspaces.items.map(
-          (view): Found => ({
-            key: view.key,
-            at: Date.parse(view.sentAt),
-            item: async () => workspaceItem(view),
-          }),
-        ),
-      ],
-    }
-  }
-
-  async function pageRequestsShown(
-    principal: Principal,
-    show: EntryFilters['show'],
-    limit: number,
-  ) {
-    if (show === 'you') {
-      const views = await approvalsFor(principal)
-      return {
-        total: views.length,
-        found: views.map(
-          (view): Found => ({
-            key: view.key,
-            at: Date.parse(view.requestedAt),
-            item: async () => (await named([view]))[0] as InboxApproval,
-          }),
-        ),
-      }
-    }
-    const page = await new ApprovalRepository(db).newest(show === 'done' ? 'decided' : 'all', limit)
-    return {
-      total: page.total,
-      found: page.items.map(
-        (request): Found => ({
-          key: request.key,
-          at: request.requestedAt.getTime(),
-          item: async () =>
-            (
-              await named((await approvals?.byKeys(principal, [request.key])) ?? [])
-            )[0] as InboxApproval,
+      total: workspaces.total,
+      found: workspaces.items.map(
+        (view): Found => ({
+          key: view.key,
+          at: Date.parse(view.sentAt),
+          item: async () => workspaceItem(view),
         }),
       ),
     }
@@ -517,7 +421,6 @@ export function createInbox({
     },
 
     async waitingFor(principal, skip = 0, take = 25) {
-      const requests = await approvalsFor(principal)
       const workspaces = await workspacesShown(principal, 'you', 0)
       const entries = await entriesFor(principal, take === 0 ? 0 : skip + take)
       const unread = (await comments?.unread(principal)) ?? []
@@ -528,7 +431,6 @@ export function createInbox({
           : []
       const passedOver = await notApprovedShown(principal, 'you')
       const total =
-        requests.length +
         workspaces.total +
         entries.total +
         unread.length +
@@ -537,7 +439,6 @@ export function createInbox({
         passedOver.length
       if (take === 0) return { total, items: [] }
       const items: InboxItem[] = [
-        ...(await named(requests)),
         ...workspaces.items.map(workspaceItem),
         ...(await Promise.all(back.map((each) => each.item()))),
         ...unread.map((item): InboxComment => ({ kind: 'comment', ...item })),

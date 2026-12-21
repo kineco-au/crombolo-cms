@@ -186,10 +186,6 @@ export interface ApprovalsGate {
     parentKey: string | null,
     contentTypeKey: string,
   ): Promise<string | undefined>
-  beforeSave(who: ContentPrincipal | undefined, key: string): Promise<string | undefined>
-  afterSave(who: ContentPrincipal | undefined, key: string): Promise<void>
-  /** A publish, schedule or unpublish that passed the gate supersedes a scheduled request. */
-  afterDirectPublish(who: ContentPrincipal | undefined, key: string, what: string): Promise<void>
 }
 
 /** Records redirects from the addresses a page had, once it has new ones. */
@@ -921,11 +917,6 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       if (blocked.length > 0) return validationRefusal(blocked)
       const check = await checked(input, key, existing.contentTypeKey, undefined)
       if (isRefusal(check)) return check
-      const gate = gateFor(actor)
-      if (!gate.skip) {
-        const waiting = await options.approvals?.beforeSave(gate.who, key)
-        if (waiting) return needsApproval(waiting)
-      }
       try {
         const userId = await userIdOf(actor)
         const updated = await commit(
@@ -944,7 +935,6 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
         )
         if (!updated) return refuse('notFound', 404, NOT_FOUND)
         changed()
-        if (!gate.skip) await options.approvals?.afterSave(gate.who, key)
         return { ok: true, revision: updated.revision, ...check }
       } catch (error) {
         return refusalFrom(error, options.refusalReason)
@@ -1037,9 +1027,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       if (isRefusal(check)) return check
       const gate = gateFor(actor)
       if (!gate.skip) {
-        const refusal =
-          (await options.approvals?.beforeSave(gate.who, key)) ??
-          (await options.approvals?.publishRefusal(gate.who, key, 'publish'))
+        const refusal = await options.approvals?.publishRefusal(gate.who, key, 'publish')
         if (refusal) return needsApproval(refusal)
       }
       try {
@@ -1059,7 +1047,6 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
         if (!result.ok) return validationRefusal(result.errors)
         changed()
         await options.redirects?.commit(before)
-        if (!gate.skip) await options.approvals?.afterDirectPublish(gate.who, key, 'published it')
         return { ok: true, revision: result.document.revision, ...check }
       } catch (error) {
         return refusalFrom(error, options.refusalReason)
@@ -1144,14 +1131,11 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
         )
         if (published === 'scheduled') {
           changed()
-          if (!gate.skip)
-            await options.approvals?.afterDirectPublish(gate.who, key, 'rescheduled it')
           return { ok: true, scheduledOnly: true }
         }
         if (!published) return refuse('notFound', 404, NOT_FOUND)
         changed()
         await options.redirects?.commit(before)
-        if (!gate.skip) await options.approvals?.afterDirectPublish(gate.who, key, 'published it')
         return { ok: true, scheduledOnly: false, revision: published.revision }
       } catch (error) {
         return refusalFrom(error, options.refusalReason)
@@ -1178,7 +1162,6 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
         )
         if (!result) return refuse('notFound', 404, NOT_FOUND)
         changed()
-        if (!gate.skip) await options.approvals?.afterDirectPublish(gate.who, key, 'took it down')
         return { ok: true }
       } catch (error) {
         return refusalFrom(error, options.refusalReason)
@@ -1267,12 +1250,6 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
         changed()
         for (const key of done) {
           if (action === 'publish') await options.redirects?.commit(befores.get(key))
-          if (!gate.skip)
-            await options.approvals?.afterDirectPublish(
-              gate.who,
-              key,
-              action === 'publish' ? 'published it' : 'took it down',
-            )
         }
         return { ok: true, changed: done }
       } catch (error) {
@@ -1306,7 +1283,6 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
           [key],
         )
         changed()
-        if (!gate.skip) await options.approvals?.afterDirectPublish(gate.who, key, 'rescheduled it')
         return { ok: true }
       } catch (error) {
         return refusalFrom(error, options.refusalReason)
@@ -1368,9 +1344,6 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
         if (!result) return refuse('notFound', 404, NOT_FOUND)
         changed()
         await options.redirects?.commit(before)
-        if (!gate.skip)
-          for (const published of result.published)
-            await options.approvals?.afterDirectPublish(gate.who, published, 'published its branch')
         return { ok: true, ...result }
       } catch (error) {
         return refusalFrom(error, options.refusalReason)

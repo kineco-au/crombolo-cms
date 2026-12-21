@@ -11,7 +11,6 @@ import {
   type WorkflowComments,
   type WorkflowKind,
   type WorkflowOnChange,
-  type WorkflowOnEdit,
   type WorkflowSelfApproval,
   type WorkflowStage,
 } from '@crombolo/core'
@@ -39,7 +38,6 @@ export interface WorkflowChanges {
   addKinds?: readonly WorkflowKind[]
   removeKinds?: readonly WorkflowKind[]
   publishersMaySkip?: boolean
-  onEdit?: WorkflowOnEdit
   selfApproval?: WorkflowSelfApproval
   comments?: WorkflowComments
   unpublish?: boolean
@@ -84,7 +82,6 @@ export function updateWorkflow(
       ...(changes.publishersMaySkip !== undefined
         ? { publishersMaySkip: changes.publishersMaySkip }
         : {}),
-      ...(changes.onEdit !== undefined ? { onEdit: changes.onEdit } : {}),
       ...(changes.selfApproval !== undefined ? { selfApproval: changes.selfApproval } : {}),
       ...(changes.comments !== undefined ? { comments: changes.comments } : {}),
       ...(changes.unpublish !== undefined ? { unpublish: changes.unpublish } : {}),

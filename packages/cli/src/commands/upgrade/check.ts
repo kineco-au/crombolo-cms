@@ -23,7 +23,7 @@ import { unstatedSkipLine, unstatedSkips } from '../../support/upgrade-skips.ts'
 export default class UpgradeCheck extends BaseCommand {
   static override summary = "what the deployed definitions would do to this database's data"
   static override description = [
-    'Exits 21 when a finding needs a person first.',
+    "Exits 21 when a finding needs a person first, or a page's own request is still open: decide it on the release before.",
     '--fix backs up, then applies the additive part and every conversion early, so the cut-over is short.',
     'A site keeping server actions in actions/ is named with each module and what imports it; --fix moves them into components/actions/, unless one is already there.',
     'A group file or an extension naming an area or permission as it was before 0.105 is named with what each is now; --fix rewrites the group files.',
@@ -70,6 +70,8 @@ export default class UpgradeCheck extends BaseCommand {
       {
         name: 'perPageRequests',
         type: 'array',
+        description:
+          "each page's own request still open, which stops the upgrade until it is decided on the release before (story 692)",
         items: {
           type: 'object',
           fields: [
@@ -78,6 +80,7 @@ export default class UpgradeCheck extends BaseCommand {
             { name: 'workflow', type: 'string' },
             { name: 'action', type: 'string' },
             { name: 'state', type: 'string' },
+            { name: 'stages', type: 'array', items: { type: 'string' } },
           ],
         },
       },

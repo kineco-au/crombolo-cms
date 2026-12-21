@@ -24,6 +24,7 @@ import {
   type NodeRow,
   ownerTablesIn,
   type PlannedStep,
+  pageRequestsOpen,
   pauseWrites,
   pendingMigrations,
   planUpgrade,
@@ -82,7 +83,6 @@ import {
   type OlderServer,
   olderServers,
   pendingTablesSteps,
-  perPageRequestsOpen,
   planTablesUpgrades,
   type ReplaceMode,
   type ReplaceSummary,
@@ -645,11 +645,13 @@ export async function upgradeCheck(
     const bundles = await pendingTablesSteps(db, chains)
     // Story 687: workflows off, nothing of them is listed.
     const workflowsOn = config.workflows ?? (await readWorkflowsSwitch(db)).on
+    // Story 692: whatever the switch says, since the upgrade stops on each.
+    const perPageRequests = await pageRequestsOpen(db).catch(() => [])
     return {
       deprecated: await deprecatedPermissionsHeld(db),
       ciWithoutGroup: await ciRulesWithoutGroup(db),
       workflowsOn,
-      perPageRequests: workflowsOn ? await perPageRequestsOpen(db) : [],
+      perPageRequests,
       workflowChanges: workflowsOn ? await workflowChangesInWorkspaces(db) : [],
       webhookChanges: await webhookChangesInWorkspaces(db),
       webhookFiles: webhookFilesLeft(config.schemaDir),
@@ -662,7 +664,9 @@ export async function upgradeCheck(
       classification: report.classification,
       findings: report.findings,
       outstanding: report.outstanding,
-      blocking: report.outstanding.some((finding) => finding.kind === 'blocking'),
+      blocking:
+        perPageRequests.length > 0 ||
+        report.outstanding.some((finding) => finding.kind === 'blocking'),
     }
   } finally {
     await db.close()
