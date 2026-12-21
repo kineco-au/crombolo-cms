@@ -41,8 +41,9 @@ point at `docs/stories/`.
   around a page that is being deleted (701).
 - On Postgres, two approvals given at the same moment on a workflow whose stages branch
   could leave a request waiting on a stage nobody could approve, and a workspace's last two
-  approvals could merge it twice or not at all. Each decision now waits its turn (705). No
-  migration.
+  approvals could merge it twice or not at all. Each decision now waits its turn (705). A
+  workspace whose workflows had all approved but whose merge never finished can now be
+  merged by an administrator with Publish without approval. No migration.
 
 ## v0.106.0 — 2026-12-20
 
