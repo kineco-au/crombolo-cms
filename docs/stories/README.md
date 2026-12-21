@@ -130,6 +130,7 @@ requests, only server-side and build-time front ends can call it.
 | `217` | Pages only an app renders | could | S | ready | 208 |
 | `584` | A GraphQL API for reading content | could | L | ready | — |
 | `706` | A headless site filters and sorts pages by their own properties | should | M | backlog | — |
+| `712` | `<Analytics>` in a Next.js 15 root layout leaves static pages static | must | S | ready | 626 |
 
 ### Epic G — Trusting and extending bundles
 
