@@ -34,3 +34,4 @@ until a proposal is accepted.
 | [Server actions: run in a worker of their own, swapped when they change](actions-in-workers.md) | accepted for after 1.0, stories `647`–`649` | 2026-12-18 |
 | [Permissions: a dead verb, media in steps, what a bundle may bring, and the Site gate](permissions-tidy-up.md) | proposed | 2026-12-20 |
 | [Workflows: steps that do things, with approval as one kind of step](workflow-steps.md) | proposed, decisions to be confirmed | 2026-12-20 |
+| [Server actions: changed and run in a workspace, as its templates are](actions-in-workspaces.md) | proposed, decisions to be confirmed | 2026-12-21 |
