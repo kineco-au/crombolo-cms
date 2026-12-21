@@ -488,7 +488,7 @@ as whoever ran the import, with its `--choice` answers, where they hold the impo
 `--editable` opens it to work in, and an administrator's `--skip-workflows` writes it to Main as
 before. The command's text and `-o json` name the workspace and request (`workspace`,
 `request`), and say whether it was merged (`merged: { changeId }`) or left (`notSent`). Code
-stages with `importStager` from `@crombolo/cli`, passed as `contentImport`'s `stage`. The rules are in [workflows](workflows.md#imports-go-through-the-workflows-story-695).
+stages with `importStager` from `@crombolo/cli`, passed as `contentImport`'s `stage`; a host with a server passes it to both, as `contentImport`'s `server` and the stager's, so the import holds one database pool (story 707). The rules are in [workflows](workflows.md#imports-go-through-the-workflows-story-695).
 
 ### Three ways: what the last import applied
 

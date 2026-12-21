@@ -3,11 +3,13 @@
  * staged and, when nothing in it is covered, merged at once as its importer, with its choices
  * on the change; a covered one is sent as before; one whose importer lacks the import's rights
  * is left, saying why; without merge-only it changes nothing. Through the exported stager.
+ * Story 707: a staged import and its stager share one database pool.
  */
-import { afterEach, describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, spyOn, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { contentImport, importStager } from '@crombolo/cli'
+import * as data from '@crombolo/data'
 import { ChangeRepository, ContentTypeRepository, WorkspaceRepository } from '@crombolo/data'
 import { exportSite, type MergeChoice, type ServerBundle } from '@crombolo/server'
 import { siteDeclaring } from './support/bundles.ts'
@@ -144,8 +146,13 @@ const roots = async (h: Harness) =>
     )
   ).items.map((item) => item.variants[0]?.name)
 
-/** The file imported through the exported stager, as asked. */
-async function imported(h: Harness, out: string, asked: Parameters<typeof importStager>[1]) {
+/** The file imported through the exported stager, as asked; on `server` when given one. */
+async function imported(
+  h: Harness,
+  out: string,
+  asked: Parameters<typeof importStager>[1],
+  server?: Harness['server'],
+) {
   const stager = importStager(h.server.config, asked)
   try {
     return await contentImport(h.server.config, {
@@ -155,6 +162,7 @@ async function imported(h: Harness, out: string, asked: Parameters<typeof import
       withoutFiles: true,
       backupTaken: true,
       stage: stager.stage,
+      ...(server ? { server } : {}),
     })
   } finally {
     await stager.close()
@@ -254,4 +262,78 @@ describe(`an import's staged workspace with the site's own choice (story 702, ${
       ['site.when', 'wait', false],
     ])
   }, 90_000)
+})
+
+/** The most databases `work` holds open at once, counting each one it opens. */
+async function databasesHeldBy<T>(work: () => Promise<T>): Promise<{ result: T; most: number }> {
+  const connect = data.connect
+  let open = 0
+  let most = 0
+  const spy = spyOn(data, 'connect').mockImplementation(async (options) => {
+    const db = await connect(options)
+    open += 1
+    most = Math.max(most, open)
+    const close = db.close.bind(db)
+    let closed = false
+    db.close = async () => {
+      if (!closed) open -= 1
+      closed = true
+      await close()
+    }
+    return db
+  })
+  try {
+    return { result: await work(), most }
+  } finally {
+    spy.mockRestore()
+  }
+}
+
+describe(`a staged import's one database pool (story 707, ${dialectUnderTest})`, () => {
+  test('a staged import holds no more databases at once than an unstaged one', async () => {
+    const out = await bundle()
+    const plain = await site('import-pool-plain')
+    const unstaged = await databasesHeldBy(() => imported(plain, out, { merge: true }))
+    expect(unstaged.result.staged).toBeUndefined()
+    expect(unstaged.most).toBe(1)
+
+    const h = await site('import-pool-staged', { mainMergeOnly: true })
+    const staged = await databasesHeldBy(() => imported(h, out, { merge: true }))
+    expect(staged.result.staged?.merged?.changeId).toBeTruthy()
+    expect(staged.most).toBeLessThanOrEqual(unstaged.most)
+  }, 120_000)
+
+  test('a host sharing its server with the import and its stager opens no other, and it stays open', async () => {
+    const out = await bundle()
+    const h = await site('import-pool-shared', { mainMergeOnly: true })
+    const close = spyOn(h.server, 'close')
+    const shared = await databasesHeldBy(() => imported(h, out, { merge: true }, h.server))
+    expect(shared.result.staged?.merged?.changeId).toBeTruthy()
+    expect(shared.most).toBe(0)
+    const both = await databasesHeldBy(() =>
+      imported(h, out, { server: h.server, merge: true }, h.server),
+    )
+    expect(both.result.staged).toBeDefined()
+    expect(both.most).toBe(0)
+    expect(close).not.toHaveBeenCalled()
+    expect(await roots(h)).toContain('Home')
+  }, 120_000)
+
+  test("the stager's close() closes only the server it made", async () => {
+    const h = await site('import-pool-close')
+    const given = importStager(h.server.config, { server: h.server })
+    const closeGiven = spyOn(h.server, 'close')
+    expect(await given.server()).toBe(h.server)
+    await given.close()
+    expect(closeGiven).not.toHaveBeenCalled()
+
+    const own = importStager(h.server.config)
+    const made = await own.server()
+    expect(made).not.toBe(h.server)
+    expect(await own.server()).toBe(made)
+    const closeMade = spyOn(made, 'close')
+    await own.close()
+    expect(closeMade).toHaveBeenCalledTimes(1)
+    expect(closeGiven).not.toHaveBeenCalled()
+  }, 120_000)
 })

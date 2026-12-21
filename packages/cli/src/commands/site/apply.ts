@@ -25,6 +25,7 @@ import {
   orStagingRefused,
   sayCovered,
   sayStaged,
+  sharedServer,
   skipWorkflowsFlag,
   stagedFields,
   stagedResult,
@@ -209,11 +210,12 @@ export default class SiteApply extends BaseCommand {
       choice: flags.choice,
       merge: flags.merge,
     })
-    const result = await orStagingRefused(() =>
+    const result = await orStagingRefused(async () =>
       ops.contentImport(
         config,
         {
           ...input,
+          ...(await sharedServer(config, stager)),
           publish: flags.publish,
           label: flags.label,
           backupTaken: flags['backup-taken'],

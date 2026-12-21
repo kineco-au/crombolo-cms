@@ -1,6 +1,7 @@
 /**
  * Story 700: the stager an import is staged through, for `contentImport`'s `stage`: a server
- * in this process, made only when an import has to be staged.
+ * in this process, made only when an import has to be staged, or when the import asks for it
+ * to share (story 707).
  */
 
 import type { Principal } from '@crombolo/api-management/domain'
@@ -10,6 +11,7 @@ import type {
   ImportToStage,
   ServerHandle,
 } from '@crombolo/server'
+import { registerStagerServer } from './stager-server.ts'
 
 /** What an import's workspace is asked to be, and whether it is merged at once. */
 export interface ImportStagerOptions {
@@ -30,29 +32,45 @@ export interface ImportStagerOptions {
 /** Stages imports for `contentImport`'s `stage`. Close it when done. */
 export function importStager(config: CromboloConfig, asked: ImportStagerOptions = {}) {
   let made: ServerHandle | undefined
-  return {
-    async stage(input: ImportToStage): Promise<ImportStageOutcome> {
-      let server = asked.server
-      if (!server) {
-        const { createServer } = await import('@crombolo/server')
-        made ??= await createServer({ ...config, role: 'web' }, { watchSiteFiles: false })
-        server = made
-      }
-      const { localPerson, personNamed } = await import('../support/work-site.ts')
-      const principal: Principal = asked.owner
-        ? await personNamed(server, asked.owner)
-        : await localPerson(server)
-      return server.importStaging.stager(principal, {
-        ...(asked.workspace ? { workspace: asked.workspace } : {}),
-        ...(asked.editable ? { editable: true } : {}),
-        ...(asked.choices && Object.keys(asked.choices).length > 0
-          ? { choices: { ...asked.choices } }
-          : {}),
-        ...(asked.merge ? { merge: true } : {}),
-      })(input)
+  let lent: ServerHandle | undefined
+  const serverOf = async (make: boolean): Promise<ServerHandle | undefined> => {
+    const given = asked.server ?? lent ?? made
+    if (given || !make) return given
+    const { createServer } = await import('@crombolo/server')
+    made ??= await createServer({ ...config, role: 'web' }, { watchSiteFiles: false })
+    return made
+  }
+  const stage = async (input: ImportToStage): Promise<ImportStageOutcome> => {
+    const server = (await serverOf(true)) as ServerHandle
+    const { localPerson, personNamed } = await import('../support/work-site.ts')
+    const principal: Principal = asked.owner
+      ? await personNamed(server, asked.owner)
+      : await localPerson(server)
+    return server.importStaging.stager(principal, {
+      ...(asked.workspace ? { workspace: asked.workspace } : {}),
+      ...(asked.editable ? { editable: true } : {}),
+      ...(asked.choices && Object.keys(asked.choices).length > 0
+        ? { choices: { ...asked.choices } }
+        : {}),
+      ...(asked.merge ? { merge: true } : {}),
+    })(input)
+  }
+  registerStagerServer(stage, {
+    server: serverOf,
+    use: (server) => {
+      lent = server
     },
+  })
+  return {
+    stage,
+    /** Story 707: the server it stages through, made now if it has none; to pass to `contentImport`. */
+    async server(): Promise<ServerHandle> {
+      return (await serverOf(true)) as ServerHandle
+    },
+    /** Closes the server it made, and no other. */
     async close() {
       await made?.close()
+      made = undefined
     },
   }
 }
