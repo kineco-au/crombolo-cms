@@ -93,6 +93,7 @@ import {
   replaceSummary,
   revertMembers,
   revertUsers,
+  type ServerHandle,
   type SiteExportOptions,
   type SiteExportResult,
   setting,
@@ -120,6 +121,7 @@ import {
   writeBundle,
   writeBundlePackage,
 } from '@crombolo/transfer'
+import { stagerServerOf } from './stager-server.ts'
 
 // The installer lives in the server, so the backoffice can run it too; these
 // are exported for the same reason the commands are: tooling that applies a
@@ -199,28 +201,38 @@ export async function contentCheck(
   }
 }
 
-/** Back up, re-check, then apply in one transaction and record the run. */
+/**
+ * Back up, re-check, then apply in one transaction and record the run. Story 707: on `server`'s
+ * database when given one, left open, and its stager stages through it; otherwise on the
+ * stager's server when there is one to share.
+ */
 export async function contentImport(
   config: CromboloConfig,
-  input: ContentImportInput,
+  input: ContentImportInput & { server?: ServerHandle },
   vouch?: Vouch,
 ): Promise<ContentImportResult> {
-  const bundle = await unpackBundle(input.bundle, config.siteDir)
+  const { server: given, ...rest } = input
+  const bundle = await unpackBundle(rest.bundle, config.siteDir)
   // Read before anything is opened or backed up, so a bundle that is not one is
   // refused before a backup is taken on its behalf.
   readBundle(bundle, config.siteDir)
   await useSchemaStore(config)
-  const { db } = await bootstrapDatabase(config)
+  const stager = stagerServerOf(rest.stage)
+  if (given) stager?.use(given)
+  // Under merge-only the import is staged, so the stager's server is made now and shared.
+  const server =
+    given ?? (await stager?.server(config.mainMergeOnly === true && rest.firstContent !== true))
+  const db = server ? server.db : (await bootstrapDatabase(config)).db
   try {
     // The operator's own shell: a bundle's templates come in, as its code does (story 336).
     return await installBundleContent(
       db,
       config,
-      { installTemplates: true, ...input, bundle },
+      { installTemplates: true, ...rest, bundle },
       vouch,
     )
   } finally {
-    await db.close()
+    if (!server) await db.close()
   }
 }
 

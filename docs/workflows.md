@@ -367,10 +367,18 @@ with its `--choice` answers (story 696) recorded on the change and *Merge* in th
   make every change it holds.", with the refusal in `items`). `--editable` opens it only then.
 - **What happened** is in the answer: `merged: { changeId }`, or `request` (sent), or `notSent`
   (left), on the command line's `-o json`, `contentImport`'s `staged` and the remote's answer.
-- **From code:** `importStager(config, { workspace?, owner?, editable?, choices?, merge? })` from
-  `@crombolo/cli` returns `{ stage, close }`, passed as `contentImport`'s `stage`; it makes a
-  server in the process only when an import has to be staged, and stages as `owner`, the person
-  signed in, or the site's administrator. The command line's `localStager` is built on it.
+- **From code:** `importStager(config, { workspace?, owner?, editable?, choices?, merge?, server? })`
+  from `@crombolo/cli` returns `{ stage, server, close }`, passed as `contentImport`'s `stage`; it
+  makes a server in the process only when an import has to be staged, and stages as `owner`, the
+  person signed in, or the site's administrator. The command line's `localStager` is built on it.
+- **One database pool (story 707).** `contentImport(config, { ...input, server })` does the whole
+  import on that server's database, opens none of its own and leaves the server open; the stager
+  stages through the same server. Given only a stager, under merge-only `contentImport` borrows
+  the stager's server, made up front (`stager.server()`), rather than opening a database beside
+  it; off merge-only it borrows one only where the stager already has one. `close()` closes only
+  the server the stager made. The command line passes the stager's server to the import under
+  merge-only. The stage function is tied to its stager by a `WeakMap` in `stager-server.ts`, so a
+  host passing `stage: stager.stage` changes nothing.
 
 ### Main takes changes only by a merge
 

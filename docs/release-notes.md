@@ -44,6 +44,12 @@ point at `docs/stories/`.
   approvals could merge it twice or not at all. Each decision now waits its turn (705). A
   workspace whose workflows had all approved but whose merge never finished can now be
   merged by an administrator with Publish without approval. No migration.
+- A staged import, on a site whose Main takes changes only by a merge, opened two sets of
+  database connections where an unstaged one opened one, so two imports at once could be refused
+  by a host that caps a site's connections. It now opens one (707): `contentImport` borrows its
+  stager's server. A host that already has a server passes it to both, and it is left open:
+  `contentImport(config, { ...input, server, stage: importStager(config, { server }).stage })`.
+  No migration.
 
 ## v0.106.0 — 2026-12-20
 
