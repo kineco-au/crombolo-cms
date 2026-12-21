@@ -32,9 +32,11 @@ Still to settle: the words on artboard 34.
    menu is that choice's options (e.g. *Publish now*, *Wait for the next release*); its main click
    is the choice's default. The answer picked is recorded on the change. With none declared, the
    button is a plain *Publish to Main*.
-3. **Fallbacks keep 669's prompt, as today:** a workflow covers the change or the person may not
-   merge it; *Save* without publishing (a draft still needs a workspace to hold it); more than
-   one merge choice declared (a menu cannot ask two questions).
+3. **Fallbacks keep 669's prompt:** *Save* without publishing (a draft still needs a workspace
+   to hold it); more than one merge choice declared (a menu cannot ask two questions); the person
+   may not merge it; a workflow covers it (artboard 10's prompt). The prompt is retitled
+   *New workspace*, with an info box under the title: "Main takes changes only by a merge, so
+   this change needs a new workspace."
 4. **Inside a named workspace nothing changes:** Publish stays within it, and the choice is asked
    at the merge.
 5. **The command line does it too:** `--merge` on the content commands that save or publish
@@ -59,7 +61,7 @@ Still to settle: the words on artboard 34.
       main click the default, and the answer recorded is the one picked. With none, it reads
       *Publish to Main*.
 - [ ] Each fallback (covered, not theirs to merge, *Save* alone, more than one choice) opens 669's
-      prompt as today; inside a named workspace nothing changes.
+      prompt, titled *New workspace* with its info box; inside a named workspace nothing changes.
 - [ ] `--merge` (with `--choice`) on the content commands publishes to a merge-only Main in one
       step, and is refused, writing nothing, where the change is covered or not theirs to merge;
       `-o json` answers the change made. `cli:spec` updated.
