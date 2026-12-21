@@ -30,7 +30,50 @@ demo/harbourstone-next --analytics`.
 - **What must still hold (626).** Nothing is placed in Draft Mode or a preview, and every page
   moved to is counted once, after consent.
 
+## What the check found (2026-12-21)
+
+**`<Analytics>` is not the cause.** Checked on the Next 15 conversion of harbourstone-next, the
+CMS and the built app run as the smoke runs them:
+
+| Layout | `/` | `/about` | `/bottlings` | `/shop` | `/contact` | `DYNAMIC_SERVER_USAGE` |
+| --- | --- | --- | --- | --- | --- | --- |
+| `<Analytics>` in | 200 | 200 | 200 | 500 | 500 | 12 |
+| `<Analytics>` taken out | 200 | 200 | 200 | 500 | 500 | 12 |
+| taken out, full `smoke:next --next 15 --analytics` run | | | | | | 6, as with it in |
+| in, `generateStaticParams` dropped from `app/[[...slug]]/page.tsx` | 200 | 200 | 200 | 200 | 200 | 0 |
+
+Each status is the same for a visit and for a prefetch (`RSC: 1`, `Next-Router-Prefetch: 1`).
+
+- **What fails.** On Next 15, the shop and contact pages answer 500 even when opened directly,
+  not only to prefetches. They are the pages that read the request: the shop awaits
+  `searchParams` for its filters, and the contact page draws its form fresh (`crombolo.fresh`,
+  which reads cookies). Both do it inside `<Suspense>`. Without `cacheComponents` (partial
+  prerendering) that doesn't keep the rest of the page static: a route with
+  `generateStaticParams` is rendered as a static page, and one that reads the request fails with
+  `DYNAMIC_SERVER_USAGE`. This happens whether or not the path was built ahead (tried with
+  `/shop` and `/contact` listed in `generateStaticParams`: still 500).
+- **Not new.** The web app is unchanged since v0.106.0 apart from `<Analytics>` and a comment.
+  The shop came in with story 576 (v0.99.0). v0.106.0's smoke never opened `/shop` or `/contact`.
+  The browser checks 626 added made the app prefetch them, which is why it shows now.
+- **Who it reaches.** `docs/delivery-api.md` ("Next.js 16 and 15") lists four changes for a site
+  on Next 15. Following them gives a Harbourstone whose shop and contact answer 500. Next 16 is
+  unaffected: `cacheComponents` renders those pieces per request.
+- **626 is unaffected.** `<Analytics>`'s `draftMode()` check doesn't break a static page on
+  Next 15: `/`, `/about` and `/bottlings` answer 200 with it.
+
 ## To decide when planned
+
+The story's own options are about `<Analytics>`, which turned out not to matter. What's left is how
+a Next 15 site renders pages that read the request:
+- **a fifth change on Next 15:** drop `generateStaticParams` from the catch-all. Every page then
+  renders on demand, and `cache15` still keeps the reads. Docs, and the smoke's conversion;
+- **change the Harbourstone** so that the shop's filters and the form are read in the browser,
+  and it builds static on both majors unchanged. This changes the demo on Next 16 too;
+- **say Harbourstone is for Next 16 only** and leave the Next 15 smoke on the `next` template.
+
+Either way, the smoke then fails on any 500 or `DYNAMIC_SERVER_USAGE` it sees.
+
+## Options considered before the check
 
 How `<Analytics>` knows it's in Draft Mode without making a static page dynamic. Options to look at:
 - read Draft Mode inside a `<Suspense>` boundary, so only that piece waits on the request;
