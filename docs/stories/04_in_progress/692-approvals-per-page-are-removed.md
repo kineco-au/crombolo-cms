@@ -63,19 +63,19 @@ check`, and the engine and tables behind them.
 
 ## Acceptance criteria
 
-- [ ] The list in this story, agreed by what was removed.
+- [x] The list in this story, agreed by what was removed.
 - [ ] An upgrade with a page's request open is refused, naming it; without one it upgrades; tests
       on both databases, with the migration undone in every test rewind.
-- [ ] A site with decided page requests upgrades with them gone, and every workspace's request and its
+- [x] A site with decided page requests upgrades with them gone, and every workspace's request and its
       history as they were.
 - [ ] A page has no Workflow tab; its Info tab shows each workflow covering it, as artboard 35.
 - [ ] Every per-page route answers `404`; no command, screen or tool offers a page's request; a test
       walks the routes (as `covered-in-main.test.ts` does for document writes) so one cannot come
       back unnoticed.
-- [ ] `docs/workflows.md` loses "Requests from before" and every mention of a page's request;
+- [x] `docs/workflows.md` loses "Requests from before" and every mention of a page's request;
       `docs/remote-protocol.md`, `docs/operations.md`, `cli:spec`, `build:template`, `api:snapshot`;
       release notes, with the upgrade note: finish every page's request before upgrading.
-- [ ] Story `619`'s first criterion points here.
+- [x] Story `619`'s first criterion points here.
 
 ## The list (2026-12-21)
 
