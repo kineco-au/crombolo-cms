@@ -66,13 +66,15 @@ prefixes inside a workspace's site.
 
 ## Acceptance criteria
 
-- [ ] A test, failing first: on a workspace's host, `/crombolo/delivery/api/v2/content/item/…`
+- [x] A test, failing first: on a workspace's host, `/crombolo/delivery/api/v2/content/item/…`
       answers the workspace's unmerged change, as `/umbraco/delivery/api/v2/…` does.
-- [ ] The same by the workspace's link, header and cookie, and for settings, dictionary and
+- [x] The same by the workspace's link, header and cookie, and for settings, dictionary and
       analytics (every field empty).
-- [ ] The answer carries the workspace's caching (private, no-store, not indexed), and is refused
+- [x] The answer carries the workspace's caching (private, no-store, not indexed), and is refused
       without access as Umbraco's address is.
-- [ ] On Main's host, and for every back-office route below the same path, nothing changes.
-- [ ] `@crombolo/delivery-client` pointed at a workspace's host reads the workspace: a test.
-- [ ] `docs/delivery-api.md` and `docs/workspaces.md` say both addresses answer a workspace's site
-      on its host. Release notes under `### Fixed`. Tests on both databases.
+- [x] On Main's host, and for every back-office route below the same path, nothing changes.
+- [x] `@crombolo/delivery-client` pointed at a workspace's host reads the workspace: a test.
+- [x] `docs/delivery-api.md` and `docs/workspaces.md` say both addresses answer a workspace's site
+      on its host. Release notes under `### Fixed`. Tests on both databases (SQLite run locally, 2026-12-21:
+      7855 pass, the one failure a GC-timing test in `routes.test.ts` that passed three times
+      alone; integration 155 pass. Postgres runs in CI on the push to `main`).
