@@ -133,7 +133,11 @@ describe('the sets', () => {
     ]).toEqual([true, true])
     expect(tool('workspace_send').annotations.destructiveHint).toBe(false)
     expect(tool('workspace_withdraw').annotations.destructiveHint).toBe(true)
-    expect(Object.keys(tool('approvals_withdraw').inputSchema.properties as object)).toContain(
+    // Story 692: it takes a workspace, never a page.
+    expect(Object.keys(tool('approvals_withdraw').inputSchema.properties as object)).toEqual(
+      expect.arrayContaining(['workspace']),
+    )
+    expect(Object.keys(tool('approvals_withdraw').inputSchema.properties as object)).not.toContain(
       'page',
     )
   })
