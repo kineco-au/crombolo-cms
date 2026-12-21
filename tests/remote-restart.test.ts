@@ -107,6 +107,28 @@ describe(`restarting a remote (${dialectUnderTest})`, () => {
     )
   })
 
+  test('a server that stops for the new one says so, and the new one how it went', async () => {
+    const since = '2026-12-21T10:00:00.000Z'
+    const { h, restart } = await remote(
+      { access: 'all' },
+      {
+        restart: async () => ({ ok: true, since }),
+        lastRestart: () => ({ at: since, ok: false, reason: 'broken on purpose' }),
+      },
+    )
+    const accepted = await restart()
+    expect(accepted.status).toBe(202)
+    expect(await accepted.json()).toEqual({ restarted: false, restarting: since })
+    const last = await h.server.fetch(
+      new Request(`${ORIGIN}${REMOTE_API_PATH}/environments/production/restart`, {
+        headers: { cookie: h.cookie() },
+      }),
+    )
+    expect(await last.json()).toEqual({
+      last: { at: since, ok: false, reason: 'broken on purpose' },
+    })
+  })
+
   test('is refused to anyone but an administrator', async () => {
     const asked: number[] = []
     const { h, restart } = await remote(

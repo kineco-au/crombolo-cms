@@ -46,9 +46,13 @@ point at `docs/stories/`.
   supervises the server from takes about 20 MB rather than 100, and on an instance of 1 GB or less
   the server's heap is sized for half of the instance's memory rather than for the machine's
   (`BUN_JSC_forceRAMSize` chooses another). *The memory a site needs*, in `docs/operations.md`, has
-  the figures. **On a 512 MB instance, stop and start the site rather than `crombolo restart`**,
-  which runs two servers at once for a moment and there is not room for both once the site has been
-  used. No migration.
+  the figures. No migration.
+- **`crombolo restart` fits a small instance (718).** A restart ran two servers at once for a moment,
+  and a used 512 MB site has no room for both. On 1 GB or less the old server now finishes what it
+  has in hand and stops before the new one starts, so the site is down for about two seconds. The
+  same goes for `--profile` and SIGHUP. If the new server does not start, `crombolo start` exits,
+  and the command says that the site is stopped and why. Larger instances restart as before, with
+  no outage. No migration.
 
 ## v0.107.0 — 2026-12-21
 

@@ -75,11 +75,9 @@ short:
   up to `CROMBOLO_WORKSPACE_PROCESSES` at once: where the site knows its memory limit, as many as
   half of it has room for at 192 MB each (1 on 512 MB, 2 on 1 GB, up to 10), else 10. The setting
   wins over either.
-- **Restarting in place needs room for two servers.** `crombolo restart`, SIGHUP and a remote's
-  restart start the new server beside the old ("Restarting", below). A 512 MB instance has that
-  room just after a start (459 MB held) and not once the site has been used: the system then
-  kills a server, and the site is down until the platform starts it again. On an instance that
-  small, stop the site and start it instead: it was back in about two seconds.
+- **A restart is a short outage on 1 GB or less.** There is no room for two servers there, so the
+  old one stops before the new one starts, and the site is down for about two seconds
+  ("Restarting", below).
 - **On an instance of 1 GB or less** `crombolo start` sizes the server's heap for half of the memory
   there is, since the runtime sizes it by the machine's memory rather than the container's. It
   collects more often for it. Set `BUN_JSC_forceRAMSize`, in bytes, to choose another.
@@ -1451,6 +1449,14 @@ as a child process, and a restart is a new child rather than an outage:
    stopped. The old one keeps serving, and the failure says why: the last lines
    the new server wrote.
 
+**On an instance of 1 GB or less** (story 718) there is no room for two servers. The size is the
+container's limit, else `CROMBOLO_MEMORY_LIMIT_MB`. There:
+1. The old server takes no more requests, and gets ten seconds to finish those in hand.
+2. Once it has gone, the new one starts on the same port. The site is down for about two seconds.
+3. A new server that fails to start leaves nothing serving, so `crombolo start` exits with its
+   code and whatever runs the site starts it again. `crombolo restart` says that the site is
+   stopped, and why.
+
 What starts a restart:
 - `crombolo restart`, in the site's directory, or `crombolo restart --profile
   <name>` for another site ([`remote-protocol.md`](remote-protocol.md),
@@ -1464,7 +1470,8 @@ boots clears it.
 The supervisor keeps two files in the site's `.crombolo/`:
 - `supervisor.json`: its pid, the serving child's pid, and the port, while it
   runs.
-- `restart.json`: when the last restart was, whether it worked, and if not why.
+- `restart.json`: when the last restart was, whether it worked, and if not why, with `stopped`
+  when that left nothing serving.
 
 It is the same in development, where a restart also keeps the administrator's
 password as it is. SIGINT and SIGTERM stop the supervisor and its server
