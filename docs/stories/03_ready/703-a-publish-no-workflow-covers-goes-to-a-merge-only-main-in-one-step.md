@@ -18,21 +18,28 @@ merge. For one page no workflow covers, the person could merge it themselves at 
 extra steps add nothing. The change still goes through a workspace and a merge, and is recorded as
 one.
 
-Asked for by another session. Still to settle with the maintainer before it is built:
+Asked for by another session. Decided with the maintainer on 2026-12-21: no dialog. Publish
+itself goes to Main, and a declared merge choice moves onto the button. The board is artboard 34.
+Still to settle: the words, and the command line.
 
-- **A design board** for the prompt with the second action and the merge choices in it, and the
-  words (*Publish to Main* is the asking session's suggestion).
+## Decisions
+
+1. **No dialog.** In Main, where the person may merge the change and no workflow covers it,
+   *Save and publish* makes the save and publish in a workspace named after the page (as
+   *Create workspace*'s field starts), merges it at once as that person, and leaves the tab in
+   Main. Nothing is sent for approval.
+2. **A declared choice is a split button.** With one merge choice declared (696, 702), the button's
+   menu is that choice's options (e.g. *Publish now*, *Wait for the next release*); its main click
+   is the choice's default. The answer picked is recorded on the change. With none declared, the
+   button is a plain *Publish to Main*.
+3. **Fallbacks keep 669's prompt, as today:** a workflow covers the change or the person may not
+   merge it; *Save* without publishing (a draft still needs a workspace to hold it); more than
+   one merge choice declared (a menu cannot ask two questions).
+4. **Inside a named workspace nothing changes:** Publish stays within it, and the choice is asked
+   at the merge.
 
 ## Proposed
 
-- **A second action in the prompt, *Publish to Main*,** shown only where the person may merge and
-  no workflow covers anything in the change (the same test as a direct merge). It opens a
-  workspace named as *Create workspace* would name it, makes the save or publish there, and
-  merges it at once as that person. Nothing is sent for approval. The tab stays in Main.
-- **Merge choices asked there:** where any are declared (696, 702), the prompt shows them as the
-  merge view does, at their defaults, and the merge records them.
-- **Covered, or not theirs to merge:** the prompt is as today. *Create workspace* stays, and a
-  covered change still goes for approval.
 - The workspace and merge are recorded exactly as if made by hand: the change, the audit log's
   merge entry, `Crombolo.WorkspaceMerged`.
 - A merge that fails (a conflict, a refusal) leaves the change in its workspace and switches the
@@ -42,11 +49,17 @@ Asked for by another session. Still to settle with the maintainer before it is b
 
 ## Acceptance criteria
 
-- [ ] On a merge-only Main, publishing an uncovered page from the prompt's *Publish to Main* puts
-      it in Main as a merge, by that person, with any declared choices recorded.
-- [ ] The action isn't offered where a workflow covers the change or the person may not merge it.
+- [ ] On a merge-only Main, *Save and publish* on an uncovered page the person may merge puts it in
+      Main as a merge, by that person, through a workspace named after the page, with no dialog;
+      the tab stays in Main.
+- [ ] With one merge choice declared, the button is split: its menu is the choice's options, its
+      main click the default, and the answer recorded is the one picked. With none, it reads
+      *Publish to Main*.
+- [ ] Each fallback (covered, not theirs to merge, *Save* alone, more than one choice) opens 669's
+      prompt as today; inside a named workspace nothing changes.
 - [ ] A failed merge leaves the change in its workspace, the tab switched there, with the reason
       shown.
 - [ ] Nothing changes on a site whose Main is not merge-only.
-- [ ] Tests (the prompt's model and a browser journey), docs (`docs/workspaces.md`, "Main takes
+- [ ] The design board shows the button in Main and each fallback.
+- [ ] Tests (the button's model and a browser journey), docs (`docs/workspaces.md`, "Main takes
       changes only by a merge"), release notes.
