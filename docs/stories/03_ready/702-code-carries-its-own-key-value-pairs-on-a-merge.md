@@ -38,8 +38,8 @@ To be confirmed by the session that asked.
   merge an approval makes records them. Pairs given at the merge itself are added, and a key
   given at both takes the merge's value.
 - **Stored as given** on the change (`meta`, beside `choices`). They are carried in
-  `Crombolo.WorkspaceMerged` and in the audit log's entry for the merge, and answered on the
-  change (`crombolo changes show`, `-o json`, and the change's API route).
+  `Crombolo.WorkspaceMerged` and in the audit log's entry for the merge (`crombolo audit list`),
+  and answered in the merge's result (`-o json`, the remote's answer, `importStager`'s result).
 - **Bounded:** a key is letters, digits, `.`, `-` and `_`, up to 64 characters. A value is text up
   to 500 characters. At most 20 pairs. Anything over the limits is refused, naming why, and
   nothing is merged or sent.
@@ -54,8 +54,8 @@ To be confirmed by the session that asked.
       `contentImport`, are recorded on the change the merge makes.
 - [ ] Pairs given at a send reach the merge its approval makes. A key given again at the merge
       takes the merge's value.
-- [ ] They are carried in `Crombolo.WorkspaceMerged`, the audit log's merge entry and
-      `crombolo changes show` (`-o json` too).
+- [ ] They are carried in `Crombolo.WorkspaceMerged`, the audit log's merge entry
+      (`crombolo audit list`) and the merge's result (`-o json`, the remote's answer).
 - [ ] A bad key, an over-long value or more than 20 pairs is refused, naming why, and nothing is
       merged or sent.
 - [ ] With none passed, nothing changes.
