@@ -2,6 +2,9 @@
 
 **Status:** accepted for after 1.0, stories `647`–`649` · **Date:** 2026-12-18
 
+Would be replaced by [`actions-in-workspaces.md`](actions-in-workspaces.md), proposed 2026-12-21, if
+that is accepted: do not start `647`–`649` before then.
+
 Run a site's server actions in a Bun worker rather than in the server's main thread: two slots, one
 serving and one free. When the actions change, the new code starts in the free slot, takes the posts,
 and the old worker is stopped once its posts are done, so the code it ran is really gone. Builds on
