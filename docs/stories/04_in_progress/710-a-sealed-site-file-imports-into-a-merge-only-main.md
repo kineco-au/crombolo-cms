@@ -38,15 +38,15 @@ file is staged as now. The passphrase stays in `contentImport` and goes no furth
 
 ## Acceptance criteria
 
-- [ ] A test, failing first: a sealed site file with the right passphrase imports into a
+- [x] A test, failing first: a sealed site file with the right passphrase imports into a
       merge-only Main through the stager, staged and merged, its pages and media as an open
       file's are.
-- [ ] A wrong or missing passphrase is refused as it is without the stager, in the same words,
+- [x] A wrong or missing passphrase is refused as it is without the stager, in the same words,
       before anything is staged.
-- [ ] Nothing staged or recorded carries the passphrase: the workspace, its staged changes, the
+- [x] Nothing staged or recorded carries the passphrase: the workspace, its staged changes, the
       change record, the audit log and the log. A test checks it.
-- [ ] Media in a sealed file arrive decrypted in the workspace and in Main after the merge.
-- [ ] Tests on both databases. The release notes carry it under `### Fixed`.
+- [x] Media in a sealed file arrive decrypted in the workspace and in Main after the merge.
+- [x] Tests on both databases. The release notes carry it under `### Fixed`.
 
 ## Implementation
 
@@ -75,3 +75,5 @@ file is staged as now. The passphrase stays in `contentImport` and goes no furth
   refusal, *Its content is sealed: export it with its content open*. The wrong- and
   missing-passphrase test passed, as those were refused before staging already. With the fix,
   4 pass.
+- Runs, after merging main at 867404c19: SQLite unit suite 7847 pass, 30 skip, 0 fail; integration
+  suite on SQLite 155 pass, 2 skip, 0 fail. Postgres runs in CI.
