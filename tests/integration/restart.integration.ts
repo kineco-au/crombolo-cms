@@ -177,6 +177,66 @@ describe('restarting a supervised site, end to end', () => {
     expect(() => read('.crombolo/supervisor.json')).toThrow()
   }, 60_000)
 
+  test('on a small instance the old server stops first, having answered what it had', async () => {
+    const config = join(site(), 'crombolo.config.ts')
+    const kept = readFileSync(config, 'utf8')
+    const slow = `${kept.replace('defineConfig({', 'defineConfig({ middleware: { request: [slow] },')}
+async function slow(request: Request, next: () => Promise<Response>) {
+  if (new URL(request.url).pathname !== '/slow') return next()
+  await Bun.sleep(2_000)
+  return new Response('done')
+}
+`
+    writeFileSync(config, slow)
+    try {
+      await start({ CROMBOLO_MEMORY_LIMIT_MB: '1024' })
+      const running = proc as NonNullable<typeof proc>
+      for (let i = 0; i < 40; i++) {
+        try {
+          read('.crombolo/supervisor.json')
+          break
+        } catch {
+          await Bun.sleep(250)
+        }
+      }
+      const before = read('.crombolo/supervisor.json')
+      const inHand = fetch(new URL('slow', url)).then((answer) => answer.text())
+      await Bun.sleep(300)
+      // Never two at once: the old one has gone before a new one is started.
+      let most = 0
+      let watching = true
+      const counted = (async () => {
+        while (watching) {
+          const found = Bun.spawnSync(['pgrep', '-P', String(running.pid)])
+          most = Math.max(most, found.stdout.toString().split('\n').filter(Boolean).length)
+          await Bun.sleep(50)
+        }
+      })()
+      const run = await cli('restart')
+      watching = false
+      await counted
+      expect(run.code, run.out).toBe(0)
+      expect(most).toBe(1)
+      expect(await inHand).toBe('done')
+      const after = read('.crombolo/supervisor.json')
+      expect(after.child).not.toBe(before.child)
+      expect(after.port).toBe(before.port)
+      expect(await healthy()).toBe(200)
+
+      appendFileSync(config, "\nthrow new Error('broken on purpose')\n")
+      const failed = await cli('restart')
+      expect(failed.code).not.toBe(0)
+      expect(failed.out).toContain('broken on purpose')
+      expect(failed.out).toContain('The site is stopped.')
+      expect(await running.exited).not.toBe(0)
+      proc = undefined
+      expect(read('.crombolo/restart.json')).toMatchObject({ ok: false, stopped: true })
+      expect(() => read('.crombolo/supervisor.json')).toThrow()
+    } finally {
+      writeFileSync(config, kept)
+    }
+  }, 200_000)
+
   test('short of memory, it finishes what is in hand, then leaves to be started again', async () => {
     const config = join(site(), 'crombolo.config.ts')
     const kept = readFileSync(config, 'utf8')

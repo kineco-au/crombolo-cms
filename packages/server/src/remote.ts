@@ -204,6 +204,8 @@ export interface RemoteOptions {
   /** Something was queued for search to index. */
   onSearchQueued?: () => void
   restart?: () => Promise<RestartOutcome>
+  /** How the last one went (story 718), for whoever asked a server that stopped for it. */
+  lastRestart?: () => LastRestart | undefined
   /** Installed bundles (story 241); absent where this node does not manage them. */
   bundles?: BundleAdmin
   /**
@@ -258,6 +260,15 @@ export interface RemoteOptions {
 
 /** What a supervised restart came to: the new server serving, or why the old one still is. */
 export interface RestartOutcome {
+  ok: boolean
+  reason?: string
+  /** This server stops first, and a new one starts: how it went is the next restart after this. */
+  since?: string
+}
+
+/** How the last restart went, as the supervisor wrote it. */
+export interface LastRestart {
+  at: string
   ok: boolean
   reason?: string
 }
@@ -1741,7 +1752,11 @@ export function createRemote(options: RemoteOptions): Remote {
       principal,
       request,
       outcome.ok ? 'RemoteRestart' : 'RemoteRestartFailed',
-      outcome.ok ? 'a new server is serving' : (outcome.reason ?? 'the new server did not start'),
+      outcome.since
+        ? 'this server stops, and a new one starts'
+        : outcome.ok
+          ? 'a new server is serving'
+          : (outcome.reason ?? 'the new server did not start'),
     )
     if (!outcome.ok)
       return problem(502, {
@@ -1749,7 +1764,21 @@ export function createRemote(options: RemoteOptions): Remote {
         title: 'The new server did not start; the old one is still serving',
         detail: outcome.reason,
       })
+    if (outcome.since)
+      return Response.json({ restarted: false, restarting: outcome.since }, { status: 202 })
     return Response.json({ restarted: true })
+  }
+
+  /** How the last restart went, to who may ask for one. */
+  function lastRestart(principal: Principal): Response {
+    if (!atLeast('all')) return notAtLevel('all', 'restarts')
+    const allowed = principal.ci ? may(principal, RemotePermissions.InstallCode) : principal.isAdmin
+    if (!allowed)
+      return problem(403, { code: 'forbidden', title: 'Only an administrator restarts this site' })
+    const last = options.lastRestart?.()
+    return Response.json({
+      last: last ? { at: last.at, ok: last.ok, reason: last.reason ?? null } : null,
+    })
   }
 
   async function startPush(request: Request, url: URL, principal: Principal): Promise<Response> {
@@ -2245,6 +2274,7 @@ export function createRemote(options: RemoteOptions): Remote {
     write('POST', 'restart', 'allowed', ({ request, principal }) =>
       restartSite(request, principal),
     ),
+    read('restart', ({ principal }) => lastRestart(principal)),
     ...(activityRoutes ? [mount('', activityRoutes.routes)] : []),
     // 543: version check; 544: settings take only secrets on a locked site, refused inside
     any('installed/*rest', 'allowed', ({ request, principal }, { rest }) =>

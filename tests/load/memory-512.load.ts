@@ -107,6 +107,7 @@ const BUDGETS = {
   'site import': { held: 455, resident: 500, heap: 185 },
   'published cache rebuild': { held: 315, resident: 360, heap: 150 },
   "an extension's screen and a workspace's page": { held: 500, resident: 320, heap: 135 },
+  'crombolo restart, once used': { held: 500, resident: 500, heap: 250 },
 }
 type Step = keyof typeof BUDGETS
 
@@ -227,6 +228,11 @@ const steps: Record<Step, () => Promise<unknown>> = {
     )
     expect(rendered).toMatchObject({ status: 'ok', views: 'workspace' })
     expect(rendered.html).toContain('Your cart')
+  },
+  // Story 718: with room for one server, not two.
+  'crombolo restart, once used': async () => {
+    expect(site.exec('crombolo', 'restart')).toContain('restarted')
+    await live('/')
   },
 }
 

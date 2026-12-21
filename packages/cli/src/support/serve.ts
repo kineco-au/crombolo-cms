@@ -72,6 +72,7 @@ import {
   type ChildMessage,
   isRestartChild,
   isSupervisedChild,
+  readRestart,
   type SupervisorMessage,
 } from './supervise.ts'
 
@@ -79,6 +80,8 @@ import {
 const SHUTDOWN_MS = 10_000
 /** How long the answers in hand get before a restart for want of memory goes on without them. */
 const DRAIN_MS = 60_000
+/** The same where a new server waits for this one to go (story 718), as the site is down meanwhile. */
+const HANDOVER_DRAIN_MS = 10_000
 /** What the site leaves with to be started again: not 0, so a policy that restarts only failures does. */
 const RESTART_CODE = 75
 
@@ -125,16 +128,17 @@ function stopOnSignal(
       process.exit(code)
     })()
   }
-  leaveForRestart = () => {
+  const leave = (why: string, code: number, within: number) => {
     if (draining || stopping) return
     draining = true
     void (async () => {
       listening.stop(false)
-      const until = Date.now() + DRAIN_MS
+      const until = Date.now() + within
       while (listening.pendingRequests > 0 && Date.now() < until && !stopping) await Bun.sleep(50)
-      if (!stopping) stop('short of memory', RESTART_CODE)
+      if (!stopping) stop(why, code)
     })()
   }
+  leaveForRestart = () => leave('short of memory', RESTART_CODE, DRAIN_MS)
   if (!isSupervisedChild()) {
     for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => stop(signal))
     return
@@ -145,6 +149,7 @@ function stopOnSignal(
   process.on('SIGINT', () => {})
   process.on('message', (message: SupervisorMessage) => {
     if (message?.type === 'retire') listening.stop(false)
+    if (message?.type === 'leave') leave('restarting', 0, HANDOVER_DRAIN_MS)
   })
   // A supervisor that was killed outright cannot ask: the server goes with it.
   const parent = process.ppid
@@ -159,11 +164,13 @@ let asks = 0
 function supervisedRestart(): Promise<RestartOutcome> {
   if (asks === 0)
     process.on('message', (message: SupervisorMessage) => {
-      if (message?.type !== 'restarted') return
-      asked.get(message.id)?.({
-        ok: message.ok,
-        ...(message.reason ? { reason: message.reason } : {}),
-      })
+      if (message?.type === 'restarting') asked.get(message.id)?.({ ok: true, since: message.at })
+      else if (message?.type === 'restarted')
+        asked.get(message.id)?.({
+          ok: message.ok,
+          ...(message.reason ? { reason: message.reason } : {}),
+        })
+      else return
       asked.delete(message.id)
     })
   const id = ++asks
@@ -177,9 +184,11 @@ function supervisedRestart(): Promise<RestartOutcome> {
 const memory = { restart: () => leaveForRestart?.() }
 
 /** What the server is told about its supervisor: how to ask it for a new one. */
-const serverOptions = () => ({
+const serverOptions = (siteDir: string) => ({
   memory,
-  ...(isSupervisedChild() ? { restart: supervisedRestart } : {}),
+  ...(isSupervisedChild()
+    ? { restart: supervisedRestart, lastRestart: () => readRestart(siteDir) }
+    : {}),
 })
 
 export interface StartOptions extends TransferFlagValues {
@@ -346,7 +355,7 @@ async function bootForRestart(io: Io, config: CromboloConfig, options: StartOpti
     let bundles: string[] = []
     if (config.role === 'worker') server = await createWorker(config, { memory })
     else {
-      server = await createServer(config, serverOptions())
+      server = await createServer(config, serverOptions(config.siteDir))
       bundles = (await importStartupBundles(io, server, config, options)).lines
     }
     const booted = server
@@ -412,7 +421,7 @@ async function bootWithRetries(io: Io, config: CromboloConfig, options: StartOpt
         listening.reload(server.serveOptions as never)
         return { listening, server, bundles: [] }
       }
-      server = await createServer(config, serverOptions())
+      server = await createServer(config, serverOptions(config.siteDir))
       current = server
       // After the schema sync inside `createServer`, which is what gives the
       // bundle content types to land on, and before anything is served.
@@ -421,7 +430,7 @@ async function bootWithRetries(io: Io, config: CromboloConfig, options: StartOpt
       // from, so it boots again to load them; the content is already in.
       if (imported.reboot) {
         await server.close()
-        server = await createServer(config, serverOptions())
+        server = await createServer(config, serverOptions(config.siteDir))
         current = server
       }
       const bundles = imported.lines

@@ -1577,6 +1577,11 @@ restarted.
 - **The answer:** 200 `{ "restarted": true }`. A new server that failed to
   start answers 502 `restart-failed`, with why in `detail`, and the old server
   is still serving.
+- **A site with no room for two servers** (1 GB or less, story 718) answers 202
+  `{ "restarted": false, "restarting": "<when>" }`, finishes what it has in hand and stops, and
+  the new server starts in its place. `GET <api>/environments/{id}/restart` answers
+  `{ "last": { "at", "ok", "reason" } | null }`, to the same people: ask until a server answers with
+  an `at` no earlier than `restarting`. None answers while the site is down.
 - **A site nothing supervises** answers 409 `not-supervised`, and does not offer
   the capability.
 - **The audit log** records `RemoteRestart`, or `RemoteRestartFailed` with the

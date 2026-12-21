@@ -3,9 +3,11 @@
  * runs as a child process; a restart starts a new child beside it on the same
  * port (`reusePort`), switches to it once it is serving, then stops the old
  * one, so a restart is never an outage and a new server that fails to boot
- * leaves the old one serving. docs/operations.md, "Restarting".
+ * leaves the old one serving. A small instance has no room for two, so there the
+ * old one stops first (story 718). docs/operations.md, "Restarting".
  */
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { totalmem } from 'node:os'
 import { dirname, join } from 'node:path'
 import type { Subprocess } from 'bun'
 
@@ -25,6 +27,8 @@ const READY_MS = 120_000
 const HANDOVER_MS = 1_000
 /** How long a stop gets before the children are killed. */
 const STOP_MS = 12_000
+/** How long a server that stops first gets for the answers in hand, and then to close. */
+const LEAVE_MS = 25_000
 
 export interface SupervisorRecord {
   pid: number
@@ -38,12 +42,22 @@ export interface RestartRecord {
   at: string
   ok: boolean
   reason?: string
+  /** Nothing serves: the old server had stopped, and the new one did not start. */
+  stopped?: boolean
 }
+
+type Outcome = Omit<RestartRecord, 'at'>
+
+const STOPPING = 'the site is stopping'
 
 /** What a child says to its supervisor, and the supervisor's answer. */
 export type ChildMessage = { type: 'ready'; port: number } | { type: 'restart'; id: number }
 export type SupervisorMessage =
   | { type: 'restarted'; id: number; ok: boolean; reason?: string }
+  /** The server that asked stops first; restart.json, written after `at`, says how it went. */
+  | { type: 'restarting'; id: number; at: string }
+  /** Take no more requests, finish those in hand, and exit. */
+  | { type: 'leave' }
   /** A newer server serves on this port: take no new connections, and finish those open. */
   | { type: 'retire' }
 
@@ -128,6 +142,20 @@ export function heapSizing(
   return { BUN_JSC_forceRAMSize: String(Math.floor(bytes / 2)) }
 }
 
+/**
+ * Whether there is no room for two servers at once, so a restart stops the old one first:
+ * a site with a gigabyte or less, by its container's limit, else the one it is told.
+ */
+export function stopsFirst(
+  bytes: number,
+  env: Record<string, string | undefined> = Bun.env,
+  machine = totalmem(),
+): boolean {
+  const mb =
+    bytes > 0 && bytes < machine ? bytes / 1024 / 1024 : Number(env.CROMBOLO_MEMORY_LIMIT_MB)
+  return mb > 0 && mb <= SMALL_MB
+}
+
 /** The last lines a child wrote to stderr, which say why it did not start. */
 function tailOf(text: string): string {
   return text
@@ -157,7 +185,8 @@ export async function supervise(argv: readonly string[], siteDir: string, made: 
   let current: Child | undefined
   let replacing: Child | undefined
   let stopping = false
-  let restarting: Promise<{ ok: boolean; reason?: string }> | undefined
+  let restarting: Promise<Outcome> | undefined
+  const alone = stopsFirst(process.constrainedMemory())
   const retired = new Set<Subprocess>()
 
   const spawnChild = (asRestart: boolean): Child => {
@@ -183,15 +212,15 @@ export async function supervise(argv: readonly string[], siteDir: string, made: 
       stderr: 'pipe',
       ipc(message: ChildMessage) {
         if (message.type === 'ready') readied(message.port)
-        if (message.type === 'restart')
-          void restart().then((outcome) => {
-            const answer: SupervisorMessage = { type: 'restarted', id: message.id, ...outcome }
-            try {
-              child.proc.send(answer)
-            } catch {
-              // The asker has gone; the outcome is in restart.json.
-            }
-          })
+        if (message.type !== 'restart') return
+        const { id } = message
+        if (alone && !stopping) {
+          tell(child, { type: 'restarting', id, at: new Date().toISOString() })
+          void restart()
+        } else
+          void restart().then(({ ok, reason }) =>
+            tell(child, { type: 'restarted', id, ok, ...(reason ? { reason } : {}) }),
+          )
       },
     })
     child.drained = (async () => {
@@ -203,6 +232,13 @@ export async function supervise(argv: readonly string[], siteDir: string, made: 
     })()
     void child.proc.exited.then(() => readied(undefined))
     return child
+  }
+
+  /** Says something to a server, which may have gone; the outcome is in restart.json as well. */
+  const tell = (child: Child, message: SupervisorMessage) => {
+    try {
+      child.proc.send(message)
+    } catch {}
   }
 
   const record = () => {
@@ -221,48 +257,87 @@ export async function supervise(argv: readonly string[], siteDir: string, made: 
     process.exit(code)
   }
 
-  const restart = (): Promise<{ ok: boolean; reason?: string }> => {
-    restarting ??= (async () => {
-      const next = spawnChild(true)
-      replacing = next
-      const timer = setTimeout(() => next.proc.kill('SIGKILL'), READY_MS)
-      const ready = await next.ready
+  /** Starts a new server and waits until it serves, or has failed. */
+  const boot = async (): Promise<{ next: Child; failed?: string }> => {
+    const next = spawnChild(true)
+    replacing = next
+    const timer = setTimeout(() => next.proc.kill('SIGKILL'), READY_MS)
+    const ready = await next.ready
+    clearTimeout(timer)
+    replacing = undefined
+    if (ready !== undefined && !stopping) return { next }
+    next.proc.kill('SIGKILL')
+    await Promise.all([next.proc.exited, next.drained])
+    return {
+      next,
+      failed: stopping
+        ? STOPPING
+        : tailOf(next.stderr) || `the new server exited with code ${next.proc.exitCode}`,
+    }
+  }
+
+  const serveWith = (next: Child) => {
+    current = next
+    record()
+    watch(next)
+  }
+
+  /** The new server beside the old one, which goes once the new one serves. */
+  const swap = async (): Promise<Outcome> => {
+    const { next, failed } = await boot()
+    if (failed) return { ok: false, reason: failed }
+    const old = current
+    serveWith(next)
+    if (old) {
+      retired.add(old.proc)
+      // Both listen on the port until the old one stops, and the kernel shares new
+      // connections between them, so a request made once the restart is reported
+      // could reach the server it replaced. It stops listening now, and goes once
+      // the answers it has started are sent.
+      tell(old, { type: 'retire' })
+      setTimeout(() => old.proc.kill('SIGTERM'), HANDOVER_MS).unref()
+      void old.proc.exited.then(() => retired.delete(old.proc))
+    }
+    return { ok: true }
+  }
+
+  /** The old server stopped, then the new one, where there is no room for both. */
+  const stopThenStart = async (): Promise<Outcome> => {
+    const old = current
+    current = undefined
+    if (old) {
+      retired.add(old.proc)
+      tell(old, { type: 'leave' })
+      const timer = setTimeout(() => old.proc.kill('SIGKILL'), LEAVE_MS)
+      await old.proc.exited
       clearTimeout(timer)
-      replacing = undefined
-      let outcome: { ok: boolean; reason?: string }
-      if (ready === undefined || stopping) {
-        next.proc.kill('SIGKILL')
-        await next.proc.exited
-        outcome = {
-          ok: false,
-          reason: stopping
-            ? 'the site is stopping'
-            : tailOf(next.stderr) || `the new server exited with code ${next.proc.exitCode}`,
-        }
-      } else {
-        const old = current
-        current = next
-        record()
-        watch(next)
-        outcome = { ok: true }
-        if (old) {
-          retired.add(old.proc)
-          // Both listen on the port until the old one stops, and the kernel shares new
-          // connections between them, so a request made once the restart is reported
-          // could reach the server it replaced. It stops listening now, and goes once
-          // the answers it has started are sent.
-          old.proc.send({ type: 'retire' } satisfies SupervisorMessage)
-          setTimeout(() => old.proc.kill('SIGTERM'), HANDOVER_MS).unref()
-          void old.proc.exited.then(() => retired.delete(old.proc))
-        }
-      }
+      retired.delete(old.proc)
+    }
+    if (stopping) return { ok: false, reason: STOPPING }
+    const { next, failed } = await boot()
+    if (!failed) {
+      serveWith(next)
+      return { ok: true }
+    }
+    if (!stopping) failedWith = next.proc.exitCode || 1
+    return { ok: false, reason: failed, stopped: true }
+  }
+  /** What to leave with, when a new server did not start and nothing is left serving. */
+  let failedWith: number | undefined
+
+  const restart = (): Promise<Outcome> => {
+    restarting ??= (async () => {
+      const outcome = await (alone ? stopThenStart() : swap())
       const result: RestartRecord = { at: new Date().toISOString(), ...outcome }
       writeJson(join(siteDir, RESTART_FILE), result)
       process.stderr.write(
         outcome.ok
           ? 'crombolo: restarted; the new server is serving.\n'
-          : `crombolo: the restart failed, and the server that was running still is: ${outcome.reason}\n`,
+          : outcome.stopped
+            ? `crombolo: the restart failed, and the site is stopped: ${outcome.reason}\n`
+            : `crombolo: the restart failed, and the server that was running still is: ${outcome.reason}\n`,
       )
+      if (failedWith !== undefined) leave(failedWith)
       return outcome
     })().finally(() => {
       restarting = undefined

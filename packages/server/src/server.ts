@@ -364,7 +364,14 @@ import {
 } from './preview-visitor.ts'
 import { principalOf } from './principal.ts'
 import { provenanceProblem } from './provenance.ts'
-import { createRemote, may, REMOTE_API_PATH, type Remote, type RestartOutcome } from './remote.ts'
+import {
+  createRemote,
+  type LastRestart,
+  may,
+  REMOTE_API_PATH,
+  type Remote,
+  type RestartOutcome,
+} from './remote.ts'
 import { createChangeRoutes, mayApplyChanges, streamBody } from './remote-changes.ts'
 import { createPeopleExchange } from './remote-people.ts'
 import { createUndoRoutes } from './remote-undo.ts'
@@ -719,6 +726,8 @@ export interface ServerOptions {
    * (story 241); absent when nothing supervises this one.
    */
   restart?: () => Promise<RestartOutcome>
+  /** How the last restart went (story 718). */
+  lastRestart?: () => LastRestart | undefined
   /** Off, a node hears of file changes only through instructions, as on a network folder. */
   watchSiteFiles?: boolean
   /** Opens the database in place of connecting to the configured one. */
@@ -1652,6 +1661,7 @@ export async function createServer(
     webhooks: remoteWebhooks,
     onSearchQueued: () => wake('search'),
     restart: serverOptions.restart,
+    lastRestart: serverOptions.lastRestart,
     jobsWaitingSince: () => core.workerWatch.status().waitingSince,
     activity: { flush: () => core.activity.flush(), days: config.extensionActivityDays },
     onMediaAccessChange: (key) => mediaCache.drop([key]),
