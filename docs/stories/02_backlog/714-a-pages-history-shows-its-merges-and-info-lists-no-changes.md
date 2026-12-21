@@ -36,6 +36,7 @@ list is paged, five to a page.
 
 The restore buttons are in the bar at the foot of the screen, where *Save* and *Save and publish* are
 on the Content tab, and nowhere else: not on the list's rows, nor in the panel beside it.
+*Restore ticked as draft* becomes *Restore selected properties as draft*, with no count.
 
 ## To approve on the design board
 
