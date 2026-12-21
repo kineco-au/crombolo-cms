@@ -6,6 +6,15 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **An action is made from the Components tree (713).** The Actions row has the "…" menu and "+"
+  Forms' has, on a site with no actions yet too: **New action**, **New folder…**, and on a folder
+  or a module **Rename…** and **Delete**, naming the templates and components that use it first.
+  Clicking the row selects it and opens the list of modules. A new action starts as a working one
+  and is written when it is saved; a name an action cannot have, or one taken, is refused, through
+  the components' file API too. Each needs the Code permission, in Main, never while
+  `CROMBOLO_CODE=locked`. `crombolo components new actions/<name>` writes the same starter, a
+  `.ts` file, in place of a component's; its output gains `action`. No migration.
+
 ## v0.107.0 — 2026-12-21
 
 Tried beside 0.106.0.

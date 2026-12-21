@@ -9,11 +9,15 @@ import {
   viewScaffold,
 } from '@crombolo/schema'
 import {
+  ACTIONS_DIR,
+  actionPathProblem,
+  actionScaffold,
   componentFileFor,
   componentScaffold,
   EMAIL_FOLDER,
   emailScaffold,
   isSafeAlias,
+  MAIN_ONLY_DETAIL,
   templatesIn,
 } from '@crombolo/server'
 import { Args, Flags } from '@oclif/core'
@@ -31,6 +35,7 @@ export default class ComponentsNew extends BaseCommand {
     '<%= config.bin %> components new --block quote',
     '<%= config.bin %> components new forms/contactUs',
     '<%= config.bin %> components new --folder shared/my-records',
+    '<%= config.bin %> components new actions/newsletter',
   ]
   static override args = {
     alias: Args.string({ description: "the component's alias" }),
@@ -55,6 +60,7 @@ export default class ComponentsNew extends BaseCommand {
       { name: 'email', type: 'boolean' },
       { name: 'block', type: 'boolean' },
       { name: 'form', type: 'boolean' },
+      { name: 'action', type: 'boolean' },
     ],
     errors: ['usage', 'conflict', 'refused'],
   } as const
@@ -67,6 +73,7 @@ export default class ComponentsNew extends BaseCommand {
     const alias = args.alias
     if (!isSafeAlias(args.alias))
       this.fail('usage', `"${args.alias}" is not a path inside ${here(config.componentsDir)}.`)
+    if (alias.startsWith(`${ACTIONS_DIR}/`)) return this.#action(alias, config, flags)
     const existing = componentFileFor(config.componentsDir, args.alias)
     if (existsSync(existing)) this.fail('conflict', `${here(existing)} already exists.`)
     if (alias.startsWith('forms/')) return this.#form(alias, config, flags)
@@ -110,7 +117,42 @@ export default class ComponentsNew extends BaseCommand {
       flags,
     )
     this.say(`  created  ${here(file)}`)
-    return { created: here(file), template: Boolean(type), email, block: false, form: false }
+    return {
+      created: here(file),
+      template: Boolean(type),
+      email,
+      block: false,
+      form: false,
+      action: false,
+    }
+  }
+
+  /** A server action's module (story 713): `components/actions/<name>.ts`, in Main alone. */
+  async #action(
+    alias: string,
+    config: Awaited<ReturnType<typeof siteConfig>>,
+    flags: KindFlags & { folder?: boolean },
+  ) {
+    if (flags.folder) this.fail('usage', 'An action is one file, not a folder.')
+    if (flags.workspace !== undefined && flags.workspace.trim().toLowerCase() !== 'main')
+      this.fail('refused', MAIN_ONLY_DETAIL)
+    const problem = actionPathProblem(
+      config.componentsDir,
+      `${alias.slice(ACTIONS_DIR.length + 1)}.ts`,
+    )
+    if (problem)
+      this.fail(problem.status === 'AlreadyExists' ? 'conflict' : 'usage', problem.detail)
+    const file = join(config.componentsDir, `${alias}.ts`)
+    await writeFileWhere(this, config, file, actionScaffold(), flags)
+    this.say(`  created  ${here(file)}`)
+    return {
+      created: here(file),
+      template: false,
+      email: false,
+      block: false,
+      form: false,
+      action: true,
+    }
   }
 
   /** A block type's template, beside its definition, for an element type that exists (stories 184, 520). */
@@ -138,7 +180,14 @@ export default class ComponentsNew extends BaseCommand {
       flags,
     )
     this.say(`  created  ${here(file)}`)
-    return { created: here(file), template: false, email: false, block: true, form: false }
+    return {
+      created: here(file),
+      template: false,
+      email: false,
+      block: true,
+      form: false,
+      action: false,
+    }
   }
 
   /**
@@ -168,6 +217,13 @@ export default class ComponentsNew extends BaseCommand {
       flags,
     )
     this.say(`  created  ${here(file)}`)
-    return { created: here(file), template: false, email: false, block: false, form: true }
+    return {
+      created: here(file),
+      template: false,
+      email: false,
+      block: false,
+      form: true,
+      action: false,
+    }
   }
 }

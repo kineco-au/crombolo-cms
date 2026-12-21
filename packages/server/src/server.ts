@@ -198,8 +198,9 @@ import { loadSchemaDirectory, type SyncReport, validateForms } from '@crombolo/s
 import { choicesFor } from '@crombolo/transfer'
 import type { Server } from 'bun'
 import { createNodeLookup } from './access.ts'
+import { actionScaffold } from './action-modules.ts'
 import { ACTION_FLASH_COOKIE, actionRoutes } from './actions.ts'
-import { actionModuleText, readActions } from './actions-api.ts'
+import { actionModuleText, changeActionFolder, readActions } from './actions-api.ts'
 import { createAuditHost, createAuditSink, pluginAuditPlan, recordAudit } from './adapters/audit.ts'
 import {
   carriedSchemaPicks,
@@ -213,6 +214,7 @@ import {
 import { createPublishedContentSource, loadDraftNode } from './adapters/documents.ts'
 import { type SchemaFiles, schemaFiles } from './adapters/schema-files.ts'
 import { createTypeTemplateFiles } from './adapters/type-templates.ts'
+import { MAIN_ONLY_DETAIL } from './adapters/workspace-file-port.ts'
 import { ANALYTICS, ANALYTICS_SCRIPT_PATH, createAnalytics } from './analytics.ts'
 import type { Approvals } from './approvals.ts'
 import { handleApprovalsApi } from './approvals-api.ts'
@@ -5790,9 +5792,30 @@ export async function createServer(
       if (content === undefined) return new Response('Not Found', { status: 404 })
       return Response.json({ path: module, content, readOnlyBecause }, { headers })
     }
+    if (url.searchParams.has('new'))
+      return Response.json({ content: actionScaffold(), readOnlyBecause }, { headers })
     return Response.json(
       await readActions({ db, componentsDir: config.componentsDir, readOnlyBecause }),
       { headers },
+    )
+  }
+  const apiActionFolders: PluginApiHandler = async ({ request }) => {
+    const principal = await authenticate(request)
+    if (!principal) return new Response('Unauthorized', { status: 401 })
+    if (!principal.isAdmin && !hasSection(principal, 'code'))
+      return new Response('Forbidden', { status: 403 })
+    if (!['POST', 'PUT', 'DELETE'].includes(request.method))
+      return new Response('Method Not Allowed', { status: 405 })
+    if (workspaceHeaderOf(request))
+      return Response.json({ ok: false, message: MAIN_ONLY_DETAIL }, { status: 403 })
+    const body = (await request.json().catch(() => null)) ?? {}
+    return folderResponse(
+      await changeActionFolder(request.method, body, {
+        db,
+        componentsDir: config.componentsDir,
+        writable: !contentFilesLocked(config),
+        by: principal.id,
+      }),
     )
   }
   const apiForms: PluginApiHandler = async ({ request, url, pathname }) => {
@@ -6626,6 +6649,11 @@ export async function createServer(
     any('git/*rest', 'allowed', apiGit),
     write('POST', 'csp-report', 'allowed', apiCspReport),
     read('actions', apiActions),
+    any(
+      'actions/folders',
+      'content',
+      kinded((request) => ({ kind: 'types', does: doingOf(request) }), apiActionFolders),
+    ),
     read('types/*rest', apiTypes),
     write('POST', 'types/:key/template/check', 'allowed', apiTypes),
     any('types/*rest', 'content', kinded(typesWrite, apiTypes)),

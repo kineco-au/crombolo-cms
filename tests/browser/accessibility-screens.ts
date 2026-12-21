@@ -457,6 +457,18 @@ export const SCREENS: Screen[] = [
     },
   },
   {
+    name: 'Actions',
+    covers: [],
+    open: (page) =>
+      at(page, '/crombolo/section/content/structure/actions', 'crombolo-actions-overview'),
+  },
+  {
+    name: 'New action',
+    covers: [],
+    open: (page) =>
+      at(page, '/crombolo/section/content/structure/actions?new=', 'crombolo-action-module'),
+  },
+  {
     name: 'Action module',
     covers: [],
     open: (page) =>

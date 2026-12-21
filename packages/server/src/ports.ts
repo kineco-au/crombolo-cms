@@ -63,6 +63,7 @@ import {
   WORKFLOWS_DIR,
 } from '@crombolo/schema'
 import { createNodeLookup } from './access.ts'
+import { actionFilePort } from './adapters/action-file-port.ts'
 import { createAuditHistory } from './adapters/audit.ts'
 import { createBlueprintPort } from './adapters/blueprints.ts'
 import { createPackagePort } from './adapters/bundles.ts'
@@ -611,7 +612,10 @@ export function createDeps(options: DepsOptions): ManagementApiDeps {
       : shared
   deps.components = workspaceFiles(
     withoutFolder(
-      compilingFilePort(createComponentsPort(options.config.componentsDir, readOnly)),
+      actionFilePort(
+        compilingFilePort(createComponentsPort(options.config.componentsDir, readOnly)),
+        options.config.componentsDir,
+      ),
       `${WORKFLOWS_DIR}/`,
       workflowInMainDetail,
       'components/',

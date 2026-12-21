@@ -14,9 +14,75 @@ export const changedActionRows = (actions) =>
 /** A module's key: its path under `actions/` without the extension. */
 export const moduleKey = (path) => String(path).replace(/\.(tsx|ts|jsx|js)$/, '')
 
+/** Where the Actions row opens: the list of modules. */
+export const ACTIONS_HREF = 'section/content/structure/actions'
+
 /** The address of an action module's screen. */
-export const actionModuleHref = (path) =>
-  `section/content/structure/actions?module=${encodeURIComponent(path)}`
+export const actionModuleHref = (path) => `${ACTIONS_HREF}?module=${encodeURIComponent(path)}`
+
+/** The address a new action is written at, in `folder` (`''` the top). */
+export const newActionHref = (folder = '') => `${ACTIONS_HREF}?new=${encodeURIComponent(folder)}`
+
+const atActions = (pathname) => /\/structure\/actions\/?$/.test(pathname)
+
+/** What an address under Actions opens: a module, a new one in a folder, or the list. */
+export function openedAt(pathname, search) {
+  if (!atActions(pathname)) return undefined
+  const asked = new URLSearchParams(search)
+  if (asked.get('module')) return { kind: 'module', path: asked.get('module') }
+  if (asked.has('new')) return { kind: 'new', folder: asked.get('new') }
+  return { kind: 'list' }
+}
+
+/** A path once `from`, a module or a folder, is `to`; undefined for one it does not hold. */
+export const movedPath = (path, from, to) =>
+  path === from || path.startsWith(`${from}/`) ? `${to}${path.slice(from.length)}` : undefined
+
+/**
+ * Where an open screen goes once `from` is renamed `to`, or deleted with no `to`;
+ * undefined when what it shows is untouched.
+ *
+ * @param {string} pathname
+ * @param {string} search
+ * @param {{ from: string, to?: string }} change
+ */
+export function addressAfter(pathname, search, { from, to }) {
+  const opened = openedAt(pathname, search)
+  const at = opened?.kind === 'module' ? opened.path : opened?.folder
+  const moved = at === undefined ? undefined : movedPath(at, from, to ?? '')
+  if (moved === undefined) return undefined
+  if (to === undefined) return ACTIONS_HREF
+  return opened.kind === 'module' ? actionModuleHref(moved) : newActionHref(moved)
+}
+
+/** What the row (`folder`, path `''`), a folder or a module offers; nothing where read-only. */
+export function actionChoices(kind, path, editable) {
+  if (!editable) return []
+  const making = [
+    { verb: 'new', label: 'New action', icon: 'icon-add', quick: true },
+    { verb: 'new-folder', label: 'New folder…', icon: 'icon-folder' },
+  ]
+  const own = [
+    { verb: 'rename', label: 'Rename…', icon: 'icon-edit' },
+    { verb: 'delete', label: 'Delete', icon: 'icon-trash' },
+  ]
+  return [...(kind === 'folder' ? making : []), ...(path ? own : [])]
+}
+
+/** A module's file name from what was typed: `.ts`, or the extension it has, unless one is given. */
+export function moduleFileName(typed, was = '') {
+  const name = typed.trim()
+  if (/\.tsx?$/.test(name)) return name
+  return `${name}${/\.tsx?$/.exec(was)?.[0] ?? '.ts'}`
+}
+
+/** "Used by Cart page, add-button.", for a module or every one in a folder; `''` for none. */
+export function usedByWords(list, path) {
+  const names = (list?.modules ?? [])
+    .filter((module) => module.path === path || module.path.startsWith(`${path}/`))
+    .flatMap((module) => module.actions.flatMap((action) => action.usedBy.map((use) => use.name)))
+  return names.length > 0 ? `Used by ${[...new Set(names)].join(', ')}.` : ''
+}
 
 /** The address of a type's template. */
 export const templateHref = (typeKey) =>
@@ -49,7 +115,7 @@ export function actionsUnder(list, folder = '') {
 
 /** What is open as the row first shows: the folders down to the module the address opens. */
 export function openedFor(pathname, search) {
-  if (!/\/structure\/actions\/?$/.test(pathname)) return []
+  if (!atActions(pathname)) return []
   const parts = (new URLSearchParams(search).get('module') ?? '').split('/').slice(0, -1)
   return ['', ...parts.map((_, n) => parts.slice(0, n + 1).join('/'))]
 }

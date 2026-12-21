@@ -28,6 +28,9 @@ export interface GenerationActions {
 const MODULE = /\.(ts|tsx|js|jsx)$/
 const NAME = /^[A-Za-z0-9_-]+$/
 
+/** Whether a folder or module under `components/actions/` may have this name, without its extension. */
+export const isActionName = (name: string): boolean => NAME.test(name)
+
 function modulesIn(root: string, dir = root, out: string[] = []): string[] {
   for (const name of readdirSync(dir).sort()) {
     const path = join(dir, name)
@@ -55,7 +58,7 @@ export async function loadActions(dir: string): Promise<GenerationActions> {
   for (const path of files) {
     const shown = `components/${ACTIONS_DIR}/${relative(root, path).split(sep).join('/')}`
     const key = relative(root, path).split(sep).join('/').replace(MODULE, '')
-    const bad = key.split('/').find((part) => !NAME.test(part))
+    const bad = key.split('/').find((part) => !isActionName(part))
     if (bad !== undefined) {
       problems.push(
         bad.includes('.')

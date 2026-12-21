@@ -1,7 +1,12 @@
 export { ACTIONS_DIR } from '@crombolo/common'
 export { duplicateTemplates, templatesIn } from '@crombolo/render'
 export { createNodeLookup } from './access.ts'
-export { type ActionModule, actionModules } from './action-modules.ts'
+export {
+  type ActionModule,
+  actionModules,
+  actionPathProblem,
+  actionScaffold,
+} from './action-modules.ts'
 export * from './actions.ts'
 export * from './actions-before.ts'
 export * from './adapters/audit.ts'
@@ -19,6 +24,7 @@ export * from './adapters/redirects.ts'
 export * from './adapters/references.ts'
 export * from './adapters/template-files.ts'
 export { createUserPorts } from './adapters/users.ts'
+export { MAIN_ONLY_DETAIL } from './adapters/workspace-file-port.ts'
 export * from './api-client.ts'
 // Story 676: `crombolo workflows check` names each stage nobody could approve.
 export {

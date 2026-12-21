@@ -12,6 +12,8 @@ import { CONTENT_TYPES_DIR, TYPE_KINDS, type TypeKind } from '@crombolo/schema'
 export type DefinitionKind =
   | 'forms'
   | 'workflows'
+  /** Story 713: the folders of action modules. */
+  | 'actions'
   | TypeKind
   /** Story 525: the folders of media types, member types and data types. */
   | 'media-types'
