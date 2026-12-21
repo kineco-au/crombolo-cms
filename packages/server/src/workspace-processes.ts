@@ -44,8 +44,17 @@ import {
 
 const CHILD = fileURLToPath(new URL('./workspace-render-child.ts', import.meta.url))
 
-/** What a render in a workspace's process came to. */
-export type ProcessRender = Extract<ChildAnswer, { type: 'rendered' }>
+/** What a render in a workspace's process came to; `paused` when none is started for now. */
+export type ProcessRender = Extract<ChildAnswer, { type: 'rendered' }> & { paused?: boolean }
+
+export const PREVIEWS_PAUSED = 'Previews are off for now'
+
+/** A workspace's page not rendered, as the site is short of memory (story 699). */
+export class PreviewsPausedError extends Error {
+  constructor() {
+    super(PREVIEWS_PAUSED)
+  }
+}
 
 /** Makes one call of the site's services for a page. */
 type Serve = (call: ServiceCall) => Promise<ServiceAnswer>
@@ -97,16 +106,25 @@ export interface WorkspaceProcessReports {
 export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
   const running = new Map<string, Running>()
   let next = 1
+  let paused = false
+
+  const pausedAnswer = (): ProcessRender => ({
+    type: 'rendered',
+    id: 0,
+    status: 'error',
+    error: PREVIEWS_PAUSED,
+    paused: true,
+  })
 
   /** Stops a workspace's process; `failed` when it crashed, hung or never came up. */
-  const stop = (key: string, why: string, failed = false) => {
+  const stop = (key: string, why: string, failed = false, rested = false) => {
     const one = running.get(key)
     if (!one) return
     running.delete(key)
     options.reports?.stopped(one.workspace)
     if (failed) options.reports?.failed(one.workspace, why)
     for (const answer of one.waiting.values())
-      answer({ type: 'rendered', id: 0, status: 'error', error: why })
+      answer(rested ? pausedAnswer() : { type: 'rendered', id: 0, status: 'error', error: why })
     one.waiting.clear()
     one.serving.clear()
     one.proc.kill()
@@ -218,6 +236,7 @@ export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
     page: Omit<ChildRender, 'type' | 'id' | 'site'>,
     serving?: Serve,
   ): Promise<ProcessRender> {
+    if (paused) return pausedAnswer()
     const one = running.get(workspace.key) ?? start(workspace)
     one.usedAt = Date.now()
     const id = next++
@@ -325,6 +344,21 @@ export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
 
     /** The process id running a workspace's renders, if one is: for tests and the status page. */
     pidOf: (key: string) => running.get(key)?.proc.pid,
+
+    /** The process ids running now. */
+    pids: () => [...running.values()].map((one) => one.proc.pid),
+
+    /**
+     * Stops them all and waits for them to go. While paused none is started: their pages
+     * answer `PreviewsPausedError`.
+     */
+    async pause(off: boolean): Promise<void> {
+      paused = off
+      if (!off) return
+      const gone = [...running.values()].map((one) => one.proc.exited)
+      for (const key of [...running.keys()]) stop(key, PREVIEWS_PAUSED, false, true)
+      await Promise.race([Promise.all(gone), Bun.sleep(2_000)])
+    },
 
     get size(): number {
       return running.size
@@ -464,7 +498,9 @@ function resultOf(
     default:
       return {
         status: 'error',
-        error: new Error(answer.error ?? 'It could not be rendered.'),
+        error: answer.paused
+          ? new PreviewsPausedError()
+          : new Error(answer.error ?? 'It could not be rendered.'),
         content,
       }
   }

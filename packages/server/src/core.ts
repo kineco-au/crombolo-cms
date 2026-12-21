@@ -162,6 +162,7 @@ import { SITE_EVENT_JOB, siteEventJob, siteEventProblems } from './site-events.t
 import { recordTableRows } from './site-files.ts'
 import { createSiteMembers, unknownMemberGroups } from './site-members.ts'
 import { createRemoteSiteMembers } from './site-members-remote.ts'
+import { createSiteMemory, type MemoryHooks, type SiteMemory } from './site-memory.ts'
 import { createSiteQueries, queryProblems } from './site-queries.ts'
 import { removeOldSearches } from './site-searches.ts'
 import { createSiteServices } from './site-services.ts'
@@ -211,6 +212,8 @@ export interface CoreHooks {
   holding?: CachePollerOptions['holding']
   /** An extension was started, stopped or unmounted on this node while it runs (story 346). */
   onExtensionsChanged?: () => void
+  /** Story 699: how the site leaves for its supervisor to start it again, and what a test gives. */
+  memory?: MemoryHooks
 }
 
 /** A site route as the server's route table holds it. */
@@ -251,7 +254,10 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
         named.error(message, properties),
     }
   }
-  const diagnostics = createDiagnostics(config.diagnostics)
+  const diagnostics = createDiagnostics({
+    ...config.diagnostics,
+    countRequests: config.memory.limitMb !== undefined,
+  })
   // Extensions are the site's own npm dependencies (`docs/bundles.md`).
   // Uncached in development so an author editing one sees a reload pick it up.
   const extensions = createExtensionRegistry(config.siteDir, { cache: !config.development })
@@ -405,6 +411,9 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     onEnqueued: () => {
       if (!runsJobs(config)) wake('jobs')
     },
+    // Story 699: a translation waits while the site is short of memory.
+    waiting: () =>
+      memory?.paused() ? [{ owner: CORE_JOB_OWNER, name: TRANSLATION_SERVICE_JOB }] : [],
   })
   for (const pkg of bundlePackages) {
     const entry = config.extensions?.[pkg.id]
@@ -1462,6 +1471,24 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
         })
       : undefined,
     onDocumentChanged: (key) => hooks.onDocumentChanged?.(key),
+    waiting: () => memory?.paused() ?? false,
+  })
+
+  // Story 699: with no limit known, nothing watches the memory.
+  const memory: SiteMemory | undefined = createSiteMemory({
+    db,
+    config,
+    nodeId: schema.nodeId,
+    holding: () => poller.holding,
+    busy: () => diagnostics.busy(),
+    extensions: () => extensionProcesses,
+    dropCaches: () => mediaCache.clear(),
+    resumeJobs: () => {
+      jobs.resume()
+      jobRunner.wake()
+    },
+    dispatch: () => wake('events'),
+    ...hooks.memory,
   })
 
   let listening: (() => Promise<void>) | undefined
@@ -1574,6 +1601,8 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     /** Story 545: the live site's one client, when one is named. */
     liveSite,
     jobs,
+    /** What this node does as it nears its memory limit (story 699); undefined where none is known. */
+    memory,
     wake,
     workerWatch,
     backOfficeWatch,
@@ -1600,6 +1629,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     },
     /** Stops listening, the jobs and the runner, letting what is running finish or go back; then the extensions' processes. */
     async stopJobs(): Promise<void> {
+      await memory?.stop()
       workerWatch.stop()
       backOfficeWatch.stop()
       await listening?.()

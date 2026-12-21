@@ -356,6 +356,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `529` | A site converted from TOML takes its open workspaces with it | must | M | done | 521 |
 | `530` | Upgrade definitions on a copy leaves the database alone | should | S | done | 521, 529 |
 | `623` | A second `api` node is noticed | should | S | done | — |
+| `699` | A site short of memory sheds work and says so, before it is killed | should | M | done | 698 |
 
 ### Epic N — The assistant (closed with 179)
 

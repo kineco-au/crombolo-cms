@@ -65,6 +65,24 @@ describe('the request wrapper', () => {
     await pending
     diagnostics.stop()
   })
+
+  test('counting alone, it says whether one is taking long, and prints nothing (story 699)', async () => {
+    const diagnostics = createDiagnostics({
+      traceRequests: false,
+      heapIntervalSeconds: 0,
+      slowRequestMs: 10,
+      countRequests: true,
+    })
+    let release: (value: Response) => void = () => {}
+    const fetch = diagnostics.wrap(() => new Promise<Response>((resolve) => (release = resolve)))
+    const pending = fetch(request('/slow'), server())
+    expect(diagnostics.busy()).toBe(false)
+    await Bun.sleep(30)
+    expect(diagnostics.busy()).toBe(true)
+    release(new Response('ok'))
+    await pending
+    expect(diagnostics.busy()).toBe(false)
+  })
 })
 
 describe('the heap report', () => {

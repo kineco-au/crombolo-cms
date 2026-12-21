@@ -37,6 +37,7 @@ export type NotCheckedWhy =
   | 'not-published'
   | 'at-merge'
   | 'at-start'
+  | 'previews-paused'
 
 /** One thing a check did not look at, and why, in words (story 418). */
 export interface NotChecked {
@@ -53,7 +54,7 @@ export interface NotChecked {
  */
 export function pageVerdict(
   result: WorkspaceRendered,
-): { ok: true; skipped?: 'no-template' } | { ok: false; says: string } {
+): { ok: true; skipped?: 'no-template' | 'previews-paused' } | { ok: false; says: string } {
   switch (result.status) {
     case 'ok':
     case 'redirect':
@@ -61,6 +62,8 @@ export function pageVerdict(
       return { ok: true }
     case 'noTemplate':
       return { ok: true, skipped: 'no-template' }
+    case 'paused':
+      return { ok: true, skipped: 'previews-paused' }
     case 'notFound':
       return { ok: false, says: 'Nothing was found at its address.' }
     case 'error':
@@ -74,6 +77,7 @@ export function pageVerdict(
 export const NOT_CHECKED_SAYS = {
   'no-template': 'Its type has no template, so there is nothing to render.',
   'not-published': 'It is not published, so it has no address to render.',
+  'previews-paused': 'Previews are off for now.',
 } as const
 
 export interface WorkspaceCheckOptions {
@@ -182,7 +186,7 @@ export async function pagesAffectedBy(
 /** The pages a check did not render, as it lists them (story 418). Pure. */
 export function skippedPages(pages: readonly PageResult[]): NotChecked[] {
   return pages.flatMap((p) =>
-    p.skipped === 'no-template' || p.skipped === 'not-published'
+    p.skipped === 'no-template' || p.skipped === 'not-published' || p.skipped === 'previews-paused'
       ? [
           {
             kind: 'page' as const,

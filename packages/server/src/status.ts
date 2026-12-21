@@ -20,6 +20,8 @@ import {
   type Db,
   INITIAL_STATE,
   liveNodes,
+  type MemoryStanding,
+  memoryStandings,
   readLedger,
   readReport,
   readState,
@@ -37,6 +39,7 @@ import { siteEmail } from './email-settings.ts'
 import { formTypesFor } from './form-types.ts'
 import { choiceGroupProblems, declaredChoices, SITE_CHOICES } from './merge-choices.ts'
 import { type SettingsAttention, settingsAttention } from './settings-attention.ts'
+import { MEMORY_WORDS } from './site-memory.ts'
 import { assertViewRuntime } from './view-runtime.ts'
 import { webhookFileLeftSays, webhookFilesLeft } from './webhook-files-moved.ts'
 
@@ -90,6 +93,11 @@ export interface SiteStatus {
   versions: { crombolo: string; backoffice?: string; bun: string }
   /** Story 636: each server seen running lately, and its release; null from before releases were recorded. */
   servers: Array<{ nodeId: string; role: string | null; release: string | null; older: boolean }>
+  /**
+   * Story 699: the memory limit known here and whether a supervisor restarts the site, as this
+   * environment says, and how each running server stands against its own limit.
+   */
+  memory: { limitMb: number | null; supervised: boolean; servers: MemoryStanding[] }
   /**
    * Story 623: two or more servers serving the back office together past a deploy's length,
    * and since when; null otherwise. A warning: it changes nothing the command exits with.
@@ -189,6 +197,11 @@ export async function siteStatus(config: CromboloConfig): Promise<SiteStatus> {
     findings: { blocking: 0, person: 0, auto: 0, resolved: 0 },
     versions: { crombolo: VERSION, backoffice: backofficeVersion(), bun: Bun.version },
     servers: [],
+    memory: {
+      limitMb: config.memory.limitMb ?? null,
+      supervised: config.memory.supervised,
+      servers: [],
+    },
     backOffice: null,
     email: emailAvailability(resolveEmailPort(config)),
     attention: [],
@@ -255,6 +268,9 @@ export async function siteStatus(config: CromboloConfig): Promise<SiteStatus> {
             `the server ${node.nodeId} runs ${node.cromboloVersion ?? 'an earlier release'}: replace it with one on ${VERSION}`,
           )
       }
+      status.memory.servers = await memoryStandings(db).catch(() => [])
+      for (const { nodeId, state } of status.memory.servers)
+        if (state !== 'ok') status.warnings.push(`${nodeId}: ${MEMORY_WORDS[state]}`)
       const overlap = await readBackOfficeOverlap(db).catch(() => undefined)
       if (overlap)
         status.backOffice = {

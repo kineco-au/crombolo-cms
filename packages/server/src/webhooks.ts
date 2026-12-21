@@ -255,6 +255,8 @@ export interface WebhookFacts extends RaisedWebhookEvent {
   commerce?: CommerceEventFacts
   /** Story 636: the release an upgrade brought, and the steps older servers could not follow. */
   upgrade?: { release: string; steps: string[] }
+  /** Story 699: how a server stood against its memory limit as it shed, recovered or restarted. */
+  memory?: { server: string; limitMb: number; usedMb: number; paused: string[] }
   /** Story 440: a Library item's published pages, for Crombolo's payload, and how many more. */
   usedBy?: string[]
   usedByMore?: number
@@ -446,6 +448,16 @@ export function webhookPayload(
     return {
       Id: facts.key,
       Upgrade: { Release: facts.upgrade.release, Steps: facts.upgrade.steps },
+    }
+  if (facts.memory)
+    return {
+      Id: facts.key,
+      Memory: {
+        Server: facts.memory.server,
+        LimitMb: facts.memory.limitMb,
+        UsedMb: facts.memory.usedMb,
+        Paused: facts.memory.paused,
+      },
     }
   // Story 440: a bin emptied names every item it deleted.
   if (facts.keys) return { Keys: facts.keys }

@@ -157,9 +157,9 @@ rather than the running server. Secret ones are never printed or logged.
 | `CROMBOLO_WORKSPACE_LINK_MAX_DAYS` | number | — | Replaced by CROMBOLO_LINK_MAX_DAYS, and read for this release only where that is unset, with a warning at start-up. |
 | `CROMBOLO_WORKSPACE_SITES` | number | `3` | How many workspaces one server keeps ready to be looked at at once. |
 | `CROMBOLO_WORKSPACE_SITE_IDLE_MINUTES` | number | `15` | How long a workspace is kept ready after the last time it was looked at. |
-| `CROMBOLO_WORKSPACE_PROCESSES` | number | `10` | How many workspaces with changed templates one server shows at once, each kept apart from the site. Past it, the one least recently looked at is stopped, and started again when next asked for. |
+| `CROMBOLO_WORKSPACE_PROCESSES` | number | `10` | How many workspaces with changed templates one server shows at once, each kept apart from the site. Past it, the one least recently looked at is stopped, and started again when next asked for. Where the memory limit is known, the default is as many as half of it has room for at 192 MB each: 1 on 512 MB. |
 | `CROMBOLO_WORKSPACE_PROCESS_IDLE_MINUTES` | number | `30` | How long a workspace with changed templates is kept running after the last time it was looked at. |
-| `CROMBOLO_WORKSPACE_PROCESS_MEMORY_MB` | number | `1024` | How much memory a workspace with changed templates may use before it is stopped, to start again when next asked for. |
+| `CROMBOLO_WORKSPACE_PROCESS_MEMORY_MB` | number | `1024` | How much memory a workspace with changed templates may use before it is stopped, to start again when next asked for. Where the memory limit is known, the default is its share of half of it. |
 | `CROMBOLO_WORKSPACE_RENDER_SECONDS` | number | `30` | How long a page of a workspace with changed templates may take to show before it is stopped and the page answers with an error. |
 | `CROMBOLO_MERGE_WITHOUT_APPROVAL` | `true` / `false` | `true` | Whether an administrator may publish without approval, typing a reason, past the workflows covering a change: on a workspace waiting for approval, on a page in Main and from the command line. The approvers passed over are told. Read by the server and the command line. |
 | `CROMBOLO_MAIN_MERGE_ONLY` | `true` / `false` | `false` | Whether Main takes changes only by a merge: every change to pages, media, the Library, types and code and settings is made in a workspace, administrators included, and reaches Main when the workspace is merged. Where a workflow covers a change, its merge still waits for approval. Read by the server and the command line. |
@@ -301,6 +301,17 @@ rather than the running server. Secret ones are never printed or logged.
 | `CROMBOLO_LOG_CONSOLE_FORMAT` | `text`, `json` | `text` | How events are printed on the console: `text` to be read, or `json`, one line per event as the log files hold it, for a log collector. The container image sets `json`. |
 | `CROMBOLO_TRACE_REQUESTS` | `true` / `false` | `false` | Prints a line on the console as each request arrives and as it is answered. |
 | `CROMBOLO_HEAP_INTERVAL_SECONDS` | number | `0` | Every this many seconds, prints the memory in use and the requests in flight. `0` is off. |
+
+### Memory
+
+| Setting | Takes | Default | Description |
+| --- | --- | --- | --- |
+| `CROMBOLO_MEMORY_LIMIT_MB` | number | — | The memory the site may have, for an instance that is not a container with a limit of its own, which is read and wins. With neither, the site does not watch its memory. |
+| `CROMBOLO_MEMORY_WARN_PERCENT` | number | `80` | Past this much of the memory limit, administrators are told the site is close to it. |
+| `CROMBOLO_MEMORY_SHED_PERCENT` | number | `90` | Past this much of the memory limit, previews of workspaces with changed templates and the background jobs that can wait are paused until the site has been under the warning for a minute. |
+| `CROMBOLO_SUPERVISED` | `true` / `false` | `false` | Says that something starts the site again when it exits: a container’s restart policy, systemd or a hosting platform. A site still short of memory with everything paused then restarts itself. `crombolo start` alone does not start it again. |
+| `CROMBOLO_MEMORY_RESTART_MINUTES` | number | `5` | How long a supervised site stays short of memory, with everything paused, before it restarts itself. One already short this soon after starting does not: a restart would not help. |
+| `CROMBOLO_MEMORY_RESTART_EVERY_MINUTES` | number | `60` | The least time between two such restarts. |
 
 ### Telemetry
 

@@ -20,6 +20,7 @@ import {
   type LiveNode,
   latestCheckpoint,
   liveNodes,
+  memoryStandings,
   type NodeSchemaState,
   type QueueCounts,
   queueCounts,
@@ -41,6 +42,7 @@ import { frameworkStanding } from '../database.ts'
 import { type EmailPort, emailAvailability } from '../email.ts'
 import type { MediaStore } from '../media-store.ts'
 import { restartPending } from '../restart-pending.ts'
+import { MEMORY_WORDS } from '../site-memory.ts'
 import { backofficeVersion } from '../status.ts'
 import { type TelemetryStatus, telemetryStatus } from '../telemetry.ts'
 
@@ -61,6 +63,7 @@ const CHECKS = {
   approvers: { id: '6f1d4a8e-0047-4c1a-9e7d-00000000000b', name: 'Approval workflows' },
   blocks: { id: '6f1d4a8e-0047-4c1a-9e7d-00000000000c', name: 'Blocks' },
   workspaces: { id: '6f1d4a8e-0047-4c1a-9e7d-00000000000d', name: 'Workspaces' },
+  memory: { id: '6f1d4a8e-0047-4c1a-9e7d-00000000000e', name: 'Memory' },
 } as const
 
 /** Waiting longer than this means nothing is sending: no server is running its jobs, or one is stuck. */
@@ -149,6 +152,12 @@ const GROUPS: HealthCheckGroup[] = [
     ],
   },
 ]
+
+/** Story 699: beside the servers, on a site that knows its memory limit. */
+const MEMORY_CHECK = {
+  ...CHECKS.memory,
+  description: 'Whether each server keeps within the memory it has.',
+}
 
 /** Behind the latest content for longer than this, a node is worth a warning: it is not catching up. */
 export const CONTENT_STALE_AFTER_MS = 60_000
@@ -416,12 +425,31 @@ export function createDiagnosticsPort(options: HealthCheckOptions): DiagnosticsP
     return results
   }
 
+  async function memory(): Promise<HealthCheckResult[]> {
+    const standings = await memoryStandings(db)
+    if (standings.length === 0) return [result('Info', 'No server has said yet.')]
+    return standings.map(({ nodeId, state, usedMb, limitMb }) =>
+      result(
+        state === 'ok' ? 'Success' : state === 'close' ? 'Warning' : 'Error',
+        `${nodeId}: ${usedMb} of ${limitMb} MB in use.${state === 'ok' ? '' : ` ${MEMORY_WORDS[state]}`}`,
+      ),
+    )
+  }
+
+  const groups =
+    config.memory?.limitMb === undefined
+      ? GROUPS
+      : GROUPS.map((group) =>
+          group.name === 'Servers' ? { ...group, checks: [...group.checks, MEMORY_CHECK] } : group,
+        )
+
   const runners: Record<string, () => HealthCheckResult[] | Promise<HealthCheckResult[]>> = {
     [CHECKS.database.id]: database,
     [CHECKS.migrations.id]: migrations,
     [CHECKS.media.id]: mediaStorage,
     [CHECKS.email.id]: email,
     [CHECKS.nodes.id]: nodes,
+    [CHECKS.memory.id]: memory,
     [CHECKS.routes.id]: async () => {
       const hidden = (await options.hiddenByRoutes?.()) ?? []
       if (hidden.length === 0) return [result('Success', 'No route hides a published page.')]
@@ -611,10 +639,10 @@ export function createDiagnosticsPort(options: HealthCheckOptions): DiagnosticsP
   }
 
   return {
-    groups: () => GROUPS,
+    groups: () => groups,
 
     async run(name) {
-      const group = GROUPS.find((candidate) => candidate.name === name)
+      const group = groups.find((candidate) => candidate.name === name)
       if (!group) return undefined
       return Promise.all(
         group.checks.map(async (check) => {

@@ -291,5 +291,14 @@ export default defineConfig({
   logToConsole: true,
   logConsoleFormat: 'text', // CROMBOLO_LOG_CONSOLE_FORMAT; json for a log collector
   diagnostics: { traceRequests: false, heapIntervalSeconds: 0 },
+  // CROMBOLO_MEMORY_*; a container's own limit is read, and this one is for where there is none
+  memory: {
+    limitMb: 2048,
+    warnPercent: 80,
+    shedPercent: 90,
+    supervised: true, // CROMBOLO_SUPERVISED: something starts the site again when it exits
+    restartMinutes: 5,
+    restartEveryMinutes: 60,
+  },
   telemetry: { endpoint: 'https://otel.riverside-bakery.example', serviceName: 'riverside' },
 })

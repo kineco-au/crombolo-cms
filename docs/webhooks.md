@@ -54,6 +54,15 @@ through the Management API's webhook operations.
 | `Crombolo.CommerceProductChanged` | the shop said a product changed, with `Commerce: { Kind, Id, Handle, Tags }`, `Tags` the purge tags of the pages that read it. Sent at once, and again about 30 seconds later, when the shop has settled: purge both times. Only on a site that names a shop (story 568, [`commerce.md`](commerce.md)) |
 | `Crombolo.CommerceCollectionChanged` | the same for a collection |
 | `Crombolo.SiteUpgraded` | `crombolo upgrade` ran a step servers on the last release could not follow, with `Upgrade: { Release, Steps }`: every page may have changed, so purge everything a CDN holds (story 636, [`operations.md`](operations.md), "Upgrading a site on several servers") |
+| `Crombolo.MemoryShort` | a server came within a tenth of its memory limit, and paused previews and the background jobs that can wait (story 699, [`operations.md`](operations.md), "When a site is short of memory") |
+| `Crombolo.MemoryRecovered` | it has been well under the limit for a minute, and nothing is paused |
+| `Crombolo.MemoryRestart` | still short with nothing left to give up, it is restarting itself |
+| `Crombolo.MemoryRestartHeld` | it is still short and will not restart itself, as that would not help: it did so within the hour, or was short from its start. It needs a larger instance |
+
+Each memory event is raised once for each change, by the server it is about, whichever payload the
+webhook asks for: `{ Id, Memory: { Server, LimitMb, UsedMb, Paused } }`, `Id` and `Server` its node
+id, `UsedMb` what it held then and `Paused` a list of `previews` and `background jobs`, or empty.
+Coming close to the limit raises none.
 
 A workspace event's payload is `{ Id, Workspace: { Key, Name, Owner, State }, By, Tool? }`
 with what the event names, whichever payload the webhook asks for. `Personal`, and

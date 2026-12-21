@@ -151,11 +151,17 @@ export class JobRepository {
     nodeId: string,
     now = new Date(),
     owners?: readonly string[],
+    /** Jobs left in the queue for now (story 699). */
+    except: readonly { owner: string; name: string }[] = [],
   ): Promise<JobRow | undefined> {
     if (owners && owners.length === 0) return undefined
     for (let tries = 0; tries < 5; tries++) {
       let candidates = this.db.q.selectFrom('job').select('id').where('state', '=', 'queued')
       if (owners) candidates = candidates.where('owner', 'in', [...owners])
+      for (const { owner, name } of except)
+        candidates = candidates.where((eb) =>
+          eb.not(eb.and([eb('owner', '=', owner), eb('name', '=', name)])),
+        )
       const due = await candidates
         .where('next_attempt_at', '<=', DbDate.toDb(now))
         .orderBy('next_attempt_at')

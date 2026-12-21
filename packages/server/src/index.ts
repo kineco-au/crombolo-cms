@@ -225,6 +225,13 @@ export {
   notAnswering,
   readActingFor,
 } from './members-remote.ts'
+export {
+  createMemoryWatch,
+  type MemoryEvent,
+  type MemoryReport,
+  type MemoryWatch,
+  type MemoryWatchOptions,
+} from './memory-watch.ts'
 export * from './merge-choices.ts'
 export * from './middleware.ts'
 export * from './models-builder.ts'

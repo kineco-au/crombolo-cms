@@ -39,6 +39,7 @@ import {
   withShopProvider,
 } from './identity-providers.ts'
 import type { MediaStore } from './media-store.ts'
+import { containerMemory, workspaceProcessShare } from './memory-limit.ts'
 import type { MergeChoice } from './merge-choices.ts'
 import type { JobSchedule } from './owner-jobs.ts'
 import type { ProvenancePolicy, SignaturePolicy } from './provenance.ts'
@@ -377,6 +378,22 @@ export interface AnalyticsConfig {
   consent?: 'banner' | 'always'
 }
 
+/** Story 699: the memory limit, and what the site does as it nears it. */
+export interface MemorySettings {
+  /** The container's, else `CROMBOLO_MEMORY_LIMIT_MB`; with neither, none of this runs. */
+  limitMb: number | undefined
+  /** `CROMBOLO_MEMORY_WARN_PERCENT`, 80. */
+  warnPercent: number
+  /** `CROMBOLO_MEMORY_SHED_PERCENT`, 90. */
+  shedPercent: number
+  /** Something starts the site again when it exits. `CROMBOLO_SUPERVISED`. */
+  supervised: boolean
+  /** How long still over before it restarts itself. `CROMBOLO_MEMORY_RESTART_MINUTES`, 5. */
+  restartMinutes: number
+  /** The least between two such restarts. `CROMBOLO_MEMORY_RESTART_EVERY_MINUTES`, 60. */
+  restartEveryMinutes: number
+}
+
 export interface CromboloConfig {
   port: number
   /** The largest request body the server will read, media uploads included. */
@@ -661,12 +678,12 @@ export interface CromboloConfig {
   /**
    * How many workspaces with changed views render at once on a node, each in a
    * process of its own (story 378); past it the least recently used is stopped.
-   * `CROMBOLO_WORKSPACE_PROCESSES`, 10.
+   * `CROMBOLO_WORKSPACE_PROCESSES`, 10, or what the memory limit has room for (story 699).
    */
   workspaceProcesses: number
   /** A workspace's process is stopped after this long unused. `CROMBOLO_WORKSPACE_PROCESS_IDLE_MINUTES`, 30. */
   workspaceProcessIdleMinutes: number
-  /** A workspace's process is stopped past this much memory. `CROMBOLO_WORKSPACE_PROCESS_MEMORY_MB`, 1024. */
+  /** A workspace's process is stopped past this much memory. `CROMBOLO_WORKSPACE_PROCESS_MEMORY_MB`, 1024, or its share of the memory limit. */
   workspaceProcessMemoryMb: number
   /** How long a page may take in a workspace's process. `CROMBOLO_WORKSPACE_RENDER_SECONDS`, 30. */
   workspaceRenderSeconds: number
@@ -761,6 +778,8 @@ export interface CromboloConfig {
    * in-flight requests. For diagnosing a live node; both off by default.
    */
   diagnostics: { traceRequests: boolean; heapIntervalSeconds: number }
+  /** Story 699: what the site does as it nears its memory limit. */
+  memory: MemorySettings
   /** Stylesheets the Settings section edits, served at `/css/`. */
   stylesheetsDir: string
   /** Scripts the Settings section edits, served at `/scripts/`. */
@@ -1288,6 +1307,8 @@ export function loadConfig(
   overrides: Partial<CromboloConfig> = {},
   cwd = process.cwd(),
 ): CromboloConfig {
+  const memory = memorySettings()
+  const share = workspaceProcessShare(memory.limitMb)
   const fromEnv: CromboloConfig = {
     port: Number(setting('PORT') ?? DEFAULTS.port),
     maxRequestBodyBytes: setting('CROMBOLO_MAX_REQUEST_BODY_MB')
@@ -1398,12 +1419,17 @@ export function loadConfig(
     },
     workspaceSites: Math.floor(positiveNumber(setting('CROMBOLO_WORKSPACE_SITES'), 3)),
     workspaceSiteIdleMinutes: positiveNumber(setting('CROMBOLO_WORKSPACE_SITE_IDLE_MINUTES'), 15),
-    workspaceProcesses: Math.floor(positiveNumber(setting('CROMBOLO_WORKSPACE_PROCESSES'), 10)),
+    workspaceProcesses: Math.floor(
+      positiveNumber(setting('CROMBOLO_WORKSPACE_PROCESSES'), share.processes),
+    ),
     workspaceProcessIdleMinutes: positiveNumber(
       setting('CROMBOLO_WORKSPACE_PROCESS_IDLE_MINUTES'),
       30,
     ),
-    workspaceProcessMemoryMb: positiveNumber(setting('CROMBOLO_WORKSPACE_PROCESS_MEMORY_MB'), 1024),
+    workspaceProcessMemoryMb: positiveNumber(
+      setting('CROMBOLO_WORKSPACE_PROCESS_MEMORY_MB'),
+      share.memoryMb,
+    ),
     workspaceRenderSeconds: positiveNumber(setting('CROMBOLO_WORKSPACE_RENDER_SECONDS'), 30),
     dialect: setting('CROMBOLO_DB') === 'postgres' ? 'postgres' : 'sqlite',
     pgDump: setting('CROMBOLO_PG_DUMP'),
@@ -1452,6 +1478,7 @@ export function loadConfig(
       traceRequests: setting('CROMBOLO_TRACE_REQUESTS') === 'true',
       heapIntervalSeconds: Math.max(0, Number(setting('CROMBOLO_HEAP_INTERVAL_SECONDS') ?? 0) || 0),
     },
+    memory,
     stylesheetsDir: setting('CROMBOLO_CSS_DIR') ?? DEFAULTS.stylesheetsDir,
     scriptsDir: setting('CROMBOLO_SCRIPTS_DIR') ?? DEFAULTS.scriptsDir,
     publicDir: setting('CROMBOLO_PUBLIC_DIR') ?? DEFAULTS.publicDir,
@@ -1893,6 +1920,21 @@ export const VERSION = '0.107.0'
 function positiveNumber(raw: string | undefined, fallback: number): number {
   const value = Number(raw)
   return raw !== undefined && raw !== '' && Number.isFinite(value) && value > 0 ? value : fallback
+}
+
+/** A container's own limit wins over the setting, which is for where there is none to read. */
+function memorySettings(): MemorySettings {
+  const given = positiveNumber(setting('CROMBOLO_MEMORY_LIMIT_MB'), 0)
+  const percent = (raw: string | undefined, fallback: number) =>
+    Math.min(100, positiveNumber(raw, fallback))
+  return {
+    limitMb: containerMemory()?.limitMb ?? (given > 0 ? given : undefined),
+    warnPercent: percent(setting('CROMBOLO_MEMORY_WARN_PERCENT'), 80),
+    shedPercent: percent(setting('CROMBOLO_MEMORY_SHED_PERCENT'), 90),
+    supervised: envFlag(setting('CROMBOLO_SUPERVISED')) === true,
+    restartMinutes: positiveNumber(setting('CROMBOLO_MEMORY_RESTART_MINUTES'), 5),
+    restartEveryMinutes: positiveNumber(setting('CROMBOLO_MEMORY_RESTART_EVERY_MINUTES'), 60),
+  }
 }
 
 /** Zero or more from a setting, else the default. */

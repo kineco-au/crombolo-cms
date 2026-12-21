@@ -334,6 +334,40 @@ describe('an extension that cannot run apart from the CMS', () => {
     60_000,
   )
 
+  test('story 699: unused, its process is stopped to save memory, and its next call starts it', async () => {
+    const dir = siteDeclaring('extension-isolation-rests', {
+      '@acme/rests': {
+        json: { exports: './index.js', crombolo: { id: 'rests', name: 'Rests', server: 'rests' } },
+        files: {
+          'index.js': `export function rests() { return { id: 'rests', section: 'settings', capabilities: [] } }\n`,
+        },
+      },
+    })
+    const [pkg] = discoverBundles(dir).bundles
+    const process = new ExtensionProcess({
+      pkg: pkg as never,
+      siteDir: dir,
+      home: join(dir, '.crombolo', 'extensions', 'rests'),
+      settings: {},
+      dialect: 'sqlite',
+      origins: [],
+      log: { info() {}, warn() {}, error() {} },
+    })
+    try {
+      expect(process.pid).toBeUndefined()
+      expect(await process.rest(0)).toBe(false)
+      await process.start()
+      expect(process.pid).toBeNumber()
+      expect(await process.rest(60_000)).toBe(false)
+      expect(await process.rest(0)).toBe(true)
+      expect(process.pid).toBeUndefined()
+      await process.start()
+      expect(process.pid).toBeNumber()
+    } finally {
+      await process.stop()
+    }
+  }, 60_000)
+
   test('one that dies as its code loads is reported in its own words, not as a broken pipe', async () => {
     // It throws before it reads its first message, so the CMS's write to it may fail: that
     // failure is not the reason, and must not hide what the extension wrote on its way out.

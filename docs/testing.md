@@ -308,6 +308,17 @@ no concurrency at all — trashing kept a page's old path, so restoring an
 ancestor reached into the bin; moving a page out of the bin left it trashed;
 and trashed pages shared sort orders in the bin.
 
+**A site short of memory** — `tests/load/memory-shed.load.ts` (story `699`): the same image and
+`CappedSite`, with 1 GB and no swap, so there is room above the shed threshold to go on working in.
+A process beside the site (`press`) takes memory until the container holds what the test asks, and
+the test sees it warn, give up its preview, recover, restart itself once under
+`--restart unless-stopped`, and be held back within the hour, with a visitor's requests answered and
+edits saved throughout; then that one over from its start, and one with no supervisor named, never
+restart. `CROMBOLO_MEMORY_RESTART_MINUTES=0.5` stands in for the five minutes; the minute a recovery
+takes is the real one. About six and a half minutes. That a request in hand is answered before the site
+leaves is `tests/integration/restart.integration.ts`'s last test, where a refused connection can be
+told from a lost one.
+
 **A site within 512 MB** — `tests/load/memory-512.load.ts` (story `698`): the smallest instance a
 site must run in. It builds the image a release publishes from this checkout (`image:build`), and on
 it, as an operator's pipeline would, the Harbourstone demo with its redirects extension made up to

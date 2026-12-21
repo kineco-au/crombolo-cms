@@ -10,6 +10,7 @@ import {
   type PublishedContent,
 } from '@crombolo/render'
 import type { StatusPage, StatusPageRule, StatusPagesConfig } from './config.ts'
+import { PREVIEWS_PAUSED } from './workspace-processes.ts'
 
 export type StatusPageKind = keyof StatusPagesConfig
 
@@ -125,6 +126,11 @@ function codeFrame(code: NonNullable<PageOutcome['details']>['code'] & object): 
     return `<span${number === code.line ? ' class="at"' : ''}>${escapeHtml(label + text)}</span>`
   })
   return `<pre class="code">${rows.join('')}</pre>`
+}
+
+/** A workspace's page while the site is short of memory and shows none (story 699). Pure. */
+export function previewsPausedPage(): string {
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex"><title>${PREVIEWS_PAUSED}</title><style>body{font-family:system-ui,sans-serif;max-width:40rem;margin:4rem auto;padding:0 1rem;line-height:1.5}</style></head><body><main><h1>${PREVIEWS_PAUSED}</h1></main></body></html>`
 }
 
 const REDIRECT_NAMES: Record<number, string> = {

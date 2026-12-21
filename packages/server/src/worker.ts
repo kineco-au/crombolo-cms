@@ -12,9 +12,11 @@ import { createCore } from './core.ts'
 import { closeTables } from './custom-tables.ts'
 import type { BackgroundJobs } from './jobs.ts'
 import { logger } from './logging.ts'
+import type { MemoryReport } from './memory-watch.ts'
 import type { JobRunner } from './owner-jobs.ts'
 import type { SchemaBoot } from './schema.ts'
 import { createSeoHost } from './seo.ts'
+import type { MemoryHooks, SiteMemory } from './site-memory.ts'
 import { stopTelemetry } from './telemetry.ts'
 
 export interface WorkerHealth {
@@ -30,6 +32,9 @@ export interface WorkerHealth {
   role: 'worker'
   /** The job this worker is running, and when it last claimed one. */
   jobs: { running: string | null; lastClaimAt: string | null }
+  /** Story 699: whether it is short of memory, and how much it holds; absent with no limit known. */
+  degraded?: boolean
+  memory?: MemoryReport
 }
 
 export interface WorkerHandle {
@@ -39,6 +44,7 @@ export interface WorkerHandle {
   /** A worker never seeds, so there is never a password to print. */
   seededAdminPassword: undefined
   health(): WorkerHealth
+  memory: SiteMemory | undefined
   /** `/health`, and no answer to anything else. */
   fetch(request: Request): Promise<Response>
   serveOptions: {
@@ -59,13 +65,17 @@ export interface WorkerHandle {
   close(): Promise<void>
 }
 
-export async function createWorker(config: CromboloConfig): Promise<WorkerHandle> {
+export async function createWorker(
+  config: CromboloConfig,
+  options: { memory?: MemoryHooks } = {},
+): Promise<WorkerHandle> {
   if (config.role !== 'worker')
     throw new Error(`createWorker needs the worker role, not '${config.role}'.`)
   let seo: ReturnType<typeof createSeoHost> | undefined
   const core = await createCore(config, {
     // E-mails are rendered here, pages never: no island needs its browser code.
     buildIslands: false,
+    memory: options.memory,
     siteName: async () => (await seo?.siteDefaults())?.siteName ?? config.siteName,
   })
   const { db, schema, poller, bundleGrants, bundlePackages, jobs, jobRunner } = core
@@ -91,6 +101,7 @@ export async function createWorker(config: CromboloConfig): Promise<WorkerHandle
       nodeId: schema.nodeId,
       role: 'worker',
       jobs: jobRunner.state(),
+      ...core.memory?.health(),
     }
   }
   const fetch = async (request: Request): Promise<Response> => {
@@ -103,6 +114,7 @@ export async function createWorker(config: CromboloConfig): Promise<WorkerHandle
   }
 
   await core.startJobs()
+  core.memory?.start()
   logger('server').info('Crombolo {version} started on node {nodeId} as worker', {
     version: VERSION,
     nodeId: schema.nodeId,
@@ -114,6 +126,7 @@ export async function createWorker(config: CromboloConfig): Promise<WorkerHandle
     schema,
     seededAdminPassword: undefined,
     health,
+    memory: core.memory,
     fetch,
     serveOptions: {
       port: config.port,

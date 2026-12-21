@@ -237,7 +237,8 @@ change's id, as Main serves it.
   failure says what went wrong in words.
 - **`notChecked` is a list of `{ kind, item, why, says }`** (story `418`; a list of
   sentences before 0.78.0): `kind` is `page`, `file` or `site`; `why` is `no-template`,
-  `not-published` or `over-the-limit` for a page, `at-merge` or `at-start` for the rest;
+  `not-published`, `over-the-limit` or, while the site is short of memory,
+  `previews-paused` (story `699`) for a page, `at-merge` or `at-start` for the rest;
   `says` is a sentence to show.
 - **A `since` the site does not hold** answers 404. A change applied from another site
   is known by the key it travelled with as well as its id here.

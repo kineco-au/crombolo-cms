@@ -19,6 +19,8 @@ export interface DiagnosticsOptions {
   heapIntervalSeconds: number
   /** A handler still running after this long is named in the report. */
   slowRequestMs?: number
+  /** Count what is in hand though neither of the others is on (story 699). */
+  countRequests?: boolean
 }
 
 /** The part of Bun's server the report reads. */
@@ -49,10 +51,15 @@ export interface Diagnostics {
   /** `fetch`, traced and counted. Returns it unchanged when tracing and reports are both off. */
   wrap<S extends ServerCounts>(fetch: Fetch<S>): Fetch<S>
   sample(): DiagnosticsSample
+  /** Whether a handler has run past `slowRequestMs`, and not so long that it is stuck. */
+  busy(): boolean
   stop(): void
 }
 
 const mb = (bytes: number) => Math.round((bytes / 1024 / 1024) * 10) / 10
+
+/** A request in its handler this long is taken to be stuck. */
+const STUCK_MS = 30 * 60_000
 
 export function createDiagnostics(options: DiagnosticsOptions): Diagnostics {
   const http = logger('http')
@@ -102,7 +109,7 @@ export function createDiagnostics(options: DiagnosticsOptions): Diagnostics {
 
   return {
     wrap(fetch) {
-      if (!options.traceRequests && !timer) return fetch
+      if (!options.traceRequests && !timer && !options.countRequests) return fetch
       return async (request, bunServer) => {
         server = bunServer
         const id = next++
@@ -123,12 +130,13 @@ export function createDiagnostics(options: DiagnosticsOptions): Diagnostics {
           }
           return response
         } catch (error) {
-          http.error('✗ {method} {path} threw after {ms} ms', {
-            method: request.method,
-            path,
-            ms: Math.round(performance.now() - started),
-            error,
-          })
+          if (options.traceRequests || timer)
+            http.error('✗ {method} {path} threw after {ms} ms', {
+              method: request.method,
+              path,
+              ms: Math.round(performance.now() - started),
+              error,
+            })
           throw error
         } finally {
           inFlight.delete(id)
@@ -136,6 +144,12 @@ export function createDiagnostics(options: DiagnosticsOptions): Diagnostics {
       }
     },
     sample,
+    busy() {
+      const now = performance.now()
+      return [...inFlight.values()].some(
+        ({ started }) => now - started >= slowMs && now - started < STUCK_MS,
+      )
+    },
     stop() {
       if (timer) clearInterval(timer)
     },

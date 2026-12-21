@@ -18689,6 +18689,11 @@
           }
         },
         {
+          "name": "memory",
+          "type": "object",
+          "description": "the memory limit known here, whether a supervisor restarts the site, and how each running server stands against its own limit"
+        },
+        {
           "name": "backOffice",
           "type": "object",
           "nullable": true,

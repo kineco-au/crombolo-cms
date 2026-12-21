@@ -121,6 +121,7 @@ import {
   listLibraryForms,
   MAIN_WORKSPACE_KEY,
   MediaAccessRepository,
+  memoryStandings,
   PublicAccessRepository,
   RedirectRepository,
   readAllWorkflows,
@@ -147,6 +148,7 @@ import {
   type WorkspaceScope,
   type WritesPaused,
   withAuditContext,
+  worstMemoryState,
 } from '@crombolo/data'
 import {
   BUNDLE_SCRIPT,
@@ -475,6 +477,7 @@ import {
   membersSourceResponse,
   readActingFor,
 } from './members-remote.ts'
+import type { MemoryReport } from './memory-watch.ts'
 import {
   hasMiddleware,
   isSitePath,
@@ -531,6 +534,7 @@ import {
 } from './site-backoffice.ts'
 import { createSiteBackOfficeBuild } from './site-backoffice-build.ts'
 import { userPrincipalByKey } from './site-content.ts'
+import type { MemoryHooks, SiteMemory } from './site-memory.ts'
 import { isFiltered, siteSearchFor } from './site-search.ts'
 import {
   createSiteSearches,
@@ -541,6 +545,7 @@ import {
 import {
   genericStatusPage,
   previewRedirectNotice,
+  previewsPausedPage,
   resolveStatusPage,
   statusPageKind,
   unresolvedStatusPages,
@@ -574,6 +579,7 @@ import { createWorkspaceHandover, type WorkspaceHandover } from './workspace-han
 import {
   createWorkspaceProcesses,
   PROCESS_FAILURES_REPORTED,
+  PreviewsPausedError,
   type WorkspaceProcesses,
   type WorkspaceProcessReports,
   workspaceProcessList,
@@ -664,7 +670,12 @@ export interface ServerHandle {
     components: SnapshotStatus
     /** Where jobs run, and whether a worker is running them; not on a `web` node. */
     jobs?: JobsStatus
+    /** Story 699: short of memory, and how it stands; absent with no limit known. Never not ok for it. */
+    degraded?: boolean
+    memory?: MemoryReport
   }
+  /** What it does as it nears its memory limit (story 699); undefined where none is known. */
+  memory: SiteMemory | undefined
   /** Scheduled publishing and version cleanup; each run can be called directly. */
   jobs: BackgroundJobs
   /**
@@ -720,6 +731,8 @@ export interface ServerOptions {
    * standing for the site an upgrade finds with such requests open. Never set by a site.
    */
   asBefore669?: boolean
+  /** Story 699: how it leaves for a supervisor to start it again; a test gives the memory too. */
+  memory?: MemoryHooks
 }
 
 export async function createServer(
@@ -763,6 +776,7 @@ export async function createServer(
   const core = await createCore(config, {
     openDatabase: serverOptions.openDatabase,
     asBefore669: serverOptions.asBefore669,
+    memory: serverOptions.memory,
     // Declared further down; read only as a request is answered.
     settingsScope: () => settingsScope,
     onSiteFiles: (change) => siteFilesChanged?.(change),
@@ -2639,6 +2653,8 @@ export async function createServer(
       // Story 461: reported, never drained on: a site whose members another holds runs
       // on its own otherwise, and draining it would make that site's outage this one's.
       ...(membersSource ? { members: membersSource.health() } : {}),
+      // Story 699: reported, never drained on: it still serves, and another node would take its load.
+      ...core.memory?.health(),
     }
   }
 
@@ -2703,6 +2719,7 @@ export async function createServer(
     db,
     mayReadAll: (principal) => hasSection(principal, 'settings'),
     mayPause: (principal) => mayApplyChanges(principal, config.applyChangesBy, may),
+    memory: async () => worstMemoryState(await memoryStandings(db)),
     gate: pluginGate,
   })
   // Story 404: a user's external logins, linked by the directory that manages users.
@@ -2809,7 +2826,12 @@ export async function createServer(
       const content = 'content' in result ? result.content : undefined
       if (mayRead && content && !(await mayRead(content.key))) return { status: 'hidden' }
       if (result.status === 'ok') return { status: 'ok', html: result.html, views }
-      if (result.status === 'error') return { status: 'error', error: result.error.message, views }
+      if (result.status === 'error')
+        return {
+          status: result.error instanceof PreviewsPausedError ? 'paused' : 'error',
+          error: result.error.message,
+          views,
+        }
       // Story 418: whether a page with no template is meant to have none.
       if (result.status === 'noTemplate') return { status: 'noTemplate', templates: false, views }
       return { status: result.status, views }
@@ -2869,7 +2891,11 @@ export async function createServer(
       result = await renderer.render(path, undefined, { member, site: siteServicesFor(member) })
     }
     if (result.status === 'ok') return { status: 'ok', html: result.html }
-    if (result.status === 'error') return { status: 'error', error: result.error.message }
+    if (result.status === 'error')
+      return {
+        status: result.error instanceof PreviewsPausedError ? 'paused' : 'error',
+        error: result.error.message,
+      }
     if (result.status === 'noTemplate') return { status: 'noTemplate', templates: false }
     return { status: result.status }
   }
@@ -3016,6 +3042,11 @@ export async function createServer(
     stylesheet: pageStylesheet,
     limit: config.workspaceSites,
     idleMs: config.workspaceSiteIdleMinutes * 60_000,
+  })
+  core.memory?.addPreviews(workspaceProcesses, () => {
+    workspaceSites.drop()
+    rememberedPages.clear()
+    drafts = undefined
   })
   // Story 387: a property's value per environment.
   const environmentValuesApi = createEnvironmentValuesApi(db, {
@@ -7832,6 +7863,16 @@ export async function createServer(
         // The visitor left and the render was stopped for it: nobody reads this
         // response, and it says nothing about the template.
         if (request.signal.aborted) return new Response(null, { status: 499, headers: cleared })
+        if (result.error instanceof PreviewsPausedError)
+          return new Response(previewsPausedPage(), {
+            status: 503,
+            headers: {
+              'content-type': 'text/html; charset=utf-8',
+              'cache-control': PRIVATE_NO_STORE,
+              'retry-after': '60',
+              ...cleared,
+            },
+          })
         // Through `inSource`, so the file named is the one somebody can open
         // rather than the snapshot generation it was imported from.
         const detail = renderer.inSource(result.error.stack ?? result.error.message)
@@ -8014,6 +8055,7 @@ export async function createServer(
     })
   }
 
+  core.memory?.start()
   return {
     config,
     fetch,
@@ -8024,6 +8066,7 @@ export async function createServer(
     cache: sharedCache,
     renderer: sharedRenderer,
     workspaceProcesses,
+    memory: core.memory,
     workspaceHandover,
     pluginApiRoutes,
     remoteRoutes: remote.routes,

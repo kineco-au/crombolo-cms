@@ -19,6 +19,21 @@ point at `docs/stories/`.
   this render.", and media picked on a page was missing. Both now show what Main's page would, as
   the same visitor. The checks of a workspace's pages, which failed such pages whether or not a view
   had changed, have the services too. No migration.
+- **A site short of memory gives up what can wait, and says so (699).** Where a container limits its
+  memory, or `CROMBOLO_MEMORY_LIMIT_MB` says what it may have, a site past 90% of it pauses previews
+  of workspaces with changed templates and the background jobs that can wait (search indexing,
+  clean-up, translation services), until it has been under 80% for a minute. Pages are still served,
+  edits saved, and scheduled publishing, approvals and form handlers run. Still short five minutes
+  later, a site with `CROMBOLO_SUPERVISED=true` restarts itself, at most once an hour and never when
+  it was short from its start. Administrators see a banner; `/health` gains `degraded` and `memory`
+  and stays 200; `crombolo status` gains `memory`; Health Check has a **Memory** check; and there are
+  four webhook events, `Crombolo.MemoryShort`, `MemoryRecovered`, `MemoryRestart` and
+  `MemoryRestartHeld`. **Set `CROMBOLO_SUPERVISED=true` where something starts the site again when it
+  exits**, whatever its exit code: it leaves with 75. **In a container with a memory limit,
+  `CROMBOLO_WORKSPACE_PROCESSES` now defaults to what half of it has room for** (1 on 512 MB, 10 from
+  4 GB), and `CROMBOLO_WORKSPACE_PROCESS_MEMORY_MB` to its share; a value of your own wins. With no
+  limit known nothing changes. *When a site is short of memory*, in `docs/operations.md`. No
+  migration.
 - **A site runs within 512 MB (698).** 512 MB with no swap is now the smallest instance a site must
   run in, with everything it starts, and every release is tested in a container of that size: a
   site of 1,000 pages and 200 media items started, served, worked on in a workspace, imported again
