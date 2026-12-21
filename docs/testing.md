@@ -1271,6 +1271,7 @@ files, where the database plays no part.
 | `tests/large-change-sets.test.ts` | a merge wakes the worker once for its pages, not for each | postgres | the worker is woken through Postgres's `pg_notify`, which is what is counted; SQLite has no worker to wake |
 | `tests/maintenance.test.ts` | nodes while the database moves (sqlite) | sqlite | the database is a file the operator moves or replaces under running nodes; a Postgres database does not move under them |
 | `tests/schema-boot.test.ts` | two nodes on one database: newer files win, the older node reads, refuses writes, and sees publishes | postgres | two nodes need one shared database, and the suite's SQLite is in memory |
+| `tests/search.test.ts` | passes over a page a delete holds, so the two never deadlock (story 701) | postgres | row locks taken in an order are Postgres's; SQLite has one writer, so the indexer and a delete never hold a row each |
 | `tests/server-roles.test.ts` | a web node refuses a database nothing has migrated | sqlite | a SQLite file that is not there yet; on Postgres the same refusal is `tests/integration/server-roles.integration.ts`'s first test |
 | `tests/status.test.ts` | says there is no database yet, and does not make one | sqlite | a SQLite file that is not there, and must not be made; a Postgres database is always there to ask |
 | `tests/status.test.ts` | says which Settings cards need a secret that is not set (story 602) | sqlite | asked of a site with no database, which only SQLite can be; the cards depend on the config, not the dialect |
