@@ -2382,7 +2382,10 @@ export const note = pageType({ key: '${NOTE}', name: 'Note', allowAtRoot: true }
     expect(refused.status).toBe(409)
     const said = JSON.stringify(await refused.json())
     expect(said).toContain('misplaced-pages')
-    expect(said).toContain('Offers')
+    // Story 709: a page brought under one whose type the site has refusing it, in these words.
+    expect(said).toContain(
+      JSON.stringify(`"Offers": "Page" isn't allowed under "Home".`).slice(1, -1),
+    )
     expect((await target.h.call(`${V1}/document/${OFFERS}`)).status).toBe(404)
 
     await target.merge(body.workspace as string, ['misplaced-pages'])
@@ -3383,5 +3386,250 @@ describe(`an opened staged change merged on approval (${dialectUnderTest}, story
     const again = await target.put(a.bundle)
     expect(again.status, await again.clone().text()).toBe(200)
     expect(((await again.json()) as { skipped: string[] }).skipped).toEqual([a.key])
+  }, 60_000)
+})
+
+describe(`a type and the pages nested under it arrive in one go (${dialectUnderTest}, story 709)`, () => {
+  const SECTION = '6b2f1f0e-3c1d-4a8e-9f00-000000000709'
+  const P = '6b2f1f0e-3c1d-4a8e-9f00-000000007091'
+  const A = '6b2f1f0e-3c1d-4a8e-9f00-000000007092'
+  const B = '6b2f1f0e-3c1d-4a8e-9f00-000000007093'
+  const C = '6b2f1f0e-3c1d-4a8e-9f00-000000007094'
+  const inside = (workspace?: string) => (workspace ? { 'crombolo-workspace': workspace } : {})
+  const ok = async (response: Response, status = 200) =>
+    expect(response.status, await response.clone().text()).toBe(status)
+
+  /** The type Section lets under itself the types named, in `workspace` or in Main. */
+  const allowing = async (s: Site, allowed: string[], workspace?: string) => {
+    const model = (await (
+      await s.send('GET', `${V1}/document-type/${SECTION}`, undefined, inside(workspace))
+    ).json()) as Record<string, unknown>
+    await ok(
+      await s.send(
+        'PUT',
+        `${V1}/document-type/${SECTION}`,
+        {
+          ...model,
+          allowedDocumentTypes: allowed.map((id, sortOrder) => ({
+            documentType: { id },
+            sortOrder,
+          })),
+        },
+        inside(workspace),
+      ),
+    )
+  }
+  const sectionPage = async (
+    s: Site,
+    name: string,
+    key: string,
+    parent: string | null,
+    w?: string,
+  ) => {
+    await ok(
+      await s.send(
+        'POST',
+        `${V1}/document`,
+        {
+          id: key,
+          documentType: { id: SECTION },
+          parent: parent ? { id: parent } : null,
+          values: [],
+          variants: [{ culture: null, segment: null, name }],
+        },
+        inside(w),
+      ),
+      201,
+    )
+    await ok(
+      await s.send(
+        'PUT',
+        `${V1}/document/${key}/publish`,
+        { publishSchedules: [{ culture: null }] },
+        inside(w),
+      ),
+    )
+  }
+  /** Story 709's steps, each in the workspace `step` gives, or in Main where it gives none. */
+  const section = async (s: Site, step: (run: (w?: string) => Promise<void>) => Promise<void>) => {
+    await step(async (w) => {
+      const own = (await (
+        await s.send('GET', `${V1}/document-type/${s.typeKey}`)
+      ).json()) as Record<string, unknown>
+      await ok(
+        await s.send(
+          'POST',
+          `${V1}/document-type`,
+          {
+            ...own,
+            id: SECTION,
+            alias: 'section',
+            name: 'Section',
+            properties: [],
+            containers: [],
+            compositions: [],
+            allowedDocumentTypes: [],
+          },
+          inside(w),
+        ),
+        201,
+      )
+    })
+    await step((w) => allowing(s, [SECTION], w))
+    await step(async (w) => {
+      await sectionPage(s, 'P', P, null, w)
+      await sectionPage(s, 'C', C, null, w)
+    })
+    await step(async (w) => {
+      await sectionPage(s, 'A', A, P, w)
+      await sectionPage(s, 'B', B, P, w)
+    })
+    await step(async (w) =>
+      ok(
+        await s.send(
+          'PUT',
+          `${V1}/document/sort`,
+          {
+            parent: { id: P },
+            sorting: [
+              { id: B, sortOrder: 0 },
+              { id: A, sortOrder: 1 },
+            ],
+          },
+          inside(w),
+        ),
+      ),
+    )
+    await step(async (w) =>
+      ok(await s.send('PUT', `${V1}/document/${C}/move`, { target: { id: P } }, inside(w))),
+    )
+  }
+  const under = async (s: Site, parent: string | null, workspace?: string) =>
+    (
+      (await (
+        await s.send(
+          'GET',
+          parent
+            ? `${V1}/tree/document/children?parentId=${parent}&skip=0&take=100`
+            : `${V1}/tree/document/root?skip=0&take=100`,
+          undefined,
+          inside(workspace),
+        )
+      ).json()) as { items: Array<{ variants: Array<{ name: string }> }> }
+    ).items.map((i) => i.variants[0]?.name)
+  const placed = async (s: Site, workspace?: string) => ({
+    root: await under(s, null, workspace),
+    p: await under(s, P, workspace),
+  })
+  const EXPECTED = { root: ['Home', 'P'], p: ['B', 'A', 'C'] }
+
+  /** A source that took the steps, in one workspace, a workspace each, or Main: its changes. */
+  const source = async (how: 'one' | 'each' | 'main') => {
+    const s = await site()
+    const bundles: Bytes[] = []
+    if (how === 'one') {
+      const w = await s.opened('Section')
+      await section(s, (run) => run(w.key))
+      await s.merge(w.key)
+      bundles.push((await newest(s)).bundle)
+    } else
+      await section(s, async (run) => {
+        if (how === 'main') return run()
+        const w = await s.opened('Step')
+        await run(w.key)
+        await s.merge(w.key)
+        bundles.push((await newest(s)).bundle)
+      })
+    expect(await placed(s)).toEqual(EXPECTED)
+    return { s, bundles }
+  }
+
+  test('a workspace bringing the type and its nested, sorted pages merges into a Main without it', async () => {
+    const s = await site()
+    const w = await s.opened('Section')
+    await section(s, (run) => run(w.key))
+    expect(await placed(s, w.key)).toEqual(EXPECTED)
+    await s.merge(w.key)
+    expect(await placed(s)).toEqual(EXPECTED)
+  }, 60_000)
+
+  test('changes from another copy, each made in its own workspace, staged into one and merged', async () => {
+    const { s, bundles } = await source('each')
+    await s.close()
+    const target = await site()
+    await giveAdminsInstallCode(target.h)
+    const { merged } = await promote(target, bundles)
+    expect(merged.status, await merged.clone().text()).toBe(200)
+    expect(await placed(target)).toEqual(EXPECTED)
+  }, 120_000)
+
+  test('a change from another copy bringing all of it is applied', async () => {
+    const { s, bundles } = await source('one')
+    await s.close()
+    const target = await site()
+    await giveAdminsInstallCode(target.h)
+    const applied = await target.put(bundles[0] as Bytes)
+    expect(applied.status, await applied.clone().text()).toBe(200)
+    expect(await placed(target)).toEqual(EXPECTED)
+  }, 60_000)
+
+  test('a site file holding all of it is imported', async () => {
+    const { s } = await source('main')
+    const out = mkdtempSync(join(process.cwd(), 'output', 'change-transfer-'))
+    const dir = mkdtempSync(join(process.cwd(), 'output', 'change-transfer-'))
+    dirs.push(out, dir)
+    const result = await exportSite(s.h.server.db, s.h.server.config, {
+      out: join(out, 'site.tgz'),
+    })
+    await extractTarball(result.out, dir)
+    await s.close()
+    const target = await site()
+    const imported = await installBundleContent(target.h.server.db, target.h.server.config, {
+      bundle: dir,
+      publish: true,
+      installTemplates: true,
+      replaceFiles: true,
+      backupTaken: true,
+    })
+    expect(imported.runId, JSON.stringify(imported.problems)).toBeDefined()
+    expect(await placed(target)).toEqual(EXPECTED)
+  }, 60_000)
+
+  test('a page the change brings under a type that does not allow it is refused in the same words', async () => {
+    const s = await site()
+    const w = await s.opened('Section')
+    await section(s, (run) => run(w.key))
+    await allowing(s, [], w.key)
+    const refused = await s.send('POST', `${WORKSPACES}/${w.key}/merge`, { accept: [] })
+    expect(refused.status).toBe(409)
+    const said = ((await refused.json()) as { blockers: string[] }).blockers
+    expect(said).toEqual(
+      expect.arrayContaining([
+        `"A": "Section" isn't allowed under "P".`,
+        `"B": "Section" isn't allowed under "P".`,
+        `"C": "Section" isn't allowed under "P".`,
+      ]),
+    )
+    expect((await s.h.call(`${V1}/document/${A}`)).status).toBe(404)
+  }, 60_000)
+
+  test('a change narrowing what a type allows merges, and the pages already under it stay', async () => {
+    const { s } = await source('main')
+    const w = await s.opened('Narrow')
+    await allowing(s, [], w.key)
+    const document = await s.read(A, w.key)
+    await ok(
+      await s.send(
+        'PUT',
+        `${V1}/document/${A}`,
+        { ...document, variants: [{ culture: null, segment: null, name: 'A2' }] },
+        inside(w.key),
+      ),
+    )
+    await s.merge(w.key)
+    expect(await placed(s)).toEqual({ root: ['Home', 'P'], p: ['B', 'A2', 'C'] })
+    const type = (await new ContentTypeRepository(s.h.server.db).byKey(SECTION))
+      ?.allowedContentTypes
+    expect(type).toEqual([])
   }, 60_000)
 })

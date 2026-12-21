@@ -39,12 +39,45 @@ Maintainer, 2026-12-21:
 
 ## Acceptance criteria
 
-- [ ] A test, failing first: a workspace bringing `T` (allowing `T` under it) and pages of `T`
+- [x] A test, failing first: a workspace bringing `T` (allowing `T` under it) and pages of `T`
       nested and sorted under each other merges into a Main without `T`, with the pages in
       their places and order.
-- [ ] The same change is taken as a staged import, as a change from another copy, and as a
+- [x] The same change is taken as a staged import, as a change from another copy, and as a
       site-file import.
-- [ ] A page brought under a parent whose type doesn't allow it, in the site or in the change,
+- [x] A page brought under a parent whose type doesn't allow it, in the site or in the change,
       is still refused in the same words.
-- [ ] A change narrowing a type's allowed children merges, and the pages already under it stay.
-- [ ] Tests on both databases. The release notes carry it under `### Fixed`.
+- [x] A change narrowing a type's allowed children merges, and the pages already under it stay.
+- [x] Tests on both databases. The release notes carry it under `### Fixed`.
+
+## Implementation
+
+Built 2026-12-21.
+
+- **The cause:** the write, not the check before it. A page a workspace makes of a type the
+  workspace made or changed is stored against the workspace's copy of that type, and the merge
+  plan names the page's type by the copy's own key (`WorkspacePageMerge.contentTypeKey`). As
+  the merge writes the page, after its files have synced the type into Main and the page has
+  been adopted onto Main's type, the place check (`placementRefusals`,
+  `packages/data/src/repositories/content-types.ts`) read the type from that key: the copy, a
+  different row from Main's `T`. `T`'s allowed children name Main's `T`, so every page under
+  another of the same new type was refused; one at the top level passed, as the copy allows
+  the top level too. `misplacedUnder` and `typesAfter` (story 651) were not involved: a merge
+  never asks them, and the staged import (695, 700) and a change from another copy reach Main
+  by the same merge.
+- **The fix:** in Main's view, a type key that names a workspace's copy is placed as the type
+  the copy stands for (`#placedType`). Nothing else changes: types are written before the
+  pages placed by them on every route already (a merge syncs its files first; staging builds
+  the workspace's types before a change's pages, story 434; a site-file import syncs its
+  schema before its content, and checks with `typesAfter`).
+- **Only what a change brings or moves is placed:** a merge checks the pages it makes and
+  moves, so a page already under a type the change narrows stays; a page brought where its
+  parent's type, in the site or the change, refuses it is refused with the same words.
+- **Tests:** `tests/change-transfer.test.ts`, "story 709", on both databases: the section made
+  in one workspace and merged into a Main without `Section`; made a workspace at a time on
+  another copy, its changes staged into one workspace and merged; made in one workspace there
+  and applied as one change; made in Main there and imported as a site file; narrowed in the
+  workspace before its merge, refused naming `A`, `B` and `C`; and narrowed after, its pages
+  staying. `tests/import-merge.test.ts`, "story 709": a site file staged and merged at once
+  under a merge-only Main. Story 492's test now checks the words for a page under a parent the
+  site's type refuses.
+- **No CLI command:** nothing here is a new operation.
