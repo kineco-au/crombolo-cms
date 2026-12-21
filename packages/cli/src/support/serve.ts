@@ -635,6 +635,7 @@ async function importStartupBundles(
       if (mergeOnly || (covered.length > 0 && !skipWorkflows)) {
         const staged = await stage(target, {
           payloadDir: resolved.payloadDir,
+          opened: { set, openBlob: resolved.openBlob },
           name: options.label ?? resolved.package.packageName ?? set.manifest.id,
           bundleId: set.manifest.id,
           publish: options.publish === true,

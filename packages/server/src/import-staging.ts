@@ -14,15 +14,19 @@ import {
 } from '@crombolo/data'
 import { ApprovalRefused } from './approvals.ts'
 import { codeFilesOf } from './change-code.ts'
-import type { ChangeTransfer } from './change-transfer.ts'
+import type { ChangeTransfer, StagedContent } from './change-transfer.ts'
 import type { CromboloConfig } from './config.ts'
 import { ChoiceRefused } from './merge-choices.ts'
 import { RequestRefused, type WorkspaceRequests } from './workspace-requests.ts'
+
+export type { StagedContent }
 
 /** What an import is staged with: what it is, and how it is held. */
 export interface ImportToStage {
   /** The bundle's payload directory, where its `bundle.json` is. */
   payloadDir: string
+  /** Story 710: its content as the import opened it, a sealed one with its passphrase. */
+  opened: StagedContent
   /** What the import is called: its file, or its package. */
   name: string
   /** The bundle's id, which the workspace remembers it came from. */
@@ -228,6 +232,7 @@ export function createImportStaging(options: ImportStagingOptions) {
     const staged = await transfer.stageSite(
       {
         dir: input.payloadDir,
+        opened: input.opened,
         source: importSource(input.bundleId),
         into,
         prune: input.replace === true,
