@@ -2,7 +2,7 @@
  * Story 675: an approver takes part in a workspace's comments from when it is sent until it
  * merges or is discarded, after it is sent back too; a comment is written while it is read
  * only; a merge closes the open threads and keeps them, read only, with the page, listed with
- * what each change did on the page's Info tab; a discard deletes them.
+ * what each change did in the page's history; a discard deletes them.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
@@ -37,6 +37,7 @@ export const legalReview = workflow({
   name: 'Legal',
   appliesTo: { contentTypes: [policy] },
   publishersMaySkip: false,
+  scheduling: true,
   stages: [
     { alias: 'legal', name: 'Legal stage', approvers: ['legal'], next: ['final'], sendBack: 'editor' },
     { alias: 'final', name: 'Final stage', approvers: ['final'], next: [], sendBack: 'legal' },
@@ -156,7 +157,7 @@ async function site() {
     )
     return made.key
   }
-  const send = async (key: string) => {
+  const send = async (key: string, at?: string) => {
     const plan = await ok<{ findings: Array<{ id: string }> }>(
       call(people.editor, 'GET', `${WORKSPACES}/${key}/merge`),
     )
@@ -164,6 +165,7 @@ async function site() {
       await ok<{ key: string }>(
         call(people.editor, 'POST', `${WORKSPACES}/${key}/send`, {
           accept: plan.findings.map((f) => f.id),
+          ...(at ? { at } : {}),
         }),
         201,
       )
@@ -325,7 +327,7 @@ describe(`approvers in a workspace's comments (${dialectUnderTest}, story 675)`,
     expect(left).toEqual([])
   }, 60_000)
 
-  test('the Info tab lists the merges and the saves in Main, newest first, loaded on demand', async () => {
+  test('a page’s changes list the merges and the saves in Main, newest first', async () => {
     const s = await site()
     const privacy = await s.page('Privacy')
     const key = await s.workspace('Autumn', privacy, 'Privacy autumn')
@@ -372,6 +374,19 @@ describe(`approvers in a workspace's comments (${dialectUnderTest}, story 675)`,
       to: 'Privacy autumn',
       same: false,
     })
+    // Story 714: the History tab says who merged it apart from who sent it.
+    const { merges } = await s.ok<{ merges: Array<{ id: string; by: unknown; sentBy: unknown }> }>(
+      s.call(s.people.editor, 'GET', `${HISTORY}/content/${privacy}/history`),
+    )
+    expect(merges).toMatchObject([
+      {
+        name: 'Autumn',
+        by: { name: 'final@example.com' },
+        sentBy: { name: 'editor@example.com' },
+        goesLiveAt: null,
+      },
+    ])
+    expect(`merge-${merges[0]?.id}`).toBe(merge.id)
     const saved = listed.items[0] as Listed['items'][number]
     const direct = await s.ok<{ compared: { rows: Array<{ property: string; to: unknown }> } }>(
       s.call(s.people.editor, 'GET', `${HISTORY}/content/${privacy}/changes/${saved.id}`),
@@ -382,5 +397,21 @@ describe(`approvers in a workspace's comments (${dialectUnderTest}, story 675)`,
       s.call(s.people.editor, 'GET', `${HISTORY}/content/${privacy}/changes/${merge.id}/comments`),
     )
     expect(talk.threads.map((t) => t.comments[0]?.text)).toEqual(['Photo credit?'])
+  }, 120_000)
+
+  test('a merge set for later says when it goes live in the page’s history (story 714)', async () => {
+    const s = await site()
+    const privacy = await s.page('Privacy')
+    const key = await s.workspace('Winter', privacy, 'Privacy winter')
+    const at = '2099-01-02T06:00:00.000Z'
+    const request = await s.send(key, at)
+    await s.ok(s.decide(s.people.legal, request, 'approve'))
+    await s.ok(s.decide(s.people.final, request, 'approve'))
+    const { merges, versions } = await s.ok<{
+      merges: Array<{ id: string; versions: string[] }>
+      versions: Array<{ id: string; merge?: string; draft: boolean }>
+    }>(s.call(s.people.editor, 'GET', `${HISTORY}/content/${privacy}/history`))
+    expect(merges).toMatchObject([{ name: 'Winter', goesLiveAt: at, live: false, draft: true }])
+    expect(versions[0]).toMatchObject({ draft: true, merge: merges[0]?.id })
   }, 120_000)
 })

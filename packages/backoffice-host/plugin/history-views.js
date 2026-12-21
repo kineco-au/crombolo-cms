@@ -1,24 +1,49 @@
 /**
  * Story 592: the History tab takes the place of Umbraco's History box on the Info view of
- * a page and a Library item. Media keeps its box. Story 675: a page's Info view lists what
- * changed it, below General, which names its link in place of Umbraco's Links box.
+ * a page and a Library item. Media keeps its box. Umbraco's Links box goes too, as General
+ * names the page's link (story 675). Story 714: with the tab open, its restore buttons take the
+ * place of the saving ones in the bar at the foot.
  */
+import { PUBLISH_TO_MAIN_ACTION } from './publish-to-main-model.js'
+
 export const HIDDEN_HISTORY = [
   'Umb.WorkspaceInfoApp.Document.History',
   'Umb.WorkspaceInfoApp.Element.History',
   'Umb.WorkspaceInfoApp.Document.Links',
 ]
 
-export const PAGE_CHANGES_INFO = {
-  type: 'workspaceInfoApp',
-  alias: 'Crombolo.WorkspaceInfoApp.Document.Changes',
-  name: 'Crombolo Page Changes',
-  element: () => import('./page-changes.js'),
-  weight: 2000,
-  conditions: [{ alias: 'Umb.Condition.WorkspaceAlias', match: 'Umb.Workspace.Document' }],
-}
+export const HISTORY_OPEN_CONDITION = 'Crombolo.Condition.HistoryOpen'
+
+/** What the bar holds on every other tab. */
+export const SAVING_ACTIONS = [
+  'Umb.WorkspaceAction.Document.Save',
+  'Umb.WorkspaceAction.Document.SaveAndPreview',
+  'Umb.WorkspaceAction.Document.SaveAndPublish',
+  PUBLISH_TO_MAIN_ACTION,
+  'Umb.WorkspaceAction.Element.Save',
+  'Umb.WorkspaceAction.Element.SaveAndPublish',
+]
+
+export const HISTORY_ACTIONS = [
+  {
+    type: 'condition',
+    alias: HISTORY_OPEN_CONDITION,
+    name: 'Crombolo History Open',
+    api: () => import('./history-bar-condition.js'),
+  },
+  {
+    type: 'workspaceAction',
+    alias: 'Crombolo.WorkspaceAction.History.Restore',
+    name: 'Crombolo Restore From History',
+    api: () => import('./history-actions.js'),
+    element: () => import('./history-actions.js'),
+    conditions: [{ alias: HISTORY_OPEN_CONDITION }],
+  },
+]
 
 export const onInit = async (_host, extensionRegistry) => {
   for (const alias of HIDDEN_HISTORY) extensionRegistry.exclude(alias)
-  extensionRegistry.register(PAGE_CHANGES_INFO)
+  extensionRegistry.registerMany(HISTORY_ACTIONS)
+  for (const alias of SAVING_ACTIONS)
+    extensionRegistry.appendCondition(alias, { alias: HISTORY_OPEN_CONDITION, match: false })
 }

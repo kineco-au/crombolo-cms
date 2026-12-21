@@ -1,7 +1,8 @@
 /**
  * Story 592: a page's History tab. It opens at the language the workspace has open, lists
  * what each version changed there, compares one with the draft, and restores that
- * language as a draft, asking first when it would replace unpublished changes.
+ * language as a draft, asking first when it would replace unpublished changes. Story 714: from
+ * the bar at the foot, a merge is one entry with its comments, and the list is five a page.
  */
 import { expect, signIn, test } from './fixtures.ts'
 
@@ -52,10 +53,16 @@ test('a page’s history in one language, compared and restored as a draft', asy
   await expect(versions.first()).toContainText('Draft')
 
   const compare = tab.getByRole('region', { name: 'Compare' })
+  // The first has nothing before it; compared with the draft, it is the earlier side.
+  await compare
+    .locator('uui-select[label="Compared with"] select')
+    .selectOption({ label: 'The draft' })
   await expect(compare.locator('.del')).toHaveText('home')
   await expect(compare.locator('.add')).toHaveText('back')
 
-  await compare.getByRole('button', { name: /^Restore English.* as draft$/ }).click()
+  const bar = page.locator('umb-workspace-footer')
+  await expect(bar.getByRole('button', { name: /^Save/ })).toHaveCount(0)
+  await bar.getByRole('button', { name: /^Restore English.* as draft$/ }).click()
   const dialog = page.locator('umb-confirm-modal')
   await expect(dialog).toContainText("aren't published")
   await dialog.getByRole('button', { name: 'Replace draft and restore' }).click()
@@ -73,6 +80,84 @@ test('a page’s history in one language, compared and restored as a draft', asy
   await page.goto(`/crombolo/section/content/workspace/document/edit/${key}/en-US/view/info`)
   await expect(page.locator('umb-document-workspace-view-info')).toBeVisible({ timeout: 30_000 })
   await expect(page.locator('umb-document-history-workspace-info-app')).toHaveCount(0)
+  await expect(page.locator('crombolo-page-changes')).toHaveCount(0)
+  await expect(bar.getByRole('button', { name: 'Save', exact: true })).toBeVisible()
+  await expect(bar.getByRole('button', { name: /^Restore/ })).toHaveCount(0)
+})
+
+test('a merge is one entry, compared with the version before it, its comments below', async ({
+  page,
+}) => {
+  const WORKSPACES = '/crombolo/crombolo/api/workspaces'
+  await signIn(page)
+  const types = (await (
+    await page.request.get(`${API}/document-type/allowed-at-root?skip=0&take=100`)
+  ).json()) as { items: Array<{ id: string; name: string }> }
+  const suffix = Math.random().toString(36).slice(2, 7)
+  const name = `Opening hours ${suffix}`
+  const body = (title: string) => ({
+    template: null,
+    values: [{ alias: 'title', culture: null, segment: null, value: title }],
+    variants: [{ culture: null, segment: null, name }],
+  })
+  const made = await page.request.post(`${API}/document`, {
+    data: {
+      ...body('Nine to five'),
+      documentType: { id: types.items.find((t) => t.name === 'Home Page')?.id },
+      parent: null,
+    },
+  })
+  expect(made.status(), await made.text()).toBe(201)
+  const key = made.headers()['umb-generated-resource'] as string
+  const save = async (title: string, headers: Record<string, string> = {}) => {
+    const saved = await page.request.put(`${API}/document/${key}`, {
+      headers: { ...headers, 'if-match': '*' },
+      data: body(title),
+    })
+    expect(saved.status(), await saved.text()).toBeLessThan(300)
+  }
+  const opened = await page.request.post(WORKSPACES, { data: { name: `Summer ${suffix}` } })
+  expect(opened.status(), await opened.text()).toBe(201)
+  const workspace = ((await opened.json()) as { key: string }).key
+  await save('Seven to nine', { 'crombolo-workspace': workspace })
+  const said = await page.request.post('/crombolo/crombolo/api/comments', {
+    headers: { 'crombolo-workspace': workspace },
+    data: { page: key, text: 'Sundays too?' },
+  })
+  expect(said.status(), await said.text()).toBe(200)
+  const plan = (await (await page.request.get(`${WORKSPACES}/${workspace}/merge`)).json()) as {
+    findings?: Array<{ id: string }>
+  }
+  const merged = await page.request.post(`${WORKSPACES}/${workspace}/merge`, {
+    data: { accept: (plan.findings ?? []).map((f) => f.id) },
+  })
+  expect(merged.status(), await merged.text()).toBe(200)
+  for (const hour of ['one', 'two', 'three', 'four']) await save(`Until ${hour}`)
+
+  await page.goto(`/crombolo/section/content/workspace/document/edit/${key}/invariant/view/history`)
+  const tab = page.locator('crombolo-history-tab')
+  const list = tab.getByRole('region', { name: 'Versions' })
+  const compare = tab.getByRole('region', { name: 'Compare' })
+  const bar = page.locator('umb-workspace-footer')
+  await expect(list.getByRole('listitem')).toHaveCount(5, { timeout: 30_000 })
+
+  // A save has no Comments; the merge, the fifth entry, has.
+  await expect(compare.getByRole('heading', { name: 'Comments' })).toHaveCount(0)
+  await list.getByRole('button', { name: `Summer ${suffix}` }).click()
+  await expect(compare.getByRole('heading', { name: `Summer ${suffix}` })).toBeVisible()
+  await expect(compare).toContainText(/Merged .+ by /)
+  await expect(compare.locator('table')).toContainText('Nine to five')
+  await expect(compare.locator('table')).toContainText('Seven to nine')
+  await expect(compare).toContainText('Sundays too?')
+
+  const ticked = bar.getByRole('button', { name: 'Restore selected properties as draft' })
+  await expect(ticked).toBeDisabled()
+  await compare.getByRole('checkbox', { name: 'Title' }).check({ force: true })
+  await expect(ticked).toBeEnabled()
+
+  // The page as it was made is on the second page.
+  await list.getByRole('button', { name: 'Next page' }).click()
+  await expect(list.getByRole('listitem')).toHaveCount(1)
 })
 
 test('a restore across a changed type says first what it keeps', async ({ page }) => {
@@ -132,8 +217,8 @@ test('a restore across a changed type says first what it keeps', async ({ page }
   expect(saved.status(), await saved.text()).toBe(200)
 
   await page.goto(`/crombolo/section/content/workspace/document/edit/${key}/invariant/view/history`)
-  const compare = page.locator('crombolo-history-tab').getByRole('region', { name: 'Compare' })
-  await compare.getByRole('button', { name: 'Restore as draft' }).click({ timeout: 30_000 })
+  const bar = page.locator('umb-workspace-footer')
+  await bar.getByRole('button', { name: 'Restore as draft' }).click({ timeout: 30_000 })
   const dialog = page.locator('umb-confirm-modal')
   await expect(dialog).toContainText('Kept, as it was added later: Summary')
   await dialog.getByRole('button', { name: 'Replace draft and restore' }).click()

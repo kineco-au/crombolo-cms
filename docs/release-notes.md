@@ -6,6 +6,14 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **A page's History shows its merges, and its Info tab lists no changes (714).** A workspace merged
+  into a page is one entry in its History tab: its name, who merged it, who sent it, and when it goes
+  live. Choosing it shows every field before and after, and the comments it kept. A version opens
+  compared with the one before it; the draft and any other can be chosen. The list has five
+  entries a page, and the restore buttons are in the bar at the foot, in place of the saving ones.
+  *Changes* is gone from the Info tab. `crombolo content history` names each version's merge, who
+  merged it and who sent it, with `--profile` too; its JSON gains `merges`, and `merge` and `before`
+  on a version, left out by a site from an earlier release. No migration.
 - **An action is made from the Components tree (713).** The Actions row has the "…" menu and "+"
   Forms' has, on a site with no actions yet too: **New action**, **New folder…**, and on a folder
   or a module **Rename…** and **Delete**, naming the templates and components that use it first.

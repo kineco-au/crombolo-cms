@@ -80,3 +80,16 @@ Not decided by the maintainer: said to them 2026-12-21, and to be changed if the
 - [ ] Tests on both databases, and a browser test of a merge in History, run in CI.
 - [ ] `docs/comments.md`, `docs/workspaces.md`, `docs/remote-protocol.md`, the CLI reference and
       the release notes.
+
+## Implementation
+
+- **Server:** `page-merges.ts` reads the merges into a page; `page-history.ts` gives them as `merges`,
+  and a version its `merge` and the version `before` it. The compare route takes `from=none`. No
+  migration. The `/changes` routes stay, as they are in the published protocol.
+- **Who merged it** is the last approver of an approved merge, which is made as its sender.
+- **Back office:** `history-tab.js` and `history-model.js`; the bar at the foot is `history-bar.js`,
+  `history-actions.js` and `history-bar-condition.js`. `page-changes.js` is removed. *Save and
+  preview* and *Publish to Main* give way to the bar with the other saving buttons.
+- **CLI:** `content history` marks versions and removed saves with their merge.
+- **Tests:** `page-history-merges`, `approver-comments`, `history-tab`, `undo-cli`,
+  `workspace-requests-cli`; browser, `history` and `approver-comments`.

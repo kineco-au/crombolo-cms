@@ -3,12 +3,18 @@
  * marked words, and what a restore sends and warns of.
  */
 import { describe, expect, test } from 'bun:test'
+import { barOf, hideBar, onBar, showBar } from '../packages/backoffice-host/plugin/history-bar.js'
 import {
   asText,
   blockDiff,
   changeLines,
+  comparedWith,
   compareGroups,
+  firstPick,
+  inOrder,
+  pageNumbers,
   pendingChanges,
+  restoreActions,
   restoreBody,
   restoreNotes,
   timeline,
@@ -31,8 +37,28 @@ const v = (id: string, date: string, extra: Record<string, unknown> = {}) => ({
   kept: false,
   changes: [] as Array<{ property: string; name: string; culture: string | null }>,
   cultures: [] as string[],
+  before: null as { id: string; date: string } | null,
   ...extra,
 })
+const merge = (id: string, date: string, extra: Record<string, unknown> = {}) => ({
+  id,
+  name: 'Spring campaign',
+  date,
+  by,
+  sentBy: null as typeof by | null,
+  goesLiveAt: null as string | null,
+  versions: [] as string[],
+  cleaned: false,
+  before: null as { id: string; date: string } | null,
+  draft: false,
+  live: false,
+  liveIn: [] as string[],
+  changes: [] as Array<{ property: string; name: string; culture: string | null }>,
+  cultures: [] as string[],
+  ...extra,
+})
+type Side = { version: string; name: string }
+const plain = { varies: false, languages, removed: [], events: [], total: 0 }
 
 describe('the list', () => {
   test('changes are grouped by language, shared ones as all languages', () => {
@@ -87,6 +113,140 @@ describe('the list', () => {
       'fr-FR',
     )
     expect(entry.live).toBe('Live')
+  })
+})
+
+describe('merges in the list (story 714)', () => {
+  const first = { id: '1', date: '2026-12-10T10:00:00Z' }
+  const history = {
+    ...plain,
+    versions: [
+      v('5', '2026-12-16T10:00:00Z', { draft: true, before: { id: '4', date: '' } }),
+      v('4', '2026-12-15T10:00:01Z', { merge: 'm', kind: 'publish' }),
+      v('3', '2026-12-15T10:00:00Z', { merge: 'm' }),
+      v('1', first.date),
+    ],
+    removed: [
+      {
+        date: '2026-12-15T09:59:59Z',
+        kind: 'save',
+        by,
+        changes: [],
+        restorable: false,
+        merge: 'm',
+      },
+    ],
+    merges: [
+      merge('m', '2026-12-15T10:00:02Z', {
+        sentBy: { key: 'p', name: 'Priya' },
+        goesLiveAt: '2026-12-20T06:00:00Z',
+        versions: ['4', '3'],
+        before: first,
+        changes: [{ property: 'hours', name: 'Hours', culture: null }],
+      }),
+      merge('n', '2026-12-12T10:00:00Z', { name: 'Moved' }),
+    ],
+  }
+
+  test('a merge is one entry in place of its versions, one that wrote none listed too', () => {
+    const entries = timeline(history)
+    expect(entries.map((e) => e.id)).toEqual(['5', 'merge-m', 'merge-n', '1'])
+    expect(entries[1]).toMatchObject({
+      title: 'Spring campaign',
+      version: '4',
+      changes: [{ language: '', names: 'Hours' }],
+    })
+    expect(entries[1]?.line).toMatch(/^Merged .+ by Ada · sent by Priya$/)
+    expect(entries[1]?.goesLive).not.toBe('')
+    expect(entries[2]?.line).toMatch(/^Merged .+ by Ada$/)
+    expect(entries[2]?.version).toBeUndefined()
+  })
+
+  test('the newest that is not only the draft is chosen at first', () => {
+    const entries = timeline(history)
+    expect(firstPick(entries)?.id).toBe('merge-m')
+    expect(firstPick(entries.slice(0, 1))?.id).toBe('5')
+    expect(firstPick(entries.slice(2, 3))?.id).toBe('merge-n')
+  })
+
+  test('it is compared with the version before it, the draft and others offered', () => {
+    const entries = timeline(history)
+    const picked = entries[1]
+    const { sides, first: before } = comparedWith(entries, picked)
+    expect(before).toBe('1')
+    expect(sides.map((s: Side) => s.version)).toEqual(['5', '1'])
+    expect(sides[0].name).toBe('The draft')
+    const older = inOrder(picked, sides[1])
+    expect([older.older.version, older.newer.version, older.to]).toEqual(['1', '4', '4'])
+    const draft = inOrder(picked, sides[0])
+    expect([draft.older.version, draft.newer.version, draft.to]).toEqual(['4', '5', undefined])
+  })
+
+  test('a version before it that the language leaves out is offered, and the first has nothing', () => {
+    const entries = timeline(history).filter((e) => e.id !== '1')
+    expect(comparedWith(entries, entries[1]).sides.map((s: Side) => s.version)).toEqual(['5', '1'])
+    const oldest = timeline(history)[3]
+    const alone = comparedWith(timeline(history), oldest)
+    expect(alone.first).toBe('none')
+    expect(alone.sides.map((s: Side) => s.name).at(-1)).toBe('Nothing')
+    expect(inOrder(oldest, alone.sides.at(-1)).older.version).toBe('none')
+  })
+})
+
+describe('the pages under the list (story 714)', () => {
+  test('five entries each, some left out of a long list', () => {
+    expect(pageNumbers(0)).toEqual([1])
+    expect(pageNumbers(5)).toEqual([1])
+    expect(pageNumbers(13)).toEqual([1, 2, 3])
+    expect(pageNumbers(60, 0)).toEqual([1, 2, null, 12])
+    expect(pageNumbers(60, 5)).toEqual([1, null, 5, 6, 7, null, 12])
+    expect(pageNumbers(60, 11)).toEqual([1, null, 11, 12])
+  })
+})
+
+describe('the bar at the foot (story 714)', () => {
+  const entry = { id: '1', type: 'version', version: '1', draft: false }
+  const asked = { show: 'all', varies: false, languages, ticked: [] as string[], busy: false }
+  const labels = (picked: unknown, extra = {}) =>
+    restoreActions(picked, { ...asked, ...extra }).map((a) => [a.label, a.disabled])
+
+  test('restores the ticked properties, once one is, or the whole version', () => {
+    expect(labels(entry)).toEqual([
+      ['Restore selected properties as draft', true],
+      ['Restore as draft', false],
+    ])
+    expect(labels(entry, { ticked: ['hours|'] })[0]).toEqual([
+      'Restore selected properties as draft',
+      false,
+    ])
+    expect(labels(entry, { varies: true })[1]?.[0]).toBe('Restore all languages as draft')
+    expect(labels(entry, { varies: true, show: 'fr-FR' })[1]?.[0]).toBe('Restore French as draft')
+    expect(labels(entry, { varies: true, show: 'shared' })).toHaveLength(1)
+    expect(labels(entry, { ticked: ['hours|'], busy: true }).every(([, off]) => off)).toBe(true)
+  })
+
+  test('offers nothing for the draft, nor for a merge with no version kept', () => {
+    expect(labels({ ...entry, draft: true })).toEqual([])
+    expect(labels({ ...entry, type: 'merge', version: undefined })).toEqual([])
+    expect(labels(undefined)).toEqual([])
+  })
+
+  test('is the History tab’s only while it is open on that item', () => {
+    let told = 0
+    const stop = onBar(() => told++)
+    const [one, two] = [{}, {}]
+    expect(barOf('a')).toBeUndefined()
+    showBar(one, 'a', [])
+    expect(barOf('a')).toEqual([])
+    expect(barOf('b')).toBeUndefined()
+    showBar(two, 'a', [{ label: 'Two' }])
+    expect(barOf('a')).toEqual([{ label: 'Two' }])
+    hideBar(two)
+    hideBar(one)
+    hideBar(one)
+    expect(barOf('a')).toBeUndefined()
+    expect(told).toBe(4)
+    stop()
   })
 })
 

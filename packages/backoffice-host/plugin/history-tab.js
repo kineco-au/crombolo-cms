@@ -1,40 +1,56 @@
 /**
- * The History tab of a page or a Library item (story 592): its versions, the saves
- * cleanup removed and what was done without a version, newest first, in one language
- * or all; a version compared with the draft or another, word by word; and restoring it
- * as the draft, whole, in one language, or the properties ticked. The workings are in
- * `history-model.js`.
+ * The History tab of a page or a Library item (story 592): its versions, the merges into it
+ * (story 714), the saves cleanup removed and what was done without a version, newest first,
+ * five a page, in one language or all; the one chosen compared word by word with the version
+ * before it or another, and for a merge the comments it kept. Restoring it as the draft, whole,
+ * in one language, or the properties ticked, is in the bar at the foot (`history-bar.js`).
+ * The workings are in `history-model.js`.
  */
 import { UMB_DOCUMENT_WORKSPACE_CONTEXT } from '@umbraco-cms/backoffice/document'
 import { UMB_ELEMENT_WORKSPACE_CONTEXT } from '@umbraco-cms/backoffice/element'
 import { UmbElementMixin } from '@umbraco-cms/backoffice/element-api'
 import { css, html, LitElement, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { ask } from './ask.js'
+import { placeOf } from './comments-model.js'
 import { comparisonStyles, comparisonTables } from './comparison.js'
-import { compareVersions, itemHistory, restorePlan, restoreVersion } from './history-client.js'
+import { hideBar, showBar } from './history-bar.js'
 import {
+  compareVersions,
+  itemHistory,
+  mergeComments,
+  restorePlan,
+  restoreVersion,
+} from './history-client.js'
+import {
+  comparedWith,
   compareGroups,
+  firstPick,
+  inOrder,
   languageName,
+  PAGE_SIZE,
+  pageNumbers,
   pendingChanges,
+  restoreActions,
   restoreBody,
   restoreNotes,
   timeline,
+  when,
 } from './history-model.js'
-
-const PAGE = 50
 
 export default class CromboloHistoryTabElement extends UmbElementMixin(LitElement) {
   static properties = {
     _key: { state: true },
     _history: { state: true },
+    _entries: { state: true },
     _show: { state: true },
+    _page: { state: true },
     _picked: { state: true },
     _against: { state: true },
     _compared: { state: true },
+    _talk: { state: true },
     _ticked: { state: true },
     _message: { state: true },
     _busy: { state: true },
-    _take: { state: true },
   }
 
   #workspace
@@ -45,8 +61,9 @@ export default class CromboloHistoryTabElement extends UmbElementMixin(LitElemen
   constructor() {
     super()
     this._show = 'all'
+    this._page = 0
+    this._entries = []
     this._ticked = []
-    this._take = PAGE
     for (const token of [UMB_DOCUMENT_WORKSPACE_CONTEXT, UMB_ELEMENT_WORKSPACE_CONTEXT])
       this.consumeContext(token, (context) => {
         if (!context) return
@@ -54,6 +71,11 @@ export default class CromboloHistoryTabElement extends UmbElementMixin(LitElemen
         this.observe(context.unique, (unique) => {
           if (!unique || unique === this._key) return
           this._key = unique
+          this._history = undefined
+          this._entries = []
+          this._talk = undefined
+          this._picked = undefined
+          this._page = 0
           this.#load()
         })
         // Starts at the language the workspace has open.
@@ -67,20 +89,41 @@ export default class CromboloHistoryTabElement extends UmbElementMixin(LitElemen
       })
   }
 
+  connectedCallback() {
+    super.connectedCallback()
+    this.requestUpdate()
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback()
+    hideBar(this)
+  }
+
+  updated() {
+    if (!this.isConnected || !this._key) return
+    const actions = restoreActions(this.#pickedEntry(), {
+      show: this._show,
+      varies: this._history?.varies,
+      languages: this._history?.languages ?? [],
+      ticked: this._ticked,
+      busy: this._busy,
+    }).map(({ scope, ...action }) => ({ ...action, run: () => this.#restore(scope) }))
+    showBar(this, this._key, actions)
+  }
+
   async #load() {
     const asked = ++this.#asked
-    const answer = await itemHistory(this._key, this._show, 0, this._take)
+    const answer = await itemHistory(this._key, this._show)
     if (asked !== this.#asked) return
     if (!answer.ok) {
       this._message = answer.message
       return
     }
-    this._message = undefined
-    this._history = answer
     if (!answer.varies) this._show = 'all'
-    const versions = answer.versions
-    const still = versions.find((v) => v.id === this._picked)
-    this._picked = (still ?? versions.find((v) => !v.draft) ?? versions[0])?.id
+    this._history = answer
+    this._entries = timeline(answer, this._show)
+    this._page = Math.min(this._page, Math.max(0, Math.ceil(this._entries.length / PAGE_SIZE) - 1))
+    this._picked = (this.#pickedEntry() ?? firstPick(this._entries))?.id
     this._against = undefined
     await this.#compare()
   }
@@ -89,16 +132,27 @@ export default class CromboloHistoryTabElement extends UmbElementMixin(LitElemen
     const asked = ++this.#compares
     this._ticked = []
     this._compared = undefined
-    const picked = this.#pickedVersion()
-    if (!picked || (picked.draft && !this._against)) return
-    const answer = await compareVersions(this._key, picked.id, this._against, this._show)
+    this._message = undefined
+    const sides = this.#sides()
+    if (!sides) return
+    const answer = await compareVersions(this._key, sides.older.version, sides.to, this._show)
     if (asked !== this.#compares) return
     if (answer.ok) this._compared = answer
     else this._message = answer.message
   }
 
-  #pickedVersion() {
-    return this._history?.versions.find((v) => v.id === this._picked)
+  #pickedEntry() {
+    return this._entries.find((e) => e.id === this._picked)
+  }
+
+  /** The two versions compared, and what else could be; undefined with nothing to compare. */
+  #sides() {
+    const picked = this.#pickedEntry()
+    if (!picked?.version || (picked.draft && picked.type === 'version')) return undefined
+    const { sides, first } = comparedWith(this._entries, picked)
+    const against = this._against ?? first
+    const other = sides.find((s) => s.version === against)
+    return { ...inOrder(picked, other), others: sides, against }
   }
 
   #pick(id) {
@@ -108,10 +162,19 @@ export default class CromboloHistoryTabElement extends UmbElementMixin(LitElemen
     this.#compare()
   }
 
+  async #readComments() {
+    const picked = this.#pickedEntry()
+    if (picked?.type !== 'merge' || this._talk?.id === picked.id) return
+    this._talk = { id: picked.id }
+    const answer = await mergeComments(this._key, picked.id.slice('merge-'.length))
+    if (this._talk?.id === picked.id) this._talk = { id: picked.id, answer }
+  }
+
   #showLanguage(event) {
     this.#started = true
     this._show = event.target.value
     this._picked = undefined
+    this._page = 0
     this.#load()
   }
 
@@ -121,8 +184,8 @@ export default class CromboloHistoryTabElement extends UmbElementMixin(LitElemen
 
   async #restore(scope) {
     const history = this._history
-    const version = this.#pickedVersion()
-    if (!history || !version) return
+    const entry = this.#pickedEntry()
+    if (!history || !entry?.version) return
     const body = restoreBody({
       ticked: scope === 'ticked' ? this._ticked : [],
       show: scope === 'all' ? 'all' : this._show,
@@ -134,12 +197,8 @@ export default class CromboloHistoryTabElement extends UmbElementMixin(LitElemen
         : history.varies
           ? 'all languages'
           : 'this version'
-    const when = new Date(version.date).toLocaleString(undefined, {
-      dateStyle: 'medium',
-      timeStyle: 'short',
-    })
     this._busy = true
-    const plan = await restorePlan(version.id, body)
+    const plan = await restorePlan(entry.version, body)
     this._busy = false
     if (!plan.ok) {
       this._message = plan.message ?? plan.title
@@ -150,7 +209,7 @@ export default class CromboloHistoryTabElement extends UmbElementMixin(LitElemen
     if (pending.length > 0 || notes.length > 0) {
       const lines = pending.map((p) => `${p.names}, saved ${p.when} by ${p.who}`).join('. ')
       const go = await ask(this, {
-        headline: `Restore ${what} from ${when} as draft?`,
+        headline: `Restore ${what} from ${entry.when} as draft?`,
         content: html`${
           pending.length > 0
             ? html`<p>There are changes that aren't published: ${lines}. Restoring replaces them; they stay in the history. Nothing is published.</p>`
@@ -162,45 +221,38 @@ export default class CromboloHistoryTabElement extends UmbElementMixin(LitElemen
       if (!go) return
     }
     this._busy = true
-    const answer = await restoreVersion(version.id, body)
+    const answer = await restoreVersion(entry.version, body)
     this._busy = false
     if (!answer.ok) {
       this._message = answer.message
       return
     }
-    this._message = undefined
     await this.#workspace?.reload?.()
     this._picked = undefined
+    this._page = 0
     await this.#load()
+  }
+
+  willUpdate(changed) {
+    if (changed.has('_picked')) this.#readComments()
   }
 
   render() {
     if (this._message && !this._history) return html`<uui-box><p>${this._message}</p></uui-box>`
     const history = this._history
     if (!history) return html`<uui-loader-bar></uui-loader-bar>`
-    const entries = timeline(history, this._show)
+    const from = this._page * PAGE_SIZE
     return html`<div class="tab">
       <section class="list" aria-label="Versions">
         ${history.varies ? this.#languagePicker(history) : nothing}
         ${
-          entries.length === 0
+          this._entries.length === 0
             ? html`<p class="none">No changes${this._show === 'all' ? '' : ` in ${this.#showName()}`}.</p>`
-            : html`<ol>${entries.map((e) => this.#entry(e))}</ol>`
+            : html`<ol>${this._entries.slice(from, from + PAGE_SIZE).map((e) => this.#entry(e))}</ol>`
         }
-        ${
-          history.total > this._take
-            ? html`<uui-button
-              look="secondary"
-              label="Show older"
-              @click=${() => {
-                this._take += PAGE
-                this.#load()
-              }}
-            ></uui-button>`
-            : nothing
-        }
+        ${this.#pages()}
       </section>
-      <section class="compare" aria-label="Compare">${this.#comparePanel(history)}</section>
+      <section class="compare" aria-label="Compare">${this.#panel(history)}</section>
     </div>`
   }
 
@@ -228,6 +280,39 @@ export default class CromboloHistoryTabElement extends UmbElementMixin(LitElemen
     ></label>`
   }
 
+  #pages() {
+    const numbers = pageNumbers(this._entries.length, this._page)
+    const last = numbers.at(-1) - 1
+    if (last === 0) return nothing
+    const go = (page) => {
+      this._page = page
+    }
+    const step = (label, sign, page, off) => html`<uui-button
+      compact
+      look="outline"
+      label=${label}
+      ?disabled=${off}
+      @click=${() => go(page)}
+      >${sign}</uui-button
+    >`
+    return html`<nav class="pages" aria-label="Pages">
+      ${step('Previous page', '‹', this._page - 1, this._page === 0)}
+      ${numbers.map((n) =>
+        n === null
+          ? html`<span class="gap">…</span>`
+          : html`<uui-button
+              compact
+              look=${n - 1 === this._page ? 'primary' : 'outline'}
+              label=${String(n)}
+              aria-current=${n - 1 === this._page ? 'page' : 'false'}
+              @click=${() => go(n - 1)}
+              >${n}</uui-button
+            >`,
+      )}
+      ${step('Next page', '›', this._page + 1, this._page === last)}
+    </nav>`
+  }
+
   #entry(e) {
     const changes = e.changes?.length
       ? html`${e.changes.map(
@@ -250,10 +335,11 @@ export default class CromboloHistoryTabElement extends UmbElementMixin(LitElemen
         aria-pressed=${selected}
         @click=${() => this.#pick(e.id)}
       >
-        <span class="when">${e.when}</span>
-        <span>${e.kind} by ${e.who}</span>
+        <span class="title">${e.title}</span>
+        <span class="line">${e.line}</span>
         <span class="tags"
           >${e.where ? html`<uui-tag look="secondary">${e.where}</uui-tag>` : nothing}
+          ${e.goesLive ? html`<uui-tag look="secondary">Goes live ${e.goesLive}</uui-tag>` : nothing}
           ${e.draft ? html`<uui-tag look="secondary">Draft</uui-tag>` : nothing}
           ${e.live ? html`<uui-tag color="positive">${e.live}</uui-tag>` : nothing}</span
         >
@@ -262,82 +348,102 @@ export default class CromboloHistoryTabElement extends UmbElementMixin(LitElemen
     </li>`
   }
 
-  #comparePanel(history) {
-    const version = this.#pickedVersion()
-    if (!version) return nothing
-    const others = history.versions.filter((v) => v.id !== version.id && !v.draft)
-    const when = (v) =>
-      new Date(v.date).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
-    const against = this._against ? history.versions.find((v) => v.id === this._against) : undefined
-    const groups = this._compared ? compareGroups(this._compared, history.languages) : []
-    const oneLanguage = history.varies && this._show !== 'all' && this._show !== 'shared'
-    return html`<div class="head">
-        <b>${when(version)}</b>
-        <span>compared with</span>
-        <uui-select
-          label="Compare with"
-          .options=${[
-            { name: 'The draft', value: '', selected: !this._against },
-            ...others.map((v) => ({
-              name: when(v),
-              value: v.id,
-              selected: v.id === this._against,
-            })),
-          ]}
-          @change=${(event) => {
-            this._against = event.target.value || undefined
-            this.#compare()
-          }}
-        ></uui-select>
-      </div>
+  #panel(history) {
+    const picked = this.#pickedEntry()
+    if (!picked) return nothing
+    const merge = picked.type === 'merge'
+    return html`<header>
+        <h2>${picked.title}</h2>
+        <span class="line"
+          >${picked.line}${picked.goesLive ? ` · goes live ${picked.goesLive}` : ''}</span
+        >
+      </header>
       ${this._message ? html`<p class="refused" role="alert">${this._message}</p>` : nothing}
-      ${version.draft && !this._against ? html`<p class="none">This is the draft.</p>` : nothing}
+      ${
+        picked.draft && !merge
+          ? html`<p class="none part">This is the draft.</p>`
+          : this.#changes(history, picked)
+      }
+      ${merge ? this.#comments(picked) : nothing}`
+  }
+
+  #changes(history, picked) {
+    const sides = this.#sides()
+    if (!sides)
+      return html`<div class="part">
+        <h3>Changes</h3>
+        <p class="none">${picked.cleaned ? 'No longer kept.' : 'No differences.'}</p>
+      </div>`
+    const groups = this._compared ? compareGroups(this._compared, history.languages) : []
+    const restorable = !picked.draft
+    return html`<div class="part">
+      <div class="head">
+        <h3>Changes</h3>
+        <label class="with"
+          >Compared with
+          <uui-select
+            label="Compared with"
+            .options=${sides.others.map((s) => ({
+              name: s.name,
+              value: s.version,
+              selected: s.version === sides.against,
+            }))}
+            @change=${(event) => {
+              this._against = event.target.value || undefined
+              this.#compare()
+            }}
+          ></uui-select>
+        </label>
+      </div>
       ${this._compared && groups.length === 0 ? html`<p class="none">No differences.</p>` : nothing}
       ${comparisonTables(groups, {
-        before: when(version),
-        after: against ? when(against) : 'The draft',
+        before: sides.older.name,
+        after: sides.newer.name,
         varies: history.varies,
         named: (row) =>
-          html`<uui-checkbox
-            label=${row.name}
-            ?checked=${this._ticked.includes(row.id)}
-            ?disabled=${Boolean(this._against)}
-            @change=${(event) => this.#tick(row.id, event.target.checked)}
-            >${row.name}</uui-checkbox
-          >`,
+          restorable
+            ? html`<uui-checkbox
+                label=${row.name}
+                ?checked=${this._ticked.includes(row.id)}
+                @change=${(event) => this.#tick(row.id, event.target.checked)}
+                >${row.name}</uui-checkbox
+              >`
+            : undefined,
       })}
+    </div>`
+  }
+
+  #comments(picked) {
+    const answer = this._talk?.id === picked.id ? this._talk.answer : undefined
+    const threads = answer?.threads ?? []
+    return html`<div class="part comments">
+      <h3>Comments</h3>
       ${
-        version.draft || this._against
-          ? nothing
-          : html`<div class="actions">
-            <uui-button
-              look="secondary"
-              ?disabled=${this._ticked.length === 0 || this._busy}
-              label=${this._ticked.length ? `Restore ${this._ticked.length} ticked as draft` : 'Restore ticked as draft'}
-              @click=${() => this.#restore('ticked')}
-            ></uui-button>
-            ${
-              oneLanguage
-                ? html`<uui-button
-                  look="primary"
-                  ?disabled=${this._busy}
-                  label=${`Restore ${this.#showName()} as draft`}
-                  @click=${() => this.#restore('language')}
-                ></uui-button>`
-                : nothing
-            }
-            ${
-              this._show === 'all'
-                ? html`<uui-button
-                  look="primary"
-                  ?disabled=${this._busy}
-                  label=${history.varies ? 'Restore all languages as draft' : 'Restore as draft'}
-                  @click=${() => this.#restore('all')}
-                ></uui-button>`
-                : nothing
-            }
-          </div>`
-      }`
+        !answer
+          ? html`<uui-loader></uui-loader>`
+          : !answer.ok
+            ? html`<p class="refused" role="alert">${answer.message}</p>`
+            : threads.length === 0
+              ? html`<p class="none">No comments.</p>`
+              : html`<ol>
+                  ${threads.map(
+                    (thread) => html`<li class="thread">
+                      <span class="on">
+                        <strong>${thread.property ? placeOf(thread) : 'Page'}</strong>
+                        ${thread.resolved ? html`<uui-tag look="secondary">Resolved</uui-tag>` : nothing}
+                      </span>
+                      ${thread.comments.map(
+                        (comment) => html`<div class="comment">
+                          <strong>${comment.author.name}</strong>
+                          <time datetime=${comment.at}>${when(comment.at)}</time>
+                          <p>${comment.text}</p>
+                        </div>`,
+                      )}
+                    </li>`,
+                  )}
+                </ol>`
+      }
+    </div>`
   }
 
   static styles = [
@@ -349,15 +455,43 @@ export default class CromboloHistoryTabElement extends UmbElementMixin(LitElemen
     }
     .tab {
       display: grid;
-      grid-template-columns: minmax(280px, 1fr) 2fr;
+      grid-template-columns: minmax(280px, 440px) minmax(0, 1fr);
       gap: var(--uui-size-layout-1);
       align-items: start;
     }
     .list,
     .compare {
+      min-width: 0;
       background: var(--uui-color-surface);
+      border: 1px solid var(--uui-color-divider);
       border-radius: var(--uui-border-radius);
+    }
+    .list {
+      padding: var(--uui-size-space-4);
+    }
+    header {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
       padding: var(--uui-size-space-5);
+    }
+    .part {
+      display: flex;
+      flex-direction: column;
+      gap: var(--uui-size-space-4);
+      padding: var(--uui-size-space-5);
+      border-top: 1px solid var(--uui-color-divider);
+    }
+    h2,
+    h3,
+    p {
+      margin: 0;
+    }
+    h2 {
+      font-size: var(--uui-type-h5-size);
+    }
+    h3 {
+      font-size: var(--uui-type-default-size);
     }
     .show {
       display: flex;
@@ -395,13 +529,17 @@ export default class CromboloHistoryTabElement extends UmbElementMixin(LitElemen
       border-color: var(--uui-color-selected);
       background: var(--uui-color-surface-alt);
     }
-    .when {
+    .title {
       font-weight: 700;
     }
     .tags {
       display: flex;
       gap: var(--uui-size-space-2);
     }
+    .line {
+      color: var(--uui-color-text-alt);
+    }
+    .version .line,
     .changes,
     .record,
     .event {
@@ -422,17 +560,54 @@ export default class CromboloHistoryTabElement extends UmbElementMixin(LitElemen
     .head {
       display: flex;
       align-items: center;
+      justify-content: space-between;
+      gap: var(--uui-size-space-3) var(--uui-size-space-5);
+      flex-wrap: wrap;
+    }
+    .with {
+      display: flex;
+      align-items: center;
       gap: var(--uui-size-space-3);
       flex-wrap: wrap;
     }
-    .actions {
+    .pages {
       display: flex;
-      justify-content: flex-end;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: var(--uui-size-space-1);
+      padding-top: var(--uui-size-space-4);
+    }
+    .pages uui-button {
+      min-width: 44px;
+      min-height: 44px;
+    }
+    .thread {
+      display: flex;
+      flex-direction: column;
       gap: var(--uui-size-space-3);
-      margin-top: var(--uui-size-space-5);
+      padding: var(--uui-size-space-4);
+      border: 1px solid var(--uui-color-divider);
+      border-radius: var(--uui-border-radius);
+    }
+    .on {
+      display: flex;
+      align-items: center;
+      gap: var(--uui-size-space-3);
+    }
+    .comment p {
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+    time {
+      color: var(--uui-color-text-alt);
+      font-size: var(--uui-type-small-size);
     }
     .none {
       color: var(--uui-color-text-alt);
+    }
+    .compare > .refused {
+      padding: 0 var(--uui-size-space-5) var(--uui-size-space-4);
     }
     .refused {
       color: var(--uui-color-danger-standalone);

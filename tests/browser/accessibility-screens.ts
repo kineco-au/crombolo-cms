@@ -613,7 +613,6 @@ export const SCREENS: Screen[] = [
     name: 'A page',
     covers: [
       'Crombolo.WorkspaceInfoApp.Document.Sharing',
-      'Crombolo.WorkspaceInfoApp.Document.Changes',
       'Crombolo.WorkspaceInfoApp.Document.Translation',
       'Crombolo.WorkspaceInfoApp.Workspace',
       'Crombolo.WorkspaceInfoApp.ContentLocked',
