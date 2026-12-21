@@ -76,7 +76,10 @@ export function shown(answer, match) {
   }
 }
 
-/** What the server is asked about a page: by its key, or one being made by its parent and type. Pure. */
+/**
+ * What the server is asked about a page: by its key, or one being made by its parent and type. Pure.
+ * @param {{ isNew?: boolean, unique?: string | null, parent?: string | null, type?: string | null, name?: string | null }} page
+ */
 export function askedOf({ isNew, unique, parent, type, name }) {
   if (isNew === false) return unique ? { page: unique } : undefined
   if (isNew !== true || !type) return undefined
