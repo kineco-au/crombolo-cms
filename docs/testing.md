@@ -19,6 +19,7 @@
 | `bun run smoke:next --next 15\|16 [--template next\|demo/harbourstone-next]` | the Next.js front end (story 208): the packages packed as they publish, a site scaffolded under `output/`, its CMS and its built app answering real requests; CI runs both majors and both templates. On the Harbourstone it opens the shop, search and contact pages and what they ask for in the browser (story 712). `--analytics` adds, in Chromium, story 626's checks (visits counted by a stand-in Plausible), the shop's sort, the search and the contact form, and fails on any 500 the browser is answered; which then needs Playwright's Chromium. Any `DYNAMIC_SERVER_USAGE` the app logs fails the run. Needs Node.js |
 | `bun run smoke:spa [--keep]` | the single-page Harbourstone (story 347): the delivery client packed as it publishes, `demo/harbourstone-spa` scaffolded under `output/`, its static build served beside its CMS, and Chromium following links, going back and forward, opening an address directly, sending the contact form, signing a member in and out and opening a draft by preview token; CI runs it. `--analytics` adds story 626's checks of the visits counted. Needs Node.js and Playwright's Chromium |
 | `bun run test:load` / `docker:test:load` | concurrent edits on overlapping branches and an invariant pass; CI on a release commit only (`--release` in the last commit's message), and the tag publishes only a commit whose run had it; `--skip-load-tests` beside `--release` skips it |
+| `bun run docker:test:load:memory` | a site on the image a release publishes, held inside a 512 MB container (story 698): part of `docker:test:load`, and of `test:load` wherever docker answers |
 | `bun run test:bench` / `docker:test:bench` | a generated 25,000-page site, and a library of a million media items, timed against their budgets; CI on a release commit only, or run small |
 | `bun run test:live` / `docker:test:live` | against real outside services, on demand only: a page sent through DeepL and back (story 600). Needs `DEEPL_API_KEY` in `.env`, and spends characters from its allowance; Plausible's Stats API asked for a page's figures and the top pages, and a wrong key refused (story 602), with `PLAUSIBLE_API_KEY` in `.env` and `PLAUSIBLE_SITE` there or given with `-e` (`docker compose run --rm -e PLAUSIBLE_SITE=… cms-test-sqlite bun run test:live`), skipped without them; no CI run |
 | `bun run docker:test:browser` | the browser suite in its own Playwright image, against Chromium |
@@ -306,6 +307,50 @@ the seed is printed with each run. Its first runs found three faults that need
 no concurrency at all — trashing kept a page's old path, so restoring an
 ancestor reached into the bin; moving a page out of the bin left it trashed;
 and trashed pages shared sort orders in the bin.
+
+**A site within 512 MB** — `tests/load/memory-512.load.ts` (story `698`): the smallest instance a
+site must run in. It builds the image a release publishes from this checkout (`image:build`), and on
+it, as an operator's pipeline would, the Harbourstone demo with its redirects extension made up to
+1,000 pages and 200 media items (`support/memory-site.ts`). `CappedSite` (`support/capped-site.ts`)
+starts it with `docker run --memory 512m --memory-swap 512m` and drives it over HTTP from outside,
+so the limit is the kernel's and holds the server, SQLite, the supervisor, the extension's Deno
+process and a workspace's renderer together. Anything the kernel kills fails the test, naming the
+step, as does a step past its budget.
+
+- **Where it runs.** It needs docker rather than running inside it: a container started from a test
+  container would want the docker socket mounted there and every path translated. So
+  `docker:test:load` runs it last, from the host, and in CI the `load (sqlite)` job's `test:load`
+  runs it on the runner, on a release push. In a test container it says why it is skipped, and on
+  Postgres too: the database is then outside the limit, so SQLite is the harder case. About a
+  minute and a quarter, most of it building the image.
+- **The figures,** for each step, in MB:
+  - *peak*: the cgroup's `memory.peak`, or the most seen in the step where the step did not raise
+    it. It counts the page cache, which the kernel gives back when asked, so it reaches the limit on
+    a site that fits and has no budget;
+  - *held*: the most of it the kernel could not give back (all but file cache and reclaimable slab),
+    sampled ten times a second. This is what the limit kills for;
+  - *resident* and *heap*: the server's own report, its resident memory and what its heap has
+    reserved, once a second (`CROMBOLO_HEAP_INTERVAL_SECONDS`). No status route answers these.
+- **The budgets** are the most measured in nine runs (eight of the last step), plus 15% for *held* and 25% for the server's
+  two, which a sample a second may catch or miss, rounded up to 5. There is no further margin.
+  *Held* varied by under 7% between runs, and on a container pinned to one CPU or four it was the
+  same or up to 12% less.
+
+Measured 2026-12-21, docker on an Apple silicon machine (arm64, 14 CPUs, 8 GB for docker);
+each figure is the most seen, with its budget:
+
+| Step | Peak | Held | Resident | Heap |
+| --- | --- | --- | --- | --- |
+| first start | 470 | 405 of 465 | 386 of 485 | 198 of 250 |
+| restart | 470 | 316 of 365 | 257 of 325 | 91 of 115 |
+| 2,000 page requests | 243 | 235 of 275 | 208 of 260 | 90 of 115 |
+| back office | 403 | 385 of 445 | 374 of 470 | 203 of 255 |
+| workspace of ten pages | 283 | 249 of 290 | 262 of 330 | 108 of 135 |
+| site import | 489 | 392 of 455 | 400 of 500 | 148 of 185 |
+| published cache rebuild | 341 | 273 of 315 | 286 of 360 | 118 of 150 |
+| an extension's screen and a workspace's page | 502 | 433 of 500 | 255 of 320 | 107 of 135 |
+
+Before story `698` it did not fit: the first start held 490 MB, and the last step was killed.
 
 **Large-site budgets** — `tests/load/large-site.bench.ts` (stories `086` and
 `175`): a site generated through the repository, as a real one is made, every
@@ -814,7 +859,8 @@ shard, beside the concurrency test, so it does not wait behind the large site. T
 separate. Unknown files get the suite's median time, as in the unit split.
 Every job has its own Postgres service and per-process database, and a tag
 publishes only once every matrix job passed. `load (sqlite)` keeps its existing
-sequential `test:load` and `test:bench` steps.
+sequential `test:load` and `test:bench` steps, and restores the vendored back office first,
+which the 512 MB test packs into its image.
 
 **On Windows** (story 334), the `windows host` job checks a Windows developer's host
 in a few minutes on every push: the checkout's line endings, the frozen install,

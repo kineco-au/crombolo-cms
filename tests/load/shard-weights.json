@@ -1,5 +1,6 @@
 {
   "tests/load/concurrency.load.ts": 25,
   "tests/load/large-site.bench.ts": 937,
-  "tests/load/media-library.bench.ts": 760
+  "tests/load/media-library.bench.ts": 760,
+  "tests/load/memory-512.load.ts": 1
 }

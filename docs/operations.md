@@ -50,6 +50,40 @@ its views and back-office screens once, as `crombolo start` would.
 `docker/image/local` (`scripts/image-context.ts`) and builds `crombolo:local` from them;
 `bun run image:check` starts it with a setup code, then on Postgres. CI does both on `main`.
 
+## The memory a site needs
+
+Story `698`. **512 MB, with no swap, is the smallest instance** a site runs in: the server, a SQLite
+database and every process the site starts. Every release is held to it, on a site of 1,000 pages
+and 200 media items with one extension; the figures for each step are in
+[`testing.md`](testing.md), "A site within 512 MB". With Postgres the database is elsewhere, so
+there is a little more room.
+
+What it held at its most there, not counting file cache, which the system takes back when it is
+short:
+
+| Doing | MB |
+| --- | --- |
+| serving pages | 235 |
+| starting, on a site already set up | 316 |
+| someone at work in the back office, 100 thumbnails made at once | 385 |
+| importing the whole site again | 392 |
+| the first start, writing all its content | 405 |
+| showing a workspace with a changed template, which runs in a process of its own | 433 |
+
+- **Each extension** with a server half is a process of about 40 MB.
+- **Each workspace with a changed template** that someone looks at is a process of about 120 MB,
+  up to `CROMBOLO_WORKSPACE_PROCESSES` (10) at once. On 512 MB set it to `1`.
+- **Restarting in place needs room for two servers.** `crombolo restart`, SIGHUP and a remote's
+  restart start the new server beside the old ("Restarting", below). A 512 MB instance has that
+  room just after a start (459 MB held) and not once the site has been used: the system then
+  kills a server, and the site is down until the platform starts it again. On an instance that
+  small, stop the site and start it instead: it was back in about two seconds.
+- **On an instance of 1 GB or less** `crombolo start` sizes the server's heap for half of the memory
+  there is, since the runtime sizes it by the machine's memory rather than the container's. It
+  collects more often for it. Set `BUN_JSC_forceRAMSize`, in bytes, to choose another.
+- **A larger site** needs more: [`performance.md`](performance.md), "Supported workloads and
+  resources".
+
 ## First boot
 
 A site self-hosted on your own cloud starts one of two ways, and neither uses

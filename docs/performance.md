@@ -99,6 +99,8 @@ workflow; its output is kept as that run's artifact.
 
 ## Supported workloads and resources
 
+- A site of up to 1,000 pages runs in 512 MB, everything it starts included, and each release is
+  held to that (story `698`, [operations](operations.md), "The memory a site needs").
 - Up to Medium (25,000 pages in three cultures) on one node, on either
   engine, with 1.5 GB of memory for the process: Medium measured 870 MB
   resident at its peak.
