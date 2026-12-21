@@ -150,3 +150,38 @@ the index `ix_approval_request_node`.
   send-back, in `workspace-requests.test.ts`.
 - New: `page-requests-removed.test.ts` (the migration and `upgrade check`), and the route walk.
 - `asBefore669` stays in the files that seed covered pages in Main.
+
+## Implementation (2026-12-21)
+
+- **Migration 152** `RemoveRequestsForOnePage` (`packages/data/src/schema/page-requests-removed.ts`,
+  release 0.108.0): `pageRequestsOpen` lists each page's request waiting or scheduled, with its
+  waiting stages by name; the migration throws `openPageRequestsRefusal` while there is one, and
+  otherwise deletes every request with no workspace, its steps and history. It reads, so it is
+  among the unplannable. Every test rewind undoes it (`undoPageRequestsRemoved`).
+- **`crombolo upgrade check`** asks `pageRequestsOpen` whatever the workflows switch says; each of
+  `perPageRequests` has `stages`, and the check exits 21 (blocked) while any is open.
+- **Removed, by the list:** the engine's page path (`approvals.ts`, which keeps the stages' engine,
+  the gate and a workspace's parts, and a new `coveringPage`), the routes in `approvals-api.ts` and
+  `remote-approvals.ts`, the Inbox's page request, the schedule job's calls and both sweeps, the
+  `ApprovalsGate` save and publish hooks, `ApprovalRepository`'s page reads, `perPageRequestsOpen`,
+  `onEdit` (the reader, `setup-write`, scaffold, designer and `workflow-edit`; `on-edit` stays a
+  known key, ignored, and its canonical line stays at its default), and the back-office files named.
+- **The Info tab** (`workflow-info.js`, a `workspaceInfoApp` of weight 980, after *Workspace*) reads
+  `approvals/covering/{page}` (Read on the page, inside the start nodes), which answers each
+  covering workflow's stages with their groups by name, and `mayDesign`. Headed "Workflow:
+  <name>", *Edit this workflow* in the header for whoever may change workflows, the graph from
+  *Sent* to *Merged* inside a group labelled with its stages in words. It reloads when the
+  designer saves.
+- **Routes gone answer as nothing served there:** the back office's `404`; the remote protocol's,
+  as an unknown path under the environment does (the test compares them).
+  `covered-in-main.test.ts` walks both.
+- **The tests** that sent a page through `asBefore669` send a workspace instead (`approvals.test.ts`
+  keeps the stage rules, self-approval, comments, branches and the designer's restarts, now on a
+  workspace; `inbox`, `approvals-nobody`, `view-as`, `approval-webhooks`, `approvals-remote`,
+  `exchange-workflows`, `read-only-group`, `workspace-requests`, `cli-tokens`); `workflow-send.test.ts`
+  went. `approvals-cli.test.ts` seeds a page's requests as a release before left them, for the upgrade
+  check and the refusals; `page-requests-removed.test.ts` covers the migration.
+- **Gone with the path, not in the list:** the e-mail to administrators about a page's request
+  left with nobody to approve it (`sweepStalled` was a page's only), so `ApprovalStalled` is raised by
+  nothing and stays in the catalog for story `619`. `asBefore669` now only leaves Main ungated, for
+  tests seeding covered pages there.

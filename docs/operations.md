@@ -1111,7 +1111,7 @@ refused, each with its own message, when it is unknown, expired or revoked, when
 person is disabled, locked out or removed, when their groups no longer give tokens, and
 while tokens are off.
 
-**What a token never does.** It never decides an approval: a page's approval in the
+**What a token never does.** It never decides an approval: a workspace's approval in the
 approvals engine, or a held push to a protected site. Neither does CI (story 160).
 
 ### Running unattended at `sign-in`
