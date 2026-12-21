@@ -315,7 +315,7 @@ import {
   wantsJson,
   writeFlash,
 } from './form-submit.ts'
-import { describeFormTypes, formTypesFor } from './form-types.ts'
+import { describeFormTypes, formTypesFor, formTypesOf } from './form-types.ts'
 import { formDetail, formSummary, formsByKey } from './forms.ts'
 import { mayGrant } from './grant-policy.ts'
 import { HOST_TOKEN_SECONDS, issueHostToken, reusedHostTokens } from './host-token.ts'
@@ -2768,6 +2768,9 @@ export async function createServer(
             : {}),
         },
         shop: core.commerceCache,
+        forms: () => core.forms.all(),
+        formFields: formTypesOf(config).renderers,
+        formTypes: formTypesOf(config).types,
         reports: processReports,
       })
     : undefined
@@ -7998,6 +8001,8 @@ export async function createServer(
     if (!found) return undefined
     const result = await renderer.renderModel(found.content, found.culture, {
       member,
+      search: siteSearchFor(db, cache, member),
+      site: siteServicesFor(member),
       ...(await pageRequest(request)),
     })
     if (result.status !== 'ok') {

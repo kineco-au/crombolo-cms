@@ -299,6 +299,7 @@ it.
 | `715` | A page opened as it was at a version in its history | should | M | backlog | 368, 592, 714 |
 | `716` | A covered page says on its buttons that it saves to a workspace | should | L | ready | 669, 684, 703 |
 | `717` | A workspace's changed pages reach the site's services | must | M | in progress | 378 |
+| `719` | A workspace's changed pages show their forms, products, results and status pages | must | S | in progress | 717 |
 
 ### Epic T — Types and templates
 

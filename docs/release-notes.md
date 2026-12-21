@@ -19,6 +19,11 @@ point at `docs/stories/`.
   this render.", and media picked on a page was missing. Both now show what Main's page would, as
   the same visitor. The checks of a workspace's pages, which failed such pages whether or not a view
   had changed, have the services too. No migration.
+- **A workspace's pages show all that Main's do (719).** In a workspace that changed a template or a
+  component, a form picked on a page was missing, a shop product's own address was not found, the
+  result of a form's action was not shown, and a "not found" or error page was not told the status
+  or the message. All four now show as in Main. A not-found page chosen in the back office may also
+  use `site()` and `search()`, in Main too. No migration.
 - **A site runs within 512 MB (698).** 512 MB with no swap is now the smallest instance a site must
   run in, with everything it starts, and every release is tested in a container of that size: a
   site of 1,000 pages and 200 media items started, served, worked on in a workspace, imported again

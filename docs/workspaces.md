@@ -301,8 +301,8 @@ of either, and Main's are laid in wherever its definitions are opened (`withMain
 
   A merge or discard stops it too. A database in memory (`CROMBOLO_SQLITE_FILE=:memory:`,
   as the unit tests run) cannot be opened from another process, so there the workspace
-  renders on the node as before. Site search works in the process; a page's actions and
-  signed deferred parts are Main's renderer's.
+  renders on the node as before. Site search works in the process; signed deferred
+  parts are Main's renderer's.
 - **The site's services, from that process (story 717).** `site()` and `cart()` answer there as
   they do in Main, as the same visitor. Media and the shop's listings are worked out in the
   process, which keeps up to 8 MB of media; every other call (queries, members, jobs, content, the
@@ -312,6 +312,11 @@ of either, and Main's are laid in wherever its definitions are opened (`withMain
   same words. What crosses is plain values: a query that answers a class instance loses its methods,
   and one given or answering a function is an error saying so. One place says what may be asked:
   `packages/server/src/workspace-services.ts`. The page checks before a merge have the services too.
+- **The rest of a page, in that process (story 719).** The site's forms are sent when they change,
+  and it signs their tokens with the site's key. A field type a bundle adds is drawn by the node:
+  the process leaves a mark and puts in what comes back. A product's own address, the result of an
+  action (`actionState()`) and what a status page answers (`usePage().outcome`) are the request's,
+  settled by the node and handed over. What a visitor submits goes to the node, not the process.
 - **A process that keeps failing is reported (story 396).** Each node records in the
   database which workspaces' processes it runs, and each failure: a process that exits on
   its own, a render over its time, or one that never comes up ready. A template that

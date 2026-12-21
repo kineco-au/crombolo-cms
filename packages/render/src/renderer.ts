@@ -166,7 +166,7 @@ export interface RenderRequest {
    * a Product catalogue that no page answers; undefined when it names none.
    */
   productAt?: (handle: string) => Promise<ProductReference | undefined>
-  /** The product a catalogue's product template draws: set by `render` itself. */
+  /** The product a catalogue's product template draws, as `resolvePage` found it. */
   product?: ProductReference
   access?: (content: PublishedContent) => Promise<AccessDecision>
   /**
@@ -401,18 +401,34 @@ export class Renderer {
 
   /** Renders the page a request resolves to; `host` lets hostnames root and localise it. */
   async render(route: string, host = '', request: RenderRequest = {}): Promise<RenderResult> {
+    const found = await this.resolvePage(route, host, request)
+    if ('status' in found) return found
+    return this.renderModel(
+      found.content,
+      found.culture,
+      found.product ? { ...request, product: found.product } : request,
+    )
+  }
+
+  /**
+   * The page a request is for and who may see it settled, not yet drawn, with the product
+   * a catalogue's address names; or the answer when there is none to draw.
+   */
+  async resolvePage(
+    route: string,
+    host = '',
+    request: RenderRequest = {},
+  ): Promise<
+    | { content: PublishedContent; culture: string | null; product?: ProductReference }
+    | Extract<RenderResult, { status: 'notFound' | 'redirect' }>
+  > {
     const resolved = await this.#cache.resolve(host, route)
-    if (!resolved) return this.#renderProduct(route, host, request)
+    if (!resolved) return this.#resolveProduct(route, host, request)
     const { culture } = resolved
     if (resolved.redirect)
       return { status: 'redirect', location: resolved.redirect, content: resolved.content }
-    const permitted = await this.#permitted(resolved.content, culture, request)
-    if (!permitted) return { status: 'notFound' }
-    const content = permitted
-    const template = await this.#templateFor(content.contentType.alias)
-    if (!template) return { status: 'noTemplate', content }
-
-    return this.#renderPage(content, template, culture, request)
+    const content = await this.#permitted(resolved.content, culture, request)
+    return content ? { content, culture } : { status: 'notFound' }
   }
 
   /**
@@ -420,28 +436,21 @@ export class Renderer {
    * last segment is a handle the shop's index holds: the catalogue's product template,
    * the catalogue its model and its access the page's.
    */
-  async #renderProduct(route: string, host: string, request: RenderRequest): Promise<RenderResult> {
+  async #resolveProduct(route: string, host: string, request: RenderRequest) {
+    const notFound = { status: 'notFound' } as const
     const trimmed = route.replace(/\/+$/, '')
     const slash = trimmed.lastIndexOf('/')
     const handle = trimmed.slice(slash + 1)
-    if (!request.productAt || slash < 0 || !handle) return { status: 'notFound' }
+    if (!request.productAt || slash < 0 || !handle) return notFound
     const parent = await this.#cache.resolve(host, trimmed.slice(0, slash) || '/')
-    if (!parent || parent.redirect) return { status: 'notFound' }
-    if (parent.content.contentType.alias !== PRODUCT_CATALOGUE_TYPE_ALIAS)
-      return { status: 'notFound' }
+    if (!parent || parent.redirect) return notFound
+    if (parent.content.contentType.alias !== PRODUCT_CATALOGUE_TYPE_ALIAS) return notFound
     const product = await request.productAt(decodeURIComponent(handle).toLowerCase())
-    if (!product) return { status: 'notFound' }
-    const permitted = await this.#permitted(parent.content, parent.culture, request)
-    if (!permitted) return { status: 'notFound' }
+    if (!product) return notFound
+    const content = await this.#permitted(parent.content, parent.culture, request)
+    if (!content) return notFound
     // A substitute, such as the sign-in page, renders as itself.
-    if (permitted !== parent.content) {
-      const own = await this.#templateFor(permitted.contentType.alias)
-      if (!own) return { status: 'noTemplate', content: permitted }
-      return this.#renderPage(permitted, own, parent.culture, request)
-    }
-    const template = await this.#templateFor(PRODUCT_TEMPLATE_ALIAS)
-    if (!template) return { status: 'noTemplate', content: permitted }
-    return this.#renderPage(permitted, template, parent.culture, { ...request, product })
+    return { content, culture: parent.culture, ...(content === parent.content ? { product } : {}) }
   }
 
   /**
@@ -476,7 +485,9 @@ export class Renderer {
     culture: string | null,
     request: RenderRequest = {},
   ): Promise<RenderResult> {
-    const template = await this.#templateFor(content.contentType.alias)
+    const template = await this.#templateFor(
+      request.product ? PRODUCT_TEMPLATE_ALIAS : content.contentType.alias,
+    )
     if (!template) return { status: 'noTemplate', content }
     return this.#renderPage(content, template, culture, request)
   }

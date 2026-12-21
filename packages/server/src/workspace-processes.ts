@@ -9,7 +9,7 @@
  */
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { fileURLToPath } from 'node:url'
-import { Outcome, type OutcomeStatus } from '@crombolo/core'
+import { type FormTypes, Outcome, type OutcomeStatus, type SchemaForm } from '@crombolo/core'
 import {
   type Db,
   type DialectName,
@@ -19,7 +19,7 @@ import {
   type WorkspaceScope,
 } from '@crombolo/data'
 import type {
-  PublishedCache,
+  FormFieldRenderer,
   PublishedContent,
   Renderer,
   RenderRequest,
@@ -59,6 +59,8 @@ interface Running {
   serving: Map<number, Serve>
   usedAt: number
   rss: number
+  /** The forms it was last sent, so they cross only when they change. */
+  forms?: string
   /** Whether it said it was ready. */
   started: boolean
 }
@@ -83,6 +85,10 @@ export interface WorkspaceProcessOptions {
   /** What its pages may ask of the site (story 717), and the shop's reads. */
   services?: ServicesInit
   shop?: CommerceCache | null
+  /** The site's forms as they are now, and how its bundles' field types draw (story 719). */
+  forms?: () => readonly SchemaForm[]
+  formFields?: ReadonlyMap<string, FormFieldRenderer>
+  formTypes?: FormTypes
   /** Story 396: told of each process started and stopped, and of each that failed. */
   reports?: WorkspaceProcessReports
 }
@@ -204,6 +210,10 @@ export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
       componentsDir: options.componentsDir,
       renderTimeoutMs: options.renderMs,
       services: options.services ?? { queries: {} },
+      // Their checks are the node's, which takes the submission; a function cannot cross.
+      formFields: [...(options.formTypes?.fields.values() ?? [])]
+        .filter((field) => options.formFields?.has(field.type))
+        .map(({ validate: _validate, ...field }) => field),
     }
     one.proc.send(init)
     running.set(workspace.key, one)
@@ -215,14 +225,14 @@ export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
   /** One page in the workspace's process, starting it if it is not running. */
   async function render(
     workspace: WorkspaceScope & { name: string },
-    page: Omit<ChildRender, 'type' | 'id' | 'site'>,
-    serving?: Serve,
+    page: Omit<ChildRender, 'type' | 'id' | 'forms'>,
+    serving: Serve,
   ): Promise<ProcessRender> {
     const one = running.get(workspace.key) ?? start(workspace)
     one.usedAt = Date.now()
     const id = next++
     const answered = new Promise<ProcessRender>((resolve) => one.waiting.set(id, resolve))
-    if (serving) one.serving.set(id, serving)
+    one.serving.set(id, serving)
     const limit = new Promise<ProcessRender>((resolve) => {
       const t = setTimeout(() => {
         if (!one.waiting.has(id)) return
@@ -244,7 +254,14 @@ export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
       t.unref?.()
     })
     await Promise.race([one.ready, limit])
-    const message: ChildRender = { type: 'render', id, site: serving !== undefined, ...page }
+    const forms = JSON.stringify(options.forms?.() ?? [])
+    const message: ChildRender = {
+      type: 'render',
+      id,
+      ...(forms === one.forms ? {} : { forms }),
+      ...page,
+    }
+    one.forms = forms
     if (running.get(workspace.key) === one) one.proc.send(message)
     return Promise.race([answered, limit])
   }
@@ -259,7 +276,6 @@ export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
      */
     rendererFor(
       workspace: WorkspaceScope & { name: string },
-      cache: PublishedCache,
       shared: Renderer,
       revision: () => string,
     ): Renderer {
@@ -279,21 +295,22 @@ export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
             draft: request.preview === true,
             request: plainOf(request),
             revision: revision(),
+            site: site !== undefined,
           },
-          site &&
-            ((call) =>
-              inRequest(() =>
-                answerService(
-                  {
-                    site,
-                    shop: options.shop ?? null,
-                    culture,
-                    url: request.url ?? '/',
-                    request: { headers: request.headers ?? new Headers() },
-                  },
-                  call,
-                ),
-              )),
+          (call) =>
+            inRequest(() =>
+              answerService(
+                {
+                  site,
+                  fields: options.formFields,
+                  shop: options.shop ?? null,
+                  culture,
+                  url: request.url ?? '/',
+                  request: { headers: request.headers ?? new Headers() },
+                },
+                call,
+              ),
+            ),
         )
         return resultOf(answer, content, options.stylesheet?.())
       }
@@ -301,17 +318,13 @@ export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
         get(target, property) {
           if (property === 'render')
             return async (route: string, host = '', request: RenderRequest = {}) => {
-              const resolved = await cache.resolve(host, route)
-              if (!resolved) return { status: 'notFound' }
-              if (resolved.redirect)
-                return {
-                  status: 'redirect',
-                  location: resolved.redirect,
-                  content: resolved.content,
-                }
-              const content = await permitted(cache, resolved.content, resolved.culture, request)
-              if (!content) return { status: 'notFound' }
-              return inProcess(content, resolved.culture, request)
+              const found = await target.resolvePage(route, host, request)
+              if ('status' in found) return found
+              return inProcess(
+                found.content,
+                found.culture,
+                found.product ? { ...request, product: found.product } : request,
+              )
             }
           if (property === 'renderModel') return inProcess
           const value = Reflect.get(target, property, target)
@@ -385,28 +398,6 @@ export async function workspaceProcessList(db: Db) {
   return out
 }
 
-const MAX_ACCESS_SUBSTITUTIONS = 5
-
-/** The page to show in place of this one, as `Renderer` settles it; undefined for none. */
-async function permitted(
-  cache: PublishedCache,
-  content: PublishedContent,
-  culture: string | null,
-  request: RenderRequest,
-): Promise<PublishedContent | undefined> {
-  if (!request.access) return content
-  let current = content
-  for (let step = 0; step < MAX_ACCESS_SUBSTITUTIONS; step++) {
-    const decision = await request.access(current)
-    if (decision.status === 'allowed') return current
-    if (decision.contentKey.toLowerCase() === current.key.toLowerCase()) return undefined
-    const next = await cache.byKey(decision.contentKey, culture)
-    if (!next) return undefined
-    current = next
-  }
-  return undefined
-}
-
 function plainOf(request: RenderRequest): PlainRequest {
   const plain: PlainRequest = {}
   for (const key of [
@@ -418,8 +409,11 @@ function plainOf(request: RenderRequest): PlainRequest {
     'antiforgery',
     'submission',
     'part',
+    'product',
+    'outcome',
   ] as const)
     if (request[key] !== undefined) (plain as Record<string, unknown>)[key] = request[key]
+  if (request.actions?.flash) plain.flash = request.actions.flash
   if (request.headers) plain.headers = [...request.headers.entries()]
   return plain
 }
