@@ -37,6 +37,7 @@ import {
   type ApprovalRepository as ApprovalRepositoryType,
   type ApprovalRequest,
   type ApprovalScheduleEntry,
+  type ApprovalState,
   type ApprovalStep,
   AuditLog,
   ContentEventRepository,
@@ -49,6 +50,7 @@ import {
   type StoredWorkflow,
   UserGroupRepository,
   UserRepository,
+  WorkspaceRequestRepository,
 } from '@crombolo/data'
 import type { ContentNotifier } from './content-notifications.ts'
 import { type EmailPort, emailReady } from './email.ts'
@@ -321,17 +323,21 @@ export interface Approvals {
   ): Promise<boolean>
   /** Story 664: each covering workflow's part of a workspace's request, as this person sees it. */
   ofWorkspace(principal: Principal, workspaceRequestId: number): Promise<RequestView[]>
-  /** Story 664: one workflow's part approved or sent back, by the rules a page's request keeps. */
+  /**
+   * Story 664: one workflow's part approved or sent back, by the rules a page's request keeps.
+   * Story 705: `merge` when this decision approved the last part, so the merge is the caller's.
+   */
   decideWorkspacePart(
     principal: Principal,
     requestKey: string,
     verb: 'approve' | 'send-back',
     stage: string | undefined,
     comment: string | undefined,
-  ): Promise<RequestView>
+  ): Promise<{ part: RequestView; merge: boolean }>
   /**
    * Story 664: the parts still waiting end with the workspace's request, saying why; story
-   * 672: `not-approved` where an administrator merged it without them.
+   * 672: `not-approved` where an administrator merged it without them. Story 705: on `tx`
+   * when given, under the workspace request's lock.
    */
   endWorkspace(
     workspaceRequestId: number,
@@ -340,6 +346,7 @@ export interface Approvals {
       userKey: string | null
       comment: string | null
     },
+    tx?: Db,
   ): Promise<void>
   /** One page of requests: the pending first, oldest first, then the decided, newest first. */
   requests(
@@ -1226,16 +1233,49 @@ export function createApprovals(options: ApprovalsOptions): Approvals {
     }
   }
 
-  /** After a decision's transaction: publishes when it completed the workflow, then the request as it stands. */
+  /** After a decision's transaction: publishes when it completed a page's workflow, then the request as it stands. */
   const concluded = async (
     principal: Principal,
-    outcome: { request: ApprovalRequest; complete: boolean },
-  ): Promise<RequestView> => {
-    // Story 664: a workflow's part of a workspace's request is done; the workspace merges once all are.
-    if (outcome.complete && outcome.request.workspaceRequestId !== null)
-      await requests().setState(outcome.request.id, 'approved')
-    else if (outcome.complete) await finish(outcome.request, principal)
-    return view(principal, (await requests().byKey(outcome.request.key)) as ApprovalRequest)
+    outcome: { request: ApprovalRequest; complete: boolean; merge?: boolean },
+  ): Promise<{ view: RequestView; merge: boolean }> => {
+    if (outcome.complete && outcome.request.workspaceRequestId === null)
+      await finish(outcome.request, principal)
+    return {
+      view: await view(principal, (await requests().byKey(outcome.request.key)) as ApprovalRequest),
+      merge: outcome.merge ?? false,
+    }
+  }
+
+  /**
+   * Story 705: the request read again under its row's lock, and its workspace request's
+   * before that, so decisions given at the same moment run one after the other.
+   */
+  const lockOpen = async (
+    tx: Db,
+    repo: ApprovalRepositoryType,
+    request: ApprovalRequest,
+    open: readonly ApprovalState[] = ['waiting'],
+  ): Promise<ApprovalRequest> => {
+    const whole =
+      request.workspaceRequestId === null
+        ? undefined
+        : await new WorkspaceRequestRepository(tx).locked(request.workspaceRequestId)
+    const fresh = await repo.locked(request.id)
+    if (!fresh || !open.includes(fresh.state) || (whole && whole.state !== 'waiting'))
+      throw new ApprovalRefused('This request has already been decided.', 409)
+    return fresh
+  }
+
+  /**
+   * Story 664: a workspace's part that completed is approved. Story 705: asked under the
+   * workspace request's lock, true for the one decision that leaves every part done.
+   */
+  const lastPart = async (repo: ApprovalRepositoryType, request: ApprovalRequest) => {
+    if (request.workspaceRequestId === null) return false
+    await repo.setState(request.id, 'approved')
+    return (await repo.ofWorkspaceRequest(request.workspaceRequestId)).every(
+      (p) => p.state === 'approved' || p.state === 'skipped' || p.state === 'not-approved',
+    )
   }
 
   const needsComment = (
@@ -1261,7 +1301,7 @@ export function createApprovals(options: ApprovalsOptions): Approvals {
     stage?: string,
     comment?: string,
     seen?: string,
-  ): Promise<RequestView> => {
+  ): Promise<{ view: RequestView; merge: boolean }> => {
     refuseUnattended(principal)
     const request = await waitingRequest(requestKey)
     if (seen !== undefined && seen !== seenOf(request))
@@ -1284,24 +1324,37 @@ export function createApprovals(options: ApprovalsOptions): Approvals {
       throw new ApprovalRefused('This workflow asks for a comment with every decision.')
     const outcome = await db.transaction(async (tx) => {
       const repo = requests(tx)
-      const step = (await repo.steps(request.id)).find(
+      const fresh = await lockOpen(tx, repo, request)
+      const step = (await repo.steps(fresh.id)).find(
         (s) => s.stage === target && s.state === 'waiting',
       )
-      await repo.record(request.id, {
+      const me = normaliseUuid(principal.id)
+      if (
+        !step ||
+        (await repo.history(fresh.id)).some(
+          (h) => h.kind === 'approved' && h.stepId === step.id && h.userKey === me,
+        )
+      )
+        throw new ApprovalRefused(
+          'There is no stage waiting for your approval on this request.',
+          403,
+        )
+      await repo.record(fresh.id, {
         kind: 'approved',
-        stepId: step?.id ?? null,
+        stepId: step.id,
         stage: target,
         userKey: principal.id,
         comment: comment?.trim() || null,
       })
-      const complete = await settle(repo, request, principal)
+      const complete = await settle(repo, fresh, principal)
+      const merge = complete && (await lastPart(repo, fresh))
       await auditStep(
         principal,
-        await factsOf(request),
+        await factsOf(fresh),
         'Approved',
-        `stage "${target}" of "${request.workflow.name}"`,
+        `stage "${target}" of "${fresh.workflow.name}"`,
       )
-      return { request, complete }
+      return { request: fresh, complete, merge }
     })
     return concluded(principal, outcome)
   }
@@ -1311,7 +1364,7 @@ export function createApprovals(options: ApprovalsOptions): Approvals {
     requestKey: string,
     stage: string | undefined,
     comment?: string,
-  ): Promise<RequestView> => {
+  ): Promise<{ view: RequestView; merge: boolean }> => {
     refuseUnattended(principal)
     const request = await waitingRequest(requestKey)
     const current = await view(principal, request)
@@ -1320,53 +1373,60 @@ export function createApprovals(options: ApprovalsOptions): Approvals {
       throw new ApprovalRefused('There is no stage waiting for your decision on this request.', 403)
     if (needsComment(request.workflow, 'send-back', comment))
       throw new ApprovalRefused('Say why it is being sent back.')
-    const to = stageOf(request.workflow, from)?.sendBack ?? SEND_BACK_TO_EDITOR
     const outcome = await db.transaction(async (tx) => {
       const repo = requests(tx)
+      const fresh = await lockOpen(tx, repo, request)
+      const steps = await repo.steps(fresh.id)
+      if (!steps.some((s) => s.stage === from && s.state === 'waiting'))
+        throw new ApprovalRefused(
+          'There is no stage waiting for your decision on this request.',
+          403,
+        )
+      const to = stageOf(fresh.workflow, from)?.sendBack ?? SEND_BACK_TO_EDITOR
       let complete = false
-      const steps = await repo.steps(request.id)
-      await repo.record(request.id, {
+      await repo.record(fresh.id, {
         kind: 'sent-back',
         stage: from,
         userKey: principal.id,
         comment: comment?.trim() || null,
       })
-      const facts = await factsOf(request)
+      const facts = await factsOf(fresh)
       if (to === SEND_BACK_TO_EDITOR) {
         for (const step of steps.filter((s) => s.state === 'waiting' || s.state === 'approved'))
           await repo.setStepState(step.id, step.stage === from ? 'sent-back' : 'discarded')
-        await repo.setState(request.id, 'sent-back')
+        await repo.setState(fresh.id, 'sent-back')
         await notify(
           'editor',
-          request,
+          fresh,
           [],
           `Sent back: ${facts?.name ?? 'a page'}`,
           `"${facts?.name}" was sent back${comment ? `:\n\n${comment}` : '.'}`,
         )
       } else {
         // The stage it goes back to runs again, and so does everything after it.
-        const redo = new Set([to, ...descendantStages(request.workflow, to)])
+        const redo = new Set([to, ...descendantStages(fresh.workflow, to)])
         for (const step of steps.filter(
           (s) => (s.state === 'waiting' || s.state === 'approved') && redo.has(s.stage),
         ))
           await repo.setStepState(step.id, step.stage === from ? 'sent-back' : 'discarded')
-        await reach(repo, request, [to], principal)
+        await reach(repo, fresh, [to], principal)
         await notify(
           'approvers',
-          request,
+          fresh,
           [to],
           `Back for your approval: ${facts?.name ?? 'a page'}`,
           `"${facts?.name}" was sent back to you${comment ? `:\n\n${comment}` : '.'}`,
         )
-        complete = await settle(repo, request, principal)
+        complete = await settle(repo, fresh, principal)
       }
+      const merge = complete && (await lastPart(repo, fresh))
       await auditStep(
         principal,
         facts,
         'Sent back',
-        `from stage "${from}" of "${request.workflow.name}" to ${to === SEND_BACK_TO_EDITOR ? 'the editor' : `"${to}"`}`,
+        `from stage "${from}" of "${fresh.workflow.name}" to ${to === SEND_BACK_TO_EDITOR ? 'the editor' : `"${to}"`}`,
       )
-      return { request, complete }
+      return { request: fresh, complete, merge }
     })
     return concluded(principal, outcome)
   }
@@ -1567,17 +1627,17 @@ export function createApprovals(options: ApprovalsOptions): Approvals {
         )
         return { request, complete }
       })
-      return concluded(principal, outcome)
+      return (await concluded(principal, outcome)).view
     },
 
     async approve(principal, requestKey, stage, comment, seen) {
       await refuseWorkspacePart(requestKey)
-      return approveRequest(principal, requestKey, stage, comment, seen)
+      return (await approveRequest(principal, requestKey, stage, comment, seen)).view
     },
 
     async sendBack(principal, requestKey, stage, comment) {
       await refuseWorkspacePart(requestKey)
-      return sendBackRequest(principal, requestKey, stage, comment)
+      return (await sendBackRequest(principal, requestKey, stage, comment)).view
     },
 
     async withdraw(principal, requestKey) {
@@ -1599,9 +1659,14 @@ export function createApprovals(options: ApprovalsOptions): Approvals {
           'Only the person who sent it, or an administrator, can withdraw it.',
           403,
         )
-      await requests().setState(request.id, 'withdrawn')
-      await requests().record(request.id, { kind: 'withdrawn', userKey: principal.id })
-      if (request.state === 'scheduled') await clearSchedule(request)
+      const was = await db.transaction(async (tx) => {
+        const repo = requests(tx)
+        const fresh = await lockOpen(tx, repo, request, ['waiting', 'scheduled'])
+        await repo.setState(fresh.id, 'withdrawn')
+        await repo.record(fresh.id, { kind: 'withdrawn', userKey: principal.id })
+        return fresh.state
+      })
+      if (was === 'scheduled') await clearSchedule(request)
       await auditStep(
         principal,
         await factsOf(request),
@@ -1807,13 +1872,15 @@ export function createApprovals(options: ApprovalsOptions): Approvals {
     },
 
     async decideWorkspacePart(principal, requestKey, verb, stage, comment) {
-      return verb === 'approve'
-        ? approveRequest(principal, requestKey, stage, comment)
-        : sendBackRequest(principal, requestKey, stage, comment)
+      const { view: part, merge } =
+        verb === 'approve'
+          ? await approveRequest(principal, requestKey, stage, comment)
+          : await sendBackRequest(principal, requestKey, stage, comment)
+      return { part, merge }
     },
 
-    async endWorkspace(workspaceRequestId, how) {
-      const repo = requests()
+    async endWorkspace(workspaceRequestId, how, tx) {
+      const repo = requests(tx)
       for (const part of await repo.ofWorkspaceRequest(workspaceRequestId)) {
         if (part.state !== 'waiting') continue
         await repo.setState(part.id, how.state)

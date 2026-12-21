@@ -520,7 +520,17 @@ export async function runWorkspaceMerge(
                   `"${page.name}": who may see it names its ${what} page (${key}), which Main does not have.`,
                 )
           }
+        // Story 705: two merges of one workspace at once, the second finds it merged.
+        const mergedAlready: string[] = []
+        for (const workspace of list)
+          if ((await workspaces.byId(workspace.id))?.state === 'merged')
+            mergedAlready.push(
+              list.length > 1
+                ? `"${workspace.name}" was merged already.`
+                : 'This workspace was merged already.',
+            )
         const blockers = [
+          ...mergedAlready,
           ...accessBlockers,
           ...scheduleBlockers,
           ...fileBlockers,

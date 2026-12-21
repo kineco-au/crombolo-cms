@@ -23,6 +23,7 @@ import {
   signInAsGroup,
   V1,
 } from './support/harness.ts'
+import { allWaitingOnLocks, holdRow } from './support/held-row.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const API = `${BACKOFFICE}/crombolo/api/approvals`
@@ -1428,4 +1429,271 @@ describe(`approver groups named by alias (story 552, ${dialectUnderTest})`, () =
     })
     expect(unknown.status).toBe(400)
   })
+})
+
+/** A workflow over Policy with these stages, under the plainest settings. */
+const SHAPE = (stages: string, settings: Record<string, string> = {}) =>
+  workflowFile('shape', 'Shape', { publishersMaySkip: 'false', ...settings }, stages)
+
+/** The stages waiting on a request, as an approver sees it now. */
+const waitingOn = async (by: Harness, request: string) =>
+  (await by.json<{ request: View }>(`${API}/request/${request}`)).request.stages
+    .filter((s) => s.state === 'waiting')
+    .map((s) => s.alias)
+    .sort()
+
+describe(`a branching workflow's other shapes (${dialectUnderTest}, story 705)`, () => {
+  test('two end stages and no join: it is approved only once both have', async () => {
+    const { people, page, send, act, published } = await site(
+      SHAPE(
+        stage('legal', 'legal', { next: "['brand', 'editorial']" }) +
+          stage('brand', 'brand') +
+          stage('editorial', 'editor'),
+      ),
+    )
+    const key = await page('Ends')
+    const sent = await send(key)
+    await act(sent.key, 'approve', people.legal)
+    expect(await waitingOn(people.admin, sent.key)).toEqual(['brand', 'editorial'])
+    const one = (await (await act(sent.key, 'approve', people.brand)).json()) as View
+    expect(one.state).toBe('waiting')
+    expect(await waitingOn(people.admin, sent.key)).toEqual(['editorial'])
+    expect(await published(key)).not.toBe('Published')
+    const both = (await (await act(sent.key, 'approve', people.editor)).json()) as View
+    expect(both.state).toBe('approved')
+    expect(await published(key)).toBe('Published')
+  })
+
+  test('branches of different lengths: the join waits for the longer one', async () => {
+    const { people, page, send, act, published } = await site(
+      SHAPE(
+        stage('a', 'legal', { next: "['b', 'd']" }) +
+          stage('b', 'brand', { next: "['c']" }) +
+          stage('c', 'legal', { next: "['e']" }) +
+          stage('d', 'editor', { next: "['e']" }) +
+          stage('e', 'admin'),
+      ),
+    )
+    const key = await page('Lengths')
+    const sent = await send(key)
+    await act(sent.key, 'approve', people.legal)
+    expect(await waitingOn(people.admin, sent.key)).toEqual(['b', 'd'])
+    await act(sent.key, 'approve', people.editor)
+    expect(await waitingOn(people.admin, sent.key)).toEqual(['b'])
+    await act(sent.key, 'approve', people.brand)
+    expect(await waitingOn(people.admin, sent.key)).toEqual(['c'])
+    await act(sent.key, 'approve', people.legal)
+    expect(await waitingOn(people.admin, sent.key)).toEqual(['e'])
+    const done = (await (await act(sent.key, 'approve', people.admin)).json()) as View
+    expect(done.state).toBe('approved')
+    expect(await published(key)).toBe('Published')
+  })
+
+  test('a split inside a split: the inner join, then the outer one', async () => {
+    const { people, page, send, act, published } = await site(
+      SHAPE(
+        stage('a', 'legal', { next: "['b', 'c']" }) +
+          stage('b', 'brand', { next: "['d', 'e']" }) +
+          stage('c', 'editor', { next: "['g']" }) +
+          stage('d', 'legal', { next: "['f']" }) +
+          stage('e', 'editor', { next: "['f']" }) +
+          stage('f', 'brand', { next: "['g']" }) +
+          stage('g', 'admin'),
+      ),
+    )
+    const key = await page('Nested')
+    const sent = await send(key)
+    await act(sent.key, 'approve', people.legal)
+    await act(sent.key, 'approve', people.editor, { stage: 'c' })
+    expect(await waitingOn(people.admin, sent.key)).toEqual(['b'])
+    await act(sent.key, 'approve', people.brand)
+    expect(await waitingOn(people.admin, sent.key)).toEqual(['d', 'e'])
+    await act(sent.key, 'approve', people.legal)
+    expect(await waitingOn(people.admin, sent.key)).toEqual(['e'])
+    await act(sent.key, 'approve', people.editor)
+    expect(await waitingOn(people.admin, sent.key)).toEqual(['f'])
+    await act(sent.key, 'approve', people.brand)
+    expect(await waitingOn(people.admin, sent.key)).toEqual(['g'])
+    expect(await published(key)).not.toBe('Published')
+    const done = (await (await act(sent.key, 'approve', people.admin)).json()) as View
+    expect(done.state).toBe('approved')
+    expect(await published(key)).toBe('Published')
+  })
+
+  test('a send-back from one branch while the other still waits: the other waits no more', async () => {
+    const { people, page, send, act } = await site()
+    const sent = await send(await page('Halfway'))
+    await act(sent.key, 'approve', people.legal)
+    // Brand sends back to Legal before Editorial has decided.
+    const back = (await (
+      await act(sent.key, 'send-back', people.brand, { comment: 'the logo' })
+    ).json()) as View
+    expect(back.state).toBe('waiting')
+    expect(states(back)).toMatchObject({
+      legal: 'waiting',
+      brand: 'discarded',
+      editorial: 'discarded',
+      final: 'pending',
+    })
+    expect((await act(sent.key, 'approve', people.editor)).status).toBe(403)
+    await act(sent.key, 'approve', people.legal)
+    expect(await waitingOn(people.admin, sent.key)).toEqual(['brand', 'editorial'])
+
+    // Editorial sends back to the editor while Brand waits: the request ends, nothing waits.
+    const ended = (await (
+      await act(sent.key, 'send-back', people.editor, { comment: 'start again' })
+    ).json()) as View
+    expect(ended.state).toBe('sent-back')
+    expect(ended.stages.filter((s) => s.state === 'waiting')).toEqual([])
+    expect((await act(sent.key, 'approve', people.brand)).status).toBe(409)
+  })
+
+  test('the join sends it back to a stage before the split: every stage runs again', async () => {
+    const { people, page, send, act, published } = await site(
+      SHAPE(
+        stage('legal', 'legal', { next: "['brand', 'editorial']" }) +
+          stage('brand', 'brand', { next: "['final']" }) +
+          stage('editorial', 'editor', { next: "['final']" }) +
+          stage('final', 'admin', { sendBack: "'legal'" }),
+      ),
+    )
+    const key = await page('Again')
+    const sent = await send(key)
+    for (const who of [people.legal, people.brand, people.editor])
+      await act(sent.key, 'approve', who)
+    expect(await waitingOn(people.admin, sent.key)).toEqual(['final'])
+    const back = (await (
+      await act(sent.key, 'send-back', people.admin, { comment: 'not yet' })
+    ).json()) as View
+    expect(states(back)).toMatchObject({
+      legal: 'waiting',
+      brand: 'discarded',
+      editorial: 'discarded',
+      final: 'discarded',
+    })
+    expect((await act(sent.key, 'approve', people.brand)).status).toBe(403)
+    await act(sent.key, 'approve', people.legal)
+    expect(await waitingOn(people.admin, sent.key)).toEqual(['brand', 'editorial'])
+    await act(sent.key, 'approve', people.brand)
+    await act(sent.key, 'approve', people.editor)
+    const done = (await (await act(sent.key, 'approve', people.admin)).json()) as View
+    expect(done.state).toBe('approved')
+    expect(await published(key)).toBe('Published')
+  })
+
+  test('a branch stage needing two approvers holds the join until both have', async () => {
+    const { people, page, send, act } = await site(
+      SHAPE(
+        stage('legal', 'legal', { next: "['brand', 'editorial']" }) +
+          stage('brand', 'brand', { next: "['final']", required: '2' }) +
+          stage('editorial', 'editor', { next: "['final']" }) +
+          stage('final', 'admin'),
+      ),
+    )
+    const second = await signInAsGroup(people.admin, 'brand', 'second-brand@example.com')
+    open.push(second)
+    const sent = await send(await page('Pair'))
+    await act(sent.key, 'approve', people.legal)
+    await act(sent.key, 'approve', people.brand)
+    const half = (await (await act(sent.key, 'approve', people.editor)).json()) as View
+    expect(half.stages.find((s) => s.alias === 'brand')).toMatchObject({
+      state: 'waiting',
+      approvals: 1,
+      needed: 2,
+    })
+    expect(await waitingOn(people.admin, sent.key)).toEqual(['brand'])
+    // The same approver again counts once.
+    expect((await act(sent.key, 'approve', people.brand)).status).toBe(403)
+    await act(sent.key, 'approve', second)
+    expect(await waitingOn(people.admin, sent.key)).toEqual(['final'])
+  })
+
+  test('a branch whose group holds the sender is counted for them, and the join waits on the other', async () => {
+    const { people, page, send, act, published } = await site(
+      SHAPE(
+        stage('legal', 'legal', { next: "['brand', 'desk']" }) +
+          stage('brand', 'brand', { next: "['final']" }) +
+          stage('desk', 'writer', { next: "['final']" }) +
+          stage('final', 'admin'),
+        { selfApproval: "'automatic'" },
+      ),
+    )
+    const key = await page('Own')
+    const sent = await send(key)
+    const after = (await (await act(sent.key, 'approve', people.legal)).json()) as View
+    expect(states(after)).toMatchObject({ brand: 'waiting', desk: 'approved', final: 'pending' })
+    expect(after.history.find((h) => h.stage === 'desk')?.comment).toContain(
+      'counted automatically',
+    )
+    await act(sent.key, 'approve', people.brand)
+    expect(await waitingOn(people.admin, sent.key)).toEqual(['final'])
+    await act(sent.key, 'approve', people.admin)
+    expect(await published(key)).toBe('Published')
+  })
+})
+
+describe(`decisions given at the same moment (${dialectUnderTest}, story 705)`, () => {
+  /** Holds the request's row as a decision would, and starts `work` while it is held. */
+  async function atOnce(admin: Harness, request: string, work: () => Promise<Response>[]) {
+    const hold = await holdRow('SELECT id FROM approval_request WHERE key = ? FOR NO KEY UPDATE', [
+      request,
+    ])
+    let waited = false
+    let started: Promise<Response>[] = []
+    try {
+      started = work()
+      waited = await allWaitingOnLocks(admin.server.db, started)
+    } finally {
+      await hold.letGo()
+    }
+    return { waited, answers: await Promise.all(started) }
+  }
+
+  test.skipIf(dialectUnderTest !== 'postgres')(
+    'the two branches of a split approved at the same moment both count, and the join is reached',
+    async () => {
+      const { people, page, send, act, published } = await site()
+      const key = await page('Together')
+      const sent = await send(key)
+      await act(sent.key, 'approve', people.legal)
+      const { waited, answers } = await atOnce(people.admin, sent.key, () => [
+        act(sent.key, 'approve', people.brand),
+        act(sent.key, 'approve', people.editor),
+      ])
+      // Each waits for the request's row, so each reads what the other approved.
+      expect(waited).toBe(true)
+      expect(answers.map((a) => a.status)).toEqual([200, 200])
+      expect(await waitingOn(people.admin, sent.key)).toEqual(['final'])
+      const done = (await (await act(sent.key, 'approve', people.admin)).json()) as View
+      expect(done.state).toBe('approved')
+      expect(await published(key)).toBe('Published')
+    },
+  )
+
+  test.skipIf(dialectUnderTest !== 'postgres')(
+    'an approval and a send-back at the same moment: one wins, and nothing waits that nothing will reach',
+    async () => {
+      const { people, page, send, act } = await site()
+      const sent = await send(await page('Crossed'))
+      await act(sent.key, 'approve', people.legal)
+      const { waited, answers } = await atOnce(people.admin, sent.key, () => [
+        act(sent.key, 'send-back', people.brand, { comment: 'the logo' }),
+        act(sent.key, 'approve', people.editor),
+      ])
+      expect(waited).toBe(true)
+      expect(answers[0]?.status).toBe(200)
+      // Editorial's approval came first and was discarded, or came second and found no stage.
+      expect([200, 403]).toContain(answers[1]?.status as number)
+      const now = (await people.admin.json<{ request: View }>(`${API}/request/${sent.key}`)).request
+      expect(now.state).toBe('waiting')
+      expect(states(now)).toMatchObject({
+        legal: 'waiting',
+        brand: 'discarded',
+        editorial: 'discarded',
+        final: 'pending',
+      })
+      await act(sent.key, 'approve', people.legal)
+      expect(await waitingOn(people.admin, sent.key)).toEqual(['brand', 'editorial'])
+    },
+  )
 })

@@ -154,6 +154,48 @@ describe('the graph', () => {
     )
   })
 
+  test('two end stages and no join: complete only once both have approved (story 705)', () => {
+    const ends = graph([stage('a', ['b', 'c']), stage('b', []), stage('c', [])])
+    expect(workflowGraphProblems(ends)).toEqual([])
+    expect(workflowComplete(ends, new Set(['a', 'b']))).toBe(false)
+    expect(workflowComplete(ends, new Set(['a', 'b', 'c']))).toBe(true)
+  })
+
+  test('branches of different lengths, and a split inside a split, join once every way in has approved (story 705)', () => {
+    const lengths = graph([
+      stage('a', ['b', 'd']),
+      stage('b', ['c']),
+      stage('c', ['e']),
+      stage('d', ['e']),
+      stage('e', []),
+    ])
+    expect(workflowGraphProblems(lengths)).toEqual([])
+    const reached = new Set(['a', 'b', 'd'])
+    expect(stagesNowWaiting(lengths, new Set(['a', 'd']), reached)).toEqual([])
+    expect(stagesNowWaiting(lengths, new Set(['a', 'b', 'd']), reached)).toEqual(['c'])
+    expect(
+      stagesNowWaiting(lengths, new Set(['a', 'b', 'c', 'd']), new Set([...reached, 'c'])),
+    ).toEqual(['e'])
+
+    const nested = graph([
+      stage('a', ['b', 'c']),
+      stage('b', ['d', 'e']),
+      stage('c', ['g']),
+      stage('d', ['f']),
+      stage('e', ['f']),
+      stage('f', ['g']),
+      stage('g', []),
+    ])
+    expect(workflowGraphProblems(nested)).toEqual([])
+    const all = new Set(['a', 'b', 'c', 'd', 'e'])
+    expect(stagesNowWaiting(nested, new Set(['a', 'b', 'c', 'd']), all)).toEqual([])
+    expect(stagesNowWaiting(nested, all, all)).toEqual(['f'])
+    expect(stagesNowWaiting(nested, new Set([...all, 'f']), new Set([...all, 'f']))).toEqual(['g'])
+    // Sent back to the inner split's stage, both its branches and every join after run again.
+    expect([...descendantStages(nested, 'b')].sort()).toEqual(['d', 'e', 'f', 'g'])
+    expect([...descendantStages(nested, 'c')]).toEqual(['g'])
+  })
+
   test('how many must approve, against how many the groups hold', () => {
     expect(approvalsNeeded('one', 5)).toBe(1)
     expect(approvalsNeeded('majority', 5)).toBe(3)

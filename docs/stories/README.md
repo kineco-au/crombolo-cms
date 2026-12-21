@@ -265,7 +265,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `648` | Server actions run in a worker, swapped when they change | could | L | backlog | 644, 647, 649 |
 | `649` | An action in a worker reaches the site through the server | could | L | ready | 644 |
 | `701` | A page deleted while search indexes it never deadlocks | must | S | in progress | — |
-| `705` | Approvals given at the same moment never leave a request stuck | must | M | ready | — |
+| `705` | Approvals given at the same moment never leave a request stuck | must | M | in progress | — |
 
 ### Epic S — Workspaces and changes
 

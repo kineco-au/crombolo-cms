@@ -9,6 +9,7 @@ import { normaliseUuid } from '@crombolo/core'
 import { inboxChanged } from '../cluster.ts'
 import type { Db } from '../database.ts'
 import { DbDate } from '../dialect.ts'
+import { rowLock } from '../query.ts'
 
 /**
  * `waiting` until it is decided: `merged` by its last approval, `sent-back` to whoever
@@ -130,6 +131,17 @@ export class WorkspaceRequestRepository {
       .selectFrom('workspace_request')
       .selectAll()
       .where('id', '=', id)
+      .executeTakeFirst()
+    return row ? requestFrom(row) : undefined
+  }
+
+  /** Story 705: a request read under its row's lock, taken before any of its parts' rows. */
+  async locked(id: number): Promise<WorkspaceRequest | undefined> {
+    const row = await this.#db.q
+      .selectFrom('workspace_request')
+      .selectAll()
+      .where('id', '=', id)
+      .$call(rowLock(this.#db, 'update'))
       .executeTakeFirst()
     return row ? requestFrom(row) : undefined
   }
