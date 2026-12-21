@@ -7,7 +7,8 @@
  *
  * Messages, over Bun's IPC: `init` (the database, the workspace, where to write
  * its views), then `render` with an id; it answers `ready`, `rendered` with the
- * same id, and `memory` now and then.
+ * same id, and `memory` now and then. While a page renders it may send `ask`, a call
+ * of the site's services (story 717), answered by `answered` with the call's id.
  */
 import {
   connect,
@@ -16,11 +17,24 @@ import {
   type NodeSchemaState,
   type WorkspaceScope,
 } from '@crombolo/data'
-import { contentForNode, PublishedCache, type RenderRequest } from '@crombolo/render'
-import { createPublishedContentSource, loadDraftNode } from './adapters/documents.ts'
+import { contentForNode, MediaCache, PublishedCache, type RenderRequest } from '@crombolo/render'
+import {
+  createMediaSource,
+  createPublishedContentSource,
+  loadDraftNode,
+} from './adapters/documents.ts'
 import type { CromboloConfig } from './config.ts'
 import { siteSearchFor } from './site-search.ts'
+import {
+  createProcessServices,
+  type ServiceAnswer,
+  type ServiceCall,
+  type ServicesInit,
+} from './workspace-services.ts'
 import { createWorkspaceViews } from './workspace-views.ts'
+
+/** The media a process keeps: a workspace's few pages, not a site's. */
+const MEDIA_CACHE_BYTES = 8 * 1024 * 1024
 
 export interface ChildInit {
   type: 'init'
@@ -35,6 +49,7 @@ export interface ChildInit {
   /** Main's components, whose actions it renders with (story 645). */
   componentsDir: string
   renderTimeoutMs: number
+  services: ServicesInit
 }
 
 /** What of a render's request can cross to the process: plain values only. */
@@ -53,11 +68,21 @@ export interface ChildRender {
   request: PlainRequest
   /** The workspace's revision now: when it moved, the cache starts again. */
   revision: string
+  /** Whether the page has the site's services: whoever asked for it gave them. */
+  site: boolean
+}
+
+/** The node's answer to an `ask`. */
+export interface ChildAnswered {
+  type: 'answered'
+  call: number
+  answer: ServiceAnswer
 }
 
 export type ChildAnswer =
   | { type: 'ready' }
   | { type: 'memory'; rss: number }
+  | ({ type: 'ask'; id: number; call: number } & ServiceCall)
   | {
       type: 'rendered'
       id: number
@@ -78,7 +103,27 @@ let workspace: WorkspaceScope | undefined
 let revision = ''
 let schema: { nodeState: NodeSchemaState; nodeId: string } | undefined
 
+let services: ReturnType<typeof createProcessServices> | undefined
+const asked = new Map<number, (answer: ServiceAnswer) => void>()
+let nextCall = 1
+
 const send = (answer: ChildAnswer) => process.send?.(answer)
+
+/** One call of the site's services, made on the node for the page rendering here. */
+function ask(id: number, call: ServiceCall): Promise<ServiceAnswer> {
+  return new Promise((resolve, reject) => {
+    const number = nextCall++
+    asked.set(number, resolve)
+    try {
+      send({ type: 'ask', id, call: number, ...call })
+    } catch {
+      asked.delete(number)
+      reject(
+        new Error(`site().${call.path.join('.')} was given something other than plain values.`),
+      )
+    }
+  })
+}
 
 async function init(message: ChildInit) {
   db = await connect({ dialect: message.dialect, file: message.sqliteFile, poolSize: 2 })
@@ -94,8 +139,14 @@ async function init(message: ChildInit) {
       workspace: workspace.id,
       ...(message.environment ? { environment: message.environment } : {}),
     }),
-    {},
+    {
+      media: new MediaCache(
+        createMediaSource(db, { nodeState: message.nodeState, nodeId: message.nodeId }),
+        { budgetBytes: MEDIA_CACHE_BYTES },
+      ),
+    },
   )
+  services = createProcessServices({ db, cache, init: message.services })
   views = createWorkspaceViews({
     db,
     config: {
@@ -143,6 +194,9 @@ async function render(message: ChildRender) {
       ...plain,
       ...(headers ? { headers: new Headers(headers) } : {}),
       search: siteSearchFor(db, cache, plain.member),
+      ...(message.site && services
+        ? { site: services(plain.member, (call) => ask(message.id, call)) }
+        : {}),
     })
     const answer: ChildAnswer = { type: 'rendered', id: message.id, status: result.status }
     if (result.status === 'ok' || result.status === 'outcome') {
@@ -165,7 +219,11 @@ async function render(message: ChildRender) {
   }
 }
 
-process.on('message', (message: ChildInit | ChildRender) => {
+process.on('message', (message: ChildInit | ChildRender | ChildAnswered) => {
   if (message.type === 'init') void init(message)
   else if (message.type === 'render') void render(message)
+  else if (message.type === 'answered') {
+    asked.get(message.call)?.(message.answer)
+    asked.delete(message.call)
+  }
 })

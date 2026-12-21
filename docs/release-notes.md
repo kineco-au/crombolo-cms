@@ -14,6 +14,11 @@ point at `docs/stories/`.
   the components' file API too. Each needs the Code permission, in Main, never while
   `CROMBOLO_CODE=locked`. `crombolo components new actions/<name>` writes the same starter, a
   `.ts` file, in place of a component's; its output gains `action`. No migration.
+- **A workspace's pages reach the site's services (717).** In a workspace that changed a template
+  or a component, any page calling `site()` or `cart()` failed with "site() has no site services in
+  this render.", and media picked on a page was missing. Both now show what Main's page would, as
+  the same visitor. The checks of a workspace's pages, which failed such pages whether or not a view
+  had changed, have the services too. No migration.
 - **A site runs within 512 MB (698).** 512 MB with no swap is now the smallest instance a site must
   run in, with everything it starts, and every release is tested in a container of that size: a
   site of 1,000 pages and 200 media items started, served, worked on in a workspace, imported again

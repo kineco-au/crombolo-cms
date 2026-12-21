@@ -580,6 +580,7 @@ import {
 } from './workspace-processes.ts'
 import { coveredInMain, workflowApproves } from './workspace-requests.ts'
 import { createWorkspaceSchema } from './workspace-schema.ts'
+import { queryNames } from './workspace-services.ts'
 import { createWorkspaceSites } from './workspace-sites.ts'
 import {
   createWorkspaceScope,
@@ -2752,6 +2753,21 @@ export async function createServer(
         idleMs: config.workspaceProcessIdleMinutes * 60_000,
         memoryMb: config.workspaceProcessMemoryMb,
         renderMs: config.workspaceRenderSeconds * 1000,
+        services: {
+          queries: queryNames(config.queries),
+          ...(core.commerceCache
+            ? {
+                shop: {
+                  markets: config.commerceMarkets,
+                  cookie: {
+                    name: cartCookieName(config.secureCookies),
+                    secure: config.secureCookies,
+                  },
+                },
+              }
+            : {}),
+        },
+        shop: core.commerceCache,
         reports: processReports,
       })
     : undefined
@@ -2785,7 +2801,9 @@ export async function createServer(
     // From the workspace's own site: its published pages, with its views (stories 377, 379).
     render: async (workspace, path, mayRead) => {
       const site = await workspaceSites.siteFor(workspace)
-      const result = await site.renderer.render(path)
+      const result = await site.renderer.render(path, undefined, {
+        site: siteServicesFor(undefined),
+      })
       const views = site.views
       // Story 662: held to the page the renderer found, not to a second reading of the path.
       const content = 'content' in result ? result.content : undefined
@@ -2833,23 +2851,23 @@ export async function createServer(
     workspace?: { id: number },
     mayRead?: (key: string) => Promise<boolean>,
   ): Promise<WorkspaceRendered> {
-    let result = await renderer.render(path)
+    let result = await renderer.render(path, undefined, { site: siteServicesFor(undefined) })
     const content = 'content' in result ? result.content : undefined
     // Story 662: held to the page the renderer found, not to a second reading of the path.
     if (mayRead && content && !(await mayRead(content.key))) return { status: 'hidden' }
     const entry = content
       ? await new PublicAccessRepository(db).entryFor(content.key, workspace?.id)
       : undefined
-    if (entry)
-      result = await renderer.render(path, undefined, {
-        member: {
-          key: '00000000-0000-0000-0000-000000000418',
-          name: 'A member',
-          username: entry.memberUserNames[0] ?? 'member',
-          email: '',
-          roles: [...entry.memberGroupNames],
-        },
-      })
+    if (entry) {
+      const member = {
+        key: '00000000-0000-0000-0000-000000000418',
+        name: 'A member',
+        username: entry.memberUserNames[0] ?? 'member',
+        email: '',
+        roles: [...entry.memberGroupNames],
+      }
+      result = await renderer.render(path, undefined, { member, site: siteServicesFor(member) })
+    }
     if (result.status === 'ok') return { status: 'ok', html: result.html }
     if (result.status === 'error') return { status: 'error', error: result.error.message }
     if (result.status === 'noTemplate') return { status: 'noTemplate', templates: false }
