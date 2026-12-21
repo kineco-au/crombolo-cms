@@ -1,7 +1,8 @@
 /**
  * Story 241: `crombolo start` supervises its server, and `crombolo restart`
  * swaps in a new one with no outage; a new server that fails to boot leaves the
- * old one serving. Real processes, so an integration test.
+ * old one serving. Story 699: a site short of memory leaves by itself, once what it has in
+ * hand is answered. Real processes, so an integration test.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import {
@@ -73,6 +74,27 @@ describe('restarting a supervised site, end to end', () => {
     return { code: await run.exited, out: `${out}${err}` }
   }
 
+  /** Starts the site and waits until it says where it answers. */
+  async function start(more: Record<string, string> = {}) {
+    const started = Bun.spawn(['bun', CLI, 'start', '--keep-admin'], {
+      cwd: site(),
+      env: { ...environment(), NODE_ENV: 'production', PORT: '0', ...more },
+      stdout: 'pipe',
+      stderr: 'pipe',
+    })
+    proc = started
+    const timer = setTimeout(() => started.kill(), 90_000)
+    const decoder = new TextDecoder()
+    let banner = ''
+    for await (const chunk of started.stdout) {
+      banner += decoder.decode(chunk)
+      if (banner.includes('└─')) break
+    }
+    clearTimeout(timer)
+    url = /(?:site|backoffice)\s+(http:\/\/[^/\s]+\/)/.exec(banner)?.[1] ?? ''
+    expect(url, banner).not.toBe('')
+  }
+
   const healthy = async () => (await fetch(new URL('health', url))).status
 
   beforeAll(async () => {
@@ -93,22 +115,7 @@ describe('restarting a supervised site, end to end', () => {
   })
 
   test('start supervises: the server is its child, and says where it answers', async () => {
-    proc = Bun.spawn(['bun', CLI, 'start', '--keep-admin'], {
-      cwd: site(),
-      env: { ...environment(), NODE_ENV: 'production', PORT: '0' },
-      stdout: 'pipe',
-      stderr: 'pipe',
-    })
-    const timer = setTimeout(() => proc?.kill(), 90_000)
-    const decoder = new TextDecoder()
-    let banner = ''
-    for await (const chunk of proc.stdout as ReadableStream<Uint8Array>) {
-      banner += decoder.decode(chunk)
-      if (banner.includes('└─')) break
-    }
-    clearTimeout(timer)
-    url = /(?:site|backoffice)\s+(http:\/\/[^/\s]+\/)/.exec(banner)?.[1] ?? ''
-    expect(url, banner).not.toBe('')
+    await start()
     expect(await healthy()).toBe(200)
     // Written once the server is up, which a moment after the banner it is.
     for (let i = 0; i < 40; i++) {
@@ -120,8 +127,8 @@ describe('restarting a supervised site, end to end', () => {
       }
     }
     const supervisor = read('.crombolo/supervisor.json')
-    expect(supervisor.pid).toBe(proc.pid)
-    expect(supervisor.child).not.toBe(proc.pid)
+    expect(supervisor.pid).toBe(proc?.pid)
+    expect(supervisor.child).not.toBe(proc?.pid)
     expect(String(supervisor.port)).toBe(new URL(url).port)
   }, 120_000)
 
@@ -169,4 +176,65 @@ describe('restarting a supervised site, end to end', () => {
     expect(() => process.kill(supervisor.child, 0)).toThrow()
     expect(() => read('.crombolo/supervisor.json')).toThrow()
   }, 60_000)
+
+  test('short of memory, it finishes what is in hand, then leaves to be started again', async () => {
+    const config = join(site(), 'crombolo.config.ts')
+    const kept = readFileSync(config, 'utf8')
+    writeFileSync(
+      config,
+      `${kept.replace('defineConfig({', 'defineConfig({ middleware: { request: [memory] },')}
+let filled: Buffer | undefined
+async function memory(request: Request, next: () => Promise<Response>) {
+  const { pathname } = new URL(request.url)
+  if (pathname === '/fill') filled = Buffer.alloc(900 * 1024 * 1024, 1)
+  else if (pathname === '/slow') await Bun.sleep(1_500)
+  else return next()
+  return new Response(\`done \${filled?.length ?? 0}\`)
+}
+`,
+    )
+    try {
+      await start({
+        CROMBOLO_MEMORY_LIMIT_MB: '1000',
+        CROMBOLO_SUPERVISED: 'true',
+        CROMBOLO_MEMORY_RESTART_MINUTES: '0.1',
+      })
+      const running = proc as NonNullable<typeof proc>
+      let left = false
+      void running.exited.then(() => {
+        left = true
+      })
+      // Past the time in which being short would be from the start.
+      await Bun.sleep(7_000)
+      expect(await (await fetch(new URL('fill', url))).text()).toContain('done')
+      const answers: string[] = []
+      const lost: string[] = []
+      while (!left && answers.length < 60) {
+        // One in hand at every moment, each overlapping the next.
+        void fetch(new URL('slow', url), { keepalive: false })
+          .then(async (answer) => answers.push(`${answer.status} ${await answer.text()}`))
+          .catch((error: { code?: string }) => {
+            // Refused is not taken: whoever asks tries again.
+            if (!/refused/i.test(String(error.code))) lost.push(String(error.code ?? error))
+          })
+        await Bun.sleep(500)
+      }
+      expect(await running.exited).toBe(75)
+      proc = undefined
+      await Bun.sleep(100)
+      expect(lost).toEqual([])
+      expect(answers.length).toBeGreaterThan(5)
+      expect(new Set(answers.map((answer) => answer.slice(0, 8)))).toEqual(new Set(['200 done']))
+
+      // Started again at once, it is well, and has its hour's turn behind it.
+      await start({ CROMBOLO_MEMORY_LIMIT_MB: '100000' })
+      expect(await (await fetch(new URL('health', url))).json()).toMatchObject({
+        ok: true,
+        degraded: false,
+        memory: { state: 'ok' },
+      })
+    } finally {
+      writeFileSync(config, kept)
+    }
+  }, 200_000)
 })

@@ -26,6 +26,8 @@ export interface CappedSiteOptions {
   image: string
   memoryMb: number
   env?: Record<string, string>
+  /** Docker's restart policy: what starts the site again when it exits. */
+  restart?: 'unless-stopped' | 'on-failure'
 }
 
 const run = (args: string[]) => {
@@ -84,6 +86,9 @@ export class CappedSite {
   #id = ''
   #now = { peak: 0, before: 0, current: 0, held: 0, resident: 0, heap: 0 }
   #kills = 0
+  /** What it held a moment ago, in bytes. */
+  #held = 0
+  #ballast: Array<Bun.Subprocess<'pipe', 'ignore', 'ignore'>> = []
   #followers: Array<ReturnType<typeof Bun.spawn>> = []
 
   private constructor(readonly options: CappedSiteOptions) {
@@ -111,6 +116,8 @@ export class CappedSite {
       `${options.memoryMb}m`,
       '--memory-swap',
       `${options.memoryMb}m`,
+      '--restart',
+      options.restart ?? 'no',
       '--publish',
       `127.0.0.1:${port}:8080`,
       ...Object.entries(env).flatMap(([name, value]) => ['--env', `${name}=${value}`]),
@@ -155,6 +162,7 @@ export class CappedSite {
     void eachLine(sampler.stdout, (line) => {
       const [current = 0, peak = 0, held = 0, kills = 0] = line.split(' ').map(Number)
       const now = this.#now
+      this.#held = held
       now.current = Math.max(now.current, current)
       now.held = Math.max(now.held, held)
       now.peak = Math.max(now.peak, peak)
@@ -174,6 +182,67 @@ export class CappedSite {
     void eachLine(logs.stdout, read)
     void eachLine(logs.stderr, read)
     this.#followers = [sampler, logs]
+  }
+
+  /** What it holds now, in MB. */
+  get heldMb(): number {
+    return this.#held / MB
+  }
+
+  /**
+   * Raises what the container holds to `mb` with a process beside the site, whose memory counts
+   * as the site's does and which ends with the container, or with `release`.
+   */
+  async press(mb: number) {
+    for (let n = 0; n < 5 && mb - this.heldMb > 4; n++) {
+      // Bun's own share, before it takes any more.
+      const more = Math.max(1, Math.floor(mb - this.heldMb - 25))
+      this.#ballast.push(
+        Bun.spawn(
+          [
+            'docker',
+            'exec',
+            '--interactive',
+            this.#id,
+            'bun',
+            '--eval',
+            `const held = Buffer.alloc(${more} * 1048576, 1); for await (const _ of Bun.stdin.stream()); process.exit(held[0] - 1)`,
+          ],
+          { stdin: 'pipe', stdout: 'ignore', stderr: 'ignore' },
+        ),
+      )
+      await Bun.sleep(1_500)
+    }
+  }
+
+  async release() {
+    const ballast = this.#ballast.splice(0)
+    for (const proc of ballast) proc.stdin.end()
+    await Promise.all(ballast.map((proc) => proc.exited))
+  }
+
+  /** How often its restart policy has started it again, and when it last started. */
+  restarts(): { count: number; startedAt: string } {
+    const [count, startedAt = ''] = docker(
+      'inspect',
+      '--format',
+      '{{.RestartCount}} {{.State.StartedAt}}',
+      this.#id,
+    ).split(' ')
+    return { count: Number(count), startedAt }
+  }
+
+  /** Waits for its restart policy to start it again, and until it is healthy. */
+  async startedAgain(after: string, seconds: number) {
+    for (let n = 0; n < seconds * 4; n++) {
+      if (this.restarts().startedAt !== after && (await this.healthy())) {
+        await Promise.all([...this.#followers, ...this.#ballast.splice(0)].map((p) => p.exited))
+        this.#follow()
+        return
+      }
+      await Bun.sleep(250)
+    }
+    throw new Error(`It was not started again within ${seconds} seconds`)
   }
 
   /** What became of it, when it is not running or the kernel killed a process of it. */
@@ -245,7 +314,7 @@ export class CappedSite {
   }
 
   remove() {
-    for (const proc of this.#followers.splice(0)) proc.kill()
+    for (const proc of [...this.#followers.splice(0), ...this.#ballast.splice(0)]) proc.kill()
     if (this.#id) run(['rm', '--force', '--volumes', this.#id])
   }
 }

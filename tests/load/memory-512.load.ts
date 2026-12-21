@@ -273,6 +273,10 @@ describe.skipIf(why !== undefined)(`a site within ${MEMORY_MB} MB`, () => {
       console.log(printed(measured, BUDGETS[name]))
       over.push(...overBudget(measured, BUDGETS[name]))
     }
+    // Story 699: how often a healthy site nears its limit, and that it never sheds.
+    const said = (words: string) => site.log.filter((line) => line.includes(words)).length
+    console.log(`  close to the limit ${said('Close to the memory limit')} times`)
+    expect(said('Short of memory')).toBe(0)
     expect(over).toEqual([])
   })
 })
