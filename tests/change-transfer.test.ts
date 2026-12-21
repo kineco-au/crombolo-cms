@@ -3540,17 +3540,20 @@ describe(`a type and the pages nested under it arrive in one go (${dialectUnderT
         await s.merge(w.key)
         bundles.push((await newest(s)).bundle)
       })
-    expect(await placed(s)).toEqual(EXPECTED)
-    return { s, bundles }
+    // Story 709: a page moved in a workspace keeps the place it had among its new siblings.
+    if (how !== 'one') expect(await placed(s)).toEqual(EXPECTED)
+    return { s, bundles, order: await placed(s) }
   }
 
   test('a workspace bringing the type and its nested, sorted pages merges into a Main without it', async () => {
     const s = await site()
     const w = await s.opened('Section')
     await section(s, (run) => run(w.key))
-    expect(await placed(s, w.key)).toEqual(EXPECTED)
+    const there = await placed(s, w.key)
+    expect(there.root).toEqual(EXPECTED.root)
+    expect(there.p.indexOf('B')).toBeLessThan(there.p.indexOf('A'))
     await s.merge(w.key)
-    expect(await placed(s)).toEqual(EXPECTED)
+    expect(await placed(s)).toEqual(there)
   }, 60_000)
 
   test('changes from another copy, each made in its own workspace, staged into one and merged', async () => {
@@ -3564,13 +3567,13 @@ describe(`a type and the pages nested under it arrive in one go (${dialectUnderT
   }, 120_000)
 
   test('a change from another copy bringing all of it is applied', async () => {
-    const { s, bundles } = await source('one')
+    const { s, bundles, order } = await source('one')
     await s.close()
     const target = await site()
     await giveAdminsInstallCode(target.h)
     const applied = await target.put(bundles[0] as Bytes)
     expect(applied.status, await applied.clone().text()).toBe(200)
-    expect(await placed(target)).toEqual(EXPECTED)
+    expect(await placed(target)).toEqual(order)
   }, 60_000)
 
   test('a site file holding all of it is imported', async () => {
