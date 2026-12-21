@@ -618,7 +618,11 @@ describe('the Crombolo demo, in English', () => {
       ],
       ['/features/history', 'Roll it back in your workspace', 'covered-prompt'],
       ['/features/the-inbox', 'work to approve, form entries to check', 'inbox'],
-      ['/for-editors', 'Work together', 'approvals-sent-back'],
+      ['/for-editors', 'Sign-off that works the way your team does', 'workflow-stages'],
+      ['/for-editors', 'Review a whole piece of work at once', 'approvals-inbox'],
+      ['/for-editors', 'Always know where things stand', 'workflow-in-progress'],
+      ['/for-editors', 'Once the last person approves', 'publish-options'],
+      ['/es/para-editores', 'Ten siempre claro en qué punto está todo', 'workflow-in-progress'],
     ] as const) {
       const { status, html } = await page(path)
       expect(status, path).toBe(200)

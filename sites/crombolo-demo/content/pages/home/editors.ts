@@ -17,7 +17,7 @@ export default page(landingPage, {
           values: {
             eyebrow: 'For editors',
             heading: 'Crombolo: a CMS for editorial teams',
-            text: 'Make changes in your own personal space, preview them as visitors will see them, and share them with your colleagues.',
+            text: "Make changes in your own personal space, preview them as visitors will see them, share them with your colleagues, and send them for sign-off when they're ready.",
             image: '/crombolo-logo.png',
             imageAsItIs: true,
             primaryLink: [{ path: '/home/features/blocks', name: 'Start with Write' }],
@@ -46,11 +46,39 @@ export default page(landingPage, {
         },
         {
           type: featureRowBlock,
+          alias: 'sign-off',
+          values: {
+            heading: 'Sign-off that works the way your team does',
+            text: html`<p>Set up the steps your team already follows: editors first, then legal, then marketing, or legal and marketing at the same time. Choose who decides at each step, and how many of them need to agree.</p>`,
+            image: '/workflow-stages.jpg',
+            link: [{ path: '/home/features/approval-workflows', name: 'See approval workflows' }],
+          },
+        },
+        {
+          type: featureRowBlock,
+          alias: 'review',
+          values: {
+            heading: 'Review a whole piece of work at once',
+            text: html`<p>Everything for a launch arrives in your Inbox as one request. Compare each change with what's live, accept or reject it, and send the work back with a note if something needs fixing.</p>`,
+            image: '/approvals-inbox.jpg',
+          },
+        },
+        {
+          type: featureRowBlock,
+          alias: 'standing',
+          values: {
+            heading: 'Always know where things stand',
+            text: html`<p>Writers can see whose decision their work is waiting for. Managers see everything in progress on one screen, so nothing gets stuck without anyone noticing.</p>`,
+            image: '/workflow-in-progress.jpg',
+          },
+        },
+        {
+          type: featureRowBlock,
           alias: 'publish',
           values: {
             heading: 'Publish',
-            text: html`<p>Changes that need sign-off are reviewed together in a single place, and approved changes can be published immediately or scheduled to publish later.</p>`,
-            image: '/approvals-sent-back.jpg',
+            text: html`<p>Once the last person approves, the whole piece of work goes live together, straight away or at the time you choose.</p>`,
+            image: '/publish-options.jpg',
             stage: ['publish'],
           },
         },
@@ -85,7 +113,7 @@ export default page(landingPage, {
           values: {
             eyebrow: 'Para editores',
             heading: 'Crombolo: un CMS para equipos editoriales',
-            text: 'Haz cambios en tu propio espacio personal, revísalos tal como los verán los visitantes y compártelos con tus compañeros.',
+            text: 'Haz cambios en tu propio espacio personal, revísalos tal como los verán los visitantes, compártelos con tus compañeros y envíalos para su aprobación cuando estén listos.',
             image: '/crombolo-logo.png',
             imageAsItIs: true,
             primaryLink: [{ path: '/home/features/blocks', name: 'Empieza por Escribir' }],
@@ -114,11 +142,41 @@ export default page(landingPage, {
         },
         {
           type: featureRowBlock,
+          alias: 'sign-off',
+          values: {
+            heading: 'Aprobaciones que siguen la forma de trabajar de tu equipo',
+            text: html`<p>Define los pasos que tu equipo ya sigue: primero los editores, luego el departamento legal y después marketing, o legal y marketing al mismo tiempo. Elige quién decide en cada paso y cuántas personas deben estar de acuerdo.</p>`,
+            image: '/workflow-stages.jpg',
+            link: [
+              { path: '/home/features/approval-workflows', name: 'Ver los flujos de aprobación' },
+            ],
+          },
+        },
+        {
+          type: featureRowBlock,
+          alias: 'review',
+          values: {
+            heading: 'Revisa un trabajo completo de una vez',
+            text: html`<p>Todo lo de un lanzamiento llega a tu bandeja de entrada como una sola solicitud. Compara cada cambio con lo que está publicado, acéptalo o recházalo, y devuelve el trabajo con una nota si hay algo que corregir.</p>`,
+            image: '/approvals-inbox.jpg',
+          },
+        },
+        {
+          type: featureRowBlock,
+          alias: 'standing',
+          values: {
+            heading: 'Ten siempre claro en qué punto está todo',
+            text: html`<p>Los redactores ven de quién es la decisión que espera su trabajo. Los responsables ven todo lo que está en curso en una sola pantalla, así que nada se queda parado sin que nadie se dé cuenta.</p>`,
+            image: '/workflow-in-progress.jpg',
+          },
+        },
+        {
+          type: featureRowBlock,
           alias: 'publish',
           values: {
             heading: 'Publicar',
-            text: html`<p>Los cambios que necesitan aprobación se revisan juntos en un solo lugar, y los cambios aprobados pueden publicarse al momento o programarse para más tarde.</p>`,
-            image: '/approvals-sent-back.jpg',
+            text: html`<p>Cuando la última persona da su aprobación, todo el trabajo se publica a la vez, al momento o a la hora que elijas.</p>`,
+            image: '/publish-options.jpg',
             stage: ['publish'],
           },
         },
