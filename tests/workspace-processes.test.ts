@@ -248,6 +248,60 @@ async function listedOnce(h: Harness, until: (items: Listed[]) => boolean) {
   return items
 }
 
+describe(`previews while the site is short of memory (${dialectUnderTest})`, () => {
+  test('are stopped one at a time, oldest first, and none started until it recovers', async () => {
+    const { h, opened, rendered, saveView, sharedPage } = await site()
+    const processes = h.server.workspaceProcesses
+    const first = await opened('First')
+    const second = await opened('Second')
+    await saveView('/parts/heading.tsx', PID_VIEW, first.key)
+    await saveView('/parts/heading.tsx', PID_VIEW, second.key)
+    const pid = pidIn((await rendered(first.key)).html)
+    await rendered(second.key)
+
+    processes?.pause(true)
+    expect(await processes?.stopOldest()).toBe(true)
+    expect(alive(pid)).toBe(false)
+    // One left running goes on answering.
+    expect((await rendered(second.key)).status).toBe('ok')
+    expect((await rendered(first.key)).status).toBe('paused')
+    expect(await processes?.stopOldest()).toBe(true)
+    expect(await processes?.stopOldest()).toBe(false)
+    expect(processes?.size).toBe(0)
+
+    // Editing goes on.
+    expect((await saveView('/parts/heading.tsx', PID_VIEW, first.key)).status).toBeLessThan(300)
+    expect(await sharedPage()).toContain('<h1>Welcome</h1>')
+    expect(await listedOnce(h, (list) => list.length === 0)).toEqual([])
+
+    processes?.pause(false)
+    expect((await rendered(first.key)).status).toBe('ok')
+  }, 20_000)
+
+  test('its page says previews are off, and Main is served', async () => {
+    const { h, opened, saveView, send, sharedPage } = await site({
+      workspacesHost: '{workspace}.preview.test',
+    })
+    const sale = await opened('Spring sale')
+    await saveView('/parts/heading.tsx', PID_VIEW, sale.key)
+    const { url } = (await (
+      await send('POST', `${WORKSPACES}/${sale.key}/open`, { path: '/' })
+    ).json()) as { url: string }
+    const visit = (address: string, cookie = '') =>
+      h.server.fetch(new Request(address, { headers: { cookie }, redirect: 'manual' }))
+    const cookie = (await visit(url)).headers.getSetCookie()[0]?.split(';')[0]
+    const page = () => visit(new URL('/', url).href, cookie)
+    h.server.workspaceProcesses?.pause(true)
+    const off = await page()
+    expect(off.status).toBe(503)
+    expect(off.headers.get('cache-control')).toBe('private, no-store')
+    expect(await off.text()).toContain('<h1>Previews are off for now</h1>')
+    expect(await sharedPage()).toContain('<h1>Welcome</h1>')
+    h.server.workspaceProcesses?.pause(false)
+    expect((await page()).status).toBe(200)
+  }, 20_000)
+})
+
 describe(`a workspace process that keeps failing (${dialectUnderTest})`, () => {
   test('three crashes in an hour list it, logged each time, and the site stays healthy', async () => {
     const { h, opened, rendered, saveView } = await site()

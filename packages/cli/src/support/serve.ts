@@ -77,6 +77,13 @@ import {
 
 /** How long a shutdown gets before it is abandoned and the process leaves anyway. */
 const SHUTDOWN_MS = 10_000
+/** How long the answers in hand get before a restart for want of memory goes on without them. */
+const DRAIN_MS = 60_000
+/** What the site leaves with to be started again: not 0, so a policy that restarts only failures does. */
+const RESTART_CODE = 75
+
+/** Set once the site listens: takes no more requests, finishes those in hand, and exits (story 699). */
+let leaveForRestart: (() => void) | undefined
 
 /**
  * Stops the site on SIGINT and SIGTERM.
@@ -98,21 +105,33 @@ const SHUTDOWN_MS = 10_000
  * A second signal, or a close that will not finish, leaves immediately.
  */
 function stopOnSignal(
-  listening: { stop: (closeActiveConnections?: boolean) => void },
+  listening: { stop: (closeActiveConnections?: boolean) => void; readonly pendingRequests: number },
   current: () => RunningNode | undefined,
 ): void {
   let stopping = false
-  const stop = (signal: string) => {
+  let draining = false
+  const stop = (signal: string, code = 0) => {
     // 130 is what a shell reports for a SIGINT death, and what this was.
     if (stopping) process.exit(130)
     stopping = true
     process.stderr.write(`\nStopping (${signal})…\n`)
-    setTimeout(() => process.exit(130), SHUTDOWN_MS).unref()
+    // A restart nobody waits for gives a job in hand its whole grace to go back in the queue.
+    setTimeout(() => process.exit(code || 130), code ? 2 * SHUTDOWN_MS : SHUTDOWN_MS).unref()
     void (async () => {
       listening.stop(true)
       const server = current()
       if (server) await server.close()
-      process.exit(0)
+      process.exit(code)
+    })()
+  }
+  leaveForRestart = () => {
+    if (draining || stopping) return
+    draining = true
+    void (async () => {
+      listening.stop(false)
+      const until = Date.now() + DRAIN_MS
+      while (listening.pendingRequests > 0 && Date.now() < until && !stopping) await Bun.sleep(50)
+      if (!stopping) stop('short of memory', RESTART_CODE)
     })()
   }
   if (!isSupervisedChild()) {
@@ -153,8 +172,14 @@ function supervisedRestart(): Promise<RestartOutcome> {
   })
 }
 
+/** How a site short of memory leaves, for whatever runs `crombolo start` to start it again. */
+const memory = { restart: () => leaveForRestart?.() }
+
 /** What the server is told about its supervisor: how to ask it for a new one. */
-const serverOptions = () => (isSupervisedChild() ? { restart: supervisedRestart } : {})
+const serverOptions = () => ({
+  memory,
+  ...(isSupervisedChild() ? { restart: supervisedRestart } : {}),
+})
 
 export interface StartOptions extends TransferFlagValues {
   keepAdmin: boolean
@@ -318,7 +343,7 @@ async function bootForRestart(io: Io, config: CromboloConfig, options: StartOpti
   let server: RunningNode | undefined
   try {
     let bundles: string[] = []
-    if (config.role === 'worker') server = await createWorker(config)
+    if (config.role === 'worker') server = await createWorker(config, { memory })
     else {
       server = await createServer(config, serverOptions())
       bundles = (await importStartupBundles(io, server, config, options)).lines
@@ -381,7 +406,7 @@ async function bootWithRetries(io: Io, config: CromboloConfig, options: StartOpt
             'usage',
             "A worker only runs the jobs; apply bundles and the site's content on an api or all node.",
           )
-        server = await createWorker(config)
+        server = await createWorker(config, { memory })
         current = server
         listening.reload(server.serveOptions as never)
         return { listening, server, bundles: [] }

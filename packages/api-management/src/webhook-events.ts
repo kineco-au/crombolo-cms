@@ -67,6 +67,11 @@ export const WEBHOOK_EVENTS: readonly WebhookEventInfo[] = [
   // Story 636: after a step servers on the last release could not follow, for a CDN to drop its copies.
   event('SiteUpgraded', 'Site Upgraded', 'Site'),
   event('CommerceCollectionChanged', 'Shop Collection Changed', 'Commerce'),
+  // Story 699: a server past its memory limit's thresholds.
+  event('MemoryShort', 'Short of Memory', 'Site'),
+  event('MemoryRecovered', 'Memory Recovered', 'Site'),
+  event('MemoryRestart', 'Restarting for Memory', 'Site'),
+  event('MemoryRestartHeld', 'Restart for Memory Held Back', 'Site'),
 ]
 
 /** Story 568: raised only by a site that names a shop, and offered only there. */

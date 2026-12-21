@@ -175,6 +175,11 @@ export function createWorkspaceSites(options: {
       options.processes?.stop(key)
     },
 
+    /** Drops every site's cache, to be built when next looked at; its process is left (story 699). */
+    drop(): void {
+      sites.clear()
+    },
+
     get size(): number {
       return sites.size
     },

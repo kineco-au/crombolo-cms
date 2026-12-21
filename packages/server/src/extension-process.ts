@@ -256,6 +256,8 @@ export interface ExtensionProcessOptions {
 }
 
 const START_TIMEOUT_MS = 30_000
+/** Unused for this long, its process may be stopped when the site is short of memory (story 699). */
+const RESTS_AFTER_MS = 10_000
 
 /** One extension's process: started when first needed, restarted after it stops, with a back-off. */
 export class ExtensionProcess {
@@ -278,6 +280,7 @@ export class ExtensionProcess {
   /** Settles once the running process's error output has been read to its end. */
   #errorsRead: Promise<void> = Promise.resolve()
   #stopped = false
+  #usedAt = 0
 
   constructor(options: ExtensionProcessOptions) {
     this.#options = options
@@ -459,12 +462,30 @@ export class ExtensionProcess {
   }
 
   #touch() {
+    this.#usedAt = Date.now()
     clearTimeout(this.#idle)
     const idleMs = this.#options.idleMs ?? 5 * 60_000
     if ((this.description?.routes.length ?? 0) > 0 || idleMs <= 0) return
     this.#idle = setTimeout(() => {
       if (this.#pending.size === 0) this.#kill()
     }, idleMs)
+  }
+
+  /** The process running it now, if one is. */
+  get pid(): number | undefined {
+    return this.#child?.pid
+  }
+
+  /** Stops its process when nothing uses it, to start again at its next call; says whether it did. */
+  async rest(unusedMs = RESTS_AFTER_MS): Promise<boolean> {
+    const child = this.#child
+    if (!child || this.#starting || this.#pending.size > 0 || this.#transactions.size > 0)
+      return false
+    if (Date.now() - this.#usedAt < unusedMs) return false
+    clearTimeout(this.#idle)
+    this.#kill()
+    await child.exited
+    return true
   }
 
   /** Stops it for good: the server is closing. */

@@ -55,6 +55,12 @@ export default class Status extends BaseCommand {
         },
       },
       {
+        name: 'memory',
+        type: 'object',
+        description:
+          'the memory limit known here, whether a supervisor restarts the site, and how each running server stands against its own limit',
+      },
+      {
         name: 'backOffice',
         type: 'object',
         nullable: true,
@@ -148,6 +154,14 @@ export default class Status extends BaseCommand {
         'server',
         `${server.nodeId}${server.role ? ` (${server.role})` : ''} on ${server.release ?? 'an earlier release'}`,
       )
+    const { limitMb, supervised, servers } = report.memory
+    if (limitMb !== null || supervised || servers.length > 0)
+      line(
+        'memory',
+        `${limitMb === null ? 'no limit known' : `${limitMb} MB`}, ${supervised ? 'restarted by a supervisor' : 'no supervisor named (CROMBOLO_SUPERVISED)'}`,
+      )
+    for (const server of servers)
+      line('', `${server.nodeId}: ${server.usedMb} of ${server.limitMb} MB in use`)
     for (const needed of report.attention) line('settings', `${needed.area}: ${needed.reason}`)
     // Story 623: said, never counted as a problem, so the exit is unchanged.
     if (report.backOffice) this.say(`\n  ⚠ ${report.backOffice.warning}`)

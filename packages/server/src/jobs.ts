@@ -64,6 +64,8 @@ export interface JobsOptions {
    */
   formHandlers?: HandlerRunner
   formHandlersMs?: number
+  /** How often each clean-up runs: hourly unless a test says otherwise. */
+  cleanupMs?: number
   /** Drains the delivery queue. */
   webhooks?: Pick<WebhookService, 'runDue'>
   webhooksMs?: number
@@ -90,6 +92,8 @@ export interface JobsOptions {
    * announced as an editor's publish is.
    */
   operations: DocumentOperations
+  /** Story 699: whether the jobs that can wait do, while the site is short of memory. */
+  waiting?: () => boolean
 }
 
 /** A delivery a node took and never finished is retried after this long: that node died. */
@@ -131,6 +135,8 @@ export interface BackgroundJobs {
    * server closing next never takes the database from under it.
    */
   stop(): Promise<void>
+  /** Runs what fell due while the jobs that can wait did (story 699). */
+  resume(): void
   /** Whether the timers are armed; false on a node whose role is not to run them. */
   started(): boolean
 }
@@ -352,10 +358,16 @@ export function createBackgroundJobs(options: JobsOptions): BackgroundJobs {
     return indexing
   }
 
-  const indexQuietly = () =>
-    tracked(runSearchIndexing()).catch((error: unknown) => {
+  const waiting = () => options.waiting?.() ?? false
+  /** The jobs that fell due while they waited. */
+  const overdue = new Set<() => Promise<void>>()
+
+  const indexQuietly = async () => {
+    if (waiting()) return
+    await tracked(runSearchIndexing()).catch((error: unknown) => {
       logger('jobs').error('Search indexing failed', { error })
     })
+  }
 
   // One guard per job: a slow webhook run skips its own next tick, never a
   // scheduled publish's.
@@ -378,6 +390,15 @@ export function createBackgroundJobs(options: JobsOptions): BackgroundJobs {
     const timer = setInterval(guarded(job), ms)
     timer.unref()
     timers.push(timer)
+  }
+
+  /** Clean-up, which waits while the site is short of memory and is then run once. */
+  const hourly = (job: () => Promise<unknown>) => {
+    const run = guarded(job)
+    every(options.cleanupMs ?? 60 * 60_000, async () => {
+      if (waiting()) overdue.add(run)
+      else await run()
+    })
   }
 
   // Story 262: each run a span and a count, on the role that ran it. The search
@@ -412,7 +433,7 @@ export function createBackgroundJobs(options: JobsOptions): BackgroundJobs {
     runContentNotifications,
     runSearchIndexing,
     kickSearchIndexing() {
-      if (timers.length === 0 || kicked) return
+      if (timers.length === 0 || kicked || waiting()) return
       kicked = setTimeout(() => {
         kicked = undefined
         void indexQuietly()
@@ -438,24 +459,29 @@ export function createBackgroundJobs(options: JobsOptions): BackgroundJobs {
       const notifications = options.contentNotifications
       if (notifications) {
         every(options.contentNotificationsMs ?? 15_000, runContentNotifications)
-        every(60 * 60_000, () => notifications.prune(new Date(Date.now() - 30 * 86_400_000)))
+        hourly(() => notifications.prune(new Date(Date.now() - 30 * 86_400_000)))
       }
-      if (options.versionCleanup.enabled) every(60 * 60_000, runVersionCleanup)
-      if (options.auditRetentionDays) every(60 * 60_000, runAuditRetention)
-      if (options.removeOldSearches) every(60 * 60_000, runSearchesRetention)
-      every(60 * 60_000, runActivityRetention)
+      if (options.versionCleanup.enabled) hourly(runVersionCleanup)
+      if (options.auditRetentionDays) hourly(runAuditRetention)
+      if (options.removeOldSearches) hourly(runSearchesRetention)
+      hourly(runActivityRetention)
       // Story 602: an analytics tool's answers are kept a month, for when it is down.
-      every(60 * 60_000, () =>
-        removeKeptFigures(options.db, new Date(Date.now() - 30 * 86_400_000)),
-      )
+      hourly(() => removeKeptFigures(options.db, new Date(Date.now() - 30 * 86_400_000)))
       const files = options.mediaFiles
-      if (files) every(60 * 60_000, () => files.cleanupExpired())
+      if (files) hourly(() => files.cleanupExpired())
     },
     async stop() {
       for (const timer of timers.splice(0)) clearInterval(timer)
       if (kicked) clearTimeout(kicked)
       kicked = undefined
+      overdue.clear()
       await Promise.allSettled([...inFlight])
+    },
+    resume() {
+      if (timers.length === 0) return
+      this.kickSearchIndexing()
+      for (const run of overdue) void run()
+      overdue.clear()
     },
     started() {
       return timers.length > 0

@@ -19,6 +19,8 @@ export interface DiagnosticsOptions {
   heapIntervalSeconds: number
   /** A handler still running after this long is named in the report. */
   slowRequestMs?: number
+  /** Count what is in hand though neither of the others is on (story 699). */
+  countRequests?: boolean
 }
 
 /** The part of Bun's server the report reads. */
@@ -49,6 +51,8 @@ export interface Diagnostics {
   /** `fetch`, traced and counted. Returns it unchanged when tracing and reports are both off. */
   wrap<S extends ServerCounts>(fetch: Fetch<S>): Fetch<S>
   sample(): DiagnosticsSample
+  /** Whether a handler has run past `slowRequestMs`. */
+  busy(): boolean
   stop(): void
 }
 
@@ -102,7 +106,7 @@ export function createDiagnostics(options: DiagnosticsOptions): Diagnostics {
 
   return {
     wrap(fetch) {
-      if (!options.traceRequests && !timer) return fetch
+      if (!options.traceRequests && !timer && !options.countRequests) return fetch
       return async (request, bunServer) => {
         server = bunServer
         const id = next++
@@ -136,6 +140,10 @@ export function createDiagnostics(options: DiagnosticsOptions): Diagnostics {
       }
     },
     sample,
+    busy() {
+      const before = performance.now() - slowMs
+      return [...inFlight.values()].some((request) => request.started <= before)
+    },
     stop() {
       if (timer) clearInterval(timer)
     },

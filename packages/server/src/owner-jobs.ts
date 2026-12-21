@@ -208,6 +208,8 @@ export function createJobRunner(options: {
   now?: () => Date
   /** Told after each job is queued, so whoever runs them can start on it. */
   onEnqueued?: () => void
+  /** Jobs left in the queue for now, as the site is short of memory (story 699). */
+  waiting?: () => readonly { owner: string; name: string }[]
 }): JobRunner {
   const jobs = new JobRepository(options.db)
   const log = logger('jobs')
@@ -382,7 +384,7 @@ export function createJobRunner(options: {
           .filter((owner) => owner.on())
           .map((owner) => owner.id)
         if (owners.length === 0) break
-        const job = await jobs.claimNext(options.nodeId, now(), owners)
+        const job = await jobs.claimNext(options.nodeId, now(), owners, options.waiting?.())
         if (!job) break
         const done = run(job)
         lastClaimAt = now()

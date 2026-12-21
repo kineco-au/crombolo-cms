@@ -3,11 +3,13 @@
  * time or until resumed, as a host does around a deployment. `GET` says whether it is
  * paused, for the back office's banner; `POST` pauses or resumes, for a caller who may
  * apply a change (Apply changes), as a host promoting one does. docs/operations.md,
- * "Pausing editing".
+ * "Pausing editing". Story 699: an administrator's `GET` also says when the site is close to
+ * its memory limit or short of it, for the same banner.
  */
 import type { Principal } from '@crombolo/api-management/domain'
 import {
   type Db,
+  type MemoryState,
   pauseWrites,
   readWritesPaused,
   resumeWrites,
@@ -23,6 +25,8 @@ export interface MaintenanceApiOptions {
   /** Whether the principal may pause and resume: Apply changes, as applying a change asks. */
   mayPause: (principal: Principal) => boolean
   now?: () => Date
+  /** Story 699: the worst any running server of the site stands against its memory limit. */
+  memory?: () => Promise<MemoryState | undefined>
   /** Story 543: asked before each write; refuses a content write on a locked site. */
   gate?: Gate
 }
@@ -78,7 +82,13 @@ export function createMaintenanceApi(options: MaintenanceApiOptions) {
   }
 
   const routes = routeTable<Call>([
-    read('', async ({ full }) => Response.json(view(await readWritesPaused(db, now()), full))),
+    read('', async ({ principal, full }) => {
+      const memory = principal.isAdmin ? await options.memory?.() : undefined
+      return Response.json({
+        ...view(await readWritesPaused(db, now()), full),
+        ...(memory && memory !== 'ok' ? { memory } : {}),
+      })
+    }),
     write('POST', '', 'allowed', async ({ request, principal, full }) => {
       if (!options.mayPause(principal))
         return Response.json(

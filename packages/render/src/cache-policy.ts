@@ -324,6 +324,10 @@ export class RememberedAnswers<T extends RememberedAnswer = RememberedAnswer> {
   delete(address: string): void {
     this.#answers.delete(address)
   }
+
+  clear(): void {
+    this.#answers.clear()
+  }
 }
 
 /** The headers a remembered answer repeats: the ETag, the lifetime and the purge tags. Pure. */

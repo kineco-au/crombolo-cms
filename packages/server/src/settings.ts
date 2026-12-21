@@ -36,6 +36,7 @@ const SECTIONS = [
   'Public site',
   'Remote',
   'Logging',
+  'Memory',
   'Telemetry',
   'Command line',
   'AWS credentials',
@@ -626,7 +627,7 @@ const DECLARED = [
     default: '10',
     section: 'Schema',
     description:
-      'How many workspaces with changed templates one server shows at once, each kept apart from the site. Past it, the one least recently looked at is stopped, and started again when next asked for.',
+      'How many workspaces with changed templates one server shows at once, each kept apart from the site. Past it, the one least recently looked at is stopped, and started again when next asked for. Where the memory limit is known, the default is as many as half of it has room for at 192 MB each: 1 on 512 MB.',
   },
   {
     env: 'CROMBOLO_WORKSPACE_PROCESS_IDLE_MINUTES',
@@ -642,7 +643,7 @@ const DECLARED = [
     default: '1024',
     section: 'Schema',
     description:
-      'How much memory a workspace with changed templates may use before it is stopped, to start again when next asked for.',
+      'How much memory a workspace with changed templates may use before it is stopped, to start again when next asked for. Where the memory limit is known, the default is its share of half of it.',
   },
   {
     env: 'CROMBOLO_WORKSPACE_RENDER_SECONDS',
@@ -1352,6 +1353,54 @@ const DECLARED = [
     section: 'Logging',
     description:
       'Every this many seconds, prints the memory in use and the requests in flight. `0` is off.',
+  },
+
+  // Memory (story 699)
+  {
+    env: 'CROMBOLO_MEMORY_LIMIT_MB',
+    kind: 'number',
+    section: 'Memory',
+    description:
+      'The memory the site may have, for an instance that is not a container with a limit of its own, which is read and wins. With neither, the site does not watch its memory.',
+  },
+  {
+    env: 'CROMBOLO_MEMORY_WARN_PERCENT',
+    kind: 'number',
+    default: '80',
+    section: 'Memory',
+    description:
+      'Past this much of the memory limit, administrators are told the site is close to it.',
+  },
+  {
+    env: 'CROMBOLO_MEMORY_SHED_PERCENT',
+    kind: 'number',
+    default: '90',
+    section: 'Memory',
+    description:
+      'Past this much of the memory limit, previews of workspaces with changed templates and the background jobs that can wait are paused until the site has been under the warning for a minute.',
+  },
+  {
+    env: 'CROMBOLO_SUPERVISED',
+    kind: 'boolean',
+    default: 'false',
+    section: 'Memory',
+    description:
+      'Says that something starts the site again when it exits: a container’s restart policy, systemd or a hosting platform. A site still short of memory with everything paused then restarts itself. `crombolo start` alone does not start it again.',
+  },
+  {
+    env: 'CROMBOLO_MEMORY_RESTART_MINUTES',
+    kind: 'number',
+    default: '5',
+    section: 'Memory',
+    description:
+      'How long a supervised site stays short of memory, with everything paused, before it restarts itself. One already short this soon after starting does not: a restart would not help.',
+  },
+  {
+    env: 'CROMBOLO_MEMORY_RESTART_EVERY_MINUTES',
+    kind: 'number',
+    default: '60',
+    section: 'Memory',
+    description: 'The least time between two such restarts.',
   },
 
   // Telemetry (story 262): OpenTelemetry's own variables, read as its specification names them.
