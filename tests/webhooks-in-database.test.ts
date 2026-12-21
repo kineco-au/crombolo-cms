@@ -10,6 +10,7 @@ import {
   cromboloPlan,
   type Db,
   isListedSiteFile,
+  mergeChoicesMigration,
   migrate,
   readKeyValue,
   WEBHOOK_FILES_TO_MOVE,
@@ -17,6 +18,7 @@ import {
   WorkspaceFileRepository,
   WorkspaceRepository,
   webhookChangesInWorkspaces,
+  webhooksInDatabaseMigration,
 } from '@crombolo/data'
 import {
   moveWebhookFiles,
@@ -26,6 +28,16 @@ import {
   webhookKeyFor,
 } from '@crombolo/server'
 import { migratedDb, undoWebhooksInDatabase } from './support/db.ts'
+
+/** Undoes 151 and puts the schema's state back where 150 left it, so the next migrate runs 151. */
+async function before151(db: Db): Promise<void> {
+  await undoWebhooksInDatabase(db)
+  await db.exec('UPDATE key_value SET value = ? WHERE value = ?', [
+    mergeChoicesMigration.to,
+    webhooksInDatabaseMigration.to,
+  ])
+}
+
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const dbs: Db[] = []
@@ -65,7 +77,7 @@ async function upgraded(files: Record<string, string> = {}) {
   })
   const db = await migratedDb()
   dbs.push(db)
-  await undoWebhooksInDatabase(db)
+  await before151(db)
   await migrate(db, cromboloPlan, { by: 'test' })
   const dirsOf = { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components') }
   return { db, root, dirs: dirsOf }
@@ -138,7 +150,7 @@ export const broken = webhook({ colour: 1 })
   test("an open workspace's change to a webhook file is named first, and taken out", async () => {
     const db = await migratedDb()
     dbs.push(db)
-    await undoWebhooksInDatabase(db)
+    await before151(db)
     const workspace = await new WorkspaceRepository(db).open({
       name: 'Hooks',
       ownerKey: crypto.randomUUID(),

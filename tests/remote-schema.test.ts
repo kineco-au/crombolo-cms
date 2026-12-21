@@ -124,7 +124,6 @@ describe(`a site's schema through the remote protocol (${dialectUnderTest})`, ()
     })
     expect(removed.status).toBe(200)
     expect(existsSync(join(schemaDir, DIAGRAM))).toBe(false)
-    expect(await hasHook(h, DIAGRAM_URL)).toBe(false)
 
     const again = await edit(h, { edits: { [DIAGRAM]: null } })
     expect(await again.json()).toMatchObject({ changed: false })

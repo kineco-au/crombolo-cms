@@ -571,6 +571,8 @@ describe('writing schema from the command line (story 161)', () => {
     ok('workflows', 'new', 'signOff', '--content-type', 'contentPage')
     refused('refused', 'workflows', 'new', 'other', '--content-type', 'nothing')
 
+    // Story 708: the command works on the running site, which imports its views.
+    symlinkSync(join(ROOT, 'node_modules'), join(dir, 'node_modules'))
     ok(
       'webhooks',
       'new',

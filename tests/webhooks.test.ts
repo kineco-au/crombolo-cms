@@ -10,6 +10,7 @@ import { join } from 'node:path'
 import { WebhookRepository, type WebhookRow } from '@crombolo/data'
 import {
   bundleEventProblems,
+  createWebhookService,
   MASKED,
   openSecret,
   readWebhookFile,
@@ -523,16 +524,14 @@ describe("kept in the environment's database (story 708)", () => {
     expect(row?.sealedHeaders).not.toContain('hunter2')
     expect(row?.sealedHeaders).not.toContain('WEBHOOK_TEST_TOKEN')
 
-    s.h.server.config.secretKey = undefined
-    const edit = await s.h.put(`${V1}/webhook/${id}`, {
-      url: remote.url,
-      events: ['Crombolo.ContentPublish'],
+    // A server without the key, as another node of the same database might be.
+    const keyless = createWebhookService({ db: s.h.server.db })
+    const edit = await keyless.update(id, {
+      ...((await keyless.get(id)) as WebhookDefinition),
       enabled: false,
-      contentTypeKeys: [],
-      headers: { Authorization: MASKED, 'X-Env': 'env:WEBHOOK_TEST_TOKEN' },
     })
-    expect(edit.status).toBe(400)
-    expect(((await edit.json()) as { title: string }).title).toContain('cannot be changed here')
+    expect(edit).toMatchObject({ ok: false, status: 400 })
+    expect(!edit.ok && edit.reason).toContain('cannot be changed here')
     expect((await new WebhookRepository(s.h.server.db).all())[0]).toEqual(row as WebhookRow)
   })
 
