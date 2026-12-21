@@ -275,10 +275,12 @@ describe('the published package', () => {
         'DELIVERY_API_PATH',
         'DeliveryError',
         'contentKeysIn',
+        'countPage',
         'createDeliveryClient',
         'decodeEntities',
         'isExpanded',
         'memoryConditionalStore',
+        'placeAnalytics',
         'walkRichText',
       ])
     } finally {
