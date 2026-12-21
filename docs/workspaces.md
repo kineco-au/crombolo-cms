@@ -1249,6 +1249,44 @@ left there for its owner to merge, or with `--merge` (`merge: true` in code and 
 merged at once as its importer, on the import's rights (story 700). How it is enforced
 is in [`workflows.md`](workflows.md#main-takes-changes-only-by-a-merge).
 
+#### Publishing to Main in one step (story 703)
+
+On a page no workflow covers, which the person could publish directly, *Save and publish* in Main
+needs no prompt: the change goes to Main as a merge, by that person.
+
+- **The button** takes the place of Umbraco's *Save and publish* (`publish-to-main.js`, a
+  workspace action overwriting `Umb.WorkspaceAction.Document.SaveAndPublish` while its condition
+  holds, built as Umbraco's own split button). With no merge choice declared it reads *Publish
+  to Main*; with one, it is labelled by the person's default for it (story 704) and its menu
+  holds the choice's options. With more than one, it does not show.
+- **What it does** (`publish-to-main-model.js`): opens a workspace named after the page, as
+  *Create workspace*'s field starts; makes the save and publish there through the covered
+  prompt's interceptors (`inWorkspace`); merges it at once (`POST /{key}/merge`), the main click
+  leaving the choice to its default, a menu option sending `choices`; then reloads the page and
+  stays in Main. The workspace, the change, the audit log's merge entry and
+  `Crombolo.WorkspaceMerged` are as if made by hand. Nothing is sent for approval.
+- **Whether it shows:** `GET /publish-to-main/{page}` answers `{ direct, page }`: Main is
+  merge-only, no workflow covers the page, the person may update and publish it where it stands,
+  no more than one choice is declared, and it is not CI. `GET /mine` answers `mainMergeOnly`,
+  and only then is the button registered. A page not saved yet keeps Umbraco's button.
+- **Fallbacks keep 669's prompt:** *Save* alone, a page a workflow covers, one the person may
+  not publish, more than one choice declared, a page not saved yet. The prompt is titled
+  *New workspace*, with an info box under the title giving the reason: "Main takes changes only
+  by a merge, so this change needs a new workspace.", or "<Workflow> covers this page, so this
+  change needs a new workspace." The merge-only refusal names a covering workflow
+  (`covered.workflow`) for it. Inside a named workspace nothing changes.
+- **A failed merge** (a conflict, a refusal) leaves the change in its workspace and switches the
+  tab there, the page saying "Not published to Main: <reason> Your change is kept here."
+  (`publish-to-main-line.js`, in the screen banner). A save or publish refused in the workspace
+  leaves it there too; one that wrote nothing discards the workspace.
+- **From the command line:** `crombolo content publish <page> --merge` and `content update …
+  --merge`, with `--choice <choice>=<option>`: a workspace named after the page, the change made
+  there, merged at once as whoever is signed in (`support/merge-at-once.ts`), as `site import
+  --merge` merges an import. Refused, writing nothing, where a workflow covers the page (or a
+  page below it, with `--descendants`), where the person may not make or merge the change (the
+  workspace is discarded), and on a site whose Main is not merge-only. A conflict leaves the
+  change in its workspace, naming it. `-o json` answers `merged: { workspace, changeId, choices }`.
+
 An extension's routes and screens (story 459) are sent the tab's workspace too, and what
 they write through `api` lands there, in the person's rights; one naming none lands in
 Main. What an extension's install, upgrade or

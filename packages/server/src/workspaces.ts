@@ -104,6 +104,7 @@ import { fileName, workspaceMarks } from './workspace-marks.ts'
 import {
   type ApprovedActs,
   approvedActs,
+  coveredInMain,
   createWorkspaceRequests,
   RequestRefused,
   type WorkspaceRequests,
@@ -1207,6 +1208,8 @@ export function createWorkspacesApi(
     mayStage?: (principal: Principal, workspace: Workspace) => Promise<string | undefined>
     /** Story 696: the choices the site's extensions ask at a merge, as they are now. */
     choices?: () => readonly DeclaredChoice[]
+    /** Story 703: whether Main takes changes only by a merge. */
+    mergeOnly?: () => boolean
   },
 ) {
   const workspaces = new WorkspaceRepository(db)
@@ -2391,6 +2394,8 @@ export function createWorkspacesApi(
         // Story 388: what the back office shows each item as, and where it links.
         contentLocked: locked,
         editedAt: locked ? (options.editedAt?.() ?? null) : null,
+        // Story 703: Publish in Main goes there in one step where it may.
+        mainMergeOnly: options.mergeOnly?.() === true,
       })
     }),
 
@@ -2398,6 +2403,27 @@ export function createWorkspacesApi(
     read(
       'choices',
       guarded(async ({ principal }) => json({ choices: declaredFor(principal).map(choiceView) })),
+    ),
+
+    // Story 703: whether Save and publish of this page in Main goes there in one step: Main
+    // takes changes only by a merge, no workflow covers it, the person could publish it
+    // directly, and no more than one choice is asked. With its name, for its workspace.
+    read(
+      'publish-to-main/*page',
+      guarded(async ({ principal, parts }) => {
+        const page = parts()[1]
+        if (!page || !UUID.test(page)) return undefined
+        const node = await new NodeRepository(db).byKey(normaliseUuid(page))
+        if (!node || node.objectType !== ObjectTypes.Document) return json({ direct: false })
+        const chain = (await chainsOf(db, [node.id])).get(node.id) ?? []
+        const direct =
+          options.mergeOnly?.() === true &&
+          !principal.ci &&
+          declared().length <= 1 &&
+          mayChangeAt(principal, 'document', chain, ['update', 'publish']) &&
+          !(await coveredInMain(db, [{ key: node.key, does: 'publish' }]))
+        return json({ direct, page: node.text ?? node.key })
+      }),
     ),
 
     read(

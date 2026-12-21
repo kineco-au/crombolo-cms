@@ -55,20 +55,76 @@ The words on artboards 34 and 10 were approved on 2026-12-21.
 
 ## Acceptance criteria
 
-- [ ] On a merge-only Main, *Save and publish* on an uncovered page the person may merge puts it in
+- [x] On a merge-only Main, *Save and publish* on an uncovered page the person may merge puts it in
       Main as a merge, by that person, through a workspace named after the page, with no dialog;
       the tab stays in Main.
-- [ ] With one merge choice declared, the button is split: its menu is the choice's options, its
+- [x] With one merge choice declared, the button is split: its menu is the choice's options, its
       main click the default, and the answer recorded is the one picked. With none, it reads
       *Publish to Main*.
-- [ ] Each fallback (covered, not theirs to merge, *Save* alone, more than one choice) opens 669's
+- [x] Each fallback (covered, not theirs to merge, *Save* alone, more than one choice) opens 669's
       prompt, titled *New workspace* with the info box giving its reason; inside a named workspace nothing changes.
-- [ ] `--merge` (with `--choice`) on the content commands publishes to a merge-only Main in one
+- [x] `--merge` (with `--choice`) on the content commands publishes to a merge-only Main in one
       step, and is refused, writing nothing, where the change is covered or not theirs to merge;
       `-o json` answers the change made. `cli:spec` updated.
-- [ ] A failed merge leaves the change in its workspace, the tab switched there, with the reason
+- [x] A failed merge leaves the change in its workspace, the tab switched there, with the reason
       shown.
-- [ ] Nothing changes on a site whose Main is not merge-only.
-- [ ] The design board shows the button in Main and each fallback.
-- [ ] Tests (the button's model and a browser journey), docs (`docs/workspaces.md`, "Main takes
+- [x] Nothing changes on a site whose Main is not merge-only.
+- [x] The design board shows the button in Main and each fallback.
+- [x] Tests (the button's model and a browser journey), docs (`docs/workspaces.md`, "Main takes
       changes only by a merge"), release notes.
+
+## Implementation notes
+
+- **No fork commit.** The button is a plugin workspace action that `overwrites` Umbraco's
+  `Umb.WorkspaceAction.Document.SaveAndPublish` while its condition holds (Umbraco drops an
+  overwritten action only while the overwriting one is permitted), with one
+  `workspaceActionMenuItem` per option: Umbraco's own split-button pattern (`uui-button-group`
+  and its menu), as Save and publish is built. `publish-to-main.js` registers them from
+  `workspaces.js` once `GET /mine` says `mainMergeOnly`; `publish-to-main-model.js` holds the
+  decisions, tested in `tests/publish-to-main.test.ts`.
+- **The one step** runs Umbraco's own `saveAndPublish()` inside the covered prompt's new
+  `inWorkspace(key, run)` (its writes carry the new workspace's header; it answers whether it
+  wrote and whether a write failed), then `POST /{key}/merge` with `accept: []`, then reloads
+  the page in Main.
+- **Server:** `GET /workspaces/publish-to-main/{page}` (`{ direct, page }`), `mainMergeOnly` on
+  `GET /mine`, and `mergeOnlyInMain` names a covering workflow (`covered.workflow`) so the
+  prompt can give its reason. Words of the refusal are unchanged.
+- **The prompt:** titled *New workspace*; the reason in a `crombolo-callout kind="info"` under
+  the title (`covered-prompt.js`).
+- **A failed merge:** the tab switches to the workspace and `crombolo-not-published-line`
+  (`publish-to-main-line.js`, in the screen banner the fork already gives) says why.
+- **The command line:** `--merge` and `--choice` on `content publish` and `content update`
+  (`support/merge-at-once.ts`); `-o json` answers `merged`. `cli:spec` updated.
+- **Tests:** `tests/publish-to-main.test.ts` (the model, the manifests, `inWorkspace`),
+  `tests/covered-prompt.test.ts` (the retitled prompt), `tests/main-merge-only.test.ts` (the
+  route, the refusal naming the workflow, the one step through the API, two choices, setting
+  off), `tests/publish-to-main-cli.test.ts`; browser: `tests/browser/publish-to-main.browser.ts`
+  (split button, plain button, the Save fallback, a failed merge) on two merge-only sites
+  `serve.ts` now boots (ports +8 and +9), and `covered-prompt.browser.ts` updated for the new
+  title. The browser tests were written, not run.
+- **Decisions taken:**
+  1. A page not saved yet keeps Umbraco's *Save and publish*, so it falls back to the prompt:
+     coverage and rights are asked of a page Main holds.
+  2. In Main the button's menu holds only the choice's options, as the board draws it; Umbraco's
+     *Unpublish*, *Schedule* and *Publish with descendants* hang off the button it replaces, so
+     they are reached from a named workspace there.
+  3. The merge is sent with `accept: []`: a merge with findings to accept fails, leaving the
+     change in its workspace as any failed merge does.
+  4. A save or publish refused inside the new workspace switches there (the back office already
+     said why); one that wrote nothing (a variant picker cancelled) discards the workspace.
+  5. `--merge` goes on `content publish` and `content update` (the commands that save or
+     publish an existing page); `content new` keeps `--workspace`, as the back office does for a
+     page not saved yet. `--merge` and `--workspace` exclude each other; `--choice` needs
+     `--merge`; a Library item refuses it.
+  6. Without merge-only Main, `--merge` is refused (usage), not quietly ignored.
+  7. On the command line, a change the person may not make or merge discards the workspace and
+     says "Nothing was written."; a conflict keeps it, naming it.
+- **Words beyond the board and the story:** "--merge is for a site whose Main takes changes only
+  by a merge: leave it out, and the change is made in Main."; "--merge is for pages, not Library
+  items."; "Nothing was written." after a refusal; "Not published to Main: <reason> Your change is
+  kept in the workspace "<name>"." on the command line, with the hint "`crombolo workspace merge
+  "<name>"` merges it once that is settled."; "<name> was merged into Main." (700's words); the
+  flags' summaries.
+- **Differences from the board:** Umbraco's look (uui buttons, its split-button menu without
+  check marks); the info box is the plugin's `crombolo-callout`; the failed-merge line is a
+  warning callout in the screen banner above the page.
