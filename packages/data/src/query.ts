@@ -124,7 +124,7 @@ export function now(db: Db): RawBuilder<string> {
   return sql<string>`${sql.raw(db.dialect.now())}`
 }
 
-export type RowLock = 'update' | 'share' | 'update skip locked'
+export type RowLock = 'update' | 'share' | 'update skip locked' | 'key share skip locked'
 
 /**
  * Locks the rows a select reads, where the engine can: Postgres. SQLite has a
@@ -136,6 +136,7 @@ export function rowLock<Q extends SelectQueryBuilder<any, any, any>>(db: Db, mod
     if (db.dialect.name !== 'postgres') return query
     if (mode === 'share') return query.forShare() as Q
     if (mode === 'update') return query.forUpdate() as Q
+    if (mode === 'key share skip locked') return query.forKeyShare().skipLocked() as Q
     return query.forUpdate().skipLocked() as Q
   }
 }

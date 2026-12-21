@@ -263,6 +263,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `647` | Bun workers soak tested for running actions | could | S | backlog | — |
 | `648` | Server actions run in a worker, swapped when they change | could | L | backlog | 644, 647, 649 |
 | `649` | An action in a worker reaches the site through the server | could | L | ready | 644 |
+| `701` | A page deleted while search indexes it never deadlocks | must | S | in progress | — |
 
 ### Epic S — Workspaces and changes
 

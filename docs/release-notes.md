@@ -6,6 +6,12 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+### Fixed
+
+- On Postgres, deleting a page for good or discarding a workspace while search was
+  catching up could fail with a database error. The search indexer now steps
+  around a page that is being deleted (701).
+
 ## v0.106.0 — 2026-12-20
 
 Tried beside 0.105.0.

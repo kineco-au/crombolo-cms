@@ -19,6 +19,7 @@ import {
   searchWords,
   valueText,
 } from '@crombolo/data'
+import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
@@ -453,6 +454,51 @@ describe('indexing beside other writers', () => {
         now.mockRestore()
         sleep.mockRestore()
       }
+    },
+  )
+
+  test.skipIf(dialectUnderTest !== 'postgres')(
+    'passes over a page a delete holds, so the two never deadlock (story 701)',
+    async () => {
+      const { h, page, index } = await site()
+      await index()
+      const key = await page('Going')
+      const [row] = await h.server.db.query<{ id: number }>(
+        'SELECT id FROM node WHERE unique_id = ?',
+        [key],
+      )
+      const id = Number(row?.id)
+      await queueForSearch(h.server.db, [id])
+      const queued = async () =>
+        (await h.server.db.query('SELECT node_id FROM search_index_queue WHERE node_id = ?', [id]))
+          .length
+      const other = await connect()
+      let release!: () => void
+      let held!: () => void
+      const holding = new Promise<void>((resolve) => (held = resolve))
+      // A delete holds the node from its first statement, and reaches the queue row last.
+      const deleting = other.transaction(async (tx) => {
+        await tx.query('SELECT id FROM node WHERE id = ? FOR UPDATE', [id])
+        held()
+        await new Promise<void>((resolve) => (release = resolve))
+      })
+      await holding
+      try {
+        const run = new SearchIndex(h.server.db).indexQueued()
+        const waited = await Promise.race([
+          run.then(() => false),
+          Bun.sleep(3_000).then(() => true),
+        ])
+        expect(waited).toBe(false)
+        expect(await run).toBe(0)
+        expect(await queued()).toBe(1)
+      } finally {
+        release()
+        await deleting
+        await other.close()
+      }
+      expect(await new SearchIndex(h.server.db).indexQueued()).toBe(1)
+      expect(await queued()).toBe(0)
     },
   )
 

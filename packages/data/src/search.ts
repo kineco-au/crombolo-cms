@@ -225,7 +225,7 @@ export class SearchIndex {
 
   /**
    * Indexes up to `limit` queued items, oldest first, and returns how many it
-   * indexed. Each item is its own transaction, claimed by locking its queue row:
+   * indexed. Each item is its own transaction, claimed by locking its node, then its queue row:
    * a second indexer passes over it, and a write queueing it again bumps the
    * generation, so the row outlives this run and the item is indexed once more.
    *
@@ -285,6 +285,15 @@ export class SearchIndex {
       const outcome = isOutside ? (told.get(nodeId) ?? 'unasked') : 'told'
       if (missedBefore && outcome === 'unasked') continue
       const done = await this.#db.transaction(async (tx) => {
+        // The node before its queue row, the order a delete takes them in (its cascade
+        // reaches the queue last): taken the other way round, the two deadlock (story 701).
+        const live = await tx.q
+          .selectFrom('node')
+          .select('id')
+          .where('id', '=', nodeId)
+          .$call(rowLock(tx, 'key share skip locked'))
+          .execute()
+        if (live.length === 0) return false
         const claimed = await tx.q
           .selectFrom('search_index_queue')
           .select('node_id')
