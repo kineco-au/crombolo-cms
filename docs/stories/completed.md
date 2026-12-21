@@ -624,6 +624,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `707` | A staged import uses one database pool, not two | must | S | done | 695, 700 |
 | `708` | A webhook belongs to the environment it is on, and nothing carries it | must | L | done | 669, 670 |
 | `709` | A change that brings a type and the pages nested under it is taken in one go | must | S | done | 651, 695 |
+| `710` | A sealed site file imports into a merge-only Main | must | S | done | 695, 700 |
 
 
 ### Epic T — Types and templates
