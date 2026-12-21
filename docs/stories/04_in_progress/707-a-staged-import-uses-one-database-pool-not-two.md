@@ -25,12 +25,17 @@ Found by another session while running 0.106.0 on a host with `mainMergeOnly` se
 - `ImportStagerOptions.server` lets a host pass a server in. But `contentImport` takes no
   server, so the two pools can't be shared from outside.
 
-## To decide when planned
+## Decision
 
-1. **`contentImport` takes a `server` (or its `db`)** and does everything on that server's
-   database. A host passes the same server to it and to `importStager({ server })`.
-2. **The stager stages on the database `contentImport` already opened,** and makes no server
-   of its own.
+Both (maintainer, 2026-12-21):
+
+- **`contentImport` takes an optional `server`.** Given one, it does everything on that server's
+  database and opens none of its own, and the stager uses the same server.
+- **Given only a stager,** `contentImport` borrows the stager's server, which the stager then
+  makes up front, rather than on the first import it has to stage. Hosts change nothing and
+  still get one pool.
+- A host that already has a server passes it to both. The command line does the same where
+  it imports under merge-only.
 
 Either way a staged import holds one pool, and `close()` still closes only what was made.
 
