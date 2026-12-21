@@ -154,8 +154,8 @@ export interface NodeOperationsOptions {
   db: Db
   config: CromboloConfig
   /**
-   * Test only: Main is written, and a page sent for approval on its own, as before story 669,
-   * standing for the site an upgrade finds with such requests open. Never set by a site.
+   * Test only: Main is written though a workflow covers it, as before story 669, so a test can
+   * seed covered pages there. Never set by a site.
    */
   asBefore669?: boolean
   /** Absent only in tests of the API's contract: nothing is cached, so nothing is tracked. */
@@ -286,30 +286,12 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
           }),
       })
     : NO_REDIRECT_TRACKING
-  // Approvals publish through the operations too, so what an approval publishes
-  // is cached, tracked and announced as any publish is.
-  let documents: DocumentOperations | undefined
   const approvals = createApprovals({
     db,
-    perPageSends: options.asBefore669 === true,
-    nodeState: options.nodeState,
     email: options.email,
     backOfficeUrl: options.backOfficeUrl,
-    notifier: options.notifier,
-    nudge: options.nudgeEvents,
-    publisher: {
-      publish: (key, cultures, actor, approvedHead) =>
-        (documents as DocumentOperations).publish(actor, key, {
-          cultures,
-          expectedHead: approvedHead,
-        }),
-      unpublish: (key, cultures, actor) =>
-        (documents as DocumentOperations).unpublish(actor, key, cultures),
-      schedule: (key, entries, actor) =>
-        (documents as DocumentOperations).schedule(actor, key, entries),
-    },
   })
-  documents = createDocumentOperations({
+  const documents = createDocumentOperations({
     db,
     repository,
     events: contentEvents,

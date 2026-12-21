@@ -48,10 +48,7 @@ export default class WorkflowsCheck extends BaseCommand {
       const out = []
       for (const stage of await stagesNobodyCanApprove(db, workflows)) {
         let waiting = 0
-        for (const request of [
-          ...(await requests.waitingUnder(stage.workflowKey)),
-          ...(await requests.waitingPartsUnder(stage.workflowKey)),
-        ])
+        for (const request of await requests.waitingPartsUnder(stage.workflowKey))
           if (
             (await requests.steps(request.id)).some(
               (s) => s.state === 'waiting' && s.stage === stage.stage,

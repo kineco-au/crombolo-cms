@@ -8,7 +8,12 @@ import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from '
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import type { SchemaWorkflow } from '@crombolo/core'
-import { ApprovalRepository, connect } from '@crombolo/data'
+import {
+  ApprovalRepository,
+  connect,
+  WorkspaceRepository,
+  WorkspaceRequestRepository,
+} from '@crombolo/data'
 import { addStage, removeStage, updateStage, updateWorkflow } from '@crombolo/schema'
 import { updateWebhook, type WebhookDefinition, webhookKeyFor } from '@crombolo/server'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
@@ -25,7 +30,6 @@ const workflow = (): SchemaWorkflow => ({
   name: 'Sign-off',
   appliesTo: { branches: [], contentTypes: ['page'] },
   publishersMaySkip: true,
-  onEdit: 'withdraw',
   selfApproval: 'refused',
   comments: 'optional',
   unpublish: false,
@@ -316,14 +320,29 @@ export const searchIndex = webhook({
       cli('workflows', 'show', 'legalReview', '-o', 'json').stdout,
     ) as SchemaWorkflow
     const db = await connect({ dialect: 'sqlite', file: join(site, 'site.sqlite') })
+    // Story 692: a workspace's part, as only a workspace is sent for approval.
+    const sender = crypto.randomUUID()
+    const workspace = await new WorkspaceRepository(db).open({
+      name: 'Waiting on legal',
+      ownerKey: sender,
+      quiet: true,
+    })
+    const sent = await new WorkspaceRequestRepository(db).create({
+      workspaceId: workspace.id,
+      sentBy: sender,
+      note: null,
+      publishAt: null,
+      accepted: [],
+    })
     const request = await new ApprovalRepository(db).create({
-      nodeKey: crypto.randomUUID(),
+      nodeKey: null,
       cultures: null,
       action: 'publish',
       eventId: null,
       workflow: shown,
       workflowVersion: '1',
-      requestedBy: crypto.randomUUID(),
+      requestedBy: sender,
+      workspaceRequestId: sent.id,
     })
     await db.close()
     const removed = run('workflows', 'remove', 'legalReview')

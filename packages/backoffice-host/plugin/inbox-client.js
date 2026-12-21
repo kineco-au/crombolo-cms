@@ -8,7 +8,6 @@ import {
 } from './form-entries-client.js'
 import { listQuery } from './inbox-model.js'
 import { readJob } from './translation-client.js'
-import { requestInFull } from './workflow-client.js'
 
 const inbox = () =>
   `${(document.querySelector('base')?.getAttribute('href') ?? '/umbraco/').replace(/\/$/, '')}/crombolo/api/inbox`
@@ -65,13 +64,11 @@ export async function readItems(chosen, side) {
   return response.json()
 }
 
-/** An approval, with what it changes, a comment, with its thread, or a translation job. */
+/** A comment, with its thread, or a translation job. */
 export async function readItem(kind, key) {
   if (kind === 'translation') return readJob(key)
   if (kind === 'comment') return commentsApi('GET', `/threads/${encodeURIComponent(key)}`)
-  const answer = await requestInFull(key)
-  if (!answer.ok) throw new Error(answer.message ?? 'This request could not be read.')
-  return answer
+  throw new Error('This item could not be found.')
 }
 
 /** Story 682: a workspace handed to the reader, marked read. */

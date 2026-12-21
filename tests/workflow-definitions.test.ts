@@ -53,7 +53,6 @@ export const articleApproval = workflow({
   name: 'Article approval',
   appliesTo: { contentTypes: [article] },
   publishersMaySkip: false,
-  onEdit: 'approve-latest',
   comments: 'on-send-back',
   unpublish: true,
   onChange: 'restart',
@@ -98,7 +97,6 @@ describe('an approval workflow written in TypeScript', () => {
       alias: 'articleApproval',
       name: 'Article approval',
       appliesTo: { branches: [], contentTypes: ['article'] },
-      onEdit: 'approve-latest',
       onChange: 'restart',
       stages: [
         { alias: 'subEdit', approvers: ['subEditors'], next: ['edit'] },
@@ -123,8 +121,8 @@ describe('an approval workflow written in TypeScript', () => {
     })
     expect(said(schemaDir)).toEqual([
       'components/workflows/desk/articleApproval.ts:6 appliesTo.contentTypes[0]: `article` is not imported',
-      `components/workflows/desk/articleApproval.ts:17 stages[0].approvers: "Article approval" names its approvers by importing group files: name them by alias, approvers: ['subEditors']`,
-      `components/workflows/desk/articleApproval.ts:24 stages[1].approvers: "Article approval" names its approvers by importing group files: name them by alias, approvers: ['writer', 'editor']`,
+      `components/workflows/desk/articleApproval.ts:16 stages[0].approvers: "Article approval" names its approvers by importing group files: name them by alias, approvers: ['subEditors']`,
+      `components/workflows/desk/articleApproval.ts:23 stages[1].approvers: "Article approval" names its approvers by importing group files: name them by alias, approvers: ['writer', 'editor']`,
     ])
   })
 })
@@ -278,7 +276,7 @@ describe('the designer', () => {
     })
     const file = join(schemaDir, '..', 'components', 'workflows', 'articleApproval.ts')
     const broken = await h.put(`${api}/articleApproval/source`, {
-      content: WORKFLOW_TS.replace("onEdit: 'approve-latest'", "onEdit: 'whenever'"),
+      content: WORKFLOW_TS.replace("comments: 'on-send-back'", "comments: 'whenever'"),
     })
     expect(broken.status).toBe(400)
     expect(readFileSync(file, 'utf8')).toBe(WORKFLOW_TS)

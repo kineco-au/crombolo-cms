@@ -1,6 +1,6 @@
 /**
  * Story 595: what waits on a person, as the Inbox, the count on its tab and `crombolo inbox`
- * read it: approvals at a stage they may decide and form entries they may review, newest
+ * read it: workspaces at a stage they may decide and form entries they may review, newest
  * first, nothing of either to anyone else; and every change told to each node's back offices.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
@@ -17,7 +17,6 @@ import {
   UserGroupRepository,
 } from '@crombolo/data'
 import { REMOTE_API_PATH, REMOTE_DISCOVERY_PATH } from '@crombolo/server'
-import { asksFor } from '../packages/backoffice-host/plugin/approvals-words.js'
 import {
   atMostEvery,
   INBOX_SECTION,
@@ -37,6 +36,7 @@ import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const INBOX = `${BACKOFFICE}/crombolo/api/inbox`
 const APPROVALS = `${BACKOFFICE}/crombolo/api/approvals`
+const WORKSPACES = `${BACKOFFICE}/crombolo/api/workspaces`
 
 const POLICY = `import { pageType } from '@crombolo/crombolo/schema'
 
@@ -50,7 +50,6 @@ export const policySignOff = workflow({
   name: 'Policy sign-off',
   appliesTo: { branches: [], contentTypes: [policy] },
   publishersMaySkip: false,
-  onEdit: 'withdraw',
   selfApproval: 'refused',
   comments: 'optional',
   unpublish: true,
@@ -73,11 +72,11 @@ const VISITS = '9c4a7d1e-0595-4b2a-9f31-6d8e2c5a7b40'
 const NEWS = '9c4a7d1e-1595-4b2a-9f31-6d8e2c5a7b40'
 
 interface Item {
-  kind: 'approval' | 'entry'
+  kind: 'workspace' | 'entry'
   key: string
-  page?: { key: string; name: string }
+  workspace?: { key: string; name: string }
   form?: { key: string; name: string }
-  stages?: string[]
+  workflows?: Array<{ stages: string[] }>
   sentBy?: { key: string; name: string }
 }
 interface Page {
@@ -167,8 +166,24 @@ async function site() {
     })
     expect(created.status).toBe(201)
     const key = created.headers.get('umb-generated-resource') as string
-    const sent = await people.writer.post(`${APPROVALS}/page/${key}/send`, { action: 'publish' })
-    expect(sent.status, await sent.clone().text()).toBe(200)
+    // Story 692: sent in a workspace of its own, named as the page is.
+    const made = await people.writer.post(WORKSPACES, { name })
+    expect(made.status, await made.clone().text()).toBe(201)
+    const space = ((await made.json()) as { key: string }).key
+    const published = await people.writer.call(`${V1}/document/${key}/publish`, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json', 'crombolo-workspace': space },
+      body: JSON.stringify({ publishSchedules: [{ culture: null }] }),
+    })
+    expect(published.status, await published.clone().text()).toBe(200)
+    const sent = await people.writer.post(`${WORKSPACES}/${space}/send`, {
+      accept: (
+        await people.writer.json<{ findings: Array<{ id: string }> }>(
+          `${WORKSPACES}/${space}/merge`,
+        )
+      ).findings.map((f) => f.id),
+    })
+    expect(sent.status, await sent.clone().text()).toBe(201)
     return ((await sent.json()) as { key: string }).key
   }
   const entries = new FormEntryRepository(db)
@@ -200,7 +215,14 @@ describe(`what waits on a person (${dialectUnderTest}, story 595)`, () => {
     const legal = await s.people.legal.json<Page>(INBOX)
     expect(legal).toMatchObject({
       total: 1,
-      items: [{ kind: 'approval', key: request, page: { name: 'Privacy' }, stages: ['Legal'] }],
+      items: [
+        {
+          kind: 'workspace',
+          key: request,
+          workspace: { name: 'Privacy' },
+          workflows: [{ stages: ['Legal'] }],
+        },
+      ],
     })
     expect(legal.items[0]?.sentBy?.name).not.toBe(legal.items[0]?.sentBy?.key)
 
@@ -215,7 +237,7 @@ describe(`what waits on a person (${dialectUnderTest}, story 595)`, () => {
     expect(JSON.stringify(forms)).not.toContain('jo@example.com')
     expect(await s.people.writer.json<Page>(INBOX)).toEqual({ total: 0, items: [] })
 
-    const decided = await s.people.legal.post(`${APPROVALS}/request/${request}/approve`, {})
+    const decided = await s.people.legal.post(`${APPROVALS}/workspace/${request}/approve`, {})
     expect(decided.status, await decided.clone().text()).toBe(200)
     expect((await s.people.legal.json<Page>(INBOX)).total).toBe(0)
     await s.entries.setState(entry.id, 'approved')
@@ -289,7 +311,7 @@ describe(`what waits on a person (${dialectUnderTest}, story 595)`, () => {
       }),
     ).toBeGreaterThan(0)
     expect(
-      await steps(() => s.people.legal.post(`${APPROVALS}/request/${request}/send-back`, {})),
+      await steps(() => s.people.legal.post(`${APPROVALS}/workspace/${request}/send-back`, {})),
     ).toBeGreaterThan(0)
   }, 30_000)
 })
@@ -318,7 +340,12 @@ describe(`the Inbox narrowed (${dialectUnderTest}, story 632)`, () => {
       for (const [kind, count] of Object.entries(all.counts)) {
         const one = await list(`show=${show}&kind=${kind}`)
         expect([one.total, one.items.length], `${show} ${kind}`).toEqual([count, count])
-        expect(one.items.every((item) => item.kind === kind)).toBe(true)
+        // A workspace's request is listed among the approvals (story 666).
+        expect(
+          one.items.every(
+            (item) => item.kind === kind || (kind === 'approval' && item.kind === 'workspace'),
+          ),
+        ).toBe(true)
       }
     }
     expect((await list('show=you&kind=entry')).items.map((i) => i.key)).toEqual([first.id])
@@ -343,11 +370,11 @@ describe(`the Inbox narrowed (${dialectUnderTest}, story 632)`, () => {
     expect((await list('show=everything', s.people.legal)).counts.entry).toBeUndefined()
     expect((await list('show=everything&kind=entry', s.people.legal)).total).toBe(0)
 
-    expect((await s.people.legal.post(`${APPROVALS}/request/${request}/approve`, {})).status).toBe(
-      200,
-    )
+    expect(
+      (await s.people.legal.post(`${APPROVALS}/workspace/${request}/approve`, {})).status,
+    ).toBe(200)
     expect((await list('show=done&kind=approval')).items).toEqual([
-      expect.objectContaining({ key: request, state: 'approved' }),
+      expect.objectContaining({ key: request, state: 'merged' }),
     ])
     expect((await list('show=you&kind=approval', s.people.legal)).total).toBe(1)
   }, 60_000)
@@ -411,84 +438,6 @@ describe(`the Inbox narrowed (${dialectUnderTest}, story 632)`, () => {
   })
 })
 
-describe(`a request in full (${dialectUnderTest}, story 632)`, () => {
-  interface Full {
-    request: { state: string; can: { approve: string[]; sendBack: string[] } }
-    sentBy: string
-    seen: string
-    mayOpen: boolean
-    fresh: boolean
-    comparison: { rows: Array<{ name: string; from: unknown; to: unknown; same: boolean }> } | null
-  }
-  const changed = (full: Full) =>
-    full.comparison?.rows.filter((row) => !row.same).map((row) => [row.name, row.from, row.to])
-
-  test('says what it changes, and an approval is of what was looked at', async () => {
-    const s = await site()
-    const request = await s.send('Privacy')
-    const at = `${APPROVALS}/request/${request}`
-    const full = await s.people.legal.json<Full>(at)
-    expect(full).toMatchObject({ fresh: true, request: { can: { approve: ['legal'] } } })
-    expect(changed(full)).toEqual([['Name', null, 'Privacy']])
-
-    // Someone who may read the page and not decide it is offered neither.
-    const read = await s.people.writer.json<Full>(at)
-    expect(read.request.can).toMatchObject({ approve: [], sendBack: [] })
-
-    // An administrator's edit keeps the request going, on what they saved.
-    const key = (await s.admin.json<{ request: { nodeKey: string } }>(at)).request.nodeKey
-    const page = await s.admin.json<{ variants: object[]; values: unknown[]; template: unknown }>(
-      `${V1}/document/${key}`,
-    )
-    const saved = await s.admin.put(`${V1}/document/${key}`, {
-      values: page.values,
-      template: page.template,
-      variants: [{ culture: null, segment: null, name: 'Privacy, reworded' }],
-    })
-    expect(saved.status, await saved.clone().text()).toBe(200)
-    const stale = await s.people.legal.post(`${at}/approve`, { seen: full.seen })
-    expect(stale.status).toBe(409)
-    expect(await stale.json()).toMatchObject({ ok: false, changed: true })
-    const now = await s.people.legal.json<Full>(at)
-    expect(changed(now)).toEqual([['Name', null, 'Privacy, reworded']])
-    const approved = await s.people.legal.post(`${at}/approve`, { seen: now.seen })
-    expect(approved.status, await approved.clone().text()).toBe(200)
-
-    const done = await s.people.legal.json<Full>(at)
-    expect([done.request.state, done.comparison]).toEqual(['approved', null])
-
-    // Sent again once published: only what differs from what is live.
-    await s.admin.put(`${V1}/document/${key}`, {
-      values: page.values,
-      template: page.template,
-      variants: [{ culture: null, segment: null, name: 'Privacy policy' }],
-    })
-    const again = await s.people.writer.post(`${APPROVALS}/page/${key}/send`, {
-      action: 'publish',
-      comment: 'A clearer name',
-    })
-    const next = ((await again.json()) as { key: string }).key
-    const second = await s.people.legal.json<Full & { note: string }>(
-      `${APPROVALS}/request/${next}`,
-    )
-    expect(second).toMatchObject({ fresh: false, note: 'A clearer name' })
-    expect(changed(second)).toEqual([['Name', 'Privacy, reworded', 'Privacy policy']])
-  }, 60_000)
-
-  test('is kept from someone who may neither decide it nor open its page', async () => {
-    const s = await site()
-    const request = await s.send('Privacy')
-    const answer = await s.admin.server.fetch(
-      new Request(`${ORIGIN}${APPROVALS}/request/${crypto.randomUUID()}`, {
-        headers: { cookie: s.people.legal.cookie() },
-      }),
-    )
-    expect(answer.status).toBe(404)
-    const out = await s.admin.server.fetch(new Request(`${ORIGIN}${APPROVALS}/request/${request}`))
-    expect(out.status).toBe(401)
-  }, 30_000)
-})
-
 describe('the count on the tab', () => {
   test('is the Inbox’s alone, each side its own', () => {
     const counts = { here: 4, live: 2 }
@@ -510,11 +459,4 @@ describe('the count on the tab', () => {
     tell()
     expect(read).toBe(3)
   })
-})
-
-test('a row says what is asked, when, and at which stage', () => {
-  const item = { action: 'publish', workflow: { name: 'Sign-off' }, stages: ['Legal', 'Brand'] }
-  expect(asksFor(item)).toBe('Publish. Sign-off, at Legal, Brand')
-  expect(asksFor({ ...item, action: 'unpublish', stages: [] })).toBe('Take down. Sign-off')
-  expect(asksFor(item, 'Publishes 21 Dec')).toBe('Publishes 21 Dec. Sign-off, at Legal, Brand')
 })

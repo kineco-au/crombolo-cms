@@ -2330,7 +2330,7 @@ crombolo workflows stage update <workflow> <stage> [--name <name>] [--approver <
 Change an approval workflow's name, rules or what it covers. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo workflows update <alias> [--name <name>] [--content-type <content-type>] [--remove-content-type <remove-content-type>] [--branch <branch>] [--remove-branch <remove-branch>] [--kind <kind>] [--remove-kind <remove-kind>] [--publishers-may-skip] [--on-edit <on-edit>] [--self-approval <self-approval>] [--comments <comments>] [--unpublish] [--on-change <on-change>] [--scheduling] [--dry-run] [--no-apply]
+crombolo workflows update <alias> [--name <name>] [--content-type <content-type>] [--remove-content-type <remove-content-type>] [--branch <branch>] [--remove-branch <remove-branch>] [--kind <kind>] [--remove-kind <remove-kind>] [--publishers-may-skip] [--self-approval <self-approval>] [--comments <comments>] [--unpublish] [--on-change <on-change>] [--scheduling] [--dry-run] [--no-apply]
 ```
 
 | Argument | Type | What it is |
@@ -2344,7 +2344,6 @@ crombolo workflows update <alias> [--name <name>] [--content-type <content-type>
 | `--kind` | string[] | Cover everything of this kind too. One of `media`, `library`, `types`, `settings`. |
 | `--remove-kind` | string[] | Stop covering this kind. One of `media`, `library`, `types`, `settings`. |
 | `--publishers-may-skip` | boolean | People who may publish skip it; --no-publishers-may-skip for the opposite. |
-| `--on-edit` | string | What saving a page does while it waits. One of `withdraw`, `approve-latest`, `lock`, `lock-after-first-approval`. |
 | `--self-approval` | string | Whether whoever sent it may approve it. One of `refused`, `allowed`, `automatic`. |
 | `--comments` | string | When a decision needs a comment. One of `optional`, `on-send-back`, `always`. |
 | `--unpublish` | boolean | Taking a page down goes through it too; --no-unpublish for the opposite. |
@@ -3971,33 +3970,26 @@ crombolo content update <page> [--set <set>] [--set-file <set-file>] [--culture 
 
 ### `crombolo approvals approve`
 
-Approve a workspace's request, or a page's from before, at a stage you can approve. Each run acts again.
+Approve a workspace's request at a stage you can approve. Each run acts again.
 
 ```
-crombolo approvals approve <page> [--profile <profile>] [--env <env>] [--stage <stage>] [--comment <comment>] [--workflow <workflow>] [--note <note>]
+crombolo approvals approve <workspace> [--profile <profile>] [--env <env>] [--workflow <workflow>] [--stage <stage>] [--note <note>]
 ```
 
 | Argument | Type | What it is |
 | --- | --- | --- |
-| `page` | string | The workspace sent for approval, by its name or key; or a page with a request from before, by its path or uuid. Required. |
+| `workspace` | string | The workspace sent for approval, by its name or key. Required. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
+| `--workflow` | string | The workflow you decide it in, where you may decide several. |
 | `--stage` | string | The stage, where you can decide several. |
-| `--comment` | string | What you say with it. |
-| `--workflow` | string | For a workspace, the workflow you decide it in, where you may decide several. |
 | `--note` | string | What you say with it. |
 
 **Output** (single, with `-o json`):
 
 - `where` (string)
 - `key` (string)
-- `page` (object)
-- `action` (string)
 - `state` (string)
-- `workflow` (object)
-- `waitingOn` (array of string)
-- `sentBy` (object)
-- `sentAt` (string)
 - `workspace` (object)
 - `workflows` (array of object)
 
@@ -4040,7 +4032,7 @@ crombolo approvals choose <workspace> [--profile <profile>] [--env <env>] --choi
 
 ### `crombolo approvals list`
 
-The workspaces waiting for approval, and pages from before. Changes nothing.
+The workspaces waiting for approval. Changes nothing.
 
 ```
 crombolo approvals list [--profile <profile>] [--env <env>] [--waiting-for-me] [--history] [--skip <skip>] [--take <take>]
@@ -4059,15 +4051,6 @@ crombolo approvals list [--profile <profile>] [--env <env>] [--waiting-for-me] [
 
 - `where` (string)
 - `total` (integer)
-- `items` (array of object)
-  - `key` (string)
-  - `page` (object)
-  - `action` (string)
-  - `state` (string)
-  - `workflow` (object)
-  - `waitingOn` (array of string)
-  - `sentBy` (object)
-  - `sentAt` (string)
 - `workspaces` (array of object)
   - `key` (string)
   - `workspace` (object)
@@ -4123,33 +4106,26 @@ crombolo approvals mark <workspace> <item> [--profile <profile>] [--env <env>] [
 
 ### `crombolo approvals send-back`
 
-Send a workspace back from approval, or a page from before, to an earlier stage or whoever sent it. Each run acts again.
+Send a workspace back from approval to whoever sent it. Each run acts again.
 
 ```
-crombolo approvals send-back <page> [--profile <profile>] [--env <env>] [--stage <stage>] [--comment <comment>] [--workflow <workflow>] [--note <note>]
+crombolo approvals send-back <workspace> [--profile <profile>] [--env <env>] [--workflow <workflow>] [--stage <stage>] [--note <note>]
 ```
 
 | Argument | Type | What it is |
 | --- | --- | --- |
-| `page` | string | The workspace sent for approval, by its name or key; or a page with a request from before, by its path or uuid. Required. |
+| `workspace` | string | The workspace sent for approval, by its name or key. Required. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
+| `--workflow` | string | The workflow you decide it in, where you may decide several. |
 | `--stage` | string | The stage, where you can decide several. |
-| `--comment` | string | What you say with it. |
-| `--workflow` | string | For a workspace, the workflow you decide it in, where you may decide several. |
 | `--note` | string | What you say with it. |
 
 **Output** (single, with `-o json`):
 
 - `where` (string)
 - `key` (string)
-- `page` (object)
-- `action` (string)
 - `state` (string)
-- `workflow` (object)
-- `waitingOn` (array of string)
-- `sentBy` (object)
-- `sentAt` (string)
 - `workspace` (object)
 - `workflows` (array of object)
 
@@ -4191,15 +4167,15 @@ crombolo approvals show <workspace> [--profile <profile>] [--env <env>]
 
 ### `crombolo approvals withdraw`
 
-Withdraw a workspace's request for approval, or a page's. Each run acts again.
+Withdraw a workspace's request for approval. Each run acts again.
 
 ```
-crombolo approvals withdraw <page> [--profile <profile>] [--env <env>]
+crombolo approvals withdraw <workspace> [--profile <profile>] [--env <env>]
 ```
 
 | Argument | Type | What it is |
 | --- | --- | --- |
-| `page` | string | The workspace sent for approval, by its name or key; or a page with a request from before, by its path or uuid. Required. |
+| `workspace` | string | The workspace sent for approval, by its name or key. Required. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
@@ -4207,13 +4183,7 @@ crombolo approvals withdraw <page> [--profile <profile>] [--env <env>]
 
 - `where` (string)
 - `key` (string)
-- `page` (object)
-- `action` (string)
 - `state` (string)
-- `workflow` (object)
-- `waitingOn` (array of string)
-- `sentBy` (object)
-- `sentAt` (string)
 - `workspace` (object)
 - `workflows` (array of object)
 
@@ -10356,6 +10326,7 @@ crombolo upgrade check [--fix] [--set <set>] [--backup-taken]
   - `workflow` (string)
   - `action` (string)
   - `state` (string)
+  - `stages` (array of string)
 - `workflowChanges` (array of object)
   - `workspace` (string)
   - `files` (array of string)

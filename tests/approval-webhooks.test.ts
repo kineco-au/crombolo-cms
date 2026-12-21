@@ -1,7 +1,7 @@
 /**
- * Story 441: each step of an approval request raises its webhook, once, in the step's own
- * transaction: facts only, never a comment. A webhook may be narrowed to some workflows, as
- * to some page types.
+ * Story 441: a webhook may be narrowed to some workflows, as to some page types. Each step's
+ * event, facts only, is `approvals-per-workspace.test.ts`'s since story 692 sends a page only
+ * in a workspace.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -12,7 +12,7 @@ import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
-const API = `${BACKOFFICE}/crombolo/api/approvals`
+const WORKSPACES = `${BACKOFFICE}/crombolo/api/workspaces`
 const KEY = 'a-secret-key-that-is-long-enough-to-use-0123'
 
 const POLICY = `import { pageType } from '@crombolo/crombolo/schema'
@@ -27,7 +27,6 @@ export const signOff = workflow({
   name: 'Sign-off',
   appliesTo: { branches: [], contentTypes: [policy] },
   publishersMaySkip: false,
-  onEdit: 'withdraw',
   selfApproval: 'refused',
   comments: 'optional',
   unpublish: false,
@@ -139,64 +138,6 @@ async function site() {
 }
 
 describe(`approval webhooks (${dialectUnderTest})`, () => {
-  test('each step raises its event, facts only, never the comment', async () => {
-    const remote = receiver()
-    const { editor, legal, page, hook, deliver } = await site()
-    await hook(remote.url)
-    const key = await page()
-    const sent = await editor.post(`${API}/page/${key}/send`, {
-      action: 'publish',
-      comment: 'between us: the legal text is not final',
-    })
-    expect(sent.status, await sent.clone().text()).toBe(200)
-    const request = ((await sent.json()) as { key: string }).key
-    const approved = await legal.post(`${API}/request/${request}/approve`, {
-      stage: 'legal',
-      comment: 'fine by me, privately',
-    })
-    expect(approved.status, await approved.clone().text()).toBe(200)
-    await deliver()
-
-    expect(remote.received.map((r) => r.headers['webhook-event'])).toEqual([
-      'Crombolo.ApprovalSent',
-      'Crombolo.ApprovalStageReached',
-      'Crombolo.ApprovalApproved',
-      'Crombolo.ApprovalFinished',
-    ])
-    const [first, reached, , finished] = remote.received.map((r) => r.body)
-    expect(first).toMatchObject({
-      Id: request,
-      Approval: {
-        Request: request,
-        Page: { Key: key, Name: 'Privacy' },
-        Workflow: { Alias: 'signOff', Name: 'Sign-off' },
-        By: { Name: 'writer@example.com' },
-        Action: 'publish',
-      },
-    })
-    expect(reached).toMatchObject({
-      Approval: { Stage: { Alias: 'legal', Name: 'Legal review', Groups: ['legal'] } },
-    })
-    expect(finished).toMatchObject({ Approval: { Outcome: 'published' } })
-    expect(JSON.stringify(remote.received)).not.toContain('between us')
-    expect(JSON.stringify(remote.received)).not.toContain('privately')
-  })
-
-  test('a withdrawn request says so', async () => {
-    const remote = receiver()
-    const { editor, page, hook, deliver } = await site()
-    await hook(remote.url)
-    const key = await page()
-    const sent = (await (
-      await editor.post(`${API}/page/${key}/send`, { action: 'publish' })
-    ).json()) as { key: string }
-    expect((await editor.post(`${API}/request/${sent.key}/withdraw`, {})).status).toBe(200)
-    await deliver()
-    expect(remote.received.map((r) => r.headers['webhook-event'])).toContain(
-      'Crombolo.ApprovalWithdrawn',
-    )
-  })
-
   test('narrowed to a workflow, or a page type, it hears only those', async () => {
     const other = receiver()
     const mine = receiver()
@@ -224,7 +165,27 @@ describe(`approval webhooks (${dialectUnderTest})`, () => {
       `${BACKOFFICE}/crombolo/api/webhooks/${otherHook}/workflows`,
     )
     expect(shown.available.map((w) => w.alias)).toEqual(['signOff'])
-    await editor.post(`${API}/page/${await page()}/send`, { action: 'publish' })
+    const key = await page()
+    const space = (
+      (await (await editor.post(WORKSPACES, { name: 'Privacy' })).json()) as {
+        key: string
+      }
+    ).key
+    const published = await editor.call(`${V1}/document/${key}/publish`, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json', 'crombolo-workspace': space },
+      body: JSON.stringify({ publishSchedules: [{ culture: null }] }),
+    })
+    expect(published.status, await published.clone().text()).toBe(200)
+    expect(
+      (
+        await editor.post(`${WORKSPACES}/${space}/send`, {
+          accept: (
+            await editor.json<{ findings: Array<{ id: string }> }>(`${WORKSPACES}/${space}/merge`)
+          ).findings.map((f) => f.id),
+        })
+      ).status,
+    ).toBe(201)
     await deliver()
     expect(other.received).toEqual([])
     expect(typed.received).toEqual([])

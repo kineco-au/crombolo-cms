@@ -1,22 +1,12 @@
 /**
- * The remote protocol's routes for page approvals (story 240): the requests listed, a page
- * sent for approval, and a request approved, sent back or withdrawn, as the Approvals
- * section does them, through the same engine and its rules. The command line runs these
- * routes on a hosted site and, in process, on a local one, so both behave alike.
+ * The remote protocol's routes for approvals (stories 240, 664): the workspaces waiting listed,
+ * and one shown, marked, approved, sent back or withdrawn, as the Inbox does, through the same
+ * rules; and the workflows' switch. The command line runs these routes on a hosted site and, in
+ * process, on a local one, so both behave alike. No page is sent on its own (story 692).
  */
 import { hasSection, type Principal } from '@crombolo/api-management/domain'
-import { normaliseUuid, ObjectTypes } from '@crombolo/core'
-import {
-  type ApprovalAction,
-  type ApprovalScheduleEntry,
-  type Db,
-  describeRefFailure,
-  readAllWorkflows,
-  resolveNodeRef,
-  UserRepository,
-  type Workspace,
-} from '@crombolo/data'
-import { ApprovalRefused, type Approvals, type RequestView } from './approvals.ts'
+import { type Db, readAllWorkflows, type Workspace } from '@crombolo/data'
+import { ApprovalRefused } from './approvals.ts'
 import { turnOffOf } from './approvals-api.ts'
 import type { RemoteContext } from './remote-context.ts'
 import { any, type Gate, routeTable } from './route-table.ts'
@@ -32,7 +22,6 @@ interface Problem {
 
 export interface ApprovalRouteOptions {
   db: Db
-  approvals: Approvals
   problem(status: number, body: Problem): Response
   /** A refusal when the site's remote access level takes no changes to content. */
   levelRefusal(): Response | undefined
@@ -64,9 +53,6 @@ export const WORKSPACE_MARKS = 'workspace-marks'
 /** Story 696: offered where a waiting workspace's choices for its merge are changed. */
 export const MERGE_CHOICES = 'merge-choices'
 
-const VERBS = ['send', 'approve', 'send-back', 'withdraw'] as const
-type Verb = (typeof VERBS)[number]
-
 const CODES: Record<number, string> = {
   400: 'invalid',
   403: 'forbidden',
@@ -81,73 +67,8 @@ const body = async (request: Request): Promise<Record<string, unknown>> => {
 
 const text = (value: unknown) => (typeof value === 'string' && value.trim() ? value : undefined)
 
-/** A request as the command line shows it: names beside keys. */
-export interface ApprovalRequestShown {
-  key: string
-  page: { key: string; name: string }
-  action: ApprovalAction
-  cultures: string[] | null
-  state: RequestView['state']
-  workflow: { alias: string; name: string }
-  stages: Array<RequestView['stages'][number] & { name: string; groups: string[] }>
-  /** The stages waiting now. */
-  waitingOn: string[]
-  sentBy: { key: string; name: string }
-  sentAt: string
-  schedule: RequestView['schedule']
-  history: Array<{
-    kind: string
-    stage: string | null
-    by: { key: string; name: string } | null
-    comment: string | null
-    at: string
-  }>
-  can: RequestView['can']
-}
-
 export function createApprovalRoutes(options: ApprovalRouteOptions) {
-  const { db, approvals, problem } = options
-
-  /** Each request with the names of the people it names, looked up once. */
-  async function shown(views: readonly RequestView[]): Promise<ApprovalRequestShown[]> {
-    const keys = new Set<string>()
-    for (const view of views) {
-      keys.add(view.requestedBy)
-      for (const step of view.history) if (step.userKey) keys.add(step.userKey)
-    }
-    const names = new Map(
-      (await new UserRepository(db).byKeys([...keys])).map((u) => [normaliseUuid(u.key), u.name]),
-    )
-    const person = (key: string) => ({ key, name: names.get(normaliseUuid(key)) ?? key })
-    return views.map((view) => ({
-      key: view.key,
-      page: { key: view.nodeKey, name: view.nodeName },
-      action: view.action,
-      cultures: view.cultures,
-      state: view.state,
-      workflow: { alias: view.workflow.alias, name: view.workflow.name },
-      stages: view.stages.map((stage) => {
-        const declared = view.workflow.stages.find((s) => s.alias === stage.alias)
-        return {
-          ...stage,
-          name: declared?.name ?? stage.alias,
-          groups: declared?.approvers ?? [],
-        }
-      }),
-      waitingOn: view.stages.filter((s) => s.state === 'waiting').map((s) => s.alias),
-      sentBy: person(view.requestedBy),
-      sentAt: view.requestedAt,
-      schedule: view.schedule,
-      history: view.history.map((step) => ({
-        kind: step.kind,
-        stage: step.stage,
-        by: step.userKey ? person(step.userKey) : null,
-        comment: step.comment,
-        at: step.at,
-      })),
-      can: view.can,
-    }))
-  }
+  const { db, problem } = options
 
   const refused = (error: unknown): Response => {
     if (!(error instanceof ApprovalRefused)) throw error
@@ -243,80 +164,13 @@ export function createApprovalRoutes(options: ApprovalRouteOptions) {
       })
     const mine = url.searchParams.get('mine') === 'true'
     const history = url.searchParams.get('history') === 'true'
-    // Story 664: the workspaces sent for approval, beside the pages.
     const workspaces = await options
       .workspaceRequests?.()
       ?.list(principal, { mine, history, skip, take })
-    const beside = workspaces ? { workspaces: workspaces.items } : {}
-    if (mine) {
-      const items = await approvals.waitingFor(principal)
-      return Response.json({ total: items.length, items: await shown(items), ...beside })
-    }
-    const found = history
-      ? await approvals.finished(principal, skip, take)
-      : await approvals.requests(principal, { pending: true, decided: false }, skip, take)
-    return Response.json({ total: found.total, items: await shown(found.items), ...beside })
-  }
-
-  async function act(
-    request: Request,
-    principal: Principal,
-    ref: string,
-    verb: Verb,
-  ): Promise<Response> {
-    const resolved = await resolveNodeRef(db, [ObjectTypes.Document], ref)
-    if (!resolved.ok || resolved.node.objectType !== ObjectTypes.Document)
-      return problem(404, {
-        code: 'not-found',
-        title: resolved.ok ? `"${ref}" is not a page.` : describeRefFailure(ref, resolved),
-      })
-    const key = resolved.node.key
-    const name = resolved.node.text ?? ref
-    const said = await body(request)
-    const comment = text(said.comment)
-    try {
-      if (verb === 'send') {
-        const action: ApprovalAction = said.action === 'unpublish' ? 'unpublish' : 'publish'
-        const cultures = Array.isArray(said.cultures)
-          ? said.cultures.filter((c): c is string => typeof c === 'string')
-          : []
-        const schedule = Array.isArray(said.schedule)
-          ? (said.schedule as Array<Record<string, unknown>>).map(
-              (e): ApprovalScheduleEntry => ({
-                culture: typeof e.culture === 'string' ? e.culture : null,
-                publishTime: typeof e.publishTime === 'string' ? new Date(e.publishTime) : null,
-                unpublishTime:
-                  typeof e.unpublishTime === 'string' ? new Date(e.unpublishTime) : null,
-              }),
-            )
-          : null
-        const sent = await approvals.send(
-          principal,
-          key,
-          action,
-          cultures.length > 0 ? cultures : null,
-          comment,
-          schedule,
-        )
-        return Response.json((await shown([sent]))[0], { status: 201 })
-      }
-      const open = (await approvals.forPage(principal, key)).request
-      if (!open || (open.state !== 'waiting' && open.state !== 'scheduled'))
-        return problem(404, {
-          code: 'not-waiting',
-          title: `Nothing is waiting for approval on "${name}": a workspace is sent for approval, so name the workspace.`,
-        })
-      const stage = text(said.stage)
-      const done =
-        verb === 'approve'
-          ? await approvals.approve(principal, open.key, stage, comment)
-          : verb === 'send-back'
-            ? await approvals.sendBack(principal, open.key, stage, comment)
-            : await approvals.withdraw(principal, open.key)
-      return Response.json((await shown([done]))[0])
-    } catch (error) {
-      return refused(error)
-    }
+    return Response.json({
+      total: workspaces?.total ?? 0,
+      workspaces: workspaces?.items ?? [],
+    })
   }
 
   /** Story 687: the switch read, or turned, with each waiting workspace decided. */
@@ -420,15 +274,6 @@ export function createApprovalRoutes(options: ApprovalRouteOptions) {
       if (level) return level
       if (verb === 'mark') return onWorkspace(request, principal, ref as string, true)
       return decideWorkspace(request, principal, ref as string, verb)
-    }),
-    any('approvals/pages/:key/:verb', 'content', ({ request, principal }, { key, verb }) => {
-      if (!(VERBS as readonly string[]).includes(verb as string)) return undefined
-      if (!hasSection(principal, 'site'))
-        return problem(403, { code: 'forbidden', title: 'You may not see approvals here' })
-      if (request.method !== 'POST') return new Response(null, { status: 405 })
-      const level = options.levelRefusal()
-      if (level) return level
-      return act(request, principal, key as string, verb as Verb)
     }),
   ])
 

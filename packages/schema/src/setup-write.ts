@@ -295,7 +295,6 @@ function desiredWorkflow(w: SchemaWorkflow, places: SetupPlaces, imports: Import
         .object(),
     )
     .set('publishersMaySkip', w.publishersMaySkip ?? false)
-    .flag('onEdit', w.onEdit, 'withdraw')
     .flag('selfApproval', w.selfApproval, 'refused')
     .flag('comments', w.comments, 'optional')
     .flag('unpublish', w.unpublish, false)

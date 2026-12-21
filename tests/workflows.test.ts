@@ -53,7 +53,6 @@ const SIGN_OFF: SchemaWorkflow = {
   name: 'Policy sign-off',
   appliesTo: { branches: ['8a1e0000-0000-4000-8000-000000000001'], contentTypes: ['policy'] },
   publishersMaySkip: false,
-  onEdit: 'withdraw',
   selfApproval: 'refused',
   comments: 'on-send-back',
   unpublish: true,
@@ -229,7 +228,7 @@ describe('the file', () => {
       readWorkflow(`{\n  name: 'Check',\n  ${rest}stages: ${stages},\n}`).problems
     expect(problems('')).toEqual([])
     expect(problems('skip: 1,\n  ').join(' ')).toContain('skip')
-    expect(problems("onEdit: 'sometimes',\n  ").join(' ')).toContain('onEdit')
+    expect(problems("comments: 'sometimes',\n  ").join(' ')).toContain('comments')
     expect(problems('', STAGES.replace('next: [] }', "next: ['legal'] }")).join(' ')).toContain(
       'loop',
     )
@@ -240,7 +239,6 @@ describe('the file', () => {
     expect(parsed.problems).toEqual([])
     expect(parsed.value).toMatchObject({
       publishersMaySkip: false,
-      onEdit: 'withdraw',
       selfApproval: 'refused',
       comments: 'optional',
       unpublish: false,
@@ -255,7 +253,21 @@ describe('the file', () => {
       stages: SIGN_OFF.stages.map((s) => ({ ...s, position: { x: 9, y: 9 } })),
     }
     expect(workflowVersion(moved)).toBe(workflowVersion(SIGN_OFF))
-    expect(workflowVersion({ ...SIGN_OFF, onEdit: 'lock' })).not.toBe(workflowVersion(SIGN_OFF))
+    expect(workflowVersion({ ...SIGN_OFF, selfApproval: 'allowed' })).not.toBe(
+      workflowVersion(SIGN_OFF),
+    )
+  })
+
+  test('onEdit (story 692) is accepted, does nothing, and changes no version', () => {
+    const parsed = readWorkflow(
+      `{ name: 'X', onEdit: 'lock', stages: [{ alias: 'a', approvers: ['editor'] }] }`,
+    )
+    expect(parsed.problems).toEqual([])
+    expect(parsed.value).not.toHaveProperty('onEdit')
+    const plain = readWorkflow("{ name: 'X', stages: [{ alias: 'a', approvers: ['editor'] }] }")
+    expect(workflowVersion(parsed.value as SchemaWorkflow)).toBe(
+      workflowVersion(plain.value as SchemaWorkflow),
+    )
   })
 
   test('scheduling (story 029) off is no new version, so earlier files keep theirs', () => {

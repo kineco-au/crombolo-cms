@@ -736,8 +736,8 @@ export interface ServerOptions {
   /** Runs the MCP endpoint's `crombolo` calls (story 643); a test gives its own. */
   mcpRunner?: McpRunner
   /**
-   * Test only: Main is written, and a page sent for approval on its own, as before story 669,
-   * standing for the site an upgrade finds with such requests open. Never set by a site.
+   * Test only: Main is written though a workflow covers it, as before story 669, so a test can
+   * seed covered pages there. Never set by a site.
    */
   asBefore669?: boolean
   /** Story 699: how it leaves for a supervisor to start it again; a test gives the memory too. */

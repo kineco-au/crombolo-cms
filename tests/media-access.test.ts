@@ -1188,6 +1188,7 @@ describe(`the migration (${dialectUnderTest})`, () => {
       'AddAnalyticsFigures',
       'AddMergeChoices',
       'KeepWebhooksInTheDatabase',
+      'RemoveRequestsForOnePage',
     ])
     const found = await new MediaAccessRepository(db).byUrl(photo.src)
     expect(found?.key).toBe(photo.key)

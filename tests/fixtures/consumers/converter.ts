@@ -160,7 +160,6 @@ const approval: Workflow = {
   name: 'Article approval',
   appliesTo: { branches: [], contentTypes: ['article'] },
   publishersMaySkip: false,
-  onEdit: 'approve-latest',
   selfApproval: 'refused',
   comments: 'on-send-back',
   unpublish: true,

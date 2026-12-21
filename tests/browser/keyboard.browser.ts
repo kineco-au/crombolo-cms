@@ -14,7 +14,6 @@ const WORKFLOW = {
   name: 'Keyboard check',
   appliesTo: { branches: [], contentTypes: [] },
   publishersMaySkip: true,
-  onEdit: 'withdraw',
   selfApproval: 'refused',
   comments: 'optional',
   unpublish: false,

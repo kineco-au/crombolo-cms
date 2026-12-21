@@ -14,7 +14,6 @@ const WORKFLOW = {
   name: 'Browser check',
   appliesTo: { branches: [], contentTypes: [] },
   publishersMaySkip: true,
-  onEdit: 'withdraw',
   selfApproval: 'refused',
   comments: 'optional',
   unpublish: false,
@@ -278,15 +277,13 @@ async function madeUp(page: Page) {
   const held = {
     items: [
       {
-        kind: 'approval',
+        kind: 'workspace',
         key: 'a1',
-        page: { key: 'p1', name: 'Opening hours', variant: 'invariant' },
-        action: 'publish',
-        schedule: null,
-        workflow: { alias: 'review', name: 'Review' },
-        stages: ['Legal'],
+        workspace: { key: 'w1', name: 'Opening hours' },
+        workflows: [{ alias: 'review', name: 'Review', state: 'waiting', stages: ['Legal'] }],
         state: 'waiting',
         sentBy: { key: 'alan', name: 'Alan Turing' },
+        note: null,
         at: hoursAgo(1),
       },
       ...Array.from({ length: 30 }, (_, i) => entry(i + 1)),
@@ -313,9 +310,11 @@ async function madeUp(page: Page) {
     if (take === 0) return route.fulfill({ json: { total: held.items.length, items: [] } })
     held.asked.push(query)
     const kind = query.get('kind')
-    const items = held.items.filter((item) => !kind || item.kind === kind)
+    // A workspace's request is listed and counted among the approvals.
+    const pill = (item: { kind: string }) => (item.kind === 'workspace' ? 'approval' : item.kind)
+    const items = held.items.filter((item) => !kind || pill(item) === kind)
     const counts = { approval: 0, entry: 0, comment: 0 } as Record<string, number>
-    for (const item of held.items) counts[item.kind] = (counts[item.kind] ?? 0) + 1
+    for (const item of held.items) counts[pill(item)] = (counts[pill(item)] ?? 0) + 1
     return route.fulfill({
       json: {
         total: items.length,
@@ -341,34 +340,25 @@ async function madeUp(page: Page) {
       },
     })
   })
-  await page.route('**/api/approvals/request/a1', (route) =>
+  await page.route('**/api/comments/counts', (route) =>
+    route.request().headers()['crombolo-workspace'] === 'w1'
+      ? route.fulfill({ json: { pages: {} } })
+      : route.fallback(),
+  )
+  await page.route('**/api/approvals/workspace/a1', (route) =>
     route.fulfill({
       json: {
-        ok: true,
-        request: {
-          key: 'a1',
-          nodeKey: 'p1',
-          nodeName: 'Opening hours',
-          variant: 'invariant',
-          action: 'publish',
-          state: 'waiting',
-          schedule: null,
-          requestedAt: hoursAgo(1),
-          workflow: {
-            alias: 'review',
-            name: 'Review',
-            stages: [{ alias: 'legal', name: 'Legal' }],
-          },
-          stages: [{ alias: 'legal', state: 'waiting' }],
-          can: { approve: [], sendBack: [], withdraw: false },
-        },
-        sentBy: 'Alan Turing',
+        key: 'a1',
+        workspace: { key: 'w1', name: 'Opening hours' },
+        state: 'waiting',
+        sentBy: { key: 'alan', name: 'Alan Turing' },
+        sentAt: hoursAgo(1),
         note: null,
-        seen: '1',
-        mayOpen: true,
-        fresh: false,
-        languages: [],
-        comparison: { rows: [] },
+        workflows: [],
+        groups: [],
+        uncovered: [],
+        rejected: 0,
+        can: {},
       },
     }),
   )
@@ -387,7 +377,7 @@ test('the pills narrow the list, the address holds what is chosen, and the tab c
   const rows = inbox.locator('.row')
   await expect(pill('All 32')).toHaveAttribute('aria-pressed', 'true', { timeout: 30_000 })
   await expect(rows).toHaveCount(25)
-  await expect(rows.first()).toContainText('Publish. Review, at Legal')
+  await expect(rows.first()).toContainText('Workspace for approval')
   await expect(rows.first()).toContainText('Alan Turing')
 
   const tab = page.locator('umb-backoffice-header-sections uui-tab').filter({ hasText: 'Inbox' })

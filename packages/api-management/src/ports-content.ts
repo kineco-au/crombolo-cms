@@ -663,9 +663,9 @@ export interface TemplateQueryPort {
 }
 
 /**
- * Approval before publishing (story 028): asked before a publish, an unpublish
- * or a save, so a page a workflow covers goes through it. Each answer is
- * undefined to go ahead, or what to tell the person.
+ * Approval before publishing (story 028): asked before a publish or an unpublish in Main, so
+ * a page a workflow covers goes through a workspace. Each answer is undefined to go ahead, or
+ * what to tell the person.
  */
 export interface ApprovalGatePort {
   publishRefusal(
@@ -681,8 +681,4 @@ export interface ApprovalGatePort {
     parentKey: string | null,
     contentTypeKey: string,
   ): Promise<string | undefined>
-  beforeSave(principal: Principal, key: string): Promise<string | undefined>
-  afterSave(principal: Principal, key: string): Promise<void>
-  /** A publish, schedule or unpublish that passed the gate: it supersedes a scheduled request. */
-  afterDirectPublish?(principal: Principal, key: string, what: string): Promise<void>
 }

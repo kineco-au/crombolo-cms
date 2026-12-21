@@ -9,7 +9,6 @@ import { inboxChanged } from '../cluster.ts'
 import type { Db } from '../database.ts'
 import { DbDate } from '../dialect.ts'
 import { rowLock } from '../query.ts'
-import { inChunks } from '../read-ahead.ts'
 
 export type ApprovalAction = 'publish' | 'unpublish'
 /** `scheduled`: approved, and open until its time comes (story 029). */
@@ -108,9 +107,6 @@ const scheduleFrom = (json: string): ApprovalScheduleEntry[] =>
     publishTime: e.publishTime ? new Date(e.publishTime) : null,
     unpublishTime: e.unpublishTime ? new Date(e.unpublishTime) : null,
   }))
-
-/** States a request is still open in: it holds the page until it ends. */
-const OPEN = ['waiting', 'scheduled']
 
 const requestFrom = (row: Record<string, unknown>): ApprovalRequest => ({
   id: Number(row.id),
@@ -230,118 +226,6 @@ export class ApprovalRepository {
     return row ? requestFrom(row) : undefined
   }
 
-  /** The request a page is waiting on or scheduled under, if any: at most one at a time. */
-  async openFor(nodeKey: string): Promise<ApprovalRequest | undefined> {
-    const row = await this.#db.q
-      .selectFrom('approval_request')
-      .selectAll()
-      .where('node_key', '=', normaliseUuid(nodeKey))
-      .where('state', 'in', OPEN)
-      .orderBy('id', 'desc')
-      .executeTakeFirst()
-    return row ? requestFrom(row) : undefined
-  }
-
-  /** Which of these pages have an open request, asked for all of them at once. */
-  async openAmong(nodeKeys: readonly string[]): Promise<Set<string>> {
-    const out = new Set<string>()
-    for (const some of inChunks(new Set(nodeKeys.map(normaliseUuid)))) {
-      const rows = await this.#db.q
-        .selectFrom('approval_request')
-        .select('node_key')
-        .distinct()
-        .where('node_key', 'in', some)
-        .where('state', 'in', OPEN)
-        .execute()
-      for (const row of rows) out.add(normaliseUuid(String(row.node_key)))
-    }
-    return out
-  }
-
-  /** A page's requests, newest first. */
-  async forNode(nodeKey: string, limit = 20): Promise<ApprovalRequest[]> {
-    const rows = await this.#db.q
-      .selectFrom('approval_request')
-      .selectAll()
-      .where('node_key', '=', normaliseUuid(nodeKey))
-      .orderBy('id', 'desc')
-      .limit(limit)
-      .execute()
-    return rows.map(requestFrom)
-  }
-
-  /** Every page's request still open (waiting or scheduled), oldest first. */
-  async open(): Promise<ApprovalRequest[]> {
-    const rows = await this.#db.q
-      .selectFrom('approval_request')
-      .selectAll()
-      .where('workspace_request_id', 'is', null)
-      .where('state', 'in', OPEN)
-      .orderBy('id')
-      .execute()
-    return rows.map(requestFrom)
-  }
-
-  /** Every request approved and waiting for its time, oldest first. */
-  async scheduled(): Promise<ApprovalRequest[]> {
-    const rows = await this.#db.q
-      .selectFrom('approval_request')
-      .selectAll()
-      .where('workspace_request_id', 'is', null)
-      .where('state', '=', 'scheduled')
-      .orderBy('id')
-      .execute()
-    return rows.map(requestFrom)
-  }
-
-  /** Requests that have finished, newest first. */
-  async finished(skip: number, take: number): Promise<{ total: number; items: ApprovalRequest[] }> {
-    const counted = await this.#db.q
-      .selectFrom('approval_request')
-      .select((eb) => eb.fn.countAll<number>().as('n'))
-      .where('workspace_request_id', 'is', null)
-      .where('state', 'not in', OPEN)
-      .executeTakeFirst()
-    const rows = await this.#db.q
-      .selectFrom('approval_request')
-      .selectAll()
-      .where('workspace_request_id', 'is', null)
-      .where('state', 'not in', OPEN)
-      .orderBy('id', 'desc')
-      .limit(take)
-      .offset(skip)
-      .execute()
-    return { total: Number(counted?.n ?? 0), items: rows.map(requestFrom) }
-  }
-
-  /** Requests in the order they were made, newest first: all, those waiting, or those that no longer do. */
-  async newest(
-    which: 'all' | 'waiting' | 'decided',
-    take: number,
-  ): Promise<{ total: number; items: ApprovalRequest[] }> {
-    const asked = this.#db.q
-      .selectFrom('approval_request')
-      .where('workspace_request_id', 'is', null)
-      .$if(which === 'waiting', (q) => q.where('state', '=', 'waiting'))
-      .$if(which === 'decided', (q) => q.where('state', '!=', 'waiting'))
-    const counted = await asked.select((eb) => eb.fn.countAll<number>().as('n')).executeTakeFirst()
-    const rows = take > 0 ? await asked.selectAll().orderBy('id', 'desc').limit(take).execute() : []
-    return { total: Number(counted?.n ?? 0), items: rows.map(requestFrom) }
-  }
-
-  /** A page's requests waiting under a workflow; a workspace's keep the workflow they were sent under. */
-  async waitingUnder(workflowKey: string): Promise<ApprovalRequest[]> {
-    const rows = await this.#db.q
-      .selectFrom('approval_request')
-      .selectAll()
-      .where('workspace_request_id', 'is', null)
-      .where('workflow_key', '=', workflowKey)
-      .where('state', '=', 'waiting')
-      .orderBy('id')
-      .execute()
-    return rows.map(requestFrom)
-  }
-
   /** Story 674: the waiting parts of workspaces' requests under a workflow. */
   async waitingPartsUnder(workflowKey: string): Promise<ApprovalRequest[]> {
     const rows = await this.#db.q
@@ -373,14 +257,6 @@ export class ApprovalRepository {
         state,
         finished_at: state === 'waiting' || state === 'scheduled' ? null : DbDate.toDb(new Date()),
       })
-      .where('id', '=', id)
-      .execute()
-  }
-
-  async setEvent(id: number, eventId: number | null): Promise<void> {
-    await this.#db.q
-      .updateTable('approval_request')
-      .set({ event_id: eventId })
       .where('id', '=', id)
       .execute()
   }

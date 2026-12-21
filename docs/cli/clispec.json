@@ -1176,7 +1176,7 @@
     },
     {
       "name": "approvals approve",
-      "description": "approve a workspace's request, or a page's from before, at a stage you can approve",
+      "description": "approve a workspace's request at a stage you can approve",
       "effects": "non_idempotent",
       "cardinality": "single",
       "output_fields": [
@@ -1189,45 +1189,17 @@
           "type": "string"
         },
         {
-          "name": "page",
-          "type": "object"
-        },
-        {
-          "name": "action",
-          "type": "string"
-        },
-        {
           "name": "state",
-          "type": "string"
-        },
-        {
-          "name": "workflow",
-          "type": "object"
-        },
-        {
-          "name": "waitingOn",
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        {
-          "name": "sentBy",
-          "type": "object"
-        },
-        {
-          "name": "sentAt",
           "type": "string"
         },
         {
           "name": "workspace",
           "type": "object",
-          "description": "for a workspace: its key and name"
+          "description": "its key and name"
         },
         {
           "name": "workflows",
           "type": "array",
-          "description": "for a workspace",
           "items": {
             "type": "object"
           }
@@ -1235,10 +1207,10 @@
       ],
       "args": [
         {
-          "name": "page",
+          "name": "workspace",
           "type": "string",
           "required": true,
-          "description": "the workspace sent for approval, by its name or key; or a page with a request from before, by its path or uuid"
+          "description": "the workspace sent for approval, by its name or key"
         },
         {
           "name": "--profile",
@@ -1251,19 +1223,14 @@
           "description": "a hosted site's environment"
         },
         {
+          "name": "--workflow",
+          "type": "string",
+          "description": "the workflow you decide it in, where you may decide several"
+        },
+        {
           "name": "--stage",
           "type": "string",
           "description": "the stage, where you can decide several"
-        },
-        {
-          "name": "--comment",
-          "type": "string",
-          "description": "what you say with it"
-        },
-        {
-          "name": "--workflow",
-          "type": "string",
-          "description": "for a workspace, the workflow you decide it in, where you may decide several"
         },
         {
           "name": "--note",
@@ -1388,7 +1355,7 @@
     },
     {
       "name": "approvals list",
-      "description": "the workspaces waiting for approval, and pages from before",
+      "description": "the workspaces waiting for approval",
       "effects": "read_only",
       "cardinality": "bounded",
       "output_fields": [
@@ -1399,50 +1366,6 @@
         {
           "name": "total",
           "type": "integer"
-        },
-        {
-          "name": "items",
-          "type": "array",
-          "items": {
-            "type": "object",
-            "fields": [
-              {
-                "name": "key",
-                "type": "string"
-              },
-              {
-                "name": "page",
-                "type": "object"
-              },
-              {
-                "name": "action",
-                "type": "string"
-              },
-              {
-                "name": "state",
-                "type": "string"
-              },
-              {
-                "name": "workflow",
-                "type": "object"
-              },
-              {
-                "name": "waitingOn",
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              },
-              {
-                "name": "sentBy",
-                "type": "object"
-              },
-              {
-                "name": "sentAt",
-                "type": "string"
-              }
-            ]
-          }
         },
         {
           "name": "workspaces",
@@ -1676,7 +1599,7 @@
     },
     {
       "name": "approvals send-back",
-      "description": "send a workspace back from approval, or a page from before, to an earlier stage or whoever sent it",
+      "description": "send a workspace back from approval to whoever sent it",
       "effects": "non_idempotent",
       "cardinality": "single",
       "output_fields": [
@@ -1689,45 +1612,17 @@
           "type": "string"
         },
         {
-          "name": "page",
-          "type": "object"
-        },
-        {
-          "name": "action",
-          "type": "string"
-        },
-        {
           "name": "state",
-          "type": "string"
-        },
-        {
-          "name": "workflow",
-          "type": "object"
-        },
-        {
-          "name": "waitingOn",
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        {
-          "name": "sentBy",
-          "type": "object"
-        },
-        {
-          "name": "sentAt",
           "type": "string"
         },
         {
           "name": "workspace",
           "type": "object",
-          "description": "for a workspace: its key and name"
+          "description": "its key and name"
         },
         {
           "name": "workflows",
           "type": "array",
-          "description": "for a workspace",
           "items": {
             "type": "object"
           }
@@ -1735,10 +1630,10 @@
       ],
       "args": [
         {
-          "name": "page",
+          "name": "workspace",
           "type": "string",
           "required": true,
-          "description": "the workspace sent for approval, by its name or key; or a page with a request from before, by its path or uuid"
+          "description": "the workspace sent for approval, by its name or key"
         },
         {
           "name": "--profile",
@@ -1751,19 +1646,14 @@
           "description": "a hosted site's environment"
         },
         {
+          "name": "--workflow",
+          "type": "string",
+          "description": "the workflow you decide it in, where you may decide several"
+        },
+        {
           "name": "--stage",
           "type": "string",
           "description": "the stage, where you can decide several"
-        },
-        {
-          "name": "--comment",
-          "type": "string",
-          "description": "what you say with it"
-        },
-        {
-          "name": "--workflow",
-          "type": "string",
-          "description": "for a workspace, the workflow you decide it in, where you may decide several"
         },
         {
           "name": "--note",
@@ -1882,7 +1772,7 @@
     },
     {
       "name": "approvals withdraw",
-      "description": "withdraw a workspace's request for approval, or a page's",
+      "description": "withdraw a workspace's request for approval",
       "effects": "non_idempotent",
       "cardinality": "single",
       "output_fields": [
@@ -1895,45 +1785,17 @@
           "type": "string"
         },
         {
-          "name": "page",
-          "type": "object"
-        },
-        {
-          "name": "action",
-          "type": "string"
-        },
-        {
           "name": "state",
-          "type": "string"
-        },
-        {
-          "name": "workflow",
-          "type": "object"
-        },
-        {
-          "name": "waitingOn",
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        {
-          "name": "sentBy",
-          "type": "object"
-        },
-        {
-          "name": "sentAt",
           "type": "string"
         },
         {
           "name": "workspace",
           "type": "object",
-          "description": "for a workspace: its key and name"
+          "description": "its key and name"
         },
         {
           "name": "workflows",
           "type": "array",
-          "description": "for a workspace",
           "items": {
             "type": "object"
           }
@@ -1941,10 +1803,10 @@
       ],
       "args": [
         {
-          "name": "page",
+          "name": "workspace",
           "type": "string",
           "required": true,
-          "description": "the workspace sent for approval, by its name or key; or a page with a request from before, by its path or uuid"
+          "description": "the workspace sent for approval, by its name or key"
         },
         {
           "name": "--profile",
@@ -23886,6 +23748,7 @@
         {
           "name": "perPageRequests",
           "type": "array",
+          "description": "each page's own request still open, which stops the upgrade until it is decided on the release before (story 692)",
           "items": {
             "type": "object",
             "fields": [
@@ -23908,6 +23771,13 @@
               {
                 "name": "state",
                 "type": "string"
+              },
+              {
+                "name": "stages",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
               }
             ]
           }
@@ -27165,12 +27035,6 @@
           "name": "--publishers-may-skip",
           "type": "boolean",
           "description": "people who may publish skip it; --no-publishers-may-skip for the opposite"
-        },
-        {
-          "name": "--on-edit",
-          "type": "string",
-          "enum": ["withdraw", "approve-latest", "lock", "lock-after-first-approval"],
-          "description": "what saving a page does while it waits"
         },
         {
           "name": "--self-approval",

@@ -695,43 +695,19 @@ merge-only Main.
   the running site. It is in the audit log.
 - **Errors:** 403 `forbidden` without the Settings section, 404 `not-found`.
 
-## Page approvals (`approval-requests`, optional)
+## Approvals (`approval-requests`, optional)
 
-Story 240. The Inbox's page requests, decided as the signed-in person, under the same rules.
-`{page}` is a page's key, or its path URL-encoded. Since story 669 a workspace is sent for
-approval instead (below), so a page has a request here only from before; one with none is
-answered `not-waiting`, *Nothing is waiting for approval on "<page>": a workspace is sent for
-approval, so name the workspace.* (story 676).
+Story 240. The Inbox's approvals, decided as the signed-in person, under the same rules. A
+workspace is sent for approval (story 664); a page is not sent on its own, and since story 692
+nothing here takes a page: `approvals/pages/…` answers as any path nothing serves does.
 
 | | |
 | --- | --- |
-| `GET <api>/environments/{id}/approvals[?mine=true\|history=true][&skip&take]` | `{ total, items }`: the requests waiting or scheduled, oldest first; `mine`, those on a stage the reader may decide; `history`, the decided ones, newest first |
-| `POST <api>/environments/{id}/approvals/pages/{page}/send` | retired (story 669): `410`, a page is sent in a workspace; requests open at the upgrade are still decided here |
-| `POST <api>/environments/{id}/approvals/pages/{page}/approve` `{ stage?, comment? }` | approves the page's open request at a stage the reader may approve |
-| `POST <api>/environments/{id}/approvals/pages/{page}/send-back` `{ stage?, comment? }` | sends it back, to the stage the workflow names or its editor |
-| `POST <api>/environments/{id}/approvals/pages/{page}/withdraw` | takes it back: its sender, or an administrator |
-
-Each request comes back with names beside keys:
-- `page { key, name }`, `action`, `cultures` and `state`;
-- `workflow { alias, name }`;
-- `stages` (each with its `name`, `groups`, `state`, `approvals` and `needed`), and
-  `waitingOn`, the aliases of the stages waiting now;
-- `sentBy { key, name }`, `sentAt` and `schedule`;
-- `history`, each step with `kind`, `stage`, `by { key, name }`, `comment` and `at`;
-- `can`, what the reader may do now.
-
-Refusals are problems:
-- 403 `forbidden`: a stage that isn't the reader's, their own request where the
-  workflow refuses that, a command-line token or CI deciding, or no Content section;
-- 400 `invalid`: a comment the workflow needs;
-- 404 `not-found` for an unknown page, and `not-waiting` for a page with nothing open;
-- 409 `conflict`: a page already waiting.
+| `GET <api>/environments/{id}/approvals[?mine=true\|history=true][&skip&take]` | `{ total, workspaces }`: the workspaces waiting for approval, oldest first; `mine`, those on a stage the reader may decide; `history`, the decided ones, newest first. Before story 692 it also had `items`, the pages' own requests |
 
 ### A workspace sent for approval (`workspace-approvals`, story 664)
 
-Where workspaces are on, `approvals` lists the workspaces sent for approval beside the pages,
-in `workspaces` (with `mine` and `history` as for pages), and an approver decides one by the
-workspace's key or name, without being in it:
+An approver decides one by the workspace's key or name, without being in it:
 
 | | |
 | --- | --- |
@@ -743,7 +719,9 @@ workspace's key or name, without being in it:
 A workspace's request comes back as `{ key, workspace { key, name }, state, sentBy, sentAt,
 note, publishAt, outcome, changeKey, finishedAt, workflows, can }`: `state` is `waiting`,
 `merged`, `sent-back` or `withdrawn`; each of `workflows` is one workflow's part, with
-`workflow`, `state`, `stages`, `waitingOn`, `history` and `can` as a page's request has them.
+`workflow`, `state`, `stages` (each with its `name`, `groups`, `state`, `approvals` and
+`needed`), `waitingOn`, `history` (each step with `kind`, `stage`, `by { key, name }`,
+`comment` and `at`) and `can`.
 404 `no-such-workspace` names none waiting by that key or name; 403 `forbidden` a stage that
 isn't the reader's.
 

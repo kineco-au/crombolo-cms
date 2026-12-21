@@ -833,6 +833,7 @@ export interface WorkflowDefinition {
   }
   /** Whether a publisher may choose to skip it, each time (story 671); off unless set. */
   publishersMaySkip?: boolean
+  /** No longer read (story 692): a waiting workspace is read only, so nothing is saved into it. */
   onEdit?: 'withdraw' | 'approve-latest' | 'lock' | 'lock-after-first-approval'
   selfApproval?: 'refused' | 'allowed' | 'automatic'
   comments?: 'optional' | 'on-send-back' | 'always'

@@ -1,8 +1,7 @@
 /**
- * Story 240: page approvals over the remote protocol, as the command line reaches them: the
- * requests listed with names, a page sent for approval, approved stage by stage, sent back
- * and withdrawn, under the Approvals section's rules; a token sends and withdraws its own,
- * and never decides; a held push's decision keeps its comment.
+ * Story 240: approvals over the remote protocol, as the command line reaches them: the
+ * workspaces waiting listed with names, and a command-line token never deciding one. Since
+ * story 692 a page is sent only in a workspace; `workspace-requests.test.ts` decides them.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -12,7 +11,14 @@ import { CliTokenPermissions } from '@crombolo/core'
 import { ContentTypeRepository, UserGroupRepository, UserRepository } from '@crombolo/data'
 import { REMOTE_API_PATH, REMOTE_DISCOVERY_PATH } from '@crombolo/server'
 import { dialectUnderTest } from './support/db.ts'
-import { type Harness, ORIGIN, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
+import {
+  BACKOFFICE,
+  type Harness,
+  ORIGIN,
+  signedInServer,
+  signInAsGroup,
+  V1,
+} from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const POLICY = `import { pageType } from '@crombolo/crombolo/schema'
@@ -52,12 +58,10 @@ afterEach(async () => {
 
 interface Shown {
   key: string
-  page: { key: string; name: string }
+  workspace: { key: string; name: string }
   state: string
-  waitingOn: string[]
   sentBy: { key: string; name: string }
-  stages: Array<{ alias: string; name: string; state: string }>
-  history: Array<{ kind: string; by: { name: string } | null; comment: string | null }>
+  workflows: Array<{ waitingOn: string[]; stages: Array<{ alias: string; name: string }> }>
 }
 
 async function site() {
@@ -145,129 +149,78 @@ async function site() {
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       }),
     )
-  const act = (by: Harness, key: string, verb: string, body: unknown = {}) =>
-    remote(by, 'POST', `approvals/pages/${key}/${verb}`, body)
-  return { admin, people, page, remote, act }
+  /** The page published in a workspace named as it is, sent for approval by the writer. */
+  const send = async (name: string) => {
+    const key = await page(name)
+    const made = await people.writer.post(`${BACKOFFICE}/crombolo/api/workspaces`, { name })
+    expect(made.status, await made.clone().text()).toBe(201)
+    const space = ((await made.json()) as { key: string }).key
+    const published = await people.writer.call(`${V1}/document/${key}/publish`, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json', 'crombolo-workspace': space },
+      body: JSON.stringify({ publishSchedules: [{ culture: null }] }),
+    })
+    expect(published.status, await published.clone().text()).toBe(200)
+    const sent = await people.writer.post(`${BACKOFFICE}/crombolo/api/workspaces/${space}/send`, {
+      accept: (
+        await people.writer.json<{ findings: Array<{ id: string }> }>(
+          `${BACKOFFICE}/crombolo/api/workspaces/${space}/merge`,
+        )
+      ).findings.map((f) => f.id),
+    })
+    expect(sent.status, await sent.clone().text()).toBe(201)
+    return space
+  }
+  const act = (by: Harness, space: string, verb: string, body: unknown = {}) =>
+    remote(by, 'POST', `approvals/workspaces/${space}/${verb}`, body)
+  return { admin, people, page, send, remote, act }
 }
 
-describe(`page approvals over the remote protocol (${dialectUnderTest}, story 240)`, () => {
-  test('sent, listed with names, approved stage by stage, and published', async () => {
+describe(`approvals over the remote protocol (${dialectUnderTest}, story 240)`, () => {
+  test('the workspaces waiting are listed with names, and no page of its own', async () => {
     const s = await site()
     const discovery = (await (
       await s.admin.server.fetch(new Request(`${ORIGIN}${REMOTE_DISCOVERY_PATH}`))
     ).json()) as { capabilities: string[] }
     expect(discovery.capabilities).toContain('approval-requests')
-    const key = await s.page('Privacy')
-    const sent = await s.act(s.people.writer, key, 'send', { comment: 'Ready' })
-    expect(sent.status, await sent.clone().text()).toBe(201)
-    expect(((await sent.json()) as Shown).waitingOn).toEqual(['legal'])
-
+    await s.send('Privacy')
     const listed = (await (
       await s.remote(s.people.legal, 'GET', 'approvals?mine=true')
-    ).json()) as {
-      items: Shown[]
-    }
-    expect(listed.items.map((r) => [r.page.name, r.waitingOn, r.stages[0]?.name])).toEqual([
-      ['Privacy', ['legal'], 'Legal'],
-    ])
-    expect(listed.items[0]?.sentBy.name).not.toBe(listed.items[0]?.sentBy.key)
+    ).json()) as { total: number; workspaces: Shown[]; items?: unknown }
+    expect(listed.items).toBeUndefined()
+    expect(listed.total).toBe(1)
+    expect(
+      listed.workspaces.map((r) => [r.workspace.name, r.workflows[0]?.stages[0]?.name]),
+    ).toEqual([['Privacy', 'Legal']])
+    expect(listed.workspaces[0]?.sentBy.name).not.toBe(listed.workspaces[0]?.sentBy.key)
     const none = (await (await s.remote(s.people.brand, 'GET', 'approvals?mine=true')).json()) as {
-      items: Shown[]
+      workspaces: Shown[]
     }
-    expect(none.items).toEqual([])
-
-    // By path as well as by key.
-    expect((await s.act(s.people.legal, encodeURIComponent('/privacy'), 'approve')).status).toBe(
-      200,
-    )
-    const done = await s.act(s.people.brand, key, 'approve', { comment: 'On brand' })
-    expect(done.status, await done.clone().text()).toBe(200)
-    const page = await s.admin.json<{ variants: Array<{ state: string }> }>(`${V1}/document/${key}`)
-    expect(page.variants[0]?.state).toBe('Published')
-    const history = (await (
-      await s.remote(s.people.admin, 'GET', 'approvals?history=true')
-    ).json()) as { items: Shown[] }
-    expect(history.items[0]?.history.map((h) => h.kind)).toContain('approved')
-    expect(history.items[0]?.history.find((h) => h.comment === 'On brand')?.by?.name).toBeTruthy()
+    expect(none.workspaces).toEqual([])
   }, 30_000)
 
-  test("the section's rules: a stage that isn't yours, a reason to send back, and withdrawing", async () => {
+  test('a command-line token never decides a workspace', async () => {
     const s = await site()
-    const key = await s.page('Terms')
-    expect((await s.act(s.people.writer, key, 'send')).status).toBe(201)
-    const notYours = await s.act(s.people.brand, key, 'approve')
-    expect(notYours.status).toBe(403)
-    expect(((await notYours.json()) as { code: string }).code).toBe('forbidden')
-    const noReason = await s.act(s.people.legal, key, 'send-back')
-    expect(noReason.status).toBe(400)
-    expect(((await noReason.json()) as { title: string }).title).toContain('Say why')
-    const back = await s.act(s.people.legal, key, 'send-back', { comment: 'Missing a clause' })
-    expect(back.status).toBe(200)
-    expect(((await back.json()) as Shown).state).toBe('sent-back')
-    const nothing = await s.act(s.people.legal, key, 'approve')
-    expect(nothing.status).toBe(404)
-    expect(((await nothing.json()) as { code: string }).code).toBe('not-waiting')
-
-    expect((await s.act(s.people.writer, key, 'send')).status).toBe(201)
-    expect((await s.act(s.people.legal, key, 'withdraw')).status).toBe(403)
-    const withdrawn = await s.act(s.people.writer, key, 'withdraw')
-    expect(withdrawn.status).toBe(200)
-    expect(((await withdrawn.json()) as Shown).state).toBe('withdrawn')
-  }, 30_000)
-
-  test('a command-line token sends and withdraws its own, and never decides', async () => {
-    const s = await site()
-    const token = async (by: Harness) => {
-      const me = await by.json<{ id: string }>(`${V1}/user/current`)
-      const user = await new UserRepository(s.admin.server.db).byKey(me.id)
-      const made = await new CliTokens(s.admin.server.db, { enabled: true, maxDays: 90 }).issue(
-        user?.id as number,
-        'script',
-      )
-      if (!made.ok) throw new Error(made.message)
-      return made.token
-    }
-    const bearer = (t: string) => ({ authorization: `Bearer ${t}` })
-    const writer = await token(s.people.writer)
-    const legal = await token(s.people.legal)
-    const key = await s.page('Cookies')
-    const sent = await s.remote(
-      s.people.writer,
-      'POST',
-      `approvals/pages/${key}/send`,
-      {},
-      bearer(writer),
+    const me = await s.people.legal.json<{ id: string }>(`${V1}/user/current`)
+    const user = await new UserRepository(s.admin.server.db).byKey(me.id)
+    const made = await new CliTokens(s.admin.server.db, { enabled: true, maxDays: 90 }).issue(
+      user?.id as number,
+      'script',
     )
-    expect(sent.status, await sent.clone().text()).toBe(201)
+    if (!made.ok) throw new Error(made.message)
+    const space = await s.send('Cookies')
     for (const verb of ['approve', 'send-back']) {
       const refused = await s.remote(
         s.people.legal,
         'POST',
-        `approvals/pages/${key}/${verb}`,
-        { comment: 'x' },
-        bearer(legal),
+        `approvals/workspaces/${space}/${verb}`,
+        { note: 'x' },
+        { authorization: `Bearer ${made.token}` },
       )
       expect(refused.status).toBe(403)
       expect(((await refused.json()) as { title: string }).title).toContain('command-line token')
     }
-    // An administrator's token withdraws only what its own person sent.
-    const adminToken = await token(s.admin)
-    const notOwn = await s.remote(
-      s.admin,
-      'POST',
-      `approvals/pages/${key}/withdraw`,
-      {},
-      bearer(adminToken),
-    )
-    expect(notOwn.status).toBe(403)
-    const own = await s.remote(
-      s.people.writer,
-      'POST',
-      `approvals/pages/${key}/withdraw`,
-      {},
-      bearer(writer),
-    )
-    expect(own.status).toBe(200)
+    expect((await s.act(s.people.legal, space, 'approve')).status).toBe(200)
   }, 30_000)
 
   test('nobody signed in reads approvals', async () => {

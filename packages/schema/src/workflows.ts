@@ -10,7 +10,6 @@ import {
   WORKFLOW_COMMENTS,
   WORKFLOW_KINDS,
   WORKFLOW_ON_CHANGE,
-  WORKFLOW_ON_EDIT,
   WORKFLOW_SELF_APPROVAL,
   type WorkflowKind,
   type WorkflowStage,
@@ -25,6 +24,7 @@ const WORKFLOW_KEYS = [
   'name',
   'applies-to',
   'publishers-may-skip',
+  // Story 692: accepted and ignored, since no page waits on its own any more.
   'on-edit',
   'self-approval',
   'comments',
@@ -130,7 +130,6 @@ export function workflowFromTable(r: Reader, root: Table): ParseResult<SchemaWor
     appliesTo,
     // Story 671: off unless the file says so.
     publishersMaySkip: r.bool(t, 'publishers-may-skip', path, false),
-    onEdit: choice(r, t, 'on-edit', path, WORKFLOW_ON_EDIT, 'withdraw'),
     selfApproval: choice(r, t, 'self-approval', path, WORKFLOW_SELF_APPROVAL, 'refused'),
     comments: choice(r, t, 'comments', path, WORKFLOW_COMMENTS, 'optional'),
     unpublish: r.bool(t, 'unpublish', path, false),
@@ -162,7 +161,8 @@ export function canonicalWorkflow(workflow: SchemaWorkflow): string {
   out.push(
     `applies-to = { branches = ${list(workflow.appliesTo.branches)}, content-types = ${list(workflow.appliesTo.contentTypes)}${kinds.length > 0 ? `, kinds = ${list(kinds)}` : ''} }`,
     `publishers-may-skip = ${workflow.publishersMaySkip}`,
-    `on-edit = ${str(workflow.onEdit)}`,
+    // Story 692: no longer read; kept at its default so no workflow's version changes.
+    'on-edit = "withdraw"',
     `self-approval = ${str(workflow.selfApproval)}`,
     `comments = ${str(workflow.comments)}`,
     `unpublish = ${workflow.unpublish}`,

@@ -1,19 +1,16 @@
 /**
- * The Inbox's chosen item (story 632): a request with what it changes, a form entry with its
+ * The Inbox's chosen item (story 632): a workspace's request, a form entry with its
  * answers, a comment with its thread, or a translation back for review with its pages (story
  * 600), and what the reader may do about it. Says
  * `crombolo-decided`, with what was done, once something is.
  */
 import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
-import { workflowTabHref } from './approvals-words.js'
 import { ask } from './ask.js'
 import { partsOf, placeOf } from './comments-model.js'
 import { commentsApi, commentsState } from './comments-state.js'
-import { comparisonStyles, comparisonTables } from './comparison.js'
 import { deleteEntry, entryFileUrl, entryInFull, setEntryState } from './form-entries-client.js'
 import { entryShown } from './form-entries-words.js'
-import { compareGroups } from './history-model.js'
 import { markHandoverRead, markNotApprovedRead, readItem } from './inbox-client.js'
 import { inboxChanged } from './inbox-count.js'
 import {
@@ -24,8 +21,6 @@ import {
   stateTag,
   translationAbout,
 } from './inbox-model.js'
-import { decide } from './workflow-client.js'
-import { describeWhen } from './workflow-time.js'
 import { showWorkspace } from './workspaces-state.js'
 import './workspace-review.js'
 
@@ -41,7 +36,6 @@ export class CromboloInboxItemElement extends UmbLitElement {
     _full: { state: true },
     _message: { state: true },
     _busy: { state: true },
-    _note: { state: true },
   }
 
   #id
@@ -54,7 +48,6 @@ export class CromboloInboxItemElement extends UmbLitElement {
     this.#id = id
     this._full = undefined
     this._message = undefined
-    this._note = ''
     this.#load()
   }
 
@@ -95,17 +88,6 @@ export class CromboloInboxItemElement extends UmbLitElement {
     } finally {
       this._busy = false
     }
-  }
-
-  #decide(verb, said) {
-    const { request, seen } = this._full
-    return this.#run(said, async () => {
-      const answer = await decide(request.key, verb, { comment: this._note, seen })
-      if (answer.ok) return
-      // Changed since it was opened: what it changes now is shown, with why it was refused.
-      if (answer.changed) await this.#load()
-      throw new Error(answer.message ?? 'That did not work.')
-    })
   }
 
   async #remove(entry) {
@@ -152,7 +134,7 @@ export class CromboloInboxItemElement extends UmbLitElement {
       return html`${this.#head('not-approved', full.subject.name, `${full.by.name}, ${when(full.at)}`, stateTag(full))}
         <p>${full.workflows.join(', ')}</p>
         <blockquote>${full.reason}</blockquote>`
-    return full.kind === 'comment' ? this.#comment(full) : this.#approval(full)
+    return full.kind === 'comment' ? this.#comment(full) : nothing
   }
 
   #head(kind, title, about, tag) {
@@ -170,7 +152,7 @@ export class CromboloInboxItemElement extends UmbLitElement {
     if (full.kind === 'entry') return this.#entryActions(full)
     if (full.kind === 'handover') return this.#handoverActions(full)
     if (full.kind === 'not-approved') return this.#notApprovedActions(full)
-    return full.kind === 'comment' ? this.#commentActions(full) : this.#approvalActions(full)
+    return full.kind === 'comment' ? this.#commentActions(full) : nothing
   }
 
   #notApprovedActions(told) {
@@ -206,80 +188,6 @@ export class CromboloInboxItemElement extends UmbLitElement {
                 )}></uui-button>`
       }
     </footer>`
-  }
-
-  #approval({ request, sentBy, note, comparison, fresh, languages }) {
-    const waiting = request.stages.filter((stage) => stage.state === 'waiting')
-    const names = waiting.map(
-      (stage) => request.workflow.stages.find((s) => s.alias === stage.alias)?.name ?? stage.alias,
-    )
-    const at = names.length > 0 ? `, at ${names.join(', ')}` : ''
-    const times = describeWhen(request.action, request.schedule)
-    const groups = comparison ? compareGroups(comparison, languages) : []
-    const taking = request.action === 'unpublish'
-    return html`${this.#head(
-      'approval',
-      request.nodeName,
-      `${sentBy}, ${when(request.requestedAt)}`,
-      stateTag({ kind: 'approval', state: request.state }),
-    )}
-      <p>${request.workflow.name}${at}</p>
-      ${times ? html`<p>${times}</p>` : nothing}
-      ${note ? html`<blockquote>${note}</blockquote>` : nothing}
-      ${waiting
-        .filter((stage) => stage.nobody)
-        .map((stage) => html`<p class="problem">${stage.nobody}</p>`)}
-      ${taking && comparisonOpen(request) ? html`<p>This page will be taken down.</p>` : nothing}
-      ${fresh ? html`<p>This page is new.</p>` : nothing}
-      ${comparison && groups.length === 0 ? html`<p>No differences.</p>` : nothing}
-      <div class="changes">
-        ${comparisonTables(groups, {
-          before: 'Before',
-          after: 'After',
-          varies: comparison?.rows.some((row) => row.culture !== null),
-        })}
-      </div>`
-  }
-
-  #approvalActions({ request, mayOpen }) {
-    const { approve, sendBack } = request.can
-    const open = mayOpen
-      ? html`<a href=${workflowTabHref(request.nodeKey, request.variant)} @click=${this.#follow}>Open page</a>`
-      : nothing
-    if (approve.length === 0 && sendBack.length === 0) return html`<footer>${open}</footer>`
-    return html`<footer>
-      <uui-textarea
-        label="Note"
-        placeholder="Note"
-        .value=${this._note ?? ''}
-        @input=${(event) => (this._note = event.target.value)}></uui-textarea>
-      ${
-        approve.length > 0
-          ? html`<uui-button
-              look="primary"
-              color="positive"
-              label="Approve"
-              ?disabled=${this._busy}
-              @click=${() => this.#decide('approve', 'Approved')}></uui-button>`
-          : nothing
-      }
-      ${
-        sendBack.length > 0
-          ? html`<uui-button
-              look="secondary"
-              label="Send back"
-              ?disabled=${this._busy}
-              @click=${() => this.#decide('send-back', 'Sent back')}></uui-button>`
-          : nothing
-      }
-      ${open}
-    </footer>`
-  }
-
-  #follow = (event) => {
-    if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return
-    event.preventDefault()
-    history.pushState(null, '', event.currentTarget.href)
   }
 
   #value(entry, value) {
@@ -408,7 +316,6 @@ export class CromboloInboxItemElement extends UmbLitElement {
   }
 
   static styles = [
-    comparisonStyles,
     css`
       :host {
         display: flex;
@@ -494,8 +401,5 @@ export class CromboloInboxItemElement extends UmbLitElement {
     `,
   ]
 }
-
-/** Whether a request is still to be carried out, so its effect is in the future. */
-const comparisonOpen = (request) => request.state === 'waiting' || request.state === 'scheduled'
 
 customElements.define('crombolo-inbox-item', CromboloInboxItemElement)

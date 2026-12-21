@@ -312,18 +312,53 @@ describe(`a covered change is made in a workspace (${dialectUnderTest}, story 66
     expect(still.variants[0]?.state).toBe('Published')
   })
 
-  test('the per-page send is retired', async () => {
+  test("story 692: every route that served a page's own request is gone", async () => {
     const s = await site()
-    const [key] = await s.approved('Retired')
-    const sent = await s.call(s.editor, 'POST', `${APPROVALS}/page/${key}/send`, {
-      action: 'publish',
-    })
-    expect(sent.status).toBe(410)
-    expect(await sent.text()).toContain('make the change in a workspace and send the workspace')
-    const facts = await s.editor.json<{ can: { send: boolean; requestUnpublish: boolean } }>(
-      `${APPROVALS}/page/${key}`,
-    )
-    expect(facts.can).toMatchObject({ send: false, requestUnpublish: false })
+    const [key] = await s.approved('Gone')
+    const request = crypto.randomUUID()
+    for (const [method, path] of [
+      ['GET', `page/${key}`],
+      ['POST', `page/${key}/send`],
+      ['GET', `request/${request}`],
+      ['POST', `request/${request}/approve`],
+      ['POST', `request/${request}/send-back`],
+      ['POST', `request/${request}/withdraw`],
+      ['GET', 'waiting'],
+      ['GET', 'in-flight'],
+      ['GET', 'history'],
+      ['GET', 'requests'],
+    ] as const) {
+      const answer = await s.call(
+        s.admin,
+        method,
+        `${APPROVALS}/${path}`,
+        method === 'POST' ? {} : undefined,
+      )
+      expect(answer.status, `${method} ${path}`).toBe(404)
+    }
+    // Over the remote protocol they answer as a path nothing serves does.
+    const remote = (path: string) =>
+      s.admin.server.fetch(
+        new Request(`${ORIGIN}${REMOTE_API_PATH}/environments/production/${path}`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', cookie: s.admin.cookie() },
+          body: '{}',
+        }),
+      )
+    const unserved = (await remote(`nothing-here/${key}/approve`)).status
+    expect(unserved).toBeGreaterThanOrEqual(400)
+    for (const verb of ['send', 'approve', 'send-back', 'withdraw'])
+      expect((await remote(`approvals/pages/${key}/${verb}`)).status, `remote ${verb}`).toBe(
+        unserved,
+      )
+    // The Info tab's read: the workflow covering the page, its groups by name.
+    const covering = await s.admin.json<{
+      workflows: Array<{ alias: string; stages: Array<{ approvers: Array<{ alias: string }> }> }>
+      mayDesign: boolean
+    }>(`${APPROVALS}/covering/${key}`)
+    expect(covering.workflows.map((w) => w.alias)).toHaveLength(1)
+    expect(covering.workflows[0]?.stages[0]?.approvers[0]?.alias).toBe('legal')
+    expect(covering.mayDesign).toBe(true)
   })
 })
 

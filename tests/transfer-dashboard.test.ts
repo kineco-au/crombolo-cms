@@ -394,7 +394,6 @@ describe(`a page a workflow covers, at an import from the dashboard (${dialectUn
         name: 'Page check',
         appliesTo: { branches: [site.key], contentTypes: [] },
         publishersMaySkip: false,
-        onEdit: 'withdraw',
         selfApproval: 'allowed',
         comments: 'optional',
         unpublish: true,

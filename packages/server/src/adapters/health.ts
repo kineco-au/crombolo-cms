@@ -515,11 +515,9 @@ export function createDiagnosticsPort(options: HealthCheckOptions): DiagnosticsP
       const out: HealthCheckResult[] = missing.map((alias) =>
         result('Warning', `Group ${alias}: missing in this site`),
       )
-      const waitingAt = async (stage: (typeof stuck)[number], parts: boolean) => {
+      const waitingAt = async (stage: (typeof stuck)[number]) => {
         let waiting = 0
-        for (const request of parts
-          ? await approvals.waitingPartsUnder(stage.workflowKey)
-          : await approvals.waitingUnder(stage.workflowKey))
+        for (const request of await approvals.waitingPartsUnder(stage.workflowKey))
           if (
             (await approvals.steps(request.id)).some(
               (s) => s.state === 'waiting' && s.stage === stage.stage,
@@ -529,12 +527,8 @@ export function createDiagnosticsPort(options: HealthCheckOptions): DiagnosticsP
         return waiting
       }
       for (const stage of stuck) {
-        // Story 676: workspaces wait there now; pages only from before.
-        const [workspaces, pages] = [await waitingAt(stage, true), await waitingAt(stage, false)]
-        const waiting = [
-          ...(workspaces > 0 ? [`${workspaces} workspace(s)`] : []),
-          ...(pages > 0 ? [`${pages} page(s)`] : []),
-        ]
+        const workspaces = await waitingAt(stage)
+        const waiting = workspaces > 0 ? [`${workspaces} workspace(s)`] : []
         out.push(
           result(
             waiting.length > 0 ? 'Error' : 'Warning',

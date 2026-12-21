@@ -462,7 +462,7 @@ export async function runConformance(options: ConformanceOptions): Promise<Confo
   })
 
   await check(
-    'approval-requests: lists requests, and an unknown page has none to approve',
+    'approval-requests: lists the workspaces waiting, and an unknown one has none to approve',
     async () => {
       const capabilities = (state.discovery?.capabilities as string[] | undefined) ?? []
       if (!capabilities.includes('approval-requests')) return 'skip'
@@ -470,23 +470,21 @@ export async function runConformance(options: ConformanceOptions): Promise<Confo
       for (const query of ['', '?mine=true', '?history=true']) {
         const response = await api(`${env}/approvals${query}`)
         assert(response.status === 200, `approvals${query} answered ${response.status}`)
-        const body = (await response.json()) as { total?: unknown; items?: Json[] }
-        assert(Array.isArray(body.items), `approvals${query}: items is missing`)
+        const body = (await response.json()) as { total?: unknown; workspaces?: Json[] }
+        assert(Array.isArray(body.workspaces), `approvals${query}: workspaces is missing`)
         assert(typeof body.total === 'number', `approvals${query}: total is missing`)
-        for (const item of body.items ?? [])
+        for (const item of body.workspaces ?? [])
           assert(
-            typeof item.key === 'string' &&
-              typeof item.page === 'object' &&
-              typeof item.sentBy === 'object',
-            'a request has no key, page or sender',
+            typeof item.key === 'string' && typeof item.workspace === 'object',
+            'a request has no key or workspace',
           )
       }
-      const approve = await api(`${env}/approvals/pages/${crypto.randomUUID()}/approve`, {
+      const approve = await api(`${env}/approvals/workspaces/${crypto.randomUUID()}/approve`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: '{}',
       })
-      assert(approve.status === 404, `approving an unknown page answered ${approve.status}`)
+      assert(approve.status === 404, `approving an unknown workspace answered ${approve.status}`)
       assert(isProblem(approve), 'not application/problem+json')
     },
   )

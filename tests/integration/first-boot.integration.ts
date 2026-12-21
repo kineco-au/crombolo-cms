@@ -19,6 +19,7 @@ import {
   MERGE_CHOICES_REWIND,
   MERGED_COMMENTS_REWIND,
   OWN_WORKSPACES_NAMED_REWIND,
+  PAGE_REQUESTS_REMOVED_REWIND,
   PAGE_TEMPLATES_DROPPED_UNDO,
   ROLLED_BACK_TO_REWIND,
   TRANSLATION_SERVICE_COLUMNS,
@@ -178,6 +179,7 @@ describe('the first boot of a self-hosted site', () => {
         sqlite.exec(`ALTER TABLE user_group DROP COLUMN ${column}`)
       for (const column of TRANSLATION_SERVICE_COLUMNS)
         sqlite.exec(`ALTER TABLE translation_job DROP COLUMN ${column}`)
+      for (const statement of PAGE_REQUESTS_REMOVED_REWIND) sqlite.exec(statement)
       for (const statement of WEBHOOKS_IN_DATABASE_REWIND) sqlite.exec(statement)
       for (const statement of MERGE_CHOICES_REWIND) sqlite.exec(statement)
       for (const statement of ANALYTICS_FIGURES_REWIND) sqlite.exec(statement)

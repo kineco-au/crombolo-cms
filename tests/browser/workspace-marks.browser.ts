@@ -53,7 +53,6 @@ async function coverPage(page: Page, key: string): Promise<string> {
         name: 'Editorial review',
         appliesTo: { branches: [key], contentTypes: [] },
         publishersMaySkip: false,
-        onEdit: 'withdraw',
         selfApproval: 'allowed',
         comments: 'optional',
         unpublish: true,

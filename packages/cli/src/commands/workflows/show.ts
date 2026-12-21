@@ -34,7 +34,7 @@ export default class WorkflowsShow extends BaseCommand {
       `  everything in  ${(workflow.appliesTo.kinds ?? []).map((k) => WORKFLOW_KIND_WORDS[k]).join(', ') || 'none'}`,
     )
     this.say(
-      `  on edit ${workflow.onEdit} · self-approval ${workflow.selfApproval} · comments ${workflow.comments} · on change ${workflow.onChange}`,
+      `  self-approval ${workflow.selfApproval} · comments ${workflow.comments} · on change ${workflow.onChange}`,
     )
     this.say(
       `  ${workflow.publishersMaySkip ? 'publishers may skip it' : 'publishers go through it'} · ${workflow.unpublish ? 'covers unpublishing' : 'not for unpublishing'}${workflow.scheduling ? ' · scheduling' : ''}`,

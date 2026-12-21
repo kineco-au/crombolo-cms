@@ -2,7 +2,6 @@ import {
   WORKFLOW_COMMENTS,
   WORKFLOW_KINDS,
   WORKFLOW_ON_CHANGE,
-  WORKFLOW_ON_EDIT,
   WORKFLOW_SELF_APPROVAL,
   type WorkflowKind,
 } from '@crombolo/core'
@@ -41,6 +40,10 @@ async function branchKeys(refs: readonly string[] | undefined): Promise<string[]
   return refs.map((ref) => keyIn(ref) ?? (found.get(ref) as string))
 }
 
+/** Story 692: why `--on-edit` is refused. */
+const ON_EDIT_GONE =
+  '--on-edit no longer does anything: a workspace waiting for approval is read only, so nothing is saved into it.'
+
 /** An approval workflow's name, rules and what it covers (story 251). */
 export default class WorkflowsUpdate extends BaseCommand {
   static override summary = "change an approval workflow's name, rules or what it covers"
@@ -70,8 +73,8 @@ export default class WorkflowsUpdate extends BaseCommand {
     }),
     'publishers-may-skip': yesNo('people who may publish skip it'),
     'on-edit': Flags.string({
-      summary: 'what saving a page does while it waits',
-      options: [...WORKFLOW_ON_EDIT],
+      summary: 'no longer does anything (story 692)',
+      hidden: true,
     }),
     'self-approval': Flags.string({
       summary: 'whether whoever sent it may approve it',
@@ -95,6 +98,7 @@ export default class WorkflowsUpdate extends BaseCommand {
 
   async run() {
     const { args, flags } = await this.parse(WorkflowsUpdate)
+    if (flags['on-edit'] !== undefined) throw new CliError('usage', ON_EDIT_GONE)
     refuseWorkflowChange(flags)
     const found = await findWorkflow(args.alias)
     const result = updateWorkflow(found.workflow, {
@@ -106,7 +110,6 @@ export default class WorkflowsUpdate extends BaseCommand {
       addKinds: flags.kind as WorkflowKind[] | undefined,
       removeKinds: flags['remove-kind'] as WorkflowKind[] | undefined,
       publishersMaySkip: flags['publishers-may-skip'],
-      onEdit: flags['on-edit'] as never,
       selfApproval: flags['self-approval'] as never,
       comments: flags.comments as never,
       unpublish: flags.unpublish,
