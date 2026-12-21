@@ -38,14 +38,17 @@ The restore buttons are in the bar at the foot of the screen, where *Save* and *
 on the Content tab, and nowhere else: not on the list's rows, nor in the panel beside it.
 *Restore ticked as draft* becomes *Restore selected properties as draft*, with no count.
 
-## To approve on the design board
+**Design:** approved 2026-12-21, <https://claude.ai/artifact/RK6S7QgPVMHpRUTxAr5Thc>, artboards "714: A
+merge in History" and "714: A version beside the one before it".
 
-- A merge as one entry in History's list: its workspace, who merged it, who sent it, when it goes
-  live.
-- *Changes*, then *Comments*, in the panel beside the list.
-- A version is first compared with the one before it, *The draft* staying a choice, and where the
-  Restore buttons then show: today they do only against the draft.
-- The bar on History holding the restore buttons in place of *Save* and *Save and publish*.
+- **A merge is one entry:** its workspace's name, "Merged <date> by <name> · sent by <name>", and a tag
+  "Goes live <date>". "Sent by" only where it was sent for approval.
+- **The panel:** *Changes*, then *Comments*, which says "No comments." where there are none.
+- **Compared with** the version before it at first; the draft and every other version can be chosen.
+- **Restoring** brings back the version chosen, whatever it is compared with; for a merge, the page as
+  it was just after it. The draft offers none.
+- **The bar at the foot** holds *Restore selected properties as draft*, greyed until one is ticked, and
+  *Restore as draft*, in place of *Save* and *Save and publish* on this tab.
 
 ## Acceptance criteria
 
