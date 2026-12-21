@@ -94,3 +94,44 @@ run, so a self-restart does not lose a start-up sync).
       `docs/webhooks.md`; release notes.
 - [ ] Unit tests of the thresholds, the order of shedding and the restart's rules with memory
       given to them, on both databases where a job is held; the container test with `698`'s.
+
+## Implementation
+
+Built 2026-12-21 on `story-699`. How it behaves, for an operator, is `docs/operations.md`, "When a
+site is short of memory". No migration.
+
+- **`memory-limit.ts`** reads the container's limit and what it holds (control groups version 2 or
+  1), or the resident memory of the server and the processes it started, and works out the
+  workspaces' share: half of the limit, at least 192 MB each, so 1 process on 512 MB, 2 on 1 GB.
+- **`memory-watch.ts`** is the thresholds, the order of what is given up, the recovery and the
+  restart's rules, with the memory, the clock and every action given to it.
+- **`site-memory.ts`** wires it to a node, a worker included: its caches, `workspace-processes.ts`
+  (`pause`, `stopOldest`), an extension's process (`rest`), the jobs that wait (`jobs.ts`
+  `waiting` and `resume`, `owner-jobs.ts` `waiting`), the outbox for the webhooks, and each
+  server's standing in `key_value` (`packages/data/src/memory-standing.ts`), which the banner,
+  `crombolo status` and the health check read.
+- **The restart** is `serve.ts`'s: the listener stops, `pendingRequests` falls to nothing, the server
+  closes as it does on SIGTERM, and it exits with 75. The supervising parent leaves with the same
+  code, so nothing here ever runs two servers.
+
+**Settled in the build:**
+- *Held, not the raw count.* The container's own count includes file cache and reaches the limit on
+  a site that fits (story `698`), so the thresholds are of what the kernel cannot take back.
+- *The hour is the site's*, not a server's: a server's name does not outlive its restart by default.
+- *Over from the start is judged each time it becomes short*, so a site that recovers and is short
+  again later may restart.
+- *Still short for lack of a supervisor*, it says the second sentence, not the third, and raises no
+  `MemoryRestartHeld`: no restart was going to happen.
+- *Analytics figures* are fetched when somebody asks for them, so the only job of theirs to hold is
+  the clean-up of kept ones.
+- *A preview process still running after shedding goes on answering*, where stopping the others
+  brought the site back under.
+- *The published cache is kept*, since pages are served from it, and so is the shop's, which covers
+  the shop being away.
+- *A restart waits for a request past five seconds*, up to half an hour, then gives those in hand a
+  minute.
+
+**Tests:** `tests/memory-watch.test.ts` (rules and readings), `tests/site-memory.test.ts` (who is
+told, webhooks, held jobs, the site's turn; both databases), `tests/workspace-processes.test.ts`,
+`tests/extension-isolation.test.ts`, `tests/integration/restart.integration.ts` (nothing in hand
+lost), `tests/load/memory-shed.load.ts` (the container).

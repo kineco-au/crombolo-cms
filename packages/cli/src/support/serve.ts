@@ -116,7 +116,8 @@ function stopOnSignal(
     stopping = true
     process.stderr.write(`\nStopping (${signal})…\n`)
     // A restart nobody waits for gives a job in hand its whole grace to go back in the queue.
-    setTimeout(() => process.exit(code || 130), code ? 2 * SHUTDOWN_MS : SHUTDOWN_MS).unref()
+    if (code) setTimeout(() => process.exit(code), 2 * SHUTDOWN_MS).unref()
+    else setTimeout(() => process.exit(130), SHUTDOWN_MS).unref()
     void (async () => {
       listening.stop(true)
       const server = current()
