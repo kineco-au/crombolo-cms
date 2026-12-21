@@ -36,15 +36,16 @@ list is paged, five to a page.
 
 ## To approve on the design board
 
-- A merge as one entry in History's list: its workspace, who sent it, when it goes live.
+- A merge as one entry in History's list: its workspace, who merged it, who sent it, when it goes
+  live.
 - *Changes*, then *Comments*, in the panel beside the list.
 - A version is first compared with the one before it, *The draft* staying a choice, and where the
   Restore buttons then stand: today they show only against the draft.
 
 ## Acceptance criteria
 
-- [ ] History lists each merge once, with its workspace's name, who sent it and when it goes live
-      where that is set; its versions are not listed again beside it. A merge that wrote no version
+- [ ] History lists each merge once, with its workspace's name, who merged it, who sent it when
+      it was sent for approval, and when it goes live where that is set; its versions are not listed again beside it. A merge that wrote no version
       of the page is listed too.
 - [ ] Choosing a version shows every field before and after it, and its comments below: the threads a
       merge kept, read only, and "No comments." where there are none.
@@ -55,7 +56,7 @@ list is paged, five to a page.
 - [ ] Languages, events, removed saves, a workspace's own history and Library items work
       as they do now.
 - [ ] The Info tab has no *Changes* list, and keeps General and its other boxes.
-- [ ] `crombolo content history` names a version's merge and who sent it, here and with `--profile`,
+- [ ] `crombolo content history` names a version's merge, who merged it and who sent it, here and with `--profile`,
       from a site on an older release too; `content comments --merged` is unchanged.
 - [ ] Tests on both databases, and a browser test of a merge in History, run in CI.
 - [ ] `docs/comments.md`, `docs/workspaces.md`, `docs/remote-protocol.md`, the CLI reference and
