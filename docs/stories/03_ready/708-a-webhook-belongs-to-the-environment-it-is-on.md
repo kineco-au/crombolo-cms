@@ -34,10 +34,9 @@ Found by another session while running 0.106.0 on a host with `mainMergeOnly` se
   `schema/webhooks/*.ts` locally, and refuse a webhook kept in this environment (*is kept in
   this environment only, so it is changed in the back office*). Under merge-only they refuse
   without `--workspace`.
-- **A webhook reported gone after the upgrade.** The same host reports that a webhook it had
-  made through the Management API answered 404 after its site moved to 0.106.0. Nothing in
-  this story explains that. It is checked first (below), because a webhook lost by an upgrade
-  is a worse fault than one that can't be made.
+- **A webhook reported gone after the upgrade** turned out to be a new site's first look for
+  one it had never had. A site replace keeps a webhook kept in the database: it works in place
+  and never touches the webhook tables. No test says so yet.
 
 ## Decision
 
@@ -73,23 +72,14 @@ Maintainer, 2026-12-21:
      `webhooks/:key/store` go. The command line's webhooks commands work on the running site
      (decision 3), not on files.
 
-## Still to check
-
-**A webhook reported gone after the upgrade to 0.106.0.** The host's webhook, made through the
-Management API, answered 404 after the upgrade. Nothing in 0.106.0's webhook code
-(`webhooks.ts`, its repository, the Management API handler and adapter) removes or hides one:
-the changes there are story 676's and 696's event fields and filters, and no migration touches
-the `webhook` table. Ask the host what the site's `CROMBOLO_SECRET_KEY` and the webhook's
-store were, and whether the site was replaced, pulled or restored from a site file across the
-upgrade, before building. If it is a fault of its own, it gets its own story.
-
 ## Acceptance criteria
 
 - [ ] Under merge-only, a webhook is made, updated and deleted through the Management API, the
       back office and the command line. A page change is still refused.
 - [ ] A workspace merge, a change from another copy, push and pull, a site export and replace,
       the schema zip and a content bundle carry no webhook. The target's own
-      webhooks are left as they were. A test for each.
+      webhooks are left as they were. A test for each, a site replace keeping the target's
+      webhooks among them.
 - [ ] The webhook fires on the environment it was made on, as before.
 - [ ] `crombolo webhooks` makes, updates, lists, shows and deletes a running site's webhooks,
       locally and remotely, with secrets never on the command line.
