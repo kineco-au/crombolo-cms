@@ -790,7 +790,9 @@ export class ContentTypeRepository {
       : `"${type.name}" isn't allowed under "${parent.name}".`
   }
 
-  async #placedType(typeKey: string) {
+  async #placedType(
+    typeKey: string,
+  ): Promise<{ id: number; name: string; atRoot: boolean } | undefined> {
     if (this.#workspace) {
       const type = await this.byKey(typeKey)
       return type && { id: 0, name: type.name, atRoot: type.allowedAsRoot }
@@ -798,9 +800,20 @@ export class ContentTypeRepository {
     const row = await this.#db.q
       .selectFrom('node as n')
       .innerJoin('content_type as ct', 'ct.node_id', 'n.id')
-      .select(['n.id', 'n.text', 'ct.allow_at_root'])
+      .select(['n.id', 'n.text', 'ct.allow_at_root', 'ct.workspace_id', 'ct.origin_key'])
       .where('n.unique_id', '=', normaliseUuid(typeKey))
       .executeTakeFirst()
+    // Story 709: a page a workspace made names its copy of a type; Main places it as the type
+    // the copy stands for, which its merge has just written.
+    if (
+      row &&
+      row.workspace_id !== null &&
+      row.origin_key &&
+      normaliseUuid(String(row.origin_key)) !== normaliseUuid(typeKey)
+    ) {
+      const stood = await this.#placedType(String(row.origin_key))
+      if (stood) return stood
+    }
     return (
       row && {
         id: Number(row.id),

@@ -620,6 +620,8 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `702` | A site's own config asks a choice at a workspace's merge | should | S | done | 696 |
 | `703` | Where Main takes changes only by a merge, a publish no workflow covers can go to Main in one step | should | S | done | 669, 696, 702 |
 | `704` | A merge choice's default can follow who merges | could | S | done | 696, 702 |
+| `707` | A staged import uses one database pool, not two | must | S | done | 695, 700 |
+| `709` | A change that brings a type and the pages nested under it is taken in one go | must | S | done | 651, 695 |
 
 
 ### Epic T — Types and templates

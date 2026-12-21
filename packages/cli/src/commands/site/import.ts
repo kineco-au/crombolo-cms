@@ -20,6 +20,7 @@ import {
   orStagingRefused,
   sayCovered,
   sayStaged,
+  sharedServer,
   skipWorkflowsFlag,
   stagedFields,
   stagedResult,
@@ -179,8 +180,9 @@ export default class SiteImport extends BaseCommand {
       choice: flags.choice,
       merge: flags.merge,
     })
-    const imported = await orStagingRefused(() =>
+    const imported = await orStagingRefused(async () =>
       ops.contentImport(config, {
+        ...(await sharedServer(config, stager)),
         bundle: dir,
         passphrase,
         replace,

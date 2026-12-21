@@ -14,6 +14,20 @@ Split from `602` on 2026-12-16, which holds the decisions that apply here. Cromb
 to pages it renders, so a front end built apart has to place it. The figures need nothing more: they are
 asked for by address, and a page's address is known whichever front end draws it.
 
+## Decisions
+
+Maintainer, 2026-12-21:
+
+1. **The script is served by Crombolo,** from the CMS's address, which the Delivery API answer gives. The
+   front end's content security policy allows that address and the tool's.
+2. **The website is named by `Start-Item`,** as the Delivery API's other calls are. Without it, the
+   answer is for the site's default.
+3. **Page changes are counted one way.** Crombolo's script turns off each tool's own history tracking,
+   and counts a page on `crombolo.analytics.page()`. The Next.js component calls it on each route change,
+   and a single-page app calls it from its router.
+4. **Access follows the Delivery API's own rule:** public where it is public, the API key where the site
+   requires one.
+
 ## Plan
 
 1. **The Delivery API** answers the setup for the website asked about: the tool, its public ID, the

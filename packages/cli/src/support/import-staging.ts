@@ -171,6 +171,14 @@ export function localStager(
   return importStager(config, { ...rest, ...(choices ? { choices } : {}) })
 }
 
+/** Story 707: under Main merge-only, the stager's server, for the import to share. */
+export async function sharedServer(
+  config: CromboloConfig,
+  stager: ReturnType<typeof localStager>,
+): Promise<{ server?: ServerHandle }> {
+  return config.mainMergeOnly ? { server: await stager.server() } : {}
+}
+
 /** A staging refused, as the command line says it: nothing was staged. */
 export async function orStagingRefused<T>(work: () => Promise<T>): Promise<T> {
   const { ImportStagingRefused } = await import('@crombolo/server')

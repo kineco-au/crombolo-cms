@@ -40,6 +40,26 @@ and an answer can say what it cost and what is left. Past a limit it answers 429
   where it does.
 - **A new package** has to be published for the first time, as in `602`.
 
+## Progress
+
+**A test account, 2026-12-21 (parked).** For the one try against a real account:
+
+- **Done:**
+  - a Google Cloud project, `cms-analytics-test-1dc54d`, with the Google Analytics Data API turned on;
+  - a service account in it, `crombolo-analytics@cms-analytics-test-1dc54d.iam.gserviceaccount.com`, and its JSON key;
+  - the key, held as base64 in the maintainer's local `.env` as `GOOGLE_ANALYTICS_KEY`, never in the repository;
+  - a Google Analytics account.
+- **Still to do:**
+  - add the service account to the property as a Viewer. Analytics refused it with *This email doesn't match a Google Account*. Try again once the account is a few minutes old, then look at the domain's sharing limits, or add it through the Analytics Admin API;
+  - make the property's Web data stream for the dev environment's domain;
+  - note the measurement ID (`G-…`) and the property ID.
+
+**Found while setting it up:**
+
+- **New Google Cloud organisations block service account keys by default** (`iam.disableServiceAccountKeyCreation`). It was lifted for the test project alone, by an organisation administrator who first gave themselves Organization Policy Administrator. A site setting this up will meet the same block, so the steps in `docs/analytics.md` give the way round it, and `check` names the block when Google refuses a key.
+- **Google is blocking the `analytics.edit` and `analytics.manage.users` scopes for `gcloud`'s own sign-in.** So the property, its stream and the Viewer are set up in the Analytics web pages, not by script.
+- **A key held as base64** survives a host's settings page where the raw JSON may not. Accept both.
+
 ## Acceptance criteria
 
 - [ ] The service account's key comes from the environment, `GOOGLE_ANALYTICS_KEY`, read in the config, never typed into the back office or kept in the database; Settings shows it as set there or not set, and the Analytics card carries the warning while it is not set (story `602`, changed 2026-12-18).
@@ -51,6 +71,8 @@ and an answer can say what it cost and what is left. Past a limit it answers 429
 - [ ] The Analytics tab and Top pages show its figures, and leave out what it cannot answer.
 - [ ] A wrong key, a property the account cannot read and a limit reached are each said plainly in
       Settings and by `crombolo analytics check`.
+- [ ] `GOOGLE_ANALYTICS_KEY` takes the key's JSON as Google gives it, or as base64.
+- [ ] `docs/analytics.md` gives the way round an organisation that blocks service account keys.
 - [ ] The account's key is in no page, log, address, change, export or audit log entry.
 - [ ] `602`'s `crombolo analytics` commands work for it with no command of its own, tested.
 - [ ] Unit tests against a stand-in. It is tried once against a real account.

@@ -85,6 +85,20 @@ Tried beside 0.106.0.
   approvals could merge it twice or not at all. Each decision now waits its turn (705). A
   workspace whose workflows had all approved but whose merge never finished can now be
   merged by an administrator with Publish without approval. No migration.
+- A staged import, on a site whose Main takes changes only by a merge, opened two sets of
+  database connections where an unstaged one opened one, so two imports at once could be refused
+  by a host that caps a site's connections. It now opens one (707): `contentImport` borrows its
+  stager's server. A host that already has a server passes it to both, and it is left open:
+  `contentImport(config, { ...input, server, stage: importStager(config, { server }).stage })`.
+  No migration.
+- A change bringing a new page type that allows pages of its own kind under it, with pages of
+  that type nested under each other, was refused at its merge, once for each nested page:
+  *"A": "T" isn't allowed under "P".* Such a page is now placed as the type the change brings,
+  so the whole section arrives in one go: merged from a workspace, staged from an import,
+  taken from another copy of the site or imported from a site file. A site file staged into a
+  workspace now makes a page's parent before it, and puts the pages it makes in the file's order. A page brought under a
+  parent whose type doesn't allow it is still refused in the same words, and pages already
+  under a type a change narrows stay where they are (709). No migration.
 
 ## v0.106.0 — 2026-12-20
 
