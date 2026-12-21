@@ -294,7 +294,7 @@ it.
 |---|---|---|---|---|---|
 | `454` | Extensions in a workspace | should | XL | abandoned | superseded by 459 |
 | `715` | A page opened as it was at a version in its history | should | M | ready | 368, 592, 714 |
-| `716` | A covered page says on its buttons that it saves to a workspace | should | L | ready | 669, 684, 703 |
+| `716` | A covered page says on its buttons that it saves to a workspace | should | L | in progress | 669, 684, 703 |
 
 ### Epic T — Types and templates
 
