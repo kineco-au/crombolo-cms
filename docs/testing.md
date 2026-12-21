@@ -315,7 +315,7 @@ the test sees it warn, give up its preview, recover, restart itself once under
 `--restart unless-stopped`, and be held back within the hour, with a visitor's requests answered and
 edits saved throughout; then that one over from its start, and one with no supervisor named, never
 restart. `CROMBOLO_MEMORY_RESTART_MINUTES=0.5` stands in for the five minutes; the minute a recovery
-takes is the real one. About six and a half minutes, two of them building the image. That a request in hand is answered before the site
+takes is the real one. About six and a half minutes. That a request in hand is answered before the site
 leaves is `tests/integration/restart.integration.ts`'s last test, where a refused connection can be
 told from a lost one.
 
