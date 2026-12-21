@@ -1,0 +1,225 @@
+/**
+ * The site's services in a workspace's own process (story 717): `site()` and `cart()` for a
+ * page rendered there. Media and the shop's listings are answered in the process; every
+ * other call goes to the node, which makes it with the services it built for the request.
+ * docs/workspaces.md, "A process of its own".
+ */
+
+import { isOutcome, Outcome, type OutcomeStatus, ok } from '@crombolo/core'
+import type { Db } from '@crombolo/data'
+import {
+  markPersonal,
+  type PublishedCache,
+  type RequestMember,
+  type RequestValues,
+  type SiteCarts,
+  type SiteCommerce,
+  type SiteContent,
+  type SiteJobs,
+  type SiteMembers,
+  type SiteQueries,
+  type SiteServices,
+  servicesScope,
+} from '@crombolo/render'
+import type { CommerceCache } from './commerce-cache.ts'
+import { siteCommerce } from './commerce-site.ts'
+import { createSiteServices } from './site-services.ts'
+
+/** What of the site's services a process is told as it starts: names and plain values. */
+export interface ServicesInit {
+  /** Each of `site().queries`' modules, with its queries' names. */
+  queries: Record<string, string[]>
+  shop?: { markets: Record<string, string>; cookie: SiteCarts['cookie'] }
+}
+
+/** One call, as it crosses: the service, what is asked of it, and with what. */
+export interface ServiceCall {
+  path: string[]
+  args: unknown[]
+}
+
+export type ServiceAnswer = { personal: boolean } & (
+  | { kind: 'ok' | 'value'; value: unknown }
+  | {
+      kind: 'outcome'
+      status: OutcomeStatus
+      message?: string
+      errors: Outcome['errors']
+      location?: string
+    }
+  | { kind: 'error'; message: string }
+)
+
+type ShopReads = Pick<CommerceCache, 'products' | 'collection' | 'find'>
+type Methods<T> = Record<keyof T, true>
+
+/** What a process may ask of each service; a query's module and name are the site's own. */
+const CALLS = {
+  members: {
+    me: true,
+    get: true,
+    byEmail: true,
+    byUsername: true,
+    list: true,
+    update: true,
+    addToGroups: true,
+    removeFromGroups: true,
+    delete: true,
+  } satisfies Methods<SiteMembers>,
+  jobs: { enqueue: true, status: true } satisfies Methods<SiteJobs>,
+  content: {
+    get: true,
+    children: true,
+    create: true,
+    update: true,
+    publish: true,
+    unpublish: true,
+    delete: true,
+  } satisfies Methods<SiteContent>,
+  carts: {
+    create: true,
+    get: true,
+    add: true,
+    update: true,
+    remove: true,
+    discount: true,
+  } satisfies Methods<Omit<SiteCarts, 'cookie'>>,
+  shop: { products: true, collection: true, find: true } satisfies Methods<ShopReads>,
+  customer: { get: true },
+} as const
+
+type Service = keyof typeof CALLS
+// biome-ignore lint/suspicious/noExplicitAny: a call by name, its arguments as they crossed
+type Call = (...args: any[]) => unknown
+
+function methodOf(
+  services: SiteServices,
+  shop: ShopReads | null,
+  path: readonly string[],
+): Call | undefined {
+  const [service = '', name = '', query = ''] = path
+  if (service === 'queries') {
+    const modules = services.queries as Record<string, Record<string, Call>>
+    const module = Object.hasOwn(modules, name) ? modules[name] : undefined
+    return module && Object.hasOwn(module, query) ? module[query] : undefined
+  }
+  if (!Object.hasOwn(CALLS, service) || !Object.hasOwn(CALLS[service as Service], name))
+    return undefined
+  if (service === 'customer') return () => services.commerce.customer()
+  const target = service === 'shop' ? shop : service === 'carts' ? services.commerce.carts : null
+  const from = (target ?? services[service as 'members' | 'jobs' | 'content']) as
+    | Record<string, Call>
+    | undefined
+  return from?.[name]?.bind(from)
+}
+
+/** Makes one call on the node, in the request's own scope, and says how it went. */
+export async function answerService(
+  options: {
+    site: () => SiteServices
+    shop: ShopReads | null
+    culture: string | null
+    url: string
+    request: RequestValues
+  },
+  call: ServiceCall,
+): Promise<ServiceAnswer> {
+  const { culture, url, request } = options
+  const personal = { value: false }
+  try {
+    const value = await servicesScope({ culture, url, request, personal }, async () => {
+      const method = methodOf(options.site(), options.shop, call.path)
+      if (!method) throw new Error(`site().${call.path.join('.')} is not one of its services.`)
+      return method(...call.args)
+    })
+    const said = { personal: personal.value }
+    if (isOutcome(value))
+      return {
+        kind: 'outcome',
+        status: value.status,
+        errors: value.errors,
+        ...(value.message === undefined ? {} : { message: value.message }),
+        ...(value.location === undefined ? {} : { location: value.location }),
+        ...said,
+      }
+    if (isOkResult(value)) return { kind: 'ok', value: value.value, ...said }
+    return { kind: 'value', value, ...said }
+  } catch (error) {
+    return {
+      kind: 'error',
+      message: error instanceof Error ? error.message : String(error),
+      personal: personal.value,
+    }
+  }
+}
+
+/** A result made by any copy of the module: the site's code may bring its own. */
+const isOkResult = (value: unknown): value is { value: unknown } =>
+  typeof value === 'object' &&
+  value !== null &&
+  (value as { ok?: unknown }).ok === true &&
+  typeof (value as { unwrap?: unknown }).unwrap === 'function'
+
+function read(answer: ServiceAnswer): unknown {
+  if (answer.personal) markPersonal()
+  if (answer.kind === 'error') throw new Error(answer.message)
+  if (answer.kind !== 'outcome') return answer.kind === 'ok' ? ok(answer.value) : answer.value
+  const { status, message, errors, location } = answer
+  return Outcome.of(status, { message, errors, location })
+}
+
+/** The process's `site()` for a page, `ask` taking a call to the node. */
+export function createProcessServices(options: {
+  db: Db
+  cache: PublishedCache
+  init: ServicesInit
+}) {
+  const { db, cache, init } = options
+  return (
+    member: RequestMember | undefined,
+    ask: (call: ServiceCall) => Promise<ServiceAnswer>,
+  ): (() => SiteServices) => {
+    const call =
+      (...path: string[]) =>
+      async (...args: unknown[]) =>
+        read(await ask({ path, args }))
+    const service = <T>(name: Service) =>
+      Object.fromEntries(Object.keys(CALLS[name]).map((key) => [key, call(name, key)])) as T
+    const queries = Object.fromEntries(
+      Object.entries(init.queries).map(([module, names]) => [
+        module,
+        Object.fromEntries(names.map((name) => [name, call('queries', module, name)])),
+      ]),
+    ) as SiteQueries
+    const commerce: SiteCommerce = siteCommerce(
+      init.shop ? service<ShopReads>('shop') : null,
+      init.shop
+        ? { ...service<Omit<SiteCarts, 'cookie'>>('carts'), cookie: init.shop.cookie }
+        : null,
+      cache,
+      init.shop?.markets,
+      undefined,
+      { customer: call('customer', 'get') as SiteCommerce['customer'] },
+    )
+    return createSiteServices({
+      db,
+      cache,
+      commerce,
+      queries: () => queries,
+      jobs: () => service<SiteJobs>('jobs'),
+      members: () => service<SiteMembers>('members'),
+      content: service<SiteContent>('content'),
+    })(member)
+  }
+}
+
+/** The names of the site's queries, for a process to offer the same. */
+export const queryNames = (
+  queries: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {},
+): Record<string, string[]> =>
+  Object.fromEntries(
+    Object.entries(queries).map(([module, all]) => [
+      module,
+      Object.keys(all).filter((name) => typeof all[name] === 'function'),
+    ]),
+  )

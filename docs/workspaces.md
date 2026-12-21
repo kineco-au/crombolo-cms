@@ -303,6 +303,15 @@ of either, and Main's are laid in wherever its definitions are opened (`withMain
   as the unit tests run) cannot be opened from another process, so there the workspace
   renders on the node as before. Site search works in the process; a page's actions and
   signed deferred parts are Main's renderer's.
+- **The site's services, from that process (story 717).** `site()` and `cart()` answer there as
+  they do in Main, as the same visitor. Media and the shop's listings are worked out in the
+  process, which keeps up to 8 MB of media; every other call (queries, members, jobs, content, the
+  shop's reads, the cart, the customer) goes over the same IPC to the node, which makes it with the
+  services it built for that request, in the request's own context, and says whether the answer made
+  the page personal. A refusal comes back as the same `Outcome`, an error as the page's error in the
+  same words. What crosses is plain values: a query that answers a class instance loses its methods,
+  and one given or answering a function is an error saying so. One place says what may be asked:
+  `packages/server/src/workspace-services.ts`. The page checks before a merge have the services too.
 - **A process that keeps failing is reported (story 396).** Each node records in the
   database which workspaces' processes it runs, and each failure: a process that exits on
   its own, a render over its time, or one that never comes up ready. A template that

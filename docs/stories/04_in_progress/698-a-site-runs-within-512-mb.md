@@ -124,7 +124,8 @@ Taken as the default, not asked:
 **Found on the way, not part of this:** a workspace with a changed template cannot show a page whose
 templates call `site()`: its process is given no site services ("site() has no site services in this
 render."). Every page of Harbourstone does, for its cart link, so the test's workspace changes that
-component to a plain link.
+component to a plain link. Fixed in story `717`, and the test's workspace now changes the footer
+instead.
 
 **Not run:** the test on a GitHub runner (x64), so the third criterion is open: it is wired into
 CI's release run and works locally, and first runs there with the next `--release` push; its figures

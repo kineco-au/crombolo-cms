@@ -7,6 +7,7 @@
  * workspace is merged or discarded, and, past the node's limit, the least
  * recently used. The rest of the site never waits on one.
  */
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { fileURLToPath } from 'node:url'
 import { Outcome, type OutcomeStatus } from '@crombolo/core'
 import {
@@ -23,20 +24,39 @@ import type {
   Renderer,
   RenderRequest,
   RenderResult,
+  SiteServices,
 } from '@crombolo/render'
 import { withPageStylesheet } from '@crombolo/render'
-import type { ChildAnswer, ChildInit, ChildRender, PlainRequest } from './workspace-render-child.ts'
+import type { CommerceCache } from './commerce-cache.ts'
+import type {
+  ChildAnswer,
+  ChildAnswered,
+  ChildInit,
+  ChildRender,
+  PlainRequest,
+} from './workspace-render-child.ts'
+import {
+  answerService,
+  type ServiceAnswer,
+  type ServiceCall,
+  type ServicesInit,
+} from './workspace-services.ts'
 
 const CHILD = fileURLToPath(new URL('./workspace-render-child.ts', import.meta.url))
 
 /** What a render in a workspace's process came to. */
 export type ProcessRender = Extract<ChildAnswer, { type: 'rendered' }>
 
+/** Makes one call of the site's services for a page. */
+type Serve = (call: ServiceCall) => Promise<ServiceAnswer>
+
 interface Running {
   workspace: WorkspaceScope & { name: string }
   proc: ReturnType<typeof Bun.spawn>
   ready: Promise<void>
   waiting: Map<number, (answer: ProcessRender) => void>
+  /** The site's services for each page rendering, as whoever asked for it (story 717). */
+  serving: Map<number, Serve>
   usedAt: number
   rss: number
   /** Whether it said it was ready. */
@@ -60,6 +80,9 @@ export interface WorkspaceProcessOptions {
   idleMs: number
   memoryMb: number
   renderMs: number
+  /** What its pages may ask of the site (story 717), and the shop's reads. */
+  services?: ServicesInit
+  shop?: CommerceCache | null
   /** Story 396: told of each process started and stopped, and of each that failed. */
   reports?: WorkspaceProcessReports
 }
@@ -85,6 +108,7 @@ export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
     for (const answer of one.waiting.values())
       answer({ type: 'rendered', id: 0, status: 'error', error: why })
     one.waiting.clear()
+    one.serving.clear()
     one.proc.kill()
   }
 
@@ -104,6 +128,30 @@ export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
   const timer = setInterval(sweep, 30_000)
   timer.unref?.()
 
+  /** Answers a process's call, unless its page has been answered already. */
+  async function serve(one: Running, message: Extract<ChildAnswer, { type: 'ask' }>) {
+    const answer: ServiceAnswer = (await one.serving.get(message.id)?.({
+      path: message.path,
+      args: message.args,
+    })) ?? {
+      kind: 'error',
+      message: 'The page has been answered.',
+      personal: false,
+    }
+    const send = (told: ServiceAnswer) =>
+      one.proc.send({ type: 'answered', call: message.call, answer: told } satisfies ChildAnswered)
+    try {
+      send(answer)
+    } catch {
+      if (running.get(one.workspace.key) !== one) return
+      send({
+        kind: 'error',
+        message: `site().${message.path.join('.')} answered something other than plain values, which a workspace that changed its views cannot show.`,
+        personal: answer.personal,
+      })
+    }
+  }
+
   function start(workspace: WorkspaceScope & { name: string }): Running {
     let ready!: () => void
     const one: Running = {
@@ -112,6 +160,7 @@ export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
       rss: 0,
       started: false,
       waiting: new Map(),
+      serving: new Map(),
       ready: new Promise<void>((resolve) => {
         ready = resolve
       }),
@@ -125,9 +174,11 @@ export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
             one.started = true
             ready()
           } else if (message.type === 'memory') one.rss = message.rss
+          else if (message.type === 'ask') void serve(one, message).catch(() => {})
           else {
             const answer = one.waiting.get(message.id)
             one.waiting.delete(message.id)
+            one.serving.delete(message.id)
             answer?.(message)
           }
         },
@@ -152,6 +203,7 @@ export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
       componentsCacheDir: options.componentsCacheDir,
       componentsDir: options.componentsDir,
       renderTimeoutMs: options.renderMs,
+      services: options.services ?? { queries: {} },
     }
     one.proc.send(init)
     running.set(workspace.key, one)
@@ -163,12 +215,14 @@ export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
   /** One page in the workspace's process, starting it if it is not running. */
   async function render(
     workspace: WorkspaceScope & { name: string },
-    page: Omit<ChildRender, 'type' | 'id'>,
+    page: Omit<ChildRender, 'type' | 'id' | 'site'>,
+    serving?: Serve,
   ): Promise<ProcessRender> {
     const one = running.get(workspace.key) ?? start(workspace)
     one.usedAt = Date.now()
     const id = next++
     const answered = new Promise<ProcessRender>((resolve) => one.waiting.set(id, resolve))
+    if (serving) one.serving.set(id, serving)
     const limit = new Promise<ProcessRender>((resolve) => {
       const t = setTimeout(() => {
         if (!one.waiting.has(id)) return
@@ -190,7 +244,7 @@ export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
       t.unref?.()
     })
     await Promise.race([one.ready, limit])
-    const message: ChildRender = { type: 'render', id, ...page }
+    const message: ChildRender = { type: 'render', id, site: serving !== undefined, ...page }
     if (running.get(workspace.key) === one) one.proc.send(message)
     return Promise.race([answered, limit])
   }
@@ -214,13 +268,33 @@ export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
         culture: string | null,
         request: RenderRequest,
       ): Promise<RenderResult> => {
-        const answer = await render(workspace, {
-          key: content.key,
-          culture,
-          draft: request.preview === true,
-          request: plainOf(request),
-          revision: revision(),
-        })
+        const site = request.site as (() => SiteServices) | undefined
+        // A call comes back outside the request: made in its context, so on this workspace.
+        const inRequest = AsyncLocalStorage.snapshot()
+        const answer = await render(
+          workspace,
+          {
+            key: content.key,
+            culture,
+            draft: request.preview === true,
+            request: plainOf(request),
+            revision: revision(),
+          },
+          site &&
+            ((call) =>
+              inRequest(() =>
+                answerService(
+                  {
+                    site,
+                    shop: options.shop ?? null,
+                    culture,
+                    url: request.url ?? '/',
+                    request: { headers: request.headers ?? new Headers() },
+                  },
+                  call,
+                ),
+              )),
+        )
         return resultOf(answer, content, options.stylesheet?.())
       }
       return new Proxy(shared, {

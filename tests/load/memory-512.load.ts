@@ -212,12 +212,15 @@ const steps: Record<Step, () => Promise<unknown>> = {
   },
   "an extension's screen and a workspace's page": async () => {
     await json('POST', `${DEFAULT_BACKOFFICE_PATH}/crombolo/api/bundle/redirects/_screen/rules`, {})
-    const { key } = await json<{ key: string }>('POST', WORKSPACES, { name: 'New header' })
-    // The demo's own asks the shop where the cart is, which a workspace's process cannot.
+    const { key } = await json<{ key: string }>('POST', WORKSPACES, { name: 'New footer' })
+    const footer = readFileSync(
+      join(import.meta.dir, '../../sites/harbourstone/components/shared/site-footer.tsx'),
+      'utf8',
+    )
     await json(
       'PUT',
-      `${API}/partial-view/${encodeURIComponent('/shared/CartLink.tsx')}`,
-      { content: 'export default () => <a href="/cart/">Your cart</a>\n' },
+      `${API}/partial-view/${encodeURIComponent('/shared/site-footer.tsx')}`,
+      { content: footer.replace('<footer ', '<footer data-new ') },
       key,
     )
     const path = encodeURIComponent(pages.at(-1) as string)
@@ -226,7 +229,7 @@ const steps: Record<Step, () => Promise<unknown>> = {
       `${WORKSPACES}/${key}/render?path=${path}`,
     )
     expect(rendered).toMatchObject({ status: 'ok', views: 'workspace' })
-    expect(rendered.html).toContain('Your cart')
+    expect(rendered.html).toContain('<footer data-new')
   },
 }
 

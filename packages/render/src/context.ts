@@ -160,6 +160,25 @@ export function requestScope<T>(request: RequestValues, site: () => unknown, run
   return store.run({ page: undefined, request, site, contexts: new Map(), ids: { next: 0 } }, run)
 }
 
+/**
+ * Runs a call of the site's services made for a page rendering in another process (story
+ * 717): the page's culture, address and request are its own, and `personal` says whether
+ * the answer depends on who is asking.
+ */
+export function servicesScope<T>(
+  page: {
+    culture: string | null
+    url: string
+    request: RequestValues
+    personal: { value: boolean }
+  },
+  run: () => T,
+): T {
+  const { culture, url, request, personal } = page
+  const props = { culture, request: { origin: '', url } } as PageProps
+  return store.run({ page: props, request, personal, contexts: new Map(), ids: { next: 0 } }, run)
+}
+
 /** Runs an e-mail template's render: ids and context work, and there is no page. */
 export function emailScope<T>(render: () => T): T {
   return store.run({ page: undefined, email: true, contexts: new Map(), ids: { next: 0 } }, render)

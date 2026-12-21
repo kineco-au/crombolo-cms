@@ -243,7 +243,7 @@ export function deliveryCommerce(
 export type DeliveryListing = Omit<Listing, 'href'>
 
 export function siteCommerce(
-  cache: CommerceCache | null,
+  cache: Pick<CommerceCache, 'products' | 'collection' | 'find'> | null,
   carts: SiteCarts | null = null,
   published?: Pick<PublishedCache, 'contentIn' | 'defaultCulture'>,
   markets: Readonly<Record<string, string>> = {},
