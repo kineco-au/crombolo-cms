@@ -76,3 +76,77 @@ check`, and the engine and tables behind them.
       `docs/remote-protocol.md`, `docs/operations.md`, `cli:spec`, `build:template`, `api:snapshot`;
       release notes, with the upgrade note: finish every page's request before upgrading.
 - [ ] Story `619`'s first criterion points here.
+
+## The list (2026-12-21)
+
+Found by grep of `ApprovalRepository`, `perPageRequests`, `onEdit`, the `approvals` routes taking a
+page and the `410` stub, before anything went.
+
+**Server** (`packages/server/src`)
+- `approvals.ts`: `send` and `PER_PAGE_RETIRED`, `approve`, `sendBack`, `withdraw` of a page's
+  request; `beforeSave`, `afterSave`, `withOpenRequest`, `afterDirectPublish`, `scheduleFired`,
+  `sweepScheduled`, `sweepStalled`; `forPage`, `waitingFor`, `byKeys`, `inFull`, `inFlight`,
+  `finished`, `requests`; `finish`, `approved`, `unpublishable`, `clearSchedule` and a page's
+  webhooks (`STEP_EVENTS`, `announce`); `perPageSends`. Kept, as workspaces use them: the
+  stages' engine (`settle`, `reach`, `view`, the decision, its locks), `startWorkspace`,
+  `ofWorkspace`, `decideWorkspacePart`, `endWorkspace`, `stagesNobodyCanApprove`, and the gate
+  `publishRefusal(s)`, `branchRefusal`, `newPageRefusal`, which a merge asks.
+- `approvals-api.ts`: `page/:key`, `page/:key/send`, `request/:key`, `request/:key/approve`,
+  `…/send-back`, `…/withdraw`, `waiting`, `in-flight`, `history`, `requests`; `active` no longer
+  counts a page's request.
+- `remote-approvals.ts`: `approvals/pages/:key/{send,approve,send-back,withdraw}`; `approvals`
+  lists workspaces only.
+- `inbox.ts`: a page's request in the Inbox (`InboxApproval`, its list and count).
+- `jobs.ts`: the schedule job telling the engine what fired, and the two sweeps.
+- `workspace-requests.ts`: `perPageRequestsOpen` moves to the migration (`pageRequestsOpen`).
+- `adapters/health.ts`: the status check counts workspaces only.
+- `node-operations.ts`, `core.ts`, `server.ts`: `asBefore669` keeps only Main ungated, for tests
+  seeding covered pages in Main; it makes no request.
+- `@crombolo/content` `ApprovalsGate`: `beforeSave`, `afterSave`, `afterDirectPublish`, and their
+  calls in `operations.ts`.
+- `@crombolo/data` `workflow-store.ts`: `syncWorkflows` restarts or withdraws workspaces' parts
+  only; `ApprovalRepository`'s page reads (`openFor`, `openAmong`, `forNode`, `open`,
+  `scheduled`, `finished`, `newest`, `waitingUnder`, `setEvent`).
+
+**Command line** (`packages/cli`)
+- `approvals approve|send-back|withdraw` take a workspace only; `--comment` is refused, naming
+  `--note`; `approvals list` lists workspaces only, `--history` too; `items` goes from its output.
+- `upgrade check`: `perPageRequests` names each with its stage, whatever the workflows switch
+  says, and blocks.
+- `workflows update --on-edit` is refused; `workflows show` no longer says `on edit`.
+- `workflows check`, `support/workflows.ts`: count workspaces only.
+
+**Files and settings**
+- `onEdit`: `SchemaWorkflow`, `WORKFLOW_ON_EDIT`, the file's reader, `setup-write`, the designer's
+  model and `workflow-edit`; a file carrying it is accepted and the key ignored. Its line in the
+  canonical text stays at its default, so no workflow's version changes for it.
+
+**Back office** (`packages/backoffice-host/plugin`)
+- `workflow-tab.js` and its manifest entry; `workflow-send.js`, `workflow-send-unpublish.js`,
+  `workflow-send-condition.js`, `workflow-send-model.js` and theirs; `approvals-active.js`
+  condition (only the tab used it); `workflow-client.js` `pageApproval`, `sendForApproval`,
+  `decide`, `requestInFull`; the Inbox's page request (`inbox-item.js`, `inbox-model.js`,
+  `inbox-client.js`, `approvals-words.js` `asksFor`, `workflowTabHref`); `workflow-time.js`
+  if nothing else uses it.
+- New: `workflow-info.js`, the Info tab's section (artboard 35), and `approvals/covering/:key`.
+
+**Protocol and tools**
+- `remote-conformance`: the `approval-requests` check lists workspaces and asks no page.
+- `docs/remote-protocol.md`, `docs/workflows.md`, `docs/operations.md`, the CLI reference.
+
+**Tables**: stay (`664`); migration 152 deletes a page's rows. Columns nothing reads afterwards,
+for story `619`: `approval_request.node_key`, `cultures`, `event_id`, `schedule`, `action`, and
+the index `ix_approval_request_node`.
+
+**Tests** (each moved to a workspace's request, or removed where it tests only a page's path)
+- Removed, a page's path only: `approvals-remote.test.ts`, `approval-webhooks.test.ts` (its
+  file check kept), `workflow-send.test.ts`; in `approvals.test.ts` every page request's test (the
+  stages' rules are kept for workspaces in `workspace-requests.test.ts`, the graph's in
+  `workflows.test.ts`); a page's request in `inbox.test.ts`, `inbox-model.test.ts`,
+  `approvals-nobody.test.ts`, `approvals-cli.test.ts`, `view-as.test.ts`,
+  `exchange-workflows.test.ts`, `read-only-group.test.ts`, `workspace-requests.test.ts`,
+  `covered-in-main.test.ts`, `cli-tokens.test.ts`, `browser/workflow-section.browser.ts`.
+- Moved to a workspace: two approvers, self-approval refused, comments always and on a
+  send-back, in `workspace-requests.test.ts`.
+- New: `page-requests-removed.test.ts` (the migration and `upgrade check`), and the route walk.
+- `asBefore669` stays in the files that seed covered pages in Main.
