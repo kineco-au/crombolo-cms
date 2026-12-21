@@ -34,7 +34,8 @@ only *Changes* had.
 Choosing a version shows its changes and its comments together beside the list, with no tabs, and the
 list is paged, five to a page.
 
-Restoring is offered only in the panel beside the list, never on the list's own rows.
+The restore buttons are in the bar at the foot of the screen, where *Save* and *Save and publish* are
+on the Content tab, and nowhere else: not on the list's rows, nor in the panel beside it.
 
 ## To approve on the design board
 
@@ -42,7 +43,8 @@ Restoring is offered only in the panel beside the list, never on the list's own 
   live.
 - *Changes*, then *Comments*, in the panel beside the list.
 - A version is first compared with the one before it, *The draft* staying a choice, and where the
-  Restore buttons then stand: today they show only against the draft.
+  Restore buttons then show: today they do only against the draft.
+- The bar on History holding the restore buttons in place of *Save* and *Save and publish*.
 
 ## Acceptance criteria
 
