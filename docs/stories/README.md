@@ -298,6 +298,8 @@ it.
 |---|---|---|---|---|---|
 | `454` | Extensions in a workspace | should | XL | abandoned | superseded by 459 |
 | `692` | Approvals per page are removed | must | M | ready | 669, 687, 691 |
+| `707` | A staged import uses one database pool, not two | must | S | ready | 695, 700 |
+| `708` | A webhook kept in one environment is written there, even when Main takes changes only by a merge | must | M | ready | 669, 670 |
 
 ### Epic T — Types and templates
 
