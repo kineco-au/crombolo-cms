@@ -1352,7 +1352,10 @@ then a seed — so several sit at one to two seconds. Bun's 5s default leaves to
 little headroom, and the heaviest tests time out when the host is busy rather than
 when anything is wrong. The local SQLite run (`bun run test`) uses `--timeout 10000`
 for the same reason: its tests that start the command line sit near the default when six
-shards share the host. CI's SQLite jobs keep the default.
+shards share the host. CI's SQLite jobs use `--timeout 20000` as its Postgres jobs do: a
+shared runner stalls a test by three to nine seconds now and then (the same test differs by
+that much between two passing runs), which took a one-second test past ten seconds twice
+while v0.107.0 was cut.
 
 Both dialects are exercised from day one, and it has paid for itself: it caught
 `SET search_path` not surviving Bun's connection pool, Postgres refusing to infer
