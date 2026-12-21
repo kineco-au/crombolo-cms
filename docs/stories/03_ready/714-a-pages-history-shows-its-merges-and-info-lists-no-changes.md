@@ -50,6 +50,17 @@ merge in History" and "714: A version beside the one before it".
 - **The bar at the foot** holds *Restore selected properties as draft*, greyed until one is ticked, and
   *Restore as draft*, in place of *Save* and *Save and publish* on this tab.
 
+## Settled by default
+
+Not decided by the maintainer: said to them 2026-12-21, and to be changed if they say otherwise.
+
+- **A Library item** has no *Comments* section, as comments are only on pages. It gets the bar, the
+  paging and the comparison with the version before.
+- **A merge whose versions cleanup removed** stays listed with its comments, with nothing to compare
+  or restore.
+- **One language shown** lists the merges that changed that language or what all languages share.
+- **Comments made in Main** belong to no version, so they stay in the comments panel beside the page.
+
 ## Acceptance criteria
 
 - [ ] History lists each merge once, with its workspace's name, who merged it, who sent it when
