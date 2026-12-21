@@ -72,7 +72,6 @@ describe('what a change carries (story 505)', () => {
       'schema.ts',
       'languages.ts',
       'user-groups/editors.ts',
-      'webhooks/nextRevalidate.ts',
       // Story 540: the site's settings, at any depth.
       'member-types/customer.type.ts',
       'member-types/staff/editor.type.ts',
@@ -89,6 +88,8 @@ describe('what a change carries (story 505)', () => {
       'content-types/blogPost.type.ts',
       'user-groups/editors.type.ts',
       'webhooks/types.d.ts',
+      // Story 708: a webhook is the environment's own.
+      'webhooks/nextRevalidate.ts',
       'migrations/001.ts',
       'domains.ts',
     ])

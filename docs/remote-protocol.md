@@ -96,6 +96,8 @@ down notices (story 365).
     pages read (see below).
   - `synonyms` means the words that mean the same in site search can be listed and changed, and
     `search-indexes` that the search indexes can be read and rebuilt (see below).
+  - `webhooks` means the environment's own webhooks can be listed and changed (story 708, see
+    below).
   - `content-history` and `recycle-bin` mean a page's history can be read and
     rolled back, and the recycle bin listed and restored from (see below).
   - `members` and `public-access` mean members and their groups can be looked
@@ -666,6 +668,24 @@ the workspace header.
   hold as they are, and how many it has besides.
 - **Errors:** 400 `bad-query` or `no-synonyms`; 409 `word-taken`, saying which group has the word, or
   that the site's content is locked; 503 `search-unavailable` from `check`.
+
+## Webhooks (`webhooks`, optional)
+
+The environment's own webhooks (story 708, [`webhooks.md`](webhooks.md)), for
+`crombolo webhooks`. Each needs the Settings section. A webhook is never held by a workspace
+or covered by a workflow, so these take no workspace header and are not refused by a
+merge-only Main.
+
+- `GET <api>/environments/{id}/webhooks` → `{ items }`, a webhook being `{ key, name,
+  description, url, enabled, events, contentTypes, workflows, headers, payload }`: content
+  types by alias, a typed-in header as `********`, an `env:` one as written.
+- `GET …/webhooks/{key}` → one.
+- `POST` makes one from the same shape (`url` and `events` required); `PUT …/webhooks/{key}`
+  changes what it is given, `********` keeping a stored secret; `DELETE` removes it. Each is in
+  the audit log.
+- **Errors:** 400 `bad-query` or `refused`, with `problems` where the webhook is not valid and
+  naming `CROMBOLO_SECRET_KEY` for a typed-in header the server cannot seal; 403 `forbidden`;
+  404 `not-found`; 409 `conflict`.
 
 ## Search indexes (`search-indexes`, optional)
 

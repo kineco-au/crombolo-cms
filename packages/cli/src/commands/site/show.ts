@@ -1,7 +1,8 @@
+import { WebhookRepository } from '@crombolo/data'
 import { DESCRIBED_KINDS, listTypes } from '@crombolo/schema'
 import { BaseCommand } from '../../base.ts'
 import { databaseGroups, siteDefinitions } from '../../support/site-definitions.ts'
-import { fileWebhooks, storedWebhooks } from '../../support/webhooks.ts'
+import { withSiteDb } from '../../support/workflows.ts'
 
 const KIND_WORDS = {
   content: 'content',
@@ -63,22 +64,10 @@ export default class SiteShow extends BaseCommand {
         .filter((d) => !declared.some((g) => g.alias.toLowerCase() === d.group.alias.toLowerCase()))
         .map((d) => ({ alias: d.group.alias, name: d.group.name, source: 'back office' })),
     ]
-    const webhooks = [
-      ...fileWebhooks(config).map(({ alias, webhook }) => ({
-        alias,
-        name: webhook.name,
-        url: webhook.url,
-        enabled: webhook.enabled,
-        withTheSite: true,
-      })),
-      ...(await storedWebhooks(config)).map((w) => ({
-        alias: w.alias,
-        name: w.name,
-        url: w.url,
-        enabled: w.enabled,
-        withTheSite: false,
-      })),
-    ]
+    // Story 708: the environment's own, kept in its database.
+    const webhooks = (
+      (await withSiteDb(config, (db) => new WebhookRepository(db).all())) ?? []
+    ).map((w) => ({ alias: w.name ?? w.key, name: w.name, url: w.url, enabled: w.enabled }))
 
     const line = (label: string, text: string, more: string) =>
       this.say(`  ${label.padEnd(12)} ${text}${more ? `   \`${more}\`` : ''}`)

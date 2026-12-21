@@ -134,6 +134,7 @@ import { createSearchIndexRoutes } from './remote-search-indexes.ts'
 import { answerSiteSearch, SITE_SEARCH } from './remote-site-search.ts'
 import { createUndoRoutes } from './remote-undo.ts'
 import { createUserRoutes } from './remote-users.ts'
+import { type RemoteWebhooksHost, WEBHOOKS } from './remote-webhooks.ts'
 import { createWorkspaceRoutes, type WorkspaceRouteOptions } from './remote-workspaces.ts'
 import { any, lockGate, mount, type RouteTable, read, routeTable, write } from './route-table.ts'
 import { publishSchema, type SchemaStore } from './schema-store.ts'
@@ -198,6 +199,8 @@ export interface RemoteOptions {
   /** Story 602: the analytics tool's setup and figures. */
   analytics?: AnalyticsHost
   synonyms?: SynonymsHost
+  /** Story 708: the environment's webhooks, for `crombolo webhooks`. */
+  webhooks?: RemoteWebhooksHost
   /** Something was queued for search to index. */
   onSearchQueued?: () => void
   restart?: () => Promise<RestartOutcome>
@@ -395,6 +398,7 @@ export function createRemote(options: RemoteOptions): Remote {
       ...(options.siteSearches ? [SITE_SEARCHES] : []),
       ...(options.analytics ? [ANALYTICS] : []),
       ...(options.synonyms ? [SYNONYMS] : []),
+      ...(options.webhooks ? [WEBHOOKS] : []),
       ...searchIndexRoutes.capabilities,
       ...(options.operations ? ['content-history', 'recycle-bin'] : []),
       ...(approvalRoutes?.capabilities ?? []),
@@ -2173,6 +2177,10 @@ export function createRemote(options: RemoteOptions): Remote {
     // Story 596: the words that mean the same in site search.
     any(`${SYNONYMS}/*rest`, 'content', ({ request, principal }, { rest }) =>
       options.synonyms ? options.synonyms.handle(request, rest ?? '', principal) : nothingHere(),
+    ),
+    // Story 708: a webhook is the environment's own, written straight to it.
+    any(`${WEBHOOKS}/*rest`, 'allowed', ({ request, principal }, { rest }) =>
+      options.webhooks ? options.webhooks.handle(request, rest ?? '', principal) : nothingHere(),
     ),
     // Finding pages by their facts (story 183), as the signed-in user, as in the back office.
     write('POST', 'content/query', 'allowed', async ({ request, principal }) => {

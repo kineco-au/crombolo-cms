@@ -78,10 +78,14 @@ const LISTED: ReadonlyArray<readonly [string, readonly string[]]> = [
   ['scripts/', ['.js']],
 ]
 
+/** Story 708: where webhooks were kept before each environment kept its own; carried by nothing. */
+export const WEBHOOK_FILES_PREFIX = 'schema/webhooks/'
+
 /** Whether a change's file is one the site lists: an area a workspace copies, and a file it takes. */
 export function isListedSiteFile(path: string, text: string | null): boolean {
   if (isDatabaseFile(path)) return text === null || Buffer.byteLength(text) <= DATABASE_FILE_LIMIT
   if (text !== null && Buffer.byteLength(text) > SITE_FILE_LIMIT) return false
+  if (path.startsWith(WEBHOOK_FILES_PREFIX)) return false
   const lower = path.toLowerCase()
   return LISTED.some(
     ([prefix, extensions]) => path.startsWith(prefix) && extensions.some((e) => lower.endsWith(e)),

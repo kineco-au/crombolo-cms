@@ -364,6 +364,7 @@ import { createRemote, may, REMOTE_API_PATH, type Remote, type RestartOutcome } 
 import { createChangeRoutes, mayApplyChanges, streamBody } from './remote-changes.ts'
 import { createPeopleExchange } from './remote-people.ts'
 import { createUndoRoutes } from './remote-undo.ts'
+import { createRemoteWebhooks } from './remote-webhooks.ts'
 import { createSchemaTransfer, UPLOAD_LIMITS } from './schema-transfer.ts'
 import { createServedApi } from './served-api.ts'
 import {
@@ -410,6 +411,7 @@ import {
 import { changeKind, kindChoices } from './type-kind-change.ts'
 import { definitionRows, inWorkspaceTypes, typeTree, typeTreeAction } from './type-tree.ts'
 import { changeUrlOptions, urlSettingEditable } from './url-settings.ts'
+import { webhookFileLeftSays, webhookFilesLeft } from './webhook-files-moved.ts'
 import type { JobsStatus } from './worker-watch.ts'
 import { inSchemaPlace, type SchemaPlace } from './workspace-schema-dir.ts'
 import { servingWorkspace, workspaceSiteScope } from './workspace-site-scope.ts'
@@ -545,7 +547,6 @@ import { TwoFactorService, USER_TWO_FACTOR_PROVIDER } from './two-factor.ts'
 import { summariseUpgrades } from './upgrade-summary.ts'
 import { createUserLogins } from './user-logins.ts'
 import { createViewAs } from './view-as.ts'
-import { webhookStoreView } from './webhooks.ts'
 import { tellApprovers } from './without-approval.ts'
 import {
   accessCookie,
@@ -995,6 +996,9 @@ export async function createServer(
   // Story 670: a setting gone, which the site still sets, started without.
   for (const name of retiredSettings(config))
     log.warning('{name} is no longer read: {advice}.', { name, advice: retiredSettingAdvice(name) })
+  // Story 708: a webhook file left after the upgrade moved it into the database.
+  for (const file of webhookFilesLeft(config.schemaDir))
+    log.warning('{left}', { left: webhookFileLeftSays(file) })
   // The request a site request came as, before the back office's cookies were taken
   // from it: crombolo's own preview reads them, and the site's code never does.
   const siteRequestAsked = new AsyncLocalStorage<Request>()
@@ -1047,6 +1051,7 @@ export async function createServer(
       (await readSiteSearchesSettings(db, config)).effective.countSearches,
     clientAddress,
   })
+  const remoteWebhooks = createRemoteWebhooks({ db, webhooks, clientAddress })
   const synonyms = createSynonyms({
     db,
     config,
@@ -1627,6 +1632,7 @@ export async function createServer(
     siteSearches,
     analytics,
     synonyms,
+    webhooks: remoteWebhooks,
     onSearchQueued: () => wake('search'),
     restart: serverOptions.restart,
     jobsWaitingSince: () => core.workerWatch.status().waitingSince,
@@ -5680,8 +5686,7 @@ export async function createServer(
             { reason: `There is no workflow "${unknown[0]}" here.` },
             { status: 400 },
           )
-        const { store: _, ...definition } = webhook
-        const saved = await webhooks.update(webhook.key, { ...definition, workflows: asked })
+        const saved = await webhooks.update(webhook.key, { ...webhook, workflows: asked })
         if (!saved.ok)
           return Response.json(
             { reason: saved.reason, detail: saved.detail },
@@ -5691,37 +5696,6 @@ export async function createServer(
       }
       if (request.method !== 'GET') return new Response('Method Not Allowed', { status: 405 })
       return Response.json({ chosen: webhook.workflows ?? [], available })
-    }
-    return undefined
-  }
-  const apiWebhookStore: PluginApiHandler = async ({ request, pathname }) => {
-    // Non-contract, Settings: the "Where it's kept" panel on a webhook's screen.
-    const kept = new RegExp(`^${paths.pluginPath}/api/webhooks/([0-9a-fA-F-]{36})/store$`).exec(
-      pathname,
-    )
-    if (kept) {
-      const principal = await authenticate(request)
-      if (!principal) return new Response('Unauthorized', { status: 401 })
-      if (!hasSection(principal, 'settings')) return new Response('Forbidden', { status: 403 })
-      const key = (kept[1] as string).toLowerCase()
-      if (request.method === 'PUT') {
-        const body = (await request.json().catch(() => ({}))) as { store?: unknown }
-        if (body.store !== 'files' && body.store !== 'database')
-          return Response.json({ reason: 'Choose files or database.' }, { status: 400 })
-        const moved = await webhooks.move(key, body.store)
-        return moved.ok
-          ? Response.json({ ok: true })
-          : Response.json(
-              { reason: moved.reason, detail: moved.detail, problems: moved.problems ?? [] },
-              { status: moved.status },
-            )
-      }
-      if (request.method !== 'GET') return new Response('Method Not Allowed', { status: 405 })
-      const webhook = await webhooks.get(key)
-      if (!webhook) return new Response('Not Found', { status: 404 })
-      return Response.json(
-        webhookStoreView(webhook.store, webhooks.stores(), webhooks.filesLocked()),
-      )
     }
     return undefined
   }
@@ -6736,16 +6710,8 @@ export async function createServer(
     any('email/settings', 'allowed', apiEmailSettings),
     // 544
     any('email/test', 'allowed', apiEmailSettings),
-    any(
-      'webhooks/:key/workflows',
-      'allowed',
-      kinded(() => ({ kind: 'settings', does: 'change' }), apiWebhookWorkflows),
-    ),
-    any(
-      'webhooks/:key/store',
-      'allowed',
-      kinded(() => ({ kind: 'settings', does: 'change' }), apiWebhookStore),
-    ),
+    // Story 708: a webhook is the environment's own, so no workflow holds it.
+    any('webhooks/:key/workflows', 'allowed', apiWebhookWorkflows),
     any('remote-trust/*rest', 'allowed', apiRemoteTrust),
     // classified inside form-entries-routes
     any('form-entries/*rest', 'allowed', apiFormEntries),

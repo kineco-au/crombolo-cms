@@ -84,9 +84,10 @@ the kind a merge's permissions put it in (`areaOfFile`, [permissions](permission
 | Media | Media items |
 | Library | Library items |
 | Types and code | Types, member types, data types, forms, templates, shared code, stylesheets, scripts |
-| Settings | Webhooks, and the Settings cards' values: SEO, synonyms, extensions' settings, hand-made redirects, who may see media |
+| Settings | The Settings cards' values: SEO, synonyms, extensions' settings, hand-made redirects, who may see media |
 
-Languages, the dictionary, the site's own code and its table rows are of no kind. What no
+Languages, the dictionary, the site's own code and its table rows are of no kind. A webhook is
+the environment's own (story 708): no workspace holds one, and no workflow covers it. What no
 workflow covers rides along, shown to the approvers of what is covered. A workflow's kinds
 have no publisher's skip (story 671). A change of a covered kind is refused in Main as a
 covered page's is ([Kinds in Main](#kinds-in-main-story-684)).
@@ -648,9 +649,9 @@ workflow names a kind of is as it was.
   `node-operations.ts` alone, so the Management API, the plugin routes, the remote protocol,
   API clients and the command line all meet it. Types and code, and Settings: the rule
   `kindCoveredInMain` (`packages/server/src/kinds-in-main.ts`), asked by the Management API's
-  scope for the type, template, partial, script, stylesheet, webhook and redirect writes; by
+  scope for the type, template, partial, script, stylesheet and redirect writes; by
   `settingsScope` for every Settings card (SEO, synonyms, who may see media, extensions'
-  settings); by the type designer's, form designer's and webhook routes, `seo/type` and the
+  settings); by the type designer's and form designer's routes, `seo/type` and the
   schema import; by `schema/edits` on the remote protocol; and by the command line's file
   writes (`packages/cli/src/support/kinds.ts`).
 - **Who is asked.** People, the command line and API clients. The system (schedules, merges,
@@ -660,7 +661,7 @@ workflow names a kind of is as it was.
   change to *Types and code* (story 674); nor is syncing files already on disk, a push, the
   site's own code or the recycle bin (restoring, deleting from it, emptying it).
 - **Main's own.** What a workspace does not hold (Library folders, copying a Library item, a
-  type's folders, copies and moves, a webhook from the back office, a form's source, a type's
+  type's folders, copies and moves, a form's source, a type's
   kind) is refused in Main while a workflow covers its kind. Rolling back a covered Library item
   is made in a workspace, as a page's is (story 691).
 - **No publisher's skip** (story 671). **An administrator's reason** (story 672) lets a make or
@@ -670,7 +671,7 @@ workflow names a kind of is as it was.
 - **The back office** offers 669's prompt, titled by the kind, for the Management API and for
   its own routes of types and code and settings (`coveredFetch`).
 - **The command line.** `--workspace <name>` on each command that changes them (`assets new`,
-  `components new`, `forms new|update …`, `types new|update …`, `webhooks new|update|remove`,
+  `components new`, `forms new|update …`, `types new|update …`,
   `seo set|unset`, `media import|update|move|delete|folder new|access set`, `content … --library`),
   with `--without-approval --reason` for an administrator signed in.
 - **Bundles and imports** carrying covered media, Library items or files are staged whole and

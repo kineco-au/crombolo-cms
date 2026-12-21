@@ -1,5 +1,5 @@
 /**
- * Webhooks kept in this environment, and the delivery queue and log every
+ * The environment's webhooks (story 708), and the delivery queue and log every
  * webhook and bundle event handler shares. docs/webhooks.md.
  *
  * A delivery is claimed with `UPDATE … WHERE state = 'pending' … RETURNING`, as
@@ -19,8 +19,26 @@ export interface WebhookRow {
   contentTypeKeys: string[]
   /** Story 441: the workflows whose approvals it hears, by alias; none hears every one. */
   workflows: string[]
-  /** The headers as one sealed value; the server holds the key that opens it. */
+  /** What is posted: Umbraco's Minimal, or `crombolo` (story 208). */
+  payload: 'minimal' | 'crombolo' | null
+  /** Story 708: the headers given as `env:NAME`, which need no key to read. */
+  headerReferences: Record<string, string>
+  /** The typed-in headers as one sealed value; the server holds the key that opens it. */
   sealedHeaders: string | null
+}
+
+const parseHeaders = (value: unknown): Record<string, string> => {
+  try {
+    const parsed = JSON.parse(String(value ?? '{}')) as unknown
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {}
+    return Object.fromEntries(
+      Object.entries(parsed as Record<string, unknown>).filter(
+        (entry): entry is [string, string] => typeof entry[1] === 'string',
+      ),
+    )
+  } catch {
+    return {}
+  }
 }
 
 const parseList = (value: unknown): string[] => {
@@ -50,6 +68,8 @@ export class WebhookRepository {
         'events',
         'content_type_keys',
         'workflows',
+        'payload',
+        'header_references',
         'headers',
       ])
       .orderBy('create_date')
@@ -64,6 +84,8 @@ export class WebhookRepository {
       events: parseList(row.events),
       contentTypeKeys: parseList(row.content_type_keys),
       workflows: parseList(row.workflows),
+      payload: row.payload === 'crombolo' || row.payload === 'minimal' ? row.payload : null,
+      headerReferences: parseHeaders(row.header_references),
       sealedHeaders: (row.headers as string | null) ?? null,
     }))
   }
@@ -82,6 +104,11 @@ export class WebhookRepository {
       events: JSON.stringify(webhook.events),
       content_type_keys: JSON.stringify(webhook.contentTypeKeys),
       workflows: webhook.workflows.length > 0 ? JSON.stringify(webhook.workflows) : null,
+      payload: webhook.payload,
+      header_references:
+        Object.keys(webhook.headerReferences).length > 0
+          ? JSON.stringify(webhook.headerReferences)
+          : null,
       headers: webhook.sealedHeaders,
       update_date: now,
     }

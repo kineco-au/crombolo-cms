@@ -23811,6 +23811,35 @@
           }
         },
         {
+          "name": "webhookChanges",
+          "type": "array",
+          "description": "each open workspace changing a webhook file, which the upgrade takes out (story 708)",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "workspace",
+                "type": "string"
+              },
+              {
+                "name": "files",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "webhookFiles",
+          "type": "array",
+          "description": "each file in schema/webhooks/, no longer read: delete it from the repository",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
           "name": "unstatedSkip",
           "type": "array",
           "description": "each workflow whose file does not say publishersMaySkip, now off (story 671)",
@@ -25889,10 +25918,14 @@
     },
     {
       "name": "webhooks list",
-      "description": "the site's webhooks, and those kept in this environment only",
+      "description": "the running site's webhooks",
       "effects": "read_only",
       "cardinality": "bounded",
       "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
         {
           "name": "items",
           "type": "array",
@@ -25900,7 +25933,7 @@
             "type": "object",
             "fields": [
               {
-                "name": "alias",
+                "name": "key",
                 "type": "string"
               },
               {
@@ -25922,37 +25955,55 @@
                 "items": {
                   "type": "string"
                 }
-              },
-              {
-                "name": "withTheSite",
-                "type": "boolean"
               }
             ]
           }
         }
       ],
-      "errors": ["usage", "internal"]
+      "args": [
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "not_found", "refused", "unavailable"]
     },
     {
       "name": "webhooks new",
-      "description": "write a webhook kept with the site, checked as the server reads it",
+      "description": "make a webhook on the running site",
       "effects": "non_idempotent",
       "cardinality": "single",
       "output_fields": [
         {
-          "name": "created",
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "key",
+          "type": "string"
+        },
+        {
+          "name": "name",
+          "type": "string",
+          "nullable": true
+        },
+        {
+          "name": "url",
+          "type": "string"
         }
       ],
       "args": [
         {
-          "name": "alias",
+          "name": "name",
           "type": "string",
           "required": true,
-          "description": "the webhook's alias"
+          "description": "the webhook's name"
         },
         {
           "name": "--url",
@@ -25972,9 +26023,14 @@
           "description": "only for pages of this type"
         },
         {
-          "name": "--name",
+          "name": "--workflow",
+          "type": "string[]",
+          "description": "only for approvals by this workflow"
+        },
+        {
+          "name": "--description",
           "type": "string",
-          "description": "the webhook's name"
+          "description": "what it is for"
         },
         {
           "name": "--header",
@@ -25982,31 +26038,55 @@
           "description": "a header sent with it, as Name=env:VARIABLE"
         },
         {
-          "name": "--workspace",
-          "type": "string",
-          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+          "name": "--secret-header",
+          "type": "string[]",
+          "description": "a header holding a secret, read from stdin, one line each"
         },
         {
-          "name": "--without-approval",
+          "name": "--secret-env",
+          "type": "string[]",
+          "description": "a header holding a secret, read from a variable here"
+        },
+        {
+          "name": "--payload",
+          "type": "string",
+          "enum": ["minimal", "crombolo"],
+          "description": "what it sends: the item's key, or crombolo's, with its type and ancestors"
+        },
+        {
+          "name": "--disabled",
           "type": "boolean",
-          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
+          "description": "made turned off"
         },
         {
-          "name": "--reason",
+          "name": "--profile",
           "type": "string",
-          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "conflict", "refused"]
+      "errors": ["usage", "internal", "auth", "not_found", "conflict", "refused", "unavailable"]
     },
     {
       "name": "webhooks remove",
-      "description": "remove a webhook kept with the site",
+      "description": "delete a webhook from the running site",
       "effects": "idempotent",
       "cardinality": "single",
       "output_fields": [
         {
+          "name": "where",
+          "type": "string"
+        },
+        {
           "name": "webhook",
+          "type": "string"
+        },
+        {
+          "name": "key",
           "type": "string"
         },
         {
@@ -26016,10 +26096,10 @@
       ],
       "args": [
         {
-          "name": "alias",
+          "name": "webhook",
           "type": "string",
           "required": true,
-          "description": "the webhook's alias"
+          "description": "the webhook, by its name or key"
         },
         {
           "name": "--dry-run",
@@ -26027,22 +26107,17 @@
           "description": "say what would change, and change nothing"
         },
         {
-          "name": "--workspace",
+          "name": "--profile",
           "type": "string",
-          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+          "description": "act on the site this profile names, rather than this one"
         },
         {
-          "name": "--without-approval",
-          "type": "boolean",
-          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
-        },
-        {
-          "name": "--reason",
+          "name": "--env",
           "type": "string",
-          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
+          "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused"]
+      "errors": ["usage", "internal", "auth", "not_found", "refused", "unavailable"]
     },
     {
       "name": "webhooks show",
@@ -26052,10 +26127,20 @@
       "stdout_schema": {},
       "args": [
         {
-          "name": "alias",
+          "name": "webhook",
           "type": "string",
           "required": true,
-          "description": "the webhook's alias"
+          "description": "the webhook, by its name or key"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
         }
       ],
       "errors": ["usage", "internal"]
@@ -26067,7 +26152,15 @@
       "cardinality": "single",
       "output_fields": [
         {
+          "name": "where",
+          "type": "string"
+        },
+        {
           "name": "webhook",
+          "type": "string"
+        },
+        {
+          "name": "key",
           "type": "string"
         },
         {
@@ -26077,10 +26170,10 @@
       ],
       "args": [
         {
-          "name": "alias",
+          "name": "webhook",
           "type": "string",
           "required": true,
-          "description": "the webhook's alias"
+          "description": "the webhook, by its name or key"
         },
         {
           "name": "--name",
@@ -26123,9 +26216,29 @@
           "description": "stop sending it for pages of this type"
         },
         {
+          "name": "--workflow",
+          "type": "string[]",
+          "description": "send it for approvals by this workflow too"
+        },
+        {
+          "name": "--remove-workflow",
+          "type": "string[]",
+          "description": "stop sending it for approvals by this workflow"
+        },
+        {
           "name": "--header",
           "type": "string[]",
           "description": "a header sent with it, as Name=env:VARIABLE"
+        },
+        {
+          "name": "--secret-header",
+          "type": "string[]",
+          "description": "a header holding a secret, read from stdin, one line each"
+        },
+        {
+          "name": "--secret-env",
+          "type": "string[]",
+          "description": "a header holding a secret, read from a variable here"
         },
         {
           "name": "--remove-header",
@@ -26133,27 +26246,28 @@
           "description": "a header no longer sent"
         },
         {
+          "name": "--payload",
+          "type": "string",
+          "enum": ["minimal", "crombolo"],
+          "description": "what it sends: the item's key, or crombolo's, with its type and ancestors"
+        },
+        {
           "name": "--dry-run",
           "type": "boolean",
           "description": "say what would change, and change nothing"
         },
         {
-          "name": "--workspace",
+          "name": "--profile",
           "type": "string",
-          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+          "description": "act on the site this profile names, rather than this one"
         },
         {
-          "name": "--without-approval",
-          "type": "boolean",
-          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
-        },
-        {
-          "name": "--reason",
+          "name": "--env",
           "type": "string",
-          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
+          "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused"]
+      "errors": ["usage", "internal", "auth", "not_found", "refused", "unavailable"]
     },
     {
       "name": "whoami",

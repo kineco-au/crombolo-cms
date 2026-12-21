@@ -1,8 +1,8 @@
 /**
- * A webhook as a file, `schema/webhooks/<alias>.ts` (story 502), and the rules every
- * webhook is held to. Listing and writing the directory is `webhooks.ts`'s job.
- * docs/webhooks.md. A webhook file names itself by alias, carries no key unless one
- * differs from the one its alias derives, and names its content types by import.
+ * The rules every webhook is held to, and a webhook as a file, `schema/webhooks/<alias>.ts`
+ * (story 502), which the server no longer reads (story 708): the upgrade moves each into the
+ * database (`webhook-files-moved.ts`), and the command line converts an older site's.
+ * docs/webhooks.md.
  */
 
 import { readFileSync } from 'node:fs'
@@ -16,11 +16,9 @@ import {
   type SetupWebhook,
 } from '@crombolo/schema'
 
-export type WebhookStore = 'files' | 'database'
-
 export interface WebhookDefinition {
   key: string
-  /** A file's name for it (story 161); absent on a webhook kept in the database. */
+  /** A file's name for it (story 161), read from a file only. */
   alias?: string
   name: string | null
   description: string | null
@@ -31,11 +29,11 @@ export interface WebhookDefinition {
   contentTypeKeys: string[]
   /** Story 441: the workflows whose approvals it hears, by alias; none (or absent) hears every one. */
   workflows?: string[]
-  /** A value is either `env:NAME` or, kept in the database only, the secret itself. */
+  /** A value is either `env:NAME`, read when it is sent, or the secret itself, sealed. */
   headers: Record<string, string>
   /**
    * What is posted: Umbraco's Minimal `{ Id }`, or `crombolo`, which adds the
-   * item's content type and its ancestors' keys (story 208). Set in the file only.
+   * item's content type and its ancestors' keys (story 208).
    */
   payload?: WebhookPayload
 }
@@ -60,28 +58,20 @@ export function envReference(value: string): string | undefined {
   return ENV_REFERENCE.exec(value)?.[1]
 }
 
-/** Every reason this webhook cannot be kept in `store`, said as an editor reads it. Pure. */
-export function webhookProblems(webhook: WebhookDefinition, store: WebhookStore): string[] {
+/** Every reason this webhook cannot be kept, said as an editor reads it. Pure. */
+export function webhookProblems(webhook: WebhookDefinition): string[] {
   const problems: string[] = []
   if (!/^https?:\/\/[^\s/]+/.test(webhook.url))
     problems.push('The URL must be a web address starting http:// or https://.')
   if (webhook.events.length === 0) problems.push('Choose at least one event.')
-  if (webhook.payload === 'crombolo' && store === 'database')
-    problems.push(
-      "This webhook sends Crombolo's payload, which is set in its file, so it stays with the site's files.",
-    )
   for (const event of webhook.events) {
     const problem = eventNameProblem(event)
     if (problem) problems.push(problem)
   }
-  for (const [name, value] of Object.entries(webhook.headers)) {
+  for (const name of Object.keys(webhook.headers)) {
     if (!HEADER_NAME.test(name)) problems.push(`"${name}" is not a header name.`)
     else if (RESERVED.has(name.toLowerCase()))
       problems.push(`The header "${name}" is set on every delivery, so it cannot be set here.`)
-    if (store === 'files' && !envReference(value))
-      problems.push(
-        `The header "${name}" would put its value in the site's files. Give it as env:NAME and set NAME on the server.`,
-      )
   }
   return problems
 }
@@ -199,7 +189,12 @@ export function webhookFromTable(
     ...(strings('workflows').length > 0 ? { workflows: strings('workflows') } : {}),
     ...(payload === 'crombolo' ? { payload } : {}),
   }
-  problems.push(...webhookProblems(webhook, 'files').map((message) => `${file}: ${message}`))
+  problems.push(...webhookProblems(webhook).map((message) => `${file}: ${message}`))
+  for (const [name, value] of Object.entries(headers))
+    if (!envReference(value))
+      problems.push(
+        `${file}: the header "${name}" would put its value in the site's files. Give it as env:NAME and set NAME on the server.`,
+      )
   return problems.length > 0 ? { problems } : { webhook, problems }
 }
 

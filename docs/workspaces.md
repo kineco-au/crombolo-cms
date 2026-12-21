@@ -57,6 +57,10 @@ which.
   own for them; a member type saved or deleted with the workspace's header, or moved or
   foldered in its tree, is refused, and a change carrying one is refused
   (`changeFileProblem`).
+- **Never webhooks** (story 708): a webhook is the environment's own, kept in its database.
+  A webhook made, changed or deleted with a workspace open is done in the environment at
+  once, held for no merge and covered by no workflow, and a merge-only Main does not refuse
+  it. A file in `schema/webhooks/` is never copied into a workspace or carried by a merge.
 
 ## How it is stored
 

@@ -226,10 +226,13 @@ export function kindGate(
   }
 }
 
-/** Story 684: the Management API's writes of types and code, and of settings, and what each does. */
+/**
+ * Story 684: the Management API's writes of types and code, and of settings, and what each does.
+ * Story 708: a webhook is the environment's own, so its writes are of no kind.
+ */
 const TYPES_WRITE =
   /^(Post|Put|Delete|Patch)(DocumentType|MediaType|MemberType|DataType|PartialView|Script|Stylesheet|Template)/
-const SETTINGS_WRITE = /^(Post|Put|Delete|Patch)(Webhook|RedirectManagement)/
+const SETTINGS_WRITE = /^(Post|Put|Delete|Patch)RedirectManagement/
 /** Answers that are reads, though sent with a POST. */
 const READS = /AvailableCompositions|QueryExecute|Filter$/
 

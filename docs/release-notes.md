@@ -37,6 +37,43 @@ Tried beside 0.106.0.
   the same; refused, writing nothing, where a workflow covers the page or you may not merge it,
   and ignored, as `site import --merge` is, on a site whose Main is not merge-only.
   No migration.
+- **A webhook belongs to the environment it is on (708).** Every webhook is kept in its
+  environment's database, and nothing the CMS moves between copies of a site carries one: a
+  push, a pull, a replace, a site or schema export or import, a workspace and a change each
+  leave the target's webhooks as they were. No workspace holds a webhook, and neither a
+  merge-only Main nor a workflow holds back making, changing or deleting one; `--workspace` on
+  `crombolo webhooks` is gone. A header given as `env:NAME` is kept as the reference and read
+  when a delivery is sent, so it needs no `CROMBOLO_SECRET_KEY`; a typed-in header still does,
+  and without it is refused, naming the setting. The *Where it's kept* panel and
+  `webhook()` in schema files are gone (`webhook()` stays exported, deprecated and doing
+  nothing, so an old file still type-checks). `crombolo webhooks list|show|new|update|remove`
+  work on the running site, locally or through `--profile`; a secret comes from stdin
+  (`--secret-header`) or a variable (`--secret-env`), never an argument, and `--payload
+  crombolo` asks for Crombolo's payload. The Next.js template's `dev.ts` makes its revalidate
+  webhook once the CMS answers, in place of `schema/webhooks/nextRevalidate.ts`.
+  Migration 151.
+
+### Migrations
+
+- 151 `KeepWebhooksInTheDatabase` (story 708): `payload` and `header_references` on `webhook`,
+  an open workspace's copy of each file in `schema/webhooks/` taken out (`crombolo upgrade
+  check` names each workspace first), and word left for the server to move each
+  `schema/webhooks/*.ts` into the database as it starts.
+
+### Upgrade notes
+
+- **Webhooks in `schema/webhooks/` move into the database (story 708).** On each environment
+  the upgrade moves each file into its database as it is: its key, events, content types,
+  workflows, payload and `env:` headers; one whose key the database already has is left as the
+  database has it. Then delete `schema/webhooks/` from the repository: a file left there is not
+  read, and `crombolo status`, `crombolo upgrade check` and the start-up log name it until it
+  goes. Upgrade each environment before the files are deleted, so each takes them in. From
+  then on a webhook made on one environment stays there: a site that relied on a push, pull or
+  replace to bring webhooks across makes them on each environment, in Settings → Webhooks or
+  with `crombolo webhooks new`.
+- Scripts that ran `crombolo webhooks new|update|remove --workspace` drop `--workspace`, and
+  those that gave a secret header as `NAME=value` give it with `--secret-header` or
+  `--secret-env`.
 
 ### Fixed
 

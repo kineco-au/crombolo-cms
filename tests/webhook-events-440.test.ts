@@ -94,7 +94,7 @@ describe('an event’s name', () => {
       contentTypeKeys: [],
       headers: {},
     }
-    expect(webhookProblems(webhook, 'files')).toEqual([
+    expect(webhookProblems(webhook)).toEqual([
       '"Umbraco.MediaSave" is now "Crombolo.MediaSave": every event is named "Crombolo." and its word.',
     ])
     expect(siteEventProblems({ 'Umbraco.ContentSaved': () => {} })[0]).toContain(

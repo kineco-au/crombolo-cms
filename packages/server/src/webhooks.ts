@@ -1,14 +1,11 @@
 /**
- * Webhooks: kept with the site's files or in this environment, raised by
- * changes, delivered by a background job with retries, and every attempt
- * logged. A server bundle's event handlers ride the same queue. docs/webhooks.md.
+ * Webhooks: the environment's own, kept in its database (story 708), raised by changes,
+ * delivered by a background job with retries, and every attempt logged. A server bundle's
+ * event handlers ride the same queue. docs/webhooks.md.
  */
 
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { eventNameProblem, type RaisedWebhookEvent } from '@crombolo/api-management/domain'
 import {
-  ContentTypeRepository,
   type Db,
   NodeRepository,
   ReadAhead,
@@ -19,12 +16,6 @@ import {
   type WebhookRow,
 } from '@crombolo/data'
 import type { SiteContentEvent } from '@crombolo/render'
-import {
-  DefinitionWriteError,
-  loadSchemaDirectory,
-  setupPlacesOf,
-  setupText,
-} from '@crombolo/schema'
 import type { ApprovalWebhookFacts } from './approvals.ts'
 import type { CommerceEventFacts } from './commerce-webhooks.ts'
 import { type RunReport, retryAfter } from './form-handlers.ts'
@@ -39,16 +30,7 @@ import {
 import { openSecret, SECRET_KEY_VARIABLE, sealSecret, usableSecretKey } from './secrets.ts'
 import { isOwnChange } from './site-events.ts'
 import { inSpan, recordWebhook, SpanKind, withTraceHeaders } from './telemetry.ts'
-import {
-  envReference,
-  isWebhookFile,
-  readWebhookFile,
-  setupWebhookOf,
-  type WebhookDefinition,
-  type WebhookStore,
-  webhookAliasFor,
-  webhookProblems,
-} from './webhook-files.ts'
+import { envReference, type WebhookDefinition, webhookProblems } from './webhook-files.ts'
 import type { WorkspaceApprovalFacts } from './workspace-approval-webhooks.ts'
 
 const log = logger('webhooks')
@@ -105,9 +87,8 @@ async function keptAnswer(
 /** How long a delivery may take before it counts as failed and is retried. */
 const DELIVERY_TIMEOUT_MS = 30_000
 
-export interface WebhookView extends WebhookDefinition {
-  store: WebhookStore
-}
+/** A webhook as the service answers it. */
+export type WebhookView = WebhookDefinition
 
 /** What a bundle's event handler is given: the event, and narrow capabilities. */
 export interface BundleEventContext {
@@ -221,45 +202,12 @@ export function subscribersFor(
   return out
 }
 
-/** What the "Where it's kept" panel shows: where it is, and whether it may move. Pure. */
-export function webhookStoreView(
-  store: WebhookStore,
-  available: { files: boolean; database: boolean },
-  locked?: WebhookFilesLocked,
-) {
-  return {
-    store,
-    available,
-    unavailable: {
-      files: available.files
-        ? null
-        : (locked?.reason ?? "This server cannot change the site's files."),
-      database: available.database
-        ? null
-        : `Keeping it in this environment needs ${SECRET_KEY_VARIABLE} set on the server.`,
-    },
-  }
-}
-
 export type WebhookWriteResult =
   | { ok: true; key: string }
   | { ok: false; status: 400 | 404 | 409; reason: string; detail?: string; problems?: string[] }
 
-/** Story 555: what a locked site says of its webhook files, which only a change writes. */
-export interface WebhookFilesLocked {
-  reason: string
-  detail: string
-}
-
 export interface WebhookServiceOptions {
   db: Db
-  schemaDir: string
-  /** Where the site's types are, which a webhook in TypeScript imports. */
-  componentsDir?: string
-  /** Whether this node may write the site's files. */
-  filesWritable: boolean
-  /** Story 555: set while the site's content is locked, when its webhook files are a change's. */
-  filesLocked?: () => WebhookFilesLocked | undefined
   secretKey?: string
   bundles?: readonly { id: string; events?: BundleEvents }[]
   fetch?: typeof fetch
@@ -269,8 +217,6 @@ export interface WebhookServiceOptions {
     allowPrivateAddresses?: boolean
     lookup?: OutboundOptions['lookup']
   }
-  /** Publishes the schema directory to a shared store, when there is one. */
-  onFilesChanged?: () => Promise<void>
   now?: () => Date
   /**
    * The origins a bundle's event `fetch` may reach (story 308); undefined for a
@@ -521,16 +467,11 @@ export function webhookPayload(
 }
 
 export interface WebhookService {
-  /** Which stores a new or moved webhook may use on this node. */
-  stores(): { files: boolean; database: boolean }
-  /** Why the files are not, while the site's content is locked (story 555). */
-  filesLocked(): WebhookFilesLocked | undefined
   list(): Promise<WebhookView[]>
   get(key: string): Promise<WebhookView | undefined>
-  create(definition: WebhookDefinition, store?: WebhookStore): Promise<WebhookWriteResult>
+  create(definition: WebhookDefinition): Promise<WebhookWriteResult>
   update(key: string, definition: WebhookDefinition): Promise<WebhookWriteResult>
   remove(key: string): Promise<WebhookWriteResult>
-  move(key: string, store: WebhookStore): Promise<WebhookWriteResult>
   /** What a delivery needs to know about the item, read on `db` — the change's transaction. */
   /** `pages`: those several events are about, read together. */
   factsFor(db: Db, event: RaisedWebhookEvent, pages?: ReadAhead): Promise<WebhookFacts>
@@ -545,163 +486,84 @@ export interface WebhookService {
   ): Promise<{ total: number; items: WebhookLogEntry[] }>
 }
 
-const unavailable = (store: WebhookStore): WebhookWriteResult => ({
-  ok: false,
-  status: 400,
-  reason:
-    store === 'database'
-      ? `Keeping a webhook in this environment needs ${SECRET_KEY_VARIABLE} set on the server.`
-      : "This server cannot change the site's files, so a webhook cannot be kept with them here.",
-})
+/** Story 708: why a typed-in secret is refused on a server without the key that seals it. */
+export const SECRET_NEEDS_KEY = `A header typed in here is a secret, sealed with ${SECRET_KEY_VARIABLE}, which is not set on this server. Set it, or give the header as env:NAME.`
+
+/** Story 708: why a webhook whose secrets this server cannot open is not changed here. */
+export const SEALED_UNREAD = `This webhook's typed-in headers are sealed with ${SECRET_KEY_VARIABLE}, which is not set on this server, so it cannot be changed here.`
+
+const SEALED_UNSENT = `This webhook's typed-in headers are sealed with ${SECRET_KEY_VARIABLE}, which is not set on this server.`
+
+/** A webhook as stored: its headers whether or not they can be read. */
+interface Stored extends WebhookDefinition {
+  /** Typed-in headers this server cannot open, without the key. */
+  sealedUnread: boolean
+}
 
 export function createWebhookService(options: WebhookServiceOptions): WebhookService {
   const rows = new WebhookRepository(options.db)
   const deliveries = new WebhookDeliveryRepository(options.db)
-  const dir = join(options.schemaDir, 'webhooks')
   const secret = usableSecretKey(options.secretKey)
   const bundles = options.bundles ?? []
   const now = options.now ?? (() => new Date())
 
-  const filesLocked = () => options.filesLocked?.()
-  const stores = () => ({
-    files: options.filesWritable && !filesLocked(),
-    database: secret !== undefined,
-  })
-  const unavailableHere = (where: WebhookStore): WebhookWriteResult => {
-    const locked = where === 'files' ? filesLocked() : undefined
-    return locked ? { ok: false, status: 409, ...locked } : unavailable(where)
-  }
-
-  /** Each webhook file, by its file name, as written: content types still aliases. */
-  const filesOnDisk = (): Array<{ name: string; webhook: WebhookDefinition }> => {
-    if (!existsSync(dir)) return []
-    const out: Array<{ name: string; webhook: WebhookDefinition }> = []
-    for (const name of readdirSync(dir).filter(isWebhookFile).sort()) {
-      const parsed = readWebhookFile(dir, name)
-      if (parsed.webhook) out.push({ name, webhook: parsed.webhook })
-      else log.warning('A webhook file was skipped: {problems}', { problems: parsed.problems })
-    }
-    return out
-  }
-
-  /**
-   * The files' webhooks with their content types as keys (story 161). An alias
-   * no type has is logged and kept as a filter nothing matches, so a webhook
-   * meant for some types never widens to every type.
-   */
-  const fromFiles = async (): Promise<WebhookDefinition[]> => {
-    const types = new ContentTypeRepository(options.db)
-    const out: WebhookDefinition[] = []
-    for (const { name, webhook } of filesOnDisk()) {
-      const keys: string[] = []
-      for (const value of webhook.contentTypeKeys) {
-        if (/^[0-9a-f-]{36}$/i.test(value)) keys.push(value)
-        else {
-          const found = await types.byAlias(value)
-          if (found) keys.push(found.key.toLowerCase())
-          else {
-            log.warning('Webhook {file} names a content type {alias} this site has not got', {
-              file: `schema/webhooks/${name}`,
-              alias: value,
-            })
-            keys.push(`unknown:${value}`)
-          }
-        }
-      }
-      out.push({ ...webhook, contentTypeKeys: keys })
-    }
-    return out
-  }
-
-  const headersOf = (row: WebhookRow): Record<string, string> => {
-    if (!row.sealedHeaders) return {}
-    if (!secret)
-      throw new Error(
-        `${SECRET_KEY_VARIABLE} is not set, so this webhook's headers cannot be read.`,
-      )
-    return JSON.parse(openSecret(row.sealedHeaders, secret)) as Record<string, string>
-  }
-
-  const fromDatabase = async (): Promise<WebhookDefinition[]> =>
-    (await rows.all()).map((row) => {
-      let headers: Record<string, string> = {}
+  /** A row as a webhook: its `env:` headers always, its typed-in ones where the key opens them. */
+  const fromRow = (row: WebhookRow): Stored => {
+    let sealed: Record<string, string> = {}
+    let sealedUnread = false
+    if (row.sealedHeaders)
       try {
-        headers = headersOf(row)
+        if (!secret) throw new Error('no key')
+        sealed = JSON.parse(openSecret(row.sealedHeaders, secret)) as Record<string, string>
       } catch {
-        headers = {}
+        sealedUnread = true
       }
-      const { sealedHeaders: _, ...rest } = row
-      return { ...rest, headers }
-    })
+    const { sealedHeaders: _, headerReferences, payload, workflows, ...rest } = row
+    return {
+      ...rest,
+      headers: { ...sealed, ...headerReferences },
+      ...(workflows.length > 0 ? { workflows } : {}),
+      ...(payload === 'crombolo' ? { payload } : {}),
+      sealedUnread,
+    }
+  }
+  const stored = async (): Promise<Stored[]> => (await rows.all()).map(fromRow)
+  const viewOf = ({ sealedUnread: _, ...webhook }: Stored): WebhookView => webhook
+  const all = async (): Promise<WebhookView[]> => (await stored()).map(viewOf)
+  const storedOne = async (key: string) =>
+    (await stored()).find((webhook) => webhook.key === key.toLowerCase())
 
-  const all = async (): Promise<WebhookView[]> => [
-    ...(await fromFiles()).map((webhook) => ({ ...webhook, store: 'files' as const })),
-    ...(await fromDatabase()).map((webhook) => ({ ...webhook, store: 'database' as const })),
-  ]
-
-  /** Content types by alias, as a file names them; a key no type has stays a key. */
-  const contentTypeAliases = async (keys: readonly string[]) => {
-    const types = new ContentTypeRepository(options.db)
-    const out: string[] = []
-    for (const key of keys) out.push((await types.byKey(key))?.alias ?? key)
-    return out
-  }
-  /** The files that hold a webhook. */
-  const filesFor = (key: string) =>
-    filesOnDisk()
-      .filter(({ webhook }) => webhook.key === key.toLowerCase())
-      .map(({ name }) => name)
-  /** Changed where it differs; a renamed one moves to its new name. */
-  const writeFile = async (webhook: WebhookDefinition) => {
-    mkdirSync(dir, { recursive: true })
-    const alias = webhook.alias ?? webhookAliasFor(webhook.name, webhook.key)
-    const old = filesFor(webhook.key)
-    const aliases = await contentTypeAliases(webhook.contentTypeKeys)
-    const loaded = loadSchemaDirectory(options.schemaDir, {
-      ...(options.componentsDir ? { componentsDir: options.componentsDir } : {}),
-    })
-    const name = `${alias}.ts`
-    const text = setupText(
-      join(dir, name),
-      old[0] ? readFileSync(join(dir, old[0]), 'utf8') : undefined,
-      { kind: 'webhook', webhook: setupWebhookOf({ ...webhook, alias }, aliases) },
-      setupPlacesOf(loaded),
-      `schema/webhooks/${name}`,
-    )
-    for (const was of old) if (was !== name) rmSync(join(dir, was), { force: true })
-    writeFileSync(join(dir, name), text, 'utf8')
-    await options.onFilesChanged?.()
-  }
-  const removeFile = async (key: string) => {
-    for (const name of filesFor(key)) rmSync(join(dir, name), { force: true })
-    await options.onFilesChanged?.()
-  }
+  /** Its `env:` headers kept as written; the rest sealed, which needs the key. */
   const writeRow = async (webhook: WebhookDefinition) => {
-    const headers = Object.keys(webhook.headers).length > 0 ? webhook.headers : undefined
-    if (headers && !secret) throw new Error('unreachable: a database write without a key')
+    const references: Record<string, string> = {}
+    const secrets: Record<string, string> = {}
+    for (const [name, value] of Object.entries(webhook.headers))
+      if (envReference(value)) references[name] = value
+      else secrets[name] = value
+    const typed = Object.keys(secrets).length > 0
+    if (typed && !secret) throw new Error('unreachable: a secret sealed without a key')
     await rows.save({
-      ...webhook,
+      key: webhook.key,
+      name: webhook.name,
+      description: webhook.description,
+      url: webhook.url,
+      enabled: webhook.enabled,
+      events: webhook.events,
+      contentTypeKeys: webhook.contentTypeKeys,
       workflows: webhook.workflows ?? [],
-      sealedHeaders: headers && secret ? sealSecret(JSON.stringify(headers), secret) : null,
+      payload: webhook.payload === 'crombolo' ? 'crombolo' : null,
+      headerReferences: references,
+      sealedHeaders: typed && secret ? sealSecret(JSON.stringify(secrets), secret) : null,
     })
   }
 
-  const store = async (
-    webhook: WebhookDefinition,
-    where: WebhookStore,
-  ): Promise<WebhookWriteResult> => {
-    if (!stores()[where]) return unavailableHere(where)
-    const problems = [...webhookProblems(webhook, where), ...(await reachProblems(webhook))]
+  const store = async (webhook: WebhookDefinition): Promise<WebhookWriteResult> => {
+    const problems = [...webhookProblems(webhook), ...(await reachProblems(webhook))]
     if (problems.length > 0)
       return { ok: false, status: 400, reason: 'The webhook is not valid.', problems }
-    if (where === 'files')
-      try {
-        await writeFile(webhook)
-      } catch (error) {
-        if (!(error instanceof DefinitionWriteError)) throw error
-        return { ok: false, status: 409, reason: error.message }
-      }
-    else await writeRow(webhook)
+    if (!secret && Object.values(webhook.headers).some((value) => !envReference(value)))
+      return { ok: false, status: 400, reason: SECRET_NEEDS_KEY }
+    await writeRow(webhook)
     return { ok: true, key: webhook.key }
   }
 
@@ -948,35 +810,26 @@ export function createWebhookService(options: WebhookServiceOptions): WebhookSer
   }
 
   return {
-    stores,
-    filesLocked,
     list: all,
     async get(key) {
-      return (await all()).find((webhook) => webhook.key === key.toLowerCase())
+      const found = await storedOne(key)
+      return found ? viewOf(found) : undefined
     },
-    async create(definition, where) {
+    async create(definition) {
       const key = definition.key.toLowerCase()
-      if (await this.get(key))
+      if (await storedOne(key))
         return { ok: false, status: 409, reason: 'A webhook with that key exists.' }
-      // A new webhook starts in this environment when it can, so a typed-in
-      // secret is never written to the files by default.
-      const chosen = where ?? (stores().database ? 'database' : 'files')
-      if (!stores().database && !stores().files)
-        return {
-          ok: false,
-          status: 400,
-          reason: `Webhooks cannot be added on this server: set ${SECRET_KEY_VARIABLE}, or add them where the site's files can be changed.`,
-        }
-      return store({ ...definition, key }, chosen)
+      return store({ ...definition, key })
     },
     async update(key, definition) {
-      const existing = await this.get(key)
+      const existing = await storedOne(key)
       if (!existing) return { ok: false, status: 404, reason: 'The webhook could not be found.' }
+      if (existing.sealedUnread) return { ok: false, status: 400, reason: SEALED_UNREAD }
       const next = {
         ...definition,
         key: existing.key,
         headers: unmask(definition.headers, existing.headers),
-        // The back office has no field for it, so an edit there keeps the file's choice.
+        // The back office has no field for it, so an edit there keeps the one it has.
         ...((definition.payload ?? existing.payload)
           ? { payload: definition.payload ?? existing.payload }
           : {}),
@@ -985,28 +838,13 @@ export function createWebhookService(options: WebhookServiceOptions): WebhookSer
           ? { workflows: definition.workflows ?? existing.workflows }
           : {}),
       }
-      return store(next, existing.store)
+      return store(next)
     },
     async remove(key) {
-      const existing = await this.get(key)
+      const existing = await storedOne(key)
       if (!existing) return { ok: false, status: 404, reason: 'The webhook could not be found.' }
-      if (existing.store === 'files') {
-        if (!stores().files) return unavailableHere('files')
-        await removeFile(existing.key)
-      } else await rows.remove(existing.key)
+      await rows.remove(existing.key)
       return { ok: true, key: existing.key }
-    },
-    async move(key, where) {
-      const existing = await this.get(key)
-      if (!existing) return { ok: false, status: 404, reason: 'The webhook could not be found.' }
-      if (existing.store === where) return { ok: true, key: existing.key }
-      if (existing.store === 'files' && !stores().files) return unavailableHere('files')
-      const { store: _, ...definition } = existing
-      const written = await store(definition, where)
-      if (!written.ok) return written
-      if (existing.store === 'files') await removeFile(existing.key)
-      else await rows.remove(existing.key)
-      return written
     },
     async factsFor(db, event, pages) {
       // Story 440: a bin emptied is about no one item.
@@ -1065,10 +903,12 @@ export function createWebhookService(options: WebhookServiceOptions): WebhookSer
           result = await deliverToBundle(delivery, delivery.subscriber.slice(BUNDLE.length))
         else if (delivery.subscriber === SITE) result = await deliverToSite(delivery)
         else {
-          const webhook = await this.get(delivery.subscriber)
-          result = webhook
-            ? await deliverToWebhook(delivery, webhook)
-            : { ok: false, error: 'The webhook no longer exists.', retry: false }
+          const webhook = await storedOne(delivery.subscriber)
+          result = !webhook
+            ? { ok: false, error: 'The webhook no longer exists.', retry: false }
+            : webhook.sealedUnread
+              ? { ok: false, error: SEALED_UNSENT, retry: false }
+              : await deliverToWebhook(delivery, viewOf(webhook))
         }
         if (result.ok) {
           await deliveries.succeed(delivery.id)

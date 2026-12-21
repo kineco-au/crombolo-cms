@@ -257,10 +257,10 @@ describe(`a covered kind is changed in a workspace (${dialectUnderTest}, story 6
   test('every Types and code and Settings write of the Management API is refused in Main', async () => {
     const s = await site(WORKFLOWS)
     const families =
-      /^(Post|Put|Delete|Patch)(DocumentType|MediaType|MemberType|DataType|PartialView|Script|Stylesheet|Template|Webhook|RedirectManagement)/
+      /^(Post|Put|Delete|Patch)(DocumentType|MediaType|MemberType|DataType|PartialView|Script|Stylesheet|Template|RedirectManagement)/
     // Reads that are sent as a POST: they change nothing.
     const reads = /AvailableCompositions|QueryExecute|Filter$/
-    const settings = /^(Post|Put|Delete|Patch)(Webhook|RedirectManagement)/
+    const settings = /^(Post|Put|Delete|Patch)RedirectManagement/
     const operations = listOperations(loadSpec()).filter(
       (o) => families.test(o.operationId) && !reads.test(o.operationId),
     )

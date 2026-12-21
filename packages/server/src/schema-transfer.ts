@@ -65,9 +65,10 @@ export const UPLOAD_LIMITS = {
 /**
  * Folders of set-up files (stories 502, 503), each file directly inside. Types, forms
  * and workflows are code, kept in `components/` (stories 520, 527), so they are not here,
- * but for member types: the site's settings, at any depth (story 540).
+ * but for member types: the site's settings, at any depth (story 540). Webhooks are each
+ * environment's own (story 708), so the zip carries none.
  */
-const SET_UP = new Set(['user-groups', 'webhooks'])
+const SET_UP = new Set(['user-groups'])
 const MEMBER_TYPES = 'member-types'
 const TOP = ['schema.ts', 'languages.ts']
 

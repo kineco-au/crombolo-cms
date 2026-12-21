@@ -267,13 +267,7 @@ describe('crombolo schema', () => {
 
   test('describes the commands that write schema files (story 161)', () => {
     const names = schema().commands.map((c) => c.name)
-    for (const name of [
-      'languages add',
-      'languages list',
-      'forms new',
-      'workflows new',
-      'webhooks new',
-    ])
+    for (const name of ['languages add', 'languages list', 'forms new', 'workflows new'])
       expect(names, name).toContain(name)
   })
 
@@ -577,6 +571,8 @@ describe('writing schema from the command line (story 161)', () => {
     ok('workflows', 'new', 'signOff', '--content-type', 'contentPage')
     refused('refused', 'workflows', 'new', 'other', '--content-type', 'nothing')
 
+    // Story 708: the command works on the running site, which imports its views.
+    symlinkSync(join(ROOT, 'node_modules'), join(dir, 'node_modules'))
     ok(
       'webhooks',
       'new',
@@ -588,9 +584,11 @@ describe('writing schema from the command line (story 161)', () => {
       '--content-type',
       'contentPage',
     )
-    const hook = file('schema/webhooks/searchIndex.ts')
-    expect(hook).toContain('contentTypes: [contentPage]')
-    expect(hook).not.toContain('key:')
+    // Story 708: made on the site, not in its files.
+    expect(existsSync(join(dir, 'schema', 'webhooks'))).toBe(false)
+    expect(JSON.parse(cli('webhooks', 'show', 'searchIndex').out)).toMatchObject({
+      contentTypes: ['contentPage'],
+    })
     refused(
       'conflict',
       'webhooks',

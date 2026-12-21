@@ -38,6 +38,7 @@ import { formTypesFor } from './form-types.ts'
 import { choiceGroupProblems, declaredChoices, SITE_CHOICES } from './merge-choices.ts'
 import { type SettingsAttention, settingsAttention } from './settings-attention.ts'
 import { assertViewRuntime } from './view-runtime.ts'
+import { webhookFileLeftSays, webhookFilesLeft } from './webhook-files-moved.ts'
 
 export interface SiteStatus {
   site: {
@@ -204,6 +205,8 @@ export async function siteStatus(config: CromboloConfig): Promise<SiteStatus> {
     })
   }
   attend()
+  // Story 708: a webhook file left after the upgrade moved it into the database.
+  status.warnings.push(...webhookFilesLeft(config.schemaDir).map(webhookFileLeftSays))
 
   // Opening a SQLite file creates it, which is a change — and the question
   // "what is this environment?" must not be the thing that makes one.

@@ -510,7 +510,7 @@
       "type WrittenOfEditor",
       "type WrittenOfType"
     ],
-    "deprecated": []
+    "deprecated": ["webhook", "WebhookDefinition"]
   },
   "@crombolo/crombolo/content": {
     "names": [
