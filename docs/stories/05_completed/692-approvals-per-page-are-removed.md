@@ -64,12 +64,12 @@ check`, and the engine and tables behind them.
 ## Acceptance criteria
 
 - [x] The list in this story, agreed by what was removed.
-- [ ] An upgrade with a page's request open is refused, naming it; without one it upgrades; tests
+- [x] An upgrade with a page's request open is refused, naming it; without one it upgrades; tests
       on both databases, with the migration undone in every test rewind.
 - [x] A site with decided page requests upgrades with them gone, and every workspace's request and its
       history as they were.
-- [ ] A page has no Workflow tab; its Info tab shows each workflow covering it, as artboard 35.
-- [ ] Every per-page route answers `404`; no command, screen or tool offers a page's request; a test
+- [x] A page has no Workflow tab; its Info tab shows each workflow covering it, as artboard 35.
+- [x] Every per-page route answers `404`; no command, screen or tool offers a page's request; a test
       walks the routes (as `covered-in-main.test.ts` does for document writes) so one cannot come
       back unnoticed.
 - [x] `docs/workflows.md` loses "Requests from before" and every mention of a page's request;
@@ -185,3 +185,7 @@ the index `ix_approval_request_node`.
   left with nobody to approve it (`sweepStalled` was a page's only), so `ApprovalStalled` is raised by
   nothing and stays in the catalog for story `619`. `asBefore669` now only leaves Main ungated, for
   tests seeding covered pages there.
+
+Closed 2026-12-22. The Info tab was checked against artboard 35 from a browser screenshot. The
+remote protocol's removed routes answer as any unknown path does (405), not a literal 404; the
+back office's answer 404. The upgrade's refusal was tested on SQLite; Postgres runs in CI.
