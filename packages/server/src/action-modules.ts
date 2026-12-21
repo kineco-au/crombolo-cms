@@ -7,6 +7,8 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, posix, relative, sep } from 'node:path'
 import { ACTIONS_DIR } from '@crombolo/common'
+import { isActionName } from '@crombolo/render'
+import { foldersIn } from './definition-folders.ts'
 
 const MODULE = /\.(ts|tsx|js|jsx)$/
 const DISPOSE = 'dispose'
@@ -25,6 +27,40 @@ export const actionModuleKey = (path: string): string =>
     .replace(/^\/+/, '')
     .replace(new RegExp(`^(components/)?${ACTIONS_DIR}/`), '')
     .replace(MODULE, '')
+
+/** What a name no action module or folder can have is told (story 713). */
+export const ACTION_NAME_SAID = 'A name may hold only letters, digits, - and _.'
+
+/**
+ * Why no module may be written at `path` under `components/actions/`: a name it cannot
+ * have, or one taken there, by whatever extension. `but` is the file being renamed.
+ */
+export function actionPathProblem(
+  componentsDir: string,
+  path: string,
+  but?: string,
+): { status: 'InvalidName' | 'AlreadyExists'; detail: string } | undefined {
+  if (!path.replace(MODULE, '').split('/').every(isActionName))
+    return { status: 'InvalidName', detail: ACTION_NAME_SAID }
+  const dir = join(componentsDir, ACTIONS_DIR, posix.dirname(path))
+  const named = (file: string) => file.replace(MODULE, '').toLowerCase()
+  const taken = (existsSync(dir) ? readdirSync(dir) : []).find(
+    (file) => MODULE.test(file) && file !== but && named(file) === named(posix.basename(path)),
+  )
+  return taken
+    ? { status: 'AlreadyExists', detail: `There is already an action ${taken}.` }
+    : undefined
+}
+
+/** What a new action module starts as, from the back office and the command line alike. */
+export const actionScaffold = (): string => `import { Outcome, ok } from '@crombolo/crombolo/routes'
+
+export function send(formData: FormData) {
+  const name = String(formData.get('name') ?? '').trim()
+  if (!name) return Outcome.unprocessableContent([{ field: 'name', message: 'Enter a name.' }])
+  return ok({ name })
+}
+`
 
 /** The actions a module's source exports, by name: every value export but `dispose`. */
 export function actionNames(source: string): string[] {
@@ -128,6 +164,7 @@ export interface ActionModule {
  */
 export function actionModules(componentsDir: string): {
   modules: ActionModule[]
+  /** Every folder there, empty ones included. */
   folders: string[]
 } {
   const root = join(componentsDir, ACTIONS_DIR)
@@ -149,12 +186,9 @@ export function actionModules(componentsDir: string): {
       uses.set(id, list)
     }
   }
-  const folders = new Set<string>()
   const modules = filesIn(root).map((file) => {
     const path = relative(root, file).split(sep).join('/')
     const folder = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : ''
-    for (let at = folder; at; at = at.includes('/') ? at.slice(0, at.lastIndexOf('/')) : '')
-      folders.add(at)
     const key = actionModuleKey(path)
     let source = ''
     try {
@@ -171,7 +205,7 @@ export function actionModules(componentsDir: string): {
       })),
     }
   })
-  return { modules, folders: [...folders].sort() }
+  return { modules, folders: foldersIn(componentsDir, 'actions') }
 }
 
 /** An action module a change adds, changes or removes, with the actions it holds. */

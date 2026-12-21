@@ -76,7 +76,9 @@ function failure(area: FileArea, status: FileStatus, folder = false, detail?: st
       NotEmpty: [400, 'Folder is not empty'],
     } as const
   )[status]
-  return problemResponse(problemDetails({ title, status: code, operationStatus: status }))
+  return problemResponse(
+    problemDetails({ title, ...(detail ? { detail } : {}), status: code, operationStatus: status }),
+  )
 }
 
 async function body(ctx: RequestContext): Promise<Record<string, unknown>> {

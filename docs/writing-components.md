@@ -597,7 +597,15 @@ shared by a cache; one that reads none is kept as the site is configured.
 ### Actions in the back office
 
 The Actions row of Components lists each module under `components/actions/`, with its
-actions and the templates and components that use each (story 645). A module opens in the
+actions and the templates and components that use each (story 645). Clicking the row opens the
+list of them, and its "…" and "+", and each folder's, make a **New action** or a **New
+folder…**; a folder and a module are renamed and deleted from their own "…" (story 713). A new
+action opens in the editor as a working one, `send`, which reads the form and answers with what
+it was sent, and its file is written when it is saved; `crombolo components new
+actions/<name>` writes the same. A name holds only letters, digits, `-` and `_`, and two modules
+of one folder cannot share it (`cart.ts` and `cart.tsx`). Renaming or deleting one that a
+template or component uses first names what uses it: its imports are not rewritten, so the
+views before it keep serving until they are. A module opens in the
 code editor and is saved with the Code permission, never while `CROMBOLO_CODE=locked`; the
 save is audited and recorded as a change, as a template's is. A type's Template tab lists
 "Actions it uses", each linked to its module, and the same names in the code are links

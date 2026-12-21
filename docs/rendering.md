@@ -2061,7 +2061,9 @@ compiler: when the site has `typescript` installed — `crombolo init` puts it i
 it cannot. A component is a template only when a content type names it, so a shared one
 belongs in a subdirectory, where the template scan never looks.
 
-`components new` writes a page for an alias a content type names, an e-mail
+`components new actions/<name>` writes a server action's module, `.ts`, as the back office's
+New action does ([`writing-components.md`](writing-components.md), "Actions in the back
+office"). Otherwise it writes a page for an alias a content type names, an e-mail
 template (over `EmailProps`) for one a form's Send email workflow names as its
 `template` ([`forms.md`](forms.md#an-e-mail-template)), and a plain component
 otherwise. An e-mail template renders through `Renderer.renderEmail`, with the

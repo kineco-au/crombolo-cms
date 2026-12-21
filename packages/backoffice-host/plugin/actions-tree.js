@@ -1,12 +1,33 @@
 /**
  * Story 645: Actions, a row of Components: the modules under `components/actions/`, in
- * their folders, each opening its screen. Always Main's: in a workspace they are greyed,
- * since a workspace holds no copy of them.
+ * their folders, each opening its screen, and the row itself the list of them. Made, renamed
+ * and deleted here (story 713), always in Main: in a workspace they are greyed, since a
+ * workspace holds no copy of them.
  */
 import { css, html, nothing, repeat } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
-import { ACTIONS_CHANGED, listActions } from './actions-client.js'
-import { actionModuleHref, actionsUnder, openedFor } from './actions-model.js'
+import {
+  ACTIONS_CHANGED,
+  deleteActionModule,
+  listActions,
+  renameActionModule,
+  sendActionFolder,
+} from './actions-client.js'
+import {
+  ACTIONS_HREF,
+  actionChoices,
+  actionModuleHref,
+  actionsUnder,
+  addressAfter,
+  moduleFileName,
+  movedPath,
+  newActionHref,
+  openedAt,
+  openedFor,
+  usedByWords,
+} from './actions-model.js'
+import { ask } from './ask.js'
+import { actionButtons } from './dialog-actions.js'
 import { WORKSPACE_CHOSEN } from './workspace-contract.js'
 
 const RELOADS = ['crombolo:definitions-changed', ACTIONS_CHANGED, WORKSPACE_CHOSEN]
@@ -21,6 +42,8 @@ export default class CromboloActionsTreeElement extends UmbLitElement {
     manifest: { attribute: false },
     _list: { state: true },
     _open: { state: true },
+    _asking: { state: true },
+    _problem: { state: true },
   }
 
   constructor() {
@@ -33,7 +56,9 @@ export default class CromboloActionsTreeElement extends UmbLitElement {
     if (list.ok) this._list = list
   }
 
-  #follow = () => this.requestUpdate()
+  #follow = () => {
+    this._open = new Set([...this._open, ...openedFor(location.pathname, location.search)])
+  }
 
   connectedCallback() {
     super.connectedCallback()
@@ -57,6 +82,140 @@ export default class CromboloActionsTreeElement extends UmbLitElement {
     this._open = next
   }
 
+  /** A change, then what it changed: the tree, and the screen open on it. */
+  async #send(change, moved) {
+    this._problem = undefined
+    this._asking = undefined
+    const result = await change()
+    if (!result.ok) {
+      this._problem = result.message
+      return
+    }
+    if (moved?.to)
+      this._open = new Set([...this._open].map((p) => movedPath(p, moved.from, moved.to) ?? p))
+    window.dispatchEvent(new CustomEvent(ACTIONS_CHANGED, { detail: moved }))
+    const next = moved && addressAfter(location.pathname, location.search, moved)
+    if (next) window.history.replaceState(null, '', url(next))
+  }
+
+  async #submit(event) {
+    event.preventDefault()
+    const typed = new FormData(event.target).get('name')?.toString().trim()
+    if (!typed) return
+    const { verb, kind, path } = this._asking
+    if (verb === 'new-folder') {
+      const made = path ? `${path}/${typed}` : typed
+      await this.#send(() => sendActionFolder('POST', { path: made }))
+      if (!this._problem) this.#toggle(path, true)
+      return
+    }
+    const was = path.split('/').pop()
+    const name = kind === 'module' ? moduleFileName(typed, was) : typed
+    if (name === was) {
+      this._asking = undefined
+      return
+    }
+    const used = usedByWords(this._list, path)
+    if (
+      used &&
+      !(await ask(this, { headline: `Rename "${was}"?`, content: used, confirmLabel: 'Rename' }))
+    )
+      return
+    const to = `${path.slice(0, path.length - was.length)}${name}`
+    await this.#send(
+      () =>
+        kind === 'module'
+          ? renameActionModule(path, name)
+          : sendActionFolder('PUT', { from: path, to }),
+      { from: path, to },
+    )
+  }
+
+  async #delete(kind, path) {
+    const sure = await ask(this, {
+      headline: `Delete "${path.split('/').pop()}"?`,
+      content: usedByWords(this._list, path),
+      confirmLabel: 'Delete',
+    })
+    if (!sure) return
+    await this.#send(
+      () => (kind === 'module' ? deleteActionModule(path) : sendActionFolder('DELETE', { path })),
+      { from: path },
+    )
+  }
+
+  #run(verb, kind, path) {
+    if (verb === 'new') window.history.pushState(null, '', url(newActionHref(path)))
+    else if (verb === 'delete') this.#delete(kind, path)
+    else this._asking = { verb, kind, path }
+  }
+
+  #form() {
+    if (!this._asking) return nothing
+    const { verb, kind, path } = this._asking
+    const label = kind === 'module' ? 'Name' : 'Folder name'
+    return html`<form class="ask" @submit=${(event) => this.#submit(event)}>
+      <input
+        name="name"
+        aria-label=${label}
+        placeholder=${label}
+        .value=${verb === 'rename' ? path.split('/').pop() : ''}
+        autofocus
+      />
+      ${actionButtons(
+        {
+          kind: 'secondary',
+          label: 'Cancel',
+          onClick: () => {
+            this._asking = undefined
+          },
+        },
+        {
+          kind: 'primary',
+          label: verb === 'rename' ? 'Rename' : 'Add',
+          onClick: (event) => event.currentTarget.closest('form')?.requestSubmit(),
+        },
+      )}
+    </form>`
+  }
+
+  /** The popovers this render made: drawn after the tree, since a closed folder hides its children. */
+  #popovers = []
+
+  /** A row's "…" and, for a row that makes one, "+", as the Forms tree draws them. */
+  #menu(kind, path, label) {
+    const choices = actionChoices(kind, path, this._list.editable)
+    if (choices.length === 0) return nothing
+    const id = `menu-${this.#popovers.length}`
+    const run = (choice) => () => {
+      this.renderRoot.querySelector(`#${id}`)?.hidePopover?.()
+      this.#run(choice.verb, kind, path)
+    }
+    this.#popovers.push(html`<uui-popover-container id=${id} placement="bottom-start">
+      <umb-popover-layout>
+        ${choices.map(
+          (choice) =>
+            html`<uui-menu-item label=${choice.label} @click-label=${run(choice)}>
+              <umb-icon slot="icon" name=${choice.icon}></umb-icon>
+            </uui-menu-item>`,
+        )}
+      </umb-popover-layout>
+    </uui-popover-container>`)
+    const [first] = choices
+    return html`<uui-action-bar slot="actions">
+      <uui-button compact label=${`Actions for ${label}`} popovertarget=${id}
+        ><uui-symbol-more></uui-symbol-more
+      ></uui-button>
+      ${
+        first.quick
+          ? html`<uui-button compact label=${first.label} title=${first.label} @click=${run(first)}
+              ><umb-icon name=${first.icon}></umb-icon
+            ></uui-button>`
+          : nothing
+      }
+    </uui-action-bar>`
+  }
+
   #entries(folder) {
     return repeat(
       actionsUnder(this._list, folder),
@@ -66,13 +225,14 @@ export default class CromboloActionsTreeElement extends UmbLitElement {
           const open = this._open.has(entry.path)
           return html`<uui-menu-item
             label=${entry.name}
-            .hasChildren=${true}
+            .hasChildren=${actionsUnder(this._list, entry.path).length > 0}
             .showChildren=${open}
             @show-children=${() => this.#toggle(entry.path, true)}
             @hide-children=${() => this.#toggle(entry.path, false)}
             @click-label=${() => this.#toggle(entry.path, !open)}
           >
             <umb-icon slot="icon" name="icon-folder"></umb-icon>
+            ${this.#menu('folder', entry.path, entry.name)}
             ${open ? this.#entries(entry.path) : nothing}
           </uui-menu-item>`
         }
@@ -83,6 +243,7 @@ export default class CromboloActionsTreeElement extends UmbLitElement {
           ?active=${`${location.pathname}${location.search}` === href}
         >
           <umb-icon slot="icon" name="icon-flash"></umb-icon>
+          ${this.#menu('module', entry.path, entry.name)}
         </uui-menu-item>`
       },
     )
@@ -90,24 +251,32 @@ export default class CromboloActionsTreeElement extends UmbLitElement {
 
   render() {
     if (!this._list) return html`<uui-loader></uui-loader>`
+    this.#popovers = []
     const count = this._list.modules.length
+    const children = actionsUnder(this._list).length > 0
     const open = this._open.has('')
     const greyed = this._list.readOnlyBecause === 'workspace'
-    return html`<uui-menu-item-list class=${greyed ? 'greyed' : ''}>
+    const opened = openedAt(location.pathname, location.search)?.kind
+    const tree = html`<uui-menu-item-list class=${greyed ? 'greyed' : ''}>
       <uui-menu-item
         label=${`Actions ${count}`}
-        .hasChildren=${count > 0}
-        .showChildren=${count > 0 && open}
+        href=${url(ACTIONS_HREF)}
+        ?active=${opened === 'list' || opened === 'new'}
+        .hasChildren=${children}
+        .showChildren=${children && open}
         @show-children=${() => this.#toggle('', true)}
         @hide-children=${() => this.#toggle('', false)}
-        @click-label=${() => this.#toggle('', !open)}
       >
         <umb-icon slot="icon" name="icon-flash"></umb-icon>
         <span slot="label">Actions</span>
         <span slot="badge" class="count">${count}</span>
+        ${this.#menu('folder', '', 'Actions')}
         ${open ? this.#entries('') : nothing}
       </uui-menu-item>
     </uui-menu-item-list>`
+    return html`${this.#form()}
+      ${this._problem ? html`<p class="problem" role="alert">${this._problem}</p>` : nothing}
+      ${tree}${this.#popovers}`
   }
 
   static styles = css`
@@ -117,6 +286,23 @@ export default class CromboloActionsTreeElement extends UmbLitElement {
     .count {
       color: var(--uui-color-text-alt);
       font-size: var(--uui-type-small-size);
+    }
+    .ask {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--uui-size-space-2);
+      padding: var(--uui-size-space-2) var(--uui-size-space-4);
+    }
+    .ask input {
+      flex: 1 1 100%;
+      font: inherit;
+    }
+    .problem {
+      margin: 0;
+      padding: var(--uui-size-space-2) var(--uui-size-space-4);
+      font-size: var(--uui-type-small-size);
+      line-height: 1.5;
+      color: var(--uui-color-danger-standalone);
     }
     .greyed {
       --uui-menu-item-color: var(--uui-color-text-alt);

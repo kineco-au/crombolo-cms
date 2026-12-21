@@ -1,18 +1,29 @@
 /**
  * Story 645: one action module, opened from Components' Actions row: its code, its actions
  * and where each is used, saved in Main. In a workspace, or where code is locked, it opens
- * read-only and says why.
+ * read-only and says why. A new one (story 713) starts with an action in it, and is made when
+ * it is saved.
  */
 import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import { UMB_NOTIFICATION_CONTEXT } from '@umbraco-cms/backoffice/notification'
 import {
   ACTIONS_CHANGED,
+  createActionModule,
   listActions,
   readActionModule,
+  readNewAction,
   saveActionModule,
 } from './actions-client.js'
-import { actionsCount, actionsReadOnlyWords, usedByHref } from './actions-model.js'
+import {
+  actionModuleHref,
+  actionsCount,
+  actionsReadOnlyWords,
+  moduleFileName,
+  movedPath,
+  openedAt,
+  usedByHref,
+} from './actions-model.js'
 import { actionButtons } from './dialog-actions.js'
 import './type-file-editor.js'
 import { WORKSPACE_CHOSEN } from './workspace-contract.js'
@@ -24,7 +35,10 @@ const url = (path) => {
 
 export default class CromboloActionModuleElement extends UmbLitElement {
   static properties = {
+    /** The module open, or undefined for a new one in `_folder`. */
     _path: { state: true },
+    _folder: { state: true },
+    _name: { state: true },
     _module: { state: true },
     _code: { state: true },
     _because: { state: true },
@@ -44,10 +58,33 @@ export default class CromboloActionModuleElement extends UmbLitElement {
   }
 
   #follow = () => {
-    const path = new URLSearchParams(location.search).get('module') ?? ''
-    if (path === this._path) return
-    this._path = path
+    const opened = openedAt(location.pathname, location.search)
+    if (opened?.kind === 'module') {
+      if (opened.path === this._path) return
+      this._path = opened.path
+      this._folder = undefined
+    } else if (opened?.kind === 'new') {
+      const already = this._folder !== undefined
+      this._path = undefined
+      this._folder = opened.folder
+      // Its folder renamed: what is written stays.
+      if (already) return
+      this._name = ''
+    } else return
+    this._code = undefined
+    this._module = undefined
+    this.#edited = undefined
     this.#load()
+  }
+
+  /** The module open was renamed: what is written stays, under its new name. */
+  #renamed = async (event) => {
+    const { from, to } = event.detail ?? {}
+    const path = to && this._path !== undefined && movedPath(this._path, from, to)
+    if (!path) return
+    this._path = path
+    const list = await listActions()
+    if (path === this._path) this._module = (list.modules ?? []).find((m) => m.path === path)
   }
 
   #reload = () => this.#load()
@@ -58,6 +95,7 @@ export default class CromboloActionModuleElement extends UmbLitElement {
     window.addEventListener('changestate', this.#follow)
     window.addEventListener('popstate', this.#follow)
     window.addEventListener(WORKSPACE_CHOSEN, this.#reload)
+    window.addEventListener(ACTIONS_CHANGED, this.#renamed)
   }
 
   disconnectedCallback() {
@@ -65,21 +103,26 @@ export default class CromboloActionModuleElement extends UmbLitElement {
     window.removeEventListener('changestate', this.#follow)
     window.removeEventListener('popstate', this.#follow)
     window.removeEventListener(WORKSPACE_CHOSEN, this.#reload)
+    window.removeEventListener(ACTIONS_CHANGED, this.#renamed)
   }
 
   async #load() {
     const path = this._path
     this._problem = undefined
-    const [text, list] = await Promise.all([readActionModule(path), listActions()])
+    const [text, list] = await Promise.all([
+      path === undefined ? readNewAction() : readActionModule(path),
+      listActions(),
+    ])
     if (path !== this._path) return
     this._missing = !text.ok
     this._code = text.ok ? text.content : undefined
-    this.#edited = undefined
+    if (path !== undefined) this.#edited = undefined
     this._because = list.readOnlyBecause ?? text.readOnlyBecause ?? null
     this._module = (list.modules ?? []).find((m) => m.path === path)
   }
 
   async #save() {
+    if (this._path === undefined) return this.#create()
     if (this.#edited === undefined) return
     this._saving = true
     this._problem = undefined
@@ -92,6 +135,37 @@ export default class CromboloActionModuleElement extends UmbLitElement {
     this.#notifications?.peek('positive', { data: { message: 'Saved' } })
     window.dispatchEvent(new CustomEvent(ACTIONS_CHANGED))
     await this.#load()
+  }
+
+  async #create() {
+    const folder = this._folder
+    const name = moduleFileName(this._name)
+    this._saving = true
+    this._problem = undefined
+    const result = await createActionModule(folder, name, this.#edited ?? this._code)
+    this._saving = false
+    if (!result.ok) {
+      this._problem = result.message
+      return
+    }
+    this.#notifications?.peek('positive', { data: { message: 'Saved' } })
+    window.dispatchEvent(new CustomEvent(ACTIONS_CHANGED))
+    const path = folder ? `${folder}/${name}` : name
+    window.history.replaceState(null, '', url(actionModuleHref(path)))
+  }
+
+  #nameField(editable) {
+    return html`<uui-form-layout-item>
+      <uui-label slot="label">Name</uui-label>
+      <uui-input
+        label="Name"
+        .value=${this._name}
+        ?readonly=${!editable}
+        @input=${(event) => {
+          this._name = event.target.value
+        }}
+      ></uui-input>
+    </uui-form-layout-item>`
   }
 
   #actions() {
@@ -120,7 +194,8 @@ export default class CromboloActionModuleElement extends UmbLitElement {
   }
 
   render() {
-    const name = this._path?.split('/').pop() || 'Actions'
+    const making = this._path === undefined
+    const name = making ? 'A new action' : this._path.split('/').pop()
     if (this._missing)
       return html`<umb-body-layout headline=${name}><p class="says">Not found.</p></umb-body-layout>`
     if (this._code === undefined)
@@ -131,27 +206,32 @@ export default class CromboloActionModuleElement extends UmbLitElement {
     const editable = !this._because
     const count = this._module?.actions.length ?? 0
     return html`<umb-body-layout headline=${name}>
-      <uui-tag slot="action-menu" look="secondary">${actionsCount(count)}</uui-tag>
+      ${
+        making
+          ? nothing
+          : html`<uui-tag slot="action-menu" look="secondary">${actionsCount(count)}</uui-tag>`
+      }
       ${
         words
           ? html`<p class="locked" role="status"><uui-icon name="icon-lock"></uui-icon>${words}</p>`
           : nothing
       }
       ${this._problem ? html`<p class="problem" role="alert">${this._problem}</p>` : nothing}
-      <div id="layout">
-        ${this.#actions()}
+      ${making ? this.#nameField(editable) : nothing}
+      <div id="layout" class=${making ? 'new' : ''}>
+        ${making ? nothing : this.#actions()}
         <div id="foot">
           ${actionButtons({
             kind: 'primary',
             label: 'Save',
-            disabled: !editable || this._saving,
+            disabled: !editable || this._saving || (making && !this._name.trim()),
             onClick: () => this.#save(),
           })}
         </div>
         <crombolo-type-file-editor
           label="Code"
           language="tsx"
-          .path=${`/actions/${this._path}`}
+          .path=${`/actions/${this._path ?? `${this._folder}/new.ts`}`.replace('//', '/')}
           .code=${this._code}
           ?readonly=${!editable}
           @crombolo-edit=${(event) => {
@@ -174,6 +254,12 @@ export default class CromboloActionModuleElement extends UmbLitElement {
         'code aside'
         'foot foot';
       gap: var(--uui-size-space-4);
+    }
+    #layout.new {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-areas:
+        'code'
+        'foot';
     }
     crombolo-type-file-editor {
       grid-area: code;

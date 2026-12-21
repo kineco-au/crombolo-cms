@@ -4,23 +4,45 @@
  * workspace, which opens them read-only; and shown apart from the rest in a change.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
-import { ContentTypeRepository, WorkspaceFileRepository, WorkspaceRepository } from '@crombolo/data'
-import { actionModules } from '@crombolo/server'
 import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
+import { join } from 'node:path'
+import {
+  ChangeRepository,
+  ContentTypeRepository,
+  WorkspaceFileRepository,
+  WorkspaceRepository,
+} from '@crombolo/data'
+import { loadActions } from '@crombolo/render'
+import { actionModules, actionScaffold } from '@crombolo/server'
+import {
+  actionChoices,
   actionModuleHref,
   actionsCount,
   actionsReadOnlyWords,
   actionsUnder,
   actionsUsedIn,
   actionUsesIn,
+  addressAfter,
   changedActionRows,
+  moduleFileName,
   moduleOfAction,
+  movedPath,
+  newActionHref,
+  openedAt,
   openedFor,
   usedByHref,
+  usedByWords,
 } from '../packages/backoffice-host/plugin/actions-model.js'
 import {
+  ACTION_NAME_SAID,
   actionNames,
   actionUses,
   changedActions,
@@ -268,6 +290,247 @@ describe('the back office’s words for actions', () => {
   })
 })
 
+describe('the Actions row (story 713)', () => {
+  const AT = '/crombolo/section/content/structure/actions'
+
+  test('what each row offers: nothing where read-only', () => {
+    const labels = (kind: string, path: string, editable = true) =>
+      actionChoices(kind, path, editable).map((choice) => choice.label)
+    expect(labels('folder', '')).toEqual(['New action', 'New folder…'])
+    expect(labels('folder', 'shop')).toEqual(['New action', 'New folder…', 'Rename…', 'Delete'])
+    expect(labels('module', 'cart.ts')).toEqual(['Rename…', 'Delete'])
+    expect(actionChoices('folder', '', true)[0]).toMatchObject({ verb: 'new', quick: true })
+    for (const [kind, path] of [
+      ['folder', ''],
+      ['folder', 'shop'],
+      ['module', 'cart.ts'],
+    ] as const)
+      expect(labels(kind, path, false)).toEqual([])
+  })
+
+  test('what an address opens', () => {
+    expect(openedAt(AT, '')).toEqual({ kind: 'list' })
+    expect(openedAt(AT, '?module=shop%2Fcart.ts')).toEqual({ kind: 'module', path: 'shop/cart.ts' })
+    expect(openedAt(AT, '?new=')).toEqual({ kind: 'new', folder: '' })
+    expect(openedAt('/crombolo/section/content/structure/forms', '?new=')).toBeUndefined()
+    expect(newActionHref('shop')).toBe('section/content/structure/actions?new=shop')
+  })
+
+  test('the open screen follows a rename or a delete of what it shows', () => {
+    const cart = '?module=shop%2Fcart.ts'
+    expect(addressAfter(AT, cart, { from: 'shop/cart.ts', to: 'shop/basket.ts' })).toBe(
+      actionModuleHref('shop/basket.ts'),
+    )
+    expect(addressAfter(AT, cart, { from: 'shop', to: 'store' })).toBe(
+      actionModuleHref('store/cart.ts'),
+    )
+    expect(addressAfter(AT, cart, { from: 'shop/cart.ts' })).toBe(
+      'section/content/structure/actions',
+    )
+    expect(addressAfter(AT, cart, { from: 'sho', to: 'x' })).toBeUndefined()
+    expect(addressAfter(AT, '?new=shop', { from: 'shop', to: 'store' })).toBe(
+      newActionHref('store'),
+    )
+    expect(addressAfter(AT, '', { from: 'shop', to: 'store' })).toBeUndefined()
+    expect(addressAfter('/crombolo/section/media', cart, { from: 'shop' })).toBeUndefined()
+    expect(movedPath('shop/deep', 'shop', 'store')).toBe('store/deep')
+  })
+
+  test('a file’s name from what was typed, and what uses it', () => {
+    expect(moduleFileName(' cart ')).toBe('cart.ts')
+    expect(moduleFileName('cart.tsx')).toBe('cart.tsx')
+    expect(moduleFileName('basket', 'cart.tsx')).toBe('basket.tsx')
+    expect(moduleFileName('cart.v2')).toBe('cart.v2.ts')
+    const used = (name: string) => ({ actions: [{ usedBy: [{ name }, { name: 'Cart page' }] }] })
+    const list = {
+      modules: [
+        { path: 'shop/cart.ts', ...used('add-button') },
+        { path: 'shop/pay.ts', ...used('Pay page') },
+        { path: 'x.ts', actions: [{ usedBy: [] }] },
+      ],
+    }
+    expect(usedByWords(list, 'shop/cart.ts')).toBe('Used by add-button, Cart page.')
+    expect(usedByWords(list, 'shop')).toBe('Used by add-button, Cart page, Pay page.')
+    expect(usedByWords(list, 'x.ts')).toBe('')
+  })
+
+  test('a new action loads as one, reads the form and answers, and starts nothing', async () => {
+    const root = mkdtempSync(join(process.cwd(), 'output', 'actions-scaffold-'))
+    dirs.push(root)
+    writeFiles(root, { 'actions/contact.ts': actionScaffold() })
+    const actions = await loadActions(root)
+    expect(actions.problems).toEqual([])
+    expect(actions.warnings).toEqual([])
+    expect(actions.ids).toEqual(['contact.send'])
+    const send = async (fields: Record<string, string>) => {
+      const form = new FormData()
+      for (const [name, value] of Object.entries(fields)) form.append(name, value)
+      return JSON.parse(JSON.stringify(await actions.byId('contact.send')?.(form, {} as never)))
+    }
+    expect(await send({ name: ' Ada ' })).toMatchObject({ value: { name: 'Ada' } })
+    expect(await send({})).toMatchObject({ status: 422 })
+  })
+})
+
+describe('making, renaming and deleting actions (story 713)', () => {
+  const FOLDERS = `${ACTIONS}/folders`
+  const filesOf = (root: string) =>
+    (readdirSync(join(root, 'components', 'actions'), { recursive: true }) as string[]).sort()
+
+  type Site = Awaited<ReturnType<typeof site>>
+  const make = (s: Site, name: string, folder = '', content = JOIN, workspace?: string) =>
+    s.send(
+      'POST',
+      `${V1}/partial-view`,
+      { name, parent: { path: folder ? `/actions/${folder}` : '/actions' }, content },
+      workspace,
+    )
+  const rename = (s: Site, path: string, name: string, workspace?: string) =>
+    s.send('PUT', `${V1}/partial-view/${enc(`/actions/${path}`)}/rename`, { name }, workspace)
+
+  test('the first on a site with none is made with its folder, listed and answered', async () => {
+    const s = await site()
+    rmSync(join(s.root, 'components', 'actions'), { recursive: true })
+    expect((await s.list()).modules).toEqual([])
+    const starter = (await (await s.send('GET', `${ACTIONS}?new`)).json()) as { content: string }
+    expect(starter.content).toBe(actionScaffold())
+
+    // Refused, nothing is written: not even the folder.
+    expect((await make(s, 'contact.ts', '', 'export function (')).status).toBe(400)
+    expect((await make(s, 'con.tact.ts')).status).toBe(400)
+    expect(existsSync(join(s.root, 'components', 'actions'))).toBe(false)
+
+    expect((await make(s, 'contact.ts', '', starter.content)).status).toBe(201)
+    const listed = await s.list()
+    expect(listed.modules.map((m) => m.actions.map((a) => a.id))).toEqual([['contact.send']])
+  })
+
+  test('a name no action can have, or one taken, is refused in words, and nothing written', async () => {
+    const s = await site()
+    const before = filesOf(s.root)
+    const said = async (response: Response) => {
+      expect(response.status).toBe(400)
+      return ((await response.json()) as { detail?: string }).detail
+    }
+    for (const name of ['cart.v2.ts', 'my cart.ts', 'café.ts', '.ts'])
+      expect(await said(await make(s, name)), name).toBe(ACTION_NAME_SAID)
+    for (const name of ['cart.ts', 'cart.tsx', 'Cart.ts'])
+      expect(await said(await make(s, name)), name).toBe('There is already an action cart.ts.')
+    expect(await said(await rename(s, 'cart.ts', 'cart.v2.ts'))).toBe(ACTION_NAME_SAID)
+    expect((await make(s, 'pay.ts', 'shop')).status).toBe(201)
+    expect(await said(await rename(s, 'shop/pay.ts', 'newsletter.tsx'))).toBe(
+      'There is already an action newsletter.ts.',
+    )
+    expect(filesOf(s.root)).toEqual([...before, 'shop/pay.ts'].sort())
+    // Elsewhere under components/ a name keeps the file API's own rules.
+    const part = { name: 'a.b.tsx', parent: { path: '/parts' }, content: BUTTON }
+    expect((await s.send('POST', `${V1}/partial-view`, part)).status).toBe(201)
+  })
+
+  test('a module is renamed, its extension too, and deleted', async () => {
+    const s = await site()
+    expect((await rename(s, 'cart.ts', 'cart.tsx')).status).toBe(201)
+    expect((await rename(s, 'cart.tsx', 'basket.ts')).status).toBe(201)
+    expect((await s.list()).modules.map((m) => m.path)).toEqual(['basket.ts', 'shop/newsletter.ts'])
+    const at = `${V1}/partial-view/${enc('/actions/basket.ts')}`
+    expect((await s.send('DELETE', at)).status).toBe(200)
+    expect((await s.list()).modules.map((m) => m.path)).toEqual(['shop/newsletter.ts'])
+  })
+
+  test('a folder is made, shown empty, renamed with its modules on the record, and deleted when empty', async () => {
+    const s = await site()
+    const answer = async (method: string, body: unknown) => {
+      const response = await s.send(method, FOLDERS, body)
+      return [response.status, ((await response.json()) as { message?: string }).message]
+    }
+    expect(await answer('POST', { path: 'shop/pay' })).toEqual([200, undefined])
+    expect((await s.list()).folders).toEqual(['shop', 'shop/pay'])
+    expect(await answer('POST', { path: 'shop' })).toEqual([409, 'There is already a folder shop.'])
+    expect(await answer('POST', { path: 'my shop' })).toEqual([400, ACTION_NAME_SAID])
+    expect(await answer('POST', { path: '../parts/x' })).toEqual([400, ACTION_NAME_SAID])
+    expect(await answer('PUT', { from: 'shop', to: 'a.b' })).toEqual([400, ACTION_NAME_SAID])
+    expect(await answer('DELETE', { path: 'shop' })).toEqual([409, 'shop is not empty.'])
+
+    expect(await answer('PUT', { from: 'shop', to: 'store' })).toEqual([200, undefined])
+    const listed = await s.list()
+    expect(listed.folders).toEqual(['store', 'store/pay'])
+    expect(listed.modules.map((m) => m.path)).toEqual(['cart.ts', 'store/newsletter.ts'])
+    const changes = new ChangeRepository(s.h.server.db)
+    for (const folder of ['shop', 'store'])
+      expect(
+        await changes.touching({ file: `components/actions/${folder}/newsletter.ts` }),
+      ).toHaveLength(1)
+
+    expect(await answer('DELETE', { path: 'store/pay' })).toEqual([200, undefined])
+    expect((await s.list()).folders).toEqual(['store'])
+    const audited = await s.h.server.db.q
+      .selectFrom('audit_entry')
+      .select(['action'])
+      .where('entity_type', '=', 'PartialViewFolder')
+      .execute()
+    expect(audited.map((a) => a.action).sort()).toEqual(['Create', 'Delete', 'Save'])
+  })
+
+  /** Every way of making, renaming and deleting, each to be refused. */
+  const everyChange = (send: (method: string, path: string, body?: unknown) => Promise<Response>) =>
+    Promise.all([
+      send('POST', `${V1}/partial-view`, {
+        name: 'more.ts',
+        parent: { path: '/actions' },
+        content: JOIN,
+      }),
+      send('PUT', `${V1}/partial-view/${enc('/actions/cart.ts')}/rename`, { name: 'x.ts' }),
+      send('DELETE', `${V1}/partial-view/${enc('/actions/cart.ts')}`),
+      send('POST', `${V1}/partial-view/folder`, { name: 'more', parent: { path: '/actions' } }),
+      send('DELETE', `${V1}/partial-view/folder/${enc('/actions/empty')}`),
+      send('POST', FOLDERS, { path: 'more' }),
+      send('PUT', FOLDERS, { from: 'shop', to: 'store' }),
+      send('DELETE', FOLDERS, { path: 'empty' }),
+    ])
+  const withEmpty = async (config: Record<string, unknown> = {}) => {
+    const s = await site(config)
+    mkdirSync(join(s.root, 'components', 'actions', 'empty'))
+    return { ...s, before: filesOf(s.root) }
+  }
+
+  test('each is refused in a workspace, saying where actions are changed', async () => {
+    const s = await withEmpty()
+    const { key } = await s.opened('Spring sale')
+    const said: Array<[number, string]> = []
+    for (const response of await everyChange((method, path, body) =>
+      s.send(method, path, body, key),
+    )) {
+      const { detail, message } = (await response.json()) as { detail?: string; message?: string }
+      said.push([response.status, detail ?? message ?? ''])
+    }
+    // The file API holds no folder change in any workspace, whichever folder it is.
+    expect(said.map(([status]) => status)).toEqual([403, 403, 403, 409, 409, 403, 403, 403])
+    for (const [status, says] of said) if (status === 403) expect(says).toBe(MAIN_ONLY_DETAIL)
+    expect(filesOf(s.root)).toEqual(s.before)
+  })
+
+  test('each is refused while code is locked', async () => {
+    const s = await withEmpty({ code: 'locked' })
+    for (const response of await everyChange((method, path, body) => s.send(method, path, body)))
+      expect(response.ok).toBe(false)
+    expect(filesOf(s.root)).toEqual(s.before)
+  })
+
+  test('each is refused without Code', async () => {
+    const s = await withEmpty()
+    const writer = await signInAsGroup(s.h, 'writer')
+    const answers = await everyChange((method, path, body) =>
+      writer.call(path, {
+        method,
+        headers: { 'content-type': 'application/json' },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      }),
+    )
+    expect(answers.map((response) => response.status)).toEqual(answers.map(() => 403))
+    expect(filesOf(s.root)).toEqual(s.before)
+  })
+})
+
 describe('actions in Components (story 645)', () => {
   test('are listed with their folders, and each action with the templates and components using it', async () => {
     const { h, list } = await site()
@@ -496,5 +759,37 @@ describe('crombolo components list (story 645)', () => {
       actions: [],
     })
     expect(actionModules(join(here.dir, 'components')).modules).toHaveLength(1)
+  })
+})
+
+describe('crombolo components new actions/<name> (story 713)', () => {
+  test('writes the back office’s own starter, and refuses a name, a clash, a folder and a workspace', () => {
+    const here = localSite('actions-new')
+    dirs.push(here.dir)
+    const run = (...args: string[]) => cli(here, ['components', 'new', ...args, '-o', 'json'])
+    const made = run('actions/shop/contact')
+    expect(made.code, made.err).toBe(0)
+    expect(JSON.parse(made.out)).toEqual({
+      created: 'components/actions/shop/contact.ts',
+      template: false,
+      email: false,
+      block: false,
+      form: false,
+      action: true,
+    })
+    const dir = join(here.dir, 'components', 'actions')
+    expect(readFileSync(join(dir, 'shop', 'contact.ts'), 'utf8')).toBe(actionScaffold())
+
+    for (const [args, says] of [
+      [['actions/shop/contact'], 'There is already an action contact.ts.'],
+      [['actions/con.tact'], ACTION_NAME_SAID],
+      [['actions/other', '--folder'], 'An action is one file, not a folder.'],
+      [['actions/other', '--workspace', 'Spring'], MAIN_ONLY_DETAIL],
+    ] as const) {
+      const refused = run(...args)
+      expect(refused.code, args.join(' ')).not.toBe(0)
+      expect(`${refused.out}${refused.err}`).toContain(says)
+    }
+    expect(readdirSync(dir, { recursive: true }).sort()).toEqual(['shop', 'shop/contact.ts'])
   })
 })

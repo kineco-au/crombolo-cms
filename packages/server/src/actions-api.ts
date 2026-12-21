@@ -3,14 +3,23 @@
  * an action module's screen and a template's: each module with its actions, the templates
  * and components that use each, and whether they may be changed here. Always Main's: a
  * workspace holds no copy of an action. The text itself is read and saved through the
- * components' file API, as a shared component's is.
+ * components' file API, as a shared component's is; `actions/folders` makes, renames and
+ * deletes the folders (story 713).
  */
 import { existsSync, readFileSync, statSync } from 'node:fs'
-import { resolve, sep } from 'node:path'
+import { join, resolve, sep } from 'node:path'
 import { ACTIONS_DIR } from '@crombolo/common'
 import { ContentTypeRepository, type Db } from '@crombolo/data'
-import { templatesIn } from '@crombolo/render'
-import { actionModules } from './action-modules.ts'
+import { isActionName, templatesIn } from '@crombolo/render'
+import { ACTION_NAME_SAID, actionModules } from './action-modules.ts'
+import { recordEdit } from './adapters/change-recording.ts'
+import {
+  createFolder,
+  deleteFolder,
+  type FolderResult,
+  folderPath,
+  renameFolder,
+} from './definition-folders.ts'
 
 /** Main's text of one action module, by its path under `actions/`; undefined for none. */
 export function actionModuleText(componentsDir: string, path: string): string | undefined {
@@ -64,4 +73,36 @@ export async function readActions(options: {
     editable: options.readOnlyBecause === null,
     readOnlyBecause: options.readOnlyBecause,
   }
+}
+
+/** A folder of actions made (`POST`), renamed (`PUT`) or deleted (`DELETE`), as Forms' are. */
+export async function changeActionFolder(
+  method: string,
+  body: { path?: unknown; from?: unknown; to?: unknown },
+  options: { db: Db; componentsDir: string; writable: boolean; by?: string },
+): Promise<FolderResult> {
+  const named = method === 'PUT' ? body.to : body.path
+  if (
+    method !== 'DELETE' &&
+    !String(named ?? '')
+      .split('/')
+      .every(isActionName)
+  )
+    return { ok: false, status: 'invalid', message: ACTION_NAME_SAID }
+  if (method === 'POST') return createFolder('actions', body.path, options)
+  if (method === 'DELETE') return deleteFolder('actions', body.path, options)
+  const from = folderPath(body.from)
+  const inside = actionModules(options.componentsDir).modules.filter((module) =>
+    module.path.startsWith(`${from}/`),
+  )
+  const result = await renameFolder('actions', from, body.to, options)
+  if (!result.ok) return result
+  // Each module's actions answer at a new address, so each is recorded as removed and added.
+  for (const { path } of inside) {
+    const to = `${result.path}${path.slice((from as string).length)}`
+    const text = readFileSync(join(options.componentsDir, ACTIONS_DIR, to), 'utf8')
+    await recordEdit(options.db, options.by, `components/${ACTIONS_DIR}/${path}`, text, null)
+    await recordEdit(options.db, options.by, `components/${ACTIONS_DIR}/${to}`, null, text)
+  }
+  return result
 }

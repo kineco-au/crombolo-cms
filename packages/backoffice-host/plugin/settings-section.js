@@ -346,8 +346,8 @@ export class CromboloSettingsSectionElement extends UmbLitElement {
               forms('forms', 'crombolo-forms-overview', () => import('./forms-overview.js')),
               // Story 674: workflows are a Settings card now; their old address leads there.
               moved('workflows', WORKFLOWS_CARD),
-              // Story 645: an action module, opened from the Actions row.
-              forms('actions', 'crombolo-action-module', () => import('./action-module.js')),
+              // Stories 645 and 713: the action modules, and one opened from the Actions row.
+              forms('actions', 'crombolo-actions-overview', () => import('./actions-overview.js')),
             ]
           : []),
         ...this.#sectionRoutes,

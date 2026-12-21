@@ -2,7 +2,9 @@
  * Story 645: server actions in Components. The Actions row lists the site's modules with
  * their count; a module opens in the code editor with its actions beside it, saved in Main;
  * in a workspace the same module opens read-only, Save disabled, saying it is changed in Main.
+ * Story 713: the row itself opens the list, and makes the first action of a site with none.
  */
+import type { Page } from '@playwright/test'
 import { expect, settle, signIn, test, treeRow, workspaceSwitch } from './fixtures.ts'
 
 const MODULE = '/crombolo/section/content/structure/actions?module=notes.ts'
@@ -30,6 +32,95 @@ test('the Actions row lists the modules, and one opens with its actions, saved i
   await expect(aside).toContainText('notes.remove')
   await expect(screen.getByRole('status')).toHaveCount(0)
   await expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled()
+})
+
+test('clicking the Actions row selects it and opens the modules', async ({ page }) => {
+  await signIn(page)
+  await page.goto('/crombolo/section/content/structure')
+  await settle(page)
+  const row = page.locator('crombolo-actions-tree').locator(treeRow('Actions')).first()
+  await expect(row).toBeVisible({ timeout: 20_000 })
+  await expect(row).not.toHaveAttribute('active')
+  await row.getByText('Actions', { exact: true }).first().click()
+  await expect(page).toHaveURL(/structure\/actions$/)
+  await expect(row).toHaveAttribute('active')
+
+  const screen = page.locator('crombolo-actions-overview')
+  await expect(screen.getByRole('button', { name: 'New action' })).toBeVisible()
+  await screen.getByRole('link', { name: 'notes.ts' }).click()
+  await expect(page).toHaveURL(/structure\/actions\?module=notes\.ts/)
+  await expect(row).not.toHaveAttribute('active')
+})
+
+/** The site's modules as the back office lists them. */
+async function modulesOf(page: Page): Promise<string[]> {
+  const answer = await page.request.get('/crombolo/crombolo/api/actions')
+  const { modules } = (await answer.json()) as { modules: Array<{ path: string }> }
+  return modules.map((m) => m.path)
+}
+
+const FILES = '/crombolo/management/api/v1/partial-view'
+
+test('with no actions, the first is made from the row, renamed and deleted there', async ({
+  page,
+}) => {
+  await signIn(page)
+  // The suite's site has one: taken away for this test, and put back after it.
+  const at = `${FILES}/${encodeURIComponent('/actions/notes.ts')}`
+  const read = await page.request.get('/crombolo/crombolo/api/actions?module=notes.ts')
+  const { content } = (await read.json()) as { content: string }
+  expect((await page.request.delete(at)).status()).toBe(200)
+  try {
+    expect(await modulesOf(page)).toEqual([])
+    await page.goto('/crombolo/section/content/structure/actions')
+    await settle(page)
+    await expect(
+      page.locator('crombolo-actions-overview').getByText('There are no actions yet.'),
+    ).toBeVisible({ timeout: 20_000 })
+
+    const tree = page.locator('crombolo-actions-tree')
+    const row = tree.locator(treeRow('Actions')).first()
+    await row.locator('#menu-item').first().hover()
+    await expect(tree.getByRole('button', { name: 'New action' }).first()).toBeVisible()
+    await tree.getByRole('button', { name: 'Actions for Actions' }).click()
+    await tree.locator('uui-menu-item[label="New action"]').filter({ visible: true }).click()
+
+    const screen = page.locator('crombolo-action-module')
+    await expect(screen.locator('umb-body-layout')).toHaveAttribute('headline', 'A new action')
+    await expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+    expect(await modulesOf(page)).toEqual([])
+    await screen.getByLabel('Name', { exact: true }).fill('contact')
+    await screen.getByRole('button', { name: 'Save' }).click()
+    await expect(page).toHaveURL(/structure\/actions\?module=contact\.ts/)
+    await expect(screen.getByRole('complementary', { name: 'Actions' })).toContainText(
+      'contact.send',
+    )
+    await expect(row).toHaveAttribute('label', 'Actions 1')
+
+    const made = tree.locator('uui-menu-item[label="contact.ts"]')
+    await made.locator('#menu-item').first().hover()
+    await tree.getByRole('button', { name: 'Actions for contact.ts' }).click()
+    await tree.locator('uui-menu-item[label="Rename…"]').filter({ visible: true }).click()
+    await tree.getByLabel('Name', { exact: true }).fill('enquiry')
+    await tree.getByRole('button', { name: 'Rename', exact: true }).click()
+    await expect(page).toHaveURL(/structure\/actions\?module=enquiry\.ts/)
+    await expect(screen.locator('umb-body-layout')).toHaveAttribute('headline', 'enquiry.ts')
+
+    const renamed = tree.locator('uui-menu-item[label="enquiry.ts"]')
+    await renamed.locator('#menu-item').first().hover()
+    await tree.getByRole('button', { name: 'Actions for enquiry.ts' }).click()
+    await tree.locator('uui-menu-item[label="Delete"]').filter({ visible: true }).click()
+    await page.locator('umb-confirm-modal').getByRole('button', { name: 'Delete' }).click()
+    await expect(page).toHaveURL(/structure\/actions$/)
+    await expect(row).toHaveAttribute('label', 'Actions 0')
+  } finally {
+    for (const path of await modulesOf(page))
+      await page.request.delete(`${FILES}/${encodeURIComponent(`/actions/${path}`)}`)
+    const back = await page.request.post(FILES, {
+      data: { name: 'notes.ts', parent: { path: '/actions' }, content },
+    })
+    expect(back.status()).toBe(201)
+  }
 })
 
 test('in a workspace, a module opens read-only and says it is changed in Main', async ({

@@ -2608,6 +2608,7 @@ crombolo components new [<alias>] [--block <block>] [--folder] [--workspace <wor
 - `email` (boolean)
 - `block` (boolean)
 - `form` (boolean)
+- `action` (boolean)
 
 **Fails with:** `usage`, `internal`, `conflict`, `refused`.
 
