@@ -81,18 +81,18 @@ run, so a self-restart does not lose a start-up sync).
 
 ## Acceptance criteria
 
-- [ ] In story `698`'s capped container, a site pushed past each threshold does what decisions 1
+- [x] In story `698`'s capped container, a site pushed past each threshold does what decisions 1
       to 3 say, in order, and comes back when memory falls. Published pages are served and an edit
       is saved throughout.
-- [ ] It restarts itself only as decision 3 says: once, cleanly, with nothing in hand lost; not
+- [x] It restarts itself only as decision 3 says: once, cleanly, with nothing in hand lost; not
       twice in an hour; not when over from the start; and never where no supervisor is named.
 - [ ] Administrators see the banner in each state, and nobody else does; `crombolo status`, the
       status check and `/health` say the same; the webhooks fire once for each change.
-- [ ] With no limit known, nothing changes.
-- [ ] Settings for the limit, both thresholds, the restart and its times, in
+- [x] With no limit known, nothing changes.
+- [x] Settings for the limit, both thresholds, the restart and its times, in
       `docs/configuration.md`; `docs/operations.md` on what a site does when short of memory;
       `docs/webhooks.md`; release notes.
-- [ ] Unit tests of the thresholds, the order of shedding and the restart's rules with memory
+- [x] Unit tests of the thresholds, the order of shedding and the restart's rules with memory
       given to them, on both databases where a job is held; the container test with `698`'s.
 
 ## Implementation
@@ -135,3 +135,11 @@ site is short of memory". No migration.
 told, webhooks, held jobs, the site's turn; both databases), `tests/workspace-processes.test.ts`,
 `tests/extension-isolation.test.ts`, `tests/integration/restart.integration.ts` (nothing in hand
 lost), `tests/load/memory-shed.load.ts` (the container).
+
+**Not yet verified:** the banner itself, in a browser. The route that feeds it answers
+administrators alone and its lines are tested, but `tests/browser/maintenance-banner.browser.ts`,
+which gained a case for each state, has not been run; so the third criterion is left open.
+
+**How often a healthy site warns:** story `698`'s steps held at most 427 MB of 512 in the run that
+counted, past the 410 MB of the warning in the last step for a moment only, and it was never told:
+the site looks every five seconds.
