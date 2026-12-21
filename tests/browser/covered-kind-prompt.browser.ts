@@ -29,7 +29,6 @@ test('Save on a covered setting in Main asks for a workspace, and the change is 
         name: 'Settings check',
         appliesTo: { branches: [], contentTypes: [], kinds: ['settings'] },
         publishersMaySkip: false,
-        onEdit: 'withdraw',
         selfApproval: 'allowed',
         comments: 'optional',
         unpublish: true,

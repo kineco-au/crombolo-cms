@@ -50,7 +50,6 @@ export const policySignOff = workflow({
   name: 'Policy sign-off',
   appliesTo: { branches: [], contentTypes: [policy] },
   publishersMaySkip: false,
-  onEdit: 'withdraw',
   selfApproval: 'refused',
   comments: 'optional',
   unpublish: true,

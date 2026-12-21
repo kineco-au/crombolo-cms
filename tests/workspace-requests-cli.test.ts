@@ -440,13 +440,13 @@ describe('a workspace sent for approval from the command line (story 664)', () =
     )
   }, 120_000)
 
-  test('story 676: approvals withdraw takes a workspace; a page only with a request from before', async () => {
+  test('story 676: approvals withdraw takes a workspace, never a page (story 692)', async () => {
     await as('editor@example.com')
     changed('Leaflet run', 'Leaflets')
     expect(send('Leaflet run').code).toBe(0)
     const page = run('approvals', 'withdraw', '/Leaflets')
     expect(page.code).toBe(ERROR_KINDS.not_found.exitCode)
-    expect(page.err).toContain('so name the workspace')
+    expect(page.err).toContain('No workspace called "/Leaflets" is waiting for approval.')
     const withdrawn = json<Shown>(run('approvals', 'withdraw', 'Leaflet run', '-o', 'json'))
     expect(withdrawn.state).toBe('withdrawn')
     expect(run('approvals', 'withdraw', 'Leaflet run').code).toBe(ERROR_KINDS.not_found.exitCode)

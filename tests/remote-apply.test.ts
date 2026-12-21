@@ -331,7 +331,6 @@ describe(`applying a bundle to a remote (${dialectUnderTest})`, () => {
         name: 'Page check',
         appliesTo: { branches: [], contentTypes: ['contentPage'] },
         publishersMaySkip: false,
-        onEdit: 'withdraw',
         selfApproval: 'allowed',
         comments: 'optional',
         unpublish: true,

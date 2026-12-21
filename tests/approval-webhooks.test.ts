@@ -27,7 +27,6 @@ export const signOff = workflow({
   name: 'Sign-off',
   appliesTo: { branches: [], contentTypes: [policy] },
   publishersMaySkip: false,
-  onEdit: 'withdraw',
   selfApproval: 'refused',
   comments: 'optional',
   unpublish: false,

@@ -63,7 +63,6 @@ test('Rollback in a workspace lists both histories and rolls the whole version b
         name: 'Rollback check',
         appliesTo: { branches: [key], contentTypes: [] },
         publishersMaySkip: false,
-        onEdit: 'withdraw',
         selfApproval: 'allowed',
         comments: 'optional',
         unpublish: true,

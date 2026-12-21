@@ -53,7 +53,6 @@ export const signOff = workflow({
   name: 'Sign-off',
   appliesTo: { contentTypes: [policy] },
   publishersMaySkip: false,
-  onEdit: 'withdraw',
   selfApproval: 'automatic',
   comments: 'on-send-back',
   unpublish: true,
