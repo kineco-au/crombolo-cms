@@ -30,15 +30,11 @@ Found by another session while running 0.106.0.
   import always reaches the refusal. Before 0.106, a merge-only Main didn't exist, and an
   unstaged import opens the set itself.
 
-## To decide when planned
+## Decision
 
-1. **What the stager is given:**
-   - **The content as opened:** `ImportToStage` carries the opened set and its `openBlob`, and
-     staging reads those rather than loading the folder again. The passphrase stays where it is
-     now, in `contentImport`, and never goes further.
-   - **The passphrase:** `ImportToStage` carries it, and staging opens the bundle itself. That's a
-     smaller change to staging, but the passphrase travels through one more place, where it must
-     never be kept or logged.
+Maintainer, 2026-12-21: **the stager is given the content as opened.** `ImportToStage` carries the
+opened set and its `openBlob`, and staging reads those rather than loading the folder again. An open
+file is staged as now. The passphrase stays in `contentImport` and goes no further.
 
 ## Acceptance criteria
 
