@@ -207,8 +207,8 @@ async function slow(request: Request, next: () => Promise<Response>) {
       let watching = true
       const counted = (async () => {
         while (watching) {
-          const found = Bun.spawnSync(['pgrep', '-P', String(running.pid)])
-          most = Math.max(most, found.stdout.toString().split('\n').filter(Boolean).length)
+          const children = readFileSync(`/proc/${running.pid}/task/${running.pid}/children`, 'utf8')
+          most = Math.max(most, children.split(' ').filter(Boolean).length)
           await Bun.sleep(50)
         }
       })()
@@ -233,6 +233,9 @@ async function slow(request: Request, next: () => Promise<Response>) {
       expect(read('.crombolo/restart.json')).toMatchObject({ ok: false, stopped: true })
       expect(() => read('.crombolo/supervisor.json')).toThrow()
     } finally {
+      proc?.kill()
+      await proc?.exited
+      proc = undefined
       writeFileSync(config, kept)
     }
   }, 200_000)
