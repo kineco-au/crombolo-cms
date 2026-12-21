@@ -617,6 +617,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `696` | An extension adds a choice to a workspace's merge, recorded on the change | should | M | done | 664, 672, 695 |
 | `697` | A workspace's people see where its approvals stand | should | M | done | 664, 666, 667 |
 | `700` | An unattended import lands in a merge-only Main | must | S | done | 695 |
+| `702` | A site's own config asks a choice at a workspace's merge | should | S | done | 696 |
 
 
 ### Epic T — Types and templates
