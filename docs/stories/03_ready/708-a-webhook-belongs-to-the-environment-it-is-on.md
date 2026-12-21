@@ -1,55 +1,91 @@
-# 708 — A webhook kept in one environment is written there, even when Main takes changes only by a merge
+# 708 — A webhook belongs to the environment it is on, and nothing carries it
 
 **Epic:** S — Workspaces and changes · **Priority:** must · **Size:** M · **Release:** —
 **Depends on:** 669, 670
 
 ## Story
 
-As a host that subscribes to a site's events with a webhook made through the Management API, I
-want to make and update that webhook on a site whose Main takes changes only by a merge, and
-never have it carried to another environment, so that the host keeps hearing the site's events.
+As a host or operator who subscribes to a site's events with a webhook, I want to make and
+change that webhook on any site, including one whose Main takes changes only by a merge, and
+never have it carried to another copy of the site, so that each environment calls only its own
+endpoints and the host keeps hearing the site's events.
 
 ## Context
 
 Found by another session while running 0.106.0 on a host with `mainMergeOnly` set.
 
-- Under merge-only, `POST /webhook` and `PUT /webhook/{id}` are refused with 409:
-  `{"title":"Main takes changes only by a merge","operationStatus":"Covered","covered":{"mergeOnly":true,"kind":"settings",…}}`.
-- A host that registers its own webhook on each site, and puts it right once per CMS version,
-  can no longer do so. A new site gets no webhook at all.
-- Making it in a workspace and merging it is no answer. A webhook names one environment's
-  endpoint and secret, and a release would carry it to the other environment, which would then
-  call the first environment's endpoint.
-- **A webhook already says where it is kept** ([`webhooks.md`](../../webhooks.md), "Where a
-  webhook is kept"):
-  - **With the site's files** (`schema/webhooks/<alias>.ts`): versioned and deployed with the
-    site. Under merge-only it should still change only by a merge.
-  - **In this environment only**, in the database, its headers sealed with
-    `CROMBOLO_SECRET_KEY`. This is the store a host's webhook belongs in, and it is not carried
-    by a deploy.
+- **Under merge-only, every webhook write is refused**, whichever way the webhook is kept:
+  `POST`, `PUT` and `DELETE /webhook…` answer 409, *Main takes changes only by a merge*
+  (`Covered`, `{ mergeOnly: true, kind: 'settings' }`). Moving a webhook between its stores
+  (`webhooks/:key/store`) is refused too. The gate (`kinds-in-main.ts`, `SETTINGS_WRITE`; the
+  router's scope hook in `server.ts`) looks at the operation alone, never the store.
+- **A webhook kept in this environment can't go through a workspace either.** The webhook port
+  isn't workspace-aware, and the webhook operations ignore the workspace header. So under
+  merge-only nobody can make, change or delete one. A host that registers its own webhook on
+  each site can't do so on a new site.
+- **A webhook kept with the files travels** with `schema/`: deploys, the site file and site
+  replace, push and pull, the schema zip, changes from another copy, and workspace merges. A
+  webhook names one environment's endpoint and secret, so carried anywhere it makes that copy
+  call the first copy's endpoints. A pull from production into development would send
+  development's publishes to production's search indexer, CDN purge and hooks.
+- **A webhook kept in this environment** (the database, headers sealed with
+  `CROMBOLO_SECRET_KEY`) is already carried by nothing.
+- **The command line handles files only.** `crombolo webhooks new`, `update` and `remove` edit
+  `schema/webhooks/*.ts` locally, and refuse a webhook kept in this environment (*is kept in
+  this environment only, so it is changed in the back office*). Under merge-only they refuse
+  without `--workspace`.
+- **A webhook reported gone after the upgrade.** The same host reports that a webhook it had
+  made through the Management API answered 404 after its site moved to 0.106.0. Nothing in
+  this story explains that. It is checked first (below), because a webhook lost by an upgrade
+  is a worse fault than one that can't be made.
 
-  So the line between the two is likely there already: a webhook kept in this environment is
-  the environment's own, as its hostnames are, and the refusal should not reach it.
+## Decision
 
-## To decide when planned
+Maintainer, 2026-12-21:
 
-1. **Which webhooks are the environment's own:** those kept in this environment (the existing
-   store), or a new mark such as `scope: 'environment'`. The existing store is the simpler
-   answer, if it already holds the rest of what this story needs. Check first:
-   - which of the two stores the merge-only refusal is raised for;
-   - whether a site export or import, a site file, a release or a merge carries webhooks kept
-     in the database.
-2. **What a Management API `POST` does under merge-only when it names no store:** keep it in
-   this environment, where that store is offered, or refuse it and say which store to name.
+1. **Nothing the CMS moves between copies carries a webhook:** a workspace merge, a change from
+   another copy, push and pull, a site export or replace (a site package), the schema zip and a
+   content bundle. A replace or a pull leaves the target's own webhooks as they were, in both
+   stores. It neither removes nor overwrites them.
+2. **A webhook is written straight to the environment it is on,** merge-only or not, and no
+   workspace holds one. It is the environment's own, as a page's hostnames are. The CLI's
+   `webhooks … --workspace` goes. A webhook write in a workspace's tab is written to the
+   environment, as it is now without merge-only.
+3. **The command line manages a running site's webhooks,** locally or through a remote
+   profile: make, update, list, show and delete, with the endpoint, events, content types and
+   headers, and how it is kept. A secret is read from standard input or an environment
+   variable, never an argument.
+
+The only thing left carrying a webhook kept with the files is the site's own repository, when
+its code is deployed from git. The CMS can't stop that, and it is why that store exists: a
+webhook versioned and reviewed with the code, its secrets as `env:` references.
+
+## Still to decide
+
+1. **A workflow naming Settings** (story 684) holds a settings write in Main and asks for it to
+   be made in a workspace. With no workspace to hold a webhook, the likely answer is that no
+   workflow covers webhooks: a write is made by whoever may change webhooks. The other answer,
+   refusing it while covered, leaves such a site unable to change webhooks at all.
+2. **Whether "With the site's files" still earns its place,** now that only a git deploy
+   carries it. Keep it for sites that review webhooks in pull requests, or keep every webhook
+   in its environment.
+3. **The webhook reported gone after the upgrade.** Find out what 0.106.0 changed that could
+   remove a webhook kept in the database, or stop one being found, before building. If it is a
+   fault of its own, it gets its own story.
 
 ## Acceptance criteria
 
-- [ ] Under merge-only, a webhook kept in this environment is made, updated and deleted
-      through the Management API and the back office. A page change is still refused, and so
-      is a change to a webhook kept with the files.
-- [ ] A release, a merge, an export and an import carry no webhook kept in one environment.
-      The other environment's own webhooks are left as they were.
+- [ ] Under merge-only, a webhook is made, updated and deleted through the Management API, the
+      back office and the command line. A page change is still refused.
+- [ ] A workspace merge, a change from another copy, push and pull, a site export and replace,
+      the schema zip and a content bundle carry no webhook, kept either way. The target's own
+      webhooks are left as they were. A test for each.
 - [ ] The webhook fires on the environment it was made on, as before.
-- [ ] The command line can do the same (`crombolo webhooks …`) under merge-only.
-- [ ] `workspaces.md` and `webhooks.md` list the settings that belong to one environment.
-- [ ] The release notes carry it.
+- [ ] `crombolo webhooks` makes, updates, lists, shows and deletes a running site's webhooks,
+      locally and remotely, choosing how each is kept, with secrets never on the command line.
+- [ ] `workspaces.md`, `webhooks.md`, `content-transfer.md` and `workflows.md` say a webhook is
+      the environment's own and is carried by nothing. The list of what is "true of exactly one
+      environment" names webhooks.
+- [ ] The release notes carry it, with an upgrade note: a site that relied on push, pull or a
+      replace to bring its webhooks sets them up on each environment, or keeps them in its
+      repository.
