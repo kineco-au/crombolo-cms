@@ -298,6 +298,7 @@ it.
 |---|---|---|---|---|---|
 | `454` | Extensions in a workspace | should | XL | abandoned | superseded by 459 |
 | `692` | Approvals per page are removed | must | M | ready | 669, 687, 691 |
+| `710` | A sealed site file imports into a merge-only Main | must | S | ready | 695, 700 |
 
 ### Epic T — Types and templates
 
