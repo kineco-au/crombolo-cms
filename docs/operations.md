@@ -105,11 +105,11 @@ site that fits, so do not alert on it; `/health` has the figure the site goes by
 container count, it is the server's resident memory and that of the processes it started.
 
 **What is given up, in order:**
-1. what the server remembers to answer faster (its media, pages' answers and drafts), dropped and
+1. every workspace's preview process, at once. None is started until it recovers: such a preview
+   answers 503, "Previews are off for now", and a check counts its page as not checked rather than
+   broken. A workspace that changed no template is still shown;
+2. what the server remembers to answer faster (its media, pages' answers and drafts), dropped and
    collected, at most twice a minute;
-2. workspaces' preview processes, the least recently used first. None is started until it recovers:
-   such a preview answers 503, "Previews are off for now", and a check counts its page as not
-   checked rather than broken. A workspace that changed no template is still shown;
 3. an extension's process that nothing has used for ten seconds, started again at its next call.
 
 **The jobs that wait:** search indexing, clean-up (old versions, audit entries, searches,

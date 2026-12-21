@@ -39,8 +39,8 @@ export interface MemoryWatchOptions {
   restartEveryMs: number
   /** Bytes the site holds now. */
   used: () => number | Promise<number>
-  /** Turns previews and the jobs that can wait off, or back on. */
-  pause: (off: boolean) => void
+  /** Stops every preview and the jobs that can wait, or lets them run again. */
+  pause: (off: boolean) => void | Promise<void>
   /** Drops the caches and collects. */
   free: () => void
   /** Each gives up one thing, in this order, and says whether there was one. */
@@ -170,13 +170,19 @@ export function createMemoryWatch(options: MemoryWatchOptions): MemoryWatch {
     if (state === 'ok' || state === 'close') {
       if (used >= shedAt) {
         shortSince = now()
-        options.pause(true)
         // Announced with what it held as it came to this, not once it had given things up.
-        await announce('short', await become('short', shed))
+        await announce(
+          'short',
+          await become('short', async () => {
+            await options.pause(true)
+            await read()
+            await shed()
+          }),
+        )
       } else if (state === 'ok' && used >= warnAt) await become('close')
       else if (state === 'close' && recovered) await become('ok')
     } else if (recovered) {
-      options.pause(false)
+      await options.pause(false)
       spent = undefined
       await become('ok')
       await announce('recovered')

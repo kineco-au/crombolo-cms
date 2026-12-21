@@ -249,7 +249,7 @@ async function listedOnce(h: Harness, until: (items: Listed[]) => boolean) {
 }
 
 describe(`previews while the site is short of memory (${dialectUnderTest})`, () => {
-  test('are stopped one at a time, oldest first, and none started until it recovers', async () => {
+  test('are all stopped, and none started until it recovers', async () => {
     const { h, opened, rendered, saveView, sharedPage } = await site()
     const processes = h.server.workspaceProcesses
     const first = await opened('First')
@@ -259,14 +259,10 @@ describe(`previews while the site is short of memory (${dialectUnderTest})`, () 
     const pid = pidIn((await rendered(first.key)).html)
     await rendered(second.key)
 
-    processes?.pause(true)
-    expect(await processes?.stopOldest()).toBe(true)
+    await processes?.pause(true)
     expect(alive(pid)).toBe(false)
-    // One left running goes on answering.
-    expect((await rendered(second.key)).status).toBe('ok')
+    expect((await rendered(second.key)).status).toBe('paused')
     expect((await rendered(first.key)).status).toBe('paused')
-    expect(await processes?.stopOldest()).toBe(true)
-    expect(await processes?.stopOldest()).toBe(false)
     expect(processes?.size).toBe(0)
 
     // Editing goes on.
@@ -274,7 +270,7 @@ describe(`previews while the site is short of memory (${dialectUnderTest})`, () 
     expect(await sharedPage()).toContain('<h1>Welcome</h1>')
     expect(await listedOnce(h, (list) => list.length === 0)).toEqual([])
 
-    processes?.pause(false)
+    await processes?.pause(false)
     expect((await rendered(first.key)).status).toBe('ok')
   }, 20_000)
 

@@ -18,7 +18,7 @@ const MINUTE = 60_000
 /** A watch on a 1,000 MB site: warned at 800, shedding at 900. `gives` is what each step frees. */
 function watched(
   options: Partial<MemoryWatchOptions> = {},
-  gives: { free?: number; previews?: number[]; extensions?: number[] } = {},
+  gives: { free?: number; previews?: number; extensions?: number[] } = {},
 ) {
   const site = { mb: 100, at: 1_000_000 }
   const did: string[] = []
@@ -38,12 +38,15 @@ function watched(
     restartAfterMs: 5 * MINUTE,
     restartEveryMs: 60 * MINUTE,
     used: () => site.mb * MB,
-    pause: (off) => did.push(off ? 'pause' : 'resume'),
+    pause: (off) => {
+      did.push(off ? 'pause' : 'resume')
+      if (off) site.mb -= gives.previews ?? 0
+    },
     free: () => {
       did.push('free')
       site.mb -= gives.free ?? 0
     },
-    giveUp: [take('preview', gives.previews), take('extension', gives.extensions)],
+    giveUp: [take('extension', gives.extensions)],
     claimRestart: async () => true,
     restart: () => did.push('restart'),
     announce: async (event) => {
@@ -124,17 +127,17 @@ describe('the thresholds', () => {
 
 describe('what is given up', () => {
   test('goes in order, one at a time, and no further than it must', async () => {
-    const enough = watched({}, { free: 100, previews: [50], extensions: [50] })
+    const enough = watched({}, { free: 10, previews: 100, extensions: [50] })
     await enough.at(950)
     expect(enough.did).toEqual(['pause', 'free'])
 
-    const previews = watched({}, { free: 10, previews: [20, 60, 60], extensions: [50] })
-    await previews.at(950)
-    expect(previews.did).toEqual(['pause', 'free', 'preview', 'preview'])
+    const one = watched({}, { free: 10, previews: 20, extensions: [60, 60] })
+    await one.at(950)
+    expect(one.did).toEqual(['pause', 'free', 'extension'])
 
-    const all = watched({}, { free: 10, previews: [10], extensions: [10, 10] })
+    const all = watched({}, { free: 10, previews: 10, extensions: [10, 10] })
     await all.at(980)
-    expect(all.did).toEqual(['pause', 'free', 'preview', 'extension', 'extension'])
+    expect(all.did).toEqual(['pause', 'free', 'extension', 'extension'])
   })
 
   test('goes on while it is over, freeing at most twice a minute', async () => {

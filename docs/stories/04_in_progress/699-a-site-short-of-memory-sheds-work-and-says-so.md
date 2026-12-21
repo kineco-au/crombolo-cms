@@ -124,8 +124,9 @@ site is short of memory". No migration.
   `MemoryRestartHeld`: no restart was going to happen.
 - *Analytics figures* are fetched when somebody asks for them, so the only job of theirs to hold is
   the clean-up of kept ones.
-- *A preview process still running after shedding goes on answering*, where stopping the others
-  brought the site back under.
+- *Every preview stops at once* when it sheds (maintainer, 2026-12-21), not one at a time as decision 2
+  has it, so the banner's "Previews … are paused" is always so. One restart an hour is for the whole
+  site, and the words above are approved (maintainer, the same day).
 - *The published cache is kept*, since pages are served from it, and so is the shop's, which covers
   the shop being away.
 - *A restart waits for a request past five seconds*, up to half an hour, then gives those in hand a

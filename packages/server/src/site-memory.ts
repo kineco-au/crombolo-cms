@@ -65,8 +65,8 @@ export interface SiteMemoryOptions extends MemoryHooks {
 /** What a server adds to a node: the workspaces' processes, and its own caches. */
 export interface MemoryPreviews {
   pids(): number[]
-  pause(off: boolean): void
-  stopOldest(): Promise<boolean>
+  /** Stops every one and starts none, or lets them start again. */
+  pause(off: boolean): Promise<void>
 }
 
 export interface SiteMemory extends MemoryWatch {
@@ -105,9 +105,9 @@ export function createSiteMemory(options: SiteMemoryOptions): SiteMemory | undef
     restartAfterMs: settings.restartMinutes * 60_000,
     restartEveryMs: settings.restartEveryMinutes * 60_000,
     used,
-    pause(off) {
+    async pause(off) {
       paused = off
-      previews?.pause(off)
+      await previews?.pause(off)
       if (!off) options.resumeJobs()
     },
     free() {
@@ -115,7 +115,6 @@ export function createSiteMemory(options: SiteMemoryOptions): SiteMemory | undef
       Bun.gc(true)
     },
     giveUp: [
-      async () => (await previews?.stopOldest()) ?? false,
       async () => {
         for (const extension of options.extensions()) if (await extension.rest()) return true
         return false

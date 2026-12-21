@@ -158,11 +158,6 @@ describe.skipIf(why !== undefined)('a site short of memory', () => {
       degraded: true,
       memory: { limitMb: MEMORY_MB, paused: ['previews', 'background jobs'] },
     })
-    // Dropping its caches may do for a while: the preview goes when it is over again.
-    for (let n = 0; n < 15 && previews() > 0; n++) {
-      await site.press(SHORT_MB)
-      await Bun.sleep(1_000)
-    }
     expect(previews()).toBe(0)
     expect(await preview()).toBe('paused')
     await edit()

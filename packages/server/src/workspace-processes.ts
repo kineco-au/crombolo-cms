@@ -183,7 +183,7 @@ export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
     workspace: WorkspaceScope & { name: string },
     page: Omit<ChildRender, 'type' | 'id'>,
   ): Promise<ProcessRender> {
-    if (paused && !running.has(workspace.key)) return pausedAnswer()
+    if (paused) return pausedAnswer()
     const one = running.get(workspace.key) ?? start(workspace)
     one.usedAt = Date.now()
     const id = next++
@@ -274,19 +274,16 @@ export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
     /** The process ids running now. */
     pids: () => [...running.values()].map((one) => one.proc.pid),
 
-    /** While paused none is started: a page of a workspace with none answers `PreviewsPausedError`. */
-    pause(off: boolean): void {
+    /**
+     * Stops them all and waits for them to go. While paused none is started: their pages
+     * answer `PreviewsPausedError`.
+     */
+    async pause(off: boolean): Promise<void> {
       paused = off
-    },
-
-    /** Stops the one used longest ago and waits for it to go; says whether there was one. */
-    async stopOldest(): Promise<boolean> {
-      const oldest = [...running.entries()].sort((a, b) => a[1].usedAt - b[1].usedAt)[0]
-      if (!oldest) return false
-      const [key, { proc }] = oldest
-      stop(key, PREVIEWS_PAUSED, false, true)
-      await Promise.race([proc.exited, Bun.sleep(2_000)])
-      return true
+      if (!off) return
+      const gone = [...running.values()].map((one) => one.proc.exited)
+      for (const key of [...running.keys()]) stop(key, PREVIEWS_PAUSED, false, true)
+      await Promise.race([Promise.all(gone), Bun.sleep(2_000)])
     },
 
     get size(): number {
