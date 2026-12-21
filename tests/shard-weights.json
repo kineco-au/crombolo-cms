@@ -536,7 +536,6 @@
   "tests/worker.test.ts": 14.1,
   "tests/workflow-definitions.test.ts": 4.5,
   "tests/workflow-graph-missing.test.ts": 0.1,
-  "tests/workflow-send.test.ts": 0.1,
   "tests/workflows-webhooks-edit.test.ts": 23.6,
   "tests/workflows.test.ts": 0.1,
   "tests/workspace-admin-read.test.ts": 3.2,

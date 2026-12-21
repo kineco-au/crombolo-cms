@@ -5,11 +5,7 @@
  * process, on a local one, so both behave alike. No page is sent on its own (story 692).
  */
 import { hasSection, type Principal } from '@crombolo/api-management/domain'
-import {
-  type Db,
-  readAllWorkflows,
-  type Workspace,
-} from '@crombolo/data'
+import { type Db, readAllWorkflows, type Workspace } from '@crombolo/data'
 import { ApprovalRefused } from './approvals.ts'
 import { turnOffOf } from './approvals-api.ts'
 import type { RemoteContext } from './remote-context.ts'

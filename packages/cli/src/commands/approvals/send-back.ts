@@ -35,6 +35,8 @@ export default class ApprovalsSendBack extends BaseCommand {
     const { args, flags } = await this.parse(ApprovalsSendBack)
     // The site's own routes audit it, as the back office's actions are.
     this.auditedElsewhere = true
-    return onApprovals(this, flags, (site) => decide(this, site, args.workspace, 'send-back', flags))
+    return onApprovals(this, flags, (site) =>
+      decide(this, site, args.workspace, 'send-back', flags),
+    )
   }
 }

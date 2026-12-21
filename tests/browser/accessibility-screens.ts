@@ -104,7 +104,6 @@ export class Lookups {
           name: 'Sweep review',
           appliesTo: { branches: [await this.document()], contentTypes: [] },
           publishersMaySkip: true,
-          onEdit: 'withdraw',
           selfApproval: 'allowed',
           comments: 'optional',
           unpublish: true,
@@ -633,14 +632,14 @@ export const SCREENS: Screen[] = [
       ),
   },
   {
-    name: "A page's workflow",
-    covers: ['Crombolo.WorkspaceView.Document.Workflow'],
+    name: "A page's workflow, on its Info tab",
+    covers: ['Crombolo.WorkspaceInfoApp.Document.Workflow'],
     open: async (page, find) => {
       await find.workflow(true)
       return at(
         page,
-        `${DOCUMENT}/${await find.document()}/invariant/view/workflow`,
-        'crombolo-workflow-tab',
+        `${DOCUMENT}/${await find.document()}/invariant/view/info`,
+        'crombolo-workflow-info',
       )
     },
     close: (page) => new Lookups(page).workflow(false),

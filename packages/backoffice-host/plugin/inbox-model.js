@@ -2,10 +2,8 @@
  * What the Inbox shows (story 632): the choices its address holds, the addresses it had before,
  * its pills, and what it says of each item. Pure.
  */
-import { asksFor } from './approvals-words.js'
 import { commentSays } from './comments-model.js'
 import { sharedWithWords } from './translation-model.js'
-import { describeWhen } from './workflow-time.js'
 
 /** Items a page of the list holds. */
 export const INBOX_PAGE = 25
@@ -20,8 +18,8 @@ export const SHOWS = [
 ]
 
 const KINDS = {
+  // The pill's name; a workspace's request is what it lists (stories 666, 692).
   approval: { pill: 'Approvals', one: 'Approval' },
-  // Story 666: a workspace's request, listed with the approvals.
   workspace: { one: 'Approval' },
   entry: { pill: 'Form entries', one: 'Form entry' },
   comment: { pill: 'Comments', one: 'Comment' },
@@ -117,14 +115,6 @@ export function pillsFor(side, counts) {
   return [{ kind: '', label: 'All', count: all }, ...pills]
 }
 
-const APPROVAL_STATES = {
-  waiting: ['warning', 'Waiting'],
-  scheduled: ['positive', 'Approved, waiting for its time'],
-  approved: ['positive', 'Approved'],
-  'sent-back': ['danger', 'Sent back'],
-  withdrawn: ['default', 'Withdrawn'],
-  superseded: ['default', 'Replaced by a direct publish'],
-}
 /** Story 666: a workspace's request, as its tag says it. */
 const WORKSPACE_STATES = {
   waiting: ['warning', 'Waiting'],
@@ -173,7 +163,6 @@ export const notApprovedSays = (item) => `${item.workflows.join(', ')}. ${item.r
 /** An item's state as its tag says it: a colour and words; undefined where there is nothing to say. */
 export function stateTag(item) {
   if (item.kind === 'translation') return TRANSLATION_STATES[item.state]
-  if (item.kind === 'approval') return APPROVAL_STATES[item.state] ?? ['default', item.state]
   if (item.kind === 'workspace') return WORKSPACE_STATES[item.state] ?? ['default', item.state]
   if (item.kind === 'comment' || item.kind === 'handover' || item.kind === 'not-approved')
     return item.state === 'read' ? ['default', 'Read'] : ['warning', 'Unread']
@@ -194,13 +183,7 @@ export function rowOf(item) {
     return { title: item.workspace.name, says: 'Workspace for approval', who: item.sentBy.name }
   if (item.kind === 'handover')
     return { title: item.workspace.name, says: handoverSays(item), who: item.by?.name ?? '' }
-  if (item.kind === 'not-approved')
-    return { title: item.subject.name, says: notApprovedSays(item), who: item.by.name }
-  return {
-    title: item.page.name,
-    says: asksFor(item, describeWhen(item.action, item.schedule)),
-    who: item.sentBy.name,
-  }
+  return { title: item.subject.name, says: notApprovedSays(item), who: item.by.name }
 }
 
 /** An item as the address names it; a comment with its thread, which is what opens. */

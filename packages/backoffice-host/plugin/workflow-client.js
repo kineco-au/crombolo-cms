@@ -1,5 +1,5 @@
 /**
- * The Workflow screens' calls to <backoffice>/crombolo/api/approvals/ (story 028).
+ * The approval screens' calls to <backoffice>/crombolo/api/approvals/ (story 028).
  * The cookie carries the session. Every answer resolves; a refusal carries the
  * server's own words in `message`.
  */
@@ -26,19 +26,14 @@ async function call(path, init = {}) {
 
 const post = (path, body = {}) => call(path, { method: 'POST', body: JSON.stringify(body) })
 
-export const pageApproval = (key) => call(`page/${encodeURIComponent(key)}`)
+/** Story 692: the workflows covering a page, for its Info tab. */
+export const coveringPage = (key) => call(`covering/${encodeURIComponent(key)}`)
 /** An answer passed on, the Inbox told to look again (story 595). */
 const told = async (answer) => {
   const result = await answer
   if (result.ok) inboxChanged()
   return result
 }
-export const sendForApproval = (key, action, comment, schedule) =>
-  told(post(`page/${encodeURIComponent(key)}/send`, { action, comment, schedule }))
-export const decide = (requestKey, verb, body) =>
-  told(post(`request/${encodeURIComponent(requestKey)}/${verb}`, body))
-/** A request, with what it changes while it waits (story 632). */
-export const requestInFull = (key) => call(`request/${encodeURIComponent(key)}`)
 /** Story 666: a workspace's request, each workflow's items grouped, with the marks at your stage. */
 export const workspaceRequestInFull = (key) => call(`workspace/${encodeURIComponent(key)}`)
 /** Story 666: one item of it marked, `{ item, mark: 'accepted' | 'rejected' | null, note, workflow }`. */

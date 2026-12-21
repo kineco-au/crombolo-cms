@@ -209,9 +209,6 @@ describe(`changes dashboard (${dialectUnderTest})`, () => {
       // Keeps the Umbraco mark out of the icon picker.
       'globalContext:Crombolo.GlobalContext.Icons',
       // Approval workflows: Umbraco Workflow's section, in core here (story 028).
-      // A page's Workflow tab shows only while the site has a workflow or a request is open
-      // (234); Approvals, in the menu under Content, says when there is none.
-      'condition:Crombolo.Condition.ApprovalsActive',
       'condition:Crombolo.Condition.Analytics',
       'condition:Crombolo.Condition.Side',
       'section:Crombolo.Section.Approvals',
@@ -233,11 +230,8 @@ describe(`changes dashboard (${dialectUnderTest})`, () => {
       'workspaceView:Crombolo.WorkspaceView.Document.Analytics',
       'workspaceView:Crombolo.WorkspaceView.Document.History',
       'workspaceView:Crombolo.WorkspaceView.Element.History',
-      // Sending for approval is in the bottom bar, beside Save and publish.
-      'condition:Crombolo.Condition.Document.MaySendForApproval',
-      'workspaceAction:Crombolo.WorkspaceAction.Document.SendForApproval',
-      'workspaceActionMenuItem:Crombolo.WorkspaceActionMenuItem.Document.RequestUnpublish',
-      'workspaceView:Crombolo.WorkspaceView.Document.Workflow',
+      // Story 692: the workflows covering a page, on its Info tab.
+      'workspaceInfoApp:Crombolo.WorkspaceInfoApp.Document.Workflow',
       // A new content type's kind, asked first (story 523).
       'entityCreateOptionAction:Crombolo.EntityCreateOptionAction.ContentType.Page',
       'entityCreateOptionAction:Crombolo.EntityCreateOptionAction.ContentType.Block',
