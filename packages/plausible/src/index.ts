@@ -172,7 +172,15 @@ export function plausible(options: PlausibleOptions = {}): AnalyticsProvider {
     },
 
     script(setup) {
-      return { src: `${address}/js/script.js`, attributes: { 'data-domain': text(setup.site) } }
+      return {
+        src: `${address}/js/script.manual.js`,
+        attributes: { 'data-domain': text(setup.site) },
+        pages: {
+          before:
+            'window.plausible=window.plausible||function(){(window.plausible.q=window.plausible.q||[]).push(arguments)};',
+          count: "window.plausible('pageview',{u:location.href});",
+        },
+      }
     },
 
     origins() {

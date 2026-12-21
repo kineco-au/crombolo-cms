@@ -412,7 +412,8 @@ jobs:
 
     # The Next.js front end (story 208), built and run on each supported major:
     # the packages packed as they publish, a site scaffolded by `crombolo init`,
-    # its CMS and its built app answering real requests. Locally:
+    # its CMS and its built app answering real requests; on the Harbourstone,
+    # Chromium checks the visits counted (story 626). Locally:
     # `bun run smoke:next --next 16`.
     next:
         name: Next.js ${{ matrix.next }} front end (${{ matrix.template }})
@@ -433,6 +434,16 @@ jobs:
                   node-version: '24'
             - run: bun install --frozen-lockfile
             - run: bun run generate:types
+            - uses: actions/cache@v6
+              if: matrix.template == 'demo/harbourstone-next'
+              id: browsers
+              with:
+                  path: ~/.cache/ms-playwright
+                  key: playwright-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+            - run: bunx playwright install --with-deps chromium
+              if: matrix.template == 'demo/harbourstone-next' && steps.browsers.outputs.cache-hit != 'true'
+            - run: bunx playwright install-deps chromium
+              if: matrix.template == 'demo/harbourstone-next' && steps.browsers.outputs.cache-hit == 'true'
             - uses: actions/cache/restore@v6
               with:
                   path: ${{ env.DIST_PATH }}

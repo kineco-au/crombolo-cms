@@ -37,6 +37,16 @@ Tried beside 0.106.0.
   the same; refused, writing nothing, where a workflow covers the page or you may not merge it,
   and ignored, as `site import --merge` is, on a site whose Main is not merge-only.
   No migration.
+- **Analytics on a front end built apart (626).** A Next.js or single-page front end counts visits
+  with the tool set up in Settings, Analytics. The Delivery API's new `GET analytics` answers the
+  tool, its public ID, Crombolo's script on the CMS and consent, for the website `Start-Item`
+  names, under the API's own access, and never a key. `<Analytics crombolo={crombolo} />` from
+  `@crombolo/next-integration/components` places it in a root layout, and `placeAnalytics()` and
+  `countPage()` from `@crombolo/delivery-client` in a single-page app; both Harbourstone examples
+  use them. Pages are now counted one way everywhere: the script turns the tool's own page counting
+  off (Plausible loads `script.manual.js`) and counts on load and on each
+  `crombolo.analytics.page()`. A front end with a content security policy allows the CMS's address
+  in `script-src`. No migration.
 
 ### Fixed
 

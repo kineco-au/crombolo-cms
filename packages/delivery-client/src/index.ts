@@ -558,6 +558,19 @@ const listingParams = (options: ListingOptions): Array<[string, string]> => [
   ...(options.first ? [['first', String(options.first)] as [string, string]] : []),
 ]
 
+/**
+ * The site's analytics, for a front end built apart to place (story 626): the tool counting
+ * visits, its public ID, its script on the CMS and whether it waits for the visitor's consent.
+ * Every field is null where nothing counts, and in a preview.
+ */
+export interface ApiAnalytics {
+  tool: string | null
+  name: string | null
+  id: string | null
+  script: string | null
+  consent: 'banner' | 'always' | null
+}
+
 export interface ApiMenu {
   alias: string
   items: ApiMenuItem[]
@@ -827,6 +840,8 @@ export interface DeliveryClient<Schema extends DeliverySchema = DeliverySchema> 
   settings<Options extends Omit<RequestOptions, 'seo'>>(
     options?: Options,
   ): Promise<Fielded<SettingsItem<Schema>, Options> | undefined>
+  /** The site's analytics for `startItem`'s website, or the site's own (story 626). */
+  analytics(options?: Pick<RequestOptions, 'startItem' | 'signal'>): Promise<ApiAnalytics>
   /**
    * What the site would answer at a visitor's address — the page, a redirect, or
    * not found — for an app's router. `host` picks the root and culture as the
@@ -1037,6 +1052,7 @@ export function createDeliveryClient<Schema extends DeliverySchema = DeliverySch
       ) as never,
     settings: (request) =>
       get('settings', shaping(request ?? {}), request ?? {}, 'undefined') as never,
+    analytics: (request = {}) => get('analytics', [], request, 'throw') as never,
     route: (path, request = {}) =>
       get(
         'route',
@@ -1097,4 +1113,35 @@ export function createDeliveryClient<Schema extends DeliverySchema = DeliverySch
         'throw',
       ) as never,
   }
+}
+
+interface AnalyticsWindow {
+  crombolo?: { analytics?: { page?(): void } }
+}
+
+/**
+ * Adds the site's analytics script to the page once (story 626), the first page counted when it
+ * loads, or once the visitor agrees; nothing where none is set up. Call it once, in the browser.
+ */
+export async function placeAnalytics(
+  client: Pick<DeliveryClient, 'analytics'>,
+  options: Pick<RequestOptions, 'startItem' | 'signal'> = {},
+): Promise<ApiAnalytics | undefined> {
+  if (typeof document === 'undefined') return undefined
+  const setup = await client.analytics(options)
+  const src = setup.script
+  if (!src) return undefined
+  if (![...document.scripts].some((script) => script.src === src)) {
+    const script = document.createElement('script')
+    script.async = true
+    script.src = src
+    document.head.appendChild(script)
+  }
+  return setup
+}
+
+/** Counts the page the app has moved to without loading one (story 626); nothing before consent. */
+export function countPage(): void {
+  const browser = globalThis as AnalyticsWindow
+  browser.crombolo?.analytics?.page?.()
 }

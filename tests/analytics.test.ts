@@ -71,7 +71,7 @@ function standIn() {
     port: 0,
     async fetch(request) {
       const url = new URL(request.url)
-      if (url.pathname === '/js/script.js')
+      if (url.pathname === '/js/script.manual.js')
         return new Response('window.counted = true', {
           headers: { 'content-type': 'text/javascript', 'access-control-allow-origin': '*' },
         })
@@ -175,8 +175,8 @@ describe('Plausible', () => {
     expect(tool.problem({})).toContain('Enter the site')
     expect(tool.problem({ site: 'https://a.example' })).toContain('without https://')
     expect(tool.problem({ site: 'a.example' })).toBeUndefined()
-    expect(tool.script({ site: 'a.example' })).toEqual({
-      src: `${plausibleAt.address}/js/script.js`,
+    expect(tool.script({ site: 'a.example' })).toMatchObject({
+      src: `${plausibleAt.address}/js/script.manual.js`,
       attributes: { 'data-domain': 'a.example' },
     })
     expect(plausible().origins({ site: 'a.example' })).toEqual(['https://plausible.io'])

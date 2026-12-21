@@ -32,6 +32,7 @@ wraps the typed Delivery API client for server components.
 | `fresh` | reads revalidated by ETag on every call, for a page rendered per request |
 | `cart` | the site's carts by id, never kept, for server actions that keep the id in the app's own cookie ([`commerce.md`](commerce.md#the-cart), story `576`) |
 | `metadata(item, extra)`, `metadataOf()` | Next's `Metadata` from a page's search and sharing details |
+| `analytics({ startItem })` | the analytics tool set up in Crombolo, kept as the other reads are; undefined in Draft Mode ([`analytics.md`](analytics.md#a-front-end-built-apart), story `626`) |
 | `revalidate(keys)` | clears every kept answer holding those keys |
 
 ## Caching: `./cache-16`, `./cache-15`
@@ -74,6 +75,7 @@ Next.js 16):
 | --- | --- |
 | `<RichText>` | rich text from the Delivery API's tree (story 216): each tag as itself, or through your component for it in `components`; a link to a page as a Next link to its route; each block through the component for its element type in `blocks`. Entities are decoded, and attributes that are event handlers are never rendered |
 | `<BlockList>`, `<BlockGrid>` | block editors rendered through a component per element type; the grid laid out in its columns, areas included |
+| `<Analytics crombolo={crombolo} />` | for the root layout: the analytics tool set up in Crombolo, its script from the CMS and a count for each path the app moves to (`<AnalyticsPageChanges />`, from `./client`). `startItem` names the website where the reads do not. Nothing in Draft Mode, or where nothing counts (story `626`). With `cache16` a new tool or ID shows once the app is next built or its cache is cleared |
 | `<CromboloLiveReload />` | in development, refreshes the server components when content or the schema changes, keeping client state; renders nothing, and does nothing in production |
 
 ## Images: `./image-loader`

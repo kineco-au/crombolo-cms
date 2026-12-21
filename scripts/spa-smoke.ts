@@ -10,7 +10,9 @@
  * of their own. A single-page app renders only with JavaScript, so a fetch proves
  * nothing: Chromium follows links, goes back and forward, opens an address
  * directly, sends the contact form, signs a member in and out, and opens a draft
- * the way the Preview button does. CI runs it.
+ * the way the Preview button does. Visits are counted by a stand-in for Plausible (story 626):
+ * nothing before the visitor agrees nor in a preview, then one count for the page and one for each
+ * page moved to. CI runs it.
  */
 import {
   cpSync,
@@ -29,6 +31,7 @@ import {
   previewUser,
   signPreviewToken,
 } from '../packages/server/src/preview-tokens.ts'
+import { type PlausibleEvent, servePlausible } from '../tests/browser/plausible.ts'
 import { buildDeliveryClient, builtManifest } from './delivery-client.ts'
 import { ROOT } from './packages.ts'
 import { listSites, stageTemplates } from './sites.ts'
@@ -105,6 +108,23 @@ async function step(label: string, body: () => Promise<unknown>) {
   }
 }
 
+/** Until the site's Delivery API names the tool that counts, which a running site reads again. */
+async function countingAt(cms: string): Promise<void> {
+  for (let i = 0; i < 120; i++) {
+    const answer = await fetch(`${cms}/crombolo/delivery/api/v2/analytics`).catch(() => null)
+    if (answer?.ok && ((await answer.json()) as { tool: string | null }).tool) return
+    await Bun.sleep(500)
+  }
+  throw new Error('the site did not start counting visits')
+}
+
+/** Until the stand-in has been told of `count` pages; the addresses' paths it was told. */
+async function countedPaths(events: PlausibleEvent[], count: number): Promise<string[]> {
+  for (let i = 0; i < 40 && events.length < count; i++) await Bun.sleep(250)
+  await Bun.sleep(500)
+  return events.map((event) => new URL(event.u).pathname)
+}
+
 const heading = (page: Page, name: string) =>
   page.getByRole('heading', { level: 1, name, exact: true }).waitFor({ timeout: 15_000 })
 
@@ -170,6 +190,20 @@ try {
     siteEnv({ CROMBOLO_TEMPLATES_DIR: templates }),
   )
 
+  // Visits counted by a stand-in for Plausible, connected as a developer would (story 626).
+  const counted: PlausibleEvent[] = []
+  const plausibleAt = servePlausible(freePort(), counted)
+  children.push({ kill: () => plausibleAt.stop(true) })
+  const stats = `http://127.0.0.1:${plausibleAt.port}`
+  const siteConfig = join(site, 'crombolo.config.ts')
+  writeFileSync(
+    siteConfig,
+    readFileSync(siteConfig, 'utf8').replace(
+      'plausible({ key: process.env.PLAUSIBLE_API_KEY })',
+      `plausible({ address: ${JSON.stringify(stats)} })`,
+    ),
+  )
+
   // Installed in web/ alone, from the pack, so nothing comes from the workspace.
   const siteManifest = JSON.parse(readFileSync(join(site, 'package.json'), 'utf8'))
   delete siteManifest.workspaces
@@ -217,6 +251,8 @@ try {
   )
   run(['bun', cli, 'content', 'update', ABOUT_PAGE, '--set', `standfirst=${DRAFT}`], site)
   const token = await previewToken()
+  run(['bun', cli, 'analytics', 'set', '--value', 'site=harbour.example'], site)
+  await countingAt(cms)
 
   const next = join(web, 'node_modules/next/dist/bin/next')
   run(['node', next, 'build'], web, siteEnv({ CROMBOLO_URL: cms }))
@@ -311,12 +347,57 @@ try {
       await heading(page, 'This page is for members.')
     })
 
+    const counting = await browser.newPage()
+    const toTool: string[] = []
+    counting.on('request', (request) => {
+      if (request.url().startsWith(stats)) toTool.push(request.url())
+    })
+    await step('analytics: nothing is fetched or sent before the visitor agrees', async () => {
+      await counting.goto(app)
+      await heading(counting, 'Harbourstone')
+      await counting.waitForFunction(() => 'crombolo' in window)
+      await counting
+        .getByRole('navigation', { name: 'Primary' })
+        .getByRole('link', { name: 'Bottlings' })
+        .click()
+      await heading(counting, 'Bottlings on offer.')
+      await counting.waitForLoadState('networkidle')
+      return toTool.length === 0 && counted.length === 0
+    })
+    await step('analytics: once they agree, the page is counted once', async () => {
+      await counting.evaluate(() =>
+        (
+          window as unknown as { crombolo: { analytics: { allow(): void } } }
+        ).crombolo.analytics.allow(),
+      )
+      const paths = await countedPaths(counted, 1)
+      return paths.join(' ') === '/bottlings' && counted[0]?.d === 'harbour.example'
+    })
+    await step('analytics: each page moved to is counted once', async () => {
+      await counting.getByRole('link', { name: 'Haar', exact: true }).first().click()
+      await heading(counting, 'Haar')
+      await countedPaths(counted, 2)
+      await counting.goBack()
+      await heading(counting, 'Bottlings on offer.')
+      const paths = await countedPaths(counted, 3)
+      return paths.join(' ') === '/bottlings /bottlings/haar /bottlings'
+    })
+
     const editor = await browser.newPage()
     await step('Preview shows a draft', async () => {
       await editor.goto(`${app}/preview?path=${encodeURIComponent('/about')}&token=${token}`)
       await editor.getByText(DRAFT).waitFor({ timeout: 15_000 })
       await editor.getByText('Previewing drafts').waitFor()
       return new URL(editor.url()).pathname === '/about'
+    })
+    await step('analytics: a preview places nothing', async () => {
+      const before = counted.length
+      await editor.waitForLoadState('networkidle')
+      return (
+        (await editor.evaluate(() => 'crombolo' in window)) === false &&
+        (await editor.locator('script[src*="/crombolo/analytics/"]').count()) === 0 &&
+        counted.length === before
+      )
     })
     await step('a visitor sees what is published, not the draft', async () => {
       const visitor = await browser.newPage()

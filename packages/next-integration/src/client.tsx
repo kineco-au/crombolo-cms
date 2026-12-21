@@ -2,10 +2,11 @@
 'use client'
 /**
  * `<CromboloLiveReload />` (story 214), which refreshes the page when the CMS's
- * content or schema changes in development.
+ * content or schema changes in development, and `<AnalyticsPageChanges />` (story 626).
  */
-import { useRouter } from 'next/navigation'
-import { useEffect } from 'react'
+import { countPage } from '@crombolo/delivery-client'
+import { usePathname, useRouter } from 'next/navigation'
+import { useEffect, useRef } from 'react'
 
 /**
  * In development, refreshes the page's server components when the CMS's
@@ -31,5 +32,20 @@ export function CromboloLiveReload({ path = '/api/crombolo/live' }: { path?: str
     events.addEventListener('revalidated', () => router.refresh())
     return () => events.close()
   }, [path, router])
+  return null
+}
+
+/**
+ * Counts each page the app moves to without loading one, through the site's analytics script;
+ * the first is counted by the script itself. Renders nothing. `<Analytics>` places it.
+ */
+export function AnalyticsPageChanges() {
+  const path = usePathname()
+  const counted = useRef(path)
+  useEffect(() => {
+    if (counted.current === path) return
+    counted.current = path
+    countPage()
+  }, [path])
   return null
 }

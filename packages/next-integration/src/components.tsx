@@ -1,7 +1,8 @@
 /** @jsxImportSource react */
 /**
  * Server components for crombolo values (story 208): rich text, and block lists
- * and grids rendered through a component per element type.
+ * and grids rendered through a component per element type; and the site's
+ * analytics (story 626).
  */
 import {
   type ApiBlockGrid,
@@ -18,6 +19,31 @@ import {
 import { draftMode } from 'next/headers'
 import Link from 'next/link'
 import { type ComponentType, createElement, Fragment, type ReactNode } from 'react'
+import { AnalyticsPageChanges } from './client.tsx'
+import type { Crombolo } from './index.ts'
+
+/**
+ * The analytics tool set up in Crombolo, for the root layout (story 626): its script, from the
+ * CMS, and a count for each page the app moves to. Nothing in Draft Mode, or where nothing counts.
+ */
+export async function Analytics({
+  crombolo,
+  startItem,
+}: {
+  crombolo: Pick<Crombolo, 'analytics'>
+  /** The website, where the app draws one of several and its reads do not name it. */
+  startItem?: string
+}) {
+  if ((await draftMode()).isEnabled) return null
+  const setup = await crombolo.analytics(startItem ? { startItem } : {})
+  if (!setup?.script) return null
+  return (
+    <>
+      <script async src={setup.script} />
+      <AnalyticsPageChanges />
+    </>
+  )
+}
 
 /** What a tag's component in `<RichText components>` is given. */
 export interface RichTextTagProps<Node = RichTextGenericElement> {
