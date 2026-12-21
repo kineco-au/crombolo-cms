@@ -10,7 +10,7 @@ import type { SchemaWorkflow } from '@crombolo/core'
 import { ApprovalRepository, readAllWorkflows, UserRepository } from '@crombolo/data'
 import { workflowVersion } from '@crombolo/schema'
 import { ERROR_KINDS, OUTCOMES } from '../packages/cli/src/errors.ts'
-import { type Harness, signInAsGroup, V1 } from './support/harness.ts'
+import { ADMIN, type Harness, signInAsGroup, V1 } from './support/harness.ts'
 import {
   cli,
   keepSignIn,
@@ -148,9 +148,10 @@ describe('a page’s own request from the command line (story 692)', () => {
     expect(comment.err).toContain('--comment is gone: say it with --note.')
   }, 60_000)
 
-  test("a workflow's on-edit is refused, since it no longer does anything", () => {
+  test("a workflow's on-edit is refused, since it no longer does anything", async () => {
+    await as(ADMIN.username)
     const refused = run('workflows', 'update', 'policySignOff', '--on-edit', 'lock')
-    expect(refused.code).toBe(ERROR_KINDS.usage.exitCode)
+    expect(refused.code, refused.err).toBe(ERROR_KINDS.usage.exitCode)
     expect(refused.err).toContain('--on-edit no longer does anything')
     expect(run('workflows', 'show', 'policySignOff').out).not.toContain('on edit')
   }, 60_000)
