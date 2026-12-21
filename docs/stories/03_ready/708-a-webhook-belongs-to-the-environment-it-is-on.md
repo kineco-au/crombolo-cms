@@ -45,15 +45,15 @@ Maintainer, 2026-12-21:
 
 1. **Nothing the CMS moves between copies carries a webhook:** a workspace merge, a change from
    another copy, push and pull, a site export or replace (a site package), the schema zip and a
-   content bundle. A replace or a pull leaves the target's own webhooks as they were, in both
-   stores. It neither removes nor overwrites them.
+   content bundle. A replace or a pull leaves the target's own webhooks as they were. It
+   neither removes nor overwrites them.
 2. **A webhook is written straight to the environment it is on,** merge-only or not, and no
    workspace holds one. It is the environment's own, as a page's hostnames are. The CLI's
    `webhooks … --workspace` goes. A webhook write in a workspace's tab is written to the
    environment, as it is now without merge-only.
 3. **The command line manages a running site's webhooks,** locally or through a remote
    profile: make, update, list, show and delete, with the endpoint, events, content types and
-   headers, and how it is kept. A secret is read from standard input or an environment
+   headers. A secret is read from standard input or an environment
    variable, never an argument.
 
 4. **No workflow covers webhooks.** A workflow naming Settings (story 684) keeps covering the
@@ -88,11 +88,11 @@ upgrade, before building. If it is a fault of its own, it gets its own story.
 - [ ] Under merge-only, a webhook is made, updated and deleted through the Management API, the
       back office and the command line. A page change is still refused.
 - [ ] A workspace merge, a change from another copy, push and pull, a site export and replace,
-      the schema zip and a content bundle carry no webhook, kept either way. The target's own
+      the schema zip and a content bundle carry no webhook. The target's own
       webhooks are left as they were. A test for each.
 - [ ] The webhook fires on the environment it was made on, as before.
 - [ ] `crombolo webhooks` makes, updates, lists, shows and deletes a running site's webhooks,
-      locally and remotely, choosing how each is kept, with secrets never on the command line.
+      locally and remotely, with secrets never on the command line.
 - [ ] A workflow naming Settings holds no webhook write.
 - [ ] The upgrade step moves each file webhook into the database, keeping its key, events,
       content types and `env:` headers, and it fires as before. A file left afterwards is
