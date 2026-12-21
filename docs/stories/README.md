@@ -298,7 +298,6 @@ it.
 | `714` | A page's History shows its merges, and its Info tab lists no changes | should | M | ready | 592, 675 |
 | `715` | A page opened as it was at a version in its history | should | M | backlog | 368, 592, 714 |
 | `716` | A covered page says on its buttons that it saves to a workspace | should | L | ready | 669, 684, 703 |
-| `717` | A workspace's changed pages reach the site's services | must | M | in progress | 378 |
 
 ### Epic T — Types and templates
 

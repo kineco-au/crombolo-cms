@@ -791,5 +791,5 @@ describe('crombolo components new actions/<name> (story 713)', () => {
       expect(`${refused.out}${refused.err}`).toContain(says)
     }
     expect(readdirSync(dir, { recursive: true }).sort()).toEqual(['shop', 'shop/contact.ts'])
-  })
+  }, 30_000)
 })

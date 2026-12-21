@@ -36,11 +36,17 @@ page has no shop.
 
 ## Acceptance criteria
 
-- [ ] In a workspace with a changed view, a page calling `site().queries`, `members`, `media`, `jobs`,
+- [x] In a workspace with a changed view, a page calling `site().queries`, `members`, `media`, `jobs`,
       `content` and `commerce`, and `cart()`, shows what Main's would, as the same visitor.
-- [ ] A refusal is the same `Outcome`, and `unwrap()` on it the same status page; an error is the
+- [x] A refusal is the same `Outcome`, and `unwrap()` on it the same status page; an error is the
       page's error, in the same words, and does not stop the process.
-- [ ] A page render still cannot write content.
-- [ ] A page a call makes personal is not shared.
-- [ ] The 512 MB load test's workspace uses Harbourstone's own cart link again.
-- [ ] Tests on a real process; `docs/workspaces.md`; release notes.
+- [x] A page render still cannot write content.
+- [x] A page a call makes personal is not shared.
+- [x] The 512 MB load test's workspace uses Harbourstone's own cart link again.
+- [x] Tests on a real process; `docs/workspaces.md`; release notes.
+
+## Built
+
+`packages/server/src/workspace-services.ts` says what a process may ask, and `docs/workspaces.md` how.
+The load test's workspace now changes Harbourstone's footer and keeps its cart link; it has not been
+run since that change, and Postgres is left to CI.
