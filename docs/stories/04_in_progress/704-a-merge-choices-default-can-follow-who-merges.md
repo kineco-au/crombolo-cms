@@ -36,9 +36,34 @@ Asked for by another session.
 
 ## Acceptance criteria
 
-- [ ] A choice with `defaults` shows each group its own default, and a merge or send that leaves
+- [x] A choice with `defaults` shows each group its own default, and a merge or send that leaves
       it out records that default.
-- [ ] An unknown option or group in `defaults` refuses to start, naming it.
-- [ ] Without `defaults`, nothing changes.
-- [ ] Tests, docs (`docs/extensions.md` "Choices on a merge", `docs/configuration.md` for 702's),
+- [x] An unknown option or group in `defaults` refuses to start, naming it.
+- [x] Without `defaults`, nothing changes.
+- [x] Tests, docs (`docs/extensions.md` "Choices on a merge", `docs/configuration.md` for 702's),
       release notes.
+
+## Implementation notes
+
+- `merge-choices.ts`: `defaults` on `MergeChoice`, checked by `choiceProblems` (each option one of
+  the choice's own); `choiceGroupProblems` names a group the site does not have; `groupDefaults`
+  picks, for someone's groups, the option of the first group the choice's `defaults` lists that
+  they are in (aliases matched without case); `withDefaults` and `choicesFor` give the choices at
+  those defaults.
+- Every default the server shows or records goes through them: `GET /choices`, the merge plan and
+  the send check answer the asker's defaults; a merge, an import's staged workspace (700) and a
+  change applied from another site settle with the merging person's.
+- Decision 1: `send` stores the sender's group defaults on the request, inside the existing
+  `workspace_request.choices` JSON (`defaults`), so no migration. The request view, *Changed
+  choices* and the last approval's merge use them. A request sent before 704 holds none and takes
+  `default`.
+- Decision taken: an administrator's merge without approval of a waiting request takes its
+  sender's defaults (the default never shifts after sending); of one never sent, the
+  administrator's own.
+- Decision taken: "the first of their groups listed" is read as the first entry in `defaults`
+  the person belongs to, so the declaration fixes the order, not the user's group order.
+- Start-up: groups are checked after the database opens (`core.ts`), for the config's bundles and
+  `mergeChoices`, and again for an extension started later. Deleting a group a choice names stops
+  the next start, naming it.
+- The back office needed no change: it shows the `default` the server answers.
+- Tests: `tests/merge-choices.test.ts` ("story 704"), `tests/site-merge-choices.test.ts`.

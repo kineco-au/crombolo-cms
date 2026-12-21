@@ -133,7 +133,12 @@ import { MediaFileStore } from './media-files.ts'
 import { mediaStoreFromEnvironment } from './media-store.ts'
 import { unknownClaimProperties } from './member-claims.ts'
 import { membersSourceFor } from './members-remote.ts'
-import { siteChoiceProblems } from './merge-choices.ts'
+import {
+  choiceGroupProblems,
+  declaredChoices,
+  SITE_CHOICES,
+  siteChoiceProblems,
+} from './merge-choices.ts'
 import { createNodeOperations } from './node-operations.ts'
 import { OutboundRefused, pinnedFetch } from './outbound-address.ts'
 import {
@@ -979,6 +984,21 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
       )
     bundleMediaFolders = resolved.folders
   }
+  /** Story 704: a merge choice's defaults may name only user groups the site has. */
+  const choiceGroupsMissing = async (bundles: Parameters<typeof declaredChoices>[0]) =>
+    choiceGroupProblems(
+      declaredChoices(bundles),
+      (await new UserGroupRepository(db).all()).map((g) => g.alias),
+    )
+  {
+    const problems = await choiceGroupsMissing([
+      ...config.bundles,
+      { id: SITE_CHOICES, mergeChoices: config.mergeChoices },
+    ])
+    if (problems.length > 0)
+      throw new Error(`The site's merge choices cannot be asked:
+- ${problems.join('\n- ')}`)
+  }
 
   let routeTable: LiveRouteTable | undefined
   /** The site routes a bundle declares, as the route table checks them, before it is mounted. */
@@ -1064,7 +1084,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
         ...(routeTable?.problems(siteRoutesOf(bundle)) ?? []),
       ]
       const media = await resolveBundleMediaFolders(db, [bundle], name)
-      problems.push(...media.problems)
+      problems.push(...media.problems, ...(await choiceGroupsMissing([bundle])))
       if (problems.length > 0) throw new Error(problems.join(' '))
       const chain = await tablesOf(bundle, pkg)
       // Nothing awaited from here, so no request sees it half mounted.

@@ -1150,6 +1150,26 @@ export default defineConfig({
   merge view, *Send for approval*, the Inbox, the change, `Crombolo.WorkspaceMerged`, the audit
   log, an import's staged workspace and the command line take them with nothing of their own.
 
+#### A default per user group (story 704)
+
+A choice, the site's or an extension's, may give `defaults` beside `default`: user group aliases
+mapped to option keys (`{ editor: 'wait', publisher: 'now' }`).
+
+- **Whoever merges gets their group's**: the option of the first group listed that they are in
+  (`groupDefaults`, aliases matched without case), otherwise `default`. `GET /choices`, the
+  merge plan and the send check answer each choice's `default` as the person asking sees it, so
+  the merge view and *Send for approval* start there; a merge, an import's staged workspace or a
+  change applied from another site that leaves a choice out records that default, saying
+  `default: true`.
+- **A sent workspace keeps its sender's**, taken at the send (decision 1): the request holds the
+  sender's defaults (`workspace_request.choices.defaults`, in the same JSON, no migration), the
+  Inbox shows them, and the last approval records them whoever gives it. An administrator's merge
+  without approval of a waiting request takes them too; of one never sent, the administrator's.
+  A request sent before 704 holds none and takes `default`.
+- **Checked at start-up:** an option that is not the choice's own, or a group the site does not
+  have (`choiceGroupProblems`, against the user groups in the database), stops the server, or
+  refuses an extension started later, naming it.
+
 ## A new owner when rights are taken away (story 682)
 
 A change that takes someone's rights away must not leave their open workspaces with an owner

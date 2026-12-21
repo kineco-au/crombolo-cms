@@ -90,7 +90,7 @@ import { GROUPS_NEED_ADMINISTRATOR, mayChangeGroups } from './group-files.ts'
 import { logger } from './logging.ts'
 import type { MediaFileStore } from './media-files.ts'
 import { groupLackingAt, groupsNotLookedUp, openPageSaid } from './members-remote.ts'
-import { type DeclaredChoice, settleChoices } from './merge-choices.ts'
+import { choicesFor, type DeclaredChoice, settleChoices, userGroupsOf } from './merge-choices.ts'
 import type { WorkspaceMerging } from './node-operations.ts'
 import { holdStaged, sweepStaged } from './staged-media.ts'
 import { readUdt, type UdtItem } from './udt.ts'
@@ -2441,7 +2441,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       appliedChanges: appliedWith(staged),
       // Story 696: what was chosen where it was made, and this site's defaults for the rest.
       choices: settleChoices(
-        options.choices?.() ?? [],
+        choicesFor(options.choices?.() ?? [], userGroupsOf(principal)),
         {},
         staged.flatMap((c) => c.choices ?? []),
       ),

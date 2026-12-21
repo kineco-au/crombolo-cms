@@ -235,6 +235,27 @@ describe(`a site's own choice on a merge (${dialectUnderTest}, story 702)`, () =
     )
   })
 
+  test('story 704: a default for a group the site does not have, or an option not its own, refuses to start', async () => {
+    await expect(
+      bootServer({ config: { mergeChoices: [{ ...RELEASE, defaults: { nobody: 'wait' } }] } }),
+    ).rejects.toThrow(
+      'Merge choice "site.release" gives a default for "nobody", which is not a user group.',
+    )
+    await expect(
+      bootServer({ config: { mergeChoices: [{ ...RELEASE, defaults: { editor: 'later' } }] } }),
+    ).rejects.toThrow(
+      'choice "release"\'s default for "editor", "later", is not one of its options',
+    )
+  })
+
+  test('story 704: a default for each group the site has starts, each group seeing its own', async () => {
+    const h = await site([{ ...RELEASE, defaults: { admin: 'wait' } }])
+    const listed = await h.json<{ choices: Array<{ key: string; default: string }> }>(
+      `${WORKSPACES}/choices`,
+    )
+    expect(listed.choices.find((c) => c.key === 'site.release')?.default).toBe('wait')
+  })
+
   test('an installed extension whose id is site refuses to start while choices are declared', async () => {
     const root = siteDeclaring('site-merge-choices-clash', {
       'site-bundle': { json: { crombolo: { id: 'site', server: 'site', permissions: {} } } },

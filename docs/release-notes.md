@@ -13,6 +13,13 @@ point at `docs/stories/`.
   recorded on the change, `Crombolo.WorkspaceMerged` and the audit log. A bad declaration stops
   the server, naming why, as does an installed extension whose id is `site` while the config
   declares any. No migration.
+- **A merge choice's default can follow who merges (704).** A choice, an extension's or the
+  site's, may give `defaults`: user group aliases mapped to its options, such as editors to
+  *Wait for the next release* and publishers to *Publish now*. Whoever merges starts at, and
+  records when they leave it out, the option of the first of their groups listed, otherwise
+  `default`. A workspace sent for approval keeps its sender's, taken at the send, whoever
+  approves it last. An option not the choice's own, or a group the site does not have, stops the
+  server, naming it. No migration.
 
 ### Fixed
 

@@ -65,9 +65,12 @@ import {
   choicesWords,
   choiceView,
   type DeclaredChoice,
+  groupDefaults,
   readChoices,
   settleChoices,
   shownChoices,
+  userGroupsOf,
+  withDefaults,
 } from './merge-choices.ts'
 import { principalOf } from './principal.ts'
 import { type Told, withoutApprovalRefused } from './without-approval.ts'
@@ -881,6 +884,8 @@ export interface WorkspaceRequestsOptions {
       imported?: boolean
       /** Story 696: the choices answered, settled against those declared at the merge. */
       choices?: Readonly<Record<string, string>>
+      /** Story 704: the defaults its sender's groups gave at the send, for a sent workspace. */
+      defaults?: Readonly<Record<string, string>>
     },
   ): Promise<
     | { ok: true; changeId: string; choices?: ChangeChoice[] }
@@ -981,6 +986,11 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
   const workspaces = new WorkspaceRepository(db)
   const auth = new AuthService(new AuthStore(db))
   const declared = () => options.choices?.() ?? []
+  /** Story 704: what a request records of its sender's group defaults, taken at the send. */
+  const senderDefaults = (principal: Principal): { defaults?: Record<string, string> } => {
+    const picked = groupDefaults(declared(), userGroupsOf(principal))
+    return Object.keys(picked).length > 0 ? { defaults: picked } : {}
+  }
 
   const engine = (): Approvals => {
     const found = options.approvals()
@@ -1148,7 +1158,7 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
     ])
     const person = (key: string) => ({ key, name: people.get(normaliseUuid(key)) ?? key })
     const waiting = request.state === 'waiting'
-    const choices = declared()
+    const choices = withDefaults(declared(), request.choices.defaults)
     const decides = waiting && parts.some((p) => p.can.approve.length + p.can.sendBack.length > 0)
     const sender = normaliseUuid(principal.id) === request.sentBy
     return {
@@ -1482,6 +1492,7 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
       approvals: through,
       skipped,
       choices: request.choices.answers,
+      defaults: request.choices.defaults ?? {},
     })
     if (!merged.ok && merged.refusals.length > 0) {
       await sendBackWhole(
@@ -1654,7 +1665,11 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
           note,
           publishAt: at,
           accepted,
-          choices: { answers: { ...(asked.choices ?? {}) }, changedBy: null },
+          choices: {
+            answers: { ...(asked.choices ?? {}) },
+            changedBy: null,
+            ...senderDefaults(principal),
+          },
         })
         const complete = await engine().startWorkspace(
           principal,
@@ -1756,8 +1771,12 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
         throw new RequestRefused(SAID.mergeBlocked, 409, rehearsed.blockers)
       const names = passedOver.map((w) => w.name)
       const answers = { ...(waiting?.choices.answers ?? {}), ...(asked.choices ?? {}) }
+      // Story 704: a waiting request keeps its sender's defaults; otherwise whoever merges.
+      const defaults = waiting
+        ? (waiting.choices.defaults ?? {})
+        : groupDefaults(declared(), userGroupsOf(principal))
       if (asked.rehearse) {
-        const would = settleChoices(declared(), answers)
+        const would = settleChoices(withDefaults(declared(), defaults), answers)
         return { workflows: names, request: null, ...(would.length > 0 ? { choices: would } : {}) }
       }
       const held = await pagesHeld(workspace)
@@ -1769,6 +1788,7 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
         skipped: unapproved,
         withoutApproval: { reason },
         choices: answers,
+        defaults,
       })
       if (!merged.ok)
         throw merged.refusals.length > 0
@@ -1801,7 +1821,7 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
             note: null,
             publishAt: null,
             accepted,
-            choices: { answers, changedBy: null },
+            choices: { answers, changedBy: null, ...senderDefaults(principal) },
           })
           await engine().startWorkspace(
             principal,
@@ -2088,7 +2108,9 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
       const by = { key: normaliseUuid(principal.id), name: principal.name }
       const next = changedChoices(request.choices, given, by)
       await records().setChoices(request.id, next)
-      const now = shownChoices(declared(), next.answers).filter((c) => c.key in given)
+      const now = shownChoices(withDefaults(declared(), next.defaults), next.answers).filter(
+        (c) => c.key in given,
+      )
       await audit(
         principal,
         'Changed choices',
