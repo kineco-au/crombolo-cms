@@ -49,6 +49,8 @@ Taken as defaults, not asked:
 
 - **One *Save* button.** For an administrator a click saves and the arrow opens the two choices; for
   anyone else a click opens them, so nothing is done that was not chosen.
+- ***Save and preview* is a dropdown too,** with the same two choices, as it saves first: the preview
+  opens from the workspace. For an administrator a click saves the draft in Main and previews it.
 - ***Save as New Workspace* asks for the name,** filled in with the item's.
 - ***Save Into Workspace* is not shown** where there is no workspace to offer: only those the person may
   change are, so never one waiting for approval.
