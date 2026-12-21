@@ -1,6 +1,6 @@
 # 708 — A webhook belongs to the environment it is on, and nothing carries it
 
-**Epic:** S — Workspaces and changes · **Priority:** must · **Size:** M · **Release:** —
+**Epic:** S — Workspaces and changes · **Priority:** must · **Size:** L · **Release:** —
 **Depends on:** 669, 670
 
 ## Story
@@ -56,22 +56,32 @@ Maintainer, 2026-12-21:
    headers, and how it is kept. A secret is read from standard input or an environment
    variable, never an argument.
 
-The only thing left carrying a webhook kept with the files is the site's own repository, when
-its code is deployed from git. The CMS can't stop that, and it is why that store exists: a
-webhook versioned and reviewed with the code, its secrets as `env:` references.
+4. **No workflow covers webhooks.** A workflow naming Settings (story 684) keeps covering the
+   other settings. A webhook write is made by whoever may change webhooks, and audited as now.
+5. **The files store goes.** Every webhook is kept in its environment's database:
+   - **The database store is always offered.** A header given as an `env:` reference is
+     stored as the reference and read when the webhook is sent, so it needs no key. A typed-in
+     secret is sealed with `CROMBOLO_SECRET_KEY` as now, and without the key it is refused,
+     naming the setting.
+   - **An upgrade step** moves each `schema/webhooks/*.ts` into that environment's database as
+     it is, keeping its key. Files can hold only `env:` references, so it never needs the key.
+     It is a migration, and its `release` is the version it ships in.
+   - **A file left in `schema/webhooks/` afterwards is ignored.** `crombolo status`,
+     `upgrade check` and the start-up log name each one, saying to delete it from the
+     repository. Nothing is refused, so a deploy that still has the files changes nothing.
+   - **`webhook()` in `@crombolo/crombolo/schema`,** the "Where it's kept" panel and
+     `webhooks/:key/store` go. The command line's webhooks commands work on the running site
+     (decision 3), not on files.
 
-## Still to decide
+## Still to check
 
-1. **A workflow naming Settings** (story 684) holds a settings write in Main and asks for it to
-   be made in a workspace. With no workspace to hold a webhook, the likely answer is that no
-   workflow covers webhooks: a write is made by whoever may change webhooks. The other answer,
-   refusing it while covered, leaves such a site unable to change webhooks at all.
-2. **Whether "With the site's files" still earns its place,** now that only a git deploy
-   carries it. Keep it for sites that review webhooks in pull requests, or keep every webhook
-   in its environment.
-3. **The webhook reported gone after the upgrade.** Find out what 0.106.0 changed that could
-   remove a webhook kept in the database, or stop one being found, before building. If it is a
-   fault of its own, it gets its own story.
+**A webhook reported gone after the upgrade to 0.106.0.** The host's webhook, made through the
+Management API, answered 404 after the upgrade. Nothing in 0.106.0's webhook code
+(`webhooks.ts`, its repository, the Management API handler and adapter) removes or hides one:
+the changes there are story 676's and 696's event fields and filters, and no migration touches
+the `webhook` table. Ask the host what the site's `CROMBOLO_SECRET_KEY` and the webhook's
+store were, and whether the site was replaced, pulled or restored from a site file across the
+upgrade, before building. If it is a fault of its own, it gets its own story.
 
 ## Acceptance criteria
 
@@ -83,9 +93,16 @@ webhook versioned and reviewed with the code, its secrets as `env:` references.
 - [ ] The webhook fires on the environment it was made on, as before.
 - [ ] `crombolo webhooks` makes, updates, lists, shows and deletes a running site's webhooks,
       locally and remotely, choosing how each is kept, with secrets never on the command line.
+- [ ] A workflow naming Settings holds no webhook write.
+- [ ] The upgrade step moves each file webhook into the database, keeping its key, events,
+      content types and `env:` headers, and it fires as before. A file left afterwards is
+      ignored and named by `status`, `upgrade check` and the start-up log.
+- [ ] Without `CROMBOLO_SECRET_KEY`, a webhook with `env:` headers is made and fires; a
+      typed-in secret is refused, naming the setting.
 - [ ] `workspaces.md`, `webhooks.md`, `content-transfer.md` and `workflows.md` say a webhook is
-      the environment's own and is carried by nothing. The list of what is "true of exactly one
+      the environment's own and is carried by nothing; `schema-as-code.md` drops webhook files. The list of what is "true of exactly one
       environment" names webhooks.
 - [ ] The release notes carry it, with an upgrade note: a site that relied on push, pull or a
-      replace to bring its webhooks sets them up on each environment, or keeps them in its
-      repository.
+      replace to bring its webhooks sets them up on each environment; `schema/webhooks/` is moved
+      into the database at the upgrade and then deleted from the repository; the migration is
+      listed.
