@@ -9,7 +9,6 @@ import { rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ChangeRepository, UserGroupRepository, WorkspaceRepository } from '@crombolo/data'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
-import { NOT_MERGE_ONLY } from '../packages/cli/src/support/merge-at-once.ts'
 import { ADMIN, signInAsGroup } from './support/harness.ts'
 import {
   cli,
@@ -178,11 +177,17 @@ describe('--merge from the command line (story 703)', () => {
     expect(ok(run('content', 'show', '/Hours', '-o', 'json')).out).not.toContain('Mine')
   }, 120_000)
 
-  test('a site whose Main is not merge-only refuses it; --choice needs --merge', async () => {
+  test('a site whose Main is not merge-only ignores it, publishing in Main; --choice needs --merge', async () => {
     await as('editor@example.com')
-    const off = cli(here, ['content', 'publish', '/Hours', '--merge'], base)
-    expect(off.code).toBe(ERROR_KINDS.usage.exitCode)
-    expect(off.err).toContain(NOT_MERGE_ONLY)
+    const before = await workspaces()
+    const off = cli(
+      here,
+      ['content', 'publish', '/Hours', '--merge', '--choice', 'site.release=wait', '-o', 'json'],
+      base,
+    )
+    expect(off.code, off.out + off.err).toBe(0)
+    expect(JSON.parse(off.out).merged).toBeNull()
+    expect(await workspaces()).toEqual(before)
     const alone = run('content', 'publish', '/Hours', '--choice', 'site.release=wait')
     expect(alone.code).toBe(ERROR_KINDS.usage.exitCode)
   }, 120_000)

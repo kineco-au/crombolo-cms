@@ -1287,7 +1287,8 @@ needs no prompt: the change goes to Main as a merge, by that person.
   there, merged at once as whoever is signed in (`support/merge-at-once.ts`), as `site import
   --merge` merges an import. Refused, writing nothing, where a workflow covers the page (or a
   page below it, with `--descendants`), where the person may not make or merge the change (the
-  workspace is discarded), and on a site whose Main is not merge-only. A conflict leaves the
+  workspace is discarded). On a site whose Main is not merge-only `--merge` and `--choice` are
+  ignored, as for `site import --merge`, and the change is made in Main. A conflict leaves the
   change in its workspace, naming it. `-o json` answers `merged: { workspace, changeId, choices }`.
 
 An extension's routes and screens (story 459) are sent the tab's workspace too, and what

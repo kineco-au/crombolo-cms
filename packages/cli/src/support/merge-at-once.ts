@@ -2,7 +2,8 @@
  * Story 703: `--merge` on the content commands that save or publish. Where Main takes changes
  * only by a merge, the change is made in a new workspace named after the page and merged into
  * Main at once as whoever is signed in, as `site import --merge` merges an import (story 700).
- * Refused, writing nothing, where a workflow covers it or the person may not merge it.
+ * Refused, writing nothing, where a workflow covers it or the person may not merge it. Ignored
+ * where Main is not merge-only, as `site import --merge` is: the change is made in Main.
  */
 
 import { ObjectTypes } from '@crombolo/core'
@@ -19,7 +20,7 @@ import { workSite } from './work-site.ts'
 export const mergeAtOnceFlags = {
   merge: Flags.boolean({
     summary:
-      'when Main takes changes only by a merge, make it in a workspace named after the page and merge that into Main at once',
+      'when Main takes changes only by a merge, make it in a workspace named after the page and merge that into Main at once; otherwise ignored',
     exclusive: ['workspace'],
   }),
   choice: Flags.string({
@@ -49,10 +50,6 @@ export interface Merged {
   changeId: string
   choices: RecordedChoice[]
 }
-
-/** The refusal when Main is not merge-only. */
-export const NOT_MERGE_ONLY =
-  '--merge is for a site whose Main takes changes only by a merge: leave it out, and the change is made in Main.'
 
 /** A Library item is not merged at once: it is Main's, or a workspace's (story 684). */
 export function refuseLibraryMerge(merge: boolean | undefined): void {
@@ -88,7 +85,7 @@ export async function withMergeAtOnce<T extends object>(
 ): Promise<T & { merged: Merged | null }> {
   if (!flags.merge) return { ...(await work(io, flags.workspace)), merged: null }
   const config = await siteConfig()
-  if (!config.mainMergeOnly) throw new CliError('usage', NOT_MERGE_ONLY)
+  if (!config.mainMergeOnly) return { ...(await work(io, undefined)), merged: null }
   const choices = choicesOf(flags.choice)
   const opened = await openFor(config, ref, flags)
   if (!opened) return { ...(await work(io, undefined)), merged: null }

@@ -30,7 +30,8 @@ point at `docs/stories/`.
   prompt, now titled *New workspace* with an info box giving the reason. A merge that fails
   leaves the change in its workspace and switches there, saying why. On the command line,
   `crombolo content publish <page> --merge` and `content update … --merge`, with `--choice`, do
-  the same; refused, writing nothing, where a workflow covers the page or you may not merge it.
+  the same; refused, writing nothing, where a workflow covers the page or you may not merge it,
+  and ignored, as `site import --merge` is, on a site whose Main is not merge-only.
   No migration.
 
 ### Fixed

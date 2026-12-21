@@ -45,6 +45,9 @@ The words on artboards 34 and 10 were approved on 2026-12-21.
    workspace named after the page, makes the change there and merges it at once as the signed-in
    person, as 700's `site import --merge` does for an import. It is refused, naming why, where a
    workflow covers the change or the person may not merge it, and nothing is written.
+6. **Accepted and ignored where Main is not merge-only** (maintainer, 2026-12-21): `--merge` on
+   `content publish` and `content update` makes the change in Main as usual, and `--choice` is
+   ignored with it, as 700 decided for `site import --merge`.
 
 ## Proposed
 
@@ -116,12 +119,12 @@ The words on artboards 34 and 10 were approved on 2026-12-21.
      publish an existing page); `content new` keeps `--workspace`, as the back office does for a
      page not saved yet. `--merge` and `--workspace` exclude each other; `--choice` needs
      `--merge`; a Library item refuses it.
-  6. Without merge-only Main, `--merge` is refused (usage), not quietly ignored.
+  6. Without merge-only Main, `--merge` was first refused (usage); the maintainer chose instead
+     to accept and ignore it, with `--choice` (decision 6): `withMergeAtOnce` runs the change in
+     Main and answers `merged: null`.
   7. On the command line, a change the person may not make or merge discards the workspace and
      says "Nothing was written."; a conflict keeps it, naming it.
-- **Words beyond the board and the story:** "--merge is for a site whose Main takes changes only
-  by a merge: leave it out, and the change is made in Main."; "--merge is for pages, not Library
-  items."; "Nothing was written." after a refusal; "Not published to Main: <reason> Your change is
+- **Words beyond the board and the story:** "--merge is for pages, not Library items."; "Nothing was written." after a refusal; "Not published to Main: <reason> Your change is
   kept in the workspace "<name>"." on the command line, with the hint "`crombolo workspace merge
   "<name>"` merges it once that is settled."; "<name> was merged into Main." (700's words); the
   flags' summaries.

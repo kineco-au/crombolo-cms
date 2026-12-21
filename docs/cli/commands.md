@@ -3707,7 +3707,7 @@ crombolo content publish <page> [--descendants] [--culture <culture>] [--at <at>
 | `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
-| `--merge` | boolean | When Main takes changes only by a merge, make it in a workspace named after the page and merge that into Main at once. |
+| `--merge` | boolean | When Main takes changes only by a merge, make it in a workspace named after the page and merge that into Main at once; otherwise ignored. |
 | `--choice` | string[] | With --merge: a choice for the merge, as <choice>=<option>; repeatable; its default where left out. |
 
 **Output** (bounded, with `-o json`):
@@ -3909,7 +3909,7 @@ crombolo content update <page> [--set <set>] [--set-file <set-file>] [--culture 
 | `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
 | `--unset` | string[] | Take a value away. |
 | `--name` | string | The page's name. |
-| `--merge` | boolean | When Main takes changes only by a merge, make it in a workspace named after the page and merge that into Main at once. |
+| `--merge` | boolean | When Main takes changes only by a merge, make it in a workspace named after the page and merge that into Main at once; otherwise ignored. |
 | `--choice` | string[] | With --merge: a choice for the merge, as <choice>=<option>; repeatable; its default where left out. |
 
 **Output** (single, with `-o json`):

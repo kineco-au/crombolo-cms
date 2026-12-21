@@ -6620,7 +6620,7 @@
         {
           "name": "--merge",
           "type": "boolean",
-          "description": "when Main takes changes only by a merge, make it in a workspace named after the page and merge that into Main at once"
+          "description": "when Main takes changes only by a merge, make it in a workspace named after the page and merge that into Main at once; otherwise ignored"
         },
         {
           "name": "--choice",
@@ -7256,7 +7256,7 @@
         {
           "name": "--merge",
           "type": "boolean",
-          "description": "when Main takes changes only by a merge, make it in a workspace named after the page and merge that into Main at once"
+          "description": "when Main takes changes only by a merge, make it in a workspace named after the page and merge that into Main at once; otherwise ignored"
         },
         {
           "name": "--choice",
