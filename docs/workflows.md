@@ -290,6 +290,56 @@ refusal says `maySkip`, it offers *Publish without approval* too (story 671), wh
 same request to Main again with `Crombolo-Without-Approval`, as it does the publish that
 follows a save, and stays in Main.
 
+### A covered page's bottom bar (story 716)
+
+A page a workflow covers, open in Main, says on its buttons that its change is saved to a
+workspace, so the dialog above no longer follows a button that promised something else:
+
+- **Save** and **Save and preview** each hold *Save as new workspace* and *Save into
+  workspace*. For anyone but an administrator a click opens the menu, so nothing is done that was
+  not chosen. *Save as new workspace* asks for its *Name*, starting as the page's, opens it,
+  saves the change there and switches to it. *Save into workspace* lists the workspaces the person
+  may change (open, theirs or shared with them, not waiting for approval), each with whose it is
+  and how many changes it holds, and is not offered where there is none; choosing one already
+  changing the page says *<workspace> already changes this page.*, with *Open it there* (the
+  page in that workspace, in a new tab), and saves nothing. *Save and preview* then opens the
+  preview, as Umbraco's does; the preview shows the page's draft in Main for now, as any preview
+  made in a workspace does, since a draft is previewed only from Main. A save that is cancelled, refused or fails leaves the page as typed in
+  Main, and a new workspace it opened is discarded.
+- **An administrator** keeps a plain click: *Save* keeps the draft in Main, with no dialog and no
+  reason, and publishes nothing; *Save and preview* saves it so and previews it. This alone
+  changes the gate's rule: the save carries `Crombolo-Draft-In-Main: true`, and the document
+  operations let it past (`draftOrCovered`, asking `mayDraftInMain` in
+  `packages/server/src/without-approval.ts`: an administrator signed in for themselves, never CI,
+  an API client or a sign-in through a provider), noting the workflow; the audit log's entry says
+  *Saved as a draft in Main, which "<workflow>" covers*. Only making and saving a page take it;
+  anyone else's save with it, and a publish, meet the covered refusal.
+- **Publish without approval** takes the place of *Save and publish*, with *Schedule publish*,
+  *Publish with descendants* and *Unpublish* in its menu, only for those who may use it: a
+  publisher every covering workflow lets skip it (story 671), and an administrator, who is asked a
+  *Reason* first (story 672). Nobody else sees a publish button.
+- **Where Main takes changes only by a merge**, every page's *Save* is the menu, an
+  administrator's too, and the publish button is story 703's.
+- **The server's answer.** `GET <backoffice>/crombolo/api/workspaces/save-choices?page=<key>`, or
+  `?parent=<key>&type=<key>&name=<name>` for a page being made, answers `{ covered, saveInMain,
+  publish, workspaces }`: `publish` is `keep` (the bar as it is), `skip`, `reason` or `none`, and
+  each workspace `{ key, name, mine, owner, changes, changesThis }`. A save into a workspace from
+  Main carries `Crombolo-Saved-From-Main: true`, and the workspace scope refuses it (`409`, titled
+  *<workspace> already changes this page.*) where the workspace already changes the page; one
+  waiting for approval, or not the person's, is refused as any write to it is.
+- **Asked as the page opens**, a new page beneath a covered one included. A page that becomes
+  covered while it is open keeps the bar it opened with, and the server's refusal still opens
+  the dialog above. A page no workflow covers, one whose workflow is turned off, and any page in
+  a workspace keep Umbraco's bar.
+- **Built as story 703's button is:** plugin workspace actions overwriting Umbraco's *Save*,
+  *Save and preview* and *Save and publish* while a condition holds, with their own menu items
+  and an element that opens the menu on a click (`covered-save.js`); its decisions are in
+  `covered-save-model.js`, tested in `tests/covered-save-backoffice.test.ts`;
+  `tests/covered-save.test.ts` holds the server and `tests/browser/covered-save.browser.ts`
+  each journey.
+- **Pages only for now.** Media, Library items, and the types, code and settings a workflow
+  covers by kind (story 684) keep *Save*, and the dialog above follows it.
+
 **A merge** that publishes or takes down a covered page without its workspace's approval (a
 staged change applied as it came) is refused, naming the workflow. On a locked site a change a
 workflow let through where it was made is not asked again

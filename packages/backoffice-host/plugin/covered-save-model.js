@@ -126,6 +126,10 @@ export const withoutApprovalHeaders = (reason) => ({
   ...(reason ? { 'Crombolo-Without-Approval-Reason': encodeURIComponent(reason) } : {}),
 })
 
+/** The address's query naming the workspace a new tab opens in (`workspaces.js`). */
+export const OPEN_IN_PARAM = 'crombolo-open-in'
+export const OPEN_IN_NAME_PARAM = 'crombolo-open-in-name'
+
 /** The address that opens a page in another workspace, in a tab of its own. Pure. */
 export function openThereAddress(base, page, workspace) {
   const to = new URL(`section/content/workspace/document/edit/${page}`, base)
@@ -133,10 +137,6 @@ export function openThereAddress(base, page, workspace) {
   to.searchParams.set(OPEN_IN_NAME_PARAM, workspace.name)
   return to.toString()
 }
-
-/** The address's query naming the workspace a new tab opens in (`workspaces.js`). */
-export const OPEN_IN_PARAM = 'crombolo-workspace'
-export const OPEN_IN_NAME_PARAM = 'crombolo-workspace-name'
 
 /**
  * The workspace an address asks a new tab to open in, `{ key, name }`, and the address without

@@ -68,21 +68,53 @@ the place of *Save and publish* for those who may use it, with its menu.
 
 ## Acceptance criteria
 
-- [ ] On a covered page in Main *Save* is a dropdown holding the two choices, and an administrator has
+- [x] On a covered page in Main *Save* is a dropdown holding the two choices, and an administrator has
       a plain *Save* too, from when the page opens, a new page beneath a covered one included.
 - [ ] *Save and preview* offers the same two choices, and previews the page in the workspace.
-- [ ] *Publish without approval* shows only to those who may use it, with *Schedule publish*, *Publish
+- [x] *Publish without approval* shows only to those who may use it, with *Schedule publish*, *Publish
       with descendants* and *Unpublish* in its menu; nobody else sees a publish button.
-- [ ] An administrator's plain *Save* keeps the draft in Main, in the audit log, and publishes nothing;
+- [x] An administrator's plain *Save* keeps the draft in Main, in the audit log, and publishes nothing;
       the server refuses the same save from anyone else.
-- [ ] *Save as New Workspace* makes the workspace, saves the change in it and leaves the person there.
-- [ ] *Save Into Workspace* saves the change in the workspace chosen and leaves the person there; one
+- [x] *Save as New Workspace* makes the workspace, saves the change in it and leaves the person there.
+- [x] *Save Into Workspace* saves the change in the workspace chosen and leaves the person there; one
       waiting for approval, or that they may not change, is not offered, and the server refuses it.
-- [ ] Nothing typed is lost when a save is refused, cancelled or fails.
-- [ ] A page no workflow covers, one whose workflow is turned off, and any page in a workspace keep the
+- [x] Nothing typed is lost when a save is refused, cancelled or fails.
+- [x] A page no workflow covers, one whose workflow is turned off, and any page in a workspace keep the
       buttons they have.
-- [ ] A page that becomes covered while it is open is still caught by the server, with today's dialog.
-- [ ] No new command: `--workspace <name>` already makes or uses a workspace on each command that
+- [x] A page that becomes covered while it is open is still caught by the server, with today's dialog.
+- [x] No new command: `--workspace <name>` already makes or uses a workspace on each command that
       changes covered content (stories `669`, `684`), and a test holds both.
 - [ ] Unit tests of which buttons show, and a browser test of each journey, run in CI.
-- [ ] `docs/workflows.md`, `docs/workspaces.md` and the release notes.
+- [x] `docs/workflows.md`, `docs/workspaces.md` and the release notes.
+
+## Implementation
+
+Pages are built; media, Library items and the types, code and settings a workflow covers by kind
+keep *Save* and today's dialog after it (decision 4 is not met there, a story of its own). The
+whole is described in [`docs/workflows.md`](../../workflows.md#a-covered-pages-bottom-bar-story-716).
+
+- **The server.** `GET <backoffice>/crombolo/api/workspaces/save-choices` answers the bar: whether
+  the page (or a page being made beneath one) is covered, whether the person keeps a plain Save,
+  which publish button shows (`keep`, `skip`, `reason`, `none`), and the workspaces to save into.
+  An administrator's save carrying `Crombolo-Draft-In-Main: true` passes the gate for making and
+  saving a page only (`draftOrCovered` in `packages/content/src/operations.ts`, asked of
+  `mayDraftInMain`), audited *Saved as a draft in Main, which "<workflow>" covers*. A save into a
+  workspace from Main carries `Crombolo-Saved-From-Main: true`, refused (`409`) where the workspace
+  already changes the page. Merge-only Main never takes the plain Save.
+- **The back office.** `covered-save.js` (decisions in `covered-save-model.js`) overwrites Umbraco's
+  *Save*, *Save and preview* and *Save and publish* while its condition holds, as story 703's
+  button does: a menu button for anyone but an administrator, a split button for one, and
+  *Publish without approval* with Umbraco's three publish menu items. The dialogs are native
+  `crombolo-dialog`s. *Open it there* opens the page in the other workspace in a new tab, the
+  workspace named in the address (`crombolo-open-in`) and taken by `workspaces.js` as the tab
+  starts. The vendored client is unchanged.
+- **The covered prompt** (`covered-prompt-model.js`) gained headers on Main's writes (`marked`), extra
+  headers on a workspace's writes, and whether a write there was saved.
+- **Not met: the preview from the workspace.** *Save and preview* saves into the workspace and opens
+  Umbraco's preview, which renders a draft only from Main (`renderPreview` in `server.ts`), as every
+  preview made inside a workspace does today: making the draft preview follow a workspace is a
+  server change of its own.
+- **Tests.** `tests/covered-save.test.ts` (both dialects), `tests/covered-save-backoffice.test.ts`,
+  the CLI case in `tests/covered-cli.test.ts`, and `tests/browser/covered-save.browser.ts`, one
+  journey each; `covered-prompt`, `without-approval` and `publish-to-main` browser files open the
+  page before it is covered, or use the menu, where 716 changed what they met. Not yet run in CI.

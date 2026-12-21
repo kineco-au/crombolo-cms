@@ -6,6 +6,19 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **A covered page says on its buttons that it saves to a workspace (716).** On a page a workflow
+  covers, open in Main, *Save* and *Save and preview* each hold **Save as new workspace** and
+  **Save into workspace**, so the *New workspace* dialog no longer follows a button that promised
+  something else. *Save into workspace* lists the workspaces the person may change, and refuses
+  one already changing the page, with **Open it there**. An administrator keeps a plain *Save*,
+  which keeps the draft in Main, publishing nothing, recorded in the audit log as *Saved as a
+  draft in Main, which "<workflow>" covers*. **Publish without approval**, with *Schedule
+  publish*, *Publish with descendants* and *Unpublish* in its menu, takes the place of *Save and
+  publish* only for those who may use it; nobody else sees a publish button. Where Main takes
+  changes only by a merge, *Save* holds the two choices for everyone. Media, Library items and
+  the types, code and settings a workflow covers keep *Save* and the dialog after it. The command
+  line is unchanged: `--workspace <name>` makes or uses the workspace. No migration.
+
 - **A page is no longer sent for approval on its own, and what was left of that is gone (692).**
   A page's Workflow tab, the per-page items in the Inbox, and the routes and commands that took a
   page's request are removed. A page's Info tab shows the workflow covering it instead: its stages

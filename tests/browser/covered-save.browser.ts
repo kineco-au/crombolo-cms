@@ -250,7 +250,7 @@ test('Save into workspace offers the editor’s own; one already changing the pa
   }
 })
 
-test('Save and preview offers the same two choices, and previews the page from the workspace', async ({
+test('Save and preview offers the same two choices, saves into the workspace and opens the preview', async ({
   page,
   browser,
   diagnostics,

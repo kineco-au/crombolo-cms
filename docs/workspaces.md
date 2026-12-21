@@ -928,7 +928,10 @@ tree's lock:
   one opened to work in is sent.
 - **A covered change starts in a workspace** (story 669): Main refuses it, and the back
   office's Save or Publish asks for a new workspace, named as the page to start with, saves
-  the change there and switches to it ([workflows](workflows.md#the-gate)).
+  the change there and switches to it ([workflows](workflows.md#the-gate)). Story 716: a page
+  covered when it opens says so on its buttons instead: *Save* and *Save and preview* hold
+  *Save as new workspace* and *Save into workspace*, and an administrator's plain *Save* keeps
+  the draft in Main ([workflows](workflows.md#a-covered-pages-bottom-bar-story-716)).
 - **What follows a Main write follows the merge, once:** each page's event goes
   through Main's event sink (webhooks, search, the outbox) and the published cache is
   rebuilt.
@@ -1286,8 +1289,10 @@ changes only by a merge. Every direct write to Main of a page, media, a Library 
 of types and code or a settings value is refused, administrators included, from the back
 office, the Management API, the plugin's routes, the remote protocol, API clients and the
 command line: *Main takes changes only by a merge: make this change in a workspace.* The back
-office's Save or Publish in Main offers story 669's prompt, opening a named workspace holding
-the change and switching to it; the command line takes `--workspace <name>` and an API client
+office's *Save* in Main holds *Save as new workspace* and *Save into workspace*, for an
+administrator too (story 716, [workflows](workflows.md#a-covered-pages-bottom-bar-story-716)),
+and a Publish offers story 669's prompt, opening a named workspace holding the change and
+switching to it; the command line takes `--workspace <name>` and an API client
 the `Crombolo-Workspace` header. A workspace is merged by whoever holds each change's
 permissions (story 650): directly where no workflow covers it, by approval where one does.
 Schedules set in a workspace take effect at its merge. Not affected: a site's first start,
@@ -1318,7 +1323,8 @@ needs no prompt: the change goes to Main as a merge, by that person.
   merge-only, no workflow covers the page, the person may update and publish it where it stands,
   no more than one choice is declared, and it is not CI. `GET /mine` answers `mainMergeOnly`,
   and only then is the button registered. A page not saved yet keeps Umbraco's button.
-- **Fallbacks keep 669's prompt:** *Save* alone, a page a workflow covers, one the person may
+- **Fallbacks keep 669's prompt:** *Save* alone (since story 716, *Save* holds *Save as new
+  workspace* and *Save into workspace* instead), a page a workflow covers, one the person may
   not publish, more than one choice declared, a page not saved yet. The prompt is titled
   *New workspace*, with an info box under the title giving the reason: "Main takes changes only
   by a merge, so this change needs a new workspace.", or "<Workflow> covers this page, so this

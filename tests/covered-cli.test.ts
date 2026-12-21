@@ -134,6 +134,21 @@ describe('covered pages at the command line (story 669)', () => {
     expect(opened?.name).toBe('Autumn')
   }, 120_000)
 
+  test('--workspace uses the open workspace of that name; Main still refuses an administrator there (story 716)', async () => {
+    ok('content', 'update', '/Home', '--set', 'title=Opened', '--workspace', 'Winter')
+    const again = json<{ workspace: string }>(
+      ...['content', 'update', '/Home', '--set', 'title=Winter', '--workspace', 'Winter'],
+    )
+    expect(again.workspace).toBe('Winter')
+    const named = (await database((db) => new WorkspaceRepository(db).all())).filter(
+      (w) => w.name === 'Winter',
+    )
+    expect(named).toHaveLength(1)
+    expect(title('/Home', '--workspace', 'Winter')).toBe('Winter')
+    // The back office's plain Save is no command: the command line asks for a workspace still.
+    refused(['content', 'update', '/Home', '--set', 'title=Nope'], 'refused', 'Sign-off covers')
+  }, 120_000)
+
   test('who may see a covered page is changed with --workspace, not in Main', () => {
     const access = ['content', 'access', 'set', '/Home', '--group', 'Staff']
     const pages = ['--login-page', '/Sign in', '--no-access-page', '/Sign in']
