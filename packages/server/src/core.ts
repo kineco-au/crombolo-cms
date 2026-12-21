@@ -984,21 +984,21 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
       )
     bundleMediaFolders = resolved.folders
   }
-  /** Story 704: a merge choice's defaults may name only user groups the site has. */
-  const choiceGroupsMissing = async (bundles: Parameters<typeof declaredChoices>[0]) =>
-    choiceGroupProblems(
+  /**
+   * Story 704: a merge choice's default for a user group the site does not have is skipped,
+   * and said in the log; `crombolo status` says it too.
+   */
+  const warnChoiceGroups = async (bundles: Parameters<typeof declaredChoices>[0]) => {
+    const missing = choiceGroupProblems(
       declaredChoices(bundles),
       (await new UserGroupRepository(db).all()).map((g) => g.alias),
     )
-  {
-    const problems = await choiceGroupsMissing([
-      ...config.bundles,
-      { id: SITE_CHOICES, mergeChoices: config.mergeChoices },
-    ])
-    if (problems.length > 0)
-      throw new Error(`The site's merge choices cannot be asked:
-- ${problems.join('\n- ')}`)
+    for (const problem of missing) log.warning('{problem}', { problem })
   }
+  await warnChoiceGroups([
+    ...config.bundles,
+    { id: SITE_CHOICES, mergeChoices: config.mergeChoices },
+  ])
 
   let routeTable: LiveRouteTable | undefined
   /** The site routes a bundle declares, as the route table checks them, before it is mounted. */
@@ -1084,8 +1084,9 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
         ...(routeTable?.problems(siteRoutesOf(bundle)) ?? []),
       ]
       const media = await resolveBundleMediaFolders(db, [bundle], name)
-      problems.push(...media.problems, ...(await choiceGroupsMissing([bundle])))
+      problems.push(...media.problems)
       if (problems.length > 0) throw new Error(problems.join(' '))
+      await warnChoiceGroups([bundle])
       const chain = await tablesOf(bundle, pkg)
       // Nothing awaited from here, so no request sees it half mounted.
       const mounted = bundles.add(bundle, pkg)

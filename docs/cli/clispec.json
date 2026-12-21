@@ -18696,6 +18696,14 @@
           "items": {
             "type": "string"
           }
+        },
+        {
+          "name": "warnings",
+          "type": "array",
+          "description": "what is worth fixing but stops nothing, never counted as a problem",
+          "items": {
+            "type": "string"
+          }
         }
       ],
       "errors": ["usage", "internal"],

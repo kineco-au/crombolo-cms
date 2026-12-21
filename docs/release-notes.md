@@ -18,8 +18,9 @@ point at `docs/stories/`.
   *Wait for the next release* and publishers to *Publish now*. Whoever merges starts at, and
   records when they leave it out, the option of the first of their groups listed, otherwise
   `default`. A workspace sent for approval keeps its sender's, taken at the send, whoever
-  approves it last. An option not the choice's own, or a group the site does not have, stops the
-  server, naming it. No migration.
+  approves it last. An option not the choice's own stops the server, naming it; a group the site
+  does not have is skipped, and named in the start-up log and by `crombolo status`, under its
+  new warnings. No migration.
 - **Publishing to a merge-only Main in one step (703).** Where Main takes changes only by a
   merge, publishing a page no workflow covers, which you could publish directly, goes straight
   to Main: it is saved and published in a workspace named after the page and merged at once, by

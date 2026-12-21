@@ -442,8 +442,9 @@ export function releases() {
   to option keys, such as `{ editor: 'wait', publisher: 'now' }`. Whoever merges gets the option
   of the first group listed that they are in, otherwise `default`. For a workspace sent for
   approval it is its sender's, taken at the send: the last approval records it whoever gives it.
-  An option that is not the choice's own, or a group the site does not have, refuses to start,
-  naming it; so does deleting a group a choice names, at the next start.
+  An option that is not the choice's own refuses to start, naming it. A group the site does not
+  have, such as one deleted since, is skipped, and named in the start-up log and in
+  `crombolo status`.
 
 The site's own code asks the same way without an extension: `mergeChoices` in
 `crombolo.config.ts`, each key `site.<key>`, listed after the extensions' (story 702). While it

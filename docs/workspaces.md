@@ -1166,9 +1166,12 @@ mapped to option keys (`{ editor: 'wait', publisher: 'now' }`).
   Inbox shows them, and the last approval records them whoever gives it. An administrator's merge
   without approval of a waiting request takes them too; of one never sent, the administrator's.
   A request sent before 704 holds none and takes `default`.
-- **Checked at start-up:** an option that is not the choice's own, or a group the site does not
-  have (`choiceGroupProblems`, against the user groups in the database), stops the server, or
-  refuses an extension started later, naming it.
+- **Checked at start-up:** an option that is not the choice's own stops the server, or refuses
+  an extension started later, naming it. A group the site does not have (`choiceGroupProblems`,
+  against the user groups in the database), such as one deleted in the back office, stops
+  nothing (decision 2): its entry is skipped, so the person gets the next group listed, else
+  `default`; it is a warning in the start-up log, again for an extension started later, and in
+  `crombolo status` (`warnings`, which never changes the exit).
 
 ## A new owner when rights are taken away (story 682)
 

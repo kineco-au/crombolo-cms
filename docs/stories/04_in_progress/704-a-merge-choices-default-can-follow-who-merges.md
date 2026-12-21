@@ -22,6 +22,11 @@ Asked for by another session.
 1. **The sender's groups decide** for a sent workspace (maintainer, 2026-12-21): the sender sees
    their group's default at *Send for approval*, and that is what the last approval records unless
    the sender or an approver changes it (696). The default never shifts after sending.
+2. **A missing group is skipped, with a warning** (maintainer, 2026-12-21): a `defaults` entry
+   naming a user group the site does not have no longer stops the site from starting, so deleting
+   a group in the back office cannot stop the next restart. The entry is skipped, the person
+   getting the next group listed or else `default`, and the group is named in the start-up log and
+   in `crombolo status`. An unknown option still refuses to start.
 
 ## Proposed
 
@@ -38,7 +43,9 @@ Asked for by another session.
 
 - [x] A choice with `defaults` shows each group its own default, and a merge or send that leaves
       it out records that default.
-- [x] An unknown option or group in `defaults` refuses to start, naming it.
+- [x] An unknown option in `defaults` refuses to start, naming it. An entry naming a group the
+      site does not have is skipped (the next group listed, else `default`), and the group is
+      named in the start-up log and in `crombolo status`.
 - [x] Without `defaults`, nothing changes.
 - [x] Tests, docs (`docs/extensions.md` "Choices on a merge", `docs/configuration.md` for 702's),
       release notes.
@@ -63,7 +70,10 @@ Asked for by another session.
 - Decision taken: "the first of their groups listed" is read as the first entry in `defaults`
   the person belongs to, so the declaration fixes the order, not the user's group order.
 - Start-up: groups are checked after the database opens (`core.ts`), for the config's bundles and
-  `mergeChoices`, and again for an extension started later. Deleting a group a choice names stops
-  the next start, naming it.
+  `mergeChoices`, and again for an extension started later. A missing group is logged as a
+  warning, never refused (decision 2); `groupDefaults` already passes over it, as nobody is in
+  it. `siteStatus` checks the same and lists it under `warnings`, which `crombolo status` prints
+  without counting it a problem, so its exit is unchanged.
 - The back office needed no change: it shows the `default` the server answers.
-- Tests: `tests/merge-choices.test.ts` ("story 704"), `tests/site-merge-choices.test.ts`.
+- Tests: `tests/merge-choices.test.ts` ("story 704"), `tests/site-merge-choices.test.ts` (the skip,
+  the logged warning and `siteStatus`'s `warnings`).

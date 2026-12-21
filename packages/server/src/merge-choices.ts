@@ -97,7 +97,7 @@ function groupDefaultsProblems(
 
 /**
  * Story 704: the user groups the declared choices' `defaults` name that the site does not
- * have, each said. Pure.
+ * have, each said. Such an entry is skipped, never refused. Pure.
  */
 export function choiceGroupProblems(
   declared: readonly DeclaredChoice[],
@@ -109,7 +109,7 @@ export function choiceGroupProblems(
       .filter((group) => !known.has(group.toLowerCase()))
       .map(
         (group) =>
-          `Merge choice "${choice.key}" gives a default for "${group}", which is not a user group.`,
+          `Merge choice "${choice.key}" gives a default for "${group}", which is not a user group: it is skipped.`,
       ),
   )
 }

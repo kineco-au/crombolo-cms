@@ -181,6 +181,7 @@ crombolo status
   - `older` (boolean)
 - `backOffice` (object)
 - `problems` (array of string)
+- `warnings` (array of string)
 
 **Fails with:** `usage`, `internal`.
 

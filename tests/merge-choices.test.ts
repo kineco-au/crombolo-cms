@@ -972,7 +972,7 @@ describe('a default for each user group (story 704)', () => {
   test('a group the site does not have is named', () => {
     expect(choiceGroupProblems(declared(BY_GROUP), ['admin', 'Editor', 'writer'])).toEqual([])
     expect(choiceGroupProblems(declared(BY_GROUP), ['editor'])).toEqual([
-      'Merge choice "releases.release" gives a default for "writer", which is not a user group.',
+      'Merge choice "releases.release" gives a default for "writer", which is not a user group: it is skipped.',
     ])
   })
 
@@ -980,6 +980,12 @@ describe('a default for each user group (story 704)', () => {
     const choices = declared(BY_GROUP, NOTIFY)
     expect(groupDefaults(choices, ['editor', 'writer'])).toEqual({ 'releases.release': 'now' })
     expect(groupDefaults(choices, ['Editor'])).toEqual({ 'releases.release': 'wait' })
+    // A group the site does not have is skipped: the next listed, else the default.
+    const missing = declared({ ...RELEASE, defaults: { gone: 'wait', editor: 'now' } })
+    expect(groupDefaults(missing, ['editor'])).toEqual({ 'releases.release': 'now' })
+    expect(
+      choicesFor(declared({ ...RELEASE, defaults: { gone: 'wait' } }), ['editor'])[0]?.default,
+    ).toBe('now')
     expect(choicesFor(choices, ['editor']).map((c) => c.default)).toEqual(['wait', 'no'])
     expect(choicesFor(choices, ['admin']).map((c) => c.default)).toEqual(['now', 'no'])
     expect(settleChoices(choicesFor(choices, ['editor']), {})[0]).toEqual(
