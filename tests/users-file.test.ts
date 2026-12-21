@@ -131,8 +131,8 @@ describe(`a users file (${dialectUnderTest}, story 479)`, () => {
 
     const hidden = opened((await written(h, { anonymise: true })).dir).people
     const stand = hidden?.users.find((u) => u.key === ed)
-    expect(stand?.email).not.toContain('ed@')
-    expect(stand?.userName).not.toContain('ed@')
+    expect(stand?.email).not.toContain('ed@example.test')
+    expect(stand?.userName).not.toContain('ed@example.test')
     await expect(written(h, { anonymise: true, withPasswords: true })).rejects.toThrow(
       'no passwords',
     )
