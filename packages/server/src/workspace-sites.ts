@@ -160,7 +160,6 @@ export function createWorkspaceSites(options: {
           workspace.key
         current.own = options.processes.rendererFor(
           { id: workspace.id, key: workspace.key, name },
-          current.cache,
           current.shared,
           () => current.revision,
         )

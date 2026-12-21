@@ -8,10 +8,13 @@
 import { isOutcome, Outcome, type OutcomeStatus, ok } from '@crombolo/core'
 import type { Db } from '@crombolo/data'
 import {
+  type FormFieldRenderer,
+  type FormFieldRenderProps,
   markPersonal,
   type PublishedCache,
   type RequestMember,
   type RequestValues,
+  renderToString,
   type SiteCarts,
   type SiteCommerce,
   type SiteContent,
@@ -93,11 +96,17 @@ type Service = keyof typeof CALLS
 type Call = (...args: any[]) => unknown
 
 function methodOf(
-  services: SiteServices,
+  services: SiteServices | undefined,
+  fields: ReadonlyMap<string, FormFieldRenderer> | undefined,
   shop: ShopReads | null,
   path: readonly string[],
 ): Call | undefined {
   const [service = '', name = '', query = ''] = path
+  if (service === 'fields') {
+    const draw = fields?.get(name)
+    return draw && ((props: FormFieldRenderProps) => renderToString(draw(props)))
+  }
+  if (!services) return undefined
   if (service === 'queries') {
     const modules = services.queries as Record<string, Record<string, Call>>
     const module = Object.hasOwn(modules, name) ? modules[name] : undefined
@@ -116,7 +125,10 @@ function methodOf(
 /** Makes one call on the node, in the request's own scope, and says how it went. */
 export async function answerService(
   options: {
-    site: () => SiteServices
+    /** The request's own services; none for a page rendered without them. */
+    site: (() => SiteServices) | undefined
+    /** How the bundles' form fields draw (story 719). */
+    fields?: ReadonlyMap<string, FormFieldRenderer>
     shop: ShopReads | null
     culture: string | null
     url: string
@@ -128,7 +140,7 @@ export async function answerService(
   const personal = { value: false }
   try {
     const value = await servicesScope({ culture, url, request, personal }, async () => {
-      const method = methodOf(options.site(), options.shop, call.path)
+      const method = methodOf(options.site?.(), options.fields, options.shop, call.path)
       if (!method) throw new Error(`site().${call.path.join('.')} is not one of its services.`)
       return method(...call.args)
     })

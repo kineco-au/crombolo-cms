@@ -7,10 +7,19 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { sampleCommerce } from '@crombolo/commerce-sample'
-import { Outcome, ok } from '@crombolo/core'
+import {
+  FORM_RENDERED_FIELD,
+  FORM_TOKEN_FIELD,
+  Outcome,
+  ok,
+  PRODUCT_CATALOGUE_TYPE_KEY,
+} from '@crombolo/core'
 import { ContentTypeRepository, DocumentRepository, defineSiteTables } from '@crombolo/data'
 import type { QueryCaller } from '@crombolo/render'
+import type { CromboloConfig } from '@crombolo/server'
+import { type FixturePackage, siteDeclaring } from './support/bundles.ts'
 import { dialectUnderTest } from './support/db.ts'
+import { FORMS_PACKAGE, formsBundle } from './support/form-types-bundle.ts'
 import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
@@ -66,9 +75,19 @@ export default async () => {
 }
 `
 
-async function services(code: string) {
+async function services(
+  code: string,
+  extra: {
+    files?: Record<string, string>
+    config?: Partial<CromboloConfig>
+    values?: { alias: string; value: unknown }[]
+    packages?: Record<string, FixturePackage>
+  } = {},
+) {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
-  const root = mkdtempSync(join(process.cwd(), 'output', 'workspace-services-'))
+  const root = extra.packages
+    ? siteDeclaring('workspace-services', extra.packages)
+    : mkdtempSync(join(process.cwd(), 'output', 'workspace-services-'))
   dirs.push(root)
   for (const dir of ['scripts', 'css']) mkdirSync(join(root, dir), { recursive: true })
   writeFiles(root, {
@@ -79,7 +98,8 @@ async function services(code: string) {
       "import Heading from '../parts/heading.tsx'\nimport Asks from '../parts/asks.tsx'\nexport default () => <main><Heading /><Asks /></main>\n",
     'components/parts/heading.tsx': 'export default () => <h1>Welcome</h1>\n',
     'components/parts/asks.tsx': part(code),
-    'package.json': '{ "name": "site" }\n',
+    ...(extra.packages ? {} : { 'package.json': '{ "name": "site" }\n' }),
+    ...extra.files,
   })
   const carts = new Map()
   const connector = sampleCommerce({ carts })
@@ -98,6 +118,7 @@ async function services(code: string) {
       database: { tables: siteTables },
       queries: { species },
       commerce: connector,
+      ...extra.config,
     },
   })
   open.push(h)
@@ -112,14 +133,24 @@ async function services(code: string) {
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     })
   const typeKey = (await new ContentTypeRepository(db).byAlias('contentPage'))?.key as string
-  const created = await send('POST', `${V1}/document`, {
-    documentType: { id: typeKey },
-    parent: null,
-    values: [],
-    variants: [{ culture: null, segment: null, name: 'Home' }],
-  })
-  const home = created.headers.get('umb-generated-resource') as string
-  await send('PUT', `${V1}/document/${home}/publish`, { publishSchedules: [{ culture: null }] })
+  const publish = async (
+    name: string,
+    parent: string | null = null,
+    type = typeKey,
+    values: { alias: string; value: unknown }[] = [],
+  ) => {
+    const created = await send('POST', `${V1}/document`, {
+      documentType: { id: type },
+      parent: parent ? { id: parent } : null,
+      values: values.map((value) => ({ culture: null, segment: null, ...value })),
+      variants: [{ culture: null, segment: null, name }],
+    })
+    expect(created.status, await created.clone().text()).toBe(201)
+    const key = created.headers.get('umb-generated-resource') as string
+    await send('PUT', `${V1}/document/${key}/publish`, { publishSchedules: [{ culture: null }] })
+    return key
+  }
+  const home = await publish('Home', null, typeKey, extra.values)
 
   const made = (await (await send('POST', WORKSPACES, { name: 'Spring sale' })).json()) as {
     key: string
@@ -135,7 +166,7 @@ async function services(code: string) {
   const host = `http://${made.key.replaceAll('-', '')}.preview.test`
   let entry = ''
   /** The page on the workspace's own address, as someone who opened it. */
-  const visit = async (cookie = '') => {
+  const visit = async (cookie = '', path = '/') => {
     if (!entry) {
       const opening = (await (
         await send('POST', `${WORKSPACES}/${made.key}/open`, { path: '/' })
@@ -144,18 +175,20 @@ async function services(code: string) {
       entry = first.headers.getSetCookie()[0]?.split(';')[0] ?? ''
     }
     return h.server.fetch(
-      new Request(`${host}/`, { headers: { cookie: [entry, cookie].filter(Boolean).join('; ') } }),
+      new Request(`${host}${path}`, {
+        headers: { cookie: [entry, cookie].filter(Boolean).join('; ') },
+      }),
     )
   }
-  const main = (cookie = '') =>
-    h.server.fetch(new Request('http://localhost/', { headers: cookie ? { cookie } : {} }))
+  const main = (cookie = '', path = '/') =>
+    h.server.fetch(new Request(`http://localhost${path}`, { headers: cookie ? { cookie } : {} }))
   const checked = async () =>
     (await (await send('GET', `${WORKSPACES}/${made.key}/render?path=/`)).json()) as {
       status: string
       html?: string
       error?: string
     }
-  return { h, db, carts, connector, home, workspace: made.key, visit, main, checked }
+  return { h, db, carts, connector, home, workspace: made.key, visit, main, checked, publish }
 }
 
 const printed = (html: string) => {
@@ -265,5 +298,161 @@ describe(`the site's services in a workspace's own process (${dialectUnderTest})
     expect((await given.checked()).error).toContain(
       'site().queries.species.count was given something other than plain values',
     )
+  })
+})
+
+/** What of a page is the same wherever it is rendered: not the changed heading, nor a form's token. */
+const same = (html: string) =>
+  html
+    .replace(/<h1>.*?<\/h1>/g, '')
+    .replace(/<input[^>]*>/g, (input) =>
+      input.includes(`"${FORM_TOKEN_FIELD}"`) || input.includes(`"${FORM_RENDERED_FIELD}"`)
+        ? input.replace(/value="[^"]+"/, 'value')
+        : input,
+    )
+
+const FORM = '00000000-0000-4000-8000-000000000719'
+
+/** Story 719: what else a page there was without. */
+describe(`a page in a workspace's own process (${dialectUnderTest})`, () => {
+  test("shows a picked form, with a field a bundle's type draws, and takes what it sends", async () => {
+    const s = await services('return null', {
+      values: [{ alias: 'form', value: FORM }],
+      packages: FORMS_PACKAGE,
+      config: { bundles: [formsBundle()] },
+      files: {
+        'components/content-types/contentPage.type.ts': `import { formPicker, pageType } from '@crombolo/crombolo/schema'
+
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  properties: { form: { type: formPicker, name: 'Form' } },
+})
+`,
+        'components/content-types/contentPage.tsx': `import { Form } from '@crombolo/crombolo'
+import Heading from '../parts/heading.tsx'
+export default ({ model, submission }) => (
+  <main><Heading /><Form form={model.value('form')} submission={submission} /></main>
+)
+`,
+        'components/forms/signUp.form.ts': `import { form } from '@crombolo/crombolo/schema'
+
+export const signUp = form({
+  key: '${FORM}',
+  name: 'Sign up',
+  messageOnSubmit: 'Thanks.',
+  pages: [{ groups: [{ fields: [
+    { alias: 'email', type: 'email', caption: 'Email', mandatory: true },
+    { alias: 'postcode', type: 'postcode', caption: 'Postcode', settings: { country: 'AU' } },
+  ] }] }],
+})
+`,
+      },
+    })
+    const main = await (await s.main()).text()
+    expect(main).toContain('data-country="AU"')
+    const html = await (await s.visit()).text()
+    expect(html).toContain('<h1>Sale ')
+    expect(html).not.toContain('<!--field:')
+    expect(same(html)).toBe(same(main))
+    const value = (name: string) =>
+      new RegExp(`name="${name}"[^>]*value="([^"]+)"|value="([^"]+)"[^>]*name="${name}"`)
+        .exec(html)
+        ?.slice(1)
+        .find(Boolean) ?? ''
+    const sent = await s.h.server.fetch(
+      new Request(`http://localhost/crombolo/forms/${FORM}`, {
+        method: 'POST',
+        body: new URLSearchParams({
+          email: 'ada@example.test',
+          postcode: '2000',
+          [FORM_TOKEN_FIELD]: value(FORM_TOKEN_FIELD),
+          [FORM_RENDERED_FIELD]: value(FORM_RENDERED_FIELD),
+        }),
+        redirect: 'manual',
+      }),
+    )
+    expect(sent.status, await sent.clone().text()).toBe(303)
+  })
+
+  test("a product's own address shows the product, and one no product has is not found", async () => {
+    const s = await services('return null', {
+      files: {
+        'components/content-types/productCatalogue.tsx':
+          "import Heading from '../parts/heading.tsx'\nexport default () => <main><Heading /></main>\n",
+        'components/content-types/productCatalogue/product.tsx': `import Heading from '../../parts/heading.tsx'
+export default ({ model, product }) => <main><Heading /><p>{product.title} in {model.name}</p></main>
+`,
+      },
+    })
+    await s.publish('Shop', s.home, PRODUCT_CATALOGUE_TYPE_KEY)
+    await s.h.server.commerceHandles?.readAll()
+    await s.h.server.cache.fresh()
+    const main = await s.main('', '/shop/ceramic-mug')
+    expect(main.status).toBe(200)
+    const own = await s.visit('', '/shop/ceramic-mug')
+    expect(own.status).toBe(200)
+    const html = await own.text()
+    expect(html).toContain('<h1>Sale ')
+    expect(same(html)).toBe(same(await main.text()))
+    expect((await s.visit('', '/shop/no-such-mug')).status).toBe(404)
+  })
+
+  test("an action's result is shown to who sent it", async () => {
+    const s = await services('return null', {
+      files: {
+        'components/actions/notes.ts': `import { ok } from '@crombolo/common'
+export function save(formData) {
+  return ok({ hello: String(formData.get('name')) })
+}
+`,
+        'components/parts/asks.tsx': `import { actionState } from '@crombolo/crombolo'
+import * as notes from '../actions/notes.ts'
+export default () => (
+  <form action={notes.save}><output>{JSON.stringify(actionState(notes.save) ?? null)}</output></form>
+)
+`,
+      },
+    })
+    const sent = await s.h.server.fetch(
+      new Request('http://localhost/crombolo/actions/notes.save', {
+        method: 'POST',
+        body: new URLSearchParams({ name: 'Ada' }),
+        redirect: 'manual',
+      }),
+    )
+    expect(sent.status, await sent.clone().text()).toBe(303)
+    const flash = /crombolo-action=[^;]+/.exec(sent.headers.get('set-cookie') ?? '')?.[0] ?? ''
+    expect(flash).not.toBe('')
+    const main = printed(await (await s.main(flash)).text())
+    expect(JSON.stringify(main)).toContain('Ada')
+    expect(printed(await (await s.visit(flash)).text())).toEqual(main)
+    expect(printed(await (await s.visit()).text())).toBeNull()
+  })
+
+  test('a status page is told what it answers', async () => {
+    const s = await services('return (await site().queries.species.hidden()).unwrap()', {
+      files: {
+        'components/content-types/lost.type.ts':
+          "import { pageType } from '@crombolo/crombolo/schema'\n\nexport const lost = pageType({ name: 'Lost', allowAtRoot: true })\n",
+        'components/content-types/lost.tsx': `import { usePage } from '@crombolo/crombolo'
+import Heading from '../parts/heading.tsx'
+export default () => <main><Heading /><output>{JSON.stringify(usePage().outcome)}</output></main>
+`,
+      },
+      config: { pages: { notFound: '/lost' } },
+    })
+    const lost = (await new ContentTypeRepository(s.db).byAlias('lost'))?.key as string
+    await s.publish('Lost', null, lost)
+    await s.h.server.cache.fresh()
+    const main = await s.main()
+    expect(main.status).toBe(404)
+    const told = printed(await main.text())
+    expect(told).toMatchObject({ status: 404, message: 'no such species' })
+    const own = await s.visit()
+    expect(own.status).toBe(404)
+    const html = await own.text()
+    expect(html).toContain('<h1>Sale ')
+    expect(printed(html)).toEqual(told)
   })
 })

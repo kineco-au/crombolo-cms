@@ -10,6 +10,14 @@
  * same id, and `memory` now and then. While a page renders it may send `ask`, a call
  * of the site's services (story 717), answered by `answered` with the call's id.
  */
+
+import { AsyncLocalStorage } from 'node:async_hooks'
+import {
+  BUILT_IN_FORM_TYPES,
+  type FormFieldTypeInfo,
+  type FormTypes,
+  type SchemaForm,
+} from '@crombolo/core'
 import {
   connect,
   type Db,
@@ -17,13 +25,24 @@ import {
   type NodeSchemaState,
   type WorkspaceScope,
 } from '@crombolo/data'
-import { contentForNode, MediaCache, PublishedCache, type RenderRequest } from '@crombolo/render'
+import {
+  contentForNode,
+  type FormFieldRenderer,
+  MediaCache,
+  type PageActions,
+  PublishedCache,
+  RawHtml,
+  type RenderRequest,
+  setFormFieldTypes,
+  setFormTokenSigner,
+} from '@crombolo/render'
 import {
   createMediaSource,
   createPublishedContentSource,
   loadDraftNode,
 } from './adapters/documents.ts'
 import type { CromboloConfig } from './config.ts'
+import { formSigningSecret, signFormToken } from './form-submit.ts'
 import { siteSearchFor } from './site-search.ts'
 import {
   createProcessServices,
@@ -50,13 +69,24 @@ export interface ChildInit {
   componentsDir: string
   renderTimeoutMs: number
   services: ServicesInit
+  /** The field types the site's bundles add (story 719): the node draws them. */
+  formFields: FormFieldTypeInfo[]
 }
 
 /** What of a render's request can cross to the process: plain values only. */
 export type PlainRequest = Pick<
   RenderRequest,
-  'member' | 'origin' | 'url' | 'seo' | 'preview' | 'antiforgery' | 'submission' | 'part'
-> & { headers?: Array<[string, string]> }
+  | 'member'
+  | 'origin'
+  | 'url'
+  | 'seo'
+  | 'preview'
+  | 'antiforgery'
+  | 'submission'
+  | 'part'
+  | 'product'
+  | 'outcome'
+> & { headers?: Array<[string, string]>; flash?: PageActions['flash'] }
 
 export interface ChildRender {
   type: 'render'
@@ -70,6 +100,8 @@ export interface ChildRender {
   revision: string
   /** Whether the page has the site's services: whoever asked for it gave them. */
   site: boolean
+  /** The site's forms as JSON, when they are not those last sent. */
+  forms?: string
 }
 
 /** The node's answer to an `ask`. */
@@ -104,6 +136,7 @@ let revision = ''
 let schema: { nodeState: NodeSchemaState; nodeId: string } | undefined
 
 let services: ReturnType<typeof createProcessServices> | undefined
+let forms: readonly SchemaForm[] = []
 const asked = new Map<number, (answer: ServiceAnswer) => void>()
 let nextCall = 1
 
@@ -125,6 +158,34 @@ function ask(id: number, call: ServiceCall): Promise<ServiceAnswer> {
   })
 }
 
+/** The bundles' fields a page rendering holds, each a mark until the node has drawn it. */
+const drawing = new AsyncLocalStorage<{ id: number; fields: Map<string, Promise<string>> }>()
+
+/** Field types drawn by the node: a field is drawn at once, so what it draws goes in after. */
+function useFormFields(added: readonly FormFieldTypeInfo[]) {
+  const draws = (type: string): FormFieldRenderer => {
+    return (props) => {
+      const page = drawing.getStore()
+      if (!page) return null
+      const mark = `<!--field:${crypto.randomUUID()}-->`
+      const drawn = ask(page.id, { path: ['fields', type], args: [props] }).then((answer) => {
+        if (answer.kind === 'value') return String(answer.value)
+        throw new Error(
+          answer.kind === 'error' ? answer.message : `The ${type} field was not drawn.`,
+        )
+      })
+      drawn.catch(() => {})
+      page.fields.set(mark, drawn)
+      return new RawHtml(mark)
+    }
+  }
+  const types: FormTypes = {
+    ...BUILT_IN_FORM_TYPES,
+    fields: new Map([...BUILT_IN_FORM_TYPES.fields, ...added.map((f) => [f.type, f] as const)]),
+  }
+  setFormFieldTypes(types, new Map(added.map((f) => [f.type, draws(f.type)])))
+}
+
 async function init(message: ChildInit) {
   db = await connect({ dialect: message.dialect, file: message.sqliteFile, poolSize: 2 })
   workspace = message.workspace
@@ -144,8 +205,13 @@ async function init(message: ChildInit) {
         createMediaSource(db, { nodeState: message.nodeState, nodeId: message.nodeId }),
         { budgetBytes: MEDIA_CACHE_BYTES },
       ),
+      form: (key) => forms.find((form) => (form.key ?? form.alias) === key),
+      forms: () => forms,
     },
   )
+  const secret = await formSigningSecret(db)
+  setFormTokenSigner((formKey, renderedAt) => signFormToken(secret, formKey, renderedAt))
+  useFormFields(message.formFields)
   services = createProcessServices({ db, cache, init: message.services })
   views = createWorkspaceViews({
     db,
@@ -178,6 +244,7 @@ async function contentOf(message: ChildRender) {
 
 async function render(message: ChildRender) {
   if (!cache || !views || !workspace || !db) return
+  if (message.forms !== undefined) forms = JSON.parse(message.forms) as SchemaForm[]
   if (message.revision !== revision) {
     cache.invalidate()
     revision = message.revision
@@ -189,22 +256,34 @@ async function render(message: ChildRender) {
       send({ type: 'rendered', id: message.id, status: 'notFound' })
       return
     }
-    const { headers, ...plain } = message.request
-    const result = await renderer.renderModel(content, message.culture, {
+    const { headers, flash, ...plain } = message.request
+    const fields = new Map<string, Promise<string>>()
+    const request: RenderRequest = {
       ...plain,
+      ...(flash ? { actions: { flash } } : {}),
       ...(headers ? { headers: new Headers(headers) } : {}),
       search: siteSearchFor(db, cache, plain.member),
       ...(message.site && services
         ? { site: services(plain.member, (call) => ask(message.id, call)) }
         : {}),
-    })
+    }
+    const result = await drawing.run({ id: message.id, fields }, () =>
+      renderer.renderModel(content, message.culture, request),
+    )
     const answer: ChildAnswer = { type: 'rendered', id: message.id, status: result.status }
     if (result.status === 'ok' || result.status === 'outcome') {
       answer.personal = result.personal
       if (result.revalidate !== undefined) answer.revalidate = result.revalidate
       if (result.memberFiles) answer.memberFiles = result.memberFiles
     }
-    if (result.status === 'ok') answer.html = result.html
+    if (result.status === 'ok') {
+      let html = result.html
+      for (const [mark, drawn] of fields) {
+        const field = await drawn
+        html = html.replaceAll(mark, () => field)
+      }
+      answer.html = html
+    }
     if (result.status === 'error') answer.error = result.error.message
     if (result.status === 'redirect') answer.location = result.location
     if (result.status === 'outcome')
