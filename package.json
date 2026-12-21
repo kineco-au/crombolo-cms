@@ -34,7 +34,7 @@
     "docker:test:accessibility": "docker compose run --rm cms-test-browser bun run test:accessibility",
     "docker:test:browser": "docker compose run --rm cms-test-browser",
     "docker:test:load": "docker compose run --rm cms-test-sqlite bun run test:load && docker compose run --rm cms-test bun run test:load && bun run docker:test:load:memory",
-    "docker:test:load:memory": "bun test ./tests/load/memory-512.load.ts --timeout 600000",
+    "docker:test:load:memory": "CROMBOLO_DB=sqlite bun test ./tests/load/memory-512.load.ts --timeout 600000",
     "docker:test:integration": "docker compose run --rm cms-test-sqlite bun run test:integration",
     "docker:test:integration:postgres": "docker compose run --rm cms-test bun run test:integration:postgres",
     "image:check": "bun run scripts/image-check.ts",
