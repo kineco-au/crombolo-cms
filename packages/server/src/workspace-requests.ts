@@ -1523,6 +1523,8 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
       skipped,
       choices: request.choices.answers,
     })
+    // Story 705: merged by another meanwhile (an administrator's, of one that never merged).
+    if (!merged.ok && (await workspaces.byId(workspace.id))?.state === 'merged') return
     if (!merged.ok && merged.refusals.length > 0) {
       await sendBackWhole(
         request,
@@ -1746,6 +1748,9 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
      * approved, saying why: one waiting, or one not sent. Rehearsed first and refused as a
      * merge is; with `rehearse`, only asked. The request closes merged without approval, the
      * change and the audit log carry the reason, and the approvers passed over are told.
+     * Story 705: the workflows passed over are claimed under the request's lock before the
+     * merge, and given back if it is refused. One whose every part approved but which never
+     * merged is merged on its approvals.
      */
     async mergeWithoutApproval(
       principal: Principal,
@@ -1775,10 +1780,11 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
       const waiting = await records().waitingFor(workspace.id)
       const coverage = await workspaceCoverage(db, workspace, await options.preview(workspace))
       const parts = waiting ? await engine().ofWorkspace(principal, waiting.id) : []
-      const passedOver: SchemaWorkflow[] = waiting
+      let passedOver: SchemaWorkflow[] = waiting
         ? parts.filter((p) => p.state === 'waiting').map((p) => p.workflow)
         : coverage.workflows.map((w) => w.workflow)
-      if (passedOver.length === 0) throw new ApprovalRefused(SAID.notCovered, 409)
+      const stuck = parts.length > 0 && parts.every((p) => PART_DONE.has(p.state))
+      if (passedOver.length === 0 && !stuck) throw new ApprovalRefused(SAID.notCovered, 409)
       const approved = new Set(
         parts.filter((p) => p.state === 'approved').map((p) => p.workflow.alias),
       )
@@ -1800,20 +1806,61 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
         const would = settleChoices(declared(), answers)
         return { workflows: names, request: null, ...(would.length > 0 ? { choices: would } : {}) }
       }
+      if (waiting && stuck) {
+        await mergeApproved(principal, waiting, workspace)
+        return {
+          workflows: [],
+          request: await view(principal, (await records().byId(waiting.id)) as WorkspaceRequest),
+        }
+      }
+      // Story 705: the parts still waiting are claimed, so no approval or withdraw comes between.
+      let claimed: Array<{ id: number; key: string }> = []
+      if (waiting) {
+        const got = await underLock(waiting.id, async (tx) => {
+          const repo = new ApprovalRepository(tx)
+          const open = (await repo.ofWorkspaceRequest(waiting.id)).filter(
+            (p) => p.state === 'waiting',
+          )
+          for (const part of open) await repo.setState(part.id, 'not-approved')
+          return open.map((p) => ({ id: p.id, key: p.key }))
+        })
+        if (!got) throw new ApprovalRefused(SAID.decided, 409)
+        claimed = got
+        const keys = new Set(claimed.map((c) => c.key))
+        passedOver = parts.filter((p) => keys.has(p.key)).map((p) => p.workflow)
+      }
+      const giveBack = async () => {
+        if (!waiting || claimed.length === 0) return
+        await underLock(
+          waiting.id,
+          async (tx) => {
+            const repo = new ApprovalRepository(tx)
+            for (const part of claimed) await repo.setState(part.id, 'waiting')
+          },
+          true,
+        )
+      }
       const held = await pagesHeld(workspace)
-      const without = listed(names.map((n) => `"${n}"`))
-      const merged = await options.merge(workspace, principal, {
-        accepted,
-        publishAt: waiting?.publishAt ?? null,
-        approvals: without,
-        skipped: unapproved,
-        withoutApproval: { reason },
-        choices: answers,
-      })
-      if (!merged.ok)
+      const without = listed(passedOver.map((w) => `"${w.name}"`))
+      const merged = await options
+        .merge(workspace, principal, {
+          accepted,
+          publishAt: waiting?.publishAt ?? null,
+          approvals: without,
+          skipped: unapproved,
+          withoutApproval: { reason },
+          choices: answers,
+        })
+        .catch(async (error: unknown) => {
+          await giveBack()
+          throw error
+        })
+      if (!merged.ok) {
+        await giveBack()
         throw merged.refusals.length > 0
           ? new RequestRefused(SAID.sendRefused, 403, merged.refusals)
           : new RequestRefused(SAID.mergeBlocked, 409, merged.blockers)
+      }
       const by = { key: normaliseUuid(principal.id), name: principal.name }
       const notApproved = { by, reason }
       const passed = new Set(passedOver.map((w) => w.alias))
@@ -1828,11 +1875,21 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
       const outcome = `Not approved: merged by ${principal.name}. Reason: ${reason}`
       let request = waiting
       if (request) {
-        await engine().endWorkspace(request.id, {
-          state: 'not-approved',
-          userKey: principal.id,
-          comment: reason,
-        })
+        const finishing = request
+        await underLock(
+          finishing.id,
+          async (tx) => {
+            const repo = new ApprovalRepository(tx)
+            for (const part of claimed)
+              await repo.record(part.id, {
+                kind: 'not-approved',
+                userKey: principal.id,
+                comment: reason,
+              })
+            await records(tx).finish(finishing.id, 'merged', outcome, changeKey)
+          },
+          true,
+        )
       } else {
         request = await db.transaction(async (tx) => {
           const made = await records(tx).create({
@@ -1857,10 +1914,10 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
             },
             tx,
           )
+          await records(tx).finish(made.id, 'merged', outcome, changeKey)
           return made
         })
       }
-      await records().finish(request.id, 'merged', outcome, changeKey)
       await announce(MERGED_WITHOUT_APPROVAL, await aboutOf(principal, request, workspace, held), {
         by: principal,
       })
@@ -1877,7 +1934,7 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
         by,
       })
       return {
-        workflows: names,
+        workflows: passedOver.map((w) => w.name),
         request: await view(principal, (await records().byId(request.id)) as WorkspaceRequest),
         ...(merged.choices?.length ? { choices: merged.choices } : {}),
       }

@@ -113,6 +113,29 @@ A decision takes its request's row first, as story 701's indexer takes the node 
     lock: with another part still waiting it marks the turned-off ones not approved and carries
     on; with none (an approval landed meanwhile) it goes on to merge without approval, as it
     always did when nothing else was waiting.
+- **Merge without approval** (`mergeWithoutApproval`, story 672) claims the parts still
+  waiting under `underLock`, setting them `not-approved` (state only), so an approval, a
+  withdraw or a pass-over finds the request decided. Refused there, it answers *This request
+  has already been decided.* If the merge is refused or fails, `giveBack` sets the claimed
+  parts waiting again, under the lock; their steps were never touched. Merged, the history
+  entries and `finish(..., 'merged')` are written in one transaction under the lock. With no
+  request waiting, the request it makes is finished in the transaction that makes it.
+- **A request stuck with every part done** (a merge cut short after the last approval claimed
+  it): withdrawing it is refused, so it cannot end withdrawn while a merge runs. An
+  administrator's merge without approval accepts it and runs `mergeApproved`, merging as its
+  sender on its approvals, as the last approval would have; refused there, it is sent back
+  whole, as then. The reason the administrator gives is checked as for any merge without
+  approval but not recorded, since nothing is passed over.
+- **Two merges at once.** That recovery may meet a merge still running. `runWorkspaceMerge`
+  (`packages/content/src/workspace-merge-run.ts`) now reads each workspace again inside its
+  transaction, under the content tree's lock, and blocks one already merged with the existing
+  words *This workspace was merged already.*; `mergeApproved` returns quietly when its merge was
+  refused because another merged the workspace, rather than sending it back.
+- **A workflow changed or removed** (`syncWorkflows`, `packages/data/src/workflow-store.ts`,
+  story 674): each page's request is restarted or withdrawn in a transaction under its row's
+  lock, read again there. Each workspace part takes its `workspace_request` row first, then the
+  part's, and is skipped when either no longer waits. The sync's own transaction, where it has
+  one, holds the locks until it commits.
 - No migration: the claim is the part's own state change, made under the lock.
 
 ### Tests
@@ -130,7 +153,11 @@ A decision takes its request's row first, as story 701's indexer takes the node 
 - Postgres only, listed in `docs/testing.md`: the two branches of a split approved at once;
   an approval and a send-back at once (`tests/approvals.test.ts`); the last stages of two
   workflows approved at once, and the last approval beside a withdraw
-  (`tests/workspace-requests.test.ts`). Each holds the row a
+  (`tests/workspace-requests.test.ts`).
+- Both databases, `tests/workspace-requests.test.ts`, "a workspace whose every part approved
+  but never merged": the state is made directly (every part `approved`, the request waiting);
+  withdrawing is refused, and an administrator's merge without approval merges it on its
+  approvals. Each holds the row a
   decision locks from a second connection (`tests/support/held-row.ts`), as story 701's test
   does, with `FOR NO KEY UPDATE`: that conflicts with the decisions' `FOR UPDATE` but not with
   the key-share locks their inserts' foreign keys take. Both decisions are started while it is

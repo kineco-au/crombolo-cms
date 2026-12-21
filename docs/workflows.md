@@ -550,8 +550,15 @@ being sent on its own at its merge.
   the last part merges it. Withdrawing the workspace, sending it back whole and passing over
   workflows being turned off take the same row first and read it again: once it no longer
   waits, or every part is done and its merge is under way, they are refused, *This request has
-  already been decided.*, so a workspace ends merged or withdrawn, never both. SQLite has one
-  writer and is left alone, as `rowLock` does.
+  already been decided.*, so a workspace ends merged or withdrawn, never both. An
+  administrator's merge without approval claims the parts still waiting under the same lock
+  before it merges, gives them back if the merge is refused, and finishes the request in a
+  transaction under the lock. A request whose every part approved but which never merged
+  (its merge cut short) is merged on its approvals by an administrator's merge without
+  approval; withdrawing it stays refused. A workflow changed or removed (story 674) restarts or
+  withdraws each request under its row's lock, a workspace's request's row first. The merge
+  itself refuses a workspace already merged, *This workspace was merged already.*, so two
+  merges at once cannot both write. SQLite has one writer and is left alone, as `rowLock` does.
 - **The last approval merges it,** as its sender, rehearsed again first: a conflict or
   finding that has come up since sends it back, naming it, and nothing is written. Its
   publishes and take-downs happen in that merge, approved.

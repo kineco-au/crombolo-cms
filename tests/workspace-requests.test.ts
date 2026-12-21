@@ -1333,6 +1333,40 @@ describe(`a workspace through a branching workflow's other shapes (${dialectUnde
   })
 })
 
+describe(`a workspace whose every part approved but never merged (${dialectUnderTest}, story 705)`, () => {
+  test('withdrawing it is refused, and an administrator merging it without approval merges it on its approvals', async () => {
+    const s = await site()
+    const privacy = await s.page('policy', 'Privacy')
+    const banner = await s.page('notice', 'Banner')
+    const key = await s.workspace('Stuck', [
+      [privacy, 'Privacy new'],
+      [banner, 'Banner new'],
+    ])
+    await s.ok(await s.send(key), 201)
+    // As a last approval leaves it, with its merge never finished.
+    await s.db.q
+      .updateTable('approval_request')
+      .set({ state: 'approved' })
+      .where('workspace_request_id', 'is not', null)
+      .execute()
+    const withdraw = await s.call(s.people.editor, 'POST', `${WORKSPACES}/${key}/withdraw`)
+    expect(withdraw.status).toBe(409)
+    expect(await withdraw.text()).toContain('This request has already been decided.')
+    expect((await s.request(key)).request?.state).toBe('waiting')
+
+    await s.ok(
+      await s.call(s.admin, 'POST', `${WORKSPACES}/${key}/without-approval`, {
+        reason: 'It never merged',
+      }),
+    )
+    expect((await s.viewOf(key)).state).toBe('merged')
+    expect((await s.request(key)).past.map((r) => r.state)).toEqual(['merged'])
+    expect(await s.inMain(privacy)).toEqual({ body: 'Privacy new', state: 'Published' })
+    expect(await s.inMain(banner)).toEqual({ body: 'Banner new', state: 'Published' })
+    expect((await s.audit(key)).filter((a) => a === 'Merged on approval')).toHaveLength(1)
+  })
+})
+
 describe(`a workspace decided at the same moment (${dialectUnderTest}, story 705)`, () => {
   test.skipIf(dialectUnderTest !== 'postgres')(
     'the last stages of two workflows approved at the same moment merge it exactly once',
