@@ -1093,6 +1093,7 @@ async function installBundleContentAs(
       }
     const staged = await input.stage({
       payloadDir: bundle.payloadDir,
+      opened: { set, openBlob: bundle.openBlob },
       name: input.label ?? bundle.package.packageName ?? manifest.id,
       bundleId: manifest.id,
       replace: Boolean(replace),

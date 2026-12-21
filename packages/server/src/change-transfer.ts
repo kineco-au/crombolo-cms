@@ -63,6 +63,7 @@ import {
   type ChangeOrder,
   type ChangePageState,
   type ChangeValue,
+  type ContentSet,
   type CoveredPages,
   earlierAddressesOf,
   isBundleFolder,
@@ -160,6 +161,13 @@ export interface SitePage {
 export interface SiteSnapshot {
   files: Record<string, string>
   pages: Record<string, SitePage>
+}
+
+/** Story 710: a bundle's content as opened with its passphrase: its set, and its media files' bytes. */
+export interface StagedContent {
+  set: ContentSet
+  /** A carried media file's bytes as they were exported. */
+  openBlob: (key: string, bytes: Uint8Array) => Uint8Array
 }
 
 /** What staging a site bundle did, or would do with `check`. */
@@ -2826,6 +2834,8 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         /** Fields the import's answers keep as this site has them, by page: `alias` or `alias@culture`. */
         keep?: ReadonlyMap<string, ReadonlySet<string>>
       }
+      /** Story 710: the bundle's content as an import opened it, read rather than its sealed set. */
+      opened?: StagedContent
     },
     principal: Principal,
     /** Whether the person may stage this change: one carrying code needs Install code. */
@@ -2842,7 +2852,9 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         'It is not a site bundle this site can read',
         loaded.problems.map((p) => `${p.file}: ${p.message}`).join(' '),
       )
-    if (loaded.set.sealed)
+    const set = input.opened?.set ?? loaded.set
+    const openBlob = input.opened?.openBlob ?? ((_key: string, bytes: Uint8Array) => bytes)
+    if (set.sealed)
       return refused(400, 'sealed', 'Its content is sealed: export it with its content open')
 
     // What the bundle carries, as this site would hold it.
@@ -2880,7 +2892,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     }
     const folders = new Map<string, ChangeFolder>()
     const placing: Array<{ key: string; parent: string; sortOrder: number }> = []
-    for (const node of loaded.set.nodes) {
+    for (const node of set.nodes) {
       if (isBundleFolder(node.kind)) {
         folders.set(normaliseUuid(node.key), {
           key: normaliseUuid(node.key),
@@ -3120,8 +3132,11 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       )
     const media = new Map<string, Uint8Array>()
     for (const url of change.media) {
-      const onDisk = loaded.blobs.get(url.replace(/^\/media\//, '')) ?? loaded.blobs.get(url)
-      if (onDisk) media.set(url, new Uint8Array(await Bun.file(onDisk).arrayBuffer()))
+      const stripped = url.replace(/^\/media\//, '')
+      const key = loaded.blobs.has(stripped) ? stripped : url
+      const onDisk = loaded.blobs.get(key)
+      if (onDisk)
+        media.set(url, openBlob(key, new Uint8Array(await Bun.file(onDisk).arrayBuffer())))
     }
     const told = {
       pages: change.pages.map((p) => ({

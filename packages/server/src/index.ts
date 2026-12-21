@@ -156,6 +156,7 @@ export {
   importNote,
   importWorkspaceName,
   NOT_COVERED,
+  type StagedContent,
   type StagedImport,
 } from './import-staging.ts'
 export * from './islands.ts'
