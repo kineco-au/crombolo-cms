@@ -20,7 +20,7 @@ one.
 
 Asked for by another session. Decided with the maintainer on 2026-12-21: no dialog. Publish
 itself goes to Main, and a declared merge choice moves onto the button. The board is artboard 34.
-Still to settle: the words on artboard 34.
+The words on artboards 34 and 10 were approved on 2026-12-21.
 
 ## Decisions
 
@@ -34,9 +34,10 @@ Still to settle: the words on artboard 34.
    button is a plain *Publish to Main*.
 3. **Fallbacks keep 669's prompt:** *Save* without publishing (a draft still needs a workspace
    to hold it); more than one merge choice declared (a menu cannot ask two questions); the person
-   may not merge it; a workflow covers it (artboard 10's prompt). The prompt is retitled
-   *New workspace*, with an info box under the title: "Main takes changes only by a merge, so
-   this change needs a new workspace."
+   may not merge it; a workflow covers it (artboard 10's prompt). Both prompts are retitled
+   *New workspace*, with an info box under the title giving the reason: "Main takes changes only
+   by a merge, so this change needs a new workspace.", or, where a workflow covers it, "<Workflow>
+   covers this page, so this change needs a new workspace." (artboard 10 updated).
 4. **Inside a named workspace nothing changes:** Publish stays within it, and the choice is asked
    at the merge.
 5. **The command line does it too:** `--merge` on the content commands that save or publish
@@ -61,7 +62,7 @@ Still to settle: the words on artboard 34.
       main click the default, and the answer recorded is the one picked. With none, it reads
       *Publish to Main*.
 - [ ] Each fallback (covered, not theirs to merge, *Save* alone, more than one choice) opens 669's
-      prompt, titled *New workspace* with its info box; inside a named workspace nothing changes.
+      prompt, titled *New workspace* with the info box giving its reason; inside a named workspace nothing changes.
 - [ ] `--merge` (with `--choice`) on the content commands publishes to a merge-only Main in one
       step, and is refused, writing nothing, where the change is covered or not theirs to merge;
       `-o json` answers the change made. `cli:spec` updated.
