@@ -44,12 +44,47 @@ code (which no person merging could answer).
 
 ## Acceptance criteria
 
-- [ ] A choice declared in config is listed by `GET workspaces/choices` as `site.<key>` and shown
+- [x] A choice declared in config is listed by `GET workspaces/choices` as `site.<key>` and shown
       in the back office's merge and *Send for approval* at its default.
-- [ ] Its answer is recorded on the change (`choices`), on `Crombolo.WorkspaceMerged`, and taken
+- [x] Its answer is recorded on the change (`choices`), on `Crombolo.WorkspaceMerged`, and taken
       by `importStager`'s `choices` and the CLI's `--choice`.
-- [ ] A bad declaration, or an installed extension whose id is `site` while choices are declared,
+- [x] A bad declaration, or an installed extension whose id is `site` while choices are declared,
       refuses to start, naming why.
-- [ ] With none declared, nothing changes.
-- [ ] Tests, docs (`docs/configuration.md`, `docs/workspaces.md`, `docs/extensions.md` "Choices on
+- [x] With none declared, nothing changes.
+- [x] Tests, docs (`docs/configuration.md`, `docs/workspaces.md`, `docs/extensions.md` "Choices on
       a merge"), release notes.
+
+## Implementation notes
+
+- `mergeChoices?: readonly MergeChoice[]` on `CromboloConfig` (`config.ts`), so `defineConfig`
+  takes it typed. `siteChoices` (`merge-choices.ts`) makes them `DeclaredChoice`s under the fixed
+  prefix `site` (`SITE_CHOICES`) through 696's `declaredChoices`; `server.ts` has one
+  `mergeChoices()`, the extensions' then the config's, handed to the workspace routes and the
+  change transfer, which is the only place 696's choices were read. Everything downstream (the
+  routes, *Send for approval*, the Inbox, without approval, `importStager`, the remote protocol,
+  the CLI, the change, the event, the audit log) takes them from there unchanged.
+- `siteChoiceProblems` checks the declaration with 696's `choiceProblems`, each prefixed
+  "mergeChoices in crombolo.config.ts:", and refuses an extension whose id is `site` while any
+  are declared. `core.ts` runs it at start-up, after the bundles' own checks, against every
+  discovered extension package and wired bundle ("The site's merge choices cannot be asked:"),
+  and again when an extension is mounted while the site runs.
+- No migration: the `choices` columns are migration 150's. No new words on screen: the back
+  office shows what `GET workspaces/choices` lists.
+- Tests: `tests/site-merge-choices.test.ts` (prefix and order, a bad declaration and the `site`
+  extension refused, listed after an extension's, a merge's answer on the change, its event and
+  the audit log, none declared); `tests/import-merge.test.ts` (`importStager`'s `choices`);
+  `tests/merge-choices-cli.test.ts` (`--choice site.when=…` on `workspace merge` and
+  `approvals choose`, read back by `approvals show`).
+
+### Decisions taken
+
+- Checked in `core.ts` at start-up rather than in `loadConfig`: the check needs the installed
+  extensions, and keeps `config.ts` free of the merge-choices module.
+- An extension with the id `site` is refused also when it is installed while the site runs, not
+  only at start-up, so the clash cannot arrive later.
+- The `MergeChoice` type is not re-exported from `@crombolo/crombolo`: `defineConfig` types the
+  declaration already, and it is exported from `@crombolo/server` and `@crombolo/extension`.
+- No browser test: the back office's merge and *Send for approval* render whatever
+  `GET workspaces/choices` lists, which 696's browser tests cover; a site choice changes nothing
+  there.
+

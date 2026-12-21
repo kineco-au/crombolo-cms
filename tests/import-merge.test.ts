@@ -68,7 +68,10 @@ const NOTIFY: MergeChoice = {
 }
 
 /** A server on a site of its own, with the page type, and the workflow where asked. */
-async function site(name: string, config: { mainMergeOnly?: boolean; workflow?: boolean } = {}) {
+async function site(
+  name: string,
+  config: { mainMergeOnly?: boolean; workflow?: boolean; mergeChoices?: MergeChoice[] } = {},
+) {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
   const root = siteDeclaring(name, {
     'releases-bundle': {
@@ -100,6 +103,7 @@ async function site(name: string, config: { mainMergeOnly?: boolean; workflow?: 
       workspaces: true,
       bundles: [releases],
       ...(config.mainMergeOnly ? { mainMergeOnly: true } : {}),
+      ...(config.mergeChoices ? { mergeChoices: config.mergeChoices } : {}),
     },
     keepDatabase: false,
   })
@@ -226,5 +230,28 @@ describe(`an import merged at once under Main merge-only (story 700, ${dialectUn
     expect(result.staged).toBeUndefined()
     expect(result.runId).toBeTruthy()
     expect(await roots(h)).toContain('Home')
+  }, 90_000)
+})
+
+describe(`an import's staged workspace with the site's own choice (story 702, ${dialectUnderTest})`, () => {
+  test('importStager takes it, after the extension’s, and it is on the change', async () => {
+    const out = await bundle()
+    const h = await site('import-merge-site-choice', {
+      mainMergeOnly: true,
+      mergeChoices: [{ ...RELEASE, key: 'when' }],
+    })
+    const refused = imported(h, out, { merge: true, choices: { 'site.colour': 'red' } })
+    await expect(refused).rejects.toThrow('There is no choice called "site.colour".')
+    const result = await imported(h, out, {
+      merge: true,
+      choices: { 'site.when': 'wait' },
+    })
+    const staged = result.staged as NonNullable<typeof result.staged>
+    const change = await new ChangeRepository(h.server.db).byId(staged.merged?.changeId as string)
+    expect(change?.choices?.map((c) => [c.key, c.option, c.default])).toEqual([
+      ['releases.release', 'now', true],
+      ['releases.notify', 'no', true],
+      ['site.when', 'wait', false],
+    ])
   }, 90_000)
 })

@@ -1,7 +1,8 @@
 /**
  * Story 696: an extension's choice on a merge from the command line: `workspace merge` and
  * `send` take `--choice <choice>=<option>`, the default where left out, and say what was
- * recorded; `approvals choose` changes it while the request waits, and says who did.
+ * recorded; `approvals choose` changes it while the request waits, and says who did. Story 702:
+ * the site's own, declared in `crombolo.config.ts`, the same, after the extension's.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { rmSync, writeFileSync } from 'node:fs'
@@ -42,6 +43,16 @@ const RELEASES = `export function releases() {
   }
 }
 `
+
+const WHEN = {
+  key: 'when',
+  label: 'When',
+  options: [
+    { key: 'today', label: 'Today' },
+    { key: 'later', label: 'Later' },
+  ],
+  default: 'today',
+}
 
 const type = (
   alias: string,
@@ -107,7 +118,7 @@ describe("an extension's choice on a merge, from the command line (story 696)", 
     const extensions = { releases: { grant: [], timeoutMs: 5000 } }
     writeFileSync(
       join(here.dir, 'crombolo.config.ts'),
-      `export default { extensions: ${JSON.stringify(extensions)} }\n`,
+      `export default { extensions: ${JSON.stringify(extensions)}, mergeChoices: [${JSON.stringify(WHEN)}] }\n`,
     )
     writeFiles(here.dir, {
       'components/content-types/policy.type.ts': type('policy', 'Policy'),
@@ -116,7 +127,11 @@ describe("an extension's choice on a merge, from the command line (story 696)", 
     })
     const synced = cli(here, ['types', 'sync'])
     expect(synced.code, synced.err).toBe(0)
-    const h = await serveSite(here, { workspaces: true, extensions }, { asBefore669: true })
+    const h = await serveSite(
+      here,
+      { workspaces: true, extensions, mergeChoices: [WHEN] },
+      { asBefore669: true },
+    )
     try {
       const types = new ContentTypeRepository(h.server.db)
       for (const [alias, name] of [
@@ -175,6 +190,8 @@ describe("an extension's choice on a merge, from the command line (story 696)", 
         '--yes',
         '--choice',
         'releases.release=wait',
+        '--choice',
+        'site.when=later',
         '--accept-lossy',
         'publishes-shared-draft',
         '-o',
@@ -184,6 +201,7 @@ describe("an extension's choice on a merge, from the command line (story 696)", 
     expect(merged.choices.map((c) => [c.key, c.option, c.default])).toEqual([
       ['releases.release', 'wait', false],
       ['releases.notify', 'no', true],
+      ['site.when', 'later', false],
     ])
     changed('News post', 'News')
     const said = run(
@@ -196,6 +214,7 @@ describe("an extension's choice on a merge, from the command line (story 696)", 
     )
     expect(said.code, said.err).toBe(0)
     expect(said.out).toContain('Release  Publish now (default)')
+    expect(said.out).toContain('When  Today (default)')
   }, 120_000)
 
   test('workspace send takes --choice; approvals choose changes it, saying who; the approval merges with it', async () => {
@@ -209,7 +228,15 @@ describe("an extension's choice on a merge, from the command line (story 696)", 
     expect(send('--choice', 'releases.notify=yes').code).toBe(0)
 
     await as('legal@example.com')
-    const chose = run('approvals', 'choose', 'Terms update', '--choice', 'releases.release=wait')
+    const chose = run(
+      'approvals',
+      'choose',
+      'Terms update',
+      '--choice',
+      'releases.release=wait',
+      '--choice',
+      'site.when=later',
+    )
     expect(chose.code, chose.err).toBe(0)
     expect(chose.out).toContain('Wait for the next release')
     expect(chose.out).toContain('Changed by legal@example.com')
@@ -219,7 +246,11 @@ describe("an extension's choice on a merge, from the command line (story 696)", 
     const shown = json<{ choices: Array<{ key: string; option: string }> }>(
       run('approvals', 'show', 'Terms update', '-o', 'json'),
     )
-    expect(shown.choices.map((c) => c.option)).toEqual(['wait', 'yes'])
+    expect(shown.choices.map((c) => [c.key, c.option])).toEqual([
+      ['releases.release', 'wait'],
+      ['releases.notify', 'yes'],
+      ['site.when', 'later'],
+    ])
     const approved = run('approvals', 'approve', 'Terms update')
     expect(approved.code, approved.err).toBe(0)
     expect(approved.out).toContain('approved and merged')

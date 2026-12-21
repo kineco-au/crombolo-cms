@@ -439,6 +439,10 @@ export function releases() {
 - **Asked, not checked.** The CMS keeps the answer; what it means is the extension's. A merge
   is never refused for one: left out, the default is taken, and the record says so.
 
+The site's own code asks the same way without an extension: `mergeChoices` in
+`crombolo.config.ts`, each key `site.<key>`, listed after the extensions' (story 702). While it
+declares any, an installed extension whose id is `site` is refused at start-up.
+
 docs/workspaces.md, "An extension's choices on a merge", has where each is asked and how it is
 recorded.
 

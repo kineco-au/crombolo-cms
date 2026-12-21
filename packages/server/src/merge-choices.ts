@@ -3,7 +3,8 @@
  * "Wait for the next release". Declared in what the extension registers, so the CMS knows it
  * without calling it; answered at the merge, at *Send for approval* and on the request while it
  * waits; recorded, defaults included, on the change the merge makes. The CMS gives a choice no
- * meaning. docs/workspaces.md, "An extension's choices on a merge".
+ * meaning. Story 702: a site's own config declares them too, each key `site.<key>`.
+ * docs/workspaces.md, "An extension's choices on a merge".
  */
 import type { ChangeChoice, RequestChoices } from '@crombolo/data'
 import { ApprovalRefused } from './approvals.ts'
@@ -88,6 +89,29 @@ export function declaredChoices(
       default: choice.default,
     })),
   )
+}
+
+/** Story 702: the prefix of every choice a site's own config declares. */
+export const SITE_CHOICES = 'site'
+
+/** The choices `crombolo.config.ts` declares, each key `site.<key>`, in declared order. Pure. */
+export function siteChoices(choices: readonly MergeChoice[] | undefined): DeclaredChoice[] {
+  return declaredChoices([{ id: SITE_CHOICES, mergeChoices: choices }])
+}
+
+/**
+ * Why the choices `crombolo.config.ts` declares cannot be asked, each said: a bad declaration,
+ * or an extension whose id is `site` while there are any. Pure.
+ */
+export function siteChoiceProblems(choices: unknown, extensionIds: readonly string[]): string[] {
+  const problems = choiceProblems(choices).map(
+    (problem) => `mergeChoices in crombolo.config.ts: ${problem}.`,
+  )
+  if (Array.isArray(choices) && choices.length > 0 && extensionIds.includes(SITE_CHOICES))
+    problems.push(
+      `An extension whose id is "${SITE_CHOICES}" is installed, and crombolo.config.ts declares mergeChoices, whose keys start "${SITE_CHOICES}.": remove one of them.`,
+    )
+  return problems
 }
 
 /** A choice answered with a key or option no extension declares: refused, naming it. */
