@@ -9,7 +9,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ContentTypeRepository } from '@crombolo/data'
-import { workspaceHosts } from '../packages/server/src/workspace-access.ts'
+import { besideWorkspaceSites, workspaceHosts } from '../packages/server/src/workspace-access.ts'
 import {
   isSitePath,
   onOrigin,
@@ -490,6 +490,24 @@ describe('where a workspace’s site is (story 415)', () => {
     expect(
       workspaceOriginOf(KEY, undefined, config, workspaceHosts('{workspace}--{host}')).origin,
     ).toBe(`https://${label(KEY)}--cms.acme.test`)
+  })
+})
+
+// Story 711: the Delivery API is a workspace's at both addresses, wherever the back office is.
+describe('what is never a workspace’s site (story 711)', () => {
+  test('the back office and Umbraco’s paths, but not the Delivery API at either address', () => {
+    for (const backOffice of ['/crombolo', '/admin']) {
+      const beside = (path: string) => besideWorkspaceSites(path, backOffice)
+      expect(beside('/crombolo/delivery/api/v2/content/item/')).toBe(false)
+      expect(beside('/crombolo/delivery/api')).toBe(false)
+      expect(beside('/umbraco/delivery/api/v2/settings')).toBe(false)
+      expect(beside(`${backOffice}/management/api/v1/document`)).toBe(true)
+      expect(beside(backOffice)).toBe(true)
+      expect(beside('/umbraco/management/api/v1/document')).toBe(true)
+      expect(beside('/about')).toBe(false)
+    }
+    expect(besideWorkspaceSites('/crombolo/delivery/apix', '/crombolo')).toBe(true)
+    expect(besideWorkspaceSites('/crombolo/api/workspaces', '/crombolo')).toBe(true)
   })
 })
 

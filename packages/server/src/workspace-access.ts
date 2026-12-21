@@ -13,6 +13,7 @@
  * API call.
  */
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
+import { DELIVERY_API_PREFIX, FIXED_DELIVERY_API_PREFIX } from '@crombolo/core'
 
 export const WORKSPACE_HANDOFF_PARAM = 'crombolo-workspace'
 export const WORKSPACE_LINK_PARAM = 'crombolo-workspace-link'
@@ -120,6 +121,17 @@ export function accessCookie(value: string | null, secure: boolean): string {
 /** A link's secret as it is stored: its SHA-256, so the table never holds one that opens anything. */
 export const linkSecretHash = (secret: string): string =>
   createHash('sha256').update(secret).digest('hex')
+
+const under = (path: string, prefix: string) => path === prefix || path.startsWith(`${prefix}/`)
+
+/**
+ * Whether a path is the CMS's own and never a workspace's site: the back office and Umbraco's
+ * paths. The Delivery API is a workspace's at both its addresses (story 711).
+ */
+export function besideWorkspaceSites(path: string, backOfficePath: string): boolean {
+  if (path.startsWith(DELIVERY_API_PREFIX) || under(path, FIXED_DELIVERY_API_PREFIX)) return false
+  return under(path, backOfficePath) || path.startsWith('/umbraco/')
+}
 
 /** A workspace key as a host label: its 32 hex digits. */
 export const hostLabel = (key: string): string => key.replaceAll('-', '').toLowerCase()

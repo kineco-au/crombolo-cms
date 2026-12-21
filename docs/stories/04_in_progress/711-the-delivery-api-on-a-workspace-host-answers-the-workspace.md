@@ -43,6 +43,23 @@ addresses always agree.
 office's path changes. Then check the Delivery API's handler is reached the same way from both
 prefixes inside a workspace's site.
 
+## Implementation
+
+- `besideWorkspaceSites(path, backOfficePath)` (`packages/server/src/workspace-access.ts`) says
+  which paths are never a workspace's site: the back office's path and `/umbraco/`, except the
+  Delivery API at either `DELIVERY_API_PREFIX` or `FIXED_DELIVERY_API_PREFIX`. `inWorkspaceSite`
+  (`packages/server/src/server.ts`) asks it in place of its own check, which knew only Umbraco's
+  prefix. Inside the workspace's scope, `answer` maps Crombolo's address onto Umbraco's
+  (`contractPathFor`) before `route`, so both reach the same handler under the same rules: the
+  link swapped for the cookie with the address cleaned, the 404 to a stranger, `private,
+  no-store`, `noindex`, no ETag, and analytics every field `null`.
+- A back office mounted elsewhere (`backOfficePath: '/admin'`) already left `/crombolo/delivery/api`
+  to the workspace, since it was under neither pass-through; the helper's unit test covers both.
+- Tests: `tests/workspace-delivery-address.test.ts`, written first in its own commit, and the
+  helper's in `tests/workspace-sites.test.ts`. 626's workspace test in
+  `tests/analytics-front-end.test.ts` asks Crombolo's address again.
+- No migration.
+
 ## Acceptance criteria
 
 - [ ] A test, failing first: on a workspace's host, `/crombolo/delivery/api/v2/content/item/…`

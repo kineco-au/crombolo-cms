@@ -550,6 +550,7 @@ import { createViewAs } from './view-as.ts'
 import { tellApprovers } from './without-approval.ts'
 import {
   accessCookie,
+  besideWorkspaceSites,
   linkSecretHash,
   readAccess,
   readHandoff,
@@ -3752,14 +3753,7 @@ export async function createServer(
     if (!workspacesOn(config)) return next()
     const url = new URL(request.url)
     const path = url.pathname
-    const delivery = path.startsWith(DELIVERY_API_PREFIX)
-    if (
-      !delivery &&
-      (path === paths.backOfficePath ||
-        path.startsWith(`${paths.backOfficePath}/`) ||
-        path.startsWith('/umbraco/'))
-    )
-      return next()
+    if (besideWorkspaceSites(path, paths.backOfficePath)) return next()
     const hosts = workspaceHostsOf()
     const named = hosts?.parse(url.host)
     if (hosts && !named) return next()

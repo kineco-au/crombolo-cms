@@ -466,7 +466,10 @@ written there from any workspace. [`changes.md`](changes.md#settings-in-a-change
   `CROMBOLO_WORKSPACE_SITE_IDLE_MINUTES` (15) without a visit.
 - **Rendering, the Delivery API** and everything else handed the site's cache and
   renderer answer from the workspace while a request is served for it: the server's
-  `cache` and `renderer` follow the request's scope.
+  `cache` and `renderer` follow the request's scope. The Delivery API does at both its
+  addresses, Crombolo's `/crombolo/delivery/api` and Umbraco's `/umbraco/delivery/api`,
+  under the same rules (story `711`); nothing else under the back office's path or
+  `/umbraco/` is ever a workspace's (`besideWorkspaceSites`, `workspace-access.ts`).
 - **Who may look:** a member, who gets in by `POST /{key}/open { path }`: a link with a
   signed token used once within five minutes and swapped for a host-only cookie, checked
   again on every request (still a member, still enabled, the workspace still open); or
