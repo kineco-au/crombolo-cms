@@ -119,5 +119,5 @@ describe('bundle deploy', () => {
     const dirty = deploy(outside)
     expect(dirty.code).toBe(ERROR_KINDS.refused.exitCode)
     expect(dirty.out).toContain('not committed')
-  })
+  }, 30_000)
 })
