@@ -52,7 +52,8 @@ Tried beside 0.106.0.
   that type nested under each other, was refused at its merge, once for each nested page:
   *"A": "T" isn't allowed under "P".* Such a page is now placed as the type the change brings,
   so the whole section arrives in one go: merged from a workspace, staged from an import,
-  taken from another copy of the site or imported from a site file. A page brought under a
+  taken from another copy of the site or imported from a site file. A site file staged into a
+  workspace now makes a page's parent before it, and puts the pages it makes in the file's order. A page brought under a
   parent whose type doesn't allow it is still refused in the same words, and pages already
   under a type a change narrows stay where they are (709). No migration.
 

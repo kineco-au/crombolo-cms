@@ -65,10 +65,22 @@ Built 2026-12-21.
   never asks them, and the staged import (695, 700) and a change from another copy reach Main
   by the same merge.
 - **The fix:** in Main's view, a type key that names a workspace's copy is placed as the type
-  the copy stands for (`#placedType`). Nothing else changes: types are written before the
-  pages placed by them on every route already (a merge syncs its files first; staging builds
-  the workspace's types before a change's pages, story 434; a site-file import syncs its
-  schema before its content, and checks with `typesAfter`).
+  the copy stands for (`#placedType`). Types are written before the pages placed by them on
+  every route already (a merge syncs its files first; staging builds the workspace's types
+  before a change's pages, story 434; a site-file import syncs its schema before its content,
+  and checks with `typesAfter`).
+- **A second cause, on the staged import:** a site file staged into a workspace (`stageSite`,
+  `packages/server/src/change-transfer.ts`) made its pages in the file's own order, so a page
+  listed before its parent could not be made ("\"A\" could not be made here."), and the pages
+  it made carried no place among their siblings, so they arrived in the order they were made.
+  Its pages are now made parents first (`parentsFirst`, as a change's are), and each page it
+  makes or moves carries its siblings in the file's order, which staging already places by
+  (story 425). A page the file only reorders, already in the site, is not reordered by a staged
+  import, as before.
+- **A workspace's move:** a page moved under another in a workspace keeps the sort order it
+  had, so it can land among its new siblings rather than after them (C between B and A, where
+  Main puts it last). The merge keeps the workspace's order faithfully; the test compares Main
+  with the workspace. Left as it is: not this story's.
 - **Only what a change brings or moves is placed:** a merge checks the pages it makes and
   moves, so a page already under a type the change narrows stays; a page brought where its
   parent's type, in the site or the change, refuses it is refused with the same words.
@@ -80,4 +92,11 @@ Built 2026-12-21.
   staying. `tests/import-merge.test.ts`, "story 709": a site file staged and merged at once
   under a merge-only Main. Story 492's test now checks the words for a page under a parent the
   site's type refuses.
+- **Failing first:** with `content-types.ts` as it was before the fix, `change-transfer.test.ts`
+  ran 92 pass, 3 fail: the workspace merge, the changes staged one by one, and the change applied
+  as one (refused at its source's own workspace merge), each with *It cannot be merged as it is.*
+  and `"C"`, `"A"` and `"B": "Section" isn't allowed under "P".`. The site-file import, the
+  refusal and the narrowing tests passed without it, as expected. The staged import test failed
+  with the fix too, on the second cause above, until that was fixed.
+- **Suite:** SQLite in docker, 7921 pass, 30 skip, 0 fail.
 - **No CLI command:** nothing here is a new operation.
