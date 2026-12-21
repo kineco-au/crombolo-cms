@@ -182,7 +182,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `121` | Reads from a Postgres replica | could | M | ready | 174 |
 | `185` | Several API nodes behind one load balancer | should | L | ready | 187 |
 | `698` | A site runs within 512 MB, and a test holds it there | should | M | in progress | 175 |
-| `718` | `crombolo restart` fits a small instance | should | S | backlog | 698, 699 |
+| `718` | `crombolo restart` fits a small instance | should | S | in progress | 698, 699 |
 
 ### Epic N — The assistant (closed with 179)
 
