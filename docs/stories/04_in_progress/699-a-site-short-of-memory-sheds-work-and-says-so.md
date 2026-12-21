@@ -86,7 +86,7 @@ run, so a self-restart does not lose a start-up sync).
       is saved throughout.
 - [x] It restarts itself only as decision 3 says: once, cleanly, with nothing in hand lost; not
       twice in an hour; not when over from the start; and never where no supervisor is named.
-- [ ] Administrators see the banner in each state, and nobody else does; `crombolo status`, the
+- [x] Administrators see the banner in each state, and nobody else does; `crombolo status`, the
       status check and `/health` say the same; the webhooks fire once for each change.
 - [x] With no limit known, nothing changes.
 - [x] Settings for the limit, both thresholds, the restart and its times, in
