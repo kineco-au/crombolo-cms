@@ -183,7 +183,7 @@ describe('restarting a supervised site, end to end', () => {
     const slow = `${kept.replace('defineConfig({', 'defineConfig({ middleware: { request: [slow] },')}
 async function slow(request: Request, next: () => Promise<Response>) {
   if (new URL(request.url).pathname !== '/slow') return next()
-  await Bun.sleep(2_000)
+  await Bun.sleep(1_500)
   return new Response('done')
 }
 `
