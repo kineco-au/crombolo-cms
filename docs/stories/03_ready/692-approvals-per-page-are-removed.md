@@ -26,11 +26,27 @@ check`, and the engine and tables behind them.
 - **Then everything of the per-page path goes:** its routes are removed, not stubbed (`404`, as for
   any route that never was); the `approvals` commands no longer take a page; the Inbox, the Workflow
   tab and `approvals list --history` show workspaces only; `onEdit` is no longer read or written
-  (a file still carrying it is accepted and the key ignored, as an unknown key is); the per-page
-  request tables are dropped by a migration of this release, after the check above.
-- **Kept:** the history of requests already decided is shown where it is now read, if a screen
-  reads it (the audit log keeps its entries whatever); the first step of the build says which, and
-  what is dropped with the tables.
+  (a file still carrying it is accepted and the key ignored, as an unknown key is); a migration
+  of this release deletes the requests that belong to a page, after the check above.
+
+## Decided 2026-12-21
+
+- **The request tables stay.** Since story `664`, `approval_request`, `approval_step` and
+  `approval_history` hold each workspace's requests too, so only a page's rows go. Columns nothing
+  reads afterwards go on story `619`'s list: dropping one makes every server of a cluster step aside.
+- **Requests already decided are deleted.** The audit log and the page's History keep who decided,
+  when and at which stage; the comments written with them are lost, which the release notes say.
+- **The page's Workflow tab goes.** The Info tab has a section below *General* in its place, for each
+  workflow covering the page: "Workflow: <name>", "Edit this workflow" for whoever may change
+  workflows, and its stages from *Sent* to *Merged*, each with the groups that approve it. A page no
+  workflow covers, or whose workflow is turned off, has no section.
+  **Design:** approved 2026-12-21, <https://claude.ai/artifact/9x9PyZHA1QM4N7p1TKDVQ8>, artboard 35.
+- **`workflows update --on-edit` is refused,** saying it no longer does anything.
+- **The upgrade check looks for open requests whatever the workflows switch says:** today it lists none
+  with workflows off.
+- **Kept, as workspaces use them:** the stage rules, stages nobody can approve, webhooks,
+  self-approval, comments on a decision, and `scheduling`.
+- **Built after** `698`, `699` and `714`.
 
 ## Plan
 
@@ -41,11 +57,18 @@ check`, and the engine and tables behind them.
 3. Removal, by the list; `tests/dialect-skips.test.ts`, `covered-in-main.test.ts` and the API
    surface snapshot kept true; the fork untouched unless a seam only serves this path.
 
+4. The tests that make a page's request through `asBefore669` (about 20 files) are moved to a
+   workspace's request, or removed where they test only the page's path: listed here, so no rule of a
+   workspace's loses its test.
+
 ## Acceptance criteria
 
 - [ ] The list in this story, agreed by what was removed.
 - [ ] An upgrade with a page's request open is refused, naming it; without one it upgrades; tests
       on both databases, with the migration undone in every test rewind.
+- [ ] A site with decided page requests upgrades with them gone, and every workspace's request and its
+      history as they were.
+- [ ] A page has no Workflow tab; its Info tab shows each workflow covering it, as artboard 35.
 - [ ] Every per-page route answers `404`; no command, screen or tool offers a page's request; a test
       walks the routes (as `covered-in-main.test.ts` does for document writes) so one cannot come
       back unnoticed.
