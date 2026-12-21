@@ -335,6 +335,7 @@ describe('the upgrade of a site from before', () => {
       'AddAnalyticsFigures',
       'AddMergeChoices',
       'KeepWebhooksInTheDatabase',
+      'RemoveRequestsForOnePage',
     ])
     expect(result.blockMinimums).toHaveLength(1)
     expect(result.blockMinimums[0]).toContain('asks for at least 2')

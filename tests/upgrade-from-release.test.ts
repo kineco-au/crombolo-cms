@@ -14,7 +14,7 @@ import {
   readLedger,
   readState,
   STATE_CONTENT_APPLIED,
-  STATE_WEBHOOKS_IN_DATABASE,
+  STATE_PAGE_REQUESTS_REMOVED,
   seedIdentity,
 } from '@crombolo/data'
 import { summariseUpgrades, VERSION } from '@crombolo/server'
@@ -219,10 +219,11 @@ describe('upgrading from the previous release', () => {
       'AddAnalyticsFigures',
       'AddMergeChoices',
       'KeepWebhooksInTheDatabase',
+      'RemoveRequestsForOnePage',
     ])
-    expect(await readState(db)).toBe(STATE_WEBHOOKS_IN_DATABASE)
+    expect(await readState(db)).toBe(STATE_PAGE_REQUESTS_REMOVED)
     const summary = summariseUpgrades(await readLedger(db), VERSION)
-    expect(summary.lastUpgrade).toMatchObject({ release: '0.107.0', steps: 102 })
+    expect(summary.lastUpgrade).toMatchObject({ release: '0.108.0', steps: 103 })
   })
 
   test('the Changes dashboard reports the version, the install and the last upgrade', async () => {

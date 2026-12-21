@@ -91,6 +91,7 @@ import { memberPasswordResetMigration } from './member-password-reset.ts'
 import { memberPropertyTypeMigration } from './member-property-type.ts'
 import { membersMigration } from './members.ts'
 import { mergeChoicesMigration } from './merge-choices.ts'
+import { pageRequestsRemovedMigration } from './page-requests-removed.ts'
 import { mergedCommentsMigration } from './merged-comments.ts'
 import { ownWorkspacesNamedMigration } from './own-workspaces-named.ts'
 import { pageCommentsMigration } from './page-comments.ts'
@@ -317,4 +318,5 @@ export const cromboloPlan = new MigrationPlan([
   analyticsFiguresMigration,
   mergeChoicesMigration,
   webhooksInDatabaseMigration,
+  pageRequestsRemovedMigration,
 ])

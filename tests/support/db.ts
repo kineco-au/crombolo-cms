@@ -308,8 +308,19 @@ export const WEBHOOKS_IN_DATABASE_REWIND: readonly string[] = [
   "DELETE FROM migration_history WHERE name = 'KeepWebhooksInTheDatabase'",
 ]
 
+/** The statement that undoes 152 (story 692): the requests it deleted stay gone. */
+export const PAGE_REQUESTS_REMOVED_REWIND: readonly string[] = [
+  "DELETE FROM migration_history WHERE name = 'RemoveRequestsForOnePage'",
+]
+
+/** Undoes 152 (story 692): a page's own requests may be there again. */
+export async function undoPageRequestsRemoved(db: Db): Promise<void> {
+  for (const statement of PAGE_REQUESTS_REMOVED_REWIND) await db.exec(statement)
+}
+
 /** Undoes 151 (story 708): every webhook kept in the database. */
 export async function undoWebhooksInDatabase(db: Db): Promise<void> {
+  await undoPageRequestsRemoved(db)
   for (const statement of WEBHOOKS_IN_DATABASE_REWIND) await db.exec(statement)
 }
 

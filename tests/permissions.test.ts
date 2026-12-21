@@ -266,6 +266,7 @@ describe('the media verbs (story 088)', () => {
       'AddAnalyticsFigures',
       'AddMergeChoices',
       'KeepWebhooksInTheDatabase',
+      'RemoveRequestsForOnePage',
     ])
     const held = async (key: string) =>
       (

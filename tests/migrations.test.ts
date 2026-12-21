@@ -238,6 +238,8 @@ describe(`migrations (${dialectUnderTest})`, () => {
       'RenameWorkspacesCalledMain',
       // Reads which own workspaces hold changes, and their people's names (story 670).
       'NameOwnWorkspaces',
+      // Reads whether a page's own request is still open, which stops the upgrade (story 692).
+      'RemoveRequestsForOnePage',
     ])
     expect(steps[2]?.statements?.some((sql) => /CREATE TABLE property_value/.test(sql))).toBe(true)
     // Nothing ran
