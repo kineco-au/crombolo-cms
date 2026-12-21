@@ -31,7 +31,8 @@ unpublishes, the saves cleanup removed, and Library items.
 Maintainer, 2026-12-21: *Changes* leaves the Info tab and History stays, once History holds what
 only *Changes* had.
 
-Choosing a version shows its changes and its comments together beside the list, with no tabs, and the
+Choosing a version shows its changes beside the list and, for a merge, its comments below them, with
+no tabs. *Comments* is shown for merges only (maintainer, 2026-12-21). The
 list is paged, five to a page.
 
 The restore buttons are in the bar at the foot of the screen, where *Save* and *Save and publish* are
@@ -43,7 +44,8 @@ merge in History" and "714: A version beside the one before it".
 
 - **A merge is one entry:** its workspace's name, "Merged <date> by <name> · sent by <name>", and a tag
   "Goes live <date>". "Sent by" only where it was sent for approval.
-- **The panel:** *Changes*, then *Comments*, which says "No comments." where there are none.
+- **The panel:** *Changes*, then, for a merge only, *Comments*, which says "No comments." where
+  it kept none.
 - **Compared with** the version before it at first; the draft and every other version can be chosen.
 - **Restoring** brings back the version chosen, whatever it is compared with; for a merge, the page as
   it was just after it. The draft offers none.
@@ -54,20 +56,18 @@ merge in History" and "714: A version beside the one before it".
 
 Not decided by the maintainer: said to them 2026-12-21, and to be changed if they say otherwise.
 
-- **A Library item** has no *Comments* section, as comments are only on pages. It gets the bar, the
-  paging and the comparison with the version before.
+- **A Library item** gets the bar, the paging and the comparison with the version before too.
 - **A merge whose versions cleanup removed** stays listed with its comments, with nothing to compare
   or restore.
 - **One language shown** lists the merges that changed that language or what all languages share.
-- **Comments made in Main** belong to no version, so they stay in the comments panel beside the page.
 
 ## Acceptance criteria
 
 - [ ] History lists each merge once, with its workspace's name, who merged it, who sent it when
       it was sent for approval, and when it goes live where that is set; its versions are not listed again beside it. A merge that wrote no version
       of the page is listed too.
-- [ ] Choosing a version shows every field before and after it, and its comments below: the threads a
-      merge kept, read only, and "No comments." where there are none.
+- [ ] Choosing a version shows every field before and after it, and for a merge the threads it
+      kept below, read only, or "No comments."; any other version has no *Comments* section.
 - [ ] The list shows five entries a page, versions, events and removed saves alike, paged underneath
       in place of *Show older*.
 - [ ] An older version opens compared with the one before it; the draft and every other version
