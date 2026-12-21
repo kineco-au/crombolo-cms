@@ -76,9 +76,13 @@ export interface SiteTemplate {
   webDevDependencies: Record<string, string>
   /** It ships `files/shop.ts`, whose `shop()` the config names as `commerce` (story 576). */
   shop: boolean
+  /** It depends on `@crombolo/plausible`, which the config names as its analytics tool (story 626). */
+  plausible: boolean
 }
 
 const MANIFEST = 'template.json'
+/** Named only in the config a site is given: the CLI itself never imports it. */
+const PLAUSIBLE = '@crombolo/plausible'
 
 function read(dir: string, id: string): SiteTemplate | undefined {
   const manifest = join(dir, MANIFEST)
@@ -96,6 +100,7 @@ function read(dir: string, id: string): SiteTemplate | undefined {
     dependencies: readDependencies(raw.dependencies),
     webDevDependencies: readDependencies(raw.webDevDependencies),
     shop: existsSync(join(dir, 'files', 'shop.ts')),
+    plausible: PLAUSIBLE in readDependencies(raw.dependencies),
   }
 }
 
@@ -284,17 +289,28 @@ const SPA_CONFIG = `  // The app reads what the site publishes with no key, from
   seo: { publicUrl: APP },
 `
 
+/** Visits counted by Plausible, for a template that depends on it (story 626). */
+const PLAUSIBLE_CONFIG = `  // Visits counted by Plausible once its site is given in Settings, Analytics (story 626);
+  // figures need PLAUSIBLE_API_KEY in .env.
+  analytics: { tools: [plausible({ key: process.env.PLAUSIBLE_API_KEY })] },
+`
+
 function config(
   siteName: string,
   bundles: readonly TemplateServerBundle[],
   next = false,
   spa = false,
   shop = false,
+  plausible = false,
 ): string {
-  const imports = shop ? "import { shop } from './shop.ts'\n" : ''
-  const commerce = shop
-    ? '  // The shop (story 576): Shopify when its settings are in .env, the sample otherwise.\n  commerce: shop(),\n'
-    : ''
+  const imports = `${shop ? "import { shop } from './shop.ts'\n" : ''}${
+    plausible ? `import { plausible } from '${PLAUSIBLE}'\n` : ''
+  }`
+  const commerce = `${
+    shop
+      ? '  // The shop (story 576): Shopify when its settings are in .env, the sample otherwise.\n  commerce: shop(),\n'
+      : ''
+  }${plausible ? PLAUSIBLE_CONFIG : ''}`
   // Story 310: an extension runs once granted; the site's code grants it here.
   const extensions = `  extensions: {\n${bundles
     .map((bundle) => `    ${bundle.id}: { grant: [${bundle.grant.map(quote).join(', ')}] },\n`)
@@ -426,7 +442,14 @@ export function scaffoldFiles(options: ScaffoldOptions = {}): ScaffoldFile[] {
     },
     {
       path: 'crombolo.config.ts',
-      text: config(siteName, serverBundles, next, spa, options.template?.shop ?? false),
+      text: config(
+        siteName,
+        serverBundles,
+        next,
+        spa,
+        options.template?.shop ?? false,
+        options.template?.plausible ?? false,
+      ),
     },
     // Each extension in a root of its own, which `crombolo install` installs and records
     // (stories 326, 535); one shipped with the CMS at this release exactly.

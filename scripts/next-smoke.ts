@@ -326,6 +326,12 @@ try {
       })
       const heading = (name: string) =>
         page.getByRole('heading', { level: 1, name, exact: true }).waitFor({ timeout: 15_000 })
+      // Not networkidle: a prefetch of a page that reads a cookie can stay open, in Draft Mode
+      // and on Next.js 15.
+      const settled = async (on: typeof page) => {
+        await on.waitForLoadState('load')
+        await Bun.sleep(1_500)
+      }
       const step = async (label: string, body: () => Promise<boolean>) => {
         try {
           check(label, await body())
@@ -341,7 +347,7 @@ try {
           .getByRole('link', { name: 'Bottlings' })
           .click()
         await heading('Bottlings on offer.')
-        await page.waitForLoadState('networkidle')
+        await settled(page)
         return toTool.length === 0 && counted.length === 0
       })
       await step('analytics: once they agree, the page is counted once', async () => {
@@ -372,7 +378,7 @@ try {
         await editor.goto(
           `${app}/api/crombolo/preview?path=${encodeURIComponent('/about')}&token=${token}`,
         )
-        await editor.waitForLoadState('networkidle')
+        await settled(editor)
         return (
           new URL(editor.url()).pathname === '/about' &&
           (await editor.locator('script[src*="/crombolo/analytics/"]').count()) === 0 &&

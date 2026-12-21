@@ -180,6 +180,37 @@ describe('staging a site as a template', () => {
     expect(existsSync(join(actions, 'bottlings.ts'))).toBe(true)
   })
 
+  test('the Harbourstone front-end templates count visits with Plausible; the others name no tool', () => {
+    const into = tempDir()
+    const ids = [
+      'demo/harbourstone',
+      'demo/harbourstone-next',
+      'demo/harbourstone-spa',
+      'demo/crombolo',
+      'starter',
+    ] as const
+    stageTemplates(
+      into,
+      ids.map((id) => findSite(id)).filter((site) => site !== undefined),
+    )
+    for (const id of ids) {
+      const template = findTemplate(id, into)
+      const config =
+        scaffoldFiles({ template, siteName: 'Counted' }).find(
+          (f) => f.path === 'crombolo.config.ts',
+        )?.text ?? ''
+      const counts = id === 'demo/harbourstone-next' || id === 'demo/harbourstone-spa'
+      expect([id, template?.plausible]).toEqual([id, counts])
+      expect([
+        id,
+        config.includes("import { plausible } from '@crombolo/plausible'"),
+        config.includes(
+          'analytics: { tools: [plausible({ key: process.env.PLAUSIBLE_API_KEY })] },',
+        ),
+      ]).toEqual([id, counts, counts])
+    }
+  })
+
   test('a site with a Next.js front end ships its web/, less what is installed, built or secret', () => {
     const into = tempDir()
     const site = findSite('demo/harbourstone-next')

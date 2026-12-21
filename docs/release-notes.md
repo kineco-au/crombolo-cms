@@ -58,7 +58,8 @@ Tried beside 0.106.0.
   names, under the API's own access, and never a key. `<Analytics crombolo={crombolo} />` from
   `@crombolo/next-integration/components` places it in a root layout, and `placeAnalytics()` and
   `countPage()` from `@crombolo/delivery-client` in a single-page app; both Harbourstone examples
-  use them. Pages are now counted one way everywhere: the script turns the tool's own page counting
+  use them, and a site made from either with `crombolo init` names Plausible as its tool in its
+  `crombolo.config.ts`. Pages are now counted one way everywhere: the script turns the tool's own page counting
   off (Plausible loads `script.manual.js`) and counts on load and on each
   `crombolo.analytics.page()`. A front end with a content security policy allows the CMS's address
   in `script-src`. No migration.

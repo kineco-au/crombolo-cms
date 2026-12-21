@@ -99,7 +99,10 @@ Built 2026-12-21 on `story-626`.
 - **Examples:** both Harbourstone configs name `plausible({ key: process.env.PLAUSIBLE_API_KEY })`
   (and `@crombolo/plausible` in their package and `site.json`); `harbourstone-next` puts
   `<Analytics>` in its root layout; `harbourstone-spa` has `web/lib/analytics.ts`,
-  `useAnalytics(path, previewing)`, called from `App`.
+  `useAnalytics(path, previewing)`, called from `App`. `crombolo init` writes the same
+  `analytics` line, and the import, into the config of a site made from a template whose
+  `template.json` depends on `@crombolo/plausible` (`plausible` on `SiteTemplate`,
+  `packages/cli/src/templates.ts`), as it writes `commerce: shop()` for one shipping `shop.ts`.
 - **Browser checks:** the stand-in Plausible (`tests/browser/plausible.ts`) serves
   `script.manual.js`, which sends each page to `/api/event` as Plausible's does. The SPA smoke and
   the Next.js smoke (Harbourstone only) connect it with `crombolo analytics set`, then check in
