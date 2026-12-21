@@ -34,6 +34,8 @@ only *Changes* had.
 Choosing a version shows its changes and its comments together beside the list, with no tabs, and the
 list is paged, five to a page.
 
+Restoring is offered only in the panel beside the list, never on the list's own rows.
+
 ## To approve on the design board
 
 - A merge as one entry in History's list: its workspace, who merged it, who sent it, when it goes
