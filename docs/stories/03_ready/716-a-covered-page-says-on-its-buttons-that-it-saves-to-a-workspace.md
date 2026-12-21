@@ -57,17 +57,24 @@ Taken as defaults, not asked:
 - **The page in the other workspace opens in a new tab,** so what was typed in Main is still there.
 - **Where Main takes changes only by a merge,** an administrator has no plain *Save* either.
 
-## To approve on the design board
+## Design
 
-- The bar on a covered page in Main, with and without a workspace to save into, and for someone who
-  may skip the workflow.
-- Choosing the workspace, and one that already changes the page.
-- The words, their capitals included: the rest of the bar reads *Save and publish*.
+Approved 2026-12-21, words included: <https://claude.ai/artifact/9x9PyZHA1QM4N7p1TKDVQ8>, artboard 36.
+The choices read *Save as new workspace* and *Save into workspace*, in the capitals of the bar's other
+buttons. An editor sees two buttons, *Save* and *Save and preview*; *Publish without approval* takes
+the place of *Save and publish* for those who may use it, with its menu.
+
+**Built after** `698`, `699`, `714` and `692`.
 
 ## Acceptance criteria
 
 - [ ] On a covered page in Main *Save* is a dropdown holding the two choices, and an administrator has
       a plain *Save* too, from when the page opens, a new page beneath a covered one included.
+- [ ] *Save and preview* offers the same two choices, and previews the page in the workspace.
+- [ ] *Publish without approval* shows only to those who may use it, with *Schedule publish*, *Publish
+      with descendants* and *Unpublish* in its menu; nobody else sees a publish button.
+- [ ] An administrator's plain *Save* keeps the draft in Main, in the audit log, and publishes nothing;
+      the server refuses the same save from anyone else.
 - [ ] *Save as New Workspace* makes the workspace, saves the change in it and leaves the person there.
 - [ ] *Save Into Workspace* saves the change in the workspace chosen and leaves the person there; one
       waiting for approval, or that they may not change, is not offered, and the server refuses it.
