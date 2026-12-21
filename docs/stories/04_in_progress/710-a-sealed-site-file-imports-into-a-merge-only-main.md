@@ -47,3 +47,26 @@ file is staged as now. The passphrase stays in `contentImport` and goes no furth
       change record, the audit log and the log. A test checks it.
 - [ ] Media in a sealed file arrive decrypted in the workspace and in Main after the merge.
 - [ ] Tests on both databases. The release notes carry it under `### Fixed`.
+
+## Implementation
+
+- `ImportToStage` (`packages/server/src/import-staging.ts`) carries `opened: StagedContent`, the
+  set as the import read it and its `openBlob`. `StagedContent` is exported from
+  `@crombolo/server` beside it.
+- `installBundleContent` (`bundle-install.ts`) and `crombolo start`'s bundles (`serve.ts`), the
+  two places that stage, pass the set `readBundle` opened and its `openBlob`. For an open file
+  that is the set as loaded and an `openBlob` that changes nothing, so it is staged as before.
+- `stageSite` (`change-transfer.ts`) takes `opened` and reads its set in place of the folder's;
+  the folder is still read for its section files and media files' paths, which are not sealed.
+  Each media file it carries is passed through `openBlob` before it is held for the workspace,
+  so it arrives decrypted there and in Main after the merge. Given no `opened` (the remote's
+  site staging), a sealed folder is still refused `sealed`.
+- The passphrase goes no further than `readBundle`: `openBlob` closes over the key it derived,
+  and nothing given to the stager names the passphrase.
+- A wrong or missing passphrase was already refused before staging (`readBundle`, and the
+  sealed check at the top of `installBundleContent`), so its words are unchanged.
+- Tests: `tests/import-merge-sealed.test.ts`. The sealed file staged and merged is compared with
+  the same site exported open and imported the same way (pages, Home's value, the photo's
+  bytes); one left in its workspace holds the photo decrypted; a wrong and a missing passphrase
+  are refused in the same words with and without the stager, with no workspace made; and every
+  row of every table, the console and the log files, at debug, are searched for the passphrase.

@@ -99,6 +99,12 @@ Tried beside 0.106.0.
   workspace now makes a page's parent before it, and puts the pages it makes in the file's order. A page brought under a
   parent whose type doesn't allow it is still refused in the same words, and pages already
   under a type a change narrows stay where they are (709). No migration.
+- A site file whose content is sealed with a passphrase, imported with its passphrase into a
+  site whose Main takes changes only by a merge, was refused: *Its content is sealed: export it
+  with its content open.* It is now staged into a workspace, and merged, as an open file is,
+  its media files arriving opened (710). A wrong or missing passphrase is refused in the same
+  words as before, with nothing staged, and the passphrase is kept nowhere: not in the
+  workspace, its change, the audit log or the log. No migration.
 
 ## v0.106.0 — 2026-12-20
 
