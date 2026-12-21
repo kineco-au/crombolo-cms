@@ -70,3 +70,8 @@ file is staged as now. The passphrase stays in `contentImport` and goes no furth
   bytes); one left in its workspace holds the photo decrypted; a wrong and a missing passphrase
   are refused in the same words with and without the stager, with no workspace made; and every
   row of every table, the console and the log files, at debug, are searched for the passphrase.
+- Failing first: with the fix's five source files checked out from before it, the file ran
+  1 pass, 3 fail. The three that import with the right passphrase failed with the `sealed`
+  refusal, *Its content is sealed: export it with its content open*. The wrong- and
+  missing-passphrase test passed, as those were refused before staging already. With the fix,
+  4 pass.
