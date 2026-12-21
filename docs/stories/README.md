@@ -296,7 +296,7 @@ it.
 |---|---|---|---|---|---|
 | `454` | Extensions in a workspace | should | XL | abandoned | superseded by 459 |
 | `692` | Approvals per page are removed | must | M | ready | 669, 687, 691 |
-| `702` | A site's own config asks a choice at a workspace's merge | should | S | ready | 696 |
+| `702` | A site's own config asks a choice at a workspace's merge | should | S | in progress | 696 |
 
 ### Epic T — Types and templates
 
