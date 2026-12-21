@@ -58,7 +58,7 @@ Taken as the default, not asked:
 - [x] The site of the plan starts and runs every step inside a 512 MB container with no swap; the
       test fails, naming the step, when the container is killed or a step's budget is passed.
 - [x] The peak for each step is printed and in `docs/testing.md`, with the date and where measured.
-- [x] The test runs with the load tests in CI's release run and locally through docker.
+- [ ] The test runs with the load tests in CI's release run and locally through docker.
 - [x] `docs/operations.md` says what an instance needs; release notes.
 - [x] If the site did not fit when first measured: what was fixed, and what is left, in this story.
 
@@ -126,5 +126,6 @@ templates call `site()`: its process is given no site services ("site() has no s
 render."). Every page of Harbourstone does, for its cart link, so the test's workspace changes that
 component to a plain link.
 
-**Not run:** the test on a GitHub runner (x64), where it first runs with the next release; its figures
+**Not run:** the test on a GitHub runner (x64), so the third criterion is open: it is wired into
+CI's release run and works locally, and first runs there with the next `--release` push; its figures
 here are from arm64.
