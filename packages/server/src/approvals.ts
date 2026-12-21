@@ -336,7 +336,8 @@ export interface Approvals {
   ): Promise<{ part: RequestView; merge: boolean }>
   /**
    * Story 664: the parts still waiting end with the workspace's request, saying why; story
-   * 672: `not-approved` where an administrator merged it without them.
+   * 672: `not-approved` where an administrator merged it without them. Story 705: on `tx`
+   * when given, under the workspace request's lock.
    */
   endWorkspace(
     workspaceRequestId: number,
@@ -345,6 +346,7 @@ export interface Approvals {
       userKey: string | null
       comment: string | null
     },
+    tx?: Db,
   ): Promise<void>
   /** One page of requests: the pending first, oldest first, then the decided, newest first. */
   requests(
@@ -1877,8 +1879,8 @@ export function createApprovals(options: ApprovalsOptions): Approvals {
       return { part, merge }
     },
 
-    async endWorkspace(workspaceRequestId, how) {
-      const repo = requests()
+    async endWorkspace(workspaceRequestId, how, tx) {
+      const repo = requests(tx)
       for (const part of await repo.ofWorkspaceRequest(workspaceRequestId)) {
         if (part.state !== 'waiting') continue
         await repo.setState(part.id, how.state)

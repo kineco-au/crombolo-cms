@@ -1383,4 +1383,54 @@ describe(`a workspace decided at the same moment (${dialectUnderTest}, story 705
       expect((await s.request(key)).past.map((r) => r.state)).toEqual(['merged'])
     },
   )
+  test.skipIf(dialectUnderTest !== 'postgres')(
+    'the last approval and a withdraw at the same moment: one wins, merged or withdrawn and never both',
+    async () => {
+      const s = await site()
+      const privacy = await s.page('policy', 'Privacy')
+      const banner = await s.page('notice', 'Banner')
+      const key = await s.workspace('Either', [
+        [privacy, 'Privacy new'],
+        [banner, 'Banner new'],
+      ])
+      await s.ok(await s.send(key), 201)
+      await s.ok(await s.decide(s.people.legal, key, 'approve'))
+      const hold = await holdRow(
+        "SELECT id FROM workspace_request WHERE state = 'waiting' FOR NO KEY UPDATE",
+        [],
+      )
+      let waited = false
+      let started: Promise<Response>[] = []
+      try {
+        started = [
+          s.decide(s.people.brand, key, 'approve'),
+          s.call(s.people.editor, 'POST', `${WORKSPACES}/${key}/withdraw`),
+        ]
+        waited = await allWaitingOnLocks(s.db, started)
+      } finally {
+        await hold.letGo()
+      }
+      const [approved, withdrawn] = await Promise.all(started)
+      // Each waits for the workspace's request, so the second finds it decided.
+      expect(waited).toBe(true)
+      const won = approved?.status === 200 ? 'merged' : 'withdrawn'
+      expect([approved?.status, withdrawn?.status].sort()).toEqual([200, 409])
+      const lost = (won === 'merged' ? withdrawn : approved) as Response
+      expect(await lost.text()).toContain('This request has already been decided.')
+      expect((await s.request(key)).past.map((r) => r.state)).toEqual([won])
+      const after = await s.viewOf(key)
+      if (won === 'merged') expect(after.state).toBe('merged')
+      else expect(after.sent).toBe(false)
+      const main = await s.inMain(privacy)
+      if (won === 'merged') expect(main).toEqual({ body: 'Privacy new', state: 'Published' })
+      else expect(main.body).toBe('Privacy first')
+      const audited = await s.audit(key)
+      expect(audited.filter((a) => a === 'Merged on approval')).toHaveLength(
+        won === 'merged' ? 1 : 0,
+      )
+      expect(audited.filter((a) => a === 'Withdrew approval request')).toHaveLength(
+        won === 'merged' ? 0 : 1,
+      )
+    },
+  )
 })

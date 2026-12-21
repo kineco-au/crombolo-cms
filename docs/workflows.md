@@ -547,7 +547,11 @@ being sent on its own at its merge.
   reached; a request decided meanwhile is refused, *This request has already been decided.* A
   workspace's part takes its `workspace_request` row first. Whether every part has approved
   is asked under that lock, in the decision's transaction, and only the decision that approved
-  the last part merges it. SQLite has one writer and is left alone, as `rowLock` does.
+  the last part merges it. Withdrawing the workspace, sending it back whole and passing over
+  workflows being turned off take the same row first and read it again: once it no longer
+  waits, or every part is done and its merge is under way, they are refused, *This request has
+  already been decided.*, so a workspace ends merged or withdrawn, never both. SQLite has one
+  writer and is left alone, as `rowLock` does.
 - **The last approval merges it,** as its sender, rehearsed again first: a conflict or
   finding that has come up since sends it back, naming it, and nothing is written. Its
   publishes and take-downs happen in that merge, approved.
