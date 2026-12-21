@@ -767,6 +767,11 @@ describe('a site built from the command line, and shipped as a bundle', () => {
     // As the reader sees it, with the site still running: a start makes a new password,
     // which ends the sign-in.
     if (!server) throw new Error('the site was not started')
+    // The agent published from a process of its own: the running site hears of it at its
+    // next look at the cache instructions, a moment later, longer on a loaded runner.
+    const running = server
+    const served = async () => (await fetch(new URL('/opening-hours', running.url))).status
+    for (let i = 0; i < 40 && (await served()) !== 200; i++) await Bun.sleep(250)
     expect(await page(server, '/opening-hours')).toContain('<h1>Opening hours</h1>')
     const shown = await ok(site, 'content', 'show', '/Home/Opening hours')
     expect(shown.out).toContain('published')
