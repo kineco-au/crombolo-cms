@@ -256,6 +256,11 @@ export interface DocumentOperationsOptions {
     writes: readonly CoveredWrite[],
     reason?: string,
   ): Promise<SkipInMain>
+  /**
+   * Story 716: whether this person may keep a covered page's draft in Main, with their plain
+   * *Save*: an administrator signed in for themselves.
+   */
+  draftInMain?(principal: ContentPrincipal): Promise<boolean>
 }
 
 /** What a protected page is refused. */
@@ -534,6 +539,23 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       ...refuse('covered', 409, coveredWords(by)),
       covered: { ...by, ...(maySkip ? { maySkip } : {}), ...(mayOverride ? { mayOverride } : {}) },
     }
+  }
+
+  /**
+   * Story 716: an administrator's plain *Save* of a covered page in Main keeps its draft there,
+   * noting the workflow it went past; anything else meets the covered refusal.
+   */
+  const draftOrCovered = async (actor: Actor, write: CoveredWrite) => {
+    const draft = actor.kind === 'user' ? actor.draftInMain : undefined
+    if (draft && actor.kind === 'user' && workspace === undefined && options.coveredBy) {
+      const by = await options.coveredBy([write])
+      if (!by) return undefined
+      if (!by.mergeOnly && by.workflow && (await options.draftInMain?.(actor.principal))) {
+        if (!draft.workflows.includes(by.workflow)) draft.workflows.push(by.workflow)
+        return undefined
+      }
+    }
+    return coveredRefusal(actor, write)
   }
 
   /** A user may not change a property their groups only read (story 088). */
@@ -852,7 +874,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
     async create(actor: Actor, input: DocumentInput): Promise<Result<{ key: string }>> {
       if (!(await permits(actor, 'create', input.parentKey ?? 'root'))) return forbidden()
       if (!languagesAllowed(actor, culturesSaved(input))) return forbidden()
-      const covered = await coveredRefusal(actor, made(input))
+      const covered = await draftOrCovered(actor, made(input))
       if (covered) return covered
       const unknown = await unknownRefusal({ typeKey: input.contentTypeKey }, input.values)
       if (unknown) return unknown
@@ -895,7 +917,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       if (!existing) return refuse('notFound', 404, NOT_FOUND)
       if (!(await permits(actor, 'save', key))) return forbidden()
       if (!languagesAllowed(actor, culturesSaved(input))) return forbidden()
-      const covered = await coveredRefusal(actor, { key, does: 'change' })
+      const covered = await draftOrCovered(actor, { key, does: 'change' })
       if (covered) return covered
       const unknown = await unknownRefusal({ key }, input.values)
       if (unknown) return unknown

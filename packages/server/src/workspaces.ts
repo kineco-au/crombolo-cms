@@ -21,7 +21,7 @@ import {
   WORKSPACE_OPERATIONS,
   WORKSPACE_REFUSALS,
 } from '@crombolo/api-management/domain'
-import { fieldWords, type MergePlan } from '@crombolo/content'
+import { type CoveredWrite, fieldWords, type MergePlan } from '@crombolo/content'
 import {
   ADMIN_GROUP_ALIAS,
   DocumentPermissions as D,
@@ -83,7 +83,7 @@ import { packChange } from './remote-changes.ts'
 import { any, type Gate, type Params, read, routeTable, write, writes } from './route-table.ts'
 import { originOf } from './seo.ts'
 import type { SharedCheckResult } from './shared-check.ts'
-import type { Told } from './without-approval.ts'
+import { mayDraftInMain, type Told } from './without-approval.ts'
 import { approverIn, inAWorkflow } from './workspace-approvers.ts'
 import {
   type PageResult,
@@ -99,7 +99,12 @@ import {
   createWorkspaceCopy,
   isPage as isCopiedPage,
 } from './workspace-copy.ts'
-import { WORKSPACE_HEADER, workspaceHeaderOf } from './workspace-header.ts'
+import {
+  pageWrittenTo,
+  SAVED_FROM_MAIN_HEADER,
+  WORKSPACE_HEADER,
+  workspaceHeaderOf,
+} from './workspace-header.ts'
 import { fileName, workspaceMarks } from './workspace-marks.ts'
 import {
   type ApprovedActs,
@@ -107,7 +112,9 @@ import {
   coveredInMain,
   createWorkspaceRequests,
   RequestRefused,
+  skipInMain,
   type WorkspaceRequests,
+  withoutApprovalInMain,
   workspaceCoverage,
 } from './workspace-requests.ts'
 import { FileMergeRefused, type WorkspaceSchema } from './workspace-schema.ts'
@@ -251,6 +258,12 @@ export function createWorkspaceScope(db: Db, settings: WorkspaceScopeOptions | (
     if (refusal) return problem(409, 'Not in a workspace', refusal)
     // Story 664: one waiting for approval changes only once it is decided, sent back or withdrawn.
     if (found.sent && request.method !== 'GET') return problem(409, SENT.title, SENT.detail)
+    // Story 716: a page saved into it from Main, where it already changes that page.
+    if (request.headers.get(SAVED_FROM_MAIN_HEADER) === 'true' && writes(request.method)) {
+      const page = pageWrittenTo(request)
+      if (page && (await workspaces.changes(found.id)).some((c) => sameKey(c.key, page)))
+        return problem(409, alreadyChanges(found.name))
+    }
     // Story 383: a staged change is looked at and applied, never edited where it is staged.
     if (found.stagedReadOnly && request.method !== 'GET')
       return problem(
@@ -488,6 +501,12 @@ const COPY_MAIN = 'A change is copied between workspaces, never to or from Main.
 
 /** Story 678: the changes of a page a copy carries; a new order alone, or a page Main lost, is not. */
 const COPIED_KINDS = new Set(['changed', 'made', 'move', 'trash', 'delete'])
+
+/** Story 716: why a page saved from Main into this workspace is refused. */
+export const alreadyChanges = (workspace: string) => `${workspace} already changes this page.`
+
+const sameKey = (a: string, b: string) =>
+  UUID.test(a) && UUID.test(b) && normaliseUuid(a) === normaliseUuid(b)
 
 /** Story 664: why a workspace waiting for approval takes no change. */
 export const SENT_READ_ONLY = "Waiting for approval, so it can't be changed."
@@ -2363,6 +2382,75 @@ export function createWorkspacesApi(
     return out
   }
 
+  /**
+   * Story 716: the page a bottom bar is about, as coverage reads its save and its publish: one
+   * Main holds, by its key, or one being made, by its parent and type.
+   */
+  const pageWriteOf = async (
+    asked: URLSearchParams,
+  ): Promise<{ change: CoveredWrite; publish: CoveredWrite; key: string | null } | undefined> => {
+    const page = asked.get('page')
+    if (page) {
+      if (!UUID.test(page)) return undefined
+      const key = normaliseUuid(page)
+      return { change: { key, does: 'change' }, publish: { key, does: 'publish' }, key }
+    }
+    const parent = asked.get('parent') ?? ''
+    const type = asked.get('type') ?? ''
+    if ((parent !== '' && !UUID.test(parent)) || !UUID.test(type)) return undefined
+    const made: CoveredWrite = {
+      parentKey: parent === '' ? null : normaliseUuid(parent),
+      contentTypeKey: normaliseUuid(type),
+      name: asked.get('name') ?? '',
+      does: 'make',
+    }
+    return { change: made, publish: made, key: null }
+  }
+
+  /**
+   * Story 716: the publish button a covered page shows this person: *Publish without approval*
+   * where every covering workflow lets them skip it (`skip`, story 671) or, an administrator's,
+   * with a reason (`reason`, story 672); else none.
+   */
+  const publishShown = async (principal: Principal, write: CoveredWrite) => {
+    const skip = await skipInMain(db, principal, [write])
+    if ('workflows' in skip) return 'skip'
+    const over = await withoutApprovalInMain(
+      db,
+      principal,
+      [write],
+      options.withoutApproval?.() !== false,
+    )
+    return 'workflows' in over ? 'reason' : 'none'
+  }
+
+  /**
+   * Story 716: the workspaces this person could save a page into from Main: open, theirs to
+   * change and not waiting for approval; each with whose it is, how many changes it holds and
+   * whether one is to this page.
+   */
+  const savedInto = async (principal: Principal, page: string | null) => {
+    const open = (await workspaces.forUser(principal.id, principal.groupKeys)).filter(
+      (w) => w.state === 'open' && !w.sent && !w.stagedReadOnly && mayUse(w, principal),
+    )
+    const owners = await new UserRepository(db).byKeys(open.map((w) => w.ownerKey))
+    const files = new WorkspaceFileRepository(db)
+    const out = []
+    for (const w of open) {
+      const changes = await workspaces.changes(w.id)
+      const changedFiles = (await files.changes(w.id)).filter((c) => !isWorkflowKey(c.path))
+      out.push({
+        key: w.key,
+        name: w.name,
+        mine: w.ownerKey === normaliseUuid(principal.id),
+        owner: owners.find((u) => normaliseUuid(u.key) === w.ownerKey)?.name ?? '',
+        changes: changes.length + changedFiles.length,
+        changesThis: page !== null && changes.some((c) => normaliseUuid(c.key) === page),
+      })
+    }
+    return out
+  }
+
   /** Merging, a page's conflict and a pending item all need a merge that can still happen. */
   const mergeable = async (found: Workspace) => {
     const merging = options.merge?.()
@@ -2423,6 +2511,29 @@ export function createWorkspacesApi(
           mayChangeAt(principal, 'document', chain, ['update', 'publish']) &&
           !(await coveredInMain(db, [{ key: node.key, does: 'publish' }]))
         return json({ direct, page: node.text ?? node.key })
+      }),
+    ),
+
+    // Story 716: the bottom bar of a page open in Main: whether a workflow covers its save (or
+    // Main takes changes only by a merge), whether this person keeps a plain Save, which publish
+    // button they see, and the workspaces they could save it into. `?page=<key>` for a page Main
+    // holds, `?parent=<key>&type=<key>` for one being made.
+    read(
+      'save-choices',
+      guarded(async ({ request, principal }) => {
+        const asked = new URL(request.url).searchParams
+        const write = await pageWriteOf(asked)
+        if (!write) return refused('Name the page, or its parent and type.', 400)
+        const mergeOnly = options.mergeOnly?.() === true
+        const by = await coveredInMain(db, [write.change])
+        const covered = mergeOnly || by !== undefined
+        if (!covered) return json({ covered, saveInMain: false, publish: 'keep', workspaces: [] })
+        return json({
+          covered,
+          saveInMain: !mergeOnly && (await mayDraftInMain(db, principal)),
+          publish: mergeOnly ? 'keep' : await publishShown(principal, write.publish),
+          workspaces: await savedInto(principal, write.key),
+        })
       }),
     ),
 

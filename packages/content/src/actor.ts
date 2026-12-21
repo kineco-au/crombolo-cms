@@ -52,6 +52,17 @@ export const WITHOUT_APPROVAL_HEADER = 'crombolo-without-approval'
 /** Story 672: beside it, an administrator's reason, URI-encoded. */
 export const WITHOUT_APPROVAL_REASON_HEADER = 'crombolo-without-approval-reason'
 
+/**
+ * Story 716: beside a back-office save of a covered page in Main, an administrator's plain
+ * *Save*, which keeps the draft in Main.
+ */
+export const DRAFT_IN_MAIN_HEADER = 'crombolo-draft-in-main'
+
+/** Story 716: the covering workflows an administrator's draft in Main went past, noted by the gate. */
+export interface DraftInMain {
+  workflows: string[]
+}
+
 /** Story 672: the reason a header carries, decoded; undefined where there is none. */
 export function reasonFromHeader(value: string | null): string | undefined {
   if (value === null) return undefined
@@ -63,7 +74,13 @@ export function reasonFromHeader(value: string | null): string | undefined {
 }
 
 /** What a write asks of the workflows covering it: a publisher's skip, or with a reason, more. */
-type WithoutApprovalAsked = { skipApproval?: boolean; withoutApproval?: boolean; reason?: string }
+type WithoutApprovalAsked = {
+  skipApproval?: boolean
+  withoutApproval?: boolean
+  reason?: string
+  /** Story 716: an administrator's plain Save of a covered page in Main. */
+  draftInMain?: boolean
+}
 
 const withoutApprovalOf = (options: WithoutApprovalAsked) =>
   options.withoutApproval
@@ -86,6 +103,7 @@ export type Actor =
       origin: ActorOrigin
       skipApproval?: boolean
       withoutApproval?: WithoutApproval
+      draftInMain?: DraftInMain
     }
   /**
    * Someone at the command line on the box: no permission checks, since they hold
@@ -156,6 +174,7 @@ export const userActor = (
   origin: { source: 'request', ...origin },
   ...(options.skipApproval ? { skipApproval: true } : {}),
   ...withoutApprovalOf(options),
+  ...(options.draftInMain ? { draftInMain: { workflows: [] } } : {}),
 })
 
 export const operatorActor = (name: string, options: WithoutApprovalAsked = {}): Actor => ({
