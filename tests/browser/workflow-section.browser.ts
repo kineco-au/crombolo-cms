@@ -340,6 +340,28 @@ async function madeUp(page: Page) {
       },
     })
   })
+  await page.route('**/api/comments/counts', (route) =>
+    route.request().headers()['crombolo-workspace'] === 'w1'
+      ? route.fulfill({ json: { pages: {} } })
+      : route.fallback(),
+  )
+  await page.route('**/api/approvals/workspace/a1', (route) =>
+    route.fulfill({
+      json: {
+        key: 'a1',
+        workspace: { key: 'w1', name: 'Opening hours' },
+        state: 'waiting',
+        sentBy: { key: 'alan', name: 'Alan Turing' },
+        sentAt: hoursAgo(1),
+        note: null,
+        workflows: [],
+        groups: [],
+        uncovered: [],
+        rejected: 0,
+        can: {},
+      },
+    }),
+  )
   return held
 }
 

@@ -32,14 +32,14 @@ test("a covered page's Info tab shows its workflow; a page it does not cover sho
   const key = await made(`Covered ${suffix}`)
   const other = await made(`Uncovered ${suffix}`)
   const alias = `info${key.slice(0, 8)}`
-  const stage = (alias: string, name: string, next: string[]) => ({
+  const stage = (alias: string, name: string, next: string[], x: number) => ({
     alias,
     name,
     approvers: ['admin'],
     required: 'one',
     next,
     sendBack: 'editor',
-    position: { x: 0, y: 0 },
+    position: { x, y: 0 },
   })
   const saved = await page.request.put(`${APPROVALS}/workflows/${alias}`, {
     data: {
@@ -52,7 +52,7 @@ test("a covered page's Info tab shows its workflow; a page it does not cover sho
         comments: 'optional',
         unpublish: true,
         onChange: 'keep',
-        stages: [stage('legal', 'Legal', ['brand']), stage('brand', 'Brand', [])],
+        stages: [stage('legal', 'Legal', ['brand'], 0), stage('brand', 'Brand', [], 240)],
       },
     },
   })
