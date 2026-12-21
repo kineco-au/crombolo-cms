@@ -619,9 +619,11 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `696` | An extension adds a choice to a workspace's merge, recorded on the change | should | M | done | 664, 672, 695 |
 | `697` | A workspace's people see where its approvals stand | should | M | done | 664, 666, 667 |
 | `700` | An unattended import lands in a merge-only Main | must | S | done | 695 |
+| `701` | A page deleted while search indexes it never deadlocks | must | S | done | — |
 | `702` | A site's own config asks a choice at a workspace's merge | should | S | done | 696 |
 | `703` | Where Main takes changes only by a merge, a publish no workflow covers can go to Main in one step | should | S | done | 669, 696, 702 |
 | `704` | A merge choice's default can follow who merges | could | S | done | 696, 702 |
+| `705` | Approvals given at the same moment never leave a request stuck | must | M | done | — |
 | `707` | A staged import uses one database pool, not two | must | S | done | 695, 700 |
 | `708` | A webhook belongs to the environment it is on, and nothing carries it | must | L | done | 669, 670 |
 | `709` | A change that brings a type and the pages nested under it is taken in one go | must | S | done | 651, 695 |

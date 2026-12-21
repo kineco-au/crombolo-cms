@@ -43,7 +43,7 @@ and the next run indexes it. A key-share lock does not conflict with an ordinary
 
 - [x] The indexer locks an item's `node` row, skipping it when it is locked, before it claims the
       item's queue row.
-- [ ] A Postgres test holds a page's `node` row as a delete does and runs the indexer: it finishes
+- [x] A Postgres test holds a page's `node` row as a delete does and runs the indexer: it finishes
       at once, the page left queued, and indexes the page once the hold is let go. It fails
       before the fix (the indexer waits on the node).
 - [x] The test is listed in `docs/testing.md`, "One database only", with why.
@@ -57,6 +57,6 @@ and the next run indexes it. A key-share lock does not conflict with an ordinary
 - `rowLock` (`packages/data/src/query.ts`) gains the `'key share skip locked'` mode. SQLite's
   select is left alone, as for the other modes.
 - `tests/search.test.ts`, "passes over a page a delete holds, so the two never deadlock", runs on
-  Postgres only. Postgres runs in CI alone, so it is still to run: the story closes once CI on
-  `main` has run it.
+  Postgres only. Postgres runs in CI alone, where it passed on
+  2026-12-21 (run 50841038824).
 - The SQLite suite: 7770 pass, 0 fail.

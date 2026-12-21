@@ -58,11 +58,11 @@ A decision takes its request's row first, as story 701's indexer takes the node 
       lock the request's row and re-read its state inside the transaction.
 - [x] A workspace's "every part approved, so merge" is decided under the workspace request's
       lock, and merges once.
-- [ ] Postgres tests, listed in `docs/testing.md`, "One database only", with why:
-  - [ ] the two branches of a split approved at the same moment: the join is reached;
-  - [ ] the last stages of two workflows on one workspace approved at the same moment: it merges
+- [x] Postgres tests, listed in `docs/testing.md`, "One database only", with why:
+  - [x] the two branches of a split approved at the same moment: the join is reached;
+  - [x] the last stages of two workflows on one workspace approved at the same moment: it merges
         exactly once;
-  - [ ] an approval and a send-back at the same moment: one wins, and the request is left
+  - [x] an approval and a send-back at the same moment: one wins, and the request is left
         consistent, with no stage waiting that nothing will reach.
 
   Each fails before the fix, or is shown to fail with the lock taken out.
@@ -171,6 +171,6 @@ A decision takes its request's row first, as story 701's indexer takes the node 
   no approval is recorded while the workspace request is held, which the old code did at
   once, since it took no lock on that row before its merge. In the withdraw test the old code
   answers both with 200 (the approval merging, the withdraw finishing it after), where the test
-  asks for one 200 and one refusal, and one ending in the request's history. Postgres runs in CI alone, so
-  these are still to run there: the story closes once CI on `main` has run them.
-- The SQLite suite: 7813 pass, 30 skip, 0 fail. The Postgres tests are still to run in CI.
+  asks for one 200 and one refusal, and one ending in the request's history. Postgres runs in CI alone, where
+  they passed on 2026-12-21 (run 50841038824).
+- The SQLite suite: 7813 pass, 30 skip, 0 fail.
