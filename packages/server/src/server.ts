@@ -2077,6 +2077,19 @@ export async function createServer(
             },
           },
           sitemap: (request, host) => seo.sitemapItems(request, host),
+          // Story 626: a workspace's site counts nothing, as its pages carry no script.
+          analytics: (website, request) => {
+            const found = servingWorkspace() ? undefined : analytics.forFrontEnd(website)
+            return (
+              found && {
+                tool: found.tool,
+                name: found.name,
+                id: found.id,
+                script: `${originOf(request, config)}${found.path}`,
+                consent: found.consent,
+              }
+            )
+          },
           fileBytes: async (content) => {
             const body = await fileBodyOf(
               content.name,

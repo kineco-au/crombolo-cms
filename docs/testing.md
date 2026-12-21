@@ -16,8 +16,8 @@
 | `bun run docker:test` / `docker:test:sqlite` / `docker:test:postgres` / `docker:test:all` | the same four, inside a container over the mounted source |
 | `bun run docker:test:first` | the SQLite suite in a container, the test files changed since `main` first; a failure there stops the run |
 | `bun run test:integration` / `docker:test:integration` | the CLI suites: creating a site, content transfer, a split deployment and the upgrade, spawned per step |
-| `bun run smoke:next --next 15\|16 [--template next\|demo/harbourstone-next]` | the Next.js front end (story 208): the packages packed as they publish, a site scaffolded under `output/`, its CMS and its built app answering real requests; CI runs both majors and both templates. Needs Node.js |
-| `bun run smoke:spa [--keep]` | the single-page Harbourstone (story 347): the delivery client packed as it publishes, `demo/harbourstone-spa` scaffolded under `output/`, its static build served beside its CMS, and Chromium following links, going back and forward, opening an address directly, sending the contact form, signing a member in and out and opening a draft by preview token; CI runs it. Needs Node.js and Playwright's Chromium |
+| `bun run smoke:next --next 15\|16 [--template next\|demo/harbourstone-next]` | the Next.js front end (story 208): the packages packed as they publish, a site scaffolded under `output/`, its CMS and its built app answering real requests; CI runs both majors and both templates. `--analytics` adds, on the Harbourstone, story 626's checks in Chromium (visits counted by a stand-in Plausible), which then needs Playwright's Chromium. Needs Node.js |
+| `bun run smoke:spa [--keep]` | the single-page Harbourstone (story 347): the delivery client packed as it publishes, `demo/harbourstone-spa` scaffolded under `output/`, its static build served beside its CMS, and Chromium following links, going back and forward, opening an address directly, sending the contact form, signing a member in and out and opening a draft by preview token; CI runs it. `--analytics` adds story 626's checks of the visits counted. Needs Node.js and Playwright's Chromium |
 | `bun run test:load` / `docker:test:load` | concurrent edits on overlapping branches and an invariant pass; CI on a release commit only (`--release` in the last commit's message), and the tag publishes only a commit whose run had it; `--skip-load-tests` beside `--release` skips it |
 | `bun run test:bench` / `docker:test:bench` | a generated 25,000-page site, and a library of a million media items, timed against their budgets; CI on a release commit only, or run small |
 | `bun run test:live` / `docker:test:live` | against real outside services, on demand only: a page sent through DeepL and back (story 600). Needs `DEEPL_API_KEY` in `.env`, and spends characters from its allowance; Plausible's Stats API asked for a page's figures and the top pages, and a wrong key refused (story 602), with `PLAUSIBLE_API_KEY` in `.env` and `PLAUSIBLE_SITE` there or given with `-e` (`docker compose run --rm -e PLAUSIBLE_SITE=… cms-test-sqlite bun run test:live`), skipped without them; no CI run |
@@ -776,6 +776,11 @@ tag publishes only a commit whose CI run passed with it (`release:verify-ci`), s
 nothing is published without it, unless the commit says `--skip-browser-tests` beside
 `--release`, for a release the maintainer has chosen to publish without it. Pull requests
 never run it.
+
+The same switch turns on story 626's analytics checks in the front-end smoke runs, which
+otherwise run on every push without them: the `next` and `spa` jobs set
+`CROMBOLO_ANALYTICS_BROWSER_CHECKS=1`, the smoke scripts' `--analytics`, and the `next` job
+installs Chromium for the Harbourstone only then.
 
 The Postgres leg of the unit suite is the other. Each server boot and each query
 is a network round trip, which makes it about twice as slow as SQLite, so a

@@ -5,7 +5,8 @@ page, and the figures it keeps shown beside each page and in Insights (story `60
 nothing itself: the tool does, and the back office asks it.
 
 Plausible is the first tool, in `@crombolo/plausible`. Google Analytics is story `625` and Matomo
-story `631`.
+story `631`. A front end built apart, in Next.js or a single-page app, places the same script
+(story `626`, "A front end built apart" below).
 
 ## Setting up Plausible
 
@@ -78,6 +79,14 @@ for a banner to call, and does nothing. A site that needs no consent sets
 `analytics: { tools: [plausible()], consent: 'always' }`, and the tool loads at once; Settings says
 which it is under Counting, Starts.
 
+**Pages are counted by Crombolo's script, one way for every front end** (story `626`). It loads the
+tool with the tool's own page counting off (Plausible's `script.manual.js`, which also stops it
+following the browser's history), counts the page once when the tool loads, and counts another on
+each `crombolo.analytics.page()`. A page Crombolo renders is a page loaded, so it is counted once and
+calls nothing. `page()` before the visitor agrees does nothing. A tool of a site's own says how to
+count a page in its script's `pages`; one without it counts pages itself, and `page()` leaves it
+alone.
+
 The script is the same for every visitor, so cached pages stay shared.
 
 ### Content security policy
@@ -90,6 +99,70 @@ security policy allows that address in `script-src` and `connect-src`:
 | Plausible | `https://plausible.io`, or the address given to `plausible({ address })` |
 
 Settings does not list these. Crombolo's own script is from the site's address and is not inline.
+A front end built apart allows the CMS's address in `script-src` too, as below.
+
+## A front end built apart
+
+Crombolo adds its script only to pages it renders, so a front end that draws the site itself, in
+Next.js or as a single-page app, places it (story `626`). The tool, its ID and consent stay in
+Settings; the front end asks the Delivery API for them, so nothing is set twice.
+
+**What it asks.** `GET /crombolo/delivery/api/v2/analytics` answers the tool that counts, its public
+ID, the script's address on the CMS and whether it waits for the banner:
+
+```json
+{
+  "tool": "plausible",
+  "name": "Plausible",
+  "id": "example.com",
+  "script": "https://cms.example.com/crombolo/analytics/3f9c0a1b2d4e5f60.js",
+  "consent": "banner"
+}
+```
+
+Every field is `null` where nothing counts, and in a preview. The website is the one the request's
+`Start-Item` names, as the Delivery API's other answers are; without it, the site's tool counting
+for every website not left out. A website left out answers `null`s. It never holds a key, nor
+whether there is one. Who may read it, and how it is kept, are the Delivery API's own rules
+([`delivery-api.md`](delivery-api.md#analytics)).
+
+**The script is Crombolo's**, the same file its own pages load, from the CMS. So a banner written
+for the rendered site works here too: it calls `crombolo.analytics.allow()` once the visitor
+agrees, on each page load while they still do, after the script has loaded.
+
+**Next.js.** `<Analytics>` from `@crombolo/next-integration/components`, in the root layout:
+
+```tsx
+import { Analytics } from '@crombolo/next-integration/components'
+import { crombolo } from '@/lib/crombolo'
+
+// app/layout.tsx, inside <body>
+<Analytics crombolo={crombolo} />
+```
+
+It places the script, and calls `page()` each time the app moves to another path. In Draft Mode it
+places nothing. The answer is kept as the app's other reads are: with `cache16` a new tool or ID
+shows once the app is next built or its cache is cleared ([`next-integration.md`](next-integration.md)).
+
+**A single-page app** places the script once, then counts each change of route from its router.
+`@crombolo/delivery-client` has both:
+
+```ts
+import { countPage, placeAnalytics } from '@crombolo/delivery-client'
+
+placeAnalytics(cms)   // once, when the app starts; never while an editor previews
+countPage()           // after each change of route; the first page is counted by the script
+```
+
+`countPage()` is `window.crombolo?.analytics?.page()`. `sites/harbourstone-spa/web/lib/analytics.ts`
+does both from the app's path.
+
+**Content security policy.** The front end's policy allows the CMS's address in `script-src`, for
+Crombolo's script, and the tool's address in `script-src` and `connect-src`, as above.
+
+**Figures.** The Analytics tab and Top pages need nothing more: the tool is asked by address, and a
+page's address is the same whichever front end draws it. Where the site's top-level page has a
+domain, give it the address visitors see, the front end's, since figures are filtered by it.
 
 ### What is sent to Plausible
 
@@ -147,8 +220,9 @@ minutes. Tried against a real account on 2026-12-20.
 
 ## A tool of a site's own
 
-A tool is an `AnalyticsProvider` (from `@crombolo/crombolo`): its fields, the script for a setup,
-the addresses to allow, and `page`, `top` and `check`. A tool that reads with a secret names it as
+A tool is an `AnalyticsProvider` (from `@crombolo/crombolo`): its fields, the script for a setup
+(with, in `pages`, the JavaScript that counts a page when its own counting is off), the addresses
+to allow, and `page`, `top` and `check`. A tool that reads with a secret names it as
 `secret` (its label, its variable and whether it is set) and says what it lacks from `missing()`,
 which marks the Analytics card on Settings; see [the back office](backoffice-hosting.md#settings). `analyticsConformance()` checks one against
 a real setup. Calls are bounded to ten seconds, and an `AnalyticsError` says why one failed:
@@ -162,7 +236,7 @@ be confirmed when each is built.
 | The provider asks | Plausible | Google Analytics 4 | Matomo |
 | --- | --- | --- | --- |
 | The setup | site name, Stats API key | measurement ID for the script; property ID and a service account for figures | site ID and address for the script; a `token_auth` for figures |
-| `script` | `/js/script.js` with `data-domain` | `gtag.js?id=G-…`, with Consent Mode | `matomo.js` and `_paq` with the site ID; `requireConsent` |
+| `script` | `/js/script.manual.js` with `data-domain`, each page told with `plausible('pageview')` | `gtag.js?id=G-…`, with Consent Mode | `matomo.js` and `_paq` with the site ID; `requireConsent` |
 | `page`: views, visitors | `pageviews`, `visitors`, filtered by `event:page` and `event:hostname` | Data API `runReport`: `screenPageViews`, `totalUsers`, filtered by `pagePath` and `hostName` | `Actions.getPageUrl`: `nb_hits`, `nb_visits`; unique visitors only for whole days, weeks or months |
 | By day | dimension `time:day` | dimension `date` | `period=day` over a range |
 | Where from | `visit:source` | `sessionSource` or `sessionDefaultChannelGroup` | `Referrers.getReferrerType`, segmented by page |

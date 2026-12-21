@@ -3,6 +3,7 @@ import { DeliveryError, type RouteAnswer } from '@crombolo/delivery-client'
 import { usePathname } from 'next/navigation'
 import { type ReactNode, useCallback, useEffect, useState } from 'react'
 import { CMS } from '@/lib/address'
+import { useAnalytics } from '@/lib/analytics'
 import { cms } from '@/lib/cms'
 import type { DeliveryTypes } from '@/lib/cms-types.gen'
 import { finishSignIn } from '@/lib/members'
@@ -155,6 +156,7 @@ export function App() {
   // that depends on the address or this tab is drawn before then.
   useEffect(() => setPreviewing(Boolean(previewToken())), [])
   const onStart = useCallback(() => setPreviewing(true), [])
+  useAnalytics(path, previewing)
   return (
     <MemberProvider>
       {previewing ? <PreviewBar /> : null}

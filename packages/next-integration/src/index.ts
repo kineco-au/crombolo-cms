@@ -10,6 +10,7 @@
 
 import { Outcome, ok, type Result } from '@crombolo/common'
 import {
+  type ApiAnalytics,
   type ContentItem,
   type ContentQuery,
   createDeliveryClient,
@@ -114,6 +115,11 @@ export interface Crombolo<Schema extends DeliverySchema = DeliverySchema>
    * Reads the session cookie, so the page renders per request.
    */
   member(): Promise<(CromboloReads<Schema> & { session: MemberSession }) | undefined>
+  /**
+   * The site's analytics for `startItem`'s website (story 626), kept as the other reads are;
+   * undefined in Draft Mode. `<Analytics>` places it.
+   */
+  analytics(options?: { startItem?: string }): Promise<ApiAnalytics | undefined>
   /** Next's `Metadata` from a page's search and sharing details (`seo: true`). */
   metadata(item: ContentItem<Schema> | undefined, extra?: Metadata): Metadata
   /** Clears every kept answer holding these keys. */
@@ -277,6 +283,10 @@ export function createCrombolo<Schema extends DeliverySchema = DeliverySchema>(
       })
       return { ...reads(async () => client, client), session }
     },
+    async analytics(request = {}) {
+      if ((await draftMode()).isEnabled) return undefined
+      return tagged.analytics(request)
+    },
     metadata: (item, extra) => metadataOf(item, extra),
     revalidate(keys) {
       options.cache?.revalidate(keys)
@@ -324,6 +334,7 @@ export function metadataOf(
 }
 
 export type {
+  ApiAnalytics,
   ApiBlockGrid,
   ApiBlockGridItem,
   ApiBlockList,

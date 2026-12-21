@@ -1,4 +1,5 @@
 import { defineConfig } from '@crombolo/crombolo'
+import { plausible } from '@crombolo/plausible'
 import { shop } from './shop.ts'
 
 /** Where visitors see the site: the Next.js app in web/. */
@@ -30,5 +31,8 @@ export default defineConfig({
       },
     },
   },
+  // Visits counted by Plausible once its site is given in Settings, Analytics (story 626): the
+  // app places the script, and figures need PLAUSIBLE_API_KEY in .env.
+  analytics: { tools: [plausible({ key: process.env.PLAUSIBLE_API_KEY })] },
   seo: { publicUrl: APP },
 })

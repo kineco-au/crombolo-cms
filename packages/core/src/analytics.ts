@@ -34,6 +34,16 @@ export type AnalyticsSetup = Readonly<Record<string, string>>
 export interface AnalyticsScript {
   src: string
   attributes?: Readonly<Record<string, string>>
+  /**
+   * How Crombolo counts pages itself (story 626): `src` loads with the tool's own page counting
+   * off, and these run in the page as JavaScript. Without it the tool counts pages on its own.
+   */
+  pages?: {
+    /** Runs once before the tool's script is added, such as a queue for calls made before it loads. */
+    before?: string
+    /** Counts the page the browser shows now. */
+    count: string
+  }
 }
 
 /** What every call to the tool is given. */
