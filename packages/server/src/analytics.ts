@@ -147,14 +147,19 @@ export async function analyticsInUse(db: Db, config: AnalyticsConfig): Promise<b
   return Boolean(tool && connection && !tool.problem(valuesOf(tool, connection.values)))
 }
 
-/** The loader a page loads: it adds the tool's script at once, or once the banner allows it. Pure. */
+/**
+ * The loader a page loads: it adds the tool's script at once, or once the banner allows it, and
+ * counts that page; `page()` counts each page a front end moves to without loading one (story
+ * 626). Pure.
+ */
 export function loaderScript(setup: ActiveSetup, consent: 'banner' | 'always'): string {
-  const { src, attributes = {} } = setup.tool.script(setup.values)
+  const { src, attributes = {}, pages } = setup.tool.script(setup.values)
   const set = Object.entries(attributes)
     .map(([name, value]) => `s.setAttribute(${JSON.stringify(name)},${JSON.stringify(value)});`)
     .join('')
+  const count = pages ? `if(!on)return;${pages.count}` : ''
   return `/* ${setup.tool.name}, ${consent === 'always' ? 'at once' : 'once the visitor agrees'} (Crombolo) */
-(function(){var c=window.crombolo=window.crombolo||{},on=false;function load(){if(on)return;on=true;var s=document.createElement('script');s.defer=true;s.src=${JSON.stringify(src)};${set}document.head.appendChild(s)}c.analytics={allow:load,refuse:function(){}};${consent === 'always' ? 'load();' : ''}})();
+(function(){var c=window.crombolo=window.crombolo||{},on=false;function page(){${count}}function load(){if(on)return;on=true;${pages?.before ?? ''}var s=document.createElement('script');s.defer=true;s.src=${JSON.stringify(src)};${set}document.head.appendChild(s);page()}c.analytics={allow:load,refuse:function(){},page:page};${consent === 'always' ? 'load();' : ''}})();
 `
 }
 
@@ -255,10 +260,26 @@ export interface AnalyticsHost {
   scriptFor(rootKey: string | null | undefined): string | undefined
   /** A loader script by its address, or undefined for none. */
   script(pathname: string): string | undefined
+  /**
+   * What a front end built apart places (story 626): for the website of this top-level page, or
+   * for every website when none is named; undefined where nothing counts. Never a secret.
+   */
+  forFrontEnd(rootKey: string | undefined): FrontEndAnalytics | undefined
   /** Reads the setup now, on the server that changed it. */
   refresh(): Promise<void>
   /** Answers below `analytics`, for the back office and the remote protocol alike. */
   handle(request: Request, rest: string, principal: Principal): Promise<Response>
+}
+
+/** The tool counting visits, as the Delivery API gives it: its public ID and script, never a key. */
+export interface FrontEndAnalytics {
+  tool: string
+  name: string
+  /** The tool's first ID, such as the site in Plausible. */
+  id: string | null
+  /** The loader's path on this site. */
+  path: string
+  consent: 'banner' | 'always'
 }
 
 export interface AnalyticsOptions {
@@ -865,6 +886,19 @@ export async function createAnalytics(options: AnalyticsOptions): Promise<Analyt
     script: (pathname) => {
       const { script } = fresh()
       return script?.path === pathname ? script.body : undefined
+    },
+    forFrontEnd(rootKey) {
+      const setups = fresh()
+      const setup = setupFor(setups, rootKey)
+      if (!setup || !setups.script) return undefined
+      const first = setup.tool.fields[0]?.id
+      return {
+        tool: setup.tool.id,
+        name: setup.tool.name,
+        id: (first && setup.values[first]) || null,
+        path: setups.script.path,
+        consent,
+      }
     },
     refresh,
     async handle(request, rest, principal) {

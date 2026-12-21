@@ -85,8 +85,10 @@ test('connected in Settings, counted once the visitor agrees, and read beside th
     await expect
       .poll(() => tab.evaluate(() => document.documentElement.dataset.counted))
       .toBe('yes')
-    expect(fromTool).toEqual([`${PLAUSIBLE_URL}/js/script.js`])
-    await expect(tab.locator(`script[src="${PLAUSIBLE_URL}/js/script.js"]`)).toHaveAttribute(
+    await expect
+      .poll(() => fromTool)
+      .toEqual([`${PLAUSIBLE_URL}/js/script.manual.js`, `${PLAUSIBLE_URL}/api/event`])
+    await expect(tab.locator(`script[src="${PLAUSIBLE_URL}/js/script.manual.js"]`)).toHaveAttribute(
       'data-domain',
       'harbour.example',
     )

@@ -157,6 +157,11 @@ export interface DeliveryApiPorts {
      */
     cart?: DeliveryCartPort
   }
+  /**
+   * The analytics a front end built apart places (story 626), for the website of a top-level page
+   * or, when none is named, the one the site counts with; undefined where nothing counts.
+   */
+  analytics?(website: string | undefined, request: Request): DeliveryAnalytics | undefined
   /** The page the site shows for an address nothing answers, if it has one (story 054). */
   notFound?(
     host: string,
@@ -193,6 +198,22 @@ export interface DeliveryApiPorts {
     counts?: Record<string, SiteSearchCount[]>
   }>
 }
+
+/** What `v2/analytics` answers (story 626): only what every visitor's browser is given. */
+export interface DeliveryAnalytics {
+  tool: string
+  name: string
+  id: string | null
+  /** The script's absolute address, on the CMS. */
+  script: string
+  consent: 'banner' | 'always'
+}
+
+/** `v2/analytics` where nothing counts visits, and in a preview. */
+export const NO_ANALYTICS = { tool: null, name: null, id: null, script: null, consent: null }
+
+/** The purge tag every analytics answer carries. */
+export const ANALYTICS_TAG = 'crombolo-analytics'
 
 /** What `v2/commerce/cart` asks of the shop (story 576), in the request's culture. */
 export interface DeliveryCartPort {
@@ -316,7 +337,7 @@ export interface DeliveryApi {
  */
 export function corsMethodsFor(rest: string): string | undefined {
   if (
-    /^v2\/(content|media|search|route|sitemap|forms|menus|dictionary|settings|commerce)(\/.*)?$/.test(
+    /^v2\/(content|media|search|route|sitemap|forms|menus|dictionary|settings|analytics|commerce)(\/.*)?$/.test(
       rest,
     )
   )
@@ -469,6 +490,8 @@ export function createDeliveryApi(ports: DeliveryApiPorts): DeliveryApi {
   const prefix = ports.prefix.replace(/\/$/, '')
   const caching = ports.caching ?? resolveCacheSettings()
 
+  /** Answers whose ETag is their body, not what was published. */
+  const unpublished = new WeakSet<Response>()
   /** What each public answer holds, so its lifetime and tags are those of its pages and media. */
   const holds = new WeakMap<Response, { items: Cacheable[]; tags: string[] }>()
   const holding = (
@@ -555,6 +578,7 @@ export function createDeliveryApi(ports: DeliveryApiPorts): DeliveryApi {
     // An answer holding a form carries a token signed for now, so its body is its validator.
     const etag =
       start &&
+      !unpublished.has(response) &&
       response.headers.get('cache-control') !== 'no-store' &&
       validatorFor(
         caching,
@@ -1109,6 +1133,20 @@ export function createDeliveryApi(ports: DeliveryApiPorts): DeliveryApi {
       )
     }
 
+    // Story 626: the analytics a front end built apart places.
+    if (/^v2\/analytics\/?$/.test(rest)) {
+      if (request.method !== 'GET' && request.method !== 'HEAD') return bare(405)
+      if (!settings.enabled || !(settings.publicAccess || hasValidApiKey(settings, request)))
+        return bare(401)
+      if (isPreview(request))
+        return Response.json(NO_ANALYTICS, { headers: { 'cache-control': 'no-store' } })
+      return finish(
+        request,
+        await analyticsAnswer(request),
+        personal(request, settings.publicAccess, memberAuthorizationEnabled(settings)),
+      )
+    }
+
     // Story 576: a cart for a front end built apart, by the id it keeps.
     const cartMatch = /^v2\/commerce\/cart(?:\/(add|update|remove|discount))?\/?$/.exec(rest)
     if (cartMatch) {
@@ -1340,6 +1378,29 @@ export function createDeliveryApi(ports: DeliveryApiPorts): DeliveryApi {
       tags: [content.key],
       tagHeader: caching.tagHeader,
     })
+  }
+
+  /**
+   * `v2/analytics` (story 626): the tool counting for the `Start-Item`'s website, or the site's
+   * when none is named. Its body is its validator: the setup changes without a publish.
+   */
+  async function analyticsAnswer(request: Request): Promise<Response> {
+    const named = request.headers.get('start-item')?.replace(/^\/+|\/+$/g, '')
+    let website: string | undefined
+    if (named) {
+      const roots = (await cache.navigation(await cache.defaultCulture())).root()
+      const root = roots.find((r) =>
+        GUID.test(named)
+          ? r.key === named.toLowerCase()
+          : r.urlSegment.toLowerCase() === named.toLowerCase(),
+      )
+      if (!root) return Response.json('The Start-Item could not be found', { status: 404 })
+      website = root.key
+    }
+    const found = ports.analytics?.(website, request)
+    const response = json(found ?? NO_ANALYTICS)
+    unpublished.add(response)
+    return holding(response, [], [ANALYTICS_TAG])
   }
 
   /**

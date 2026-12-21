@@ -518,6 +518,33 @@ the other, and any settings page deeper in the tree, which no site reads. Story
 `058`; `@crombolo/delivery-client` has it as `settings()`, typed by the site's
 settings type from `crombolo generate --delivery`.
 
+## Analytics
+
+`GET analytics` answers the analytics tool a front end built apart places, so the tool and its ID
+are set once, in Settings, Analytics (story `626`; [`analytics.md`](analytics.md#a-front-end-built-apart)):
+
+```json
+{ "tool": "plausible", "name": "Plausible", "id": "example.com",
+  "script": "https://cms.example.com/crombolo/analytics/3f9c0a1b2d4e5f60.js", "consent": "banner" }
+```
+
+- **Which website:** the one `Start-Item` names, a root's id or segment, as for the other answers;
+  without it, the site's tool, counting for every website not left out. A website left out, a
+  site with no tool counting, and a workspace's site answer every field `null`. A `Start-Item`
+  that names no root is a `404`.
+- **What it holds:** the tool, its first ID (the site in Plausible), the script's absolute address
+  on the CMS (`/crombolo/analytics/<hash>.js`, the script Crombolo's own pages load) and `banner`
+  or `always`. Never a key, nor whether one is set.
+- **Who may read it:** as content, `enabled` and either `publicAccess` or the `Api-Key`; a refusal
+  is the empty `401`. Allowed from the API's CORS origins.
+- **Not in a preview:** `Preview: true` answers every field `null`, `no-store`.
+- **Kept** as the other answers are, under the purge tag `crombolo-analytics`. Its ETag is its
+  body, never the published content's, since the setup changes without a publish.
+
+`@crombolo/delivery-client` has it as `analytics({ startItem })`, with `placeAnalytics(client)` and
+`countPage()` for a single-page app; `@crombolo/next-integration` as `crombolo.analytics()` and
+`<Analytics>`.
+
 ## Forms
 
 An app draws a form itself from `GET forms/{key}` (its key or alias), and posts
@@ -693,6 +720,10 @@ my-site/
   `notFoundPage()`. The not-found page is `pages.notFound` when it is set, as
   the route lookup's is.
 
+**Analytics.** `<Analytics crombolo={crombolo} />` in the root layout places the analytics
+tool set up in Settings and counts each page the app moves to; nothing in Draft Mode
+(story `626`, "Analytics" above).
+
 **Caching** is hybrid:
 
 | What is read | How it is kept |
@@ -841,6 +872,10 @@ export default defineConfig({
 ```
 
 The app's own setting is `CROMBOLO_URL`, the CMS's address, read when it is built.
+
+**Analytics** (story `626`): `lib/analytics.ts` places the site's analytics script once,
+with `placeAnalytics(cms)`, and calls `countPage()` each time the path changes; neither
+while an editor previews ("Analytics" above).
 
 **Routing is the app's.**
 - Each address goes to `route(path)` ("Route lookup" above): a page is drawn by the

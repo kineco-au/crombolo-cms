@@ -13,6 +13,7 @@
   ],
   "dependencies": {
     "@crombolo/commerce-sample": "*",
+    "@crombolo/plausible": "*",
     "@crombolo/shopify": "*"
   }
 }

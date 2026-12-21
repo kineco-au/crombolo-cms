@@ -60,7 +60,9 @@ mock.module('next/navigation', () => ({
     throw new NextNavigation('forbidden')
   },
   useRouter: () => ({ push: () => {} }),
+  usePathname: () => '/',
 }))
+mock.module('next/link', () => ({ default: () => null }))
 mock.module('next/cache', () => ({
   cacheTag: (...tags: string[]) => next.tags.push(...tags),
   cacheLife: (profile: string) => next.life.push(profile),
@@ -89,6 +91,8 @@ const { default: imageLoader, cromboloImage } = await import(
   '@crombolo/next-integration/image-loader'
 )
 const session = await import('../packages/next-integration/src/session.ts')
+const { Analytics } = await import('@crombolo/next-integration/components')
+const { AnalyticsPageChanges } = await import('@crombolo/next-integration/client')
 
 const SECRET = 'a-secret-long-enough-to-seal-sessions-0123'
 
@@ -622,6 +626,62 @@ describe('images and metadata', () => {
       twitter: { card: 'summary_large_image' },
     })
     expect(integration.metadataOf(undefined)).toEqual({})
+  })
+})
+
+describe('analytics (story 626)', () => {
+  const placed = {
+    tool: 'plausible',
+    name: 'Plausible',
+    id: 'a.example',
+    script: 'https://cms.example/crombolo/analytics/abc.js',
+    consent: 'banner' as const,
+  }
+
+  test('<Analytics> places the script from the CMS and counts each page the app moves to', async () => {
+    const asked: unknown[] = []
+    const stub = {
+      analytics: async (options?: { startItem?: string }) => {
+        asked.push(options)
+        return placed
+      },
+    }
+    const element = (await Analytics({ crombolo: stub, startItem: 'harbour' })) as {
+      props: { children: Array<{ type: unknown; props: Record<string, unknown> }> }
+    }
+    const [script, changes] = element.props.children
+    expect(script?.type).toBe('script')
+    expect(script?.props).toEqual({ async: true, src: placed.script })
+    expect(changes?.type).toBe(AnalyticsPageChanges)
+    expect(asked).toEqual([{ startItem: 'harbour' }])
+
+    const none = { analytics: async () => ({ ...placed, script: null, tool: null }) }
+    expect(await Analytics({ crombolo: none })).toBeNull()
+  })
+
+  test('in Draft Mode nothing is placed, and the CMS is not asked', async () => {
+    next.draft = true
+    let asked = 0
+    const stub = {
+      analytics: async () => {
+        asked++
+        return placed
+      },
+    }
+    expect(await Analytics({ crombolo: stub })).toBeNull()
+    expect(asked).toBe(0)
+    expect(await crombolo().analytics()).toBeUndefined()
+  })
+
+  test('the site is asked through the kept reads; none set up answers nothing to place', async () => {
+    expect(await crombolo().analytics()).toEqual({
+      tool: null,
+      name: null,
+      id: null,
+      script: null,
+      consent: null,
+    })
+    expect(await Analytics({ crombolo: crombolo() })).toBeNull()
   })
 })
 

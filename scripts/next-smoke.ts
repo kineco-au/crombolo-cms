@@ -9,7 +9,10 @@
  * chosen Next.js and the packs into its `web/` alone, starts the CMS and the built app, and checks what they answer. On
  * Next.js 15 the app is moved to that major's caching adapter and middleware
  * file, as docs/delivery-api.md, "A Next.js front end", tells a site to.
- * CI runs it for both majors.
+ * On the Harbourstone, Chromium checks the visits a stand-in for Plausible is told
+ * of (story 626): none before the visitor agrees, then one for the page and one
+ * for each page moved to, with `--analytics` or `CROMBOLO_ANALYTICS_BROWSER_CHECKS=1`,
+ * which CI sets only when the browser suite runs. CI runs it for both majors.
  */
 import {
   cpSync,
@@ -23,6 +26,14 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { join } from 'node:path'
+import { connect } from '@crombolo/data'
+import { chromium } from '@playwright/test'
+import {
+  previewSigningSecret,
+  previewUser,
+  signPreviewToken,
+} from '../packages/server/src/preview-tokens.ts'
+import { type PlausibleEvent, servePlausible } from '../tests/browser/plausible.ts'
 import { buildPackage, builtPackageManifest } from './built-package.ts'
 import { buildDeliveryClient, builtManifest } from './delivery-client.ts'
 import { type Manifest, ROOT } from './packages.ts'
@@ -101,6 +112,34 @@ function check(label: string, ok: boolean, detail = '') {
   if (!ok) failures.push(label)
 }
 
+/** A preview token for the administrator, as the back office's Preview button issues one. */
+async function previewToken(file: string): Promise<string> {
+  const db = await connect({ dialect: 'sqlite', file })
+  try {
+    const admin = await db.q
+      .selectFrom('user_account')
+      .select(['id'])
+      .where('login', '=', 'admin@crombolo.local')
+      .executeTakeFirstOrThrow()
+    const editor = await previewUser(db, { id: Number(admin.id) })
+    if (!editor) throw new Error('the administrator cannot preview')
+    return signPreviewToken(await previewSigningSecret(db), {
+      user: editor.id,
+      stamp: editor.stamp,
+      expires: Date.now() + 10 * 60_000,
+    })
+  } finally {
+    await db.close()
+  }
+}
+
+/** Until the stand-in has been told of `count` pages; the addresses' paths it was told. */
+async function countedPaths(events: PlausibleEvent[], count: number): Promise<string[]> {
+  for (let i = 0; i < 40 && events.length < count; i++) await Bun.sleep(250)
+  await Bun.sleep(500)
+  return events.map((event) => new URL(event.u).pathname)
+}
+
 const freePort = () => {
   const server = Bun.serve({ port: 0, fetch: () => new Response() })
   const port = server.port as number
@@ -167,6 +206,26 @@ try {
         .join('\n'),
     )
   }
+  // Story 626's checks in Chromium, only when the browser suite runs.
+  const harbourstone =
+    templateId === 'demo/harbourstone-next' &&
+    (process.argv.includes('--analytics') || process.env.CROMBOLO_ANALYTICS_BROWSER_CHECKS === '1')
+  const counted: PlausibleEvent[] = []
+  let stats = ''
+  if (harbourstone) {
+    // Visits counted by a stand-in for Plausible, connected as a developer would (story 626).
+    const plausibleAt = servePlausible(freePort(), counted)
+    children.push({ kill: () => plausibleAt.stop(true) })
+    stats = `http://127.0.0.1:${plausibleAt.port}`
+    const siteConfig = join(site, 'crombolo.config.ts')
+    writeFileSync(
+      siteConfig,
+      readFileSync(siteConfig, 'utf8').replace(
+        'plausible({ key: process.env.PLAUSIBLE_API_KEY })',
+        `plausible({ address: ${JSON.stringify(stats)} })`,
+      ),
+    )
+  }
   run(['npm', 'install', '--no-audit', '--no-fund'], web)
 
   const cmsPort = freePort()
@@ -187,12 +246,34 @@ try {
   children.push(
     Bun.spawn(['bun', cli, ...start], {
       cwd: site,
-      env: siteEnv({ PORT: String(cmsPort), CROMBOLO_APP_URL: `http://localhost:${appPort}` }),
+      env: siteEnv({
+        PORT: String(cmsPort),
+        CROMBOLO_APP_URL: `http://localhost:${appPort}`,
+        // An administrator, whose preview token opens Draft Mode (story 626's checks).
+        ...(harbourstone ? { CROMBOLO_ADMIN_PASSWORD: 'harbour-smoke-admin-1' } : {}),
+      }),
       stdout: 'inherit',
       stderr: 'inherit',
     }),
   )
   await waitFor(`http://localhost:${cmsPort}/crombolo/delivery/api/v2/route?path=/`)
+  if (harbourstone) {
+    // Before the build: the app keeps the answer as it keeps the site's other reads.
+    run(
+      ['bun', cli, 'analytics', 'set', '--value', 'site=harbour.example'],
+      site,
+      siteEnv({ PORT: String(cmsPort) }),
+    )
+    let counting = false
+    for (let i = 0; i < 120 && !counting; i++) {
+      const answer = await fetch(
+        `http://localhost:${cmsPort}/crombolo/delivery/api/v2/analytics`,
+      ).catch(() => null)
+      counting = Boolean(answer?.ok && ((await answer.json()) as { tool: string | null }).tool)
+      if (!counting) await Bun.sleep(500)
+    }
+    check('the site counts visits with the stand-in', counting)
+  }
 
   const next = join(web, 'node_modules/next/dist/bin/next')
   run(['node', next, 'build'], web, siteEnv({}))
@@ -234,6 +315,75 @@ try {
     })
   check('revalidation refuses the wrong secret', (await revalidate('wrong')).status === 401)
   check('revalidation takes the right one', (await revalidate(secret)).status === 200)
+
+  if (harbourstone) {
+    const browser = await chromium.launch()
+    try {
+      const page = await browser.newPage()
+      const toTool: string[] = []
+      page.on('request', (request) => {
+        if (request.url().startsWith(stats)) toTool.push(request.url())
+      })
+      const heading = (name: string) =>
+        page.getByRole('heading', { level: 1, name, exact: true }).waitFor({ timeout: 15_000 })
+      const step = async (label: string, body: () => Promise<boolean>) => {
+        try {
+          check(label, await body())
+        } catch (error) {
+          check(label, false, error instanceof Error ? error.message.split('\n')[0] : String(error))
+        }
+      }
+      await step('analytics: nothing is fetched or sent before the visitor agrees', async () => {
+        await page.goto(app)
+        await page.waitForFunction(() => 'crombolo' in window, null, { timeout: 15_000 })
+        await page
+          .getByRole('navigation', { name: 'Primary' })
+          .getByRole('link', { name: 'Bottlings' })
+          .click()
+        await heading('Bottlings on offer.')
+        await page.waitForLoadState('networkidle')
+        return toTool.length === 0 && counted.length === 0
+      })
+      await step('analytics: once they agree, the page is counted once', async () => {
+        await page.evaluate(() =>
+          (
+            window as unknown as { crombolo: { analytics: { allow(): void } } }
+          ).crombolo.analytics.allow(),
+        )
+        const paths = await countedPaths(counted, 1)
+        return paths.join(' ') === '/bottlings' && counted[0]?.d === 'harbour.example'
+      })
+      await step('analytics: each page moved to is counted once', async () => {
+        await page.getByRole('link', { name: 'Haar', exact: true }).first().click()
+        await heading('Haar')
+        await countedPaths(counted, 2)
+        await page.goBack()
+        await heading('Bottlings on offer.')
+        const paths = await countedPaths(counted, 3)
+        return paths.join(' ') === '/bottlings /bottlings/haar /bottlings'
+      })
+      await step('analytics: Draft Mode places nothing', async () => {
+        const editor = await browser.newPage()
+        editor.on('request', (request) => {
+          if (request.url().startsWith(stats)) toTool.push(request.url())
+        })
+        const before = toTool.length
+        const token = await previewToken(join(site, 'crombolo.sqlite'))
+        await editor.goto(
+          `${app}/api/crombolo/preview?path=${encodeURIComponent('/about')}&token=${token}`,
+        )
+        await editor.waitForLoadState('networkidle')
+        return (
+          new URL(editor.url()).pathname === '/about' &&
+          (await editor.locator('script[src*="/crombolo/analytics/"]').count()) === 0 &&
+          (await editor.evaluate(() => 'crombolo' in window)) === false &&
+          toTool.length === before
+        )
+      })
+    } finally {
+      await browser.close()
+    }
+  }
 } finally {
   for (const child of children) child.kill()
   if (!process.argv.includes('--keep')) rmSync(work, { recursive: true, force: true })

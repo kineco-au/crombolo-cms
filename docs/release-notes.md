@@ -52,6 +52,16 @@ Tried beside 0.106.0.
   crombolo` asks for Crombolo's payload. The Next.js template's `dev.ts` makes its revalidate
   webhook once the CMS answers, in place of `schema/webhooks/nextRevalidate.ts`.
   Migration 151.
+- **Analytics on a front end built apart (626).** A Next.js or single-page front end counts visits
+  with the tool set up in Settings, Analytics. The Delivery API's new `GET analytics` answers the
+  tool, its public ID, Crombolo's script on the CMS and consent, for the website `Start-Item`
+  names, under the API's own access, and never a key. `<Analytics crombolo={crombolo} />` from
+  `@crombolo/next-integration/components` places it in a root layout, and `placeAnalytics()` and
+  `countPage()` from `@crombolo/delivery-client` in a single-page app; both Harbourstone examples
+  use them. Pages are now counted one way everywhere: the script turns the tool's own page counting
+  off (Plausible loads `script.manual.js`) and counts on load and on each
+  `crombolo.analytics.page()`. A front end with a content security policy allows the CMS's address
+  in `script-src`. No migration.
 
 ### Migrations
 

@@ -182,6 +182,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `260` | Stylesheets and scripts at addresses that change with their content | should | M | done | 057 |
 | `347` | Harbourstone as a single-page app | could | L | done | 051, 053, 054, 208, 348 |
 | `348` | The Delivery API serves what the site publishes, with no setup | should | S | done | 050, 051 |
+| `626` | Analytics on a front end built apart | should | S | done | 602 |
 
 ### Epic G — Trusting and extending bundles
 

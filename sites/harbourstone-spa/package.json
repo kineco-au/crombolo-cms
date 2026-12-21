@@ -13,6 +13,7 @@
   "dependencies": {
     "@crombolo/commerce-sample": "workspace:*",
     "@crombolo/crombolo": "workspace:*",
+    "@crombolo/plausible": "workspace:*",
     "@crombolo/shopify": "workspace:*",
     "@crombolo/simple-redirects": "workspace:*"
   }
