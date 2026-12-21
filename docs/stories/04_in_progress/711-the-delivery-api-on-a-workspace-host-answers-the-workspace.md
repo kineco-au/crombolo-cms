@@ -56,7 +56,11 @@ prefixes inside a workspace's site.
 - A back office mounted elsewhere (`backOfficePath: '/admin'`) already left `/crombolo/delivery/api`
   to the workspace, since it was under neither pass-through; the helper's unit test covers both.
 - Tests: `tests/workspace-delivery-address.test.ts`, written first in its own commit, and the
-  helper's in `tests/workspace-sites.test.ts`. 626's workspace test in
+  helper's in `tests/workspace-sites.test.ts`. Run alone with the fix taken out (SQLite), the new
+  file failed 6 of 8: Crombolo's address answered Main's `Home` where Umbraco's answered `Sale
+  home`, its link in the address was not swapped (200, not 303), and a stranger on the workspace's
+  host was answered 200, not 404. The two that passed are the guards: Main's host, and the back
+  office on a workspace's host, unchanged. 626's workspace test in
   `tests/analytics-front-end.test.ts` asks Crombolo's address again.
 - No migration.
 
