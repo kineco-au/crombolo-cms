@@ -387,7 +387,7 @@ export class CromboloCoveredActionElement extends UmbWorkspaceActionElement {
         label=${label}
         aria-haspopup="menu"
         aria-expanded=${this._open ? 'true' : 'false'}
-        >${label}<uui-symbol-expand id="expand" .open=${this._open === true}></uui-symbol-expand
+        >${label}<uui-symbol-expand id="expand"></uui-symbol-expand
       ></uui-button>
       <uui-popover-container
         id="menu"
@@ -415,9 +415,6 @@ export class CromboloCoveredActionElement extends UmbWorkspaceActionElement {
     #expand {
       margin-left: var(--uui-size-space-2, 6px);
       transform: rotate(-90deg);
-    }
-    #expand[open] {
-      transform: rotate(0deg);
     }
     #menu {
       min-width: 200px;

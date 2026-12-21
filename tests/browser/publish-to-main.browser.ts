@@ -1,8 +1,8 @@
 /**
  * Story 703: where Main takes changes only by a merge, publishing a page no workflow covers goes
  * to Main in one step. With one merge choice declared the button is split, its menu the choice's
- * options; with none it reads *Publish to Main*. Save alone falls back to the prompt, titled
- * *New workspace* with its reason; a failed merge leaves the change in its workspace, switched
+ * options; with none it reads *Publish to Main*. Story 716: Save holds *Save as new workspace*
+ * and *Save into workspace*, for an administrator too; a failed merge leaves the change in its workspace, switched
  * to, saying why.
  */
 import type { Page } from '@playwright/test'
@@ -98,34 +98,26 @@ test('with no merge choice, it reads Publish to Main', async ({ page }) => {
   await expect(workspaceSwitch(page)).toContainText('Main')
 })
 
-test('Save alone falls back to the prompt, titled New workspace with its reason', async ({
+test('Save holds the two choices, with no plain Save even for an administrator (story 716)', async ({
   page,
   diagnostics,
 }) => {
   diagnostics.allowed.push('provideAt is not a function', 'Tree context is not set')
   await signInTo(page, MERGE_ONLY_PLAIN_URL)
-  const { key, title } = await openPage(page, MERGE_ONLY_PLAIN_URL, MERGE_ONLY_FAILING_PAGE)
-  // The save Main refuses is what opens the prompt.
-  diagnostics.allowed.push(
-    `409 PUT ${API}/document/${key} `,
-    `${API}/document/${key})`,
-    'UmbTryExecuteController',
-  )
+  const { title } = await openPage(page, MERGE_ONLY_PLAIN_URL, MERGE_ONLY_FAILING_PAGE)
   await title.fill('A draft')
-  await page
-    .locator('umb-workspace-footer')
-    .getByRole('button', { name: 'Save', exact: true })
-    .click()
-  const prompt = page.getByRole('dialog', { name: 'New workspace' })
-  await expect(prompt).toBeVisible({ timeout: 30_000 })
-  await expect(prompt.getByRole('status')).toHaveText(
-    'Main takes changes only by a merge, so this change needs a new workspace.',
+  const save = page.getByTestId(
+    'workspace-action:Crombolo.WorkspaceAction.Document.CoveredSaveMenu',
   )
-  await expect(prompt.getByRole('textbox', { name: 'Workspace' })).toHaveValue(
-    MERGE_ONLY_FAILING_PAGE,
-  )
-  await prompt.getByRole('button', { name: 'Cancel' }).click()
-  await expect(prompt).toBeHidden()
+  await expect(save).toBeVisible({ timeout: 30_000 })
+  await save.click()
+  await page.getByRole('menuitem', { name: 'Save as new workspace' }).click()
+  const dialog = page.getByRole('dialog', { name: 'New workspace' })
+  await expect(dialog).toBeVisible({ timeout: 30_000 })
+  await expect(dialog.getByRole('textbox', { name: 'Name' })).toHaveValue(MERGE_ONLY_FAILING_PAGE)
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await expect(dialog).toBeHidden()
+  await expect(title).toHaveValue('A draft')
 })
 
 test('a failed merge leaves the change in its workspace, switched to, saying why', async ({

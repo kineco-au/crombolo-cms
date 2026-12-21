@@ -2,7 +2,8 @@
  * Story 669: saving a page a workflow covers in Main asks for a workspace, named as the page
  * to start with; Create workspace saves the change there and switches to it, losing nothing
  * typed, and Main keeps the page as it was. Story 703: the prompt is titled *New workspace*,
- * with the reason in an info box.
+ * with the reason in an info box. Story 716: a page covered when it opens has its own bar
+ * (`covered-save.browser.ts`); one covered while it is open is still caught, by this prompt.
  */
 import { expect, settle, signIn, test, workspaceSwitch } from './fixtures.ts'
 
@@ -10,7 +11,7 @@ const API = '/crombolo/management/api/v1'
 const WORKSPACES = '/crombolo/crombolo/api/workspaces'
 const APPROVALS = '/crombolo/crombolo/api/approvals'
 
-test('Save on a covered page in Main asks for a workspace, and the change is made there', async ({
+test('Save on a page covered while it is open asks for a workspace, and the change is made there', async ({
   page,
   diagnostics,
 }) => {
@@ -34,6 +35,12 @@ test('Save on a covered page in Main asks for a workspace, and the change is mad
   const key = created.headers()['umb-generated-resource'] as string
   // The save Main refuses is what opens the prompt.
   diagnostics.allowed.push(`409 PUT ${API}/document/${key} `, `${API}/document/${key})`)
+  // Story 716: opened before a workflow covers it, so the bar is Umbraco's and the server's
+  // refusal is what catches the save.
+  await page.goto(`/crombolo/section/content/workspace/document/edit/${key}`)
+  await settle(page)
+  const title = page.getByRole('textbox', { name: 'Field for Title' })
+  await expect(title).toBeVisible({ timeout: 30_000 })
   // A workflow over this page alone, so the rest of the suite saves as before.
   const alias = `covered${key.slice(0, 8)}`
   const saved = await page.request.put(`${APPROVALS}/workflows/${alias}`, {
@@ -64,10 +71,6 @@ test('Save on a covered page in Main asks for a workspace, and the change is mad
   expect(saved.status(), await saved.text()).toBe(200)
   const workspaceName = `${name} changes`
   try {
-    await page.goto(`/crombolo/section/content/workspace/document/edit/${key}`)
-    await settle(page)
-    const title = page.getByRole('textbox', { name: 'Field for Title' })
-    await expect(title).toBeVisible({ timeout: 30_000 })
     await title.fill('Typed in Main')
     await page
       .locator('umb-workspace-footer')
@@ -132,6 +135,11 @@ test('Publish without approval, where the workflow lets a publisher skip it, sav
   const key = created.headers()['umb-generated-resource'] as string
   // The save Main refuses is what opens the prompt.
   diagnostics.allowed.push(`409 PUT ${API}/document/${key} `, `${API}/document/${key})`)
+  // Story 716: opened before a workflow covers it, as above.
+  await page.goto(`/crombolo/section/content/workspace/document/edit/${key}`)
+  await settle(page)
+  const title = page.getByRole('textbox', { name: 'Field for Title' })
+  await expect(title).toBeVisible({ timeout: 30_000 })
   const alias = `skippable${key.slice(0, 8)}`
   const saved = await page.request.put(`${APPROVALS}/workflows/${alias}`, {
     data: {
@@ -160,10 +168,6 @@ test('Publish without approval, where the workflow lets a publisher skip it, sav
   })
   expect(saved.status(), await saved.text()).toBe(200)
   try {
-    await page.goto(`/crombolo/section/content/workspace/document/edit/${key}`)
-    await settle(page)
-    const title = page.getByRole('textbox', { name: 'Field for Title' })
-    await expect(title).toBeVisible({ timeout: 30_000 })
     await title.fill('Typed in Main')
     await page
       .locator('umb-workspace-footer')
