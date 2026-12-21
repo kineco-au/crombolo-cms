@@ -331,7 +331,6 @@ locked where the code is locked. The stories record decisions to settle before e
 
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
-| `713` | An action is made from the Components tree | must | M | in progress | 645 |
 
 ### Epic V — Commerce
 

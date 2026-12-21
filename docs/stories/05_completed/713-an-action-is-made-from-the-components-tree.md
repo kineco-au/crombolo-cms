@@ -35,11 +35,11 @@ The Forms row (`definition-tree.js`) is the pattern, its menu, buttons and words
 
 ## Acceptance criteria
 
-- [ ] In Main, with Code, the Actions row shows its menu and "+", with no modules as with some;
+- [x] In Main, with Code, the Actions row shows its menu and "+", with no modules as with some;
       a new action is named, saved, listed, counted and opened, at the top or in a folder.
-- [ ] Clicking the row selects it and opens its screen: the modules, or an empty list with the
+- [x] Clicking the row selects it and opens its screen: the modules, or an empty list with the
       button that makes one.
-- [ ] A folder is made, renamed and deleted, and a module renamed and deleted, each delete asked
+- [x] A folder is made, renamed and deleted, and a module renamed and deleted, each delete asked
       with `ask()`. Deleting or renaming one that a template uses names what uses it first.
 - [x] A name that cannot be an action module's, or is taken, is refused in words, and nothing is
       written. A module that does not compile is refused as a save of one is.
@@ -47,7 +47,7 @@ The Forms row (`definition-tree.js`) is the pattern, its menu, buttons and words
       each of these too.
 - [x] `crombolo components new actions/<name>` writes an action's scaffold, the same one. Rename and
       delete have no command, as for every other component: they are the file's own.
-- [ ] Unit tests of the tree's model, the choices each state offers, the scaffold and the server's
+- [x] Unit tests of the tree's model, the choices each state offers, the scaffold and the server's
       refusals; a browser test that makes the first action on a site from the row, run in CI.
 - [x] `docs/writing-components.md`, the CLI reference and the release notes.
 
@@ -81,3 +81,7 @@ which no unit test draws.
   serving until it is changed, so what uses it is named first.
 - **Tests.** `tests/actions-backoffice.test.ts`; `tests/browser/actions.browser.ts`, two more; the
   accessibility sweep's Actions and New action screens.
+
+Checked in a browser 2026-12-21 (`actions.browser.ts`, all passing): the row's menu and "+", the row
+selected and its list opened, an action made, renamed and deleted. A folder made, renamed or deleted
+is tested on the server and in the tree's model, not in a browser.
