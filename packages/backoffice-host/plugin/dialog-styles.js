@@ -71,6 +71,16 @@ dialog.crombolo-without-approval-dialog ul.rows { gap: 0; border-top: 1px solid 
 dialog.crombolo-without-approval-dialog li.row { display: flex; justify-content: space-between; align-items: center; gap: var(--uui-size-space-4, 16px); padding: var(--uui-size-space-3, 12px) 0; border-bottom: 1px solid var(--uui-color-divider, #e9e9eb); }
 dialog.crombolo-without-approval-dialog .name { display: flex; flex-direction: column; }
 dialog.crombolo-without-approval-dialog .hint { color: var(--uui-color-text-alt, #515054); }
+dialog.crombolo-save-into-dialog { width: min(32rem, calc(100vw - 2rem)); }
+dialog.crombolo-save-into-dialog .workspaces { border: 1px solid var(--uui-color-border, #d8d7d9); border-radius: var(--uui-border-radius, 3px); max-height: 18rem; overflow: auto; }
+dialog.crombolo-save-into-dialog .workspaces label { display: flex; align-items: center; gap: var(--uui-size-space-3, 12px); margin: 0; min-height: 52px; padding: var(--uui-size-space-1, 3px) var(--uui-size-space-3, 12px); border-bottom: 1px solid var(--uui-color-divider, #e9e9eb); cursor: pointer; }
+dialog.crombolo-save-into-dialog .workspaces label:last-child { border-bottom: 0; }
+dialog.crombolo-save-into-dialog .workspaces label.picked { background: var(--uui-color-surface-emphasis, #f3f3f5); }
+dialog.crombolo-save-into-dialog .workspaces input { min-width: 0; width: 18px; height: 18px; accent-color: var(--uui-color-positive, #0b8152); }
+dialog.crombolo-save-into-dialog .words { display: flex; flex-direction: column; }
+dialog.crombolo-save-into-dialog .words span { color: var(--uui-color-text-alt, #515054); font-size: 13px; }
+dialog.crombolo-save-into-dialog .already { margin: var(--uui-size-space-4, 16px) 0 0; padding: var(--uui-size-space-3, 12px) var(--uui-size-space-4, 14px); border-radius: var(--uui-border-radius, 3px); background: var(--uui-color-warning, #fbd142); color: var(--uui-color-warning-contrast, #000); }
+dialog.crombolo-save-into-dialog .already a { color: inherit; font-weight: 700; }
 dialog.crombolo-rollback-dialog { width: min(48rem, calc(100vw - 2rem)); }
 dialog.crombolo-rollback-dialog .versions { border: 1px solid var(--uui-color-border, #d8d7d9); border-radius: var(--uui-border-radius, 3px); max-height: 16rem; overflow: auto; }
 dialog.crombolo-rollback-dialog .versions label { display: flex; align-items: center; gap: var(--uui-size-space-3, 12px); margin: 0; padding: var(--uui-size-space-3, 12px); border-bottom: 1px solid var(--uui-color-divider, #e9e9eb); cursor: pointer; }

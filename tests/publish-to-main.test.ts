@@ -169,9 +169,13 @@ describe("the covered prompt's interceptors carry the one step (story 703)", () 
       const publish = p.onRequest(new Request(`${API}/publish`, { method: 'PUT', body: '{}' }))
       await p.onResponse(new Response(null, { status: 400 }), publish)
     })
-    expect(done).toEqual({ wrote: true, failed: true })
+    expect(done).toEqual({ wrote: true, failed: true, saved: true })
     const after = p.onRequest(new Request(API, { method: 'PUT', body: '{}' }))
     expect(after.headers.get('Crombolo-Workspace')).toBeNull()
-    expect(await p.inWorkspace('ws', async () => {})).toEqual({ wrote: false, failed: false })
+    expect(await p.inWorkspace('ws', async () => {})).toEqual({
+      wrote: false,
+      failed: false,
+      saved: false,
+    })
   })
 })
