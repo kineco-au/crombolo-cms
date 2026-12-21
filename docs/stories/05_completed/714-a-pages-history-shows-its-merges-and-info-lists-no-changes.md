@@ -66,18 +66,18 @@ Not decided by the maintainer: said to them 2026-12-21, and to be changed if the
 - [x] History lists each merge once, with its workspace's name, who merged it, who sent it when
       it was sent for approval, and when it goes live where that is set; its versions are not listed again beside it. A merge that wrote no version
       of the page is listed too.
-- [ ] Choosing a version shows every field before and after it, and for a merge the threads it
+- [x] Choosing a version shows every field before and after it, and for a merge the threads it
       kept below, read only, or "No comments."; any other version has no *Comments* section.
-- [ ] The list shows five entries a page, versions, events and removed saves alike, paged underneath
+- [x] The list shows five entries a page, versions, events and removed saves alike, paged underneath
       in place of *Show older*.
-- [ ] An older version opens compared with the one before it; the draft and every other version
+- [x] An older version opens compared with the one before it; the draft and every other version
       can still be chosen; restoring works as before, whole, in one language or by property.
-- [ ] Languages, events, removed saves, a workspace's own history and Library items work
+- [x] Languages, events, removed saves, a workspace's own history and Library items work
       as they do now.
-- [ ] The Info tab has no *Changes* list, and keeps General and its other boxes.
+- [x] The Info tab has no *Changes* list, and keeps General and its other boxes.
 - [x] `crombolo content history` names a version's merge, who merged it and who sent it, here and with `--profile`,
       from a site on an older release too; `content comments --merged` is unchanged.
-- [ ] Tests on both databases, and a browser test of a merge in History, run in CI.
+- [x] Tests on both databases, and a browser test of a merge in History, run in CI.
 - [x] `docs/comments.md`, `docs/workspaces.md`, `docs/remote-protocol.md`, the CLI reference and
       the release notes.
 
@@ -93,3 +93,7 @@ Not decided by the maintainer: said to them 2026-12-21, and to be changed if the
 - **CLI:** `content history` marks versions and removed saves with their merge.
 - **Tests:** `page-history-merges`, `approver-comments`, `history-tab`, `undo-cli`,
   `workspace-requests-cli`; browser, `history` and `approver-comments`.
+
+Browser tests `history.browser.ts` and `approver-comments.browser.ts` passed locally, after the
+tests were fixed for the `Save…` label and the comparison's headings were kept from breaking
+mid-word. Postgres is left to CI.

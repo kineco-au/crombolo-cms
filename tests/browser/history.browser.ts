@@ -81,7 +81,8 @@ test('a page’s history in one language, compared and restored as a draft', asy
   await expect(page.locator('umb-document-workspace-view-info')).toBeVisible({ timeout: 30_000 })
   await expect(page.locator('umb-document-history-workspace-info-app')).toHaveCount(0)
   await expect(page.locator('crombolo-page-changes')).toHaveCount(0)
-  await expect(bar.getByRole('button', { name: 'Save', exact: true })).toBeVisible()
+  // `Save…` where it asks which languages.
+  await expect(bar.getByRole('button', { name: /^Save(…|\.\.\.)?$/ })).toBeVisible()
   await expect(bar.getByRole('button', { name: /^Restore/ })).toHaveCount(0)
 })
 
@@ -152,7 +153,7 @@ test('a merge is one entry, compared with the version before it, its comments be
 
   const ticked = bar.getByRole('button', { name: 'Restore selected properties as draft' })
   await expect(ticked).toBeDisabled()
-  await compare.getByRole('checkbox', { name: 'Title' }).check({ force: true })
+  await compare.locator('uui-checkbox', { hasText: 'Title' }).click()
   await expect(ticked).toBeEnabled()
 
   // The page as it was made is on the second page.
