@@ -106,7 +106,11 @@ test('Save alone falls back to the prompt, titled New workspace with its reason'
   await signInTo(page, MERGE_ONLY_PLAIN_URL)
   const { key, title } = await openPage(page, MERGE_ONLY_PLAIN_URL, MERGE_ONLY_FAILING_PAGE)
   // The save Main refuses is what opens the prompt.
-  diagnostics.allowed.push(`409 PUT ${API}/document/${key} `, `${API}/document/${key})`)
+  diagnostics.allowed.push(
+    `409 PUT ${API}/document/${key} `,
+    `${API}/document/${key})`,
+    'UmbTryExecuteController',
+  )
   await title.fill('A draft')
   await page
     .locator('umb-workspace-footer')
