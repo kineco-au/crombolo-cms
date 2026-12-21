@@ -515,7 +515,7 @@ describe(`Main takes changes only by a merge (${dialectUnderTest})`, () => {
   test('every Types and code and Settings write is refused in Main, the own routes and the remote included', async () => {
     const s = await site({ mergeOnly: true })
     const families =
-      /^(Post|Put|Delete|Patch)(DocumentType|MediaType|MemberType|DataType|PartialView|Script|Stylesheet|Template|Webhook|RedirectManagement)/
+      /^(Post|Put|Delete|Patch)(DocumentType|MediaType|MemberType|DataType|PartialView|Script|Stylesheet|Template|RedirectManagement)/
     const reads = /AvailableCompositions|QueryExecute|Filter$/
     const operations = listOperations(loadSpec()).filter(
       (o) => families.test(o.operationId) && !reads.test(o.operationId),
@@ -560,6 +560,28 @@ describe(`Main takes changes only by a merge (${dialectUnderTest})`, () => {
       stages: [{ alias: 'review', approvers: ['editor'] }],
     })
     expect(workflow.status).not.toBe(409)
+    // Story 708: a webhook is the environment's own, made, changed and deleted in Main.
+    const hook = {
+      name: 'Search',
+      url: 'https://search.example/hook',
+      enabled: true,
+      events: ['Crombolo.ContentPublish'],
+      contentTypeKeys: [],
+      headers: {},
+    }
+    const madeHook = await s.call(s.admin, 'POST', `${V1}/webhook`, hook)
+    expect(madeHook.status, await madeHook.clone().text()).toBe(201)
+    const hookId = madeHook.headers.get('umb-generated-resource') as string
+    const putHook = await s.call(s.admin, 'PUT', `${V1}/webhook/${hookId}`, {
+      ...hook,
+      enabled: false,
+    })
+    expect(putHook.status, await putHook.clone().text()).toBe(200)
+    const hookWorkflows = await s.call(s.admin, 'PUT', `${PLUGIN}/webhooks/${hookId}/workflows`, {
+      workflows: [],
+    })
+    expect(hookWorkflows.status, await hookWorkflows.clone().text()).toBe(200)
+    expect((await s.call(s.admin, 'DELETE', `${V1}/webhook/${hookId}`)).status).toBe(200)
     // In a workspace the settings are held there, and Main is as it was.
     const space = await s.workspace('Rename')
     const saved = await s.call(
@@ -806,6 +828,18 @@ describe('at the command line', () => {
     ok(['media', 'folder', 'new', '/Photos', '--workspace', 'Photos'])
     refused(['seo', 'set', 'siteName', 'Harbour'], WORDS)
     ok(['seo', 'set', 'siteName', 'Harbour', '--workspace', 'Rename'])
+    // Story 708: a webhook is the environment's own, written straight to it.
+    ok([
+      'webhooks',
+      'new',
+      'Hook',
+      '--url',
+      'https://hook.example/in',
+      '--event',
+      'content-published',
+    ])
+    ok(['webhooks', 'update', 'Hook', '--no-enabled'])
+    ok(['webhooks', 'remove', 'Hook'])
 
     const names = (await database((db) => new WorkspaceRepository(db).all())).map((w) => w.name)
     expect(names.sort()).toEqual(['Later', 'Photos', 'Rename', 'Styles'])

@@ -617,24 +617,6 @@
     },
     {
       "type": "workspaceView",
-      "alias": "Crombolo.WorkspaceView.Webhook.Storage",
-      "name": "Crombolo Webhook Storage View",
-      "element": "/crombolo-plugin/webhook-storage.js",
-      "weight": 100,
-      "meta": {
-        "label": "Where it's kept",
-        "pathname": "where-kept",
-        "icon": "icon-box"
-      },
-      "conditions": [
-        {
-          "alias": "Umb.Condition.WorkspaceAlias",
-          "match": "Umb.Workspace.Webhook"
-        }
-      ]
-    },
-    {
-      "type": "workspaceView",
       "alias": "Crombolo.WorkspaceView.Webhook.Workflows",
       "name": "Crombolo Webhook Workflows View",
       "element": "/crombolo-plugin/webhook-workflows.js",

@@ -27,12 +27,11 @@ import {
   type BundleBuildResult,
   buildBundleFromDirectory,
   listComponents,
-  parseWebhookDefinition,
   readSeed,
   VERSION,
 } from '@crombolo/server'
 import type { BundleNode } from '@crombolo/transfer'
-import { SITE_FOLDERS } from '../packages/cli/src/templates.ts'
+import { NEXT_DEV, SITE_FOLDERS } from '../packages/cli/src/templates.ts'
 import { ROOT } from '../scripts/packages.ts'
 import { listSites, stageTemplates } from '../scripts/sites.ts'
 
@@ -225,9 +224,10 @@ describe('a Next.js front end (story 208)', () => {
       'web/app/api/crombolo/revalidate/route.ts',
       'web/app/media/[...path]/route.ts',
       'dev.ts',
-      'schema/webhooks/nextRevalidate.ts',
     ])
       expect(paths).toContain(path)
+    // Story 708: a webhook is each environment's own, so no file carries it.
+    expect(paths).not.toContain('schema/webhooks/nextRevalidate.ts')
     expect(paths.filter((p) => p.startsWith('content/') && !p.endsWith('/.gitkeep'))).toEqual([])
 
     const web = JSON.parse(at(files, 'web/package.json')?.text ?? '{}')
@@ -263,16 +263,17 @@ describe('a Next.js front end (story 208)', () => {
       value(env, 'CROMBOLO_REVALIDATE_SECRET'),
     )
 
-    const parsed = parseWebhookDefinition(
-      '/site/schema/webhooks/nextRevalidate.ts',
-      'schema/webhooks/nextRevalidate.ts',
-      at(files, 'schema/webhooks/nextRevalidate.ts')?.text ?? '',
-    )
-    expect(parsed.problems).toEqual([])
-    expect(parsed.webhook).toMatchObject({
-      payload: 'crombolo',
-      headers: { 'X-Crombolo-Secret': 'env:CROMBOLO_REVALIDATE_SECRET' },
-    })
+    // dev.ts makes it on the running site, and says nothing where it is there already.
+    const dev = at(files, 'dev.ts')?.text ?? ''
+    expect(dev).toBe(NEXT_DEV)
+    for (const part of [
+      "'webhooks', 'new', 'Next.js front end', '--payload', 'crombolo'",
+      "'--header', 'X-Crombolo-Secret=env:CROMBOLO_REVALIDATE_SECRET'",
+      'code !== 6',
+    ])
+      expect(dev).toContain(part)
+    // harbourstone-next is the template's site, and starts the same way.
+    expect(readFileSync(join(ROOT, 'sites', 'harbourstone-next', 'dev.ts'), 'utf8')).toBe(NEXT_DEV)
   })
 
   test('--next adds the app to any template, and without it there is none', () => {
@@ -321,10 +322,9 @@ describe('a single-page app (story 347)', () => {
       'react-dom': expect.any(String),
     })
     expect(web.scripts.build).toBe('next build')
-    // The Next.js skeleton, its webhook and its secrets are the server-rendered app's.
+    // The Next.js skeleton, its dev script and its secrets are the server-rendered app's.
     const paths = files.map((f) => f.path)
     expect(paths).not.toContain('web/lib/crombolo.ts')
-    expect(paths).not.toContain('schema/webhooks/nextRevalidate.ts')
     expect(at(files, '.env')?.text).not.toContain('CROMBOLO_DELIVERY_API_KEY')
     expect(at(files, 'web/.env.local')).toBeUndefined()
     expect(paths).toContain('web/components/app.tsx')

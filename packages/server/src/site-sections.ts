@@ -193,6 +193,8 @@ async function wholeSchema(dir: string | undefined): Promise<BundleFile[]> {
     }
     for (const entry of entries) {
       const path = join(at, entry.name)
+      // Story 708: a webhook is the environment's own, carried by nothing.
+      if (entry.isDirectory() && at === dir && entry.name === 'webhooks') continue
       if (entry.isDirectory()) await walk(path)
       else if (isSchemaFile(entry.name))
         files.push({

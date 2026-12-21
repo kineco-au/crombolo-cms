@@ -475,7 +475,7 @@ export interface CromboloConfig {
    * (`runsOnLocalhost`); ignored, with a warning, anywhere else.
    */
   localAdmin: boolean
-  /** Seals secrets kept in the database, such as a webhook's headers; never stored. */
+  /** Seals secrets kept in the database, such as a webhook's typed-in headers; never stored. */
   secretKey: string | undefined
   /**
    * The `__Host-` cookie prefix requires Secure. Browsers treat http://localhost

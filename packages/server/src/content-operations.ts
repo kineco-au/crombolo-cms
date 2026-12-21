@@ -78,9 +78,6 @@ export async function siteDocumentOperations(
   const notifier = createContentNotifier(db, { canSend: () => emailReady(email) })
   const webhooks = createWebhookService({
     db,
-    schemaDir: config.schemaDir,
-    componentsDir: config.componentsDir,
-    filesWritable: config.schemaWritable,
     secretKey: config.secretKey,
     bundles: config.bundles,
   })
@@ -130,9 +127,6 @@ export async function siteMediaOperations(
   const files = new MediaFileStore(await mediaStoreFor(config))
   const webhooks = createWebhookService({
     db,
-    schemaDir: config.schemaDir,
-    componentsDir: config.componentsDir,
-    filesWritable: config.schemaWritable,
     secretKey: config.secretKey,
     bundles: config.bundles,
   })

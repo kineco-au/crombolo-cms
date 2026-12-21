@@ -412,7 +412,7 @@ crombolo schema sync [--force-retire-types]
 
 ## Content types
 
-Check, apply and change the content model kept in schema/: types, languages, forms, workflows and webhooks.
+Check, apply and change the content model kept in schema/: types, languages, forms and workflows; and each environment's own webhooks.
 
 ### `crombolo types check`
 
@@ -2383,84 +2383,99 @@ crombolo webhooks events
 
 ### `crombolo webhooks list`
 
-The site's webhooks, and those kept in this environment only. Changes nothing.
+The running site's webhooks. Changes nothing.
 
 ```
-crombolo webhooks list
+crombolo webhooks list [--profile <profile>] [--env <env>]
 ```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
 
 **Output** (bounded, with `-o json`):
 
+- `where` (string)
 - `items` (array of object)
-  - `alias` (string)
+  - `key` (string)
   - `name` (string)
   - `url` (string)
   - `enabled` (boolean)
   - `events` (array of string)
-  - `withTheSite` (boolean)
 
-**Fails with:** `usage`, `internal`.
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `unavailable`.
 
 ### `crombolo webhooks new`
 
-Write a webhook kept with the site, checked as the server reads it. Each run acts again.
+Make a webhook on the running site. Each run acts again.
 
 ```
-crombolo webhooks new <alias> --url <url> --event <event> [--content-type <content-type>] [--name <name>] [--header <header>] [--workspace <workspace>] [--without-approval] [--reason <reason>]
+crombolo webhooks new <name> --url <url> --event <event> [--content-type <content-type>] [--workflow <workflow>] [--description <description>] [--header <header>] [--secret-header <secret-header>] [--secret-env <secret-env>] [--payload <payload>] [--disabled] [--profile <profile>] [--env <env>]
 ```
 
 | Argument | Type | What it is |
 | --- | --- | --- |
-| `alias` | string | The webhook's alias. Required. |
+| `name` | string | The webhook's name. Required. |
 | `--url` | string | Where it is sent. Required. |
 | `--event` | string[] | An event that sends it, such as content-published. Required. |
 | `--content-type` | string[] | Only for pages of this type. |
-| `--name` | string | The webhook's name. |
+| `--workflow` | string[] | Only for approvals by this workflow. |
+| `--description` | string | What it is for. |
 | `--header` | string[] | A header sent with it, as Name=env:VARIABLE. |
-| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
-| `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
-| `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
+| `--secret-header` | string[] | A header holding a secret, read from stdin, one line each. |
+| `--secret-env` | string[] | A header holding a secret, read from a variable here. |
+| `--payload` | string | What it sends: the item's key, or crombolo's, with its type and ancestors. One of `minimal`, `crombolo`. |
+| `--disabled` | boolean | Made turned off. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
 
 **Output** (single, with `-o json`):
 
-- `created` (array of string)
+- `where` (string)
+- `key` (string)
+- `name` (string)
+- `url` (string)
 
-**Fails with:** `usage`, `internal`, `not_found`, `conflict`, `refused`.
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `conflict`, `refused`, `unavailable`.
 
 ### `crombolo webhooks remove`
 
-Remove a webhook kept with the site. Safe to run again: a second run changes nothing more.
+Delete a webhook from the running site. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo webhooks remove <alias> [--dry-run] [--workspace <workspace>] [--without-approval] [--reason <reason>]
+crombolo webhooks remove <webhook> [--dry-run] [--profile <profile>] [--env <env>]
 ```
 
 | Argument | Type | What it is |
 | --- | --- | --- |
-| `alias` | string | The webhook's alias. Required. |
+| `webhook` | string | The webhook, by its name or key. Required. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
-| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
-| `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
-| `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
 
 **Output** (single, with `-o json`):
 
+- `where` (string)
 - `webhook` (string)
+- `key` (string)
 - `changed` (boolean)
 
-**Fails with:** `usage`, `internal`, `not_found`, `refused`.
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `unavailable`.
 
 ### `crombolo webhooks show`
 
 One webhook: where it is sent, on what, and the headers it sends. Changes nothing.
 
 ```
-crombolo webhooks show <alias>
+crombolo webhooks show <webhook> [--profile <profile>] [--env <env>]
 ```
 
 | Argument | Type | What it is |
 | --- | --- | --- |
-| `alias` | string | The webhook's alias. Required. |
+| `webhook` | string | The webhook, by its name or key. Required. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
 
 **Output** (single, with `-o json`): a JSON document.
 
@@ -2471,12 +2486,12 @@ crombolo webhooks show <alias>
 Change a webhook's address, events, content types or headers. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo webhooks update <alias> [--name <name>] [--description <description>] [--url <url>] [--enabled] [--event <event>] [--remove-event <remove-event>] [--content-type <content-type>] [--remove-content-type <remove-content-type>] [--header <header>] [--remove-header <remove-header>] [--dry-run] [--workspace <workspace>] [--without-approval] [--reason <reason>]
+crombolo webhooks update <webhook> [--name <name>] [--description <description>] [--url <url>] [--enabled] [--event <event>] [--remove-event <remove-event>] [--content-type <content-type>] [--remove-content-type <remove-content-type>] [--workflow <workflow>] [--remove-workflow <remove-workflow>] [--header <header>] [--secret-header <secret-header>] [--secret-env <secret-env>] [--remove-header <remove-header>] [--payload <payload>] [--dry-run] [--profile <profile>] [--env <env>]
 ```
 
 | Argument | Type | What it is |
 | --- | --- | --- |
-| `alias` | string | The webhook's alias. Required. |
+| `webhook` | string | The webhook, by its name or key. Required. |
 | `--name` | string | Its name; "" for none. |
 | `--description` | string | Its description; "" for none. |
 | `--url` | string | Where it is sent. |
@@ -2485,19 +2500,25 @@ crombolo webhooks update <alias> [--name <name>] [--description <description>] [
 | `--remove-event` | string[] | An event that no longer sends it. |
 | `--content-type` | string[] | Send it for pages of this type too. |
 | `--remove-content-type` | string[] | Stop sending it for pages of this type. |
+| `--workflow` | string[] | Send it for approvals by this workflow too. |
+| `--remove-workflow` | string[] | Stop sending it for approvals by this workflow. |
 | `--header` | string[] | A header sent with it, as Name=env:VARIABLE. |
+| `--secret-header` | string[] | A header holding a secret, read from stdin, one line each. |
+| `--secret-env` | string[] | A header holding a secret, read from a variable here. |
 | `--remove-header` | string[] | A header no longer sent. |
+| `--payload` | string | What it sends: the item's key, or crombolo's, with its type and ancestors. One of `minimal`, `crombolo`. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
-| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
-| `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
-| `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
 
 **Output** (single, with `-o json`):
 
+- `where` (string)
 - `webhook` (string)
+- `key` (string)
 - `changed` (boolean)
 
-**Fails with:** `usage`, `internal`, `not_found`, `refused`.
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `unavailable`.
 
 ## Components and assets
 
@@ -10316,6 +10337,10 @@ crombolo upgrade check [--fix] [--set <set>] [--backup-taken]
 - `workflowChanges` (array of object)
   - `workspace` (string)
   - `files` (array of string)
+- `webhookChanges` (array of object)
+  - `workspace` (string)
+  - `files` (array of string)
+- `webhookFiles` (array of string)
 - `unstatedSkip` (array of object)
   - `workflow` (string)
   - `file` (string)

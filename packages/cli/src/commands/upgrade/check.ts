@@ -93,6 +93,25 @@ export default class UpgradeCheck extends BaseCommand {
         },
       },
       {
+        name: 'webhookChanges',
+        type: 'array',
+        description:
+          'each open workspace changing a webhook file, which the upgrade takes out (story 708)',
+        items: {
+          type: 'object',
+          fields: [
+            { name: 'workspace', type: 'string' },
+            { name: 'files', type: 'array', items: { type: 'string' } },
+          ],
+        },
+      },
+      {
+        name: 'webhookFiles',
+        type: 'array',
+        description: 'each file in schema/webhooks/, no longer read: delete it from the repository',
+        items: { type: 'string' },
+      },
+      {
         name: 'unstatedSkip',
         type: 'array',
         description: 'each workflow whose file does not say publishersMaySkip, now off (story 671)',
@@ -159,6 +178,8 @@ export default class UpgradeCheck extends BaseCommand {
         ciWithoutGroup: report.ciWithoutGroup,
         perPageRequests: report.perPageRequests,
         workflowChanges: report.workflowChanges,
+        webhookChanges: report.webhookChanges,
+        webhookFiles: report.webhookFiles,
         unstatedSkip,
         retiredSettings: retired,
       }

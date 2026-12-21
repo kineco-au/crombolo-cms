@@ -14,6 +14,7 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from 'node:fs'
 import { join } from 'node:path'
@@ -254,6 +255,45 @@ describe(`replacing a site (${dialectUnderTest})`, () => {
     expect((await new DictionaryRepository(db).all()).map((item) => item.name)).toEqual([
       'Farewell',
     ])
+  }, 10_000)
+
+  test("a replace leaves the site's webhooks as they were, and the file carries none (story 708)", async () => {
+    const hook = (name: string) => ({
+      name,
+      url: `https://${name.toLowerCase()}.example/hook`,
+      enabled: true,
+      events: ['Crombolo.ContentPublish'],
+      contentTypeKeys: [],
+      headers: {},
+    })
+    const leftover = (name: string) =>
+      `import { webhook } from '@crombolo/crombolo/schema'\n\nexport const ${name} = webhook({\n  url: 'https://${name}.example/hook',\n  events: ['Crombolo.ContentPublish'],\n})\n`
+    const a = await site({ types: ['contentPage'], css: 'site.css', pages: ['Home'] })
+    expect((await a.h.post(`${V1}/webhook`, hook('There'))).status).toBe(201)
+    writeFiles(a.root, { 'schema/webhooks/there.ts': leftover('there') })
+    const file = await exportAndClose(a.h)
+    const unpacked = temp('unpacked')
+    await extractTarball(file, unpacked)
+    const carried = readdirSync(unpacked, { recursive: true }).map(String)
+    expect(carried.filter((path) => path.replaceAll('\\', '/').includes('webhooks/'))).toEqual([])
+    for (const path of carried) {
+      const at = join(unpacked, path)
+      if (statSync(at).isFile())
+        expect(readFileSync(at, 'utf8'), path).not.toContain('there.example')
+    }
+
+    const b = await site({ types: ['article'], css: 'other.css', pages: ['Old news'] })
+    expect((await b.h.post(`${V1}/webhook`, hook('Here'))).status).toBe(201)
+    writeFiles(b.root, { 'schema/webhooks/here.ts': leftover('here') })
+    const result = await contentImport(b.config, {
+      bundle: file,
+      replace: 'replace',
+      backupTaken: true,
+    })
+    expect(result.problems).toEqual([])
+    const names = await b.h.json<{ items: Array<{ name: string }> }>(`${V1}/webhook?skip=0&take=10`)
+    expect(names.items.map((w) => w.name)).toEqual(['Here'])
+    expect(readdirSync(join(b.root, 'schema', 'webhooks'))).toEqual(['here.ts'])
   }, 10_000)
 
   test('a replace from the site’s own file keeps its empty folders’ .gitkeep files', async () => {

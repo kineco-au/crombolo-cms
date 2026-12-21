@@ -1,106 +1,140 @@
 /**
- * What the webhook commands share (story 251): the webhooks kept with the site,
- * read as the server reads them, and those kept only in this environment's
- * database, which are changed in the back office.
+ * What the webhook commands share (stories 251, 708): a running site's webhooks, this
+ * folder's or a hosted environment's, through the remote protocol. A webhook is the
+ * environment's own, so no workspace holds one; a secret comes from stdin or a variable,
+ * never an argument. The site package loads only once a command runs.
  */
-import { existsSync, readdirSync } from 'node:fs'
-import { join } from 'node:path'
-import { WebhookRepository } from '@crombolo/data'
-import {
-  type CromboloConfig,
-  isWebhookFile,
-  readWebhookFile,
-  type WebhookDefinition,
-  webhookAliasFor,
-} from '@crombolo/server'
 import { CliError } from '../errors.ts'
-import { siteConfig } from './site.ts'
-import { needSchemaDir } from './types.ts'
-import { withSiteDb } from './workflows.ts'
+import type { ProfileFlagValues } from '../profiles/choose.ts'
+import { readStdin } from './prompt.ts'
+import { profileFlags } from './remote.ts'
 
+export const webhookFlags = { ...profileFlags }
+
+/** A webhook as the site answers it: content types by alias, a typed-in secret masked. */
 export interface SiteWebhook {
-  alias: string
-  webhook: WebhookDefinition
-  file: string
-}
-
-export interface StoredWebhook {
-  alias: string
   key: string
   name: string | null
+  description: string | null
   url: string
   enabled: boolean
   events: string[]
+  contentTypes: string[]
+  workflows: string[]
+  headers: Record<string, string>
+  payload: 'minimal' | 'crombolo'
 }
 
-export const webhooksDir = (config: CromboloConfig) => join(config.schemaDir, 'webhooks')
-
-/** The webhooks kept with the site; one the server would skip is refused with why. */
-export function fileWebhooks(config: CromboloConfig): SiteWebhook[] {
-  const dir = webhooksDir(config)
-  if (!existsSync(dir)) return []
-  const out: SiteWebhook[] = []
-  for (const name of readdirSync(dir).filter(isWebhookFile).sort()) {
-    const parsed = readWebhookFile(dir, name, name.replace(/\.ts$/, ''))
-    if (!parsed.webhook)
-      throw new CliError('refused', 'A webhook kept with the site cannot be read.', {
-        details: parsed.problems,
-      })
-    const webhook = parsed.webhook
-    out.push({
-      alias: webhook.alias ?? webhookAliasFor(webhook.name, webhook.key),
-      webhook,
-      file: join(dir, name),
-    })
-  }
-  return out
+export interface WebhookSite {
+  where: string
+  ask<T>(method: string, path?: string, body?: unknown): Promise<T>
+  list(): Promise<SiteWebhook[]>
+  /** The webhook a name or key names. */
+  find(named: string): Promise<SiteWebhook>
 }
 
-/** The webhooks kept only in this environment's database, by the alias the back office gives them. */
-export async function storedWebhooks(config: CromboloConfig): Promise<StoredWebhook[]> {
-  const inFiles = new Set(fileWebhooks(config).map((w) => w.webhook.key))
-  const rows = (await withSiteDb(config, (db) => new WebhookRepository(db).all())) ?? []
-  return rows
-    .filter((row) => !inFiles.has(row.key))
-    .map((row) => ({
-      alias: webhookAliasFor(row.name, row.key),
-      key: row.key,
-      name: row.name,
-      url: row.url,
-      enabled: row.enabled,
-      events: row.events,
-    }))
-}
+/** What a webhook is called on the command line: its name, or its key when it has none. */
+export const webhookLabel = (webhook: Pick<SiteWebhook, 'name' | 'key'>) =>
+  webhook.name ?? webhook.key
 
-/** The site's webhook an alias names; one kept only in the database is refused, saying where it is changed. */
-export async function findWebhook(alias: string) {
-  const config = await siteConfig()
-  needSchemaDir(config)
-  const wanted = alias.toLowerCase()
-  const found = fileWebhooks(config).find(
-    (w) => w.alias.toLowerCase() === wanted || w.webhook.key === wanted,
-  )
-  if (found) return { config, ...found }
-  const stored = (await storedWebhooks(config)).find(
-    (w) => w.alias.toLowerCase() === wanted || w.key === wanted,
-  )
-  if (stored)
-    throw new CliError(
-      'refused',
-      `The webhook "${stored.name ?? stored.alias}" is kept in this environment only, so it is changed in the back office, under Settings.`,
+/** The alias an older site's file gave it, as `Search index` → `searchIndex`. Pure. */
+const aliasOf = (name: string) =>
+  name
+    .split(/[^A-Za-z0-9]+/)
+    .filter(Boolean)
+    .map((w, i) =>
+      i === 0 ? w.charAt(0).toLowerCase() + w.slice(1) : w.charAt(0).toUpperCase() + w.slice(1),
     )
-  throw new CliError('not_found', `The site has no webhook called "${alias}".`, {
-    hint: '`crombolo webhooks list` lists them.',
-  })
+    .join('')
+
+/** Runs `work` on the site chosen: this folder's, or a profile's environment. */
+export async function withWebhooks<T>(
+  flags: ProfileFlagValues,
+  work: (site: WebhookSite) => Promise<T>,
+): Promise<T> {
+  const { workSite, jsonOf } = await import('./work-site.ts')
+  const site = await workSite(flags)
+  try {
+    if (!site.offers('webhooks'))
+      throw new CliError('refused', 'This site needs a newer crombolo for its webhooks.', {
+        hint: `${site.site} has to be upgraded first.`,
+      })
+    const ask = async <A>(method: string, path = '', body?: unknown): Promise<A> =>
+      jsonOf<A>(await site.call(method, `webhooks${path}`, body))
+    const where = site.where()
+    const list = async () => (await ask<{ items: SiteWebhook[] }>('GET')).items
+    return await work({
+      where,
+      ask,
+      list,
+      async find(named) {
+        const wanted = named.toLowerCase()
+        const all = await list()
+        const found =
+          all.find((w) => w.key === wanted) ??
+          all.find((w) => w.name?.toLowerCase() === wanted) ??
+          all.find((w) => w.name && aliasOf(w.name).toLowerCase() === wanted)
+        if (!found)
+          throw new CliError('not_found', `${where} has no webhook called "${named}".`, {
+            hint: '`crombolo webhooks list` lists them.',
+          })
+        return found
+      },
+    })
+  } finally {
+    await site.close()
+  }
 }
 
-/** Headers typed as Name=env:VARIABLE. */
+/** Headers typed as Name=env:VARIABLE; anything else would put a secret on the command line. */
 export function headersOf(given: readonly string[] = []): Record<string, string> {
   const headers: Record<string, string> = {}
   for (const header of given) {
     const at = header.indexOf('=')
     if (at <= 0) throw new CliError('usage', `"${header}" is not Name=env:VARIABLE.`)
-    headers[header.slice(0, at).trim()] = header.slice(at + 1).trim()
+    const name = header.slice(0, at).trim()
+    const value = header.slice(at + 1).trim()
+    if (!/^env:[A-Za-z_][A-Za-z0-9_]*$/.test(value))
+      throw new CliError('usage', `The header "${name}" is not env:VARIABLE.`, {
+        hint: 'A secret is never given as an argument: --secret-header reads it from stdin, --secret-env from a variable.',
+      })
+    headers[name] = value
+  }
+  return headers
+}
+
+/**
+ * Headers holding a secret: `--secret-header Name`, each read from stdin, one line apiece in
+ * the order given; `--secret-env Name=VARIABLE`, from this command's environment.
+ */
+export async function secretHeadersOf(
+  fromStdin: readonly string[] = [],
+  fromEnv: readonly string[] = [],
+): Promise<Record<string, string>> {
+  const headers: Record<string, string> = {}
+  if (fromStdin.length > 0) {
+    const lines = (await readStdin())
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean)
+    if (lines.length !== fromStdin.length)
+      throw new CliError(
+        'usage',
+        `stdin needs ${fromStdin.length} line(s), one secret for each --secret-header.`,
+      )
+    fromStdin.forEach((name, i) => {
+      headers[name] = lines[i] as string
+    })
+  }
+  for (const pair of fromEnv) {
+    const at = pair.indexOf('=')
+    if (at <= 0) throw new CliError('usage', `"${pair}" is not Name=VARIABLE.`)
+    const name = pair.slice(0, at).trim()
+    const variable = pair.slice(at + 1).trim()
+    const value = Bun.env[variable]
+    if (!value)
+      throw new CliError('usage', `${variable} is not set here, for the header "${name}".`)
+    headers[name] = value
   }
   return headers
 }

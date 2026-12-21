@@ -372,7 +372,11 @@ export async function planSections(
     }
   }
 
-  const schemaPaths = options.withoutSchema ? [] : (carried.carries.schema ?? [])
+  const schemaPaths = options.withoutSchema
+    ? []
+    : (carried.carries.schema ?? []).filter(
+        (path) => !isCarriedWebhook(withinSection(path, 'schema')),
+      )
   // Types, forms and workflows are files under components/ (stories 509, 527).
   const typePaths =
     options.withoutSchema || options.withoutFiles
@@ -822,6 +826,15 @@ function keepFolderKeepers(destination: string, next: string): void {
   }
 }
 
+/** Story 708: a carried file in `schema/webhooks/`, which no copy of the site takes. Pure. */
+const isCarriedWebhook = (inside: string) => inside.replaceAll('\\', '/').startsWith('webhooks/')
+
+/** Story 708: a replace leaves the site's own `schema/webhooks/` as it was. */
+function keepWebhookFiles(destination: string, next: string): void {
+  const own = join(destination, 'webhooks')
+  if (existsSync(own)) cpSync(own, join(next, 'webhooks'), { recursive: true })
+}
+
 /**
  * Stage, the first of an install's three phases (story 105): every carried
  * section written into a copy under the run's directory, the site untouched.
@@ -849,12 +862,14 @@ export function stageSections(
     if (!options.replace && existsSync(destination)) cpSync(destination, next, { recursive: true })
     for (const path of paths) {
       const inside = withinSection(path, section)
+      if (section === 'schema' && isCarriedWebhook(inside)) continue
       const target = join(next, inside)
       mkdirSync(dirname(target), { recursive: true })
       copyFileSync(sourceOf(carried, path), target)
       staged.written.push(join(destination, inside))
     }
     if (options.replace) keepFolderKeepers(destination, next)
+    if (options.replace && section === 'schema') keepWebhookFiles(destination, next)
     staged.next[section] = next
   }
   const components = destinationOf(config, 'components')

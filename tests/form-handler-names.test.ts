@@ -150,6 +150,7 @@ describe(`migration 117 (${dialectUnderTest})`, () => {
       'AddRolledBackTo',
       'AddAnalyticsFigures',
       'AddMergeChoices',
+      'KeepWebhooksInTheDatabase',
     ])
 
     const [due] = await new FormHandlerRepository(db).due(new Date())

@@ -6,7 +6,6 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { DocumentRepository, UserGroupRepository } from '@crombolo/data'
-import { webhookKeyFor } from '@crombolo/server'
 import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
 
 const open: Harness[] = []
@@ -45,17 +44,6 @@ export const subEditors = userGroup({
   sections: ['pages', 'site'],
   permissions: ['Umb.Document.Read', 'Umb.Document.Update'],
   languages: 'all',
-})
-`,
-  'schema/webhooks/search.ts': `import { webhook } from '@crombolo/crombolo/schema'
-import { article } from '../../components/content-types/article.type.ts'
-
-// The search index is told of each page published.
-export const search = webhook({
-  name: 'Search',
-  url: 'https://search.example/hook',
-  events: ['Crombolo.ContentPublish'],
-  contentTypes: [article],
 })
 `,
   'domains.ts': `import { siteDomains } from '@crombolo/crombolo/schema'
@@ -126,21 +114,6 @@ describe('a save from the back office keeps the file’s comments', () => {
     ).toBe(200)
     expect(file('schema/user-groups/subEditors.ts')).toBe(
       (FILES['schema/user-groups/subEditors.ts'] as string).replace("'Sub-editors'", "'Copy desk'"),
-    )
-  })
-
-  test('a webhook', async () => {
-    const { h, file } = await site()
-    const id = webhookKeyFor('search')
-    const read = await h.json<Record<string, unknown>>(`${V1}/webhook/${id}`)
-    const saved = await h.put(`${V1}/webhook/${id}`, {
-      ...read,
-      url: 'https://search.example/v2',
-      events: ['Crombolo.ContentPublish'],
-    })
-    expect(saved.status, await saved.clone().text()).toBe(200)
-    expect(file('schema/webhooks/search.ts')).toBe(
-      (FILES['schema/webhooks/search.ts'] as string).replace('/hook', '/v2'),
     )
   })
 

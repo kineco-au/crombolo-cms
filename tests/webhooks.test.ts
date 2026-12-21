@@ -1,11 +1,13 @@
 /**
- * Story 044: webhooks kept with the site's files or in this environment, raised
- * by changes, delivered by a background job with retries, every attempt logged,
- * delivered once across a cluster — and a bundle's handlers on the same queue.
+ * Story 044: webhooks kept in this environment, raised by changes, delivered by a
+ * background job with retries, every attempt logged, delivered once across a
+ * cluster — and a bundle's handlers on the same queue. Story 708: each one is the
+ * environment's own, in its database, whatever its headers.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
+import { WebhookRepository, type WebhookRow } from '@crombolo/data'
 import {
   bundleEventProblems,
   MASKED,
@@ -18,7 +20,6 @@ import {
   type WebhookDefinition,
   webhookKeyFor,
   webhookProblems,
-  webhookStoreView,
 } from '@crombolo/server'
 import { siteDeclaring } from './support/bundles.ts'
 import {
@@ -57,10 +58,10 @@ const definition = (over: Partial<WebhookDefinition> = {}): WebhookDefinition =>
 })
 
 describe('the rules a webhook is held to', () => {
-  test('a good one has no problems, in either store', () => {
-    expect(webhookProblems(definition(), 'files')).toEqual([])
+  test('a good one has no problems, a typed-in header and the payload included', () => {
+    expect(webhookProblems(definition())).toEqual([])
     expect(
-      webhookProblems(definition({ headers: { Authorization: 'Bearer x' } }), 'database'),
+      webhookProblems(definition({ headers: { Authorization: 'Bearer x' }, payload: 'crombolo' })),
     ).toEqual([])
   })
 
@@ -72,7 +73,6 @@ describe('the rules a webhook is held to', () => {
           events: ['Umbraco.Nothing'],
           headers: { 'Webhook-Event': 'x', 'bad name': 'y' },
         }),
-        'database',
       ),
     ).toEqual([
       'The URL must be a web address starting http:// or https://.',
@@ -80,17 +80,6 @@ describe('the rules a webhook is held to', () => {
       'The header "Webhook-Event" is set on every delivery, so it cannot be set here.',
       '"bad name" is not a header name.',
     ])
-  })
-
-  test("a typed-in header value cannot go in the site's files; an env reference can", () => {
-    expect(
-      webhookProblems(definition({ headers: { Authorization: 'Bearer x' } }), 'files'),
-    ).toEqual([
-      'The header "Authorization" would put its value in the site\'s files. Give it as env:NAME and set NAME on the server.',
-    ])
-    expect(
-      webhookProblems(definition({ headers: { Authorization: 'env:TOKEN' } }), 'files'),
-    ).toEqual([])
   })
 })
 
@@ -117,6 +106,7 @@ const readOne = (name: string, text: string, files: Record<string, string> = {})
   return readWebhookFile(join(root, 'schema', 'webhooks'), name)
 }
 
+/** Story 708: a webhook as the upgrade reads it from a file left in `schema/webhooks/`. */
 describe('a webhook as a file', () => {
   test('a file names itself by alias, derives its key, and names content types by alias', () => {
     const parsed = readOne(
@@ -157,6 +147,19 @@ export const article = pageType({ name: 'Article' })
     expect(
       parsed.problems.some((p) => p.includes('schema/webhooks/w.ts') && p.includes('colour2')),
     ).toBe(true)
+  })
+
+  test('a typed-in header value is refused; an env reference is read', () => {
+    const typed = readOne(
+      'w.ts',
+      webhookTs('w', { url: 'https://x.example/', headers: { Authorization: 'Bearer x' } }),
+    )
+    expect(typed.problems.some((p) => p.includes('would put its value'))).toBe(true)
+    const named = readOne(
+      'w.ts',
+      webhookTs('w', { url: 'https://x.example/', headers: { Authorization: 'env:TOKEN' } }),
+    )
+    expect(named.webhook?.headers).toEqual({ Authorization: 'env:TOKEN' })
   })
 })
 
@@ -203,17 +206,6 @@ describe('who hears about an event', () => {
       bundleEventProblems([{ id: 'acme', events: { 'Umbraco.Nope': () => ({ ok: true }) } }]),
     ).toEqual(['The bundle "acme": "Umbraco.Nope" is not an event this site raises.'])
   })
-
-  test('the panel says why a store is unavailable', () => {
-    expect(webhookStoreView('files', { files: true, database: false })).toEqual({
-      store: 'files',
-      available: { files: true, database: false },
-      unavailable: {
-        files: null,
-        database: 'Keeping it in this environment needs CROMBOLO_SECRET_KEY set on the server.',
-      },
-    })
-  })
 })
 
 /** A receiver that records what it is sent and answers with the next status in line. */
@@ -243,6 +235,22 @@ async function site(config: Record<string, unknown> = {}) {
   sites.push(s)
   return s
 }
+
+/** A webhook written straight to the environment's database, as the upgrade or the CLI leaves one. */
+const stored = (s: TreeSite, over: Partial<WebhookRow> & { url: string }) =>
+  new WebhookRepository(s.h.server.db).save({
+    key: crypto.randomUUID(),
+    name: 'Stored',
+    description: null,
+    enabled: true,
+    events: ['Crombolo.ContentPublish'],
+    contentTypeKeys: [],
+    workflows: [],
+    payload: null,
+    headerReferences: {},
+    sealedHeaders: null,
+    ...over,
+  })
 
 const create = (s: TreeSite, body: Record<string, unknown>) =>
   s.h.post(`${V1}/webhook`, {
@@ -423,34 +431,27 @@ describe('delivery', () => {
 })
 
 describe("Crombolo's payload (story 208)", () => {
-  test('a file may ask for it, the database may not hold it, and it reads back', () => {
+  test('a file asks for it as the upgrade reads it, and the database holds it', () => {
     const asked = { url: 'https://search.example/hook', payload: 'crombolo' }
     expect(readOne('x.ts', webhookTs('x', asked)).webhook?.payload).toBe('crombolo')
     expect(readOne('x.ts', webhookTs('x', { ...asked, payload: 'full' })).problems).toEqual([
       'schema/webhooks/x.ts: webhook.payload must be "minimal" or "crombolo"',
     ])
-    expect(webhookProblems(definition({ payload: 'crombolo' }), 'database')).toEqual([
-      "This webhook sends Crombolo's payload, which is set in its file, so it stays with the site's files.",
-    ])
+    expect(webhookProblems(definition({ payload: 'crombolo' }))).toEqual([])
   })
 
   test('carries the content type and the ancestors, nearest first, as they were at the change', async () => {
     const remote = receiver()
     const s = await site()
-    const dir = join(s.h.server.config.schemaDir, 'webhooks')
-    mkdirSync(dir, { recursive: true })
-    writeFileSync(
-      join(dir, 'next.ts'),
-      webhookTs('next', {
-        url: remote.url,
-        events: [
-          'Crombolo.ContentPublish',
-          'Crombolo.ContentUnpublish',
-          'Crombolo.ContentMovedToRecycleBin',
-        ],
-        payload: 'crombolo',
-      }),
-    )
+    await stored(s, {
+      url: remote.url,
+      events: [
+        'Crombolo.ContentPublish',
+        'Crombolo.ContentUnpublish',
+        'Crombolo.ContentMovedToRecycleBin',
+      ],
+      payload: 'crombolo',
+    })
     const home = await createPage(s, 'Home')
     const section = await createPage(s, 'Section', home)
     const page = await createPage(s, 'Page', section)
@@ -474,107 +475,89 @@ describe("Crombolo's payload (story 208)", () => {
   })
 })
 
-describe('where a webhook is kept', () => {
-  const store = (_s: TreeSite, id: string) => `${BACKOFFICE}/crombolo/api/webhooks/${id}/store`
-
-  test('without a secret key a new webhook goes to the files, and may not hold a typed-in secret', async () => {
+describe("kept in the environment's database (story 708)", () => {
+  test('without a secret key an env header is kept and sent; a typed-in one is refused, naming the setting', async () => {
+    Bun.env.WEBHOOK_TEST_TOKEN = 'from-the-environment'
+    const remote = receiver()
     const s = await site({ secretKey: undefined })
-    const refused = await create(s, {
-      url: 'https://x.example/',
-      headers: { Authorization: 'Bearer x' },
-    })
+    const refused = await create(s, { url: remote.url, headers: { Authorization: 'Bearer x' } })
     expect(refused.status).toBe(400)
+    const problem = (await refused.json()) as { title: string }
+    expect(problem.title).toContain('CROMBOLO_SECRET_KEY')
+    expect(problem.title).toContain('env:NAME')
     const created = await create(s, {
-      url: 'https://x.example/',
-      headers: { Authorization: 'env:TOKEN' },
+      url: remote.url,
+      headers: { Authorization: 'env:WEBHOOK_TEST_TOKEN' },
     })
-    expect(created.status).toBe(201)
+    expect(created.status, await created.clone().text()).toBe(201)
     const id = created.headers.get('umb-generated-resource') as string
-    // One file, named for the alias the webhook was given (story 161).
-    const files = readdirSync(join(s.root, 'schema', 'webhooks'))
-    expect(files).toEqual([`webhook${id.replaceAll('-', '').slice(0, 8)}.ts`])
-    const file = join(s.root, 'schema', 'webhooks', files[0] as string)
-    expect(readFileSync(file, 'utf8')).toContain("Authorization: 'env:TOKEN'")
-    const view = await s.h.json<{ store: string; available: { database: boolean } }>(store(s, id))
-    expect(view).toMatchObject({ store: 'files', available: { database: false } })
-    expect((await s.h.put(store(s, id), { store: 'database' })).status).toBe(400)
+    const rows = await s.h.server.db.query<{ headers: string | null; header_references: string }>(
+      'SELECT headers, header_references FROM webhook',
+    )
+    expect(rows).toEqual([
+      {
+        headers: null,
+        header_references: JSON.stringify({ Authorization: 'env:WEBHOOK_TEST_TOKEN' }),
+      },
+    ])
+    expect((await s.h.json<{ headers: unknown }>(`${V1}/webhook/${id}`)).headers).toEqual({
+      Authorization: 'env:WEBHOOK_TEST_TOKEN',
+    })
+    await treeOps(s).publish(await createPage(s, 'Home'))
+    await Bun.sleep(20)
+    expect((await s.h.server.jobs.runWebhooks()).done).toBe(1)
+    expect(remote.received[0]?.headers.authorization).toBe('from-the-environment')
   })
 
-  test('with a key it starts in the environment, and moves to the files once it holds no typed-in secret', async () => {
+  test('with a key a typed-in header is sealed beside the env ones; without it, the webhook is kept as it is and says why', async () => {
+    const remote = receiver()
     const s = await site()
     const id = (
-      await create(s, { url: 'https://x.example/', headers: { Authorization: 'Bearer x' } })
+      await create(s, {
+        url: remote.url,
+        headers: { Authorization: 'Bearer hunter2', 'X-Env': 'env:WEBHOOK_TEST_TOKEN' },
+      })
     ).headers.get('umb-generated-resource') as string
-    expect((await s.h.json<{ store: string }>(store(s, id))).store).toBe('database')
-    const blocked = await s.h.put(store(s, id), { store: 'files' })
-    expect(blocked.status).toBe(400)
-    expect(((await blocked.json()) as { problems: string[] }).problems[0]).toContain('env:NAME')
+    const [row] = await new WebhookRepository(s.h.server.db).all()
+    expect(row?.headerReferences).toEqual({ 'X-Env': 'env:WEBHOOK_TEST_TOKEN' })
+    expect(row?.sealedHeaders).not.toContain('hunter2')
+    expect(row?.sealedHeaders).not.toContain('WEBHOOK_TEST_TOKEN')
 
-    await s.h.put(`${V1}/webhook/${id}`, {
-      url: 'https://x.example/',
+    s.h.server.config.secretKey = undefined
+    const edit = await s.h.put(`${V1}/webhook/${id}`, {
+      url: remote.url,
       events: ['Crombolo.ContentPublish'],
-      enabled: true,
+      enabled: false,
       contentTypeKeys: [],
-      headers: { Authorization: 'env:TOKEN' },
+      headers: { Authorization: MASKED, 'X-Env': 'env:WEBHOOK_TEST_TOKEN' },
     })
-    expect((await s.h.put(store(s, id), { store: 'files' })).status).toBe(200)
-    expect(readdirSync(join(s.root, 'schema', 'webhooks'))).toHaveLength(1)
-    expect(await s.h.server.db.query('SELECT key FROM webhook')).toEqual([])
-    expect((await s.h.json<{ store: string }>(store(s, id))).store).toBe('files')
+    expect(edit.status).toBe(400)
+    expect(((await edit.json()) as { title: string }).title).toContain('cannot be changed here')
+    expect((await new WebhookRepository(s.h.server.db).all())[0]).toEqual(row as WebhookRow)
   })
 
-  test('on a locked site one in the files is a change’s: moved, edited, given workflows or deleted, it is refused; one in the database is the site’s (story 555)', async () => {
+  test('on a locked site any webhook is the site’s own: made, edited, given workflows and deleted (story 555)', async () => {
     const s = await site()
-    const made = async () =>
-      (await create(s, { url: 'https://x.example/' })).headers.get(
-        'umb-generated-resource',
-      ) as string
-    const filed = await made()
-    expect((await s.h.put(store(s, filed), { store: 'files' })).status).toBe(200)
-    const own = await made()
     Object.assign(s.h.server.config, {
       contentEditing: 'locked',
       contentEditedAt: 'https://edit.example.test/crombolo',
     })
-    const words = 'This site takes its content by change'
-    const where = "This site's content is edited at https://edit.example.test/crombolo."
-    const refused = async (response: Response, name: string) => {
-      expect(response.status, name).toBe(409)
-      const said = JSON.stringify(await response.json())
-      expect(said, name).toContain(words)
-      expect(said, name).toContain(where)
-    }
-    const edit = (id: string) =>
-      s.h.put(`${V1}/webhook/${id}`, {
-        url: 'https://y.example/',
-        events: ['Crombolo.ContentPublish'],
-        enabled: true,
-        contentTypeKeys: [],
-        headers: {},
-      })
-    const view = await s.h.json<{ available: { files: boolean }; unavailable: { files: string } }>(
-      store(s, filed),
-    )
-    expect(view).toMatchObject({ available: { files: false }, unavailable: { files: words } })
-    await refused(await s.h.put(store(s, filed), { store: 'database' }), 'to the database')
-    await refused(await edit(filed), 'edited')
-    await refused(
-      await s.h.put(`${BACKOFFICE}/crombolo/api/webhooks/${filed}/workflows`, { workflows: [] }),
-      'workflows',
-    )
-    await refused(await s.h.call(`${V1}/webhook/${filed}`, { method: 'DELETE' }), 'deleted')
-    expect(readdirSync(join(s.root, 'schema', 'webhooks'))).toHaveLength(1)
-    await refused(await s.h.put(store(s, own), { store: 'files' }), 'to the files')
-
-    expect((await edit(own)).status).toBe(200)
-    expect((await s.h.call(`${V1}/webhook/${own}`, { method: 'DELETE' })).status).toBe(200)
-  })
-
-  test('a node that can write neither refuses to add one, and says what to set', async () => {
-    const s = await site({ secretKey: undefined, schemaWritable: false })
-    const refused = await create(s, { url: 'https://x.example/' })
-    expect(refused.status).toBe(400)
-    expect(((await refused.json()) as { title: string }).title).toContain('CROMBOLO_SECRET_KEY')
+    const made = await create(s, { url: 'https://x.example/' })
+    expect(made.status, await made.clone().text()).toBe(201)
+    const id = made.headers.get('umb-generated-resource') as string
+    const edited = await s.h.put(`${V1}/webhook/${id}`, {
+      url: 'https://y.example/',
+      events: ['Crombolo.ContentPublish'],
+      enabled: true,
+      contentTypeKeys: [],
+      headers: {},
+    })
+    expect(edited.status).toBe(200)
+    const workflows = await s.h.put(`${BACKOFFICE}/crombolo/api/webhooks/${id}/workflows`, {
+      workflows: [],
+    })
+    expect(workflows.status).toBe(200)
+    expect((await s.h.call(`${V1}/webhook/${id}`, { method: 'DELETE' })).status).toBe(200)
   })
 })
 
@@ -699,12 +682,9 @@ test.skipIf(dialectUnderTest !== 'postgres')(
 )
 
 describe('what a webhook may reach (story 301)', () => {
-  /** A webhook written straight to the site's files, as a deploy or an older version left it. */
-  const filed = (s: TreeSite, over: { url: string; headers?: Record<string, string> }) => {
-    const dir = join(s.h.server.config.schemaDir, 'webhooks')
-    mkdirSync(dir, { recursive: true })
-    writeFileSync(join(dir, 'filed.ts'), webhookTs('filed', over))
-  }
+  /** A webhook stored as an older version or the upgrade left it, unchecked. */
+  const filed = (s: TreeSite, over: { url: string; headers?: Record<string, string> }) =>
+    stored(s, { url: over.url, headerReferences: over.headers ?? {} })
 
   const publishOnce = async (s: TreeSite) => {
     await treeOps(s).publish(await createPage(s, 'Home'))
@@ -746,7 +726,7 @@ describe('what a webhook may reach (story 301)', () => {
     Bun.env.DATABASE_PASSWORD_FOR_TEST = 'hunter2'
     const remote = receiver()
     const s = await site()
-    filed(s, { url: remote.url, headers: { 'X-Token': 'env:DATABASE_PASSWORD_FOR_TEST' } })
+    await filed(s, { url: remote.url, headers: { 'X-Token': 'env:DATABASE_PASSWORD_FOR_TEST' } })
     expect((await publishOnce(s)).failed).toBe(1)
     expect(remote.received).toEqual([])
     expect(await lastLog(s)).toContain('which a webhook may not send')
@@ -773,7 +753,7 @@ describe('what a webhook may reach (story 301)', () => {
   test('a delivery to one is refused without connecting, and not retried; the config may allow it', async () => {
     const remote = receiver()
     const s = await site({ allowPrivateAddresses: false })
-    filed(s, { url: remote.url })
+    await filed(s, { url: remote.url })
     expect((await publishOnce(s)).failed).toBe(1)
     expect(remote.received).toEqual([])
     expect(await lastLog(s)).toContain('a loopback address')
@@ -800,7 +780,7 @@ describe('what a webhook may reach (story 301)', () => {
     })
     listeners.push(server)
     const s = await site()
-    filed(s, { url: `${server.url}text` })
+    await filed(s, { url: `${server.url}text` })
     await publishOnce(s)
     const logs = await s.h.json<{
       items: Array<{ statusCode: string; responseHeaders: string; responseBody: string }>

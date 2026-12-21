@@ -132,52 +132,60 @@ type can no longer be read. A missed delete is worse than an extra one.
 
 ## Where a webhook is kept
 
-Each webhook chooses, on its screen's **Where it's kept** panel:
+A webhook belongs to the environment it is on (story 708). It is kept in that environment's
+database, and nothing the CMS moves between copies of the site carries one: not a push or a
+pull, a replace, a site or schema export or import, a workspace, a change, or a merge. A
+replace or a pull leaves the target's webhooks as they were. Each environment makes its own:
+in the back office (**Settings → Webhooks**) or with `crombolo webhooks`, locally or through
+a remote profile.
 
-- **With the site's files**, as `schema/webhooks/<alias>.ts`. It is versioned
-  and deployed with the site, and a backoffice edit writes the file back, as a
-  form's does. A header that carries a secret names a server setting instead:
-  `Authorization: 'env:CROMBOLO_WEBHOOK_SEARCH_TOKEN'`. A typed-in value is
-  refused, so a secret never reaches a repository.
-- **In this environment only**, in the database. A secret may be typed in.
-  The headers are sealed with AES-256-GCM using `CROMBOLO_SECRET_KEY` (32+
-  characters), which lives only in the environment, so a database dump alone
-  reveals nothing. Without that key this store is not offered.
+Because no copy of the site carries one, a webhook is never held by a workspace, and its
+writes are never refused by a merge-only Main or held for a workflow: making, changing or
+deleting one is done straight away, as a user group with Settings may.
 
-A new webhook starts in this environment when the key is set, otherwise with
-the files. A node with neither refuses to add one, and says which setting to
-add. A webhook holding a typed-in secret cannot move into the files until the
-header names a setting instead.
+A header is kept in one of two ways:
 
-A typed-in secret never comes back from the server: the backoffice sees
-`********`, and sending that back keeps what is stored. An `env:` reference is
-not a secret, so it is shown as written.
+- **`env:NAME`**, which names a server setting: `Authorization: 'env:CROMBOLO_WEBHOOK_SEARCH_TOKEN'`.
+  It is kept as the reference, not its value, and read when a delivery is sent, so it needs
+  no `CROMBOLO_SECRET_KEY`. It is shown as written. See "What a webhook may reach" for the
+  settings it may name.
+- **A typed-in value**, which is a secret. It is sealed with AES-256-GCM using
+  `CROMBOLO_SECRET_KEY` (32+ characters), which lives only in the environment, so a
+  database dump alone reveals nothing. Without that key a typed-in value is refused, the
+  refusal naming the setting. A webhook whose typed-in headers were sealed with a key this
+  server has not got is kept as it is: it cannot be changed here, and its deliveries fail
+  saying why.
 
-```ts
-// schema/webhooks/searchIndex.ts
-import { webhook } from '@crombolo/crombolo/schema'
-import { article } from '../../components/content-types/article.type.ts'
+A typed-in secret never comes back from the server: the back office and the command line
+see `********`, and sending that back keeps what is stored.
 
-export const searchIndex = webhook({
-  name: 'Search index',
-  url: 'https://search.example/hook',
-  events: ['Crombolo.ContentPublish', 'Crombolo.ContentDelete'],
-  contentTypes: [article],
-  headers: { Authorization: 'env:CROMBOLO_WEBHOOK_SEARCH_TOKEN' },
-})
+### From the command line
+
+`crombolo webhooks list`, `show`, `new`, `update` and `remove` work on the running site:
+the local one, or the one a `--profile` names. A secret is never given as an argument:
+`--secret-header NAME` reads its value from stdin, and `--secret-env NAME=VARIABLE` from a
+variable of the shell running the command. `--header NAME=env:VARIABLE` gives a reference.
+
+```sh
+crombolo webhooks new "Search index" --url https://search.example/hook \
+  --event content-published --event content-deleted --content-type article \
+  --header Authorization=env:CROMBOLO_WEBHOOK_SEARCH_TOKEN
+echo "$TOKEN" | crombolo webhooks update "Search index" --secret-header X-Key --profile production
 ```
 
-A file is `schema/webhooks/<alias>.ts` (stories 161, 502), its alias the export's name.
-Its key is derived from the alias, so the file carries a `key` only for a webhook made
-before, or in the back office, whose key differs. A back-office save makes the alias
-from the webhook's name. Content types are imported from their files, so one the site
-has not got is an error in the editor and in `types check`.
-`crombolo webhooks new <alias> --url … --event …` writes one, checked as the
-server reads it.
+### Webhooks kept in the site's files before
 
-A header's value must be `env:NAME`. A save, from the back office or
-`crombolo webhooks update`, changes the file where it differs and keeps its comments. See
-`docs/schema-as-code.md`, "Set-up in TypeScript".
+Before 0.107.0 a webhook could be kept with the site's files, as `schema/webhooks/<alias>.ts`.
+The upgrade (migration 151, `KeepWebhooksInTheDatabase`) moves each one into the
+environment's database as it is: its key, events, content types, workflows, payload and
+`env:` headers. A file whose key the database has already is left as the database has it.
+An open workspace's change to such a file is taken out, and `crombolo upgrade check` names
+each first.
+
+A file left in `schema/webhooks/` afterwards is not read. `crombolo status`,
+`crombolo upgrade check` and the log at start-up each name it, saying to delete it from the
+repository. `webhook()` in `@crombolo/crombolo/schema` is kept, deprecated and doing
+nothing, only so such a file still type-checks until it is deleted.
 
 ## What is sent
 
@@ -196,7 +204,7 @@ Every delivery carries:
 Umbraco's `Umb-` prefix is not used. A webhook may not set these, nor
 `Content-Type` or `Host`, itself.
 
-**Crombolo's payload.** A webhook file may set `payload = "crombolo"` to be sent
+**Crombolo's payload.** A webhook may ask for Crombolo's payload (`--payload crombolo`) to be sent
 `{ "Id": "<key>", "ContentType": "<alias>", "Ancestors": ["<parent key>", …] }`,
 the ancestors nearest first (story 208). It is what a front end needs to clear
 its cache for a page and every page that lists it.
@@ -204,21 +212,17 @@ its cache for a page and every page that lists it.
   names where the page was.
 - **For a page in the recycle bin,** the ancestors are where it was before it
   was trashed.
-- **Set in the file only:** the back office has no field for it, and keeps the
-  file's choice when it edits the webhook. Such a webhook cannot move into the
-  database.
+- **Set from the command line:** the back office has no field for it, and keeps the
+  webhook's choice when it edits it.
 
-```ts
-// schema/webhooks/nextRevalidate.ts
-import { webhook } from '@crombolo/crombolo/schema'
-
-export const nextRevalidate = webhook({
-  url: 'https://www.example.com/api/crombolo/revalidate',
-  events: ['Crombolo.ContentPublish', 'Crombolo.ContentUnpublish', 'Crombolo.ContentDelete'],
-  payload: 'crombolo',
-  headers: { 'X-Crombolo-Secret': 'env:CROMBOLO_REVALIDATE_SECRET' },
-})
+```sh
+crombolo webhooks new "Next.js front end" --url https://www.example.com/api/crombolo/revalidate \
+  --event content-published --event content-unpublished --event content-deleted \
+  --payload crombolo --header X-Crombolo-Secret=env:CROMBOLO_REVALIDATE_SECRET
 ```
+
+A site made with the Next.js template makes this webhook from `dev.ts` once the CMS
+answers; every other environment makes its own.
 
 ## Delivery
 

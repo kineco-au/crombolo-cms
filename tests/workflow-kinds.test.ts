@@ -168,15 +168,16 @@ describe('a workflow names the kinds it covers (story 673)', () => {
         'scripts/site.js',
       ].map(workflowKindOfFile),
     ).toEqual(['types', 'types', 'types', 'types', 'types', 'types', 'types'])
-    expect(['schema/webhooks/orders.ts', 'settings/seo.jsonl'].map(workflowKindOfFile)).toEqual([
-      'settings',
-      'settings',
-    ])
+    expect(['settings/seo.jsonl'].map(workflowKindOfFile)).toEqual(['settings'])
+    // Story 708: a webhook is the environment's own, of no kind.
     expect(
-      ['schema/languages.ts', 'content/dictionary.jsonl', 'schema/schema.ts'].map(
-        workflowKindOfFile,
-      ),
-    ).toEqual([undefined, undefined, undefined])
+      [
+        'schema/webhooks/orders.ts',
+        'schema/languages.ts',
+        'content/dictionary.jsonl',
+        'schema/schema.ts',
+      ].map(workflowKindOfFile),
+    ).toEqual([undefined, undefined, undefined, undefined])
   })
 
   test('the back office: the Covers box’s kinds, the list, and what a workflow is asked', () => {

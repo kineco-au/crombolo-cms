@@ -643,6 +643,11 @@ export interface UserGroupDefinition {
   readonly owners?: any
 }
 
+/**
+ * @deprecated A webhook is kept in each environment's database (story 708), and a file in
+ * `schema/webhooks/` is no longer read: the upgrade moves it in. Kept so an old file still
+ * type-checks until it is deleted.
+ */
 export interface WebhookDefinition {
   key?: string
   name?: string
@@ -685,6 +690,10 @@ export function userGroup<const D extends UserGroupDefinition>(
   return made(definition)
 }
 
+/**
+ * @deprecated A webhook is made on each environment (`crombolo webhooks new`, or Settings →
+ * Webhooks), and a file in `schema/webhooks/` is no longer read. It does nothing.
+ */
 export function webhook<const D extends WebhookDefinition>(
   definition: Only<D, WebhookDefinition>,
 ): WebhookDefinition {

@@ -1228,9 +1228,11 @@ export interface CoreTables {
     description: string | null
     enabled: Bool
     events: string
+    header_references: string | null
     headers: string | null
     key: string
     name: string | null
+    payload: string | null
     update_date: Timestamp
     url: string
     workflows: string | null

@@ -523,9 +523,47 @@ function randomSecrets(): NextSecrets {
 const NEXT_VERSIONS = { next: '^16.4.6', react: '^19.3.1', types: '^19.3.0', node: '^26.6.2' }
 
 /**
- * The Next.js app in `web/` (story 208), the CMS's webhook that clears its
- * cache, and the script that starts both.
+ * Starts the CMS and the Next.js app together, and once the CMS answers makes the webhook
+ * that clears the app's cache, which is this environment's own (story 708).
  */
+export const NEXT_DEV = `/**
+ * Starts the CMS on port 8080 and the Next.js app in web/ on 3000, and stops both together.
+ * Once the CMS answers, it makes the webhook that clears the app's cache: a webhook is each
+ * environment's own, so each one makes its own.
+ */
+const children = [
+  Bun.spawn(['bun', 'run', 'dev:cms'], { stdout: 'inherit', stderr: 'inherit' }),
+  Bun.spawn(['bun', 'run', 'dev'], { cwd: 'web', stdout: 'inherit', stderr: 'inherit' }),
+]
+const stop = () => {
+  for (const child of children) child.kill()
+}
+process.on('SIGINT', stop)
+process.on('SIGTERM', stop)
+
+const EVENTS = ['Publish', 'Unpublish', 'Delete', 'MovedToRecycleBin', 'Moved', 'Sorted']
+const WEBHOOK = [
+  ...['webhooks', 'new', 'Next.js front end', '--payload', 'crombolo'],
+  ...['--description', "Clears the Next.js app's cache for a changed page and its ancestors."],
+  ...['--url', 'http://localhost:3000/api/crombolo/revalidate'],
+  ...['--header', 'X-Crombolo-Secret=env:CROMBOLO_REVALIDATE_SECRET'],
+  ...EVENTS.flatMap((event) => ['--event', \`Crombolo.Content\${event}\`]),
+]
+const cmsAnswers = () => fetch('http://localhost:8080/').then(Boolean, () => false)
+const giveWebhook = async () => {
+  for (let tries = 0; tries < 120 && !(await cmsAnswers()); tries++) await Bun.sleep(1000)
+  const made = Bun.spawn(['bun', 'x', 'crombolo', ...WEBHOOK], { stdout: 'ignore', stderr: 'pipe' })
+  // 6: this copy has it already.
+  const code = await made.exited
+  if (code !== 0 && code !== 6) process.stderr.write(await new Response(made.stderr).text())
+}
+void giveWebhook()
+
+await Promise.race(children.map((child) => child.exited))
+stop()
+`
+
+/** The Next.js app in `web/` (story 208), and the script that starts it beside the CMS. */
 function nextFiles(
   siteName: string,
   secrets: NextSecrets,
@@ -581,41 +619,8 @@ CROMBOLO_NEXT_SECRET=${secrets.session}
 `,
     },
     {
-      path: 'schema/webhooks/nextRevalidate.ts',
-      text: `import { webhook } from '@crombolo/crombolo/schema'
-
-export const nextRevalidate = webhook({
-  name: 'Next.js front end',
-  description: "Clears the Next.js app's cache for a changed page and its ancestors.",
-  url: 'http://localhost:3000/api/crombolo/revalidate',
-  events: [
-    'Crombolo.ContentPublish',
-    'Crombolo.ContentUnpublish',
-    'Crombolo.ContentDelete',
-    'Crombolo.ContentMovedToRecycleBin',
-    'Crombolo.ContentMoved',
-    'Crombolo.ContentSorted',
-  ],
-  payload: 'crombolo',
-  headers: { 'X-Crombolo-Secret': 'env:CROMBOLO_REVALIDATE_SECRET' },
-})
-`,
-    },
-    {
       path: 'dev.ts',
-      text: `/** Starts the CMS on port 8080 and the Next.js app in web/ on 3000, and stops both together. */
-const children = [
-  Bun.spawn(['bun', 'run', 'dev:cms'], { stdout: 'inherit', stderr: 'inherit' }),
-  Bun.spawn(['bun', 'run', 'dev'], { cwd: 'web', stdout: 'inherit', stderr: 'inherit' }),
-]
-const stop = () => {
-  for (const child of children) child.kill()
-}
-process.on('SIGINT', stop)
-process.on('SIGTERM', stop)
-await Promise.race(children.map((child) => child.exited))
-stop()
-`,
+      text: NEXT_DEV,
     },
   )
   return out

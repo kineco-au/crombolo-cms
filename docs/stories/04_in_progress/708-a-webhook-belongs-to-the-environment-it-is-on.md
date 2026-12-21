@@ -74,25 +74,70 @@ Maintainer, 2026-12-21:
 
 ## Acceptance criteria
 
-- [ ] Under merge-only, a webhook is made, updated and deleted through the Management API, the
+- [x] Under merge-only, a webhook is made, updated and deleted through the Management API, the
       back office and the command line. A page change is still refused.
-- [ ] A workspace merge, a change from another copy, push and pull, a site export and replace,
+- [x] A workspace merge, a change from another copy, push and pull, a site export and replace,
       the schema zip and a content bundle carry no webhook. The target's own
       webhooks are left as they were. A test for each, a site replace keeping the target's
       webhooks among them.
-- [ ] The webhook fires on the environment it was made on, as before.
-- [ ] `crombolo webhooks` makes, updates, lists, shows and deletes a running site's webhooks,
+- [x] The webhook fires on the environment it was made on, as before.
+- [x] `crombolo webhooks` makes, updates, lists, shows and deletes a running site's webhooks,
       locally and remotely, with secrets never on the command line.
-- [ ] A workflow naming Settings holds no webhook write.
-- [ ] The upgrade step moves each file webhook into the database, keeping its key, events,
+- [x] A workflow naming Settings holds no webhook write.
+- [x] The upgrade step moves each file webhook into the database, keeping its key, events,
       content types and `env:` headers, and it fires as before. A file left afterwards is
       ignored and named by `status`, `upgrade check` and the start-up log.
-- [ ] Without `CROMBOLO_SECRET_KEY`, a webhook with `env:` headers is made and fires; a
+- [x] Without `CROMBOLO_SECRET_KEY`, a webhook with `env:` headers is made and fires; a
       typed-in secret is refused, naming the setting.
-- [ ] `workspaces.md`, `webhooks.md`, `content-transfer.md` and `workflows.md` say a webhook is
+- [x] `workspaces.md`, `webhooks.md`, `content-transfer.md` and `workflows.md` say a webhook is
       the environment's own and is carried by nothing; `schema-as-code.md` drops webhook files. The list of what is "true of exactly one
       environment" names webhooks.
-- [ ] The release notes carry it, with an upgrade note: a site that relied on push, pull or a
+- [x] The release notes carry it, with an upgrade note: a site that relied on push, pull or a
       replace to bring its webhooks sets them up on each environment; `schema/webhooks/` is moved
       into the database at the upgrade and then deleted from the repository; the migration is
       listed.
+
+## Implementation
+
+- **Migration 151, `KeepWebhooksInTheDatabase`** (`packages/data/src/schema/webhooks-in-database.ts`,
+  release 0.107.0): adds `webhook.payload` and `webhook.header_references`, takes each open
+  workspace's copy of a file in `schema/webhooks/` out (`webhookChangesInWorkspaces` names them for
+  `crombolo upgrade check` first), and leaves `Crombolo.Webhooks.FilesToMove` in `key_value`. A
+  migration is given only the database, so the move itself is `moveWebhookFiles`
+  (`packages/server/src/webhook-files-moved.ts`), run by `installDatabase` right after the
+  migrations: each file is read statically as before, saved under its key unless the database has
+  that key, content types resolved by alias (database, then the site's definitions, else
+  `unknown:<alias>` so a narrowed webhook never widens), and the marker cleared in the same
+  transaction. Rewinds: `undoWebhooksInDatabase` (called by `undoMergeChoices`), the integration
+  test's `WEBHOOKS_IN_DATABASE_REWIND`, and the state lists of five tests.
+- **Headers:** `env:` references go in `header_references`, plain JSON, read at send time; typed-in
+  values stay sealed in `headers`. A row from before whose sealed blob holds `env:` references is
+  split on its next save. Without `CROMBOLO_SECRET_KEY` a typed-in value is refused
+  (`SECRET_NEEDS_KEY`); a row sealed with a key the server has not got cannot be changed
+  (`SEALED_UNREAD`) and its deliveries fail saying why.
+- **Carried by nothing:** `isListedSiteFile` refuses `schema/webhooks/` (changes, workspaces, push,
+  pull and reconcile all ask it); `wholeSchema` skips it in a site export; a replace keeps the
+  target's `schema/webhooks/` (`keepWebhookFiles` in `bundle-sections.ts`) and never touches the
+  webhook table; `schemaPathOf` no longer accepts `webhooks/` (schema zip, `schema/edits`).
+- **No gate:** `SETTINGS_WRITE` in `kinds-in-main.ts` matches redirects only; `webhook` left
+  `KIND_OF_AREA`; the `webhooks/:key/workflows` route is no longer kinded; the store route and
+  `webhook-storage.js` (the *Where it's kept* panel) are gone.
+- **Remote protocol:** `webhooks` capability (`remote-webhooks.ts`): list, show, make, change,
+  delete, Settings section, audited, typed-in headers masked.
+- **CLI:** `crombolo webhooks list|show|new|update|remove` use `workSite` (local in-process or
+  `--profile`). Secrets by `--secret-header NAME` (stdin, one line each) or `--secret-env
+  NAME=VARIABLE`; `--header` takes only `env:` references. `--payload`, `--workflow` and
+  `--remove-workflow` added; `--workspace` gone. `site show` reads webhooks from the database.
+- **`webhook()`** stays exported from `@crombolo/crombolo/schema`, `@deprecated` and inert: the
+  move reads files without running them, but a site's own type check would fail on a leftover
+  file importing it.
+- **Next.js template and `harbourstone-next`:** `schema/webhooks/nextRevalidate.ts` is gone;
+  `dev.ts` (`NEXT_DEV` in `templates.ts`) makes the webhook with `crombolo webhooks new` once the
+  CMS answers, treating a conflict (exit 6) as already made.
+- **Tests:** `tests/webhooks-in-database.test.ts` (the move, a key already there, a broken file, a
+  leftover named, a workspace's change taken out, not listed, not in the schema zip); a replace
+  keeping the target's webhooks and an export carrying none (`site-replace.test.ts`); merge-only
+  webhook writes through the API, the plugin route and the CLI (`main-merge-only.test.ts`);
+  without the key (`webhooks.test.ts`); the CLI on the running site, secrets from stdin and a
+  variable, and `status`/`upgrade check` naming a leftover file (`workflows-webhooks-edit.test.ts`).
+

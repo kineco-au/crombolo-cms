@@ -167,7 +167,9 @@ describe('the commands', () => {
       '--event',
       'content-published',
     )
-    expect(read('schema/webhooks/search.ts')).toContain("'Crombolo.ContentPublish'")
+    expect(JSON.parse(ok('webhooks', 'show', 'search', '-o', 'json').out).events).toEqual([
+      'Crombolo.ContentPublish',
+    ])
     ok('webhooks', 'update', 'search', '--event', 'Crombolo.MediaDelete')
     expect(ok('webhooks', 'show', 'search').out).toContain('content-published, media-deleted')
     const unknown = cli('webhooks', 'update', 'search', '--event', 'page-eaten')

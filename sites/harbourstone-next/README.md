@@ -40,7 +40,6 @@ The back office is at <http://localhost:8080/crombolo>, and the start prints how
 ├── extensions/         the extensions it runs, each in a folder of its own
 ├── public/             files served as they are
 ├── schema/             the site's own settings
-│   ├── webhooks/       calls made when something is published
 │   └── schema.ts       the version of these definitions
 ├── scripts/            scripts for the browser
 ├── web/                the front end

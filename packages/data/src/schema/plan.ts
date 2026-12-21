@@ -145,6 +145,7 @@ import { valuesMigration } from './values.ts'
 import { versionHistoryMigration } from './version-history.ts'
 import { webhookEventNamesMigration } from './webhook-event-names.ts'
 import { webhooksMigration } from './webhooks.ts'
+import { webhooksInDatabaseMigration } from './webhooks-in-database.ts'
 import { workflowsInMainMigration } from './workflows-in-main.ts'
 import { workspaceAccessMigration } from './workspace-access.ts'
 import { workspaceColourMigration } from './workspace-colour.ts'
@@ -315,4 +316,5 @@ export const cromboloPlan = new MigrationPlan([
   rolledBackToMigration,
   analyticsFiguresMigration,
   mergeChoicesMigration,
+  webhooksInDatabaseMigration,
 ])

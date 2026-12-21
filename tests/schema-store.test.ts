@@ -221,33 +221,25 @@ describe('a node backed by a store', () => {
     expect(h.server.config.runtimeInstalls).toBe(false)
   })
 
-  test('a webhook kept with the files goes to the store, and survives a restart', async () => {
+  test("a webhook is the environment's own: it goes to the database, and nothing to the store (story 708)", async () => {
     const remote = temp('store')
     writeFileSync(join(remote, 'schema.ts'), SCHEMA_TS)
     const config = { schemaStore: storeIn(remote), schemaCacheDir: temp('cache') }
     const h = await signedInServer({ config })
     open.push(h)
+    const before = await storeIn(remote).list()
     const created = await h.post(`${V1}/webhook`, {
       enabled: true,
       name: 'Search',
       url: 'https://search.example/hook',
       contentTypeKeys: [],
-      headers: {},
+      headers: { Authorization: 'env:CROMBOLO_WEBHOOK_SEARCH' },
       events: ['Crombolo.ContentPublish'],
     })
-    expect(created.status).toBe(201)
+    expect(created.status, await created.clone().text()).toBe(201)
     const key = created.headers.get('umb-generated-resource') as string
-    // Named for the alias its name gives it (story 161).
-    expect(await storeIn(remote).list()).toContain('webhooks/search.ts')
-
-    // The first node stops, as in a restart, before the next one resets the database.
-    open.splice(open.indexOf(h), 1)
-    await h.db.close()
-
-    // A new node, with a cache of its own, finds it.
-    const next = await signedInServer({ config: { ...config, schemaCacheDir: temp('cache') } })
-    open.push(next)
-    expect((await next.call(`${V1}/webhook/${key}`)).status).toBe(200)
+    expect(await storeIn(remote).list()).toEqual(before)
+    expect((await h.call(`${V1}/webhook/${key}`)).status).toBe(200)
   })
 
   test('without a store, a read-only environment still refuses schema writes', async () => {

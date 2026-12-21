@@ -1,7 +1,8 @@
 /**
  * Story 251: approval workflows and webhooks changed from the command line.
  * The pure edits on their own, then `workflows` and `webhooks` through the CLI
- * on a SQLite site with an approval request waiting.
+ * on a SQLite site with an approval request waiting. Story 708: a webhook is the
+ * running site's, its file moved into the database at the first start.
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
@@ -143,9 +144,23 @@ describe('the webhook edits', () => {
     expect(updateWebhook(webhook(), { removeEvents: ['nothing'] })).toMatchObject({ ok: false })
   })
 
-  test('a secret given as a value is refused', () => {
-    const refused = updateWebhook(webhook(), { setHeaders: { Authorization: 'Bearer abc' } })
-    expect(!refused.ok && refused.reason).toContain('env:NAME')
+  test('workflows and the payload are changed too, and a secret is a value like any', () => {
+    const changed = updateWebhook(webhook(), {
+      addWorkflows: ['legalReview'],
+      payload: 'crombolo',
+      setHeaders: { Authorization: 'Bearer abc' },
+    })
+    expect(changed.ok && changed.webhook).toMatchObject({
+      workflows: ['legalReview'],
+      payload: 'crombolo',
+      headers: { Authorization: 'Bearer abc' },
+    })
+    const back = updateWebhook(changed.ok ? changed.webhook : webhook(), {
+      removeWorkflows: ['legalReview'],
+      payload: 'minimal',
+    })
+    expect(back.ok && back.webhook).toMatchObject({ workflows: [], payload: 'minimal' })
+    expect(updateWebhook(webhook(), { removeWorkflows: ['nothing'] })).toMatchObject({ ok: false })
   })
 })
 
@@ -162,11 +177,16 @@ describe('the commands, on a site with a request waiting', () => {
     CROMBOLO_SECRET_KEY: 'a-test-secret-key-that-is-long-enough-to-use',
     CROMBOLO_LOG_TO_CONSOLE: 'false',
   })
-  const cli = (...args: string[]) => {
-    const proc = Bun.spawnSync(['bun', BIN, ...args], { cwd: site, env: env(), stdin: 'ignore' })
+  const cliIn = (stdin: string | undefined, ...args: string[]) => {
+    const proc = Bun.spawnSync(['bun', BIN, ...args], {
+      cwd: site,
+      env: env(),
+      stdin: stdin === undefined ? 'ignore' : Buffer.from(stdin),
+    })
     const stdout = proc.stdout.toString()
     return { code: proc.exitCode, out: stdout + proc.stderr.toString(), stdout }
   }
+  const cli = (...args: string[]) => cliIn(undefined, ...args)
   const schema = (path: string) => join(site, 'schema', path)
   const runs: Array<{ out: string }> = []
   const run = (...args: string[]) => {
@@ -315,8 +335,23 @@ export const searchIndex = webhook({
     await after.close()
   })
 
-  test('a webhook changed; a secret as a value refused; idempotent; removed', () => {
+  test('the file webhook was moved into the database, kept, and the file is named as left', () => {
+    const listed = JSON.parse(run('webhooks', 'list', '-o', 'json').stdout) as {
+      items: Array<{ key: string; name: string | null }>
+    }
+    expect(listed.items).toEqual([
+      expect.objectContaining({ key: webhookKeyFor('searchIndex'), name: 'searchIndex' }),
+    ])
+    const status = cli('status')
+    expect(status.out).toContain('schema/webhooks/searchIndex.ts is no longer read')
+    expect(status.out).toContain('Delete the file from the repository')
+    const check = cli('upgrade', 'check')
+    expect(check.out).toContain('schema/webhooks/searchIndex.ts is no longer read')
+  })
+
+  test('a webhook changed on the site; a secret as an argument refused, from stdin taken; removed', () => {
     const file = schema('webhooks/searchIndex.ts')
+    const before = readFileSync(file, 'utf8')
     const changed = run(
       'webhooks',
       'update',
@@ -326,65 +361,92 @@ export const searchIndex = webhook({
       '--content-type',
       'contentPage',
       '--header',
-      'Authorization=env:SEARCH_TOKEN',
+      'Authorization=env:CROMBOLO_WEBHOOK_SEARCH_TOKEN',
       '--no-enabled',
     )
     expect(changed.code, changed.out).toBe(0)
-    expect(readFileSync(file, 'utf8')).toBe(
-      [
-        "import { webhook } from '@crombolo/crombolo/schema'",
-        "import { contentPage } from '../../components/content-types/contentPage.type.ts'",
-        '',
-        'export const searchIndex = webhook({',
-        "  url: 'https://search.example/hook',",
-        '  enabled: false,',
-        "  events: ['Crombolo.ContentPublish', 'Crombolo.ContentUnpublish'],",
-        '  contentTypes: [contentPage],',
-        "  headers: { Authorization: 'env:SEARCH_TOKEN' },",
-        '})',
-        '',
-      ].join('\n'),
-    )
+    // Nothing the site carries holds it.
+    expect(readFileSync(file, 'utf8')).toBe(before)
+    const shown = JSON.parse(run('webhooks', 'show', 'searchIndex', '-o', 'json').stdout)
+    expect(shown).toMatchObject({
+      enabled: false,
+      events: ['Crombolo.ContentPublish', 'Crombolo.ContentUnpublish'],
+      contentTypes: ['contentPage'],
+      headers: { Authorization: 'env:CROMBOLO_WEBHOOK_SEARCH_TOKEN' },
+    })
     const again = run('webhooks', 'update', 'searchIndex', '--event', 'Crombolo.ContentUnpublish')
     expect(again.out).toContain('nothing to change')
-    const secret = run('webhooks', 'update', 'searchIndex', '--header', 'X-Key=abc123')
-    expect(secret.code).toBe(ERROR_KINDS.refused.exitCode)
-    expect(secret.out).toContain('env:NAME')
-    expect(readFileSync(file, 'utf8')).not.toContain('abc123')
+    const argument = run('webhooks', 'update', 'searchIndex', '--header', 'X-Key=abc123')
+    expect(argument.code).toBe(ERROR_KINDS.usage.exitCode)
+    expect(argument.out).toContain('--secret-header')
+    const secret = cliIn(
+      'abc123\n',
+      'webhooks',
+      'update',
+      'searchIndex',
+      '--secret-header',
+      'X-Key',
+    )
+    expect(secret.code, secret.out).toBe(0)
+    expect(secret.out).not.toContain('abc123')
+    const masked = JSON.parse(run('webhooks', 'show', 'searchIndex', '-o', 'json').stdout)
+    expect(masked.headers).toMatchObject({ 'X-Key': '********' })
     const badType = run('webhooks', 'update', 'searchIndex', '--content-type', 'nothing')
     expect(badType.code).toBe(ERROR_KINDS.refused.exitCode)
-    const listed = JSON.parse(run('webhooks', 'list', '-o', 'json').stdout) as {
-      items: Array<{ alias: string; withTheSite: boolean }>
-    }
-    expect(listed.items).toEqual([
-      expect.objectContaining({ alias: 'searchIndex', withTheSite: true }),
-    ])
     const removed = run('webhooks', 'remove', 'searchIndex')
     expect(removed.code, removed.out).toBe(0)
-    expect(existsSync(file)).toBe(false)
     expect(cli('webhooks', 'show', 'searchIndex').code).toBe(ERROR_KINDS.not_found.exitCode)
   })
 
-  test('a webhook kept in the database is listed, and changed in the back office', async () => {
-    const db = await connect({ dialect: 'sqlite', file: join(site, 'site.sqlite') })
-    const { WebhookRepository } = await import('@crombolo/data')
-    await new WebhookRepository(db).save({
-      key: crypto.randomUUID(),
-      name: 'Stored hook',
-      description: null,
-      url: 'https://stored.example/hook',
-      enabled: true,
-      events: ['Crombolo.ContentPublish'],
-      contentTypeKeys: [],
-      workflows: [],
-      sealedHeaders: null,
-    })
-    await db.close()
-    const listed = run('webhooks', 'list')
-    expect(listed.out).toContain('change it in the back office')
-    const refused = run('webhooks', 'update', 'storedHook', '--no-enabled')
-    expect(refused.code, refused.out).toBe(ERROR_KINDS.refused.exitCode)
-    expect(refused.out).toContain('back office')
+  test('a webhook made on the site, with a secret from a variable, and its name taken once', () => {
+    const made = cliIn(
+      undefined,
+      'webhooks',
+      'new',
+      'Stored hook',
+      '--url',
+      'https://stored.example/hook',
+      '--event',
+      'content-published',
+      '--payload',
+      'crombolo',
+      '--secret-env',
+      'Authorization=STORED_HOOK_TOKEN',
+    )
+    expect(made.code, made.out).toBe(ERROR_KINDS.usage.exitCode)
+    expect(made.out).toContain('STORED_HOOK_TOKEN is not set here')
+    process.env.STORED_HOOK_TOKEN = 'a-token'
+    try {
+      const again = run(
+        'webhooks',
+        'new',
+        'Stored hook',
+        '--url',
+        'https://stored.example/hook',
+        '--event',
+        'content-published',
+        '--payload',
+        'crombolo',
+        '--secret-env',
+        'Authorization=STORED_HOOK_TOKEN',
+      )
+      expect(again.code, again.out).toBe(0)
+      expect(again.out).not.toContain('a-token')
+    } finally {
+      delete process.env.STORED_HOOK_TOKEN
+    }
+    const shown = JSON.parse(run('webhooks', 'show', 'stored hook', '-o', 'json').stdout)
+    expect(shown).toMatchObject({ payload: 'crombolo', headers: { Authorization: '********' } })
+    const twice = run(
+      'webhooks',
+      'new',
+      'Stored hook',
+      '--url',
+      'https://x.example',
+      '--event',
+      'content-published',
+    )
+    expect(twice.code).toBe(ERROR_KINDS.conflict.exitCode)
   })
 
   test('no output names a file', () => {
