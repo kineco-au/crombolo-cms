@@ -618,6 +618,8 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `697` | A workspace's people see where its approvals stand | should | M | done | 664, 666, 667 |
 | `700` | An unattended import lands in a merge-only Main | must | S | done | 695 |
 | `702` | A site's own config asks a choice at a workspace's merge | should | S | done | 696 |
+| `703` | Where Main takes changes only by a merge, a publish no workflow covers can go to Main in one step | should | S | done | 669, 696, 702 |
+| `704` | A merge choice's default can follow who merges | could | S | done | 696, 702 |
 
 
 ### Epic T — Types and templates
