@@ -1,0 +1,57 @@
+# 714 — A page's History shows its merges, and its Info tab lists no changes
+
+**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** M · **Release:** —
+**Depends on:** 592, 675
+
+## Story
+
+As someone looking at what happened to a page, I want one place that lists it, so that I don't read
+the same saves and publishes on two tabs.
+
+## Context
+
+Asked by the maintainer, 2026-12-21. A page's Info tab has a *Changes* list (story `675`) and its
+History tab lists its versions (story `592`): every save and publish in Main is on both.
+
+Only *Changes* has:
+
+- **a merge as one entry,** with its workspace's name and who sent it. History shows its versions
+  as saved or published by whoever merged;
+- **the threads a merge kept.** Without it they are read only by `crombolo content comments <page>
+  --merged`;
+- **a change before and after, in one step.** History compares a version with the draft unless
+  another is chosen;
+- **a merge's own go-live time.** History has a "Scheduled on approval" entry beside it.
+
+Only History has restoring, a language at a time, any two versions compared, an approval's steps,
+unpublishes, the saves cleanup removed, and Library items.
+
+## Decided
+
+Maintainer, 2026-12-21: *Changes* leaves the Info tab and History stays, once History holds what
+only *Changes* had.
+
+## To approve on the design board
+
+- A merge as one entry in History's list: its workspace, who sent it, when it goes live.
+- *Changes* and *Comments* tabs in the panel beside the list, for a merge.
+- A version is first compared with the one before it, *The draft* staying a choice, and where the
+  Restore buttons then stand: today they show only against the draft.
+
+## Acceptance criteria
+
+- [ ] History lists each merge once, with its workspace's name, who sent it and when it goes live
+      where that is set; its versions are not listed again beside it. A merge that wrote no version
+      of the page is listed too.
+- [ ] Choosing a merge shows every field before and after it, and its kept threads, read only,
+      read when asked for.
+- [ ] An older version opens compared with the one before it; the draft and every other version
+      can still be chosen; restoring works as before, whole, in one language or by property.
+- [ ] Languages, events, removed saves, paging, a workspace's own history and Library items work
+      as they do now.
+- [ ] The Info tab has no *Changes* list, and keeps General and its other boxes.
+- [ ] `crombolo content history` names a version's merge and who sent it, here and with `--profile`,
+      from a site on an older release too; `content comments --merged` is unchanged.
+- [ ] Tests on both databases, and a browser test of a merge in History, run in CI.
+- [ ] `docs/comments.md`, `docs/workspaces.md`, `docs/remote-protocol.md`, the CLI reference and
+      the release notes.
