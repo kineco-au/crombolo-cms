@@ -5751,6 +5751,115 @@
                 "name": "rolledBackTo",
                 "type": "string",
                 "description": "for a rollback, when the version it brought back was made"
+              },
+              {
+                "name": "merge",
+                "type": "string",
+                "description": "the merge that wrote it, by its id among `merges`"
+              },
+              {
+                "name": "before",
+                "type": "object",
+                "nullable": true,
+                "description": "the version before it; null for the first",
+                "fields": [
+                  {
+                    "name": "id",
+                    "type": "string"
+                  },
+                  {
+                    "name": "date",
+                    "type": "string"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "merges",
+          "type": "array",
+          "description": "the workspaces merged into the page, newest first; left out by a site from before 0.108.0",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "id",
+                "type": "string"
+              },
+              {
+                "name": "name",
+                "type": "string",
+                "description": "the workspace's name"
+              },
+              {
+                "name": "date",
+                "type": "string"
+              },
+              {
+                "name": "by",
+                "type": "object",
+                "nullable": true,
+                "description": "who merged it"
+              },
+              {
+                "name": "sentBy",
+                "type": "object",
+                "nullable": true,
+                "description": "who sent it for approval; null when nobody did"
+              },
+              {
+                "name": "goesLiveAt",
+                "type": "string",
+                "nullable": true,
+                "description": "when it was set to go live"
+              },
+              {
+                "name": "versions",
+                "type": "array",
+                "description": "the versions it wrote that are kept, newest first",
+                "items": {
+                  "type": "string"
+                }
+              },
+              {
+                "name": "cleaned",
+                "type": "boolean",
+                "description": "cleanup removed all it wrote"
+              },
+              {
+                "name": "before",
+                "type": "object",
+                "nullable": true
+              },
+              {
+                "name": "draft",
+                "type": "boolean"
+              },
+              {
+                "name": "live",
+                "type": "boolean"
+              },
+              {
+                "name": "liveIn",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              {
+                "name": "changes",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              {
+                "name": "cultures",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
               }
             ]
           }
@@ -5817,6 +5926,10 @@
               {
                 "name": "restorable",
                 "type": "boolean"
+              },
+              {
+                "name": "merge",
+                "type": "string"
               }
             ]
           }

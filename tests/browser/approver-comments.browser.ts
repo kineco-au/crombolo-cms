@@ -1,7 +1,7 @@
 /**
  * Story 675: an approver opens a page from the request's comment count, and answers in the
- * panel beside it while the workspace waits, read only. Once merged, the page's Info tab lists
- * the merge under Changes, its fields and the threads it kept.
+ * panel beside it while the workspace waits, read only. Once merged, the page's History tab lists
+ * the merge, its fields and the threads it kept (story 714).
  */
 import type { Page } from '@playwright/test'
 import { expect, settle, signIn, test } from './fixtures.ts'
@@ -76,7 +76,7 @@ async function coverPage(page: Page, key: string): Promise<string> {
   return alias
 }
 
-test('an approver answers in the panel while it waits, and the merge is on the Info tab', async ({
+test('an approver answers in the panel while it waits, and the merge is in History', async ({
   page,
   diagnostics,
 }) => {
@@ -132,7 +132,7 @@ test('an approver answers in the panel while it waits, and the merge is on the I
     await reply.getByRole('button', { name: 'Reply' }).click()
     await expect(panel.locator('li .comment')).toHaveCount(2, { timeout: 30_000 })
 
-    // Approved: merged, and the page's Info tab lists it under Changes.
+    // Approved: merged, and the page's History tab lists it, with who merged and sent it.
     await page.goto('/crombolo/section/inbox/view/items?kind=approval')
     await settle(page)
     await page.locator('crombolo-inbox .row').filter({ hasText: WORKSPACE }).click()
@@ -153,13 +153,12 @@ test('an approver answers in the panel while it waits, and the merge is on the I
       .toBe('merged')
     await page.goto(`/crombolo/section/content/workspace/document/edit/${key}`)
     await settle(page)
-    await page.getByRole('tab', { name: 'Info' }).click()
-    const changes = page.locator('crombolo-page-changes')
-    await expect(changes.getByRole('heading', { name: 'Changes' })).toBeVisible({ timeout: 30_000 })
-    const merged = changes.getByRole('region', { name: WORKSPACE })
-    await merged.getByRole('button', { expanded: false }).click()
+    await page.getByRole('tab', { name: 'History' }).click()
+    const tab = page.locator('crombolo-history-tab')
+    await tab.getByRole('button', { name: WORKSPACE }).click({ timeout: 30_000 })
+    const merged = tab.getByRole('region', { name: 'Compare' })
+    await expect(merged).toContainText(/Merged .+ by .+ · sent by /)
     await expect(merged).toContainText('Every day, 9 to 7', { timeout: 30_000 })
-    await merged.getByRole('tab', { name: 'Comments (1)' }).click()
     await expect(merged).toContainText('Yes, every day through August.', { timeout: 30_000 })
     await expect(merged).toContainText('Resolved')
   } finally {

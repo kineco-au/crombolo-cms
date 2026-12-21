@@ -67,6 +67,7 @@ export const comparisonStyles = css`
   }
   th {
     white-space: normal;
+    overflow-wrap: break-word;
   }
   .block th {
     padding-left: var(--uui-size-space-6);

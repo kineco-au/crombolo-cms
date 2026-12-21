@@ -631,6 +631,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `709` | A change that brings a type and the pages nested under it is taken in one go | must | S | done | 651, 695 |
 | `710` | A sealed site file imports into a merge-only Main | must | S | done | 695, 700 |
 | `711` | The Delivery API at Crombolo's address answers a workspace's site on its host | must | S | done | 626 |
+| `714` | A page's History shows its merges, and its Info tab lists no changes | should | M | done | 592, 675 |
 | `717` | A workspace's changed pages reach the site's services | must | M | done | 378 |
 | `719` | A workspace's changed pages show their forms, products, results and status pages | must | S | done | 717 |
 

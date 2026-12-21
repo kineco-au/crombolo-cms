@@ -274,10 +274,12 @@ describe('on a hosted site, with --profile', () => {
   })
   afterAll(() => oidc.stop(true))
 
-  async function hosted() {
+  /** `older` takes from each answer what a site from before a release would not have said. */
+  async function hosted(older?: (path: string, answer: Response) => Promise<Response>) {
     const site: TreeSite = await treeSite({
       config: {
         cliTokens: true,
+        workspaces: true,
         remote: {
           enabled: true,
           environment: 'production',
@@ -288,7 +290,13 @@ describe('on a hosted site, with --profile', () => {
         },
       },
     })
-    const listening = Bun.serve({ port: 0, fetch: (request) => site.h.server.fetch(request) })
+    const listening = Bun.serve({
+      port: 0,
+      async fetch(request) {
+        const answer = await site.h.server.fetch(request)
+        return older ? older(new URL(request.url).pathname, answer) : answer
+      },
+    })
     cleanup.push(async () => {
       await listening.stop(true)
       await site.close()
@@ -346,6 +354,71 @@ describe('on a hosted site, with --profile', () => {
     const served = await docs.byKeyPublished(home)
     expect(served?.values.find((v) => v.alias === 'title')?.value).toBe('First')
   })
+
+  /** The home page changed in a workspace and merged. */
+  async function mergedHome(site: TreeSite) {
+    const home = await createPage(site, 'Home')
+    const workspaces = `${BACKOFFICE}/crombolo/api/workspaces`
+    const send = async (method: string, path: string, body: unknown, workspace?: string) => {
+      const done = await site.h.call(path, {
+        method,
+        headers: {
+          'content-type': 'application/json',
+          ...(workspace ? { 'crombolo-workspace': workspace } : {}),
+        },
+        body: JSON.stringify(body),
+      })
+      expect(done.status, await done.clone().text()).toBeLessThan(300)
+      return done
+    }
+    const made = await send('POST', workspaces, { name: 'Spring campaign' })
+    const { key } = (await made.json()) as { key: string }
+    await send(
+      'PUT',
+      `${V1}/document/${home}`,
+      {
+        template: null,
+        values: [{ alias: 'title', culture: null, segment: null, value: 'Spring' }],
+        variants: [{ culture: null, segment: null, name: 'Home' }],
+      },
+      key,
+    )
+    const plan = await site.h.json<{ findings?: Array<{ id: string }> }>(
+      `${workspaces}/${key}/merge`,
+    )
+    await send('POST', `${workspaces}/${key}/merge`, {
+      accept: (plan.findings ?? []).map((f) => f.id),
+    })
+    return home
+  }
+
+  test('history names a merge, and reads a site from before it did (story 714)', async () => {
+    const now = await hosted()
+    const home = await mergedHome(now.site)
+    const text = await now.run('content', 'history', home)
+    expect(text.code, text.err).toBe(0)
+    expect(text.out).toContain('merged from Spring campaign by Administrator')
+    expect(text.out).not.toContain('sent by')
+
+    const before = await hosted(async (path, answer) => {
+      if (!path.endsWith('/history')) return answer
+      const { merges: _merges, ...said } = (await answer.json()) as {
+        merges: unknown
+        versions: Array<Record<string, unknown>>
+      }
+      const versions = said.versions.map(({ merge: _merge, before: _before, ...v }) => v)
+      return Response.json({ ...said, versions })
+    })
+    const older = await mergedHome(before.site)
+    const said = await before.run('content', 'history', older)
+    expect(said.code, said.err).toBe(0)
+    expect(said.out).toContain('by Administrator')
+    expect(said.out).not.toContain('merged from')
+    const read = json<Record<string, unknown>>(
+      await before.run('content', 'history', older, '-o', 'json'),
+    )
+    expect('merges' in read).toBe(false)
+  }, 120_000)
 
   test('history, show, keep and rollback, then the bin listed and restored, media included', async () => {
     const { site, run } = await hosted()

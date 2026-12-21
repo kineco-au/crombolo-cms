@@ -61,7 +61,8 @@ tail of 1–3 each.
 - Draft vs published storage; **version history, rollback, `preventCleanup`**, version cleanup
 - **A History tab** on each page and Library item (story `592`): every version with what it
   changed in each language, what is live where, the events that made no version and the saves
-  cleanup removed; any two versions compared word by word; restored as a draft whole, in one
+  cleanup removed, a merged workspace as one entry with the comments it kept (story `714`); any
+  two versions compared word by word; restored as a draft whole, in one
   language, or property by property. Cleanup keeps every version ever live, approved or named
   by a change
 - Recycle bin (trash/restore/empty)

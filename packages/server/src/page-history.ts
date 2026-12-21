@@ -18,6 +18,7 @@ import {
   NodeRepository,
   type PageHistory,
 } from '@crombolo/data'
+import { inMerge, mergesOf, type PageMerge } from './page-merges.ts'
 import { schemaLookup } from './seed/values.ts'
 import { pageReader, userNames, type Who } from './undo.ts'
 
@@ -54,6 +55,39 @@ export interface HistoryVersion {
   where?: 'main' | 'workspace'
   /** Story 691: for a rollback, when the version it brought back was made. */
   rolledBackTo?: string
+  /** Story 714: the merge that wrote it, by its id among `merges`. */
+  merge?: string
+  /** The version before it, whatever the view lists; null for the first. */
+  before: VersionBefore | null
+}
+
+export interface VersionBefore {
+  id: string
+  date: string
+}
+
+/** Story 714: a workspace merged into the page, whose versions are one entry. */
+export interface HistoryMerge {
+  /** The merge's change, by its id. */
+  id: string
+  name: string
+  date: string
+  /** Who merged it. */
+  by: Who
+  /** Who sent it for approval; null when nobody did. */
+  sentBy: Who
+  goesLiveAt: string | null
+  /** The versions it wrote that are kept, newest first; none when it wrote none. */
+  versions: string[]
+  /** It wrote versions, and cleanup has removed them all. */
+  cleaned: boolean
+  /** The version before its first. */
+  before: VersionBefore | null
+  draft: boolean
+  live: boolean
+  liveIn: string[]
+  changes: Changed[]
+  cultures: string[]
 }
 
 export interface RemovedSave {
@@ -63,6 +97,8 @@ export interface RemovedSave {
   changes: Changed[]
   /** A record cleanup left: nothing to show, compare or restore. */
   restorable: false
+  /** Story 714: the merge that wrote it, by its id among `merges`. */
+  merge?: string
 }
 
 /** Something done to it that made no version: unpublished, scheduled, an approval's steps. */
@@ -87,7 +123,9 @@ export interface ItemHistory {
   removed: RemovedSave[]
   /** Newest first. The log does not say which languages, so every language lists them. */
   events: HistoryEvent[]
-  /** How many entries of all three the whole history holds, in the view asked for. */
+  /** Every workspace merged into the page, newest first, whatever part of the rest is asked for. */
+  merges: HistoryMerge[]
+  /** How many entries of the other three the whole history holds, in the view asked for. */
   total: number
 }
 
@@ -218,6 +256,15 @@ export async function itemHistory(
   const languages = (
     await db.q.selectFrom('language').select(['iso_code', 'culture_name']).orderBy('id').execute()
   ).map((l) => ({ culture: String(l.iso_code), name: String(l.culture_name) }))
+  const merges = kind === 'document' ? await mergesOf(db, history.key) : []
+  const mergeOf = (id: string) => {
+    const merge = merges.find((m) => inMerge(m, id))
+    return merge ? { merge: merge.id } : {}
+  }
+  const before = versionsBefore(
+    history,
+    workspace === undefined ? null : await repo.workspaceBase(history.key),
+  )
   const full: ItemHistory = {
     page: { key: history.key, name: history.name, kind },
     varies: history.varies,
@@ -235,6 +282,8 @@ export async function itemHistory(
       cultures: v.cultures,
       ...(workspace === undefined ? {} : { where: v.workspace ? 'workspace' : 'main' }),
       ...(v.rolledBackTo ? { rolledBackTo: v.rolledBackTo.toISOString() } : {}),
+      ...(v.workspace ? {} : mergeOf(v.id)),
+      before: before.get(v.id) ?? null,
     })),
     removed: [...history.records].reverse().map((r) => ({
       date: r.versionDate.toISOString(),
@@ -242,15 +291,66 @@ export async function itemHistory(
       by: who(r.userKey),
       changes: r.changes.map(name),
       restorable: false as const,
+      ...mergeOf(r.versionId),
     })),
     events: await eventsOf(
       db,
       history.key,
       history.versions.filter((v) => v.kind === 'publish').map((v) => v.versionDate.getTime()),
     ),
+    merges: [],
     total: 0,
   }
+  full.merges = merges
+    .map((merge) => mergeEntry(merge, full))
+    .sort((a, b) => b.date.localeCompare(a.date))
   return pageOf(filterHistory(full, show), skip, take)
+}
+
+/** The version each follows: a workspace's own follow its own, the first of them its base in Main. */
+function versionsBefore(history: PageHistory, base: string | null): Map<string, VersionBefore> {
+  const out = new Map<string, VersionBefore>()
+  const as = (v: { id: string; versionDate: Date }) => ({
+    id: v.id,
+    date: v.versionDate.toISOString(),
+  })
+  let main: VersionBefore | undefined
+  let own: VersionBefore | undefined
+  const copied = history.versions.find((v) => v.id === base)
+  for (const v of [...history.versions].sort((a, b) => Number(a.id) - Number(b.id))) {
+    const from = copied && Number(copied.id) < Number(v.id) ? as(copied) : main
+    const last = v.workspace ? (own ?? from) : main
+    if (last) out.set(v.id, last)
+    if (v.workspace) own = as(v)
+    else main = as(v)
+  }
+  return out
+}
+
+function mergeEntry(merge: PageMerge, history: ItemHistory): HistoryMerge {
+  const own = history.versions.filter((v) => v.merge === merge.id)
+  const changes = new Map<string, Changed>()
+  for (const { changes: some } of [
+    ...own.toReversed(),
+    ...history.removed.filter((r) => r.merge === merge.id),
+  ])
+    for (const c of some) changes.set(`${c.property}|${c.culture ?? ''}`, c)
+  return {
+    id: merge.id,
+    name: merge.name,
+    date: merge.at.toISOString(),
+    by: merge.by,
+    sentBy: merge.sentBy,
+    goesLiveAt: merge.publishAt?.toISOString() ?? null,
+    versions: own.map((v) => v.id),
+    cleaned: own.length === 0 && merge.after !== null && merge.after !== merge.before,
+    before: own.at(-1)?.before ?? null,
+    draft: own.some((v) => v.draft),
+    live: own.some((v) => v.live),
+    liveIn: [...new Set(own.flatMap((v) => v.liveIn))],
+    changes: [...changes.values()],
+    cultures: [...new Set(own.flatMap((v) => v.cultures))],
+  }
 }
 
 /** One page of the history, its three lists cut at the same moments. */
@@ -282,7 +382,9 @@ const sameCulture = (a: string | null, b: string) =>
 
 /**
  * The history as one view shows it: one language, its versions and changes alone; what
- * every language shares, those that changed it; everything. The draft is always listed.
+ * every language shares, those that changed it; everything. The draft is always listed. A
+ * merge is listed in one language for what all share too, and in every view, as an event is,
+ * when no change of it is known.
  */
 export function filterHistory(history: ItemHistory, show: HistoryShow): ItemHistory {
   if (show === 'all' || !history.varies) return history
@@ -306,6 +408,20 @@ export function filterHistory(history: ItemHistory, show: HistoryShow): ItemHist
     removed: history.removed
       .filter((r) => r.changes.some(keep))
       .map((r) => ({ ...r, changes: r.changes.filter(keep) })),
+    merges: history.merges
+      .filter(
+        (m) =>
+          m.draft ||
+          (m.changes.length === 0 && m.cultures.length === 0) ||
+          m.changes.some((c) => c.culture === null) ||
+          touches(m),
+      )
+      .map((m) => ({
+        ...m,
+        changes: m.changes.filter((c) => c.culture === null || keep(c)),
+        cultures: m.cultures.filter((c) => show !== 'shared' && sameCulture(c, show)),
+        liveIn: m.liveIn.filter((c) => show !== 'shared' && sameCulture(c, show)),
+      })),
   }
 }
 

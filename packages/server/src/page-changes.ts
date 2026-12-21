@@ -1,5 +1,5 @@
 /**
- * Story 675: everything that changed a page, as its Info tab lists it, newest first: each
+ * Story 675: everything that changed a page, as the remote protocol lists it, newest first: each
  * workspace merged into it, and each save or publish made directly in Main. A merge's versions
  * are those between the page's events before and after it; every other version of Main's is
  * its own entry. docs/comments.md, "Merged".
@@ -8,14 +8,14 @@ import { normaliseUuid } from '@crombolo/core'
 import {
   currentSchemaState,
   type Db,
-  DbDate,
   DocumentRepository,
   NodeRepository,
   PageCommentRepository,
 } from '@crombolo/data'
 import { type Compared, compareVersions, type HistoryVersion, itemHistory } from './page-history.ts'
+import { inMerge, mergesOf, type PageMerge } from './page-merges.ts'
 import { schemaLookup } from './seed/values.ts'
-import { userNames, type Who } from './undo.ts'
+import type { Who } from './undo.ts'
 
 export interface PageChange {
   /** `merge-<change>` or `version-<version>`. */
@@ -43,72 +43,6 @@ export interface PageChangeInFull {
   toAt: string
 }
 
-interface Merge {
-  id: string
-  name: string
-  at: Date
-  by: Who
-  before: number | null
-  after: number | null
-  publishAt: Date | null
-  changeKey: string | null
-}
-
-async function mergesOf(db: Db, key: string): Promise<Merge[]> {
-  const rows = await db.q
-    .selectFrom('content_transfer_change as c')
-    .innerJoin('content_transfer_run as r', 'r.id', 'c.run_id')
-    .select([
-      'r.id',
-      'r.name',
-      'r.bundle_label',
-      'r.finished_at',
-      'r.started_at',
-      'r.applied_by',
-      'r.change_key',
-      'c.before_event_id',
-      'c.event_id',
-    ])
-    .where('c.node_key', '=', normaliseUuid(key))
-    .where('r.change_kind', '=', 'merge')
-    .where('r.status', '!=', 'failed')
-    .execute()
-  if (rows.length === 0) return []
-  const changeKeys = rows.flatMap((row) => (row.change_key ? [String(row.change_key)] : []))
-  const requests =
-    changeKeys.length > 0
-      ? await db.q
-          .selectFrom('workspace_request')
-          .select(['change_key', 'sent_by', 'publish_at'])
-          .where('change_key', 'in', changeKeys)
-          .execute()
-      : []
-  const people = await userNames(db, [
-    ...rows.flatMap((row) => (row.applied_by ? [normaliseUuid(String(row.applied_by))] : [])),
-    ...requests.map((r) => normaliseUuid(String(r.sent_by))),
-  ])
-  const who = (key: string | null): Who =>
-    key ? { key: normaliseUuid(key), name: people.get(normaliseUuid(key)) ?? key } : null
-  return rows.map((row) => {
-    const request = requests.find((r) => String(r.change_key) === String(row.change_key))
-    return {
-      id: String(row.id),
-      name: String(row.name ?? row.bundle_label ?? ''),
-      at: DbDate.fromDb(row.finished_at ?? row.started_at) ?? new Date(0),
-      by: who(request ? String(request.sent_by) : row.applied_by ? String(row.applied_by) : null),
-      before: row.before_event_id === null ? null : Number(row.before_event_id),
-      after: row.event_id === null ? null : Number(row.event_id),
-      publishAt: request ? (DbDate.fromDb(request.publish_at) ?? null) : null,
-      changeKey: row.change_key ? String(row.change_key) : null,
-    }
-  })
-}
-
-const inMerge = (merge: Merge, version: HistoryVersion) => {
-  const id = Number(version.id)
-  return merge.after !== null && id <= merge.after && (merge.before === null || id > merge.before)
-}
-
 const fieldsOf = (versions: readonly HistoryVersion[]) =>
   new Set(versions.flatMap((v) => v.changes.map((c) => `${c.property}|${c.culture ?? ''}`))).size
 
@@ -116,7 +50,7 @@ interface Gathered {
   change: PageChange
   /** Its versions, oldest first. */
   versions: HistoryVersion[]
-  merge?: Merge
+  merge?: PageMerge
 }
 
 async function gathered(db: Db, key: string): Promise<Gathered[] | undefined> {
@@ -129,7 +63,7 @@ async function gathered(db: Db, key: string): Promise<Gathered[] | undefined> {
   const taken = new Set<string>()
   const out: Gathered[] = []
   for (const merge of merges) {
-    const own = versions.filter((v) => inMerge(merge, v))
+    const own = versions.filter((v) => inMerge(merge, v.id))
     for (const v of own) taken.add(v.id)
     const published = own.some((v) => v.kind === 'publish')
     out.push({
@@ -140,7 +74,7 @@ async function gathered(db: Db, key: string): Promise<Gathered[] | undefined> {
         kind: 'merge',
         name: merge.name,
         at: merge.at.toISOString(),
-        by: merge.by,
+        by: merge.sentBy ?? merge.by,
         changes: fieldsOf(own) + (published || merge.publishAt ? 1 : 0),
         comments: kept.get(merge.id) ?? 0,
       },

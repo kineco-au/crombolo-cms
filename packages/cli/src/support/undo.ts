@@ -16,6 +16,7 @@ import {
   type Compared,
   compareVersions,
   type HistoryEntry,
+  type HistoryMerge,
   type HistoryShow,
   type HistoryVersion,
   type ItemHistory,
@@ -40,7 +41,8 @@ import { resolveItem, resolvePlace, TOP } from './tree.ts'
 
 export type { BinItem, Compared, HistoryEntry, HistoryVersion, ItemHistory, PageVersion }
 
-type History = ItemHistory
+/** A site from before 0.108.0 names no merges. */
+type History = Omit<ItemHistory, 'merges'> & { merges?: HistoryMerge[] }
 
 /** Story 592: what a rollback brings back: everything, languages, or chosen properties. */
 export interface RollbackScope {
@@ -389,6 +391,10 @@ export function describeVersion(version: HistoryEntry, now = Date.now()): string
   const who = version.by ? version.by.name : 'the command line or the site'
   return `${DONE[version.kind] ?? 'Saved'} by ${who}, ${ago(version.date, now)}`
 }
+
+/** "merged from Spring campaign by Jonas, sent by Priya". */
+export const saidMerge = (merge: HistoryMerge): string =>
+  `merged from ${merge.name} by ${merge.by?.name ?? 'the site'}${merge.sentBy ? `, sent by ${merge.sentBy.name}` : ''}`
 
 /** ": French: Title, Body · All languages: Hero", grouped by language; nothing when none. */
 export function saidChanges(

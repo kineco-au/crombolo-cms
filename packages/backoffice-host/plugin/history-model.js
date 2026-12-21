@@ -1,11 +1,12 @@
 /**
  * What the History tab (`history-tab.js`, story 592) shows, worked out from the server's
- * answers: one list of versions, removed saves and events, newest first; each version's
+ * answers: one list of versions, merges, removed saves and events, newest first; each version's
  * changes grouped by language; a compare grouped by language with the words that differ
  * marked; and what a restore sends. Pure, so it is tested on its own.
  */
 
-const when = (iso) =>
+/** A moment as the tab says it. */
+export const when = (iso) =>
   new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 
 const KIND = { save: 'Saved', publish: 'Published', rollback: 'Restored', migrate: 'Upgraded' }
@@ -30,7 +31,10 @@ export function changeLines(changes, languages, varies) {
   return [...groups].map(([language, names]) => ({ language, names: names.join(', ') }))
 }
 
-/** Every entry of a history, newest first, each with what the list says of it. */
+/**
+ * Every entry of a history, newest first, each with what the list says of it. A merge is one
+ * entry in place of its versions (story 714). An entry with a `version` can be compared.
+ */
 export function timeline(history, show = 'all') {
   const { languages, varies } = history
   const one = show !== 'all' && show !== 'shared'
@@ -39,10 +43,32 @@ export function timeline(history, show = 'all') {
     if (one || !varies) return 'Live'
     return `Live in ${liveIn.map((c) => languageName(languages, c)).join(', ')}`
   }
+  const merges = history.merges ?? []
+  const alone = (v) => !merges.some((m) => m.id === v.merge)
   return [
-    ...history.versions.map((v) => ({
+    ...merges.map((m) => ({
+      type: 'merge',
+      id: `merge-${m.id}`,
+      version: m.versions[0],
+      before: m.before,
+      date: m.date,
+      when: when(m.date),
+      title: m.name,
+      line: `Merged ${when(m.date)} by ${m.by?.name ?? 'The site'}${m.sentBy ? ` · sent by ${m.sentBy.name}` : ''}`,
+      goesLive: m.goesLiveAt ? when(m.goesLiveAt) : '',
+      cleaned: m.cleaned,
+      where: history.versions.some((v) => v.where) ? WHERE.main : '',
+      draft: m.draft,
+      live: live(m.liveIn, m.live),
+      changes: changeLines(m.changes, languages, varies),
+    })),
+    ...history.versions.filter(alone).map((v) => ({
       type: 'version',
       id: v.id,
+      version: v.id,
+      before: v.before,
+      title: when(v.date),
+      line: `${KIND[v.kind] ?? 'Saved'} by ${v.by?.name ?? 'The site'}`,
       date: v.date,
       when: when(v.date),
       who: v.by?.name ?? 'The site',
@@ -52,7 +78,7 @@ export function timeline(history, show = 'all') {
       live: live(v.liveIn, v.live),
       changes: changeLines(v.changes, languages, varies),
     })),
-    ...history.removed.map((r, i) => ({
+    ...history.removed.filter(alone).map((r, i) => ({
       type: 'record',
       id: `removed-${i}`,
       date: r.date,
@@ -70,6 +96,79 @@ export function timeline(history, show = 'all') {
       detail: e.detail ?? '',
     })),
   ].sort((a, b) => b.date.localeCompare(a.date))
+}
+
+/** The entry chosen at first: the newest that is not only the draft. */
+export const firstPick = (entries) =>
+  entries.find((e) => e.version && !(e.draft && e.type === 'version')) ??
+  entries.find((e) => e.version) ??
+  entries.find((e) => e.type === 'merge')
+
+const mergeName = (e) => `${e.title}, ${e.when}`
+
+/** What a comparison calls an entry. */
+export const entryName = (e) => (e.draft ? 'The draft' : e.type === 'merge' ? mergeName(e) : e.when)
+
+/** Nothing, which an item's first version is compared with. */
+export const NOTHING = { version: 'none', name: 'Nothing', at: -1 }
+
+const side = (e) => ({
+  version: e.version,
+  name: entryName(e),
+  at: e.draft ? Number.POSITIVE_INFINITY : Number(e.version),
+  draft: e.draft,
+})
+
+/**
+ * What an entry can be compared with, newest first, and the one it is at first: the version
+ * before it, listed though the language shown leaves it out.
+ */
+export function comparedWith(entries, picked) {
+  const sides = entries.filter((e) => e.version && e.id !== picked.id).map(side)
+  const first = picked.before ? picked.before.id : NOTHING.version
+  if (!picked.before) sides.push(NOTHING)
+  else if (!sides.some((s) => s.version === first))
+    sides.push({ version: first, name: when(picked.before.date), at: Number(first) })
+  return { sides: sides.sort((a, b) => b.at - a.at), first }
+}
+
+/** The two sides of a comparison, the older first whichever was chosen. */
+export function inOrder(picked, other) {
+  const mine = { ...side(picked), ...(picked.type === 'merge' ? { name: mergeName(picked) } : {}) }
+  const [older, newer] = other.at < mine.at ? [other, mine] : [mine, other]
+  return { older, newer, to: newer.draft ? undefined : newer.version }
+}
+
+/** How many entries a page of the list holds. */
+export const PAGE_SIZE = 5
+
+/** The page numbers under the list, null where some between are left out. */
+export function pageNumbers(total, page = 0, size = PAGE_SIZE) {
+  const last = Math.max(1, Math.ceil(total / size))
+  const near = (n) => n === 1 || n === last || Math.abs(n - (page + 1)) <= 1
+  return Array.from({ length: last }, (_, i) => i + 1).flatMap((n) =>
+    last <= 5 || near(n) ? [n] : near(n - 1) ? [null] : [],
+  )
+}
+
+/** The bar's buttons for the entry chosen: none for the draft, or where no version is kept. */
+export function restoreActions(picked, { show, varies, languages, ticked, busy }) {
+  if (!picked?.version || picked.draft) return []
+  const whole =
+    show === 'shared'
+      ? []
+      : show === 'all'
+        ? [{ scope: 'all', label: varies ? 'Restore all languages as draft' : 'Restore as draft' }]
+        : [{ scope: 'language', label: `Restore ${languageName(languages, show)} as draft` }]
+  return [
+    {
+      scope: 'ticked',
+      label: 'Restore selected properties as draft',
+      look: 'outline',
+      disabled: busy || ticked.length === 0,
+    },
+    ...whole.map((a) => ({ ...a, look: 'primary', disabled: busy })),
+  ]
 }
 
 /** A value as text to compare: words for text, one line per item for a list or blocks. */

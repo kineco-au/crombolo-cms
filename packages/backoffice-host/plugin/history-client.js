@@ -50,12 +50,6 @@ export const restoreVersion = (id, body) =>
     body: JSON.stringify(body),
   })
 
-/** Story 675: what changed a page, newest first, a page of them at a time. */
-export const pageChanges = (key, skip, take) =>
-  call(`content/${encodeURIComponent(key)}/changes${query({ skip, take })}`)
-/** One of them with every field before and after. */
-export const pageChange = (key, id) =>
-  call(`content/${encodeURIComponent(key)}/changes/${encodeURIComponent(id)}`)
-/** The threads a merge kept. */
-export const pageChangeComments = (key, id) =>
-  call(`content/${encodeURIComponent(key)}/changes/${encodeURIComponent(id)}/comments`)
+/** Story 675: the threads a merge kept, by its change's id. */
+export const mergeComments = (key, id) =>
+  call(`content/${encodeURIComponent(key)}/changes/merge-${encodeURIComponent(id)}/comments`)

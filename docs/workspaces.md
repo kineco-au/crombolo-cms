@@ -383,6 +383,24 @@ still rolls back in Main as before.
   command line: `crombolo content rollback <item> <version> --workspace <name>` and
   `crombolo content history <item> --workspace <name>`.
 
+## Merges in a page's history (story 714)
+
+A page's History tab lists each workspace merged into it as one entry, in place of the versions
+the merge wrote: the workspace's name, "Merged <date> by <name> · sent by <name>", and "Goes live
+<date>" where its request set a time. *Sent by* is there only where it was sent for approval; an
+approved merge is made as its sender, so *by* is its last approver.
+
+- **Which versions are a merge's** is read from its change: those after the page's
+  `before_event_id`, up to its `event_id` (`page-merges.ts`). `itemHistory` gives them a `merge`,
+  and lists the merges apart in `merges`. A workspace's own versions are never a merge's.
+- **One that wrote no version of the page** (it moved or scheduled it) is listed, with nothing to
+  compare or restore. So is one whose versions cleanup removed, which reads "No longer kept.".
+- **Chosen,** it is compared with the version before it, and its comments are below
+  ([`comments.md`](comments.md)). Restoring brings back the page as it was just after it.
+- **One language** lists the merges that changed that language or what all languages share.
+- **A Library item's** history lists its versions alone.
+- `crombolo content history` names each version's merge, who merged it and who sent it.
+
 ## Media and the Library (story 390)
 
 - **Made and changed as pages are,** through the media and Library operations with the

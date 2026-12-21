@@ -18,7 +18,7 @@ pull or change carries them to another site.
   `--accept open-comments`, from when open threads held a merge back, is taken and ignored
   until 1.0 (story `619`).
 - **Merged, with the page.** The threads a merge kept stay until the page is deleted for
-  good. Anyone who may read the page reads them, on its Info tab or with
+  good. Anyone who may read the page reads them, in its History tab or with
   `crombolo content comments <page> --merged`; nobody writes in them.
 - **Until its page is deleted for good.** In the recycle bin its comments wait with it, and
   nobody is told of them; restoring the page brings them back.
@@ -60,13 +60,11 @@ its own has one field, which starts it, and a thread on a field starts from the 
 workspace's request in the Inbox and its Changes list show each page's count of comments,
 which opens the page in the workspace with the panel beside it.
 
-A page's Info tab (story 675) has *General* at the top, with the page's link, and *Changes*
-below it: each workspace merged into the page and each save or publish made in Main, newest
-first, five a page. Each starts folded, so the list reads only who, when and the counts;
-opening one reads every field it changed, before and after, with *See changes* for the full
-comparison, and a merge's *Comments* tab reads the threads it kept. Umbraco's *History* and
-*Links* boxes are not shown: the History tab (story 592) and *Changes* take the first's
-place, *General*'s link the second's.
+The threads a merge kept are in the page's History tab (story 714): choosing the merge shows what
+it changed and, below, its *Comments*, read only, or "No comments.". Any other version has no
+*Comments*. The Info tab has *General* at the top, with the page's link, and its other boxes.
+Umbraco's *History* and *Links* boxes are not shown: the History tab takes the first's place,
+*General*'s link the second's.
 
 ## How it is built
 
@@ -82,10 +80,12 @@ place, *General*'s link the second's.
   page-wide routes leave such threads out; `mergedOf` reads them.
 - `packages/server/src/workspace-approvers.ts`: who approves a workspace, from its latest
   request while it waits or was sent back.
-- `packages/server/src/page-changes.ts`: a page's Changes list, from its merges
-  (`content_transfer_run` and `_change`) and the versions Main saved outside them, at
-  `content/{key}/changes` in the History routes ([`remote-protocol.md`](remote-protocol.md)).
-  `page-changes.js` in the plugin shows it, and a fork seam makes the Info view one column.
+- `packages/server/src/page-merges.ts`: the merges into a page (`content_transfer_run` and
+  `_change`), who merged and sent each, and which versions it wrote. The page's history lists
+  them, and the History tab reads a merge's threads at `content/{key}/changes/{merge}/comments`
+  ([`remote-protocol.md`](remote-protocol.md)).
+- `packages/server/src/page-changes.ts`: a page's changes over the protocol, its merges and the
+  versions Main saved outside them, at `content/{key}/changes`.
 - Every change appends an `inbox` cache instruction, so each node tells its open back
   offices, and an open panel reads its page again.
 - In the plugin, `comments-state.js` holds the page open and its threads;

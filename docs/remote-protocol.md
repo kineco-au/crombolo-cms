@@ -1032,8 +1032,8 @@ Library items as well as pages.
 
 | | |
 | --- | --- |
-| `GET <api>/environments/{id}/content/{key}/history[?show=all\|shared\|<culture>][&skip&take]` | `{ page: { key, name, kind }, varies, languages, versions, removed, events, total }`, each newest first |
-| `GET <api>/environments/{id}/content/{key}/compare?from={version}[&to={version}][&show]` | `{ page, from, to, rows: [{ property, name, culture, from, to, same, removed? }] }`; `to` left out is the draft |
+| `GET <api>/environments/{id}/content/{key}/history[?show=all\|shared\|<culture>][&skip&take]` | `{ page: { key, name, kind }, varies, languages, versions, merges, removed, events, total }`, each newest first |
+| `GET <api>/environments/{id}/content/{key}/compare?from={version}[&to={version}][&show]` | `{ page, from, to, rows: [{ property, name, culture, from, to, same, removed? }] }`; `to` left out is the draft; `from=none` compares with nothing, as for a first version |
 | `GET <api>/environments/{id}/content/{key}/changes[?skip&take]` | `{ total, items: [{ id, kind, name, at, by, changes, comments }] }`: each merge (`merge-<run>`) and each save or publish in Main (`version-<id>`), newest first, five unless `take` says (story 675) |
 | `GET <api>/environments/{id}/content/{key}/changes/{change}` | `{ change, compared, live, fromAt, toAt }`: every field before and after it; `live` `{ at }` where it published, `at` set for a scheduled publish |
 | `GET <api>/environments/{id}/content/{key}/changes/{change}/comments` | `{ threads }`: the threads that merge kept |
@@ -1065,6 +1065,15 @@ Library items as well as pages.
   `events` are what was done without a version (unpublished, scheduled, an approval's
   steps), listed under every language. `skip` and `take` page all three together; `total`
   counts them. A key names a page or a Library item.
+- **Merges (story 714, from 0.108.0):** `merges` is every workspace merged into the page,
+  `{ id, name, date, by, sentBy, goesLiveAt, versions, cleaned, before, draft, live, liveIn, changes,
+  cultures }`, whatever `skip` and `take` say, and not counted in `total`. `by` merged it, or gave
+  the last approval; `sentBy` is null where nobody sent it; `versions` are the ids it wrote that are
+  kept, `cleaned` that cleanup removed them all. With `show` one language, those that changed it or
+  what all share, and those with no change known. A version or removed save a merge wrote has its
+  id as `merge`; each version has `before`, `{ id, date }` of the one before it, or null. A Library
+  item's `merges` is empty. A site from before sends none of these, and a client reads it as naming
+  no merges.
 - **What a rollback would do (story 599):** each list holds `{ alias, name, culture }`.
   `kept` were added to the type since the version; `emptied` were empty in it and hold
   something now; `replaced` is one language's text giving way to what every language shared

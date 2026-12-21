@@ -423,6 +423,21 @@ describe('a workspace sent for approval from the command line (story 664)', () =
     expect(text).toContain('Talk, merged')
     expect(text).toContain('sent by editor@example.com')
     expect(text).toContain('Until nine')
+
+    // Story 714: the page's history names the merge, who merged it and who sent it.
+    const listed = run('content', 'history', '/Hours')
+    expect(listed.code, listed.err).toBe(0)
+    expect(listed.out).toContain(
+      'merged from Talk by legal@example.com, sent by editor@example.com',
+    )
+    const history = json<{
+      merges: Array<{ id: string; name: string; versions: string[] }>
+      versions: Array<{ id: string; merge?: string }>
+    }>(run('content', 'history', '/Hours', '-o', 'json'))
+    expect(history.merges.map((m) => m.name)).toEqual(['Talk'])
+    expect(history.versions.filter((v) => v.merge).map((v) => v.id)).toEqual(
+      history.merges[0]?.versions as string[],
+    )
   }, 120_000)
 
   test('story 676: approvals withdraw takes a workspace; a page only with a request from before', async () => {

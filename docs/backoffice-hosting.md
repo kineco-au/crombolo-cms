@@ -656,8 +656,14 @@ on `Umb.Workspace.Document` and `Umb.Workspace.Element`; `history-views.js` excl
 Umbraco's History box from both Info views, so media keeps its own. The tab reads
 `<backoffice>/crombolo/api/history/`, the remote protocol's history routes mounted for the
 back office's session (`createUndoRoutes`, `remote-undo.ts`): a page's or item's history by
-language, a compare, and a restore. Its workings, the list, the word diff and what a
+language, a compare, and a restore. It reads the whole history and pages it itself, five entries
+a page, a merge being one (story 714). Its workings, the list, the word diff and what a
 restore sends and warns of, are `history-model.js`, tested on their own.
+
+Its restore buttons are in the workspace's footer. The open tab says what they are in
+`history-bar.js`, by the item's key; the workspace action `history-actions.js` draws them; and
+the condition `Crombolo.Condition.HistoryOpen`, appended to the Save, Save and preview and Save
+and publish actions with `match: false` (`history-views.js`), keeps those off while it is open.
 
 A page's template is its type's (story 498). The page's Info names it and, for those who may
 change it, offers "Edit template", which opens the type's Template tab: the fork asks

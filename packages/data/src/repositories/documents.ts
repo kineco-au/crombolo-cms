@@ -2716,6 +2716,13 @@ export class DocumentRepository {
     )
   }
 
+  /** The version of Main's this workspace's copy of an item stands on; null where it has none. */
+  async workspaceBase(key: string): Promise<string | null> {
+    const node = await this.#nodes.byKey(key)
+    const base = node && (await this.#workspaceDocument(node.id))?.baseEventId
+    return base ? String(base) : null
+  }
+
   /**
    * Story 691: the fields Main changed between a version, Main's or a workspace's, and now:
    * Main's value now differs from what it held then. `@name` is the name.

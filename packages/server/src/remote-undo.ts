@@ -335,7 +335,7 @@ export function createUndoRoutes(options: UndoRouteOptions) {
           : undefined
       return found ? Response.json(found) : notHere('There is no such page')
     }),
-    // Story 592: two versions compared, or one with the draft, in a language or all.
+    // Story 592: two versions compared, or one with the draft or nothing, in a language or all.
     any('content/:key/compare', 'allowed', async ({ request, url, principal }, { key }) => {
       if (!isKey(key)) return undefined
       const refusal = historyRefusal(principal)
@@ -343,7 +343,7 @@ export function createUndoRoutes(options: UndoRouteOptions) {
       if (request.method !== 'GET') return new Response(null, { status: 405 })
       const from = url.searchParams.get('from') ?? ''
       const to = url.searchParams.get('to') ?? undefined
-      if (!/^\d+$/.test(from) || (to !== undefined && !/^\d+$/.test(to)))
+      if (!/^(\d+|none)$/.test(from) || (to !== undefined && !/^\d+$/.test(to)))
         return problem(400, { code: 'bad-query', title: 'from and to are versions, by number' })
       const kind = await historyKindOf(db, key as string, workspace())
       const compared =
@@ -351,7 +351,7 @@ export function createUndoRoutes(options: UndoRouteOptions) {
           ? await compareVersions(
               db,
               key as string,
-              from,
+              from === 'none' ? undefined : from,
               to,
               url.searchParams.get('show') ?? 'all',
               workspace(),
@@ -359,7 +359,7 @@ export function createUndoRoutes(options: UndoRouteOptions) {
           : undefined
       return compared ? Response.json(compared) : notHere('There is no such version')
     }),
-    // Story 675: what changed the page, newest first, as its Info tab lists it.
+    // Story 675: what changed the page, newest first.
     any('content/:key/changes', 'allowed', async ({ request, url, principal }, { key }) => {
       if (!isKey(key)) return undefined
       const refusal = historyRefusal(principal)
