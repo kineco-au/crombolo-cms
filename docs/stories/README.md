@@ -129,7 +129,6 @@ requests, only server-side and build-time front ends can call it.
 |---|---|---|---|---|---|
 | `217` | Pages only an app renders | could | S | ready | 208 |
 | `584` | A GraphQL API for reading content | could | L | ready | — |
-| `626` | Analytics on a front end built apart | should | S | in progress | 602 |
 | `706` | A headless site filters and sorts pages by their own properties | should | M | backlog | — |
 
 ### Epic G — Trusting and extending bundles
