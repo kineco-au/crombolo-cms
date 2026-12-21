@@ -1,9 +1,9 @@
 /**
- * Changes to a webhook kept in the site's files (story 251): its address,
- * events, content types, headers and whether it is on. Pure; the rules every
- * webhook is held to are `webhookProblems`'s, which the caller runs.
+ * Changes to a webhook (story 251), as the command line asks them: its address, events,
+ * content types, workflows, headers, payload and whether it is on. Pure; the rules every
+ * webhook is held to are the server's.
  */
-import { envReference, type WebhookDefinition } from './webhook-files.ts'
+import type { WebhookDefinition, WebhookPayload } from './webhook-files.ts'
 
 export type WebhookEditResult =
   | { ok: true; webhook: WebhookDefinition }
@@ -19,9 +19,12 @@ export interface WebhookChanges {
   /** Content types by alias, as a file names them. */
   addContentTypes?: readonly string[]
   removeContentTypes?: readonly string[]
-  /** Header name to its value; in a file, only `env:NAME`. */
+  addWorkflows?: readonly string[]
+  removeWorkflows?: readonly string[]
+  /** Header name to its value: `env:NAME`, or a secret. */
   setHeaders?: Readonly<Record<string, string>>
   removeHeaders?: readonly string[]
+  payload?: WebhookPayload
 }
 
 const added = (list: readonly string[], more: readonly string[] = []) => [
@@ -41,14 +44,15 @@ export function updateWebhook(
   for (const type of changes.removeContentTypes ?? [])
     if (!webhook.contentTypeKeys.includes(type))
       return { ok: false, reason: `it is not limited to the content type "${type}"` }
+  for (const workflow of changes.removeWorkflows ?? [])
+    if (!(webhook.workflows ?? []).includes(workflow))
+      return { ok: false, reason: `it does not name the workflow "${workflow}"` }
   for (const name of changes.removeHeaders ?? [])
     if (!(name in webhook.headers)) return { ok: false, reason: `it sends no header "${name}"` }
-  for (const [name, value] of Object.entries(changes.setHeaders ?? {}))
-    if (!envReference(value))
-      return {
-        ok: false,
-        reason: `the header "${name}" would put its value in the site's files: give it as env:NAME and set NAME on the server`,
-      }
+  const workflows = without(
+    added(webhook.workflows ?? [], changes.addWorkflows),
+    changes.removeWorkflows,
+  )
   const headers = { ...webhook.headers, ...changes.setHeaders }
   for (const name of changes.removeHeaders ?? []) delete headers[name]
   return {
@@ -64,7 +68,11 @@ export function updateWebhook(
         added(webhook.contentTypeKeys, changes.addContentTypes),
         changes.removeContentTypes,
       ),
+      workflows,
       headers,
+      ...((changes.payload ?? webhook.payload)
+        ? { payload: changes.payload ?? webhook.payload }
+        : {}),
     },
   }
 }

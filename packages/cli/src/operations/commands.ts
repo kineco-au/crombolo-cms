@@ -37,6 +37,7 @@ import {
   tablesStateKey,
   UserGroupRepository,
   type WritesPaused,
+  webhookChangesInWorkspaces,
   workflowChangesInWorkspaces,
   writeReport,
 } from '@crombolo/data'
@@ -110,6 +111,7 @@ import {
   useSchemaStore,
   VERSION,
   type Vouch,
+  webhookFilesLeft,
 } from '@crombolo/server'
 import {
   bundleIdFor,
@@ -649,6 +651,8 @@ export async function upgradeCheck(
       workflowsOn,
       perPageRequests: workflowsOn ? await perPageRequestsOpen(db) : [],
       workflowChanges: workflowsOn ? await workflowChangesInWorkspaces(db) : [],
+      webhookChanges: await webhookChangesInWorkspaces(db),
+      webhookFiles: webhookFilesLeft(config.schemaDir),
       bundles: bundles.map((bundle) => ({
         id: bundle.id,
         name: bundle.name,

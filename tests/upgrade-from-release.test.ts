@@ -14,7 +14,7 @@ import {
   readLedger,
   readState,
   STATE_CONTENT_APPLIED,
-  STATE_MERGE_CHOICES,
+  STATE_WEBHOOKS_IN_DATABASE,
   seedIdentity,
 } from '@crombolo/data'
 import { summariseUpgrades, VERSION } from '@crombolo/server'
@@ -218,10 +218,11 @@ describe('upgrading from the previous release', () => {
       'AddRolledBackTo',
       'AddAnalyticsFigures',
       'AddMergeChoices',
+      'KeepWebhooksInTheDatabase',
     ])
-    expect(await readState(db)).toBe(STATE_MERGE_CHOICES)
+    expect(await readState(db)).toBe(STATE_WEBHOOKS_IN_DATABASE)
     const summary = summariseUpgrades(await readLedger(db), VERSION)
-    expect(summary.lastUpgrade).toMatchObject({ release: '0.106.0', steps: 101 })
+    expect(summary.lastUpgrade).toMatchObject({ release: '0.107.0', steps: 102 })
   })
 
   test('the Changes dashboard reports the version, the install and the last upgrade', async () => {

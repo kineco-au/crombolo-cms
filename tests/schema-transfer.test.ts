@@ -86,11 +86,12 @@ describe('the schema layout an import accepts (story 342)', () => {
   test('TypeScript in the folders a schema has, with or without the schema folder around it', () => {
     expect(schemaPathOf('schema/user-groups/reviewers.ts')).toBe('user-groups/reviewers.ts')
     expect(schemaPathOf('user-groups/reviewers.ts')).toBe('user-groups/reviewers.ts')
-    expect(schemaPathOf('webhooks/published.ts')).toBe('webhooks/published.ts')
     expect(schemaPathOf('languages.ts')).toBe('languages.ts')
     expect(schemaPathOf('schema.ts')).toBe('schema.ts')
     // Code never arrives this way, nor anything outside the layout, nor the old format.
     expect(schemaPathOf('migrations/001-rename.ts')).toBeUndefined()
+    // Story 708: a webhook is the environment's own.
+    expect(schemaPathOf('webhooks/published.ts')).toBeUndefined()
     expect(schemaPathOf('user-groups/nested/reviewers.ts')).toBeUndefined()
     expect(schemaPathOf('../user-groups/reviewers.ts')).toBeUndefined()
     expect(schemaPathOf('elsewhere.ts')).toBeUndefined()

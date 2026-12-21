@@ -29,12 +29,13 @@ afterEach(async () => {
   while (dirs.length > 0) rmSync(dirs.pop() as string, { recursive: true, force: true })
 })
 
-const hook = (alias: string, url: string) =>
-  `import { webhook } from '@crombolo/crombolo/schema'\n\nexport const ${alias} = webhook({\n  url: '${url}',\n  events: ['Crombolo.ContentPublish'],\n})\n`
-const POSTER = 'webhooks/poster.ts'
-const DIAGRAM = 'webhooks/diagram.ts'
-const POSTER_URL = 'https://hooks.example/poster'
-const DIAGRAM_URL = 'https://hooks.example/diagram'
+/** A member type, `schema/member-types/<alias>.type.ts`, named as given (story 708: no longer a webhook). */
+const hook = (alias: string, name: string) =>
+  `import { memberType } from '@crombolo/crombolo/schema'\n\nexport const ${alias} = memberType({\n  name: '${name}',\n})\n`
+const POSTER = 'member-types/poster.type.ts'
+const DIAGRAM = 'member-types/diagram.type.ts'
+const POSTER_URL = 'Poster partner'
+const DIAGRAM_URL = 'Diagram partner'
 
 async function site(
   options: { writable?: boolean; remote?: Partial<RemoteSettings> } = {},
@@ -42,7 +43,7 @@ async function site(
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
   const schemaDir = mkdtempSync(join(process.cwd(), 'output', 'remote-schema-'))
   dirs.push(schemaDir)
-  mkdirSync(join(schemaDir, 'webhooks'), { recursive: true })
+  mkdirSync(join(schemaDir, 'member-types'), { recursive: true })
   writeFileSync(join(schemaDir, 'schema.ts'), SCHEMA_TS)
   writeFileSync(join(schemaDir, POSTER), hook('poster', POSTER_URL))
   const h = await signedInServer({
@@ -77,8 +78,8 @@ const edit = (client: Harness, body: unknown) =>
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body),
   })
-const hasHook = async (h: Harness, url: string) =>
-  JSON.stringify(await h.json(`${V1}/webhook?skip=0&take=100`)).includes(url)
+const hasHook = async (h: Harness, name: string) =>
+  JSON.stringify(await h.json(`${V1}/tree/member-type/root?skip=0&take=100`)).includes(name)
 
 describe(`a site's schema through the remote protocol (${dialectUnderTest})`, () => {
   test('reads as its files by path, with its version, and discovery offers both', async () => {
@@ -123,7 +124,6 @@ describe(`a site's schema through the remote protocol (${dialectUnderTest})`, ()
     })
     expect(removed.status).toBe(200)
     expect(existsSync(join(schemaDir, DIAGRAM))).toBe(false)
-    expect(await hasHook(h, DIAGRAM_URL)).toBe(false)
 
     const again = await edit(h, { edits: { [DIAGRAM]: null } })
     expect(await again.json()).toMatchObject({ changed: false })
@@ -142,8 +142,8 @@ describe(`a site's schema through the remote protocol (${dialectUnderTest})`, ()
   test('refused, changing nothing, where a file has moved on from its base', async () => {
     const { h, schemaDir } = await site()
     const response = await edit(h, {
-      edits: { [POSTER]: hook('poster', 'https://hooks.example/big') },
-      base: { [POSTER]: schemaFileHash(hook('poster', 'https://hooks.example/else')) },
+      edits: { [POSTER]: hook('poster', 'Big partner') },
+      base: { [POSTER]: schemaFileHash(hook('poster', 'Other partner')) },
     })
     expect(response.status).toBe(409)
     const problem = (await response.json()) as { code: string; items: string[] }

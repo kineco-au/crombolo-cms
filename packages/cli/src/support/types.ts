@@ -19,6 +19,7 @@ import {
   reconcileSiteFiles,
   siteFileSourceFor,
   syncSchemaDirectory,
+  webhookFileLeftSays,
 } from '@crombolo/server'
 import { CliError } from '../errors.ts'
 import * as ops from '../operations/commands.ts'
@@ -171,6 +172,11 @@ export async function upgradeCheck(io: Io, config: CromboloConfig, set: Record<s
     io.say(
       `  workflows  the workspace "${held.workspace}" changes ${held.files.join(', ')}: the upgrade takes its changes out, since workflows are set in Main`,
     )
+  for (const held of report.webhookChanges)
+    io.say(
+      `  webhooks  the workspace "${held.workspace}" changes ${held.files.join(', ')}: the upgrade takes its changes out, since a webhook is made on each environment`,
+    )
+  for (const file of report.webhookFiles) io.say(`  webhooks  ${webhookFileLeftSays(file)}`)
   if (!report.siteChecked)
     io.say(
       'The site schema is checked once the framework migrations have run (`crombolo upgrade`).',

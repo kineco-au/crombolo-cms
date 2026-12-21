@@ -57,6 +57,10 @@ which.
   own for them; a member type saved or deleted with the workspace's header, or moved or
   foldered in its tree, is refused, and a change carrying one is refused
   (`changeFileProblem`).
+- **Never webhooks** (story 708): a webhook is the environment's own, kept in its database.
+  A webhook made, changed or deleted with a workspace open is done in the environment at
+  once, held for no merge and covered by no workflow, and a merge-only Main does not refuse
+  it. A file in `schema/webhooks/` is never copied into a workspace or carried by a merge.
 
 ## How it is stored
 
@@ -862,7 +866,10 @@ tree's lock:
   where its parent's type does not allow it (or at the top level, where its type is not
   allowed there) and a block whose element type its property no longer offers (story
   456's rules, for the values the workspace changed) are named, and the merge is undone,
-  rehearsed or not.
+  rehearsed or not. A page made of a type the workspace made or changed is placed as that
+  type once merged, so a new type that allows itself under it arrives with the pages nested
+  under each other (story 709). Only what the workspace makes or moves is placed: a page
+  already under a type the workspace narrows stays where it is.
 - **Whoever may work in it merges it** (story `650`): its owner, a member, or someone in
   a group it is shared with; an administrator merges any, and an editor it is only shown
   to none. A staged change needs *Apply changes* as well. Each change needs what making

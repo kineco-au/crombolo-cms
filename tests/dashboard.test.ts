@@ -138,7 +138,6 @@ describe(`changes dashboard (${dialectUnderTest})`, () => {
       'workspaceView:Crombolo.WorkspaceView.BundleEditor.Forms',
       'workspaceView:Crombolo.WorkspaceView.BundleEditor.Workflows',
       'workspaceView:Crombolo.WorkspaceView.BundleEditor.UserGroups',
-      'workspaceView:Crombolo.WorkspaceView.Webhook.Storage',
       'workspaceView:Crombolo.WorkspaceView.Webhook.Workflows',
       'workspaceView:Crombolo.WorkspaceView.UserGroup.Editor',
       'workspaceView:Crombolo.WorkspaceView.User.CliTokens',

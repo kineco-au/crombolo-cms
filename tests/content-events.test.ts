@@ -46,8 +46,6 @@ async function site() {
   const db = s.h.server.db
   const webhooks = createWebhookService({
     db,
-    schemaDir: s.h.server.config.schemaDir,
-    filesWritable: true,
     secretKey: KEY,
   })
   return { s, db, webhooks }

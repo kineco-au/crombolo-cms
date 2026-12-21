@@ -826,9 +826,6 @@ export function createDeps(options: DepsOptions): ManagementApiDeps {
       options.webhooks ??
         createWebhookService({
           db: options.db,
-          schemaDir: options.config.schemaDir,
-          componentsDir: options.config.componentsDir,
-          filesWritable: options.config.schemaWritable,
           secretKey: options.config.secretKey,
           bundles: options.config.bundles,
         }),

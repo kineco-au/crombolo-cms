@@ -300,8 +300,22 @@ export const MERGE_CHOICES_REWIND: readonly string[] = [
   "DELETE FROM migration_history WHERE name = 'AddMergeChoices'",
 ]
 
+/** The statements that undo 151 (story 708): a webhook's payload and env headers go back in its files. */
+export const WEBHOOKS_IN_DATABASE_REWIND: readonly string[] = [
+  'ALTER TABLE webhook DROP COLUMN payload',
+  'ALTER TABLE webhook DROP COLUMN header_references',
+  "DELETE FROM key_value WHERE key = 'Crombolo.Webhooks.FilesToMove'",
+  "DELETE FROM migration_history WHERE name = 'KeepWebhooksInTheDatabase'",
+]
+
+/** Undoes 151 (story 708): every webhook kept in the database. */
+export async function undoWebhooksInDatabase(db: Db): Promise<void> {
+  for (const statement of WEBHOOKS_IN_DATABASE_REWIND) await db.exec(statement)
+}
+
 /** Undoes 150 (story 696): the choices recorded on a merge and a request. */
 export async function undoMergeChoices(db: Db): Promise<void> {
+  await undoWebhooksInDatabase(db)
   for (const statement of MERGE_CHOICES_REWIND) await db.exec(statement)
 }
 

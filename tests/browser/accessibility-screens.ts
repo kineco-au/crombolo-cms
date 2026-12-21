@@ -728,12 +728,12 @@ export const SCREENS: Screen[] = [
   },
   {
     name: 'A webhook',
-    covers: ['Crombolo.WorkspaceView.Webhook.Storage', 'Crombolo.WorkspaceView.Webhook.Workflows'],
+    covers: ['Crombolo.WorkspaceView.Webhook.Workflows'],
     open: async (page, find) =>
       at(
         page,
-        `/crombolo/section/settings/workspace/webhook/edit/${await find.webhook()}/view/where-kept`,
-        'crombolo-webhook-storage',
+        `/crombolo/section/settings/workspace/webhook/edit/${await find.webhook()}/view/workflows`,
+        'crombolo-webhook-workflows',
       ),
   },
   {

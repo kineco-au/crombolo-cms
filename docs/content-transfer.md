@@ -287,7 +287,9 @@ Members and users unless asked for, and then only sealed (see "People").
 Trashed nodes, and a selector rooted in a recycle bin is refused. And nothing
 that is true of exactly one environment: domains, sessions, tokens, external
 logins, per-user start nodes, notification subscriptions, log-viewer searches,
-`server`, `cache_instruction`, `schema_state`, `migration_history`.
+webhooks (story 708: neither the rows nor a file left in `schema/webhooks/`; a replace or a
+pull leaves the target's as they were), `server`, `cache_instruction`, `schema_state`,
+`migration_history`.
 `tests/content-export.test.ts` asserts the whole list.
 
 ### Dependencies
@@ -1185,7 +1187,7 @@ URLs it used to answer on, which the import re-creates once every node exists.
 Redirect rules declared in `crombolo.config.ts` or added by hand in Settings stay
 where they are. Members and users never travel in a site file (story 478); nothing true of
 exactly one environment travels at all:
-domains, tokens, sessions, external logins.
+domains, tokens, sessions, external logins, webhooks (story 708).
 
 `--dry-run` is the check alone, and the check runs before every import too: nothing is written
 until the conflicts have been named and answered. It sorts each one into

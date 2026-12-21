@@ -23,17 +23,14 @@ function siteDir(): string {
   return join(tmp, newest)
 }
 
-const NOTE_WEBHOOK = `import { webhook } from '@crombolo/crombolo/schema'
+// Story 708: a member type, since a webhook is the environment's own and no import carries one.
+const NOTE_TYPE = `import { memberType } from '@crombolo/crombolo/schema'
 
-export const browserSchemaNote = webhook({
-  name: 'Browser schema note',
-  url: 'https://example.com/hook',
-  events: ['Crombolo.ContentPublish'],
-})
+export const browserSchemaNote = memberType({ name: 'Browser schema note' })
 `
 
 test('the Schema card exports, and an upload waits for approval on Changes', async ({ page }) => {
-  const target = join(siteDir(), 'schema', 'webhooks', 'browserSchemaNote.ts')
+  const target = join(siteDir(), 'schema', 'member-types', 'browserSchemaNote.type.ts')
   await signIn(page)
   await page.goto('/crombolo/section/settings')
   const card = page.locator('crombolo-settings-card[heading="Schema"]')
@@ -57,8 +54,8 @@ test('the Schema card exports, and an upload waits for approval on Changes', asy
     buffer: Buffer.from(
       writeZip([
         {
-          path: 'schema/webhooks/browserSchemaNote.ts',
-          bytes: new TextEncoder().encode(NOTE_WEBHOOK),
+          path: 'schema/member-types/browserSchemaNote.type.ts',
+          bytes: new TextEncoder().encode(NOTE_TYPE),
         },
       ]),
     ),

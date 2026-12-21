@@ -1,19 +1,21 @@
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
-import { kindFlags, writeFileWhere } from '../../support/kinds.ts'
-import { siteConfig } from '../../support/site.ts'
-import { findWebhook } from '../../support/webhooks.ts'
+import { whereField } from '../../support/site-flags.ts'
+import { webhookFlags, webhookLabel, withWebhooks } from '../../support/webhooks.ts'
 
-/** A webhook kept with the site removed (story 251): nothing more is sent for it. */
+/** A running site's webhook deleted (stories 251, 708): nothing more is sent for it. */
 export default class WebhooksRemove extends BaseCommand {
-  static override summary = 'remove a webhook kept with the site'
-  static override examples = ['<%= config.bin %> webhooks remove searchIndex --dry-run']
+  static override summary = 'delete a webhook from the running site'
+  static override examples = [
+    '<%= config.bin %> webhooks remove "Search index" --dry-run',
+    '<%= config.bin %> webhooks remove "Search index" --profile production',
+  ]
   static override args = {
-    alias: Args.string({ required: true, description: "the webhook's alias" }),
+    webhook: Args.string({ required: true, description: 'the webhook, by its name or key' }),
   }
   static override flags = {
     'dry-run': Flags.boolean({ summary: 'say what would change, and change nothing' }),
-    ...kindFlags,
+    ...webhookFlags,
   }
   static override access = 'site' as const
   static override section = 'settings' as const
@@ -21,24 +23,27 @@ export default class WebhooksRemove extends BaseCommand {
     effects: 'idempotent',
     cardinality: 'single',
     outputFields: [
+      whereField,
       { name: 'webhook', type: 'string' },
+      { name: 'key', type: 'string' },
       { name: 'changed', type: 'boolean' },
     ],
-    errors: ['not_found', 'refused'],
+    errors: ['usage', 'auth', 'not_found', 'refused', 'unavailable'],
   } as const
 
   async run() {
     const { args, flags } = await this.parse(WebhooksRemove)
-    const found = await findWebhook(args.alias)
-    this.say(
-      `  The webhook "${found.webhook.name ?? found.alias}" (${found.alias}) is removed: nothing more is sent for it.`,
-    )
-    if (flags['dry-run']) {
-      this.say('\nNothing was changed (--dry-run).')
-      return { webhook: found.alias, changed: false }
-    }
-    // Story 684: a workflow naming settings holds a webhook in Main.
-    await writeFileWhere(this, await siteConfig(), found.file, null, flags)
-    return { webhook: found.alias, changed: true }
+    return withWebhooks(flags, async (site) => {
+      const found = await site.find(args.webhook)
+      const label = webhookLabel(found)
+      this.say(`  ${site.where}`)
+      this.say(`  The webhook "${label}" is deleted: nothing more is sent for it.`)
+      if (flags['dry-run']) {
+        this.say('\nNothing was changed (--dry-run).')
+        return { where: site.where, webhook: label, key: found.key, changed: false }
+      }
+      await site.ask('DELETE', `/${found.key}`)
+      return { where: site.where, webhook: label, key: found.key, changed: true }
+    })
   }
 }

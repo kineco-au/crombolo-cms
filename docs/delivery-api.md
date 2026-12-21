@@ -698,7 +698,7 @@ its own `tsconfig.json`, so the app is compiled only by its config.
 ```
 my-site/
   crombolo.config.ts  server.ts  schema/  components/  content/ the CMS
-  schema/webhooks/nextRevalidate.ts                             clears the app's cache
+  dev.ts               starts both, and makes the webhook that clears the app's cache
   web/                                                          the Next.js app
     lib/crombolo.ts      createCrombolo({ url, apiKey, cache: cache16 })
     proxy.ts             cromboloMiddleware(crombolo)
@@ -750,9 +750,11 @@ tool set up in Settings and counts each page the app moves to; nothing in Draft 
 2. It turns on Draft Mode and keeps the token in an http-only cookie.
 3. Reads then send `Preview: true` with that token.
 
-**Revalidation.** `schema/webhooks/nextRevalidate.ts` posts Crombolo's
-payload (`payload: 'crombolo'`, [`webhooks.md`](webhooks.md)) to
-`/api/crombolo/revalidate`.
+**Revalidation.** A webhook posts Crombolo's payload (`--payload crombolo`,
+[`webhooks.md`](webhooks.md)) to `/api/crombolo/revalidate`. A webhook is each
+environment's own (story 708): `dev.ts` makes it locally once the CMS answers, and every
+other environment makes its own with `crombolo webhooks new` (the command is in
+`dev.ts`).
 - Its `X-Crombolo-Secret` header is checked in constant time against
   `CROMBOLO_REVALIDATE_SECRET`.
 - The item's and each ancestor's tags are cleared.

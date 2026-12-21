@@ -303,6 +303,7 @@ export * from './users-file.ts'
 export * from './view-runtime.ts'
 export * from './webhook-edit.ts'
 export * from './webhook-files.ts'
+export * from './webhook-files-moved.ts'
 export * from './webhooks.ts'
 export {
   approversOf,

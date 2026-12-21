@@ -32,6 +32,7 @@ import { type CromboloConfig, runsOnLocalhost } from './config.ts'
 import { migrateTables, pendingTablesSteps, type TablesChain } from './custom-tables.ts'
 import { logger } from './logging.ts'
 import { linkMediaFolders } from './media-folders.ts'
+import { moveWebhookFiles } from './webhook-files-moved.ts'
 
 /** Production never auto-upgrades: an existing database with steps pending refuses to boot. */
 export class UpgradePendingError extends Error {
@@ -198,6 +199,8 @@ export async function installDatabase(
   if (applied.includes(dataTypeSettingsMigration.name))
     for (const left of await blockMinimums(db))
       logger('install').warning('{message}', { message: blockMinimumMessage(left) })
+  // Story 708: the step that keeps webhooks in the database asks for the site's files.
+  await moveWebhookFiles(db, config)
   // Core first, so a bundle step always runs against a core it declared itself compatible with.
   await migrateTables(db, config, chains, { by: config.nodeId })
   // In production a password is never made up: the pipeline supplies one, or

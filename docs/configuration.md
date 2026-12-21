@@ -108,7 +108,7 @@ rather than the running server. Secret ones are never printed or logged.
 | `CROMBOLO_LOCAL_ADMIN` | `true` / `false` | `false` | Creates the password administrator even when an API client is set. Honoured only on localhost. |
 | `CROMBOLO_LOCKED_IDENTITY_PROVIDERS` | list | — | Identity providers nobody can change in the back office, by id, separated by commas, or `all`: they sign in by the site's configuration alone. A provider declared `locked: true` is locked too. |
 | `CROMBOLO_REMOTE_EXCHANGE_PROVIDERS` | list | — | Back-office identity providers, by id, separated by commas, whose tokens the remote exchanges for a sign-in as the person they name, besides those the site's configuration opts in. |
-| `CROMBOLO_SECRET_KEY` | string | — | Seals secrets kept in the database, such as a webhook's headers and two-factor keys; 32 or more characters. Features that need it are not offered without it. Kept secret: never printed. |
+| `CROMBOLO_SECRET_KEY` | string | — | Seals secrets kept in the database, such as a webhook's typed-in headers and two-factor keys; 32 or more characters. Features that need it are not offered without it. Kept secret: never printed. |
 | `CROMBOLO_USERNAME_IS_EMAIL` | `true` / `false` | `true` | A back office user's login is their e-mail address. |
 | `CROMBOLO_USERS_MANAGED_BY` | list | — | The API clients a directory outside the site signs in as. Set, only they add, change, disable or remove back office users or change whom a group holds; each person keeps their own language, avatar, password and two-factor. |
 | `CROMBOLO_USERS_MANAGED_AT` | string | — | The directory's address for one user, with `{email}`, `{key}` or `{userName}` filled in: the Users section links each person there. |
@@ -806,10 +806,8 @@ components, stylesheets, scripts, form definitions, a page's public access,
 domains and notifications; and since story 544 the settings that are content: search and
 sharing's site name, title suffix, default image and page-not-found page, each extension's
 settings but its secrets, media access rules and item policies, and the redirects added by
-hand ([`changes.md`](changes.md#settings-in-a-change-story-544)). Webhooks kept in the
-site's files (`schema/webhooks/`) arrive by a change too: one there is not moved, edited,
-given workflows or deleted here, and none is moved into the files (story 555); its
-"Where it's kept" panel shows the files as unavailable, in the lock's words.
+hand ([`changes.md`](changes.md#settings-in-a-change-story-544)). No change carries a
+webhook: each is the environment's own (story 708).
 
 It writes itself:
 
@@ -821,7 +819,7 @@ It writes itself:
   change and delete them, start nodes and per-item permissions included, and anyone else
   is refused as an unlocked site refuses them ("Managed outside this site"), not as
   content. Without it a user group is content, refused here;
-- webhooks kept in its database, made, changed and deleted as anywhere else (story 555);
+- webhooks, made, changed and deleted as anywhere else (stories 555, 708);
 - throwing away a workspace a change was staged into and that is still only looked at:
   never merged, never opened to work in, by whoever staged it or an administrator. It
   sends nothing back; any other workspace's delete is content (story 557);

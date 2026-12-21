@@ -1,28 +1,27 @@
-import { existsSync } from 'node:fs'
-import { join } from 'node:path'
-import { DefinitionWriteError, setupPlacesOf, setupText } from '@crombolo/schema'
-import {
-  setupWebhookOf,
-  type WebhookDefinition,
-  webhookKeyFor,
-  webhookProblems,
-} from '@crombolo/server'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
-import { here } from '../../support/describe.ts'
-import { kindFlags, writeFileWhere } from '../../support/kinds.ts'
 import { eventAliases } from '../../support/names.ts'
-import { siteConfig } from '../../support/site.ts'
-import { loadTypes, needSchemaDir } from '../../support/types.ts'
-import { fileWebhooks } from '../../support/webhooks.ts'
+import { whereField } from '../../support/site-flags.ts'
+import {
+  headersOf,
+  type SiteWebhook,
+  secretHeadersOf,
+  webhookFlags,
+  webhookLabel,
+  withWebhooks,
+} from '../../support/webhooks.ts'
 
+/** A webhook made on the running site, the environment's own (stories 251, 708). */
 export default class WebhooksNew extends BaseCommand {
-  static override summary = 'write a webhook kept with the site, checked as the server reads it'
+  static override summary = 'make a webhook on the running site'
+  static override description =
+    "It is this environment's own: nothing copies it to another, so each environment makes its own. A header given as env:NAME is read from the server's NAME when it is sent. A secret is never an argument: --secret-header reads it from stdin, --secret-env from a variable here, and the site needs CROMBOLO_SECRET_KEY to keep it."
   static override examples = [
-    '<%= config.bin %> webhooks new searchIndex --url https://search.example/hook --event content-published --content-type article',
+    '<%= config.bin %> webhooks new "Search index" --url https://search.example/hook --event content-published --content-type article --header Authorization=env:CROMBOLO_WEBHOOK_SEARCH_TOKEN',
+    'printf "%s\\n" "$TOKEN" | <%= config.bin %> webhooks new Purge --url https://cdn.example/purge --event content-published --secret-header Authorization --profile production',
   ]
   static override args = {
-    alias: Args.string({ required: true, description: "the webhook's alias" }),
+    name: Args.string({ required: true, description: "the webhook's name" }),
   }
   static override flags = {
     url: Flags.string({ required: true, summary: 'where it is sent', helpValue: '<url>' }),
@@ -37,81 +36,73 @@ export default class WebhooksNew extends BaseCommand {
       helpValue: '<alias>',
       multiple: true,
     }),
-    name: Flags.string({ summary: "the webhook's name", helpValue: '<name>' }),
+    workflow: Flags.string({
+      summary: 'only for approvals by this workflow',
+      helpValue: '<alias>',
+      multiple: true,
+    }),
+    description: Flags.string({ summary: 'what it is for', helpValue: '<text>' }),
     header: Flags.string({
       summary: 'a header sent with it, as Name=env:VARIABLE',
       helpValue: '<name=env:VAR>',
       multiple: true,
     }),
-    ...kindFlags,
+    'secret-header': Flags.string({
+      summary: 'a header holding a secret, read from stdin, one line each',
+      helpValue: '<name>',
+      multiple: true,
+    }),
+    'secret-env': Flags.string({
+      summary: 'a header holding a secret, read from a variable here',
+      helpValue: '<name=VARIABLE>',
+      multiple: true,
+    }),
+    payload: Flags.string({
+      summary: "what it sends: the item's key, or crombolo's, with its type and ancestors",
+      options: ['minimal', 'crombolo'],
+    }),
+    disabled: Flags.boolean({ summary: 'made turned off' }),
+    ...webhookFlags,
   }
   static override access = 'site' as const
   static override section = 'settings' as const
   static override spec = {
     effects: 'non_idempotent',
     cardinality: 'single',
-    outputFields: [{ name: 'created', type: 'array', items: { type: 'string' } }],
-    errors: ['not_found', 'conflict', 'refused'],
+    outputFields: [
+      whereField,
+      { name: 'key', type: 'string' },
+      { name: 'name', type: 'string', nullable: true },
+      { name: 'url', type: 'string' },
+    ],
+    errors: ['usage', 'auth', 'not_found', 'conflict', 'refused', 'unavailable'],
   } as const
 
   async run() {
     const { args, flags } = await this.parse(WebhooksNew)
-    const config = await siteConfig()
-    needSchemaDir(config)
-    const dir = join(config.schemaDir, 'webhooks')
-    const taken =
-      existsSync(join(dir, `${args.alias}.ts`)) ||
-      fileWebhooks(config).some((found) => found.alias === args.alias)
-    if (taken) this.fail('conflict', `There is already a webhook with the alias "${args.alias}".`)
-
-    const contentTypes = flags['content-type'] ?? []
-    const loaded = loadTypes(config)
-    const known = new Set(loaded.set.contentTypes.map((t) => t.alias))
-    const unknown = contentTypes.filter((alias) => !known.has(alias))
-    const headers: Record<string, string> = {}
-    const malformed: string[] = []
-    for (const header of flags.header ?? []) {
-      const at = header.indexOf('=')
-      if (at <= 0) malformed.push(`"${header}" is not Name=env:VARIABLE.`)
-      else headers[header.slice(0, at).trim()] = header.slice(at + 1).trim()
+    const headers = {
+      ...headersOf(flags.header),
+      ...(await secretHeadersOf(flags['secret-header'], flags['secret-env'])),
     }
-    const webhook: WebhookDefinition = {
-      key: webhookKeyFor(args.alias),
-      alias: args.alias,
-      name: flags.name ?? null,
-      description: null,
-      url: flags.url,
-      enabled: true,
-      events: eventAliases(flags.event) ?? [],
-      contentTypeKeys: contentTypes,
-      headers,
-    }
-    const problems = [
-      ...unknown.map((alias) => `There is no content type "${alias}".`),
-      ...malformed,
-      ...webhookProblems(webhook, 'files'),
-    ]
-    const places = setupPlacesOf(loaded)
-    const file = join(dir, `${args.alias}.ts`)
-    let source = ''
-    if (problems.length === 0)
-      try {
-        source = setupText(
-          file,
-          undefined,
-          { kind: 'webhook', webhook: setupWebhookOf(webhook, contentTypes) },
-          places,
-          here(file),
-        )
-      } catch (error) {
-        if (!(error instanceof DefinitionWriteError)) throw error
-        problems.push(error.message)
-      }
-    if (problems.length > 0)
-      this.fail('refused', 'The webhook was not written.', undefined, problems)
-    this.say(`  added    the webhook "${webhook.name ?? args.alias}"`)
-    // Story 684: a workflow naming settings holds a webhook in Main.
-    await writeFileWhere(this, config, file, source, flags)
-    return { created: [here(file)] }
+    return withWebhooks(flags, async (site) => {
+      const taken = (await site.list()).find(
+        (w) => w.name?.toLowerCase() === args.name.toLowerCase(),
+      )
+      if (taken) this.fail('conflict', `${site.where} has a webhook called "${args.name}" already.`)
+      const made = await site.ask<SiteWebhook>('POST', '', {
+        name: args.name,
+        description: flags.description ?? null,
+        url: flags.url,
+        enabled: !flags.disabled,
+        events: eventAliases(flags.event) ?? [],
+        contentTypes: flags['content-type'] ?? [],
+        workflows: flags.workflow ?? [],
+        headers,
+        payload: flags.payload ?? 'minimal',
+      })
+      this.say(`  ${site.where}`)
+      this.say(`  added    the webhook "${webhookLabel(made)}", sent to ${made.url}`)
+      return { where: site.where, key: made.key, name: made.name, url: made.url }
+    })
   }
 }

@@ -64,7 +64,7 @@ and where it sits here:
 | Relation types | DB: `umbracoRelationType` | Code: Umbraco's nine, read-only | user-defined types are not supported; adding them is a separate decision (story `046`) |
 | Relations | DB: `umbracoRelation` | Derived, not stored | from current values and the recycle bin's original parents (`data-model.md`) |
 | Tags, redirect URLs | DB | DB | generated from content |
-| Webhooks | DB: `umbracoWebhook` plus events, headers, content-type keys | **Each chooses:** files `schema/webhooks/`, or this environment's database | a secret in the files is an `env:` reference; in the database it is sealed with `CROMBOLO_SECRET_KEY` (`webhooks.md`) |
+| Webhooks | DB: `umbracoWebhook` plus events, headers, content-type keys | DB: each environment's own (story 708) | an `env:` header is kept as the reference; a typed-in one is sealed with `CROMBOLO_SECRET_KEY` (`webhooks.md`) |
 | Package manifests and extensions | Files: a `crombolo` field in each dependency's `package.json` | Files | already how they are discovered |
 | Created packages | Both: `umbracoCreatedPackageSchema` and an exported zip | DB, exporting to a file | out of scope |
 | Log viewer saved searches | DB: `umbracoLogViewerQuery` | DB | user-created |
@@ -83,10 +83,11 @@ and where it sits here:
 | Media files | Files `wwwroot/media/` plus `umbracoMediaVersion.path` | files plus the DB path, as Umbraco |
 | The built backoffice | a NuGet static-assets package | `@crombolo/backoffice-dist` |
 
-Three placements differ from Umbraco\'s and deserve a word. **Member groups and
-webhooks** move to files because they are structure — roles and integrations —
-and are exactly what drifts between environments today; both stay editable in
-the backoffice through write-back. **Dictionary stays in the database** even
+Three placements differ from Umbraco\'s and deserve a word. **Member groups**
+move to files because they are structure, and are exactly what drifts between
+environments today; they stay editable in the backoffice through write-back.
+**Webhooks** were files too until story 708: a webhook points at one environment's
+receivers, so each environment now keeps its own in its database. **Dictionary stays in the database** even
 though it looks like structure, because translators work in production, where
 schema files are read-only. **Domains** are the one thing that is deploy-bound
 but *not* part of the deploy unit, because they differ per environment.
@@ -188,8 +189,8 @@ schema/user-groups/editors.ts                  a user group
 ```
 
 - **`components/` holds every definition that is code** (story 527): types, forms and
-  workflows. `schema/` keeps the site's own settings: `schema.ts`, `languages.ts`,
-  `user-groups/` and `webhooks/`.
+  workflows. `schema/` keeps the site's own settings: `schema.ts`, `languages.ts` and
+  `user-groups/`. A webhook is the environment's own, in its database (story 708).
 
 - **The call says the kind** (story 520): `pageType`, `blockType` or `composition`. Page
   types, block types and compositions share `components/content-types/`, and a folder there
@@ -396,7 +397,6 @@ exported calls, read and never run.
 | The schema's version, URLs, environments | `schema/schema.ts` |
 | Languages | `schema/languages.ts` |
 | A user group | `schema/user-groups/<alias>.ts` |
-| A webhook | `schema/webhooks/<alias>.ts` |
 | A form, a workflow | `components/forms/**/<alias>.form.ts`, `components/workflows/**/<alias>.ts` (story 527) |
 | Hostnames | `domains.ts` at the site's root |
 
@@ -421,17 +421,16 @@ export const enGB = language({ iso: 'en-GB', name: 'English (UK)', fallback: enU
 
 - **A reference is an import.** A group's languages and a domain's culture are imported
   from `languages.ts`; a group's owners from their files, or `admin`, `editor`, `writer`,
-  `translator` and `sensitiveData` from the package; a webhook's types from their
-  definitions. One that is not there is an error in the editor and in `types check`.
+  `translator` and `sensitiveData` from the package. One that is not there is an error in the editor and in `types check`.
 - **`owners` is a getter, always,** as `allowChildren` is, so a group may own itself.
 - **A language's export name** is any name; a new one is written from its ISO code,
   `en-GB` as `enGB`. Taking a language out leaves the imports of it, which then fail.
 - **Sections, permissions and events are strings,** checked when the site starts.
-- **What is read from the environment stays a string:** `env:NAME` in a webhook's header,
-  `${VAR}` in a domain's host.
+- **What is read from the environment stays a string:** `${VAR}` in a domain's host.
 - **A save keeps the file's comments,** from the back office and the command line, as a
   type's does.
-- **A type moved or renamed** is followed into the webhooks that import it.
+- **A type moved or renamed** is followed into a webhook file left in `schema/webhooks/`,
+  so it still type-checks until it is deleted: the file is not read (story 708).
 - **A workflow's kinds are strings** (story 673): `appliesTo: { kinds: ['media',
   'settings'] }`, any of `media`, `library`, `types` and `settings`, beside its branches and
   types; another word is an error. Several workflows may name the same kind
@@ -453,7 +452,9 @@ crombolo upgrade definitions             # do it
 ```
 
 It converts types, data, media and member types, the settings, languages, user groups,
-webhooks, forms, workflows, domains and every content file, without starting the site. It
+webhooks, forms, workflows, domains and every content file, without starting the site. A
+webhook it converts is written to `schema/webhooks/`, which the upgrade to 0.107.0 then
+moves into the database (story 708). It
 is the one place the old format is still read
 (`packages/cli/src/support/upgrade-definitions.ts`).
 
@@ -575,7 +576,6 @@ schema/
 ├── media-types/
 ├── member-types/          the site's member types, at any depth (story 540)
 ├── user-groups/
-├── webhooks/
 ├── forms/
 ├── workflows/
 └── migrations/
@@ -633,7 +633,6 @@ crombolo languages add fr-FR --fallback en-US
 crombolo forms new contact
 crombolo workflows new articleSignOff --content-type article --approver editor
 crombolo workflows new mediaReview --kind media --approver editor
-crombolo webhooks new searchIndex --url https://search.example/hook --event Crombolo.ContentPublish --content-type article
 ```
 
 `types new` writes the type's file in `components/content-types/` (a media or member
@@ -726,9 +725,9 @@ approved by editors unless `--approver` says otherwise.
 **Each command refuses before writing.** An alias already taken is a
 `conflict`, and anything the new file names that is not there (a composition,
 an allowed child, a block's element type, a fallback language) is `refused`
-with the file and the alias. Then the command applies the files. A webhook is
-not part of the schema sync: `webhooks new` checks the file as the server will
-read it, and the running server reads `schema/webhooks/` as it is.
+with the file and the alias. Then the command applies the files. A webhook is not
+a file at all: `crombolo webhooks new` makes it on the running site (story 708,
+`webhooks.md`).
 
 `property add` appends a property to a tab, because order in the file is order
 in the editor, and refuses an alias the type already has. Both then apply the
@@ -1307,7 +1306,8 @@ definitions between sites without the command line
 
 - **Export** downloads every definition under `schema/` as `schema.zip`, which unpacks
   to a `schema` folder: the settings, languages, data, media and member types, forms,
-  approval workflows, user groups and webhooks. Page types, block types and
+  approval workflows and user groups. A webhook is the environment's own (story 708), so
+  neither the export nor an import carries one. Page types, block types and
   compositions are kept with the templates in `components/`, which is code, so they
   stay out, as does `migrations/`.
 - **Import** takes that zip, or `schema.ts` or `languages.ts` alone. Only files in the

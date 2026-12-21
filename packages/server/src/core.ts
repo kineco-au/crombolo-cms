@@ -153,7 +153,7 @@ import { createRedirectTracker } from './redirects.ts'
 import { withRemoteMedia } from './remote-media.ts'
 import { lockGate } from './route-table.ts'
 import { bootSchema, CacheInstructionPoller, type CachePollerOptions } from './schema.ts'
-import { publishSchema, type SchemaStore, useSchemaStore } from './schema-store.ts'
+import { useSchemaStore } from './schema-store.ts'
 import { usableSecretKey } from './secrets.ts'
 import type { SettingsScope } from './settings-edits.ts'
 import { siteBackOfficeProblems } from './site-backoffice.ts'
@@ -636,18 +636,6 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
   const mediaFiles = new MediaFileStore(mediaStore)
   const webhooks = createWebhookService({
     db,
-    schemaDir: config.schemaDir,
-    componentsDir: config.componentsDir,
-    filesWritable: config.schemaWritable,
-    filesLocked: () =>
-      contentLocked(config)
-        ? {
-            reason: CONTENT_LOCKED.title,
-            detail: config.contentEditedAt
-              ? editedAtDetail(config.contentEditedAt)
-              : CONTENT_LOCKED.detail,
-          }
-        : undefined,
     secretKey: config.secretKey,
     bundles: config.bundles,
     // A development site's receivers are on this machine, as the Next.js template's is.
@@ -669,11 +657,6 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
           .enqueue(SITE_EVENT_JOB, event)
       },
     },
-    onFilesChanged: config.schemaStore
-      ? async () => {
-          await publishSchema(config.schemaStore as SchemaStore, config.schemaDir)
-        }
-      : undefined,
   })
   // Recorded content events become deliveries and notifications here (story 171).
   const dispatcher = createContentDispatcher({

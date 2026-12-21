@@ -333,7 +333,7 @@ const DECLARED = [
     kind: 'string',
     section: 'Sign-in and secrets',
     description:
-      "Seals secrets kept in the database, such as a webhook's headers and two-factor keys; 32 or more characters. Features that need it are not offered without it.",
+      "Seals secrets kept in the database, such as a webhook's typed-in headers and two-factor keys; 32 or more characters. Features that need it are not offered without it.",
     secret: true,
   },
   {

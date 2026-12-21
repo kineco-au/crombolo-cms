@@ -298,8 +298,6 @@ it.
 |---|---|---|---|---|---|
 | `454` | Extensions in a workspace | should | XL | abandoned | superseded by 459 |
 | `692` | Approvals per page are removed | must | M | ready | 669, 687, 691 |
-| `708` | A webhook belongs to the environment it is on, and nothing carries it | must | L | ready | 669, 670 |
-| `709` | A change that brings a type and the pages nested under it is taken in one go | must | S | ready | 651, 695 |
 
 ### Epic T — Types and templates
 

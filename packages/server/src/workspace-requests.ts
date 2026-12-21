@@ -121,7 +121,6 @@ const KIND_OF_AREA: Partial<Record<FileArea, 'types' | 'settings'>> = {
   form: 'types',
   workflow: 'types',
   code: 'types',
-  webhook: 'settings',
   settings: 'settings',
   mediaAccess: 'settings',
 }
