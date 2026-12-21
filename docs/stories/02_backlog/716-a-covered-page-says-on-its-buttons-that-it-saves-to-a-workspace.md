@@ -1,6 +1,6 @@
 # 716 — A covered page says on its buttons that it saves to a workspace
 
-**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** M · **Release:** —
+**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** L · **Release:** —
 **Depends on:** 669, 684, 703
 
 ## Story
@@ -31,23 +31,29 @@ button, as *Save and publish* is, holding:
 
 Administrators keep a plain *Save* as well.
 
-## Decisions to take
+Planned with the maintainer, 2026-12-21:
 
-1. **What *Save as New Workspace* asks.** The workspace's name, filled in with the page's, as today's
-   dialog does but now expected (recommended); or nothing, naming it after the page at once.
-2. **What *Save Into Workspace* offers.** The open workspaces the person may change, chosen in a
-   dialog or from the menu itself. One waiting for approval is read only, so is not offered. With
-   none to offer, the choice is not shown (recommended) or is greyed.
-3. **A workspace that already changes this page.** Refuse, and offer to open the page there
-   (recommended); or let the person choose between the two versions; never replace it silently.
-4. **The ways past a workflow,** which today's dialog holds: *Publish without approval*, for a
-   publisher the workflow lets skip it (story `671`) and, with a reason, for an administrator (story
-   `672`). In the *Save* menu (recommended), or in the dialog as now.
-5. **What else shows them.** Media, Library items, and the types, code and settings a workflow covers
-   by kind (story `684`) meet the same dialog; so does *Save* on a page where Main takes changes only
-   by a merge. All of them (recommended), or pages first.
-6. **Unpublish, Schedule and Publish with descendants,** which hang off the button being replaced: left
-   out in Main on a covered page (recommended), or kept, each asking for a workspace.
+1. **An administrator's plain *Save* keeps the draft in Main,** with no dialog and no reason, recorded
+   in the audit log. Nothing goes live by it: publishing without approval still asks for a reason. It
+   changes story `669`'s rule, by which nobody's covered change is made in Main, for this alone.
+2. **A publish button shows only to those who can use it:** *Publish without approval*, for an
+   administrator, with a reason (story `672`), and for a publisher every covering workflow lets skip it
+   (story `671`). *Unpublish*, *Schedule* and *Publish with descendants* go with it.
+3. **A workspace that already changes the page is refused,** and nothing is saved: the person is told so
+   and offered the page there.
+4. **Everywhere today's dialog follows a *Save*:** pages, media, Library items, the types, code and
+   settings a workflow covers by kind (story `684`), and *Save* where Main takes changes only by a
+   merge (story `703`).
+
+Taken as defaults, not asked:
+
+- **One *Save* button.** For an administrator a click saves and the arrow opens the two choices; for
+  anyone else a click opens them, so nothing is done that was not chosen.
+- ***Save as New Workspace* asks for the name,** filled in with the item's.
+- ***Save Into Workspace* is not shown** where there is no workspace to offer: only those the person may
+  change are, so never one waiting for approval.
+- **The page in the other workspace opens in a new tab,** so what was typed in Main is still there.
+- **Where Main takes changes only by a merge,** an administrator has no plain *Save* either.
 
 ## To approve on the design board
 
