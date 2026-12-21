@@ -1117,6 +1117,39 @@ release". The CMS asks it and records the answer; what it means is the extension
   `-o json` say what was or would be recorded. `crombolo site import|apply` take `--choice` for
   an import's staged workspace.
 
+#### The site's own choices (story 702)
+
+The code composing the site asks the same, without packaging an extension, in
+`crombolo.config.ts`:
+
+```ts
+export default defineConfig({
+  mergeChoices: [
+    {
+      key: 'release',
+      label: 'Release',
+      options: [
+        { key: 'now', label: 'Publish now' },
+        { key: 'wait', label: 'Wait for the next release' },
+      ],
+      default: 'now',
+    },
+  ],
+})
+```
+
+- **Its key is `site.<key>`**, fixed: `site.release` above, wherever it is answered or read
+  (`--choice site.release=wait`). It never meets an extension's, whose keys carry the
+  extension's id; while the config declares any, an installed extension whose id is `site` is
+  refused at start-up (`siteChoiceProblems`).
+- **Checked at start-up** as an extension's are: a declaration that is not as above stops the
+  server, naming why ("mergeChoices in crombolo.config.ts: choice "release" needs two or more
+  options.").
+- **Asked and recorded as an extension's**, everywhere above: the config's choices join the same
+  list (`siteChoices`, after the extensions', in the order declared), so `GET /choices`, the
+  merge view, *Send for approval*, the Inbox, the change, `Crombolo.WorkspaceMerged`, the audit
+  log, an import's staged workspace and the command line take them with nothing of their own.
+
 ## A new owner when rights are taken away (story 682)
 
 A change that takes someone's rights away must not leave their open workspaces with an owner

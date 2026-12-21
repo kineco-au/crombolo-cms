@@ -328,6 +328,7 @@ import { createMarketplace } from './marketplace.ts'
 import { createMcpEndpoint, type McpRunner } from './mcp-endpoint.ts'
 import { createMediaAccess } from './media-access.ts'
 import { createMemberAuth, MEMBER_ROUTE_PREFIX } from './member-auth.ts'
+import { siteChoices } from './merge-choices.ts'
 import { noNodesPage } from './no-nodes.ts'
 import { NotImplementedLog } from './not-implemented.ts'
 import { overview, readOverviewQuery } from './overview.ts'
@@ -872,6 +873,11 @@ export async function createServer(
         (!extension.bundle.dependency ||
           config.bundles.some((bundle) => bundle.id === extension.bundle.id)),
     )
+  // Story 696: the choices the site's extensions ask at a merge; story 702: then the config's own.
+  const mergeChoices = () => [
+    ...(bundles?.mergeChoices() ?? []),
+    ...siteChoices(config.mergeChoices),
+  ]
   // An extension's screens are described (story 431): none of its code is built for the back office.
   const readyExtensions = async () => onExtensions()
   // Story 431: the site's own back-office screens, built when first asked for.
@@ -2750,8 +2756,7 @@ export async function createServer(
     nudgeEvents: () => wake('events'),
     // Story 695: an import's rights stand in for the sender of its locked workspace.
     mayStage: (principal, workspace) => importRights(principal, workspace),
-    // Story 696: the choices the site's extensions ask at a merge.
-    choices: () => bundles?.mergeChoices() ?? [],
+    choices: mergeChoices,
     nodeState: core.schema.nodeState,
     schema: () => workspaceSchema,
     // From the workspace's own site: its published pages, with its views (stories 377, 379).
@@ -2855,7 +2860,7 @@ export async function createServer(
     memberGroups: async () => (await memberGroupsNamed()).map((g) => g.name),
     membersHeldAt: () => membersSource?.source,
     installed: () => installedExtensions(config.siteDir),
-    choices: () => bundles?.mergeChoices() ?? [],
+    choices: mergeChoices,
     // Story 695: a change applied as it came that a workflow covers here is sent for approval.
     sendStaged: async (workspace, principal) => {
       const staged = workspace.stagedChanges ?? []

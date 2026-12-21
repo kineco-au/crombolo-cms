@@ -133,6 +133,7 @@ import { MediaFileStore } from './media-files.ts'
 import { mediaStoreFromEnvironment } from './media-store.ts'
 import { unknownClaimProperties } from './member-claims.ts'
 import { membersSourceFor } from './members-remote.ts'
+import { siteChoiceProblems } from './merge-choices.ts'
 import { createNodeOperations } from './node-operations.ts'
 import { OutboundRefused, pinnedFetch } from './outbound-address.ts'
 import {
@@ -323,6 +324,13 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     ]
     if (site.length > 0)
       throw new Error(`The site's own tables cannot be used:\n- ${site.join('\n- ')}`)
+    // Story 702: an extension called `site` would ask under the config's own prefix.
+    const choices = siteChoiceProblems(config.mergeChoices, [
+      ...bundlePackages.map((pkg) => pkg.id),
+      ...config.bundles.map((bundle) => bundle.id),
+    ])
+    if (choices.length > 0)
+      throw new Error(`The site's merge choices cannot be asked:\n- ${choices.join('\n- ')}`)
   }
   setFormFieldTypes(formTypes.types, formTypes.renderers)
   let chains = tablesChains(config, config.bundles, bundlePackages)
@@ -1052,6 +1060,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
       const problems = [
         ...validateServerBundles([bundle], [pkg], VERSION),
         ...bundleEventProblems([bundle]),
+        ...siteChoiceProblems(config.mergeChoices, [pkg.id]),
         ...(routeTable?.problems(siteRoutesOf(bundle)) ?? []),
       ]
       const media = await resolveBundleMediaFolders(db, [bundle], name)

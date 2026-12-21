@@ -6,6 +6,14 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **A site's own choice on a merge (702).** `crombolo.config.ts` declares `mergeChoices` as an
+  extension does (696): each a key, a label, two or more options and a default. Each is asked
+  as `site.<key>`, after the extensions' choices, wherever theirs are: the merge, *Send for
+  approval*, the Inbox, an import's staged workspace and `--choice site.<key>=<option>`, and is
+  recorded on the change, `Crombolo.WorkspaceMerged` and the audit log. A bad declaration stops
+  the server, naming why, as does an installed extension whose id is `site` while the config
+  declares any. No migration.
+
 ### Fixed
 
 - On Postgres, deleting a page for good or discarding a workspace while search was

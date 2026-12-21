@@ -39,6 +39,7 @@ import {
   withShopProvider,
 } from './identity-providers.ts'
 import type { MediaStore } from './media-store.ts'
+import type { MergeChoice } from './merge-choices.ts'
 import type { JobSchedule } from './owner-jobs.ts'
 import type { ProvenancePolicy, SignaturePolicy } from './provenance.ts'
 import type { SchemaStore } from './schema-store.ts'
@@ -642,6 +643,11 @@ export interface CromboloConfig {
    * workflows covering a change. `CROMBOLO_MERGE_WITHOUT_APPROVAL`, on unless set to `false`.
    */
   mergeWithoutApproval: boolean
+  /**
+   * Story 702: what the site asks whoever merges a workspace, as an extension's `mergeChoices`
+   * (story 696), each key `site.<key>`, listed after the extensions' own.
+   */
+  mergeChoices?: readonly MergeChoice[]
   /**
    * Whether Main takes changes only by a merge: every direct write to Main is refused, as if a
    * workflow covered it, administrators included. `CROMBOLO_MAIN_MERGE_ONLY`, off unless `true`.
