@@ -25,6 +25,7 @@ import {
   readState,
   sql,
   TransferRunRepository,
+  UserGroupRepository,
 } from '@crombolo/data'
 import { loadSchemaDirectory } from '@crombolo/schema'
 import { overlapWarning, readBackOfficeOverlap } from './back-office-nodes.ts'
@@ -34,6 +35,7 @@ import { frameworkStanding } from './database.ts'
 import { type EmailAvailability, emailAvailability, resolveEmailPort } from './email.ts'
 import { siteEmail } from './email-settings.ts'
 import { formTypesFor } from './form-types.ts'
+import { choiceGroupProblems, declaredChoices, SITE_CHOICES } from './merge-choices.ts'
 import { type SettingsAttention, settingsAttention } from './settings-attention.ts'
 import { assertViewRuntime } from './view-runtime.ts'
 
@@ -102,6 +104,11 @@ export interface SiteStatus {
   attention: SettingsAttention[]
   /** Anything that would stop this site working, in the order worth fixing. */
   problems: string[]
+  /**
+   * Story 704: what is worth fixing but stops nothing, such as a merge choice's default for a
+   * user group the site does not have. Changes nothing the command exits with.
+   */
+  warnings: string[]
 }
 
 /** `1.1.0` against `1.0.0`: which way round the two versions are. */
@@ -185,6 +192,7 @@ export async function siteStatus(config: CromboloConfig): Promise<SiteStatus> {
     email: emailAvailability(resolveEmailPort(config)),
     attention: [],
     problems: [],
+    warnings: [],
   }
   const attend = (siteSearch?: Parameters<typeof settingsAttention>[0]['siteSearch']) => {
     status.attention = settingsAttention({
@@ -256,6 +264,16 @@ export async function siteStatus(config: CromboloConfig): Promise<SiteStatus> {
       status.problems.push('the database is not installed yet; `crombolo start` will install it')
       return status
     }
+    // Story 704: a merge choice's default for a user group the site does not have.
+    status.warnings.push(
+      ...choiceGroupProblems(
+        declaredChoices([
+          ...config.bundles,
+          { id: SITE_CHOICES, mergeChoices: config.mergeChoices },
+        ]),
+        (await new UserGroupRepository(db).all().catch(() => [])).map((g) => g.alias),
+      ),
+    )
     // Story 340: e-mail may be set up in Settings, which only the database knows.
     status.email = emailAvailability(await siteEmail(db, config).catch(() => undefined))
     try {

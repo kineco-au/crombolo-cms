@@ -2757,6 +2757,7 @@ export async function createServer(
     // Story 695: an import's rights stand in for the sender of its locked workspace.
     mayStage: (principal, workspace) => importRights(principal, workspace),
     choices: mergeChoices,
+    mergeOnly: () => config.mainMergeOnly === true,
     nodeState: core.schema.nodeState,
     schema: () => workspaceSchema,
     // From the workspace's own site: its published pages, with its views (stories 377, 379).

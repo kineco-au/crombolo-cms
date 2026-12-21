@@ -24,6 +24,7 @@ import {
 import {
   type CromboloConfig,
   loadConfig,
+  type MergeChoice,
   REMOTE_API_PATH,
   retiredSettingAdvice,
 } from '@crombolo/server'
@@ -107,7 +108,7 @@ afterAll(() => {
   for (const dir of made) rmSync(dir, { recursive: true, force: true })
 })
 
-async function site(options: { mergeOnly: boolean; workflow?: boolean }) {
+async function site(options: { mergeOnly: boolean; workflow?: boolean; choices?: MergeChoice[] }) {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
   const root = mkdtempSync(join(process.cwd(), 'output', 'main-merge-only-'))
   made.push(root)
@@ -132,6 +133,7 @@ async function site(options: { mergeOnly: boolean; workflow?: boolean }) {
       schemaWritable: true,
       workspaces: true,
       mainMergeOnly: options.mergeOnly,
+      ...(options.choices ? { mergeChoices: options.choices } : {}),
       remote: {
         enabled: true,
         environment: 'production',
@@ -248,14 +250,15 @@ async function site(options: { mergeOnly: boolean; workflow?: boolean }) {
   }
 }
 
-const refusedAsMergeOnly = async (answer: Response, label: string) => {
+const refusedAsMergeOnly = async (answer: Response, label: string, workflow?: string) => {
   expect(answer.status, `${label}: ${await answer.clone().text()}`).toBe(409)
   const problem = (await answer.json()) as Problem
   expect(problem.title, label).toBe(TITLE)
   expect(problem.detail, label).toBe(WORDS)
   expect(problem.operationStatus, label).toBe('Covered')
   expect(problem.covered?.mergeOnly, label).toBe(true)
-  expect(problem.covered?.workflow, label).toBeUndefined()
+  // Story 703: a workflow covering it too is named, for the prompt to say why.
+  expect(problem.covered?.workflow, label).toBe(workflow)
   expect(problem.covered?.mayOverride, label).toBeUndefined()
   expect(problem.covered?.maySkip, label).toBeUndefined()
   return problem
@@ -607,7 +610,110 @@ describe(`Main takes changes only by a merge (${dialectUnderTest})`, () => {
     await refusedAsMergeOnly(
       await s.call(s.admin, 'POST', `${V1}/document`, s.newPage('Policy', s.policyType)),
       'covered',
+      'Sign-off',
     )
+  })
+})
+
+const RELEASE: MergeChoice = {
+  key: 'release',
+  label: 'Release',
+  options: [
+    { key: 'now', label: 'Publish now' },
+    { key: 'wait', label: 'Wait for the next release' },
+  ],
+  default: 'now',
+}
+
+describe(`Publish to Main in one step (${dialectUnderTest}, story 703)`, () => {
+  const direct = (who: Harness, key: string) =>
+    who.json<{ direct: boolean; page?: string }>(`${WORKSPACES}/publish-to-main/${key}`)
+
+  test('a page no workflow covers that the person could publish goes; the rest fall back', async () => {
+    const s = await site({ mergeOnly: true, workflow: true, choices: [RELEASE] })
+    const editor = await signInAsGroup(s.admin, 'editor')
+    const writer = await signInAsGroup(s.admin, 'writer')
+    const legal = await signInAsGroup(s.admin, 'legal')
+    open.push(editor, writer, legal)
+    expect(
+      (await editor.json<{ mainMergeOnly: boolean }>(`${WORKSPACES}/mine`)).mainMergeOnly,
+    ).toBe(true)
+    const [hours] = (await s.merged({ name: 'Hours' })) as [string]
+    expect(await direct(editor, hours)).toEqual({ direct: true, page: 'Hours' })
+    // Not theirs to merge: a writer may not publish it.
+    expect((await direct(writer, hours)).direct).toBe(false)
+
+    // A page a workflow covers, in Main by its approval.
+    const covered = await s.staged([{ name: 'Privacy', type: s.policyType }], editor)
+    await s.call(editor, 'POST', `${WORKSPACES}/${covered.space}/send`, { accept: [] })
+    const approved = await s.admin.server.fetch(
+      new Request(
+        `${ORIGIN}${REMOTE_API_PATH}/environments/production/approvals/workspaces/${covered.space}/approve`,
+        {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', cookie: legal.cookie() },
+          body: '{}',
+        },
+      ),
+    )
+    expect(approved.status, await approved.clone().text()).toBe(200)
+    const privacy = covered.keys[0] as string
+    expect((await direct(editor, privacy)).direct).toBe(false)
+    // Its refusal in Main names the workflow, for the prompt's reason.
+    await refusedAsMergeOnly(
+      await s.call(editor, 'PUT', `${V1}/document/${privacy}`, {
+        template: null,
+        values: s.values('changed'),
+        variants: [{ culture: null, segment: null, name: 'Privacy' }],
+      }),
+      'covered save',
+      'Sign-off',
+    )
+
+    // The one step as the back office makes it: a workspace named after the page, the save and
+    // publish made there, merged at once with the option picked.
+    const space = await s.workspace('Hours', editor)
+    const update = {
+      template: null,
+      values: s.values('Mon–Fri 8:00–20:00'),
+      variants: [{ culture: null, segment: null, name: 'Hours' }],
+    }
+    const saved = await s.call(editor, 'PUT', `${V1}/document/${hours}`, update, s.inside(space))
+    expect(saved.status, await saved.clone().text()).toBe(200)
+    const published = await s.call(
+      editor,
+      'PUT',
+      `${V1}/document/${hours}/publish`,
+      { publishSchedules: [{ culture: null }] },
+      s.inside(space),
+    )
+    expect(published.status, await published.clone().text()).toBe(200)
+    const merged = await s.call(editor, 'POST', `${WORKSPACES}/${space}/merge`, {
+      accept: [],
+      choices: { 'site.release': 'wait' },
+    })
+    expect(merged.status, await merged.clone().text()).toBe(200)
+    const done = (await merged.json()) as { choices: Array<{ option: string; default: boolean }> }
+    expect(done.choices).toEqual([expect.objectContaining({ option: 'wait', default: false })])
+    expect(await s.body(hours)).toBe('Mon–Fri 8:00–20:00')
+  })
+
+  test('two merge choices fall back to the prompt; off, nothing changes', async () => {
+    const two = await site({
+      mergeOnly: true,
+      choices: [RELEASE, { ...RELEASE, key: 'notify', label: 'Tell subscribers' }],
+    })
+    const [page] = (await two.merged({ name: 'Two' })) as [string]
+    expect((await direct(two.admin, page)).direct).toBe(false)
+
+    const off = await site({ mergeOnly: false })
+    expect(
+      (await off.admin.json<{ mainMergeOnly: boolean }>(`${WORKSPACES}/mine`)).mainMergeOnly,
+    ).toBe(false)
+    const made = await off.call(off.admin, 'POST', `${V1}/document`, off.newPage('Plain'))
+    expect(made.status, await made.clone().text()).toBe(201)
+    const key = made.headers.get('umb-generated-resource') as string
+    expect((await direct(off.admin, key)).direct).toBe(false)
   })
 })
 

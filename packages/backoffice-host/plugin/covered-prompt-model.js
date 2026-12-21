@@ -6,7 +6,8 @@
  * sends it again to Main, saying so. Story 672: where they may not, an administrator may still,
  * with a *Reason*, which goes with it. Story 684: media, a Library item, a file of *Types and
  * code* or a *Settings* value a workflow's kind covers asks the same, titled by the kind. Where
- * Main takes changes only by a merge, every write to Main asks it, with no skip.
+ * Main takes changes only by a merge, every write to Main asks it, with no skip. Story 703: it is
+ * titled *New workspace*, and an info box under the title gives the reason.
  */
 
 import { KINDS } from './workflow-covers-model.js'
@@ -14,9 +15,11 @@ import { KINDS } from './workflow-covers-model.js'
 const KIND_WORDS = Object.fromEntries(KINDS)
 
 export const PROMPT_WORDS = {
+  title: 'New workspace',
   covers: (workflow, kind) =>
     KIND_WORDS[kind] ? `${workflow} covers ${KIND_WORDS[kind]}` : `${workflow} covers this page`,
   mergeOnly: 'Main takes changes only by a merge',
+  needsWorkspace: (why) => `${why}, so this change needs a new workspace.`,
   name: 'Workspace',
   create: 'Create workspace',
   cancel: 'Cancel',
@@ -58,6 +61,8 @@ export function coveredOf(status, body) {
   if (covered?.mergeOnly === true)
     return {
       mergeOnly: true,
+      // Story 703: a workflow covering it too is the reason the prompt gives.
+      ...(covered.workflow ? { workflow: String(covered.workflow) } : {}),
       page: String(covered.page ?? ''),
       maySkip: false,
       mayOverride: false,
@@ -74,13 +79,15 @@ export function coveredOf(status, body) {
 }
 
 /**
- * What the prompt shows: its title, the name it starts with, whether it offers the skip, and
- * (story 672) whether that asks for a reason, as an administrator's does.
+ * What the prompt shows: its title, the reason in its info box (story 703), the name it starts
+ * with, whether it offers the skip, and (story 672) whether that asks for a reason, as an
+ * administrator's does.
  */
 export const promptModel = (covered) => ({
-  title: covered.mergeOnly
-    ? PROMPT_WORDS.mergeOnly
-    : PROMPT_WORDS.covers(covered.workflow, covered.kind),
+  title: PROMPT_WORDS.title,
+  info: PROMPT_WORDS.needsWorkspace(
+    covered.workflow ? PROMPT_WORDS.covers(covered.workflow, covered.kind) : PROMPT_WORDS.mergeOnly,
+  ),
   name: covered.page.trim(),
   maySkip: covered.maySkip === true || covered.mayOverride === true,
   needsReason: covered.maySkip !== true && covered.mayOverride === true,
@@ -140,16 +147,28 @@ export function coveredPrompt({ ask, open, send, switchTo, chosen, settle }) {
   let moving
   let skipping
   let asking = false
+  let tally
+
+  const writes = (request) => request.method !== 'GET' && request.method !== 'HEAD'
 
   const onRequest = (request) => {
-    if (moving && promptable(request) && !request.headers.get(HEADER))
+    if (moving && promptable(request) && !request.headers.get(HEADER)) {
       request.headers.set(HEADER, moving)
-    else if (skipping && writesMain(request, chosen())) markWithoutApproval(request, skipping)
+      if (tally && writes(request)) tally.wrote = true
+    } else if (skipping && writesMain(request, chosen())) markWithoutApproval(request, skipping)
     else if (writesMain(request, chosen())) copies.set(request, request.clone())
     return request
   }
 
   const onResponse = async (response, request) => {
+    if (
+      tally &&
+      request &&
+      writes(request) &&
+      request.headers.get(HEADER) === tally.key &&
+      !response?.ok
+    )
+      tally.failed = true
     const copy = request ? copies.get(request) : undefined
     if (!copy || response?.status !== 409) return response
     copies.delete(request)
@@ -191,5 +210,22 @@ export function coveredPrompt({ ask, open, send, switchTo, chosen, settle }) {
     }
   }
 
-  return { onRequest, onResponse }
+  /**
+   * Story 703: what `run` writes goes into the workspace `key`; answers whether it wrote
+   * anything there, and whether a write failed.
+   */
+  const inWorkspace = async (key, run) => {
+    moving = key
+    tally = { key, wrote: false, failed: false }
+    try {
+      await run()
+    } finally {
+      moving = undefined
+    }
+    const done = { wrote: tally.wrote, failed: tally.failed }
+    tally = undefined
+    return done
+  }
+
+  return { onRequest, onResponse, inWorkspace }
 }

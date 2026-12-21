@@ -1,7 +1,8 @@
 /**
  * Story 669: saving a page a workflow covers in Main asks for a workspace, named as the page
  * to start with; Create workspace saves the change there and switches to it, losing nothing
- * typed, and Main keeps the page as it was.
+ * typed, and Main keeps the page as it was. Story 703: the prompt is titled *New workspace*,
+ * with the reason in an info box.
  */
 import { expect, settle, signIn, test, workspaceSwitch } from './fixtures.ts'
 
@@ -74,8 +75,12 @@ test('Save on a covered page in Main asks for a workspace, and the change is mad
       .getByRole('button', { name: 'Save', exact: true })
       .click()
 
-    const prompt = page.getByRole('dialog', { name: 'Prompt check covers this page' })
+    // Story 703: titled New workspace, the reason in an info box under the title.
+    const prompt = page.getByRole('dialog', { name: 'New workspace' })
     await expect(prompt).toBeVisible({ timeout: 30_000 })
+    await expect(prompt.getByRole('status')).toHaveText(
+      'Prompt check covers this page, so this change needs a new workspace.',
+    )
     const field = prompt.getByRole('textbox', { name: 'Workspace' })
     await expect(field).toHaveValue(name)
     await expect(prompt.getByRole('button', { name: 'Cancel' })).toBeVisible()
@@ -166,8 +171,9 @@ test('Publish without approval, where the workflow lets a publisher skip it, sav
       .locator('umb-workspace-footer')
       .getByRole('button', { name: 'Save', exact: true })
       .click()
-    const prompt = page.getByRole('dialog', { name: 'Skip check covers this page' })
+    const prompt = page.getByRole('dialog', { name: 'New workspace' })
     await expect(prompt).toBeVisible({ timeout: 30_000 })
+    await expect(prompt.getByRole('status')).toContainText('Skip check covers this page')
     await prompt.getByRole('button', { name: 'Publish without approval' }).click()
     await expect(prompt).toBeHidden({ timeout: 30_000 })
     const value = (

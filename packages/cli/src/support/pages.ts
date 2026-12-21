@@ -292,13 +292,17 @@ export async function savePage(
   saySaved(io, site.workspace, flags.publish === true)
 }
 
+/** A draft saved in a workspace, and in Main. */
+export const DRAFT_THERE = '\nA draft: `crombolo content publish --workspace` publishes it there.'
+export const DRAFT_HERE = '\nA draft: `crombolo content publish` takes it live.'
+
 /** What a page saved is now: live, a draft, or in a workspace waiting for its merge. */
 export function saySaved(io: Io, workspace: Workspace | undefined, published: boolean): void {
   if (published) io.say('  published')
   if (workspace) {
-    if (!published) io.say('\nA draft: `crombolo content publish --workspace` publishes it there.')
+    if (!published) io.say(DRAFT_THERE)
     io.say(heldIn(workspace))
-  } else if (!published) io.say('\nA draft: `crombolo content publish` takes it live.')
+  } else if (!published) io.say(DRAFT_HERE)
 }
 
 /** The flags every command that writes a page takes. */

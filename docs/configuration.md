@@ -449,7 +449,7 @@ is code rather than a value:
 | `pages` | the pages in the content tree, by path, that answer `notFound`, `unauthorized` and `error` outcomes from a page's code, per hostname or language if need be ([`rendering.md`](rendering.md#status-pages)) |
 | `events` | handlers for content events, by the names webhooks use, each run as a site job |
 | `commerceMarkets` | the country each culture's prices are in, where its name has no region: `{ en: 'AU' }` ([`commerce.md`](commerce.md#markets)) |
-| `mergeChoices` | what the site asks whoever merges a workspace, declared as an extension's are, each key `site.<key>` (story 702, [`workspaces.md`](workspaces.md#the-sites-own-choices-story-702)) |
+| `mergeChoices` | what the site asks whoever merges a workspace, declared as an extension's are, each key `site.<key>`, `defaults` by user group included, a group the site does not have skipped with a warning (stories 702, 704, [`workspaces.md`](workspaces.md#the-sites-own-choices-story-702)) |
 | `search` | the search providers, `{ backoffice, site, matchLimit }`: each a factory given the database, the database's own search when unset ([`search.md`](search.md#providers)) |
 
 `deliveryApi` is the same: its switches and key have environment variables

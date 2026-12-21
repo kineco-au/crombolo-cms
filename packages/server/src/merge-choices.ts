@@ -22,6 +22,8 @@ export interface MergeChoice {
   options: readonly MergeChoiceOption[]
   /** The key of the option taken when nobody answers. */
   default: string
+  /** Story 704: user group aliases to option keys; the first of whoever merges' groups wins. */
+  defaults?: Readonly<Record<string, string>>
 }
 
 /** A choice as the site knows it: its key namespaced by its extension, `<extension>.<key>`. */
@@ -72,9 +74,87 @@ export function choiceProblems(choices: unknown): string[] {
     }
     if (typeof choice?.default !== 'string' || !optionKeys.has(choice.default))
       problems.push(`choice ${named}'s default is not one of its options`)
+    problems.push(...groupDefaultsProblems(named, choice?.defaults, optionKeys))
   }
   return problems
 }
+
+function groupDefaultsProblems(
+  named: string,
+  defaults: unknown,
+  optionKeys: ReadonlySet<string>,
+): string[] {
+  if (defaults === undefined) return []
+  if (defaults === null || typeof defaults !== 'object' || Array.isArray(defaults))
+    return [`choice ${named}'s defaults map user group aliases to its options`]
+  return Object.entries(defaults as Record<string, unknown>)
+    .filter(([, option]) => typeof option !== 'string' || !optionKeys.has(option))
+    .map(
+      ([group, option]) =>
+        `choice ${named}'s default for "${group}", "${String(option)}", is not one of its options`,
+    )
+}
+
+/**
+ * Story 704: the user groups the declared choices' `defaults` name that the site does not
+ * have, each said. Such an entry is skipped, never refused. Pure.
+ */
+export function choiceGroupProblems(
+  declared: readonly DeclaredChoice[],
+  groups: readonly string[],
+): string[] {
+  const known = new Set(groups.map((g) => g.toLowerCase()))
+  return declared.flatMap((choice) =>
+    Object.keys(choice.defaults ?? {})
+      .filter((group) => !known.has(group.toLowerCase()))
+      .map(
+        (group) =>
+          `Merge choice "${choice.key}" gives a default for "${group}", which is not a user group: it is skipped.`,
+      ),
+  )
+}
+
+/**
+ * Story 704: each choice's default for someone in these user groups: the option of the first
+ * group its `defaults` lists that they are in, for the choices that give one. Pure.
+ */
+export function groupDefaults(
+  declared: readonly DeclaredChoice[],
+  groups: readonly string[],
+): Record<string, string> {
+  const theirs = new Set(groups.map((g) => g.toLowerCase()))
+  const picked: Record<string, string> = {}
+  for (const choice of declared) {
+    const hit = Object.entries(choice.defaults ?? {}).find(([group]) =>
+      theirs.has(group.toLowerCase()),
+    )
+    if (hit) picked[choice.key] = hit[1]
+  }
+  return picked
+}
+
+/** Story 704: the choices, each at the default given here where it is still one of its options. Pure. */
+export function withDefaults(
+  declared: readonly DeclaredChoice[],
+  defaults: Readonly<Record<string, string>> | undefined,
+): DeclaredChoice[] {
+  return declared.map((choice) => {
+    const given = defaults?.[choice.key]
+    return given !== undefined && choice.options.some((o) => o.key === given)
+      ? { ...choice, default: given }
+      : choice
+  })
+}
+
+/** Story 704: the aliases of someone's user groups. Pure. */
+export const userGroupsOf = (principal: { groups?: ReadonlyArray<{ alias: string }> }): string[] =>
+  (principal.groups ?? []).map((g) => g.alias)
+
+/** Story 704: the choices as someone in these user groups sees them, at their defaults. Pure. */
+export const choicesFor = (
+  declared: readonly DeclaredChoice[],
+  groups: readonly string[],
+): DeclaredChoice[] => withDefaults(declared, groupDefaults(declared, groups))
 
 /** Every choice the bundles declare, in their order, each key namespaced. Pure. */
 export function declaredChoices(
@@ -87,6 +167,7 @@ export function declaredChoices(
       label: choice.label,
       options: choice.options.map((o) => ({ key: o.key, label: o.label })),
       default: choice.default,
+      ...(choice.defaults ? { defaults: { ...choice.defaults } } : {}),
     })),
   )
 }
@@ -190,7 +271,7 @@ export function changedChoices(
   given: Readonly<Record<string, string>>,
   by: { key: string; name: string },
 ): RequestChoices {
-  return { answers: { ...held.answers, ...given }, changedBy: by }
+  return { ...held, answers: { ...held.answers, ...given }, changedBy: by }
 }
 
 /** "Release: Publish now (default)", for the audit log and the command line. Pure. */

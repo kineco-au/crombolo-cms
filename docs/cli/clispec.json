@@ -6530,6 +6530,29 @@
           "type": "string",
           "nullable": true,
           "description": "the workspace it is in; null for what the site holds"
+        },
+        {
+          "name": "merged",
+          "type": "object",
+          "nullable": true,
+          "description": "with --merge: the workspace merged into Main, the change it made and its choices",
+          "fields": [
+            {
+              "name": "workspace",
+              "type": "string"
+            },
+            {
+              "name": "changeId",
+              "type": "string"
+            },
+            {
+              "name": "choices",
+              "type": "array",
+              "items": {
+                "type": "object"
+              }
+            }
+          ]
         }
       ],
       "args": [
@@ -6593,6 +6616,16 @@
           "name": "--env",
           "type": "string",
           "description": "a hosted site's environment"
+        },
+        {
+          "name": "--merge",
+          "type": "boolean",
+          "description": "when Main takes changes only by a merge, make it in a workspace named after the page and merge that into Main at once; otherwise ignored"
+        },
+        {
+          "name": "--choice",
+          "type": "string[]",
+          "description": "with --merge: a choice for the merge, as <choice>=<option>; repeatable; its default where left out"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -7133,6 +7166,29 @@
           "type": "string",
           "nullable": true,
           "description": "the workspace it is in; null for what the site holds"
+        },
+        {
+          "name": "merged",
+          "type": "object",
+          "nullable": true,
+          "description": "with --merge: the workspace merged into Main, the change it made and its choices",
+          "fields": [
+            {
+              "name": "workspace",
+              "type": "string"
+            },
+            {
+              "name": "changeId",
+              "type": "string"
+            },
+            {
+              "name": "choices",
+              "type": "array",
+              "items": {
+                "type": "object"
+              }
+            }
+          ]
         }
       ],
       "args": [
@@ -7196,9 +7252,19 @@
           "name": "--name",
           "type": "string",
           "description": "the page's name"
+        },
+        {
+          "name": "--merge",
+          "type": "boolean",
+          "description": "when Main takes changes only by a merge, make it in a workspace named after the page and merge that into Main at once; otherwise ignored"
+        },
+        {
+          "name": "--choice",
+          "type": "string[]",
+          "description": "with --merge: a choice for the merge, as <choice>=<option>; repeatable; its default where left out"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused"]
+      "errors": ["usage", "internal", "not_found", "refused", "conflict"]
     },
     {
       "name": "database move",
@@ -18627,6 +18693,14 @@
         {
           "name": "problems",
           "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "warnings",
+          "type": "array",
+          "description": "what is worth fixing but stops nothing, never counted as a problem",
           "items": {
             "type": "string"
           }

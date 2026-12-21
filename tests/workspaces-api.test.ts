@@ -414,6 +414,7 @@ describe(`workspaces over HTTP (${dialectUnderTest})`, () => {
       contentLocked: false,
       editedAt: null,
       enabled: expect.any(Boolean),
+      mainMergeOnly: false,
     })
     expect(
       (

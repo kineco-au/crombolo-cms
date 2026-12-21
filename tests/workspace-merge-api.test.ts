@@ -339,6 +339,7 @@ describe(`a site that still sets the retired setting (${dialectUnderTest}, story
         contentLocked: false,
         editedAt: null,
         enabled: true,
+        mainMergeOnly: false,
       })
       expect((await save(h, home, 'Directly')).status).toBe(200)
       expect(await titleOf(h, home)).toBe('Directly')

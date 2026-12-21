@@ -64,6 +64,7 @@ dialog.crombolo-workspace-dialog label > [role='group'] { justify-self: start; }
 dialog.crombolo-workspace-dialog .field { display: grid; grid-template-columns: 12rem minmax(0, 1fr); align-items: start; column-gap: var(--uui-size-space-4, 16px); }
 dialog.crombolo-workspace-dialog .field > span:first-child { padding-top: 0; }
 dialog.crombolo-workspace-dialog .field .audience > [role='group'] { justify-self: start; }
+dialog.crombolo-covered-dialog crombolo-callout { margin-bottom: var(--uui-size-space-4, 16px); }
 dialog.crombolo-without-approval-dialog { width: min(36rem, calc(100vw - 2rem)); }
 dialog.crombolo-without-approval-dialog h3 { margin: 0 0 var(--uui-size-space-2, 6px); font-size: 15px; font-weight: 700; }
 dialog.crombolo-without-approval-dialog ul.rows { gap: 0; border-top: 1px solid var(--uui-color-divider, #e9e9eb); }

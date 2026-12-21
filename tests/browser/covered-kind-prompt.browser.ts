@@ -59,8 +59,12 @@ test('Save on a covered setting in Main asks for a workspace, and the change is 
     await siteName.fill(`Harbour ${suffix}`)
     await form.getByRole('button', { name: 'Save', exact: true }).click()
 
-    const prompt = page.getByRole('dialog', { name: 'Settings check covers Settings' })
+    // Story 703: titled New workspace, the reason in an info box under the title.
+    const prompt = page.getByRole('dialog', { name: 'New workspace' })
     await expect(prompt).toBeVisible({ timeout: 30_000 })
+    await expect(prompt.getByRole('status')).toHaveText(
+      'Settings check covers Settings, so this change needs a new workspace.',
+    )
     await expect(prompt.getByRole('button', { name: 'Cancel' })).toBeVisible()
     await prompt.getByRole('textbox', { name: 'Workspace' }).fill(workspaceName)
     await prompt.getByRole('button', { name: 'Create workspace' }).click()

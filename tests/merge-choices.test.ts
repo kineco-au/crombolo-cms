@@ -15,11 +15,15 @@ import {
 } from '@crombolo/data'
 import {
   ChoiceRefused,
+  changedChoices,
+  choiceGroupProblems,
   choiceProblems,
+  choicesFor,
   choicesWords,
   createServerBundles,
   type DeclaredChoice,
   declaredChoices,
+  groupDefaults,
   type MergeChoice,
   REMOTE_API_PATH,
   readChoices,
@@ -29,6 +33,7 @@ import {
   VERSION,
   validateServerBundles,
   webhookPayload,
+  withDefaults,
 } from '@crombolo/server'
 import {
   changedBy,
@@ -948,5 +953,126 @@ describe(`an extension's choice on a merge (${dialectUnderTest}, story 696)`, ()
     ).json()) as Record<string, unknown> & Shown
     expect('choices' in sent).toBe(false)
     expect('choose' in sent.can).toBe(false)
+  })
+})
+
+const BY_GROUP: MergeChoice = { ...RELEASE, defaults: { writer: 'now', editor: 'wait' } }
+
+describe('a default for each user group (story 704)', () => {
+  test('an option in defaults must be one of the choice’s own', () => {
+    expect(choiceProblems([BY_GROUP])).toEqual([])
+    expect(choiceProblems([{ ...RELEASE, defaults: { editor: 'later' } }])).toEqual([
+      'choice "release"\'s default for "editor", "later", is not one of its options',
+    ])
+    expect(choiceProblems([{ ...RELEASE, defaults: ['wait'] }])).toEqual([
+      'choice "release"\'s defaults map user group aliases to its options',
+    ])
+  })
+
+  test('a group the site does not have is named', () => {
+    expect(choiceGroupProblems(declared(BY_GROUP), ['admin', 'Editor', 'writer'])).toEqual([])
+    expect(choiceGroupProblems(declared(BY_GROUP), ['editor'])).toEqual([
+      'Merge choice "releases.release" gives a default for "writer", which is not a user group: it is skipped.',
+    ])
+  })
+
+  test('whoever merges gets the first of their groups listed, otherwise the default', () => {
+    const choices = declared(BY_GROUP, NOTIFY)
+    expect(groupDefaults(choices, ['editor', 'writer'])).toEqual({ 'releases.release': 'now' })
+    expect(groupDefaults(choices, ['Editor'])).toEqual({ 'releases.release': 'wait' })
+    // A group the site does not have is skipped: the next listed, else the default.
+    const missing = declared({ ...RELEASE, defaults: { gone: 'wait', editor: 'now' } })
+    expect(groupDefaults(missing, ['editor'])).toEqual({ 'releases.release': 'now' })
+    expect(
+      choicesFor(declared({ ...RELEASE, defaults: { gone: 'wait' } }), ['editor'])[0]?.default,
+    ).toBe('now')
+    expect(choicesFor(choices, ['editor']).map((c) => c.default)).toEqual(['wait', 'no'])
+    expect(choicesFor(choices, ['admin']).map((c) => c.default)).toEqual(['now', 'no'])
+    expect(settleChoices(choicesFor(choices, ['editor']), {})[0]).toEqual(
+      expect.objectContaining({ option: 'wait', default: true }),
+    )
+    // A default given for an option since removed is not taken.
+    expect(withDefaults(declared(RELEASE), { 'releases.release': 'later' })[0]?.default).toBe('now')
+  })
+
+  test('a request keeps its sender’s defaults when its choices change', () => {
+    const held = { answers: {}, changedBy: null, defaults: { 'releases.release': 'wait' } }
+    expect(changedChoices(held, { 'releases.notify': 'yes' }, { key: 'k', name: 'n' })).toEqual({
+      answers: { 'releases.notify': 'yes' },
+      changedBy: { key: 'k', name: 'n' },
+      defaults: { 'releases.release': 'wait' },
+    })
+  })
+})
+
+describe(`a default for each user group on a merge (${dialectUnderTest}, story 704)`, () => {
+  test('each group sees its own default, and a merge that leaves it out records it', async () => {
+    const s = await site()
+    s.declare([{ ...RELEASE, defaults: { editor: 'wait' } }, NOTIFY])
+    const defaults = async (who: Harness) =>
+      (
+        await who.json<{ choices: Array<{ default: string }> }>(`${WORKSPACES}/choices`)
+      ).choices.map((c) => c.default)
+    expect(await defaults(s.people.editor)).toEqual(['wait', 'no'])
+    expect(await defaults(s.admin)).toEqual(['now', 'no'])
+    const note = await s.page('note', 'Blog')
+    const ws = await s.workspace('Blog titles', note)
+    const plan = await s.people.editor.json<{ choices: Array<{ default: string }> }>(
+      `${WORKSPACES}/${ws}/merge`,
+    )
+    expect(plan.choices.map((c) => c.default)).toEqual(['wait', 'no'])
+    const done = (await (
+      await s.ok(
+        await s.call(s.people.editor, 'POST', `${WORKSPACES}/${ws}/merge`, {
+          accept: await s.findings(ws),
+        }),
+      )
+    ).json()) as { changeId: string }
+    expect(
+      (await new ChangeRepository(s.db).byId(done.changeId))?.choices?.map((c) => [
+        c.key,
+        c.option,
+        c.default,
+      ]),
+    ).toEqual([
+      ['releases.release', 'wait', true],
+      ['releases.notify', 'no', true],
+    ])
+  })
+
+  test('decision 1: a sent workspace takes its sender’s default, whoever approves it last', async () => {
+    const s = await site()
+    s.declare([{ ...RELEASE, defaults: { editor: 'wait' } }, NOTIFY])
+    const terms = await s.page('policy', 'Terms')
+    const ws = await s.workspace('Spring launch', terms, true)
+    const accept = await s.findings(ws)
+    const checked = (await (
+      await s.ok(
+        await s.call(s.people.editor, 'POST', `${WORKSPACES}/${ws}/send`, { accept, check: true }),
+      )
+    ).json()) as { choices: Array<{ default: string }> }
+    expect(checked.choices.map((c) => c.default)).toEqual(['wait', 'no'])
+    const sent = (await (
+      await s.ok(await s.call(s.people.editor, 'POST', `${WORKSPACES}/${ws}/send`, { accept }), 201)
+    ).json()) as Shown
+    expect(sent.choices?.map((c) => [c.option, c.byDefault])).toEqual([
+      ['wait', true],
+      ['no', true],
+    ])
+    // The approver, whose groups give no default, sees the sender's.
+    const shown = await s.people.legal.json<{ request: Shown }>(`${WORKSPACES}/${ws}/request`)
+    expect(shown.request.choices?.map((c) => c.option)).toEqual(['wait', 'no'])
+    const decided = (await (
+      await s.ok(
+        await s.remote(s.people.legal, 'POST', 'approvals/workspaces/Spring%20launch/approve', {}),
+      )
+    ).json()) as Shown
+    expect(decided.state).toBe('merged')
+    expect(
+      (await s.merged(decided.changeKey as string))?.map((c) => [c.key, c.option, c.default]),
+    ).toEqual([
+      ['releases.release', 'wait', true],
+      ['releases.notify', 'no', true],
+    ])
   })
 })

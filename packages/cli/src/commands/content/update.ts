@@ -5,6 +5,12 @@ import { workspaceField } from '../../support/in-workspace.ts'
 import { libraryInWorkspace, needSection, refersToLibrary } from '../../support/library.ts'
 import { updateElement } from '../../support/library-content.ts'
 import {
+  mergeAtOnceFlags,
+  mergedField,
+  refuseLibraryMerge,
+  withMergeAtOnce,
+} from '../../support/merge-at-once.ts'
+import {
   findPage,
   pageFlags,
   savePage,
@@ -20,6 +26,7 @@ export default class ContentUpdate extends BaseCommand {
     'Saved as a draft, as the back office’s Save is: what is published stays until the page is published again, which --publish does.',
     'Values are given in the shorthand content files use. A value its property cannot take is refused with the reason, and nothing is saved.',
     '--workspace changes it in an open workspace, and the site stays as it is until that is merged.',
+    '--merge, where Main takes changes only by a merge, makes the change in a workspace named after the page and merges that into Main at once, with --choice for the merge; refused, writing nothing, where a workflow covers it or you may not merge it.',
     'A Library element is named `library:/<folder>/<name>`, or by its key; a Library folder takes --name alone.',
   ].join('\n\n')
   static override examples = [
@@ -28,6 +35,7 @@ export default class ContentUpdate extends BaseCommand {
     '<%= config.bin %> content update /Home --culture fr-FR --name Accueil --set title=Bienvenue',
     '<%= config.bin %> content update /Home --set title="Spring sale" --workspace "Spring" --publish',
     '<%= config.bin %> content update library:/Menus/Footer --set alias=footer --publish',
+    '<%= config.bin %> content update "/Home/Visit us" --set title="Find us" --publish --merge',
   ]
   static override args = {
     page: Args.string({
@@ -39,6 +47,7 @@ export default class ContentUpdate extends BaseCommand {
     ...pageFlags,
     unset: Flags.string({ summary: 'take a value away', helpValue: '<property>', multiple: true }),
     name: Flags.string({ summary: "the page's name", helpValue: '<name>' }),
+    ...mergeAtOnceFlags,
   }
   static override access = 'site' as const
   static override section = ['site', 'library'] as const
@@ -51,8 +60,9 @@ export default class ContentUpdate extends BaseCommand {
       { name: 'changed', type: 'boolean' },
       { name: 'published', type: 'boolean' },
       workspaceField,
+      mergedField,
     ],
-    errors: ['not_found', 'usage', 'refused'],
+    errors: ['not_found', 'usage', 'refused', 'conflict'],
   } as const
 
   async run() {
@@ -61,77 +71,83 @@ export default class ContentUpdate extends BaseCommand {
     if (sets.length === 0 && !flags.unset?.length && flags.name === undefined && !flags.publish)
       throw new CliError('usage', 'Say what to change: --set, --unset, --name or --publish.')
     if (await refersToLibrary(args.page)) {
+      refuseLibraryMerge(flags.merge)
       libraryInWorkspace(flags.workspace)
       return updateElement(this, args.page, flags)
     }
     needSection(false)
-    return withPages(async (site) => {
-      const workspace = site.workspace?.name ?? null
-      const page = await findPage(site, args.page)
-      const { doc, type } = page
-      const values = await withValuesSet(
-        site,
-        { key: doc.key, type, editors: page.editors },
-        doc.values,
-        sets,
-        flags.unset ?? [],
-        flags.culture ?? null,
-      )
-      const culture = type.variesByCulture ? (flags.culture ?? site.languages[0] ?? null) : null
-      if (flags.culture && !type.variesByCulture)
-        throw new CliError(
-          'refused',
-          `Nothing was changed: "${type.name}" pages are the same in every language.`,
-        )
-      const variants = doc.variants.map(({ culture, segment, name }) => ({
-        culture,
-        segment,
-        name,
-      }))
-      if (flags.name !== undefined) {
-        const at = variants.findIndex((v) => v.culture === culture && v.segment === null)
-        if (at >= 0) variants[at] = { culture, segment: null, name: flags.name }
-        else variants.push({ culture, segment: null, name: flags.name })
-      }
-      if (
-        flags.culture &&
-        flags.name === undefined &&
-        sets.length > 0 &&
-        !variants.some((v) => v.culture?.toLowerCase() === flags.culture?.toLowerCase())
-      )
-        throw new CliError(
-          'refused',
-          `Nothing was changed: ${page.path} has no ${flags.culture} version yet.`,
-          { hint: 'Give it a name in that language with --name.' },
-        )
-      this.say(`  ${flags['dry-run'] ? 'would save' : 'saved'}  ${page.path}`)
-      for (const [alias] of sets) this.say(`    ${alias}`)
-      for (const alias of flags.unset ?? []) this.say(`    no ${alias}`)
-      if (flags.name !== undefined) this.say(`    named "${flags.name}"`)
-      if (flags['dry-run']) {
-        this.say('\nNothing was changed (--dry-run).')
-        return { key: doc.key, path: page.path, changed: false, published: false, workspace }
-      }
-      await savePage(
-        this,
-        site,
-        doc.key,
-        {
-          key: doc.key,
-          contentTypeKey: doc.contentTypeKey,
-          parentKey: doc.parentKey,
-          values,
-          variants,
+    return withMergeAtOnce(this, args.page, flags, (io, into) =>
+      withPages(
+        async (site) => {
+          const workspace = site.workspace?.name ?? null
+          const page = await findPage(site, args.page)
+          const { doc, type } = page
+          const values = await withValuesSet(
+            site,
+            { key: doc.key, type, editors: page.editors },
+            doc.values,
+            sets,
+            flags.unset ?? [],
+            flags.culture ?? null,
+          )
+          const culture = type.variesByCulture ? (flags.culture ?? site.languages[0] ?? null) : null
+          if (flags.culture && !type.variesByCulture)
+            throw new CliError(
+              'refused',
+              `Nothing was changed: "${type.name}" pages are the same in every language.`,
+            )
+          const variants = doc.variants.map(({ culture, segment, name }) => ({
+            culture,
+            segment,
+            name,
+          }))
+          if (flags.name !== undefined) {
+            const at = variants.findIndex((v) => v.culture === culture && v.segment === null)
+            if (at >= 0) variants[at] = { culture, segment: null, name: flags.name }
+            else variants.push({ culture, segment: null, name: flags.name })
+          }
+          if (
+            flags.culture &&
+            flags.name === undefined &&
+            sets.length > 0 &&
+            !variants.some((v) => v.culture?.toLowerCase() === flags.culture?.toLowerCase())
+          )
+            throw new CliError(
+              'refused',
+              `Nothing was changed: ${page.path} has no ${flags.culture} version yet.`,
+              { hint: 'Give it a name in that language with --name.' },
+            )
+          io.say(`  ${flags['dry-run'] ? 'would save' : 'saved'}  ${page.path}`)
+          for (const [alias] of sets) io.say(`    ${alias}`)
+          for (const alias of flags.unset ?? []) io.say(`    no ${alias}`)
+          if (flags.name !== undefined) io.say(`    named "${flags.name}"`)
+          if (flags['dry-run']) {
+            io.say('\nNothing was changed (--dry-run).')
+            return { key: doc.key, path: page.path, changed: false, published: false, workspace }
+          }
+          await savePage(
+            io,
+            site,
+            doc.key,
+            {
+              key: doc.key,
+              contentTypeKey: doc.contentTypeKey,
+              parentKey: doc.parentKey,
+              values,
+              variants,
+            },
+            flags,
+          )
+          return {
+            key: doc.key,
+            path: page.path,
+            changed: true,
+            published: flags.publish === true,
+            workspace,
+          }
         },
-        flags,
-      )
-      return {
-        key: doc.key,
-        path: page.path,
-        changed: true,
-        published: flags.publish === true,
-        workspace,
-      }
-    }, flags)
+        { ...flags, workspace: into },
+      ),
+    )
   }
 }
