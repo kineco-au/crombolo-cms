@@ -33,12 +33,19 @@ Taken as defaults, not asked:
 
 ## Acceptance criteria
 
-- [ ] At 1 GB or less there is never more than one server running; the new one serves on the same port.
-- [ ] A request in hand when the restart is asked for is answered.
-- [ ] A new server that fails to start ends `crombolo start`, and the command, the log and
+- [x] At 1 GB or less there is never more than one server running; the new one serves on the same port.
+- [x] A request in hand when the restart is asked for is answered.
+- [x] A new server that fails to start ends `crombolo start`, and the command, the log and
       `restart.json` say the site is stopped and why.
-- [ ] `crombolo restart --profile` reports the outcome though the server it asked has gone.
-- [ ] Above 1 GB, and with no limit, nothing changes.
-- [ ] The 512 MB load test restarts the used site with `crombolo restart`, within its budget.
-- [ ] Unit and integration tests; the command's help, `docs/operations.md` and the release notes no
+- [x] `crombolo restart --profile` reports the outcome though the server it asked has gone.
+- [x] Above 1 GB, and with no limit, nothing changes.
+- [x] The 512 MB load test restarts the used site with `crombolo restart`, within its budget.
+- [x] Unit and integration tests; the command's help, `docs/operations.md` and the release notes no
       longer say to stop and start instead.
+
+## Built
+
+`stopsFirst` and `stopThenStart` in `packages/cli/src/support/supervise.ts`; how it goes over the
+remote protocol is in `docs/remote-protocol.md`, "Restarting". Small is judged by the container's
+limit, else `CROMBOLO_MEMORY_LIMIT_MB`. In the 512 MB test, once every other step had run, the
+restart took three seconds and held 411 MB at most (one run, arm64).

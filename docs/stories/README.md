@@ -182,7 +182,6 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `121` | Reads from a Postgres replica | could | M | ready | 174 |
 | `185` | Several API nodes behind one load balancer | should | L | ready | 187 |
 | `698` | A site runs within 512 MB, and a test holds it there | should | M | in progress | 175 |
-| `718` | `crombolo restart` fits a small instance | should | S | in progress | 698, 699 |
 
 ### Epic N — The assistant (closed with 179)
 
@@ -298,7 +297,6 @@ it.
 | `714` | A page's History shows its merges, and its Info tab lists no changes | should | M | ready | 592, 675 |
 | `715` | A page opened as it was at a version in its history | should | M | backlog | 368, 592, 714 |
 | `716` | A covered page says on its buttons that it saves to a workspace | should | L | ready | 669, 684, 703 |
-| `719` | A workspace's changed pages show their forms, products, results and status pages | must | S | in progress | 717 |
 
 ### Epic T — Types and templates
 

@@ -357,6 +357,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `530` | Upgrade definitions on a copy leaves the database alone | should | S | done | 521, 529 |
 | `623` | A second `api` node is noticed | should | S | done | — |
 | `699` | A site short of memory sheds work and says so, before it is killed | should | M | done | 698 |
+| `718` | `crombolo restart` fits a small instance | should | S | done | 698, 699 |
 
 ### Epic N — The assistant (closed with 179)
 
@@ -631,6 +632,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `710` | A sealed site file imports into a merge-only Main | must | S | done | 695, 700 |
 | `711` | The Delivery API at Crombolo's address answers a workspace's site on its host | must | S | done | 626 |
 | `717` | A workspace's changed pages reach the site's services | must | M | done | 378 |
+| `719` | A workspace's changed pages show their forms, products, results and status pages | must | S | done | 717 |
 
 
 ### Epic T — Types and templates

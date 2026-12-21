@@ -107,7 +107,7 @@ const BUDGETS = {
   'site import': { held: 455, resident: 500, heap: 185 },
   'published cache rebuild': { held: 315, resident: 360, heap: 150 },
   "an extension's screen and a workspace's page": { held: 500, resident: 320, heap: 135 },
-  'crombolo restart, once used': { held: 500, resident: 500, heap: 250 },
+  'crombolo restart, once used': { held: 475, resident: 250, heap: 100 },
 }
 type Step = keyof typeof BUDGETS
 
