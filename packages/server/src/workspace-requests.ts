@@ -2156,7 +2156,7 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
       if (verb === 'approve') await refuseRejected(workspace, [[part, asked.stage]])
       const about = await aboutOf(principal, request, workspace)
       const before = waitingIn(parts)
-      const decided = await engine().decideWorkspacePart(
+      const { part: decided, merge } = await engine().decideWorkspacePart(
         principal,
         part.key,
         verb,
@@ -2184,22 +2184,17 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
           ...(stage ? { stage } : {}),
           by: principal,
         })
-        await announceReached(about, await engine().ofWorkspace(principal, request.id), before)
+        if (merge) await mergeApproved(principal, request, workspace, about)
+        else await announceReached(about, await engine().ofWorkspace(principal, request.id), before)
       } else {
         await announce('Crombolo.ApprovalApproved', about, {
           workflow: part.workflow,
           ...(stage ? { stage } : {}),
           by: principal,
         })
-        const now = await engine().ofWorkspace(principal, request.id)
-        // Story 687: a workflow turned off while it waited was passed over.
-        if (
-          now.every(
-            (p) => p.state === 'approved' || p.state === 'skipped' || p.state === 'not-approved',
-          )
-        )
-          await mergeApproved(principal, request, workspace, about)
-        else await announceReached(about, now, before)
+        // Story 705: asked under the request's lock, so only one decision merges it.
+        if (merge) await mergeApproved(principal, request, workspace, about)
+        else await announceReached(about, await engine().ofWorkspace(principal, request.id), before)
       }
       return view(principal, (await records().byId(request.id)) as WorkspaceRequest)
     },

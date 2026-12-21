@@ -8,6 +8,7 @@ import { normaliseUuid, type SchemaWorkflow } from '@crombolo/core'
 import { inboxChanged } from '../cluster.ts'
 import type { Db } from '../database.ts'
 import { DbDate } from '../dialect.ts'
+import { rowLock } from '../query.ts'
 import { inChunks } from '../read-ahead.ts'
 
 export type ApprovalAction = 'publish' | 'unpublish'
@@ -214,6 +215,17 @@ export class ApprovalRepository {
       .selectFrom('approval_request')
       .selectAll()
       .where('id', '=', id)
+      .executeTakeFirst()
+    return row ? requestFrom(row) : undefined
+  }
+
+  /** Story 705: a request read under its row's lock, so no other decision changes it meanwhile. */
+  async locked(id: number): Promise<ApprovalRequest | undefined> {
+    const row = await this.#db.q
+      .selectFrom('approval_request')
+      .selectAll()
+      .where('id', '=', id)
+      .$call(rowLock(this.#db, 'update'))
       .executeTakeFirst()
     return row ? requestFrom(row) : undefined
   }

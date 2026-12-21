@@ -54,9 +54,9 @@ A decision takes its request's row first, as story 701's indexer takes the node 
 
 ## Acceptance criteria
 
-- [ ] Approving, sending back and withdrawing a page's request, and deciding a workspace's part,
+- [x] Approving, sending back and withdrawing a page's request, and deciding a workspace's part,
       lock the request's row and re-read its state inside the transaction.
-- [ ] A workspace's "every part approved, so merge" is decided under the workspace request's
+- [x] A workspace's "every part approved, so merge" is decided under the workspace request's
       lock, and merges once.
 - [ ] Postgres tests, listed in `docs/testing.md`, "One database only", with why:
   - [ ] the two branches of a split approved at the same moment: the join is reached;
@@ -74,5 +74,57 @@ A decision takes its request's row first, as story 701's indexer takes the node 
   - [ ] the join sending it back to a stage before the split;
   - [ ] a branch stage needing two approvers, and one where the sender is counted
         automatically.
-- [ ] The release notes carry it under `## Unreleased`, `### Fixed`.
-- [ ] No migration.
+- [x] The release notes carry it under `## Unreleased`, `### Fixed`.
+- [x] No migration.
+
+## Implementation
+
+- `ApprovalRepository.locked` and `WorkspaceRequestRepository.locked` (`packages/data`) read a
+  row with `rowLock(tx, 'update')`: `FOR UPDATE` on Postgres, a plain select on SQLite.
+- `lockOpen` (`packages/server/src/approvals.ts`) takes the workspace request's row first,
+  when there is one, then the request's, and refuses *This request has already been decided.*
+  when either is no longer open. `approveRequest`, `sendBackRequest` and `withdraw` call it
+  first in their transaction and decide on what it read. `withdraw` now runs in a transaction
+  of its own; clearing a schedule stays after it.
+- Under the lock, approving checks again that the stage still has a visit waiting and that
+  this person has not approved it already; sending back checks the stage it sends from is
+  still waiting. Either refuses with the words it uses before the transaction.
+- `lastPart`: a workspace's part that completes is set `approved` inside the decision's
+  transaction (it was set after it), and whether every part is approved, skipped or not
+  approved is asked there. `decideWorkspacePart` returns `{ part, merge }`, and
+  `WorkspaceRequests.decide` merges only when `merge` is true, so of two last approvals the
+  second to take the lock is the only one that sees every part done. A send-back to an earlier
+  stage that completes the part (a stage counted for its sender) now merges too; it used to
+  leave the request waiting.
+- A page's request publishes once for the same reason: only the decision that completed it
+  under the lock sees `complete`.
+- No migration: the claim is the part's own state change, made under the lock.
+
+### Tests
+
+- `tests/workflows.test.ts`: two end stages with no join; branches of different lengths; a
+  split inside a split, with `descendantStages` for a send-back to the inner split.
+- `tests/approvals.test.ts`, "a branching workflow's other shapes", on both databases: two end
+  stages; different lengths; a split inside a split; a send-back from one branch while the
+  other waits, and one to the editor; the join sending back before the split; a branch stage
+  needing two approvers; a branch counted for its sender.
+- `tests/workspace-requests.test.ts`, "a workspace through a branching workflow's other
+  shapes", on both databases: two end stages merge only once both approve; a send-back to the
+  editor from one branch while the other waits; a branch counted for its sender, merged by the
+  other branch and the join.
+- Postgres only, listed in `docs/testing.md`: the two branches of a split approved at once;
+  an approval and a send-back at once (`tests/approvals.test.ts`); the last stages of two
+  workflows approved at once (`tests/workspace-requests.test.ts`). Each holds the row a
+  decision locks from a second connection (`tests/support/held-row.ts`), as story 701's test
+  does, with `FOR NO KEY UPDATE`: that conflicts with the decisions' `FOR UPDATE` but not with
+  the key-share locks their inserts' foreign keys take. Both decisions are started while it is
+  held, and the test asserts both come to wait on a lock (`pg_stat_activity`) before either
+  finishes, then lets go and checks the outcome.
+- **Why each fails without the lock.** Without `lockOpen` nothing in an approval or a
+  send-back conflicts with the held row: recording an approval, adding a step and changing a
+  step's state touch `approval_history` and `approval_step`, whose foreign keys take only a
+  key share on the request. Both decisions therefore finish while the row is held, and "both
+  wait" fails, deterministically rather than by timing. The workspace test also asserts that
+  no approval is recorded while the workspace request is held, which the old code did at
+  once, since it took no lock on that row before its merge. Postgres runs in CI alone, so
+  these are still to run there: the story closes once CI on `main` has run them.

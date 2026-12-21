@@ -541,6 +541,13 @@ being sent on its own at its merge.
   for each; a send-back to an earlier stage runs it and every stage after it again, discarding
   their approvals, while a stage on another branch keeps its own; the last approval merges it.
   The test found no fault in the workspace path.
+- **Decisions at the same moment** (story 705). Approving, sending back and withdrawing take
+  the request's `approval_request` row (`rowLock(tx, 'update')`) and read its state and steps
+  again under it, so two approvers on the two branches of a split each count, and the join is
+  reached; a request decided meanwhile is refused, *This request has already been decided.* A
+  workspace's part takes its `workspace_request` row first. Whether every part has approved
+  is asked under that lock, in the decision's transaction, and only the decision that approved
+  the last part merges it. SQLite has one writer and is left alone, as `rowLock` does.
 - **The last approval merges it,** as its sender, rehearsed again first: a conflict or
   finding that has come up since sends it back, naming it, and nothing is written. Its
   publishes and take-downs happen in that merge, approved.

@@ -19,6 +19,10 @@ point at `docs/stories/`.
 - On Postgres, deleting a page for good or discarding a workspace while search was
   catching up could fail with a database error. The search indexer now steps
   around a page that is being deleted (701).
+- On Postgres, two approvals given at the same moment on a workflow whose stages branch
+  could leave a request waiting on a stage nobody could approve, and a workspace's last two
+  approvals could merge it twice or not at all. Each decision now waits its turn (705). No
+  migration.
 
 ## v0.106.0 — 2026-12-20
 

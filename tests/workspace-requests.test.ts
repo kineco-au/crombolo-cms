@@ -33,6 +33,7 @@ import {
   signInAsGroup,
   V1,
 } from './support/harness.ts'
+import { allWaitingOnLocks, holdRow } from './support/held-row.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const WORKSPACES = `${BACKOFFICE}/crombolo/api/workspaces`
@@ -1222,4 +1223,164 @@ describe(`a workspace sent through a branching workflow (${dialectUnderTest}, st
     const undone = await standing()
     expect(undone.workflows[0]?.items.map((i) => i.name)).toEqual(['Summer'])
   })
+})
+
+/** Draft, then Brand and Compliance at once, each an end: no join. */
+const TWO_ENDS = `import { workflow } from '@crombolo/crombolo/schema'
+import { flyer } from '../../components/content-types/flyer.type.ts'
+
+export const flyerReview = workflow({
+  name: 'Flyers',
+  appliesTo: { contentTypes: [flyer] },
+  publishersMaySkip: false,
+  stages: [
+    { alias: 'draft', name: 'Draft', approvers: ['legal'], next: ['brand', 'compliance'], sendBack: 'editor' },
+    { alias: 'brand', name: 'Brand', approvers: ['brand'], next: [], sendBack: 'editor' },
+    { alias: 'compliance', name: 'Compliance', approvers: ['compliance'], next: [], sendBack: 'editor' },
+  ],
+})
+`
+
+/** Draft, then Brand beside a desk its sender is in, counted for them, then Final. */
+const OWN_BRANCH = `import { workflow } from '@crombolo/crombolo/schema'
+import { memo } from '../../components/content-types/memo.type.ts'
+
+export const memoReview = workflow({
+  name: 'Memos',
+  appliesTo: { contentTypes: [memo] },
+  publishersMaySkip: false,
+  selfApproval: 'automatic',
+  stages: [
+    { alias: 'draft', name: 'Draft', approvers: ['legal'], next: ['brand', 'desk'], sendBack: 'editor' },
+    { alias: 'brand', name: 'Brand', approvers: ['brand'], next: ['final'], sendBack: 'editor' },
+    { alias: 'desk', name: 'Desk', approvers: ['editor'], next: ['final'], sendBack: 'editor' },
+    { alias: 'final', name: 'Final', approvers: ['compliance'], next: [], sendBack: 'editor' },
+  ],
+})
+`
+
+const shapes = () =>
+  site(
+    {
+      'components/content-types/flyer.type.ts': type('flyer', 'Flyer'),
+      'components/content-types/flyer.tsx': 'export default () => <main />\n',
+      'components/workflows/flyerReview.ts': TWO_ENDS,
+      'components/content-types/memo.type.ts': type('memo', 'Memo'),
+      'components/content-types/memo.tsx': 'export default () => <main />\n',
+      'components/workflows/memoReview.ts': OWN_BRANCH,
+    },
+    ['compliance'],
+  )
+
+describe(`a workspace through a branching workflow's other shapes (${dialectUnderTest}, story 705)`, () => {
+  test('two end stages and no join: it merges only once both have approved', async () => {
+    const s = await shapes()
+    const compliance = s.also.compliance as Harness
+    const flyer = await s.page('flyer', 'Autumn')
+    const key = await s.workspace('Flyers', [[flyer, 'Autumn new']])
+    await s.ok(await s.send(key), 201)
+    await s.ok(await s.decide(s.people.legal, key, 'approve'))
+    const one = (await (await s.ok(await s.decide(s.people.brand, key, 'approve'))).json()) as Shown
+    expect(one.state).toBe('waiting')
+    expect(one.workflows[0]?.waitingOn).toEqual(['compliance'])
+    expect((await s.inMain(flyer)).body).toBe('Autumn first')
+    const both = (await (await s.ok(await s.decide(compliance, key, 'approve'))).json()) as Shown
+    expect(both.state).toBe('merged')
+    expect(await s.inMain(flyer)).toEqual({ body: 'Autumn new', state: 'Published' })
+  })
+
+  test('a send-back to the editor from one branch while the other waits sends all of it back', async () => {
+    const s = await shapes()
+    const compliance = s.also.compliance as Harness
+    const flyer = await s.page('flyer', 'Winter')
+    const key = await s.workspace('Flyers', [[flyer, 'Winter new']])
+    await s.ok(await s.send(key), 201)
+    await s.ok(await s.decide(s.people.legal, key, 'approve'))
+    const back = (await (
+      await s.ok(await s.decide(s.people.brand, key, 'send-back', { note: 'Too dark' }))
+    ).json()) as Shown
+    expect(back.state).toBe('sent-back')
+    expect(back.workflows.every((w) => w.state !== 'waiting' && w.waitingOn.length === 0)).toBe(
+      true,
+    )
+    expect((await s.decide(compliance, key, 'approve')).status).toBe(409)
+    expect((await s.viewOf(key)).sent).toBe(false)
+    expect((await s.inMain(flyer)).body).toBe('Winter first')
+  })
+
+  test('a branch counted for its sender: the other branch and the join merge it', async () => {
+    const s = await shapes()
+    const compliance = s.also.compliance as Harness
+    const memo = await s.page('memo', 'Rota')
+    const key = await s.workspace('Memos', [[memo, 'Rota new']])
+    await s.ok(await s.send(key), 201)
+    const after = (await (
+      await s.ok(await s.decide(s.people.legal, key, 'approve'))
+    ).json()) as Shown
+    expect(after.workflows[0]?.waitingOn).toEqual(['brand'])
+    expect(
+      after.workflows[0]?.history.some(
+        (h) => h.kind === 'approved' && h.comment?.includes('counted automatically'),
+      ),
+    ).toBe(true)
+    const joined = (await (
+      await s.ok(await s.decide(s.people.brand, key, 'approve'))
+    ).json()) as Shown
+    expect(joined.workflows[0]?.waitingOn).toEqual(['final'])
+    const merged = (await (await s.ok(await s.decide(compliance, key, 'approve'))).json()) as Shown
+    expect(merged.state).toBe('merged')
+    expect((await s.inMain(memo)).body).toBe('Rota new')
+  })
+})
+
+describe(`a workspace decided at the same moment (${dialectUnderTest}, story 705)`, () => {
+  test.skipIf(dialectUnderTest !== 'postgres')(
+    'the last stages of two workflows approved at the same moment merge it exactly once',
+    async () => {
+      const s = await site()
+      const privacy = await s.page('policy', 'Privacy')
+      const banner = await s.page('notice', 'Banner')
+      const key = await s.workspace('Both', [
+        [privacy, 'Privacy new'],
+        [banner, 'Banner new'],
+      ])
+      await s.ok(await s.send(key), 201)
+      const approvals = async () =>
+        Number(
+          (
+            await s.db.query<{ n: unknown }>(
+              "SELECT count(*) AS n FROM approval_history WHERE kind = 'approved'",
+            )
+          )[0]?.n,
+        )
+      const hold = await holdRow(
+        "SELECT id FROM workspace_request WHERE state = 'waiting' FOR NO KEY UPDATE",
+        [],
+      )
+      let waited = false
+      let recorded = -1
+      let started: Promise<Response>[] = []
+      try {
+        started = [
+          s.decide(s.people.legal, key, 'approve'),
+          s.decide(s.people.brand, key, 'approve'),
+        ]
+        waited = await allWaitingOnLocks(s.db, started)
+        recorded = await approvals()
+      } finally {
+        await hold.letGo()
+      }
+      const answers = await Promise.all(started)
+      // Both wait for the workspace's request before either records anything.
+      expect(waited).toBe(true)
+      expect(recorded).toBe(0)
+      expect(answers.map((a) => a.status)).toEqual([200, 200])
+      expect((await s.viewOf(key)).state).toBe('merged')
+      expect(await s.inMain(privacy)).toEqual({ body: 'Privacy new', state: 'Published' })
+      const audited = await s.audit(key)
+      expect(audited.filter((a) => a === 'Merged on approval')).toHaveLength(1)
+      expect(audited.filter((a) => a === 'Approved')).toHaveLength(2)
+      expect((await s.request(key)).past.map((r) => r.state)).toEqual(['merged'])
+    },
+  )
 })
