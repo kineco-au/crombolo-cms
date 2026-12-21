@@ -222,7 +222,7 @@ describe('shutting down', () => {
     expect(registered).toBeGreaterThan(serving)
     // After the holding page: a restart's child boots before it listens at all (story 241).
     expect(registered).toBeLessThan(
-      cli.indexOf('server = await createServer(config, serverOptions())', serving),
+      cli.indexOf('server = await createServer(config, serverOptions(config.siteDir))', serving),
     )
     // The site itself replaces the holding page on the same listener.
     expect(cli).toContain('listening.reload(server.serveOptions')
