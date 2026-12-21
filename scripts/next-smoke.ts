@@ -12,7 +12,9 @@
  * On the Harbourstone, Chromium checks the visits a stand-in for Plausible is told
  * of (story 626): none before the visitor agrees, then one for the page and one
  * for each page moved to, with `--analytics` or `CROMBOLO_ANALYTICS_BROWSER_CHECKS=1`,
- * which CI sets only when the browser suite runs. CI runs it for both majors.
+ * which CI sets only when the browser suite runs, and that the shop's filters, the search and the
+ * contact form work in the browser (story 712). Any `DYNAMIC_SERVER_USAGE` the app logs, and any
+ * 500 the browser is answered, fails the run. CI runs it for both majors.
  */
 import {
   cpSync,
@@ -55,6 +57,10 @@ const site = join(work, 'site')
 const web = join(site, 'web')
 const children: Array<{ kill(): void }> = []
 const failures: string[] = []
+/** What the app logged as a page that needs the request rendered as one built ahead. */
+const dynamicUsage = { count: 0 }
+/** Every address the browser was answered 500 or worse at. */
+const serverErrors: string[] = []
 
 function run(command: string[], cwd: string, env: Record<string, string> = {}) {
   const result = Bun.spawnSync(command, {
@@ -110,6 +116,26 @@ async function waitFor(url: string, seconds = 90): Promise<void> {
 function check(label: string, ok: boolean, detail = '') {
   console.log(`${ok ? 'ok  ' : 'FAIL'}  ${label}${detail ? `  (${detail})` : ''}`)
   if (!ok) failures.push(label)
+}
+
+/** Writes a child's output through, counting the times `DYNAMIC_SERVER_USAGE` appears in it. */
+async function echoCounting(
+  stream: ReadableStream<Uint8Array>,
+  to: NodeJS.WriteStream,
+  seen: { count: number },
+): Promise<void> {
+  const decoder = new TextDecoder()
+  const marker = 'DYNAMIC_SERVER_USAGE'
+  let tail = ''
+  for await (const chunk of stream) {
+    const text = decoder.decode(chunk, { stream: true })
+    to.write(text)
+    const searched = tail + text
+    seen.count += searched.split(marker).length - 1
+    // Kept so a marker split across chunks is found once, and one already counted is not again.
+    const last = searched.lastIndexOf(marker)
+    tail = searched.slice(Math.max(last + marker.length, searched.length - marker.length + 1))
+  }
 }
 
 /** A preview token for the administrator, as the back office's Preview button issues one. */
@@ -277,14 +303,15 @@ try {
 
   const next = join(web, 'node_modules/next/dist/bin/next')
   run(['node', next, 'build'], web, siteEnv({}))
-  children.push(
-    Bun.spawn(['node', next, 'start', '--port', String(appPort)], {
-      cwd: web,
-      env: siteEnv({}),
-      stdout: 'inherit',
-      stderr: 'inherit',
-    }),
-  )
+  const appServer = Bun.spawn(['node', next, 'start', '--port', String(appPort)], {
+    cwd: web,
+    env: siteEnv({}),
+    stdout: 'pipe',
+    stderr: 'pipe',
+  })
+  children.push(appServer)
+  void echoCounting(appServer.stdout, process.stdout, dynamicUsage)
+  void echoCounting(appServer.stderr, process.stderr, dynamicUsage)
   const app = `http://localhost:${appPort}`
   await waitFor(`${app}/api/crombolo/preview`)
 
@@ -300,6 +327,19 @@ try {
     )
     const compare = await fetch(`${app}/compare`)
     check('the comparison page renders', compare.status === 200, String(compare.status))
+    // The pages that read the request, and what they ask for in the browser (story 712).
+    for (const path of [
+      '/shop',
+      '/shop?sort=price-ascending',
+      '/search?q=haar',
+      '/contact',
+      '/api/shop?sort=price-ascending',
+      '/api/search?q=haar',
+      '/api/enquiry-form?path=%2Fcontact',
+    ]) {
+      const answer = await fetch(`${app}${path}`)
+      check(`${path} answers`, answer.status === 200, String(answer.status))
+    }
   }
   const missing = await fetch(`${app}/no-such-page-at-all`)
   check('a missing page is a 404', missing.status === 404, String(missing.status))
@@ -320,6 +360,11 @@ try {
     const browser = await chromium.launch()
     try {
       const page = await browser.newPage()
+      const watchErrors = (on: typeof page) =>
+        on.on('response', (response) => {
+          if (response.status() >= 500) serverErrors.push(`${response.status()} ${response.url()}`)
+        })
+      watchErrors(page)
       const toTool: string[] = []
       page.on('request', (request) => {
         if (request.url().startsWith(stats)) toTool.push(request.url())
@@ -370,6 +415,7 @@ try {
       })
       await step('analytics: Draft Mode places nothing', async () => {
         const editor = await browser.newPage()
+        watchErrors(editor)
         editor.on('request', (request) => {
           if (request.url().startsWith(stats)) toTool.push(request.url())
         })
@@ -386,10 +432,50 @@ try {
           toTool.length === before
         )
       })
+      await step('the shop sorts as asked, and the address says so', async () => {
+        await page.goto(`${app}/shop`)
+        await page
+          .getByRole('heading', { level: 2, name: 'Single malts' })
+          .waitFor({ timeout: 15_000 })
+        await page.getByLabel('Sort').selectOption('price-ascending')
+        await page.getByRole('button', { name: 'Show' }).click()
+        await page.waitForURL(/[?&]sort=price-ascending/, { timeout: 15_000 })
+        await page
+          .getByRole('heading', { level: 2, name: 'Single malts' })
+          .waitFor({ timeout: 15_000 })
+        return (
+          (await page.getByLabel('Sort').inputValue()) === 'price-ascending' &&
+          (await page.getByRole('main').getByRole('listitem').count()) > 0
+        )
+      })
+      await step('the search finds pages for the words asked', async () => {
+        await page.goto(`${app}/search?q=haar`)
+        await page.getByText(/match(es)? “haar”/).waitFor({ timeout: 15_000 })
+        return (await page.getByRole('link', { name: 'Haar', exact: true }).count()) > 0
+      })
+      await step('the contact form sends', async () => {
+        await page.goto(`${app}/contact`)
+        await page.getByLabel('Name', { exact: true }).fill('Smoke Test')
+        await page.getByLabel('Email', { exact: true }).fill('visitor@example.com')
+        await page.getByLabel('Message', { exact: true }).fill('A bottle of Haar, please.')
+        await page.getByLabel(/happy for Harbourstone/).check()
+        // The form refuses an answer quicker than a person could give one.
+        await Bun.sleep(3_500)
+        await page.getByRole('button', { name: 'Send message' }).click()
+        await page.getByText('Received.').waitFor({ timeout: 15_000 })
+        return true
+      })
     } finally {
       await browser.close()
     }
   }
+  await Bun.sleep(500)
+  check(
+    'no page needing the request was rendered as one built ahead',
+    dynamicUsage.count === 0,
+    dynamicUsage.count ? `DYNAMIC_SERVER_USAGE ${dynamicUsage.count} time(s)` : '',
+  )
+  check('the browser was answered no 500', serverErrors.length === 0, serverErrors.join(', '))
 } finally {
   for (const child of children) child.kill()
   if (!process.argv.includes('--keep')) rmSync(work, { recursive: true, force: true })

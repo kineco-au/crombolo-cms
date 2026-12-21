@@ -9,10 +9,8 @@ import { PageHeader } from './section-intro'
 import { ShopPage } from './shop-page'
 import { WhiskyList } from './whisky-list'
 
-type Query = Promise<Record<string, string | string[] | undefined>>
-
 /** A page from the CMS, through the component for its content type. */
-export function CmsPage({ page, searchParams }: { page: Page; searchParams?: Query }) {
+export function CmsPage({ page }: { page: Page }) {
   switch (page.contentType) {
     case 'homePage':
       return <HomePage page={page} />
@@ -27,9 +25,9 @@ export function CmsPage({ page, searchParams }: { page: Page; searchParams?: Que
     case 'contactPage':
       return <ContactPage page={page} />
     case 'productCatalogue':
-      return <ShopPage page={page} searchParams={searchParams ?? Promise.resolve({})} />
+      return <ShopPage page={page} />
     case 'searchPage':
-      return <SearchPage page={page} searchParams={searchParams ?? Promise.resolve({})} />
+      return <SearchPage page={page} />
     default:
       return <PageHeader page={page} />
   }

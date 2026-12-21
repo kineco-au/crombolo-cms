@@ -833,6 +833,19 @@ Next.js 15 tags a fetch before it runs, so there every answer is kept under the
 site's tag and any change clears them all. `bun run smoke:next --next 15|16`
 builds and runs a scaffolded app on either, as CI does.
 
+**What a visit asks for, in the browser.** On 15, a page under `generateStaticParams`
+is built ahead and may not read the request. That covers `searchParams`, cookies and
+`crombolo.fresh`. One that does answers 500 with `DYNAMIC_SERVER_USAGE`, even inside
+`<Suspense>`; 16's `cacheComponents` renders such a part per request instead. So the
+Harbourstone asks for those parts from its own route handlers, in the browser, on
+both majors (story `712`):
+- the shop's listings for the address's filters, from `/api/shop`;
+- the search's results, from `/api/search`;
+- the contact form, drawn fresh for its token, from `/api/enquiry-form?path=`, which
+  answers only a form a page places.
+
+The rest of each page stays built ahead.
+
 ## A single-page app
 
 `crombolo init --template demo/harbourstone-spa` makes Harbourstone with an app in `web/`

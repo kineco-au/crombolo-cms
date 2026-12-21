@@ -4,7 +4,6 @@ import { crombolo } from '@/lib/crombolo'
 
 interface Props {
   params: Promise<{ slug?: string[] }>
-  searchParams: Promise<Record<string, string | string[] | undefined>>
 }
 
 const pathOf = async (params: Props['params']) => `/${((await params).slug ?? []).join('/')}`
@@ -27,7 +26,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 /** Every address the CMS answers: its page, its redirect, or not found. */
-export default async function Page({ params, searchParams }: Props) {
+export default async function Page({ params }: Props) {
   const page = await crombolo.resolvePage(await pathOf(params))
-  return <CmsPage page={page} searchParams={searchParams} />
+  return <CmsPage page={page} />
 }

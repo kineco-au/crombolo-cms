@@ -122,6 +122,14 @@ Tried beside 0.106.0.
   same workspace host showed the workspace's. Both addresses now answer a workspace's site
   alike: on its host, and with its link, header or cookie, to a member or a link's holder,
   never kept or indexed (711). Main's host and the back office are as they were. No migration.
+- On Next.js 15, the Harbourstone front end's shop, search and contact pages answered 500, to a
+  visit as to a prefetch: a page built ahead may not read the request there. Their per-visit
+  parts, the shop's listings as the address chooses, the search's results and the contact form,
+  are now asked for in the browser from the app's own routes, `/api/shop`, `/api/search` and
+  `/api/enquiry-form`, so the pages stay built ahead on Next.js 15 and 16 alike and look as they
+  did (712). A Next.js app of your own that reads the request in a page under
+  `generateStaticParams` does the same on 15. The Next.js smoke now fails on any 500 the browser
+  is answered and on any `DYNAMIC_SERVER_USAGE` the app logs. No migration.
 
 ## v0.106.0 — 2026-12-20
 

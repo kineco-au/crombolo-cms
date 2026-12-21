@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { type Page, text } from '@/lib/content'
+import { type Page, text } from '@/lib/fields'
 
 /** The small letter-spaced line that sits above every heading on this site. */
 export function Eyebrow({ children, tone }: { children?: ReactNode; tone?: 'light' }) {

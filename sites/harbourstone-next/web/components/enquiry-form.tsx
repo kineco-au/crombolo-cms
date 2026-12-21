@@ -1,5 +1,6 @@
 'use client'
 import { type FormEvent, useState } from 'react'
+import { useAnswer } from '@/lib/use-answer'
 
 interface Rule {
   field: string
@@ -197,4 +198,14 @@ export function EnquiryForm({ form }: { form: FormDefinition }) {
       </button>
     </form>
   )
+}
+
+/**
+ * The form the page at `path` places, drawn fresh in the browser so the page around it is built
+ * ahead: its token carries when it was drawn.
+ */
+export function PlacedEnquiryForm({ path }: { path: string }) {
+  const form = useAnswer<FormDefinition>(`/api/enquiry-form?${new URLSearchParams({ path })}`)
+  if (form === undefined) return <p className="text-muted">Loading the form…</p>
+  return form ? <EnquiryForm form={form} /> : null
 }
