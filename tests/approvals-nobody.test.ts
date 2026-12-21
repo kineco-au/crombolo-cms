@@ -1,19 +1,14 @@
 /**
  * Story 229: a workflow stage nobody could approve says so. Only enabled people count, not
- * service accounts and not the sender where the workflow refuses self-approval; sending
- * through such a stage is refused naming it; a page already waiting there says so, the
- * Content status check names it, and administrators are told once.
+ * service accounts and not the sender where the workflow refuses self-approval; sending a
+ * workspace through such a stage is refused naming it; one already waiting there says so, and
+ * the Content status check names it. Since story 692 a page is sent only in a workspace.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { approvalsNeeded } from '@crombolo/core'
-import {
-  ApprovalRepository,
-  ContentTypeRepository,
-  UserGroupRepository,
-  UserRepository,
-} from '@crombolo/data'
+import { ContentTypeRepository, UserGroupRepository, UserRepository } from '@crombolo/data'
 import type { EmailMessage, EmailPort } from '@crombolo/server'
 import { approversIn } from '../packages/server/src/approvals.ts'
 import { dialectUnderTest } from './support/db.ts'
@@ -21,6 +16,7 @@ import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './s
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const API = `${BACKOFFICE}/crombolo/api/approvals`
+const WORKSPACES = `${BACKOFFICE}/crombolo/api/workspaces`
 
 const POLICY = `import { pageType } from '@crombolo/crombolo/schema'
 
@@ -121,8 +117,23 @@ async function site(workflow: string, config: Record<string, unknown> = {}) {
     expect(created.status).toBe(201)
     return created.headers.get('umb-generated-resource') as string
   }
-  const send = (by: Harness, key: string) =>
-    by.post(`${API}/page/${key}/send`, { action: 'publish' })
+  /** The page published in a workspace of its own, and the workspace sent for approval. */
+  const send = async (by: Harness, key: string) => {
+    const made = await by.post(WORKSPACES, { name: `Send ${crypto.randomUUID().slice(0, 8)}` })
+    expect(made.status, await made.clone().text()).toBe(201)
+    const space = ((await made.json()) as { key: string }).key
+    const published = await by.call(`${V1}/document/${key}/publish`, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json', 'crombolo-workspace': space },
+      body: JSON.stringify({ publishSchedules: [{ culture: null }] }),
+    })
+    expect(published.status, await published.clone().text()).toBe(200)
+    return by.post(`${WORKSPACES}/${space}/send`, {
+      accept: (
+        await by.json<{ findings: Array<{ id: string }> }>(`${WORKSPACES}/${space}/merge`)
+      ).findings.map((f) => f.id),
+    })
+  }
   return { admin, email, page, send }
 }
 
@@ -137,7 +148,7 @@ describe(`a stage nobody can approve (${dialectUnderTest})`, () => {
     expect(said).toContain(
       'Nobody can approve \\"Legal review\\": Legal has nobody who can approve',
     )
-    expect(said).toContain('Ask an administrator to add someone who can approve to Legal')
+    expect(said).toContain('Ask an administrator to add someone who can approve')
 
     const missing = await site(WORKFLOW('compliance'))
     const other = await signInAsGroup(missing.admin, 'writer')
@@ -200,17 +211,19 @@ describe(`a stage nobody can approve (${dialectUnderTest})`, () => {
     expect(approvalsNeeded('all', await approversIn(db, ['legal']))).toBe(1)
   })
 
-  test('a page waiting there says so, the status check names it, and administrators are told once', async () => {
-    const { admin, email, page, send } = await site(WORKFLOW('legal'))
+  test('a workspace waiting there says so, and the status check names it', async () => {
+    const { admin, page, send } = await site(WORKFLOW('legal'))
     const db = admin.server.db
     const writer = await signInAsGroup(admin, 'writer')
     const legal = await signInAsGroup(admin, 'legal')
     open.push(writer, legal)
-    const key = await page(writer)
-    const sent = await send(writer, key)
-    expect(sent.status, await sent.clone().text()).toBe(200)
-    const view = (await sent.json()) as { key: string; stages: Array<{ nobody?: string }> }
-    expect(view.stages[0]?.nobody).toBeUndefined()
+    const sent = await send(writer, await page(writer))
+    expect(sent.status, await sent.clone().text()).toBe(201)
+    const view = (await sent.json()) as {
+      key: string
+      workflows: Array<{ stages: Array<{ nobody?: string }> }>
+    }
+    expect(view.workflows[0]?.stages[0]?.nobody).toBeUndefined()
 
     // Its only approver leaves the group.
     const users = new UserRepository(db)
@@ -224,10 +237,10 @@ describe(`a stage nobody can approve (${dialectUnderTest})`, () => {
       languageIsoCode: member.languageIsoCode,
       groupKeys: [],
     })
-    const now = (
-      await admin.json<{ request: { stages: Array<{ nobody?: string }> } }>(`${API}/page/${key}`)
-    ).request
-    expect(now.stages[0]?.nobody).toBe(
+    const now = await admin.json<{ workflows: Array<{ stages: Array<{ nobody?: string }> }> }>(
+      `${API}/workspace/${view.key}`,
+    )
+    expect(now.workflows[0]?.stages[0]?.nobody).toBe(
       'Nobody can approve "Legal review": Legal has nobody who can approve.',
     )
 
@@ -235,18 +248,6 @@ describe(`a stage nobody can approve (${dialectUnderTest})`, () => {
     expect(ran.status).toBe(200)
     const results = JSON.stringify(await ran.json())
     expect(results).toContain('Legal has nobody who can approve')
-    expect(results).toContain('1 page(s) wait there')
-
-    // The schedules job looks for stalled requests too.
-    await admin.server.jobs.runScheduledPublishing(new Date())
-    const told = () => email.sent.filter((m) => m.subject.startsWith('Nobody can approve'))
-    expect(told()).toHaveLength(1)
-    expect(told()[0]?.to.map((t) => t.email)).toContain('admin@crombolo.local')
-    await admin.server.jobs.runScheduledPublishing(new Date())
-    expect(told()).toHaveLength(1)
-    const history = await new ApprovalRepository(db).history(
-      (await new ApprovalRepository(db).openFor(key))?.id as number,
-    )
-    expect(history.some((h) => h.kind === 'stalled')).toBe(true)
+    expect(results).toContain('1 workspace(s) wait there')
   })
 })

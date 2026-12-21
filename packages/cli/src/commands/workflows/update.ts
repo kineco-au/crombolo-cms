@@ -40,11 +40,11 @@ async function branchKeys(refs: readonly string[] | undefined): Promise<string[]
   return refs.map((ref) => keyIn(ref) ?? (found.get(ref) as string))
 }
 
-/** An approval workflow's name, rules and what it covers (story 251). */
 /** Story 692: why `--on-edit` is refused. */
 const ON_EDIT_GONE =
   '--on-edit no longer does anything: a workspace waiting for approval is read only, so nothing is saved into it.'
 
+/** An approval workflow's name, rules and what it covers (story 251). */
 export default class WorkflowsUpdate extends BaseCommand {
   static override summary = "change an approval workflow's name, rules or what it covers"
   static override description =
@@ -98,8 +98,8 @@ export default class WorkflowsUpdate extends BaseCommand {
 
   async run() {
     const { args, flags } = await this.parse(WorkflowsUpdate)
-    refuseWorkflowChange(flags)
     if (flags['on-edit'] !== undefined) throw new CliError('usage', ON_EDIT_GONE)
+    refuseWorkflowChange(flags)
     const found = await findWorkflow(args.alias)
     const result = updateWorkflow(found.workflow, {
       name: flags.name,

@@ -172,7 +172,7 @@ describe(`a read-only group (${dialectUnderTest})`, () => {
       `${V1}/element/folder/${elementFolder}`,
       `${V1}/tree/element/root?skip=0&take=10`,
       `${V1}/redirect-management/status`,
-      `${APPROVALS}/page/${page}`,
+      `${APPROVALS}/covering/${page}`,
     ]
     for (const path of reads) expect([path, (await reader.call(path)).status]).toEqual([path, 200])
     expect(await reader.json<unknown>(`${V1}/user/current/permissions/media?id=${folder}`)).toEqual(
@@ -207,8 +207,6 @@ describe(`a read-only group (${dialectUnderTest})`, () => {
       ['PUT', `${V1}/element/folder/${elementFolder}`, { name: 'Renamed' }],
       ['DELETE', `${V1}/element/folder/${elementFolder}`],
       ['DELETE', `${V1}/recycle-bin/element`],
-      ['POST', `${APPROVALS}/page/${page}/send`, { action: 'publish' }],
-      ['POST', `${APPROVALS}/page/${page}/send`, { action: 'unpublish' }],
     ]
     for (const [method, path, body] of writes) {
       const response = await reader.call(path, {
@@ -219,12 +217,9 @@ describe(`a read-only group (${dialectUnderTest})`, () => {
       expect([method, path, response.status]).toEqual([method, path, 403])
     }
 
-    // Nothing changed, and nothing was asked for
+    // Nothing changed
     expect((await admin.call(`${V1}/media/${folder}`)).status).toBe(200)
     expect((await admin.call(`${V1}/element/${element}`)).status).toBe(200)
-    expect(
-      (await admin.json<{ request?: unknown }>(`${APPROVALS}/page/${page}`)).request,
-    ).toBeUndefined()
     expect(await admin.json<{ status: string }>(`${V1}/redirect-management/status`)).toMatchObject({
       status: 'Enabled',
     })

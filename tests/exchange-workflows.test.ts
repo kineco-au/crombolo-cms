@@ -1,9 +1,8 @@
 /**
  * Story 367: an exchanged sign-in never skips a workflow. A token exchanged
  * through a provider (364) is gated as the command line is, even for an
- * administrator whose workflow lets publishers skip: it may send a page for
- * approval but never publish over one, edit past `on-edit`, skip approval on a
- * rollback or push the whole site while any workflow exists.
+ * administrator whose workflow lets publishers skip: it never publishes over one,
+ * skips approval on a rollback or pushes the whole site while any workflow exists.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
 import { randomUUID } from 'node:crypto'
@@ -18,11 +17,10 @@ import {
 import { JWT_TOKEN_TYPE, oidc, REMOTE_API_PATH, TOKEN_EXCHANGE_GRANT } from '@crombolo/server'
 import { exportJWK, generateKeyPair, SignJWT } from 'jose'
 import { dialectUnderTest } from './support/db.ts'
-import { BACKOFFICE, type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
+import { type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const API = `${ORIGIN}${REMOTE_API_PATH}`
-const APPROVALS = `${BACKOFFICE}/crombolo/api/approvals`
 const AUDIENCE = 'api://crombolo-remote'
 
 const TYPE = (alias: string) => `import { pageType, textarea } from '@crombolo/crombolo/schema'
@@ -35,14 +33,13 @@ export const ${alias} = pageType({
 `
 
 // Story 229: the administrator is the stage's only approver, so may approve their own.
-const WORKFLOW = (onEdit: string) => `import { workflow } from '@crombolo/crombolo/schema'
+const WORKFLOW = `import { workflow } from '@crombolo/crombolo/schema'
 import { policy } from '../../components/content-types/policy.type.ts'
 
 export const policySignOff = workflow({
   name: 'Policy sign-off',
   appliesTo: { contentTypes: [policy] },
   publishersMaySkip: true,
-  onEdit: '${onEdit}',
   unpublish: true,
   selfApproval: 'allowed',
   stages: [{ alias: 'legal', approvers: ['admin'] }],
@@ -83,12 +80,12 @@ afterEach(async () => {
 })
 
 /** A site with a Policy type under a workflow publishers may skip, a Note under none, and the admin signed in by exchange. */
-async function site(onEdit = 'withdraw') {
+async function site() {
   const root = mkdtempSync(join(process.cwd(), 'output', 'exchange-workflows-'))
   dirs.push(root)
   const files: Record<string, string> = {
     'schema/schema.ts': SCHEMA_TS,
-    'components/workflows/policySignOff.ts': WORKFLOW(onEdit),
+    'components/workflows/policySignOff.ts': WORKFLOW,
   }
   for (const alias of ['policy', 'note']) {
     files[`components/content-types/${alias}.type.ts`] = TYPE(alias)
@@ -207,9 +204,6 @@ describe(`an exchanged sign-in and workflows (${dialectUnderTest})`, () => {
       includeUnpublishedDescendants: true,
     })
     expect(branch.status).toBe(400)
-    expect(
-      (await tool(`${APPROVALS}/page/${key}/send`, 'POST', { action: 'publish' })).status,
-    ).toBe(200)
 
     // The same person, signed in themselves, may still skip.
     const other = await page('policy', 'Terms')
@@ -223,27 +217,6 @@ describe(`an exchanged sign-in and workflows (${dialectUnderTest})`, () => {
     const { tool, page } = await site()
     const key = await page('note', 'Opening hours')
     expect((await tool(`${V1}/document/${key}/publish`, 'PUT', PUBLISH)).status).toBe(200)
-  })
-
-  test('on-edit holds it, though the person is an administrator', async () => {
-    const { h, tool, page } = await site('lock')
-    const key = await page('policy', 'Privacy')
-    expect((await h.post(`${APPROVALS}/page/${key}/send`, { action: 'publish' })).status).toBe(200)
-    const etag = (await tool(`${V1}/document/${key}`)).headers.get('etag') as string
-    const save = {
-      template: null,
-      values: [{ alias: 'body', culture: null, segment: null, value: 'changed' }],
-      variants: [{ culture: null, segment: null, name: 'Privacy' }],
-    }
-    const refused = await tool(`${V1}/document/${key}`, 'PUT', save, { 'if-match': etag })
-    expect(refused.status).toBe(400)
-    expect(JSON.stringify(await refused.json())).toContain('waiting for approval')
-    const own = await h.call(`${V1}/document/${key}`, {
-      method: 'PUT',
-      headers: { 'content-type': 'application/json', 'if-match': etag },
-      body: JSON.stringify(save),
-    })
-    expect(own.status).toBe(200)
   })
 
   test('skips no approval on a rollback, and pushes no site while a workflow exists', async () => {

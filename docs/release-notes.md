@@ -6,6 +6,21 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **A page is no longer sent for approval on its own, and what was left of that is gone (692).**
+  A page's Workflow tab, the per-page items in the Inbox, and the routes and commands that took a
+  page's request are removed. A page's Info tab shows the workflow covering it instead: its stages
+  and who approves each, and **Edit this workflow** for whoever may change workflows.
+  `crombolo approvals approve|send-back|withdraw` take a workspace only, and `--comment` is refused,
+  naming `--note`. `crombolo approvals list` and the remote protocol's `approvals` list workspaces
+  only: `items` is gone from their JSON. `approvals/pages/…` on the remote protocol, and the page
+  and request routes of the back office's approvals API, answer `404`. A workflow's `onEdit` is no
+  longer read or written; a file still carrying it is accepted, and its version does not change.
+  `crombolo workflows update --on-edit` is refused. The e-mail to administrators about a page's
+  request left with nobody to approve it went with them, and `Crombolo.ApprovalStalled` is raised
+  by nothing. `crombolo upgrade check` names each page's request still open, with where it waits
+  (`perPageRequests`, each with `stages`), and exits 21 while any is, whether workflows are on or
+  off.
+
 - **A page's History shows its merges, and its Info tab lists no changes (714).** A workspace merged
   into a page is one entry in its History tab: its name, who merged it, who sent it, and when it goes
   live. Choosing it shows every field before and after, and the comments it kept. A version opens
@@ -61,6 +76,21 @@ point at `docs/stories/`.
   same goes for `--profile` and SIGHUP. If the new server does not start, `crombolo start` exits,
   and the command says that the site is stopped and why. Larger instances restart as before, with
   no outage. No migration.
+
+### Migrations
+
+- 152 `RemoveRequestsForOnePage` (story 692): every page's own request is deleted, with its
+  stages and history; a workspace's are left as they were. It refuses while one is still open,
+  naming each, its page and where it waits.
+
+### Upgrade notes
+
+- **Finish every page's request before upgrading (story 692).** On the release before, approve,
+  send back or withdraw each page's request still waiting or waiting for its time; `crombolo
+  upgrade check` names them. The upgrade refuses to start while one is open. Decided requests are
+  deleted with their notes; the audit log keeps who sent and decided each, and when.
+- Scripts reading `items` from `crombolo approvals list -o json` or the remote `approvals` list
+  read `workspaces`; those passing `--comment` pass `--note`, and those passing `--on-edit` drop it.
 
 ## v0.107.0 — 2026-12-21
 

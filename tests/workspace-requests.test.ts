@@ -691,13 +691,13 @@ describe(`approval stands in for Publish when a workspace is sent (${dialectUnde
     }
     return { status: response.status, ...said }
   }
-  /** Published in Main through its workflow. */
+  /** Published in Main through its workflow: sent in a workspace and approved (story 692). */
   const publishInMain = async (s: Site, page: string) => {
-    await s.ok(
-      await s.remote(s.admin, 'POST', `approvals/pages/${page}/send`, { action: 'publish' }),
-      201,
-    )
-    await s.ok(await s.remote(s.people.legal, 'POST', `approvals/pages/${page}/approve`, {}))
+    const key = await s.workspace(`Publish ${crypto.randomUUID().slice(0, 8)}`, [
+      [page, String((await s.inMain(page)).body ?? 'Text')],
+    ])
+    await s.ok(await s.send(key), 201)
+    await s.ok(await s.decide(s.people.legal, key, 'approve'))
     expect((await s.inMain(page)).state).toBe('Published')
   }
 

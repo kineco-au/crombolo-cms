@@ -27,7 +27,7 @@ import {
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const VIEW_AS = `${BACKOFFICE}/crombolo/api/view-as`
-const APPROVALS = `${BACKOFFICE}/crombolo/api/approvals`
+const WORKSPACES = `${BACKOFFICE}/crombolo/api/workspaces`
 
 const POLICY = `import { pageType, textarea } from '@crombolo/crombolo/schema'
 
@@ -327,11 +327,27 @@ describe(`viewing the back office as a group (${dialectUnderTest})`, () => {
     const { admin, byAlias, page, viewAs } = await site()
     // Story 229: someone in Legal, or nobody could approve its stage and sending is refused.
     open.push(await signInAsGroup(admin, 'legal', 'legal-member@example.com'))
+    // Story 692: a page is sent in a workspace; the stages are its covering workflow's.
     const send = async (key: string) => {
-      const response = await admin.post(`${APPROVALS}/page/${key}/send`, { action: 'publish' })
-      expect(response.status, await response.clone().text()).toBe(200)
-      const view = (await response.json()) as { stages: Array<{ alias: string; state: string }> }
-      return Object.fromEntries(view.stages.map((s) => [s.alias, s.state]))
+      const made = await admin.post(WORKSPACES, { name: `Send ${crypto.randomUUID().slice(0, 8)}` })
+      expect(made.status, await made.clone().text()).toBe(201)
+      const space = ((await made.json()) as { key: string }).key
+      const published = await admin.call(`${V1}/document/${key}/publish`, {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json', 'crombolo-workspace': space },
+        body: JSON.stringify({ publishSchedules: [{ culture: null }] }),
+      })
+      expect(published.status, await published.clone().text()).toBe(200)
+      const response = await admin.post(`${WORKSPACES}/${space}/send`, {
+        accept: (
+          await admin.json<{ findings: Array<{ id: string }> }>(`${WORKSPACES}/${space}/merge`)
+        ).findings.map((f) => f.id),
+      })
+      expect(response.status, await response.clone().text()).toBe(201)
+      const view = (await response.json()) as {
+        workflows: Array<{ stages: Array<{ alias: string; state: string }> }>
+      }
+      return Object.fromEntries(view.workflows[0]?.stages.map((s) => [s.alias, s.state]) ?? [])
     }
     // As themselves, an administrator is not in Legal: its stage waits.
     expect((await send(await page('Own'))).legal).toBe('waiting')
