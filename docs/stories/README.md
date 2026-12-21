@@ -297,7 +297,6 @@ it.
 |---|---|---|---|---|---|
 | `454` | Extensions in a workspace | should | XL | abandoned | superseded by 459 |
 | `692` | Approvals per page are removed | must | M | ready | 669, 687, 691 |
-| `711` | The Delivery API at Crombolo's address answers a workspace's site on its host | must | S | ready | 626 |
 
 ### Epic T — Types and templates
 

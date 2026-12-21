@@ -404,7 +404,7 @@ describe(`the Delivery API's analytics (${dialectUnderTest})`, () => {
     const handoff = await h.server.fetch(new Request(url, { redirect: 'manual' }))
     const cookie = handoff.headers.getSetCookie()[0]?.split(';')[0] as string
     const inWorkspace = await h.server.fetch(
-      new Request(new URL('/umbraco/delivery/api/v2/analytics', url), { headers: { cookie } }),
+      new Request(new URL('/crombolo/delivery/api/v2/analytics', url), { headers: { cookie } }),
     )
     expect(inWorkspace.status).toBe(200)
     expect(await inWorkspace.json()).toEqual(NONE)

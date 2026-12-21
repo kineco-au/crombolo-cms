@@ -115,6 +115,12 @@ Tried beside 0.106.0.
   its media files arriving opened (710). A wrong or missing passphrase is refused in the same
   words as before, with nothing staged, and the passphrase is kept nowhere: not in the
   workspace, its change, the audit log or the log. No migration.
+- A front end previewing a workspace through Crombolo's own Delivery API address,
+  `/crombolo/delivery/api`, as `@crombolo/delivery-client` and `@crombolo/next-integration` call
+  it, showed Main's pages, settings, dictionary and analytics, where Umbraco's address on the
+  same workspace host showed the workspace's. Both addresses now answer a workspace's site
+  alike: on its host, and with its link, header or cookie, to a member or a link's holder,
+  never kept or indexed (711). Main's host and the back office are as they were. No migration.
 
 ## v0.106.0 — 2026-12-20
 

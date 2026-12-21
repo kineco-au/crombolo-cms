@@ -133,6 +133,16 @@ while it shows the preview. An address without a scheme and host is said at boot
 and never used. A page whose type has no address answers a message the
 backoffice shows instead of opening anything.
 
+### A workspace's site
+
+Both addresses answer a workspace's site exactly alike ([`workspaces.md`](workspaces.md)): on the
+workspace's host, or with its link in the address, its `Crombolo-Workspace-Link` header or its
+cookie, every read (pages, settings, the dictionary, analytics) is the workspace's, answered only
+to a member or a link's holder, `private, no-store`, never indexed, with analytics every field
+`null`. So `@crombolo/delivery-client` or a front end pointed at the workspace's host shows the
+workspace. Anything else under the back office's path is never a workspace's. Until story `711`,
+Crombolo's address answered Main there.
+
 ## Requests from another origin
 
 An app served from another origin — `https://app.example.com` calling the CMS at
