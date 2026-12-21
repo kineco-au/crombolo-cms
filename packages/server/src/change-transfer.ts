@@ -1400,7 +1400,8 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       const ordered =
         change.kind === 'site'
           ? [
-              ...change.pages.filter((p) => p.action !== 'delete'),
+              // Story 709: a site file lists its pages in its own order, a parent maybe after them.
+              ...parentsFirst(change.pages.filter((p) => p.action !== 'delete')),
               ...[...deleted.values()].sort((a, b) => depth(a) - depth(b)),
             ]
           : parentsFirst(change.pages)
@@ -2878,6 +2879,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       } else leftOut.push(path)
     }
     const folders = new Map<string, ChangeFolder>()
+    const placing: Array<{ key: string; parent: string; sortOrder: number }> = []
     for (const node of loaded.set.nodes) {
       if (isBundleFolder(node.kind)) {
         folders.set(normaliseUuid(node.key), {
@@ -2897,6 +2899,12 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         !node.parent && node.kind === 'document' && input.asImport?.under
           ? normaliseUuid(input.asImport.under)
           : null
+      if (node.kind === 'document')
+        placing.push({
+          key: normaliseUuid(node.key),
+          parent: node.parent ? normaliseUuid(node.parent) : (under ?? 'root'),
+          sortOrder: node.sortOrder,
+        })
       after.pages[normaliseUuid(node.key)] = {
         kind: node.kind,
         parentKey: node.parent ? normaliseUuid(node.parent) : under,
@@ -3064,6 +3072,18 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         lastChange: null,
       })
     }
+    // Story 709: a page it makes or moves goes where it stands among its siblings in the file.
+    const siblings = new Map<string, string[]>()
+    for (const { key, parent } of placing.sort((a, b) => a.sortOrder - b.sortOrder))
+      siblings.set(parent, [...(siblings.get(parent) ?? []), key])
+    for (const page of pages)
+      if (
+        page.kind === 'document' &&
+        (page.action === 'create' || page.beforeParentKey !== undefined)
+      ) {
+        const among = siblings.get(page.parentKey ?? 'root')
+        if (among) page.siblings = among
+      }
     // Story 616: the folders above what it brings. One nothing brought is in stays behind.
     const needed = new Set<string>()
     for (const page of pages) {
