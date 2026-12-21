@@ -1,6 +1,6 @@
 # 699 — A site short of memory sheds work and says so, before it is killed
 
-**Epic:** M — Running at scale · **Priority:** should · **Size:** M · **Release:** after 0.106
+**Epic:** M — Running at scale · **Priority:** should · **Size:** M · **Release:** next after 0.107
 **Depends on:** 698
 
 ## Story
@@ -62,6 +62,14 @@ Taken as the default, not asked:
   - close to the limit: "The site is close to its memory limit."
   - shedding: "The site is short of memory. Previews and background jobs are paused."
   - restarting did not help: "The site is short of memory. It needs a larger instance."
+
+## Decided 2026-12-21
+
+- **A supervisor is named by `CROMBOLO_SUPERVISED=true`,** since whether one restarts the site is a fact
+  about the deployment, not the site. `crombolo status` says whether it is set.
+- **Four webhook events:** `Crombolo.MemoryShort` (shedding began), `Crombolo.MemoryRecovered`,
+  `Crombolo.MemoryRestart` and `Crombolo.MemoryRestartHeld`. Each carries the limit, the memory in use
+  and what is paused.
 
 ## Plan
 
