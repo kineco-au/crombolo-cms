@@ -58,7 +58,8 @@ Maintainer, 2026-12-21:
 - [x] It works with every tool built by then, and `docs/analytics.md` and the headless docs say how.
 
   The browser checks are in the examples' smoke runs (`scripts/next-smoke.ts` on the Harbourstone,
-  both Next.js majors, and `scripts/spa-smoke.ts`), which CI runs; they were not run locally. The
+  both Next.js majors, and `scripts/spa-smoke.ts`), which CI runs with `--browser-tests` or
+  `--release`; they were not run locally. The
   Analytics tab needs nothing new: figures are asked by address, and a page's is the same whichever
   front end draws it. Plausible is the only tool built.
 
@@ -103,9 +104,12 @@ Built 2026-12-21 on `story-626`.
   `script.manual.js`, which sends each page to `/api/event` as Plausible's does. The SPA smoke and
   the Next.js smoke (Harbourstone only) connect it with `crombolo analytics set`, then check in
   Chromium: nothing fetched or sent before `allow()`, even after moving page; one count on agreeing;
-  one for each page moved to, Back included; nothing in a preview or Draft Mode. CI's Next.js job
-  installs Chromium for the Harbourstone runs. 602's browser test expects the manual script and
-  its event.
+  one for each page moved to, Back included; nothing in a preview or Draft Mode. They run, as the
+  browser suite does, only when the last commit's message says `--browser-tests` or `--release`
+  (maintainer, 2026-12-21): the `next` and `spa` jobs set `CROMBOLO_ANALYTICS_BROWSER_CHECKS=1` on
+  the browser suite's condition, the scripts' `--analytics` does the same locally, and the `next`
+  job installs Chromium for the Harbourstone only then. The smokes' other checks run on every push
+  as before. 602's browser test expects the manual script and its event.
 - **Tests:** `tests/analytics-front-end.test.ts` (the loader with a stand-in tool and with Plausible,
   the client's helpers, CORS, and on a site: none and set up, the ETag after a change, preview,
   `Start-Item` and a website left out, a private API with and without the key, no key or secret for

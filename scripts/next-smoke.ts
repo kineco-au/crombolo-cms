@@ -11,7 +11,8 @@
  * file, as docs/delivery-api.md, "A Next.js front end", tells a site to.
  * On the Harbourstone, Chromium checks the visits a stand-in for Plausible is told
  * of (story 626): none before the visitor agrees, then one for the page and one
- * for each page moved to. CI runs it for both majors.
+ * for each page moved to, with `--analytics` or `CROMBOLO_ANALYTICS_BROWSER_CHECKS=1`,
+ * which CI sets only when the browser suite runs. CI runs it for both majors.
  */
 import {
   cpSync,
@@ -205,7 +206,10 @@ try {
         .join('\n'),
     )
   }
-  const harbourstone = templateId === 'demo/harbourstone-next'
+  // Story 626's checks in Chromium, only when the browser suite runs.
+  const harbourstone =
+    templateId === 'demo/harbourstone-next' &&
+    (process.argv.includes('--analytics') || process.env.CROMBOLO_ANALYTICS_BROWSER_CHECKS === '1')
   const counted: PlausibleEvent[] = []
   let stats = ''
   if (harbourstone) {
@@ -245,7 +249,7 @@ try {
       env: siteEnv({
         PORT: String(cmsPort),
         CROMBOLO_APP_URL: `http://localhost:${appPort}`,
-        // An administrator, whose preview token opens Draft Mode.
+        // An administrator, whose preview token opens Draft Mode (story 626's checks).
         ...(harbourstone ? { CROMBOLO_ADMIN_PASSWORD: 'harbour-smoke-admin-1' } : {}),
       }),
       stdout: 'inherit',
