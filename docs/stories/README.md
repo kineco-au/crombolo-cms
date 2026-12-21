@@ -182,7 +182,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `121` | Reads from a Postgres replica | could | M | ready | 174 |
 | `185` | Several API nodes behind one load balancer | should | L | ready | 187 |
 | `698` | A site runs within 512 MB, and a test holds it there | should | M | in progress | 175 |
-| `699` | A site short of memory sheds work and says so, before it is killed | should | M | backlog | 698 |
+| `699` | A site short of memory sheds work and says so, before it is killed | should | M | in progress | 698 |
 
 ### Epic N — The assistant (closed with 179)
 
