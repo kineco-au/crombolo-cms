@@ -294,10 +294,14 @@ of either, and Main's are laid in wherever its definitions are opened (`withMain
 
   | Setting | Default | |
   |---|---|---|
-  | `CROMBOLO_WORKSPACE_PROCESSES` | 10 | processes on a node; past it the least recently used is stopped |
+  | `CROMBOLO_WORKSPACE_PROCESSES` | 10, or what half the memory limit has room for (story 699) | processes on a node; past it the least recently used is stopped |
   | `CROMBOLO_WORKSPACE_PROCESS_IDLE_MINUTES` | 30 | stopped after this long unused |
-  | `CROMBOLO_WORKSPACE_PROCESS_MEMORY_MB` | 1024 | stopped past this much memory, reported every two seconds |
+  | `CROMBOLO_WORKSPACE_PROCESS_MEMORY_MB` | 1024, or its share of that half | stopped past this much memory, reported every two seconds |
   | `CROMBOLO_WORKSPACE_RENDER_SECONDS` | 30 | one page's time; past it the process is stopped |
+
+  While the site is short of memory none is started, and those running are stopped: the
+  preview answers 503, "Previews are off for now" ([`operations.md`](operations.md), "When a
+  site is short of memory").
 
   A merge or discard stops it too. A database in memory (`CROMBOLO_SQLITE_FILE=:memory:`,
   as the unit tests run) cannot be opened from another process, so there the workspace

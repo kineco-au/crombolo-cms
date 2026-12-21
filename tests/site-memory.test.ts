@@ -3,6 +3,8 @@
  * not, a workspace's preview, the webhooks, and one restart an hour. What it holds is given here.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
 import {
   claimMemoryRestart,
   type Db,
@@ -31,6 +33,7 @@ import { dialectUnderTest, migratedDb } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
 
 const MB = 1024 * 1024
+const dirs: string[] = []
 const open: Array<{ close(): Promise<unknown> }> = []
 afterEach(async () => {
   while (open.length > 0)
@@ -38,6 +41,7 @@ afterEach(async () => {
       .pop()
       ?.close()
       .catch(() => {})
+  while (dirs.length > 0) rmSync(dirs.pop() as string, { recursive: true, force: true })
 })
 
 const limits = (more: Partial<CromboloConfig['memory']> = {}): CromboloConfig['memory'] => ({
@@ -52,10 +56,13 @@ const limits = (more: Partial<CromboloConfig['memory']> = {}): CromboloConfig['m
 })
 
 /** A server whose memory and clock are given; `at` puts it there and has it look. */
-async function site(memory: Partial<CromboloConfig['memory']> = {}) {
+async function site(
+  memory: Partial<CromboloConfig['memory']> = {},
+  more: Partial<CromboloConfig> = {},
+) {
   const now = { mb: 100, at: Date.now(), restarts: 0 }
   const h = await signedInServer({
-    config: { memory: limits(memory) },
+    config: { memory: limits(memory), ...more },
     server: {
       memory: {
         used: () => now.mb * MB,
@@ -88,7 +95,11 @@ const health = async (h: Harness) => {
 
 describe(`who is told (${dialectUnderTest})`, () => {
   test('administrators in each state and nobody else; status, its check and /health agree', async () => {
-    const { h, at, recover } = await site()
+    // A file, so the command line's report can open the database too.
+    mkdirSync(join(process.cwd(), 'output'), { recursive: true })
+    const dir = mkdtempSync(join(process.cwd(), 'output', 'site-memory-'))
+    dirs.push(dir)
+    const { h, at, recover } = await site({}, { sqliteFile: join(dir, 'site.sqlite') })
     const writer = await signInAsGroup(h)
     const states = [
       ['ok', () => at(100)],
@@ -110,7 +121,10 @@ describe(`who is told (${dialectUnderTest})`, () => {
       })
       const report = await siteStatus(h.server.config)
       expect(report.memory).toMatchObject({ limitMb: 1000, supervised: false })
-      if (dialectUnderTest !== 'sqlite') expect(report.memory.servers[0]?.state).toBe(state)
+      expect(report.memory.servers.map((server) => server.state)).toEqual([state])
+      expect(report.warnings.filter((warning) => warning.includes('memory'))).toHaveLength(
+        state === 'ok' ? 0 : 1,
+      )
       const checked = (await (
         await h.post(`${V1}/health-check-group/Servers/check`, {})
       ).json()) as { checks: Array<{ results: Array<{ message: string; resultType: string }> }> }

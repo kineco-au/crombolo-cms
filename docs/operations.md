@@ -72,7 +72,9 @@ short:
 
 - **Each extension** with a server half is a process of about 40 MB.
 - **Each workspace with a changed template** that someone looks at is a process of about 120 MB,
-  up to `CROMBOLO_WORKSPACE_PROCESSES` (10) at once. On 512 MB set it to `1`.
+  up to `CROMBOLO_WORKSPACE_PROCESSES` at once: where the site knows its memory limit, as many as
+  half of it has room for at 192 MB each (1 on 512 MB, 2 on 1 GB, up to 10), else 10. The setting
+  wins over either.
 - **Restarting in place needs room for two servers.** `crombolo restart`, SIGHUP and a remote's
   restart start the new server beside the old ("Restarting", below). A 512 MB instance has that
   room just after a start (459 MB held) and not once the site has been used: the system then
@@ -83,6 +85,65 @@ short:
   collects more often for it. Set `BUN_JSC_forceRAMSize`, in bytes, to choose another.
 - **A larger site** needs more: [`performance.md`](performance.md), "Supported workloads and
   resources".
+
+## When a site is short of memory
+
+Story `699`. A site that knows its memory limit gives up what can wait before the system kills it.
+The limit is the container's own, else `CROMBOLO_MEMORY_LIMIT_MB`. With neither, nothing here runs.
+
+Every five seconds it looks at the memory it holds (`memory-watch.ts`):
+
+| At | It |
+| --- | --- |
+| 80% of the limit (`CROMBOLO_MEMORY_WARN_PERCENT`) | says it is close to it, and changes nothing |
+| 90% (`CROMBOLO_MEMORY_SHED_PERCENT`) | pauses previews and the background jobs that can wait, and gives up memory in the order below until it is back under |
+| under 80% for a minute | turns everything back on, and runs the clean-up that fell due |
+
+**What counts is what is held**, not a container's raw count: `memory.current` less file cache and
+reclaimable slab, which the system takes back when it needs them. The raw count reaches 100% on a
+site that fits, so do not alert on it; `/health` has the figure the site goes by. Where there is no
+container count, it is the server's resident memory and that of the processes it started.
+
+**What is given up, in order:**
+1. what the server remembers to answer faster (its media, pages' answers and drafts), dropped and
+   collected, at most twice a minute;
+2. workspaces' preview processes, the least recently used first. None is started until it recovers:
+   such a preview answers 503, "Previews are off for now", and a check counts its page as not
+   checked rather than broken. A workspace that changed no template is still shown;
+3. an extension's process that nothing has used for ten seconds, started again at its next call.
+
+**The jobs that wait:** search indexing, clean-up (old versions, audit entries, searches,
+activity, notifications, uploads and kept analytics figures) and translation services' jobs.
+
+**What never waits:** published pages, which are served from a cache that is kept, and edits.
+Neither do scheduled publishing, approvals, form handlers, webhooks and events, the site's and its
+extensions' own jobs, or an import, install, backup or export somebody asks for.
+
+**Restarting itself.** Still over after five minutes (`CROMBOLO_MEMORY_RESTART_MINUTES`) with
+nothing left to give up, a site with `CROMBOLO_SUPERVISED=true` takes no more requests, finishes
+those in hand (up to a minute), returns its jobs to the queue and exits with code **75**.
+- **Something else must start it again**: a container's restart policy, systemd, or a hosting
+  platform. `crombolo start` watches its server but leaves when the server does, so it does not
+  count, and there are never two servers at once. Any policy works, one for failures only included.
+- **Set `CROMBOLO_SUPERVISED=true` only where that is so.** Without it the site stays up, short, and
+  never exits. `crombolo status` says whether it is set.
+- **At most once an hour** (`CROMBOLO_MEMORY_RESTART_EVERY_MINUTES`) for the whole site, so several
+  servers short together restart one at a time, an hour apart.
+- **Never when it became short within those five minutes of starting:** a restart would not help. It
+  stays up with everything paused and says it needs a larger instance, as it does within the hour.
+- **It waits for a request that has taken over five seconds**, such as an import, for up to half an
+  hour.
+
+**Who is told:**
+- administrators, by a banner in the back office; nobody else sees it;
+- `/health`: `degraded` and `memory: { state, limitMb, usedMb, since, paused }`, `state` one of `ok`,
+  `close`, `short` and `held` (short, and a restart held back). It answers 200 throughout: the site
+  still serves, and draining it would only move its load;
+- `crombolo status`, for every server, and the **Memory** check in Settings, Health Check, Servers;
+- webhooks: `Crombolo.MemoryShort`, `Crombolo.MemoryRecovered`, `Crombolo.MemoryRestart` and
+  `Crombolo.MemoryRestartHeld` ([`webhooks.md`](webhooks.md)).
+
+A worker does the same for its own jobs, and says so at its own `/health`.
 
 ## First boot
 
@@ -1409,7 +1470,8 @@ It is the same in development, where a restart also keeps the administrator's
 password as it is. SIGINT and SIGTERM stop the supervisor and its server
 together, with the exit codes a start had before: a second signal leaves at
 once. A server that exits by itself takes the supervisor with it, so a
-platform's restart policy still sees a crash. `crombolo pull`, which serves the
+platform's restart policy still sees a crash, and a site leaving because it is short of
+memory ("When a site is short of memory", above). `crombolo pull`, which serves the
 site it pulled, does not supervise, so nothing restarts it.
 
 ### Plugins

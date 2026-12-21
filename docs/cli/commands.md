@@ -179,6 +179,7 @@ crombolo status
   - `role` (string)
   - `release` (string)
   - `older` (boolean)
+- `memory` (object)
 - `backOffice` (object)
 - `problems` (array of string)
 - `warnings` (array of string)
