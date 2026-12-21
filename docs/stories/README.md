@@ -297,6 +297,8 @@ it.
 | `454` | Extensions in a workspace | should | XL | abandoned | superseded by 459 |
 | `692` | Approvals per page are removed | must | M | ready | 669, 687, 691 |
 | `702` | A site's own config asks a choice at a workspace's merge | should | S | in progress | 696 |
+| `703` | Where Main takes changes only by a merge, a publish no workflow covers can go to Main in one step | should | S | backlog | 669, 696, 702 |
+| `704` | A merge choice's default can follow who merges | could | S | backlog | 696, 702 |
 
 ### Epic T — Types and templates
 
