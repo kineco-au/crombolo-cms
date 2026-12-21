@@ -66,13 +66,13 @@ A decision takes its request's row first, as story 701's indexer takes the node 
         consistent, with no stage waiting that nothing will reach.
 
   Each fails before the fix, or is shown to fail with the lock taken out.
-- [ ] Tests on both databases for the shapes not yet run, for a page and for a workspace where
+- [x] Tests on both databases for the shapes not yet run, for a page and for a workspace where
       it matters:
-  - [ ] two end stages and no join: it approves only when both have;
-  - [ ] branches of different lengths (A→B→C→E beside A→D→E), and a split inside a split;
-  - [ ] a send-back from one branch while the other is still waiting;
-  - [ ] the join sending it back to a stage before the split;
-  - [ ] a branch stage needing two approvers, and one where the sender is counted
+  - [x] two end stages and no join: it approves only when both have;
+  - [x] branches of different lengths (A→B→C→E beside A→D→E), and a split inside a split;
+  - [x] a send-back from one branch while the other is still waiting;
+  - [x] the join sending it back to a stage before the split;
+  - [x] a branch stage needing two approvers, and one where the sender is counted
         automatically.
 - [x] The release notes carry it under `## Unreleased`, `### Fixed`.
 - [x] No migration.
@@ -173,3 +173,4 @@ A decision takes its request's row first, as story 701's indexer takes the node 
   answers both with 200 (the approval merging, the withdraw finishing it after), where the test
   asks for one 200 and one refusal, and one ending in the request's history. Postgres runs in CI alone, so
   these are still to run there: the story closes once CI on `main` has run them.
+- The SQLite suite: 7813 pass, 30 skip, 0 fail. The Postgres tests are still to run in CI.

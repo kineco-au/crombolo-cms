@@ -1303,7 +1303,8 @@ describe(`a workspace through a branching workflow's other shapes (${dialectUnde
     expect(back.workflows.every((w) => w.state !== 'waiting' && w.waitingOn.length === 0)).toBe(
       true,
     )
-    expect((await s.decide(compliance, key, 'approve')).status).toBe(409)
+    // Nothing waits to be decided: the request is not found by its workspace any more.
+    expect((await s.decide(compliance, key, 'approve')).status).toBe(404)
     expect((await s.viewOf(key)).sent).toBe(false)
     expect((await s.inMain(flyer)).body).toBe('Winter first')
   })
