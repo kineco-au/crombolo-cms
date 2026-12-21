@@ -4,7 +4,8 @@
  * it, sends the same request there, so nothing typed is lost, and switches to it. Cancel
  * leaves the refusal as it came. Story 671: *Publish without approval*, for a publisher every
  * covering workflow lets skip it, sends it to Main; story 672: for an administrator where it
- * does not, once a *Reason* is typed. Registered by `workspaces.js`.
+ * does not, once a *Reason* is typed. Story 703: titled *New workspace*, with the reason in an
+ * info box under the title. Registered by `workspaces.js`.
  */
 
 import {
@@ -16,6 +17,7 @@ import {
   WITHOUT_APPROVAL,
   withReason,
 } from './covered-prompt-model.js'
+import './callout.js'
 import { actionElement } from './dialog-actions.js'
 import { useDialogStyles } from './dialog-styles.js'
 import { switchWorkspace } from './workspace-choosing.js'
@@ -36,6 +38,10 @@ export function askForWorkspace(covered, doc = document) {
     layout.headline = model.title
     const form = doc.createElement('form')
     form.id = 'crombolo-covered-form'
+    const info = doc.createElement('crombolo-callout')
+    info.setAttribute('kind', 'info')
+    info.textContent = model.info
+    form.append(info)
     const label = doc.createElement('label')
     const span = doc.createElement('span')
     span.textContent = PROMPT_WORDS.name
@@ -123,6 +129,9 @@ const thePrompt = () => {
   })
   return shared
 }
+
+/** Story 703: the one prompt, whose `inWorkspace` *Publish to Main* saves and publishes through. */
+export const sharedCoveredPrompt = () => thePrompt()
 
 /**
  * Story 684: `fetch` for the back office's own routes that write types and code or settings,

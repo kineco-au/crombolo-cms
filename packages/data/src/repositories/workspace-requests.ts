@@ -46,16 +46,25 @@ export interface WorkspaceRequest {
 export interface RequestChoices {
   answers: Record<string, string>
   changedBy: { key: string; name: string } | null
+  /** Story 704: each choice's default for its sender's user groups, taken at the send. */
+  defaults?: Record<string, string>
 }
 
 const choicesFrom = (raw: unknown): RequestChoices => {
   if (!raw) return { answers: {}, changedBy: null }
   const parsed = JSON.parse(String(raw)) as Partial<RequestChoices>
-  return { answers: parsed.answers ?? {}, changedBy: parsed.changedBy ?? null }
+  return {
+    answers: parsed.answers ?? {},
+    changedBy: parsed.changedBy ?? null,
+    ...(parsed.defaults ? { defaults: parsed.defaults } : {}),
+  }
 }
 
 const choicesTo = (choices: RequestChoices | undefined): string | null =>
-  choices && (Object.keys(choices.answers).length > 0 || choices.changedBy)
+  choices &&
+  (Object.keys(choices.answers).length > 0 ||
+    choices.changedBy ||
+    Object.keys(choices.defaults ?? {}).length > 0)
     ? JSON.stringify(choices)
     : null
 

@@ -4,14 +4,16 @@
  * extensions' own, and asked and recorded wherever theirs are.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { ChangeRepository, ContentTypeRepository } from '@crombolo/data'
 import {
+  LOG_FILE_PREFIX,
   type MergeChoice,
   type ServerBundle,
   siteChoiceProblems,
   siteChoices,
+  siteStatus,
 } from '@crombolo/server'
 import { siteDeclaring } from './support/bundles.ts'
 import { dialectUnderTest } from './support/db.ts'
@@ -233,6 +235,58 @@ describe(`a site's own choice on a merge (${dialectUnderTest}, story 702)`, () =
     ).rejects.toThrow(
       'mergeChoices in crombolo.config.ts: choice "release" needs two or more options.',
     )
+  })
+
+  test('story 704: an option not its own refuses to start, naming it', async () => {
+    await expect(
+      bootServer({ config: { mergeChoices: [{ ...RELEASE, defaults: { editor: 'later' } }] } }),
+    ).rejects.toThrow(
+      'choice "release"\'s default for "editor", "later", is not one of its options',
+    )
+  })
+
+  test('story 704: a default for a group the site does not have is skipped, and said in the log and by status', async () => {
+    mkdirSync(join(process.cwd(), 'output'), { recursive: true })
+    const logsDir = mkdtempSync(join(process.cwd(), 'output', 'choice-groups-'))
+    const said =
+      'Merge choice "site.release" gives a default for "nobody", which is not a user group: it is skipped.'
+    try {
+      const h = await signedInServer({
+        config: {
+          logsDir,
+          // A file, so `crombolo status` reads the database the server installed.
+          sqliteFile: join(logsDir, 'site.sqlite'),
+          mergeChoices: [
+            { ...RELEASE, default: 'now', defaults: { nobody: 'wait', writer: 'wait' } },
+          ],
+        },
+      })
+      open.push(h)
+      // The administrator is in neither group: the plain default.
+      const listed = await h.json<{ choices: Array<{ key: string; default: string }> }>(
+        `${WORKSPACES}/choices`,
+      )
+      expect(listed.choices.find((c) => c.key === 'site.release')?.default).toBe('now')
+      const logged = readdirSync(logsDir)
+        .filter((file) => file.startsWith(LOG_FILE_PREFIX))
+        .flatMap((file) => readFileSync(join(logsDir, file), 'utf8').split('\n'))
+        .filter((line) => line !== '')
+        .map((line) => JSON.parse(line) as { '@l'?: string; problem?: string })
+      expect(logged.find((event) => event.problem === said)?.['@l']).toBe('Warning')
+      const status = await siteStatus(h.server.config)
+      expect(status.warnings).toEqual([said])
+      expect(status.problems.some((p) => p.includes('nobody'))).toBe(false)
+    } finally {
+      rmSync(logsDir, { recursive: true, force: true })
+    }
+  })
+
+  test('story 704: a default for each group the site has starts, each group seeing its own', async () => {
+    const h = await site([{ ...RELEASE, defaults: { admin: 'wait' } }])
+    const listed = await h.json<{ choices: Array<{ key: string; default: string }> }>(
+      `${WORKSPACES}/choices`,
+    )
+    expect(listed.choices.find((c) => c.key === 'site.release')?.default).toBe('wait')
   })
 
   test('an installed extension whose id is site refuses to start while choices are declared', async () => {

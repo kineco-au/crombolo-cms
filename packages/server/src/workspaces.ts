@@ -68,11 +68,15 @@ import { GROUPS_DEFINED_OUTSIDE } from './managed-users.ts'
 import { groupLackingAt, groupsNotLookedUp, openPageSaid } from './members-remote.ts'
 import {
   ChoiceRefused,
+  choicesFor,
   choicesWords,
   choiceView,
   type DeclaredChoice,
+  groupDefaults,
   readChoices,
   settleChoices,
+  userGroupsOf,
+  withDefaults,
 } from './merge-choices.ts'
 import type { WorkspaceMerging } from './node-operations.ts'
 import { packChange } from './remote-changes.ts'
@@ -100,6 +104,7 @@ import { fileName, workspaceMarks } from './workspace-marks.ts'
 import {
   type ApprovedActs,
   approvedActs,
+  coveredInMain,
   createWorkspaceRequests,
   RequestRefused,
   type WorkspaceRequests,
@@ -1203,6 +1208,8 @@ export function createWorkspacesApi(
     mayStage?: (principal: Principal, workspace: Workspace) => Promise<string | undefined>
     /** Story 696: the choices the site's extensions ask at a merge, as they are now. */
     choices?: () => readonly DeclaredChoice[]
+    /** Story 703: whether Main takes changes only by a merge. */
+    mergeOnly?: () => boolean
   },
 ) {
   const workspaces = new WorkspaceRepository(db)
@@ -1230,6 +1237,8 @@ export function createWorkspacesApi(
     })
 
   const declared = () => options.choices?.() ?? []
+  /** Story 704: the choices at the defaults of this person's user groups. */
+  const declaredFor = (principal: Principal) => choicesFor(declared(), userGroupsOf(principal))
 
   /** Story 696: what a staged change brought of the choices made where it was merged. */
   const carriedChoices = (chosen: readonly Workspace[]): ChangeChoice[] => {
@@ -1274,7 +1283,7 @@ export function createWorkspacesApi(
       if (error instanceof ChoiceRefused) return refused(error.message, error.status)
       throw error
     }
-    const recorded = settleChoices(declared(), answers, carriedChoices(chosen))
+    const recorded = settleChoices(declaredFor(principal), answers, carriedChoices(chosen))
     // Story 664: what a workflow covers reaches Main only by being sent for approval.
     const stored = await readWorkflows(db)
     for (const one of chosen)
@@ -1372,6 +1381,8 @@ export function createWorkspacesApi(
       skipped?: readonly string[]
       /** Story 696: the choices answered; settled against those declared now. */
       choices?: Readonly<Record<string, string>>
+      /** Story 704: the defaults to settle with, where not the merging person's own. */
+      defaults?: Readonly<Record<string, string>>
     },
   ): Promise<{
     refusals: string[]
@@ -1404,7 +1415,12 @@ export function createWorkspacesApi(
     // Story 681: the changes from other sites it holds are applied by it, as the merge route's.
     const staged = one.stagedChanges ?? []
     const appliedChanges = appliedWith(staged)
-    const recorded = settleChoices(declared(), run.choices ?? {}, carriedChoices([one]))
+    // Story 704: a sent workspace keeps the defaults its sender's groups gave at the send.
+    const recorded = settleChoices(
+      withDefaults(declared(), run.defaults ?? groupDefaults(declared(), userGroupsOf(principal))),
+      run.choices ?? {},
+      carriedChoices([one]),
+    )
     const outcome = await merging
       .run(one, principal, {
         accepted: run.accepted,
@@ -2378,13 +2394,36 @@ export function createWorkspacesApi(
         // Story 388: what the back office shows each item as, and where it links.
         contentLocked: locked,
         editedAt: locked ? (options.editedAt?.() ?? null) : null,
+        // Story 703: Publish in Main goes there in one step where it may.
+        mainMergeOnly: options.mergeOnly?.() === true,
       })
     }),
 
     // Story 696: the choices the site's extensions ask at a merge, for merge and send to show.
     read(
       'choices',
-      guarded(async () => json({ choices: declared().map(choiceView) })),
+      guarded(async ({ principal }) => json({ choices: declaredFor(principal).map(choiceView) })),
+    ),
+
+    // Story 703: whether Save and publish of this page in Main goes there in one step: Main
+    // takes changes only by a merge, no workflow covers it, the person could publish it
+    // directly, and no more than one choice is asked. With its name, for its workspace.
+    read(
+      'publish-to-main/*page',
+      guarded(async ({ principal, parts }) => {
+        const page = parts()[1]
+        if (!page || !UUID.test(page)) return undefined
+        const node = await new NodeRepository(db).byKey(normaliseUuid(page))
+        if (!node || node.objectType !== ObjectTypes.Document) return json({ direct: false })
+        const chain = (await chainsOf(db, [node.id])).get(node.id) ?? []
+        const direct =
+          options.mergeOnly?.() === true &&
+          !principal.ci &&
+          declared().length <= 1 &&
+          mayChangeAt(principal, 'document', chain, ['update', 'publish']) &&
+          !(await coveredInMain(db, [{ key: node.key, does: 'publish' }]))
+        return json({ direct, page: node.text ?? node.key })
+      }),
     ),
 
     read(
@@ -3033,7 +3072,7 @@ export function createWorkspacesApi(
           // Story 696: the extensions' choices, each refused if unknown.
           const choices = readChoices(asked.choices, declared())
           if (asked.check === true) {
-            const declaredNow = declared()
+            const declaredNow = declaredFor(principal)
             return json({
               ...(await requests.check(principal, found, { at, accept, skip })),
               ...(declaredNow.length > 0 ? { choices: declaredNow.map(choiceView) } : {}),
@@ -3220,7 +3259,7 @@ export function createWorkspacesApi(
           ]
           // Story 462: a staged change waiting for this site to run the extension version it names.
           const waiting = found.stagedChanges ? ((await merging.waiting?.(found)) ?? []) : []
-          const choices = declared()
+          const choices = declaredFor(principal)
           return answer({
             ...view,
             ...(notes.length > 0 ? { notes } : {}),

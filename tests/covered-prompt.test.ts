@@ -53,9 +53,10 @@ describe('the covered prompt (story 669)', () => {
     expect(coveredOf(409, undefined)).toBeUndefined()
   })
 
-  test('its title names the workflow, and its name starts as the page', () => {
+  test('story 703: titled New workspace, its info box names the workflow, its name starts as the page', () => {
     expect(promptModel({ workflow: 'Sign-off', page: ' Terms ', maySkip: false })).toEqual({
-      title: 'Sign-off covers this page',
+      title: 'New workspace',
+      info: 'Sign-off covers this page, so this change needs a new workspace.',
       name: 'Terms',
       maySkip: false,
       needsReason: false,
@@ -72,7 +73,7 @@ describe('the covered prompt (story 669)', () => {
     expect(nameGiven('x'.repeat(256))).toBeUndefined()
   })
 
-  test('where Main takes changes only by a merge, it is titled so and offers no skip', () => {
+  test('where Main takes changes only by a merge, its info box says so and it offers no skip', () => {
     const body = {
       operationStatus: 'Covered',
       covered: { mergeOnly: true, page: 'Terms', key: 'abc', mayOverride: true },
@@ -80,13 +81,22 @@ describe('the covered prompt (story 669)', () => {
     const covered = coveredOf(409, body)
     expect(covered).toEqual({ mergeOnly: true, page: 'Terms', maySkip: false, mayOverride: false })
     expect(promptModel(covered)).toEqual({
-      title: 'Main takes changes only by a merge',
+      title: 'New workspace',
+      info: 'Main takes changes only by a merge, so this change needs a new workspace.',
       name: 'Terms',
       maySkip: false,
       needsReason: false,
     })
     const media = coveredOf(409, { ...body, covered: { ...body.covered, kind: 'media' } })
-    expect(promptModel(media).title).toBe('Main takes changes only by a merge')
+    expect(promptModel(media).info).toBe(
+      'Main takes changes only by a merge, so this change needs a new workspace.',
+    )
+    // Story 703: a workflow covering it too is the reason given.
+    const both = coveredOf(409, { ...body, covered: { ...body.covered, workflow: 'Sign-off' } })
+    expect(both).toMatchObject({ mergeOnly: true, workflow: 'Sign-off', maySkip: false })
+    expect(promptModel(both).info).toBe(
+      'Sign-off covers this page, so this change needs a new workspace.',
+    )
   })
 
   test('only writes to Main through the Management API are watched', () => {
@@ -278,15 +288,15 @@ describe('the covered prompt for a kind (story 684)', () => {
       mayOverride: true,
       kind: 'media',
     })
-    const title = (kind: string) =>
-      promptModel({ workflow: 'Brand', page: 'x', maySkip: false, kind }).title
-    expect(['media', 'library', 'types', 'settings'].map(title)).toEqual([
-      'Brand covers Media',
-      'Brand covers Library',
-      'Brand covers Types and code',
-      'Brand covers Settings',
+    const info = (kind: string) =>
+      promptModel({ workflow: 'Brand', page: 'x', maySkip: false, kind }).info
+    expect(['media', 'library', 'types', 'settings'].map(info)).toEqual([
+      'Brand covers Media, so this change needs a new workspace.',
+      'Brand covers Library, so this change needs a new workspace.',
+      'Brand covers Types and code, so this change needs a new workspace.',
+      'Brand covers Settings, so this change needs a new workspace.',
     ])
-    expect(title('other')).toBe('Brand covers this page')
+    expect(info('other')).toBe('Brand covers this page, so this change needs a new workspace.')
   })
 
   test("the back office's own writes of types and code and settings are watched too", () => {

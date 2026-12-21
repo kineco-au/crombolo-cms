@@ -716,6 +716,8 @@ export const workspacesApi = {
     call(`/${key}/merge`, { method: 'POST', body: { accept, ...more } }),
   /** Story 696: the choices the site's extensions ask at a merge. */
   choices: () => call('/choices').then((body) => body.choices ?? []),
+  /** Story 703: whether Save and publish of a page in Main goes there in one step, `{ direct, page }`. */
+  publishToMain: (page) => call(`/publish-to-main/${page}`),
   /** Story 457: a staged workspace opened to work in, for good. */
   editable: (key) => call(`/${key}/editable`, { method: 'POST' }),
   /** Story 458: a staged workspace rejected, and what goes back as a change bundle to download. */

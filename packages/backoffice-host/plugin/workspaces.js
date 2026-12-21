@@ -192,6 +192,12 @@ export const onInit = async (host, extensionRegistry) => {
   // Story 669: a change in Main to a page a workflow covers is made in a new workspace.
   const { installCoveredPrompt } = await import('./covered-prompt.js')
   installCoveredPrompt(umbHttpClient)
+  // Story 703: where Main takes changes only by a merge, Publish goes there in one step.
+  if (mine.mainMergeOnly) {
+    const choices = await workspacesApi.choices().catch(() => undefined)
+    const { registerPublishToMain } = await import('./publish-to-main.js')
+    if (choices) registerPublishToMain(extensionRegistry, choices)
+  }
   // Story 682: a change taking someone's rights away hands their open workspaces over.
   const { installHandoverPrompt } = await import('./handover-prompt.js')
   installHandoverPrompt(umbHttpClient)

@@ -13,6 +13,26 @@ point at `docs/stories/`.
   recorded on the change, `Crombolo.WorkspaceMerged` and the audit log. A bad declaration stops
   the server, naming why, as does an installed extension whose id is `site` while the config
   declares any. No migration.
+- **A merge choice's default can follow who merges (704).** A choice, an extension's or the
+  site's, may give `defaults`: user group aliases mapped to its options, such as editors to
+  *Wait for the next release* and publishers to *Publish now*. Whoever merges starts at, and
+  records when they leave it out, the option of the first of their groups listed, otherwise
+  `default`. A workspace sent for approval keeps its sender's, taken at the send, whoever
+  approves it last. An option not the choice's own stops the server, naming it; a group the site
+  does not have is skipped, and named in the start-up log and by `crombolo status`, under its
+  new warnings. No migration.
+- **Publishing to a merge-only Main in one step (703).** Where Main takes changes only by a
+  merge, publishing a page no workflow covers, which you could publish directly, goes straight
+  to Main: it is saved and published in a workspace named after the page and merged at once, by
+  you, and the tab stays in Main. With one merge choice declared the button is split, its menu
+  the choice's options and its main click your default; with none it reads *Publish to Main*.
+  *Save* alone, a covered page, one you may not publish and more than one choice still open the
+  prompt, now titled *New workspace* with an info box giving the reason. A merge that fails
+  leaves the change in its workspace and switches there, saying why. On the command line,
+  `crombolo content publish <page> --merge` and `content update … --merge`, with `--choice`, do
+  the same; refused, writing nothing, where a workflow covers the page or you may not merge it,
+  and ignored, as `site import --merge` is, on a site whose Main is not merge-only.
+  No migration.
 
 ### Fixed
 
