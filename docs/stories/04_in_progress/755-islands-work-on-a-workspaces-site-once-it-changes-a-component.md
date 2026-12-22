@@ -96,7 +96,7 @@ Memory and time, on one CPU of an Apple silicon machine (arm64) in a 512 MB Linu
 | the workspace's own process | 14 MB more (19) | 46 MB more (50) | 20 ms |
 
 The first build costs less in the workspace's own process, but each save adds to it, and that
-process is stopped past 192 MB on a small instance. In story `698`'s test a workspace's page with
+process is stopped past 256 MB on a 512 MB instance. In story `698`'s test a workspace's page with
 its islands built held 384 to 397 MB of the 512 in three runs, and the site was never close to its
 limit.
 
