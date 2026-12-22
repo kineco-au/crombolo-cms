@@ -231,9 +231,6 @@ const steps: Record<Step, () => Promise<unknown>> = {
     )
     expect(rendered).toMatchObject({ status: 'ok', views: 'workspace' })
     expect(rendered.html).toContain('<footer data-new')
-    // Story 755: its islands were built for it too, in the same memory.
-    const built = "find / -path '*-workspaces/*/.islands/out/manifest.json' 2>/dev/null | wc -l"
-    expect(site.exec('sh', '-c', built).trim()).toBe('1')
   },
   // Story 718: with room for one server, not two.
   'crombolo restart, once used': async () => {
@@ -285,6 +282,9 @@ describe.skipIf(why !== undefined)(`a site within ${MEMORY_MB} MB`, () => {
       console.log(printed(measured, BUDGETS[name]))
       over.push(...overBudget(measured, BUDGETS[name]))
     }
+    // Story 755: the workspace's islands were built in that memory too; looked for once all is measured.
+    const built = "find / -path '*-workspaces/*/.islands/out/manifest.json' 2>/dev/null | wc -l"
+    expect(site.exec('sh', '-c', built).trim()).toBe('1')
     // Story 699: how often a healthy site nears its limit, and that it never sheds.
     const said = (words: string) => site.log.filter((line) => line.includes(words)).length
     console.log(`  close to the limit ${said('Close to the memory limit')} times`)
