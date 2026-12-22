@@ -54,6 +54,7 @@ import {
   describeJob,
   findingsOf,
   printTransferFindings,
+  sayHeldChanges,
 } from './describe.ts'
 import { backupTaken } from './flags.ts'
 import { confirm } from './prompt.ts'
@@ -155,6 +156,13 @@ export const copySpec = {
     { name: 'anonymised', type: 'boolean' },
     { name: 'started', type: 'boolean' },
     { name: 'runId', type: 'string', nullable: true },
+    {
+      name: 'changes',
+      type: 'integer',
+      nullable: true,
+      description:
+        "a copy into a folder: how many of its source's changes it holds; null when the file is from an earlier release",
+    },
     { name: 'media', type: 'object', nullable: true },
   ],
   errors: [
@@ -306,6 +314,11 @@ export interface CopyResult {
   anonymised: boolean
   started: boolean
   runId: string | null
+  /**
+   * Story 731: how many of its source's changes a copy into a folder holds; null where the
+   * file did not say, as one from an earlier release does not, and for a hosted copy.
+   */
+  changes: number | null
   media: {
     fetched: number
     skipped: number
@@ -371,6 +384,7 @@ export async function copySite(
     anonymised: false,
     started: false,
     runId: null,
+    changes: null,
     media: null,
   }
   const timeoutMs = (flags.timeout ?? 1800) * 1000
@@ -507,6 +521,7 @@ export async function copySite(
       })
       result.started = true
       result.runId = started.runId
+      result.changes = started.changes
       if (flags.agents !== false) await guidesAfterPull(io, into.dir, from, source?.discovery)
     } else {
       const config = await deps.configOf(into.dir)
@@ -545,6 +560,8 @@ export async function copySite(
       }
       if (imported.backup.path) io.progress(`  backup   ${imported.backup.path}`)
       result.runId = imported.runId
+      result.changes = imported.bundle.changes ?? null
+      sayHeldChanges(io, imported.bundle)
       io.say(
         `  replaced ${toLabel} with ${fromLabel}, run ${imported.runId}: \`crombolo site revert ${imported.runId}${into.here ? '' : ` --profile ${into.name}`}\` puts it back`,
       )

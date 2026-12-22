@@ -62,6 +62,7 @@ import {
   describePlaced,
   describeSync,
   printTransferFindings,
+  sayHeldChanges,
 } from './describe.ts'
 import { type TransferFlagValues, transferInput } from './flags.ts'
 import { localStager, orStagingRefused, type StagedAnswer, sayStaged } from './import-staging.ts'
@@ -767,7 +768,11 @@ export async function startFromFile(
   io: Io,
   from: string,
   options: FromFileOptions,
-): Promise<{ runId: string; admin: { username: string; password: string } | null }> {
+): Promise<{
+  runId: string
+  admin: { username: string; password: string } | null
+  changes: number | null
+}> {
   const file = resolve(cwd(), from)
   if (!existsSync(file)) throw new CliError('not_found', `${from} does not exist.`)
   if (hasSite())
@@ -838,6 +843,7 @@ export async function startFromFile(
     )
   }
   io.say(`  imported ${result.check.counts.create} item(s), run ${result.runId}`)
+  sayHeldChanges(io, result.bundle)
   const placed = describePlaced(result.blobs)
   if (placed) io.say(`  media    ${placed}`)
   if (seededAdminPassword)
@@ -851,5 +857,6 @@ export async function startFromFile(
     admin: seededAdminPassword
       ? { username: config.adminLogin, password: seededAdminPassword }
       : null,
+    changes: result.bundle.changes ?? null,
   }
 }

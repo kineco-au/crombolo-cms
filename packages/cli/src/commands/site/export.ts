@@ -57,6 +57,12 @@ export default class SiteExport extends BaseCommand {
       { name: 'media', type: 'object', nullable: true },
       { name: 'anonymised', type: 'integer', nullable: true },
       {
+        name: 'changes',
+        type: 'integer',
+        nullable: true,
+        description: 'a whole site: how many changes it holds, which a copy holds too',
+      },
+      {
         name: 'siteData',
         type: 'object',
         nullable: true,
@@ -173,6 +179,7 @@ export default class SiteExport extends BaseCommand {
     }
     if (result.anonymised !== undefined)
       this.say(`  anonymised  ${result.anonymised} email address(es) replaced`)
+    this.say(`  changes  ${result.changes} held, which a copy holds too`)
     return {
       out: here(result.out),
       package: result.package,
@@ -180,6 +187,7 @@ export default class SiteExport extends BaseCommand {
       sections: result.sections,
       media: result.media,
       anonymised: result.anonymised ?? null,
+      changes: result.changes,
       siteData: result.siteData ?? null,
     }
   }

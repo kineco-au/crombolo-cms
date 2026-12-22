@@ -187,6 +187,19 @@ export function describeBundle(io: Io, bundle: ops.BundleSummary): void {
   if (bundle.carriesCode) io.say(CARRIES_CODE)
 }
 
+/**
+ * Story 731: what a whole site's import holds of its source's changes, so `workspace pull
+ * --from` brings only what is new there; a file from an earlier release does not say.
+ */
+export function sayHeldChanges(io: Io, bundle: ops.BundleSummary): void {
+  if (bundle.changes === undefined) return
+  io.say(
+    bundle.changes === null
+      ? '  changes  not known: the file comes from an earlier release, so none of its changes are held here'
+      : `  changes  holds the ${bundle.changes} change(s) ${bundle.from || 'its site'} held`,
+  )
+}
+
 /** An import installs a bundle's content and never its code, so it says there is code to install. */
 export const CARRIES_CODE =
   '  code     carried, and not installed by an import: `crombolo extension install <bundle> --code-into <dir>` installs it'

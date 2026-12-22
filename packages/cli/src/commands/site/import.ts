@@ -11,6 +11,7 @@ import {
   findingsOf,
   here,
   printTransferFindings,
+  sayHeldChanges,
 } from '../../support/describe.ts'
 import { backupTaken } from '../../support/flags.ts'
 import {
@@ -224,6 +225,7 @@ export default class SiteImport extends BaseCommand {
     if (placed) this.say(`  media    ${placed}`)
     if (imported.sections?.schema) this.say(`  schema   ${imported.sections.schema.action}`)
     if (imported.published > 0) this.say(`  published ${imported.published} page(s)`)
+    sayHeldChanges(this, imported.bundle)
     for (const failure of imported.publishFailures)
       this.warning(`  not published  ${failure.key}: ${failure.reason}`)
     if (imported.siteData) {
