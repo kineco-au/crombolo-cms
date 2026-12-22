@@ -12,12 +12,12 @@ placing a form stays my job and not a developer's.
 
 From the proposal
 [`forms-through-actions.md`](../../proposals/forms-through-actions.md), rewritten and accepted
-2026-12-23: a form is a type, a template and an action.
+2026-12-22: a form is a component over a type and an action.
 
 Today a `formPicker` property holds a form's key and hands the view its definition, and a
 Library form (story `239`) is an element of a type derived from each form, carrying a heading and
-an introduction ([`forms.md`](../../forms.md), "Library forms"). With the form a type already, the
-picker picks a form's type, and the words around a form are an ordinary element type with a picker
+an introduction ([`forms.md`](../../forms.md), "Library forms"). With a form a component (story
+`741`), the picker picks a form, and the words around it are an ordinary element type with a picker
 and its text.
 
 ## Decisions
@@ -26,16 +26,16 @@ Open, each to be asked on its own when this story is planned:
 
 1. **Library forms:** an ordinary element type the site declares, with a form picker and its
    words (proposed), existing ones converted by story `751`; or the derived type kept.
-2. **Which action:** taken 2026-12-22 with story `742`, the one written for the form's type.
+2. **Which action:** taken 2026-12-22 with stories `741` and `742`, the one the form names.
 3. **An entry's Library form:** kept on the entry as the element it was sent from (proposed), so
    the Inbox's filter stays.
-4. **The picker's screen:** as today, listing forms' types. A design board only if it changes.
+4. **The picker's screen:** as today, listing the site's forms. A design board only if it changes.
 
 ## Acceptance criteria
 
-- [ ] A `formPicker` property lists the site's forms' types, stores the type's key, and hands the
-      view the type; `<Form type={model.value('contactForm')} />` draws it.
-- [ ] A value stored before the upgrade still resolves, as a converted form's type keeps its key.
+- [ ] A `formPicker` property lists the site's forms, stores the form's key or alias, and hands
+      the view the form; `<Form form={model.value('contactForm')} />` draws it with its markup.
+- [ ] A value stored before the upgrade still resolves, as a converted form keeps its key.
 - [ ] An element with a picker and words draws the form with them, and its entries say which
       element they came from.
 - [ ] `crombolo content` commands set a picker's value by the form's alias; run by a test.

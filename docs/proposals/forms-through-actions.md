@@ -1,12 +1,12 @@
-# Forms: a form is a type, a template and an action
+# Forms: a form is a component over a type and an action
 
 **Status:** accepted, stories `740`–`753`; decisions open in each · **Date:** 2026-12-22,
 rewritten 2026-12-23
 
-Take the form out as a thing of its own. What a visitor is asked is a **type**, how it looks and
-flows is a **template**, and what happens when it is sent is an **action**. The form file, its
-designer, its own address to post to, its field types and its handlers go. Entries and their place
-in the Inbox stay.
+Take the form out as a thing of its own. What a visitor is asked is a **type**, and what happens when
+it is sent is an **action**. A form is a **component** that names the two and draws the fields. The
+form's file, its designer, its own address to post to, its field types and its handlers go. Entries
+and their place in the Inbox stay.
 
 It replaces this proposal's first version, "a submission goes the way an action's post does", kept
 below under "Alternatives considered". It follows
@@ -39,7 +39,7 @@ reads Main's forms, Main's database and the site's `handlers/`.
 ### The type says what is asked
 
 ```ts
-// components/forms/tradeApplication.type.ts
+// components/content-types/tradeApplication.type.ts
 const business = { field: 'accountType', equals: 'Business' }
 
 export const tradeApplication = formType({
@@ -62,77 +62,79 @@ export const tradeApplication = formType({
   property's name), its help (the description), mandatory, its pattern and its choices.
 - **What the server enforces is on the property too** (story `740`): `showWhen` or `hideWhen`, the
   condition under which a field applies; its `choices` and limits; and `sensitive`. None of it can
-  live in a template.
+  live in markup.
 - **Only inputs a visitor can fill.** A form's type using rich text, a block list or a picker is
   refused by `crombolo types check`.
-- **What a form's file held that a type has no place for goes to the template:** presentational
+- **What a form's file held that a type has no place for goes to the form's markup:** presentational
   fields, hidden fields, the submit label, the thank-you, pages, groups, columns and steps. Consent
   is a mandatory true/false property.
 
-**A form may be drawn over a type editors also use,** such as the member type, and then names the
-properties a visitor may fill:
-
-```tsx
-<Form type={member} name="Trade sign-up" fields={['name', 'email', 'tradingName']} action={apply} />
-```
-
-A property whose words a visitor should not see takes others beside it,
-`{ property: 'tradingName', caption: 'Your company' }`, and a form over the member type may ask for
-`password`, handed to the action alone (story `741`).
-
-Without the list it is refused. A member type or a page type carries properties a visitor must
-never set, and a property added for editors must never appear on the public site because of it.
-The server accepts only the named properties, whatever else is posted.
-
-### The template says how it looks and flows
+### The form names the two and draws the fields
 
 ```tsx
 // components/forms/tradeApplication.tsx
-export default function TradeApplication({ fields, submit }: FormLayoutProps<typeof tradeApplication>) {
-  return (
-    <>
-      <FormStep title="About you">
-        {fields.name}
-        {fields.email}
-      </FormStep>
-      <FormStep title="Your business">
-        {fields.accountType}
-        {fields.company}
-        <div class="vat">
-          {fields.vatNumber.label}
-          <input name={fields.vatNumber.name} value={fields.vatNumber.answer} inputmode="numeric" />
-          {fields.vatNumber.error}
-        </div>
-      </FormStep>
-      <FormStep title="Finish">
-        {fields.notes}
-        {fields.consent}
-        {submit}
-      </FormStep>
-    </>
-  )
-}
+export default defineForm(
+  { name: 'Trade applications', type: tradeApplication, action: apply },
+  ({ fields, submit, sent }) =>
+    sent ? (
+      <p>Thank you. We will write within two days.</p>
+    ) : (
+      <>
+        <FormStep title="About you">
+          {fields.name}
+          {fields.email}
+        </FormStep>
+        <FormStep title="Your business">
+          {fields.accountType}
+          {fields.company}
+          <div class="vat">
+            {fields.vatNumber.label}
+            <input name={fields.vatNumber.name} value={fields.vatNumber.answer} inputmode="numeric" />
+            {fields.vatNumber.error}
+          </div>
+        </FormStep>
+        <FormStep title="Finish">
+          {fields.notes}
+          {fields.consent}
+          {submit('Apply')}
+        </FormStep>
+      </>
+    ),
+)
 ```
 
-- **It is story `096`'s template,** typed from the type's file, with each field drawn whole or
-  from its parts.
-- **Without one,** a form is drawn one field to a row in the type's order, or by the site's
-  `components/forms/default.tsx`.
-- **Steps are the template's alone.** *Next* asks the server to check the fields in the step being
-  shown, which the script reads from the page, where today it asks for "page 2". That check stores
-  nothing and is a courtesy: the final post is always checked in full, so a browser that lies about
-  a step only skips its own early warnings.
-- **A step has no condition of its own.** It is skipped when every field in it is hidden; fields
-  that hide together share one `showWhen`.
-- **Without JavaScript** every step shows at once and the form works, as today.
-- **`<Form>` keeps what is not layout:** the `<form>` element, the honeypot and timing guards, the
+- **A page shows it as any component,** `<TradeApplication />`, and one an editor picked with
+  `<Form form={model.value('form')} />` (story `749`).
+- **What it says is read and never run,** so the back office, the command line and the Delivery API
+  know each form's name, type, fields and action. `fields` is typed from the type.
+- **Without markup** it is drawn one field to a row, or by the site's `components/forms/default.tsx`.
+- **`defineForm` keeps what is not markup:** the `<form>` element, the honeypot and timing guards, the
   error summary and the upload rules.
+- **Steps are markup.** *Next* asks the server to check the fields in the step being shown, which the
+  script reads from the page, where today it asks for "page 2". That check stores nothing and is a
+  courtesy: the final post is always checked in full. A step is skipped when every field in it is
+  hidden. Without JavaScript every step shows at once and the form works, as today.
+
+**A form may be over a type editors also use,** such as the member type, and then names the
+properties a visitor may fill:
+
+```tsx
+defineForm({
+  name: 'Trade sign-up',
+  type: member,
+  fields: ['name', 'email', 'password', { property: 'tradingName', caption: 'Your company' }],
+  action: signUp,
+}, …)
+```
+
+Without the list it is refused. A member type or a page type carries properties a visitor must never
+set, and a property added for editors must never appear on the public site because of it. The server
+accepts only the named properties, whatever else is posted. A password is handed to the action alone
+(story `741`).
 
 ### The action says what happens
 
-```tsx
-<Form type={tradeApplication} />
-```
+
 
 ```ts
 // components/actions/trade.ts
@@ -160,8 +162,9 @@ export const apply = interceptable(
   rules.
 - **`entry.accept()`** stores the entry and answers with the thank-you. **`entry.refuse(errors)`**
   answers with errors against fields.
-- **A form's action is the one written for its type** (story `742`), wherever the form is drawn. A
-  page may name another, `action={…}`, which may be one with no type, shared by several forms. A type with none gets a default one that only accepts.
+- **The form names its action** (story `742`), so it does the same wherever it is drawn. An action may
+  be written for one type or for none, and serve several forms. A form that names none keeps its
+  entries.
 - **What looks like spam never reaches the action,** and is stored with its mark for review.
 - **What the three handlers did is code** (story `746`): `site().email.send` and `site().http.post`,
   sent in the background once the action succeeds, tried again when a service is down and held back
@@ -192,19 +195,20 @@ await site().entries.store(callbackRequest, { name, phone: normalised(phone) })
 - **An editors' type needs its fields named:** `store(member, form, { fields: ['name', 'email'] })`.
 - **Not calling it stores nothing,** as `storeEntries: false` does today.
 - **A form written by hand** must name its inputs by the properties' aliases, and gets the action's
-  protection, not `<Form>`'s spam guards. A posted field that matches no property is ignored.
+  protection, not a form's spam guards. A posted field that matches no property is ignored.
 
 ### Entries stay, shown from the type
 
-- **Kept where they are:** the entries store, keyed by the type where it was keyed by the form. A
-  converted form's type keeps the form's key, so entries already held stay where they are.
+- **Kept where they are:** the entries store, keyed by the form, so entries already held stay
+  where they are (story `744`).
 - **Never stored as content,** so what visitors sent stays out of a site's export, a workspace and
   a push between sites.
-- **In the Inbox, as now, drawn from the type:** one form's entries a table of its first short
+- **In the Inbox, as now, in the form's own words:** one form's entries a table of its first short
   answers; an entry opened read only in the type's own words; sensitive answers held back from anyone
   without the permission; approve, reject, delete and export, each with its command.
 - **The live site's entries stay on the live side** (stories `542`, `547`).
-- **Off the live site** an accepted entry, its action wrapped or not, is a temporary record of the visit, of a new kind,
+- **Off the live site** an accepted entry, its action wrapped or not, is a temporary record of the
+  visit, of a new kind,
   *Entries* (story `734`), listed on the card as "Store an entry in Apply for a trade account".
 - **Approval:** a form's type may ask for it. What runs when an editor approves is a second
   function beside the action, run from the queue with retries:
@@ -215,33 +219,28 @@ export const applyApproved = onApproved(tradeApplication, async (entry, { site }
 })
 ```
 
-### The Forms Builder
+### New form
 
-*New form* in the back office opens a builder that makes those three files and keeps nothing.
-
-- **The type,** with the palette held to what a visitor can fill.
-- **The template,** only where the form has steps or words of its own.
-- **The action,** from what the person chooses: keep the entry, send an e-mail, post to an address,
-  make a page, wait for approval and what follows it.
-- **Beside them, a live preview** that can be filled in and sends nothing.
-
-From then on the form is the site's code. Its page in Components changes its fields, as any type's
-does, with the same preview, and links to its template and its action.
+*New form* in the back office asks for a name, a type and an action, writes the form with every field
+drawn in order, and opens it in the code editor as any component opens (story `747`). The type is made
+and edited in the type designer, which gains a form's field's choices, limits and condition. There is
+no forms builder.
 
 ## Pitfalls
 
-1. **Every site with a form is changed at the upgrade.** Each form file becomes a type, a template
-   where it had layout, and an action where it had handlers. What cannot be converted has to be
+1. **Every site with a form is changed at the upgrade.** Each form file becomes a type, a form,
+   and an action where it had handlers. What cannot be converted has to be
    named before the upgrade, not found after it.
 2. **It breaks what a release before it promised.** `form()`, `<Form form>`, the route and the
    handlers are in use. It lands before 1.0, in one release (decision 1), so no release has both.
-3. **The builder lays out less.** Groups and columns were arranged in the designer; after this
-   it orders fields and makes steps, and the rest is the template's, which is code. Saving a form already needs Code.
-4. **Retries were the queue's.** A handler was retried; an action runs once, in the request. What
-   must survive a failure has to be put in a job by whoever writes the action, or by the builder's
-   generated action.
-5. **A generated action is code from the start.** Changing whom a form e-mails, or its steps, is a
-   change to a file, for someone who can make one.
+3. **Nobody lays out a form without code.** Pages, groups, columns and what is e-mailed to whom were
+   set in the designer; after this they are a component's and an action's. Saving a form already needs
+   Code.
+4. **Retries were the queue's.** A handler was retried; an action runs once, in the request. E-mails and
+   posts sent through `site()` are tried again (story `746`); anything else that must survive a failure
+   has to be put in a job by whoever writes the action.
+5. **A form that cannot be read** without running it (a name or a type worked out by code) is one the
+   back office cannot list, so it is refused.
 6. **A separate app** draws a form from the Delivery API and posts to the form's own address. It
    needs the type's fields served, and a way to post to an action from another origin, which
    actions lack today.
@@ -251,7 +250,8 @@ does, with the same preview, and links to its template and its action.
    property's name is an editor's label in one language. To be checked in the code: what a type's
    property name may hold.
 9. **An editor's label is not a visitor's caption** where a form is drawn over an editors' type.
-   The template, or an option beside `fields`, has to carry the visitor's words.
+   An
+   option beside the property carries the visitor's words (story `741`).
 10. **Library forms** are a type derived from each form, holding an editor's words around it. With
     the form a type already, they have to become something else or go.
 11. **A page left open across the upgrade** posts to an address that is gone.
@@ -259,10 +259,14 @@ does, with the same preview, and links to its template and its action.
     `entry.accept()` the developer's code runs first, so where spam is judged has to be decided.
 13. **Entries of a type since deleted** have no type to be drawn from, and are listed under its
     last name with what was stored.
-14. **Two designers become one, by a rebuild.** The forms designer is replaced, not adapted.
+14. **The forms designer goes,** and the type designer has to learn what a form's field needs.
 
 ## Alternatives considered
 
+- **A forms builder** that writes a type, a template and an action. Considered twice while planning
+  story `747`: one that could be opened again until someone changed a file by hand, and one that
+  wrote once and kept nothing. The first has to read back what it wrote; the second does little that
+  a type, an action and a start of markup do not.
 - **Keep the form file, drop its runtime.** The file stays as the designer's source; every form is
   posted as an action; fields may name a type's properties; layout goes to the template. Smaller,
   and it keeps two vocabularies for fields and two designers. It was the step before this one.
@@ -294,7 +298,7 @@ For:
 Against:
 
 - Every site with a form is converted, and code that used the old names is rewritten.
-- A multi-step or laid-out form needs a template, which is code.
+- A multi-step or laid-out form, or one that e-mails someone, is code.
 - Retries and approval are rebuilt on jobs and a second function.
 - Separate apps, languages, bundles and Library forms each need a new answer.
 - It is a large piece of work replacing something built and recently reworked (stories `503`,
@@ -305,8 +309,7 @@ Against:
 Each is asked when its story is planned.
 
 1. **The release:** taken 2026-12-22. All of it ships together in 0.109.0, so before 1.0.
-2. **What the builder offers for "what happens":** taken 2026-12-22, an action it writes once from
-   the choices made, and forgets (story `747`).
+2. **What the builder offers:** there is none (taken 2026-12-22, story `747`).
 3. **Captions:** taken 2026-12-22, the property's name, with dictionary keys in it (story `740`).
 4. **A separate app:** the Delivery API serves a form's type and takes its post for the action
    (proposed); or apps post to an action directly.
@@ -318,23 +321,24 @@ Each is asked when its story is planned.
    (story `742`).
 8. **A page left open across the upgrade:** the old address answers for one release, handing the
    post to the converted form's action (proposed); or it is refused with a message to reload.
-9. **The names:** `formType`, `formAction`, `entry.accept()`, `entry.refuse()`,
-   `site().entries.store`, `onApproved`, `<FormStep>`. `showWhen` and `equals` were taken with story `740`.
-10. **Screens and words:** the builder, the Inbox drawn from a type, and the *Entries* kind of
-    temporary record. Each needs a design board.
+9. **The names:** `formType`, `defineForm`, `formAction`, `entry.accept()`, `entry.refuse()`,
+   `site().entries.store`, `onApproved`, `<FormStep>`. `showWhen` and `equals` were taken with story
+   `740`.
+10. **Screens and words:** *New form*, the type designer's settings for a form's field, the Inbox's
+    table and an entry (stories `744`, `745`, `747`).
 
 ## Outline of the work
 
 | Story | What |
 |---|---|
 | `740` | A form's type: `formType`, `showWhen`, `sensitive`, and the check |
-| `741` | `<Form type>` draws it, with its template and its steps |
+| `741` | A form is a component over a type and an action |
 | `742` | A form's post is an action: `formAction`, the default action, accept and refuse |
 | `743` | An action stores an entry in one call, from values or the posted form |
-| `744` | Entries are keyed by their type and shown from it in the Inbox |
+| `744` | Entries are kept by their form and shown in the Inbox in its own words |
 | `745` | What runs when an entry is approved |
 | `746` | What a submission does is code: e-mail, an address, a page, a job |
-| `747` | The Forms Builder: a type, a template and an action made in the back office |
+| `747` | New form joins a type and an action, and writes the markup |
 | `748` | A separate app draws and posts a form |
 | `749` | A page shows the form an editor picked, with their words around it |
 | `750` | A bundle's fields and steps under the new forms |

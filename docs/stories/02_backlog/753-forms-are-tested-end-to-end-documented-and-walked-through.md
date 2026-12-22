@@ -12,7 +12,7 @@ explained in the docs and the demo site's walkthroughs, so that I can trust and 
 
 From the proposal
 [`forms-through-actions.md`](../../proposals/forms-through-actions.md), rewritten and accepted
-2026-12-23: a form is a type, a template and an action.
+2026-12-22: a form is a component over a type and an action.
 
 The contact form walkthroughs exist in a command-line and a back-office way (story `737`) and
 describe the forms of before. `docs/forms.md` is some 1,150 lines about them.

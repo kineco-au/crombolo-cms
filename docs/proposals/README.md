@@ -35,4 +35,4 @@ until a proposal is accepted.
 | [Permissions: a dead verb, media in steps, what a bundle may bring, and the Site gate](permissions-tidy-up.md) | proposed | 2026-12-20 |
 | [Workflows: steps that do things, with approval as one kind of step](workflow-steps.md) | proposed, decisions to be confirmed | 2026-12-20 |
 | [Server actions: changed in a workspace, with operations its developer can have intercepted off the live site](actions-in-workspaces.md) | accepted, stories `722`–`728`, `733` and `734`; decisions open in each | 2026-12-22 |
-| [Forms: a form is a type, a template and an action](forms-through-actions.md) | accepted, stories `740`–`753`; decisions open in each | 2026-12-23 |
+| [Forms: a form is a component over a type and an action](forms-through-actions.md) | accepted, stories `740`–`753`; decisions open in each | 2026-12-23 |

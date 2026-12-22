@@ -167,13 +167,13 @@ requests, only server-side and build-time front ends can call it.
 |---|---|---|---|---|---|
 | `092` | Form entries are deleted on a schedule | should | S | ready | — |
 | `740` | A form's type says what a visitor is asked | must | M | ready | — |
-| `741` | `<Form>` draws a form's type, with its template and its steps | must | L | backlog | 740 |
+| `741` | A form is a component over a type and an action | must | L | backlog | 740 |
 | `742` | A form's post is an action's post | must | L | backlog | 740, 741, 726 |
 | `743` | An action stores an entry in one call | must | M | backlog | 740 |
-| `744` | Entries are keyed by their type and shown from it in the Inbox | must | L | backlog | 740, 743 |
+| `744` | Entries are kept by their form and shown in the Inbox in its own words | must | L | backlog | 740, 743 |
 | `745` | What runs when an entry is approved | should | M | backlog | 742, 744 |
 | `746` | What a submission does is code: an e-mail, an address, a page, a job | must | M | backlog | 742 |
-| `747` | The Forms Builder makes a type, a template and an action in the back office | must | L | backlog | 740, 741, 742, 744, 745, 746 |
+| `747` | New form joins a type and an action, and writes the markup | must | M | backlog | 740, 741, 742 |
 | `748` | A separate app draws and posts a form | should | M | backlog | 742 |
 | `749` | A page shows the form an editor picked, with their words around it | must | M | backlog | 741, 742 |
 | `750` | A bundle's fields and steps under the new forms | should | M | backlog | 740, 746 |

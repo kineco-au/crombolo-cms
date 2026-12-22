@@ -12,7 +12,7 @@ shape of what is sent are declared once, in the words every other type uses.
 
 From the proposal
 [`forms-through-actions.md`](../../proposals/forms-through-actions.md), rewritten and accepted
-2026-12-23: a form is a type, a template and an action.
+2026-12-22: a form is a component over a type and an action.
 
 `formType` is a kind of type beside `pageType`, `blockType`, `mediaType` and `memberType`
 (`packages/crombolo/src/schema.ts`): one made to be filled in by a visitor, every property a
@@ -20,7 +20,7 @@ field. A property gives a field its alias, its kind of input, its caption (the n
 (the description), mandatory, its pattern and its choices.
 
 The server enforces the condition under which a field applies, its choices and its limits, so the
-type says them and not the template. A form's type using an editor a visitor cannot fill (rich
+type says them and not the markup. A form's type using an editor a visitor cannot fill (rich
 text, a block list, a picker) is refused by the check.
 
 Nothing draws or posts it yet: stories `741` and `742`.
@@ -51,23 +51,25 @@ Taken 2026-12-22, the first two asked on their own:
 
 Settled from the code, told to the maintainer:
 
-3. **The file** is `components/forms/<alias>.type.ts`, beside its template.
+3. **The file** is in `components/content-types/` with the other types, told apart by its call, as a
+   block's is. `components/forms/` holds forms (story `741`).
 4. **Captions in other languages:** the property's name, its description and its messages take
    `{#key}`, as a form's words do today (story `293`). A type's property name is free text, so
    nothing else changes.
 5. **The words types already have are used:** `mandatory`, `mandatoryMessage`, `regex` and
    `regexMessage`. `sensitive` is on a member type's properties already, and a form's take it too.
 6. **`autocomplete` is on the field,** since it says what the answer is; placeholder, rows and every
-   other matter of layout is the template's, so a form's type has no tabs or groups. It may use
+   other matter of layout is the form's markup's (story `741`), so a form's type has no tabs or
+   groups. It may use
    compositions, so that several forms share fields.
 7. **What a visitor can fill:** text, long text, e-mail, number, date, true/false, dropdown, radio
    buttons, checkbox list and upload. A built-in e-mail data type is added, as none exists.
-   Today's `dataConsent` is a mandatory true/false; `hidden` is a text property the template draws
-   hidden; `titleAndDescription` and `richText` are the template's.
+   Today's `dataConsent` is a mandatory true/false; `hidden` is a text property the markup
+   draws hidden; `titleAndDescription` and `richText` are markup.
 8. **On the type itself,** since the server enforces them: `minimumSubmitSeconds`, the timing guard,
    and `maxEntries`, the cap on entries, as a form's file has them today.
-9. **In the back office** it is shown by the builder (story `747`), in the same release; this story
-   adds no screen.
+9. **In the back office** a form's type is listed with the content types, of the kind *Form*, and
+   edited in the type designer, whose settings for a form's field are story `747`'s.
 
 ## Acceptance criteria
 

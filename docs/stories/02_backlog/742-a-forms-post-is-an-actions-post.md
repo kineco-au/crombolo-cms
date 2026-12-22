@@ -12,13 +12,14 @@ a form is run, checked and tried in a workspace exactly as an action is.
 
 From the proposal
 [`forms-through-actions.md`](../../proposals/forms-through-actions.md), rewritten and accepted
-2026-12-23: a form is a type, a template and an action.
+2026-12-22: a form is a component over a type and an action.
 
 `formAction(type, fn)` makes an action that is handed the entry already checked: mandatory,
 patterns, choices and conditions applied, hidden fields' answers discarded, uploads through the
-upload rules, and for a type that is not a form's, only the properties `<Form>` named.
+upload rules, and for a type that is not a form's, only the properties the form names.
 `entry.accept()` stores the entry and answers with the thank-you; `entry.refuse(errors)` answers
-with errors against fields. A form with no action of its own gets a default one that only accepts.
+with errors against fields. A form that names no action keeps its entries, by a default one that
+only accepts.
 
 Because it is an action's post, it is run by the workspace whose page drew it (story `724`),
 checked against that workspace's type, and what it does is intercepted off the live site as its
@@ -34,18 +35,17 @@ name, an e-mail address, a sign-in name, a password and a type, and no propertie
 
 Taken 2026-12-22, the first three asked on their own:
 
-1. **The type in the action, or the action in the form,** both allowed:
-   - `formAction(enquiry, …)` is the action of every form of `enquiry`, drawn on a page, picked by an
-     editor (story `749`) or drawn by an app (story `748`): `<Form type={enquiry} />`.
-   - `formAction(…)` with no type serves any form that names it,
-     `<Form type={enquiry} action={tellSales} />`, so several forms may share one. The type is the
-     form's, from its signed field, and the answers are checked the same. `entry.values` is typed by
-     `formAction<typeof enquiry>(…)`, else loosely. A form with no page to name it (picked, or in an
-     app) cannot use it.
-   - An action the page names wins over the one written for the type. One written for another type is
-     refused, by the compiler, by `crombolo components check` and at the render.
-   - Two written for one type, with a form of it that names neither, is reported by
-     `crombolo components check`, and that form is refused at its render, naming both.
+1. **The form names its action** (story `741`), so a form does the same wherever it is drawn: on a
+   page, picked by an editor (story `749`) or in an app (story `748`). One that names none keeps its
+   entries.
+   - `formAction(enquiry, …)` is written for one type, its `entry.values` typed. On a form of another
+     type it is refused by the compiler, by `crombolo components check` and at the render.
+   - `formAction(…)` with no type serves any form, so several may share one; the type is the form's,
+     and the answers are checked the same. `entry.values` is loosely typed.
+   - `entry.form` is the form's alias, for an action that several share.
+
+   (First decided as found by its type, with the page able to name another; replaced the same day
+   when a form became a component.)
 2. **What looks like spam never reaches the action.** Crombolo judges it first, by the hidden field
    and `minimumSubmitSeconds`; a flagged submission is stored with its mark for review, whether or
    not the action stores entries, and the sender is told that it worked, as today. A password is
@@ -58,10 +58,10 @@ Taken 2026-12-22, the first three asked on their own:
 Settled from the code, told to the maintainer:
 
 4. **The names:** `formAction`, `entry.values`, `entry.accept()`, `entry.refuse()`.
-   `entry.accept({ redirectTo })` sends the visitor on; the thank-you is the template's.
+   `entry.accept({ redirectTo })` sends the visitor on; the thank-you is the form's markup.
 5. **`maxEntries`** refuses before the action's code, as today.
-6. **The properties `<Form>` named** over an editors' type are in the signed field an action's form
-   already carries.
+6. **The signed field** an action's form already carries names the form, and the server reads its type,
+   its fields and its action from the form's file, never from the post.
 7. **An upload** is kept only once the entry is accepted. Today it is placed before the answers are
    checked and left behind by a form that is refused (`form-submit.ts`).
 
@@ -71,7 +71,7 @@ Settled from the code, told to the maintainer:
       the type's file.
 - [ ] A post is checked in full before the action's code runs, and refused with errors per field
       that the page shows with what was typed; a test of each kind of refusal.
-- [ ] A posted field that is not one of the type's properties, or not one `<Form>` named, never
+- [ ] A posted field that is not one of the type's properties, or not one the form names, never
       reaches the action; a test posting a crafted field to a form over the member type.
 - [ ] A password asked for over the member type reaches the action as `entry.password`, checked
       against the site's rules, and is in no entry, log, e-mail, temporary record's listing or
@@ -80,12 +80,10 @@ Settled from the code, told to the maintainer:
       sign-up form registers a member in one call.
 - [ ] `entry.accept()` stores the entry and answers with the thank-you or a redirect;
       `entry.refuse()` answers with the errors given.
-- [ ] A form with no action written for its type is accepted by the default one. One with a single
-      action uses it with nothing said on the page, a page may name another, and two are reported
-      and refused as decided.
-- [ ] An action with no type serves two forms of different types, each checked against its own; an
-      action written for one type is refused on a form of another; a post to an untied action with
-      no signed field naming a type is refused.
+- [ ] A form that names no action keeps its entries. One action serves two forms of different types,
+      each checked against its own; one written for a type is refused on a form of another.
+- [ ] A post naming no form, a form that is gone, or one form's signed field at another's action is
+      refused; a test of each.
 - [ ] A submission flagged as spam is stored with its mark, the action is not run, and the answer is
       the one an accepted entry gets; a test with an action that stores nothing.
 - [ ] Off the live site an accepted entry is a temporary record from a wrapped action, an unwrapped

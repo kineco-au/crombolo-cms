@@ -12,7 +12,7 @@ waits for approval does its work then and not when it is sent.
 
 From the proposal
 [`forms-through-actions.md`](../../proposals/forms-through-actions.md), rewritten and accepted
-2026-12-23: a form is a type, a template and an action.
+2026-12-22: a form is a component over a type and an action.
 
 Today a form with `requiresApproval` stores its entry as submitted and runs the handlers bound
 to approval when an editor approves ([`forms.md`](../../forms.md), "Entries"). With no handler list,
@@ -31,7 +31,8 @@ Taken 2026-12-22, the first two asked on their own:
    "Something went wrong.", its details in Background jobs. In the table the entry has a *Failed*
    tag beside its state.
 
-Settled from the code, told to the maintainer:
+Settled from the code, told to the maintainer. `onApproved` and `onRejected` go by the type and not
+the form, since an entry may come from no form at all (story `743`):
 
 3. **Approval is asked for** by `requiresApproval` on the form's type. A form over a type editors also
    use has none (story `744`).
@@ -58,7 +59,8 @@ Settled from the code, told to the maintainer:
       404; a test of each.
 - [ ] A failure is on the entry as designed, with the reason decided above, and *Try again* runs that
       step alone, for someone who may review entries, and is audited.
-- [ ] A type with `onApproved` or `onRejected` and no `requiresApproval`, or two for one type, is reported by
+- [ ] A type with `onApproved` or `onRejected` and no `requiresApproval`, or two for one type, is
+      reported by
       `crombolo components check`.
 - [ ] `crombolo entries approve` and `reject` run them as the Inbox does, `crombolo entries show`
       says a failure and why, and `crombolo entries retry <id>` tries again; each run by a test.

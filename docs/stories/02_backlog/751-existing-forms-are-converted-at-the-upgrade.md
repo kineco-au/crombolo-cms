@@ -12,14 +12,14 @@ named beforehand, so that my forms, their entries and the pages showing them kee
 
 From the proposal
 [`forms-through-actions.md`](../../proposals/forms-through-actions.md), rewritten and accepted
-2026-12-23: a form is a type, a template and an action.
+2026-12-22: a form is a component over a type and an action.
 
-Each `components/forms/**/<alias>.form.ts` becomes a form's type of the same key and alias; a
-template where the form had more than one group, columns, pages, presentational or hidden fields
-(the scaffold of story `096` draws a form as it is drawn now); and an action where it had handlers,
+Each `components/forms/**/<alias>.form.ts` becomes a form's type, a form of the same key and
+alias (story `741`) whose markup draws it as it is drawn now, from its template where it has one; and
+an action where it had handlers,
 approval or a validator, written from them. The site's own handlers in `handlers/` (story `503`)
 become functions its action calls. A Library form becomes an element as story `749` decides.
-Entries stay where they are, as the type keeps the form's key.
+Entries stay where they are, as the form keeps its key.
 
 ## Decisions
 

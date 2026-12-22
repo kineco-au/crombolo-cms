@@ -12,7 +12,7 @@ it the posted form whole, so that I write no code to unwrap, convert and check e
 
 From the proposal
 [`forms-through-actions.md`](../../proposals/forms-through-actions.md), rewritten and accepted
-2026-12-23: a form is a type, a template and an action.
+2026-12-22: a form is a component over a type and an action.
 
 `site().entries.store(type, form)` takes an action's `FormData`: it reads only what the type
 declares, converts each answer by its property's kind (a number, a date, an unsent checkbox as
@@ -21,7 +21,8 @@ post is checked. `site().entries.store(type, values)` takes values a developer h
 Each answers as every other `site()` call does, with the entry or with errors per field.
 
 A type that is not a form's needs its fields named and a name for its entries (story `744`),
-`{ fields: ['name', 'email'], name: 'Trade sign-up' }`, and is refused without them. A posted field matching no property is ignored. The spam guards are `<Form>`'s: a
+`{ fields: ['name', 'email'], name: 'Trade sign-up' }`, and is refused without them. A posted field
+matching no property is ignored. The spam guards are `<Form>`'s: a
 form written by hand gets the action's protection alone.
 
 ## Decisions

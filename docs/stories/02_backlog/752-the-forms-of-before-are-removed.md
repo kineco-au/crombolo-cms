@@ -12,20 +12,23 @@ there is one way to make a form and nothing left to keep right beside it.
 
 From the proposal
 [`forms-through-actions.md`](../../proposals/forms-through-actions.md), rewritten and accepted
-2026-12-23: a form is a type, a template and an action.
+2026-12-22: a form is a component over a type and an action.
 
 Removed, with their tests, docs and words:
 
 - **Definitions:** `form()` and the `.form.ts` format, `parse-forms.ts` and `validate-forms.ts`
   in `@crombolo/schema`, the fourteen field types, pages, groups, columns and `stepPages`.
 - **The runtime:** `POST /crombolo/forms/<key>` (unless story `751` keeps it for a release), the
-  form's token and signed cookie, `submitForm`, `<Form form>`, its `components` and `className`.
+  form's token and signed cookie, `submitForm`, and `<Form>`'s `layout`, `layoutProps`, `components`
+  and `className`. `<Form form>` stays, for a picked form (story `749`).
 - **Handlers:** `sendEmail`, `sendToUrl` and `saveAsContent` as handlers, `formHandler`,
   `formValidator`, the `handlers/` folder and its checks, the handlers' queue, handler secrets, and
   the deprecated workflow names.
-- **The back office:** the forms designer, its handlers tree and editor, the forms overview.
+- **The back office:** the forms designer, its Template tab, its handlers tree and editor, the forms
+  overview. *New form* and the code editor take their place (story `747`).
+- **Templates found by a form's alias** (`FormLayoutProps`, story `096`), which are forms now.
 - **The command line:** `crombolo forms field|group|page|handler …`, and whatever of
-  `crombolo forms new|update|show|list|remove` story `747` does not keep.
+  `crombolo forms update|remove` stories `741` and `747` do not keep.
 - **Library forms' derived types** (`ensureFormLibraryTypes`), as story `749` decides.
 - **The Delivery API's `forms/{key}`** in its old shape, as story `748` decides.
 

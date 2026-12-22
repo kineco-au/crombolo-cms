@@ -1,4 +1,4 @@
-# 744 — Entries are keyed by their type and shown from it in the Inbox
+# 744 — Entries are kept by their form and shown in the Inbox in its own words
 
 **Epic:** J — Forms · **Priority:** must · **Size:** L · **Release:** 0.109.0
 **Depends on:** 740, 743
@@ -12,11 +12,12 @@ so that reviewing entries is as it was, whichever way the form was made.
 
 From the proposal
 [`forms-through-actions.md`](../../proposals/forms-through-actions.md), rewritten and accepted
-2026-12-23: a form is a type, a template and an action.
+2026-12-22: a form is a component over a type and an action.
 
 The entries store stays (`form_entry`, `form_entry_value`, [`forms.md`](../../forms.md),
-"Entries"), keyed by the type where it was keyed by the form; a converted form's type keeps the
-form's key (story `751`), so entries already held stay where they are. Entries are never stored as
+"Entries"), keyed by the form as it is now (story `741`): its `key` where it has one, as a converted
+form does (story `751`), else its alias. So entries already held stay where they are. Entries are
+never stored as
 content.
 
 The Inbox's *Form entries* (stories `542`, `632`) is one narrow list of everything, an entry a line
@@ -25,7 +26,8 @@ alias today; from here on by the type's own words. Sensitive answers are held ba
 without the permission, and approve, reject, reopen, delete and export are as today. The
 live site's entries stay on the live side (stories `545`, `547`, `548`).
 
-Off the live site, an entry is a temporary record of the visit (story `742`), of a new kind, *Entries* (stories `726`, `734`).
+Off the live site, an entry is a temporary record of the visit (story `742`), of a new kind,
+*Entries* (stories `726`, `734`).
 
 ## Decisions
 
@@ -35,21 +37,21 @@ Taken 2026-12-22, the first two asked on their own:
    own order, then State and Received, newest first. Long answers, files and sensitive answers are
    never columns. A row opens the whole entry, with *Back to the list* keeping the filters and the
    page. With all forms, and everywhere else, the Inbox is the list it is today.
-2. **A form over a type editors also use leaves an entry, under a name of its own:**
-   `<Form type={member} name="Trade sign-up" fields={[…]} />`, and `{ fields, name }` for
-   `site().entries.store` (story `743`). The Inbox lists, filters and exports it by that name, apart
-   from another form over the same type. Without a name it is refused at the render and by
-   `crombolo types check`. Such a form has no approval, cap or minimum time, which are a form's own
-   type's. Deleting a member does not delete the entry their sign-up left, and the docs say so.
+2. **A form over a type editors also use leaves an entry too,** kept, listed, filtered and exported by
+   the form's own name, so that two forms over the member type are apart. Such a form has no
+   approval, cap or minimum time, which are a form's type's. Deleting a member does not delete the
+   entry their sign-up left, and the docs say so.
 
 Settled from the code, told to the maintainer:
 
 3. **The commands** are `crombolo entries …`; `crombolo forms entries …` still works, deprecated, for
    a release.
-4. **The tables' names and the permissions** are as they are, `form_key` holding the type's key.
+4. **The tables' names and the permissions** are as they are. An entry stored by
+   `site().entries.store` (story `743`), which no form sent, is kept under its type's name, or the
+   `name` given.
 5. **An open entry shows its answers as text,** as today, in the type's words, and not in the type's
    editors, which read worse when they cannot be changed.
-6. **Entries of a type since deleted** are listed under its last name with what was stored.
+6. **Entries of a form or a type since deleted** are listed under its last name with what was stored.
 7. **A sensitive answer is never displayed to someone without See sensitive answers** (the
    maintainer's condition on the design). To them it is *Withheld* in an open entry and is in no
    list, search, export, temporary record, card, log or e-mail. In a table or a list it is shown to
@@ -60,7 +62,8 @@ Settled from the code, told to the maintainer:
 
 "One form's entries are a table" and "An entry opened from the table", on the board "Forms rework:
 screens for 0.109.0" (https://claude.ai/artifact/NGzHCP8QmsjTCd7SkZKF5Z). Approved 2026-12-22,
-with decision 7. The *Entries* kind on the Temporary records tab is a toggle like the others there (story `734`).
+with decision 7. The *Entries* kind on the Temporary records tab is a toggle like the others there
+(story `734`).
 
 ## Acceptance criteria
 
@@ -71,8 +74,8 @@ with decision 7. The *Entries* kind on the Temporary records tab is a toggle lik
       the CSV, the commands, the live side, the temporary records and the card. The same for an entry
       whose form or field has since been deleted, which shows none of its answers that were
       sensitive.
-- [ ] Two forms over the member type list, filter and export apart, each by its name; one with no
-      name is refused, naming the type.
+- [ ] Two forms over one type, the member type and a form's own, list, filter and export apart, each
+      by its name, and so does an entry that no form sent.
 - [ ] Filters by form, state, language and what the answers say; *Export CSV* with a form chosen;
       a sensitive answer never in a row, an entry or an export for someone without the permission.
 - [ ] Approve, reject, reopen and delete, each audited as today.
