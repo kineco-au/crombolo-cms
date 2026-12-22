@@ -318,4 +318,42 @@ describe('a workspace from the command line, to a running site', () => {
     expect(merged.where).toContain('served › production › workspace')
     await served.liveSays('Spring sale, extended')
   }, 120_000)
+
+  // Story 732: what was merged there is brought first, then the two are opened, linked.
+  test('started from the running site, it is level with it and pushes there with no site named', async () => {
+    const from = ['workspace', 'open', 'Summer', '--from', 'served', '--from-env', 'production']
+    const dry = (await crombolo(...from)) as { key: null; changes: unknown[] }
+    expect(dry.key).toBeNull()
+    expect(dry.changes).toHaveLength(1)
+    const opened = (await crombolo(...from, '--yes')) as {
+      key: string
+      partner: string
+      applied: string[]
+      linked: boolean
+    }
+    expect(opened).toMatchObject({ linked: true })
+    expect(opened.applied).toHaveLength(1)
+    const home = (await crombolo('content', 'show', '/Home')) as {
+      values: Array<{ property: string; value: unknown }>
+    }
+    expect(home.values.find((v) => v.property === 'title')?.value).toBe('Spring sale, extended')
+
+    await crombolo(
+      'content',
+      'update',
+      '/Home',
+      '--set',
+      'title=Summer',
+      '--publish',
+      '--workspace',
+      'Summer',
+    )
+    expect(await crombolo('workspace', 'push', 'Summer', '--yes')).toMatchObject({
+      to: 'served › production (main)',
+      workspace: opened.partner,
+      linked: true,
+      toSend: 0,
+    })
+    expect(await served.live()).not.toContain('Summer')
+  }, 120_000)
 })
