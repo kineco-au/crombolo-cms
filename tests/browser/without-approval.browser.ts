@@ -162,11 +162,13 @@ test('in Main, the prompt asks a reason before Publish without approval', async 
   const key = await homePage(page, NAME)
   // The save Main refuses is what opens the prompt.
   diagnostics.allowed.push(`409 PUT ${API}/document/${key} `, `${API}/document/${key})`)
+  // Story 716: opened before a workflow covers it, so the server's refusal opens the prompt.
+  await page.goto(`/crombolo/section/content/workspace/document/edit/${key}`)
+  await settle(page)
+  const title = page.getByRole('textbox', { name: 'Field for Title' })
+  await expect(title).toBeVisible({ timeout: 30_000 })
   const alias = await coverPage(page, key)
   try {
-    await page.goto(`/crombolo/section/content/workspace/document/edit/${key}`)
-    await settle(page)
-    const title = page.getByRole('textbox', { name: 'Field for Title' })
     await title.fill('Closed today')
     await page
       .locator('umb-workspace-footer')

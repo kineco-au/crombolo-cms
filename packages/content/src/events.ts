@@ -291,6 +291,8 @@ export function auditEntryFor(event: DocumentEvent, actor: Actor) {
   // Story 672: an administrator's reason, which went past every covering workflow.
   const reason =
     actor.kind === 'operator' || actor.kind === 'user' ? actor.withoutApproval?.reason : undefined
+  // Story 716: an administrator's draft of a covered page, kept in Main.
+  const drafted = actor.kind === 'user' ? (actor.draftInMain?.workflows ?? []) : []
   return {
     ...entry,
     source: actor.origin.source,
@@ -299,15 +301,21 @@ export function auditEntryFor(event: DocumentEvent, actor: Actor) {
     ipAddress: actor.origin.ipAddress ?? null,
     forwardedFor: actor.origin.forwardedFor ?? null,
     detail:
-      without.length > 0 && reason !== undefined
-        ? `Without the approval of ${without.map((name) => `"${name}"`).join(' and ')}: ${reason}`
-        : without.length > 0
-          ? `Skipped ${without.map((name) => `"${name}"`).join(' and ')}`
-          : skipped
-            ? 'Approval skipped from the command line'
-            : (sentence(actorNote(actor)) ?? entry.detail ?? null),
+      drafted.length > 0
+        ? DRAFT_IN_MAIN_DETAIL(drafted)
+        : without.length > 0 && reason !== undefined
+          ? `Without the approval of ${without.map((name) => `"${name}"`).join(' and ')}: ${reason}`
+          : without.length > 0
+            ? `Skipped ${without.map((name) => `"${name}"`).join(' and ')}`
+            : skipped
+              ? 'Approval skipped from the command line'
+              : (sentence(actorNote(actor)) ?? entry.detail ?? null),
   }
 }
+
+/** Story 716: what the audit log says of an administrator's draft of a covered page kept in Main. */
+export const DRAFT_IN_MAIN_DETAIL = (workflows: readonly string[]) =>
+  `Saved as a draft in Main, which ${workflows.map((name) => `"${name}"`).join(' and ')} ${workflows.length === 1 ? 'covers' : 'cover'}`
 
 /** A note as the audit log writes it: a capital first, as its entries read. */
 const sentence = (note: string | undefined) =>

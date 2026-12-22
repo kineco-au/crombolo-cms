@@ -4,6 +4,7 @@
 
 import type { DocumentOperations, Precondition, Refusal } from '@crombolo/content'
 import {
+  DRAFT_IN_MAIN_HEADER,
   reasonFromHeader,
   userActor,
   WITHOUT_APPROVAL_HEADER,
@@ -260,14 +261,15 @@ export const coveredResponse = (result: object): Response | undefined => {
 
 /**
  * The signed-in user as the operations know them, with what a write to Main asks of the
- * workflows covering it: `Crombolo-Without-Approval` (story 671) and an administrator's
- * `Crombolo-Without-Approval-Reason` (story 672).
+ * workflows covering it: `Crombolo-Without-Approval` (story 671), an administrator's
+ * `Crombolo-Without-Approval-Reason` (story 672) and `Crombolo-Draft-In-Main` (story 716).
  */
 export const requestActor = (ctx: RequestContext) => {
   const reason = reasonFromHeader(ctx.request.headers.get(WITHOUT_APPROVAL_REASON_HEADER))
   return userActor(ctx.principal as NonNullable<typeof ctx.principal>, ctx.client ?? {}, {
     withoutApproval: ctx.request.headers.get(WITHOUT_APPROVAL_HEADER) === 'true',
     ...(reason !== undefined ? { reason } : {}),
+    draftInMain: ctx.request.headers.get(DRAFT_IN_MAIN_HEADER) === 'true',
   })
 }
 
@@ -371,6 +373,7 @@ export function registerDocumentHandlers(
     return userActor(ctx.principal as NonNullable<typeof ctx.principal>, ctx.client ?? {}, {
       withoutApproval: ctx.request.headers.get(WITHOUT_APPROVAL_HEADER) === 'true',
       ...(reason !== undefined ? { reason } : {}),
+      draftInMain: ctx.request.headers.get(DRAFT_IN_MAIN_HEADER) === 'true',
     })
   }
 

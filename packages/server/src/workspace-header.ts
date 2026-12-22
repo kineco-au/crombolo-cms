@@ -11,3 +11,15 @@ export function workspaceHeaderOf(request: Request): string | undefined {
   const named = request.headers.get(WORKSPACE_HEADER)?.trim()
   return named && named.toLowerCase() !== MAIN_WORKSPACE_KEY ? named : undefined
 }
+
+/**
+ * Story 716: beside the workspace header, a page saved into a workspace from Main, which a
+ * workspace already changing that page refuses.
+ */
+export const SAVED_FROM_MAIN_HEADER = 'crombolo-saved-from-main'
+
+/** Story 716: the page a write from Main is to, by the Management API's path; undefined for a new one. */
+export const pageWrittenTo = (request: Request): string | undefined =>
+  /\/management\/api\/v1\/document\/([0-9a-f-]{36})(?:\/|$)/i.exec(
+    new URL(request.url).pathname,
+  )?.[1]

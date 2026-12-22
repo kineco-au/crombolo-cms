@@ -76,6 +76,7 @@ import {
   type Translations,
 } from './translation.ts'
 import type { WebhookService } from './webhooks.ts'
+import { mayDraftInMain } from './without-approval.ts'
 import { type ConflictWatch, createConflictWatch } from './workspace-conflicts.ts'
 import {
   coveredInMain,
@@ -319,6 +320,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
               options.config.mergeWithoutApproval !== false,
               reason,
             ),
+          draftInMain: (principal) => mayDraftInMain(db, principal),
         }),
   })
   // Story 684: in Main, a workflow naming media or the Library holds their writes, as 669 pages.

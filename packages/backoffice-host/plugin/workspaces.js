@@ -10,6 +10,7 @@
 import { umbHttpClient } from '@umbraco-cms/backoffice/http-client'
 import { UMB_MODAL_MANAGER_CONTEXT } from '@umbraco-cms/backoffice/modal'
 import { LOCKED_WORKSPACES } from './content-locked.js'
+import { openedIn } from './covered-save-model.js'
 import { reopenSection } from './live-site.js'
 import { backOfficeBase, below, currentSide } from './sides.js'
 import { installSwitcher, mayLeave } from './workspace-choosing.js'
@@ -19,6 +20,7 @@ import {
   UNDO_ENTITY_TYPES,
   workspacesApi,
 } from './workspace-client.js'
+import { CHOSEN_KEY, writeStored } from './workspace-contract.js'
 
 export const WORKSPACE_INFO = {
   type: 'workspaceInfoApp',
@@ -170,6 +172,12 @@ const discardWatcher = (host) => async () => {
 }
 
 export const onInit = async (host, extensionRegistry) => {
+  // Story 716: a tab opened on a page in another workspace ("Open it there") starts in it.
+  const opening = openedIn(location.href)
+  if (opening) {
+    writeStored(CHOSEN_KEY, opening.workspace)
+    history.replaceState(history.state, '', opening.href)
+  }
   const asked = workspacesApi.mine().catch(() => undefined)
   umbHttpClient.interceptors.request.use(onceKnown(asked))
   const mine = await asked
@@ -192,6 +200,9 @@ export const onInit = async (host, extensionRegistry) => {
   // Story 669: a change in Main to a page a workflow covers is made in a new workspace.
   const { installCoveredPrompt } = await import('./covered-prompt.js')
   installCoveredPrompt(umbHttpClient)
+  // Story 716: a covered page's bottom bar says its change is saved to a workspace.
+  const { registerCoveredSave } = await import('./covered-save.js')
+  registerCoveredSave(extensionRegistry)
   // Story 703: where Main takes changes only by a merge, Publish goes there in one step.
   if (mine.mainMergeOnly) {
     const choices = await workspacesApi.choices().catch(() => undefined)

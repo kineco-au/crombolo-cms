@@ -71,6 +71,18 @@ export async function withoutApprovalRefused(
 }
 
 /**
+ * Story 716: whether this person keeps a covered page's draft in Main with a plain *Save*: an
+ * administrator signed in for themselves, as publishing without approval asks, whatever the
+ * site's setting for that, since a draft publishes nothing.
+ */
+export async function mayDraftInMain(
+  db: Db,
+  principal: WithoutApprovalPrincipal | undefined,
+): Promise<boolean> {
+  return (await withoutApprovalRefused(db, principal, true)) === undefined
+}
+
+/**
  * The people who approve any stage of these workflows now: enabled, not locked, not a
  * service account, and not `except`, who went ahead.
  */
