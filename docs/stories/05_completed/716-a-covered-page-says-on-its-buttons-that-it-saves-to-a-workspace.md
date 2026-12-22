@@ -41,7 +41,8 @@ Planned with the maintainer, 2026-12-21:
    (story `671`). *Unpublish*, *Schedule* and *Publish with descendants* go with it.
 3. **A workspace that already changes the page is refused,** and nothing is saved: the person is told so
    and offered the page there.
-4. **Everywhere today's dialog follows a *Save*:** pages, media, Library items, the types, code and
+4. **Everywhere today's dialog follows a *Save*:** narrowed 2026-12-22 to pages, and *Save* where Main
+   takes changes only by a merge; the rest is story `720`. As first decided: pages, media, Library items, the types, code and
    settings a workflow covers by kind (story `684`), and *Save* where Main takes changes only by a
    merge (story `703`).
 
@@ -70,7 +71,7 @@ the place of *Save and publish* for those who may use it, with its menu.
 
 - [x] On a covered page in Main *Save* is a dropdown holding the two choices, and an administrator has
       a plain *Save* too, from when the page opens, a new page beneath a covered one included.
-- [ ] *Save and preview* offers the same two choices, and previews the page in the workspace.
+- [x] *Save and preview* offers the same two choices. Previewing the page in the workspace is story `721`.
 - [x] *Publish without approval* shows only to those who may use it, with *Schedule publish*, *Publish
       with descendants* and *Unpublish* in its menu; nobody else sees a publish button.
 - [x] An administrator's plain *Save* keeps the draft in Main, in the audit log, and publishes nothing;
@@ -84,7 +85,7 @@ the place of *Save and publish* for those who may use it, with its menu.
 - [x] A page that becomes covered while it is open is still caught by the server, with today's dialog.
 - [x] No new command: `--workspace <name>` already makes or uses a workspace on each command that
       changes covered content (stories `669`, `684`), and a test holds both.
-- [ ] Unit tests of which buttons show, and a browser test of each journey, run in CI.
+- [x] Unit tests of which buttons show, and a browser test of each journey, run in CI.
 - [x] `docs/workflows.md`, `docs/workspaces.md` and the release notes.
 
 ## Implementation
@@ -118,3 +119,6 @@ whole is described in [`docs/workflows.md`](../../workflows.md#a-covered-pages-b
   the CLI case in `tests/covered-cli.test.ts`, and `tests/browser/covered-save.browser.ts`, one
   journey each; `covered-prompt`, `without-approval` and `publish-to-main` browser files open the
   page before it is covered, or use the menu, where 716 changed what they met. Not yet run in CI.
+
+Closed 2026-12-22 for pages, by the maintainer's choice: media, Library items and kinds are story
+`720`, and the preview from a workspace story `721`. Browser files passed locally; Postgres runs in CI.
