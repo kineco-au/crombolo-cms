@@ -30,6 +30,17 @@ point at `docs/stories/`.
   password? })` is new, everywhere. Migration 155, `AddScratchRecords`: the `scratch_record`
   table. No new command.
 
+- **A pushed workspace keeps its name, and can land open to work in (729).** `crombolo workspace
+  push <name> --to <site>` opens a workspace there under the workspace's own name, and any staged
+  change opens one under the change's own name: the "Change:" prefix has gone. A name an open
+  workspace there already has is refused and nothing is sent, pointing at the new `crombolo
+  workspace rename <name> <new-name>`, which renames a workspace as its owner does in the back
+  office. Renaming, there or in the back office, now refuses a name another open workspace has.
+  `push --editable` lands it open to work in, for someone holding *Apply changes* (and *Install
+  code* for code); without it, it lands locked as before. Without `--yes` the push says the name
+  it would have and whether it would land open. The remote's `changes` route answers `name` and
+  `nameTaken`, takes `editable=true`, and its discovery lists `changes-named`. No migration.
+
 - **An operation wrapped in `interceptable` happens only on the live site (725).**
   `interceptable(does, run, { shows, whenIntercepted })` from `@crombolo/crombolo/server` wraps
   one operation of a site's own, an email or a payment: on the live site it runs, and on a
@@ -226,6 +237,10 @@ point at `docs/stories/`.
   story 645 may hold a change to an action that was hidden and never merged; the upgrade replaces
   it with Main's. Copy any such change out before upgrading: the workspace's files
   (`GET <back office>/crombolo/api/workspaces/{key}/files`) list it.
+- **Pushing a workspace needs the site there upgraded too (story 729).** `workspace push` is
+  refused, before anything is sent, by a site that does not list `changes-named`. Scripts that
+  find a pushed workspace by "Change: <name>" find it by its own name. Two open workspaces with
+  the same name keep them; only a rename or a staging is refused.
 - **Code that wraps an operation in `interceptable` stops performing it in Main's preview
   (story 725).** Nothing to do for code that wraps nothing. Where an editor counted on a post
   from the preview being sent for real, or on a template's wrapped operation running there, it

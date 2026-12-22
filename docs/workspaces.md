@@ -868,7 +868,7 @@ The routes are crombolo's own, at `<backoffice>/crombolo/api/workspaces`
 | --- | --- |
 | `GET /` | Main first (story 447), then yours: those you own or are a member of, yourself or through a group; `?all=true` every one, for an administrator |
 | `POST /` `{ name }` | opens one |
-| `GET /{key}` · `PATCH /{key}` `{ name }` · `DELETE /{key}` | reads, renames (its owner), discards (its owner, or an administrator) |
+| `GET /{key}` · `PATCH /{key}` `{ name }` · `DELETE /{key}` | reads, renames (its owner; Main's name and one another open workspace has, whatever its case, refused with 400, story 729), discards (its owner, or an administrator) |
 | `POST /{key}/members` `{ userKey }` · `DELETE /{key}/members/{userKey}` | shares it with a person, and stops (its owner) |
 | `POST /{key}/groups` `{ groupKey }` · `DELETE /{key}/groups/{groupKey}` | shares it with a user group, and stops (its owner, story 451); an unknown group is 404 |
 | `GET /{key}/members` | its owner and people, `items: [{ key, name, email, owner }]`, and its groups, `groups: [{ key, name }]` |
@@ -1560,7 +1560,7 @@ brought into one page or file, story `679`), `records` (the person's temporary r
 `--kind`, `--clear`, story `734`), `check` (`--all`),
 `errors`, `pages`, `render`, `address`, `merge` (several names as one, `--dry-run`,
 `--accept-lossy`), `send` (`--note`, `--at`, `--accept-lossy`, `--dry-run`) and `withdraw`
-(for approval, stories `664`, `665`), `push --to` and `pull --from`; with `workspaces`, `changes` and `revert`. What is
+(for approval, stories `664`, `665`), `rename` (story `729`), `push --to` and `pull --from`; with `workspaces`, `changes` and `revert`. What is
 merged is checked together by `changes check --since <change>` (story `406`,
 [`changes.md`](changes.md#main-checked-since-a-change-story-406)).
 
@@ -1587,6 +1587,18 @@ merged is checked together by `changes check --since <change>` (story `406`,
 - **`push` never merges:** it stages the workspace's change on the other site, where it is
   looked at and merged. `pull` brings the changes merged there that this site lacks, in
   order, or with a name one of its workspaces, to work on here.
+- **A pushed workspace keeps its name** (story `729`): it opens there under the workspace's
+  own name, locked until someone holding *Apply changes* opens it to work in, or open at once
+  with `--editable`, for someone holding *Apply changes* (and *Install code* where it carries
+  code); anyone else is refused, naming the right, and nothing is staged. A name an open
+  workspace already has there is refused, nothing is sent, and the command points at
+  `crombolo workspace rename <name> <new-name>`, to rename it here and push again. Without
+  `--yes` it says the name it would have there and whether it would land open; `-o json`
+  carries `name` and `editable`. A site there that cannot keep the name (no `changes-named`
+  in its discovery) is refused before anything is sent, saying it needs upgrading.
+- **`rename <workspace> <new-name>`** does what its owner does in the back office: only its
+  owner may, and Main's name and a name another open workspace has, whatever its case, are
+  refused, in the back office too.
 - **A plugin's verb** acts under an environment with `onSite` and `siteFlags` from
   `@crombolo/cli/plugin`.
 - **The routes** are the remote protocol's `workspaces` (`workspaces`, `workspaces/{key}/…`,

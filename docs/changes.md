@@ -384,7 +384,12 @@ Management API's (above, "Moving a change without the remote").
   its values refer to. A target missing one refuses only an item that is not as the
   change found it, naming the missing change.
 - **Staged** (`?stage=true`), it is a workspace on the target, read-only, its owner
-  whoever staged it, applied whole by its merge or rejected whole by its discard (story
+  whoever staged it, named as the change is (story `729`): a pushed workspace's change by the
+  workspace's name, any other change by its own name, its key where it has none, with no
+  prefix (a site bundle staged from a site takes the workspace `into` names, as before). A name an open workspace there already has, whatever its case, is
+  refused before anything is staged (409, `refused: true`, `nameTaken` the workspace's name),
+  checked or staged; staged `&into=` a workspace, it takes that one's name and is not refused.
+  It is applied whole by its merge or rejected whole by its discard (story
   `457`): nothing is edited, updated from Main or settled in it, a conflict included, until
   someone holding *Apply changes* opens it to work in (`POST <plugin>/api/workspaces/{key}/editable`, or
   `editable=true` when staging), after which it is an ordinary workspace and nothing more is
