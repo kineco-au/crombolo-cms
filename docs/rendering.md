@@ -2473,8 +2473,62 @@ export function sendMail(to: string, subject: string, html: string) {
   tries a form in the preview does not get its email. An action that wraps nothing runs as it
   always has, in a workspace, a preview and on the live site.
 - **No command.** It is a function for site code; story 728 adds the command that tries an
-  action. Wrapping a whole action, so that its `site` and `cart` write to a scratch store, is
-  story 726; replacing where it intercepts, story 727.
+  action. Replacing where it intercepts is story 727.
+
+#### A whole action, and its scratch store
+
+`interceptable(action)` wraps a whole action (story 726): the export is still an action, by its
+name, in a `<form action>`, `actionState` and an island. On the live site, and outside any
+request, it is the action itself. Anywhere else, the table's three other rows, what it writes
+through `site()` is kept in a **scratch store**, the tester's visit's own, and never in the live
+tables or the workspace:
+
+```ts
+// components/actions/account.ts
+import { interceptable, ok } from '@crombolo/crombolo/server'
+
+export const register = interceptable(async (form, { site }) => {
+  const member = await site().members.register({ email: String(form.get('email')) })
+  return member.isOk() ? ok(member.value) : member
+})
+```
+
+- **What it covers.** `site().content` (`create`, `update`, `publish`, `unpublish`, `delete`),
+  `site().members` (`register`, `update`, `join`, `leave`, `delete`) and `site().jobs.enqueue`,
+  whose job is listed and not queued, answering an id starting `scratch-`. Each write is listed
+  under "Intercepted, not performed" as an operation it wraps is ("Change a page", "Register a
+  member", "Queue a job"), with the page's name, the member's e-mail or the job's name.
+- **Checked as the real write is.** Each is run through the same document operations, member
+  checks and permissions as the live write, told to commit nothing (`checkOnly` in
+  `operations.ts`), so it is refused, or not, in the real write's words: a type there is none
+  of, a value that does not fit, a publish missing a required value, an e-mail another member
+  has, a password the policy refuses. A scratch member's e-mail is taken for the rest of the
+  visit, as a real one's is. A workspace waiting for approval does not refuse it: it changes
+  nothing there.
+- **The visit.** A signed session cookie, `crombolo-scratch`, set by the post that first keeps
+  something, is the visit. The store is keyed by it and by where it was: one workspace's site
+  and preview share one store, Main's preview has its own (`scratch_record`, migration 155). A
+  later post of the same visit reads by key what the store holds (`content.get`,
+  `members.get`, `byEmail`, `byUsername`), a page it deleted or a member it deleted answering
+  `notFound`. Another visit, or another person, sees none of it.
+- **Its pages.** A page the store changed is drawn at its address with the change, for that
+  visit alone; one it made and published is at the address beneath its parent; one it
+  unpublished or deleted answers 404. Each is answered `private, no-store`. Everything else is
+  the live site's: lists (`children`), navigation, counts, search, named queries and a page's
+  template reading `site().content`. A request with no `crombolo-scratch` cookie is not slowed:
+  that is asked first, before anything is read (`scratchRender` in `server.ts`). A workspace's
+  own process draws the page from the node it is sent.
+- **Not covered.** The cart really changes, as it is the browser's own, and a checkout is the
+  shop's, not the site's. The site's own tables, written through a named query, are written.
+  An operation the action calls that is not `site()`'s is performed, unless it is wrapped with
+  `interceptable(does, run)` too. A scratch member cannot sign in, and no e-mail is drawn for
+  it. A read that costs, or is counted, is made.
+- **How long it lasts.** An hour after the visit's last request; each request moves it on, at
+  most once a minute. Exit preview ends the visit's store at once and clears its cookie, and a
+  workspace's merge or discard ends every visit's store in it. Rows an hour old are deleted
+  every five minutes by the node that runs jobs (`sweepScratchRecords`). Nothing here is audited, as
+  nothing is written. `scratchRecords` and `clearScratchVisit` in `@crombolo/data` list and
+  end a visit's store; story 734 shows them in the back office.
 
 ## Islands
 

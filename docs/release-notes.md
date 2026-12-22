@@ -6,6 +6,20 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **An action wrapped whole writes to a scratch store off the live site (726).**
+  `interceptable(action)` from `@crombolo/crombolo/server` wraps a whole action, which stays an
+  action by its export. On the live site it is unchanged. On a workspace's site, in its preview
+  and in Main's preview, what it writes through `site()`, pages, members and jobs, is kept in a
+  store of the tester's visit's own, never in the live tables or the workspace: each write is
+  checked as the real one is and listed under "Intercepted, not performed", a later post of the
+  same visit reads it back by key, and that visit alone sees the page changed, made or taken
+  down at its address; lists, navigation, counts, search and named queries answer the live
+  site's. The cart still changes, and the site's own tables are written. The visit is a signed
+  session cookie, `crombolo-scratch`; its store ends an hour after its last request, at Exit
+  preview, and at its workspace's merge or discard. `site().members.register({ email, name,
+  password? })` is new, everywhere. Migration 155, `AddScratchRecords`: the `scratch_record`
+  table. No new command.
+
 - **An operation wrapped in `interceptable` happens only on the live site (725).**
   `interceptable(does, run, { shows, whenIntercepted })` from `@crombolo/crombolo/server` wraps
   one operation of a site's own, an email or a payment: on the live site it runs, and on a

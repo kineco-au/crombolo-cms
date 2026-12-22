@@ -337,7 +337,12 @@ of either, and Main's are laid in wherever its definitions are opened (`withMain
     real: a draft action that sends an email or queues a job does so, unless its developer
     wraps the operation in `interceptable` (story 725, [`rendering.md`](rendering.md#performed-only-on-the-live-site)):
     then it is intercepted and listed on the page the post returns to, and a job it queues
-    intercepts what it wraps too. Wrapping a whole action is story `726`.
+    intercepts what it wraps too. An action wrapped whole, `interceptable(action)` (story 726,
+    [`rendering.md`](rendering.md#a-whole-action-and-its-scratch-store)), writes neither to the
+    workspace nor to Main: its pages, members and jobs go to the tester's visit's scratch store,
+    one per workspace (`scratch_record`, migration 155), seen at the pages' addresses by that
+    visit alone. The workspace's merge or discard ends every visit's store in it (`onClosed` in
+    `server.ts`).
   - **When it cannot answer.** A workspace whose process is stopped for the site's memory (story
     699), ends on its own, runs over its time, or has no actions that loaded answers 503 with
     words naming it, as a page for a browser and problem JSON for a call: "The workspace "Spring

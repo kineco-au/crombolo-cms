@@ -644,7 +644,21 @@ export function sendMail(to: string, subject: string, html: string) {
 beside it; `whenIntercepted` answers in place of the service, and is required where the code
 reads what it answers. After the post, the page lists each one under "Intercepted, not
 performed", to whoever posted, once. Nothing the action does not wrap is held back, and Main's
-preview now intercepts what is wrapped, where it used to perform it ([`rendering.md`](rendering.md#performed-only-on-the-live-site)). `crombolo components new actions/<name> --workspace <name>`
+preview now intercepts what is wrapped, where it used to perform it ([`rendering.md`](rendering.md#performed-only-on-the-live-site)).
+
+A whole action can be wrapped instead (story 726): `export const register =
+interceptable(async (form, { site }) => …)`. Off the live site, what it writes through `site()`,
+a page made, changed, published, unpublished or deleted, a member registered, changed or
+deleted, a job queued, is kept in the tester's visit's scratch store and listed on the card;
+each is checked as the real write is and refused in its words. A later post of the same visit
+finds it by key, and the visit sees a page the store changed, made or took down at its address.
+A scratch store does not cover lists and counts (`children`, navigation, search, named queries,
+which answer the live site's), the site's own tables (a named query that writes, writes), the
+cart, which really changes, an operation that is not `site()`'s and is not wrapped itself, and a
+read that costs or is counted. It lasts an hour after the visit's last request, and Exit
+preview, a merge or a discard ends it ([`rendering.md`](rendering.md#a-whole-action-and-its-scratch-store)).
+
+`crombolo components new actions/<name> --workspace <name>`
 writes one into a workspace. A change that
 adds, changes or removes one lists it apart from its templates, as an endpoint anyone can
 post to ([`changes.md`](changes.md)). `crombolo components list` names each module as

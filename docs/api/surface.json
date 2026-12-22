@@ -783,6 +783,8 @@
       "type SiteMedia",
       "type SiteMember",
       "type SiteMemberChange",
+      "type SiteMemberInput",
+      "type SiteMemberMade",
       "type SiteMemberQuery",
       "type SiteMembers",
       "type SiteQueries",
