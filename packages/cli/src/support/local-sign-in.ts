@@ -174,6 +174,16 @@ export async function runningServer(
   return undefined
 }
 
+/**
+ * Where a site is reached, for an address made in this process (story 415): its application
+ * address, or, with none set, this machine at the port `crombolo start` took, or the configured one.
+ */
+export function siteOrigin(config: CromboloConfig): string {
+  const own = (port: number) => `http://localhost:${port}`
+  const set = config.applicationUrl === own(config.port) ? null : URL.parse(config.applicationUrl)
+  return set?.origin ?? own(readSupervisor(config.siteDir)?.port ?? config.port)
+}
+
 /** The device grant's endpoints on a site's own server. */
 export function deviceEndpoints(config: CromboloConfig, origin: string) {
   const security = `${origin}${managementApiPath(config.backOfficePath.replace(/\/+$/, ''))}/security/back-office`

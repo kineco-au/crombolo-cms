@@ -12,6 +12,7 @@ import { CliError } from '../errors.ts'
 import { chooseSite, type ProfileFlagValues, siteFolder } from '../profiles/choose.ts'
 import { problemOf } from '../remote/client.ts'
 import { signedInPerson } from './acting.ts'
+import { runningServer, siteOrigin } from './local-sign-in.ts'
 import { connectSite, needEnvironment } from './remote.ts'
 import { siteConfig } from './site.ts'
 
@@ -33,6 +34,8 @@ export interface WorkSite {
   ): Promise<Response>
   /** The answer as JSON, or the site's refusal as an error. */
   json<T>(method: string, path: string, body?: unknown): Promise<T>
+  /** For this folder's own site, on this machine's address: whether nothing serves it there. */
+  stopped?(): Promise<boolean>
   /** What the site offers; this folder's own site offers everything this CLI knows. */
   offers(capability: string): boolean
   close(): Promise<void>
@@ -206,6 +209,7 @@ export async function workSite(
   const person = await localPerson(server)
   const env = config.remote.environment
   const folder = process.cwd()
+  const origin = siteOrigin(config)
   const call = async (
     method: string,
     path: string,
@@ -213,7 +217,7 @@ export async function workSite(
     headers: Record<string, string> = {},
   ) =>
     server.remoteAs(
-      new Request(`http://localhost${REMOTE_API_PATH}/environments/${env}/${path}`, {
+      new Request(`${origin}${REMOTE_API_PATH}/environments/${env}/${path}`, {
         method,
         headers: {
           ...(body instanceof Uint8Array ? {} : { 'content-type': 'application/json' }),
@@ -238,6 +242,7 @@ export async function workSite(
     where: whereOf(config.siteName, env),
     call,
     json: async (method, path, body) => jsonOf(await call(method, path, body)),
+    stopped: async () => new URL(origin).hostname === 'localhost' && !(await runningServer(config)),
     offers: () => true,
     close: () => server.close(),
   }

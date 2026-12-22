@@ -90,6 +90,12 @@ point at `docs/stories/`.
   It is now refused, as `//other.example` is. Found building 757, whose way out checks its address
   the same way.
 
+- **`crombolo workspace address` gives an address that opens.** In a site's folder it answered
+  `http://localhost/…`, with no port. It is now at the site's application address, or, with none
+  set, at the port `crombolo start` took on this machine. With the site not running it gives the
+  address it will have, and warns that nothing serves it yet. A hosted site's address was right,
+  and is unchanged. No migration.
+
 - **Off the live site, a checkout makes a temporary order in place of the shop's (738).** On a
   workspace's site, in its preview and in Main's preview, every checkout address a cart gives
   (`cart().checkoutUrl`, an island's cart, the Delivery API's `commerce/cart`) is Crombolo's own.

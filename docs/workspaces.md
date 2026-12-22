@@ -638,7 +638,11 @@ written there from any workspace. [`changes.md`](changes.md#settings-in-a-change
   make them came to, `X-Forwarded-Host` and `-Proto` followed, or with no request
   `CROMBOLO_APPLICATION_URL`, with the workspace's label where workspaces have hosts of
   their own. Never the SEO public address, which may be an app that serves no workspace,
-  and never `localhost` stood in for a request.
+  and never `localhost` stood in for a request. `crombolo workspace address` in a site's
+  folder makes the request itself, at `CROMBOLO_APPLICATION_URL`, or with none set at the
+  port `crombolo start` took on this machine, else the configured one. With nothing
+  serving the site there, it gives the address it will have and warns that the site is
+  not running.
 - **Every answer** is `private, no-store`, `X-Robots-Tag: noindex, nofollow`, with no ETag;
   `robots.txt` disallows everything and there is no sitemap. A workspace's publish fires
   no webhook, runs no schedule and changes nothing in Main's search (story 375). A
