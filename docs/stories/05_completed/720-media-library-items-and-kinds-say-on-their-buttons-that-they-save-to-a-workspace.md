@@ -54,7 +54,7 @@ dialog story `716` shows before *Publish without approval*. No new board.
       changes the item is refused; nothing typed is lost.
 - [x] Items no workflow covers, and any item in a workspace, keep the buttons they have.
 - [x] No new command: `--workspace <name>` already covers these on the command line, and a test holds it.
-- [ ] Unit tests of which buttons show, and a browser test of each kind of item, run in CI.
+- [x] Unit tests of which buttons show, and a browser test of each kind of item, run in CI.
 - [x] `docs/workflows.md`, `docs/workspaces.md` and the release notes.
 
 ## Implementation

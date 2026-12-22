@@ -636,6 +636,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `716` | A covered page says on its buttons that it saves to a workspace | should | L | done | 669, 684, 703 |
 | `717` | A workspace's changed pages reach the site's services | must | M | done | 378 |
 | `719` | A workspace's changed pages show their forms, products, results and status pages | must | S | done | 717 |
+| `720` | Media, Library items and kinds say on their buttons that they save to a workspace | should | M | done | 716 |
 
 
 ### Epic T — Types and templates
