@@ -21,16 +21,28 @@ so the page would answer 404.
 
 ## Decisions
 
-Open, to be asked when this story is planned:
+Taken 2026-12-22:
 
-1. **How the visitor's browser is let in to its order:** the address carries a short-lived, signed,
-   single-use token made from the app's preview token (proposed); or the Delivery API answers the
-   order and the app draws it.
+1. **The order is on Crombolo's page, let in by a one-time pass.** The checkout address a previewing
+   app is given carries a pass that is signed, works once and lasts minutes. It lets that browser
+   in to the one order it makes and nothing else: no draft, no other page, no preview of the site.
+   No app has to write a page, and any app using `@crombolo/delivery-client` gets it, not only one
+   on Next.
+
+Settled from the code, told to the maintainer:
+
+2. **"Back to the shop"** goes to the app's address, from the app preview address in Settings.
+3. **The app's own cart stays full:** the app keeps its id in a cookie of its own.
+4. **An app previewing a workspace's site** (story `711`) gets the same, the order in that workspace.
 
 ## Acceptance criteria
 
 - [ ] In draft mode the integration's cart is read and changed as a preview, and out of it as now.
 - [ ] Following its checkout makes a temporary order and shows it, with nothing asked of the shop.
-- [ ] The address lets in that visitor alone, once, and for a short time.
+- [ ] The pass works once and for minutes, opens its own order and nothing else, and is refused
+      changed, used, run out, for another cart, and on the live site; a test of each. A reload of
+      the order in the same browser shows it, until the visit ends.
+- [ ] "Back to the shop" goes to the app.
+- [ ] An app previewing a workspace's site gets an order in that workspace; a test.
 - [ ] Tests on SQLite and Postgres, and of the integration in and out of draft mode.
 - [ ] `docs/delivery-api.md`, the integration's docs and the release notes.

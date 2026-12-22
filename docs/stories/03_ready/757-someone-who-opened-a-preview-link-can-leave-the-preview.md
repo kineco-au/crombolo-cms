@@ -18,11 +18,23 @@ open links in a private window.
 
 ## Decisions
 
-Open, to be asked when this story is planned:
+Taken 2026-12-22:
 
-1. **What the holder sees:** a small bar saying it is a preview, with *Exit preview*, on every page
-   while the link lasts (proposed); or the same only once something has been intercepted.
-2. **Links into a workspace** get it too (proposed). Needs a design board either way.
+1. **On every page while the link lasts:** a small label in the bottom-left corner, "Preview" and
+   *Exit preview*, opposite the "Intercepted, not performed" card; on a phone, above the card.
+
+Settled with the design, told to the maintainer:
+
+2. **A link into a workspace** has it too, naming the workspace: "Preview of Spring".
+3. **Leaving** goes to the same page on the live site, or its home page where it has none, and
+   destroys the visit's temporary records.
+4. **An editor previewing from the back office** keeps the bar they have and does not see it.
+
+## Design
+
+"Someone who opened a preview link can leave the preview" and "On a phone, from a link into a
+workspace", on the board "Story 645: server actions in the back office"
+(https://claude.ai/artifact/RpLqH6Hy5e7nebncCjUi3Q). Awaiting approval.
 
 ## Acceptance criteria
 
