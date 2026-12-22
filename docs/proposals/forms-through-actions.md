@@ -219,13 +219,13 @@ export const applyApproved = onApproved(tradeApplication, async (entry, { site }
 
 The back office's designer for forms is rebuilt as a tool whose output is those three files.
 
-- **The type** is edited as any type is, with the palette held to what a visitor can fill, and
-  `showWhen` and `sensitive` on each property.
-- **The template** is written as a start, drawing the form as it would be drawn without one, and
-  is the developer's from then on.
-- **The action** is written from what the person chooses (store the entry, send an e-mail, post to
-  an address, make a page). Once someone has changed it by hand, the builder says the form is
-  handled by code and links to it, and still edits the type.
+- **The type** is edited as any type is, with the palette held to what a visitor can fill.
+- **The template** is written only where the form has steps or words of its own.
+- **The action** is written from what the person chooses: keep the entry, send an e-mail, post to an
+  address, make a page, wait for approval and what follows it.
+- **Beside them, a live preview** that can be filled in and sends nothing.
+- **Once someone has changed the template or the action by hand,** the builder leaves that file alone,
+  says so and links to it, and still edits the type.
 
 ## Pitfalls
 
@@ -234,8 +234,8 @@ The back office's designer for forms is rebuilt as a tool whose output is those 
    named before the upgrade, not found after it.
 2. **It breaks what a release before it promised.** `form()`, `<Form form>`, the route and the
    handlers are in use. It lands before 1.0, in one release (decision 1), so no release has both.
-3. **The builder stops laying out.** Pages, groups and columns were arranged in the designer;
-   after this they are the template's, which is code. Saving a form already needs Code.
+3. **The builder lays out less.** Groups and columns were arranged in the designer; after this
+   it orders fields and makes steps, and the rest is the template's, which is code. Saving a form already needs Code.
 4. **Retries were the queue's.** A handler was retried; an action runs once, in the request. What
    must survive a failure has to be put in a job by whoever writes the action, or by the builder's
    generated action.
@@ -304,8 +304,8 @@ Against:
 Each is asked when its story is planned.
 
 1. **The release:** taken 2026-12-22. All of it ships together in 0.109.0, so before 1.0.
-2. **What the builder offers for "what happens":** an action written from chosen steps, the
-   developer's once changed (proposed); or steps declared on the type, which keeps a handler list.
+2. **What the builder offers for "what happens":** taken 2026-12-22, an action it writes from the
+   choices made, the developer's once changed (story `747`).
 3. **Captions:** taken 2026-12-22, the property's name, with dictionary keys in it (story `740`).
 4. **A separate app:** the Delivery API serves a form's type and takes its post for the action
    (proposed); or apps post to an action directly.
