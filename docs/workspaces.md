@@ -603,7 +603,8 @@ written there from any workspace. [`changes.md`](changes.md#settings-in-a-change
   added. It renders with the workspace's views where it changed any, and serves its
   stylesheets and scripts at `/css/` and `/scripts/`. A request reads the workspace's
   revision (its newest event, its newest waiting change, its changed files) and the
-  cache starts again when it has moved; nothing goes on the cache instruction stream. A
+  cache starts again when it has moved, and the request waits for it (`readersWait`), as a
+  visitor to the live site does not; nothing goes on the cache instruction stream. A
   node keeps `CROMBOLO_WORKSPACE_SITES` (3), each dropped after
   `CROMBOLO_WORKSPACE_SITE_IDLE_MINUTES` (15) without a visit.
 - **Rendering, the Delivery API** and everything else handed the site's cache and

@@ -74,6 +74,11 @@ Tried beside 0.107.0.
   Vite plugins. No migration. *Upgrade notes:* nothing to do. A build takes some 30 MB for about a
   tenth of a second, one at a time.
 
+- **A workspace's site shows a change at the next look.** Where a site's pages took longer than a
+  twentieth of a second to read, a page just made or changed in a workspace could be shown as it was
+  before, or as not found, for a moment on its site and in its preview. A request there now waits
+  for the change. The live site is as it was: its visitors never wait. No migration.
+
 - **A form works on a workspace's site where the site is closed (758).** With the back office at
   `/crombolo`, its default, someone let into a workspace by a link was refused `/crombolo/forms.js`,
   `deferred.js` and `bundle.js`, and what they ask for: a form's conditions and steps did nothing

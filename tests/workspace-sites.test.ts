@@ -346,6 +346,31 @@ describe(`a workspace's site (${dialectUnderTest})`, () => {
     expect(body.name).toBe('Home')
   })
 
+  test('a change made there is seen by the next look, however long its pages take to read', async () => {
+    const { h, db, send, opened, home } = await site()
+    const sale = await opened('Spring sale')
+    const { url } = (await (
+      await send('POST', `${WORKSPACES}/${sale.key}/links`, { days: 1 })
+    ).json()) as { url: string }
+    const visitor = browser(h)
+    await visitor.get(url)
+    const named = async () => {
+      const shown = await visitor.get(
+        `http://${label(sale.key)}.preview.test/umbraco/delivery/api/v2/content/item/`,
+      )
+      return ((await shown.json()) as { name: string }).name
+    }
+    expect(await named()).toBe('Home')
+    // Longer than a visitor to the live site waits for a rebuild (story 230).
+    const read = db.readSnapshot.bind(db)
+    db.readSnapshot = async (work) => {
+      await Bun.sleep(200)
+      return read(work)
+    }
+    await retitle(send, home, sale.key, 'Sale home')
+    expect(await Promise.all([named(), named()])).toEqual(['Sale home', 'Sale home'])
+  })
+
   test('the Delivery API on its host answers from it, with a link in a header', async () => {
     const { h, send, opened, home } = await site()
     const sale = await opened('Spring sale')

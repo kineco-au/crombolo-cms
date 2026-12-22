@@ -296,6 +296,7 @@ async function init(message: ChildInit) {
       ),
       form: (key) => forms.find((form) => (form.key ?? form.alias) === key),
       forms: () => forms,
+      readersWait: true,
     },
   )
   const secret = await formSigningSecret(db)

@@ -405,6 +405,11 @@ export interface PublishedCacheOptions {
    * answer from instead (story 230). 50 ms by default.
    */
   readerGraceMs?: number
+  /**
+   * Readers wait for every change made before they asked, as `fresh()` does: a workspace's
+   * site, looked at by whoever just changed it, rather than the visitors the grace is for.
+   */
+  readersWait?: boolean
 }
 
 const NO_MEDIA = () => Promise.resolve(undefined)
@@ -521,6 +526,7 @@ export class PublishedCache {
   async snapshot(): Promise<CacheSnapshot> {
     this.#options.onRead?.(this.#loaded)
     if (this.#loaded) return this.#snapshot
+    if (this.#options.readersWait) return this.fresh()
     const generation = this.#generation
     const previous = this.#snapshotGeneration >= 0 ? this.#snapshot : undefined
     if (this.#building?.generation === generation) return previous ?? this.#building.done

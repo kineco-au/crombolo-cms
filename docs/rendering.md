@@ -1496,7 +1496,9 @@ millions of files is never loaded, and an upload never rebuilds the pages.
 previous snapshot while a rebuild runs; one that starts a rebuild waits at most
 `readerGraceMs` (50 ms) for it (stories 175 and 230). A write waits with
 `fresh()` for the build that holds it, so the editor sees their change; so does
-code that changes content outside a request and reads straight after.
+code that changes content outside a request and reads straight after. On a
+workspace's site every reader waits (`readersWait`): they are the people
+changing it, and a page just made there must be there.
 
 ### The media cache
 

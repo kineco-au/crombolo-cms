@@ -159,7 +159,7 @@ export function createWorkspaceSites(options: {
             workspace: workspace.id,
             ...(options.environment ? { environment: options.environment } : {}),
           }),
-          options.cacheOptions,
+          { ...options.cacheOptions, readersWait: true },
         )
         site = {
           workspace,

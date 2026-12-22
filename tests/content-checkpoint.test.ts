@@ -274,6 +274,19 @@ describe('a snapshot is one consistent state', () => {
     expect((await cache.fresh()).checkpoint).toBe(3)
   })
 
+  test('a cache whose readers wait answers each of them with every change made before it asked', async () => {
+    const cache = new PublishedCache(slowAfterFirst(100), { readerGraceMs: 5, readersWait: true })
+    await cache.snapshot()
+    cache.invalidate()
+    const both = await Promise.all([cache.snapshot(), cache.snapshot()])
+    expect(both.map((s) => s.checkpoint)).toEqual([2, 2])
+    cache.invalidate()
+    const running = cache.snapshot()
+    cache.invalidate()
+    expect((await cache.snapshot()).checkpoint).toBe(4)
+    expect((await running).checkpoint).toBe(3)
+  })
+
   test('before the first build there is nothing older, so readers wait for it however long', async () => {
     let builds = 0
     const source: PublishedContentSource = {
