@@ -18,22 +18,31 @@ steps that follow such a write work on what the store holds.
 
 ## Decisions
 
-Decided (maintainer, 2026-12-22): a scratch store, never real rows marked as temporary.
+Taken 2026-12-22, each asked on its own:
 
-Open, to be asked before building:
+1. **A scratch store,** never real rows marked as temporary (story `726`).
+2. **An intercepted e-mail is seen as it would look.** Its line on the "Intercepted, not
+   performed" card offers *See the email*, which opens it beside the page, rendered from its
+   template, with its links working.
+3. **A developer's own wrapped operation is handed the visit's scratch:** `whenIntercepted({
+   scratch, … })` gets `put`, `get` and `list` by kind, kept for the visit and destroyed with it.
+   Its records show on story `734`'s *Temporary records* tab under the developer's kind.
+4. **A write to a scratch record goes to the scratch store,** wrapped or not: an update or delete
+   of a member, page or order the store holds changes it there, since it exists nowhere else.
+5. **A real record referring to a scratch one is refused,** naming it: a write through Crombolo's
+   own services that would point at a scratch record, and a job queued with one's key. The
+   developer's own SQL cannot be checked, and the docs say so.
 
-1. **A link in an intercepted e-mail** (a password reset, a confirmation): shown on the
-   "Intercepted, not performed" card, to follow (proposed); or the e-mail as it would look, opened
-   from the card.
-2. **A developer's own operation:** `whenIntercepted` is handed the visit's scratch, to keep and
-   read what it likes (proposed); or nothing, and its answers are made up each time.
-3. **A scratch member handed to something real:** a key the store made, given to an unwrapped
-   write or a queued job, is refused, naming it (proposed); or let through.
+Chosen as defaults, to be confirmed with the plan: the panel shows an e-mail's HTML alone; an
+e-mail a developer sends through their own wrapped operation has no panel, the card showing what
+its `shows` gives; the refusal reads "Ada is a temporary record and can't be saved outside this
+preview."
 
 ## Design
 
-The card gains a link. "After a post, the page lists what was intercepted", on the board "Story
-645: server actions in the back office", to be redrawn with it and approved before building.
+"An intercepted email can be seen" and "The email as it would look", on the board "Story 645:
+server actions in the back office" (https://claude.ai/artifact/RpLqH6Hy5e7nebncCjUi3Q), to be
+approved before building.
 
 ## Acceptance criteria
 
@@ -44,11 +53,17 @@ The card gains a link. "After a post, the page lists what was intercepted", on t
 - [ ] A scratch member's session ends with the store, and is never a session on the live site.
 - [ ] A password reset, an e-mail confirmation and a change of details work for a scratch member:
       their tokens are the store's.
-- [ ] Per decision 1, what the card shows of an intercepted e-mail's link.
+- [ ] An intercepted e-mail Crombolo would send is rendered from its template and kept with the
+      store; *See the email* opens it beside the page with its From, To and Subject, its links
+      working. Closing it leaves the page as it was.
 - [ ] An upload a wrapped action takes is kept with the store and shown where the page shows it,
       and is destroyed with it. It is never in the media library.
-- [ ] Per decision 2, what a developer's own operation is handed.
-- [ ] Per decision 3, what a scratch key given to something real answers.
+- [ ] `whenIntercepted` is handed the visit's scratch, with `put`, `get` and `list` by kind,
+      typed.
+- [ ] An unwrapped action's update or delete of a scratch record changes it in the store, and a
+      test creates a member in a wrapped action and updates it in an unwrapped one.
+- [ ] A real record referring to a scratch one, and a job queued with one's key, are refused,
+      naming the record.
 - [ ] No command: a journey is followed in a browser. Story `728`'s command tries one action.
 - [ ] Tests on SQLite and Postgres of a registration, sign-in, reset and checkout in one visit, of
       a second visit seeing none of it, and of the store's end.
