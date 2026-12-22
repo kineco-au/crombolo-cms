@@ -629,11 +629,40 @@ export function workspaceRows({ current, workspaces }) {
   ]
 }
 
+/** Story 730: what each side of a link has that the other lacks. Pure. */
+export const linkWords = (link) =>
+  [
+    link.toSend > 0 ? `${link.toSend} to send` : '',
+    link.toBring > 0 ? `${link.toBring} to bring in` : '',
+  ]
+    .filter(Boolean)
+    .join(', ') || 'Up to date'
+
+/** Story 730: one side of a conflict with a workspace's copy on another site, as it reads. Pure. */
+export const linkedValue = (conflict, value) =>
+  conflict.field === '@deleted'
+    ? value
+      ? 'Deleted'
+      : 'Not deleted'
+    : conflict.field === '@published'
+      ? value
+        ? 'Published'
+        : 'Not published'
+      : value
+
 /**
- * What the Workspaces page says of one, as three cards: each a label, its words and a
- * line below. `members` are the people it is shared with, its owner among them. Pure.
+ * What the Workspaces page says of one, as cards: each a label, its words and a line below.
+ * `members` are the people it is shared with, its owner among them; `link` is its copy on
+ * another site, where it has one. Pure.
  */
-export function workspaceFacts(view, members = [], changes = 0, when = (iso) => iso, groups = []) {
+export function workspaceFacts(
+  view,
+  members = [],
+  changes = 0,
+  when = (iso) => iso,
+  groups = [],
+  link = null,
+) {
   const owner = members.find((m) => m.owner)
   const others = [
     ...groups.map((g) => g.name),
@@ -658,6 +687,9 @@ export function workspaceFacts(view, members = [], changes = 0, when = (iso) => 
       value: others.length > 0 ? others.join(', ') : 'Nobody else',
       note: view.staged ? 'Holds a change from another site, to look at' : '',
     },
+    ...(link
+      ? [{ label: 'Linked to', value: `${link.name} on ${link.site.name}`, note: linkWords(link) }]
+      : []),
   ]
 }
 
@@ -716,6 +748,19 @@ export const workspacesApi = {
   plan: (key) => call(`/${key}/merge`),
   answer: (key, page, field, side) =>
     call(`/${key}/conflicts`, { method: 'POST', body: { page, answers: { [field]: side } } }),
+  /** Story 730: its copy on another site, `{ link }`, null where it has none. */
+  link: (key) => call(`/${key}/link`),
+  /** Story 730: a conflict with its copy on another site settled, a page's field or a file. */
+  answerLinked: (key, conflict, side) =>
+    conflict.kind === 'file'
+      ? call(`/${key}/files/resolve`, {
+          method: 'POST',
+          body: { path: conflict.key, side, linked: true },
+        })
+      : call(`/${key}/conflicts`, {
+          method: 'POST',
+          body: { page: conflict.key, answers: { [conflict.field]: side }, linked: true },
+        }),
   /** Story 696: `choices`, `{ "<choice>": "<option>" }`, where the site's extensions ask any. */
   merge: (key, accept, more = {}) =>
     call(`/${key}/merge`, { method: 'POST', body: { accept, ...more } }),

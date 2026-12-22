@@ -22,6 +22,7 @@ import {
   givenColour,
   heldCount,
   inkOn,
+  linkedValue,
   mergeRows,
   mergeSections,
   PALETTE,
@@ -223,11 +224,12 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
     }
     if (chosenView() === 'merge' || chosenView() === 'changes') return this.#plan(view)
     this._merge = undefined
-    const [members, changes, files, records] = await Promise.all([
+    const [members, changes, files, records, link] = await Promise.all([
       workspacesApi.members(view.key).catch(() => ({ items: [], groups: [] })),
       workspacesApi.changes(view.key).catch(() => ({ items: [] })),
       workspacesApi.listedFiles(view.key).catch(() => ({ changes: [] })),
       workspacesApi.records(view.key).catch(() => ({ items: [], kinds: [] })),
+      view.linked ? workspacesApi.link(view.key).catch(() => ({ link: null })) : { link: null },
     ])
     if (this._chosen === view.key)
       this._detail = {
@@ -237,6 +239,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
         // Story 723: what Merge counts, its files with its pages.
         held: heldCount(changes, files),
         records: { items: records.items ?? [], kinds: records.kinds ?? [] },
+        link: link.link ?? null,
       }
   }
 
@@ -376,7 +379,8 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
 
   async #settle(view, conflict, side) {
     try {
-      await workspacesApi.answer(view.key, conflict.key, conflict.field, side)
+      if (conflict.site) await workspacesApi.answerLinked(view.key, conflict, side)
+      else await workspacesApi.answer(view.key, conflict.key, conflict.field, side)
       this._merge = { ...this._merge, settled: [...this._merge.settled, { ...conflict, side }] }
     } catch (error) {
       this._merge = { ...this._merge, says: error.message }
@@ -864,7 +868,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
     const current = here()
     const owner = view.mine === true
     const inIt = current?.key === view.key
-    const { changes, members, held } = this._detail
+    const { changes, members, held, link } = this._detail
     const { merge, remove } = controlsFor({
       current: view,
       workspaces: this.#workspaces,
@@ -901,6 +905,14 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
           : nothing
       }
       ${
+        link?.conflicts > 0
+          ? html`<div class="conflict" role="status">
+              <strong>${link.conflicts} conflict${link.conflicts === 1 ? '' : 's'} with ${link.site.name}</strong>
+              ${view.member ? html`<button type="button" class="link" @click=${() => showWorkspace(view.key, 'merge')}>Settle</button>` : nothing}
+            </div>`
+          : nothing
+      }
+      ${
         owner
           ? html`<form @submit=${(event) => this.#describe(event, view)}>
               <label for="description">Description</label>
@@ -914,7 +926,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
         ${owner ? this.#audience(view) : html`<p>${whoSees(view, this._detail.groups ?? [], members)}.</p>`}
       </div>
       <div class="facts">
-        ${workspaceFacts(view, members, changes.length, when, this._detail.groups ?? []).map(
+        ${workspaceFacts(view, members, changes.length, when, this._detail.groups ?? [], link).map(
           (fact) =>
             html`<div class="fact">
               <span class="hint">${fact.label}</span>
@@ -963,25 +975,61 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
       )}`
   }
 
+  /** Story 730: what the workspace and its copy on another site both changed, to choose which to keep. */
+  #linkedConflicts(view, linked, settled) {
+    const done = settled.filter((c) => c.site)
+    const site = [...linked, ...done][0]?.site
+    if (!site) return nothing
+    const what = (c) =>
+      html`<span><strong>${c.name ?? c.key}</strong>${c.kind === 'file' ? nothing : html` · ${c.words ?? mergeField(c.field)}`}</span>`
+    return html`<div class="field wide">
+      <h3>Conflicts <span class="hint">changed here and on ${site}: choose which to keep</span></h3>
+      ${linked.map(
+        (c) =>
+          html`<div class="card conflict-card">
+            ${what(c)}
+            <div class="sides">
+              <div class="side">
+                <span class="side-label">In this workspace</span>
+                <span class="value">${mergeValue(linkedValue(c, c.mine))}</span>
+                <uui-button look="primary" label="Keep the workspace's" @click=${() => this.#settle(view, c, 'mine')}>Keep the workspace's</uui-button>
+              </div>
+              <div class="side">
+                <span class="side-label">On ${site}</span>
+                <span class="value">${mergeValue(linkedValue(c, c.theirs))}</span>
+                <uui-button look="outline" label=${`Keep ${site}'s`} @click=${() => this.#settle(view, c, 'theirs')}>Keep ${site}'s</uui-button>
+              </div>
+            </div>
+          </div>`,
+      )}
+      ${done.map(
+        (c) =>
+          html`<div class="card settled">
+            ${what(c)}
+            <span class="hint">Settled: ${c.side === 'mine' ? "kept the workspace's" : `kept ${site}'s`}.</span>
+          </div>`,
+      )}
+    </div>`
+  }
+
   /** The merge, or with `readOnly` every change it would make, with nothing to settle or accept. */
   #merging(view, readOnly = false) {
     const { plan, diff, accepted, settled, says, done, picks } = this._merge
     const choices = plan.choices ?? []
     const conflicts = plan.conflicts ?? []
+    // Story 730: those with its copy on another site, settled beside those with Main.
+    const linked = plan.linked ?? []
+    const toSettle = conflicts.length + linked.length
     const findings = plan.findings ?? []
     const waiting = findings.filter((f) => !accepted.has(f.id)).length
     const blocked = [...(plan.pending ?? [])].filter((p) => p.conflict)
     // Story 462: a staged change waits until this site runs the extension version it names.
     const upgrade = plan.waiting ?? []
     const ready =
-      conflicts.length === 0 &&
-      blocked.length === 0 &&
-      waiting === 0 &&
-      upgrade.length === 0 &&
-      !done
+      toSettle === 0 && blocked.length === 0 && waiting === 0 && upgrade.length === 0 && !done
     const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
     const left = [
-      conflicts.length > 0 ? `Settle ${count(conflicts.length, 'conflict')}` : '',
+      toSettle > 0 ? `Settle ${count(toSettle, 'conflict')}` : '',
       waiting > 0 ? `accept ${count(waiting, 'thing')} above` : '',
     ].filter(Boolean)
     const pending = plan.pending ?? []
@@ -1003,7 +1051,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
       <div class="chips">
         ${plan.pages?.length > 0 ? html`<span class="chip">${count(plan.pages.length, 'page')}</span>` : nothing}
         ${pending.length > 0 ? html`<span class="chip">${count(pending.length, 'move or delete', 'moves or deletes')}</span>` : nothing}
-        ${conflicts.length > 0 ? html`<span class="chip warn">${count(conflicts.length, 'conflict')}${readOnly ? '' : ' to settle'}</span>` : nothing}
+        ${toSettle > 0 ? html`<span class="chip warn">${count(toSettle, 'conflict')}${readOnly ? '' : ' to settle'}</span>` : nothing}
         ${findings.length > 0 && !readOnly ? html`<span class="chip">${count(findings.length, 'thing')} to accept</span>` : nothing}
       </div>
       ${
@@ -1047,7 +1095,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
                   </div>`,
               )}
             </div>`
-          : !readOnly && conflicts.length + settled.length > 0
+          : !readOnly && conflicts.length + settled.filter((c) => !c.site).length > 0
             ? html`<div class="field wide">
               <h3>Conflicts <span class="hint">changed here and in Main: choose which to keep</span></h3>
               ${conflicts.map(
@@ -1068,16 +1116,19 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
                     </div>
                   </div>`,
               )}
-              ${settled.map(
-                (c) =>
-                  html`<div class="card settled">
+              ${settled
+                .filter((c) => !c.site)
+                .map(
+                  (c) =>
+                    html`<div class="card settled">
                     <span><strong>${c.name ?? c.key}</strong> · ${c.words ?? mergeField(c.field)}</span>
                     <span class="hint">Settled: ${c.side === 'mine' ? "kept the workspace's" : "kept Main's"}.</span>
                   </div>`,
-              )}
+                )}
             </div>`
             : nothing
       }
+      ${!readOnly && !staged ? this.#linkedConflicts(view, linked, settled) : nothing}
       ${
         !readOnly && findings.length > 0
           ? html`<div class="field wide">
@@ -1430,6 +1481,9 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
       border: 1px solid var(--uui-color-border);
       border-radius: var(--uui-border-radius);
       background: var(--uui-color-surface);
+    }
+    .fact strong {
+      overflow-wrap: anywhere;
     }
     .changes {
       width: 100%;
