@@ -390,6 +390,28 @@ of either, and Main's are laid in wherever its definitions are opened (`withMain
   as the unit tests run) cannot be opened from another process, so there the workspace
   renders on the node as before. Site search works in the process; signed deferred
   parts are Main's renderer's.
+- **Its islands (story 755).** Each generation of the workspace's views has its islands built with
+  it, as Main's are ([`rendering.md`](rendering.md#islands)), all of them and from its components;
+  a page asked for while they build waits for them.
+  - **Where.** The workspace's process asks the node, which builds them in a process that lives for
+    that one build (`island-builds.ts`, `island-build-child.ts`): some 30 MB for about a tenth of a
+    second, all of it given back ([`operations.md`](operations.md#the-memory-a-site-needs)). One
+    build runs at a time on a node, Main's own included, which goes before the workspaces' that
+    wait. A build has half of `CROMBOLO_WORKSPACE_RENDER_SECONDS`, its wait included, and ends with
+    the workspace's process.
+  - **A build that fails**, or runs over its time, is logged with the workspace, the component and
+    why: "The islands of the workspace "Spring sale" did not build; its pages show each island's
+    fallback: components/shared/map.tsx:3: Could not resolve: "virtual:words"." The pages are drawn.
+  - **Its files** are at `/crombolo/islands/<generation>/…` on the workspace's site, in its preview
+    and through its preview link, to someone let into it and never kept by a cache. Anywhere else,
+    another workspace's site included, they are 404. A node that did not draw the page brings the
+    workspace's views up to date first.
+  - **Where Vite builds the site's islands** (`islands.manifest`, or `islands.devServer` in
+    development), the workspace uses Main's until it changes what runs in the browser: a
+    `'use client'` component, a module in `components/client/`, or a file either imports
+    (`changesBrowserCode` in `islands.ts`). From then Crombolo builds them all, since two builds on
+    a page are two copies of React. One that needs a Vite plugin does not build, and shows its
+    fallback until it is merged and Vite has built it.
 - **The site's services, from that process (story 717).** `site()` and `cart()` answer there as
   they do in Main, as the same visitor. Media and the shop's listings are worked out in the
   process, which keeps up to 8 MB of media; every other call (queries, members, jobs, content, the

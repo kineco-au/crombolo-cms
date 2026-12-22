@@ -28,6 +28,17 @@ point at `docs/stories/`.
   where that one is refused on a copy. A script that relied on `content new` refusing a name
   taken should look for the page first (`crombolo content show`).
 
+- **Islands work on a workspace's site once it changes a component (755).** Until now a page with a
+  `'use client'` component was an error there, and an `<Island>` never mounted. They are now built
+  from the workspace's components with each save, and mount on its site, in its preview and through
+  its preview link; their actions run in the workspace. Their files are served to someone let into
+  the workspace, and nowhere else. A component that does not build leaves its fallback on the page,
+  and the log names it and why, as it now does for Main's too. Where Vite builds the site's islands
+  (`islands.manifest`, or `islands.devServer`), a workspace uses those until it changes a browser
+  component or something one imports; Crombolo then builds all of its islands, without the site's
+  Vite plugins. No migration. *Upgrade notes:* nothing to do. A build takes some 30 MB for about a
+  tenth of a second, one at a time.
+
 - **A workspace started from another site's Main in one command (732).** `crombolo workspace open
   <name> --from <site> --yes` brings the changes merged on that site that this one lacks, as
   `workspace pull --from` does, then opens the workspace here and an empty one of the same name

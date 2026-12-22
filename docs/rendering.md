@@ -2753,8 +2753,10 @@ parts").
    with a `manifest.json`, and is served at `/crombolo/islands/<generation>/…`
    with immutable caching. A page always loads the code built from the views
    it rendered with, and an edit in development is a new generation like any
-   other. A failed build is logged and the generation still serves: its
-   islands show their fallback.
+   other. A failed build is logged, naming the component, and the generation
+   still serves: its islands show their fallback. A workspace's islands are
+   built with its own generations, and served on its site alone
+   ([`workspaces.md`](workspaces.md#components-stylesheets-and-scripts-story-377), story `755`).
 3. **A page with an island ends with two tags**, before `</body>`: a `<meta
    name="crombolo-islands">` naming its manifest, and `<script type="module"
    src="/crombolo/islands.js">`.
@@ -2782,6 +2784,9 @@ Those three entry points also throw if a browser ever loads them.
   `components/client/*` and `@crombolo/crombolo/islands-react` as inputs.
 - **Development:** `islands.devServer` points at Vite's dev server, and the
   islands load from it.
+- **In a workspace** (story `755`) its pages use these until it changes what
+  runs in the browser. Then Crombolo builds all its islands, without the site's
+  Vite plugins: a component that needs one shows its fallback there.
 
 Templates are the same either way. Building ahead, for hosts that cannot
 write at runtime, is story `218`.

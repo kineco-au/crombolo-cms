@@ -75,6 +75,15 @@ short:
   up to `CROMBOLO_WORKSPACE_PROCESSES` at once: where the site knows its memory limit, as many as
   half of it has room for at 192 MB each (1 on 512 MB, 2 on 1 GB, up to 10), else 10. The setting
   wins over either.
+- **Building a workspace's islands** (story `755`) takes a further 30 MB for about a tenth of a
+  second, each time its components are saved and someone looks: a process for the one build, and
+  never two builds at once. Measured 2026-12-22 on one CPU of an Apple silicon machine (arm64) in a
+  512 MB container, with 4 islands (the Harbourstone demo's) and with 21:
+
+  | Where it is built | Held, one build | Held after 40 builds | Time |
+  | --- | --- | --- | --- |
+  | a process for each build, as it is | 27 MB more, 31 MB with 21 | as before the first | 85 ms |
+  | the workspace's own process | 14 MB more, 19 MB with 21 | 46 MB more, 50 MB with 21, most of it given back once idle | 20 ms |
 - **A restart is a short outage on 1 GB or less.** There is no room for two servers there, so the
   old one stops before the new one starts, and the site is down for about two seconds
   ("Restarting", below).
