@@ -241,7 +241,7 @@ expect(intercepted.map((i) => i.does)).toEqual(['Register a member', 'Send an em
    A link's holder can set off a draft action that wraps nothing (open decision 4).
 3. **Half covered.** `interceptable` covers `site` and `cart`; a `fetch` beside them runs. Nothing can
    know what a developer forgot. `crombolo components check` can warn of what it recognises, a
-   `fetch` that sends or a mail or payment package, outside a `operation` in a module that wraps
+   `fetch` that sends or a mail or payment package, outside an `operation` in a module that wraps
    other things.
 4. **A stand-in can be wrong.** `whenIntercepted` is the developer's guess at what the service answers. A
    post with its operations intercepted shows the path where everything succeeds, never a declined card
