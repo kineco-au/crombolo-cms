@@ -37,9 +37,10 @@ export const COVERED_SAVE_WORDS = {
   reason: 'Reason',
   cancel: 'Cancel',
   confirm: 'Save',
+  without: 'Save without approval',
   yours: 'Yours',
   changes: (n) => `${n} change${n === 1 ? '' : 's'}`,
-  already: (workspace) => `${workspace} already changes this page.`,
+  already: (workspace, what = 'page') => `${workspace} already changes this ${what}.`,
   openThere: 'Open it there',
 }
 
@@ -47,6 +48,7 @@ export const COVERED_SAVE_WORDS = {
 export const UNCOVERED = Object.freeze({
   covered: false,
   saveInMain: false,
+  withoutApproval: false,
   publish: 'keep',
   workspaces: [],
 })
@@ -55,8 +57,9 @@ export const UNCOVERED = Object.freeze({
  * Whether the bar shows what `match` names, for the page's answer: `split` (Save with a plain
  * click, an administrator's), `menu` (Save that only opens its menu), `publish` (*Publish
  * without approval*), `umbraco-publish` (Umbraco's own *Save and publish*, kept unless the page is
- * covered and no publish is this person's) and `into` (*Save into workspace*, where there is
- * a workspace to offer). Pure.
+ * covered and no publish is this person's), `into` (*Save into workspace*, where there is
+ * a workspace to offer) and, story 720, `without` (*Save without approval*, an administrator's
+ * on an item of a kind that has no draft). Pure.
  */
 export function shown(answer, match) {
   const a = answer ?? UNCOVERED
@@ -71,6 +74,8 @@ export function shown(answer, match) {
       return a.covered !== true || a.publish === 'keep'
     case 'into':
       return a.covered === true && (a.workspaces ?? []).length > 0
+    case 'without':
+      return a.covered === true && a.withoutApproval === true
     default:
       return false
   }
@@ -237,4 +242,132 @@ export function coveredSaveManifests(apis) {
       notNew,
     ]),
   ]
+}
+
+/** Story 720: the condition of the bar of an item of a kind (story 684) open in Main. */
+export const COVERED_KIND_CONDITION = 'Crombolo.Condition.CoveredKindSave'
+
+const TYPE_SAVE = (name) => `Crombolo.WorkspaceAction.${name}.Save`
+const UMB_SAVE = (name) => `Umb.WorkspaceAction.${name}.Save`
+
+/**
+ * Story 720: the workspaces whose Save says where it saves, by the kind a workflow names:
+ * Umbraco's Save, or the plugin's own where it took Umbraco's place (story 501), run as the
+ * plain Save; a Library item's Save and publish too.
+ */
+export const KIND_BARS = [
+  {
+    kind: 'media',
+    name: 'Media',
+    workspace: 'Umb.Workspace.Media',
+    inner: UMB_SAVE('Media'),
+    // Story 088: as `media-permissions.js` holds Umbraco's Save.
+    may: [{ alias: 'Umb.Condition.UserPermission.Fallback', allOf: ['Crombolo.Media.Update'] }],
+  },
+  {
+    kind: 'library',
+    name: 'Element',
+    workspace: 'Umb.Workspace.Element',
+    inner: UMB_SAVE('Element'),
+    publish: 'Umb.WorkspaceAction.Element.SaveAndPublish',
+  },
+  ...['DocumentType', 'MediaType', 'MemberType', 'DataType'].map((name) => ({
+    kind: 'types',
+    name,
+    workspace: `Umb.Workspace.${name}`,
+    inner: TYPE_SAVE(name),
+    also: UMB_SAVE(name),
+  })),
+  ...['Template', 'PartialView', 'Script', 'Stylesheet'].map((name) => ({
+    kind: 'types',
+    name,
+    workspace: `Umb.Workspace.${name}`,
+    inner: UMB_SAVE(name),
+  })),
+]
+
+/** The aliases of one bar's buttons. Pure. */
+export const kindActions = (bar) => {
+  const at = `Crombolo.WorkspaceAction.${bar.name}.Covered`
+  return { split: `${at}Save`, menu: `${at}SaveMenu`, publish: `${at}Publish` }
+}
+
+/** What the server is asked about an item of a kind: the kind, and the item by its tree's name. Pure. */
+export const askedOfKind = (kind, unique) => ({ kind, item: unique ? String(unique) : '' })
+
+/**
+ * Story 720: the manifests of the bars of items of a kind, given the classes `coveredSaveManifests`
+ * takes and the condition `kindCondition`. *Save* holds the two saves and, for an administrator
+ * on an item with no draft, *Save without approval*; on a Library item an administrator keeps a
+ * plain Save, and *Publish without approval* takes Save and publish's place. Pure.
+ */
+export function coveredKindManifests(apis) {
+  const W = COVERED_SAVE_WORDS
+  const out = [
+    {
+      type: 'condition',
+      alias: COVERED_KIND_CONDITION,
+      name: 'Crombolo Covered Kind Save Condition',
+      api: apis.kindCondition,
+    },
+  ]
+  for (const bar of KIND_BARS) {
+    const A = kindActions(bar)
+    const on = { alias: 'Umb.Condition.WorkspaceAlias', match: bar.workspace }
+    const when = (match) => ({ alias: COVERED_KIND_CONDITION, match, kind: bar.kind })
+    const overwrites = [bar.inner, ...(bar.also ? [bar.also] : [])]
+    const button = (alias, label, look, mode, match, api, inner, over, weight) => ({
+      type: 'workspaceAction',
+      kind: 'default',
+      alias,
+      name: `Crombolo ${bar.name} ${label} (${mode})`,
+      overwrites: over,
+      weight,
+      api,
+      element: apis.element,
+      meta: { label, ...look, mode, inner, kind: bar.kind },
+      conditions: [on, notTrashed, ...(bar.may ?? []), when(match)],
+    })
+    const item = (alias, label, forWorkspaceActions, weight, meta, conditions = []) => ({
+      type: 'workspaceActionMenuItem',
+      kind: 'default',
+      alias,
+      name: `Crombolo ${bar.name} ${label}`,
+      weight,
+      api: apis.item,
+      forWorkspaceActions,
+      meta: { label, kind: bar.kind, ...meta },
+      conditions,
+    })
+    const saveLook = { look: 'secondary', color: 'positive' }
+    const saves = [A.split, A.menu]
+    out.push(
+      button(A.split, W.save, saveLook, 'split', 'split', apis.save, bar.inner, overwrites, 90),
+      button(A.menu, W.save, saveLook, 'menu', 'menu', apis.save, bar.inner, overwrites, 90),
+      item(`${A.split}.New`, W.asNew, saves, 30, { does: 'new', inner: bar.inner }),
+      item(`${A.split}.Into`, W.into, saves, 20, { does: 'into', inner: bar.inner }, [
+        when('into'),
+      ]),
+      item(`${A.split}.Without`, W.without, saves, 10, { does: 'without', inner: bar.inner }, [
+        when('without'),
+      ]),
+    )
+    if (bar.publish)
+      out.push(
+        button(
+          A.publish,
+          W.publish,
+          { look: 'outline', color: 'danger' },
+          'split',
+          'publish',
+          apis.publish,
+          bar.publish,
+          [bar.publish],
+          70,
+        ),
+        item(`${A.publish}.Schedule`, W.schedule, A.publish, 20, { does: 'schedule' }, [notNew]),
+        item(`${A.publish}.Unpublish`, W.unpublish, A.publish, 10, { does: 'unpublish' }, [notNew]),
+      )
+  }
+  return out
 }

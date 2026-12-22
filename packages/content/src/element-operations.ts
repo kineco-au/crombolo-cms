@@ -131,11 +131,13 @@ const ELEMENT_WRITES: KindWriteTable = {
     key: input.key || null,
     name: input.variants[0]?.name,
     does: 'make',
+    draft: true,
   }),
   save: (key: string, input: ElementInput) => ({
     key,
     name: input.variants[0]?.name,
     does: 'change',
+    draft: true,
   }),
   createAndPublish: (input: ElementInput) => ({
     key: input.key || null,

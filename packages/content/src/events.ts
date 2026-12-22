@@ -444,6 +444,7 @@ export function elementWebhookFor(
 
 /** The whole audit entry a Library event writes, with who acted and from where. Pure. */
 export function elementAuditEntryFor(event: ElementEvent, actor: Actor) {
+  const drafted = actor.kind === 'user' ? (actor.draftInMain?.workflows ?? []) : []
   return {
     ...elementAuditFor(event),
     source: actor.origin.source,
@@ -451,6 +452,8 @@ export function elementAuditEntryFor(event: ElementEvent, actor: Actor) {
     userName: actorName(actor),
     ipAddress: actor.origin.ipAddress ?? null,
     forwardedFor: actor.origin.forwardedFor ?? null,
-    detail: sentence(actorNote(actor)) ?? null,
+    // Story 720: an administrator's draft of a covered Library item, kept in Main.
+    detail:
+      drafted.length > 0 ? DRAFT_IN_MAIN_DETAIL(drafted) : (sentence(actorNote(actor)) ?? null),
   }
 }

@@ -32,6 +32,8 @@ const HEADER = 'Crombolo-Workspace'
 export const DRAFT_IN_MAIN_HEADER = 'Crombolo-Draft-In-Main'
 /** Story 716: a page saved into a workspace from Main, which one already changing it refuses. */
 export const SAVED_FROM_MAIN_HEADER = 'Crombolo-Saved-From-Main'
+/** Story 720: beside it, the item of a kind saved, by the name its tree knows it by. */
+export const SAVED_ITEM_HEADER = 'Crombolo-Saved-Item'
 /** Story 671: a write to Main that skips the workflows covering it. */
 export const WITHOUT_APPROVAL_HEADER = 'Crombolo-Without-Approval'
 /** Story 672: beside it, an administrator's reason, URI-encoded. */
@@ -160,8 +162,11 @@ export function coveredPrompt({ ask, open, send, switchTo, chosen, settle }) {
   const onRequest = (request) => {
     if (moving && promptable(request) && !request.headers.get(HEADER)) {
       request.headers.set(HEADER, moving)
-      if (also && writes(request))
+      // Story 720: asked of the first write alone, before the save has changed anything there.
+      if (also && writes(request) && !pathOf(request).includes('/temporary-file')) {
         for (const [name, value] of also) request.headers.set(name, value)
+        also = undefined
+      }
       if (tally && writes(request)) tally.wrote = true
     } else if (skipping && writesMain(request, chosen())) markWithoutApproval(request, skipping)
     else if (writesMain(request, chosen())) {
@@ -220,7 +225,7 @@ export function coveredPrompt({ ask, open, send, switchTo, chosen, settle }) {
   /**
    * Story 703: what `run` writes goes into the workspace `key`; answers whether it wrote
    * anything there, whether a write failed and (story 716) whether one was taken. Story 716:
-   * `headers` go with each of its writes.
+   * `headers` go with its first write (story 720: a save of a type is more than one).
    */
   const inWorkspace = async (key, run, headers = {}) => {
     moving = key

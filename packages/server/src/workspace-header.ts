@@ -18,6 +18,12 @@ export function workspaceHeaderOf(request: Request): string | undefined {
  */
 export const SAVED_FROM_MAIN_HEADER = 'crombolo-saved-from-main'
 
+/**
+ * Story 720: beside it, the item of a kind the save is of, by the name its tree knows it by,
+ * URI-encoded as the tree's own name is; a page's is read from the address.
+ */
+export const SAVED_ITEM_HEADER = 'crombolo-saved-item'
+
 /** Story 716: the page a write from Main is to, by the Management API's path; undefined for a new one. */
 export const pageWrittenTo = (request: Request): string | undefined =>
   /\/management\/api\/v1\/document\/([0-9a-f-]{36})(?:\/|$)/i.exec(

@@ -9,20 +9,31 @@ import {
   UMB_DOCUMENT_PUBLISHING_WORKSPACE_CONTEXT,
   UMB_DOCUMENT_WORKSPACE_CONTEXT,
 } from '@umbraco-cms/backoffice/document'
+import { UMB_ELEMENT_PUBLISHING_WORKSPACE_CONTEXT } from '@umbraco-cms/backoffice/element'
 import { createExtensionApi } from '@umbraco-cms/backoffice/extension-api'
 import { UmbConditionBase, umbExtensionsRegistry } from '@umbraco-cms/backoffice/extension-registry'
 import { css, html } from '@umbraco-cms/backoffice/external/lit'
 import {
+  UMB_WORKSPACE_CONTEXT,
   UmbWorkspaceActionBase,
   UmbWorkspaceActionElement,
   UmbWorkspaceActionMenuItemBase,
 } from '@umbraco-cms/backoffice/workspace'
 import { sharedCoveredPrompt } from './covered-prompt.js'
-import { DRAFT_IN_MAIN_HEADER, nameGiven, SAVED_FROM_MAIN_HEADER } from './covered-prompt-model.js'
+import {
+  DRAFT_IN_MAIN_HEADER,
+  nameGiven,
+  SAVED_FROM_MAIN_HEADER,
+  SAVED_ITEM_HEADER,
+} from './covered-prompt-model.js'
 import {
   askedOf,
+  askedOfKind,
+  COVERED_KIND_CONDITION,
   COVERED_SAVE_CONDITION,
+  coveredKindManifests,
   coveredSaveManifests,
+  KIND_BARS,
   openThereAddress,
   saveAsNew,
   saveInto,
@@ -83,6 +94,33 @@ export class CromboloCoveredSaveCondition extends UmbConditionBase {
       }
       this.observe(context.isNew, decide, 'crombolo-covered-new')
       this.observe(context.contentTypeUnique, decide, 'crombolo-covered-type')
+    })
+  }
+}
+
+/** Story 720: the server's answer for an item of a kind, asked once for each kind and context. */
+export function kindAnswerFor(context, kind) {
+  if (!inMain()) return Promise.resolve(UNCOVERED)
+  const held = answers.get(context) ?? new Map()
+  answers.set(context, held)
+  const key = `kind:${kind}`
+  if (!held.has(key))
+    held.set(
+      key,
+      workspacesApi.saveChoices(askedOfKind(kind)).catch(() => UNCOVERED),
+    )
+  return held.get(key)
+}
+
+/** Story 720: permitted where the bar of an item of `config.kind` shows what `config.match` names. */
+export class CromboloCoveredKindCondition extends UmbConditionBase {
+  constructor(host, args) {
+    super(host, args)
+    const { match, kind } = this.config
+    this.permitted = shown(UNCOVERED, match)
+    this.consumeContext(UMB_WORKSPACE_CONTEXT, async (context) => {
+      if (!context) return
+      this.permitted = shown(await kindAnswerFor(context, kind), match)
     })
   }
 }
@@ -185,7 +223,7 @@ export const askName = (start) =>
   })
 
 /** *Save into workspace*: the one chosen, or undefined when cancelled. */
-export const askWhich = (workspaces, page) =>
+export const askWhich = (workspaces, page, what = 'page') =>
   dialog(
     W.into,
     (done) => {
@@ -218,6 +256,7 @@ export const askWhich = (workspaces, page) =>
           label.classList.toggle('picked', label.dataset.key === picked?.key)
         said.replaceChildren()
         said.hidden = !picked?.changesThis
+        if (picked?.changesThis && !page) said.append(W.already(picked.name, what))
         if (picked?.changesThis && page) {
           const there = document.createElement('a')
           there.href = openThereAddress(document.baseURI, page, picked)
@@ -319,6 +358,67 @@ async function saveElsewhere(host, { does, preview }) {
   })
 }
 
+/**
+ * Story 720: an item of a kind saved into a workspace, new or chosen, or (an administrator's,
+ * where it has no draft) in Main without approval once a reason is given. The save is the
+ * workspace's own, `meta.inner`.
+ */
+async function saveKindElsewhere(host, { does, kind, inner: alias }) {
+  const context = await host.getContext(UMB_WORKSPACE_CONTEXT)
+  if (!context) return
+  const inner = await innerApi(host, alias, {})
+  if (!inner) return
+  // A save that fails says so in the workspace; the write's answer decides what follows.
+  const run = () => Promise.resolve(inner.execute()).catch(() => {})
+  const prompt = sharedCoveredPrompt()
+  const moveTo = (key) => switchWorkspace(key, { force: true })
+  if (does === 'without') {
+    const reason = await askReason(W.without)
+    if (!reason) return
+    await prompt.marked(withoutApprovalHeaders(reason), run)
+    return
+  }
+  if (does === 'new') {
+    const name = await askName(context.getName?.() ?? '')
+    if (!name) return
+    await saveAsNew({
+      name,
+      open: (given) => workspacesApi.open(given),
+      inWorkspace: (key) => prompt.inWorkspace(key, run),
+      discard: (key) => workspacesApi.discard(key),
+      moveTo,
+    })
+    return
+  }
+  const unique = context.getIsNew?.() ? '' : (context.getUnique?.() ?? '')
+  const fresh = await workspacesApi
+    .saveChoices(askedOfKind(kind, unique))
+    .catch(() => kindAnswerFor(context, kind))
+  const picked = await askWhich(fresh.workspaces ?? [], '', 'item')
+  if (!picked) return
+  await saveInto({
+    key: picked.key,
+    inWorkspace: (key) =>
+      prompt.inWorkspace(key, run, {
+        [SAVED_FROM_MAIN_HEADER]: 'true',
+        ...(unique ? { [SAVED_ITEM_HEADER]: String(unique) } : {}),
+      }),
+    moveTo,
+  })
+}
+
+/** Story 720: a Library item's *Publish without approval* and its menu, with a reason. */
+async function libraryWithoutApproval(host, label, run) {
+  const context = await host.getContext(UMB_WORKSPACE_CONTEXT)
+  const publishing = await host.getContext(UMB_ELEMENT_PUBLISHING_WORKSPACE_CONTEXT)
+  if (!context || !publishing) return
+  const answer = await kindAnswerFor(context, 'library')
+  if (answer.publish !== 'reason') return
+  const reason = await askReason(label)
+  if (!reason) return
+  await sharedCoveredPrompt().marked(withoutApprovalHeaders(reason), () => run(publishing))
+}
+
 /** *Publish without approval* and its menu: what `run` writes goes to Main, saying so. */
 async function withoutApproval(host, label, run) {
   const context = await host.getContext(UMB_DOCUMENT_WORKSPACE_CONTEXT)
@@ -335,7 +435,9 @@ async function withoutApproval(host, label, run) {
 
 export class CromboloPublishWithoutApprovalAction extends UmbWorkspaceActionBase {
   async execute() {
-    await withoutApproval(this, W.publish, (publishing) => publishing.saveAndPublish())
+    const publish = (publishing) => publishing.saveAndPublish()
+    if (this.args?.meta?.kind === 'library') return libraryWithoutApproval(this, W.publish, publish)
+    await withoutApproval(this, W.publish, publish)
   }
 }
 
@@ -349,7 +451,10 @@ export class CromboloCoveredSaveItemAction extends UmbWorkspaceActionMenuItemBas
   async execute() {
     const meta = this.args?.meta ?? {}
     const publishing = PUBLISHING[meta.does]
+    if (publishing && meta.kind === 'library')
+      return libraryWithoutApproval(this, publishing.label, publishing.run)
     if (publishing) return withoutApproval(this, publishing.label, publishing.run)
+    if (meta.kind) return saveKindElsewhere(this, meta)
     return saveElsewhere(this, meta)
   }
 }
@@ -443,4 +548,51 @@ export function registerCoveredSave(extensionRegistry) {
     alias: COVERED_SAVE_CONDITION,
     match: 'umbraco-publish',
   })
+  registerCoveredKinds(extensionRegistry)
+}
+
+/**
+ * Story 720: the bars of items of a kind. Each button takes on the conditions of the one it
+ * stands in for, so it shows only to those who could use that one, once that is registered.
+ */
+function registerCoveredKinds(extensionRegistry) {
+  const manifests = coveredKindManifests({
+    kindCondition: CromboloCoveredKindCondition,
+    save: CromboloCoveredSaveAction,
+    publish: CromboloPublishWithoutApprovalAction,
+    item: CromboloCoveredSaveItemAction,
+    element: CromboloCoveredActionElement,
+  })
+  const [condition, ...rest] = manifests
+  extensionRegistry.register(condition)
+  const buttons = rest.filter((m) => m.type === 'workspaceAction')
+  extensionRegistry.registerMany(rest.filter((m) => m.type !== 'workspaceAction'))
+  for (const button of buttons) {
+    const alias = button.meta.inner
+    let taken = false
+    const take = (inner) => {
+      if (taken) return
+      taken = true
+      extensionRegistry.register({
+        ...button,
+        conditions: [...(inner?.conditions ?? []), ...button.conditions],
+      })
+    }
+    const now = extensionRegistry.getByAlias(alias)
+    if (now) take(now)
+    else {
+      const watching = extensionRegistry.byAlias(alias).subscribe((inner) => {
+        if (!inner) return
+        queueMicrotask(() => watching.unsubscribe())
+        take(inner)
+      })
+    }
+  }
+  for (const bar of KIND_BARS)
+    if (bar.publish)
+      extensionRegistry.appendCondition(bar.publish, {
+        alias: COVERED_KIND_CONDITION,
+        match: 'umbraco-publish',
+        kind: bar.kind,
+      })
 }

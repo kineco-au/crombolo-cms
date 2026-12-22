@@ -10,6 +10,7 @@
 import '@umbraco-cms/backoffice/media'
 import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
+import '../covered-save-button.js'
 import { readSettings, saveSettings } from './client.js'
 
 const SOURCES = {
@@ -182,12 +183,11 @@ export default class CromboloSeoDashboardElement extends UmbLitElement {
           ></uui-textarea>`,
         )}
         <div class="actions">
-          <uui-button
-            look="primary"
-            label="Save"
+          <crombolo-covered-save
+            kind="settings"
             ?disabled=${this._saving || Object.keys(this._draft).length === 0}
-            @click=${() => this.#save(this._draft)}
-          ></uui-button>
+            .save=${() => this.#save(this._draft)}
+          ></crombolo-covered-save>
           ${this._message ? html`<span>${this._message}</span>` : nothing}
         </div>
       </uui-box>

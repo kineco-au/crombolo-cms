@@ -20,6 +20,7 @@ import { css, html, nothing, repeat } from '@umbraco-cms/backoffice/external/lit
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import { UMB_NOTIFICATION_CONTEXT } from '@umbraco-cms/backoffice/notification'
 import { readOnlyWords } from './definition-tree-model.js'
+import './covered-save-button.js'
 import { actionButtons } from './dialog-actions.js'
 import { formEntriesHref } from './form-entries-client.js'
 import {
@@ -1315,6 +1316,10 @@ export default class CromboloFormsOverviewElement extends UmbLitElement {
           (this._tab !== 'template' || this._templateEditable) && {
             kind: 'primary',
             label: 'Save',
+            covered: {
+              kind: 'types',
+              ...(form.alias ? { item: `form:${form.alias}`, named: form.name || form.alias } : {}),
+            },
             disabled: this._busy,
             onClick: () =>
               this._tab === 'source'

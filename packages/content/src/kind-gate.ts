@@ -15,6 +15,8 @@ export interface KindWrite {
   /** Its name, where the write knows it; the gate reads it otherwise. */
   name?: string
   does: KindDoing
+  /** Story 716: a save that keeps a draft, which an administrator's plain Save may keep in Main. */
+  draft?: boolean
 }
 
 /** The gate's answer: refused, or allowed with what follows a write it let past its workflows. */

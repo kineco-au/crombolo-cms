@@ -25,7 +25,12 @@ import { type Db, NodeRepository, readWorkflows, WorkspaceFileRepository } from 
 import { recordAudit } from './adapters/audit.ts'
 import { fileClass } from './adapters/change-recording.ts'
 import { isWorkflowKey } from './definition-tree.ts'
-import { type TellOptions, tellApprovers, withoutApprovalRefused } from './without-approval.ts'
+import {
+  mayDraftInMain,
+  type TellOptions,
+  tellApprovers,
+  withoutApprovalRefused,
+} from './without-approval.ts'
 import { SKIP_WORDS, workflowKindOfFile } from './workspace-requests.ts'
 
 /** One item a write to Main touches, of a kind. */
@@ -34,6 +39,8 @@ export interface KindItem {
   key: string | null
   name?: string
   does: KindDoing
+  /** Story 720: a save that keeps a draft: a Library item's, which has one. */
+  draft?: boolean
 }
 
 /** The writes an administrator may make past a kind's workflows: making and changing, as a page's. */
@@ -127,6 +134,18 @@ export async function kindCoveredInMain(
     kind: first.item.kind,
   }
   const principal = actor.kind === 'user' ? actor.principal : undefined
+  // Story 720: an administrator's plain Save of a Library item keeps its draft in Main, as a
+  // page's does (716); anything with no draft, and a publish, meets the refusal below.
+  const draft = actor.kind === 'user' ? actor.draftInMain : undefined
+  if (
+    draft &&
+    items.every((item) => item.draft === true && item.kind === 'library') &&
+    (await mayDraftInMain(db, principal))
+  ) {
+    for (const w of covering.values())
+      if (!draft.workflows.includes(w.name)) draft.workflows.push(w.name)
+    return undefined
+  }
   const overridable = items.every((item) => OVERRIDABLE.has(item.does))
   const refused = (reason: string, extra: Partial<CoveredBy> = {}) => ({
     refusal: {

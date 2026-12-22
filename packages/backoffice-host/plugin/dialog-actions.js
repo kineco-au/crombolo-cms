@@ -34,9 +34,24 @@ export function orderActions(actions) {
   ]
 }
 
-/** One action as a Lit template, for a modal's or page's footer. */
+/**
+ * One action as a Lit template, for a modal's or page's footer. Story 720: a Save with
+ * `covered: { kind, item?, named? }` is `crombolo-covered-save` (`covered-save-button.js`, which
+ * the screen loads), saying where it saves when a workflow covers the kind.
+ */
 export function actionButton(action) {
   const { look, color, label } = actionAttributes(action)
+  if (action.covered)
+    return html`<crombolo-covered-save
+      slot="actions"
+      kind=${action.covered.kind}
+      item=${ifDefined(action.covered.item)}
+      named=${ifDefined(action.covered.named)}
+      look=${action.kind}
+      label=${label}
+      ?disabled=${Boolean(action.disabled)}
+      .save=${action.onClick}
+    ></crombolo-covered-save>`
   return html`<uui-button
     slot="actions"
     look=${look}

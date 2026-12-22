@@ -64,6 +64,19 @@ const BY_ALIAS: Record<string, string> = {
 /** The areas of files a tree lists by path: each file is named from its area's folder. */
 const FILE_TREES = ['components/', 'stylesheets/', 'scripts/']
 
+/**
+ * Story 720: whether an item is marked, by the name its tree knows it by: its key, or a file's
+ * path as a tree names it (`%2Fsite%dot%css` is `/site.css`). Pure.
+ */
+export function markedIn(items: Readonly<Record<string, WorkspaceMark>>, unique: string): boolean {
+  if (!unique) return false
+  let id = unique.replaceAll('%dot%', '.')
+  try {
+    id = decodeURIComponent(id)
+  } catch {}
+  return items[id] !== undefined || items[id.toLowerCase()] !== undefined
+}
+
 /** A file as a person knows it: the name its text gives, else its own name. Pure. */
 export function fileName(text: string | null, key: string): string {
   const named = /^\s*name\s*[:=]\s*['"]([^'"\n]+)['"]/m.exec(text ?? '')?.[1]

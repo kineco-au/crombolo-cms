@@ -30,6 +30,7 @@ import {
   problemDetails,
   problemResponse,
   RemotePermissions,
+  type WorkflowKind,
 } from '@crombolo/core'
 import {
   appliedWith,
@@ -63,6 +64,7 @@ import { vouchedWorkspaceOf } from './bundle-api.ts'
 import { areaOfFile } from './change-areas.ts'
 import type { ChangeTransfer } from './change-transfer.ts'
 import { DefinitionsRefused, isWorkflowKey } from './definition-tree.ts'
+import { workflowsCovering } from './kinds-in-main.ts'
 import { lockedWrite } from './locked-writes.ts'
 import { GROUPS_DEFINED_OUTSIDE } from './managed-users.ts'
 import { groupLackingAt, groupsNotLookedUp, openPageSaid } from './members-remote.ts'
@@ -83,7 +85,7 @@ import { packChange } from './remote-changes.ts'
 import { any, type Gate, type Params, read, routeTable, write, writes } from './route-table.ts'
 import { originOf } from './seo.ts'
 import type { SharedCheckResult } from './shared-check.ts'
-import { mayDraftInMain, type Told } from './without-approval.ts'
+import { mayDraftInMain, type Told, withoutApprovalRefused } from './without-approval.ts'
 import { approverIn, inAWorkflow } from './workspace-approvers.ts'
 import {
   type PageResult,
@@ -102,10 +104,11 @@ import {
 import {
   pageWrittenTo,
   SAVED_FROM_MAIN_HEADER,
+  SAVED_ITEM_HEADER,
   WORKSPACE_HEADER,
   workspaceHeaderOf,
 } from './workspace-header.ts'
-import { fileName, workspaceMarks } from './workspace-marks.ts'
+import { fileName, markedIn, workspaceMarks } from './workspace-marks.ts'
 import {
   type ApprovedActs,
   approvedActs,
@@ -258,11 +261,18 @@ export function createWorkspaceScope(db: Db, settings: WorkspaceScopeOptions | (
     if (refusal) return problem(409, 'Not in a workspace', refusal)
     // Story 664: one waiting for approval changes only once it is decided, sent back or withdrawn.
     if (found.sent && request.method !== 'GET') return problem(409, SENT.title, SENT.detail)
-    // Story 716: a page saved into it from Main, where it already changes that page.
+    // Story 716: a page saved into it from Main, where it already changes that page; story
+    // 720: or the item of a kind the save names, by the name its tree knows it by.
     if (request.headers.get(SAVED_FROM_MAIN_HEADER) === 'true' && writes(request.method)) {
-      const page = pageWrittenTo(request)
-      if (page && (await workspaces.changes(found.id)).some((c) => sameKey(c.key, page)))
-        return problem(409, alreadyChanges(found.name))
+      const item = request.headers.get(SAVED_ITEM_HEADER)?.trim()
+      if (item) {
+        if (markedIn((await workspaceMarks(db, found.id)).items, item))
+          return problem(409, alreadyChanges(found.name, 'item'))
+      } else {
+        const page = pageWrittenTo(request)
+        if (page && (await workspaces.changes(found.id)).some((c) => sameKey(c.key, page)))
+          return problem(409, alreadyChanges(found.name))
+      }
     }
     // Story 383: a staged change is looked at and applied, never edited where it is staged.
     if (found.stagedReadOnly && request.method !== 'GET')
@@ -281,6 +291,9 @@ export function createWorkspaceScope(db: Db, settings: WorkspaceScopeOptions | (
     }
   }
 }
+
+/** Story 720: the kinds whose bar `save-choices` answers, beside a page's. */
+const KINDS_SAVED: ReadonlySet<string> = new Set(['media', 'library', 'types', 'settings'])
 
 /** Story 434: why a workspace cannot be discarded while its content types are used outside it. */
 export function usedElsewhereWords(
@@ -503,7 +516,8 @@ const COPY_MAIN = 'A change is copied between workspaces, never to or from Main.
 const COPIED_KINDS = new Set(['changed', 'made', 'move', 'trash', 'delete'])
 
 /** Story 716: why a page saved from Main into this workspace is refused. */
-export const alreadyChanges = (workspace: string) => `${workspace} already changes this page.`
+export const alreadyChanges = (workspace: string, what: 'page' | 'item' = 'page') =>
+  `${workspace} already changes this ${what}.`
 
 const sameKey = (a: string, b: string) =>
   UUID.test(a) && UUID.test(b) && normaliseUuid(a) === normaliseUuid(b)
@@ -2429,7 +2443,12 @@ export function createWorkspacesApi(
    * change and not waiting for approval; each with whose it is, how many changes it holds and
    * whether one is to this page.
    */
-  const savedInto = async (principal: Principal, page: string | null) => {
+  const savedInto = async (
+    principal: Principal,
+    page: string | null,
+    /** Story 720: an item of a kind, by the name its tree knows it by, in place of a page. */
+    item?: string,
+  ) => {
     const open = (await workspaces.forUser(principal.id, principal.groupKeys)).filter(
       (w) => w.state === 'open' && !w.sent && !w.stagedReadOnly && mayUse(w, principal),
     )
@@ -2445,10 +2464,49 @@ export function createWorkspacesApi(
         mine: w.ownerKey === normaliseUuid(principal.id),
         owner: owners.find((u) => normaliseUuid(u.key) === w.ownerKey)?.name ?? '',
         changes: changes.length + changedFiles.length,
-        changesThis: page !== null && changes.some((c) => normaliseUuid(c.key) === page),
+        changesThis:
+          item !== undefined
+            ? markedIn((await workspaceMarks(db, w.id)).items, item)
+            : page !== null && changes.some((c) => normaliseUuid(c.key) === page),
       })
     }
     return out
+  }
+
+  /**
+   * Story 720: the bar of an item of a kind (story 684) open in Main. Only a Library item has a
+   * draft, so only there does an administrator keep a plain Save, and publish without approval
+   * with a reason; elsewhere a save is live, and an administrator saves without approval.
+   */
+  const kindChoices = async (principal: Principal, kind: string, item: string) => {
+    if (!KINDS_SAVED.has(kind)) return refused('Name media, library, types or settings.', 400)
+    const mergeOnly = options.mergeOnly?.() === true
+    const covered =
+      mergeOnly ||
+      workflowsCovering(
+        (await readWorkflows(db)).map((s) => s.workflow),
+        kind as WorkflowKind,
+      ).length > 0
+    if (!covered)
+      return json({
+        covered,
+        saveInMain: false,
+        withoutApproval: false,
+        publish: 'keep',
+        workspaces: [],
+      })
+    const may =
+      !mergeOnly &&
+      (await withoutApprovalRefused(db, principal, options.withoutApproval?.() !== false)) ===
+        undefined
+    const library = kind === 'library'
+    return json({
+      covered,
+      saveInMain: library && !mergeOnly && (await mayDraftInMain(db, principal)),
+      withoutApproval: !library && may,
+      publish: library ? (may ? 'reason' : 'none') : 'keep',
+      workspaces: await savedInto(principal, null, item),
+    })
   }
 
   /** Merging, a page's conflict and a pending item all need a merge that can still happen. */
@@ -2522,6 +2580,8 @@ export function createWorkspacesApi(
       'save-choices',
       guarded(async ({ request, principal }) => {
         const asked = new URL(request.url).searchParams
+        const kind = asked.get('kind')
+        if (kind !== null) return kindChoices(principal, kind, asked.get('item') ?? '')
         const write = await pageWriteOf(asked)
         if (!write) return refused('Name the page, or its parent and type.', 400)
         const mergeOnly = options.mergeOnly?.() === true
