@@ -226,10 +226,6 @@ async function site(options: { template?: boolean; order?: string } = {}) {
     const files: Record<string, string> = own
       ? {
           '/actions/shop.ts': SHOP('workspace'),
-          // A workspace's own process draws no React island.
-          '/content-types/commerceCart.tsx': CART_VIEW.split('\n')
-            .filter((line) => !line.includes('Till'))
-            .join('\n'),
           ...(options.template
             ? { '/content-types/commerceCart/temporaryOrder.tsx': TEMPLATE('The workspace') }
             : {}),
@@ -357,16 +353,14 @@ describe(`a cart's checkout address (${dialectUnderTest})`, () => {
     const apart = await s.opened('Apart', true)
     for (const [b, page, by] of [
       [await onSite(s, spring), '/your-cart', 'main'],
+      // Story 755: drawn in its own process, its island too.
       [await onSite(s, apart), '/your-cart', 'workspace'],
     ] as const) {
       const filled = await b.act('fill', {}, page)
       expect(filled.by).toBe(by)
       const address = own(b.origin, filled.cart.id)
       expect(filled.cart.checkoutUrl).toBe(address)
-      expect(await b.checkouts(page)).toEqual({
-        page: address,
-        island: by === 'main' ? address : undefined,
-      })
+      expect(await b.checkouts(page)).toEqual({ page: address, island: address })
       const read = await b.fetch(`${DELIVERY}?id=${encodeURIComponent(filled.cart.id)}`)
       expect(((await read.json()) as Cart).checkoutUrl).toBe(address)
       const posted = await b.fetch(`${DELIVERY}/discount`, {
@@ -447,7 +441,7 @@ describe(`a cart's checkout address (${dialectUnderTest})`, () => {
   test("is Crombolo's own in Main's preview and in a workspace's, beside a live site whose is not", async () => {
     const s = await site()
     const page = `/${s.cartPage}`
-    for (const workspace of [undefined, await s.opened('Spring')]) {
+    for (const workspace of [undefined, await s.opened('Spring'), await s.opened('Apart', true)]) {
       const editor = await inPreview(s, workspace)
       const filled = await editor.act('fill', {}, page)
       const address = own(ORIGIN, filled.cart.id)
@@ -457,7 +451,7 @@ describe(`a cart's checkout address (${dialectUnderTest})`, () => {
       expect(response.status).toBe(303)
       expect(await editor.text(location)).toContain(NOT_PAID)
     }
-    expect(await s.orders()).toBe(2)
+    expect(await s.orders()).toBe(3)
   }, 90_000)
 })
 

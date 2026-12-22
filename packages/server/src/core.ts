@@ -130,7 +130,8 @@ import {
   IdentityProviderOverrides,
 } from './identity-provider-overrides.ts'
 import { siteInterception } from './intercepted.ts'
-import { buildIslands } from './islands.ts'
+import { inBuildTurn } from './island-builds.ts'
+import { buildIslands, viteIslandsAddress } from './islands.ts'
 import { listenForJobs, runsJobs } from './job-wake.ts'
 import { createBackgroundJobs } from './jobs.ts'
 import { liveSiteFor } from './live-site.ts'
@@ -597,9 +598,12 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     },
     beforeSwap: async (generation) => {
       if (!hooks.buildIslands) return
-      if (config.islands?.manifest || (config.development && config.islands?.devServer)) return
+      if (viteIslandsAddress(config)) return
       try {
-        await buildIslands({ ...generation, development: config.development })
+        await inBuildTurn(
+          () => buildIslands({ ...generation, development: config.development }),
+          true,
+        )
       } catch (error) {
         renderLog.error(
           "The views' islands did not build; their pages show each island's fallback: {problems}",
@@ -633,11 +637,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     snapshots,
     renderTimeoutMs: config.renderTimeoutMs,
     islandsManifest: (generation) =>
-      config.development && config.islands?.devServer
-        ? `${ISLANDS_PATH}/dev/manifest.json`
-        : config.islands?.manifest
-          ? `${ISLANDS_PATH}/vite/manifest.json`
-          : generation && `${ISLANDS_PATH}/${generation}/manifest.json`,
+      viteIslandsAddress(config) ?? (generation && `${ISLANDS_PATH}/${generation}/manifest.json`),
   })
 
   // The site's config may name a store; without one the environment decides,

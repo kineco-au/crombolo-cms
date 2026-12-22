@@ -512,9 +512,14 @@ describe('what is never a workspace’s site (story 711)', () => {
       expect(beside('/umbraco/membership')).toBe(true)
       expect(beside('/crombolo/scratch/emails/1')).toBe(false)
       expect(beside('/crombolo/scratch/files/1/a.png')).toBe(false)
+      // Story 755: its islands' browser code, and what mounts them.
+      expect(beside('/crombolo/islands/0123456789abcdef/manifest.json')).toBe(false)
+      expect(beside('/crombolo/islands.js')).toBe(false)
+      expect(beside('/crombolo/islands.01234567.js')).toBe(false)
     }
     expect(besideWorkspaceSites('/crombolo/delivery/apix', '/crombolo')).toBe(true)
     expect(besideWorkspaceSites('/crombolo/api/workspaces', '/crombolo')).toBe(true)
+    expect(besideWorkspaceSites('/crombolo/islandsx', '/crombolo')).toBe(true)
   })
 })
 

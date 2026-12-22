@@ -28,14 +28,17 @@ import type {
 } from '@crombolo/render'
 import { recordIntercepted, withPageStylesheet } from '@crombolo/render'
 import type { CommerceCache } from './commerce-cache.ts'
+import { buildWorkspaceIslands } from './island-builds.ts'
 import { scratchNodeOf } from './scratch-pages.ts'
 import type {
   ChildAct,
   ChildActed,
   ChildAnswer,
   ChildAnswered,
+  ChildBuilt,
   ChildInit,
   ChildRender,
+  ChildViews,
   PlainRequest,
 } from './workspace-render-child.ts'
 import {
@@ -44,6 +47,7 @@ import {
   type ServiceCall,
   type ServicesInit,
 } from './workspace-services.ts'
+import { workspaceGeneration } from './workspace-views.ts'
 
 const CHILD = fileURLToPath(new URL('./workspace-render-child.ts', import.meta.url))
 
@@ -81,6 +85,8 @@ interface Running {
   forms?: string
   /** Whether it said it was ready. */
   started: boolean
+  /** Aborted as it stops, and any build of its islands with it (story 755). */
+  stopped: AbortController
 }
 
 export interface WorkspaceProcessOptions {
@@ -111,6 +117,10 @@ export interface WorkspaceProcessOptions {
   reports?: WorkspaceProcessReports
   /** Story 727: the site's config gives a rule for where to intercept. */
   siteRule?: boolean
+  /** Whether islands are built for development, unminified (story 755). */
+  development?: boolean
+  /** The manifest Main's pages name where Vite builds its islands. */
+  viteIslands?: string
 }
 
 /** Where a node tells the site of its workspaces' processes (story 396). */
@@ -124,6 +134,8 @@ export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
   const running = new Map<string, Running>()
   let next = 1
   let paused = false
+  /** The process ids building islands now. */
+  const builders = new Set<number>()
 
   const pausedAnswer = (): ProcessRender => ({
     type: 'rendered',
@@ -144,6 +156,7 @@ export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
       answer(rested ? pausedAnswer() : { type: 'rendered', id: 0, status: 'error', error: why })
     one.waiting.clear()
     one.serving.clear()
+    one.stopped.abort()
     one.proc.kill()
   }
 
@@ -188,6 +201,28 @@ export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
     }
   }
 
+  /** Story 755: builds the islands of a generation its process has taken, which waits for them. */
+  async function build(one: Running, hash: string) {
+    const dir = workspaceGeneration(options.componentsCacheDir, one.workspace.key, String(hash))
+    let pid: number | undefined
+    if (dir)
+      await buildWorkspaceIslands({
+        workspace: one.workspace,
+        dir,
+        development: options.development === true,
+        // Within the time of the page that waits for it.
+        limitMs: options.renderMs / 2,
+        signal: one.stopped.signal,
+        onPid(started) {
+          if (started !== undefined) builders.add(started)
+          else if (pid !== undefined) builders.delete(pid)
+          pid = started
+        },
+      })
+    if (running.get(one.workspace.key) === one)
+      one.proc.send({ type: 'built', hash } satisfies ChildBuilt)
+  }
+
   function start(workspace: WorkspaceScope & { name: string }): Running {
     let ready!: () => void
     const one: Running = {
@@ -195,6 +230,7 @@ export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
       usedAt: Date.now(),
       rss: 0,
       started: false,
+      stopped: new AbortController(),
       waiting: new Map(),
       serving: new Map(),
       ready: new Promise<void>((resolve) => {
@@ -211,6 +247,7 @@ export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
             ready()
           } else if (message.type === 'memory') one.rss = message.rss
           else if (message.type === 'ask') void serve(one, message).catch(() => {})
+          else if (message.type === 'build') void build(one, message.hash).catch(() => {})
           else {
             const answer = one.waiting.get(message.id)
             one.waiting.delete(message.id)
@@ -245,6 +282,7 @@ export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
         .filter((field) => options.formFields?.has(field.type))
         .map(({ validate: _validate, ...field }) => field),
       ...(options.siteRule ? { siteRule: true } : {}),
+      ...(options.viteIslands ? { viteIslands: options.viteIslands } : {}),
     }
     one.proc.send(init)
     running.set(workspace.key, one)
@@ -253,10 +291,13 @@ export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
     return one
   }
 
-  /** One page in the workspace's process, starting it if it is not running. */
+  /**
+   * One page in the workspace's process, starting it if it is not running; with no page,
+   * its views are brought up to date.
+   */
   async function render(
     workspace: WorkspaceScope & { name: string },
-    page: Omit<ChildRender, 'type' | 'id' | 'forms'>,
+    page: Omit<ChildRender, 'type' | 'id' | 'forms'> | undefined,
     serving: Serve,
   ): Promise<ProcessRender> {
     if (paused) return pausedAnswer()
@@ -286,6 +327,11 @@ export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
       t.unref?.()
     })
     await Promise.race([one.ready, limit])
+    if (!page) {
+      if (running.get(workspace.key) === one)
+        one.proc.send({ type: 'views', id } satisfies ChildViews)
+      return Promise.race([answered, limit])
+    }
     const forms = JSON.stringify(options.forms?.() ?? [])
     const message: ChildRender = {
       type: 'render',
@@ -348,6 +394,15 @@ export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
   return {
     render,
     act,
+
+    /** Its views and islands on this node as its files are now (story 755). */
+    async bringViews(workspace: WorkspaceScope & { name: string }): Promise<void> {
+      await render(workspace, undefined, async () => ({
+        kind: 'error',
+        message: 'No page is drawn.',
+        personal: false,
+      }))
+    },
 
     /**
      * A renderer for the workspace's site that renders its pages in its process:
@@ -428,8 +483,8 @@ export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
     /** The process id running a workspace's renders, if one is: for tests and the status page. */
     pidOf: (key: string) => running.get(key)?.proc.pid,
 
-    /** The process ids running now. */
-    pids: () => [...running.values()].map((one) => one.proc.pid),
+    /** The process ids running now, those building islands among them. */
+    pids: () => [...[...running.values()].map((one) => one.proc.pid), ...builders],
 
     /**
      * Stops them all and waits for them to go. While paused none is started: their pages

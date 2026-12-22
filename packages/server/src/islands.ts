@@ -5,9 +5,10 @@
  * docs/rendering.md, "Islands".
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { dirname, isAbsolute, join, posix, relative, resolve, sep } from 'node:path'
 import { ACTIONS_DIR } from '@crombolo/common'
-import { ISLANDS_DIR, ISLANDS_PATH, type IslandManifest } from '@crombolo/render'
+import { ISLANDS_DIR, ISLANDS_PATH, type IslandManifest, isClientModule } from '@crombolo/render'
+import type { IslandsConfig } from './config.ts'
 
 /** What a client module may not import: code that only runs on the server. */
 const SERVER_ONLY =
@@ -36,21 +37,83 @@ const BROWSER_ENTRIES = new Set([BROWSER_ENTRY, '@crombolo/crombolo/client'])
 
 const toKey = (path: string) => path.split(sep).join('/')
 const scanner = new Bun.Transpiler({ loader: 'tsx' })
+const MODULE = /\.[jt]sx?$/
 
-/** `components/client/<name>.ts`: modules an `<Island>` mounts. */
-function mountModules(dir: string): string[] {
-  const root = join(dir, 'client')
+/** The modules under `root`, by their path from `from`. */
+function modulesUnder(root: string, from: string): string[] {
   if (!existsSync(root)) return []
   const out: string[] = []
   const walk = (current: string) => {
     for (const entry of readdirSync(current, { withFileTypes: true })) {
       const path = join(current, entry.name)
       if (entry.isDirectory()) walk(path)
-      else if (/\.[jt]sx?$/.test(entry.name)) out.push(toKey(relative(dir, path)))
+      else if (MODULE.test(entry.name)) out.push(toKey(relative(from, path)))
     }
   }
   walk(root)
   return out
+}
+
+/** `components/client/<name>.ts`: modules an `<Island>` mounts. */
+const mountModules = (dir: string): string[] => modulesUnder(join(dir, 'client'), dir)
+
+/** A generation's client modules, whose sources it keeps beside its views. */
+export function clientModulesIn(dir: string): string[] {
+  const kept = join(dir, ISLANDS_DIR, 'src')
+  return modulesUnder(kept, kept)
+}
+
+/** Whether a generation has browser code to build. */
+export const hasIslands = (dir: string, transformed: readonly string[]): boolean =>
+  transformed.length > 0 || mountModules(dir).length > 0
+
+/**
+ * The manifest Main's pages name where Vite builds its islands, or serves them in development;
+ * undefined where Crombolo builds them.
+ */
+export function viteIslandsAddress(config: {
+  development: boolean
+  islands?: IslandsConfig
+}): string | undefined {
+  if (config.development && config.islands?.devServer) return `${ISLANDS_PATH}/dev/manifest.json`
+  return config.islands?.manifest ? `${ISLANDS_PATH}/vite/manifest.json` : undefined
+}
+
+/** Every file a relative import may name: as written, with an extension, or a folder's index. */
+function importCandidates(from: string, specifier: string): string[] {
+  const target = posix.join(posix.dirname(from), specifier)
+  const names = ['.ts', '.tsx', '.js', '.jsx']
+  return [target, ...names.map((x) => target + x), ...names.map((x) => `${target}/index${x}`)]
+}
+
+/**
+ * Whether a change touches what runs in the browser (story 755): a client module, one an
+ * `<Island>` mounts, or a file either imports. `files` are the components now, by path;
+ * `changed` each changed path with its text before.
+ */
+export function changesBrowserCode(
+  files: ReadonlyMap<string, string>,
+  changed: ReadonlyMap<string, string | null>,
+): boolean {
+  const inBrowser = (path: string, text: string | null | undefined) =>
+    MODULE.test(path) && (path.startsWith('client/') || isClientModule(text ?? ''))
+  for (const [path, before] of changed)
+    if (inBrowser(path, before) || inBrowser(path, files.get(path))) return true
+  const reached = [...files].filter(([path, text]) => inBrowser(path, text)).map(([path]) => path)
+  const seen = new Set(reached)
+  for (const from of reached) {
+    if (!MODULE.test(from)) continue
+    for (const { path } of scanner.scanImports(files.get(from) ?? '')) {
+      if (!path.startsWith('.')) continue
+      const candidates = importCandidates(from, path)
+      if (candidates.some((one) => changed.has(one))) return true
+      const found = candidates.find((one) => files.has(one))
+      if (!found || seen.has(found)) continue
+      seen.add(found)
+      reached.push(found)
+    }
+  }
+  return false
 }
 
 /** `client/species-map.ts` as an `<Island>` names it: `client/species-map`. */
@@ -118,9 +181,7 @@ export async function buildIslands(generation: {
               if (importsAction(dir, args.path, specifier.path))
                 refused.push(actionImportRefusal(`components/${key}`, specifier.path))
             }
-            const pragma = /@jsxImportSource\s/.test(source)
-              ? ''
-              : '/** @jsxImportSource react */\n'
+            const pragma = /@jsxImportSource\s/.test(source) ? '' : '/** @jsxImportSource react */ '
             return { contents: `${pragma}${source}`, loader: key.endsWith('x') ? 'tsx' : 'ts' }
           })
           build.onResolve({ filter: /^\.\.?\// }, (args) => {
@@ -144,7 +205,10 @@ export async function buildIslands(generation: {
   if (!result.success)
     throw new Error(
       result.logs
-        .map((log) => String(log.message ?? log).replaceAll(`${dir}${sep}`, 'components/'))
+        .map((log) => {
+          const at = log.position?.file ? `${log.position.file}:${log.position.line}: ` : ''
+          return `${at}${log.message ?? log}`.replaceAll(`${dir}${sep}`, 'components/')
+        })
         .join('\n'),
     )
 

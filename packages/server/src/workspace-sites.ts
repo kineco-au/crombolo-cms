@@ -18,8 +18,17 @@ import {
 import type { ActionRegistry } from './actions.ts'
 import { createPublishedContentSource } from './adapters/documents.ts'
 import type { CromboloConfig } from './config.ts'
+import { buildWorkspaceIslands } from './island-builds.ts'
 import type { WorkspaceProcesses } from './workspace-processes.ts'
-import { changedViews, createWorkspaceViews } from './workspace-views.ts'
+import {
+  changedViews,
+  createWorkspaceViews,
+  workspaceGeneration,
+  workspaceIslandFile,
+} from './workspace-views.ts'
+
+/** How long a build of a workspace's islands may take where its views render on the node. */
+const BUILD_HERE_MS = 15_000
 
 interface Site {
   workspace: WorkspaceScope
@@ -71,6 +80,10 @@ export function createWorkspaceSites(options: {
   renderTimeoutMs?: number
   /** The stylesheet every page links (story 452). */
   stylesheet?: () => string | undefined
+  /** Whether islands are built for development, unminified (story 755). */
+  development?: boolean
+  /** The manifest Main's pages name where Vite builds its islands. */
+  viteIslands?: string
   /** How many a node keeps. */
   limit: number
   /** How long one is kept unused. */
@@ -88,7 +101,34 @@ export function createWorkspaceSites(options: {
         } as CromboloConfig,
         cache: undefined as never,
         ...(options.stylesheet ? { stylesheet: options.stylesheet } : {}),
+        ...(options.viteIslands ? { viteIslands: options.viteIslands } : {}),
+        async buildIslands(workspace, hash) {
+          const dir = workspaceGeneration(options.componentsCacheDir, workspace.key, hash)
+          if (dir)
+            await buildWorkspaceIslands({
+              workspace,
+              dir,
+              development: options.development === true,
+              limitMs: BUILD_HERE_MS,
+            })
+        },
       })
+
+  /** The workspace with its name, as its errors say it. */
+  const named = async (workspace: WorkspaceScope & { name?: string }) => ({
+    id: workspace.id,
+    key: workspace.key,
+    name:
+      workspace.name ??
+      (
+        await options.db.q
+          .selectFrom('workspace')
+          .select('name')
+          .where('id', '=', workspace.id)
+          .executeTakeFirst()
+      )?.name ??
+      workspace.key,
+  })
 
   const sweep = (now: number, keep: string) => {
     for (const [key, site] of sites)
@@ -132,6 +172,7 @@ export function createWorkspaceSites(options: {
             snapshots: options.snapshots,
             renderTimeoutMs: options.renderTimeoutMs,
             ...(options.stylesheet ? { stylesheet: options.stylesheet } : {}),
+            ...(options.viteIslands ? { islandsManifest: () => options.viteIslands } : {}),
           }),
         }
         sites.set(workspace.key, site)
@@ -149,18 +190,8 @@ export function createWorkspaceSites(options: {
       }
       const current = site
       if (!current.own) {
-        const name =
-          workspace.name ??
-          (
-            await options.db.q
-              .selectFrom('workspace')
-              .select('name')
-              .where('id', '=', workspace.id)
-              .executeTakeFirst()
-          )?.name ??
-          workspace.key
         current.own = options.processes.rendererFor(
-          { id: workspace.id, key: workspace.key, name },
+          await named(workspace),
           current.shared,
           () => current.revision,
         )
@@ -185,6 +216,23 @@ export function createWorkspaceSites(options: {
       if (!options.processes)
         return { kind: 'here', registry: await here?.actionsFor(workspace, site.cache) }
       return { kind: 'process', revision: sites.get(workspace.key)?.revision ?? '' }
+    },
+
+    /**
+     * Story 755: a file of the workspace's own islands, whichever node drew the page: where this
+     * one has not, its views are brought up to date here first, and their islands built.
+     */
+    async islandFile(
+      workspace: WorkspaceScope & { name?: string },
+      hash: string,
+      path: string,
+    ): Promise<string | undefined> {
+      const { componentsCacheDir, processes } = options
+      const file = () => workspaceIslandFile(componentsCacheDir, workspace.key, hash, path)
+      if (file() || !processes || !/^[0-9a-f]{16}$/.test(hash)) return file()
+      if (!(await changedViews(options.db, workspace.id))) return undefined
+      await processes.bringViews(await named(workspace))
+      return file()
     },
 
     /** Forgets a workspace's site: it was merged or discarded. */

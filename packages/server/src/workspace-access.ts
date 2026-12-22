@@ -15,6 +15,7 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
 import { ACTIONS_PATH, isScratchPath } from '@crombolo/common'
 import { DELIVERY_API_PREFIX, FIXED_DELIVERY_API_PREFIX } from '@crombolo/core'
+import { ISLAND_LOADER_PATH, ISLANDS_PATH, splitHashedAddress } from '@crombolo/render'
 import { MEMBER_ROUTE_PREFIX } from './member-auth.ts'
 
 export const WORKSPACE_HANDOFF_PARAM = 'crombolo-workspace'
@@ -124,18 +125,23 @@ export function accessCookie(value: string | null, secure: boolean): string {
 export const linkSecretHash = (secret: string): string =>
   createHash('sha256').update(secret).digest('hex')
 
+/** The islands' loader, at its plain address or the one naming its content. */
+const isIslandLoader = (path: string) =>
+  path === ISLAND_LOADER_PATH || splitHashedAddress(path)?.path === ISLAND_LOADER_PATH
+
 const under = (path: string, prefix: string) => path === prefix || path.startsWith(`${prefix}/`)
 
 /**
  * Whether a path is the CMS's own and never a workspace's site: the back office and Umbraco's
  * paths. The Delivery API is a workspace's at both its addresses (story 711), and so are its
- * actions (story 724), its members' sign-in and what a visit's scratch store shows (story 733),
- * under the back office's path where that is `/crombolo`.
+ * actions (story 724), its members' sign-in, what a visit's scratch store shows (story 733) and
+ * its islands with their loader (story 755), under the back office's path where that is `/crombolo`.
  */
 export function besideWorkspaceSites(path: string, backOfficePath: string): boolean {
   if (path.startsWith(DELIVERY_API_PREFIX) || under(path, FIXED_DELIVERY_API_PREFIX)) return false
   if (path.startsWith(`${ACTIONS_PATH}/`)) return false
   if (path.startsWith(`${MEMBER_ROUTE_PREFIX}/`) || isScratchPath(path)) return false
+  if (path.startsWith(`${ISLANDS_PATH}/`) || isIslandLoader(path)) return false
   return under(path, backOfficePath) || path.startsWith('/umbraco/')
 }
 

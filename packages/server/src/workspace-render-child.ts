@@ -11,6 +11,9 @@
  * of the site's services (story 717), answered by `answered` with the call's id.
  * Story 724: `act` runs one of the workspace's own actions for a post, answered by
  * `acted`, its services asked of the node the same way.
+ * Story 755: `views` brings its views up to date and draws nothing, answered by `rendered`. It
+ * sends `build` for the islands of a generation, answered by `built` once the node has built
+ * them, or could not.
  */
 
 import { AsyncLocalStorage } from 'node:async_hooks'
@@ -89,6 +92,8 @@ export interface ChildInit {
   formFields: FormFieldTypeInfo[]
   /** Story 727: the site's config gives a rule for where to intercept, which the node asks. */
   siteRule?: boolean
+  /** The manifest Main's pages name where Vite builds its islands (story 755). */
+  viteIslands?: string
 }
 
 /** What of a render's request can cross to the process: plain values only. */
@@ -166,6 +171,18 @@ export interface ChildRender {
   url?: string
 }
 
+/** Story 755: its views brought up to date, for a file of them another node was asked for. */
+export interface ChildViews {
+  type: 'views'
+  id: number
+}
+
+/** The node's answer to a `build`: the islands are in place, or it logged why not. */
+export interface ChildBuilt {
+  type: 'built'
+  hash: string
+}
+
 /** The node's answer to an `ask`. */
 export interface ChildAnswered {
   type: 'answered'
@@ -173,10 +190,13 @@ export interface ChildAnswered {
   answer: ServiceAnswer
 }
 
+type ChildMessage = ChildInit | ChildRender | ChildAct | ChildViews | ChildBuilt | ChildAnswered
+
 export type ChildAnswer =
   | ChildActed
   | { type: 'ready' }
   | { type: 'memory'; rss: number }
+  | { type: 'build'; hash: string }
   | ({ type: 'ask'; id: number; call: number } & ServiceCall)
   | {
       type: 'rendered'
@@ -205,6 +225,8 @@ let forms: readonly SchemaForm[] = []
 let siteRule = false
 const asked = new Map<number, (answer: ServiceAnswer) => void>()
 let nextCall = 1
+/** The generations whose islands the node is building. */
+const building = new Map<string, () => void>()
 
 const send = (answer: ChildAnswer) => process.send?.(answer)
 
@@ -288,6 +310,12 @@ async function init(message: ChildInit) {
       renderTimeoutMs: message.renderTimeoutMs,
     } as CromboloConfig,
     cache,
+    ...(message.viteIslands ? { viteIslands: message.viteIslands } : {}),
+    buildIslands: (_workspace, hash) =>
+      new Promise((resolve) => {
+        building.set(hash, resolve)
+        send({ type: 'build', hash })
+      }),
   })
   send({ type: 'ready' })
   setInterval(() => send({ type: 'memory', rss: process.memoryUsage().rss }), 2000).unref()
@@ -389,6 +417,16 @@ async function render(message: ChildRender) {
   } catch (error) {
     send({ type: 'rendered', id: message.id, status: 'error', error: String(error) })
   }
+}
+
+/** Story 755: its views as its files are now, and nothing drawn. */
+async function bringViews(message: ChildViews) {
+  if (!cache || !views || !workspace) return
+  const answer = { type: 'rendered', id: message.id } as const
+  await views.rendererFor(workspace, cache).then(
+    () => send({ ...answer, status: 'ok' }),
+    (error: unknown) => send({ ...answer, status: 'error', error: String(error) }),
+  )
 }
 
 /** The form as it was posted, files and all. */
@@ -506,11 +544,15 @@ async function act(message: ChildAct) {
   }
 }
 
-process.on('message', (message: ChildInit | ChildRender | ChildAct | ChildAnswered) => {
+process.on('message', (message: ChildMessage) => {
   if (message.type === 'init') void init(message)
   else if (message.type === 'render') void render(message)
   else if (message.type === 'act') void act(message)
-  else if (message.type === 'answered') {
+  else if (message.type === 'views') void bringViews(message)
+  else if (message.type === 'built') {
+    building.get(message.hash)?.()
+    building.delete(message.hash)
+  } else if (message.type === 'answered') {
     asked.get(message.call)?.(message.answer)
     asked.delete(message.call)
   }

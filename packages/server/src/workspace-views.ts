@@ -6,7 +6,7 @@
  * as Main's views are. One that changed none renders with Main's, on the node.
  * Its tree holds its own actions (story 722), so a template importing one it made or
  * changed compiles and the generation's checks run on them; a post from its site runs them
- * (story 724).
+ * (story 724). Its islands are built with each generation, as Main's are (story 755).
  */
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, resolve, sep } from 'node:path'
@@ -17,9 +17,16 @@ import {
   WorkspaceFileRepository,
   type WorkspaceScope,
 } from '@crombolo/data'
-import { type PublishedCache, Renderer, ViewSnapshots } from '@crombolo/render'
+import {
+  ISLANDS_PATH,
+  islandTransform,
+  type PublishedCache,
+  Renderer,
+  ViewSnapshots,
+} from '@crombolo/render'
 import { type ActionRegistry, actionGenerations } from './actions.ts'
 import type { CromboloConfig } from './config.ts'
+import { builtIslandFile, changesBrowserCode, hasIslands } from './islands.ts'
 
 const PREFIX = 'components/'
 
@@ -29,6 +36,14 @@ interface Tree {
   root: string
   written: Map<string, string>
   usedAt: number
+  /** Whether its first generation was taken. */
+  prepared: boolean
+  /** Where Vite builds Main's islands: whether the workspace changed what runs in the browser. */
+  ownBrowserCode: boolean
+  /** The generations whose pages name their own islands, rather than Main's from Vite. */
+  ownIslands: Set<string>
+  /** Settled once its files, views and islands are what was last asked of them. */
+  upToDate: Promise<unknown>
 }
 
 /** Whether a workspace changed any view: only then does it render in a process of its own. */
@@ -44,17 +59,47 @@ export function insideTree(root: string, rel: string): string | undefined {
   return from && !from.startsWith('..') && !from.includes(`..${sep}`) ? target : undefined
 }
 
+/** Where every workspace's tree is written on a node. */
+const treesOf = (componentsCacheDir: string) => resolve(`${componentsCacheDir}-workspaces`)
+
+/** Where a workspace's generations are written, each in a folder named by its hash. */
+const generationsOf = (componentsCacheDir: string, key: string) =>
+  join(treesOf(componentsCacheDir), key, 'gen')
+
+/** A generation's folder, or undefined for a hash that is not one or names none here. */
+export function workspaceGeneration(
+  componentsCacheDir: string,
+  key: string,
+  hash: string,
+): string | undefined {
+  if (!/^[0-9a-f]{16}$/.test(hash)) return undefined
+  const dir = join(generationsOf(componentsCacheDir, key), hash)
+  return existsSync(dir) ? dir : undefined
+}
+
+/** A file of a workspace's own islands on this node; never one outside its folder. */
+export const workspaceIslandFile = (
+  componentsCacheDir: string,
+  key: string,
+  hash: string,
+  path: string,
+): string | undefined => builtIslandFile(generationsOf(componentsCacheDir, key), hash, path)
+
 export function createWorkspaceViews(options: {
   db: Db
   config: CromboloConfig
   cache: PublishedCache
   /** The stylesheet its pages link (story 452). */
   stylesheet?: () => string | undefined
+  /** The manifest Main's pages name where Vite builds its islands (story 755). */
+  viteIslands?: string
+  /** Builds the islands of a generation of a workspace's; it reports its own failures. */
+  buildIslands: (workspace: WorkspaceScope, hash: string) => Promise<void>
 }) {
   const trees = new Map<string, Tree>()
   // Story 724: each generation's actions, kept as its check loads them, for a post to run.
   const actions = actionGenerations({ warn: () => {}, error: () => {} })
-  const base = resolve(`${options.config.componentsCacheDir}-workspaces`)
+  const base = treesOf(options.config.componentsCacheDir)
   const store = new WorkspaceFileRepository(options.db)
 
   const drop = (key: string) => {
@@ -74,37 +119,66 @@ export function createWorkspaceViews(options: {
     cache: PublishedCache = options.cache,
   ): Promise<Renderer | undefined> {
     if ((await store.changes(workspace.id, PREFIX)).length === 0) return undefined
-    const files = await store.files(workspace.id, PREFIX)
-    let tree = trees.get(workspace.key)
-    const created = !tree
-    if (!tree) {
-      const root = join(base, workspace.key)
-      const src = join(root, 'src')
-      mkdirSync(src, { recursive: true })
-      const snapshots = new ViewSnapshots({
-        sourceDir: src,
-        cacheDir: join(root, 'gen'),
-        // Story 644: its pages' forms name their actions by id, its own (story 722), run by its posts (724).
-        check: (generation) => actions.check(generation),
-        onSwap: (_hash, previous) => {
-          if (previous) void actions.retire(join(root, 'gen', previous))
-        },
-      })
-      tree = {
-        root,
+    const tree = trees.get(workspace.key) ?? plant(workspace, cache)
+    // One at a time: a page asked for while the views or their islands are made waits for them.
+    const updated = tree.upToDate.then(() => bringUpToDate(workspace, tree))
+    tree.upToDate = updated.catch(() => {})
+    await updated
+    tree.usedAt = Date.now()
+    return tree.renderer
+  }
+
+  /** A workspace's tree, nothing in it yet. */
+  function plant(workspace: WorkspaceScope, cache: PublishedCache): Tree {
+    const root = join(base, workspace.key)
+    const src = join(root, 'src')
+    // What an earlier process left may hold files the workspace has removed since.
+    rmSync(src, { recursive: true, force: true })
+    mkdirSync(src, { recursive: true })
+    const ownIslands = new Set<string>()
+    const snapshots = new ViewSnapshots({
+      sourceDir: src,
+      cacheDir: generationsOf(options.config.componentsCacheDir, workspace.key),
+      // Story 644: its pages' forms name their actions by id, its own (story 722), run by its posts (724).
+      check: (generation) => actions.check(generation),
+      onSwap: (_hash, previous) => {
+        if (previous) void actions.retire(join(root, 'gen', previous))
+      },
+      transform: islandTransform,
+      beforeSwap: async ({ dir, hash, transformed }) => {
+        if (options.viteIslands && !tree.ownBrowserCode) return
+        ownIslands.add(hash)
+        if (hasIslands(dir, transformed)) await options.buildIslands(workspace, hash)
+      },
+    })
+    const tree: Tree = {
+      root,
+      snapshots,
+      written: new Map(),
+      usedAt: 0,
+      prepared: false,
+      ownBrowserCode: false,
+      ownIslands,
+      upToDate: Promise.resolve(),
+      renderer: new Renderer({
+        cache,
+        componentsDir: src,
         snapshots,
-        written: new Map(),
-        usedAt: 0,
-        renderer: new Renderer({
-          cache,
-          componentsDir: src,
-          snapshots,
-          ...(options.stylesheet ? { stylesheet: options.stylesheet } : {}),
-          renderTimeoutMs: options.config.renderTimeoutMs,
-        }),
-      }
-      trees.set(workspace.key, tree)
+        ...(options.stylesheet ? { stylesheet: options.stylesheet } : {}),
+        renderTimeoutMs: options.config.renderTimeoutMs,
+        islandsManifest: (generation) =>
+          options.viteIslands && !(generation && ownIslands.has(generation))
+            ? options.viteIslands
+            : generation && `${ISLANDS_PATH}/${generation}/manifest.json`,
+      }),
     }
+    trees.set(workspace.key, tree)
+    return tree
+  }
+
+  /** Writes what changed of the workspace's files into its tree, and takes its views again. */
+  async function bringUpToDate(workspace: WorkspaceScope, tree: Tree): Promise<void> {
+    const files = await store.files(workspace.id, PREFIX)
     const src = join(tree.root, 'src')
     let changed = false
     for (const [key, text] of files) {
@@ -124,10 +198,20 @@ export function createWorkspaceViews(options: {
         tree.written.delete(key)
         changed = true
       }
-    if (created) await tree.snapshots.prepare()
-    else if (changed) await tree.snapshots.refresh()
-    tree.usedAt = Date.now()
-    return tree.renderer
+    if (!changed && tree.prepared) return
+    if (options.viteIslands)
+      tree.ownBrowserCode = changesBrowserCode(
+        new Map([...files].map(([key, text]) => [key.slice(PREFIX.length), text])),
+        new Map(
+          (await store.changes(workspace.id, PREFIX)).map((one) => [
+            one.path.slice(PREFIX.length),
+            one.base,
+          ]),
+        ),
+      )
+    if (tree.prepared) await tree.snapshots.refresh()
+    else await tree.snapshots.prepare()
+    tree.prepared = true
   }
 
   return {

@@ -518,6 +518,7 @@ import {
   builtIslandFile,
   devServerIslandManifest,
   viteIslandManifest,
+  viteIslandsAddress,
   viteOutDir,
 } from './islands.ts'
 import {
@@ -2901,6 +2902,8 @@ export async function createServer(
         memoryMb: config.workspaceProcessMemoryMb,
         renderMs: config.workspaceRenderSeconds * 1000,
         siteRule: config.interceptIn !== undefined,
+        development: config.development,
+        viteIslands: viteIslandsAddress(config),
         services: {
           queries: queryNames(config.queries),
           ...(core.commerceCache
@@ -3203,6 +3206,8 @@ export async function createServer(
     snapshots,
     renderTimeoutMs: config.renderTimeoutMs,
     stylesheet: pageStylesheet,
+    development: config.development,
+    viteIslands: viteIslandsAddress(config),
     limit: config.workspaceSites,
     idleMs: config.workspaceSiteIdleMinutes * 60_000,
   })
@@ -8893,7 +8898,11 @@ export async function createServer(
       const built = join(viteOutDir(config.siteDir, manifestPath), ...rest)
       return existsSync(built) ? typed(built, 'public, max-age=31536000, immutable') : missing()
     }
-    const built = builtIslandFile(config.componentsCacheDir, mode ?? '', rest.join('/'))
+    const file = rest.join('/')
+    const main = builtIslandFile(config.componentsCacheDir, mode ?? '', file)
+    // Story 755: on a workspace's site, its own; on any other, nothing says it is there.
+    const workspace = main ? undefined : servingWorkspace()
+    const built = workspace ? await workspaceSites.islandFile(workspace, mode ?? '', file) : main
     return built ? typed(built, 'public, max-age=31536000, immutable') : missing()
   }
 
