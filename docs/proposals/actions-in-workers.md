@@ -2,8 +2,9 @@
 
 **Status:** accepted for after 1.0, stories `647`–`649` · **Date:** 2026-12-18
 
-Would be replaced by [`actions-in-workspaces.md`](actions-in-workspaces.md), proposed 2026-12-21, if
-that is accepted: do not start `647`–`649` before then.
+[`actions-in-workspaces.md`](actions-in-workspaces.md) would have replaced this with a sandbox. It was
+rewritten without one on 2026-12-22 and leaves this as its open decision 9: do not start `647`–`649`
+until that is settled.
 
 Run a site's server actions in a Bun worker rather than in the server's main thread: two slots, one
 serving and one free. When the actions change, the new code starts in the free slot, takes the posts,

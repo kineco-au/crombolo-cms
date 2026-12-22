@@ -1,16 +1,24 @@
-# Server actions: run in a sandbox, and changed in a workspace as its templates are
+# Server actions: changed in a workspace, with effects its developer can hold in a preview
 
-**Status:** proposed; the sandbox is decided, the rest to be confirmed · **Date:** 2026-12-21
+**Status:** proposed; the direction is decided, the API and the rest to be confirmed · **Date:** 2026-12-22
 
-Run every server action in a sandbox like an extension's, in Main and in a workspace alike, with a
-declared way out for one that needs more. Then let a workspace hold its own copy of
-`components/actions/`, change it, run it from its preview and merge it, in place of every workspace
-posting to Main's actions. This reverses decision 2 of story `645` ("never copied into a
-workspace"), which [`actions-in-components.md`](actions-in-components.md) left as its open
-decision 5, and would replace [`actions-in-workers.md`](actions-in-workers.md) (stories `647`–`649`).
+Let a workspace hold its own copy of `components/actions/`, change it, run it from its preview and
+merge it, in place of every workspace posting to Main's actions. A draft action is trusted code, as a
+draft template is, and runs as one. A developer who wants a preview to be safe says so in the code:
+an operation they wrap is listed in the preview and not performed, and the same code performs it in
+Main. This reverses decision 2 of story `645` ("never copied into a workspace"), which
+[`actions-in-components.md`](actions-in-components.md) left as its open decision 5.
 
-**Decided** (maintainer, 2026-12-21): Main's actions run in the sandbox too, now rather than later,
-and there is an escape hatch, which has to be declared.
+This replaces the proposal of 2026-12-21, which ran every action in a sandbox.
+
+**Decided** (maintainer, 2026-12-22):
+
+- **No sandbox.** A sandbox is for code nobody here wrote, which is an extension. A site's components
+  are its developers' own code, and are trusted.
+- **Holding is asked for, never the default.** Nothing an action does is wrapped unless its developer
+  wraps it. A draft action that wraps nothing does in a workspace what it would do in Main.
+- **One piece of code for both.** What is wrapped runs safely in a workspace and performs the
+  operation in Main, with no branch in the action.
 
 ## The problem
 
@@ -27,54 +35,13 @@ A workspace's templates are its own; its actions are Main's (story `645`,
 - **An action change skips the workspace's review.** It is made straight in Main, or comes from
   the repository, so a workflow that covers the workspace never shows it to an approver beside the
   template change it belongs to.
+- **A preview's posts are real today.** A form on a workspace's site posts to Main's action, which
+  adds the entry, sends the email and takes the payment. Nothing says so.
 
-Story `645` chose this because a draft action posted to from a preview "would write to the site's
-real data, send its emails and take its payments". And in Main an action has the whole server: its
-environment, its database and any address on the network, whether or not it uses them.
+Story `645` kept draft actions out because one posted to from a preview "would write to the site's
+real data, send its emails and take its payments".
 
 ## The proposal
-
-**Every action runs in a sandbox.**
-
-- The same one an extension has (story `311`, [`extension-threat-model.md`](../extension-threat-model.md)):
-  a Deno process with no environment, no database, no write to disk, no address on the network and
-  read access to its own build only, with a memory cap.
-- The modules under `components/actions/` and what they import are built into one file for it, as an
-  extension's server half is.
-- The node keeps the pipeline: CSRF, the rate limit, the time limit, and the signed cookie the result
-  travels in. It hands the process the form, files included, and the request's values, and takes back
-  the result, a redirect, cookies or an error.
-- `site()` and `cart()` are asked of the node, call by call, as a workspace's pages do since story
-  `717`. The node makes the call as the person or member the post is for, under its own locks.
-- An action's code does not change: `ok`, `Outcome`, `redirect()`, `cookies()`, `headers()`, `site()`
-  and `cart()` work as they do. The actions Crombolo ships, Harbourstone's and the shop's, import
-  nothing else.
-- A change to an action starts a new process beside the old one, which finishes its posts and stops,
-  so old code is really gone.
-
-**The way out is declared in the site's config**, module by module:
-
-```ts
-// crombolo.config.ts
-actions: {
-  // Still in the sandbox, with only this added.
-  checkout: { origins: ['https://api.stripe.com'], env: ['STRIPE_KEY'] },
-  // Out of it: runs in the server, as every action does today.
-  'reports/build': { sandbox: false, reason: 'Reads the warehouse database' },
-}
-```
-
-- **Most need only the first kind:** the addresses and the settings it names, and nothing else.
-- **The second is the escape hatch**, for a database of its own, a native package or a file on disk.
-  It takes a `reason`, which the back office and `crombolo status` show beside the module.
-- **In the config and not in the action**, because an action that could declare its own way out would
-  not be in a sandbox: a draft in a workspace could free itself. The config is changed only by a
-  deploy, never from the back office or a workspace.
-- **Permissions are a process's**, so modules that declare nothing share one, and each that declares
-  something has its own.
-- An action that reaches for what it has not declared fails with an error naming the module, what it
-  asked for and the line to add. `crombolo check` finds what it can before a deploy: `process.env`,
-  `Bun`, `node:` modules and database packages.
 
 **A workspace holds its actions.**
 
@@ -93,27 +60,93 @@ actions: {
 - `/crombolo/actions/{id}` on a workspace's site answers from the workspace's own generation, so
   a page and the action it posts to come from one snapshot, as in Main. A workspace that changed
   no component has no tree of its own and goes on using Main's.
-- It runs in a sandbox of the workspace's own, apart from the process that draws its pages. The node
-  answers its `site()` calls, so the node decides what a draft action may touch (below).
-- **What the config declares is not given to a draft.** One that declares addresses or settings is
-  refused them in a preview, and one outside the sandbox does not run there at all: "This runs once
-  the workspace is merged." A site can name a module's test keys for previews (open decision 2).
+- It runs where the workspace's templates are drawn, with what they have. No new process.
 - Each form a workspace draws carries a signed hidden field naming the workspace. A post is run
   by the workspace its form names, never by whichever cookie the browser holds.
-- A process that is stopped, over its memory, or failing answers the post with an error naming
+- A workspace that is stopped, over its memory, or failing answers the post with an error naming
   the workspace. It never falls back to Main's action.
 
-**What a draft action may touch.** Open decision 1. Proposed:
+**A developer holds what a preview should not do.** Two functions and one value, all new:
 
-| Through `site()` | A workspace has its own? | A post from a workspace's site |
+```ts
+import { effect } from '@crombolo/crombolo/server'
+import { simulated, type ActionContext } from '@crombolo/crombolo/routes'
+```
+
+- **`effect(does, run, options?)`** wraps one operation of the developer's own: a call to a payment
+  or mail service, a write to another database.
+  - In Main it calls `run` and returns what it returns.
+  - In a workspace it does not call `run`. It lists `does`, with `options.shows`, and returns
+    `options.inPreview()`.
+  - `inPreview` is required by the types when `run` returns a value, so code that reads a result
+    always has one.
+  - It reads where it is from the request, as `site()` does, so it works in a helper as in an
+    action. A helper wrapped once makes every action that calls it safe.
+- **`simulated(action)`** wraps an action whose calls to Crombolo's own services should be held.
+  - In Main the action is unchanged.
+  - In a workspace the `site` and `cart` it is handed list each write and perform none, answering
+    with a result of the right shape: a new page or member has a key, and a read by that key later
+    in the same post finds it. Nothing is kept once the post is answered.
+  - Anything else in the action, a bare `fetch` included, runs for real.
+- **`workspace`** in an action's context is the workspace's name, or `undefined` in Main, for the
+  rare action that has to branch.
+
+```ts
+// components/lib/mail.ts — wrapped once, safe wherever it is called from
+import { effect } from '@crombolo/crombolo/server'
+
+export function sendMail(to: string, subject: string, html: string) {
+  return effect('Send an email', () => transport.sendMail({ to, subject, html }), {
+    shows: { to, subject },
+    inPreview: () => ({ messageId: 'preview' }),
+  })
+}
+```
+
+```ts
+// components/actions/account.ts
+import { Outcome, ok, simulated, type ActionContext } from '@crombolo/crombolo/routes'
+import { sendMail } from '../lib/mail.ts'
+
+export const register = simulated(async (formData: FormData, { site }: ActionContext) => {
+  const email = String(formData.get('email') ?? '')
+  const made = await site.members.register({ email, name: String(formData.get('name') ?? '') })
+  if (!made.ok) return Outcome.unprocessableContent([{ field: 'email', message: 'Already registered.' }])
+  await sendMail(email, 'Welcome', `<p>Hello ${made.value.name}</p>`)
+  return ok({ key: made.value.key })
+})
+```
+
+In Main this registers the member and sends the email. Posted to from a workspace's preview it does
+neither, answers as it would have, and the preview lists:
+
+- Register a member: `ada@example.test`
+- Send an email: to `ada@example.test`, "Welcome"
+
+An action written without either function is not touched, in a workspace or in Main.
+
+**What an action that holds nothing does in a workspace.** Open decision 2. Proposed, as a
+workspace's site treats its pages' calls:
+
+| Through `site()` | A workspace has its own? | A post from a workspace's site, not held |
 |---|---|---|
 | `content`, `queries` | yes | reads and writes the workspace's copy; a write is one of the workspace's changes |
-| a form's entries, `members` | no | a read is Main's; a write is refused: "This is a workspace's preview" |
-| `jobs` | no | refused |
-| `commerce` | no | reads as on the site; a cart or checkout write is refused |
+| a form's entries, `members`, `jobs` | no | Main's, for real |
+| `commerce`, `cart()` | no | Main's, for real |
 
-The refusal is the one an extension's public routes already give a visitor's write on a workspace's
-site (story `459`). An action sees it as an `Outcome`, so its form shows it as any other refusal.
+**What a preview shows.**
+
+- After a post, the preview lists what was held: each `does`, with what it `shows`. Whoever made
+  the post sees it, and nobody else. It is not stored.
+- The Actions tree marks an action that is wrapped in `simulated`, and a module that calls
+  `effect`, so a reviewer can see which actions a preview holds and which it runs.
+- A test reads the same list: a helper runs an action as a workspace would and returns its result
+  and what it held.
+
+```ts
+const { result, held } = await preview(account.register, form({ email: 'ada@example.test', name: 'Ada' }))
+expect(held.map((h) => h.does)).toEqual(['Register a member', 'Send an email'])
+```
 
 **A merge carries them.**
 
@@ -121,7 +154,6 @@ site (story `459`). An action sees it as an `Outcome`, so its form shows it as a
   the conflict view.
 - The merge's preview lists them first, under Actions, "Anyone can send to these from the site.",
   each New, Changed or Removed: the group story `645` built for a change staged from another site.
-  One the config gives more access says so there: the merge hands that access to the changed code.
 - A change exported from a workspace carries its actions, and the site that takes it lists them
   the same way.
 
@@ -134,149 +166,144 @@ site (story `459`). An action sees it as an `Outcome`, so its form shows it as a
 
 ## Pitfalls
 
-1. **Templates are not in it.** A draft template runs in the workspace's process with the server's
-   environment, as it does today. Someone with the Code permission who means harm can still do it from
-   a template. The sandbox contains mistakes, a package an action imports, and what a visitor or a
-   link's holder can set off; it is not a wall against the site's own developers.
-2. **Existing actions break.** One that reads a key, opens a database or calls a service stops working
-   until it is declared. The upgrade has to name each, and say what to add (open decision 3).
-3. **A declared module is trusted by name.** Once `checkout` may reach the payment service, any later
-   change to `checkout` may. The merge says so; open decision 4 is who may make it.
-4. **Bun is not Deno.** A `Bun.` function, a native package or a Node module Deno lacks fails in the
-   sandbox. The declared way out is the answer, and the error has to say so.
-5. **Memory.** An extension's process takes about 40 MB. Main's actions add one, each declared module
-   another, and a workspace running a draft one more, on a 512 MB site whose fullest step already holds
-   433 MB (story `698`). Started at the first post and stopped when idle, and counted in that test. It
-   has to be measured before the work is accepted.
-6. **Speed.** Each post, and each `site()` call in it, crosses to another process, and the first after
-   an idle spell waits for one to start. Neither has been measured for an action.
-7. **Alpine.** Deno has no build for musl Linux, so a site there has no sandbox. It needs
-   `CROMBOLO_DENO` or every action declared, where today its actions just run.
-8. **Who can post.** A workspace's site answers its members and anyone holding its preview link. A
-   link's holder can run the draft action, and under the table can write content into the workspace,
-   which later merges under the workspace's name.
-9. **A cookie left behind.** On a site with no workspace hosts, a workspace is chosen by a cookie on
-   Main's own host. Without the signed field, an editor's real form post on the live site would run
-   draft code.
-10. **A fallback would be worse than an error.** Main's action run against a form the workspace drew is
-    the mix this proposal removes. A site short of memory stops every preview (story `699`), so the
-    error has to be one a person understands: previews are off for now.
-11. **Stopped mid-write.** A process stopped at its time limit, or for its memory, may leave a call to
-    an outside service half done. A write through `site()` is whole or absent.
+1. **What is not held is real.** A draft action that wraps nothing adds real entries, sends real
+   email and takes real payments from a preview, and it is draft code doing so, where today it is
+   Main's. The mark in the Actions tree is the only thing that says which.
+2. **Who can post.** A workspace's site answers its members and anyone holding its preview link.
+   A link's holder can set off a draft action that holds nothing (open decision 4).
+3. **Half held.** `simulated` holds `site` and `cart`; a `fetch` beside them runs. Nothing can
+   know what a developer forgot. `crombolo components check` can warn of what it recognises, a
+   `fetch` that sends or a mail or payment package, outside an `effect` in a module that holds
+   other things.
+4. **A stand-in can be wrong.** `inPreview` is the developer's guess at what the service answers. A
+   preview shows the path where everything succeeds, never a declined card or a refused address.
+5. **Reads after a held write.** A read by key later in the post finds it. A named query does not,
+   and neither does the page drawn after the redirect.
+6. **A test submission that merges.** Content an action writes without holding it is one of the
+   workspace's changes, and merges into Main with the rest.
+7. **A cart cannot only be listed.** A shop's preview shows nothing if nothing stays in the cart
+   (open decision 3).
+8. **What a job does is not shown.** A held `jobs` call lists the job and what it was given, not
+   what it would have done.
+9. **A draft action has what a draft template has:** the server's environment and its network.
+   Whether a workspace should have the site's settings at all is a separate question, for
+   templates as much as actions.
+10. **A cookie left behind.** On a site with no workspace hosts, a workspace is chosen by a cookie
+    on Main's own host. Without the signed field, an editor's real form post on the live site would
+    run draft code.
+11. **A fallback would be worse than an error.** Main's action run against a form the workspace
+    drew is the mix this proposal removes. A site short of memory stops every preview (story
+    `699`), so the error has to be one a person understands: previews are off for now.
 12. **A frozen copy goes stale.** A fix to an action in Main does not reach an open workspace until
     Update from Main. A merge of an action the workspace never changed must leave Main's newer one
     alone: the three-way merge does, and a test must hold it.
 13. **An endpoint nobody read.** With *Publish without approval* (story `703`), or a workflow that
-    does not cover the workspace, an action change reaches Main unread. The sandbox limits what it can
-    do there, unless its module is declared.
-14. **What stays outside a workspace.** The site's declared routes, its config, and so an action's
-    declaration. A new action that needs a new address cannot be previewed whole.
+    does not cover the workspace, an action change reaches Main unread.
+14. **Old code stays loaded.** A changed action's earlier code stays in memory until its process
+    exits, in a workspace as in Main. Stories `647`–`649` were to fix that for Main, and the sandbox
+    would have replaced them; they are a decision of their own again (open decision 9).
 
 ## Alternatives considered
 
-- **The sandbox for drafts alone.** Main's actions stay in the server and nothing existing breaks, but
-  an action then runs one way in a preview and another on the site. Declined (maintainer, 2026-12-21).
-- **A Bun worker** ([`actions-in-workers.md`](actions-in-workers.md)). Unloads old code and needs no
-  declaration, but contains nothing: a worker has the server's environment, disk and network. The
-  process here unloads old code as well, so it would replace those stories.
-- **Declared in the action's own file.** Nearer the code, but a draft could give itself access. It
-  could say what it needs there, for the error and the check, with the config still granting it.
-- **A question in the back office**, as an extension's permissions are granted. No deploy needed, but
-  whoever may change an action could often answer it too.
-- **As on the site.** A workspace's action writes Main's real data through `site()`, as Main's
-  actions do from a preview today. Nothing to proxy and nothing refused, and a preview behaves
-  exactly as the site will. A draft action then takes a real payment, queues a real job and adds a
-  real entry, at the hands of anyone with the link. Declined as the default; possible as a setting
-  a site turns on (open decision 1).
+- **A sandbox for every action** (this proposal, 2026-12-21). An action had only what the config
+  declared, in Main and in a workspace. It treated the site's own developers as it treats an
+  extension's, left templates outside it, broke every existing action that used a key or a service,
+  and cost a process, slower posts and a second runtime. Declined (maintainer, 2026-12-22).
+- **Held unless asked otherwise.** Every `site()` write and every sending `fetch` listed and not
+  performed in a workspace, with a way to opt out. Safe when nothing is written for it, but it
+  changes what code does without being asked, and a wrapped `fetch` cannot give back an answer the
+  code can use. Declined: holding is asked for.
+- **A flag and nothing else.** The action is told it is in a workspace and branches. No machinery,
+  but two paths through every action, and the one Main runs is the one never previewed. Kept as
+  `workspace` in the context, for what the two functions do not fit.
+- **Settings for previews.** The config names test keys and a test mailbox, and a draft action runs
+  for real against them. A declined card can be previewed, but each site has to set it up, and
+  nothing lists what happened. Could follow, beside this.
+- **Run, then undo.** The post runs against the database and is rolled back when answered. Reads
+  after writes are exact, but the database's one writer is held for the whole post, and email and
+  jobs still have to be listed and not sent.
 - **Changed and merged, never run.** A workspace holds and merges its actions, and a post to one
   it changed is refused in the preview. The form and its action are reviewed together but still
-  first run together on the live site. Offered as a stage of the work rather than the whole of it.
+  first run together on the live site. Offered as the first stage.
 - **An overlay in place of a copy.** A workspace holds only the action modules it changed, over
   Main's current ones. A fix in Main reaches every workspace at once, but an unchanged Main action
-  still runs against the workspace's frozen components, the mix described above.
-- **Leave it.** Actions change in Main or from the repository. Safe, and the first two problems
-  stay.
+  still runs against the workspace's frozen components.
+- **Leave it.** Actions change in Main or from the repository. The first three problems stay.
 
 ## Pros and cons
 
 For:
 
-- An action has only what it was given, in Main as in a workspace, and a site can see which have more.
 - A form and its action are changed, previewed, reviewed and merged as one piece of work.
-- A preview runs an action as the site will, but for what it is refused.
-- Old action code is gone when it changes, which stories `647`–`649` were for.
+- Nothing existing breaks: an action that wraps nothing runs as it does today.
+- One piece of code, with no branch, is safe in a preview and real in Main.
+- A list of what a post would do is better to review than a diff, and the same list serves tests.
+- No new process, runtime or declaration.
 
 Against:
 
-- Existing actions that use keys, services or a database need a declaration at the upgrade.
-- Another process on every site that posts to an action, and slower posts.
-- Actions are contained and templates are not, which has to be said plainly wherever this is described.
-- Writes a preview refuses cannot be tried before the merge.
-- It reverses a decision taken three days before, with its screens, words and tests.
+- Safety depends on the developer asking for it, operation by operation.
+- A preview of a held action shows what the code means to do, not what the service will answer.
+- A draft action that holds nothing does real things from a preview.
+- It reverses a decision of story `645`, with its screens, words and tests.
 
 ## Recommendation
 
-Accept it in three stages, each useful alone:
+Accept it in two stages, each useful alone:
 
-1. **The sandbox and the declaration, in Main.** The largest, and the one that breaks sites, so before
-   1.0. Measure its memory and speed first, on the 512 MB site, and stop there if it does not fit.
-2. **Changed and merged in a workspace,** a changed action refused in the preview.
-3. **Run in the preview,** in the workspace's own sandbox, with the table above.
+1. **Changed and merged in a workspace,** a post to a changed action refused in the preview: "This
+   runs once the workspace is merged."
+2. **Run in the preview,** with `effect`, `simulated`, the list of what was held and the mark in
+   the Actions tree.
 
 ## Open decisions
 
-1. **What a draft action may touch:** the table above (the workspace's own content, everything else
-   refused); or as on the site; or the table, with a setting for a site that wants its previews to
-   write for real.
-2. **What a declared module has in a preview:** nothing it declares, as above; or test keys and
-   addresses the config names for previews.
-3. **At the upgrade:** the site starts and an undeclared action fails when it is posted to, with the
-   check naming each before then; or the site does not start until each is declared; or one release
-   that only warns, and runs them as today.
-4. **Who may merge an action change:** anyone who may merge the workspace, as its templates; or only
-   someone with the Code permission; or that only for a module the config declares.
-5. **A preview link's holder:** may post to a draft action as a member may; or only members, a
-   link's holder being refused.
-6. **A copy or an overlay:** frozen at open as the other components are (proposed), or only the
+1. **The names and shape of the API:** `effect`, `simulated`, `inPreview`, `shows`, `workspace`,
+   and the test helper.
+2. **Where a write that is not held lands:** the table above; or content too written to Main.
+3. **What `simulated` holds:** every write through `site`, content included (proposed, so a test
+   submission never merges); or everything but content. And the cart: kept for the preview's
+   visitor with only the checkout held (proposed), or all of it held.
+4. **Who may post to a draft action:** a workspace's members and a preview link's holder; or only
+   members, a link's holder refused where the action holds nothing.
+5. **A site-wide setting:** none (proposed); or one in the config that holds every action's `site`
+   and `cart` writes in previews, off unless set.
+6. **Who may merge an action change:** anyone who may merge the workspace, as its templates; or
+   only someone with the Code permission.
+7. **A copy or an overlay:** frozen at open as the other components are (proposed), or only the
    changed modules over Main's current ones.
-7. **Screens and words:** what each action may reach, shown in the Actions tree; the greyed row, the
-   read-only editor and "Actions are changed in Main." go; the refusals are new words. Needs a design
-   board.
+8. **Screens and words:** the list in the preview, the mark in the Actions tree, the errors; the
+   greyed row, the read-only editor and "Actions are changed in Main." go. Needs a design board.
+9. **Stories `647`–`649`:** go ahead as accepted, for Main's actions; or wait for this.
 
 ## Outline of the work
 
-Stage one, the sandbox in Main:
+Stage one, changed and merged in a workspace:
 
-1. A trial: an action in an extension's kind of process, its memory, its start and its cost per
-   `site()` call measured, on the 512 MB site too.
-2. The build of `components/actions/` into one file, and the versions of `ok`, `Outcome`,
-   `redirect()`, `cookies()`, `headers()`, `site()` and `cart()` that work in the process.
-3. The call from the node: the form with its files and the request's values in; the result, a
-   redirect, cookies or an error out, its stack naming the file someone can open.
-4. The config's `actions`, a process for each declared module, and the errors that name what to add.
-5. The swap when an action changes; stopped when idle; a process that dies; `/health` and
-   `crombolo status`, with what each module may reach.
-6. `crombolo check`, the upgrade notes, and what happens to an undeclared one (open decision 3).
-7. Tests of each thing the sandbox stops, as `tests/extension-isolation.test.ts` has for extensions.
-
-Stage two, changed and merged in a workspace:
-
-8. The copy at open, and the upgrade's seeding of workspaces already open, with its migration.
-9. The workspace's file port takes `actions/`; the Actions row, the editor and the template's
+1. The copy at open, and the upgrade's seeding of workspaces already open, with its migration.
+2. The workspace's file port takes `actions/`; the Actions row, the editor and the template's
    links read the workspace's; the refusal and the greyed state removed.
-10. The merge, the diff, the exported change and `changedActions` carry a workspace's actions;
-    `actionsLeftOut` removed; undo, copy, changed in Main and conflicts cover them.
-11. A post to an action the workspace changed is refused on its site; one it did not runs its copy.
-12. Who may merge one (open decision 4), and the merge naming the modules with more access.
-13. The command line: `components list`, `workspace diff` and the change commands.
+3. The merge, the diff, the exported change and `changedActions` carry a workspace's actions;
+   `actionsLeftOut` removed; undo, copy, changed in Main and conflicts cover them.
+4. A post to an action the workspace changed is refused on its site; one it did not runs its copy.
+5. Who may merge one (open decision 6).
+6. The command line: `components list`, `workspace diff` and the change commands.
 
-Stage three, run in the workspace:
+Stage two, run in the preview:
 
-14. A sandbox for a workspace that changed an action, with the table's rules on `site()`.
-15. The signed field naming the workspace in every form and island call a workspace draws, and the
-    refusal of a post that names another.
-16. No fallback: the errors for a process stopped, over memory or failing.
-17. Tests of each rule on both databases, a browser test of a form changed with its action, and
+7. A workspace's generation loads its own actions, and its site answers `/crombolo/actions/{id}`
+   from them.
+8. The signed field naming the workspace in every form and island call a workspace draws, and the
+   refusal of a post that names another. No fallback: the errors for a workspace stopped, over
+   memory or failing.
+9. `effect`: the request's place read as `site()` reads it, the types that require `inPreview`,
+   and its behaviour in a job and in a template.
+10. `simulated`: `site` and `cart` that list each write and answer in its shape, with the reads
+    that find a held write for the length of the post.
+11. The list in the preview, the mark in the Actions tree, and what `crombolo components check`
+    warns of.
+12. The test helper, and a command that runs an action as a preview would and prints what it held.
+13. Tests of each rule on both databases, a browser test of a form changed with its action, and
     [`workspaces.md`](../workspaces.md), [`rendering.md`](../rendering.md),
     [`writing-components.md`](../writing-components.md), [`changes.md`](../changes.md) and the
     release notes.
