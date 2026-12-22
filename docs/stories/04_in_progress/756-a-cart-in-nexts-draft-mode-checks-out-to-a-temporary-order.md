@@ -37,12 +37,53 @@ Settled from the code, told to the maintainer:
 
 ## Acceptance criteria
 
-- [ ] In draft mode the integration's cart is read and changed as a preview, and out of it as now.
-- [ ] Following its checkout makes a temporary order and shows it, with nothing asked of the shop.
-- [ ] The pass works once and for minutes, opens its own order and nothing else, and is refused
+- [x] In draft mode the integration's cart is read and changed as a preview, and out of it as now.
+- [x] Following its checkout makes a temporary order and shows it, with nothing asked of the shop.
+- [x] The pass works once and for minutes, opens its own order and nothing else, and is refused
       changed, used, run out, for another cart, and on the live site; a test of each. A reload of
       the order in the same browser shows it, until the visit ends.
-- [ ] "Back to the shop" goes to the app.
-- [ ] An app previewing a workspace's site gets an order in that workspace; a test.
-- [ ] Tests on SQLite and Postgres, and of the integration in and out of draft mode.
-- [ ] `docs/delivery-api.md`, the integration's docs and the release notes.
+- [x] "Back to the shop" goes to the app.
+- [x] An app previewing a workspace's site gets an order in that workspace; a test.
+- [ ] Tests on SQLite and Postgres, and of the integration in and out of draft mode. SQLite and the
+      integration's are run; Postgres runs in CI.
+- [x] `docs/delivery-api.md`, the integration's docs and the release notes.
+
+## Implementation
+
+Built on `story-756`, 2026-12-22. No migration: an order is a row of `scratch_record` (738) and a
+used pass one of `single_use_token` (368).
+
+- **The integration** (`packages/next-integration/src/index.ts`): each of `cart`'s calls asks Draft
+  Mode, as a read does, and goes through the draft client, never kept.
+- **The pass** (`packages/server/src/order-pass.ts`): `&pass=` on the checkout address the Delivery
+  API gives an app (`checkoutForApp` in `server.ts`): a `Preview: true` request, once its key or token
+  is checked, or one with a workspace's link in its header. A browser reading the same API on a
+  workspace's site by its cookie is let in already, and is given the address as it was. It is
+  signed with a key of its own and holds the cart, the workspace, a single-use id and an end 10
+  minutes on.
+- **Following it** (`inOrderVisit`): answered ahead of a workspace's access and a closed site's
+  gate, for the checkout and the orders alone. The visit is held by a cookie of its own,
+  `crombolo_order_visit`, signed, `Path=/crombolo/scratch/`, never the `crombolo-scratch` one the
+  rest of the site reads. So `previewsMain` is false for that browser, its other pages are the live
+  site's, and their wrapped operations are performed. The order's page alone is at a preview's
+  place, so what its template wraps and its forms post is intercepted.
+- **Spent by the order it makes,** in `checkOut`, after the cart is read: a prefetch (503), an item
+  sold out (409) and a shop that is down (503) leave it. The same browser following it again goes
+  to its order. Everything else is a 404: "This checkout link has run out. Check out again from
+  the shop."
+- **Back to the shop:** the scheme and host of `deliveryApi.preview.url`, or of the Cart's own in
+  `preview.urls`, else another type's.
+
+Taken by the build:
+
+- On a closed site and for a workspace's order, Crombolo's plain page is drawn and never the site's
+  template: its styles, scripts and links are not open to that browser.
+- With no preview address set, "Back to the shop" is the site's shop as in 738; it is left out on
+  a closed site and for a workspace's order, where it would lead nowhere.
+- A cart that is empty or forgotten goes to the app.
+- An order made by a pass is no signed-in person's, so it is on no one's *Temporary records* tab,
+  as a link holder's is not.
+- A preview token that has run out is refused a cart with a 401 in Draft Mode, as it is a page.
+
+Tests: `tests/order-pass.test.ts`, `tests/next-integration.test.ts` ("the cart") and
+`tests/temporary-orders.test.ts`, whose previewing app's addresses now carry a pass.
