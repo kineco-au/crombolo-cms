@@ -1,7 +1,7 @@
 # 724 — A post is run by the workspace whose page drew the form
 
 **Epic:** S — Workspaces and changes · **Priority:** should · **Size:** L
-**Depends on:** 722, 723
+**Depends on:** 722, 723 · **Ships with:** 722, 723, in one release
 
 ## Story
 
@@ -48,7 +48,6 @@ Open, to be asked before building:
       `undefined` in Main.
 - [ ] A workspace that is stopped, over its memory (story `699`) or failing answers the post with an
       error a person understands, naming the workspace. It never falls back to Main's action.
-- [ ] Story `722`'s refusal of a post to a changed action is gone.
 - [ ] Per decision 1, where each write through `site()` lands; per decision 2, who may post.
 - [ ] No command: a post comes from a page. Story `728` adds the command that tries an action.
 - [ ] Tests on SQLite and Postgres on a real workspace process, and a browser test of a form changed

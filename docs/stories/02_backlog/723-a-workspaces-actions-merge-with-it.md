@@ -1,7 +1,7 @@
 # 723 — A workspace's actions merge with it
 
 **Epic:** S — Workspaces and changes · **Priority:** should · **Size:** M
-**Depends on:** 722
+**Depends on:** 722 · **Ships with:** 722, 724, in one release
 
 ## Story
 

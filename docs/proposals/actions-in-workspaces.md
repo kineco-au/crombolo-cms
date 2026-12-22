@@ -334,7 +334,7 @@ Raised 2026-12-22 and not decided. Each needs an answer before stage two is a st
   jobs still have to be listed and not sent.
 - **Changed and merged, never run.** A workspace holds and merges its actions, and a post to one
   it changed is refused in the preview. The form and its action are reviewed together but still
-  first run together on the live site. Offered as the first stage.
+  first run together on the live site. Declined 2026-12-22: the stages ship together.
 - **An overlay in place of a copy.** A workspace holds only the action modules it changed, over
   Main's current ones. A fix in Main reaches every workspace at once, but an unchanged Main action
   still runs against the workspace's frozen components.
@@ -360,10 +360,10 @@ Against:
 
 ## Recommendation
 
-Accept it in two stages, each useful alone:
+Accept it in two stages. The first is not released without the start of the second (stories
+`722`-`724` ship together, decided 2026-12-22), so no refusal is built between them:
 
-1. **Changed and merged in a workspace,** a post to a changed action refused in the preview: "This
-   runs once the workspace is merged."
+1. **Changed and merged in a workspace,** a post going to Main's action until the second stage.
 2. **Run in the preview,** with `interceptable`, the list of what was intercepted and the
    mark in the Actions tree.
 
@@ -380,8 +380,8 @@ Accept it in two stages, each useful alone:
    and `cart` writes everywhere but the live site, off unless set.
 6. **Who may merge an action change:** anyone who may merge the workspace, as its templates; or
    only someone with the Code permission.
-7. **A copy or an overlay:** frozen at open as the other components are (proposed), or only the
-   changed modules over Main's current ones.
+7. **A copy or an overlay:** settled with story `722`: an unchanged action follows Main's, as a
+   workspace's types do; a changed one keeps its own.
 8. **Screens and words:** the list of what was intercepted, the mark in the Actions tree, the errors; the
    greyed row, the read-only editor and "Actions are changed in Main." go. Needs a design board.
 9. **Stories `647`–`649`:** go ahead as accepted, for Main's actions; or wait for this.
@@ -416,7 +416,7 @@ Stage one, changed and merged in a workspace:
    links read the workspace's; the refusal and the greyed state removed.
 3. The merge, the diff, the exported change and `changedActions` carry a workspace's actions;
    `actionsLeftOut` removed; undo, copy, changed in Main and conflicts cover them.
-4. A post to an action the workspace changed is refused on its site; one it did not runs its copy.
+4. A post from a workspace's site runs Main's action until stage two, released with it.
 5. Who may merge one (open decision 6).
 6. The command line: `components list`, `workspace diff` and the change commands.
 
