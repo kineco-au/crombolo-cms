@@ -11,6 +11,14 @@ point at `docs/stories/`.
   through a wrapped action, a rule of your own for where to intercept, and trying an action from a test or
   the command line. What `docs/rendering.md` said of actions is there now. No migration.
 
+- **Walkthroughs for the command line and for the back office (737).** The demo's Walkthroughs page
+  has two groups, *For developers* and *In the back office*. Nine are new, done in the back office:
+  a workspace, the four about approvals, a contact form, members-only pages, a site in several
+  languages and webhooks. Each links to its command-line half, which now keeps to commands. *Work
+  in a workspace* covers keeping up with Main, settling a conflict and discarding. Every
+  walkthrough's Spanish page is in Spanish; until now it was the English under a Spanish title.
+  Only the site about Crombolo has them: `demo/crombolo` ships without. No migration.
+
 - **A shop previewed in an app checks out to a temporary order (756).** In Next's Draft Mode,
   `@crombolo/next-integration`'s `cart` was read and changed as the live site's, so its checkout
   was the shop's payment page. It is now a preview's, as the pages are. The checkout address the

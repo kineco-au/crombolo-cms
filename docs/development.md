@@ -213,9 +213,17 @@ Walkthroughs pages. Edit the Markdown, never the generated pages; a new guide is
 A walkthrough is one file in `docs/walkthroughs`: each `##` is a stage, each `###` a step, and the
 quoted line beginning "You'll see" is what to expect. `start` names the walkthrough that sets up the
 site it needs, or one that builds on that site (story 688), and the build refuses one whose chain
-sets up none. The Walkthroughs page lists each under the site its chain starts from. Each is
-followed by a test
+sets up none. `way` says how it is done, `command-line` or `back-office`, and the Walkthroughs page
+has a group for each, *For developers* and *In the back office*, listing under the site its chain
+starts from (story 737). Two that reach the same result, one each way, name each other with `pair`,
+and each page links to the other. Each is followed by a test
 ([`docs/testing.md`](testing.md#the-walkthroughs)).
+
+A walkthrough's Spanish is a file of the same name in `docs/walkthroughs/es`, with a `title`, a
+`summary` and, where the English has one, a `choice`; everything else in the front matter is the
+English file's. Commands, code, output and the back office's labels stay in English. The build
+refuses a walkthrough with no Spanish, or whose Spanish has other stages, steps, code, links or
+inline code: change both together.
 
 They are for the live site. `leaveOut` in the demo's `site.json` names what `demo/crombolo` ships
 without, and the Documentation page lists only the sections that are there. Nothing written by hand

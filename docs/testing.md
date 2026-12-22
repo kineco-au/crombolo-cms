@@ -732,8 +732,9 @@ demo's docs names a command the CLI has and only flags that command takes,
 with continued lines, quotes and comments read as a shell reads them.
 `tests/docs-site.test.ts` reads the walkthroughs as stages of steps with ids
 matching the body's headings, and checks that each starts from one that sets up a
-site and says what every command will show. `tests/walkthrough.test.tsx` renders
-the island that shows those steps one at a time.
+site, says its way and what every command will show, and has Spanish of the same
+steps and code. `tests/walkthrough.test.tsx` renders the island that shows those
+steps one at a time.
 
 ### Shopify
 
@@ -756,7 +757,7 @@ server in a container: run it before a release that touches the package, as CI d
 
 ### The walkthroughs
 
-`tests/integration/cli-site.integration.ts` follows every walkthrough as a reader
+`tests/integration/cli-site.integration.ts` follows every command-line walkthrough as a reader
 does, on every push to `main`, so on every release commit too. A tag is refused
 until that run has passed.
 
@@ -770,19 +771,23 @@ until that run has passed.
 - Sites start as a reader starts them: no settings of the test run's, and the
   password read from what the site prints.
 - Otherwise it must be a file or setting the step made. A `bunx crombolo` command
-  there is run.
+  there is run, and what it prints counts as the step's. A flag the step did not give is
+  tried on its last command.
+- Of those done in the back office (story 737), the stage of code some begin with is run,
+  and the site started. Their steps on screen are not: check them against the built back
+  office when a screen they name changes.
 - A change the step asks for in the back office is made there, over HTTP.
 - `test:integration:postgres` follows them again, taking the Postgres choice. The
   step that starts a database in Docker gets one on the run's own server.
-- A walkthrough with no test here fails the suite.
+- A walkthrough with a command and no test here fails the suite.
 
 Not run: `uname`, `bun --version`, `docker info` and `bun install`, which concern the
 reader's own machine, and `claude`, which is the reader's own agent. In "Make a page with
 Claude" the test does what Claude Code would: it calls `content_new` and `content_publish`
 through a real MCP client on `bunx crombolo mcp`. Its `crombolo login` is approved in the back
-office over HTTP, signed in with the password the site printed. The approvals walkthroughs
-(story 688) accept Maya's invitation over HTTP, make the workspace the back office would with
-the command line, and sign in as Maya the same way for "Review and approve".
+office over HTTP, signed in with the password the site printed, as it is for "A contact form",
+whose form is sent over HTTP too. The approvals walkthroughs (story 688) accept Maya's
+invitation over HTTP, and sign in as Maya the same way for "Review and approve".
 
 ## The browser suite
 

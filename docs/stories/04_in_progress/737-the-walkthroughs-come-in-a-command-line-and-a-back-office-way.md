@@ -47,23 +47,512 @@ Taken 2026-12-22:
 
 ## Acceptance criteria
 
-- [ ] The walkthroughs as decision 2 lists, nine new for the back office and the existing ones
+- [x] The walkthroughs as decision 2 lists, nine new for the back office and the existing ones
       rewritten so each keeps to its way; decision 3's step; the order and the `start` and
       `feature` of each set so the index and the feature pages lead to both.
-- [ ] The walkthrough page type and the index carry the way each is done, grouped per decision 4,
+- [x] The walkthrough page type and the index carry the way each is done, grouped per decision 4,
       and each of a pair links to the other. A test of the index's two groups and of the links.
-- [ ] Every walkthrough, the new ones included, has its Spanish page translated: title, summary,
+- [x] Every walkthrough, the new ones included, has its Spanish page translated: title, summary,
       intro, stages and steps, with commands, code, labels quoted from the back office and output
       left as they are; the index's Spanish summaries too. Today all 19 Spanish pages are the
       English text under a Spanish title (decided 2026-12-22: translate, not drop). The build
       takes the Spanish from a source of its own rather than rendering the English twice.
-- [ ] Each step checked against the built back office and commands, against
+- [x] Each step checked against the built back office and commands, against
       `bun run site demo/crombolo`; "You'll see" lines quote screens and output exactly; back-office
       steps name what is on the screen, in its words.
-- [ ] The drafted copy is shown to the maintainer and approved before it is written, a batch at a
+- [x] The drafted copy is shown to the maintainer and approved before it is written, a batch at a
       time.
-- [ ] `bun run build:template` after; the demo's tests pass; `docs/development.md` or the demo's
+- [x] `bun run build:template` after; the demo's tests pass; `docs/development.md` or the demo's
       README says how a walkthrough says its way.
+
+## Implementation
+
+- Each file in `sites/crombolo-demo/docs/walkthroughs` says its `way`, and a pair its `pair`; the build
+  (`scripts/docs-site.ts`) refuses one with no way, or a pair that does not name each other, one each
+  way. Nine are new, and the 19 there were are the command line's.
+- The page type has *Way* and *The other way*, both set by the build. The page asks "Prefer the back
+  office?" or "Prefer the command line?" above the steps, linking to the other half. The Walkthroughs
+  page has the two groups, and under each the sites they start from, as before (story `613`).
+- The Spanish is `docs/walkthroughs/es/<name>.md`, 28 files, each a title, a summary and the steps.
+  The build refuses one missing, or with other steps, code, links or inline code. The view's own words
+  (*Next*, *Copy*, *step 1 of 3*) come from the dictionary, so a Spanish page has them in Spanish.
+- The steps were followed on new Riverside Bakery sites, as the walkthroughs make them, rather than on
+  the demo: by command, and in the back office with a browser. The demo ran to look at the pages. Not
+  opened on screen: *Compare*, *Look round its site* and a comment on a waiting workspace. The nine
+  that keep their steps (*Your first site*, *Harbourstone* and the rest) were not followed again by
+  hand; the integration test follows them.
+- Story `736`'s three walkthroughs are not here: their copy awaits approval. The approved copy links
+  to none of them.
+- `tests/integration/cli-site.integration.ts` follows the command-line ones, and the stage of code
+  three of the back-office ones begin with.
+
+### Changes to the approved copy
+
+Each makes true what was not, or settles a `[check: …]`. A check settled by only taking it out is
+not listed. Two are outside the approved files: the Walkthroughs page's introduction said "a command
+at a time" and says "a step at a time", as nine have few or no commands; its Spanish likewise.
+
+#### work-in-a-workspace.md
+
+The address a local site prints has no port, so it does not open as printed. `conflicts` names who changed it only for a change merged from a workspace.
+
+Before:
+
+````markdown
+> You'll see an address. Open it, and the home page reads *Fresh every morning*. [check: `workspace address` from a command line signed in as nobody]
+````
+
+After:
+
+````markdown
+> You'll see an address. Add *:8080* after *localhost* in it and open it, and the home page reads *Fresh every morning*.
+````
+
+Before:
+
+````markdown
+> You'll see the home page's title, by the page's key and `#title||`, and who changed it in Main. [check: whom it names for a change made from the command line]
+````
+
+After:
+
+````markdown
+> You'll see the home page's title, by the page's key and `#title||`, then the page's name, `(Home)`.
+````
+
+#### work-in-a-workspace-in-the-back-office.md
+
+New workspace is a plus with its name as a tip. In a workspace, Workspaces opens on that workspace; the list with statuses is Main’s.
+
+Before:
+
+````markdown
+choose **New workspace** [check: an icon, its name shown as a tip].
+````
+
+After:
+
+````markdown
+choose the plus, **New workspace**.
+````
+
+Before:
+
+````markdown
+Choose **Workspaces** in the menu under **Site**.
+````
+
+After:
+
+````markdown
+Choose **Workspaces** in the menu under **Site**, then **Main** in its list.
+````
+
+#### set-up-approvals.md
+
+The refusal, as printed.
+
+Before:
+
+````markdown
+A change made in Main is refused. [check: the words `content update` prints]
+````
+
+After:
+
+````markdown
+A change made in Main is refused, with `Nothing was changed: Sign off covers "Home": make the change in a workspace.`
+````
+
+#### set-up-approvals-in-the-back-office.md
+
+Users is under Settings. A new site has a group called Editors, so two would be listed alike. The group list shows no people. A new stage is not connected, and saving is refused until it is. Maya need not change the password. Save into workspace is there only once a workspace is open.
+
+Before:
+
+````markdown
+Open **Users**, then **User groups**, and choose **Create**. Name it *Editors*. Under **Access**, give it **Site**, **Pages** and **Approvals**, **Everywhere**. Under **Permissions**, let it read and publish pages, in **All languages**. [check: the group editor's words for giving a section, and for read and publish] Add yourself under **People**, and choose **Save**.
+
+> You'll see *Editors* in the list of groups, with you in it.
+````
+
+After:
+
+````markdown
+Open **Settings**, then **Users and groups**, then **User Groups**, and choose **Create**. Name it *Page editors*, as the site has an *Editors* group already. Under **Access**, switch on **Site**, **Pages** and **Approvals**, and under **Pages**, **Everywhere** and **All languages**. Under **Permissions**, choose **Edit and publish** for pages. Add yourself under **People**, and choose **Save**.
+
+> You'll see *Page editors* in the list of groups. Open it, and you are under **People**.
+````
+
+Before:
+
+````markdown
+choose the page type **Page**. Its first stage has **Editors** as approvers, and one of them must approve. Choose **Save** [check: the designer's footer button].
+````
+
+After:
+
+````markdown
+choose the page type **Page**. Under **Stages**, choose **Page editors** as the first stage's **Approvers**: any one of them approves. Choose **Save**.
+````
+
+Before:
+
+````markdown
+Make a *Legal* group as you made *Editors*, letting it read pages only. Open *Sign off*, then **Stages**, and choose **Add a stage**. Name it *Legal*, choose **Legal** as its approvers, and under **How many** choose all of them [check: the option's words]. Choose **Save**.
+````
+
+After:
+
+````markdown
+Make a *Legal* group as you made *Page editors*, choosing **See** for pages. Back in **Workflows**, choose **Edit** beside *Sign off*, then **Stages**, and choose **Add a stage**. Name it *Legal*, choose **Legal** as its approvers, and under **How many** choose **All of them**. Choose **Connect stages**, then the first stage, then *Legal*. Choose **Save**.
+````
+
+Before:
+
+````markdown
+Open **Users**, choose **Create**, then **Create user**. Name the user *Maya Ortiz*, with the e-mail maya@example.com and the groups **Editors** and **Legal**, and choose **Create user**.
+````
+
+After:
+
+````markdown
+Open **Settings**, then **Users and groups**, choose **Create**, then **User...**. Name the user *Maya Ortiz*, with the e-mail maya@example.com and the groups **Page editors** and **Legal**, and choose **Create user**.
+````
+
+Before:
+
+````markdown
+**Save** holds **Save as new workspace** and **Save into workspace**.
+````
+
+After:
+
+````markdown
+**Save** holds **Save as new workspace** and, once there is one to save into, **Save into workspace**.
+````
+
+#### send-for-approval.md
+
+A workflow refuses `--at` until `--scheduling` is on. `approvals show` needs a sign-in.
+
+Before:
+
+````markdown
+> You'll see the workspace sent to *Sign off* [check: the lines `workspace send` prints]. Its pages
+````
+
+After:
+
+````markdown
+> You'll see `Spring update waiting for approval`, then the stage it waits at, `Sign off › Approval (0/1) waiting`. Its pages
+````
+
+Before:
+
+````markdown
+> **Shouldn't it go live at once?** `--at 2027-03-01T09:00:00Z` publishes it at that time once approved.
+````
+
+After:
+
+````markdown
+> **Shouldn't it go live at once?** Let requests say when with `bunx crombolo workflows update signOff --scheduling`. Then `--at 2027-03-01T09:00:00Z` publishes it at that time once approved.
+````
+
+Before:
+
+````markdown
+> You'll see the request withdrawn. [check: the lines `workspace withdraw` prints]
+````
+
+After:
+
+````markdown
+> You'll see `Spring update withdrawn`, then `Sign off withdrawn`.
+````
+
+Before:
+
+````markdown
+with a note. `bunx crombolo approvals show "Spring update"` lists them [check: whether it needs `crombolo login` first]. Fix
+````
+
+After:
+
+````markdown
+with a note. Sign in with `bunx crombolo login`, and `bunx crombolo approvals show "Spring update"` lists them. Fix
+````
+
+#### send-for-approval-in-the-back-office.md
+
+At a time is always shown, and refused until the workflow lets a request say when.
+
+Before:
+
+````markdown
+leave **When approved**, or choose **At a time** [check: shown only where the workflow lets requests say when]. Choose **Send**.
+````
+
+After:
+
+````markdown
+leave **When approved**. **At a time** works once **Requests can say when to publish** is on in the workflow's **Settings**. Choose **Send**.
+````
+
+#### review-and-approve.md
+
+What `login` prints.
+
+Before:
+
+````markdown
+> You'll see where to approve the sign-in. Approve it in the back office, signed in as maya@example.com, and the command says `signed in to` the site as Maya. [check: what `login` prints before the sign-in is approved]
+````
+
+After:
+
+````markdown
+> You'll see `Approve this sign-in at` an address, and a code to check. Approve it in the back office, signed in as maya@example.com, and the command says `signed in to` the site as Maya.
+````
+
+#### when-the-usual-way-wont-do.md
+
+What each prints. Signed in as nobody, the command line acts as an administrator.
+
+Before:
+
+````markdown
+> You'll see the workspace merged without approval [check: the lines it prints, and that a command line signed in as nobody counts as an administrator]. The home page
+````
+
+After:
+
+````markdown
+> You'll see `merged without the approval of "Sign off"`. The home page
+````
+
+Before:
+
+````markdown
+> You'll see the workflow changed, then *Sign off* skipped and the workspace merged. [check: the lines `workspace send --without-approval` prints]
+````
+
+After:
+
+````markdown
+> You'll see the workflow changed, then `Opening hours merged` and `Sign off skipped`.
+````
+
+#### a-contact-form.md
+
+`forms entries` needs a sign-in.
+
+Before:
+
+````markdown
+In another terminal, list what people sent through the form.
+
+```sh
+bunx crombolo forms entries contact
+```
+
+> You'll see the entry you sent, with its message [check: `forms entries` while the site runs, and the line it prints]. `--csv entries.csv` writes them all to a file.
+````
+
+After:
+
+````markdown
+In another terminal, sign in, as entries are read as you, then list what people sent through the form.
+
+```sh
+bunx crombolo login
+bunx crombolo forms entries contact
+```
+
+> You'll see where to approve the sign-in: approve it in the back office. Then you'll see the entry you sent, with its `message=`. `--csv entries.csv` writes them all to a file.
+````
+
+#### a-contact-form-in-the-back-office.md
+
+The Library’s and the Inbox’s own words. For you, the Inbox’s first view, does not list the entry.
+
+Before:
+
+````markdown
+Open **Library** and create a *Contact us* form there [check: the Library's Create menu, and the type's name]. Write its heading and the thank-you people see once they send it [check: the Library form's field names], and choose **Save and publish**.
+````
+
+After:
+
+````markdown
+Open **Library**, choose the plus beside **Elements**, then **Contact us...**. Name it *Contact us*, write its **Heading** and the **Thank-you message** people see once they send it, and choose **Save and publish**.
+````
+
+Before:
+
+````markdown
+Open the **Inbox**, then **Form entries**.
+````
+
+After:
+
+````markdown
+Open the **Inbox**, choose **Everything**, then **Form entries**.
+````
+
+#### members-only-pages-in-the-back-office.md
+
+The back office makes a member only of a type allowed at the root, which `types new` does not make. The dialog has Next and Setup. A member has a username too.
+
+Before:
+
+````markdown
+bunx crombolo types new member-type member --name Member
+````
+
+After:
+
+````markdown
+bunx crombolo types new member-type member --name Member
+bunx crombolo types update member --at-root
+````
+
+Before:
+
+````markdown
+Choose **Group based protection** and the group **Customers**. Under **Login Page** choose *Sign in*, under **Error Page** choose *Home*, and save. [check: the Public Access dialog as built; the words are Umbraco's own]
+
+> You'll see that *Members* is now protected. Anyone
+````
+
+After:
+
+````markdown
+Choose **Group based protection**, then **Next**, and choose the group **Customers**. Under **Login Page** choose *Sign in*, under **Error Page** choose *Home*, and choose **Setup**.
+
+> You'll see *Public access setting created*. Anyone
+````
+
+Before:
+
+````markdown
+Open **Members** and choose **Create**, then **Member** [check: the member type's name in the Create menu, and where the password is set]. Name the member *Ana Lee*, with the e-mail ana@example.com, a password you note, and the group **Customers**.
+````
+
+After:
+
+````markdown
+Open **Members**, then **Members** in its menu, and choose **Create Member**. Name the member *Ana Lee*, with ana@example.com as **Username** and **Email**, a password you note, and the **Member Group** **Customers**.
+````
+
+#### a-site-in-several-languages-in-the-back-office.md
+
+Languages are under Site, Translation. The buttons, the file’s name and the two Merge into Main as built.
+
+Before:
+
+````markdown
+In the back office, open **Settings**, then **Languages**, and choose **Create** [check: the Languages list's button]. Choose *French (France)*, and under **Fall back language** choose
+````
+
+After:
+
+````markdown
+In the back office, open **Site**, then **Translation**, and choose the plus beside **Languages**. Choose *French (France)*, and under **Fallback language** choose
+````
+
+Before:
+
+````markdown
+beside English in the list.
+````
+
+After:
+
+````markdown
+beside English in the list of **Languages**.
+````
+
+Before:
+
+````markdown
+Switch the page to French at the top [check: the language switch's words], name it *Accueil*, give it the title *Accueil*, and choose **Save and publish**, with French ticked.
+````
+
+After:
+
+````markdown
+Switch the page to French in the menu at the end of its name, name it *Accueil*, give it the title *Accueil*, and choose **Save and publish…**, then **Save and publish** with French chosen.
+````
+
+Before:
+
+````markdown
+> You'll see `translation.xlf` downloaded.
+````
+
+After:
+
+````markdown
+> You'll see `Home-German-Germany.xlf` downloaded.
+````
+
+Before:
+
+````markdown
+Open the job's workspace from its state [check: *In review* opens it], look at what the translation changes, and choose **Merge into Main**.
+````
+
+After:
+
+````markdown
+Choose **In review** to open the job's workspace, then **Merge into Main**. Look at what the translation changes, and choose **Merge into Main** again.
+````
+
+Before:
+
+````markdown
+switch it to German, and choose **Save and publish**, with German ticked.
+````
+
+After:
+
+````markdown
+switch it to German, and choose **Save and publish…**, then **Save and publish** with German chosen.
+````
+
+#### webhooks-in-the-back-office.md
+
+The button is Create, and a name is required.
+
+Before:
+
+````markdown
+and choose **Create webhook** [check: the list's button]. Under **URL**
+````
+
+After:
+
+````markdown
+and choose **Create**. Name it *Published*. Under **URL**
+````
+
+#### pages-and-blocks.md
+
+With one block allowed, the button is Add Highlight, which opens the list of blocks.
+
+Before:
+
+````markdown
+choose **Add content** [check: or *Add Highlight*, with one block allowed], pick **Highlight**, write the heading *Sourdough, baked daily* and choose **Create** [check: the block's own button].
+````
+
+After:
+
+````markdown
+choose **Add Highlight**, then **Highlight**, write the heading *Sourdough, baked daily* and choose **Create**.
+````
 
 ## Approved copy
 
