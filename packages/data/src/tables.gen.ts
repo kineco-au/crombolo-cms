@@ -924,6 +924,18 @@ export interface CoreTables {
     synced_by: string | null
     version: string
   }
+  scratch_record: {
+    data: string
+    email: string | null
+    id: Generated<number>
+    kind: string
+    made_at: Timestamp
+    record_key: string
+    seen_at: Timestamp
+    username: string | null
+    visit: string
+    workspace: string
+  }
   search_document: {
     body: string
     culture: string

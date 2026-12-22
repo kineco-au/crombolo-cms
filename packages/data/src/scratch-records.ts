@@ -1,0 +1,219 @@
+/**
+ * The scratch store's rows (story 726): what a wrapped action wrote off the live site, by the
+ * tester's visit and the workspace it was in, never in the live tables. A visit whose last
+ * request is an hour old is gone, whether or not the sweep has reached it yet.
+ */
+import type { Db } from './database.ts'
+import { DbDate } from './dialect.ts'
+
+export type ScratchKind = 'page' | 'member'
+
+/** How long a visit's store lasts after its last request. */
+export const SCRATCH_LASTS_MS = 60 * 60_000
+
+export interface ScratchRecord<T = unknown> {
+  visit: string
+  /** The workspace's key; empty for Main's preview. */
+  workspace: string
+  kind: ScratchKind
+  key: string
+  email: string | null
+  username: string | null
+  data: T
+  madeAt: Date
+  seenAt: Date
+}
+
+/** Where a visit's records are: the visit, and the workspace it was in. */
+export interface ScratchPlace {
+  visit: string
+  workspace: string
+}
+
+const lower = (text: string | null | undefined) => (text ? text.trim().toLowerCase() : null)
+const cutoff = (now: number) => DbDate.toDb(new Date(now - SCRATCH_LASTS_MS))
+
+type Row = {
+  visit: string
+  workspace: string
+  kind: string
+  record_key: string
+  email: string | null
+  username: string | null
+  data: string
+  made_at: Date | string
+  seen_at: Date | string
+}
+
+const recordOf = <T>(row: Row): ScratchRecord<T> => ({
+  visit: row.visit,
+  workspace: row.workspace,
+  kind: row.kind as ScratchKind,
+  key: row.record_key,
+  email: row.email,
+  username: row.username,
+  data: JSON.parse(row.data) as T,
+  madeAt: DbDate.fromDb(row.made_at) ?? new Date(0),
+  seenAt: DbDate.fromDb(row.seen_at) ?? new Date(0),
+})
+
+const COLUMNS = [
+  'visit',
+  'workspace',
+  'kind',
+  'record_key',
+  'email',
+  'username',
+  'data',
+  'made_at',
+  'seen_at',
+] as const
+
+/** A visit's records in a workspace, of one kind or all, oldest first; none once it has lapsed. */
+export async function scratchRecords<T = unknown>(
+  db: Db,
+  at: ScratchPlace,
+  kind?: ScratchKind,
+  now = Date.now(),
+): Promise<ScratchRecord<T>[]> {
+  const rows = await db.q
+    .selectFrom('scratch_record')
+    .select(COLUMNS)
+    .where('visit', '=', at.visit)
+    .where('workspace', '=', at.workspace)
+    .where('seen_at', '>=', cutoff(now))
+    .$if(kind !== undefined, (q) => q.where('kind', '=', kind as string))
+    .orderBy('id')
+    .execute()
+  return rows.map((row) => recordOf<T>(row as Row))
+}
+
+/** One record, by its key; undefined when the visit holds none. */
+export async function scratchRecord<T = unknown>(
+  db: Db,
+  at: ScratchPlace,
+  kind: ScratchKind,
+  key: string,
+  now = Date.now(),
+): Promise<ScratchRecord<T> | undefined> {
+  const row = await db.q
+    .selectFrom('scratch_record')
+    .select(COLUMNS)
+    .where('visit', '=', at.visit)
+    .where('workspace', '=', at.workspace)
+    .where('kind', '=', kind)
+    .where('record_key', '=', key.toLowerCase())
+    .where('seen_at', '>=', cutoff(now))
+    .executeTakeFirst()
+  return row ? recordOf<T>(row as Row) : undefined
+}
+
+/** The visit's member with this e-mail address or sign-in name, any case. */
+export async function scratchMemberBy<T = unknown>(
+  db: Db,
+  at: ScratchPlace,
+  field: 'email' | 'username',
+  value: string,
+  now = Date.now(),
+): Promise<ScratchRecord<T> | undefined> {
+  const row = await db.q
+    .selectFrom('scratch_record')
+    .select(COLUMNS)
+    .where('visit', '=', at.visit)
+    .where('workspace', '=', at.workspace)
+    .where('kind', '=', 'member')
+    .where(field, '=', lower(value) ?? '')
+    .where('seen_at', '>=', cutoff(now))
+    .executeTakeFirst()
+  return row ? recordOf<T>(row as Row) : undefined
+}
+
+/** Keeps a record, or its new state; the visit's other records are seen now too. */
+export async function keepScratchRecord(
+  db: Db,
+  at: ScratchPlace,
+  record: {
+    kind: ScratchKind
+    key: string
+    email?: string | null
+    username?: string | null
+    data: unknown
+  },
+  now = Date.now(),
+): Promise<void> {
+  const seen = DbDate.toDb(new Date(now))
+  const values = {
+    email: lower(record.email),
+    username: lower(record.username),
+    data: JSON.stringify(record.data),
+    seen_at: seen,
+  }
+  await db.q
+    .insertInto('scratch_record')
+    .values({
+      visit: at.visit,
+      workspace: at.workspace,
+      kind: record.kind,
+      record_key: record.key.toLowerCase(),
+      ...values,
+      made_at: seen,
+    })
+    .onConflict((oc) =>
+      oc.columns(['visit', 'workspace', 'kind', 'record_key']).doUpdateSet(values),
+    )
+    .execute()
+  await touchScratchVisit(db, at.visit, now)
+}
+
+/** A request of the visit: its records last another hour, unless they have already lapsed. */
+export async function touchScratchVisit(db: Db, visit: string, now = Date.now()): Promise<void> {
+  await db.q
+    .updateTable('scratch_record')
+    .set({ seen_at: DbDate.toDb(new Date(now)) })
+    .where('visit', '=', visit)
+    .where('seen_at', '>=', cutoff(now))
+    .execute()
+}
+
+/** Whether a visit holds anything, in any workspace. */
+export async function holdsScratch(db: Db, visit: string, now = Date.now()): Promise<boolean> {
+  const row = await db.q
+    .selectFrom('scratch_record')
+    .select('id')
+    .where('visit', '=', visit)
+    .where('seen_at', '>=', cutoff(now))
+    .limit(1)
+    .executeTakeFirst()
+  return row !== undefined
+}
+
+const removed = (result: { numDeletedRows?: bigint | number }) => Number(result.numDeletedRows ?? 0)
+
+/** Destroys what a visit holds, in a workspace or everywhere, and answers how many went. */
+export async function clearScratchVisit(
+  db: Db,
+  visit: string,
+  workspace?: string,
+): Promise<number> {
+  return removed(
+    await db.q
+      .deleteFrom('scratch_record')
+      .where('visit', '=', visit)
+      .$if(workspace !== undefined, (q) => q.where('workspace', '=', workspace as string))
+      .executeTakeFirst(),
+  )
+}
+
+/** Destroys every visit's records in a workspace: it was merged or discarded. */
+export async function clearScratchWorkspace(db: Db, workspace: string): Promise<number> {
+  return removed(
+    await db.q.deleteFrom('scratch_record').where('workspace', '=', workspace).executeTakeFirst(),
+  )
+}
+
+/** Destroys the records of every visit whose last request is an hour old. */
+export async function sweepScratchRecords(db: Db, now = Date.now()): Promise<number> {
+  return removed(
+    await db.q.deleteFrom('scratch_record').where('seen_at', '<', cutoff(now)).executeTakeFirst(),
+  )
+}
